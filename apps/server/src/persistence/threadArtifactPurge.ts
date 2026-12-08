@@ -1,4 +1,4 @@
-import { lstat, readdir, readFile, rm } from "node:fs/promises";
+import { lstat, readdir, readFile, realpath, rm } from "node:fs/promises";
 import { isAbsolute, join, relative, resolve } from "node:path";
 import type { OctantMode, ThreadPurgeKeptFile } from "@octant/contracts";
 import { createArtifactMirrorFilePort } from "../canvas/artifactMirrorFilePort";
@@ -67,11 +67,21 @@ export interface ThreadArtifactPurgeInput {
   readonly purgeAgentMessages: (threadId: string) => Promise<void>;
 }
 
-/** Returns the files it left on disk, each with the reason. */
+/**
+ * A mirrored file the purge did not delete: its folder now opens through a
+ * link, or its removal was refused or failed. Whether it is still on disk is
+ * decided later by `mirroredFilesStillThere`, once every removal has run.
+ */
+export interface MirrorFileCandidate {
+  readonly folder: string;
+  readonly path: string;
+}
+
+/** Returns the mirrored files it did not delete, for `mirroredFilesStillThere`. */
 export async function purgeThreadArtifacts(
   input: ThreadArtifactPurgeInput,
-): Promise<ReadonlyArray<ThreadPurgeKeptFile>> {
-  const kept: ThreadPurgeKeptFile[] = [];
+): Promise<ReadonlyArray<MirrorFileCandidate>> {
+  const kept: MirrorFileCandidate[] = [];
   const receipts = await readWorktreeReceipts(input);
   const setEntries = await readWorktreeSetReceipts(input);
   const idle = input.whileReceiptIdle ?? ((_receiptId, run) => run());
@@ -101,7 +111,7 @@ async function purgeHeld(
   input: ThreadArtifactPurgeInput,
   receipts: ReadonlyArray<StoredWorktreeReceipt>,
   setEntries: StoredWorktreeSetReceipts,
-  keep: (file: ThreadPurgeKeptFile) => void,
+  keep: (file: MirrorFileCandidate) => void,
 ): Promise<void> {
   await input.beforeRemoval?.();
   const anchors = listThreadFileAnchors(input.connection, input.mode, input.threadId);
@@ -142,20 +152,22 @@ async function purgeHeld(
  * failed removal leaves that one file and the purge goes on; otherwise an
  * agent that planted a link could make its thread impossible to purge.
  *
- * A folder destination that no longer resolves to the real path its receipt
- * stored is not touched at all, and `keep` is told each file left there, so
- * the purge can name what stayed on disk. Receipts written before folders
- * were stored by their real path can name a folder through a link; those
- * files stay too, and are named the same way.
+ * A folder destination that exists but no longer resolves to the real path
+ * its receipt stored now opens through a link, and nothing in it is touched.
+ * Receipts written before folders were stored by their real path can name
+ * such a folder. `keep` is told each file the purge did not delete there,
+ * and each removal that was refused or failed, so the purge can name what
+ * may still be on disk. It only collects: whether a file is there is checked
+ * after every removal of the purge has run.
  */
 export async function removeMirrorFiles(
   connection: SqliteConnection,
   canvasIds: ReadonlyArray<string>,
-  keep?: (file: ThreadPurgeKeptFile) => void,
+  keep?: (file: MirrorFileCandidate) => void,
 ): Promise<void> {
   const files = createArtifactMirrorFilePort();
   const remove = (root: string, path: string) =>
-    files.remove(`${root}/${path}`, root).catch(() => undefined);
+    files.remove(`${root}/${path}`, root).catch(() => keep?.({ folder: root, path }));
   for (const canvasId of canvasIds) {
     const rows = connection
       .prepare(
@@ -168,20 +180,6 @@ export async function removeMirrorFiles(
       .all(canvasId, canvasId, canvasId) as ReadonlyArray<{ readonly payload_json: string }>;
     const roots: string[] = [];
     const movedFolders: string[] = [];
-    const kept = new Set<string>();
-    // Every receipt the Canvas journaled is read, and a later write removes
-    // the names an earlier one made as stale, so only a name still there is
-    // reported as left behind. Looking only reads the folder.
-    const keepFile = async (folder: string, path: string) => {
-      const key = JSON.stringify([folder, path]);
-      if (keep === undefined || kept.has(key)) return;
-      kept.add(key);
-      const there = await lstat(join(folder, path)).then(
-        () => true,
-        () => false,
-      );
-      if (there) keep({ folder, path, reason: "mirror-folder-moved" });
-    };
     const reimported: string[] = [];
     for (const row of rows) {
       const payload = parseRecord(row.payload_json);
@@ -192,7 +190,7 @@ export async function removeMirrorFiles(
       if (root === undefined) continue;
       if (root.kind === "moved") {
         movedFolders.push(root.folder);
-        for (const path of stringList(receipt.paths)) await keepFile(root.folder, path);
+        for (const path of stringList(receipt.paths)) keep?.({ folder: root.folder, path });
         continue;
       }
       roots.push(root.root);
@@ -207,9 +205,91 @@ export async function removeMirrorFiles(
         continue;
       }
       const folder = movedFolders.find((candidate) => path.startsWith(`${candidate}/`));
-      if (folder !== undefined) await keepFile(folder, path.slice(folder.length + 1));
+      if (folder !== undefined) keep?.({ folder, path: path.slice(folder.length + 1) });
     }
   }
+}
+
+/** How long naming what a purge left may take in all. */
+const KEPT_FILES_CHECK_DEADLINE_MS = 2_000;
+
+/**
+ * The candidates still on disk behind a link, each once, named by the first
+ * spelling a receipt gave it.
+ *
+ * Runs after every removal of a purge and after its worktree receipts are
+ * released, so a file a later receipt or a worktree removal deleted is not
+ * named, and a slow look holds no lock. Looking only reads.
+ *
+ * - A path that is not plain names (`..`, `.`, an empty name) is not named:
+ *   removal refuses it, and joining it would read outside the folder.
+ * - A file is named only when a link lies on the way to it, which is what
+ *   kept the purge from deleting it. A removal that failed for another
+ *   reason, such as a permission, is not named as behind a link.
+ * - Two links to one folder are one folder, so a file is counted once by its
+ *   real location.
+ * - A link to a stalled network or automount path could hang a look until
+ *   the mount gave up, so the whole check stops after about two seconds; a
+ *   candidate not checked by then is named as possibly still there.
+ */
+export async function mirroredFilesStillThere(
+  candidates: ReadonlyArray<MirrorFileCandidate>,
+): Promise<ReadonlyArray<ThreadPurgeKeptFile>> {
+  const deadline = Date.now() + KEPT_FILES_CHECK_DEADLINE_MS;
+  const late = Symbol("late");
+  const beforeDeadline = async <T>(look: Promise<T>): Promise<T | typeof late> => {
+    const left = deadline - Date.now();
+    if (left <= 0) return late;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      return await Promise.race([
+        look,
+        new Promise<typeof late>((resolveLate) => {
+          timer = setTimeout(() => resolveLate(late), left);
+        }),
+      ]);
+    } finally {
+      clearTimeout(timer);
+    }
+  };
+  // Each spelled folder's real path, or `null` when it no longer resolves.
+  const realFolders = new Map<string, string | null>();
+  const seen = new Set<string>();
+  const kept: ThreadPurgeKeptFile[] = [];
+  let pastDeadline = false;
+  for (const { folder, path } of candidates) {
+    const names = path.split("/");
+    const name = names.at(-1);
+    if (!isAbsolute(folder) || name === undefined || !names.every(isPlainName)) continue;
+    const spelled = join(folder, ...names.slice(0, -1));
+    let realFolder = realFolders.get(spelled);
+    if (realFolder === undefined && !pastDeadline) {
+      const resolved = await beforeDeadline(realpath(spelled).catch(() => null));
+      if (resolved === late) pastDeadline = true;
+      else realFolders.set(spelled, (realFolder = resolved));
+    }
+    // Gone, or reached without a link: nothing here was kept from the purge.
+    if (realFolder === null || realFolder === spelled) continue;
+    const key = JSON.stringify([realFolder ?? spelled, name]);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const there = pastDeadline
+      ? late
+      : await beforeDeadline(
+          lstat(join(spelled, name)).then(
+            () => true,
+            () => false,
+          ),
+        );
+    if (there === late) pastDeadline = true;
+    if (there === false) continue;
+    kept.push({ folder, path, reason: "mirror-folder-through-link" });
+  }
+  return kept;
+}
+
+function isPlainName(name: string): boolean {
+  return name !== "" && name !== "." && name !== "..";
 }
 
 /**

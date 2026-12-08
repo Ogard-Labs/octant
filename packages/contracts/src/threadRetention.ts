@@ -120,15 +120,16 @@ export type PurgedThreadRef = typeof PurgedThreadRef.Type;
 export const THREAD_PURGE_KEPT_FILES_LISTED = 50;
 
 /**
- * Why a purge left a file on disk. `mirror-folder-moved`: the Canvas mirrored
- * the file into a folder that now opens through a link, or no longer resolves
- * to the real path its receipt stored. Purge never deletes through such a
- * folder, because it may now lead into a host folder holding the same names.
+ * Why a purge did not delete a file. `mirror-folder-through-link`: a Canvas
+ * of the purged thread mirrored a file of that name into a folder that now
+ * opens through a link. Purge never deletes through such a folder, because it
+ * may now lead into a folder of the person's holding the same names, so the
+ * file there may be theirs rather than the mirror's.
  */
-export const ThreadPurgeKeptFileReason = Schema.Literal("mirror-folder-moved");
+export const ThreadPurgeKeptFileReason = Schema.Literal("mirror-folder-through-link");
 export type ThreadPurgeKeptFileReason = typeof ThreadPurgeKeptFileReason.Type;
 
-/** A file purge left in place, named as its receipt holds it: the folder and the path inside it. */
+/** A file that may still be on disk, named as its receipt holds it: the folder and the path inside it. */
 export const ThreadPurgeKeptFile = Schema.Struct({
   folder: Schema.String.check(Schema.isNonEmpty(), Schema.isMaxLength(4_096)),
   path: Schema.String.check(Schema.isNonEmpty(), Schema.isMaxLength(4_096)),
@@ -145,16 +146,17 @@ export const ThreadPurgeReport = Schema.Struct({
   delinked: Schema.Array(ThreadRetentionDelinkedScope),
   deleted: Schema.Array(ThreadRetentionDeletedScope),
   /**
-   * Files the purge left on disk, present only when it named some. Paths are
-   * sent to a local window only; a paired device gets `keptFileCount` alone.
-   * Optional, so an older client drops both fields.
+   * Files the purge did not delete that may still be on disk, present only
+   * when it names some. Paths are sent to a local window only; a paired
+   * device gets `keptFileCount` alone. Optional, so an older client drops
+   * both fields.
    */
   keptFiles: Schema.optional(
     Schema.Array(ThreadPurgeKeptFile).check(Schema.isMaxLength(THREAD_PURGE_KEPT_FILES_LISTED)),
   ),
   /**
-   * How many files the purge left on disk in all, present whenever it left
-   * any, so a list cut at the limit is not mistaken for the whole.
+   * How many such files there are in all, present whenever there are any,
+   * so a list cut at the limit is not mistaken for the whole.
    */
   keptFileCount: Schema.optional(NonNegativeInt),
   occurredAt: UtcTimestamp,

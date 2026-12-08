@@ -317,12 +317,86 @@ describe("thread purge sweep", () => {
       keptFiles: paths.map((path) => ({
         folder: linkedFolder,
         path,
-        reason: "mirror-folder-moved",
+        reason: "mirror-folder-through-link",
       })),
     });
     expect(outcome).toMatchObject({ keptFileCount: paths.length });
     for (const path of paths)
       expect(readFileSync(join(realFolder, path), "utf8")).toBe(thread.marker);
+  });
+
+  // An older receipt can name the folder through a link while a newer one
+  // names its real path. The older row is read first; a check made then
+  // named a file the newer row went on to delete.
+  it("names only what is still on disk once every removal of the purge has run", async () => {
+    const harness = openHarness();
+    const thread = threads.chat;
+    seedChatProjection(harness, thread.id, thread.marker);
+    const base = realpathSync(harness.directory);
+    const realFolder = join(base, "mirrors-real");
+    const linkedFolder = join(base, "mirrors-link");
+    mkdirSync(realFolder);
+    symlinkSync(realFolder, linkedFolder);
+    writeFileSync(join(realFolder, "plan.md"), thread.marker);
+    const canvasId = seedMirroredCanvas(harness, thread, linkedFolder, ["plan.md"]);
+    seedMirrorReceipt(harness, canvasId, realFolder, ["plan.md"], 2);
+
+    const outcome = await purgeReporting(harness, thread, "local-window");
+
+    expect(existsSync(join(realFolder, "plan.md"))).toBe(false);
+    expect(outcome).not.toHaveProperty("keptFiles");
+    expect(outcome).not.toHaveProperty("keptFileCount");
+  });
+
+  // Removal refuses a path with `..`, `.` or an empty name; a check that
+  // joined it would read, and the panel would name, a file outside the folder.
+  it("names no file a receipt spells outside its folder", async () => {
+    const harness = openHarness();
+    const thread = threads.chat;
+    seedChatProjection(harness, thread.id, thread.marker);
+    const base = realpathSync(harness.directory);
+    const realFolder = join(base, "mirrors-real");
+    const linkedFolder = join(base, "mirrors-link");
+    mkdirSync(realFolder);
+    symlinkSync(realFolder, linkedFolder);
+    writeFileSync(join(base, "outside.md"), "the person's own file");
+    writeFileSync(join(realFolder, "plan.md"), thread.marker);
+    seedMirroredCanvas(harness, thread, linkedFolder, ["../outside.md", "./plan.md", "plan.md"]);
+
+    const outcome = await purgeReporting(harness, thread, "local-window");
+
+    expect(outcome).toMatchObject({
+      keptFiles: [{ folder: linkedFolder, path: "plan.md" }],
+      keptFileCount: 1,
+    });
+  });
+
+  it("counts a file once when receipts reach its folder through different links", async () => {
+    const harness = openHarness();
+    const thread = threads.chat;
+    seedChatProjection(harness, thread.id, thread.marker);
+    const base = realpathSync(harness.directory);
+    const realFolder = join(base, "mirrors-real");
+    mkdirSync(realFolder);
+    symlinkSync(realFolder, join(base, "link-a"));
+    symlinkSync(realFolder, join(base, "link-b"));
+    writeFileSync(join(realFolder, "plan.md"), thread.marker);
+    seedMirroredCanvas(harness, thread, join(base, "link-a"), ["plan.md"]);
+    seedMirroredCanvas(
+      harness,
+      thread,
+      join(base, "link-b"),
+      ["plan.md"],
+      "second-mirrored-canvas",
+    );
+
+    const outcome = await purgeReporting(harness, thread, "local-window");
+
+    expect(outcome).toMatchObject({
+      // Named by whichever receipt was read first.
+      keptFiles: [{ folder: expect.stringMatching(/\/link-[ab]$/), path: "plan.md" }],
+      keptFileCount: 1,
+    });
   });
 
   it("counts every file a purge leaves, names no more than the limit, and names none to a paired device", async () => {
@@ -1760,7 +1834,7 @@ function seedMirroredCanvas(
   folder: string,
   paths: ReadonlyArray<string>,
   canvas = "mirrored-canvas",
-): void {
+): string {
   const canvasId = uuidFor(thread.mode, canvas);
   insertEvent(harness.connection, "canvas", canvasId, {
     canvasId,
@@ -1768,9 +1842,44 @@ function seedMirroredCanvas(
       definition: { title: thread.marker, provenance: { threadId: thread.id, mode: thread.mode } },
     },
   });
-  insertEvent(harness.connection, "artifact-mirror", canvasId, {
-    receipt: { canvasId, destination: { kind: "global-folder", canonicalRoot: folder }, paths },
-  });
+  seedMirrorReceipt(harness, canvasId, folder, paths, 1);
+  return canvasId;
+}
+
+function seedMirrorReceipt(
+  harness: Harness,
+  canvasId: string,
+  folder: string,
+  paths: ReadonlyArray<string>,
+  version: number,
+): void {
+  insertEvent(
+    harness.connection,
+    "artifact-mirror",
+    canvasId,
+    { receipt: { canvasId, destination: { kind: "global-folder", canonicalRoot: folder }, paths } },
+    "fixture.planted@1",
+    version,
+  );
+}
+
+/** Purges one thread as `principal` and returns the report. */
+function purgeReporting(
+  harness: Harness,
+  thread: SeededThread,
+  principal: "local-window" | "person-paired-device",
+) {
+  return harness.service.purge(
+    {
+      scope: {
+        kind: "thread",
+        mode: thread.mode,
+        threadId: decodeThreadRetentionThreadId(thread.id),
+      },
+      confirm: true,
+    },
+    principal,
+  );
 }
 
 function seedAttachments(directory: string, thread: SeededThread): void {

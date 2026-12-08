@@ -41,7 +41,6 @@ import {
   personalSignInRefusals,
   type HostRestartRecovery,
   type MovedThreadReference,
-  type ThreadPurgeKeptFile,
 } from "@octant/contracts";
 import { Schema } from "effect";
 import { StableHostId } from "@octant/contracts/remote-access";
@@ -58,7 +57,11 @@ import {
   recognizedManagedWorktreeSetRoots,
   type ManagedWorktreeSetReceiptStore,
 } from "../code/managedWorktreeSetReceiptStore";
-import { purgeThreadArtifacts, removeMirrorFiles } from "../persistence/threadArtifactPurge";
+import {
+  purgeThreadArtifacts,
+  removeMirrorFiles,
+  type MirrorFileCandidate,
+} from "../persistence/threadArtifactPurge";
 import { readHostIdentity, readRemoteAccessPaused } from "../persistence/remoteAccessProjection";
 import { AgentProfileService } from "../agentProfileService";
 import { createProvisionHostPorts } from "../hub/provisionHostPorts";
@@ -3552,7 +3555,7 @@ export function wireRemote(deps: RemoteDependencies) {
       void forgetPurgedCanvasImages(canvasIds);
     },
     purgeCanvasFiles: async (canvasIds) => {
-      const kept: ThreadPurgeKeptFile[] = [];
+      const kept: MirrorFileCandidate[] = [];
       await removeMirrorFiles(persistence.connection, canvasIds, (file) => kept.push(file));
       return kept;
     },

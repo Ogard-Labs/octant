@@ -138,7 +138,11 @@ describe("files a purge kept", () => {
     occurredAt: timestamp,
     ...kept,
   });
-  const file = { folder: "/Users/a/Mirrors", path: "plan.md", reason: "mirror-folder-moved" };
+  const file = {
+    folder: "/Users/a/Mirrors",
+    path: "plan.md",
+    reason: "mirror-folder-through-link",
+  };
 
   it("names at most the listed limit and counts every kept file", () => {
     expect(decodeThreadPurgeReport(report({ keptFiles: [file], keptFileCount: 9 }))).toMatchObject({

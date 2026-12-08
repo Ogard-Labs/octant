@@ -696,7 +696,7 @@ describe("HostSettingsSection", () => {
         keptFiles: [{ folder: "/Users/a/Mirrors", path: "launch/plan.md" }],
         keptFileCount: 1,
       },
-      says: "Kept 1 mirrored file because the folder it was mirrored to now opens through a link or has moved: /Users/a/Mirrors/launch/plan.md. Delete it yourself if you no longer need it.",
+      says: "A file mirrored from a purged thread may still be at /Users/a/Mirrors/launch/plan.md. The folder it was mirrored to now opens through a link, so the purge did not delete through it. Check it before deleting anything: it may be a file of yours with the same name.",
     },
     {
       kept: {
@@ -706,44 +706,47 @@ describe("HostSettingsSection", () => {
         ],
         keptFileCount: 50,
       },
-      says: "Kept 50 mirrored files because the folder they were mirrored to now opens through a link or has moved: /Users/a/Mirrors/plan.md, /Users/a/Mirrors/plan.svg, and 48 more. Delete them yourself if you no longer need them.",
+      says: "50 files mirrored from purged threads may still be on disk: /Users/a/Mirrors/plan.md, /Users/a/Mirrors/plan.svg, and 48 more. The folder they were mirrored to now opens through a link, so the purge did not delete through it. Check them before deleting anything: they may be files of yours with the same names.",
     },
     {
       kept: { keptFileCount: 3 },
-      says: "Kept 3 mirrored files because the folder they were mirrored to now opens through a link or has moved. Delete them yourself if you no longer need them.",
+      says: "3 files mirrored from purged threads may still be on disk. The folder they were mirrored to now opens through a link, so the purge did not delete through it. Check them before deleting anything: they may be files of yours with the same names.",
     },
-  ])("names the mirrored files a purge left on disk: $says", async ({ kept, says }) => {
-    const user = userEvent.setup();
-    render(
-      <HostDataSettingsSection
-        client={makeClient({
-          purgeThreads: async () => ({
-            operation: "purge-threads",
-            scope: { kind: "host" },
-            purged: [],
-            alreadyPurged: [],
-            retained: ["other-threads"],
-            delinked: [],
-            deleted: [],
-            ...(kept.keptFiles === undefined
-              ? {}
-              : {
-                  keptFiles: kept.keptFiles.map((file) => ({
-                    ...file,
-                    reason: "mirror-folder-moved" as const,
-                  })),
-                }),
-            keptFileCount: kept.keptFileCount,
-            occurredAt: "2026-08-19T12:00:00.000Z" as never,
-          }),
-        })}
-      />,
-    );
-    await screen.findByText("Thread retention");
-    await user.click(screen.getByRole("checkbox", { name: /permanently erases/i }));
-    await user.click(screen.getByRole("button", { name: "Purge" }));
-    expect(await screen.findByText(/Purged 0 threads/)).toHaveTextContent(says);
-  });
+  ])(
+    "names the files a purge did not delete through a link, without calling them the mirror's: $says",
+    async ({ kept, says }) => {
+      const user = userEvent.setup();
+      render(
+        <HostDataSettingsSection
+          client={makeClient({
+            purgeThreads: async () => ({
+              operation: "purge-threads",
+              scope: { kind: "host" },
+              purged: [],
+              alreadyPurged: [],
+              retained: ["other-threads"],
+              delinked: [],
+              deleted: [],
+              ...(kept.keptFiles === undefined
+                ? {}
+                : {
+                    keptFiles: kept.keptFiles.map((file) => ({
+                      ...file,
+                      reason: "mirror-folder-through-link" as const,
+                    })),
+                  }),
+              keptFileCount: kept.keptFileCount,
+              occurredAt: "2026-08-19T12:00:00.000Z" as never,
+            }),
+          })}
+        />,
+      );
+      await screen.findByText("Thread retention");
+      await user.click(screen.getByRole("checkbox", { name: /permanently erases/i }));
+      await user.click(screen.getByRole("button", { name: "Purge" }));
+      expect(await screen.findByText(/Purged 0 threads/)).toHaveTextContent(says);
+    },
+  );
 
   it("states an export refusal in words and lets a titled thread be chosen", async () => {
     const user = userEvent.setup();

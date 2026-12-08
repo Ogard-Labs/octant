@@ -35,6 +35,10 @@ import type { Journal } from "./persistence/journal";
 import type { SqliteConnection } from "./persistence/sqlitePort";
 import { threadIdHeldByAnotherMode } from "./persistence/threadIdentity";
 import {
+  mirroredFilesStillThere,
+  type MirrorFileCandidate,
+} from "./persistence/threadArtifactPurge";
+import {
   erasePurgedProjectData,
   erasePurgedThread,
   listProjectCanvasIds,
@@ -72,18 +76,18 @@ export interface ThreadRetentionServiceOptions {
   readonly forgetCanvases?: (canvasIds: ReadonlyArray<string>) => void;
   /**
    * Removes the files an erased Project's Canvases mirrored, while their
-   * receipts still exist, and returns the files it left on disk.
+   * receipts still exist, and returns the files it did not delete.
    */
   readonly purgeCanvasFiles?: (
     canvasIds: ReadonlyArray<string>,
-  ) => Promise<ReadonlyArray<ThreadPurgeKeptFile> | void> | void;
+  ) => Promise<ReadonlyArray<MirrorFileCandidate> | void> | void;
   /** Drops what live services hold for an erased Project's data, such as its egress rules. */
   readonly forgetProjectData?: (projectId: string) => void;
-  /** Removes a thread's files and side stores, and returns the files it left on disk. */
+  /** Removes a thread's files and side stores, and returns the mirrored files it did not delete. */
   readonly purgeThreadArtifacts?: (input: {
     readonly mode: OctantMode;
     readonly threadId: ThreadRetentionThreadId;
-  }) => Promise<ReadonlyArray<ThreadPurgeKeptFile> | void> | void;
+  }) => Promise<ReadonlyArray<MirrorFileCandidate> | void> | void;
   /**
    * Drops presentation choices kept for erased threads outside their own
    * records, such as a thread's own Reply detail level in shell settings, so
@@ -199,14 +203,14 @@ export class ThreadRetentionService {
             },
           ]
         : [];
-    const keptFiles: ThreadPurgeKeptFile[] = [];
+    const notDeleted: MirrorFileCandidate[] = [];
     for (const subject of selected) {
       if (this.#purgeThreadArtifacts !== undefined) {
         const kept = await this.#purgeThreadArtifacts({
           mode: subject.mode,
           threadId: subject.threadId,
         });
-        if (kept !== undefined) keptFiles.push(...kept);
+        if (kept !== undefined) notDeleted.push(...kept);
       }
       this.#append(
         THREAD_RETENTION_EVENT_NAMES.threadPurged,
@@ -240,8 +244,12 @@ export class ThreadRetentionService {
     const projectErase =
       request.scope.kind === "project"
         ? await this.#eraseProjectData(String(request.scope.projectId))
-        : { deleted: [], keptFiles: [] };
+        : { deleted: [], notDeleted: [] };
     const projectScopeDeleted = projectErase.deleted;
+    // Checked once, after every thread's removals and the Project's, so a
+    // file one of them went on to delete is not named as left.
+    const candidates = [...notDeleted, ...projectErase.notDeleted];
+    const keptFiles = candidates.length === 0 ? [] : await mirroredFilesStillThere(candidates);
     return {
       operation: "purge-threads",
       scope: request.scope,
@@ -259,7 +267,7 @@ export class ThreadRetentionService {
         selected.length === 0
           ? [...projectScopeDeleted]
           : [...THREAD_PURGE_DELETED_SCOPES, ...projectScopeDeleted],
-      ...keptFilesReport([...keptFiles, ...projectErase.keptFiles], principalKind),
+      ...keptFilesReport(keptFiles, principalKind),
       occurredAt,
     };
   }
@@ -343,15 +351,15 @@ export class ThreadRetentionService {
    * files. Files go first, while receipts still name them; the journal and
    * projection rows follow; the live Canvas projection is evicted last so
    * inventory and reads stop serving the Canvases at once, not at restart.
-   * Returns the scopes this pass deleted and the mirrored files it left, so
-   * the report names what went and what stayed.
+   * Returns the scopes this pass deleted and the mirrored files it did not
+   * delete, so the report names what went and what may remain.
    */
   async #eraseProjectData(projectId: string): Promise<{
     readonly deleted: ReadonlyArray<"project-memory" | "project-canvases">;
-    readonly keptFiles: ReadonlyArray<ThreadPurgeKeptFile>;
+    readonly notDeleted: ReadonlyArray<MirrorFileCandidate>;
   }> {
     const canvasIds = listProjectCanvasIds(this.#connection, projectId);
-    const keptFiles =
+    const notDeleted =
       canvasIds.length === 0 ? undefined : await this.#purgeCanvasFiles?.(canvasIds);
     const { memoryErased } = erasePurgedProjectData({
       connection: this.#connection,
@@ -365,7 +373,7 @@ export class ThreadRetentionService {
         ...(memoryErased ? (["project-memory"] as const) : []),
         ...(canvasIds.length > 0 ? (["project-canvases"] as const) : []),
       ],
-      keptFiles: keptFiles ?? [],
+      notDeleted: notDeleted ?? [],
     };
   }
 }
@@ -375,8 +383,7 @@ export class ThreadRetentionService {
  * local window only: a paired device, even one paired at Full, is told how
  * many stayed and not where, since these paths name folders on this computer
  * that the device was not otherwise shown. Past the listed limit, and for a
- * path too long for the report, files are counted rather than named. A file
- * two Canvases or threads both mirrored is one file, so it is counted once.
+ * path too long for the report, files are counted rather than named.
  */
 function keptFilesReport(
   keptFiles: ReadonlyArray<ThreadPurgeKeptFile>,
@@ -385,13 +392,10 @@ function keptFilesReport(
   readonly keptFiles?: ReadonlyArray<ThreadPurgeKeptFile>;
   readonly keptFileCount?: number;
 } {
-  const unique = [
-    ...new Map(keptFiles.map((file) => [JSON.stringify([file.folder, file.path]), file])).values(),
-  ];
-  if (unique.length === 0) return {};
-  const keptFileCount = unique.length;
+  if (keptFiles.length === 0) return {};
+  const keptFileCount = keptFiles.length;
   if (principalKind !== "local-window") return { keptFileCount };
-  const listed = unique
+  const listed = keptFiles
     .filter(
       (file) => file.folder.length <= 4_096 && file.path.length > 0 && file.path.length <= 4_096,
     )

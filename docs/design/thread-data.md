@@ -243,16 +243,26 @@
   repositories, and SQLite free pages are named retained scopes rather
   than hidden leftovers. A mirrored file is deleted only from a folder that
   still resolves to exactly the real path its receipt stored. A folder that
-  now opens through a link, or resolves anywhere else, may lead into a host
-  folder holding the same names, so nothing in it is deleted; receipts from
-  before mirror folders were stored by their real path can name such a
-  folder. The report names each file left this way in `keptFiles`, with
-  the folder and path as the receipt holds them and the reason
-  `mirror-folder-moved`, at most 50 of them, and counts every file left in
-  `keptFileCount`, so a cut list is not taken for the whole. The paths go
-  to a local window only: a paired device gets the count, since they name
-  folders on this computer it was not otherwise shown. Host settings says
-  which files stayed and that deleting them is the person's to do.
+  now opens through a link may lead into a folder of the person's holding
+  the same names, so nothing in it is deleted; receipts from before mirror
+  folders were stored by their real path can name such a folder, and a
+  mirrored folder inside a root can be swapped for a link, which refuses
+  the removal. Once every removal of the purge has run and its worktree
+  receipts are released, the report names each such file still on disk in
+  `keptFiles`: the folder and path as the receipt holds them, with the
+  reason `mirror-folder-through-link`, at most 50 of them, each counted
+  once by its real location, and `keptFileCount` counting them all, so a
+  cut list is not taken for the whole. A file is named only when a link
+  lies on the way to it, so a removal that failed for another reason, such
+  as a permission, is not named as behind a link; a path that is not plain
+  names is not named either. The check only reads, and stops after about two seconds,
+  naming what it could not check as possibly still there. A folder that no
+  longer exists is not reported: it would name files for everyone who
+  deleted their mirror folder. The paths go to a local window only: a
+  paired device gets the count, since they name folders on this computer it
+  was not otherwise shown. Host settings says these files may still be
+  there, that the purge did not delete through the link, and that a file
+  there may be the person's own, so they check before deleting anything.
   The effective window is the most specific one set
   (thread, then Project, then host, else forever). A thread-scoped purge
   erases the named thread; a Project- or host-scoped purge erases only threads
