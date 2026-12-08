@@ -187,8 +187,11 @@ describe("confined named credential process", () => {
           abort.signal,
         );
         const deadline = Date.now() + 1500;
-        while (!existsSync(ready) && Date.now() < deadline) await delay(10);
-        expect(existsSync(ready)).toBe(true);
+        // Wait for the id, not the file: writeFileSync creates it before writing,
+        // and on CI it was once read while empty, which parsed as 0.
+        const readyText = () => (existsSync(ready) ? readFileSync(ready, "utf8") : "");
+        while (readyText() === "" && Date.now() < deadline) await delay(10);
+        expect(readyText()).not.toBe("");
         const parentPid = Number(readFileSync(`${cli}.pid`, "utf8")),
           recipientPid = Number(readFileSync(ready, "utf8"));
         for (const pid of [parentPid, recipientPid])
