@@ -92,6 +92,16 @@ export function shellRunNeverStarted(run: NativeHarnessShellRun): boolean {
   return run.status === "unavailable" && (run.launched === false || run.refusal !== undefined);
 }
 
+/**
+ * What a run with no exit status says: that it did not run only when that is
+ * certain, since a command whose exit status went unread may have run.
+ */
+export function unreadRunMessage(run: NativeHarnessShellRun, neverStarted: string): string {
+  return shellRunNeverStarted(run)
+    ? neverStarted
+    : "The command may have run, but its exit status could not be read.";
+}
+
 /** The answer for a run whose result a wrapper holds back, keeping that it never started. */
 export function withheldShellRun(run: NativeHarnessShellRun): NativeHarnessShellRun {
   return shellRunNeverStarted(run)

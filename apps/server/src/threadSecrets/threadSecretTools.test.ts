@@ -396,4 +396,22 @@ describe("a command run with a secret", () => {
       result: { failure: "no-shell", note: "This computer has no sandbox." },
     });
   });
+
+  it("says a command did not run only when it never started", async () => {
+    const unread = setup({ run: () => ({ status: "unavailable", output: "", truncated: false }) });
+    await unread.grant();
+    expect(await unread.run()).toMatchObject({
+      result: {
+        failure: "no-shell",
+        note: "The command may have run, but its exit status could not be read.",
+      },
+    });
+    const never = setup({
+      run: () => ({ status: "unavailable", output: "", truncated: false, launched: false }),
+    });
+    await never.grant();
+    expect(await never.run()).toMatchObject({
+      result: { failure: "no-shell", note: "Octant could not run the command here." },
+    });
+  });
 });

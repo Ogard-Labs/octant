@@ -3,11 +3,7 @@ import { join } from "node:path";
 import { BENCHMARK_COMMAND_OUTPUT_BYTES, type BenchmarkCommandOutcome } from "@octant/domain";
 import { RepositoryTestProcessPort } from "../code/repositoryTestProcessPort";
 import { createNativeHarnessShell, type SandboxedProcessPort } from "../harness/nativeHarnessShell";
-import {
-  shellRunNeverStarted,
-  type NativeHarnessShellPort,
-  type NativeHarnessShellRun,
-} from "../harness/nativeHarnessTools";
+import { unreadRunMessage, type NativeHarnessShellPort } from "../harness/nativeHarnessTools";
 import { redactHostSecrets } from "../process/secretRedaction";
 
 /** One cell's check sequence: every command shares a private folder that `close` removes. */
@@ -95,16 +91,6 @@ export function createBenchmarkCheckSession(
     },
     close,
   };
-}
-
-/**
- * What a run with no exit status says: that it did not run only when that is
- * certain, since a command whose exit status went unread may have run.
- */
-export function unreadRunMessage(run: NativeHarnessShellRun, neverStarted: string): string {
-  return shellRunNeverStarted(run)
-    ? neverStarted
-    : "The command may have run, but its exit status could not be read.";
 }
 
 export interface BenchmarkCheckCommandsOptions {

@@ -1,7 +1,8 @@
 import { mkdir, mkdtemp, realpath, rm } from "node:fs/promises";
 import { join } from "node:path";
-import { createBenchmarkCheckShell, unreadRunMessage } from "../benchmarks/benchmarkCheckCommand";
+import { createBenchmarkCheckShell } from "../benchmarks/benchmarkCheckCommand";
 import { RepositoryTestProcessPort } from "../code/repositoryTestProcessPort";
+import { unreadRunMessage } from "../harness/nativeHarnessTools";
 import { withoutSandboxToolPolicy } from "../process/sandboxRuntimePolicy";
 import { makeProcessConfinementLive } from "../process/seatbeltProfile";
 import type { BenchmarkCommandOutcome } from "@octant/domain";
