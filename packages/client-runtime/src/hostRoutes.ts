@@ -12,7 +12,9 @@ import { ListenerTrustRefused, ListenerUnreachable } from "./remoteListenerTrust
 import {
   addressClassOfOrigin,
   carriedByRelay,
+  dialledOriginOf,
   hostConnectionFailureOf,
+  markDialledOrigin,
   markHostRouteFailures,
   type HostRouteFailure,
 } from "./hostConnectionDiagnosis";
@@ -28,19 +30,6 @@ export interface HostRouteMemory {
 
 export function createHostRouteMemory(): HostRouteMemory {
   return { lastWorked: undefined };
-}
-
-const DIALLED_ORIGIN = new WeakMap<object, string>();
-
-/** Marks the origin a response came from, so the hello can be checked against the route dialled. */
-export function markDialledOrigin<T extends object>(value: T, origin: string): T {
-  DIALLED_ORIGIN.set(value, origin);
-  return value;
-}
-
-/** The origin a response came from, when a route choice dialled one. */
-export function dialledOriginOf(value: unknown): string | undefined {
-  return typeof value === "object" && value !== null ? DIALLED_ORIGIN.get(value) : undefined;
 }
 
 /** Whether an origin is an exact HTTPS origin on a private LAN or Tailscale address. */
@@ -83,7 +72,7 @@ export async function hostRoutesFromResponse(
   }
 }
 
-export { REMOTE_ROUTES_PATH };
+export { REMOTE_ROUTES_PATH, dialledOriginOf, markDialledOrigin };
 
 /**
  * Asks every connected paired host which addresses it serves now. Where the

@@ -1,4 +1,8 @@
-import { carriedByRelay } from "@octant/client-runtime/host-connection-diagnosis";
+import {
+  carriedByRelay,
+  dialledOriginOf,
+  hostRouteFailuresOf,
+} from "@octant/client-runtime/host-connection-diagnosis";
 import { describe, expect, it, vi } from "vitest";
 import type { PairedComputerAnswer, PairedComputersBridge } from "../shell/hostBridge";
 import { createPairedComputerFetch } from "./pairedComputerFetch";
@@ -84,6 +88,28 @@ describe("a request to a computer paired through the desktop app", () => {
       .fetch(`${ORIGIN}/api/remote/hello`)
       .catch((error: unknown) => error);
     expect(carriedByRelay(failed)).toBe(true);
+  });
+
+  it("keeps which of the computer's addresses answered, and how each failed when none did", async () => {
+    const lan = "https://192.168.1.20:8443";
+    const answered = await fetchOver({ ...ok, dialledOrigin: lan }).fetch(`${ORIGIN}/x`);
+    expect(dialledOriginOf(answered)).toBe(lan);
+    const routes = [
+      {
+        route: "direct",
+        addressClass: "tailscale",
+        failure: { stage: "reach", reason: "no-answer" },
+      },
+      { route: "direct", addressClass: "lan-private" },
+    ] as const;
+    const failed = await fetchOver({
+      status: "unreachable",
+      message: "Octant couldn't reach that computer.",
+      routes,
+    })
+      .fetch(`${ORIGIN}/api/remote/hello`)
+      .catch((error: unknown) => error);
+    expect(hostRouteFailuresOf(failed)).toEqual(routes);
   });
 
   it("answers a bodyless status without a body and refuses a body it cannot send exactly", async () => {

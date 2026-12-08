@@ -208,8 +208,9 @@ export function useHostFederationLifecycle(
       }
     };
     // In the desktop app each paired computer tells main where its hub's relay
-    // is, answering only at home; main keeps the address from that answer, so
-    // the window keeps nothing. A browser never relays and never asks.
+    // is, answering only at home, and which private addresses it serves; main
+    // keeps both from those answers, so the window keeps nothing. A browser
+    // never relays, keeps one origin, and never asks.
     let learnedAt = 0;
     const learnRelays = async (): Promise<void> => {
       if (requestComputer.current === undefined) return;
@@ -218,12 +219,16 @@ export function useHostFederationLifecycle(
       learnedAt = Date.now();
       // Loaded only in the desktop app, which alone relays: the main chunk has
       // no room for the relay client (scripts/initial-renderer-budget.json).
-      const { learnRelayAddresses } = await import("@octant/client-runtime/paired-host-relay");
+      const [{ learnRelayAddresses }, { learnHostRoutes }] = await Promise.all([
+        import("@octant/client-runtime/paired-host-relay"),
+        import("@octant/client-runtime/host-routes"),
+      ]);
       if (cancelled) return;
-      await learnRelayAddresses({
-        transports: built.transports,
-        remember: () => undefined,
-      }).catch(() => undefined);
+      // Main keeps each computer's routes from its answer too, the same way.
+      await Promise.all([
+        learnRelayAddresses({ transports: built.transports, remember: () => undefined }),
+        learnHostRoutes({ transports: built.transports, remember: () => undefined }),
+      ]).catch(() => undefined);
     };
     void built.lifecycle.sync().then(() => {
       if (cancelled) return;

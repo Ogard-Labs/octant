@@ -1,6 +1,8 @@
 import {
   HostTransportFailed,
   markCarriedByRelay,
+  markDialledOrigin,
+  markHostRouteFailures,
 } from "@octant/client-runtime/host-connection-diagnosis";
 import type { PairedComputersBridge } from "../shell/hostBridge";
 
@@ -46,6 +48,7 @@ export function createPairedComputerFetch(
     if (answer.status === "unreachable") {
       // Keeps the stage it stopped at, so the window can say where it failed.
       const failed = new HostTransportFailed(answer.message, answer.failure);
+      if (answer.routes !== undefined) markHostRouteFailures(failed, answer.routes);
       throw answer.relayed === true ? markCarriedByRelay(failed) : failed;
     }
     if (answer.status !== "answered") throw new TypeError(answer.message);
@@ -55,6 +58,9 @@ export function createPairedComputerFetch(
       status: answer.httpStatus,
       headers: answer.headers.map(([name, value]) => [name, value]),
     });
+    // Another of the computer's routes answered: the session that follows
+    // stays on it, so the connection must know which one.
+    if (answer.dialledOrigin !== undefined) markDialledOrigin(response, answer.dialledOrigin);
     return answer.relayed === true ? markCarriedByRelay(response) : response;
   };
 }

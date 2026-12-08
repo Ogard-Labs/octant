@@ -50,8 +50,16 @@ import {
 import {
   carriedByRelay,
   hostConnectionFailureOf,
+  hostRouteFailuresOf,
   type HostConnectionFailure,
+  type HostRouteFailure,
 } from "@octant/client-runtime/host-connection-diagnosis";
+import {
+  REMOTE_ROUTES_PATH,
+  createRouteFallbackFetch,
+  dialledOriginOf,
+  hostRoutesFromResponse,
+} from "@octant/client-runtime/host-routes";
 import type { PairedComputerPins } from "./pairedComputers";
 
 export const PAIRED_COMPUTER_REQUEST_LIMITS = {
@@ -100,6 +108,8 @@ export const PAIRED_COMPUTER_ALLOWED_REQUESTS: ReadonlyArray<{
   { method: "GET", path: "/api/remote/auth/device" },
   // Where the computer's hub relay is; the computer answers it only at home.
   { method: "GET", path: REMOTE_RELAY_ADDRESS_PATH },
+  // Every private address the computer serves now.
+  { method: "GET", path: REMOTE_ROUTES_PATH },
   { method: "POST", path: "/api/remote/auth/sign-out" },
   { method: "POST", path: "/api/remote/auth/rotate-key" },
   { method: "POST", path: "/api/remote/auth/revoke-self" },
@@ -246,6 +256,8 @@ export type PairedComputerAnswer =
       readonly headers: ReadonlyArray<readonly [string, string]>;
       readonly body: Uint8Array;
       readonly relayed?: true;
+      /** The computer's other origin that answered, when it was not the one asked. */
+      readonly dialledOrigin?: string;
     }
   | { readonly status: "refused"; readonly message: string }
   | {
@@ -253,6 +265,8 @@ export type PairedComputerAnswer =
       readonly message: string;
       readonly failure?: HostConnectionFailure;
       readonly relayed?: true;
+      /** How each route failed, when more than one was tried. */
+      readonly routes?: ReadonlyArray<HostRouteFailure>;
     };
 
 const NOT_PAIRED = "Octant isn't paired with that computer.";
@@ -324,12 +338,26 @@ export async function requestPairedComputer(input: {
   // a computer not yet recorded has no relay choice. The hello does: it is a
   // live session's first call as much as a pairing's.
   const pathname = new URL(path, origin).pathname;
+  // A session lives on the route it was made on, so a request to another of
+  // the computer's origins goes to that route alone. A request to the primary
+  // tries each route, then the relay.
+  const primary = input.pins.primaryFor(origin);
   const neverRelayed =
     input.pins.pinFor(origin) === undefined ||
+    primary !== origin ||
     pathname === "/api/remote/pairing" ||
     pathname.startsWith("/api/remote/pairing/");
   const away = input.pins.relayAwayFor(origin);
-  const direct = fetchFor(origin, trust);
+  const routes = input.pins.routesFor(origin);
+  const direct =
+    primary !== origin || routes.length < 2
+      ? fetchFor(origin, trust)
+      : createRouteFallbackFetch({
+          primary,
+          routes,
+          directFor: (route) => fetchFor(route, trust),
+          memory: input.pins.routeMemoryFor(origin),
+        });
   const transport =
     neverRelayed || admitRelay === undefined || hostId === undefined
       ? direct
@@ -373,9 +401,11 @@ export async function requestPairedComputer(input: {
   } catch (error) {
     // Only the stage and its code cross to the window, never an address.
     const failure = hostConnectionFailureOf(error);
+    const routeFailures = hostRouteFailuresOf(error);
     const withFailure = {
       ...(failure === undefined ? {} : { failure }),
       ...(carriedByRelay(error) ? { relayed: true as const } : {}),
+      ...(routeFailures === undefined ? {} : { routes: routeFailures }),
     };
     if (error instanceof ListenerTrustRefused) {
       return {
@@ -417,6 +447,15 @@ export async function requestPairedComputer(input: {
     );
     if (learned !== "unchanged") input.pins.rememberRelayAddress(origin, learned);
   }
+  // The computer's routes are kept from its own answer, wherever it came from:
+  // each address is judged again before it is dialled.
+  if (method === "GET" && path === REMOTE_ROUTES_PATH) {
+    const learned = await hostRoutesFromResponse(
+      new Response(new Uint8Array(read), { status: response.status }),
+    );
+    if (learned !== "unchanged") input.pins.rememberRoutes(origin, learned);
+  }
+  const dialled = dialledOriginOf(response);
   const answered: Array<readonly [string, string]> = [];
   response.headers.forEach((value, name) => {
     if (!WITHHELD_RESPONSE_HEADER.test(name)) answered.push([name, value]);
@@ -427,6 +466,7 @@ export async function requestPairedComputer(input: {
     headers: answered,
     body: read,
     ...(relayed ? { relayed: true as const } : {}),
+    ...(dialled === undefined || dialled === origin ? {} : { dialledOrigin: dialled }),
   };
 }
 

@@ -314,6 +314,7 @@ describe("a window's request to a paired computer", () => {
         "POST /api/remote/auth/server-proxy-session",
         "GET /api/remote/auth/device",
         "GET /api/remote/relay-address",
+        "GET /api/remote/routes",
         "POST /api/remote/auth/sign-out",
         "POST /api/remote/auth/rotate-key",
         "POST /api/remote/auth/revoke-self",
@@ -764,6 +765,75 @@ describe("the request channel", () => {
     trusted = true;
     const answer = (await handler?.({}, hello)) as PairedComputerAnswer;
     expect(answer.status).toBe("answered");
+  });
+});
+
+describe("reaching a paired computer on another of its addresses", () => {
+  const LAN = "https://192.168.1.20:8443";
+
+  function pinsWithRoutes(): PairedComputerPins {
+    const pins = pinsWith();
+    pins.rememberRoutes(ORIGIN, [ORIGIN, LAN]);
+    return pins;
+  }
+
+  it("learns the computer's routes from its answer", async () => {
+    const pins = pinsWith();
+    const answer = await requestPairedComputer({
+      request: { origin: ORIGIN, method: "GET", path: "/api/remote/routes" },
+      pins,
+      fetchFor: () => async () => Response.json({ origins: [ORIGIN, LAN] }),
+    });
+    expect(answer.status).toBe("answered");
+    expect(pins.routesFor(ORIGIN)).toEqual([ORIGIN, LAN]);
+  });
+
+  it("sends a hello to the next address when the paired one does not answer, and says which answered", async () => {
+    const dialled: Array<string> = [];
+    const answer = await requestPairedComputer({
+      request: hello,
+      pins: pinsWithRoutes(),
+      fetchFor: (origin) => async (url) => {
+        dialled.push(String(url));
+        if (origin === ORIGIN) throw new ListenerUnreachable("reach");
+        return Response.json({ ok: true });
+      },
+    });
+    expect(answer).toMatchObject({ status: "answered", dialledOrigin: LAN });
+    expect(dialled).toEqual([`${ORIGIN}${hello.path}`, `${LAN}${hello.path}`]);
+  });
+
+  it("sends a request on another of the computer's addresses to that address alone", async () => {
+    const dialled: Array<string> = [];
+    const answer = await requestPairedComputer({
+      request: { origin: LAN, method: "GET", path: "/api/remote/hello?clientNonce=abc" },
+      pins: pinsWithRoutes(),
+      fetchFor: (origin) => async () => {
+        dialled.push(origin);
+        throw new ListenerUnreachable("reach");
+      },
+    });
+    expect(answer.status).toBe("unreachable");
+    expect(dialled).toEqual([LAN]);
+  });
+
+  it("reports how each address failed when none answers", async () => {
+    const answer = await requestPairedComputer({
+      request: hello,
+      pins: pinsWithRoutes(),
+      fetchFor: (origin) => async () => {
+        throw origin === ORIGIN
+          ? new ListenerUnreachable("reach")
+          : new ListenerTrustRefused("pin-mismatch");
+      },
+    });
+    expect(answer).toMatchObject({
+      status: "unreachable",
+      routes: [
+        { route: "direct", addressClass: "tailscale", failure: { stage: "reach" } },
+        { route: "direct", addressClass: "lan-private", failure: { stage: "certificate" } },
+      ],
+    });
   });
 });
 

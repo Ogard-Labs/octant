@@ -39,8 +39,7 @@ import {
   shouldRotateSession,
 } from "@octant/domain";
 import { bindFetchPort } from "./bindFetchPort";
-import { carriedByRelay, markCarriedByRelay } from "./hostConnectionDiagnosis";
-import { dialledOriginOf } from "./hostRoutes";
+import { carriedByRelay, dialledOriginOf, markCarriedByRelay } from "./hostConnectionDiagnosis";
 import {
   createHelloClientNonce,
   HOST_HELLO_OUTDATED_STATUS,

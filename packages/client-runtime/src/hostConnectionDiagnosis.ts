@@ -286,6 +286,19 @@ function chainCarriedByRelay(error: unknown): boolean {
   return false;
 }
 
+const DIALLED_ORIGIN = new WeakMap<object, string>();
+
+/** Marks the origin a response came from, so the hello can be checked against the route dialled. */
+export function markDialledOrigin<T extends object>(value: T, origin: string): T {
+  DIALLED_ORIGIN.set(value, origin);
+  return value;
+}
+
+/** The origin a response came from, when a route choice dialled one. */
+export function dialledOriginOf(value: unknown): string | undefined {
+  return typeof value === "object" && value !== null ? DIALLED_ORIGIN.get(value) : undefined;
+}
+
 const ROUTE_FAILURES = new WeakMap<object, ReadonlyArray<HostRouteFailure>>();
 
 /** Marks a failure that ended an attempt over several routes with how each route failed. */
