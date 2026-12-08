@@ -835,7 +835,7 @@ export function ProjectPullRequestPage(props: ProjectPullRequestPageProps) {
                         <strong>
                           {comment.author.length === 0 ? "Unknown author" : comment.author}
                         </strong>
-                        <span className="oct-meta">commented</span>
+                        <span className="oct-meta">Commented</span>
                       </p>
                       {comment.body.length === 0 ? null : (
                         <Markdown body={comment.body} className="pr-detail__prose" skipHtml />

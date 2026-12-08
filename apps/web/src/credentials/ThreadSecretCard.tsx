@@ -457,7 +457,7 @@ function SecretField(props: {
                 onMouseDown={(event) => event.preventDefault()}
                 onClick={() => setRevealed((current) => !current)}
               >
-                {revealed ? <EyeOff size={12} /> : <Eye size={12} />}
+                {revealed ? <EyeOff size={14} /> : <Eye size={14} />}
               </OctantIconButton>
             ) : null}
             {draft.source === "onepassword" && props.browse !== undefined ? (

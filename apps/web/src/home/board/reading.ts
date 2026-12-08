@@ -96,6 +96,8 @@ export type HomeFigure =
       /** "60% left", or "limit reached". */
       readonly standing: string;
       readonly level: "ok" | "near" | "spent";
+      /** Share of the window's time still remaining (0 to 1), for an even-pace tick. */
+      readonly pace?: number;
       /** "Resets in 2h 52m", where the provider said. */
       readonly note?: string;
     };

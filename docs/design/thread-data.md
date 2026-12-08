@@ -169,10 +169,10 @@
     maintainer's choice, 2026-11-14). In the thread's Environment panel, of
     every kind that has one, an "Outside content · read N times" row with a
     Review action; its globe takes the warning ink only while the mark has
-    effect, that is below Full access. In the composer's row, a 16px globe in
-    the warning ink with no words immediately before the mode control, only
-    below Full access, named "This thread read outside content, so risky
-    actions ask first. See Environment." Neither opens a popover: both
+    effect, that is below Full access. In the composer's bottom bar, an
+    **Outside** pill with a 14px globe in the warning ink among the trailing
+    controls, only below Full access, named "This thread read outside
+    content, so risky actions ask first. See Environment." Neither opens a popover: both
     open the one Review dialog. The mark is read when the thread opens and
     again when a turn starts or settles. Review ("Outside content in this
     thread") lists the sources in plain words with their counts and times (a

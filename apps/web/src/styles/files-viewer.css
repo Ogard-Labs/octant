@@ -88,8 +88,8 @@
 .code-file-explorer__search input {
   height: 28px;
   padding: 0 32px 0 var(--oct-space-8);
-  border-color: var(--input);
-  background: var(--oct-surface);
+  border-color: var(--oct-hairline);
+  background: var(--oct-fill-4);
 }
 
 .code-file-explorer__search-clear {

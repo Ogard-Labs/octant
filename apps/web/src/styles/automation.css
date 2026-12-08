@@ -141,6 +141,16 @@
   --surface-table-columns: minmax(0, 1fr) 7.5rem 7.5rem 2.75rem 2rem;
 }
 
+.automation-center__group-heading {
+  padding: var(--oct-space-2) var(--oct-space-3);
+  border-bottom: 1px solid var(--oct-border-faint);
+  background: color-mix(in oklab, var(--octant-text-strong) 1.5%, transparent);
+}
+
+.automation-center__group:last-child .surface-table__row:last-child {
+  border-bottom: 0;
+}
+
 .automation-center__totals {
   flex: none;
   white-space: nowrap;

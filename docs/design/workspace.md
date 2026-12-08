@@ -127,7 +127,11 @@ composer; these rows had each been added to the page on their own, at four
 places, two of them outside the reading column.
 
 The rows stay mounted while the card is closed, so a read or a review in one
-of them does not restart when it opens. A row that waits for the person (a
+of them does not restart when it opens. Environment defaults to a calm floating
+card beside the thread header and also offers a **Pin** toggle beside Close to
+dock flat as a slim trailing column inside the thread pane (persisted locally;
+maintainer decision, 2026-12-07). Opening Environment never collapses the
+sidebar or closes an open side panel. A row that waits for the person (a
 credential command awaiting review) writes "Review required" on the button in
 the warning ink, the one thing the button says in words. A control elsewhere that leads to a row (the access shortcut)
 opens the card. Escape or a press outside closes it and returns focus to the
@@ -1968,18 +1972,24 @@ surface when a thread appears. They return once the task has a thread
 exception is a draft's Environment, its button and its card, which say where
 the thread will start and are drawn by the draft itself, not the side panel
 (maintainer decision, 2026-12-05; see
-[Start screen: New thread](start-screen.md#new-thread)). An available empty panel opens on a stack of fact cards (Environment with
-the local window's Remote access switch, Local servers, Context, Changes,
-Outputs, Subagents, Running now; see [Right dock and bottom panel](#right-dock-and-bottom-panel))
-under its tab bar, which then holds only the **+**, and every tool opens from
-that + ([Side panel tabs](#side-panel-tabs)).
+[Start screen: New thread](start-screen.md#new-thread)). An available empty
+side panel opens on a centred **Open a tool** launcher listing every tool the
+thread can open (with single-letter shortcuts for the primary tools) instead of
+duplicating Environment inside the side panel (maintainer decision, 2026-12-06);
+its top bar holds the **+** at the start and the bottom-panel and side-panel
+toggles at its trailing edge ([Side panel tabs](#side-panel-tabs)).
 
-**The thread's header controls.** Each thread pane's header ends with the
-thread's own controls, in this order: **Environment**, whose card floats over
-that thread (see [Right dock and bottom panel](#right-dock-and-bottom-panel));
-**Show side panel** / **Hide side panel**; and the bottom panel's toggle,
-**Show bottom panel** / **Hide bottom panel**, where the thread can have one
-(not in Chat, and not in a window 960px wide or narrower). Each is the shell's
+**The thread's header controls.** Each thread pane's header ends with
+**Environment**, whose card floats over that thread (see
+[Right dock and bottom panel](#right-dock-and-bottom-panel)). While the side
+panel is hidden, the focused thread header also ends with the bottom panel's
+toggle (**Show bottom panel** / **Hide bottom panel**, where the thread can have
+one: not in Chat, and not in a window 960px wide or narrower) on the left and
+**Show side panel** on the right. Once the side panel expands on a wide window,
+the bottom panel's toggle (left) and **Hide side panel** (right) move to the
+trailing edge of the side panel's top bar, keeping both panel controls at the
+window's top-right corner while Environment stays anchored to the thread header
+(maintainer decision, 2026-12-06). Each is the shell's
 icon button with a tooltip; the panel toggles carry `aria-expanded` and the side
 one `aria-controls` the panel. Hiding a panel closes nothing: it keeps its tabs,
 the tab in front and any split, and showing it brings back the same panel. The
@@ -2952,20 +2962,7 @@ the latest turns says those rows cover only the turns still listed. There is no 
 Project overviews retain loaded content during same-Project refreshes
 on the same client connection. Changing Project or client clears retained
 content; disconnect and authorization failures remain explicit unavailable
-states. Project memory lives on every mode's Project Overview. Navigator is one host-owned conversation. In a
-window at least 1280px wide it opens in its own panel at the window's right
-edge, 340px to 440px wide, beside the thread and its dock, which move over to
-make room; the sidebar and the icon rail keep their places (the sidebar gives
-width only as **How the width is shared** says), and the window
-stays in use while it is open. In a narrower window it opens as an app-wide
-popover (maintainer request, 2026-12-01: Navigator opens as a popup, or to
-the right in its own panel, and leaves the sidebar and rail alone). It opens
-from its rail icon, the account menu, the command palette's Open Navigator, or
-its chord; the rail icon and the chord close it again. Opening it never
-changes the active Project or thread. The account menu shows
-the Navigator row in every window that has a Navigator, before a model is
-chosen too: Navigator then offers the model chooser in place and saves the
-choice as its default model, and it never picks a model itself. It
+states. Project memory lives on every mode's Project Overview. Navigator is one host-owned conversation. By default it opens as a primary thread in the main workspace stage at every window width, using the full centered reading column of a thread while leaving the sidebar and icon rail in place (maintainer decision, 2026-12-07). On the icon rail, Home leads the places at the top while Navigator (and future pinned bots) sit anchored in the lower rail directly above the usage rings and account control, separated by a hairline rule. Navigator opens from its lower-rail icon, the account menu, the command palette's Open Navigator, or its chord; the rail icon, the chord, or Close return to the active thread underneath without changing the active Project or thread. In addition, Navigator can be added as a tab inside any thread's side dock (from the `+` launcher's **Bots** group, establishing the seam future bots share), automatically binding that thread as Navigator's context chip (`pageThread`) so Navigator receives the thread's context without leaving it. The account menu shows the Navigator row in every window that has a Navigator, before a model is chosen too: Navigator then centers a calm setup card with the model chooser in place and saves the choice as its default model, and it never picks a model itself. It
 shows the conversation with the Chat thread workspace, so a reply
 streams, renders as markdown, shows its tool activity and can be stopped.
 Opening Navigator is what creates the conversation, if the host has none, and
@@ -2973,16 +2970,14 @@ puts it on the configured model; the composer names that model and offers no
 other, and **Change model** opens the setting. Navigator is one surface: its
 head holds its face (the first bot's compass on a round tile), its name and
 three icon controls (read replies aloud, Change model, Close), the thread runs
-to its edges on the head's inset, and the caret starts in the composer. Closed,
-the panel only hides: its conversation keeps following a reply still on its
+to its edges on the head's inset, and the caret starts in the composer. Closed, the main workspace surface only hides: its conversation keeps following a reply still on its
 way, and it opens again where it was, the draft in its composer included.
-The panel is Navigator's alone; other bots keep the conversation tab of
-[Bots](bots.md) (maintainer decision, 2026-12-01). The thread menu is not offered, because
+The thread menu is not offered, because
 Navigator's conversation is not one to file, move or hand off. Beside its name
 (under it in the popover and in Zen)
 the head says which model the host has it on, and "Replying…" while a reply is
-on its way. Above the conversation Navigator shows what is waiting and what is
-in progress on every computer the window reaches, in the Board's words: one
+on its way. Above the conversation in the main workspace Navigator shows what is waiting and what is
+in progress on every computer the window reaches inside a grouped hairline card, in the Board's words: one
 line that counts them, up to four waiting threads that each open their thread,
 and **Show all**, which opens the Agents page. It shows nothing when nothing
 is waiting or in progress. These are the facts the window already reads for
@@ -2991,10 +2986,10 @@ Navigator should be useful in the main window and be the baseline for a bot).
 On Zen's desk each waiting thread on this computer also offers **Pin**, which
 puts it on the desk as a thread card through the desk's own pin, unless it is
 there already. A person hands Navigator a thread by typing `#` in its composer, which offers
-the threads any composer in this window reaches. Its composer also shows a chip
-naming the thread the window is showing ("Sees: Fix login bug"); the next
+the threads any composer in this window reaches. When opened as a thread dock tab, Navigator's composer shows a chip
+naming that thread ("Sees: Fix login bug"); the next
 message carries that thread as a `#thread` mention unless the person removes
-the chip, which stays removed until the window shows a different thread. Zen,
+the chip, which stays removed until the dock binds a different thread. Zen,
 Settings and pages over the workspace offer none, and a Settings page or a
 Project is not offered: the mention names threads only (maintainer decision,
 2026-12-01: chip, sent unless removed). Navigator's model also looks
@@ -3020,7 +3015,7 @@ decision, 2026-12-01). The settings it may ask about are
 the ones for appearance and thread behaviour; for access levels, limits,
 providers and grants it opens the Settings page instead. Asked to show a
 thread or a Settings page, Navigator opens it in the window at once, with no
-card. The panel stays open beside what it showed; the popover steps aside.
+card, stepping out of Navigator's workspace view to show it.
 Above the composer a **Following** list names the threads this window's
 confirmed cards started or messaged, the newest eight, each with its state from
 this computer's active work in the Board's words (or Finished once it is no
@@ -3313,7 +3308,7 @@ This section is how the workspace's screens look. Shared foundations, components
 
 The shell is a CSS grid on the window's ground: the icon rail and the sidebar,
 which stand on the ground itself, then one sheet that holds the central workspace
-and the optional right dock, and beside it Navigator's own sheet while it is open.
+(thread, board, reader, Project overview, or Navigator) and the optional right dock.
 A horizontal bottom panel is an optional sibling below
 the central workspace, on the same sheet. The central pane remains the thread, board, Project
 overview, or Project-level list. Nothing runs across the top of the window: each
@@ -3809,7 +3804,7 @@ window and cut the last destination through its icon at the window's edge.
 
 **Icon rail.** By default (Settings › Sidebar › Icon rail: Always) an icon
 rail stands in its own column in front of the open sidebar, and stays when the
-sidebar is hidden. It is one rail in both states: as wide (44px,
+sidebar is hidden. It is one rail in both states: as wide (52px,
 [DESIGN.md: Window frame](../../DESIGN.md#window-frame)), starting under the window
 row, with the same places in the same order at the same heights, so a place never
 moves when the sidebar is hidden or shown. It stands on the window's own ground,
@@ -3817,14 +3812,13 @@ with the list, and nothing is drawn round it or between the two; the sheet begin
 at the sidebar's right edge, or at the rail's while the sidebar is hidden.
 From the top the rail holds:
 
-1. Navigator, alone over a divider.
-2. Home, then the places.
-3. Under a divider, Projects and More.
-4. Under a divider, a tile for each Project the person pinned, in both states.
-5. Only while the sidebar is hidden: the mode switch, stood on end (with one mode
+1. Home, then the places.
+2. Under a divider, Projects and More.
+3. Under a divider, a tile for each Project the person pinned, in both states.
+4. Only while the sidebar is hidden: the mode switch, stood on end (with one mode
    there is none), then the first Projects of the automatic list, up to six tiles
    with the pinned ones.
-6. The foot: plan usage and the account face.
+5. The foot: Navigator over a divider, then plan usage and the account face.
 
 The pinned Projects come before the mode switch because they stand in both states;
 after it they would move each time the sidebar was hidden. New thread and Search are
@@ -3832,8 +3826,9 @@ not on the rail: they are in the sidebar's header, and among the window's contro
 while it is hidden. A place the person has hidden is hidden on the rail in both
 states, Projects among them.
 
-Navigator, the first bot, leads the rail
-in both states, before Home, in every window that has a Navigator: its
+Navigator, the first bot, stands at the rail's foot
+in both states, over a divider above plan usage and the account face, in every
+window that has a Navigator (maintainer decision, 2026-12-07): its
 icon opens and closes Navigator, shows as pressed while Navigator is open (it
 is not a place, so the current place stays marked), and focus goes back to
 where the person was when Navigator closes. Its face is round, as the person's
@@ -3857,7 +3852,7 @@ stay as tiles in a sidebar with no rail beside it, maintainer request,
 rows the person keeps shown (Settings › Sidebar › Sidebar destinations decides
 which and in what order, for the rail as for the sidebar). More holds the menu-only
 destinations and Customize sidebar. A Project tile shows its icon, or its initial
-outlined at icon size in the icons' muted ink, on the rail's own 32px face; a
+outlined at icon size in the icons' muted ink, on the rail's own 36px squircle face; a
 context menu on a pinned one unpins it. The Activity feed is not a rail place: it is one of the list's three
 arrangements, chosen on the list itself, and its rail button changed how the
 list was drawn while looking like a page (and opened a hidden sidebar to do it;
@@ -3865,13 +3860,12 @@ maintainer request, 2026-11-25). The sidebar keeps its two-row head (the filter
 field and New thread; then the Project scope, the view-and-filter control and the
 mode switch, [DESIGN.md: Window frame](../../DESIGN.md#window-frame)) and the
 threads; its profile row is not drawn beside the rail, whose account face is
-the same control, so nothing is offered twice. Rail icons are 20px on a 32px face,
-larger than the 16px of a row's icon, which has a label beside it: at 16px the rail
-read as a column of small marks (maintainer request, 2026-11-30), and at 18px on a
-28px face it still read as small and thin (maintainer request, 2026-12-03). A
+the same control, so nothing is offered twice. Rail icons are 18px on a 36px squircle face (20px for Project icons),
+larger than the 16px of a row's icon, which has a label beside it, with 8px
+between faces for crisp spacing (maintainer request, 2026-12-07). A
 selected place keeps its glyph and takes the
-face's fill and the primary ink; a count is a small filled badge on the face's
-upper trailing corner (16px tall, `--oct-text-2xs`, tabular figures, 99+ past
+face's fill, a subtle inset hairline, and the primary ink; a count is a small filled badge tucked inside the face's
+upper trailing corner (14px tall, `--oct-text-2xs`, tabular figures, 99+ past
 99), in the destination's hue under Colour and the secondary ink under Mono,
 with the digits in the ground's colour, a 2px ring of the ground and no border. It replaces the plain
 numeral of 2026-11-28, whose two digits were drawn across the glyph's own
@@ -4227,8 +4221,9 @@ stands any more. On a Mac its empty run moves the window, as the header's
 does, while the tabs, their closes and the + take a press. The tabs are a
 tablist named "Side panel" with one Tab stop: the arrows, Home and End move
 between tabs and bring one to the front, and a tab that does not fit scrolls
-into view as it is chosen. With no tool open the bar holds only the +, over
-the overview.
+into view as it is chosen. With no tool open the bar holds the + at the start
+and the panel toggles at its end, over the centred **Open a tool** launcher
+listing every available tool for the thread (maintainer decision, 2026-12-06).
 
 **The +.** At the bar's end a **+** named "Open a tool" opens a menu of every
 tool the thread can use, grouped as the overview groups them, then the pull
@@ -5624,7 +5619,7 @@ user's home, and stored by its real path when chosen; see
 mirror under its `Artifacts` subfolder until a mirror setting says otherwise. It sits at the top of home rather than in
 `~/Documents`, which macOS guards with a privacy prompt. Work always offers its
 default Project. Code has one choice, the `requireGitRepository` setting ("Code
-needs a Git repository", on by default). Off, a Code thread may start in a
+needs a Git repository", off by default; maintainer decision, 2026-12-07). Off, a Code thread may start in a
 folder that is not a repository on a `plain-folder` checkout whose head is
 `none`, and that includes the Code default Project; every Git-backed feature
 reports itself unavailable there rather than inventing a revision. On, both are

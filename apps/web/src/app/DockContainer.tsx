@@ -69,6 +69,7 @@ import { ThreadUtilityDockContent } from "../shell/ThreadUtilityDockContent";
 import type { useThreadUtilityPresentation } from "../shell/useThreadUtilityPresentation";
 import type { describeUtilityTabs } from "../shell/utilityTabs";
 import type { WrittenDocumentOffers } from "../shell/writtenDocuments";
+import type { NavigatorDockContext } from "../shell/dockModuleContext";
 import type { createLaunchedShellClients } from "./createLaunchedShellClients";
 import type { ShellActions } from "./shellActions";
 import type { ShellNavigationModel } from "./shellNavigationModel";
@@ -186,8 +187,12 @@ export interface DockContainerProps {
   readonly dockThreadHost?: string;
   /** Whether the dock's thread runs on this computer rather than a paired one. */
   readonly dockThreadOnThisComputer: boolean;
+  /** Live title of the dock's active thread, handed to thread-scoped bots. */
+  readonly dockThreadTitle?: string;
   readonly dockThreadKey?: ThreadUtilityDockKey;
   readonly hostBridge?: OctantHostBridge;
+  /** Navigator context when Navigator is open as a dock tab in this thread. */
+  readonly navigatorDock?: NavigatorDockContext;
   readonly isNarrow: boolean;
   /** What the panes of a split keep between them beside the dock. */
   readonly splitPrimaryMinimum?: number | undefined;
@@ -290,7 +295,9 @@ const DockContainerBody = memo(function DockContainerBody(props: DockContainerPr
     dockThreadHost,
     dockThreadKey,
     dockThreadOnThisComputer,
+    dockThreadTitle,
     isNarrow,
+    navigatorDock,
     splitPrimaryMinimum,
     navigation,
     overviewThread,
@@ -464,6 +471,7 @@ const DockContainerBody = memo(function DockContainerBody(props: DockContainerPr
         {...(codeDiffLayout === undefined ? {} : { codeDiffLayout })}
         codeProviderGroups={codeProviderGroups}
         {...(props.hostBridge === undefined ? {} : { hostBridge: props.hostBridge })}
+        {...(navigatorDock === undefined ? {} : { navigator: navigatorDock })}
         planClient={planClient}
         pullRequestReviewClient={pullRequestReviewClient}
         shipClient={shipClient}
@@ -517,6 +525,7 @@ const DockContainerBody = memo(function DockContainerBody(props: DockContainerPr
           ...(dockThread.checkoutId === undefined ? {} : { checkoutId: dockThread.checkoutId }),
           ...(dockThreadHostId === undefined ? {} : { hostId: dockThreadHostId }),
           ...(activeProjectId === undefined ? {} : { projectId: activeProjectId }),
+          ...(dockThreadTitle === undefined ? {} : { threadTitle: dockThreadTitle }),
         }}
         surface={surface}
         {...(utilityTab === undefined ? {} : { utilityTabId: utilityTab.id })}
@@ -830,6 +839,11 @@ const DockContainerBody = memo(function DockContainerBody(props: DockContainerPr
           }
           return threadUtility(utilityTab.surface, utilityTab);
         }}
+        navigator={
+          bottomPanelOpen && activeBottomSurface?.id === "navigator"
+            ? undefined
+            : threadUtility("navigator")
+        }
         sideChat={
           bottomPanelOpen && activeBottomSurface?.id === "side-chat"
             ? undefined

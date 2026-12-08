@@ -89,30 +89,30 @@
   );
   --oct-wash-hover: color-mix(
     in oklab,
-    var(--octant-text-strong) calc(3.5% * var(--oct-contrast-scale, 1)),
+    var(--octant-text-strong) calc(4.5% * var(--oct-contrast-scale, 1)),
     transparent
   );
   --oct-wash-selected: color-mix(
     in oklab,
-    var(--octant-text-strong) calc(7% * var(--oct-contrast-scale, 1)),
+    var(--octant-text-strong) calc(9.5% * var(--oct-contrast-scale, 1)),
     transparent
   );
-  /* The step under a pointer held down on a row: past hover (3.5%) and the
-     selected fill (7%), so a press shows on any row without a transition and
+  /* The step under a pointer held down on a row: past hover (4.5%) and the
+     selected fill (9.5%), so a press shows on any row without a transition and
      without moving it. */
   --oct-wash-pressed: color-mix(
     in oklab,
-    var(--octant-text-strong) calc(10% * var(--oct-contrast-scale, 1)),
+    var(--octant-text-strong) calc(12.5% * var(--oct-contrast-scale, 1)),
     transparent
   );
   --oct-hairline: color-mix(
     in oklab,
-    var(--octant-text-strong) calc(10% * var(--oct-contrast-scale, 1)),
+    var(--octant-text-strong) calc(8% * var(--oct-contrast-scale, 1)),
     transparent
   );
   --oct-hairline-strong: color-mix(
     in oklab,
-    var(--octant-text-strong) calc(14% * var(--oct-contrast-scale, 1)),
+    var(--octant-text-strong) calc(13% * var(--oct-contrast-scale, 1)),
     transparent
   );
 

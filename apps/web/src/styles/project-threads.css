@@ -586,29 +586,64 @@
   flex: 1 1 auto;
 }
 
-/* The Snoozed and Put away shelves share the archive shelf's quiet summary
-   row; their rows are ordinary thread rows, so nothing else is restyled. */
+/* The Snoozed and Settled shelves pair count + chevron on the right edge like
+   every other sidebar group heading. */
+.project-shelf > summary {
+  gap: var(--oct-space-1);
+  font-size: var(--oct-text-xs);
+  font-weight: var(--oct-weight-regular);
+}
+
+.project-shelf > summary > svg {
+  order: 2;
+  width: var(--oct-icon-xs);
+  height: var(--oct-icon-xs);
+  opacity: 0.65;
+}
+
+.project-shelf > summary:hover {
+  color: var(--oct-fg);
+}
+
+.project-shelf > summary:hover > svg {
+  opacity: 1;
+}
+
 .project-shelf > .project-threads {
-  margin-top: 4px;
+  margin-top: var(--oct-space-1);
 }
 
 /* Working and Settled stay at the foot of Status and the Activity feed while
-   the list above scrolls. The cap keeps a long Working list from taking the
-   sidebar; past it the foot scrolls inside itself. It paints no ground: an
-   opaque one drew a slab on the translucent sidebar. */
+   the list above scrolls. Running threads get subtle card-like elevation so
+   active work stands clearly apart at a glance. */
 .sidebar-live-dock {
   flex: none;
   max-height: 40%;
-  margin-top: var(--oct-space-1);
-  padding-top: var(--oct-space-1);
+  margin-top: var(--oct-space-2);
+  padding-top: var(--oct-space-2);
   overflow-y: auto;
   border-top: 1px solid var(--oct-hairline);
+}
+
+.sidebar-live-dock .sidebar-navigation__thread {
+  border-radius: var(--oct-radius-md);
+  background: var(--oct-fill-4);
+  box-shadow: inset 0 0 0 1px var(--oct-border-faint);
+}
+
+.sidebar-live-dock .sidebar-navigation__thread:hover {
+  background: var(--oct-fill-3);
+}
+
+.sidebar-live-dock .sidebar-navigation__thread[aria-current="page"] {
+  background: var(--oct-wash-selected);
+  box-shadow: inset 0 0 0 1px var(--oct-hairline);
 }
 
 /* Working and Settled are two headings of one foot, so Settled takes the group
    heading's gaps and weight rather than a shelf's. */
 .sidebar-live-dock > .project-shelf {
-  margin-top: var(--oct-space-1);
+  margin-top: var(--oct-space-2);
 }
 
 .sidebar-live-dock > .project-shelf > summary {

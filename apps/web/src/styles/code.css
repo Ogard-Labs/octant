@@ -782,20 +782,27 @@ html[data-octant-increased-contrast="true"] .code-editor-pane__warning {
   min-width: 0;
   align-items: center;
   justify-content: flex-start;
-  gap: var(--oct-space-2);
+  gap: var(--oct-space-1);
   /* The menu trigger's 1px transparent border is inside its edge: it comes out
-     of the inset so the glyph column starts at the rows' x. */
-  padding: 0 calc(var(--oct-nav-inset) - 1px);
-  color: var(--octant-text-secondary);
+     of the inset so the glyph column starts at the rows' x, with compact
+     trailing space so "All Projects" fits whole beside the mode switch. */
+  padding: 0 var(--oct-space-1) 0 calc(var(--oct-nav-inset) - 1px);
+  color: var(--oct-fg-strong);
   font-size: var(--oct-text-detail);
-  font-weight: var(--oct-weight-medium);
+  font-weight: var(--oct-weight-strong);
   text-align: start;
 }
 
-.code-project-views__trigger > span:last-child {
+.code-project-views__name {
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.code-project-views__chevron {
+  flex: none;
+  color: var(--oct-meta);
 }
 
 .code-project-views__inline {

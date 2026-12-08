@@ -493,7 +493,7 @@ describe("ComposerModelPicker", () => {
     await user.click(screen.getByRole("combobox", { name: "Sidekick" }));
     await user.click(await screen.findByRole("option", { name: "Luna High" }));
     expect(onSelect).toHaveBeenLastCalledWith({ providerInstanceId: providerA, modelId: "pair-c" });
-    await user.click(screen.getByRole("button", { name: "Fast" }));
+    await user.click(screen.getByRole("switch", { name: "Fast mode" }));
     expect(onModelOptionChange).toHaveBeenLastCalledWith("speed", "fast");
     expect(
       readRememberedModelOptions(configured, {
@@ -524,7 +524,7 @@ describe("ComposerModelPicker", () => {
         modelId: decodeProviderModelId("pair-b"),
       }),
     ).toEqual({ thought_level: "high", speed: "fast" });
-    await user.click(screen.getByRole("button", { name: "Standard" }));
+    await user.click(screen.getByRole("switch", { name: "Fast mode" }));
     expect(onModelOptionChange).toHaveBeenLastCalledWith("speed", "standard");
   });
 
@@ -556,7 +556,10 @@ describe("ComposerModelPicker", () => {
       await user.click(await screen.findByRole("option", { name: "Frontier B" }));
       expect(screen.getByRole("combobox", { name: "Lead" })).toBeDisabled();
       expect(screen.getByRole("combobox", { name: "Sidekick" })).toBeDisabled();
-      expect(screen.getByRole("button", { name: "Fast" })).toBeDisabled();
+      expect(screen.getByRole("switch", { name: "Fast mode" })).toHaveAttribute(
+        "aria-disabled",
+        "true",
+      );
       await user.click(screen.getByRole("button", { name: "High" }));
       expect(onModelOptionChange).not.toHaveBeenCalled();
       await user.click(screen.getByRole("combobox", { name: "Sidekick" }));
@@ -1170,7 +1173,7 @@ describe("ComposerModelPicker", () => {
       within(levels)
         .getAllByRole("button")
         .map((b) => b.textContent),
-    ).toEqual(["Low", "Medium", "High"]);
+    ).toEqual(["Auto", "Low", "Medium", "High"]);
     expect(within(levels).getByRole("button", { name: "Medium" })).toHaveAttribute(
       "aria-pressed",
       "true",
@@ -1188,10 +1191,14 @@ describe("ComposerModelPicker", () => {
       "true",
     );
     expect(head).toHaveTextContent(/^EffortHigh$/);
-    // A second press on the chosen level returns to the provider default,
-    // which the head then names.
+    // Pressing the chosen level again (or clicking Auto) returns to the
+    // provider default, highlighting Auto and naming Default in the head.
     await user.click(within(levels).getByRole("button", { name: "High" }));
     expect(onModelOptionChange).toHaveBeenLastCalledWith("effort", undefined);
+    expect(within(levels).getByRole("button", { name: "Auto" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
     expect(head).toHaveTextContent(/^EffortDefault$/);
   });
 
@@ -1314,7 +1321,7 @@ describe("ComposerModelPicker", () => {
     expect(screen.queryByRole("group", { name: "Reasoning level" })).toBeNull();
   });
 
-  it("chooses Standard or Fast from the footer and shows the chosen tier at once", async () => {
+  it("toggles Fast mode from an inline switch in the footer and reflects the change at once", async () => {
     const user = userEvent.setup();
     const onModelOptionChange = vi.fn();
     render(
@@ -1330,18 +1337,37 @@ describe("ComposerModelPicker", () => {
 
     await user.click(screen.getByRole("button", { name: "Provider and model" }));
     const tier = await screen.findByRole("group", { name: "Service tier" });
-    expect(within(tier).getByRole("button", { name: "Standard" })).toHaveAttribute(
-      "aria-pressed",
-      "true",
-    );
-    await user.click(within(tier).getByRole("button", { name: "Fast" }));
+    const toggle = within(tier).getByRole("switch", { name: "Fast mode" });
+    expect(toggle).toHaveAttribute("aria-checked", "false");
+    await user.click(toggle);
     expect(onModelOptionChange).toHaveBeenLastCalledWith("service-tier", "fast");
-    expect(within(tier).getByRole("button", { name: "Fast" })).toHaveAttribute(
-      "aria-pressed",
-      "true",
-    );
-    await user.click(within(tier).getByRole("button", { name: "Standard" }));
+    expect(toggle).toHaveAttribute("aria-checked", "true");
+    await user.click(toggle);
     expect(onModelOptionChange).toHaveBeenLastCalledWith("service-tier", undefined);
+    expect(toggle).toHaveAttribute("aria-checked", "false");
+  });
+
+  it("offers a tier that is not a faster one as a named choice, not as the Fast mode switch", async () => {
+    const user = userEvent.setup();
+    const onModelOptionChange = vi.fn();
+    render(
+      <ComposerModelPicker
+        groups={groups()}
+        modelOptions={[{ id: "service-tier", displayName: "Service tier", values: ["flex"] }]}
+        onModelOptionChange={onModelOptionChange}
+        onSelect={vi.fn()}
+        selectedModelId={modelOne}
+        selectedProviderInstanceId={providerA}
+      />,
+    );
+
+    await user.click(screen.getByRole("button", { name: "Provider and model" }));
+    const tier = await screen.findByRole("group", { name: "Service tier" });
+    // A switch here read "Flex" over "Faster tokens when available".
+    expect(within(tier).queryByRole("switch")).toBeNull();
+    expect(screen.queryByText("Faster tokens when available")).toBeNull();
+    await user.click(within(tier).getByRole("button", { name: "Flex" }));
+    expect(onModelOptionChange).toHaveBeenLastCalledWith("service-tier", "flex");
   });
 
   it("keeps the tier row as a quiet line saying why when the model has no faster tier", async () => {
@@ -1418,9 +1444,9 @@ describe("ComposerModelPicker shortcuts and long lists", () => {
     });
   });
 
-  it("marks the chosen model with a check and no selected fill, before its digit hint", async () => {
+  it("marks the chosen model with a selected row wash and a check before its digit hint", async () => {
     const user = userEvent.setup();
-    const { container } = render(
+    render(
       <ComposerModelPicker
         groups={longGroups(12)}
         onSelect={vi.fn()}
@@ -1436,11 +1462,10 @@ describe("ComposerModelPicker shortcuts and long lists", () => {
       chosen.querySelector(".composer-model-picker__model-check"),
     );
     expect(list.querySelectorAll(".composer-model-picker__model-check")).toHaveLength(1);
-    expect(list.querySelector('[class*="--selected"]')).toBeNull();
-    expect(container.ownerDocument.querySelector('[class*="row--selected"]')).toBeNull();
+    expect(chosen.parentElement).toHaveClass("composer-model-picker__row--selected");
   });
 
-  it("draws the model search as the shared filled field", async () => {
+  it("places a borderless search header at the top of the model picker", async () => {
     const user = userEvent.setup();
     render(
       <ComposerModelPicker
@@ -1452,10 +1477,12 @@ describe("ComposerModelPicker shortcuts and long lists", () => {
     );
     await user.click(screen.getByRole("button", { name: "Provider and model" }));
     const search = await screen.findByRole("searchbox", { name: "Search models" });
-    expect(search.closest("label")).toHaveClass("octant-popover-search");
+    const label = search.closest("label");
+    expect(label).toHaveClass("composer-model-picker__search");
+    expect(label).not.toHaveClass("octant-popover-search");
   });
 
-  it("shows all six reasoning levels in full", async () => {
+  it("shows Auto alongside all six reasoning levels in full", async () => {
     const user = userEvent.setup();
     render(
       <ComposerModelPicker
@@ -1480,7 +1507,7 @@ describe("ComposerModelPicker shortcuts and long lists", () => {
       within(levels)
         .getAllByRole("button")
         .map((segment) => segment.textContent),
-    ).toEqual(["Low", "Medium", "High", "Extra high", "Max", "Ultra"]);
+    ).toEqual(["Auto", "Low", "Medium", "High", "Extra high", "Max", "Ultra"]);
   });
 
   it("sends a typed letter to the search field from anywhere in the picker", async () => {

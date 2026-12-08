@@ -81,14 +81,20 @@ describe("composer limit windows", () => {
     ]);
   });
 
-  it("answers from the Code thread's own report when the snapshot has no windows", () => {
+  it("answers from the Code thread's own report when the snapshot has no windows without false-alarm warning ink above 20% left", () => {
     const rows = composerLimitWindows({
       now,
       snapshot: snapshotWith([]),
-      fallback: fallbackWith([{ window: "primary_5h", status: "warning", utilization: 0.4 }]),
+      fallback: fallbackWith([
+        { window: "primary_5h", status: "warning", utilization: 0.4 },
+        { window: "secondary_7d", status: "warning", utilization: 0.85 },
+      ]),
     });
 
-    expect(rows.map((row) => [row.short, row.percent, row.level])).toEqual([["5h", 60, "near"]]);
+    expect(rows.map((row) => [row.short, row.percent, row.level])).toEqual([
+      ["5h", 60, "ok"],
+      ["Week", 15, "near"],
+    ]);
   });
 
   it("names the provider's scope when it named one", () => {

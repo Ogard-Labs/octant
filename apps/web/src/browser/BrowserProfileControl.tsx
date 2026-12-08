@@ -152,7 +152,7 @@ export function BrowserProfileControl(props: BrowserProfileControlProps) {
           }
           triggerClassName={
             props.iconOnly === true
-              ? `${octantButtonClassName({ variant: "ghost", size: "icon" })} shell-icon-button${stored ? " browser-workspace__profile--named" : ""}`
+              ? `${octantButtonClassName({ variant: "ghost", size: "icon-sm" })} shell-icon-button${stored ? " browser-workspace__profile--named" : ""}`
               : "browser-profile-control"
           }
           triggerDisabled={props.disabled === true}

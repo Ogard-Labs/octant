@@ -119,7 +119,7 @@ describe("ExtensionToolApprovalPrompt", () => {
         .map((button) => [button.textContent, button.getAttribute("data-variant")]),
     ).toEqual([
       ["Decline", "outline"],
-      ["Always allow for these recipients", "ghost"],
+      ["Always allow for these recipients", "secondary"],
       ["Allow once", "solid"],
     ]);
     await user.click(

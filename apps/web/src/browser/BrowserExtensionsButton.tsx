@@ -164,7 +164,7 @@ export function BrowserExtensionsButton(props: BrowserExtensionsButtonProps) {
             {props.agentDriving ? <span>{extensions.length}</span> : null}
           </>
         }
-        triggerClassName={`${octantButtonClassName({ variant: "ghost", size: "icon" })} shell-icon-button`}
+        triggerClassName={`${octantButtonClassName({ variant: "ghost", size: "icon-sm" })} shell-icon-button`}
         triggerLabel={
           props.agentDriving
             ? `Extensions: ${String(extensions.length)} on in this profile and visible to the agent`

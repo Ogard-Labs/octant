@@ -2,6 +2,7 @@ import { useMemo, useRef, useState, type KeyboardEvent } from "react";
 import type { ProjectId } from "@octant/contracts/projects";
 import { homeRelativePath } from "../lib/homeRelativePath";
 import { isApplePlatform } from "../platform";
+import { ProjectMark } from "../projects/ProjectMark";
 import { OctantDialog } from "../ui/base/OctantDialog";
 import { OctantKbd } from "../ui/base/OctantKbd";
 import {
@@ -10,7 +11,7 @@ import {
   OctantListboxOption,
   useOctantListbox,
 } from "../ui/base/OctantListbox";
-import { CornerDownLeft, Search } from "../ui/icons";
+import { CircleDashed, CornerDownLeft, Plus, Search } from "../ui/icons";
 
 /** One Project New thread can start in: its name, the computer it is on and its folder. */
 export interface NewThreadProjectChoice {
@@ -25,59 +26,77 @@ export interface NewThreadProjectChoice {
 export interface NewThreadProjectListProps {
   readonly projects: ReadonlyArray<NewThreadProjectChoice>;
   readonly currentProjectId?: ProjectId | undefined;
-  /** Whether the mode can start a thread with no folder, which No project offers. */
+  /** Whether the picker offers "No project" (starts an unscoped thread or default folder). */
   readonly offersNoProject: boolean;
   /** The Project picked, or undefined for No project. */
   readonly onPick: (projectId: ProjectId | undefined) => void;
-  /** Escape or a press outside: nothing changes. */
+  /** Opens the add-project flow directly from the picker. */
+  readonly onAddProject?: () => void;
+  /** Footer label for Escape (e.g., "Open draft" from the shell, "Close" from an open draft). */
+  readonly closeHint?: string;
+  /** Escape or a press outside. */
   readonly onClose: () => void;
 }
 
 type Row =
   | { readonly kind: "project"; readonly project: NewThreadProjectChoice }
-  | { readonly kind: "no-project" };
+  | { readonly kind: "no-project" }
+  | { readonly kind: "add-project" };
 
 const RESULTS_ID = "new-thread-projects-results";
 const NO_PROJECT_LABEL = "No project";
+const ADD_PROJECT_LABEL = "Add project…";
 
 function optionId(index: number): string {
   return `new-thread-projects-option-${index}`;
 }
 
 /**
- * The current Project first, then the rest in the catalog's order, narrowed by
- * what the person typed against the name and the folder. No project ends the
- * list where the mode offers it and the words still match it.
+ * The current Project first, then No project (when offered), then the rest in
+ * the catalog's order, narrowed by what the person typed against the name and
+ * the folder, ending with Add project… when offered.
  */
 export function newThreadProjectRows(input: {
   readonly projects: ReadonlyArray<NewThreadProjectChoice>;
   readonly currentProjectId?: ProjectId | undefined;
   readonly offersNoProject: boolean;
+  readonly offersAddProject?: boolean;
   readonly query: string;
 }): ReadonlyArray<Row> {
   const query = input.query.trim().toLowerCase();
   const matches = (text: string) => query === "" || text.toLowerCase().includes(query);
   const isCurrent = (project: NewThreadProjectChoice) =>
     input.currentProjectId !== undefined && String(project.id) === String(input.currentProjectId);
-  const ordered = [
-    ...input.projects.filter(isCurrent),
-    ...input.projects.filter((project) => !isCurrent(project)),
-  ];
+  const currentProjects = input.projects
+    .filter(isCurrent)
+    .filter((project) => matches(project.name) || matches(project.folder))
+    .map((project): Row => ({ kind: "project", project }));
+  const otherProjects = input.projects
+    .filter((project) => !isCurrent(project))
+    .filter((project) => matches(project.name) || matches(project.folder))
+    .map((project): Row => ({ kind: "project", project }));
+  const orderedProjects = [...currentProjects, ...otherProjects];
+  const noProject: ReadonlyArray<Row> =
+    input.offersNoProject && matches(NO_PROJECT_LABEL) ? [{ kind: "no-project" }] : [];
+  const addProject: ReadonlyArray<Row> =
+    input.offersAddProject === true && (query === "" || matches("add project"))
+      ? [{ kind: "add-project" }]
+      : [];
+  const [firstProject, ...restProjects] = orderedProjects;
   return [
-    ...ordered
-      .filter((project) => matches(project.name) || matches(project.folder))
-      .map((project): Row => ({ kind: "project", project })),
-    ...(input.offersNoProject && matches(NO_PROJECT_LABEL)
-      ? [{ kind: "no-project" } as const]
-      : []),
+    ...(firstProject === undefined ? [] : [firstProject]),
+    ...noProject,
+    ...restProjects,
+    ...addProject,
   ];
 }
 
 /**
- * Where New thread starts: a list of Projects over the window. Picking one
- * opens a ready draft in it; Escape closes the list and changes nothing
- * (maintainer decision, 2026-12-05). The first nine Projects answer Mod+1 to
- * Mod+9, so a person who knows the order never leaves the keyboard's home row.
+ * Where New thread starts: a searchable Project picker over the window.
+ * Picking a Project or No project opens a ready draft there; Add project…
+ * starts the add-project dialog; Escape closes or opens the ready draft screen
+ * (maintainer decision, 2026-12-07). The first nine Projects answer Mod+1 to
+ * Mod+9, and No project answers Alt+Mod+N.
  */
 export function NewThreadProjectList(props: NewThreadProjectListProps) {
   const inputRef = useRef<HTMLInputElement>(null);
@@ -89,12 +108,17 @@ export function NewThreadProjectList(props: NewThreadProjectListProps) {
         projects: props.projects,
         currentProjectId: props.currentProjectId,
         offersNoProject: props.offersNoProject,
+        offersAddProject: props.onAddProject !== undefined,
         query,
       }),
-    [props.currentProjectId, props.offersNoProject, props.projects, query],
+    [props.currentProjectId, props.offersNoProject, props.onAddProject, props.projects, query],
   );
   const pick = (row: Row | undefined) => {
     if (row === undefined) return;
+    if (row.kind === "add-project") {
+      props.onAddProject?.();
+      return;
+    }
     props.onPick(row.kind === "project" ? row.project.id : undefined);
   };
   const listbox = useOctantListbox({
@@ -110,6 +134,17 @@ export function NewThreadProjectList(props: NewThreadProjectListProps) {
       if (row === undefined) return;
       event.preventDefault();
       pick(row);
+      return;
+    }
+    if (
+      props.offersNoProject &&
+      mod &&
+      event.altKey &&
+      !event.shiftKey &&
+      event.key.toLowerCase() === "n"
+    ) {
+      event.preventDefault();
+      props.onPick(undefined);
       return;
     }
     listbox.handleKeyDown(event);
@@ -136,7 +171,7 @@ export function NewThreadProjectList(props: NewThreadProjectListProps) {
             listbox.setActiveIndex(0);
           }}
           onKeyDown={onKeyDown}
-          placeholder="Start a thread in…"
+          placeholder="Search projects…"
           ref={inputRef}
           value={query}
         />
@@ -144,29 +179,44 @@ export function NewThreadProjectList(props: NewThreadProjectListProps) {
       <OctantListbox
         activeDescendantId={active >= 0 && rows.length > 0 ? optionId(active) : undefined}
         aria-label="Projects"
-        className="command-palette__results"
+        className="command-palette__results new-thread-projects__list"
         id={RESULTS_ID}
       >
         {rows.length === 0 ? <p className="command-palette__empty">No Project matches.</p> : null}
         {rows.map((row, index) => {
-          const number = numbered.indexOf(row) + 1;
+          const number = row.kind === "project" ? numbered.indexOf(row) + 1 : 0;
           const current =
             row.kind === "project" &&
             props.currentProjectId !== undefined &&
             String(row.project.id) === String(props.currentProjectId);
+          const locationPath =
+            row.kind === "project"
+              ? row.project.folder === ""
+                ? row.project.location
+                : `${row.project.location} · ${homeRelativePath(row.project.folder)}`
+              : "";
           const detail =
             row.kind === "no-project"
-              ? "A thread with no folder"
-              : row.project.folder === ""
-                ? row.project.location
-                : `${row.project.location} · ${homeRelativePath(row.project.folder)}`;
+              ? "Start without a project"
+              : row.kind === "add-project"
+                ? "Choose a folder or clone a repository"
+                : current
+                  ? `Current · ${locationPath}`
+                  : locationPath;
+          const rowKey =
+            row.kind === "project"
+              ? String(row.project.id)
+              : row.kind === "no-project"
+                ? "no-project"
+                : "add-project";
           return (
             <OctantListboxOption
               as="div"
               className="command-palette__result new-thread-projects__row"
               data-active={index === active}
+              data-row-kind={row.kind}
               id={optionId(index)}
-              key={row.kind === "project" ? String(row.project.id) : "no-project"}
+              key={rowKey}
               onClick={() => pick(row)}
               onMouseMove={() => listbox.setActiveIndex(index)}
               selected={index === active}
@@ -174,23 +224,44 @@ export function NewThreadProjectList(props: NewThreadProjectListProps) {
                 ? { title: row.project.folder }
                 : {})}
             >
-              <span className="command-palette__result-title new-thread-projects__name">
-                {row.kind === "project" ? row.project.name : NO_PROJECT_LABEL}
+              <span aria-hidden="true" className="new-thread-projects__icon">
+                {row.kind === "project" ? (
+                  <ProjectMark name={row.project.name} projectId={String(row.project.id)} />
+                ) : row.kind === "no-project" ? (
+                  <CircleDashed size={16} />
+                ) : (
+                  <Plus size={16} />
+                )}
               </span>
-              <span className="command-palette__result-detail">{detail}</span>
-              {current ? <span className="new-thread-projects__current">Current</span> : null}
-              {number > 0 ? (
-                <OctantKbd className="command-palette__shortcut">
-                  {apple ? `⌘${number}` : `Ctrl+${number}`}
-                </OctantKbd>
-              ) : null}
-              <span
-                aria-hidden={index !== active}
-                className="command-palette__result-hint"
-                data-visible={index === active}
-              >
-                <CornerDownLeft aria-hidden="true" size={12} />
-                <span>Enter</span>
+              <span className="new-thread-projects__copy">
+                <span className="command-palette__result-title new-thread-projects__name">
+                  {row.kind === "project"
+                    ? row.project.name
+                    : row.kind === "no-project"
+                      ? NO_PROJECT_LABEL
+                      : ADD_PROJECT_LABEL}
+                </span>
+                <span className="command-palette__result-detail new-thread-projects__meta">
+                  {detail}
+                </span>
+              </span>
+              <span className="new-thread-projects__trail">
+                {number > 0 ? (
+                  <OctantKbd className="command-palette__shortcut" form="bare">
+                    {apple ? `⌘${number}` : `Ctrl+${number}`}
+                  </OctantKbd>
+                ) : row.kind === "no-project" ? (
+                  <OctantKbd className="command-palette__shortcut" form="bare">
+                    {apple ? "⌥⌘N" : "Alt+Ctrl+N"}
+                  </OctantKbd>
+                ) : null}
+                <span
+                  aria-hidden={index !== active}
+                  className="command-palette__result-hint"
+                  data-visible={index === active}
+                >
+                  <CornerDownLeft aria-hidden="true" size={12} />
+                </span>
               </span>
             </OctantListboxOption>
           );
@@ -200,9 +271,15 @@ export function NewThreadProjectList(props: NewThreadProjectListProps) {
         <p className="command-palette__scope" role="note">
           Nothing starts until you send the first message.
         </p>
-        <span aria-hidden="true" className="command-palette__close-hint">
-          <OctantKbd>Esc</OctantKbd>
-          <span>Close</span>
+        <span aria-hidden="true" className="command-palette__footer-keys">
+          <span className="command-palette__close-hint">
+            <OctantKbd>↵</OctantKbd>
+            <span>Select</span>
+          </span>
+          <span className="command-palette__close-hint">
+            <OctantKbd>Esc</OctantKbd>
+            <span>{props.closeHint ?? "Close"}</span>
+          </span>
         </span>
       </footer>
     </OctantDialog>

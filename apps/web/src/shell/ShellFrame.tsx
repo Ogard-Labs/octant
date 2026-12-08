@@ -9,6 +9,7 @@ import {
 import type { SidebarVibrancyMode, ThemeSettings, ThemeTypography } from "@octant/contracts/theme";
 import type { ResolvedSidebarMaterial } from "./hostBridge";
 import type { TranscriptTextSize, TranscriptWidth } from "@octant/contracts/shell";
+import { signalNativeSurfaceLayoutChange } from "../browser/useNativeBrowserSurface";
 import { setEnvironmentCardHost } from "./environmentCardHost";
 import { ShellResizeHandle } from "./ShellResizeHandle";
 import { ThemeTypographyProvider } from "../theme/TypographyProvider";
@@ -53,6 +54,7 @@ export interface ShellFrameProps {
   readonly navigatorPanelOpen?: boolean;
   readonly sidebarResizable: boolean;
   readonly sidebarVibrancyMode?: SidebarVibrancyMode;
+  readonly workspaceMaterial?: "opaque" | "system";
   readonly sidebarWidth: number;
   readonly standaloneSurface?: ReactNode;
   /**
@@ -223,6 +225,7 @@ function useWorkspaceWidthVariable(layer: RefObject<HTMLDivElement | null>, pres
       const width = node.clientWidth;
       if (width <= 0) return;
       node.style.setProperty("--octant-workspace-width", `${width}px`);
+      signalNativeSurfaceLayoutChange();
     };
     publish();
     if (typeof ResizeObserver === "undefined") return undefined;
@@ -247,6 +250,25 @@ export function ShellFrame(props: ShellFrameProps) {
   useWorkspaceWidthVariable(workspaceLayerRef, props.standaloneSurface === undefined);
   const { sliding, settle } = useSidebarSliding(props.sidebarCollapsed === true);
   useClosingSidebarCopy(shellRef, props.sidebarCollapsed === true, sliding);
+  // Toggling Navigator, the sidebar, or the dock can translate a native Browser
+  // viewport horizontally without resizing it; signal native surfaces to re-read
+  // their screen rectangle so WebContentsView never stays painted over another panel.
+  useLayoutEffect(() => {
+    signalNativeSurfaceLayoutChange();
+  }, [
+    props.bottomPanelOpen,
+    props.navigatorPanelOpen,
+    props.projectsSidebarOpen,
+    props.sidebarCollapsed,
+    props.sidebarRailBeside,
+    props.wideContextOpen,
+  ]);
+  const shellMaterialClass =
+    props.material !== "translucent"
+      ? "shell--material-opaque"
+      : props.workspaceMaterial === "opaque"
+        ? "shell--sidebar-translucent"
+        : "shell--material-translucent";
   return (
     <ShellThemeRoot
       {...(props.theme === undefined ? {} : { theme: props.theme })}
@@ -262,12 +284,13 @@ export function ShellFrame(props: ShellFrameProps) {
             event.propertyName === "--octant-rendered-sidebar-width"
           ) {
             settle();
+            signalNativeSurfaceLayoutChange();
           }
         }}
         className={
           props.standaloneSurface !== undefined
-            ? `shell shell-frame--standalone shell--material-${props.material}`
-            : `shell shell-frame shell--material-${props.material}${props.wideContextOpen ? " shell--wide-context-open" : ""}${
+            ? `shell shell-frame--standalone ${shellMaterialClass}`
+            : `shell shell-frame ${shellMaterialClass}${props.wideContextOpen ? " shell--wide-context-open" : ""}${
                 props.sidebarCollapsed ? " shell--sidebar-collapsed" : ""
               }${
                 props.sidebarCollapsed && props.sidebarRail === true ? " shell--sidebar-rail" : ""

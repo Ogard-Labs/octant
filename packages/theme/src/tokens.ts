@@ -152,17 +152,16 @@ const BASE_THEME_TOKEN_ROLES: ReadonlyArray<ThemeTokenRoleDefinition> = [
     defaultDark: "#8a8a8a",
   },
   {
-    // Five inks, one scale (quiet ink): the measured screen put 96% white on
-    // two thirds of its characters and left secondary and muted nine points
-    // apart, so every step drops and the top one is kept for what the page is
-    // about. Weight 500 belongs to this step alone.
+    // Five inks, one crisp scale: strong ink carries titles, selected items,
+    // and primary headings; primary ink carries replies, labels, and thread
+    // names; secondary and muted carry hierarchy cleanly above 4.5:1.
     id: "text-strong",
     displayName: "Strong text",
     category: "text",
     contrastTarget: "workspace",
     contrastLevel: "normal-text",
-    defaultLight: "#1f1f21",
-    defaultDark: "#dcdcde",
+    defaultLight: "#111113",
+    defaultDark: "#f3f3f5",
   },
   {
     // Reading text: replies, the composer, row labels, menu options.
@@ -171,8 +170,8 @@ const BASE_THEME_TOKEN_ROLES: ReadonlyArray<ThemeTokenRoleDefinition> = [
     category: "text",
     contrastTarget: "workspace",
     contrastLevel: "normal-text",
-    defaultLight: "#4a4a4e",
-    defaultDark: "#b8b8ba",
+    defaultLight: "#2b2b2f",
+    defaultDark: "#dedee2",
   },
   {
     // Secondary copy sits on the workspace, the sidebar, and the control
@@ -182,22 +181,20 @@ const BASE_THEME_TOKEN_ROLES: ReadonlyArray<ThemeTokenRoleDefinition> = [
     category: "text",
     contrastTarget: "workspace",
     contrastLevel: "normal-text",
-    defaultLight: "#646468",
-    defaultDark: "#9c9c9f",
+    defaultLight: "#59595f",
+    defaultDark: "#a1a1a6",
   },
   {
     // Muted carries the 12px meta layer (timestamps, counts, identifiers), so
     // it is held to normal-text contrast on the sheet and on the sidebar's
-    // ground, the two surfaces a meta line is read on. The ground is the one
-    // the shell mixes (3% of the strong ink over the sidebar colour in light),
-    // where #737377 read 4.26:1 although it cleared the sidebar colour alone.
+    // ground, the two surfaces a meta line is read on.
     id: "text-muted",
     displayName: "Muted text",
     category: "text",
     contrastTarget: "workspace",
     contrastLevel: "normal-text",
-    defaultLight: "#6e6e72",
-    defaultDark: "#858587",
+    defaultLight: "#6c6c72",
+    defaultDark: "#87878d",
   },
   {
     // Placeholders and disabled text. Disabled text is exempt from the text
@@ -206,8 +203,8 @@ const BASE_THEME_TOKEN_ROLES: ReadonlyArray<ThemeTokenRoleDefinition> = [
     id: "text-faint",
     displayName: "Faint text",
     category: "text",
-    defaultLight: "#a0a0a4",
-    defaultDark: "#666668",
+    defaultLight: "#9c9ca2",
+    defaultDark: "#636369",
   },
   {
     // Primary actions put this ink on the accent in each mode.

@@ -66,7 +66,7 @@ export function ProjectsDirectory(props: ProjectsDirectoryProps) {
           </OctantButton>
         )}
         {props.onAddProject === undefined ? null : (
-          <OctantButton onClick={props.onAddProject} size="sm" type="button" variant="secondary">
+          <OctantButton onClick={props.onAddProject} size="sm" type="button" variant="solid">
             <Plus aria-hidden="true" size={12} />
             Add Project
           </OctantButton>

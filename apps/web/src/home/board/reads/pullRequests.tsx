@@ -37,12 +37,16 @@ export function usePullRequestsReading(
     const view = loaded.value;
     const model = buildPullRequestCard({ rows: view.rows, viewerLogin });
     const rows: ReadonlyArray<HomeBoardRow> = [
-      ...model.everyWaiting.map(
-        (row): HomeBoardRow => ({
-          ...boardRowOf(
-            pullRequestListRow(row, now, () => onOpenRow(row)),
-            REVIEW_REQUESTED_CHIP,
-          ),
+      ...model.everyWaiting.map((row): HomeBoardRow => {
+        const base = boardRowOf(
+          pullRequestListRow(row, now, () => onOpenRow(row)),
+          REVIEW_REQUESTED_CHIP,
+        );
+        return {
+          ...base,
+          // A pull request waiting on your review asks for action, so its chip
+          // reads as waiting (amber) rather than green "Passed" when checks pass.
+          tone: base.tone === "negative" ? "negative" : "warning",
           pullRequest: {
             identity: {
               projectId: row.projectId,
@@ -52,8 +56,8 @@ export function usePullRequestsReading(
             },
             title: row.title,
           },
-        }),
-      ),
+        };
+      }),
       ...model.everyYours.map(
         (row): HomeBoardRow => ({
           ...boardRowOf(pullRequestListRow(row, now, () => onOpenRow(row))),

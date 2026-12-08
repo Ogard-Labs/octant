@@ -195,17 +195,14 @@ Switching to a mode opens no draft of its own, and a draft left with no text or
 images counts as nothing chosen: switching back gives the pane to New thread
 with no Project, while a draft with text stays as it is.
 
-**The foot line.** One line of meta ink: "2 threads need you · 3 working ·
-Home". The counts are the rail's own (the Inbox's waiting threads and the
-sidebar's Running tile), so nothing is read for them. A count of none is left
-out, and the line keeps its one height whatever it says. **Home** opens
-[Home](#home) as the rail's Home does. It is placed by the column's width
-alone and the counts end against it, so a count that comes or goes never moves
-it: where two-digit counts of both kinds fit in half the line, Home holds the
-middle; on a narrower column (a phone, or one of two panes side by side), Home
-ends the line and the counts take the rest. Centred as one run of text, Home
-moved about 100px when the window's first counts arrived. The step is in the
-column's em, so it follows the text size.
+**The foot line.** One line of meta ink with strong-ink count figures: "2
+threads need you · 3 working · Home". The counts are the rail's own (the Inbox's
+waiting threads and the sidebar's Running tile), so nothing is read for them. A
+count of none is left out, and the line keeps its one height whatever it says.
+**Home** opens [Home](#home) as the rail's Home does. The whole run centres
+symmetrically beneath the composer (maintainer decision, 2026-12-06); on narrow
+columns the counts shorten with an ellipsis while **Home** stays whole at the
+end.
 
 **While the composer loads.** New thread draws its own outline from start-up
 styles: a bar where the question stands, the box's outline at its size with
@@ -943,9 +940,9 @@ Chat, Work, and Code start a thread on the same screen, [New thread](#new-thread
 one question at the top of a column with one soft composer directly under it;
 once a thread starts, its composer is docked at the pane's foot. No mark stands over
 the question. The hero asks "What are we building today?"
-(the hero role: regular weight, -0.012em tracking, the primary ink in every
-style and never the accent) at a window title's size, `--oct-text-xl` (20px)
-on a 26px line, at every width. Until 2026-11-16 the Octant aperture stood
+(the hero role: strong ink, medium weight, tight tracking `--oct-tracking-tight`,
+never the accent in any style; maintainer decision, 2026-12-06) at a window
+title's size, `--oct-text-xl` (20px) on a 26px line, at every width. Until 2026-11-16 the Octant aperture stood
 above it at 22px and the question was 26px (24px approved, which the type
 scale has no step for); a logo over a large centred headline read as a web
 page's hero, and the app's mark is already in the Dock and the window
@@ -1062,28 +1059,28 @@ image is a composer affordance and is available here.
 
 ## Plan usage line
 
-**Plan usage line.** On a start screen the chosen account's plan usage is one
-quiet line of text above the box at its right edge, in the meta ink with
-tabular figures: every observed window, led by its short name, with the share
-left and the time to its reset, in words ("5h: 100% left, resets in 4h 59m ·
-Week: 70% left, resets in 1d 19h"). The figures alone ("85% 4d 21h") left the
-person to guess what they measured, and the shares alone ("60% left · 80%
-left") which window each was (maintainer requests, 2026-11-29). The short name
-is the window's length as the usage data names it ("5h", "Week", "Month"); two
-windows that share one (a weekly window per model) each take their full name
-("7-day window, opus"). A window at 80% used or more takes the warning ink, and one that is
-spent takes the danger ink and reads "5h: limit reached, resets in 2h 26m", so
-the standing is never
-colour alone; each part's tooltip and accessible name give the window and its
-standing in words ("5-hour window, codex: 8% left, close to its limit, resets
-in 3h 17m"). No notice floats above the box, because one covered the heading on
-a centred composer: the line alone says it, in the space it already holds, so
-nothing moves when a window nears or reaches its limit. The line offers no other
-account and never blocks sending: the provider's own limit decides whether a
-turn runs. The model menu's rail lists accounts with room first and the ones at
-their limit last, in the person's own order within each, and marks a limited
-account with the danger dot and "Usage limit reached" (a near one with the
-warning dot and "Near usage limit"); a readiness problem takes the dot first.
+**Plan usage pills.** On a start screen the chosen account's plan usage sits
+centered beneath the composer (and beneath suggestion chips when shown) as
+quiet hairline pills with a micro progress bar and tabular figures: every
+observed window, led by its short name, with the share left and the time to its
+reset ("5h · 100% left · resets in 4h 59m", "Week · 66% left · resets in 2d
+10h"). The short name is the window's length as the usage data names it ("5h",
+"Week", "Month"); two windows that share one (a weekly window per model) each
+take their full name ("7-day window, opus"). Healthy windows stay neutral
+monochrome even when a provider emits an early soft warning flag; a window takes
+the warning tint only once utilization reaches 80% (`<= 20%` left), and one that
+is spent takes the danger tint and reads "5h · limit reached · resets in 2h
+26m", so the standing is never colour alone; each pill's tooltip and accessible
+name give the window and its standing in words ("5-hour window, codex: 8% left,
+close to its limit, resets in 3h 17m"). No telemetry floats on the composer's
+top edge; the centered strip reserves its vertical room so switching between
+providers with and without reported windows never shifts the layout. The strip
+offers no other account and never blocks sending: the provider's own limit
+decides whether a turn runs. The model menu's rail lists accounts with room
+first and the ones at their limit last, in the person's own order within each,
+and marks a limited account with the danger dot and "Usage limit reached" (a
+near one with the warning dot and "Near usage limit"); a readiness problem takes
+the dot first.
 
 ## First run
 

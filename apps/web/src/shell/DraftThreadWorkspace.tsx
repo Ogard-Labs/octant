@@ -111,6 +111,7 @@ import { CoordinatorBoundsDialog, ProjectCreateDialog } from "./deferredSurfaces
 import { DockModuleBoundary } from "./DockModuleBoundary";
 import { OctantButton, OctantIconButton } from "../ui/base/OctantButton";
 import { ComposerStartTray } from "../composer/ComposerStartTray";
+import { StartPlanUsageStrip } from "../usage/ComposerPlanUsage";
 import { ThreadComposer } from "../composer/ThreadComposer";
 import {
   useNewTaskComposerStash,
@@ -767,6 +768,14 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
       <NewThreadProjectList
         currentProjectId={selectedProjectId}
         offersNoProject={props.mode !== "code" || props.codeDefaultFolderThreads === true}
+        {...(props.onCreateProject === undefined
+          ? {}
+          : {
+              onAddProject: () => {
+                setProjectListOpen(false);
+                addFolder();
+              },
+            })}
         onClose={() => setProjectListOpen(false)}
         onPick={(projectId) => {
           setProjectListOpen(false);
@@ -930,6 +939,7 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
           onChoicesChange={props.coordinator.onChoicesChange}
         />
       );
+    const needsProjectSetup = selectedProjectId === undefined && compatibleProjects.length === 0;
     const composer = (
       <CodeComposerAdapter
         suggestions={CODE_SUGGESTIONS}
@@ -969,38 +979,43 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
         {...(props.autoSupported === true ? { autoSupported: true } : {})}
         {...(props.autoReview === undefined ? {} : { autoReview: props.autoReview })}
         projectSetup={
-          selectedProjectId === undefined && compatibleProjects.length === 0 ? (
+          needsProjectSetup ? (
             <div aria-label="Set up a Code project" className="code-home__project-setup">
-              <p>Add a folder to choose where this thread will work.</p>
-              {props.onCreateProject === undefined && props.onAttachFolder === undefined ? null : (
-                <OctantButton
-                  onClick={addFolder}
-                  disabled={props.creating}
-                  size="sm"
-                  variant="secondary"
-                >
-                  <FolderOpen aria-hidden="true" size={16} />
-                  Add a folder
-                </OctantButton>
-              )}
-              {defaultFolderEntry?.disabled === true ? (
-                <>
-                  <p>
+              <div className="code-home__project-setup-copy">
+                <p className="code-home__project-setup-title">
+                  Add a folder to choose where this thread will work.
+                </p>
+                {defaultFolderEntry?.disabled === true ? (
+                  <p className="code-home__project-setup-note">
                     Code needs a Git repository, so it cannot start in the default folder. You can
                     change this in Code settings.
                   </p>
-                  {props.onOpenCodeSettings === undefined ? null : (
-                    <OctantButton
-                      onClick={props.onOpenCodeSettings}
-                      size="sm"
-                      type="button"
-                      variant="secondary"
-                    >
-                      Open Code settings
-                    </OctantButton>
-                  )}
-                </>
-              ) : null}
+                ) : null}
+              </div>
+              <div className="code-home__project-setup-actions">
+                {defaultFolderEntry?.disabled === true && props.onOpenCodeSettings !== undefined ? (
+                  <OctantButton
+                    onClick={props.onOpenCodeSettings}
+                    size="sm"
+                    type="button"
+                    variant="secondary"
+                  >
+                    Open Code settings
+                  </OctantButton>
+                ) : null}
+                {props.onCreateProject === undefined &&
+                props.onAttachFolder === undefined ? null : (
+                  <OctantButton
+                    onClick={addFolder}
+                    disabled={props.creating}
+                    size="sm"
+                    variant="default"
+                  >
+                    <FolderOpen aria-hidden="true" size={16} />
+                    Add a folder
+                  </OctantButton>
+                )}
+              </div>
             </div>
           ) : undefined
         }
@@ -1391,12 +1406,6 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
                 ? []
                 : [{ key: "error", tone: "danger", role: "alert", text: props.errorMessage }]
             }
-            planUsage={{
-              providerInstanceId:
-                props.selectedProviderInstanceId === undefined
-                  ? undefined
-                  : String(props.selectedProviderInstanceId),
-            }}
             startContext={
               <ComposerStartTray
                 {...(props.mode === "chat" ? { kind: <WorkKindSwitch /> } : {})}
@@ -1540,6 +1549,13 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
             setPrompt(idea);
             textareaRef.current?.focus();
           }}
+        />
+        <StartPlanUsageStrip
+          providerInstanceId={
+            props.selectedProviderInstanceId === undefined
+              ? undefined
+              : String(props.selectedProviderInstanceId)
+          }
         />
         {footNode}
       </div>

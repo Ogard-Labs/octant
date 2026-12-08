@@ -290,8 +290,21 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
   color: var(--oct-warn-fg);
 }
 
+/* Show workers checkboxes may mount on Project Overview before Settings'
+   stylesheet loads, so flex layout and label spacing belong here too. */
 .project-overview[data-project-type] .code-project-planner .coordinator-worker-listing {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
   gap: var(--oct-space-2) var(--oct-space-4);
+}
+
+.project-overview[data-project-type] .code-project-planner .coordinator-worker-listing__choice {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--oct-space-2);
+  font-size: var(--oct-text-xs);
+  line-height: var(--oct-line-chrome-sm);
 }
 
 .project-overview[data-project-type] .code-project-planner__proposals:empty {
@@ -442,7 +455,8 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
 }
 
 .project-overview[data-project-type] .project-overview-inspector__row {
-  min-height: 52px;
+  min-height: 44px;
+  padding-block: var(--oct-space-2);
 }
 
 .project-overview[data-project-type] .project-overview-inspector__row p {
@@ -506,7 +520,7 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
 }
 
 .project-overview[data-project-type] .project-overview-inspector__summary {
-  color: var(--oct-fg-2);
+  color: var(--oct-meta);
   font-size: var(--oct-text-xs);
   font-weight: var(--oct-weight-regular);
   line-height: var(--oct-leading-snug);

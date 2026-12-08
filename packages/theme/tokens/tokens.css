@@ -44,7 +44,7 @@
   --octant-control: #2b2b2b;
   --octant-control-hover: #333333;
   --octant-control-pressed: #3b3b3b;
-  --octant-float: color-mix(in oklab, var(--octant-floating) 91%, var(--octant-text-strong));
+  --octant-float: color-mix(in oklab, var(--octant-floating) 96%, var(--octant-text-strong));
   --octant-float-control: color-mix(in oklab, var(--octant-float) 94%, var(--octant-text-strong));
   --octant-float-hover: color-mix(in oklab, var(--octant-float) 89%, var(--octant-text-strong));
   --octant-float-line: color-mix(in oklab, var(--octant-float) 88%, var(--octant-text-strong));
@@ -68,25 +68,25 @@
   --oct-meta: var(--octant-text-muted);
   --oct-muted: var(--octant-text-secondary);
   --octant-primary-foreground: #141414;
-  --octant-text-faint: #666668;
-  --octant-text-muted: #858587;
+  --octant-text-faint: #636369;
+  --octant-text-muted: #87878d;
   --octant-text-muted-high-contrast: #c2c2c7;
-  --octant-text-primary: #b8b8ba;
+  --octant-text-primary: #dedee2;
   --octant-text-primary-high-contrast: #ffffff;
-  --octant-text-secondary: #9c9c9f;
+  --octant-text-secondary: #a1a1a6;
   --octant-text-secondary-high-contrast: #d5d5da;
-  --octant-text-strong: #dcdcde;
+  --octant-text-strong: #f3f3f5;
   /* ── Borders and hairlines ── */
   --oct-border: var(--octant-border);
   --oct-border-soft: color-mix(in oklab, var(--octant-border) 55%, var(--octant-workspace));
   --oct-hairline: color-mix(
     in oklab,
-    var(--octant-text-strong) calc(10% * var(--oct-contrast-scale, 1)),
+    var(--octant-text-strong) calc(8% * var(--oct-contrast-scale, 1)),
     transparent
   );
   --oct-hairline-strong: color-mix(
     in oklab,
-    var(--octant-text-strong) calc(14% * var(--oct-contrast-scale, 1)),
+    var(--octant-text-strong) calc(13% * var(--oct-contrast-scale, 1)),
     transparent
   );
   --octant-border: #303030;
@@ -213,8 +213,9 @@
   --oct-role-meta-mono-tracking: 0;
   --oct-role-meta-size: var(--oct-text-xs);
   --oct-role-page-title-family: var(--oct-font-display);
-  --oct-role-page-title-leading: 1.15;
-  --oct-role-page-title-size: var(--oct-text-2xl);
+  --oct-role-page-title-leading: 1.2;
+  --oct-role-page-title-size: var(--oct-text-xl);
+  --oct-role-page-title-tracking: var(--oct-tracking-snug);
   --oct-role-page-title-weight: var(--oct-weight-strong);
   --oct-role-row-detail-leading: var(--oct-leading-detail);
   --oct-role-row-detail-size: var(--oct-text-detail);
@@ -255,7 +256,7 @@
   --oct-nav-row-h: 32px;
   --oct-pane-header-h: 32px;
   --oct-rail-button-h: 28px;
-  --oct-rail-face-h: 32px;
+  --oct-rail-face-h: 36px;
   --oct-rail-tab-h: 30px;
   --oct-sheet-top: 2px;
   --oct-surface-header-h: 40px;
@@ -281,7 +282,7 @@
   --oct-icon-lg: 20px;
   --oct-icon-mark: 32px;
   --oct-icon-md: 16px;
-  --oct-icon-rail: 20px;
+  --oct-icon-rail: 18px;
   --oct-icon-sm: 14px;
   --oct-icon-xs: 12px;
   /* ── Elevation: the shadow recipes for a control, a card, a well and a floating surface ── */
@@ -324,7 +325,7 @@
   --octant-bevel: rgb(255 255 255 / 8%);
   --octant-bevel-strong: rgb(255 255 255 / 13%);
   --octant-float-blur: blur(40px) saturate(180%) brightness(0.45);
-  --octant-float-glass: color-mix(in srgb, var(--octant-float) 66%, transparent);
+  --octant-float-glass: color-mix(in srgb, var(--octant-float) 90%, transparent);
   --octant-glass-bg: color-mix(in srgb, var(--octant-floating) 72%, transparent);
   --octant-glass-blur: 24px;
   --octant-glass-border: rgb(255 255 255 / 13%);
@@ -409,14 +410,14 @@
   --octant-well: color-mix(in srgb, var(--octant-text-strong) 5%, transparent);
   --octant-workspace: #ffffff;
   --octant-primary-foreground: #ffffff;
-  --octant-text-faint: #a0a0a4;
-  --octant-text-muted: #6e6e72;
+  --octant-text-faint: #9c9ca2;
+  --octant-text-muted: #6c6c72;
   --octant-text-muted-high-contrast: #565656;
-  --octant-text-primary: #4a4a4e;
+  --octant-text-primary: #2b2b2f;
   --octant-text-primary-high-contrast: #0e0f11;
-  --octant-text-secondary: #646468;
+  --octant-text-secondary: #59595f;
   --octant-text-secondary-high-contrast: #3a3a3a;
-  --octant-text-strong: #1f1f21;
+  --octant-text-strong: #111113;
   --octant-border: #e0e0de;
   --octant-border-strong: #bdbdbb;
   --octant-border-subtle: #e0e0de;
@@ -468,7 +469,7 @@
   --octant-bevel: rgb(255 255 255 / 70%);
   --octant-bevel-strong: rgb(255 255 255 / 90%);
   --octant-float-blur: blur(40px) saturate(180%) contrast(0.5) brightness(1.5);
-  --octant-float-glass: color-mix(in srgb, var(--octant-float) 78%, transparent);
+  --octant-float-glass: color-mix(in srgb, var(--octant-float) 94%, transparent);
   --octant-glass-bg: color-mix(in srgb, var(--octant-floating) 60%, transparent);
   --octant-glass-border: color-mix(in srgb, var(--octant-border-strong) 72%, transparent);
   --octant-glass-highlight: inset 0 1px 0 rgb(255 255 255 / 65%);
@@ -502,14 +503,14 @@
     --octant-well: color-mix(in srgb, var(--octant-text-strong) 5%, transparent);
     --octant-workspace: #ffffff;
     --octant-primary-foreground: #ffffff;
-    --octant-text-faint: #a0a0a4;
-    --octant-text-muted: #6e6e72;
+    --octant-text-faint: #9c9ca2;
+    --octant-text-muted: #6c6c72;
     --octant-text-muted-high-contrast: #565656;
-    --octant-text-primary: #4a4a4e;
+    --octant-text-primary: #2b2b2f;
     --octant-text-primary-high-contrast: #0e0f11;
-    --octant-text-secondary: #646468;
+    --octant-text-secondary: #59595f;
     --octant-text-secondary-high-contrast: #3a3a3a;
-    --octant-text-strong: #1f1f21;
+    --octant-text-strong: #111113;
     --octant-border: #e0e0de;
     --octant-border-strong: #bdbdbb;
     --octant-border-subtle: #e0e0de;
@@ -561,7 +562,7 @@
     --octant-bevel: rgb(255 255 255 / 70%);
     --octant-bevel-strong: rgb(255 255 255 / 90%);
     --octant-float-blur: blur(40px) saturate(180%) contrast(0.5) brightness(1.5);
-    --octant-float-glass: color-mix(in srgb, var(--octant-float) 78%, transparent);
+    --octant-float-glass: color-mix(in srgb, var(--octant-float) 94%, transparent);
     --octant-glass-bg: color-mix(in srgb, var(--octant-floating) 60%, transparent);
     --octant-glass-border: color-mix(in srgb, var(--octant-border-strong) 72%, transparent);
     --octant-glass-highlight: inset 0 1px 0 rgb(255 255 255 / 65%);

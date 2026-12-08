@@ -82,14 +82,23 @@
   padding: var(--oct-space-2) 0 var(--oct-space-1);
 }
 
-.pr-page__list-title {
+.pr-page__list-title:not(.oct-page-title) {
   flex: 1 1 auto;
   min-width: 0;
   margin: 0;
   overflow: hidden;
-  color: var(--oct-fg);
+  color: var(--oct-fg-strong);
   font-size: var(--oct-text-detail);
   font-weight: var(--oct-weight-strong);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pr-page__list-title.oct-page-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -184,15 +193,34 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* Keep work-list.css's -8px inline bleed so row content aligns flush with the
+   search field and filter chips while hover washes extend past the text rail. */
 .pr-page .work-list__list {
   --work-list-gap: 4px;
 
   gap: var(--work-list-gap);
-  margin: 0;
 }
 
+/* Place the attention chip on its own line below metadata so long pills such as
+   "Checks failing" never squeeze the repo/author line to "o... · ...". */
 .pr-page .work-list__row {
+  grid-template-areas:
+    "state title number"
+    "state meta number"
+    ". status status";
   padding: var(--oct-space-2) var(--oct-space-2);
+}
+
+.pr-page .work-list__status-cell {
+  justify-self: start;
+}
+
+.pr-page .work-list__status-cell:empty {
+  display: none;
+}
+
+.pr-page .work-list__number {
+  align-self: start;
 }
 
 .pr-page .work-list__row:hover {
@@ -393,25 +421,39 @@
   gap: 2px;
 }
 
-/* One split button: both parts share the small button's height and radius, and
-   a 1px line inside the accent fill divides the narrow chevron from the label. */
+/* One split button: both halves keep the shared small button's padding-box clip
+   and border height so they align 1:1 with sibling buttons (Open chat) and meet
+   flush with no vertical seam; a 1px hairline inside the accent fill parts the
+   chevron from the label. */
 .pr-detail__split {
   display: inline-flex;
   align-items: center;
 }
 
 .pr-detail__split > :first-child {
+  border-inline-end: 0;
   border-start-end-radius: 0;
   border-end-end-radius: 0;
 }
 
 .pr-detail__split > :last-child {
-  width: 20px;
+  position: relative;
+  width: 22px;
   padding: 0;
+  border-inline-start: 0;
   border-start-start-radius: 0;
   border-end-start-radius: 0;
-  border-inline-start-color: color-mix(in oklch, var(--primary-foreground) 28%, var(--primary));
-  background-clip: border-box;
+}
+
+.pr-detail__split > :last-child::before {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 1px;
+  background: color-mix(in oklch, var(--primary-foreground) 28%, var(--primary));
+  content: "";
+  pointer-events: none;
 }
 
 .pr-detail__notice {
@@ -854,8 +896,10 @@
   position: static;
   grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
   align-items: start;
-  gap: var(--oct-space-4) var(--oct-space-6);
-  padding-bottom: var(--oct-space-5);
+  gap: var(--oct-space-3) var(--oct-space-6);
+  margin-bottom: var(--oct-space-3);
+  padding-bottom: var(--oct-space-3);
+  border-bottom: 1px solid var(--oct-hairline);
 }
 
 .pr-detail[data-layout="side-panel"] .pr-detail__body:not([data-tab="summary"]) .pr-detail__status {
@@ -888,8 +932,10 @@
     position: static;
     grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
     align-items: start;
-    gap: var(--oct-space-4) var(--oct-space-6);
-    padding-bottom: var(--oct-space-5);
+    gap: var(--oct-space-3) var(--oct-space-6);
+    margin-bottom: var(--oct-space-3);
+    padding-bottom: var(--oct-space-3);
+    border-bottom: 1px solid var(--oct-hairline);
   }
 
   /* Folded, the status belongs to Summary; the other tabs open on their content. */
@@ -907,10 +953,9 @@
   }
 }
 
-/* Under 480px the tabs and the actions no longer fit side by side: at 320px
-   the action icons sat on top of "Changes". The actions take the row under
-   the tabs and wrap there. */
-@container pr-detail (max-width: 479px) {
+/* Under 640px the four tabs and trailing action cluster collide: wrap the
+   actions cleanly onto a second row before they overlap "Timeline" or "Guide". */
+@container pr-detail (max-width: 639px) {
   .pr-detail__bar {
     grid-template-columns: minmax(0, 1fr);
     row-gap: var(--oct-space-1);
@@ -929,9 +974,13 @@
   align-items: center;
 }
 
+/* Reserve the two-control rail width across open and merged rows so PR numbers
+   stay aligned on one vertical spine even when watch is hidden on merged PRs. */
 .pr-page__row-controls {
   display: inline-flex;
+  min-width: calc(var(--oct-space-6) * 2 + 2px);
   align-items: center;
+  justify-content: flex-end;
   gap: 2px;
 }
 

@@ -17,6 +17,7 @@ import {
   useMemo,
   useRef,
   useState,
+  type CSSProperties,
   type ReactNode,
   type RefObject,
 } from "react";
@@ -39,6 +40,7 @@ import {
 import {
   DEFAULT_APP_BACKGROUND,
   GLASS_TINT_DEFAULTS,
+  GLASS_TINT_FLOOR,
   decodeSidebarBackgroundPresetId,
   decodeThemeHexColor,
   type SidebarBackground,
@@ -976,7 +978,7 @@ function SettingsSearchField(props: {
         value={props.value}
       />
       {props.value === "" ? (
-        <OctantKbd className="settings-view__search-shortcut" decorative>
+        <OctantKbd className="settings-view__search-shortcut" decorative form="bare">
           {isApplePlatform() ? "⌘F" : "Ctrl+F"}
         </OctantKbd>
       ) : (
@@ -2002,6 +2004,7 @@ function ActiveSectionContent({
                 settingId="runtime-turns-per-turn"
               >
                 <OctantNumberStepper
+                  field
                   label="Turns a runtime starts by itself"
                   max={MAX_RUNTIME_TURNS_PER_TURN_SETTING}
                   min={1}
@@ -3156,57 +3159,121 @@ function AppearanceSection({
     );
   const sidebarBackground =
     props.themeController?.draft?.sidebarBackground ?? props.settings.sidebarBackground;
-  // One control for what used to be two: a Translucent sidebar switch and a
-  // Vibrancy mode select that read and wrote the same material.
-  const glass: SidebarVibrancyMode =
-    props.settings.sidebarMaterial === "system" ? sidebarBackground.vibrancyMode : "off";
+  // Simple scope choice: solid (Off), translucent sidebar + rail only (Sidebar),
+  // or translucent whole window (Window), paired with one Opacity slider.
+  type TransparencyScope = "off" | "sidebar" | "window";
+  const transparency: TransparencyScope =
+    props.settings.sidebarMaterial !== "system" || sidebarBackground.vibrancyMode === "off"
+      ? "off"
+      : props.settings.workspaceMaterial === "system"
+        ? "window"
+        : "sidebar";
   const themeDraft = props.themeController?.draft ?? props.themeController?.settings;
-  // Until a person moves the slider it shows what the chosen level uses.
-  const glassTint =
+  const resolvedMode =
+    themeDraft === undefined
+      ? "dark"
+      : resolveEffectiveThemeMode(
+          themeDraft,
+          typeof window !== "undefined" &&
+            window.matchMedia?.("(prefers-color-scheme: dark)").matches === true,
+        );
+  const minOpacity = GLASS_TINT_FLOOR[resolvedMode];
+  // Until a person moves the slider it shows the mode's default opacity.
+  const opacity = Math.max(
+    minOpacity,
     themeDraft?.glassTint ??
-    GLASS_TINT_DEFAULTS[
-      themeDraft === undefined
-        ? "dark"
-        : resolveEffectiveThemeMode(
-            themeDraft,
-            typeof window !== "undefined" &&
-              window.matchMedia?.("(prefers-color-scheme: dark)").matches === true,
-          )
-    ][glass === "strong" ? "strong" : "subtle"];
+      GLASS_TINT_DEFAULTS[resolvedMode][
+        sidebarBackground.vibrancyMode === "strong" ? "strong" : "subtle"
+      ],
+  );
+  const applyTransparencyScope = (selected: TransparencyScope) => {
+    props.onSettingsChange({
+      sidebarMaterial: selected === "off" ? "opaque" : "system",
+      workspaceMaterial: selected === "window" ? "system" : "opaque",
+    });
+    const nextVibrancy: SidebarVibrancyMode = selected === "off" ? "off" : "subtle";
+    if (nextVibrancy === sidebarBackground.vibrancyMode) return;
+    const next = { ...sidebarBackground, vibrancyMode: nextVibrancy };
+    if (props.themeController !== undefined) {
+      void props.themeController.applyPatch({ sidebarBackground: next });
+    } else {
+      props.onSettingsChange({ sidebarBackground: next });
+    }
+  };
   const windowSection = () => (
     <SettingsSection title="Window">
       <div className="setgroup">
         {isAvailable("sidebar-material") ? (
           <SettingRow
-            description="The frosted look behind the window."
-            more="Off makes it solid."
+            description="Let the desktop show softly behind the sidebar or the whole window."
+            more="Off makes the window solid."
             focused={focusedSetting === settingId("sidebar-material")}
-            label="Glass"
+            label="Transparency"
             scope="app"
             settingId="sidebar-material"
           >
-            <OctantToggleGroup<SidebarVibrancyMode>
-              aria-label="Glass"
-              onValueChange={(value) => {
-                const selected = value[0];
-                if (selected === undefined) return;
-                props.onSettingsChange({
-                  sidebarMaterial: selected === "off" ? "opaque" : "system",
-                });
-                if (selected === sidebarBackground.vibrancyMode) return;
-                const next = { ...sidebarBackground, vibrancyMode: selected };
-                if (props.themeController !== undefined) {
-                  void props.themeController.applyPatch({ sidebarBackground: next });
-                } else {
-                  props.onSettingsChange({ sidebarBackground: next });
-                }
-              }}
-              value={[glass]}
+            <div
+              aria-label="Transparency"
+              className="settings-transparency"
+              role="group"
+              style={
+                {
+                  "--settings-transparency-opacity": `${String(opacity)}%`,
+                } as CSSProperties
+              }
             >
-              <OctantToggleGroupItem value="off">Off</OctantToggleGroupItem>
-              <OctantToggleGroupItem value="subtle">Subtle</OctantToggleGroupItem>
-              <OctantToggleGroupItem value="strong">Strong</OctantToggleGroupItem>
-            </OctantToggleGroup>
+              {(
+                [
+                  { value: "off", label: "Off", hint: "Solid window" },
+                  { value: "sidebar", label: "Sidebar", hint: "Solid sheet" },
+                  { value: "window", label: "Window", hint: "Whole frame" },
+                ] as const
+              ).map((option) => (
+                <OctantButton
+                  aria-label={option.label}
+                  aria-pressed={transparency === option.value}
+                  className="settings-transparency__card window-no-drag"
+                  data-scope={option.value}
+                  key={option.value}
+                  onClick={() => applyTransparencyScope(option.value)}
+                  type="button"
+                  variant="bare"
+                >
+                  <span aria-hidden="true" className="settings-transparency__desktop">
+                    <span className="settings-transparency__window">
+                      <span className="settings-transparency__rail">
+                        <span />
+                        <span />
+                        <span />
+                      </span>
+                      <span className="settings-transparency__sidebar">
+                        <span className="settings-transparency__dots">
+                          <span />
+                          <span />
+                          <span />
+                        </span>
+                        <span className="settings-transparency__line" />
+                        <span className="settings-transparency__line settings-transparency__line--short" />
+                        <span className="settings-transparency__line" />
+                      </span>
+                      <span className="settings-transparency__stage">
+                        <span className="settings-transparency__sheet">
+                          <span className="settings-transparency__prose">
+                            <span className="settings-transparency__line settings-transparency__line--short" />
+                            <span className="settings-transparency__line" />
+                          </span>
+                          <span className="settings-transparency__composer" />
+                        </span>
+                      </span>
+                    </span>
+                  </span>
+                  <span aria-hidden="true" className="settings-transparency__foot">
+                    <span className="settings-transparency__label">{option.label}</span>
+                    <span className="settings-transparency__hint">{option.hint}</span>
+                  </span>
+                </OctantButton>
+              ))}
+            </div>
             {props.settings.sidebarMaterial === "system" ? (
               <p
                 className="settings-view__effective-note"
@@ -3218,28 +3285,30 @@ function AppearanceSection({
             ) : null}
           </SettingRow>
         ) : null}
-        {isAvailable("glass-tint") && glass !== "off" && props.themeController !== undefined ? (
+        {isAvailable("glass-tint") &&
+        transparency !== "off" &&
+        props.themeController !== undefined ? (
           <SettingRow
-            description="How much colour sits over the glass."
-            more="Lower is more see-through."
+            description="How solid the translucent surface stays."
+            more="Lower lets more of the desktop through."
             focused={focusedSetting === settingId("glass-tint")}
-            label="Tint"
+            label="Opacity"
             scope="app"
             settingId="glass-tint"
           >
             <SliderField
-              aria-label="Glass tint"
+              aria-label="Opacity"
               className="settings-view__range"
               format={(value) => `${String(value)}%`}
               max={90}
-              min={0}
+              min={minOpacity}
               onChange={(event) => {
                 void props.themeController?.applyPatch({
                   glassTint: Number(event.currentTarget.value),
                 });
               }}
               step={1}
-              value={glassTint}
+              value={opacity}
             />
           </SettingRow>
         ) : null}
@@ -3756,55 +3825,6 @@ function UsageSettingsSection(props: {
   );
   return (
     <div className="settings-usage-stack" id="settings-usage">
-      <div className="setgroup">
-        <SettingRow
-          description="Show the spend ceiling row on threads and Projects."
-          more="A ceiling that is set always shows."
-          focused={props.focusedSetting === settingId("spend-ceiling-shown")}
-          label="Show spend ceiling"
-          scope="app"
-          settingId="spend-ceiling-shown"
-        >
-          <OctantSwitch
-            checked={props.settings.spendCeilingShown}
-            describedBy="spend-ceiling-shown-description"
-            label="Show spend ceiling"
-            onCheckedChange={(checked) => props.onSettingsChange({ spendCeilingShown: checked })}
-          />
-        </SettingRow>
-        <SettingRow
-          description="When a provider's usage limit stops any turn and says when it resets, schedule the resume at that reset."
-          focused={props.focusedSetting === settingId("usage-limit-resume-by-default")}
-          label="Resume at reset by default"
-          more="Whoever started the turn. Never for a billing problem or a provider that refuses Octant's own continuations."
-          scope="host"
-          settingId="usage-limit-resume-by-default"
-        >
-          <OctantSwitch
-            checked={props.settings.usageLimitResumeAtResetByDefault === true}
-            label="Resume at reset by default"
-            onCheckedChange={(checked) =>
-              props.onSettingsChange({ usageLimitResumeAtResetByDefault: checked })
-            }
-          />
-        </SettingRow>
-        <SettingRow
-          description="When a provider's usage limit stops any turn and says when it resets, hide the thread until then."
-          focused={props.focusedSetting === settingId("usage-limit-snooze-by-default")}
-          label="Snooze until reset by default"
-          more="Whoever started the turn. It starts nothing."
-          scope="host"
-          settingId="usage-limit-snooze-by-default"
-        >
-          <OctantSwitch
-            checked={props.settings.usageLimitSnoozeUntilResetByDefault === true}
-            label="Snooze until reset by default"
-            onCheckedChange={(checked) =>
-              props.onSettingsChange({ usageLimitSnoozeUntilResetByDefault: checked })
-            }
-          />
-        </SettingRow>
-      </div>
       {source === "diagnostics" ? (
         <TurnDiagnosticsWorkspace
           client={props.client}
@@ -3836,15 +3856,66 @@ function UsageSettingsSection(props: {
         />
       ) : (
         <>
-          {sourceControl}
           <UsageDashboard
             client={props.client}
             {...(props.isNarrow === undefined ? {} : { isNarrow: props.isNarrow })}
             showHeading={false}
+            sourceControl={sourceControl}
           />
           {props.limits}
         </>
       )}
+      <SettingsSection ariaLabel="Usage preferences" title="Preferences">
+        <div className="setgroup">
+          <SettingRow
+            description="Show the spend ceiling row on threads and Projects."
+            more="A ceiling that is set always shows."
+            focused={props.focusedSetting === settingId("spend-ceiling-shown")}
+            label="Show spend ceiling"
+            scope="app"
+            settingId="spend-ceiling-shown"
+          >
+            <OctantSwitch
+              checked={props.settings.spendCeilingShown}
+              describedBy="spend-ceiling-shown-description"
+              label="Show spend ceiling"
+              onCheckedChange={(checked) => props.onSettingsChange({ spendCeilingShown: checked })}
+            />
+          </SettingRow>
+          <SettingRow
+            description="When a provider's usage limit stops any turn and says when it resets, schedule the resume at that reset."
+            focused={props.focusedSetting === settingId("usage-limit-resume-by-default")}
+            label="Resume at reset by default"
+            more="Whoever started the turn. Never for a billing problem or a provider that refuses Octant's own continuations."
+            scope="host"
+            settingId="usage-limit-resume-by-default"
+          >
+            <OctantSwitch
+              checked={props.settings.usageLimitResumeAtResetByDefault === true}
+              label="Resume at reset by default"
+              onCheckedChange={(checked) =>
+                props.onSettingsChange({ usageLimitResumeAtResetByDefault: checked })
+              }
+            />
+          </SettingRow>
+          <SettingRow
+            description="When a provider's usage limit stops any turn and says when it resets, hide the thread until then."
+            focused={props.focusedSetting === settingId("usage-limit-snooze-by-default")}
+            label="Snooze until reset by default"
+            more="Whoever started the turn. It starts nothing."
+            scope="host"
+            settingId="usage-limit-snooze-by-default"
+          >
+            <OctantSwitch
+              checked={props.settings.usageLimitSnoozeUntilResetByDefault === true}
+              label="Snooze until reset by default"
+              onCheckedChange={(checked) =>
+                props.onSettingsChange({ usageLimitSnoozeUntilResetByDefault: checked })
+              }
+            />
+          </SettingRow>
+        </div>
+      </SettingsSection>
     </div>
   );
 }
