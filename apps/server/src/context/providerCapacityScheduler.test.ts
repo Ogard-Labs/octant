@@ -147,7 +147,9 @@ const testCapacityPolicy: SchedulerCapacityPolicy = {
   },
 };
 
-function fixture(options: { jitter?: number; ambiguousTtlMs?: number } = {}) {
+function fixture(
+  options: { jitter?: number; ambiguousTtlMs?: number; readingIntervalMs?: number } = {},
+) {
   let nowMs = baseMs;
   let randomCalls = 0;
   const scheduler = new ProviderCapacityScheduler({
@@ -158,6 +160,9 @@ function fixture(options: { jitter?: number; ambiguousTtlMs?: number } = {}) {
     },
     maxRetryJitterMs: 400,
     ambiguousReservationTtlMs: options.ambiguousTtlMs ?? 5_000,
+    ...(options.readingIntervalMs === undefined
+      ? {}
+      : { readingIntervalMs: options.readingIntervalMs }),
     capacityPolicy: testCapacityPolicy,
   });
   return {
@@ -1054,6 +1059,149 @@ describe("ProviderCapacityScheduler", () => {
       state.advance(60_000);
       expect(state.scheduler.observeProviderFacts({ limits: unobserved, enforcement })).toBe(false);
       expect(launch(state, 2).status).toBe("dispatched");
+    });
+
+    describe("an exhausted window with no reset time", () => {
+      const interval = 300_000;
+      const exhausted = (
+        windows: ReadonlyArray<{ readonly window: string; readonly resetsAt?: number }>,
+        readAtMs = baseMs,
+      ) =>
+        providerLimits(providerA, {
+          concurrency: oneAtATime,
+          quota: "exhausted",
+          updatedAt: at(readAtMs),
+          rateLimitWindows: windows.map((window) => ({
+            window: window.window,
+            status: "exhausted" as const,
+            observedAt: at(readAtMs),
+            ...(window.resetsAt === undefined ? {} : { resetsAt: at(window.resetsAt) }),
+          })),
+        });
+      const held = (state: ReturnType<typeof fixture>, index: number) => {
+        const submission = launch(state, index);
+        if (submission.status === "queued") {
+          state.scheduler.recordTerminal({ reservationId: id(index), outcome: "cancelled" });
+        }
+        return submission.status === "queued";
+      };
+
+      it("stops holding once its reading is older than the scheduled reading interval, though every later reading fails", () => {
+        const state = fixture({ readingIntervalMs: interval });
+        state.scheduler.updateProviderFacts({
+          limits: exhausted([{ window: "credits" }]),
+          enforcement,
+        });
+        // The scheduled readings after this one fail, so nothing newer arrives.
+        state.advance(interval - 1);
+        expect(held(state, 1)).toBe(true);
+        state.advance(1);
+        expect(held(state, 2)).toBe(false);
+      });
+
+      it("holds while any exhausted window still holds, each by its own rule", () => {
+        const resetLater = fixture({ readingIntervalMs: interval });
+        resetLater.scheduler.updateProviderFacts({
+          limits: exhausted([
+            { window: "credits" },
+            { window: "weekly", resetsAt: baseMs + 2 * interval },
+          ]),
+          enforcement,
+        });
+        resetLater.advance(interval);
+        expect(held(resetLater, 1)).toBe(true);
+        resetLater.advance(interval);
+        expect(held(resetLater, 2)).toBe(false);
+
+        const resetSooner = fixture({ readingIntervalMs: interval });
+        resetSooner.scheduler.updateProviderFacts({
+          limits: exhausted([
+            { window: "credits" },
+            { window: "five-hour", resetsAt: baseMs + 60_000 },
+          ]),
+          enforcement,
+        });
+        resetSooner.advance(60_000);
+        expect(held(resetSooner, 1)).toBe(true);
+        resetSooner.advance(interval - 60_000);
+        expect(held(resetSooner, 2)).toBe(false);
+      });
+
+      it("keeps holding while each newer reading says the window is still exhausted", () => {
+        const state = fixture({ readingIntervalMs: interval });
+        state.scheduler.updateProviderFacts({
+          limits: exhausted([{ window: "credits" }]),
+          enforcement,
+        });
+        state.advance(interval - 10_000);
+        expect(
+          state.scheduler.observeProviderFacts({
+            limits: exhausted([{ window: "credits" }], baseMs + interval - 10_000),
+          }),
+        ).toBe(true);
+        state.advance(10_000);
+        expect(held(state, 1)).toBe(true);
+        state.advance(interval - 10_000);
+        expect(held(state, 2)).toBe(false);
+      });
+    });
+
+    it("refuses a newer reading it cannot take with that reading's own cause, whether or not facts are held", () => {
+      const chat = { kind: "observable-api", maxObservableConcurrency: 2 } as const;
+      const narrow = (updatedAtMs: number) =>
+        providerLimits(providerA, { concurrency: oneAtATime, updatedAt: at(updatedAtMs) });
+      const fresh = fixture();
+      expect(() =>
+        fresh.scheduler.observeProviderFacts({ limits: narrow(baseMs), enforcement: chat }),
+      ).toThrow(/Observable concurrency ceiling exceeds the provider limit/);
+
+      const holding = fixture();
+      holding.scheduler.updateProviderFacts({ limits: narrow(baseMs), enforcement });
+      expect(() =>
+        holding.scheduler.observeProviderFacts({ limits: narrow(baseMs + 10), enforcement: chat }),
+      ).toThrow(/Observable concurrency ceiling exceeds the provider limit/);
+      expect(holding.scheduler.providerFacts(providerA)?.limits.updatedAt).toBe(at(baseMs));
+    });
+
+    it("reports a bucket past its reset as unenforced when it admits work", () => {
+      const state = fixture();
+      state.scheduler.updateProviderFacts({
+        limits: providerLimits(providerA, {
+          requests: { status: "available", limit: 3, remaining: 3, resetsAt: at(baseMs + 60_000) },
+          concurrency: oneAtATime,
+        }),
+        enforcement,
+      });
+      expect(state.scheduler.submit(work(1))).toMatchObject({
+        status: "dispatched",
+        unavailable: [],
+      });
+      state.scheduler.releaseUnstarted(id(1));
+      state.advance(60_000);
+      expect(state.scheduler.submit(work(2))).toMatchObject({
+        status: "dispatched",
+        unavailable: ["requests"],
+      });
+    });
+
+    it("starts queued work and tells those waiting when a newer reading lifts a hold", () => {
+      const state = fixture();
+      const exhausted = providerLimits(providerA, { concurrency: oneAtATime, quota: "exhausted" });
+      state.scheduler.updateProviderFacts({ limits: exhausted, enforcement });
+      const freed: Array<string> = [];
+      state.scheduler.onCapacityFreed((providerInstanceId) => freed.push(providerInstanceId));
+      expect(state.scheduler.submit(work(1))).toMatchObject({
+        status: "queued",
+        reason: "quota-exhausted",
+      });
+
+      expect(
+        state.scheduler.observeProviderFacts({
+          limits: { ...exhausted, quota: "available", updatedAt: at(baseMs + 1) },
+        }),
+      ).toBe(true);
+      expect(state.scheduler.getReservation(id(1))?.state).toBe("reserved");
+      expect(freed).toEqual([providerA]);
     });
 
     it("keeps the enforcement a Chat turn names though a newer scheduled reading kept a compaction's", () => {

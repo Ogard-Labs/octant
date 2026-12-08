@@ -99,6 +99,14 @@ export interface ProviderCapacitySchedulerOptions {
   readonly random: () => number;
   readonly maxRetryJitterMs: number;
   readonly ambiguousReservationTtlMs: number;
+  /**
+   * How often the host reads each provider's usage on its own schedule. A fact
+   * with no reset time says nothing about when it ends, so it is evidence only
+   * until the next scheduled reading was due; this reuses that interval rather
+   * than a number of its own. Without it such a fact holds until newer facts
+   * replace it, which only tests that pin other rules rely on.
+   */
+  readonly readingIntervalMs?: number;
   readonly capacityPolicy: SchedulerCapacityPolicy;
 }
 
@@ -175,7 +183,6 @@ interface ReservationRecord {
   countsCapacity: boolean;
   concurrent: boolean;
   countedTokens: number;
-  tokenAccountedAtMs?: number;
   ambiguousSinceMs?: number;
   terminalSignature?: string;
 }
@@ -321,7 +328,9 @@ export class ProviderCapacityScheduler {
       options.maxRetryJitterMs < 0 ||
       !Number.isSafeInteger(options.ambiguousReservationTtlMs) ||
       options.ambiguousReservationTtlMs <= 0 ||
-      options.ambiguousReservationTtlMs > MAX_AMBIGUOUS_TTL_MS
+      options.ambiguousReservationTtlMs > MAX_AMBIGUOUS_TTL_MS ||
+      (options.readingIntervalMs !== undefined &&
+        (!Number.isSafeInteger(options.readingIntervalMs) || options.readingIntervalMs <= 0))
     ) {
       reject("invalid-configuration", "Scheduler timing configuration is outside hard bounds.");
     }
@@ -435,8 +444,10 @@ export class ProviderCapacityScheduler {
    * turn that read the provider just before the scheduled usage reading
    * replaced its facts must still start. Without an `enforcement` it only
    * refreshes a provider that already has facts, keeping their enforcement,
-   * since the work that first admits there names it. Facts the scheduler
-   * refuses as malformed or contradictory are not taken either. Returns
+   * since the work that first admits there names it. A newer reading the
+   * scheduler refuses for any other reason is refused with its own cause, as
+   * `updateProviderFacts` refuses it. Taken facts may lift a hold, so queued
+   * work is started and those waiting outside the queue are told. Returns
    * whether the facts were taken.
    */
   observeProviderFacts(input: {
@@ -456,13 +467,10 @@ export class ProviderCapacityScheduler {
       if (input.enforcement !== undefined) this.#adoptEnforcement(held, input.enforcement);
       return false;
     }
-    try {
-      this.updateProviderFacts({ limits: input.limits, enforcement });
-      return true;
-    } catch (error) {
-      if (error instanceof ProviderCapacitySchedulerRejected) return false;
-      throw error;
-    }
+    this.updateProviderFacts({ limits: input.limits, enforcement });
+    this.drain(input.limits.providerInstanceId);
+    this.#notifyCapacityFreed(input.limits.providerInstanceId);
+    return true;
   }
 
   #adoptEnforcement(provider: ProviderState, value: SchedulerCapacityEnforcement): void {
@@ -571,7 +579,7 @@ export class ProviderCapacityScheduler {
           provider.facts.enforcement.kind === "opaque-cli"
             ? "observable-turn-only"
             : "fine-grained",
-        unavailable: this.#unavailable(provider.facts.limits),
+        unavailable: this.#unavailable(this.#currentLimits(provider, now)),
       };
     }
     const head = provider.queue[0];
@@ -619,7 +627,6 @@ export class ProviderCapacityScheduler {
         record.dispatched = true;
         record.countsCapacity = true;
         record.concurrent = true;
-        record.tokenAccountedAtMs = now;
         record.reservation = reservation;
         dispatched.push(record.reservation);
       }
@@ -689,7 +696,7 @@ export class ProviderCapacityScheduler {
     }
     if (signal.actualTokens !== undefined) {
       const now = this.#now();
-      const tokenAccountedAtMs = this.#prepareActualTokens(record, signal.actualTokens, now);
+      this.#prepareActualTokens(record, signal.actualTokens, now);
       const reservation = this.#transitionAt(
         record.reservation,
         "reconciled",
@@ -697,7 +704,6 @@ export class ProviderCapacityScheduler {
         signal.actualTokens,
       );
       record.countedTokens = signal.actualTokens;
-      record.tokenAccountedAtMs = tokenAccountedAtMs;
       record.concurrent = false;
       record.reservation = reservation;
     } else {
@@ -746,10 +752,9 @@ export class ProviderCapacityScheduler {
       reject("invalid-transition", "Reservation cannot be reconciled from its current state.");
     }
     const now = this.#now();
-    const tokenAccountedAtMs = this.#prepareActualTokens(record, actualTokens, now);
+    this.#prepareActualTokens(record, actualTokens, now);
     const reservation = this.#transitionAt(record.reservation, "reconciled", now, actualTokens);
     record.countedTokens = actualTokens;
-    record.tokenAccountedAtMs = tokenAccountedAtMs;
     record.concurrent = false;
     delete record.ambiguousSinceMs;
     record.reservation = reservation;
@@ -807,12 +812,7 @@ export class ProviderCapacityScheduler {
           countsCapacity: active,
           concurrent: active,
           countedTokens: reservation.actualTokens ?? reservation.estimatedTokens,
-          ...(active
-            ? {
-                tokenAccountedAtMs: restoreNow as number,
-                ambiguousSinceMs: restoreNow as number,
-              }
-            : {}),
+          ...(active ? { ambiguousSinceMs: restoreNow as number } : {}),
         },
       });
     }
@@ -950,29 +950,29 @@ export class ProviderCapacityScheduler {
 
   /**
    * Facts whose reset time has passed are no longer evidence about the current
-   * window: a bucket past its reset holds nothing, and an exhausted quota whose
-   * exhausted windows have all reset no longer refuses, until newer facts say
-   * otherwise. If the provider then refuses a request, that refusal is its own
-   * answer. Only a Chat turn refreshed facts, so an exhausted window held every
+   * window: a bucket past its reset holds nothing, and an exhausted quota no
+   * longer refuses once none of its exhausted windows still holds, each by its
+   * own rule (its reset time passed, or, with none, its reading is older than
+   * the scheduled reading interval), until newer facts say otherwise. If the
+   * provider then refuses a request, that refusal is its own answer. Only a Chat turn refreshed facts, so an exhausted window held every
    * routine run, managed child and compaction past its reset until the person
    * happened to send a Chat turn on that provider.
    */
   #withoutLapsedEvidence(limits: ProviderServiceLimits, nowMs: number): ProviderServiceLimits {
     const lapsed = (bucket: ProviderServiceLimits["requests"], label: string): boolean =>
-      bucket.status === "available" &&
-      bucket.resetsAt !== undefined &&
-      nowMs >= this.#resetsAtMs(bucket.resetsAt, label);
+      bucket.status === "available" && !this.#bucketHolds(bucket, limits.updatedAt, nowMs, label);
     const exhaustedWindows = (limits.rateLimitWindows ?? []).filter(
       (window) => window.status === "exhausted",
     );
+    const windowHolds = (window: (typeof exhaustedWindows)[number]): boolean =>
+      window.resetsAt === undefined
+        ? this.#readingStillCurrent(window.observedAt, nowMs)
+        : nowMs < this.#resetsAtMs(window.resetsAt, "Quota window");
     const quotaLapsed =
       limits.quota === "exhausted" &&
-      exhaustedWindows.length > 0 &&
-      exhaustedWindows.every(
-        (window) =>
-          window.resetsAt !== undefined &&
-          nowMs >= this.#resetsAtMs(window.resetsAt, "Quota window"),
-      );
+      (exhaustedWindows.length === 0
+        ? !this.#readingStillCurrent(limits.updatedAt, nowMs)
+        : !exhaustedWindows.some(windowHolds));
     const requests = lapsed(limits.requests, "Request bucket");
     const tokens = lapsed(limits.tokens, "Token bucket");
     const concurrency = lapsed(limits.concurrency, "Concurrency bucket");
@@ -999,11 +999,14 @@ export class ProviderCapacityScheduler {
         continue;
       if (
         record.concurrent ||
-        this.#countsInCurrentWindow(limits?.requests, nowMs, "Request bucket")
+        this.#countsInCurrentWindow(limits?.requests, limits?.updatedAt, nowMs, "Request bucket")
       ) {
         requests = this.#checkedAdd(requests, record.request.requests, "Allocated requests");
       }
-      if (record.concurrent || this.#countsInCurrentWindow(limits?.tokens, nowMs, "Token bucket")) {
+      if (
+        record.concurrent ||
+        this.#countsInCurrentWindow(limits?.tokens, limits?.updatedAt, nowMs, "Token bucket")
+      ) {
         tokens = this.#checkedAdd(tokens, record.countedTokens, "Allocated tokens");
       }
       if (record.concurrent) concurrency = this.#checkedAdd(concurrency, 1, "Concurrency");
@@ -1011,19 +1014,14 @@ export class ProviderCapacityScheduler {
     return { requests, tokens, concurrency };
   }
 
-  #prepareActualTokens(record: ReservationRecord, actualTokens: number, nowMs: number): number {
+  #prepareActualTokens(record: ReservationRecord, actualTokens: number, nowMs: number): void {
     safeNonNegative(actualTokens, "Actual tokens");
-    const tokenAccountedAtMs = record.tokenAccountedAtMs;
-    if (tokenAccountedAtMs === undefined) {
-      return reject("invalid-transition", "Token accounting timestamp is unavailable.");
-    }
     const limits = this.#providers.get(record.request.providerInstanceId)?.facts.limits;
     const reservedCountsInCurrentWindow =
       record.countsCapacity &&
-      (record.concurrent || this.#countsInCurrentWindow(limits?.tokens, nowMs, "Token bucket"));
-    if (!reservedCountsInCurrentWindow) {
-      return safeNonNegative(tokenAccountedAtMs, "Token accounting timestamp");
-    }
+      (record.concurrent ||
+        this.#countsInCurrentWindow(limits?.tokens, limits?.updatedAt, nowMs, "Token bucket"));
+    if (!reservedCountsInCurrentWindow) return;
     const allocated = this.#allocated(record.request.providerInstanceId, nowMs);
     try {
       this.#options.capacityPolicy.reconcileReservedTokens(
@@ -1033,9 +1031,8 @@ export class ProviderCapacityScheduler {
       );
     } catch (error) {
       if (error instanceof ProviderCapacitySchedulerRejected) throw error;
-      return reject("unsafe-arithmetic", "Capacity policy rejected usage reconciliation.");
+      reject("unsafe-arithmetic", "Capacity policy rejected usage reconciliation.");
     }
-    return nowMs;
   }
 
   #transitionAt(
@@ -1070,13 +1067,42 @@ export class ProviderCapacityScheduler {
    */
   #countsInCurrentWindow(
     bucket: ProviderServiceLimits["requests"] | undefined,
+    readAt: string | undefined,
     nowMs: number,
     label: string,
   ): boolean {
-    if (bucket === undefined || bucket.status === "unavailable" || bucket.resetsAt === undefined) {
+    if (bucket === undefined || bucket.status === "unavailable" || readAt === undefined) {
       return true;
     }
-    return nowMs < this.#resetsAtMs(bucket.resetsAt, label);
+    return this.#bucketHolds(bucket, readAt, nowMs, label);
+  }
+
+  /**
+   * Whether a reported bucket is still evidence: until its reset time, or, with
+   * none, until the next scheduled reading was due after it was read.
+   */
+  #bucketHolds(
+    bucket: ProviderServiceLimits["requests"],
+    readAt: string,
+    nowMs: number,
+    label: string,
+  ): boolean {
+    if (bucket.status !== "available") return false;
+    if (bucket.resetsAt !== undefined) return nowMs < this.#resetsAtMs(bucket.resetsAt, label);
+    return this.#readingStillCurrent(readAt, nowMs);
+  }
+
+  /**
+   * A fact with no reset time says nothing about when it ends, so it holds only
+   * until the next scheduled reading was due. An exhausted window with none,
+   * read through a cache whose later reads failed, otherwise held every run
+   * with no retry time until a person's Chat turn.
+   */
+  #readingStillCurrent(readAt: string, nowMs: number): boolean {
+    const interval = this.#options.readingIntervalMs;
+    if (interval === undefined) return true;
+    const readAtMs = Date.parse(readAt);
+    return !Number.isSafeInteger(readAtMs) || nowMs < readAtMs + interval;
   }
 
   #resetsAtMs(resetsAt: string, label: string): number {
@@ -1176,10 +1202,8 @@ export class ProviderCapacityScheduler {
     const limits = this.#providers.get(record.request.providerInstanceId)?.facts.limits;
     if (limits === undefined) return true;
     return (
-      (limits.requests.status === "available" &&
-        this.#countsInCurrentWindow(limits.requests, nowMs, "Request bucket")) ||
-      (limits.tokens.status === "available" &&
-        this.#countsInCurrentWindow(limits.tokens, nowMs, "Token bucket"))
+      this.#bucketHolds(limits.requests, limits.updatedAt, nowMs, "Request bucket") ||
+      this.#bucketHolds(limits.tokens, limits.updatedAt, nowMs, "Token bucket")
     );
   }
 
