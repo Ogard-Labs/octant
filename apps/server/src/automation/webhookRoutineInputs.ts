@@ -49,12 +49,12 @@ export function webhookRoutineInputProperties(clearable: boolean): Record<string
       items: { type: "string" },
       maxItems: AUTOMATION_WEBHOOK_CONDITIONS_MAX,
       description:
-        '"<expr> is a, b|is-not a, b|starts-with x|exists"; expr body.a.b (b[] per element), headers.x or query.x. All must hold.',
+        '"<expr> is a, b|is-not a, b|starts-with x|exists"; expr body.a.b (b[] each), headers.x or query.x; all must hold',
     },
     webhookFoldSeconds: { type: "integer", minimum: 10, maximum: 3_600 },
-    webhookFoldBy: { type: "string", description: "expr" },
+    webhookFoldBy: { type: "string" },
     webhookMaxAgeMinutes: { type: "integer", minimum: 1, maximum: 1_440 },
-    webhookReplayKey: { type: "string", description: "e.g. {{body.id}}; seen in 7 days: no run" },
+    webhookReplayKey: { type: "string", description: "{{body.id}}; seen in 7d: no run" },
   };
 }
 
