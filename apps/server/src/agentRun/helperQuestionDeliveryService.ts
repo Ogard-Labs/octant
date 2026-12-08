@@ -463,7 +463,12 @@ export class HelperQuestionDeliveryService {
         for (const question of untold) parent.questions.delete(question.requestId);
         return;
       }
-      const batch = untold.slice(0, MAX_HELPER_QUESTION_DELIVERY_BATCH_SIZE);
+      // The agent's own questions lead, so a full wake never fills with ones
+      // only the person can answer while the agent's waits for the next.
+      const batch = [
+        ...theAgents,
+        ...untold.filter((question) => !theAgents.includes(question)),
+      ].slice(0, MAX_HELPER_QUESTION_DELIVERY_BATCH_SIZE);
       if (batch[0] === undefined) return;
       wake = {
         batch,

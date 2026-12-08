@@ -114,7 +114,7 @@ function fixture(
     readonly reported?: (entry: HelperQuestionEntry, turnKey: string) => boolean;
     readonly steer?: () => Promise<"steered" | "not-steered">;
     readonly alreadyTold?: (parentThreadId: string, requestId: string) => boolean;
-    readonly note?: () => ReturnType<HelperQuestionDeliveryServiceOptions["note"]>;
+    readonly note?: HelperQuestionDeliveryServiceOptions["note"];
   } = {},
 ) {
   const run = runningRun();
@@ -416,6 +416,27 @@ describe("a helper's question reaching its parent agent", () => {
     await parent.endTurn();
 
     expect(parent.dispatches).toEqual([]);
+  });
+
+  it("puts the agent's own question in a full wake ahead of ones only the person can answer", async () => {
+    const questions = Array.from(
+      { length: 17 },
+      (_, index) => `d8a1b000-0000-4000-8000-${String(index).padStart(12, "0")}`,
+    );
+    const parent = fixture({
+      note: (_run, requestId) =>
+        requestId === questions[16]
+          ? { kind: "question", prompt: "Which branch?", options: [] }
+          : { kind: "secret" },
+    });
+    for (const requestId of questions) {
+      parent.state.pending.add(requestId);
+      parent.service.asked({ threadId: PARENT, runId: parent.run.id, requestId });
+    }
+    await parent.flush();
+
+    const [wake] = parent.dispatches;
+    expect(wake?.mark.requests.map((request) => request.requestId)).toContain(questions[16]);
   });
 
   it("cuts a helper's long task at a whole character in the note", () => {
