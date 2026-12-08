@@ -235,6 +235,9 @@ export function createWorkDelegationHost(services: WorkDelegationServices): Peer
     },
 
     continueThread: async (input): Promise<ContinuedThread> => {
+      // A steer acts in the thread as a new turn does, so Work turned off here
+      // refuses both.
+      if (!services.isWorkEnabled()) return { status: "refused", kind: "thread-unavailable" };
       let turns: ReadonlyArray<DelegationTurnFacts>;
       try {
         turns = await services.turns.turns(services.scope, decodeWorkThreadId(input.threadId));
@@ -255,7 +258,6 @@ export function createWorkDelegationHost(services: WorkDelegationServices): Peer
           ? { status: "steered" }
           : { status: "refused", kind: "thread-busy" };
       }
-      if (!services.isWorkEnabled()) return { status: "refused", kind: "thread-unavailable" };
       const thread = services.readThread?.(input.threadId);
       if (thread?.bindingRevisionId === undefined)
         return { status: "refused", kind: "thread-unavailable" };
@@ -266,6 +268,8 @@ export function createWorkDelegationHost(services: WorkDelegationServices): Peer
       // As at the start: a person's own sign-in here never runs a peer's turn.
       if (services.helperRunRefusal(thread.providerInstanceId) !== undefined)
         return { status: "refused", kind: "provider-unavailable" };
+      if (!(await input.roomForTurn()))
+        return { status: "refused", kind: "too-many-open-delegations" };
       if (!input.admissionCurrent()) return { status: "refused", kind: "delegation-not-granted" };
       const turnId = uuid();
       try {

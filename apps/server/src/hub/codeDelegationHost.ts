@@ -267,6 +267,8 @@ export function createCodeDelegationHost(services: CodeDelegationServices): Peer
         services.helperRunRefusal(thread.providerInstanceId) !== undefined
       )
         return { status: "refused", kind: "provider-unavailable" };
+      if (!(await input.roomForTurn()))
+        return { status: "refused", kind: "too-many-open-delegations" };
       if (!input.admissionCurrent()) return { status: "refused", kind: "delegation-not-granted" };
       const operationId = uuid();
       try {

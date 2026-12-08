@@ -223,8 +223,13 @@ export function createDelegationStateStore(
       } catch {
         // Read as no state, but never overwritten by the next save: the file
         // may name children still running elsewhere and cancels still owed,
-        // so it is kept beside the new one for the person to recover.
-        renameSync(path, `${path}.unreadable-${Date.now()}`);
+        // so it is kept beside the new one for the person to recover. No
+        // surface shows delegation records, so the log names where it went.
+        const setAside = `${path}.unreadable-${Date.now()}`;
+        renameSync(path, setAside);
+        console.warn(
+          `Octant could not read its delegation state and set the file aside as ${setAside}.`,
+        );
         return EMPTY_DELEGATION_STATE;
       }
     },

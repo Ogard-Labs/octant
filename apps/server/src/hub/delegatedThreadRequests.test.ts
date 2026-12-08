@@ -204,6 +204,32 @@ describe("a delegated thread's requests as its sender sees them", () => {
     expect(guessed.answers).toEqual([]);
   });
 
+  it("takes no answer to a question set it sent as withheld because the wire could not carry it", () => {
+    // Shown by Code, but not one the wire takes, so it went without its set.
+    const unsendable = {
+      questions: [{ id: "quarter", prompt: "", selection: "single", options: [] }],
+    };
+    const { requests, answers } = thread({
+      mode: "code",
+      questions: [
+        { id: OWN_QUESTION, askedAt: "2026-12-08T10:00:00.000Z", questionnaire: unsendable },
+      ],
+    });
+    expect(requests.pending(THREAD, TURN)).toMatchObject({
+      requestId: OWN_QUESTION,
+      questionSetWithheld: true,
+    });
+
+    const answer = JSON.stringify({
+      version: 1,
+      answers: [{ questionId: "quarter", selectedOptionIds: ["q1"] }],
+    });
+    expect(requests.answer(THREAD, TURN, OWN_QUESTION, answer, SENDER)).toBe(
+      "question-set-withheld",
+    );
+    expect(answers).toEqual([]);
+  });
+
   it("describes the next request when the oldest does not fit the wire", () => {
     const { requests } = thread({
       questions: [

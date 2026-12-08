@@ -113,6 +113,7 @@ describe("a delegated Code thread", () => {
         message: "Now the April notes.",
         sender,
         admissionCurrent: () => true,
+        roomForTurn: async () => true,
       });
 
       expect(continued).toEqual(

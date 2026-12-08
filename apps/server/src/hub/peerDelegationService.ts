@@ -7,7 +7,7 @@
 // this host's windows and to members it lets answer; the member that started
 // the thread may answer only its question that is not a secret.
 
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import {
   DelegationRequestId as DelegationRequestIdSchema,
   UtcTimestamp,
@@ -101,6 +101,12 @@ export interface PeerDelegationHost {
     /** The sender's agent, which a steered message is recorded as. */
     readonly sender: EventActor;
     readonly admissionCurrent: () => boolean;
+    /**
+     * Asked only before a new turn: a started follow-up is remembered as a
+     * delegation, so it is held to the same cap, while a steer joins a turn
+     * that runs already and takes no room.
+     */
+    readonly roomForTurn: () => Promise<boolean>;
   }) => Promise<ContinuedThread>;
 }
 
@@ -116,16 +122,10 @@ export type ContinuedThread =
         | "provider-unavailable"
         | "posture-unavailable"
         | "delegation-not-granted"
+        | "too-many-open-delegations"
         | "start-failed";
     };
 
-/**
- * The delegated thread's own request waiting on its person, and the answer
- * to one of its questions. Requests of the thread's own helpers stay with
- * this host. Both read only while the delegated turn is the thread's newest:
- * a question in a turn the person here started is theirs. `undescribed`
- * means a request waits that no description fits on the wire.
- */
 /**
  * The words a delegated thread's running turn takes when the agent that
  * delegated it sends a follow-up. No steer source names that agent: `person`
@@ -138,6 +138,13 @@ export function peerFollowUpNote(message: string): string {
   return `A follow-up from the agent that delegated this task from another computer, not from a person at this computer. It adds to the task you were given:\n\n${message}`;
 }
 
+/**
+ * The delegated thread's own request waiting on its person, and the answer
+ * to one of its questions. Requests of the thread's own helpers stay with
+ * this host. Both read only while the delegated turn is the thread's newest:
+ * a question in a turn the person here started is theirs. `undescribed`
+ * means a request waits that no description fits on the wire.
+ */
 export interface DelegatedThreadRequests {
   readonly pending: (
     threadId: string,
@@ -296,6 +303,12 @@ function clipToBytes(text: string, maxLength: number, maxBytes: number): string 
 
 /** Enough to cover every resend of a lost answer; the oldest is forgotten first. */
 const MAX_REMEMBERED_STEERS = 256;
+/**
+ * How long a settled answer is remembered for its resend. A sender resends
+ * from a later tool call in its agent's turn, well inside this; after it the
+ * question reads as settled, as it does after a restart.
+ */
+const ANSWER_RESEND_MS = 10 * 60_000;
 
 export class PeerDelegationService {
   readonly #options: PeerDelegationServiceOptions;
@@ -311,6 +324,13 @@ export class PeerDelegationService {
    * delegation of its own to find; after a restart a resend may steer again.
    */
   readonly #steered = new Map<string, string>();
+  /**
+   * Answers already recorded, by sender, delegation and question, with a
+   * digest of the words and when. A sender whose reply was lost resends the
+   * same answer, which is answered as the first was; other words to a settled
+   * question are not a resend. Bounded in count and time.
+   */
+  readonly #answered = new Map<string, { readonly digest: string; readonly at: number }>();
   /**
    * Follow-ups in flight, by sender and follow-up id. A resend that arrives
    * while the first is still being steered or started (the sender's timeout
@@ -523,8 +543,6 @@ export class PeerDelegationService {
     const continueThread = this.#options.host.continueThread;
     if (continueThread === undefined) return refusal("thread-unavailable");
     if (!this.accepting()) return refusal("not-accepting");
-    // A started follow-up is remembered as a delegation, so it is held to the same cap.
-    if (!(await this.#makeRoom())) return refusal("too-many-open-delegations");
     const request: DelegationRequest = {
       requestId: followUp.followUpRequestId,
       projectId: delegation.projectId,
@@ -545,6 +563,7 @@ export class PeerDelegationService {
         threadId: delegation.delegatedFrom.threadId,
       }),
       admissionCurrent,
+      roomForTurn: () => this.#makeRoom(),
     });
     if (continued.status === "refused") return refusal(continued.kind);
     if (continued.status === "steered") {
@@ -600,6 +619,15 @@ export class PeerDelegationService {
     }
     const delegation = this.#received(String(answer.requestId), principal);
     if (delegation === undefined) return refusal("unknown-request");
+    const answerKey = `${String(principal.memberId)}:${String(answer.requestId)}:${String(answer.questionId)}`;
+    const digest = createHash("sha256").update(answer.answer).digest("hex");
+    const settled = this.#answered.get(answerKey);
+    if (
+      settled !== undefined &&
+      settled.digest === digest &&
+      this.#options.now() - settled.at <= ANSWER_RESEND_MS
+    )
+      return { status: "answered", requestId: delegation.requestId };
     // An answer acts in the delegated thread as a follow-up does, so it meets
     // the same gates: delegated work on here, and the sender's grant still
     // covering this Project at the delegated level.
@@ -630,9 +658,14 @@ export class PeerDelegationService {
         threadId: delegation.delegatedFrom.threadId,
       }),
     );
-    return answered === "answered"
-      ? { status: "answered", requestId: delegation.requestId }
-      : refusal(answered);
+    if (answered !== "answered") return refusal(answered);
+    this.#answered.delete(answerKey);
+    if (this.#answered.size >= MAX_REMEMBERED_STEERS) {
+      const oldest = this.#answered.keys().next();
+      if (oldest.done !== true) this.#answered.delete(oldest.value);
+    }
+    this.#answered.set(answerKey, { digest, at: this.#options.now() });
+    return { status: "answered", requestId: delegation.requestId };
   }
 
   /**

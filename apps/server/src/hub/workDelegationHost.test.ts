@@ -401,6 +401,7 @@ describe("the Work thread a delegation becomes on the receiving spoke", () => {
       message: "Now the April notes.",
       sender,
       admissionCurrent: () => true,
+      roomForTurn: async () => true,
     };
     const finishedThread = {
       turns: { ...baseTurns(), turns: async () => [turn("completed", "All done.")] },
@@ -433,6 +434,44 @@ describe("the Work thread a delegation becomes on the receiving spoke", () => {
         kind: "thread-busy",
       });
       expect(steered).toEqual([DELEGATED_TURN]);
+    });
+
+    it("steers nothing into a running delegated turn while Work is turned off on this host", async () => {
+      const steered: string[] = [];
+      const { host } = services({
+        isWorkEnabled: () => false,
+        steer: async (_threadId: string, turnId: string) => {
+          steered.push(turnId);
+          return "steered" as const;
+        },
+        turns: recordingTurns([turn("running")], []),
+      });
+
+      expect(await host.continueThread?.(followUp)).toEqual({
+        status: "refused",
+        kind: "thread-unavailable",
+      });
+      expect(steered).toEqual([]);
+    });
+
+    it("starts no follow-up turn when this host holds no room for another delegation", async () => {
+      const started: unknown[] = [];
+      const { host } = services({
+        ...finishedThread,
+        turns: {
+          ...finishedThread.turns,
+          startFirstTurn: async (_scope, command) => {
+            started.push(command);
+            return { kind: "accepted" };
+          },
+        },
+      });
+
+      expect(await host.continueThread?.({ ...followUp, roomForTurn: async () => false })).toEqual({
+        status: "refused",
+        kind: "too-many-open-delegations",
+      });
+      expect(started).toEqual([]);
     });
 
     it("starts a new turn on a finished thread that asks before every edit", async () => {

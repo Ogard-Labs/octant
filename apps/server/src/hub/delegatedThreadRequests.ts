@@ -1,5 +1,7 @@
+import { Schema } from "effect";
 import {
   decodeDelegationPendingRequest,
+  DelegationPendingRequest,
   type EventActor,
   type NativeHarnessSessionView,
 } from "@octant/contracts";
@@ -84,29 +86,7 @@ export function createDelegatedThreadRequests(sources: {
                   request: { kind: "question", requestId: wait.questionId, secret: true },
                 },
               ];
-            const words = {
-              kind: "question",
-              requestId: wait.questionId,
-              prompt: modeText(mode, "question", item.prompt) ?? "Input requested",
-              options: item.options.flatMap((option) => modeText(mode, "question", option) ?? []),
-            };
-            // A question set goes as the mode shows it, so the sender's agent
-            // answers it as it would here; one the mode cannot show, or the
-            // wire cannot carry, is named as withheld for this person to answer.
-            const questionnaire = modeQuestionnaire(mode, item.questionnaire);
-            const withheld = { ...words, questionSetWithheld: true };
-            return [
-              {
-                askedAt: item.askedAt,
-                request:
-                  item.questionnaire === undefined
-                    ? words
-                    : questionnaire === undefined
-                      ? withheld
-                      : { ...words, questionnaire },
-                ...(item.questionnaire === undefined ? {} : { fallback: withheld }),
-              },
-            ];
+            return [{ askedAt: item.askedAt, ...describedQuestion(mode, wait.questionId, item) }];
           }),
       ].sort((left, right) => left.askedAt.localeCompare(right.askedAt));
       if (waits.length === 0) return undefined;
@@ -145,17 +125,49 @@ export function createDelegatedThreadRequests(sources: {
       const item = ownQuestion(threadId, questionId);
       if (item === undefined) return "request-not-found";
       if (item.secret === true) return "secret-question-forbidden";
-      // A set the sender was never shown is its person's here alone, as a
-      // local helper's withheld set is, whatever ids the sender guessed.
+      // A set the sender was never shown, because the mode cannot show it or
+      // the wire cannot carry it, is its person's here alone, as a local
+      // helper's withheld set is, whatever ids the sender guessed.
       const view = sources.readSession(threadId);
-      if (
-        item.questionnaire !== undefined &&
-        modeQuestionnaire(view?.session.mode === "work" ? "work" : "code", item.questionnaire) ===
-          undefined
-      )
-        return "question-set-withheld";
+      const described = describedQuestion(
+        view?.session.mode === "work" ? "work" : "code",
+        questionId,
+        item,
+      );
+      const setShown = isPendingRequest(described.request) && "questionnaire" in described.request;
+      if (item.questionnaire !== undefined && !setShown) return "question-set-withheld";
       const outcome = sources.questions.answer(threadId, questionId, answer, actor);
       return outcome === "answered" || outcome === "invalid-answer" ? outcome : "request-not-found";
     },
+  };
+}
+
+const isPendingRequest = Schema.is(DelegationPendingRequest);
+
+type OwnQuestion = NonNullable<NativeHarnessSessionView["questions"]>[number];
+
+/**
+ * A question as it goes to the sender, and a smaller form for when it does not
+ * fit the wire. A question set goes as the mode shows it, so the sender's agent
+ * answers it as it would here; one the mode cannot show, or the wire cannot
+ * carry, is named as withheld for this person to answer.
+ */
+function describedQuestion(
+  mode: "work" | "code",
+  questionId: string,
+  item: OwnQuestion,
+): { readonly request: unknown; readonly fallback?: unknown } {
+  const words = {
+    kind: "question",
+    requestId: questionId,
+    prompt: modeText(mode, "question", item.prompt) ?? "Input requested",
+    options: item.options.flatMap((option) => modeText(mode, "question", option) ?? []),
+  };
+  if (item.questionnaire === undefined) return { request: words };
+  const questionnaire = modeQuestionnaire(mode, item.questionnaire);
+  const withheld = { ...words, questionSetWithheld: true };
+  return {
+    request: questionnaire === undefined ? withheld : { ...words, questionnaire },
+    fallback: withheld,
   };
 }
