@@ -5,6 +5,7 @@ import {
   decodeHubRelayDevicesReceipt,
   decodeRelayAddress,
   decodeWebhookDeliveryEnvelope,
+  webhookNameMarksCredential,
 } from "./hubPublic";
 
 const HUB = "11111111-1111-4111-8111-111111111111";
@@ -33,6 +34,30 @@ describe("the relay address a hub names", () => {
 describe("a public request forwarded over the private link", () => {
   it("fits the link's own bound at its largest, so the transport never cuts one the route read", () => {
     expect(PUBLIC_FORWARD_MAX_ENVELOPE_BYTES).toBeLessThanOrEqual(PUBLIC_FORWARD_MAX_WIRE_BYTES);
+  });
+});
+
+describe("a header or query name that marks a credential", () => {
+  it("catches the common carriers of a signed URL, a password and a session, by name", () => {
+    for (const name of [
+      "sig",
+      "signature",
+      "X-Amz-Signature",
+      "pass",
+      "passwd",
+      "pwd",
+      "db_pwd",
+      "x-bearer",
+      "x-session",
+      "session_id",
+      "access_token",
+    ])
+      expect(webhookNameMarksCredential(name), name).toBe(true);
+  });
+
+  it("leaves ordinary names alone, code among them", () => {
+    for (const name of ["code", "assignee", "design", "passenger", "compass", "x-github-event"])
+      expect(webhookNameMarksCredential(name), name).toBe(false);
   });
 });
 

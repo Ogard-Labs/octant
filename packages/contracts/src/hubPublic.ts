@@ -260,8 +260,14 @@ export const WEBHOOK_HEADER_VALUE_MAX_CHARS = 4096;
 /** The longest query string, after `?`, a delivery carries to the spoke. */
 export const WEBHOOK_QUERY_MAX_CHARS = 4096;
 
+/**
+ * The one list of credential carriers, matched by name. Words long enough to
+ * be unambiguous match anywhere in the name; the short ones (`sig`, `pass`,
+ * `pwd`) match only as a whole part between `-`, `_` or `.`, so `assignee`
+ * and `passenger` pass. `code` is left out: it is too common an ordinary name.
+ */
 const CREDENTIAL_NAME =
-  /token|secret|password|credential|auth|key|jwt|hmac|assertion|signature|cookie/;
+  /token|secret|password|passwd|credential|auth|key|jwt|hmac|assertion|signature|cookie|bearer|session|(?:^|[-_.])(?:sig|pass|pwd)(?:$|[-_.])/;
 
 /**
  * Whether a header or query name marks a credential. Such a value is never

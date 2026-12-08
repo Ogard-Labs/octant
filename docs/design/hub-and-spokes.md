@@ -3556,11 +3556,14 @@ Built for a hub and its spokes (slice 24) and a standing-in standby (slice 26).
   string (at most 4,096 characters), bounds past what common senders send
   that keep what travels beside a body small. A header whose name marks a credential
   (`set-cookie`, or a name containing `token`, `secret`, `password`,
-  `credential`, `auth`, `key`, `jwt`, `hmac`, `assertion`, `signature` or
-  `cookie`) is never forwarded except as a scheme's own signing header, and
-  the hub drops a query value with such a name before it queues the delivery,
-  as the spoke does again before it stores anything (hard line: Octant never
-  journals a secret value). A member's entrance
+  `passwd`, `credential`, `auth`, `key`, `jwt`, `hmac`, `assertion`,
+  `signature`, `cookie`, `bearer` or `session`, or with `sig`, `pass` or
+  `pwd` as a whole part between `-`, `_` or `.`) is never forwarded except as
+  a scheme's own signing header, and the hub drops a query value with such a
+  name before it queues the delivery, as the spoke does again before it
+  stores anything (hard line: Octant never journals a secret value). The
+  filter goes by name, so it cannot see a credential inside the value of a
+  neutral name. A member's entrance
   forwards the query to the acting hub with the request, and the acting hub
   reads a forwarded request up to the bound its parts make: the largest body
   as base64, then the entrance's 16 KiB of headers, 4 KiB of query and 2 KiB
