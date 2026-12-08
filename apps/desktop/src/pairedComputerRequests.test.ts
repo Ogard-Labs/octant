@@ -928,6 +928,33 @@ describe("reaching a paired computer through its hub when away", () => {
     expect(scene.routes).toEqual([{ url: RELAY_URL, targetMemberId: HOST, hubMemberId: HUB }]);
   });
 
+  it("names how each address failed before the hub was tried, and the hub's own failure", async () => {
+    const pins = pinsWithHost();
+    pins.rememberRoutes(ORIGIN, [ORIGIN, "https://192.168.1.20:8443"]);
+    pins.rememberRelayAddress(
+      ORIGIN,
+      decodeRelayAddress({ hubMemberId: HUB, relayUrl: RELAY_URL }),
+    );
+    pins.setRelayChoice(ORIGIN, true);
+    const scene = away();
+    scene.direct.mockImplementation(async () => {
+      throw new ListenerUnreachable("reach");
+    });
+    scene.relayed.mockImplementation(async () => {
+      throw new ListenerUnreachable("relay");
+    });
+    const answer = await requestPairedComputer({ request: hello, ...scene.options(pins) });
+    expect(answer).toMatchObject({
+      status: "unreachable",
+      relayed: true,
+      routes: [
+        { route: "direct", addressClass: "tailscale", failure: { stage: "reach" } },
+        { route: "direct", addressClass: "lan-private", failure: { stage: "reach" } },
+        { route: "relay", failure: { stage: "relay" } },
+      ],
+    });
+  });
+
   it("keeps no address from an answer that came through the relay, and none from a refusal", async () => {
     const pins = pinsWithHost();
     pins.rememberRelayAddress(

@@ -135,11 +135,14 @@ function retarget(
 }
 
 /**
- * A `fetch` to one host over its routes. A request to the primary origin tries
+ * A `fetch` to one host over its routes. The hello on the primary origin tries
  * the route that last worked, then the saved order, then the relay when
- * `relayed` gives one and every direct route was unreachable. A request to
- * another of the host's origins (a session lives on the route it was made on)
- * goes to that route alone. Each answer is marked with the origin it came from.
+ * `relayed` gives one and every direct route was unreachable; the connection
+ * then signs in on the route that answered. Any other request goes where its
+ * URL points: a session answers only on the origin it was made on, so moving a
+ * primary-origin request to another route would only be refused. Such a
+ * request still falls back to the relay, which carries the primary origin.
+ * Each answer is marked with the origin it came from.
  */
 export function createRouteFallbackFetch(input: {
   readonly primary: string;
@@ -194,7 +197,11 @@ export function createRouteFallbackFetch(input: {
       return markDialledOrigin(await input.directFor(origin)(request, init), origin);
     }
     const tried: Array<HostRouteFailure> = [];
-    const direct: Fetch = (each, eachInit) => overRoutes(each, eachInit, tried);
+    const hello = new URL(url).pathname === "/api/remote/hello";
+    const direct: Fetch = hello
+      ? (each, eachInit) => overRoutes(each, eachInit, tried)
+      : async (each, eachInit) =>
+          markDialledOrigin(await input.directFor(input.primary)(each, eachInit), input.primary);
     const relayed = input.relayed;
     const via =
       relayed === undefined

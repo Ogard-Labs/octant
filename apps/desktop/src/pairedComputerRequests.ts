@@ -32,7 +32,6 @@ import {
 } from "@octant/client-runtime/remote-listener-tls-node";
 import {
   REMOTE_RELAY_ADDRESS_PATH,
-  createRelayFallbackFetch,
   relayAddressFromResponse,
   relayRouteFor,
 } from "@octant/client-runtime/paired-host-relay";
@@ -303,11 +302,15 @@ export async function requestPairedComputer(input: {
   const trust = input.pins.trustFor(origin, pairing);
   const hostId = input.pins.hostIdFor(origin);
   if (trust === undefined) return { status: "refused", message: NOT_PAIRED };
+  // The computer's pairing, trust and key transitions are kept under the
+  // origin it was paired on, whichever of its routes a request goes to.
+  const primary = input.pins.primaryFor(origin);
   const fetchFor =
     input.fetchFor ??
     ((o, t) =>
       createListenerFetch({
         origin: o,
+        ...(primary === undefined || o === primary ? {} : { pairedOrigin: primary }),
         trust: t,
         ...(hostId === undefined ? {} : { hostId }),
         ...(input.pins.pinFor(o) === undefined
@@ -341,52 +344,54 @@ export async function requestPairedComputer(input: {
   // A session lives on the route it was made on, so a request to another of
   // the computer's origins goes to that route alone. A request to the primary
   // tries each route, then the relay.
-  const primary = input.pins.primaryFor(origin);
   const neverRelayed =
     input.pins.pinFor(origin) === undefined ||
     primary !== origin ||
     pathname === "/api/remote/pairing" ||
     pathname.startsWith("/api/remote/pairing/");
   const away = input.pins.relayAwayFor(origin);
-  const routes = input.pins.routesFor(origin);
-  const direct =
-    primary !== origin || routes.length < 2
-      ? fetchFor(origin, trust)
+  // Which path answered last is the one the reply came from.
+  const directFor = (route: string): ListenerFetch => {
+    const through = fetchFor(route, trust);
+    return (url, init) => {
+      relayed = false;
+      return through(url, init);
+    };
+  };
+  const relayedThrough =
+    neverRelayed || admitRelay === undefined || hostId === undefined
+      ? undefined
+      : (): ListenerFetch | undefined => {
+          const route = relayRouteFor({
+            choice: input.pins.relayFor(origin),
+            signer: {
+              targetMemberId: hostId,
+              admit: (payload) => admitRelay(origin, payload),
+            },
+          });
+          if (route === undefined) return undefined;
+          const through = relayedFetchFor(
+            origin,
+            input.pins.trustFor(origin, false) ?? trust,
+            route,
+          );
+          return (url, init) => {
+            relayed = true;
+            return through(url, init);
+          };
+        };
+  // The relay runs inside the route fallback, so a failure still names how
+  // each of the computer's addresses failed before the hub was tried.
+  const transport =
+    primary === undefined || primary !== origin
+      ? directFor(origin)
       : createRouteFallbackFetch({
           primary,
-          routes,
-          directFor: (route) => fetchFor(route, trust),
+          routes: input.pins.routesFor(origin),
+          directFor,
           memory: input.pins.routeMemoryFor(origin),
-        });
-  const transport =
-    neverRelayed || admitRelay === undefined || hostId === undefined
-      ? direct
-      : createRelayFallbackFetch({
+          ...(relayedThrough === undefined ? {} : { relayed: relayedThrough }),
           ...(away === undefined ? {} : { away }),
-          // Which path answered last is the one the reply came from.
-          direct: (url, init) => {
-            relayed = false;
-            return direct(url, init);
-          },
-          relayed: () => {
-            const route = relayRouteFor({
-              choice: input.pins.relayFor(origin),
-              signer: {
-                targetMemberId: hostId,
-                admit: (payload) => admitRelay(origin, payload),
-              },
-            });
-            if (route === undefined) return undefined;
-            const through = relayedFetchFor(
-              origin,
-              input.pins.trustFor(origin, false) ?? trust,
-              route,
-            );
-            return (url, init) => {
-              relayed = true;
-              return through(url, init);
-            };
-          },
         });
   const signal = AbortSignal.timeout(timeoutMs);
   let response: Response;

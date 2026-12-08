@@ -49,6 +49,12 @@ export type ListenerConnection =
 export interface ListenerConnectionOptions {
   /** Exactly an HTTPS origin, as stored with the pairing record. */
   readonly origin: string;
+  /**
+   * The origin the pairing was made on, which a key transition names. A host
+   * announces its transition on every address it serves, so a route other
+   * than the paired origin still stages it. The route's own origin when absent.
+   */
+  readonly pairedOrigin?: string;
   readonly trust: ListenerOriginTrust;
   readonly now?: () => number;
   readonly hostId?: string;
@@ -204,7 +210,7 @@ function createListenerFetchOver(
                 request.method === "GET" && url.pathname === "/api/remote/hello"
                   ? response.headers.get(LISTENER_KEY_TRANSITION_HEADER)
                   : null,
-              origin: options.origin,
+              origin: options.pairedOrigin ?? options.origin,
               ...(options.hostId === undefined ? {} : { hostId: options.hostId }),
               trust: connection.trust,
               now: (options.now ?? Date.now)(),

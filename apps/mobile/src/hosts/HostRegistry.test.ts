@@ -124,4 +124,28 @@ describe("MobileHostRegistry", () => {
     await registry.rememberRoutes(primary, [primary, lan, "https://203.0.113.7:8443"]);
     expect(await registry.routesFor(lan)).toEqual({ primary, routes: [primary, lan] });
   });
+
+  it("an address that moves to another host leaves the first host's routes", async () => {
+    const registry = createMobileHostRegistry(createInMemoryMobileHostRegistryStorage());
+    const studio = "https://192.168.1.20:8443";
+    const office = "https://192.168.1.30:8443";
+    const shared = "https://100.64.0.9:8443";
+    const host = (hostId: string, origin: string) => ({
+      hostId,
+      origin,
+      label: origin,
+      keyId: `key-${hostId}`,
+      credentialGeneration: 1,
+      hostKeyFingerprint: "a".repeat(64),
+    });
+    await registry.upsert(host("11111111-1111-4111-8111-111111111111", studio));
+    await registry.upsert(host("22222222-2222-4222-8222-222222222222", office));
+    // Another host's own origin is never taken as a route.
+    await registry.rememberRoutes(studio, [studio, shared, office]);
+    expect(await registry.routesFor(shared)).toEqual({ primary: studio, routes: [studio, shared] });
+
+    await registry.rememberRoutes(office, [office, shared]);
+    expect(await registry.routesFor(studio)).toEqual({ primary: studio, routes: [studio] });
+    expect(await registry.routesFor(shared)).toEqual({ primary: office, routes: [office, shared] });
+  });
 });

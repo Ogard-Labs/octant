@@ -192,6 +192,27 @@ describe("reaching a host over its routes", () => {
     expect(report).not.toContain("100.64.0.7");
   });
 
+  it("sends a signed-in request on the primary origin to the primary or the relay, never another route", async () => {
+    // A session answers only on the origin it was made on, so a primary-origin
+    // request moved to another route would be refused there.
+    const relay = vi.fn<Fetch>(answered("relayed"));
+    const { calls, directFor } = routeFetches({
+      [LAN]: unreachable,
+      [TAILNET]: answered("tailnet"),
+    });
+    const memory = createHostRouteMemory();
+    memory.lastWorked = TAILNET;
+    const fetch = createRouteFallbackFetch({
+      primary: LAN,
+      routes: [LAN, TAILNET],
+      directFor,
+      relayed: () => relay,
+      memory,
+    });
+    expect(await (await fetch(`${LAN}/api/chat/threads`)).text()).toBe("relayed");
+    expect(calls.map((each) => each.origin)).toEqual([LAN]);
+  });
+
   it("sends a request on another of the host's origins to that route alone", async () => {
     const { calls, directFor } = routeFetches({ [LAN]: answered("lan"), [TAILNET]: unreachable });
     const fetch = createRouteFallbackFetch({ primary: LAN, routes: [LAN, TAILNET], directFor });

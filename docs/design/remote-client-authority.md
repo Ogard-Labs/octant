@@ -39,8 +39,10 @@
     The pairing code, device registration and a key transition's signature
     stay on the primary. Each address answers only for its own origin, the
     hello signs the origin a request arrived on, and a session answers only
-    on the origin it was made on; all addresses share one set of admission
-    and rate limits. Enabling or retargeting it needs the person's
+    on the origin it was made on (an agent grant's session is made on no
+    address, so it is not bound to one); all addresses share one set of
+    admission and rate limits. A key transition, signed for the primary,
+    is announced on every address's hello and staged from any of them. Enabling or retargeting it needs the person's
     confirmation, which shows the address, port, origin, certificate
     identity and exposure class, lists the other private addresses found at
     that moment, and says that private addresses found later are served
@@ -738,8 +740,11 @@
       unreachable; a request that may have left is never sent again. Every
       route passes the address rule, the pin and a signed hello, and a hello
       must name the route it was dialled on. A hello from another host stops
-      the attempt on every route. Sign-in and every later request stay on the
-      route the hello came from. When every route fails, the report lists
+      the attempt on every route. Only the hello moves between routes:
+      sign-in and every later request stay on the route the hello came from,
+      and any other request to the primary origin goes to the primary or the
+      relay. A route two paired hosts both name belongs to neither; the host
+      that last named it keeps it. When every route fails, the report lists
       each route's kind, address class and stop.
     - **Certificate.** A pinned origin passes only when the served leaf
       certificate's SubjectPublicKeyInfo hashes to the pin. That check

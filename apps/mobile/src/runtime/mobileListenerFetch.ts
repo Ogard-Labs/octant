@@ -108,6 +108,7 @@ export function createMobileListenerFetch(input: {
     const directFor = (route: string): typeof globalThis.fetch => {
       const transport = input.pinnedTransport({
         origin: route,
+        ...(route === origin ? {} : { pairedOrigin: origin }),
         trust,
         hostId: record.hostId,
         onTrust,

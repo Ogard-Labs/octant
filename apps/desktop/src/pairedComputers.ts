@@ -240,12 +240,16 @@ export class PairedComputerPins {
     return this.#recordFor(origin)?.throughHub === true;
   }
 
-  /** The recorded computer an origin belongs to: its primary origin or one of its routes. */
+  /**
+   * The recorded computer an origin belongs to: its primary origin or one of
+   * its routes. A route two records still name belongs to neither, so a
+   * request there never carries one computer's pin and pairing to another.
+   */
   #recordFor(origin: string): PinRecord | undefined {
-    return (
-      this.#records.find((record) => record.origin === origin) ??
-      this.#records.find((record) => record.routes?.includes(origin) === true)
-    );
+    const primary = this.#records.find((record) => record.origin === origin);
+    if (primary !== undefined) return primary;
+    const holders = this.#records.filter((record) => record.routes?.includes(origin) === true);
+    return holders.length === 1 ? holders[0] : undefined;
   }
 
   /** The primary origin of the computer an origin belongs to. */
@@ -275,13 +279,29 @@ export class PairedComputerPins {
   rememberRoutes(origin: string, routes: ReadonlyArray<string>): void {
     const record = this.#recordFor(origin);
     if (record === undefined) return;
+    // Another computer's own paired origin is never taken as a route, and an
+    // address this computer now answers on leaves any other computer's routes:
+    // a private address moves between machines when the network hands it out again.
     const next = hostRoutesOf({
       origin: record.origin,
-      routes: routes.filter(isPrivateListenerOrigin),
+      routes: routes.filter(
+        (route) =>
+          isPrivateListenerOrigin(route) &&
+          !this.#records.some((other) => other !== record && other.origin === route),
+      ),
     });
-    if (JSON.stringify(next) === JSON.stringify(hostRoutesOf(record))) return;
-    const { routes: _previous, ...rest } = record;
-    this.#replace(record, next.length > 1 ? { ...rest, routes: next } : rest);
+    const records = this.#records.map((item) => {
+      const kept =
+        item === record
+          ? next
+          : hostRoutesOf(item).filter((route, index) => index === 0 || !next.includes(route));
+      if (JSON.stringify(kept) === JSON.stringify(hostRoutesOf(item))) return item;
+      const { routes: _previous, ...rest } = item;
+      return kept.length > 1 ? { ...rest, routes: kept } : rest;
+    });
+    if (records.every((item, index) => item === this.#records[index])) return;
+    writePinRecords(this.#path, records);
+    this.#records = records;
   }
 
   /**

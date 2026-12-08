@@ -41,8 +41,6 @@ const METHOD_PATTERN = /^[A-Z][A-Z0-9-]{0,15}$/;
 const DIGEST_PATTERN = /^[0-9a-f]{64}$/;
 
 export interface RemoteServerProxyClientOptions {
-  /** The paired host's private listener origin, exactly as its pairing record holds it. */
-  readonly origin: string;
   /** The host's name, for the words a refusal shows. */
   readonly hostName: string;
   readonly fetch: typeof globalThis.fetch;
@@ -217,8 +215,10 @@ export function createRemoteServerProxyClient(
       sign: options.sign,
       now: now(),
     });
+    // The proxy session is bound to the host origin it was made on, which
+    // may be another of the host's routes than the paired one.
     const headers: Record<string, string> = {
-      origin: options.origin,
+      origin: facts.origin,
       "sec-fetch-site": "same-origin",
       cookie: `${PROXY_SESSION_COOKIE}=${facts.sessionId}`,
       "x-octant-device-proof": proofHeader,
@@ -261,7 +261,7 @@ export function createRemoteServerProxyClient(
       let response: Response;
       try {
         const headers = await signedHeaders(current.facts, "POST", path, await sha256Hex(body));
-        response = await fetch(new URL(path, options.origin).toString(), {
+        response = await fetch(new URL(path, current.facts.origin).toString(), {
           method: "POST",
           headers: { ...headers, "content-type": "application/json" },
           body,

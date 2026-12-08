@@ -117,9 +117,12 @@ export function createMobileHostRegistry(storage: MobileHostRegistryStorage): Mo
     async routesFor(origin) {
       const read = await readAll();
       if (read.kind !== "ok") return undefined;
+      // A route two hosts still name belongs to neither, so a request there
+      // never carries one host's pin and pairing to another.
+      const holders = read.hosts.filter((each) => each.routes?.includes(origin) === true);
       const host =
         read.hosts.find((each) => each.origin === origin) ??
-        read.hosts.find((each) => each.routes?.includes(origin) === true);
+        (holders.length === 1 ? holders[0] : undefined);
       return host === undefined ? undefined : { primary: host.origin, routes: hostRoutesOf(host) };
     },
     rememberRoutes(origin, routes) {
@@ -129,13 +132,27 @@ export function createMobileHostRegistry(storage: MobileHostRegistryStorage): Mo
         const index = read.hosts.findIndex((host) => host.origin === origin);
         const host = read.hosts[index];
         if (host === undefined) return;
+        // Another host's own origin is never taken as a route, and an address
+        // this host now answers on leaves any other host's routes: a private
+        // address moves between machines when the network hands it out again.
         const next = hostRoutesOf({
           origin: host.origin,
-          routes: routes.filter(isPrivateListenerOrigin),
+          routes: routes.filter(
+            (route) =>
+              isPrivateListenerOrigin(route) &&
+              !read.hosts.some((other) => other !== host && other.origin === route),
+          ),
         });
-        if (JSON.stringify(next) === JSON.stringify(hostRoutesOf(host))) return;
-        const hosts = [...read.hosts];
-        hosts[index] = { ...host, routes: next };
+        const hosts = read.hosts.map((each) => {
+          const kept =
+            each === host
+              ? next
+              : hostRoutesOf(each).filter((route, at) => at === 0 || !next.includes(route));
+          return JSON.stringify(kept) === JSON.stringify(hostRoutesOf(each))
+            ? each
+            : { ...each, routes: kept };
+        });
+        if (hosts.every((each, at) => each === read.hosts[at])) return;
         await writeAll(hosts);
       });
     },

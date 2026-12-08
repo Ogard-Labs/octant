@@ -211,6 +211,23 @@ describe("the pins the desktop keeps for paired computers", () => {
     expect(pins.pinFor(lan)).toBe(pinOf(listenerCert));
     expect(pins.primaryFor("https://203.0.113.7:8443")).toBeUndefined();
   });
+
+  it("an address that moves to another computer leaves the first one's routes", () => {
+    const pins = freshPins();
+    const studio = "https://192.168.1.30:8443";
+    const shared = "https://100.64.0.9:8443";
+    pins.record({ origin: ORIGIN, displayName: "Studio Mac", pin: pinOf(listenerCert) });
+    pins.record({ origin: studio, displayName: "Office Mac", pin: pinOf(listenerCert) });
+    // Another computer's paired origin is never taken as a route.
+    pins.rememberRoutes(ORIGIN, [ORIGIN, shared, studio]);
+    expect(pins.routesFor(ORIGIN)).toEqual([ORIGIN, shared]);
+    expect(pins.primaryFor(shared)).toBe(ORIGIN);
+
+    pins.rememberRoutes(studio, [studio, shared]);
+    expect(pins.routesFor(ORIGIN)).toEqual([ORIGIN]);
+    expect(pins.routesFor(studio)).toEqual([studio, shared]);
+    expect(pins.primaryFor(shared)).toBe(studio);
+  });
 });
 
 describe("pairing with another computer from its code", () => {
