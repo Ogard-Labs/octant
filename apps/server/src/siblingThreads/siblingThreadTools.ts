@@ -1225,10 +1225,14 @@ export function createThreadsTools(input: {
    * grant is the ceiling for the device's turns (remote client authority), so
    * the turn takes no thread action, even with a `lifecycle` port passed: Work
    * and Code commands check the window's Project, not the device's grant.
+   * Search and paged reads come with the actions, so it gets neither.
    */
   readonly deviceRestricted?: boolean;
 }): AppManagedToolSet {
-  const actions = input.deviceRestricted === true ? undefined : input.lifecycle;
+  const restricted = input.deviceRestricted === true;
+  const actions = restricted ? undefined : input.lifecycle;
+  const workReads = restricted ? undefined : input.workReads;
+  const codeReads = restricted ? undefined : input.codeReads;
   const callerThreadId = decodeSiblingThreadId(input.callerThreadId);
   let readsThisTurn = 0;
   let waitsThisTurn = 0;
@@ -1260,7 +1264,7 @@ export function createThreadsTools(input: {
       profileAllowsStart: allows(THREADS_TOOL_START_ALLOWLIST_ENTRY),
       worktreeMoveOffered: input.worktreeMove !== undefined,
       ...(actions === undefined ? {} : { extendedLifecycleOffered: true }),
-      ...(input.workReads === undefined ? {} : { searchOffered: true }),
+      ...(workReads === undefined ? {} : { searchOffered: true }),
       ...(input.hostConversation === true ? { hostConversation: true } : {}),
     });
   };
@@ -1349,8 +1353,7 @@ export function createThreadsTools(input: {
       if (operation === "search") {
         // A Work turn's lifecycle port is Work's own and already searches Work
         // threads; only a Code turn adds Work's search to its own.
-        const workSearch =
-          input.mode === "work" && lifecycle !== undefined ? undefined : input.workReads;
+        const workSearch = input.mode === "work" && lifecycle !== undefined ? undefined : workReads;
         const searchPorts = [lifecycle, workSearch].filter(
           (port): port is ThreadReadToolPort | ThreadLifecycleToolPort => port !== undefined,
         );
@@ -1827,8 +1830,8 @@ export function createThreadsTools(input: {
       if (
         operation === "read" &&
         (lifecycle?.readPaginated !== undefined ||
-          input.workReads !== undefined ||
-          input.codeReads !== undefined) &&
+          workReads !== undefined ||
+          codeReads !== undefined) &&
         (fields.view !== undefined ||
           fields.afterPosition !== undefined ||
           fields.beforePosition !== undefined ||
@@ -1864,11 +1867,11 @@ export function createThreadsTools(input: {
         const readPaginated =
           targetMode === input.mode
             ? (lifecycle?.readPaginated ??
-              (targetMode === "work" ? input.workReads?.readPaginated : undefined))
+              (targetMode === "work" ? workReads?.readPaginated : undefined))
             : targetMode === "work"
-              ? input.workReads?.readPaginated
+              ? workReads?.readPaginated
               : targetMode === "code"
-                ? input.codeReads?.readPaginated
+                ? codeReads?.readPaginated
                 : undefined;
         if (readPaginated === undefined) {
           // Nothing was read, so the turn keeps the read admission counted.

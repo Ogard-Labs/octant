@@ -3833,7 +3833,7 @@ describe("thread actions for every running turn", () => {
   function toolWithActions(
     mode: "work" | "code",
     posture: "approval-gated" | "auto-accept-edits" | "full-access" | "plan",
-    options: { readonly deviceRestricted?: boolean } = {},
+    options: { readonly deviceRestricted?: boolean; readonly readPorts?: boolean } = {},
   ) {
     const ok = async () => ({ result: { status: "done" }, isError: false });
     const launch = vi.fn(async (input: { readonly threads: ReadonlyArray<unknown> }) => ({
@@ -3854,6 +3854,7 @@ describe("thread actions for every running turn", () => {
       pendingRequests: vi.fn(ok),
       attach: vi.fn(ok),
     };
+    const readPorts = { search: vi.fn(ok), readPaginated: vi.fn(ok) };
     const tools = createThreadsTools({
       mode,
       windowId,
@@ -3868,10 +3869,11 @@ describe("thread actions for every running turn", () => {
       ...(options.deviceRestricted === undefined
         ? {}
         : { deviceRestricted: options.deviceRestricted }),
+      ...(options.readPorts === true ? { workReads: readPorts, codeReads: readPorts } : {}),
     });
     const run = (input: Record<string, unknown>) =>
       tools.execute({ name: SIBLING_THREADS_TOOL_NAME, inputJson: JSON.stringify(input) });
-    return { tools, run, lifecycle };
+    return { tools, run, lifecycle, readPorts };
   }
 
   it("a Work turn given the thread actions is offered them, as a Code turn is", () => {
@@ -3885,10 +3887,11 @@ describe("thread actions for every running turn", () => {
     }
   });
 
-  it("a turn from a restricted paired device is offered no action, and a direct call is refused", async () => {
+  it("a turn from a restricted paired device is offered no action, search or paged read, and a direct call is refused", async () => {
     for (const mode of ["work", "code"] as const) {
-      const { tools, run, lifecycle } = toolWithActions(mode, "full-access", {
+      const { tools, run, lifecycle, readPorts } = toolWithActions(mode, "full-access", {
         deviceRestricted: true,
+        readPorts: true,
       });
       const description = JSON.stringify(tools.definitions);
       for (const operation of [
@@ -3898,6 +3901,7 @@ describe("thread actions for every running turn", () => {
         "update",
         "attach",
         "configure",
+        "search",
       ]) {
         expect(description).not.toContain(`"${operation}"`);
       }
@@ -3919,6 +3923,10 @@ describe("thread actions for every running turn", () => {
       expect(lifecycle.organize).not.toHaveBeenCalled();
       expect(lifecycle.update).not.toHaveBeenCalled();
       expect(lifecycle.attach).not.toHaveBeenCalled();
+      expect((await run({ operation: "search", query: "notes" })).isError).toBe(true);
+      expect((await run({ operation: "read", reference, view: "activity" })).isError).toBe(true);
+      expect(readPorts.search).not.toHaveBeenCalled();
+      expect(readPorts.readPaginated).not.toHaveBeenCalled();
     }
   });
 
