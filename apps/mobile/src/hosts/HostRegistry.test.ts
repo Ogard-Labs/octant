@@ -100,4 +100,28 @@ describe("MobileHostRegistry", () => {
 
     expect((await registry.list()).kind).toBe("ok");
   });
+
+  it("a record saved before routes existed loads with its one origin as the only route", async () => {
+    const storage = createInMemoryMobileHostRegistryStorage();
+    const primary = "https://100.101.102.103:8443";
+    await storage.setItem(
+      "octant.mobile.host-registry.v1",
+      JSON.stringify([
+        {
+          hostId: "11111111-1111-4111-8111-111111111111",
+          origin: primary,
+          label: "Studio Mac",
+          keyId: "key-1",
+          credentialGeneration: 1,
+          hostKeyFingerprint: "a".repeat(64),
+        },
+      ]),
+    );
+    const registry = createMobileHostRegistry(storage);
+    expect(await registry.routesFor(primary)).toEqual({ primary, routes: [primary] });
+
+    const lan = "https://192.168.1.20:8443";
+    await registry.rememberRoutes(primary, [primary, lan, "https://203.0.113.7:8443"]);
+    expect(await registry.routesFor(lan)).toEqual({ primary, routes: [primary, lan] });
+  });
 });
