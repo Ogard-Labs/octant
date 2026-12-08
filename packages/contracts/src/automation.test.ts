@@ -11,6 +11,7 @@ import { WEBHOOK_DEDUPE_RETENTION_MS } from "./hubPublic";
 import { AutomationEventSourceChoice } from "./automationEventSourceChoices";
 import { decodeAutomationQueryResponse } from "./automationQueryResponses";
 import { describe, expect, it } from "vitest";
+import { decodeHostAnswer } from "./hostAnswer";
 import {
   AutomationDefinition,
   AutomationQuery,
@@ -1722,6 +1723,15 @@ describe("integration source coverage receipts", () => {
   it("lets a webhook routine fold and age deliveries over the seven days a spoke keeps one", () => {
     expect(AUTOMATION_WEBHOOK_FOLD_SECONDS_MAX * 1_000).toBe(WEBHOOK_DEDUPE_RETENTION_MS);
     expect(AUTOMATION_WEBHOOK_MAX_AGE_MINUTES_MAX * 60_000).toBe(WEBHOOK_DEDUPE_RETENTION_MS);
+  });
+
+  it("lets a client that predates a field option's note read the choices without it", () => {
+    // An older client's own option shape, as it decodes a host's answer.
+    const olderOption = Schema.Struct({ value: Schema.String, label: Schema.String });
+    const decode = decodeHostAnswer(Schema.Array(olderOption));
+    expect(
+      decode([{ value: "github", label: "GitHub", note: { text: "Set a replay key." } }]),
+    ).toEqual([{ value: "github", label: "GitHub" }]);
   });
 
   it("refuses event data longer than 120,000 characters", () => {
