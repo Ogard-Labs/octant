@@ -153,6 +153,9 @@ export interface AutomationRunPage {
   readonly nextCursor?: string;
 }
 
+/** A summary carries an event's data only up to the size every source but a webhook keeps. */
+const SUMMARY_EVENT_DATA_MAX = 2_048;
+
 /**
  * Rebuildable in-memory Automation projection. Replays journaled definition
  * and run events into bounded, sanitized query state: summaries never carry
@@ -168,9 +171,6 @@ export interface AutomationRunPage {
  * intent/launch-claim/acceptance receipts attach to the run so recovery can
  * distinguish a committed thread receipt from an expired pre-thread claim.
  */
-/** A summary carries an event's data only up to the size every source but a webhook keeps. */
-const SUMMARY_EVENT_DATA_MAX = 2_048;
-
 export class AutomationProjection implements Projection {
   readonly name = "automations";
   readonly dependencies: ReadonlyArray<string> = [];

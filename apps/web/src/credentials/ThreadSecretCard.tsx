@@ -87,12 +87,11 @@ const TOO_LONG = "That is longer than 4,096 characters, so none of it was pasted
 const UNKNOWN_OUTCOME =
   "The result is not known. What you entered was cleared and is not sent again.";
 
-/** A request the person can still answer; any other has ended and is only recorded. */
-
 /** The host's words for what a value asked for with a purpose is used for; the agent writes none of them. */
 const WEBHOOK_SIGNING_PURPOSE =
   "Octant uses this only as a webhook endpoint's signing secret, replacing the one it has.";
 
+/** A request the person can still answer; any other has ended and is only recorded. */
 export function isWaitingSecret(card: Card): boolean {
   return card.state === "pending" || card.state === "saving";
 }
