@@ -6,6 +6,7 @@
 // them; the spoke checks them again and alone decides whether a routine runs.
 // The hub journals counts, never a payload.
 
+import { randomBytes } from "node:crypto";
 import {
   HubMemberId,
   WEBHOOK_BODY_MAX_BYTES,
@@ -13,8 +14,11 @@ import {
   WEBHOOK_HEADER_NAME,
   WEBHOOK_HEADER_VALUE_MAX_CHARS,
   WEBHOOK_HEADERS_MAX,
+  WEBHOOK_METHODS,
+  WEBHOOK_PASTED_SECRET_SCHEMES,
   WEBHOOK_QUERY_MAX_CHARS,
   webhookNameMarksCredential,
+  type WebhookMethod,
   WEBHOOK_HOLD_MS,
   WEBHOOK_TIMESTAMP_WINDOW_MS,
   WEBHOOK_QUEUE_MAX_BYTES,
@@ -42,6 +46,7 @@ import {
   makeSealingKeyPair,
   openPreviousWebhookSecret,
   openWebhookSecret,
+  readEnvelopeHeaders,
   verifiedWebhookDeliveryByAny,
 } from "./publicEntranceCrypto";
 
@@ -198,7 +203,7 @@ export class HubWebhookService {
     const secrets = this.#secretsFor(endpoint, hub.sealingKey.privateKey, receivedAt);
     if (secrets.length === 0) return { status: "unknown-endpoint" };
     const body = Buffer.from(queued.envelope.body, "base64");
-    const reading = readWebhookHeaders(endpoint.scheme, queued.envelope.headers);
+    const reading = readEnvelopeHeaders(endpoint, queued.envelope);
     const now = this.#options.now();
     if (
       reading.status === "refused" ||
@@ -212,6 +217,7 @@ export class HubWebhookService {
       secrets,
       reading,
       body,
+      mintedId: queued.envelope.deliveryId,
     });
     if (verified !== undefined && verified.deliveryId !== queued.envelope.deliveryId) {
       return { status: "refused" };
@@ -344,8 +350,17 @@ export class HubWebhookService {
     ) {
       return NOT_FOUND;
     }
-    const headers = forwardedHeaders(request.headers);
-    const reading = readWebhookHeaders(endpoint.scheme, headers);
+    // An `hmac-sha256` endpoint's named header proves the delivery; it is read
+    // here, carried apart for the spoke's own check, and never kept.
+    const signatureHeader = endpoint.signature?.header;
+    const signature =
+      signatureHeader === undefined ? undefined : request.headers.get(signatureHeader);
+    const headers = forwardedHeaders(request.headers, signatureHeader);
+    const reading = readWebhookHeaders(
+      endpoint.scheme,
+      signatureHeader === undefined ? headers : { ...headers, [signatureHeader]: signature },
+      endpoint.signature,
+    );
     if (reading.status === "refused") {
       this.#count("refused");
       return answer(401, { error: reading.kind });
@@ -357,6 +372,8 @@ export class HubWebhookService {
       secrets,
       reading,
       body: body.bytes,
+      // Its sender names no id, so the hub mints one.
+      ...(endpoint.scheme === "hmac-sha256" ? { mintedId: randomBytes(16).toString("hex") } : {}),
     });
     const keys = verified?.keys ?? [];
     const queuedKeys = new Set(
@@ -402,6 +419,8 @@ export class HubWebhookService {
         ...(request.query === "" || request.query.length > WEBHOOK_QUERY_MAX_CHARS
           ? {}
           : { query: request.query }),
+        ...(request.method === "POST" ? {} : { method: webhookMethodOf(request.method) }),
+        ...(signature === undefined || endpoint.scheme !== "hmac-sha256" ? {} : { signature }),
         body: body.bytes.toString("base64"),
       },
     };
@@ -480,7 +499,7 @@ export class HubWebhookService {
         ? undefined
         : openWebhookSecret({ sealed: current, endpointId, privateKey });
     if (secret === undefined) return [];
-    if (endpoint.scheme !== "stripe") return [secret];
+    if (!WEBHOOK_PASTED_SECRET_SCHEMES.includes(endpoint.scheme)) return [secret];
     const now = this.#options.now();
     return [
       secret,
@@ -624,7 +643,10 @@ function emptyCounts() {
  * whose name marks a credential, up to the bound. A value too long to carry
  * is left out rather than cut, so no header reaches a routine changed.
  */
-function forwardedHeaders(sent: ReadonlyMap<string, string>): Record<string, string> {
+function forwardedHeaders(
+  sent: ReadonlyMap<string, string>,
+  signatureHeader: string | undefined,
+): Record<string, string> {
   const signing = WEBHOOK_FORWARDED_HEADERS as ReadonlyArray<string>;
   const kept: Record<string, string> = {};
   let count = 0;
@@ -636,11 +658,20 @@ function forwardedHeaders(sent: ReadonlyMap<string, string>): Record<string, str
   }
   for (const [name, value] of sent) {
     if (count >= WEBHOOK_HEADERS_MAX) break;
-    if (signing.includes(name) || webhookNameMarksCredential(name)) continue;
+    if (signing.includes(name) || name === signatureHeader || webhookNameMarksCredential(name)) {
+      continue;
+    }
     if (!WEBHOOK_HEADER_NAME.test(name)) continue;
     if (value.length > WEBHOOK_HEADER_VALUE_MAX_CHARS) continue;
     kept[name] = value;
     count += 1;
   }
   return kept;
+}
+
+/** The route admits only the webhook methods; anything else reads as `POST`, as before. */
+function webhookMethodOf(method: string): WebhookMethod {
+  return (WEBHOOK_METHODS as ReadonlyArray<string>).includes(method)
+    ? (method as WebhookMethod)
+    : "POST";
 }

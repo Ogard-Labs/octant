@@ -9,6 +9,7 @@ import {
   type RoutineFinishWaitProposal,
   type RoutineProposal,
   type RoutineProposalId,
+  type WebhookSignatureFormat,
   type WebhookSignatureScheme,
   type WindowId,
   type AutomationRunLevel,
@@ -87,6 +88,8 @@ export interface WebhookRoutineCreateInput {
   readonly name: string;
   readonly prompt: string;
   readonly scheme?: WebhookSignatureScheme;
+  /** A new `hmac-sha256` endpoint's header, encoding and prefix. */
+  readonly signature?: WebhookSignatureFormat;
   readonly endpointId?: string;
   /** Each delivery is a new turn in the asking thread rather than a new thread. */
   readonly inThread?: boolean;

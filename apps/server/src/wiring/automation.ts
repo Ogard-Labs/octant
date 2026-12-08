@@ -58,6 +58,7 @@ import {
   decodeWorkTurnRequestId,
   LOCAL_HOST_ID,
   type UtcTimestamp,
+  type WebhookSignatureFormat,
   type WebhookSignatureScheme,
   type WorkThreadId,
   type OctantMode,
@@ -242,6 +243,7 @@ export interface WebhookEndpointPort {
   readonly create: (input: {
     readonly scheme: WebhookSignatureScheme;
     readonly label: string;
+    readonly signature?: WebhookSignatureFormat;
   }) => Promise<
     | {
         readonly status: "created";
@@ -256,7 +258,11 @@ export interface WebhookEndpointPort {
       }
     | {
         readonly status: "refused";
-        readonly kind: "public-not-granted" | "unknown-endpoint" | "full";
+        readonly kind:
+          | "public-not-granted"
+          | "unknown-endpoint"
+          | "full"
+          | "missing-signature-format";
       }
   >;
   readonly remove: (endpointId: string) => Promise<unknown>;
@@ -2038,6 +2044,7 @@ export function wireAutomation(deps: AutomationDependencies) {
       const minted = await endpoints.create({
         scheme: requestedScheme,
         label: input.name,
+        ...(input.signature === undefined ? {} : { signature: input.signature }),
       });
       if (minted.status === "refused") {
         const message =

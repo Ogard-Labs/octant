@@ -97,8 +97,39 @@ export type WebhookEndpointId = typeof WebhookEndpointId.Type;
  * and puts the event id inside it. Stripe mints its own secret, so a Stripe
  * endpoint's secret is pasted in rather than minted.
  */
-export const WebhookSignatureScheme = Schema.Literals(["standard-webhooks", "github", "stripe"]);
+export const WebhookSignatureScheme = Schema.Literals([
+  "standard-webhooks",
+  "github",
+  "stripe",
+  "hmac-sha256",
+]);
 export type WebhookSignatureScheme = typeof WebhookSignatureScheme.Type;
+
+/** The schemes whose secret the sender mints and the person pastes; the spoke mints the others. */
+export const WEBHOOK_PASTED_SECRET_SCHEMES: ReadonlyArray<WebhookSignatureScheme> = [
+  "stripe",
+  "hmac-sha256",
+];
+
+/** A lower-case header name as the envelope carries it. */
+export const WEBHOOK_HEADER_NAME = /^[a-z0-9!#$%&'*+^_`|~.-]{1,128}$/;
+
+/**
+ * Where an `hmac-sha256` endpoint finds its signature: the HMAC-SHA256 of the
+ * raw body with the endpoint's secret, in the named header, hex or base64,
+ * after an optional prefix such as `sha256=`.
+ */
+export const WebhookSignatureFormat = Schema.Struct({
+  header: Schema.String.check(Schema.isPattern(WEBHOOK_HEADER_NAME)),
+  encoding: Schema.Literals(["hex", "base64"]),
+  prefix: Schema.String.check(Schema.isMaxLength(32), Schema.isPattern(/^[\x21-\x7e]*$/)),
+});
+export type WebhookSignatureFormat = typeof WebhookSignatureFormat.Type;
+
+/** The methods a webhook address takes, for every scheme. */
+export const WEBHOOK_METHODS = ["GET", "POST", "PUT", "PATCH"] as const;
+export const WebhookMethod = Schema.Literals(WEBHOOK_METHODS);
+export type WebhookMethod = typeof WebhookMethod.Type;
 
 export const WEBHOOK_TIMESTAMP_WINDOW_MS = 5 * 60 * 1000;
 /**
@@ -149,6 +180,8 @@ export const HubWebhookEndpoint = Schema.Struct({
     Schema.isMinLength(1),
     Schema.isMaxLength(16),
   ),
+  /** An `hmac-sha256` endpoint's signature header, encoding and prefix. */
+  signature: Schema.optionalKey(WebhookSignatureFormat),
 });
 export type HubWebhookEndpoint = typeof HubWebhookEndpoint.Type;
 export const decodeHubWebhookEndpoint = Schema.decodeUnknownSync(
@@ -204,9 +237,6 @@ export function webhookNameMarksCredential(name: string): boolean {
   return CREDENTIAL_NAME.test(name.toLowerCase());
 }
 
-/** A lower-case header name as the envelope carries it. */
-export const WEBHOOK_HEADER_NAME = /^[a-z0-9!#$%&'*+^_`|~.-]{1,128}$/;
-
 /**
  * One delivery as the hub queues and forwards it: the original bytes, the
  * scheme's signing headers the spoke needs to check them again, the sender's
@@ -230,6 +260,15 @@ export const WebhookDeliveryEnvelope = Schema.Struct({
   ).check(Schema.makeFilter((headers) => Object.keys(headers).length <= WEBHOOK_HEADERS_MAX)),
   /** The query string after `?`, as the sender sent it; the spoke drops credential-named values. */
   query: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(WEBHOOK_QUERY_MAX_CHARS))),
+  /** The request's method; absent means `POST`, as every delivery was before other methods. */
+  method: Schema.optionalKey(WebhookMethod),
+  /**
+   * An `hmac-sha256` endpoint's signature header value, carried apart from the
+   * headers so the spoke can check it again and never stores it.
+   */
+  signature: Schema.optionalKey(
+    Schema.String.check(Schema.isMaxLength(WEBHOOK_HEADER_VALUE_MAX_CHARS)),
+  ),
   /** The original body as base64; a 1 MiB body is at most this long. */
   body: Schema.String.check(
     Schema.isPattern(/^[A-Za-z0-9+/]*={0,2}$/),
@@ -432,13 +471,15 @@ export const decodeWebhookDeliveryAnswer = Schema.decodeUnknownSync(
 export const HubWebhookCreateRequest = Schema.Struct({
   scheme: WebhookSignatureScheme,
   label: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(128)),
+  /** Required for, and only for, `hmac-sha256`. */
+  signature: Schema.optionalKey(WebhookSignatureFormat),
 });
 export const decodeHubWebhookCreateRequest = Schema.decodeUnknownSync(
   HubWebhookCreateRequest,
   STRICT_DECODE_OPTIONS,
 );
 
-/** A window on a spoke pastes the secret Stripe minted for one of its Stripe endpoints. */
+/** A window on a spoke pastes the secret a sender minted for one of its Stripe or `hmac-sha256` endpoints. */
 export const HubWebhookSecretRequest = Schema.Struct({
   endpointId: WebhookEndpointId,
   secret: Schema.String.check(Schema.isMaxLength(256)),

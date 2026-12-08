@@ -3321,7 +3321,10 @@ Its rules:
 - **A closed route table.** The visitor page and its assets, the visitor
   stream, visitor comments, webhook receipt, the device relay, and health.
   Every other path answers 404, and a known path with another method answers
-  405 without reading the body. HEAD and GET never start a run.
+  405 without reading the body. Webhook receipt takes GET, POST, PUT and
+  PATCH for every scheme, since senders sign each of them; HEAD never starts
+  a run, and a GET starts one only at a webhook address, with a signature
+  that passes.
 - **Off at three levels.** The host's own Public entrance switch; each
   spoke's Public (and, for the device relay, Relay) hub-grant item; and each
   link, endpoint, or device. Visitor links and the device relay also have
@@ -3500,8 +3503,9 @@ Built for a hub and its spokes (slice 24) and a standing-in standby (slice 26).
   names one of the spoke's endpoints in it, so a webhook routine takes the
   same run-first claims, framing, allowance, busy and output holds, and
   Review/Re-arm as any event routine. The spoke mints the endpoint (Standard
-  Webhooks, GitHub or Stripe signing) and, except for Stripe, which mints its
-  own (below), its secret, shows the secret once, and keeps
+  Webhooks, GitHub, Stripe or signed-body `hmac-sha256` signing) and, except
+  for Stripe, which mints its own (below), its secret, shows the secret
+  once, and keeps
   a log of recent deliveries; rotating gives a new URL and secret and ends the
   old pair at once. The new endpoint remembers the ids it replaced, so a
   routine that named the old one reads the new one without an edit or a
@@ -3534,12 +3538,13 @@ Built for a hub and its spokes (slice 24) and a standing-in standby (slice 26).
   sends one list at a time, and a list that was out while an endpoint
   changed does not count as the newer one sent.
 - **A new scheme needs the hub updated first.** The hub and every named
-  standby must run a build that knows Stripe before a spoke makes a Stripe
-  endpoint. An older one refuses the spoke's whole endpoint list once one
-  entry uses `stripe`, so it keeps the list it last took and no later change
-  to any of that spoke's endpoints reaches it, and the spoke shows the list as
-  not published. There is no version negotiation: update the hub and
-  standbys, or remove the Stripe endpoint.
+  standby must run a build that knows a scheme (Stripe, or the signed-body
+  `hmac-sha256`) before a spoke makes an endpoint that uses it. An older one
+  refuses the spoke's whole endpoint list once one entry uses it, so it
+  keeps the list it last took and no later change to any of that spoke's
+  endpoints reaches it, and the spoke shows the list as not published. There
+  is no version negotiation: update the hub and standbys, or remove that
+  endpoint.
 - **Verify, queue, forward.** The acting hub checks each delivery's
   signature and timestamp on the raw bytes before it queues anything, and
   answers a forged one 401, a stale one 400, a repeat of one it still holds
@@ -3630,6 +3635,28 @@ Built for a hub and its spokes (slice 24) and a standing-in standby (slice 26).
   and other schemes are ignored. The five-minute timestamp window applies as
   for Standard Webhooks. The dedupe key is the event `id` from the body, read
   only after the signature passes; a signed body with no `id` is refused.
+- **A signed-body endpoint checks any HMAC-SHA256 sender.** Many senders
+  sign only the raw body with HMAC-SHA256 and put the digest in a header of
+  their own choosing. A `hmac-sha256` endpoint names that header (lower
+  case), its encoding (`hex` or `base64`) and a prefix of at most 32
+  printable characters that comes before the digest (`sha256=`, or none);
+  the CLI (`--signature-header`, `--signature-encoding`,
+  `--signature-prefix`), Settings and `octant_propose_routine` take the same
+  three, and refuse them for another scheme. The hub and the spoke key
+  HMAC-SHA256 with the secret's text over the raw body and compare it with
+  the header after the prefix in constant time. The sender signs no
+  timestamp and gives no id, so there is no timestamp window, the hub mints
+  each delivery a random 128-bit hex id, and a repeat is caught only by the
+  routine's own replay key ([routines](routines.md)). The named header
+  travels to the spoke apart from the other headers, for verification only,
+  and is never stored. The spoke mints a secret and shows it once, as for
+  Standard Webhooks, or the person pastes the sender's own (16 to 246
+  printable characters) with `octant hub webhook secret` or in Settings;
+  a replaced secret is kept and bounded as a replaced Stripe secret is.
+- **Every write method.** A webhook address takes GET, POST, PUT and PATCH
+  for every scheme, and answers any other method 405 with those four in
+  `Allow`. The method travels with the delivery (absent when it is POST)
+  and is kept with its request; a GET carries an empty body.
 - **Waking a sleeping spoke.** While a spoke does not answer, the hub sends
   it a Wake-on-LAN packet at most every five minutes, only when the wake
   service is on and the spoke's own person entered its address, and hands
@@ -4091,7 +4118,7 @@ choice to the design, the design's recommendation was taken.
 | H30 | How does the public address survive failover?                                                                   | Every member's entrance forwards to the acting hub over the pinned private transport, and only the acting hub serves, so a front with connectors on the hub and the standby keeps one address. With Funnel alone, a Funnel the standby's own person turned on stays on and forwards to the acting hub; the standby serves through it only while it stands in, and `octant hub public status` lists that URL for senders that accept a fallback. Octant runs no Tailscale command at the start or end of a stand-in (2026-11-26; built, run only on loopback; reconciled on build: the standby never turns Funnel on by itself, so no command runs that the person did not turn on)                                                                                                                                                                                                                               |
 | H31 | What are the outside person and the link called?                                                                | A **visitor** and a **visitor link**; "guest" stays the person's own phone or browser (2026-11-26)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
 | H32 | Who signs a visitor link?                                                                                       | The spoke that owns the thread, with its host identity key. The hub and standbys verify it against the roster's key, and the spoke checks revocation on every fetch (2026-11-26; built, run only on loopback)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
-| H33 | Who holds a webhook secret?                                                                                     | The spoke that owns the routine mints and keeps it and seals it to the hub and each standby. The acting hub drops a forged request before queueing, and the spoke verifies the original bytes again. GitHub, which signs no timestamp, is deduped by delivery id and body digest for seven days. Stripe mints its own secret, which the person pastes into the spoke, and is deduped by the event id from its signed body. Residual risk: a compromised hub can forge a delivery, only into a routine the person defined and only as outside content (2026-11-26; built, run only on loopback)                                                                                                                                                                                                                                                                                                                   |
+| H33 | Who holds a webhook secret?                                                                                     | The spoke that owns the routine mints and keeps it and seals it to the hub and each standby. The acting hub drops a forged request before queueing, and the spoke verifies the original bytes again. GitHub, which signs no timestamp, is deduped by delivery id and body digest for seven days. Stripe mints its own secret, which the person pastes into the spoke, and is deduped by the event id from its signed body. A signed-body `hmac-sha256` endpoint takes a minted or pasted secret and the sender's header, encoding and prefix; the hub mints its delivery id and only the routine's replay key dedupes it (2026-12-08). Residual risk: a compromised hub can forge a delivery, only into a routine the person defined and only as outside content (2026-11-26; built, run only on loopback)                                                                                                       |
 | H34 | How much may a run a webhook starts do?                                                                         | The level its routine was given, as any routine, Full access included; Ask first with none (2026-11-26, amended 2026-12-07; built, run only on loopback)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
 | H35 | What are the public entrance's limits?                                                                          | A webhook endpoint takes 60 requests a minute and a 1 MiB body, and holds at most 500 deliveries or 32 MiB for at most 24 hours while its spoke is away. A visitor link expires after 24 hours by default, 7 days at most, and is bound to the first browser that opens it with its secret, which the spoke checks before it binds; each browser key on a link takes 120 requests and 10 comments a minute and holds at most 4 of the entrance's 64 streams (2026-11-26; built, run only on loopback)                                                                                                                                                                                                                                                                                                                                                                                                            |
 | H36 | Can the person's own devices reach their hosts without the tailnet?                                             | Yes, through the hub's public entrance as an end-to-end encrypted channel pinned to the host key and certificate from pairing, so the hub and the front see only ciphertext; pairing still happens on the private network or by QR; off by default. The hub is the person's own relay and Octant runs none. Phone push goes directly from each host (or hub) to Apple and Google using the person's own push credentials (2026-11-26, push updated 2026-11-28; partly built: server side plus desktop and phone apps, run only on loopback; WebSocket routes inside a relay and relay through a standby are not built yet)                                                                                                                                                                                                                                                                                       |

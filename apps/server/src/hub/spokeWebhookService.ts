@@ -26,9 +26,11 @@ import {
   WEBHOOK_DEDUPE_RETENTION_MS,
   WEBHOOK_HOLD_MS,
   WEBHOOK_TIMESTAMP_WINDOW_MS,
+  WEBHOOK_PASTED_SECRET_SCHEMES,
   WEBHOOK_VERIFICATION_HEADERS,
   WebhookEndpointId,
   webhookNameMarksCredential,
+  type WebhookSignatureFormat,
   type AutomationIntegrationEvent,
   type HubMembershipChangedPayload,
   type HubSealingKey,
@@ -39,7 +41,6 @@ import {
 } from "@octant/contracts";
 import {
   decideWebhookDelivery,
-  readWebhookHeaders,
   readWebhookRoutineRules,
   hubSealingKeyPayload,
   replacedWebhookSecretKept,
@@ -69,6 +70,7 @@ import {
   mintWebhookSecret,
   sealPreviousWebhookSecret,
   sealWebhookSecret,
+  readEnvelopeHeaders,
   verifiedWebhookDeliveryByAny,
 } from "./publicEntranceCrypto";
 import type { WebhookBodyFiles, WebhookDeliveryCopy } from "./webhookBodyFiles";
@@ -91,6 +93,8 @@ const VERIFICATION_HEADERS: ReadonlySet<string> = new Set(WEBHOOK_VERIFICATION_H
 export const STRIPE_SECRET_BODY_MAX = 240;
 /** Stripe's signing secret as its dashboard shows it; Stripe keys the HMAC with the whole string. */
 const STRIPE_SECRET = new RegExp(`^whsec_[A-Za-z0-9+/=_-]{16,${STRIPE_SECRET_BODY_MAX}}$`);
+/** A signed-body sender's secret: printable text, as long as a pasted Stripe one may be. */
+const HMAC_SECRET = new RegExp(`^[\\x21-\\x7e]{16,${STRIPE_SECRET_BODY_MAX + "whsec_".length}}$`);
 
 /**
  * The hub this spoke hands its endpoints to, and each named standby when the
@@ -146,7 +150,12 @@ export type SpokeWebhookCreated =
     }
   | {
       readonly status: "refused";
-      readonly kind: "public-not-granted" | "unknown-endpoint" | "full";
+      /** `missing-signature-format`: an `hmac-sha256` endpoint names no signature header. */
+      readonly kind:
+        | "public-not-granted"
+        | "unknown-endpoint"
+        | "full"
+        | "missing-signature-format";
     };
 
 export type SpokeWebhookSecretSet =
@@ -258,14 +267,20 @@ export class SpokeWebhookService {
 
   /**
    * Mints a new endpoint and its secret, then hands the hub its sealed copy.
-   * A Stripe endpoint gets no secret here; it waits for {@link setSecret}.
+   * A Stripe endpoint gets no secret here; it waits for {@link setSecret}. An
+   * `hmac-sha256` endpoint gets one the person may give its sender, or replace
+   * with the sender's own through {@link setSecret}.
    */
   async create(input: {
     readonly scheme: WebhookSignatureScheme;
     readonly label: string;
+    readonly signature?: WebhookSignatureFormat;
     readonly formerIds?: ReadonlyArray<WebhookEndpointId>;
   }): Promise<SpokeWebhookCreated> {
     if (!this.#options.publicGranted()) return { status: "refused", kind: "public-not-granted" };
+    if (input.scheme === "hmac-sha256" && input.signature === undefined) {
+      return { status: "refused", kind: "missing-signature-format" };
+    }
     const held = this.#load();
     if (held.endpoints.length >= HUB_WEBHOOK_MAX_ENDPOINTS_PER_SPOKE) {
       return { status: "refused", kind: "full" };
@@ -274,6 +289,9 @@ export class SpokeWebhookService {
       endpointId: decodeEndpointId(mintPublicId()),
       scheme: input.scheme,
       ...(input.scheme === "stripe" ? {} : { secret: mintWebhookSecret() }),
+      ...(input.scheme === "hmac-sha256" && input.signature !== undefined
+        ? { signature: input.signature }
+        : {}),
       label: input.label.trim().slice(0, 128) || "Webhook",
       createdAt: this.#options.now(),
       ...(input.formerIds === undefined || input.formerIds.length === 0
@@ -297,9 +315,10 @@ export class SpokeWebhookService {
   }
 
   /**
-   * Takes the secret Stripe minted for one of this spoke's Stripe endpoints,
-   * first or after the person rolled it in Stripe, and hands the hub its
-   * sealed copy. No other scheme takes a pasted secret. New deliveries signed
+   * Takes the secret a sender minted for one of this spoke's Stripe or
+   * `hmac-sha256` endpoints, first or after the person rolled it, and hands
+   * the hub its sealed copy. The other schemes keep the secret this spoke
+   * minted. New deliveries signed
    * with a replaced secret are still taken for a day, as Stripe itself does,
    * and the secret is kept a further hold after that, because the hub answered
    * Stripe for what it holds and Stripe will not send those deliveries again.
@@ -310,9 +329,13 @@ export class SpokeWebhookService {
     const held = this.#load();
     const endpoint = held.endpoints.find((entry) => String(entry.endpointId) === endpointId);
     if (endpoint === undefined) return { status: "refused", kind: "unknown-endpoint" };
-    if (endpoint.scheme !== "stripe") return { status: "refused", kind: "scheme-mints-its-own" };
+    if (!WEBHOOK_PASTED_SECRET_SCHEMES.includes(endpoint.scheme)) {
+      return { status: "refused", kind: "scheme-mints-its-own" };
+    }
     const trimmed = secret.trim();
-    if (!STRIPE_SECRET.test(trimmed)) return { status: "refused", kind: "invalid-secret" };
+    if (!(endpoint.scheme === "stripe" ? STRIPE_SECRET : HMAC_SECRET).test(trimmed)) {
+      return { status: "refused", kind: "invalid-secret" };
+    }
     const now = this.#options.now();
     // A secret pasted back becomes the current one again, so it leaves the list.
     const previousSecrets = [
@@ -358,6 +381,7 @@ export class SpokeWebhookService {
     return this.create({
       scheme: old.scheme,
       label: old.label,
+      ...(old.signature === undefined ? {} : { signature: old.signature }),
       formerIds: [...(old.formerIds ?? []), old.endpointId],
     });
   }
@@ -436,6 +460,7 @@ export class SpokeWebhookService {
               endpointId: endpoint.endpointId,
               spokeMemberId,
               scheme: endpoint.scheme,
+              ...(endpoint.signature === undefined ? {} : { signature: endpoint.signature }),
               sealedSecrets: (() => {
                 const recipient = {
                   endpointId: String(endpoint.endpointId),
@@ -528,7 +553,7 @@ export class SpokeWebhookService {
       this.#dropLogCopies(log.slice(0, log.length - kept.length), kept);
       return result;
     };
-    const reading = readWebhookHeaders(endpoint.scheme, envelope.headers);
+    const reading = readEnvelopeHeaders(endpoint, envelope);
     if (reading.status === "refused") return outcome({ status: "refused", kind: reading.kind });
     const verified = verifiedWebhookDeliveryByAny({
       scheme: endpoint.scheme,
@@ -546,6 +571,8 @@ export class SpokeWebhookService {
       ],
       reading,
       body,
+      // The hub minted an `hmac-sha256` delivery's id; the other schemes name their own.
+      mintedId: envelope.deliveryId,
     });
     const claimed = new Set(
       held.claimed
@@ -593,7 +620,7 @@ export class SpokeWebhookService {
     // The body is on disk before its row, so a crash leaves only an orphan
     // file, which the next start removes. A spoke that cannot keep the body
     // answers busy, and the hub keeps the delivery for a later look.
-    const request = keptRequest(envelope, body);
+    const request = keptRequest(envelope, body, endpoint.signature?.header);
     try {
       this.#options.bodies.write(endpointId, delivery.deliveryId, request);
     } catch {
@@ -1102,7 +1129,7 @@ function keptPrevious(
   endpoint: SpokeWebhookEndpoint,
   now: number,
 ): NonNullable<SpokeWebhookEndpoint["previousSecrets"]> {
-  if (endpoint.scheme !== "stripe") return [];
+  if (!WEBHOOK_PASTED_SECRET_SCHEMES.includes(endpoint.scheme)) return [];
   return (endpoint.previousSecrets ?? []).filter((previous) =>
     replacedWebhookSecretKept(previous.until, now),
   );
@@ -1167,10 +1194,15 @@ function foldRulesText(filters: Readonly<Record<string, string>>): string {
  * A header or query value whose name marks a credential is dropped here too,
  * whatever the hub sent (hard line: Octant never journals a secret value).
  */
-function keptRequest(envelope: WebhookDeliveryEnvelope, body: Buffer): WebhookRequest {
+function keptRequest(
+  envelope: WebhookDeliveryEnvelope,
+  body: Buffer,
+  signatureHeader: string | undefined,
+): WebhookRequest {
   const headers: Record<string, string> = {};
   for (const [name, value] of Object.entries(envelope.headers)) {
-    if (VERIFICATION_HEADERS.has(name) || webhookNameMarksCredential(name)) continue;
+    if (VERIFICATION_HEADERS.has(name) || name === signatureHeader) continue;
+    if (webhookNameMarksCredential(name)) continue;
     headers[name] = value;
   }
   // A Map, so a name such as `__proto__` or `constructor` is an ordinary key.
@@ -1182,6 +1214,7 @@ function keptRequest(envelope: WebhookDeliveryEnvelope, body: Buffer): WebhookRe
   const contentType = envelope.headers["content-type"];
   const text = body.toString("utf8");
   return {
+    method: envelope.method ?? "POST",
     ...(contentType === undefined ? {} : { contentType }),
     headers,
     query: Object.fromEntries(query),

@@ -41,6 +41,7 @@ import {
   HUB_WEBHOOK_MAX_ENDPOINTS_PER_SPOKE,
   WebhookDeliveryEnvelope,
   WebhookEndpointId,
+  WebhookSignatureFormat,
   WebhookSignatureScheme,
   ProjectId,
   RosterMember,
@@ -540,6 +541,8 @@ export const SpokeWebhookEndpoint = Schema.Struct({
     Schema.check(Schema.isMaxLength(128)),
   ),
   createdAt: Schema.Int.pipe(Schema.check(Schema.isGreaterThanOrEqualTo(0))),
+  /** An `hmac-sha256` endpoint's signature header, encoding and prefix. */
+  signature: Schema.optionalKey(WebhookSignatureFormat),
   /** The ids this endpoint replaced by rotation, so a routine that names one still reads it. */
   formerIds: Schema.optional(
     Schema.Array(WebhookEndpointId).pipe(Schema.check(Schema.isMaxLength(8))),

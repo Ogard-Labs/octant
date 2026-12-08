@@ -1669,6 +1669,37 @@ describe("octant hub webhook", () => {
     expect(resolveHubCliCommand(["webhook", "remove"], {})).toBeUndefined();
   });
 
+  it("reads a signed-body endpoint's header, encoding and prefix, and refuses them for another scheme", () => {
+    expect(
+      resolveHubCliCommand(["webhook", "create"], {
+        scheme: "hmac-sha256",
+        label: "Billing",
+        "signature-header": "X-Signature",
+        "signature-encoding": "base64",
+        "signature-prefix": "sha256=",
+      }),
+    ).toEqual({
+      action: "webhook",
+      mode: "create",
+      scheme: "hmac-sha256",
+      label: "Billing",
+      signature: { header: "x-signature", encoding: "base64", prefix: "sha256=" },
+    });
+    expect(
+      resolveHubCliCommand(["webhook", "create"], {
+        scheme: "hmac-sha256",
+        "signature-header": "x-signature",
+      }),
+    ).toMatchObject({ signature: { header: "x-signature", encoding: "hex", prefix: "" } });
+    expect(resolveHubCliCommand(["webhook", "create"], { scheme: "hmac-sha256" })).toBeUndefined();
+    expect(
+      resolveHubCliCommand(["webhook", "create"], {
+        scheme: "github",
+        "signature-header": "x-signature",
+      }),
+    ).toBeUndefined();
+  });
+
   it("a new Stripe endpoint prints its path and asks for the secret Stripe shows", async () => {
     const created = await fixture(() =>
       ok({

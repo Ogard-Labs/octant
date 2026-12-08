@@ -2830,4 +2830,68 @@ describe("webhook routines an agent proposes", () => {
     ).toMatchObject({ isError: true, result: { reason: "invalid-routine-input" } });
     expect(createWebhook).toHaveBeenCalledTimes(1);
   });
+
+  it("makes a signed-body endpoint with the header, encoding and prefix an agent names, and refuses them for another scheme", async () => {
+    const proposals = new RoutineProposalService({ uuid, now: () => NOW_MS });
+    const createWebhook = vi.fn(async () => ({
+      status: "created" as const,
+      routineId: "bb000000-0000-4000-8000-000000000202",
+      endpointId: "AAAAAAAAAAAAAAAAAAAAAA",
+      scheme: "hmac-sha256" as const,
+      webhookPath: "/hooks/AAAAAAAAAAAAAAAAAAAAAA",
+      webhookUrl: "https://hub.example/hooks/AAAAAAAAAAAAAAAAAAAAAA",
+      published: true,
+      endpointCreated: true,
+      paused: false,
+    }));
+    proposals.bindWebhookCreator(createWebhook);
+    const tools = createRoutineProposalTools({
+      windowId,
+      thread: { id: THREAD, mode: "work", projectId: PROJECT },
+      isAutomationOrigin: false,
+      proposals,
+      readPosture: () => "full-access",
+      startsActiveAtFullAccess: () => true,
+      readStrict: () => false,
+      readOutsideContent: () => false,
+      now: () => NOW_MS,
+    });
+    const call = (extra: Record<string, unknown>) =>
+      tools.execute({
+        name: "octant_propose_routine",
+        inputJson: JSON.stringify({
+          name: "Builds",
+          prompt: "Summarise the build.",
+          trigger: "webhook",
+          requestedByPerson: true,
+          ...extra,
+        }),
+      });
+    expect(
+      await call({
+        webhookScheme: "hmac-sha256",
+        webhookSignatureHeader: "X-Signature",
+        webhookSignatureEncoding: "base64",
+        webhookSignaturePrefix: "sha256=",
+      }),
+    ).toMatchObject({ result: { status: "created" } });
+    expect(createWebhook).toHaveBeenCalledWith(
+      expect.objectContaining({
+        scheme: "hmac-sha256",
+        signature: { header: "x-signature", encoding: "base64", prefix: "sha256=" },
+      }),
+    );
+    // The header is required for this scheme, and the three belong to it alone.
+    expect(await call({ webhookScheme: "hmac-sha256" })).toMatchObject({
+      isError: true,
+      result: { reason: "invalid-routine-input" },
+    });
+    expect(
+      await call({ webhookScheme: "github", webhookSignatureHeader: "x-signature" }),
+    ).toMatchObject({ isError: true, result: { reason: "invalid-routine-input" } });
+    expect(
+      await call({ webhookScheme: "hmac-sha256", webhookSignatureHeader: "bad header" }),
+    ).toMatchObject({ isError: true, result: { reason: "invalid-routine-input" } });
+    expect(createWebhook).toHaveBeenCalledTimes(1);
+  });
 });

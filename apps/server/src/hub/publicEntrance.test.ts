@@ -116,9 +116,9 @@ describe("the route table", () => {
     });
     expect(matchPublicRoute("GET", "/relay/v1")).toMatchObject({ status: "route", name: "relay" });
     expect(matchPublicRoute("GET", "/healthz")).toMatchObject({ status: "route", name: "health" });
-    expect(matchPublicRoute("GET", `/hooks/${id}`)).toEqual({
+    expect(matchPublicRoute("POST", `/v/${id}`)).toEqual({
       status: "method-not-allowed",
-      allow: "POST",
+      allow: "GET",
     });
     for (const path of [
       `/v/${id}x`,
@@ -132,7 +132,24 @@ describe("the route table", () => {
     }
   });
 
-  it("answers 405 to HEAD and GET on a hook without reading the body", async () => {
+  it("routes GET, POST, PUT and PATCH to a webhook address and refuses other methods", () => {
+    const id = "AAAAAAAAAAAAAAAAAAAAAA";
+    for (const method of ["GET", "POST", "PUT", "PATCH"]) {
+      expect(matchPublicRoute(method, `/hooks/${id}`), method).toMatchObject({
+        status: "route",
+        name: "webhook",
+        params: { id },
+      });
+    }
+    for (const method of ["HEAD", "DELETE", "OPTIONS"]) {
+      expect(matchPublicRoute(method, `/hooks/${id}`), method).toEqual({
+        status: "method-not-allowed",
+        allow: "GET, POST, PUT, PATCH",
+      });
+    }
+  });
+
+  it("answers 405 to HEAD and DELETE on a hook without reading the body", async () => {
     let reached = false;
     const { entrance } = await boot({
       handlers: {
@@ -142,7 +159,7 @@ describe("the route table", () => {
         },
       },
     });
-    for (const method of ["GET", "HEAD", "PUT"]) {
+    for (const method of ["HEAD", "DELETE", "OPTIONS"]) {
       // The client announces a large body and sends none of it: an answer
       // proves the entrance did not wait to read it.
       const status = await new Promise<{ code: number; allow: string | undefined }>(
@@ -163,7 +180,7 @@ describe("the route table", () => {
           outgoing.flushHeaders();
         },
       );
-      expect(status).toEqual({ code: 405, allow: "POST" });
+      expect(status).toEqual({ code: 405, allow: "GET, POST, PUT, PATCH" });
     }
     expect(reached).toBe(false);
   });

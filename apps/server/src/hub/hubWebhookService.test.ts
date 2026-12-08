@@ -344,6 +344,62 @@ describe("webhook receipt on the hub", () => {
     expect(JSON.stringify(sent?.headers)).not.toContain("never");
   });
 
+  it("checks a signed-body delivery on its named header, mints its id, and never forwards that header among the others", async () => {
+    const { service, envelopes } = setup({ forward: "accepted" });
+    const endpointId = "HHHHHHHHHHHHHHHHHHHHHH" as WebhookEndpointId;
+    const secret = "the-senders-own-secret-0123";
+    const format = { header: "x-hook-digest", encoding: "base64", prefix: "" } as const;
+    service.receiveEndpoints(SPOKE, {
+      endpoints: [
+        {
+          endpointId,
+          spokeMemberId: SPOKE,
+          scheme: "hmac-sha256",
+          signature: format,
+          sealedSecrets: [
+            sealWebhookSecret({
+              secret,
+              endpointId,
+              recipientMemberId: HUB as HubMemberId,
+              recipientPublicKey: service.sealingKey().sealingPublicKey,
+            }),
+          ],
+        },
+      ],
+    });
+    const body = Buffer.from('{"status":"paid"}');
+    const send = (signature: string, method = "PATCH") =>
+      service.handle({
+        route: "webhook",
+        params: { id: endpointId },
+        method,
+        path: `/hooks/${endpointId}`,
+        query: "",
+        headers: new Map([
+          ["x-hook-digest", signature],
+          ["content-type", "application/json"],
+        ]),
+        principal: { kind: "webhook", endpointId },
+        readBody: async () => ({ status: "read", bytes: body }),
+        signal: new AbortController().signal,
+      });
+    const good = createHmac("sha256", secret).update(body).digest("base64");
+    expect((await send(good)).status).toBe(202);
+    expect((await send(createHmac("sha256", "another").update(body).digest("base64"))).status).toBe(
+      401,
+    );
+    // A sender that sends the same body again gets a fresh id: only a replay key judges a repeat.
+    expect((await send(good, "PUT")).status).toBe(202);
+    await service.tick();
+    const sent = envelopes.filter((envelope) => String(envelope.endpointId) === endpointId);
+    expect(sent).toHaveLength(2);
+    expect(sent.map((envelope) => envelope.method)).toEqual(["PATCH", "PUT"]);
+    expect(sent[0]?.deliveryId).toMatch(/^[0-9a-f]{32}$/);
+    expect(sent[0]?.deliveryId).not.toBe(sent[1]?.deliveryId);
+    expect(sent[0]?.signature).toBe(good);
+    expect(sent[0]?.headers).toEqual({ "content-type": "application/json" });
+  });
+
   it("takes sixty deliveries a minute on one endpoint and answers the next with 429", async () => {
     const { service, secret } = setup({ forward: "unreachable" });
     for (let index = 0; index < 60; index += 1) {

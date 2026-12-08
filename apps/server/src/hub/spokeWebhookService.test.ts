@@ -258,6 +258,7 @@ describe("a webhook routine's conditions and the bodies it reads", () => {
     expect(statSync(bodyFolder(directory, created.endpointId)).mode & 0o777).toBe(0o700);
     const stored = readFileSync(path, "utf8");
     expect(JSON.parse(stored)).toEqual({
+      method: "POST",
       headers: { "x-github-event": "push" },
       query: {},
       body: '{"action":"opened"}',
@@ -597,6 +598,62 @@ describe("a webhook routine's conditions and the bodies it reads", () => {
     expect(await restarted.remove(created.endpointId)).toEqual({ status: "removed" });
     expect(existsSync(folder)).toBe(false);
     expect(service.view().endpoints).toEqual([]);
+  });
+});
+
+describe("a signed-body webhook endpoint", () => {
+  it("accepts a pasted secret for the signed-body scheme and never stores its signature header", async () => {
+    const spoke = setup();
+    const format = { header: "x-hook-digest", encoding: "hex", prefix: "sha256=" } as const;
+    expect(await spoke.service.create({ scheme: "hmac-sha256", label: "Billing" })).toEqual({
+      status: "refused",
+      kind: "missing-signature-format",
+    });
+    const created = await spoke.service.create({
+      scheme: "hmac-sha256",
+      label: "Billing",
+      signature: format,
+    });
+    if (created.status !== "created") throw new Error(created.status);
+    const pasted = "the-senders-own-secret-0123";
+    expect(await spoke.service.setSecret(created.endpointId, "short")).toEqual({
+      status: "refused",
+      kind: "invalid-secret",
+    });
+    expect(await spoke.service.setSecret(created.endpointId, pasted)).toMatchObject({
+      status: "set",
+    });
+    const body = '{"invoice":"in_1","status":"paid"}';
+    const digest = createHmac("sha256", pasted).update(body).digest("hex");
+    const envelope = (deliveryId: string, signature: string) => ({
+      endpointId: created.endpointId as WebhookEndpointId,
+      deliveryId,
+      receivedAt: spoke.clock.now,
+      method: "PUT" as const,
+      headers: { "content-type": "application/json", "user-agent": "Billing/2" },
+      signature,
+      body: Buffer.from(body).toString("base64"),
+    });
+    expect(spoke.service.receive(envelope("minted-1", `sha256=${digest}`))).toEqual({
+      status: "accepted",
+    });
+    // A body signed with any other secret is refused.
+    const forged = createHmac("sha256", "someone-elses-secret-0123").update(body).digest("hex");
+    expect(spoke.service.receive(envelope("minted-2", `sha256=${forged}`))).toEqual({
+      status: "refused",
+      kind: "bad-signature",
+    });
+    const stored = readFileSync(bodyPath(spoke.directory, created.endpointId, "minted-1"), "utf8");
+    expect(JSON.parse(stored)).toMatchObject({
+      method: "PUT",
+      headers: { "content-type": "application/json", "user-agent": "Billing/2" },
+      body,
+    });
+    expect(stored).not.toContain(digest);
+    expect(stored).not.toContain("x-hook-digest");
+    const copy = spoke.service.deliveryDetail(created.endpointId, "minted-1");
+    expect(copy?.request.method).toBe("PUT");
+    expect(JSON.stringify(copy)).not.toContain(digest);
   });
 });
 
