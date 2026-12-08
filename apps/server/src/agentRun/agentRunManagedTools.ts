@@ -129,10 +129,10 @@ const QUESTION_WORDS_BYTES = MAX_PROVIDER_TOOL_RESULT_BYTES / 4;
 const LEAST_TASK_CHARACTERS = 200;
 const QUESTION_WORDS_WITHHELD_MESSAGE =
   "This question is too long to hand on in a tool answer. The person answers it on its card.";
-/** Words within the question bound that this answer had no room left for. */
 /** A waiting helper's earlier output that its question left no room for. */
 const OUTPUT_LEFT_OUT_MESSAGE =
   "This helper's structured output did not fit beside its question. A wait on this helper once the person has answered returns it.";
+/** Words within the question bound that this answer had no room left for. */
 const QUESTION_WORDS_LEFT_OUT_MESSAGE =
   "This question's words did not fit beside the rest of this answer. A wait on this one helper returns them, or the person answers it on its card.";
 /**
