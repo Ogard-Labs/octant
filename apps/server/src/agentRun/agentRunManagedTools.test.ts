@@ -2298,6 +2298,76 @@ describe("a helper waiting on its person", () => {
     expect(wire.children.some((child) => child.waitingOn?.wordsWithheld === true)).toBe(true);
   });
 
+  it("keeps every waiting helper's run and request id in a wait on several, within the bound, and marks the parent only for words it returns", async () => {
+    const helpers = Array.from({ length: 16 }, (_, index) =>
+      queuedRun({
+        id: `00000000-0000-4000-8000-${String(100 + index).padStart(12, "0")}`,
+        lifecycleStatus: "running",
+        routingReceipt: { mode: "code" },
+      } as Partial<AgentRun>),
+    );
+    const questionIds = helpers.map(
+      (_, index) => `00000000-0000-4000-8000-${String(200 + index).padStart(12, "0")}`,
+    );
+    // How close the last helper with words comes to the bound depends on the
+    // words' size, so a range of sizes is tried, each near 7 KB.
+    for (const optionLength of Array.from({ length: 24 }, (_, step) => 3_200 + step * 25)) {
+      const view = {
+        questions: helpers.map((helper, index) => ({
+          id: questionIds[index],
+          prompt: `Question ${String(index)}`,
+          // About 7 KB of words each: eight fit with words, sixteen do not.
+          options: Array.from({ length: 2 }, (_, option) =>
+            `Option ${String(option)} `.padEnd(optionLength, "x"),
+          ),
+          status: "pending",
+          source: { ...source, runId: helper.id },
+          askedAt: "2026-10-17T10:00:00.000Z",
+        })),
+      };
+      const { set, ingested } = tool({
+        runs: helpers,
+        summary,
+        waitReads: {
+          approvals: { waiting: () => [] },
+          questions: {
+            waiting: () =>
+              questionIds.map((questionId) => ({ threadId: String(ids.thread), questionId })),
+          },
+          readSession: (threadId) =>
+            threadId === String(ids.thread) ? (view as never) : undefined,
+        },
+      });
+
+      const waited = await call(set, {
+        operation: "wait",
+        runIds: helpers.map((helper) => String(helper.id)),
+        timeoutMs: 120_000,
+      });
+      const wire = waited.result as {
+        status: string;
+        settled: ReadonlyArray<{
+          runId: string;
+          waitingOn?: { requestId?: string; prompt?: string; wordsWithheld?: true };
+        }>;
+      };
+
+      expect(waited.isError).toBeUndefined();
+      expect(Buffer.byteLength(JSON.stringify(waited.result), "utf8")).toBeLessThanOrEqual(65_536);
+      expect(wire.status).toBe("waiting-on-person");
+      expect(wire.settled.map((entry) => entry.runId)).toEqual(
+        helpers.map((helper) => String(helper.id)),
+      );
+      expect(wire.settled.map((entry) => entry.waitingOn?.requestId)).toEqual(questionIds);
+      const shown = wire.settled
+        .filter((entry) => entry.waitingOn?.prompt !== undefined)
+        .map((entry) => entry.runId);
+      expect(shown.length).toBeGreaterThan(0);
+      expect(shown.length).toBeLessThan(helpers.length);
+      expect(ingested).toEqual(shown);
+    }
+  });
+
   it("keeps a helper on another member waiting on a person there in status beside four local helpers' long questions", async () => {
     const helpers = Array.from({ length: 4 }, (_, index) =>
       queuedRun({
