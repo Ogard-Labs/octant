@@ -17,7 +17,7 @@ export type ComputerUseApprovalRequirement =
   | { readonly kind: "refused"; readonly reason: "plan-read-only" }
   | {
       readonly kind: "not-required";
-      readonly reason: "full-access" | "thread-grant" | "project-grant";
+      readonly reason: "full-access" | "outside-strict" | "thread-grant" | "project-grant";
     }
   | {
       readonly kind: "required";
@@ -29,13 +29,16 @@ export type ComputerUseApprovalRequirement =
  * Decides whether a Computer use action requires approval, proceeds under a
  * standing grant or Full access, or is refused in Plan mode.
  *
- * Outside Strict, Full access requires no first-action approval. Below Full
- * access (and under Strict at Full access), the first action on each app asks
- * unless covered by the thread's grant or a remembered Project grant. Under
- * Strict below Full access, outside content makes every action ask once and
- * withholds Project remembering. Typing a thread secret asks once per use
- * below Full access and under Strict, never reuses an app grant, and never
- * remembers for the Project.
+ * Outside Strict nothing asks at any level but Plan: Octant's own tools show
+ * no card outside Strict (maintainer decision, 2026-12-07), so a new app and a
+ * typed secret run as at Full access. Under Strict the first action on each
+ * app asks unless covered by the thread's grant or a remembered Project
+ * grant, which are kept for Strict alone. Under Strict below Full access,
+ * outside content makes every action ask once and withholds Project
+ * remembering. Under Strict typing a thread secret asks once per use, never
+ * reuses an app grant, and never remembers for the Project. Paying, buying or
+ * sending as the person, and billed desktops, are asked elsewhere and are not
+ * decided here.
  */
 export function decideComputerUseApproval(input: {
   readonly plan: boolean;
@@ -50,8 +53,8 @@ export function decideComputerUseApproval(input: {
   if (input.plan) {
     return { kind: "refused", reason: "plan-read-only" };
   }
-  if (input.fullAccess && !input.strict) {
-    return { kind: "not-required", reason: "full-access" };
+  if (!input.strict) {
+    return { kind: "not-required", reason: input.fullAccess ? "full-access" : "outside-strict" };
   }
   if (input.secretInput === true) {
     return { kind: "required", scope: "one-time", canRememberForProject: false };

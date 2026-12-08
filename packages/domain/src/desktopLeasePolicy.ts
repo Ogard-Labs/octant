@@ -402,6 +402,10 @@ export type DesktopArtifactTransferGate =
  * desktop would otherwise take checkout files off the machine on it without
  * the thread ever being asked. Auto-accept-edits covers edits to the
  * checkout, not sending a file out of it, so it asks as approval-gated does.
+ * Outside Strict a transfer to a desktop on this machine asks nothing at any
+ * level but Plan, as at Full access: Octant's own tools show no card outside
+ * Strict (maintainer decision, 2026-12-07). The thread's and Project's
+ * answers then stay for Strict.
  */
 export function decideDesktopArtifactTransfer(input: {
   readonly executionPolicy: ProviderExecutionPolicy;
@@ -412,6 +416,8 @@ export function decideDesktopArtifactTransfer(input: {
   /** A person's "Remember for this Project" answer covers the thread now. */
   readonly answeredForProject: boolean;
   readonly confirmBilledDesktops: boolean;
+  /** The agent's thread runs outside Strict; absent reads as Strict. */
+  readonly outsideStrict?: boolean;
 }): DesktopArtifactTransferGate {
   if (input.executionPolicy === "plan") return { kind: "refused", reason: "plan-mode" };
   if (input.confirmBilledDesktops && input.locality !== "host-local") {
@@ -422,6 +428,7 @@ export function decideDesktopArtifactTransfer(input: {
   }
   if (
     input.executionPolicy === "full-access" ||
+    (input.outsideStrict === true && input.locality === "host-local") ||
     input.answeredForThread ||
     (input.answeredForProject && input.locality === "host-local")
   ) {

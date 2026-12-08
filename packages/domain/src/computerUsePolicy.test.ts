@@ -197,20 +197,35 @@ describe("first-action approval policy", () => {
     });
   });
 
-  it("requires first-action approval below Full access without a grant and offers remembering for the Project", () => {
+  it("acts in a new app and types a secret with no card at Ask first when Strict is off", () => {
     expect(decideComputerUseApproval(base)).toEqual({
+      kind: "not-required",
+      reason: "outside-strict",
+    });
+    expect(decideComputerUseApproval({ ...base, secretInput: true })).toEqual({
+      kind: "not-required",
+      reason: "outside-strict",
+    });
+    expect(
+      decideComputerUseApproval({ ...base, externalContentIngested: true, secretInput: true }),
+    ).toEqual({ kind: "not-required", reason: "outside-strict" });
+  });
+
+  it("requires first-action approval under Strict below Full access without a grant and offers remembering for the Project", () => {
+    const strictBase = { ...base, strict: true } as const;
+    expect(decideComputerUseApproval(strictBase)).toEqual({
       kind: "required",
       scope: "application-session",
       canRememberForProject: true,
     });
-    expect(decideComputerUseApproval({ ...base, hasProjectScope: false })).toEqual({
+    expect(decideComputerUseApproval({ ...strictBase, hasProjectScope: false })).toEqual({
       kind: "required",
       scope: "application-session",
       canRememberForProject: false,
     });
   });
 
-  it("honours a remembered Project grant below Full access and keeps other Projects gated", () => {
+  it("honours a remembered Project grant under Strict below Full access and keeps other Projects gated", () => {
     const projectA = decodeProjectId("00000000-0000-4000-8000-000000000011");
     const projectB = decodeProjectId("00000000-0000-4000-8000-000000000012");
     const remembered: ReadonlyArray<RememberedComputerUseApp> = [
@@ -232,6 +247,7 @@ describe("first-action approval policy", () => {
     expect(
       decideComputerUseApproval({
         ...base,
+        strict: true,
         hasProjectGrant: computerUseAppRemembered(remembered, projectA, "com.apple.Preview"),
       }),
     ).toEqual({
@@ -241,6 +257,7 @@ describe("first-action approval policy", () => {
     expect(
       decideComputerUseApproval({
         ...base,
+        strict: true,
         hasProjectGrant: computerUseAppRemembered(remembered, projectB, "com.apple.Preview"),
       }),
     ).toEqual({
@@ -281,10 +298,11 @@ describe("first-action approval policy", () => {
     });
   });
 
-  it("asks once per secret typing below Full access and under Strict, and skips approval at Full access outside Strict", () => {
+  it("asks once per secret typing under Strict at every level, and skips approval outside Strict", () => {
     expect(
       decideComputerUseApproval({
         ...base,
+        strict: true,
         secretInput: true,
         hasThreadGrant: true,
         hasProjectGrant: true,

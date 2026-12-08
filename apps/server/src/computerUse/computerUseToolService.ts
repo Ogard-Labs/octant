@@ -1192,6 +1192,7 @@ export function createComputerUseToolService(options: {
         markedAtStart,
         projectAtStart !== undefined &&
           options.projectFileTransferRemembered?.(projectAtStart) === true,
+        options.strict?.(owner) === false,
       );
     } finally {
       // Again once the send settles: an approval answered while the bytes were

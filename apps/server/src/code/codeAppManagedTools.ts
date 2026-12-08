@@ -2692,7 +2692,7 @@ async function browserToolOne(
       return (
         currentThreadIdentityFailure(options) === undefined &&
         currentPosture(options) === posture &&
-        (posture === "full-access" || scriptBindingIsCurrent()) &&
+        (posture === "full-access" || options.strict?.() === false || scriptBindingIsCurrent()) &&
         options.browserSignIn?.refusal(options.windowId) === undefined &&
         String(latest?.context?.contextId) === String(context.contextId) &&
         JSON.stringify(latest?.context?.policy.profile ?? null) === profileKey &&
@@ -2700,8 +2700,12 @@ async function browserToolOne(
       );
     };
     let scriptPermissionIsCurrent: (() => boolean) | undefined;
-    if (posture !== "full-access") {
-      if (posture === "plan") return failure("plan-mode-read-only");
+    if (posture === "plan") return failure("plan-mode-read-only");
+    if (posture !== "full-access" && options.strict?.() === false) {
+      // Outside Strict the level stands in for the one-use answer, and it
+      // lapses the moment Strict turns on.
+      scriptPermissionIsCurrent = () => callerIsCurrent() && options.strict?.() === false;
+    } else if (posture !== "full-access") {
       const permission = await askOneUsePageScriptPermission({
         approvals: options.browserProfiles?.approvals,
         windowId: options.windowId,
@@ -3034,8 +3038,7 @@ async function browserToolOne(
       caller: browserSecret.caller,
       handle: input.handle,
       origin: secretOrigin,
-      requiresApproval: () =>
-        currentAuthorityFailure(options) !== undefined || browserSecret.strict(),
+      requiresApproval: () => !browserAsksNothing(options) || browserSecret.strict(),
       ...(inspectSecretTarget === undefined
         ? {}
         : {
@@ -3093,16 +3096,16 @@ async function browserToolOne(
     }
     const refusal = download.refusal?.(options.windowId);
     if (refusal !== undefined) return failure(refusal);
-    // At Full access the save is not asked; the checks, the destination
-    // rules and the journal record still apply.
-    const savesUnasked = currentAuthorityFailure(options) === undefined;
+    // At Full access, and outside Strict, the save is not asked; the checks,
+    // the destination rules and the journal record still apply.
+    const savesUnasked = browserAsksNothing(options);
     const saved = await browser.saveDownload({
       windowId: options.windowId,
       threadId,
       downloadId: input.downloadId,
       workspaceRoot: download.root,
       ...(signal === undefined ? {} : { signal }),
-      ...(savesUnasked ? { fullAccess: true as const } : {}),
+      ...(currentAuthorityFailure(options) === undefined ? { fullAccess: true as const } : {}),
       ask: (facts, pageOrigin, pageSignal) =>
         savesUnasked
           ? Promise.resolve("approved" as const)
@@ -3128,7 +3131,8 @@ async function browserToolOne(
     let readRefusal: string | undefined;
     const admitted = await admitBrowserPageToolCall({
       call: input.call,
-      fullAccess: currentAuthorityFailure(options) === undefined,
+      // Paying, buying or sending as the person still asks at every level.
+      fullAccess: browserAsksNothing(options),
       readDeclared: async () => {
         const read = await guardedBrowserEffect(options, threadId, "page-tools", signal, () =>
           browser.act({
@@ -3176,8 +3180,9 @@ async function browserToolOne(
   let releaseUpload: (() => Promise<void>) | undefined;
   if (input.operation === "upload") {
     const upload = options.browserUpload;
-    // At Full access an upload is not asked; the path checks hold at every level.
-    const uploadsUnasked = currentAuthorityFailure(options) === undefined;
+    // At Full access, and outside Strict, an upload is not asked; the path
+    // checks hold at every level.
+    const uploadsUnasked = browserAsksNothing(options);
     const admitted = await admitBrowserUpload({
       workspaceRoot: upload?.root,
       files: input.files,
@@ -5036,6 +5041,18 @@ function currentAuthorityFailure(options: CodeAppManagedToolsOptions): string | 
   const staleness = currentThreadIdentityFailure(options);
   if (staleness !== undefined) return staleness;
   return currentPosture(options) === "full-access" ? undefined : "full-access-required";
+}
+
+/**
+ * Where the Browser asks nothing: Full access, or any level but Plan outside
+ * Strict. Octant's own tools show no card outside Strict (maintainer
+ * decision, 2026-12-07); a signed-in profile's site and paying, buying or
+ * sending as the person still ask at every level.
+ */
+function browserAsksNothing(options: CodeAppManagedToolsOptions): boolean {
+  if (currentThreadIdentityFailure(options) !== undefined) return false;
+  const posture = currentPosture(options);
+  return posture === "full-access" || (posture !== "plan" && options.strict?.() === false);
 }
 
 function currentPosture(options: CodeAppManagedToolsOptions) {

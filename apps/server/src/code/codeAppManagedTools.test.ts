@@ -1934,6 +1934,7 @@ describe("Code app-managed tools", () => {
       readonly remembered?: boolean;
       /** What an action on the page answers with. */
       readonly act?: BrowserAutomationSnapshot;
+      readonly strict?: boolean;
     }) {
       const current = thread(
         options.executionPolicy === undefined ? {} : { executionPolicy: options.executionPolicy },
@@ -1978,6 +1979,7 @@ describe("Code app-managed tools", () => {
         uuid: uuidFactory(),
         executeOperation: vi.fn(),
         terminal: { read: vi.fn() },
+        ...(options.strict === undefined ? {} : { strict: () => options.strict === true }),
         browserApproval: {
           forget: vi.fn(),
         },
@@ -2078,6 +2080,19 @@ describe("Code app-managed tools", () => {
         result: { page: { downloads: [held] } },
       });
       expect(gated.saveDownload).not.toHaveBeenCalled();
+    });
+
+    it("saves a download with no card at Ask first when Strict is off, where the service still refuses a program", async () => {
+      const { tools, saveDownload, request } = downloadTools({
+        executionPolicy: "approval-gated",
+        strict: false,
+      });
+      expect(await save(tools)).toMatchObject({
+        isError: false,
+        result: { saved: "downloads/report.pdf" },
+      });
+      expect(request).not.toHaveBeenCalled();
+      expect(saveDownload.mock.calls[0]?.[0].fullAccess).toBeUndefined();
     });
 
     it("saves a download unasked at Full access, where the service may save a program", async () => {
@@ -2247,6 +2262,7 @@ describe("Code app-managed tools", () => {
       executionPolicy: "full-access" | "approval-gated",
       remembered = false,
       page?: AbortSignal,
+      strict?: boolean,
     ) {
       const folder = await realpath(await mkdtemp(join(tmpdir(), "octant-code-upload-")));
       const workspace = join(folder, "workspace");
@@ -2266,6 +2282,7 @@ describe("Code app-managed tools", () => {
         uuid: uuidFactory(),
         executeOperation: vi.fn(),
         terminal: { read: vi.fn() },
+        ...(strict === undefined ? {} : { strict: () => strict }),
         browserApproval: {
           forget: vi.fn(),
         },
@@ -2345,6 +2362,24 @@ describe("Code app-managed tools", () => {
         expect(act).not.toHaveBeenCalled();
       } finally {
         await rm(folder, { recursive: true, force: true });
+      }
+    });
+
+    it("uploads a file with no card at Ask first when Strict is off, and asks under Strict", async () => {
+      for (const strict of [false, true]) {
+        const { folder, act, request, upload } = await uploadTools(
+          "approval-gated",
+          false,
+          undefined,
+          strict,
+        );
+        try {
+          expect(await upload(["report.txt"])).toMatchObject({ isError: false });
+          expect(request).toHaveBeenCalledTimes(strict ? 1 : 0);
+          expect(act.mock.calls[0]?.[0].uploadFiles).toHaveLength(1);
+        } finally {
+          await rm(folder, { recursive: true, force: true });
+        }
       }
     });
 

@@ -1451,6 +1451,11 @@ export function wireWork(deps: WorkDependencies) {
               // The level the running turn has; with no turn running, none.
               fullAccess: () =>
                 runningWorkTurns.get(String(input.thread.id))?.access === "full-access",
+              // A routine's run has nobody to ask, so what would ask stays
+              // refused there; its tool is lent no Strict reader.
+              ...(input.routineRun !== undefined
+                ? {}
+                : { strict: () => resolveThreadStrict(String(input.thread.id)) }),
               resolveAuthority: (threadId, mode) => browserAuthority.resolve(threadId, mode),
               browser: {
                 inspectThread: (ownerWindowId, threadId) =>
