@@ -198,7 +198,9 @@ export function delegationAcceptingSwitch(state: DelegationStatePort): {
 }
 
 function unreadableState(path: string): Error {
-  return new Error(`Octant cannot read its delegation state at ${path}; it is left as it is.`);
+  return new Error(
+    `Octant cannot read its delegation state at ${path}, so it left the file as it is. Repair or restore that file, or move it aside to forget the remote helpers it records, then try again.`,
+  );
 }
 
 export function createDelegationStateStore(

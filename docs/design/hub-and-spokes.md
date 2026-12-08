@@ -1949,7 +1949,10 @@ is dropped once its signature could no longer be accepted; a request B has
 accepted and is still starting reads as starting, never as unknown, so A keeps
 it. A missing delegation state file reads as no state; one this build cannot
 read or decode fails the call that needed it and is left as it is, so a save
-never overwrites delegations A still owes, on every platform. Erasing the parent thread stops its remote children and erases what A kept
+never overwrites delegations A still owes, on every platform. The failure names
+the file and says to repair or restore it, or move it aside to forget the remote
+helpers it records; a thread purge it stops shows those words
+([Thread data](thread-data.md)). Erasing the parent thread stops its remote children and erases what A kept
 of them, a result included; a read for them then answers as unknown. If B could
 not be reached for that stop, A keeps only the request id and target, no task,
 result or thread, and asks again until B answers or a day has passed.

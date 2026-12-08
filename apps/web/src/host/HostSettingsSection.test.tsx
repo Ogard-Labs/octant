@@ -603,6 +603,26 @@ describe("HostSettingsSection", () => {
     expect(screen.getByLabelText("Backup label").tagName).toBe("INPUT");
   });
 
+  it("shows the host's words when a purge stops, naming the file to repair", async () => {
+    const user = userEvent.setup();
+    const said =
+      "Octant cannot read its delegation state at /Users/ada/Octant/hub/delegations.json, so it left the file as it is. Repair or restore that file, or move it aside to forget the remote helpers it records, then try again.";
+    render(
+      <HostDataSettingsSection
+        client={makeClient({
+          purgeThreads: async () => {
+            throw new Error(said);
+          },
+        })}
+      />,
+    );
+    await screen.findByText("Thread retention");
+    await user.click(screen.getByRole("checkbox", { name: /permanently erases/i }));
+    await user.click(screen.getByRole("button", { name: "Purge" }));
+    expect(await screen.findByText(said)).toBeVisible();
+    expect(screen.queryByText(/Purged \d+ thread/)).toBeNull();
+  });
+
   it.each([
     ["chat", false],
     ["code", false],

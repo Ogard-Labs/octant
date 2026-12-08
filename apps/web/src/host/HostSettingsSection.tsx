@@ -722,6 +722,7 @@ function ThreadRetentionPanel({
   const [confirmPurge, setConfirmPurge] = useState(false);
   const [busy, setBusy] = useState(false);
   const [outcome, setOutcome] = useState<SetThreadRetentionOutcome | PurgeThreadsOutcome>();
+  const [purgeFailure, setPurgeFailure] = useState<string>();
 
   const load = useCallback(async () => {
     setState(await client.readThreadRetention());
@@ -866,6 +867,7 @@ function ThreadRetentionPanel({
                 .setThreadRetention({ scope: next, window: selectedWindow })
                 .then((result) => {
                   setOutcome(result);
+                  setPurgeFailure(undefined);
                   // Success is the state snapshot; only a refusal carries `kind`.
                   if (!("kind" in result)) setState(result);
                 })
@@ -896,6 +898,7 @@ function ThreadRetentionPanel({
               const next = scope();
               if (next === undefined) return;
               setBusy(true);
+              setPurgeFailure(undefined);
               void client
                 .purgeThreads({ scope: next, confirm: true })
                 .then(async (result) => {
@@ -915,6 +918,13 @@ function ThreadRetentionPanel({
                     setBreakpointCleanup({ store: breakpointStore, threadIds: failedIds });
                   }
                   await load();
+                })
+                .catch((error: unknown) => {
+                  // The host's own words: what stopped the purge and what to do.
+                  setOutcome(undefined);
+                  setPurgeFailure(
+                    error instanceof Error ? error.message : "The purge could not be completed.",
+                  );
                 })
                 .finally(() => {
                   setBusy(false);
@@ -945,6 +955,9 @@ function ThreadRetentionPanel({
             </OctantButton>
           </SettingsState>
         ) : null}
+        {purgeFailure === undefined ? null : (
+          <SettingsState kind="error">{purgeFailure}</SettingsState>
+        )}
         {outcome === undefined ? null : "kind" in outcome ? (
           <SettingsState kind="error">{outcome.guidance}</SettingsState>
         ) : "operation" in outcome ? (
