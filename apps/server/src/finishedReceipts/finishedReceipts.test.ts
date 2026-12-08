@@ -405,6 +405,60 @@ describe("octant_report_finished tool and receipt store", () => {
     }
   });
 
+  it("records nothing when Octant cannot run a check or read its exit status", async () => {
+    const { journal } = openTestJournal();
+    const { store, unsubscribe } = makeStore(journal);
+    try {
+      const { shell } = makeShell((command) =>
+        command === "bun run test"
+          ? { status: "unavailable", output: "", truncated: false }
+          : { status: "ran", exitCode: 0, output: "all green", truncated: false },
+      );
+      const tool = createReportFinishedTool({
+        mode: "code",
+        threadId: THREAD_ID,
+        projectId: String(PROJECT_ID),
+        turnId: "turn-unread",
+        readPosture: () => "full-access",
+        folder: "/tmp/repo",
+        shell,
+        observeDiff: async () => ({ status: "unavailable", reason: "Not a Git repo." }),
+        store,
+        uuid: randomUUID,
+        clock: () => "2026-11-19T12:00:00.000Z",
+      });
+
+      const outcome = await tool.execute({
+        name: REPORT_FINISHED_TOOL_NAME,
+        inputJson: JSON.stringify({ summary: "Done", checks: ["bun run lint", "bun run test"] }),
+      });
+
+      expect(outcome.isError).toBe(true);
+      const body = outcome.result as {
+        readonly status: string;
+        readonly recorded: boolean;
+        readonly failedChecks: ReadonlyArray<{
+          readonly command?: string;
+          readonly exitCode?: number;
+          readonly reason?: string;
+        }>;
+      };
+      expect(body.status).toBe("failed");
+      expect(body.recorded).toBe(false);
+      expect(body.failedChecks).toEqual([
+        expect.objectContaining({
+          command: "bun run test",
+          reason: "Octant could not run this check or read its exit status.",
+        }),
+      ]);
+      expect(body.failedChecks[0]?.exitCode).toBeUndefined();
+      expect(store.read(THREAD_ID)).toEqual([]);
+      expect(store.boardMark(THREAD_ID)).toBeUndefined();
+    } finally {
+      unsubscribe();
+    }
+  });
+
   it("marks a receipt stale on a later file-change journal event, clears the board mark, and rebuilds identically on replay", async () => {
     const { journal } = openTestJournal();
     const { store, unsubscribe } = makeStore(journal);

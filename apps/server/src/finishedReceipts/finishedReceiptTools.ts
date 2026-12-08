@@ -111,9 +111,12 @@ function shellRunToOutcome(run: NativeHarnessShellRun): FinishedCheckExecutionOu
     case "cancelled":
       return { status: "approval-cancelled", reason: "The turn was cancelled." };
     case "unavailable":
+      // A check the host tried and could not confirm is never passed over:
+      // recording it as `unavailable` let a report through on a check that
+      // had exited 1 (the process port had lost the race to read its status).
       return {
-        status: "unavailable",
-        reason: run.refusal?.message ?? "Shell execution is unavailable.",
+        status: "unconfirmed",
+        reason: run.refusal?.message ?? "Octant could not run this check or read its exit status.",
       };
   }
 }

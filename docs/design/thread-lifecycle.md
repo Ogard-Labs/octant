@@ -454,7 +454,12 @@ It accepts a summary (at most 1,000 characters) and up to 12 check commands
 criterion check once in the thread's checkout or folder under the thread's
 guardrail level (no prompt at Full access, normal approval rules below it),
 marks goal criteria without a check `claimed`, and records the observed diff
-file and line counts (or `unavailable` when no folder exists). If any check
+file and line counts (or `unavailable` when no folder exists). A check passes
+only when it ran and exited 0. A check that exited non-zero, was ended by a
+signal, timed out, was refused or cancelled, or whose exit status the host
+could not read fails, and how much of its output the host kept never changes
+that. A check is `unavailable`, which does not stop the report, only when the
+thread has no folder or the host has no way to run checks at all. If any check
 fails, nothing is recorded as finished and each failed check returns with the
 last 2,000 characters of its output in the same turn so the agent can fix and
 report again; outside Strict Octant adds no retry cap and never starts a new

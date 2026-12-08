@@ -870,6 +870,48 @@ describe("RepositoryTestProcessPort", () => {
     });
   });
 
+  it("reports a command's own exit status when it ends before its receipt can read its identity", async () => {
+    const child = fakeChild(4321);
+    let spawned!: () => void;
+    const started = new Promise<void>((resolve) => {
+      spawned = resolve;
+    });
+    const signals: Array<[number, NodeJS.Signals]> = [];
+    const port = new RepositoryTestProcessPort(
+      confinedOptions({
+        spawn: () => {
+          spawned();
+          return child;
+        },
+        receiptDirectory: temporaryDirectory(),
+        // What the host's identity read answers once the leader has been reaped.
+        processIdentity: async () => undefined,
+        processGroupExists: () => false,
+        killProcessGroup: (pid, signal) => {
+          signals.push([pid, signal]);
+          child.close(null, signal);
+        },
+        gracefulTimeoutMs: 1,
+      }),
+    );
+    const execution = port.execute({
+      argv: ["/usr/bin/false"],
+      cwd: "/repo",
+      environment: {},
+      timeoutMs: 5_000,
+    });
+    // The receipt fails first; the close arrives after, once the output drains.
+    await started;
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    child.stdout.write("FINAL_ASSERTION_FAILURE_999\n");
+    child.close(1, null);
+
+    const result = await execution;
+    expect(result).toMatchObject({ termination: "exited", exitCode: 1, cleanupUncertain: false });
+    expect(Buffer.from(result.stdout).toString("utf8")).toBe("FINAL_ASSERTION_FAILURE_999\n");
+    expect(signals).toEqual([]);
+  });
+
   it("reports uncertain cleanup when receipt persistence fails and the group survives", async () => {
     const child = fakeChild(4321);
     const port = new RepositoryTestProcessPort(

@@ -33,6 +33,14 @@ export type FinishedCheckExecutionOutcome =
       readonly reason?: string;
     }
   | {
+      /**
+       * The host tried to run the check and has no exit status for it: the
+       * launch was refused, or the process ended without one being read.
+       */
+      readonly status: "unconfirmed";
+      readonly reason: string;
+    }
+  | {
       readonly status: "unavailable";
       readonly reason: string;
     };
@@ -87,8 +95,10 @@ export function boundFinishedCheckOutputTail(output: string): string {
 
 /**
  * Derive one host-observed receipt item from running a named check or a goal
- * criterion's check command. Zero exit code is `proven`; non-zero, timeout, or
- * denied/cancelled approval is `failed`; missing folder/shell is `unavailable`.
+ * criterion's check command. Only a run that exited 0 is `proven`; non-zero,
+ * timeout, denied/cancelled approval, or a run whose exit status Octant could
+ * not read is `failed`; missing folder/shell is `unavailable`. How much output
+ * was kept never changes the status.
  */
 export function deriveFinishedReceiptCheckItem(input: {
   readonly kind: "check" | "goal-criterion";
@@ -134,6 +144,12 @@ export function deriveFinishedReceiptCheckItem(input: {
         ...base,
         status: "failed",
         reason: input.outcome.reason ?? "Approval was cancelled.",
+      };
+    case "unconfirmed":
+      return {
+        ...base,
+        status: "failed",
+        reason: input.outcome.reason,
       };
     case "unavailable":
       return {

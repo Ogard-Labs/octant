@@ -24,6 +24,7 @@ import {
 } from "@octant/contracts";
 import type { RepositoryTestProcessResult } from "./repositoryTestRunner";
 import {
+  OwnedProcessEndedBeforeReceipt,
   persistProcessReceipt,
   reconcileProcessReceipts,
   reconcileWindowsProcessReceipts,
@@ -967,6 +968,32 @@ export class RepositoryTestProcessPort {
         .catch(() => undefined);
       return {
         termination: settledProcess.kind,
+        exitCode: cleanup.code,
+        ...output.result(),
+        cleanupUncertain: cleanup.uncertain,
+      };
+    }
+    if (
+      receiptOutcome.kind === "receipt-error" &&
+      receiptOutcome.error instanceof OwnedProcessEndedBeforeReceipt
+    ) {
+      // The leader exited and was reaped before its identity was read, and its
+      // close waits for the output to drain. Reporting that as unavailable
+      // turned a check that exited 1 into one a finished report accepted
+      // (seen on hosted Linux CI with 12 KiB of output), so the command's own
+      // exit decides the result, as it does when the close comes first.
+      const first = await settlement;
+      if (first.kind === "closed" || first.kind === "error") {
+        const groupReleased = await this.#waitForProcessGroupExit(child.pid ?? -1);
+        // A descendant left in the group has no receipt to be found by after a crash.
+        if (!groupReleased) await this.#terminate(child, closed).catch(() => undefined);
+        return first.kind === "closed"
+          ? exited(first.code, output, !groupReleased)
+          : unavailable(!groupReleased, output);
+      }
+      const cleanup = await this.#terminate(child, closed, input.interruptFirst === true);
+      return {
+        termination: first.kind,
         exitCode: cleanup.code,
         ...output.result(),
         cleanupUncertain: cleanup.uncertain,
