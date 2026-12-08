@@ -5,7 +5,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import * as icons from "./icons";
 import { Check, House, Search, Terminal, type IconComponent } from "./icons";
-import * as ownDrawings from "./icons/ownDrawings";
+import * as fittedDrawings from "./icons/fittedDrawings";
 
 const sourceRoot = resolve(process.cwd(), "src");
 
@@ -41,7 +41,6 @@ const SIZED_BY_SOMETHING_ELSE = new Set(["UserAvatar", "ProviderMark", "Provider
  * drawing, not an interface icon taken from the icon module.
  */
 const DRAWN_HERE: ReadonlyMap<string, string> = new Map([
-  ["ui/icons/ownDrawings.tsx", "the own drawings for the family's gaps, stroked on its grid"],
   [
     "canvas/blocks/ComparisonMatrixBlock.tsx",
     "hand-drawn 14px cell marks on their own grid, not interface icons",
@@ -51,16 +50,18 @@ const DRAWN_HERE: ReadonlyMap<string, string> = new Map([
   ["browser/BrowserMarkupStage.tsx", "marks a person draws on a page; the width is their choice"],
 ]);
 
-/** The own drawings. Adding one is a design decision: name it here and in DESIGN.md Icons. */
-const OWN_DRAWINGS = [
-  "Commit16Own",
-  "Commit20Own",
-  "Key12Own",
-  "Power16Own",
-  "PullRequest24Own",
-  "PullRequest24OwnFilled",
-  "Terminal12Own",
-  "Terminal16Own",
+/**
+ * The family's drawings shown at a size it does not draw them at. Each one's
+ * line is off its neighbours' weight, so adding one is a design decision: name
+ * it here and in DESIGN.md Icons.
+ */
+const FITTED_DRAWINGS = [
+  "Key12Fitted",
+  "Power16Fitted",
+  "PullRequest24Fitted",
+  "PullRequest24FittedFilled",
+  "Terminal12Fitted",
+  "Terminal16Fitted",
 ];
 
 describe("icon scale contract", () => {
@@ -159,8 +160,8 @@ describe("icon scale contract", () => {
     expect(owners.size).toBeGreaterThan(400);
   });
 
-  it("makes its own drawings only for the gaps the family leaves", () => {
-    expect(Object.keys(ownDrawings).sort()).toEqual(OWN_DRAWINGS);
+  it("fits a family drawing to another size only for the sizes the family lacks", () => {
+    expect(Object.keys(fittedDrawings).sort()).toEqual(FITTED_DRAWINGS);
   });
 
   it("sees the icons the composer menus build without JSX", () => {
@@ -238,11 +239,15 @@ describe("an icon", () => {
     expect(named).not.toContain("aria-hidden");
   });
 
-  it("draws an own drawing with the same props as a family drawing", () => {
-    const own = markup(createElement(Terminal, { size: 16, className: "x" }));
-    expect(own).toContain('width="16"');
-    expect(own).toContain("octant-icon-terminal x");
-    expect(own).toContain('aria-hidden="true"');
+  it("draws a fitted drawing in the box asked for, with the same props as any other", () => {
+    const fittedTerminal = markup(createElement(Terminal, { size: 16, className: "x" }));
+    // The family's 20px drawing keeps its own view box; the style sets the box.
+    expect(fittedTerminal).toContain('viewBox="0 0 20 20"');
+    expect(fittedTerminal).toContain('style="width:16px;height:16px"');
+    expect(fittedTerminal).toContain("octant-icon-terminal x");
+    expect(fittedTerminal).toContain('aria-hidden="true"');
+    // The size the family does draw is shown as drawn.
+    expect(markup(createElement(Terminal, { size: 20 }))).not.toContain("style=");
   });
 
   it("refuses, at compile time, a size the icon is not drawn at", () => {

@@ -891,9 +891,10 @@ its `display: inline` would beat the app's layered `svg { display: block }`
 The family draws each glyph separately at each size, with a 1px line at 12, 16
 and 20 and a 1.5px line at 24, so a drawing is **never scaled**: a 16px drawing
 shown at 14px gets a 0.875px line and reads soft. An icon is asked for only at
-a size it is drawn at, and asking for another is a type error, not a fallback.
-No CSS rule gives an icon a width other than its own; a recipe sizes only an
-`svg` that carries no width of its own.
+a size it is registered at, and asking for another is a type error, not a
+fallback. No CSS rule gives an icon a width other than its own; a recipe sizes
+only an `svg` that carries no width of its own. The fitted drawings below are
+the one exception.
 
 | Size | Token             | Where                                                                                      |
 | ---- | ----------------- | ------------------------------------------------------------------------------------------ |
@@ -914,14 +915,18 @@ The family is filled paths, not strokes, so a call site never passes
 `strokeWidth`, `stroke` or `fill`, and a `fill: none` rule on an icon would
 hide it.
 
-**Own drawings.** Five gaps have no drawing in the family at a size a surface
-needs, and only these are drawn here, in `ui/icons/ownDrawings.tsx`, on the
-family's grid and line weight: the terminal at 12 and 16 (the family draws it
+**Fitted drawings.** Four glyphs have no drawing in the family at a size a
+surface needs. There the family's nearest drawing is fitted to the box, in
+`ui/icons/fittedDrawings.tsx`: the terminal at 12 and 16 (the family draws it
 at 20 only), the pull request at 24 for the rail, Regular and Filled (16 and
-20 only), the commit at 16 and 20 (none), the key at 12 for the sign-in
-card's kind mark (16 and up only), and the power mark at 16 for a menu row
-(20 and up only). A new own drawing is a design decision, and the icon
-contract test names each one.
+20 only), the key at 12 for the sign-in card's kind mark (16 and up only), and
+the power mark at 16 for a menu row (20 and up only). A fitted drawing's line
+is a little off its neighbours' (0.6px to 1.2px beside their 1px or 1.5px),
+which reads closer to the family than a drawing made by hand did: five such
+drawings stood here first and looked foreign beside the family's (maintainer
+decision, 2026-12-08). A new fitted drawing is a design decision, and the
+icon contract test names each one. Nothing is drawn by hand: a meaning the
+family has no glyph for takes the nearest meaning it has (see commits below).
 
 **One glyph per meaning.** Each export of the module is a meaning, and no two
 exports register the same drawing:
@@ -948,6 +953,9 @@ exports register the same drawing:
   Compose and New thread: a pen on a square (`SquarePen`). The pen (`PenLine`)
   is the tool that draws on a page or a block.
 - Plugins: a puzzle piece (`Puzzle`). Pull requests: `GitPullRequest`.
+- Commits waiting to be pushed, and the row that opens Commit or push: the
+  upload arrow (`Upload`). The family has no commit glyph, and the branch
+  glyph already means a branch.
 - To-dos: a tick in a square (`SquareCheck`), apart from Done today's tick in a
   circle.
 - File tree toggle: indented tree list (`ListTree`, Filled while the tree

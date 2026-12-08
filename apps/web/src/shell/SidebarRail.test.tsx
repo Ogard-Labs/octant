@@ -212,8 +212,12 @@ describe("SidebarRail", () => {
     };
     const glyph = (name: string) => {
       const svg = screen.getByRole("button", { name }).querySelector("svg");
+      // A fitted drawing (the pull request, which the family draws at 16 and
+      // 20 only) states its box as a style; every other glyph is its own size.
+      const box = (side: "width" | "height") =>
+        svg?.style[side] ? svg.style[side].replace("px", "") : svg?.getAttribute(side);
       return {
-        size: [svg?.getAttribute("width"), svg?.getAttribute("height")],
+        size: [box("width"), box("height")],
         paths: [...(svg?.querySelectorAll("path") ?? [])].map((path) => path.getAttribute("d")),
       };
     };

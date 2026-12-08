@@ -36,7 +36,6 @@ import {
   Eye,
   FolderOpen,
   GitBranch,
-  GitCommitHorizontal,
   GitPullRequest,
   Link,
   Ellipsis,
@@ -45,6 +44,7 @@ import {
   RefreshCw,
   HostTower,
   Target,
+  Upload,
   Worktree,
 } from "../ui/icons";
 import { CodeAttachmentGallery, type CodeAttachmentReader } from "../code/CodeAttachmentGallery";
@@ -844,7 +844,7 @@ export function CodeThreadEnvironment(props: CodeThreadEnvironmentProps) {
             />
             {commitsAhead !== undefined && props.onOpenGit !== undefined ? (
               <div className="environment-row environment-row--with-action">
-                <EnvironmentTile icon={GitCommitHorizontal} />
+                <EnvironmentTile icon={Upload} />
                 <span className="environment-row__title">
                   {`${String(commitsAhead)} ${commitsAhead === 1 ? "commit" : "commits"} to push`}
                 </span>
@@ -859,11 +859,7 @@ export function CodeThreadEnvironment(props: CodeThreadEnvironmentProps) {
                 </OctantButton>
               </div>
             ) : offersCommitOrPush ? (
-              <EnvironmentRow
-                icon={GitCommitHorizontal}
-                label="Commit or push"
-                onClick={props.onOpenGit}
-              />
+              <EnvironmentRow icon={Upload} label="Commit or push" onClick={props.onOpenGit} />
             ) : null}
             {commitsBehind !== undefined ? (
               <div className="environment-row environment-row--with-action">

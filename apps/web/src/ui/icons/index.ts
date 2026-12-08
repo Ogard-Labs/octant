@@ -3,18 +3,16 @@
 // package's headless per-glyph modules, which carry no styling runtime and no
 // stylesheet. An export registers the sizes some surface draws it at; to draw
 // it at another size the family draws, add that size's drawing to its record.
-// The gaps the family leaves are in ./ownDrawings. See DESIGN.md Icons.
+// The sizes the family lacks are in ./fittedDrawings. See DESIGN.md Icons.
 import { makeIcon } from "./makeIcon";
 import {
-  Commit16Own,
-  Commit20Own,
-  Key12Own,
-  Power16Own,
-  PullRequest24Own,
-  PullRequest24OwnFilled,
-  Terminal12Own,
-  Terminal16Own,
-} from "./ownDrawings";
+  Key12Fitted,
+  Power16Fitted,
+  PullRequest24Fitted,
+  PullRequest24FittedFilled,
+  Terminal12Fitted,
+  Terminal16Fitted,
+} from "./fittedDrawings";
 import { Add12Regular, Add16Regular, Add20Regular } from "@fluentui/react-icons/headless/svg/add";
 import {
   AddSubtractCircle16Regular,
@@ -1054,10 +1052,6 @@ export const GitBranch = /* @__PURE__ */ makeIcon("git-branch", {
   16: Branch16Regular,
   20: Branch20Regular,
 });
-export const GitCommitHorizontal = /* @__PURE__ */ makeIcon("git-commit-horizontal", {
-  16: Commit16Own,
-  20: Commit20Own,
-});
 export const GitFork = /* @__PURE__ */ makeIcon("git-fork", {
   16: BranchFork16Regular,
   20: BranchFork20Regular,
@@ -1068,8 +1062,8 @@ export const GitMerge = /* @__PURE__ */ makeIcon("git-merge", {
 });
 export const GitPullRequest = /* @__PURE__ */ makeIcon(
   "git-pull-request",
-  { 16: BranchRequest16Regular, 20: BranchRequest20Regular, 24: PullRequest24Own },
-  { 24: PullRequest24OwnFilled },
+  { 16: BranchRequest16Regular, 20: BranchRequest20Regular, 24: PullRequest24Fitted },
+  { 24: PullRequest24FittedFilled },
 );
 export const GitPullRequestClosed = /* @__PURE__ */ makeIcon("git-pull-request-closed", {
   16: BranchRequestClosed16Regular,
@@ -1136,7 +1130,7 @@ export const Inbox = /* @__PURE__ */ makeIcon(
 );
 export const Info = /* @__PURE__ */ makeIcon("info", { 16: Info16Regular, 20: Info20Regular });
 export const KeyRound = /* @__PURE__ */ makeIcon("key-round", {
-  12: Key12Own,
+  12: Key12Fitted,
   16: Key16Regular,
   20: Key20Regular,
 });
@@ -1350,7 +1344,7 @@ export const Plus = /* @__PURE__ */ makeIcon("plus", {
   16: Add16Regular,
   20: Add20Regular,
 });
-export const Power = /* @__PURE__ */ makeIcon("power", { 16: Power16Own, 20: Power20Regular });
+export const Power = /* @__PURE__ */ makeIcon("power", { 16: Power16Fitted, 20: Power20Regular });
 export const Puzzle = /* @__PURE__ */ makeIcon(
   "puzzle",
   { 16: PuzzlePiece16Regular, 20: PuzzlePiece20Regular, 24: PuzzlePiece24Regular },
@@ -1500,8 +1494,8 @@ export const Target = /* @__PURE__ */ makeIcon("target", {
   20: Target20Regular,
 });
 export const Terminal = /* @__PURE__ */ makeIcon("terminal", {
-  12: Terminal12Own,
-  16: Terminal16Own,
+  12: Terminal12Fitted,
+  16: Terminal16Fitted,
   20: WindowConsole20Regular,
 });
 export const Ticket = /* @__PURE__ */ makeIcon(

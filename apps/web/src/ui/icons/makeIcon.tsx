@@ -10,7 +10,8 @@ import {
  * The sizes an icon is drawn at. The family draws each glyph separately at
  * each of these (a 1px line at 12, 16 and 20, a 1.5px line at 24), so a
  * drawing is only ever shown at its own size: a 16px drawing shown at 14px
- * gets a 0.875px line and reads soft.
+ * gets a 0.875px line and reads soft. The few drawings in ./fittedDrawings
+ * are the exception, for sizes the family lacks.
  */
 export type IconSize = 12 | 16 | 20 | 24;
 
@@ -21,7 +22,7 @@ export type IconSize = 12 | 16 | 20 | 24;
  */
 export type IconWeight = "regular" | "fill";
 
-/** One drawing at one fixed size: a glyph from the family, or one of the own drawings. */
+/** One drawing at one fixed size: a glyph from the family, or one of its drawings fitted to a size it lacks. */
 export type IconDrawing = FunctionComponent<DrawingProps>;
 
 /**
