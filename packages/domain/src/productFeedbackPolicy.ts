@@ -165,6 +165,17 @@ export function formatBrowserElementSnapshot(snapshot: BrowserElementSnapshot): 
     `Selector: ${snapshot.selector}`,
     `Tag: ${snapshot.tag}`,
   ];
+  const component = snapshot.component;
+  if (component?.name !== undefined)
+    lines.push(`Component: ${component.name} (${component.framework}, reported by the page)`);
+  if (component?.source !== undefined) {
+    const { file, line, column } = component.source;
+    const position =
+      line === undefined
+        ? ""
+        : `:${String(line)}${column === undefined ? "" : `:${String(column)}`}`;
+    lines.push(`Source: ${file}${position} (reported by the page)`);
+  }
   if (snapshot.styles.length > 0)
     lines.push(
       `Computed style: ${snapshot.styles.map((style) => `${style.property}: ${style.value}`).join("; ")}`,

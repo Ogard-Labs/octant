@@ -397,6 +397,38 @@ describe("picking a Browser element for the composer", () => {
       ),
     ).toEqual({ kind: "feedback-refused", reason: "capture-unavailable" });
   });
+  it("a picked element carries the component the host read, and a note never does", async () => {
+    const component = {
+      framework: "vue" as const,
+      name: "SaveButton",
+      source: { file: "src/components/SaveButton.vue", line: 12, column: 3 },
+    };
+    const { service } = harness({
+      recordExternalContentIngestion: () => ({
+        kind: "recorded" as const,
+        taint: { externalContentIngested: true, ingestedSources: ["browser-page"] },
+      }),
+      observation: { ...described, component },
+    });
+
+    const picked = await service.execute(
+      windowId,
+      {
+        kind: "pick-browser-element",
+        threadId: ids.thread,
+        contextId: ids.context,
+        selectionId: ids.operation,
+        point: capture.point,
+      },
+      { admissionCurrent: () => true },
+    );
+    if (picked.kind !== "browser-element-picked") throw Error(`Not picked: ${picked.kind}`);
+    expect(picked.snapshot.component).toEqual(component);
+
+    const noted = await service.execute(windowId, capture);
+    if (noted.kind !== "feedback-captured") throw Error(`Not captured: ${noted.kind}`);
+    expect(JSON.stringify(noted.note)).not.toContain("SaveButton");
+  });
 });
 
 describe("handing a thread's notes to the turn about to run", () => {

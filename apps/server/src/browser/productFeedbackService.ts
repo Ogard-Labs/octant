@@ -355,6 +355,7 @@ export class ProductFeedbackService {
         ...(observed.url === undefined ? {} : { url: observed.url }),
         ...(observed.title === undefined ? {} : { title: observed.title }),
         ...(observed.markup === undefined ? {} : { markup: observed.markup }),
+        ...(observed.component === undefined ? {} : { component: observed.component }),
         styles: (observed.element.context?.styles ?? []).filter((style) =>
           reported.has(style.property),
         ),

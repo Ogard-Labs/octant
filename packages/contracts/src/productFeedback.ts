@@ -110,12 +110,39 @@ export const BrowserElementMarkup = Schema.Struct({
 });
 export type BrowserElementMarkup = typeof BrowserElementMarkup.Type;
 
+/**
+ * The framework component a picked element belongs to, as the page's own
+ * development build recorded it on the node. Everything here is reported by
+ * the page and passed on as bounded text; the host never resolves the file
+ * against a checkout.
+ */
+export const BrowserElementComponent = Schema.Struct({
+  framework: Schema.Literals(["react", "vue", "svelte"]),
+  name: Schema.optional(boundedLabel(128)),
+  source: Schema.optional(
+    Schema.Struct({
+      file: boundedLabel(512),
+      line: Schema.optional(
+        Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 10_000_000 })),
+      ),
+      column: Schema.optional(
+        Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 10_000_000 })),
+      ),
+    }),
+  ),
+}).check(
+  Schema.makeFilter((component) => component.name !== undefined || component.source !== undefined),
+);
+export type BrowserElementComponent = typeof BrowserElementComponent.Type;
+
 export const ProductFeedbackPointObservation = Schema.Union([
   Schema.Struct({
     status: Schema.Literal("described"),
     element: ProductFeedbackBrowserDescription,
     /** Read for the picker only; a note never keeps it. */
     markup: Schema.optional(BrowserElementMarkup),
+    /** Read for the picker only; a note never keeps it. */
+    component: Schema.optional(BrowserElementComponent),
     cropDataUrl: Schema.optional(
       Schema.String.check(
         Schema.isMaxLength(MAX_PRODUCT_FEEDBACK_CROP_CHARACTERS),
@@ -355,6 +382,8 @@ export const BrowserElementSnapshot = Schema.Struct({
   title: Schema.optional(boundedLabel(1_024)),
   /** Absent when the reader returned no markup for the element. */
   markup: Schema.optional(BrowserElementMarkup),
+  /** Absent when the page's build exposed no component for the element. */
+  component: Schema.optional(BrowserElementComponent),
   styles: Schema.Array(
     Schema.Struct({
       property: Schema.Literals(BROWSER_ELEMENT_SNAPSHOT_STYLES),

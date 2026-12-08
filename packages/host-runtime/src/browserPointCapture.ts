@@ -1,5 +1,6 @@
 import {
   MAX_BROWSER_ELEMENT_MARKUP_CHARACTERS,
+  type BrowserElementComponent,
   MAX_PRODUCT_FEEDBACK_CROP_CHARACTERS,
   decodeProductFeedbackElement,
   type BrowserElementMarkup,
@@ -18,6 +19,8 @@ export type BrowserFeedbackPointObservation =
       readonly url?: string;
       readonly title?: string;
       readonly markup?: BrowserElementMarkup;
+      /** Read for the picker only; a note never carries it. */
+      readonly component?: BrowserElementComponent;
     }
   | { readonly status: "no-element" }
   | {
