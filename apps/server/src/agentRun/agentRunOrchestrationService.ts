@@ -11,6 +11,7 @@ import type {
 } from "@octant/contracts";
 import { DEFAULT_AGENT_RUN_CONCURRENCY, MAX_AGENT_RUN_RESULT_CHARACTERS } from "@octant/contracts";
 import {
+  agentRunExecutionRank,
   agentRunPoolRouteWaitingReason,
   agentRunResultReference,
   effectiveAgentRunExecutionTarget,
@@ -1614,13 +1615,7 @@ export class AgentRunOrchestrationService {
         "Live authority drifted wider than the parent AgentRun authority ceiling.",
       );
     }
-    const executionRank: Record<AgentRunAuthority["executionPolicy"], number> = {
-      plan: 0,
-      "approval-gated": 1,
-      "auto-accept-edits": 2,
-      "full-access": 3,
-    };
-    if (executionRank[live.executionPolicy] > executionRank[parentCeiling.executionPolicy]) {
+    if (agentRunExecutionRank(live) > agentRunExecutionRank(parentCeiling)) {
       throw new AgentRunOrchestrationError(
         "authority-drift",
         "Live authority drifted wider than the parent AgentRun execution policy ceiling.",
@@ -1645,13 +1640,7 @@ export class AgentRunOrchestrationService {
         "Live authority no longer permits the admitted AgentRun authority.",
       );
     }
-    const executionRank: Record<AgentRunAuthority["executionPolicy"], number> = {
-      plan: 0,
-      "approval-gated": 1,
-      "auto-accept-edits": 2,
-      "full-access": 3,
-    };
-    if (executionRank[effective.executionPolicy] > executionRank[live.executionPolicy]) {
+    if (agentRunExecutionRank(effective) > agentRunExecutionRank(live)) {
       throw new AgentRunOrchestrationError(
         "authority-drift",
         "Live authority no longer permits the admitted AgentRun execution policy.",

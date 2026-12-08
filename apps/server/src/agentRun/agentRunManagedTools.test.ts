@@ -115,6 +115,7 @@ function tool(
     listTargetsAt?: (executionPolicy?: string) => ReadonlyArray<AgentsToolTarget>;
     questionReports?: ChildQuestionReports;
     parentTurnId?: string;
+    shieldReviewsHelpers?: boolean;
   } = {},
 ) {
   const calls: string[] = [];
@@ -197,6 +198,9 @@ function tool(
       parentThreadId: ids.thread,
       projectId: ids.project,
       ...(options.remote === undefined ? {} : { remote: options.remote }),
+      ...(options.shieldReviewsHelpers === undefined
+        ? {}
+        : { shieldReviewsHelpers: () => options.shieldReviewsHelpers === true }),
       ...(options.structuredOutputs === undefined
         ? {}
         : { structuredOutputs: options.structuredOutputs }),
@@ -2155,10 +2159,49 @@ describe("a helper started at a chosen level", () => {
     });
   });
 
-  it("refuses the levels a run cannot record yet", async () => {
+  it("starts Accept edits under an Auto parent, keeping the parent's reviewer", async () => {
+    const { set, admitted } = tool({
+      workspace,
+      parent: { ...at("approval-gated"), parentReviewed: true },
+      shieldReviewsHelpers: true,
+    });
+
+    const result = await call(set, {
+      operation: "delegate",
+      task: "Edit",
+      level: "auto-accept-edits",
+    });
+
+    expect(result.result).toMatchObject({ status: "accepted" });
+    expect(admitted[0]?.liveAuthority).toEqual({
+      ...fullAccess,
+      executionPolicy: "auto-accept-edits",
+      reviewer: "octant-shield",
+    });
+  });
+
+  it("starts Auto under a Full access parent with Octant Shield as its recorded reviewer", async () => {
+    const { set, admitted } = tool({
+      workspace,
+      parent: at("full-access"),
+      shieldReviewsHelpers: true,
+    });
+
+    const result = await call(set, { operation: "delegate", task: "Edit", level: "auto" });
+
+    expect(result.result).toMatchObject({ status: "accepted" });
+    expect(admitted[0]?.liveAuthority).toEqual({
+      ...fullAccess,
+      executionPolicy: "approval-gated",
+      reviewer: "octant-shield",
+    });
+  });
+
+  it("refuses Accept edits under Auto and Auto under Full access when no reviewer can answer", async () => {
     const underAuto = tool({
       workspace,
       parent: { ...at("approval-gated"), parentReviewed: true },
+      shieldReviewsHelpers: false,
     });
     const underFull = tool({ workspace, parent: at("full-access") });
 
@@ -2169,9 +2212,25 @@ describe("a helper started at a chosen level", () => {
     });
     const auto = await call(underFull.set, { operation: "delegate", task: "Edit", level: "auto" });
 
-    expect(acceptEdits.result).toMatchObject({ status: "refused", reason: "level-unavailable" });
-    expect(auto.result).toMatchObject({ status: "refused", reason: "level-unavailable" });
+    expect(acceptEdits.result).toMatchObject({ status: "refused", reason: "reviewer-unavailable" });
+    expect(auto.result).toMatchObject({ status: "refused", reason: "reviewer-unavailable" });
     expect([...underAuto.calls, ...underFull.calls]).not.toContain("start");
+  });
+
+  it("records no reviewer on Accept edits under a Full access parent", async () => {
+    const { set, admitted } = tool({
+      workspace,
+      parent: at("full-access"),
+      shieldReviewsHelpers: true,
+    });
+
+    await call(set, { operation: "delegate", task: "Edit", level: "auto-accept-edits" });
+
+    // At Accept edits its person answers what is not an edit, as for any thread there.
+    expect(admitted[0]?.liveAuthority).toEqual({
+      ...fullAccess,
+      executionPolicy: "auto-accept-edits",
+    });
   });
 
   it("refuses a level on a helper on another member", async () => {

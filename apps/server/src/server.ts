@@ -508,6 +508,7 @@ export function startOctantServer(
       personMemoryAccess,
       providerRuntimeRegistry,
       selectCodeConversation,
+      shieldHolder,
       windowAuthorityStore,
       workThreadProjection,
       workTurnProjection,

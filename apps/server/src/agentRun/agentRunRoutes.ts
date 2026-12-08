@@ -59,6 +59,7 @@ import {
   AGENT_RUN_CAPACITY_WAITING_REASON,
   AGENT_RUN_DEPENDENCY_WAITING_REASON,
   agentRunForestCanvasTitle,
+  agentRunHelperCeiling,
   buildAgentRunForest,
   buildAgentRunForestCanvasBlocks,
   effectiveAgentRunExecutionTarget,
@@ -1194,12 +1195,21 @@ async function mutateLiveRun(
       origin,
     );
   }
+  // The run is held to its parent's grant narrowed to its own level, so a
+  // helper at Accept edits under an Auto parent, or at Auto with its reviewer,
+  // still passes while the parent ranks there.
+  const ceilingFor = (facts: AgentRunControlParentFacts) =>
+    agentRunHelperCeiling({
+      grant: facts.liveAuthority,
+      parentReviewed: facts.parentReviewed === true,
+      helper: run.authority,
+    });
   const result =
     action === "retry"
-      ? dependencies.orchestration.retry(runId, expectedVersion, parent.liveAuthority, {
+      ? dependencies.orchestration.retry(runId, expectedVersion, ceilingFor(parent), {
           ownerWindowId: windowId,
         })
-      : await dependencies.orchestration.resume(runId, expectedVersion, parent.liveAuthority, {
+      : await dependencies.orchestration.resume(runId, expectedVersion, ceilingFor(parent), {
           ...(message === undefined ? {} : { message }),
           ownerWindowId: windowId,
           resolveLiveAuthority: () => {
@@ -1214,7 +1224,7 @@ async function mutateLiveRun(
               !isAgentRunTargetEligible(run, dependencies.listTargets(currentParent))
             )
               return undefined;
-            return currentParent.liveAuthority;
+            return ceilingFor(currentParent);
           },
           onExecutionAccepted: (accepted) =>
             dependencies.onExecutionAccepted?.({ run: accepted, windowId, operation: "resume" }),

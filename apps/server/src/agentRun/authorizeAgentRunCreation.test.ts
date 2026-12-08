@@ -27,6 +27,7 @@ import {
 } from "@octant/contracts";
 import { LOCAL_HOST_ID } from "@octant/contracts/host";
 import {
+  clampAgentRunAuthority,
   clampTurnAccessPosture,
   contextKeyForProject,
   defaultWindowWorkspace,
@@ -329,6 +330,47 @@ describe("live child execution authority", () => {
         run: { parentThreadId: parentId(ids.code), routingReceipt: { mode: "code" } } as never,
       })?.executionPolicy,
     ).toBe("full-access");
+  });
+
+  it("holds a helper at Accept edits within an Auto parent, and refuses it once the parent drops to Ask first", () => {
+    const helper = {
+      filesystem: true,
+      shell: true,
+      git: true,
+      network: true,
+      tools: true,
+      subagents: true,
+      executionPolicy: "auto-accept-edits" as const,
+      permissionPersistence: "current-session" as const,
+      reviewer: "octant-shield" as const,
+    };
+    const run = {
+      parentThreadId: parentId(ids.code),
+      routingReceipt: { mode: "code" },
+      authority: helper,
+    } as never;
+    const ceilingUnder = (fields: { autoApprove: boolean }) =>
+      scheduledAgentRunLiveAuthority({
+        persistence: {
+          readCodeThread: () => ({
+            ...codeThread(),
+            executionPolicy: "approval-gated" as const,
+            permissionPersistence: "current-session" as const,
+            ...fields,
+          }),
+        } as never,
+        run,
+      });
+    const underAuto = ceilingUnder({ autoApprove: true });
+    if (underAuto === undefined) throw new Error("The Auto parent should be readable.");
+    expect(
+      clampAgentRunAuthority({ parentAuthority: underAuto, requestedAuthority: helper }),
+    ).toEqual(helper);
+    const underAskFirst = ceilingUnder({ autoApprove: false });
+    if (underAskFirst === undefined) throw new Error("The Ask first parent should be readable.");
+    expect(() =>
+      clampAgentRunAuthority({ parentAuthority: underAskFirst, requestedAuthority: helper }),
+    ).toThrow();
   });
 
   it("uses only the admitted window's session grant without requiring a visible parent tab", () => {

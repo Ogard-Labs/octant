@@ -810,6 +810,7 @@ export type AgentRunsDependencies = Pick<ServerStart, "options" | "persistence">
     | "nativeHarnessQuestions"
     | "nativeHarnessSessions"
     | "onHarnessQuestionSettled"
+    | "shieldHolder"
   > &
   Pick<
     FoundationsWiring,
@@ -1910,6 +1911,11 @@ export function wireAgentRuns(deps: AgentRunsDependencies) {
         agentRunTargetsFor(input.projectId, parentExecutionPolicy()).unavailable,
       projectId: input.projectId,
       remote: remoteDelegation,
+      // Shield reviews a Code helper's prompts in its own worktree; a Work
+      // helper's prompts reach its person, so none keeps Shield.
+      shieldReviewsHelpers: () =>
+        input.mode === "code" &&
+        deps.shieldHolder.port?.reviewsAsAuto?.(input.parentThreadId) === true,
       routing: {
         router: { resolve: (request) => nativeHarnessRouter.resolve(request) },
         recordDecision: (parent, decision) => {

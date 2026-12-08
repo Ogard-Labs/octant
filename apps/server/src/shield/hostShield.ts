@@ -128,6 +128,7 @@ export interface HostShield extends ShieldReviewPort {
   readonly shield: OctantShield;
   /** Whether Shield can run for a thread on this provider instance at all. */
   readonly availableFor: (providerInstanceId: ProviderInstanceId) => boolean;
+  readonly reviewsAsAuto: (threadId: string) => boolean;
   /** The same reviewer route and model as enforcement, without making a model call. */
   readonly describe: (
     threadId: string,
@@ -149,6 +150,9 @@ export interface HostShield extends ShieldReviewPort {
  * the thread's provider has no reviewer of its own; the provider's own
  * reviewer keeps answering where it exists and was not overruled.
  */
+/** A thread at Auto: Ask first with its reviewer answering. */
+const AUTO_ACCESS: ThreadAccess = { executionPolicy: "approval-gated", autoApprove: true };
+
 export function createHostShield(deps: HostShieldDependencies): HostShield {
   let showDecision: ((input: ShieldTranscriptRecord) => void) | undefined;
   const readThread = (threadId: string): CodeThread | undefined => {
@@ -231,13 +235,13 @@ export function createHostShield(deps: HostShieldDependencies): HostShield {
   const shield = new OctantShield({
     ...(deps.brakeLimits === undefined ? {} : { brakeLimits: deps.brakeLimits }),
     facts: {
-      reviewing: (threadId) => {
+      reviewing: (threadId, asAuto) => {
         const subject = subjectOf(threadId);
         if (subject === undefined || subject.thread.lifecycle !== "active") return undefined;
         const thread = subject.thread;
         const reviews = shieldReviewsPrompts({
           reviewer: deps.chosenReviewer?.(thread),
-          access: subject.access,
+          access: asAuto === true ? AUTO_ACCESS : subject.access,
           capabilities: {
             providerReview:
               deps.providerCapabilities(thread.providerInstanceId)?.harnessAutoReview ===
@@ -322,6 +326,7 @@ export function createHostShield(deps: HostShieldDependencies): HostShield {
       };
     },
     review: (request) => shield.review(request),
+    reviewsAsAuto: (threadId) => shield.reviewsAsAuto(threadId),
     recordOnTranscript: (input) => {
       try {
         showDecision?.(input);

@@ -10,8 +10,11 @@ import {
   AGENT_RUN_MAX_ACTIVE_GLOBAL,
   AGENT_RUN_MAX_ACTIVE_PER_PARENT,
   AGENT_RUN_POOL_WAITING_REASON,
+  AGENT_RUN_HELPER_LEVELS,
   AgentRunPolicyRejected,
   acknowledgeAgentRunResult,
+  agentRunExecutionRank,
+  agentRunHelperCeiling,
   agentRunPoolRouteWaitingReason,
   agentRunResultReference,
   applyAgentRunLifecycleTransition,
@@ -1033,17 +1036,142 @@ describe("a helper started at a level up to its parent's", () => {
     ).toEqual({ status: "narrowed", authority: grantAt("auto-accept-edits") });
   });
 
-  it("refuses the two levels a run cannot record yet", () => {
+  it("never gives a helper more than its parent holds, at any level", () => {
+    const fullCeiling: AgentRunAuthority = { ...grantAt("full-access"), subagents: true };
+    for (const executionPolicy of [
+      "plan",
+      "approval-gated",
+      "auto-accept-edits",
+      "full-access",
+    ] as const) {
+      for (const parentReviewed of [false, true]) {
+        for (const level of AGENT_RUN_HELPER_LEVELS) {
+          for (const reviewer of [undefined, "octant-shield"] as const) {
+            const grant = { ...grantAt(executionPolicy), git: false };
+            const narrowed = narrowAgentRunGrant({
+              grant,
+              level,
+              parentReviewed,
+              ...(reviewer === undefined ? {} : { reviewer }),
+            });
+            if (narrowed.status !== "narrowed") continue;
+            const helper = narrowed.authority;
+            // Ask first answered by a reviewer is Auto, which ranks below Full access.
+            const parentRank =
+              parentReviewed && executionPolicy === "approval-gated"
+                ? agentRunExecutionRank({ ...grant, reviewer: "octant-shield" })
+                : agentRunExecutionRank(grant);
+            expect(agentRunExecutionRank(helper)).toBeLessThanOrEqual(parentRank);
+            for (const key of ["filesystem", "shell", "git", "network", "tools"] as const) {
+              if (helper[key]) expect(grant[key]).toBe(true);
+            }
+            // The rechecks a running helper meets hold it to the same grant.
+            expect(
+              clampAgentRunAuthority({
+                parentAuthority: fullCeiling,
+                liveParentGrant: agentRunHelperCeiling({ grant, parentReviewed, helper }),
+                requestedAuthority: helper,
+              }),
+            ).toEqual(helper);
+          }
+        }
+      }
+    }
+  });
+
+  it("refuses a helper a reviewer answers for once its parent ranks below Auto", () => {
+    const atAuto = narrowAgentRunGrant({
+      grant: grantAt("full-access"),
+      level: "auto",
+      parentReviewed: false,
+      reviewer: "octant-shield",
+    });
+    const acceptingEdits = narrowAgentRunGrant({
+      grant: grantAt("approval-gated"),
+      level: "auto-accept-edits",
+      parentReviewed: true,
+      reviewer: "octant-shield",
+    });
+    if (atAuto.status !== "narrowed" || acceptingEdits.status !== "narrowed")
+      throw new Error("Both helpers should start.");
+    for (const helper of [atAuto.authority, acceptingEdits.authority]) {
+      for (const lowered of [
+        { grant: grantAt("approval-gated"), parentReviewed: false },
+        { grant: grantAt("auto-accept-edits"), parentReviewed: false },
+        { grant: grantAt("plan"), parentReviewed: true },
+      ]) {
+        expect(() =>
+          clampAgentRunAuthority({
+            parentAuthority: grantAt("full-access"),
+            liveParentGrant: agentRunHelperCeiling({ ...lowered, helper }),
+            requestedAuthority: helper,
+          }),
+        ).toThrow(AgentRunPolicyRejected);
+      }
+    }
+  });
+
+  it("never starts Accept edits under an Auto parent without the parent's reviewer", () => {
     expect(
       narrowAgentRunGrant({
         grant: grantAt("approval-gated"),
         level: "auto-accept-edits",
         parentReviewed: true,
       }),
-    ).toEqual({ status: "refused", reason: "level-unavailable" });
+    ).toEqual({ status: "refused", reason: "reviewer-unavailable" });
+    const kept = narrowAgentRunGrant({
+      grant: grantAt("approval-gated"),
+      level: "auto-accept-edits",
+      parentReviewed: true,
+      reviewer: "octant-shield",
+    });
+    expect(kept).toEqual({
+      status: "narrowed",
+      authority: { ...grantAt("auto-accept-edits"), reviewer: "octant-shield" },
+    });
+    if (kept.status !== "narrowed") return;
+    // Resumed under the same Auto parent, it keeps the reviewer it recorded.
+    expect(
+      clampAgentRunAuthority({
+        parentAuthority: grantAt("full-access"),
+        liveParentGrant: agentRunHelperCeiling({
+          grant: grantAt("approval-gated"),
+          parentReviewed: true,
+          helper: kept.authority,
+        }),
+        requestedAuthority: kept.authority,
+      }).reviewer,
+    ).toBe("octant-shield");
+  });
+
+  it("starts a helper at Auto under a Full access parent only with a reviewer it records", () => {
     expect(
       narrowAgentRunGrant({ grant: grantAt("full-access"), level: "auto", parentReviewed: false }),
-    ).toEqual({ status: "refused", reason: "level-unavailable" });
+    ).toEqual({ status: "refused", reason: "reviewer-unavailable" });
+    expect(
+      narrowAgentRunGrant({
+        grant: grantAt("full-access"),
+        level: "auto",
+        parentReviewed: false,
+        reviewer: "octant-shield",
+      }),
+    ).toEqual({
+      status: "narrowed",
+      authority: { ...grantAt("approval-gated"), reviewer: "octant-shield" },
+    });
+  });
+
+  it("records no reviewer on a helper at Ask first, Plan, or Full access", () => {
+    for (const level of ["plan", "approval-gated", "full-access"] as const) {
+      const narrowed = narrowAgentRunGrant({
+        grant: grantAt("full-access"),
+        level,
+        parentReviewed: false,
+        reviewer: "octant-shield",
+      });
+      if (narrowed.status !== "narrowed") throw new Error(narrowed.reason);
+      expect(narrowed.authority.reviewer).toBeUndefined();
+    }
   });
 
   it("keeps the narrower level when the helper is resumed", () => {

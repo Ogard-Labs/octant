@@ -1442,6 +1442,9 @@ export function clampAgentRunSessionAuthority(run: AgentRun): AgentRunAuthority 
     subagents: resolution.effectivePermissions.subagents,
     executionPolicy: resolution.executionPolicy,
     permissionPersistence: resolution.permissionPersistence,
+    // The receipt records the policy, not who answers its prompts; a helper's
+    // reviewer is held to its parent's live level at every check instead.
+    ...(run.authority.reviewer === undefined ? {} : { reviewer: run.authority.reviewer }),
   };
   try {
     return clampAgentRunAuthority({

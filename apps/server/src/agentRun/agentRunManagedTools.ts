@@ -64,6 +64,8 @@ export interface AgentsManagedToolsOptions {
   readonly routing?: AgentRunDelegationRouting;
   readonly projectId?: string | undefined;
   readonly remote?: RemoteDelegationPort;
+  /** Whether Octant Shield would answer a helper's prompts as at Auto; see the delegation's own. */
+  readonly shieldReviewsHelpers?: () => boolean;
   /**
    * The host's cancellation authority for this run on this window, in addition
    * to the occurrence-bound parent check the tool always applies first.
