@@ -768,7 +768,9 @@ export function changeProjectCrossProjectThreadReads(
   if (project.type === "chat") {
     reject("binding-not-allowed", "Chat Projects do not support cross-Project thread reads");
   }
-  if ((project.crossProjectThreadReads ?? "disabled") === crossProjectThreadReads) {
+  // Compared with the stored choice, not the default it reads as: a Project
+  // never set may be turned off, or have its default pinned on.
+  if (project.crossProjectThreadReads === crossProjectThreadReads) {
     reject("invalid-lifecycle", "Project cross-Project thread reads is already selected");
   }
   return { ...project, crossProjectThreadReads, version: nextVersion(project), updatedAt };

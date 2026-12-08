@@ -185,6 +185,7 @@ function pendingRequestFrom(request: WorkRequest, threadTitle: string): PendingR
         kind: "approval",
         text: request.detail.description,
         approves: request.detail.levelChange === undefined ? "tool-call" : "level-change",
+        ...(request.detail.answers === undefined ? {} : { answers: request.detail.answers }),
       }
     : {
         ...shared,
@@ -206,6 +207,7 @@ function unwrap(
     return {
       kind: kind === "resolve-work-request" ? "work-request-resolved" : "work-request-cancelled",
       request: result.request,
+      ...(result.declineReason === undefined ? {} : { declineReason: result.declineReason }),
     } as WorkRequestCommandResult;
   }
   const error = new Error(result.failure.message) as Error & {

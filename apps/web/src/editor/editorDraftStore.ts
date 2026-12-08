@@ -78,6 +78,44 @@ function cancelPending(target: DraftStorage | undefined, storageKey: string): vo
   syncGlobalFlushListeners();
 }
 
+/**
+ * Where a Code controller keeps its editors' draft store for one server. The
+ * first editor that opens makes the store, so this module loads with the
+ * editor rather than with the app; every later editor of that controller gets
+ * the same store, as when the controller made it at start.
+ */
+export interface EditorDraftSlot {
+  readonly scope: string;
+}
+
+const storesBySlot = new WeakMap<EditorDraftSlot, EditorDraftStore>();
+
+/**
+ * The draft store an editor uses: one a test or fixture injected, else the
+ * controller's own, made on first use. Undefined when there is neither.
+ */
+export function editorDraftsOf(controller: {
+  readonly editorDrafts?: EditorDraftStore | undefined;
+  readonly editorDraftSlot?: EditorDraftSlot | undefined;
+}): EditorDraftStore | undefined {
+  if (controller.editorDrafts !== undefined) return controller.editorDrafts;
+  const slot = controller.editorDraftSlot;
+  if (slot === undefined) return undefined;
+  let store = storesBySlot.get(slot);
+  if (store === undefined) {
+    store = createEditorDraftStore(slot.scope);
+    storesBySlot.set(slot, store);
+  }
+  return store;
+}
+
+/** The editor's `draftStore` prop, left out when there is no store. */
+export function draftStoreProp(store: EditorDraftStore | undefined): {
+  readonly draftStore?: EditorDraftStore;
+} {
+  return store === undefined ? {} : { draftStore: store };
+}
+
 export function createEditorDraftStore(
   scope: string,
   storage?: DraftStorage,

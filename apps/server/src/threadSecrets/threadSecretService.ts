@@ -255,6 +255,8 @@ const NOTES = {
   declined: "The person declined. Do not ask again, here or in chat: say what is blocked and stop.",
   cancelled:
     "The card closed before an answer. Ask again with a new clientRequestId only if you still need the secret.",
+  closedByMessage:
+    "A message was sent in this thread instead of an answer. It reaches you in this turn or as the next one. Read it before you ask again, and ask with a new clientRequestId.",
 } as const;
 
 const REFUSAL_NOTES: Readonly<Record<ThreadSecretFailure, string>> = {
@@ -756,6 +758,20 @@ export class ThreadSecretService {
     );
     this.#endLeases((lease) => lease.threadId === threadId && lease.turnId === turnId);
     this.#dropAnswered((caller) => caller.threadId === threadId && caller.turnId === turnId);
+  }
+
+  /**
+   * Someone who may answer the thread's asks sent a message now instead of an
+   * answer. A card already saving its answer finishes; what was typed into a
+   * closed card is not kept, and the message is never read for a value.
+   */
+  closedByMessage(threadId: string): void {
+    for (const pending of this.#pending.values()) {
+      if (pending.caller.threadId !== threadId || pending.state !== "pending") continue;
+      // Settling keeps only saved and declined cards; a closed one shows until its turn ends too.
+      this.#keepAnswered(pending.caller, { ...pending.card, state: "cancelled" });
+      pending.settle({ status: "cancelled", note: NOTES.closedByMessage });
+    }
   }
 
   /** The thread was archived or deleted. */

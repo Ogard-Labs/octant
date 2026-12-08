@@ -1,4 +1,3 @@
-import { forkMergeBackSummary, handoffSummary } from "./providerSwitchHandoff";
 import type { CodeClient } from "@octant/client-runtime/code-client";
 import type {
   CodeBootstrap,
@@ -11,6 +10,7 @@ import type {
   CodeThreadView,
 } from "@octant/contracts/code";
 import {
+  type ApprovalAnswerOffers,
   MAX_CODE_EVIDENCE_BATCH_ITEMS,
   type CodeConversationTurn,
   type CodeTurnReviewPreview,
@@ -57,6 +57,8 @@ export type CodeProviderRequest =
       };
       /** The ask may also be answered with "Remember for this Project". */
       readonly canRememberForProject?: true;
+      /** What else the ask can be answered with: a decline reason, a session answer. */
+      readonly answers?: ApprovalAnswerOffers;
       /** The call this ask gates, when the runtime named one; its row holds the call's line. */
       readonly toolCallId?: string;
     }
@@ -176,6 +178,61 @@ export function sessionStartedAfter(
     );
 }
 
+/** The part of a journaled handoff the transcript shows; the text itself stays on the host. */
+function handoffSummary(
+  event: Extract<CodeOperationEvent, { readonly kind: "context-handoff-attached" }>,
+): CodeConversationTurnHandoff {
+  switch (event.reason) {
+    case "provider-switch":
+    case "rewind":
+      return {
+        reason: event.reason,
+        previousProviderInstanceId: event.previousProviderInstanceId,
+        previousModelId: event.previousModelId,
+        messages: event.messages,
+        omissions: event.omissions,
+        externalContentIngested: event.externalContentIngested,
+        ...(event.inputReceipt === undefined ? {} : { inputReceipt: event.inputReceipt }),
+        ...(event.inherited === undefined ? {} : { inherited: event.inherited }),
+        ...(event.accountMoveTextCause === undefined
+          ? {}
+          : { accountMoveTextCause: event.accountMoveTextCause }),
+      };
+    case "fork":
+      return {
+        reason: event.reason,
+        forkedFrom: event.forkedFrom,
+        messages: event.messages,
+        omissions: event.omissions,
+        externalContentIngested: event.externalContentIngested,
+        ...(event.inputReceipt === undefined ? {} : { inputReceipt: event.inputReceipt }),
+      };
+    case "fork-native-session":
+      return { reason: event.reason, forkedFrom: event.forkedFrom };
+    case "rewind-native-session":
+      return {
+        reason: event.reason,
+        previousSessionId: event.previousSessionId,
+        throughOperationId: event.throughOperationId,
+      };
+    case "account-move-native-session":
+      return {
+        reason: event.reason,
+        previousProviderInstanceId: event.previousProviderInstanceId,
+        previousModelId: event.previousModelId,
+        previousSessionId: event.previousSessionId,
+      };
+  }
+}
+
+/** The part of a journaled merge delivery the transcript shows. */
+function forkMergeBackSummary(
+  event: Extract<CodeOperationEvent, { readonly kind: "fork-context-delivered" }>,
+): CodeForkMergeBack {
+  const { kind: _kind, mergeOperationId: _merge, ...mergeBack } = event;
+  return mergeBack;
+}
+
 function providerRequestFromEvent(event: CodeOperationEvent): CodeProviderRequest | undefined {
   if (event.kind === "approval-requested") {
     return {
@@ -193,6 +250,7 @@ function providerRequestFromEvent(event: CodeOperationEvent): CodeProviderReques
             },
           }),
       ...(event.canRememberForProject === true ? { canRememberForProject: true } : {}),
+      ...(event.answers === undefined ? {} : { answers: event.answers }),
       ...(event.toolCallId === undefined ? {} : { toolCallId: String(event.toolCallId) }),
     };
   }

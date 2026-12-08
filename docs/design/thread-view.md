@@ -361,8 +361,10 @@ Codex and Claude Code name every command and file edit, Claude Code on the
 progress line after a streamed start), folded after three lines behind Show
 all, and the answers in the foot at the trailing edge in a dialog's
 order: Deny with an edge, Remember for this Project as a secondary button when the ask can be
-remembered, and Allow once last in the ink (Approve when it cannot be
-remembered). The well never shows the row's
+remembered, Allow for this session as a secondary button when its runtime can keep the answer
+for the session, and Allow once last in the ink (Approve when it can be
+neither; Allow for this session in the ink, with no Allow once, when the agent
+offers no one-call answer). The well never shows the row's
 progress or result text (a Codex call's row reads "Tool is running." while it
 waits) and never guesses from a neighbouring row: a call whose start named
 nothing, a journal written before the host kept the argument, and a Work
@@ -1583,7 +1585,22 @@ host's current version; conflicting edits refresh the list and preserve the
 person's unsent text. A failed enqueue leaves the draft and attachments in the
 composer. Reopening a thread reads the accepted queue from the host without
 resending it. Queue controls remain keyboard accessible and wrap at narrow
-widths. Steering goes through the queue's own send.
+widths. Steering goes through the queue's own send. A message sent now (steered,
+or sent as the next turn) closes the thread's waiting [secret
+card](#secret-cards) when its sender may answer an approval card there; a
+message kept for the next turn, or sent into a paused or held queue, closes
+none. In Work and Code it also declines every approval card the thread shows,
+on the computer and on the phone, each through its own Deny; the first whose
+runtime takes a reason gets the message as its reason, and a message the
+runtime took that way is not sent again, though it still closes the waiting
+secret card, as a reason the runtime took from the card's own field does.
+Otherwise the message follows the
+declines once. A message with files or added context passes no reason. If a
+denial is refused, a new approval arrives meanwhile, or the draft changed,
+nothing is sent and the message stays. Send now on a queued message does the
+same. A message kept for the next turn or sent into a paused or held queue, a
+queued message the queue sends later, a routine and a host service decline
+nothing.
 
 Settings › General › Composer › **While a turn runs** chooses, for this client
 only, what a Work or Code message sent during a turn does: **Steer** (the
@@ -1633,7 +1650,10 @@ the next turn.
 
 On the paired phone, a Work or Code thread's composer stays editable while a
 turn runs; what the person sends then joins the host's queue and waits for
-that turn to end, since the host never steers a paired device's message. The
+that turn to end, since the host never steers a paired device's message
+([Drafts and accepted messages](thread-data.md#drafts-and-accepted-messages)
+says why, and why a decline reason from the device still reaches the agent
+with its denial). The
 queue shows above the phone's composer, and each message the host still holds
 unsent can be edited, removed or sent now there. A paired device's message
 still never steers, so on the phone Send now moves it to the front for the
@@ -1901,9 +1921,10 @@ is kept exactly and shown as their number, with a control to clear it; one longe
 than 4,096 characters is not pasted, and the card says so. An outcome that is not known
 says so, and nothing is sent twice. A value too short to hide, if a command prints
 it, says so before it is sent. A refusal stays on the open card with what to do.
-An answered card leaves the stack, and one quiet line with its title and **Saved
-securely** or **Declined** stays at the end of the conversation until its turn
-ends. A narrow card gives the answers a row of their own under the privacy line,
+An answered or closed card leaves the stack, and one quiet line with its title
+and **Saved securely**, **Declined** or **Closed** stays at the end of the
+conversation until its turn ends. A message sent now on the thread closes a
+waiting card, and what was typed into it is not kept. A narrow card gives the answers a row of their own under the privacy line,
 and only a very narrow one drops Keep for under it too. A card never times out. The phone's card has the same parts in the phone's own
 controls, asks for the phone's confirmation before Save, takes a value of one line,
 and offers no 1Password. A paired browser, and the desktop app viewing another

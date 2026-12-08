@@ -111,6 +111,7 @@ import {
   decodeHostAnswer,
   OWNER_UNLOCK_HEADER,
   CodeTranscriptSearch,
+  APPROVAL_ANSWERS_READ,
 } from "@octant/contracts";
 import {
   CodeLanguageApprovalResult,
@@ -475,6 +476,25 @@ export function createCodeClient(options: CodeClientOptions): CodeClient {
   const headers = { "x-octant-window-capability": options.windowCapability };
   /** False once this host has refused the cleaned-up worktree query, so later reads send one request. */
   let hostReadsWorktreeCleanup = true;
+  /** False once this host has refused the approval-answers word, so later reads send one request. */
+  let hostReadsApprovalAnswers = true;
+  /**
+   * A read that carries approvals, saying this client shows what each can be
+   * answered with, which an older client's strict decoder would refuse.
+   */
+  const readWithApprovalAnswers = async (url: URL, init: RequestInit): Promise<Response> => {
+    if (!hostReadsApprovalAnswers) return requestRaw(fetch, url.toString(), init);
+    const asking = new URL(url);
+    asking.searchParams.set("reads", APPROVAL_ANSWERS_READ);
+    const response = await requestRaw(fetch, asking.toString(), init);
+    // A host built before the word answers 400 to a query it does not know.
+    // A 400 the plain read shares is a real one and is shown as it is.
+    if (response.status !== 400) return response;
+    await response.body?.cancel().catch(() => undefined);
+    const plain = await requestRaw(fetch, url.toString(), init);
+    if (plain.ok) hostReadsApprovalAnswers = false;
+    return plain;
+  };
   /** A merge route: sent once, and again with an owner unlock when the host asks for one. */
   const mergeRequest = <T extends { readonly status: string }>(
     path: string,
@@ -1031,7 +1051,7 @@ export function createCodeClient(options: CodeClientOptions): CodeClient {
         decodeHostAnswer(CodePlannerProposalOutcome),
       );
     },
-    conversation(threadId, afterCursor, limit, signal) {
+    async conversation(threadId, afterCursor, limit, signal) {
       try {
         decodeCodeThreadId(threadId);
         if (
@@ -1052,10 +1072,12 @@ export function createCodeClient(options: CodeClientOptions): CodeClient {
       );
       url.searchParams.set("afterCursor", String(afterCursor));
       url.searchParams.set("limit", String(limit));
-      return request(
-        fetch,
-        url.toString(),
-        { method: "GET", headers, ...(signal === undefined ? {} : { signal }) },
+      return readJsonAnswer(
+        await readWithApprovalAnswers(url, {
+          method: "GET",
+          headers,
+          ...(signal === undefined ? {} : { signal }),
+        }),
         decodeHostAnswer(CodeConversationPage),
       );
     },
@@ -1074,7 +1096,7 @@ export function createCodeClient(options: CodeClientOptions): CodeClient {
       url.searchParams.set("limit", String(validated.limit));
       if (validated.before !== undefined) url.searchParams.set("before", validated.before);
       if (validated.through !== undefined) url.searchParams.set("through", validated.through);
-      const response = await requestRaw(fetch, url.toString(), {
+      const response = await readWithApprovalAnswers(url, {
         method: "GET",
         headers,
         ...(signal === undefined ? {} : { signal }),
@@ -1452,7 +1474,7 @@ export function createCodeClient(options: CodeClientOptions): CodeClient {
       );
       url.searchParams.set("afterCursor", String(afterCursor));
       return parseOperationNdjsonFrames(
-        requestRaw(fetch, url.toString(), { method: "GET", headers, signal }),
+        readWithApprovalAnswers(url, { method: "GET", headers, signal }),
         threadId,
         operationId,
         afterCursor,

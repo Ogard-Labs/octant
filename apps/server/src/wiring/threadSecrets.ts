@@ -22,6 +22,9 @@ import { isToolAllowedByAllowlist } from "@octant/domain";
 import type { ProviderExecutionPolicy } from "@octant/contracts";
 import type { DeviceAccessLevel } from "@octant/contracts/remote-access";
 import type { NativeHarnessComposition } from "../harness/nativeHarnessComposition";
+import { hubActRefusal, type HubActScopePort } from "../hub/hubActScope";
+import type { ThreadMessageSentNow } from "../messageQueue/threadMessageQueueRoutes";
+import type { DeclineReasonRecorder } from "./workRequestState";
 import { readDeviceAccessLevel } from "../persistence/remoteAccessProjection";
 import { turnHoldsSandboxPolicy } from "../process/sandboxRuntimePolicy";
 import { holdSecretValue } from "../process/secretRedaction";
@@ -167,6 +170,52 @@ export function threadSecretReach(
         )
       );
     },
+  };
+}
+
+/**
+ * A message sent now on a Code or Work thread closes that thread's waiting
+ * secret cards, when its sender may answer an approval card there. The queue
+ * route passes no agent's grant, and a Read only device cannot send; a device
+ * only the hub introduced must also be inside its Act item for the thread's
+ * Project, which the queue does not check for a Work message.
+ */
+export function closeSecretCardsOnMessage(sources: {
+  readonly service: Pick<ThreadSecretService, "closedByMessage">;
+  readonly threadProjectId: (threadId: string) => string | undefined;
+  readonly hubActScope: () => HubActScopePort | undefined;
+}): (sent: ThreadMessageSentNow) => void {
+  return ({ scope, hubIntroduced }) => {
+    if (scope.mode !== "code" && scope.mode !== "work") return;
+    const threadId = String(scope.threadId);
+    if (
+      hubIntroduced &&
+      hubActRefusal(sources.hubActScope(), sources.threadProjectId(threadId), "answer") !==
+        undefined
+    )
+      return;
+    sources.service.closedByMessage(threadId);
+  };
+}
+
+/**
+ * A decline reason the agent's runtime took, sent now or typed on the card,
+ * went with the denial and never reached the queue, whose send closes a card
+ * otherwise. Recording it on the asking turn closes the thread's waiting
+ * secret cards too: its sender answered an approval there, so the answer
+ * route has already held them to what may answer a card. The agent has the
+ * words even when the journal refuses them, so the cards close either way.
+ */
+export function recordDeclineReasonAsMessageSent(sources: {
+  readonly record: DeclineReasonRecorder;
+  readonly service: Pick<ThreadSecretService, "closedByMessage">;
+}): DeclineReasonRecorder {
+  return (input) => {
+    try {
+      sources.record(input);
+    } finally {
+      sources.service.closedByMessage(input.threadId);
+    }
   };
 }
 

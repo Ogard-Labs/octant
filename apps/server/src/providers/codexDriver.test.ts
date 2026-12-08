@@ -3685,8 +3685,11 @@ describe("Codex execution authority and approvals", () => {
             );
             const event = takeEvents(acquired.connection, 1);
             f.emit(makeRequest());
-            await event;
+            const [asked] = await event;
             return {
+              ...(asked?.kind === "approval-request" && asked.sessionAnswer !== undefined
+                ? { sessionAnswer: asked.sessionAnswer }
+                : {}),
               connection: acquired.connection,
               sessionId,
               requestId: "request-1",
@@ -3725,8 +3728,11 @@ describe("Codex execution authority and approvals", () => {
           );
           const event = takeEvents(acquired.connection, 1);
           f.emit(commandApproval());
-          await event;
+          const [asked] = await event;
           return {
+            ...(asked?.kind === "approval-request" && asked.sessionAnswer !== undefined
+              ? { sessionAnswer: asked.sessionAnswer }
+              : {}),
             connection: acquired.connection,
             sessionId,
             requestId: "request-1",
@@ -4859,6 +4865,64 @@ describe("Codex execution authority and approvals", () => {
         acquired.connection.approvalCall?.({ sessionId, requestId: "request-1" }),
       ).toBeUndefined();
       expect(f.calls.at(-1)?.input).toMatchObject({ result: { decision: "decline" } });
+      await acquired.close();
+    },
+  );
+
+  it.each([
+    [projectRoot, "offered"],
+    ["/private/outside", undefined],
+  ] as const)(
+    "says it can keep a call for the session only where it keeps one (cwd %s)",
+    async (cwd, sessionAnswer) => {
+      const f = fixture();
+      const acquired = await acquireConnection(makeCodexDriver(f.options()));
+      await Effect.runPromise(
+        acquired.connection.start({
+          sessionId,
+          modelId: "gpt-5.4" as never,
+          executionPolicy: "approval-gated",
+          strict: false,
+        }),
+      );
+      await Effect.runPromise(
+        acquired.connection.send({ sessionId, prompt: "keep it", attachments: [], tools: [] }),
+      );
+      const event = takeEvents(acquired.connection, 1);
+      f.emit(commandApproval({ cwd }));
+      const [request] = await event;
+      expect(request).toMatchObject({ kind: "approval-request" });
+      // Codex keeps an allow for the session only inside the Project.
+      if (sessionAnswer === undefined) expect(request).not.toHaveProperty("sessionAnswer");
+      else expect(request).toHaveProperty("sessionAnswer", sessionAnswer);
+      await acquired.close();
+    },
+  );
+
+  it.each([undefined, "Run only the web tests."])(
+    "delivers a denial whether or not its reason can be (reason %s), and says a reason was not delivered when the runtime takes none",
+    async (reason) => {
+      const f = fixture();
+      const acquired = await acquireConnection(makeCodexDriver(f.options()));
+      await startSession(acquired.connection);
+      await Effect.runPromise(
+        acquired.connection.send({ sessionId, prompt: "deny it", attachments: [], tools: [] }),
+      );
+      const event = takeEvents(acquired.connection, 1);
+      f.emit(commandApproval({ cwd: projectRoot }));
+      await event;
+      const answered = await Effect.runPromise(
+        acquired.connection.answerApproval({
+          sessionId,
+          requestId: "request-1",
+          approved: false,
+          ...(reason === undefined ? {} : { reason }),
+        }),
+      );
+      // Codex takes no reason with a decline, so the answer claims none.
+      expect(answered).toBeUndefined();
+      expect(f.calls.at(-1)?.input).toMatchObject({ result: { decision: "decline" } });
+      expect(JSON.stringify(f.calls.at(-1)?.input)).not.toContain("web tests");
       await acquired.close();
     },
   );

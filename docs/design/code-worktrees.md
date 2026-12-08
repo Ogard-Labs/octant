@@ -36,7 +36,13 @@ decision, 2026-11-29)—need their own confirmed grant, get an ownership receipt
 before use, and are never silently reset or reused. When starting from remote,
 the host fetches and resolves the base branch's tracked upstream branch even
 when its remote branch name differs from local, falling back to
-`<remote>/<branch>`. Operations use checkout-relative targets, symlink and
+`<remote>/<branch>`. A new worktree launched from a detached checkout, with no
+base branch named, starts from the commit that checkout stands at when the
+launch runs, never from a remote. The base is then a commit id, not a branch:
+`origin/<commit>` cannot be fetched and no local branch carries that name, so
+the Project's start-from-origin setting does not apply to it. The same holds
+for an agent's launch in its own Project and in another (maintainer ruling,
+2026-12-08). Operations use checkout-relative targets, symlink and
 identity checks, atomic writes, bounded output, and structured verdicts.
 
 ## Turn changes and checkout records

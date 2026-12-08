@@ -1,5 +1,6 @@
 import { postWithTypedClaim } from "./typedClaim";
 import {
+  APPROVAL_ANSWERS_READ,
   decodeBindingRevisionId,
   decodeStartWorkThreadTurnCommand,
   LOCAL_HOST_ID,
@@ -372,17 +373,22 @@ export async function listMobileWorkRequests(
   thread: { readonly threadId: string; readonly projectId: string },
   signal?: AbortSignal,
 ): Promise<ReadonlyArray<WorkRequest>> {
-  const query = `?${new URLSearchParams({
-    projectId: thread.projectId,
-    threadId: thread.threadId,
-  }).toString()}`;
-  const list = await decodeJson(
-    await transport.authenticatedFetch({
+  const read = (reads: boolean) =>
+    transport.authenticatedFetch({
       method: "GET",
       path: "/api/work/requests",
-      query,
+      query: `?${new URLSearchParams({
+        projectId: thread.projectId,
+        threadId: thread.threadId,
+        // The phone shows Allow for this session, so it asks for `answers`.
+        ...(reads ? { reads: APPROVAL_ANSWERS_READ } : {}),
+      }).toString()}`,
       ...(signal === undefined ? {} : { signal }),
-    }),
+    });
+  const asked = await read(true);
+  // An older host refuses a query word it does not know.
+  const list = await decodeJson(
+    asked.status === 400 ? await read(false) : asked,
     decodeHostAnswer(WorkRequestList),
     "Could not load the Work thread's requests from the host.",
   );
@@ -411,12 +417,20 @@ export async function resolveMobileWorkApproval(input: {
   readonly transport: MobileRemoteTransport;
   readonly request: Pick<WorkRequest, "requestId" | "version">;
   readonly approved: boolean;
+  /** With an allow on a request that offers it: Allow for this session. */
+  readonly keepForSession?: boolean;
+  /** With a denial on a request that takes one: why, for the agent. */
+  readonly declineReason?: string;
 }): Promise<MobileWorkRequestAnswer> {
   return sendWorkRequestCommand(input.transport, {
     kind: "resolve-work-request",
     requestId: input.request.requestId,
     expectedVersion: input.request.version,
     resolution: { kind: "approval", approved: input.approved },
+    ...(input.approved && input.keepForSession === true ? { keepForSession: true as const } : {}),
+    ...(!input.approved && input.declineReason !== undefined
+      ? { declineReason: input.declineReason }
+      : {}),
   });
 }
 

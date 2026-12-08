@@ -196,6 +196,91 @@ describe("Work request routes", () => {
     expect(execute).toHaveBeenCalledTimes(2);
   });
 
+  // One read carries both marks: the reason (Decline with a reason) and the
+  // session answer (Allow for this session).
+  it.each([
+    "says what an ask can be answered with only to a reader that asked for it, and never to an agent",
+    "offers Allow for this session to every reader that asked for it, and never to an agent",
+  ])("%s", async () => {
+    const marked = decodeWorkRequest({
+      ...pendingRequest,
+      detail: { ...pendingRequest.detail, answers: { reason: true, session: "offered" } },
+    });
+    const list = vi.fn(async (): Promise<WorkRequestList> => ({ requests: [marked] }));
+    const route = routeFixture({ list });
+    const read = async (query: string, principal?: "agent" | "steer") => {
+      const listed = request(`/api/work/requests?projectId=${projectId}${query}`);
+      if (principal !== undefined) bindDevice(listed, principal);
+      const response = await route(listed);
+      expect(response?.status).toBe(200);
+      const list = (await response?.json()) as WorkRequestList | undefined;
+      return list?.requests[0]?.detail;
+    };
+    expect(await read("")).not.toHaveProperty("answers");
+    expect(await read("&reads=approval-answers")).toMatchObject({
+      answers: { reason: true, session: "offered" },
+    });
+    expect(await read("&reads=approval-answers", "steer")).toMatchObject({
+      answers: { reason: true, session: "offered" },
+    });
+    expect(await read("&reads=approval-answers", "agent")).not.toHaveProperty("answers");
+    expect(list).toHaveBeenCalledWith(windowId, projectId, undefined);
+  });
+
+  it("hands on a reason from a device paired at Full or at Approve and steer, and from a hub-introduced device within its Act item", async () => {
+    const execute = vi.fn(
+      async (): Promise<WorkRequestCommandResult> => ({
+        kind: "work-request-resolved",
+        request: {
+          ...pendingRequest,
+          status: "resolved",
+          resolution: { kind: "approval", approved: false },
+          settledAt: "2026-08-10T08:05:00.000Z",
+          version: 2,
+        } as never,
+        declineReason: "delivered",
+      }),
+    );
+    const route = routeFixture(
+      { execute },
+      {
+        hubActScope: () =>
+          hubActScopeFromSpokeLink({
+            status: () =>
+              ({
+                membership: "member",
+                grant: { items: ["roster", "introduce", "act"], actProjects: [projectId] },
+              }) as never,
+          }),
+        requestProjectId: () => String(projectId),
+      },
+    );
+    const command = {
+      kind: "resolve-work-request",
+      requestId,
+      expectedVersion: 1,
+      resolution: { kind: "approval", approved: false },
+      declineReason: "Use the staging bucket.",
+    };
+    for (const principal of ["full", "steer", "hub"] as const) {
+      const sent = request("/api/work/requests/commands?reads=approval-answers", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(command),
+      });
+      bindDevice(sent, principal);
+      const response = await route(sent);
+      expect(response?.status).toBe(200);
+      expect(await response?.json()).toMatchObject({ declineReason: "delivered" });
+      expect(execute).toHaveBeenLastCalledWith(
+        expect.anything(),
+        command,
+        expect.anything(),
+        expect.anything(),
+      );
+    }
+  });
+
   it("rejects a request that supplies window identity", async () => {
     const route = routeFixture();
     const response = await route(
@@ -221,6 +306,26 @@ function request(path: string, init: RequestInit = {}): Request {
     headers.set("x-octant-window-capability", capability);
   }
   return new Request(`http://127.0.0.1${path}`, { ...init, headers });
+}
+
+function bindDevice(sent: Request, kind: "full" | "steer" | "hub" | "agent"): void {
+  const deviceId = "00000000-0000-4000-8000-0000000009d0";
+  bindPrincipalRouteContext(sent, {
+    principal: {
+      ...createRemoteDevicePrincipal({
+        hostId: "local" as never,
+        deviceId: deviceId as never,
+        credentialGeneration: 1,
+        origin: kind === "agent" ? "octant-agent-access" : "https://octant.invalid",
+        protocolVersion: 1,
+        capabilityDigest: "b".repeat(64),
+        sessionId: "00000000-0000-4000-8000-0000000009d1" as never,
+        admittedBy: kind === "hub" ? "hub-roster" : "host-person",
+      }),
+      ...(kind === "steer" ? { accessLevel: "approve-and-steer" } : {}),
+    } as never,
+    scopeId: deviceId as never,
+  });
 }
 
 function routeFixture(

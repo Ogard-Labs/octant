@@ -4,6 +4,7 @@ import "../styles/project-overview.css";
 import type { KeyProviderDriverKinds, PermissionMode } from "@octant/contracts/providers";
 import type { DesignSystemChoice } from "@octant/contracts/design-systems";
 import type { AutoReviewer } from "@octant/contracts/shield";
+import { crossProjectThreadsOpen } from "@octant/domain";
 import { createDesktopPaneClient } from "@octant/client-runtime/desktop-pane-client";
 import { createProjectRepositoriesClient } from "@octant/client-runtime/project-repositories-client";
 import { createProjectTerminalClient } from "@octant/client-runtime/project-terminal-client";
@@ -902,7 +903,7 @@ export function ProjectOverview(props: ProjectOverviewProps) {
             props.onCrossProjectThreadReadsChange === undefined ? null : (
               <CrossProjectThreadReadsSetting
                 disabled={archived || connectionStale}
-                enabled={props.project.crossProjectThreadReads === "enabled"}
+                enabled={crossProjectThreadsOpen(props.project)}
                 onChange={(enabled) =>
                   props.onCrossProjectThreadReadsChange?.(props.project.id, enabled)
                 }
@@ -1183,17 +1184,18 @@ function CrossProjectThreadReadsSetting(props: {
     <section className="project-overview-inspector">
       <div className="project-overview-inspector__row">
         <div>
-          <h3>Thread reads from other Projects</h3>
+          <h3>Agents from other Projects</h3>
           <p id={descriptionId}>
-            Let threads you start in other Projects on this computer read recent conversation text
-            here, subject to this Project's provider access rule. Off by default.
+            Let agents in other Projects on this computer read the threads here, start threads, and
+            message, stop and organize them, subject to this Project's provider access rule. On by
+            default, except in a Project with a provider rule.
           </p>
         </div>
         <OctantSwitch
           checked={props.enabled}
           describedBy={descriptionId}
           disabled={props.disabled || pending}
-          label="Agents in other Projects may read threads here"
+          label="Agents in other Projects may read and work with threads here"
           onCheckedChange={(enabled) => run(() => props.onChange(enabled))}
         />
       </div>

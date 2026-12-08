@@ -447,7 +447,8 @@ waiting included) at 16 per parent and 32 per host as the runaway guard.
   would need, and is offered no tool that asks where nobody can answer.
   Whatever it starts (a terminal, a debug session, a device, a desktop
   action) is stopped when its run ends or loses its grant; the tools that act
-  for the thread itself are never inherited
+  for the thread itself are never inherited, except that `octant_threads`
+  acts as the parent thread at the child's own level
   ([detail](agent-tools.md#child-runs)). For the key providers the rule is that their native
   subagents are on ([Key providers run as themselves](provider-registry.md#driver-policy-catalog-and-accounts)): Octant
   journals and shows each native child run the provider reports, its tool

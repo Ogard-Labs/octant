@@ -188,6 +188,63 @@ function AskFamily() {
   );
 }
 
+/**
+ * Two provider runtime asks that take a decline reason; the scene opens the
+ * first one's field, so the picture shows the field open over a closed card.
+ */
+function DeclineWithReason() {
+  return (
+    <>
+      <ProviderApprovalPrompt
+        command="rm -rf apps/web/dist"
+        declineWithReason={noop}
+        kind="command"
+        onAnswer={noop}
+        reason={approvalReason("ask-first")}
+        summary="Run this command?"
+      />
+      <ProviderApprovalPrompt
+        command="apps/web/src/composer/Composer.tsx"
+        declineWithReason={noop}
+        kind="edit"
+        onAnswer={noop}
+        reason={approvalReason("ask-first")}
+        summary="Edit this file?"
+      />
+    </>
+  );
+}
+
+/**
+ * Allow for this session beside Allow once, and alone where the agent offers
+ * no one-call allow.
+ */
+function AllowForSession() {
+  return (
+    <>
+      <ProviderApprovalPrompt
+        command="bun run test apps/web/src/composer"
+        declineWithReason={noop}
+        kind="command"
+        onAllowForSession={noop}
+        onAnswer={noop}
+        reason={approvalReason("ask-first")}
+        summary="Run the composer tests?"
+      />
+      <ProviderApprovalPrompt
+        command="apps/web/src/composer/Composer.tsx"
+        declineWithReason={noop}
+        kind="edit"
+        onAllowForSession={noop}
+        onAnswer={noop}
+        reason={approvalReason("ask-first")}
+        sessionOnly
+        summary="Edit this file?"
+      />
+    </>
+  );
+}
+
 /** The proposal reads its client after it mounts; the picture waits for its place in the stack. */
 const PROPOSAL_PLACED = drawn(
   ".thread-pending-requests [data-ask-kind='proposal'] .ask-card__place",
@@ -204,6 +261,8 @@ export function askRenderers(thread: (asks: ReactNode) => ReactNode): ReadonlyAr
   return [
     { id: "ask-stack", render: () => thread(<AskFamily />), settled: PROPOSAL_PLACED },
     { id: "ask-stack-end", render: () => thread(<AskFamily />), settled: PROPOSAL_PLACED },
+    { id: "decline-reason-card", render: () => thread(<DeclineWithReason />) },
+    { id: "session-answer-card", render: () => thread(<AllowForSession />) },
     {
       id: "sign-in-card",
       render: () => thread(<ThreadSecretCard answer={answerSecret} card={DEPLOY_TOKEN} />),

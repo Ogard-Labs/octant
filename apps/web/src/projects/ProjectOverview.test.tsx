@@ -982,7 +982,7 @@ describe("ProjectOverview", () => {
     expect(screen.queryByRole("button", { name: /relink|new root/i })).not.toBeInTheDocument();
   });
 
-  it("shows the cross-Project thread-read switch for Work and Code Projects only and saves toggles", async () => {
+  it("the switch shows on when never set and sends the off command, for Work and Code Projects only", async () => {
     const user = userEvent.setup();
     const onCrossProjectThreadReadsChange = vi.fn(async () => true);
     const { rerender } = render(
@@ -1009,13 +1009,15 @@ describe("ProjectOverview", () => {
     );
 
     const toggle = screen.getByRole("switch", {
-      name: "Agents in other Projects may read threads here",
+      name: "Agents in other Projects may read and work with threads here",
     });
-    expect(toggle).toHaveAttribute("aria-checked", "false");
+    // Never set and no provider rule: the switch shows on, and turning it
+    // off sends the off command.
+    expect(toggle).toHaveAttribute("aria-checked", "true");
     await user.click(toggle);
     expect(onCrossProjectThreadReadsChange).toHaveBeenCalledWith(
       "20000000-0000-4000-8000-000000000007",
-      true,
+      false,
     );
 
     rerender(
@@ -1040,8 +1042,40 @@ describe("ProjectOverview", () => {
       />,
     );
     expect(
-      screen.queryByRole("switch", { name: "Agents in other Projects may read threads here" }),
+      screen.queryByRole("switch", {
+        name: "Agents in other Projects may read and work with threads here",
+      }),
     ).not.toBeInTheDocument();
+
+    // A Project with a provider rule shows the switch off until its person turns it on.
+    rerender(
+      <ProjectOverview
+        onArchive={vi.fn()}
+        onCrossProjectThreadReadsChange={onCrossProjectThreadReadsChange}
+        onRelink={vi.fn()}
+        onRename={vi.fn()}
+        project={
+          {
+            id: "20000000-0000-4000-8000-000000000009",
+            name: "Ruled",
+            lifecycle: "active",
+            pinned: false,
+            rank: "0/1",
+            version: 1,
+            createdAt: "2026-07-21T12:00:00.000Z",
+            updatedAt: "2026-07-21T12:00:00.000Z",
+            type: "code",
+            binding: { canonicalRoot: "/opaque/ruled-root" },
+            providerPolicy: { mode: "whitelist", providerInstanceIds: [] },
+          } as never
+        }
+      />,
+    );
+    expect(
+      screen.getByRole("switch", {
+        name: "Agents in other Projects may read and work with threads here",
+      }),
+    ).toHaveAttribute("aria-checked", "false");
   });
 });
 

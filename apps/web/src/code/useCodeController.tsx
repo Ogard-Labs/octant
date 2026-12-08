@@ -3,9 +3,10 @@ import {
   threadDraftScope,
   typedClaimFor,
 } from "@octant/client-runtime/typed-composer-text";
-import { createEditorDraftStore } from "../editor/editorDraftStore";
+import type { EditorDraftSlot, EditorDraftStore } from "../editor/editorDraftStore";
 import type { ConversationInputPolicy } from "@octant/contracts/conversation-inputs";
 import type {
+  ApprovalDeclineReasonOutcome,
   CodePullRequestLineNotesSource,
   CodeReviewFindingReference,
   CoordinatorBounds,
@@ -202,6 +203,10 @@ export type CodeProviderAnswer =
       readonly decision: "approved" | "denied";
       /** With `approved`, on an ask that offered it: "Remember for this Project". */
       readonly rememberForProject?: true;
+      /** With `denied`, on an ask that offered it: why, handed to the agent. */
+      readonly reason?: string;
+      /** With `approved`, on an ask that offered it: "Allow for this session". */
+      readonly keepForSession?: true;
     }
   | {
       readonly kind: "input";
@@ -1051,8 +1056,8 @@ export function useCodeController(options: CodeControllerOptions) {
     void readSteeredMessages();
   }, [options.messageQueueRevision, readSteeredMessages]);
   const turnAbort = useRef<AbortController | undefined>(undefined);
-  const editorDrafts = useMemo(
-    () => createEditorDraftStore(options.serverUrl ?? "local"),
+  const editorDraftSlot = useMemo(
+    (): EditorDraftSlot => ({ scope: options.serverUrl ?? "local" }),
     [options.serverUrl],
   );
   const mounted = useRef(true);
@@ -4295,8 +4300,10 @@ export function useCodeController(options: CodeControllerOptions) {
     [activeView, beginProviderTurn, client, sendFollowUp, turnStatus],
   );
 
-  const answerProviderRequest = useCallback(
-    async (answer: CodeProviderAnswer): Promise<boolean> => {
+  const answerWithOutcome = useCallback(
+    async (
+      answer: CodeProviderAnswer,
+    ): Promise<false | { readonly declineReason?: ApprovalDeclineReasonOutcome }> => {
       const view = activeView;
       if (view === undefined) return false;
       const scope = {
@@ -4313,6 +4320,8 @@ export function useCodeController(options: CodeControllerOptions) {
                 approvalId: answer.approvalId,
                 decision: answer.decision,
                 ...(answer.rememberForProject === true ? { rememberForProject: true } : {}),
+                ...(answer.reason === undefined ? {} : { reason: answer.reason }),
+                ...(answer.keepForSession === true ? { keepForSession: true } : {}),
               })
             : answer.secret === true
               ? await client.executeOperation({
@@ -4345,7 +4354,9 @@ export function useCodeController(options: CodeControllerOptions) {
               : !(request.kind === "input" && request.requestId === answer.requestId),
           ),
         );
-        return true;
+        const declineReason =
+          result.kind === "provider-turn-state" ? result.declineReason : undefined;
+        return declineReason === undefined ? {} : { declineReason };
       } catch (error) {
         if (!mounted.current) return false;
         const message = codeFailure(error).message;
@@ -4355,6 +4366,37 @@ export function useCodeController(options: CodeControllerOptions) {
       }
     },
     [activeView, client],
+  );
+  const answerProviderRequest = useCallback(
+    async (answer: CodeProviderAnswer): Promise<boolean> =>
+      (await answerWithOutcome(answer)) !== false,
+    [answerWithOutcome],
+  );
+  /**
+   * Deny an approval and hand the agent why. A reason the runtime took shows
+   * as a message sent into the running turn; one it did not take is the
+   * caller's to send as the next message. `false` when the denial itself was
+   * refused.
+   */
+  const declineProviderApproval = useCallback(
+    async (
+      approvalId: CodeApprovalId,
+      reason: string,
+    ): Promise<false | ApprovalDeclineReasonOutcome> => {
+      const answered = await answerWithOutcome({
+        kind: "approval",
+        approvalId,
+        decision: "denied",
+        reason,
+      });
+      if (answered === false) return false;
+      if (answered.declineReason === "delivered") {
+        void readSteeredMessages();
+        return "delivered";
+      }
+      return "not-delivered";
+    },
+    [answerWithOutcome, readSteeredMessages],
   );
 
   const forceStopTurn = useCallback(async (): Promise<boolean> => {
@@ -4493,6 +4535,7 @@ export function useCodeController(options: CodeControllerOptions) {
     setAccessNotice,
     announceFirstPrompt,
     answerProviderRequest,
+    declineProviderApproval,
     cancelTurn,
     forceStopTurn,
     archiveThread,
@@ -4529,7 +4572,7 @@ export function useCodeController(options: CodeControllerOptions) {
     mergeForkContext,
     lastExecuteError,
     lastStartRefusal,
-    editorDrafts,
+    editorDraftSlot,
     execute,
     markFollowUp,
     markProjectReportsRead,
@@ -4588,11 +4631,20 @@ export function useCodeController(options: CodeControllerOptions) {
 }
 
 type CodeControllerResult = ReturnType<typeof useCodeController>;
-export type CodeController = Omit<CodeControllerResult, "keepThread" | "writePendingDraftFor"> & {
+export type CodeController = Omit<
+  CodeControllerResult,
+  "keepThread" | "writePendingDraftFor" | "declineProviderApproval" | "editorDraftSlot"
+> & {
+  /** Optional for injected fixtures, which offer no decline reason on their asks. */
+  readonly declineProviderApproval?: CodeControllerResult["declineProviderApproval"];
   /** Optional for injected fixtures, which have no transcript to come back to. */
   readonly keepThread?: CodeControllerResult["keepThread"];
   /** Optional for injected fixtures and hosts that do not persist drafts by thread. */
   readonly writePendingDraftFor?: (threadId: string, value: string) => void;
+  /** Optional for injected fixtures, whose editors keep no drafts unless one is injected. */
+  readonly editorDraftSlot?: EditorDraftSlot;
+  /** A draft store injected by a test or fixture in place of the controller's own. */
+  readonly editorDrafts?: EditorDraftStore | undefined;
 };
 
 function required(value: string | undefined): string {

@@ -242,6 +242,7 @@ import {
   WINDOW_CAPABILITY_HEADER,
 } from "./clientPrincipal";
 import { authenticateRoutePrincipal, retainRouteAdmissionCurrent } from "./principalRouteContext";
+import { approvalAnswersRead, withoutApprovalAnswers } from "./approvalAnswersRead";
 import { eventActorForPrincipal } from "./principalEventActor";
 import { isLoopbackHostname } from "./shellRoutes";
 import { WindowAuthorityError, type WindowAuthorityStore } from "./windowAuthorityStore";
@@ -1805,7 +1806,8 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
           }
           const threadId = decodePathThreadId(route.threadId);
           const operationId = decodePathOperationId(route.operationId);
-          const afterCursor = decodeOperationReplayCursor(url);
+          const answersRead = approvalAnswersRead(url, request);
+          const afterCursor = decodeOperationReplayCursor(answersRead.url);
           const frames: CodeOperationEventFrame[] = [];
           let cursor = afterCursor;
           for await (const value of dependencies.service.subscribeOperation(
@@ -1891,23 +1893,28 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
               }
             }
           }
-          return ndjsonResponse(streamFrames, origin);
+          return ndjsonResponse(
+            answersRead.reads ? streamFrames : withoutApprovalAnswers(streamFrames),
+            origin,
+          );
         }
         case "conversation": {
           if (request.method !== "GET" || dependencies.service.conversation === undefined) {
             throw new CodeRouteRejected("Code conversation is unavailable.", 503);
           }
           const threadId = decodePathThreadId(route.threadId);
-          const { afterCursor, limit } = decodeConversationPageQuery(url);
-          return jsonResponse(
-            decodeCodeConversationPage(
-              await dependencies.service.conversation(
-                authenticatedWindowId,
-                threadId,
-                afterCursor,
-                limit,
-              ),
+          const answersRead = approvalAnswersRead(url, request);
+          const { afterCursor, limit } = decodeConversationPageQuery(answersRead.url);
+          const page = decodeCodeConversationPage(
+            await dependencies.service.conversation(
+              authenticatedWindowId,
+              threadId,
+              afterCursor,
+              limit,
             ),
+          );
+          return jsonResponse(
+            answersRead.reads ? page : withoutApprovalAnswers(page),
             200,
             origin,
             { "cache-control": "no-store" },
@@ -1918,7 +1925,8 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
             throw new CodeRouteRejected("Code conversation is unavailable.", 503);
           }
           const threadId = decodePathThreadId(route.threadId);
-          const windowRequest = decodeConversationWindowQuery(url);
+          const answersRead = approvalAnswersRead(url, request);
+          const windowRequest = decodeConversationWindowQuery(answersRead.url);
           const read = await dependencies.service.conversationWindow(
             authenticatedWindowId,
             threadId,
@@ -1932,9 +1940,13 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
               origin,
             );
           }
-          return jsonResponse(decodeCodeConversationWindow(read.window), 200, origin, {
-            "cache-control": "no-store",
-          });
+          const page = decodeCodeConversationWindow(read.window);
+          return jsonResponse(
+            answersRead.reads ? page : withoutApprovalAnswers(page),
+            200,
+            origin,
+            { "cache-control": "no-store" },
+          );
         }
         case "follow-up": {
           const threadId = decodePathThreadId(route.threadId);

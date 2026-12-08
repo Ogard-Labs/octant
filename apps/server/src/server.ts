@@ -10,6 +10,7 @@ import {
   importCanvasHtmlPage,
   isToolAllowedByAllowlist,
 } from "@octant/domain";
+import { resolveWorktreeSettingsForProject } from "@octant/domain/code-worktree-cleanup-policy";
 import type { PlatformToolHostPort } from "@octant/plugin-api/platform-tools";
 import {
   composeBuiltinPlatformToolSet,
@@ -193,6 +194,7 @@ import { createThreadMoveHolds } from "./hub/threadMoveHolds";
 import { createHubActScopeSlot } from "./hub/hubActScope";
 import { createHostSiblingThreadsSlot } from "./siblingThreads/hostSiblingThreadSource";
 import type { ThreadReadToolPort } from "./siblingThreads/threadLifecyclePort";
+import type { WorkThreadActionsSlot } from "./siblingThreads/crossProjectLaunch";
 import type { NavigatorStopSlot } from "./navigatorAssistant/navigatorTools";
 import { createThreadMoveStateStore, heldThreadsOf } from "./hub/threadMoveStateStore";
 import { wireReplica } from "./wiring/replica";
@@ -696,6 +698,7 @@ export function startOctantServer(
       runningWorkTurns,
       workRequestRuntime,
       workLevelChangeHolder,
+      declineReasonHolder,
       workRequestService,
       workShieldHolder,
     } = wireWorkRequestState({
@@ -1232,10 +1235,12 @@ export function startOctantServer(
       };
     } = {};
     const workThreadReadsSlot: { current?: ThreadReadToolPort } = {};
+    const workThreadActionsSlot: WorkThreadActionsSlot = {};
     const {
       androidToolchainRoutes,
       appleToolchainRoutes,
       baseRouteCodeService,
+      codeThreadActionsFor,
       codePullRequestWaitPort,
       codePullRequestWaitRoutes,
       codeSessionRoutes,
@@ -1261,6 +1266,7 @@ export function startOctantServer(
       routeCodeService,
       onCodeTurnCancelled,
       terminalProcessPort,
+      codeThreadsToolsFor,
     } = yield* wireCodeRuntime({
       projectHooks,
       connectorHistory,
@@ -1276,8 +1282,12 @@ export function startOctantServer(
       structuredOutputs,
       threadQueueSlot,
       workThreadReadsSlot,
-      readStartFromOriginDefault: () =>
-        persistence.readCodeSettings()?.settings.worktrees?.startFromOrigin ?? true,
+      workThreadActionsSlot,
+      readStartFromOriginDefault: (projectId) =>
+        resolveWorktreeSettingsForProject(
+          persistence.readCodeSettings()?.settings.worktrees,
+          projectId,
+        ).startFromOrigin ?? true,
       threadSecrets,
       threadSecretScopeCurrent,
       threadsWaitingSince: (threadIds) =>
@@ -1317,6 +1327,7 @@ export function startOctantServer(
       onHarnessQuestionSettled,
       onHarnessRecoveryLifted,
       workRequestRuntime,
+      declineReasonHolder,
       onPullRequestSnapshotRefreshed,
       onWindowRevoked,
       threadAwaitsHarnessApproval,
@@ -1777,12 +1788,16 @@ export function startOctantServer(
       workThreadService,
       workThreadMentions,
       workThreadReads,
+      workThreadsToolsFor,
       workThreadServiceWithWorkflows,
       workTurnService,
       workflowService,
       sendThreadTurn,
       startProjectThread,
     } = yield* wireWork({
+      workThreadActionsSlot,
+      codeThreadActionsFor,
+      structuredOutputs,
       htmlVisualToolsFor: (input) =>
         taintAppManagedToolResults({
           tools: createHtmlVisualTools({
@@ -1835,6 +1850,7 @@ export function startOctantServer(
       threadAwaitsHarnessApproval,
       threadAwaitsHarnessQuestion,
       workLevelChangeHolder,
+      declineReasonHolder,
       workRequestRuntime,
       workRequestService,
       onWindowRevoked,
@@ -2754,6 +2770,7 @@ export function startOctantServer(
       childResources,
       childToolHost,
       codeOperationRuntime,
+      codeThreadsToolsFor,
       contributeChildTools,
       credentialOperations,
       credentialRequests,
@@ -2774,6 +2791,8 @@ export function startOctantServer(
       recordAppleEvidence,
       resolveThreadStrict,
       windowAuthorityStore,
+      workThreadProjection,
+      workThreadsToolsFor,
     });
     // Devices a child run had booted when the last host stopped; a boot never
     // waits on a toolchain that may be slow or gone.

@@ -24,6 +24,7 @@ import {
   type WorkThreadId,
 } from "@octant/contracts";
 import type { ActiveWorkRow } from "@octant/contracts/active-work";
+import { crossProjectThreadsOpen } from "@octant/domain";
 import { Schema } from "effect";
 import { activeWorkRow, type ActiveWorkFacts } from "../activeWork/activeWorkRow";
 
@@ -98,8 +99,16 @@ export interface HostSiblingThreadSourceInput {
   readonly slot: HostSiblingThreadsSlot;
   readonly callerMode: "code" | "work";
   readonly windowId: WindowId;
-  /** Turn gate: true only for person-started turns and a coordinator's own turns. */
+  /**
+   * True for every running turn on this host but an outside agent's: the turn
+   * reads Work and Code threads in the other Projects its window reaches.
+   */
   readonly widerView: boolean;
+  /**
+   * True only for person-started turns and a coordinator's own turns: the turn
+   * also reads the threads of hub members on other computers.
+   */
+  readonly hubReads: boolean;
   readonly callerProviderInstanceId: ProviderInstance["id"];
   readonly callerModelId: ProviderModel["id"];
   /** Fallback same-mode source if the unified slot is not bound (e.g. unit tests). */
@@ -111,7 +120,7 @@ export interface HostSiblingThreadSourceInput {
  *
  * When `widerView` is true, `list` reads every open Work and Code thread the
  * turn's window can reach on this host (through `activeWorkRow` for rich row
- * facts) and exposes connected full hub members for remote calls; `wait` and
+ * facts), and with `hubReads` exposes connected full hub members; `wait` and
  * `read` look up across Work and Code on this host, enforcing the target
  * Project's provider rule and per-Project cross-Project read switch. When
  * `widerView` is false, the turn stays strictly on its own Project and mode.
@@ -119,7 +128,7 @@ export interface HostSiblingThreadSourceInput {
 export function hostSiblingThreadSource(input: HostSiblingThreadSourceInput): SiblingThreadSource {
   const host = input.slot.currentHost();
   if (host === undefined) return input.fallback;
-  const remote = input.widerView ? input.slot.currentRemote() : undefined;
+  const remote = input.hubReads ? input.slot.currentRemote() : undefined;
 
   const projectAdmission = (projectId: ProjectId) => {
     const project = host.readProject(projectId);
@@ -137,7 +146,7 @@ export function hostSiblingThreadSource(input: HostSiblingThreadSourceInput): Si
         input.callerProviderInstanceId,
         input.callerModelId,
       ),
-      crossProjectThreadReadsEnabled: project.crossProjectThreadReads === "enabled",
+      crossProjectThreadReadsEnabled: crossProjectThreadsOpen(project),
     };
   };
 
@@ -180,6 +189,12 @@ export function hostSiblingThreadSource(input: HostSiblingThreadSourceInput): Si
     widerView: input.widerView,
     ...(remote === undefined ? {} : { remote }),
     thread: lookupThread,
+    project: (projectId) => {
+      const project = host.readProject(projectId);
+      return project === undefined || project.type === "chat"
+        ? undefined
+        : { projectId, mode: project.type, ...projectAdmission(projectId) };
+    },
     projectThreads: (projectId) =>
       input.callerMode === "code"
         ? host.code

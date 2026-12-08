@@ -1,7 +1,11 @@
-import type { ProviderExecutionPolicy } from "@octant/contracts";
-import { useEffect, useRef, useState } from "react";
+import {
+  MAX_THREAD_MESSAGE_QUEUE_PROMPT_CHARACTERS,
+  type ProviderExecutionPolicy,
+} from "@octant/contracts";
+import { useEffect, useId, useRef, useState } from "react";
 import { EXECUTION_POLICY_LABEL } from "../shell/shellCommandWiring";
 import { AskAnswer, AskWell, OctantApprovalCard } from "../ui/base/OctantApprovalCard";
+import { OctantTextarea } from "../ui/base/OctantTextarea";
 import type { ToolKind } from "./toolKinds";
 import "./provider-level-change.css";
 
@@ -24,6 +28,19 @@ export interface ProviderApprovalPromptProps {
    * this once: the card offers "Allow once" and "Remember for this Project".
    */
   readonly onRememberForProject?: () => void | boolean | Promise<void | boolean>;
+  /**
+   * Present when the ask takes a decline reason: the card offers "Decline with
+   * a reason", whose field's text goes to the agent with the denial. Empty text
+   * is a plain denial through `onAnswer`.
+   */
+  readonly declineWithReason?: (reason: string) => void | boolean | Promise<void | boolean>;
+  /**
+   * Present when the ask may be kept for the agent's session: the card offers
+   * "Allow for this session" beside "Allow once", or, with `sessionOnly`, as
+   * the one answer that proceeds, since the agent offers no one-call allow.
+   */
+  readonly onAllowForSession?: () => void | boolean | Promise<void | boolean>;
+  readonly sessionOnly?: boolean;
   /**
    * The agent asks to change the thread's level instead of to run a tool:
    * the level it would move to from the next turn, and the plan it asks the
@@ -74,6 +91,15 @@ function useApprovalAction() {
 
 export function ProviderApprovalPrompt(props: ProviderApprovalPromptProps) {
   const { busy, error, run } = useApprovalAction();
+  const [declining, setDeclining] = useState(false);
+  const [declineReason, setDeclineReason] = useState("");
+  const reasonFieldId = useId();
+  const reasonField = useRef<HTMLTextAreaElement>(null);
+  // The field takes focus only because the person opened it; the card itself
+  // never does.
+  useEffect(() => {
+    if (declining) reasonField.current?.focus();
+  }, [declining]);
   if (props.levelChange !== undefined) {
     return (
       <LevelChangePrompt
@@ -84,12 +110,70 @@ export function ProviderApprovalPrompt(props: ProviderApprovalPromptProps) {
     );
   }
   const remember = props.onRememberForProject;
+  const declineWithReason = props.declineWithReason;
+  const allowForSession = props.onAllowForSession;
+  if (declining && declineWithReason !== undefined) {
+    const deny = () => {
+      const text = declineReason.trim();
+      return text === "" ? props.onAnswer("denied") : declineWithReason(text);
+    };
+    return (
+      <OctantApprovalCard
+        actions={
+          // Deny is the one answer while the field is open; Back keeps nothing.
+          <>
+            <AskAnswer
+              disabled={busy}
+              onClick={() => {
+                setDeclining(false);
+                setDeclineReason("");
+              }}
+              tone="quiet"
+            >
+              Back
+            </AskAnswer>
+            <AskAnswer disabled={busy} onClick={() => void run(deny)} tone="way-out">
+              Deny
+            </AskAnswer>
+          </>
+        }
+        context={
+          <>
+            {props.command === undefined ? null : (
+              <AskWell label="The call it asks about" text={props.command} />
+            )}
+            <label className="provider-approval__decline-reason" htmlFor={reasonFieldId}>
+              <span>Why you decline, for the agent</span>
+              {/* Enter adds a line: only Deny answers, so a stray key never does. */}
+              <OctantTextarea
+                disabled={busy}
+                id={reasonFieldId}
+                maxLength={MAX_THREAD_MESSAGE_QUEUE_PROMPT_CHARACTERS}
+                onChange={(event) => setDeclineReason(event.target.value)}
+                onKeyDown={(event) => event.stopPropagation()}
+                ref={reasonField}
+                rows={3}
+                value={declineReason}
+              />
+            </label>
+          </>
+        }
+        {...(props.reason === undefined ? {} : { detail: props.reason })}
+        {...(error === undefined ? {} : { error })}
+        kind="permission"
+        label="Provider approval"
+        summary={props.summary}
+      />
+    );
+  }
   return (
     <OctantApprovalCard
       actions={
         // A dialog's order: the way out first, the answer that proceeds last at
         // the trailing edge, so the eye and the Tab key meet it in that order.
-        // Remembering is a further choice between them, so it is the quiet one.
+        // Remembering is a further choice between them, so it is the quiet one;
+        // where the agent offers no one-call allow, keeping the answer for the
+        // session is the answer that proceeds.
         <>
           <AskAnswer
             disabled={busy}
@@ -98,18 +182,39 @@ export function ProviderApprovalPrompt(props: ProviderApprovalPromptProps) {
           >
             Deny
           </AskAnswer>
+          {declineWithReason === undefined ? null : (
+            <AskAnswer
+              className="provider-approval__decline"
+              disabled={busy}
+              onClick={() => setDeclining(true)}
+              tone="quiet"
+            >
+              Decline with a reason
+            </AskAnswer>
+          )}
           {remember === undefined ? null : (
             <AskAnswer disabled={busy} onClick={() => void run(remember)} tone="quiet">
               Remember for this Project
             </AskAnswer>
           )}
-          <AskAnswer
-            disabled={busy}
-            onClick={() => void run(() => props.onAnswer("approved"))}
-            tone="proceed"
-          >
-            {remember === undefined ? "Approve" : "Allow once"}
-          </AskAnswer>
+          {allowForSession === undefined ? null : (
+            <AskAnswer
+              disabled={busy}
+              onClick={() => void run(allowForSession)}
+              tone={props.sessionOnly === true ? "proceed" : "quiet"}
+            >
+              Allow for this session
+            </AskAnswer>
+          )}
+          {allowForSession !== undefined && props.sessionOnly === true ? null : (
+            <AskAnswer
+              disabled={busy}
+              onClick={() => void run(() => props.onAnswer("approved"))}
+              tone="proceed"
+            >
+              {remember === undefined && allowForSession === undefined ? "Approve" : "Allow once"}
+            </AskAnswer>
+          )}
         </>
       }
       context={

@@ -35,6 +35,7 @@ import {
   decodeWorkAttachmentId,
   decodeWorkQuestionnaireResponse,
   type WorkRequestResolution,
+  type ApprovalDeclineReasonOutcome,
   decodeWorkAttachmentMediaType,
   decodeThreadWorkingDirectory,
   decodeWorkMutationRequestId,
@@ -121,6 +122,13 @@ import {
 } from "../composer/composerThreadDraftStore";
 import { useComposerThreadDraft } from "../composer/useComposerThreadDraft";
 import { useThreadMessageQueue } from "../messageQueue/useThreadMessageQueue";
+import { sendDeclineReasonAsMessage, withKeptText } from "../messageQueue/declineReasons";
+import {
+  declineWaitingApprovals,
+  textOnlyPrompt,
+  type ApprovalDecline,
+  type WaitingApprovalsDeclined,
+} from "@octant/client-runtime";
 import { ThreadMessageQueue } from "../messageQueue/ThreadMessageQueue";
 import { ThreadBackgroundWork } from "../code/ThreadBackgroundWork";
 import {
@@ -1119,6 +1127,16 @@ function withoutHostTools(props: WorkThreadWorkspaceProps): WorkThreadWorkspaceP
   };
 }
 
+/** Shown when a message sent now could not decline the approvals it found. */
+const APPROVALS_NOT_DECLINED =
+  "A waiting approval could not be declined, or a new one arrived, so this message was not sent. It is kept here.";
+/** Shown when the draft changed while the waiting approvals were declined. */
+const DRAFT_CHANGED_WHILE_DECLINING =
+  "The waiting approvals were declined, but the message changed meanwhile, so it was not sent. Send it again when it is ready.";
+/** Shown when a queued message the agent took as a reason could not leave the queue. */
+const DELIVERED_STILL_QUEUED =
+  "The agent already has this message as its reason. Remove it from the queue so it is not sent again.";
+
 export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
   const [projectId, setProjectId] = useState<ProjectId | undefined>(given.initialThread?.projectId);
   const serverWorkProject = serverCodeProjectFor(useServerCodeProjects().workProjects, projectId);
@@ -1618,26 +1636,39 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
       );
     }
   }, [props.threadId, props.turnClient, stoppableTurn, forceStop.requestStop]);
-  const answerWorkRequest = useCallback(
-    async (request: WorkRequest, resolution: WorkRequestResolution, secretAnswer?: string) => {
+  const resolveWorkRequest = useCallback(
+    async (
+      request: WorkRequest,
+      resolution: WorkRequestResolution,
+      beside: {
+        readonly secretAnswer?: string;
+        readonly declineReason?: string;
+        readonly keepForSession?: true;
+      } = {},
+    ): Promise<false | { readonly declineReason?: ApprovalDeclineReasonOutcome }> => {
       const requestClient = props.requestClient;
       if (requestClient === undefined) return false;
       const threadKey = String(props.threadId);
       try {
-        await requestClient.execute({
+        const result = await requestClient.execute({
           kind: "resolve-work-request",
           requestId: request.requestId,
           expectedVersion: request.version,
           resolution,
-          // A secret question's answer rides beside its resolution, never in it.
-          ...(secretAnswer === undefined ? {} : { secretAnswer }),
+          // A secret question's answer and a decline reason ride beside the
+          // resolution, never in it.
+          ...(beside.secretAnswer === undefined ? {} : { secretAnswer: beside.secretAnswer }),
+          ...(beside.declineReason === undefined ? {} : { declineReason: beside.declineReason }),
+          ...(beside.keepForSession === true ? { keepForSession: true } : {}),
         });
         if (currentThreadKeyRef.current !== threadKey) return false;
         setStatus(undefined);
         setPendingRequests((current) =>
           current.filter((candidate) => String(candidate.requestId) !== String(request.requestId)),
         );
-        return true;
+        const declineReason =
+          result.kind === "work-request-resolved" ? result.declineReason : undefined;
+        return declineReason === undefined ? {} : { declineReason };
       } catch (error) {
         if (currentThreadKeyRef.current !== threadKey) return false;
         // The host's refusal says why, as when the thread's permissions changed
@@ -1653,6 +1684,109 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
     },
     [props.requestClient, props.threadId],
   );
+  const answerWorkRequest = useCallback(
+    async (request: WorkRequest, resolution: WorkRequestResolution, secretAnswer?: string) =>
+      (await resolveWorkRequest(
+        request,
+        resolution,
+        secretAnswer === undefined ? {} : { secretAnswer },
+      )) !== false,
+    [resolveWorkRequest],
+  );
+  // A reason the runtime did not take with the denial follows as the next
+  // message; one the queue refuses waits in the composer.
+  const declineWorkApproval = async (request: WorkRequest, reason: string) => {
+    const threadKey = String(props.threadId);
+    const answered = await resolveWorkRequest(
+      request,
+      { kind: "approval", approved: false },
+      { declineReason: reason },
+    );
+    if (answered === false) return false;
+    if (answered.declineReason !== "delivered")
+      await sendDeclineReasonAsMessage({
+        queue: messageQueue,
+        mode: "work",
+        reason,
+        keepInComposer: (text) => {
+          if (currentThreadKeyRef.current !== threadKey) return;
+          // Read from the store: the person may have typed while the denial
+          // and the queue answered, after this render captured its text.
+          const next = withKeptText(composerDraft.readFor(threadKey)?.text ?? "", text);
+          composerDraft.setDraft(next, next.length);
+        },
+      });
+    return true;
+  };
+
+  // A message sent now declines the approvals the stack shows, read again
+  // after its declines to see whether a new one arrived. Held in a ref so the
+  // send path reads the requests as they are when it runs.
+  const pendingRequestsRef = useRef(pendingRequests);
+  pendingRequestsRef.current = pendingRequests;
+  const declineForMessageRef = useRef<
+    (reason: string | undefined) => Promise<WaitingApprovalsDeclined>
+  >(async () => "none");
+  declineForMessageRef.current = (reason) =>
+    declineWaitingApprovals({
+      waiting: () =>
+        readOnly || props.requestClient === undefined
+          ? []
+          : pendingRequestsRef.current.flatMap((request) =>
+              request.status === "pending" && request.detail.kind === "approval"
+                ? [
+                    {
+                      id: String(request.requestId),
+                      takesReason: request.detail.answers?.reason === true,
+                    },
+                  ]
+                : [],
+            ),
+      reason,
+      decline: async (approval, declineReason): Promise<ApprovalDecline> => {
+        const request = pendingRequestsRef.current.find(
+          (candidate) => String(candidate.requestId) === approval.id,
+        );
+        // Answered meanwhile, here or elsewhere: nothing is left to decline.
+        if (request === undefined) return "not-delivered";
+        const answered = await resolveWorkRequest(
+          request,
+          { kind: "approval", approved: false },
+          declineReason === undefined ? {} : { declineReason },
+        );
+        if (answered === false) return false;
+        return answered.declineReason === "delivered" ? "delivered" : "not-delivered";
+      },
+    });
+  // Send now on a queued message declines the waiting approvals first, as a
+  // message sent now from the composer does; one the agent took as its
+  // reason leaves the queue instead of being sent again.
+  const sendingQueuedNow = useRef(false);
+  const sendQueuedNow = async (messageId: string) => {
+    // One Send now at a time: a second press would decline the same
+    // approvals again.
+    if (sendingQueuedNow.current) return;
+    sendingQueuedNow.current = true;
+    try {
+      const item = messageQueue.snapshot?.items.find((entry) => entry.messageId === messageId);
+      const declined = await declineForMessageRef.current(
+        item?.payload === undefined ? undefined : textOnlyPrompt(item.payload),
+      );
+      if (declined === "refused") {
+        setStatus(APPROVALS_NOT_DECLINED);
+        return;
+      }
+      const changed = await messageQueue.change(
+        declined === "delivered" ? { kind: "remove", messageId } : { kind: "send-now", messageId },
+      );
+      // The agent has the words already; left queued, they would reach it twice.
+      if (declined === "delivered" && changed === "refused") {
+        setStatus(DELIVERED_STILL_QUEUED);
+      }
+    } finally {
+      sendingQueuedNow.current = false;
+    }
+  };
 
   const dismissWorkRequest = useCallback(
     async (request: WorkRequest) => {
@@ -2640,6 +2774,45 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
             await discardUploadedAttachments();
             return false;
           }
+          // A message going into a paused or held queue is not sent now: the
+          // queue keeps it, so it declines nothing.
+          const queueHeld =
+            messageQueue.snapshot?.paused === true ||
+            messageQueue.snapshot?.holdReason !== undefined;
+          if (timing !== "next-turn" && !queueHeld) {
+            const textOnly =
+              orderedAttachmentIds.length === 0 &&
+              threadMentionIds.length === 0 &&
+              fileMentionPaths.length === 0 &&
+              sideChatReturns.length === 0 &&
+              extensionSelections.length === 0 &&
+              continuation.policy !== "text-only";
+            const declined = await declineForMessageRef.current(textOnly ? promptText : undefined);
+            if (currentThreadKeyRef.current !== sendingThreadId) {
+              await discardUploadedAttachments();
+              return false;
+            }
+            const unchanged = composerDraft.revisionFor(sendingThreadId) === draftRevision;
+            if (declined === "delivered") {
+              // The host journaled the message on the asking turn already.
+              retireStashRecovery?.();
+              continuation.reset();
+              if (unchanged) {
+                composerDraft.clear();
+                threadMentions.clear();
+                fileMentions.clear();
+                extensionDraft.clear();
+              }
+              return true;
+            }
+            if (declined === "refused" || (declined === "declined" && !unchanged)) {
+              await discardUploadedAttachments();
+              setStatus(
+                declined === "refused" ? APPROVALS_NOT_DECLINED : DRAFT_CHANGED_WHILE_DECLINING,
+              );
+              return false;
+            }
+          }
           const result = await messageQueue.enqueue(
             {
               mode: "work",
@@ -3151,6 +3324,20 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
               approved: decision === "approved",
             });
           }}
+          {...(request.detail.answers?.reason === true
+            ? { declineWithReason: (reason: string) => declineWorkApproval(request, reason) }
+            : {})}
+          {...(request.detail.answers?.session === undefined
+            ? {}
+            : {
+                onAllowForSession: async () =>
+                  (await resolveWorkRequest(
+                    request,
+                    { kind: "approval", approved: true },
+                    { keepForSession: true },
+                  )) !== false,
+                sessionOnly: request.detail.answers.session === "only",
+              })}
           summary={`${request.detail.action}: ${request.detail.description}`}
           {...(thread === undefined ? {} : { reason: approvalReason(workModeOf(thread.access)) })}
           {...(levelChange === undefined
@@ -4001,6 +4188,7 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
                 <ThreadMessageQueue
                   connectionLost={connectionLost}
                   queue={messageQueue}
+                  sendNow={sendQueuedNow}
                   showUnavailable={queueFollowUp}
                 />
               </>

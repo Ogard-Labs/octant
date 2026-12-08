@@ -520,7 +520,20 @@ export interface ProviderApprovalAnswer {
    * driver reads the host's default.
    */
   readonly persistence?: PermissionPersistence;
+  /**
+   * Why the person declined, read only on a denial. A driver whose runtime
+   * takes text with a refusal hands it on and answers `reasonDelivered`; one
+   * that ignores it stays valid, and the host sends the reason as the
+   * person's next message instead.
+   */
+  readonly reason?: string;
 }
+
+/**
+ * What a driver says after an answer was delivered. Nothing means the reason,
+ * if one was given, did not reach the runtime.
+ */
+export type ProviderApprovalAnswered = void | { readonly reasonDelivered: true };
 
 export interface ProviderUserInputAnswer {
   readonly sessionId: ProviderSessionId;
@@ -878,7 +891,9 @@ export interface ProviderConnection {
    * omits it and a host fails closed.
    */
   readonly forceStop?: (sessionId: ProviderSessionId) => Effect.Effect<void, ProviderFailure>;
-  readonly answerApproval: (input: ProviderApprovalAnswer) => Effect.Effect<void, ProviderFailure>;
+  readonly answerApproval: (
+    input: ProviderApprovalAnswer,
+  ) => Effect.Effect<ProviderApprovalAnswered, ProviderFailure>;
   /**
    * The pending call behind an approval request this connection raised and
    * has not had answered, for an automatic reviewer on the host: its tool, the

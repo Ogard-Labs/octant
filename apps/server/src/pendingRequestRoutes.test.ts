@@ -179,6 +179,45 @@ describe("pending request route", () => {
     }
   });
 
+  it("offers Allow for this session to every reader that asked for it, and never to an agent", async () => {
+    const answers = { reason: true, session: "offered" } as const;
+    const code = decodePendingRequest({ ...codeApproval, answers });
+    const work = decodePendingRequest({ ...workApproval, answers });
+    const { route } = fixture({ code: [code], work: [work], chat: [] });
+    const read = async (search: string, agent = false) => {
+      const sent = request(search);
+      sent.headers.set("accept", PENDING_REQUEST_APPROVAL_SUBJECTS_MEDIA_TYPE);
+      if (agent) {
+        const deviceId = "22222222-2222-4222-8222-222222222222";
+        bindPrincipalRouteContext(sent, {
+          principal: createRemoteDevicePrincipal({
+            hostId: "11111111-1111-4111-8111-111111111111" as StableHostId,
+            deviceId: deviceId as DeviceId,
+            credentialGeneration: 1,
+            origin: "octant-agent-access",
+            protocolVersion: 1,
+            capabilityDigest: "b".repeat(64),
+            sessionId: "33333333-3333-4333-8333-333333333333" as RemoteSessionId,
+            admittedBy: "host-person",
+          }),
+          scopeId: decodeWindowId(deviceId),
+        });
+      }
+      const response = await route(sent);
+      return { status: response?.status, body: await response?.json() };
+    };
+    const asked = await read("?reads=approval-answers");
+    expect(asked.status).toBe(200);
+    expect(asked.body.requests).toEqual([code, work]);
+    const narrowed = await read(`?threadId=${String(code.threadId)}&reads=approval-answers`);
+    expect(narrowed.body.requests).toEqual([code]);
+    expect((await read("")).body.requests).toEqual([codeApproval, workApproval]);
+    const agent = await read("?reads=approval-answers", true);
+    expect(agent.body.requests).toHaveLength(2);
+    for (const item of agent.body.requests) expect(item).not.toHaveProperty("answers");
+    expect((await read("?reads=approval-answers&reads=approval-answers")).status).toBe(400);
+  });
+
   it("lists a finished turn's decision for a local window, oldest first among requests", async () => {
     const { route } = fixture({ code: [codeApproval, codeDecision] });
     const response = await route(request());

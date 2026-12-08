@@ -17,6 +17,11 @@ import {
   MAX_CODE_SELECTED_GIT_HUNKS,
 } from "./gitHunks";
 import { personDecides } from "./hostAnswer";
+import {
+  ApprovalAnswerOffers,
+  ApprovalDeclineReason,
+  ApprovalDeclineReasonOutcome,
+} from "./approvalAnswers";
 import { HarnessRetryEventFields } from "./harnessRetry";
 import { AccountMoveTextHandoffCause, ContextHandoffOmissions } from "./contextHandoff";
 import { ProviderChildActivityEvent } from "./providers";
@@ -1352,7 +1357,29 @@ const AnswerProviderApproval = Schema.Struct({
    * offers it; otherwise the answer allows this one ask.
    */
   rememberForProject: Schema.optional(Schema.Literal(true)),
-});
+  /**
+   * With `denied`, on an ask whose `approval-requested` offers `answers.reason`:
+   * why the person declined. The host hands it to the runtime with the denial
+   * where the runtime takes one, and journals it as the answerer's message on
+   * the asking turn; the result's `declineReason` says whether it did.
+   */
+  reason: Schema.optional(ApprovalDeclineReason),
+  /**
+   * With `approved`, on an ask whose `approval-requested` offers
+   * `answers.session`: the person chose Allow for this session. The host keeps
+   * it only while the thread still keeps answers for its session; otherwise
+   * the answer allows this one call.
+   */
+  keepForSession: Schema.optional(Schema.Literal(true)),
+}).check(
+  Schema.makeFilter((answer) => answer.reason === undefined || answer.decision === "denied", {
+    jsonSchema: {},
+  }),
+  Schema.makeFilter(
+    (answer) => answer.keepForSession === undefined || answer.decision === "approved",
+    { jsonSchema: {} },
+  ),
+);
 const ForceStopProviderTurn = Schema.Struct({
   kind: Schema.Literal("force-stop-provider-turn"),
   ...OperationScope,
@@ -1938,6 +1965,11 @@ const ProviderTurnResult = Schema.Struct({
   failure: Schema.optional(CodeOperationFailure),
   /** The host proved that preparation ended before this attempt could launch. */
   admission: Schema.optional(Schema.Literal("refused")),
+  /**
+   * On a denial that carried a reason: whether the runtime took it with the
+   * denial. Absent when no reason was passed on.
+   */
+  declineReason: Schema.optional(ApprovalDeclineReasonOutcome),
 })
 
   .check(
@@ -2233,6 +2265,8 @@ const ApprovalAnsweredEvent = Schema.Struct({
    * (`next-turn`). Absent on every other answer and in older journals.
    */
   levelChangeApplied: Schema.optional(Schema.Literals(["in-place", "next-turn"])),
+  /** The allow was kept for the provider session. Absent on a one-call allow. */
+  kept: Schema.optional(Schema.Literal("session")),
 });
 
 const ApprovalEvent = Schema.Struct({
@@ -2274,6 +2308,13 @@ const ApprovalEvent = Schema.Struct({
    * machine. Absent on every other approval.
    */
   canRememberForProject: Schema.optional(Schema.Literal(true)),
+  /**
+   * What a provider runtime's tool-call ask can be answered with beyond Deny
+   * and Approve. Set only on such an ask, and sent only to a reader that asks
+   * for it (`APPROVAL_ANSWERS_READ`): an older client refuses an ask holding
+   * a field it does not know.
+   */
+  answers: Schema.optional(ApprovalAnswerOffers),
   /**
    * Legacy mark from approvals for physical-device and distribution effects,
    * which no longer exist. Nothing sets or reads it now. It stays in the schema

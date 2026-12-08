@@ -373,6 +373,7 @@ export function wireZen(deps: ZenDependencies) {
       callerMode: "work",
       windowId,
       widerView: true,
+      hubReads: true,
       callerProviderInstanceId: thread.providerInstanceId,
       callerModelId: thread.modelId,
       fallback: NO_THREADS,

@@ -376,6 +376,8 @@ export const MOBILE_COPY = {
     "Approve or reject on the desktop host. High-risk approval challenges stay local-host-only.",
   approvalAllow: "Allow",
   approvalAllowSession: "Allow this session",
+  /** The agent's runtime keeps this answer for the rest of its session. */
+  approvalAllowForSession: "Allow for this session",
   toolApprovalAllowServer: "Allow all tools of this server",
   toolApprovalAllowServerOnThread: "Allow this server in this thread",
   toolApprovalAllowToolOnly: "Allow only this tool",
