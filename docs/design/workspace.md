@@ -6208,8 +6208,10 @@ only, with no telemetry and no copy kept by the shell.
   no authority (maintainer decision, 2026-12-07). The Terminal tool starts the
   shell when it opens, keeps it while the person looks at another tool, and
   stops it when its tab closes. A server Work Project instead uses the explicit
-  person-operated SSH terminal in its bound Settings row, with Developer
-  tools required throughout its lifetime; its Full remote posture and exact
+  person-operated SSH terminal in its bound Settings row, offered whatever
+  the Developer tools switch says outside Strict and only with it on under
+  Strict, which then holds throughout the shell's lifetime (maintainer
+  decision, 2026-12-08); its Full remote posture and exact
   window/registry/binding checks are owned by
   [Server Projects](server-projects.md#threads). It confers no task
   authority and a closed SSH session is not proof all remote programs ended.

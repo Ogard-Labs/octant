@@ -253,8 +253,14 @@ const DEVICE_TERMINAL_COMMANDS: ReadonlySet<ProjectTerminalCommand["kind"]> = ne
 /** Where a server Project's terminal logs in. Canonical: docs/design/server-projects.md § Threads. */
 export interface ServerProjectTerminalTarget {
   readonly mode: "code" | "work";
-  /** Only a person's Work shell depends on this presentation choice. */
-  readonly interactiveAllowed?: boolean;
+  /** The Work Project's Developer tools switch. */
+  readonly developerTools?: boolean;
+  /**
+   * Strict for the Work Project now; absent counts as on. A person's Work
+   * shell needs Developer tools only under Strict: outside it the shell is
+   * theirs, as a terminal app's is (maintainer decision, 2026-12-08).
+   */
+  readonly strict?: boolean;
   /** The captured Work binding and registered server still identify the same login. */
   readonly current?: () => boolean;
   /** Derived from the Project, server, and folder, so a rebound Project ends its shells. */
@@ -1478,10 +1484,10 @@ export class ProjectTerminalService {
     device?: { readonly actor: EventActorValue; readonly binding?: ProjectTerminalDeviceBinding },
   ): Promise<ProjectTerminalResult> {
     const work = authority.server.mode === "work";
-    if (work && authority.server.interactiveAllowed !== true)
+    if (work && !serverWorkShellAllowed(authority.server))
       return refused(
         "unavailable",
-        "Turn on this Work Project's Developer tools to open your terminal.",
+        "Under Strict, turn on this Work Project's Developer tools to open your terminal.",
       );
     if (command.folder !== undefined || (work && command.workThreadId !== undefined)) {
       return refused("unavailable", "That folder is not one of this Project's folders.");
@@ -1499,7 +1505,7 @@ export class ProjectTerminalService {
         this.#startingServerWork.get(String(command.terminalId))?.cancelled !== true &&
         fresh.kind === "allowed-on-server" &&
         fresh.server.mode === "work" &&
-        fresh.server.interactiveAllowed === true &&
+        serverWorkShellAllowed(fresh.server) &&
         authority.server.current?.() === true &&
         String(fresh.bindingRevisionId) === String(authority.bindingRevisionId)
       );
@@ -2045,6 +2051,11 @@ function deviceBindingMatches(
  */
 function viewerKey(scopeId: WindowId, binding: ProjectTerminalDeviceBinding | undefined): string {
   return binding === undefined ? String(scopeId) : `${String(scopeId)}\n${binding.sessionId}`;
+}
+
+/** A person's server Work shell needs the Developer tools switch only under Strict. */
+function serverWorkShellAllowed(server: ServerProjectTerminalTarget): boolean {
+  return server.strict === false || server.developerTools === true;
 }
 
 function refused(
