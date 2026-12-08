@@ -283,56 +283,79 @@ const STACK_TEXT_LINES = 64;
 const STACK_TEXT_LINE_CHARACTERS = 4_096;
 
 /**
- * The first frame outside React's own file, as a file and a 1-based line. The
- * text is the page's, so anything that is not a plain `at … (address:line:col)`
- * frame with an absolute address is skipped, and the column and function name
- * are never taken.
+ * The first frame outside React's own file, as a file and a 1-based line, by
+ * the structured rule: React's file is the first frame's, the creator is the
+ * first frame in another file, and a creator that cannot be used gives the
+ * name alone rather than a later frame. The text is the page's, so the column,
+ * function name and message are never taken.
  */
 function creatorFromStackText(
   step: Extract<ComponentWalkStep, { readonly kind: "read-creation-stack" }>,
   text: string,
 ): ComponentWalkStep {
-  const frames = stackTextFrames(text);
-  const react = frames[0]?.url;
-  for (const frame of frames) {
-    if (frame.url === react) continue;
+  const named = reported("react", step.position.name, undefined);
+  const [react, ...rest] = stackTextFrames(text);
+  if (react === undefined || react === "unusable") return named;
+  for (const frame of rest) {
+    if (frame === "unusable") return named;
+    if (frame.url === react.url) continue;
     const file = cleanSourceFile(frame.url);
     const line = sourcePosition(frame.line);
-    if (file !== undefined && line !== undefined)
-      return reported("react", step.position.name, file, line);
+    return file === undefined || line === undefined
+      ? named
+      : reported("react", step.position.name, file, line);
   }
-  return reported("react", step.position.name, undefined);
+  return named;
 }
 
+/**
+ * The `at …` lines of a V8 stack text, each as an address and a line, or
+ * unusable. Lines naming no location (`<anonymous>`, `native`, an `eval at`
+ * frame) are left out, as the structured frames list none for them.
+ */
 function stackTextFrames(
   text: string,
-): ReadonlyArray<{ readonly url: string; readonly line: number }> {
-  const frames: Array<{ readonly url: string; readonly line: number }> = [];
+): ReadonlyArray<{ readonly url: string; readonly line: number } | "unusable"> {
+  const frames: Array<{ readonly url: string; readonly line: number } | "unusable"> = [];
   for (const raw of text.slice(0, STACK_TEXT_CHARACTERS).split("\n", STACK_TEXT_LINES)) {
     const entry = raw.trim();
-    if (!entry.startsWith("at ") || entry.length > STACK_TEXT_LINE_CHARACTERS) continue;
-    let location = entry.slice("at ".length);
-    if (location.endsWith(")")) {
-      const open = location.lastIndexOf("(");
-      if (open === -1) continue;
-      location = location.slice(open + 1, -1);
+    if (!entry.startsWith("at ")) continue;
+    if (entry.length > STACK_TEXT_LINE_CHARACTERS) {
+      frames.push("unusable");
+      continue;
     }
+    const location = stackFrameLocation(entry.slice("at ".length));
+    if (entry.includes("eval at ") || /^(?:<anonymous>|native|unknown location)/.test(location))
+      continue;
     const columnAt = location.lastIndexOf(":");
     const lineAt = columnAt <= 0 ? -1 : location.lastIndexOf(":", columnAt - 1);
-    if (lineAt <= 0) continue;
     const line = location.slice(lineAt + 1, columnAt);
-    const column = location.slice(columnAt + 1);
     const url = location.slice(0, lineAt);
-    if (
-      !/^\d{1,8}$/.test(line) ||
-      !/^\d{1,8}$/.test(column) ||
-      // An absolute address only: `<anonymous>`, `native` and an `eval at …`
-      // frame name no file.
-      !/^(?:[A-Za-z][A-Za-z0-9+.-]*:\/\/|\/)/.test(url) ||
-      /[\s()]/.test(url)
-    )
-      continue;
-    frames.push({ url, line: Number(line) });
+    frames.push(
+      lineAt > 0 &&
+        /^\d{1,8}$/.test(line) &&
+        /^\d{1,8}$/.test(location.slice(columnAt + 1)) &&
+        /^(?:[A-Za-z][A-Za-z0-9+.-]*:\/\/|\/)/.test(url) &&
+        !/\s/.test(url)
+        ? { url, line: Number(line) }
+        : "unusable",
+    );
   }
   return frames;
+}
+
+/**
+ * `fn (address:line:column)` or a bare `address:line:column`. The address is
+ * taken from the first parenthesis that opens an absolute address, so a path
+ * keeps its own parentheses (`/src/routes/(auth)/login.tsx`).
+ */
+function stackFrameLocation(frame: string): string {
+  if (!frame.endsWith(")")) return frame;
+  const address = /[A-Za-z][A-Za-z0-9+.-]*:\/\/|\//y;
+  for (let open = frame.indexOf("("); open !== -1; open = frame.indexOf("(", open + 1)) {
+    address.lastIndex = open + 1;
+    if (address.test(frame)) return frame.slice(open + 1, -1);
+  }
+  const open = frame.lastIndexOf("(");
+  return open === -1 ? frame : frame.slice(open + 1, -1);
 }

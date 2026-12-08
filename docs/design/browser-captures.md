@@ -423,14 +423,19 @@ description exists only in the composer's draft.
     page, so a headless page's error has them and a desktop page's usually
     does not: the desktop attaches its debugger only for a read (checked in
     Chrome on 2026-12-08). Then the same answer's formatted stack text (the
-    error's description) is read instead, by the same rule, and only a file
-    and a 1-based line are taken from it, never the column, the function
-    name or the message (maintainer decision, 2026-12-08). Only the first
-    64 lines and 64 KiB are looked at, and a line that is not a plain
-    `at … (address:line:column)` frame with an absolute address, such as
-    `<anonymous>`, `native` or an `eval at` frame, is skipped. A stack wholly
-    in React's runtime, or a text with no usable frame, gives the name
-    alone. Listing a fiber whose `_debugStack` is not yet formatted makes the
+    error's description) is read instead, and only a file and a 1-based line
+    are taken from it, never the column, the function name or the message
+    (maintainer decision, 2026-12-08). The structured rule holds: React's
+    file is the first frame's, the creator is the first frame in another
+    file, and a creator whose address or line cannot be used (not an
+    absolute address, a quote or a line break in it, a line of 0) gives the
+    name alone rather than a later frame. Frames that name no location
+    (`<anonymous>`, `native`, `eval at …`) are passed over, as the
+    structured frames list none for them. A path keeps its own parentheses
+    (`/src/routes/(auth)/login.tsx`). Only the first 64 lines and 64 KiB of
+    the text are looked at, and a line over 4,096 characters is unusable. A
+    stack wholly in React's runtime, or a text with no usable frame, gives
+    the name alone. Listing a fiber whose `_debugStack` is not yet formatted makes the
     debugger format it, which runs the page's own `Error.prepareStackTrace`
     if the page set one: a React read may let that page function run, at
     most once per fiber listed, and the page can tell a read happened.

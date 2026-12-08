@@ -2632,6 +2632,17 @@ describe.skipIf(chrome === undefined)(
       // error with no debugger recording stacks. Playwright records from a
       // page's first script, so this Chrome loads the page on its own and the
       // shared capture sequence attaches over the raw protocol afterwards.
+      // Every wait shares one deadline well inside the test's own, so the
+      // cleanup below always runs.
+      const deadline = AbortSignal.timeout(20_000);
+      const bounded = <T>(work: Promise<T>) =>
+        new Promise<T>((resolve, reject) => {
+          const expire = () => reject(new Error("The unrecorded-stack Chrome did not answer."));
+          if (deadline.aborted) expire();
+          deadline.addEventListener("abort", expire, { once: true });
+          work.then(resolve, reject).finally(() => deadline.removeEventListener("abort", expire));
+        });
+      const pause = () => bounded(new Promise((resolve) => setTimeout(resolve, 50)));
       const profile = await mkdtemp(join(tmpdir(), "octant-unrecorded-stack-"));
       const started = spawn(
         chrome ?? "",
@@ -2648,45 +2659,57 @@ describe.skipIf(chrome === undefined)(
         ],
         { stdio: ["ignore", "ignore", "pipe"] },
       );
-      const exited = new Promise((resolve) => started.once("exit", resolve));
+      // A spawn that fails emits `error` and never `exit`.
+      const ended = new Promise<void>((resolve) => {
+        started.once("exit", () => resolve());
+        started.once("error", () => resolve());
+      });
+      let socket: WebSocket | undefined;
       try {
-        const address = await new Promise<string>((resolve, reject) => {
-          let output = "";
-          started.stderr.on("data", (chunk: Buffer) => {
-            output += chunk.toString();
-            const found = /ws:\/\/\S+/.exec(output);
-            if (found !== null) resolve(found[0]);
-          });
-          started.once("exit", () => reject(new Error("Chrome exited before listening.")));
-        });
-        const socket = new WebSocket(address);
-        await new Promise((resolve, reject) => {
-          socket.addEventListener("open", resolve, { once: true });
-          socket.addEventListener("error", reject, { once: true });
-        });
+        const address = await bounded(
+          new Promise<string>((resolve, reject) => {
+            let output = "";
+            started.stderr.on("data", (chunk: Buffer) => {
+              output += chunk.toString();
+              const found = /ws:\/\/\S+/.exec(output);
+              if (found !== null) resolve(found[0]);
+            });
+            void ended.then(() => reject(new Error("Chrome exited before listening.")));
+          }),
+        );
+        const opened = new WebSocket(address);
+        socket = opened;
+        await bounded(
+          new Promise((resolve, reject) => {
+            opened.addEventListener("open", resolve, { once: true });
+            opened.addEventListener("error", reject, { once: true });
+          }),
+        );
         let id = 0;
         const replies = new Map<number, (reply: Record<string, unknown>) => void>();
-        socket.addEventListener("message", (event) => {
+        opened.addEventListener("message", (event) => {
           const reply = JSON.parse(String(event.data)) as Record<string, unknown>;
           if (typeof reply.id === "number") replies.get(reply.id)?.(reply);
         });
         const raw = (method: string, params: object = {}, sessionId?: string) =>
-          new Promise<Record<string, unknown>>((resolve, reject) => {
-            id += 1;
-            replies.set(id, (reply) =>
-              reply.error === undefined
-                ? resolve((reply.result ?? {}) as Record<string, unknown>)
-                : reject(new Error(JSON.stringify(reply.error))),
-            );
-            socket.send(
-              JSON.stringify({
-                id,
-                method,
-                params,
-                ...(sessionId === undefined ? {} : { sessionId }),
-              }),
-            );
-          });
+          bounded(
+            new Promise<Record<string, unknown>>((resolve, reject) => {
+              id += 1;
+              replies.set(id, (reply) =>
+                reply.error === undefined
+                  ? resolve((reply.result ?? {}) as Record<string, unknown>)
+                  : reject(new Error(JSON.stringify(reply.error))),
+              );
+              opened.send(
+                JSON.stringify({
+                  id,
+                  method,
+                  params,
+                  ...(sessionId === undefined ? {} : { sessionId }),
+                }),
+              );
+            }),
+          );
         let target: string | undefined;
         while (target === undefined) {
           const { targetInfos } = (await raw("Target.getTargets")) as {
@@ -2695,7 +2718,7 @@ describe.skipIf(chrome === undefined)(
           target = targetInfos.find(
             (info) => info.type === "page" && info.url.endsWith("/feedback-react"),
           )?.targetId;
-          if (target === undefined) await new Promise((resolve) => setTimeout(resolve, 50));
+          if (target === undefined) await pause();
         }
         const { sessionId } = (await raw("Target.attachToTarget", {
           targetId: target,
@@ -2704,12 +2727,9 @@ describe.skipIf(chrome === undefined)(
         const page = async (expression: string) =>
           (
             (await raw("Runtime.evaluate", { expression, returnByValue: true }, sessionId))
-              .result as {
-              value?: unknown;
-            }
+              .result as { value?: unknown }
           ).value;
-        while ((await page("document.readyState")) !== "complete")
-          await new Promise((resolve) => setTimeout(resolve, 50));
+        while ((await page("document.readyState")) !== "complete") await pause();
         const viewport = (await page("[innerWidth, innerHeight]")) as [number, number];
         const port: BrowserFeedbackCapturePort = {
           send: (method, parameters, session) =>
@@ -2721,13 +2741,10 @@ describe.skipIf(chrome === undefined)(
         };
         const point = { x: 160 / viewport[0], y: 125 / viewport[1] };
         for (let pick = 0; pick < 2; pick += 1) {
-          const picked = await captureBrowserFeedbackPoint(
-            port,
-            point,
-            new AbortController().signal,
-            true,
-            { propertyReads: 32, depth: 8 },
-          );
+          const picked = await captureBrowserFeedbackPoint(port, point, deadline, true, {
+            propertyReads: 32,
+            depth: 8,
+          });
           expect(picked).toMatchObject({
             status: "described",
             component: {
@@ -2740,13 +2757,22 @@ describe.skipIf(chrome === undefined)(
           expect(picked.status === "described" && picked.component?.source?.column).toBeUndefined();
         }
         expect(await page("window.stackHookCalls")).toBeLessThanOrEqual(1);
-        socket.close();
       } finally {
+        socket?.close();
+        // Ask Chrome to quit, then force it after five seconds.
+        const settled = (ms: number) =>
+          Promise.race([
+            ended.then(() => true),
+            new Promise<boolean>((resolve) => setTimeout(() => resolve(false), ms)),
+          ]);
         started.kill("SIGTERM");
-        await exited;
-        await rm(profile, { recursive: true, force: true });
+        if (!(await settled(5_000))) {
+          started.kill("SIGKILL");
+          await settled(5_000);
+        }
+        await rm(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
       }
-    });
+    }, 60_000);
 
     it.each([
       "/feedback",
