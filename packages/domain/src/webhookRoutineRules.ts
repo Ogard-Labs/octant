@@ -11,6 +11,7 @@ import {
   AUTOMATION_WEBHOOK_ENDPOINT_FILTER,
   AUTOMATION_WEBHOOK_FOLD_BY_FILTER,
   AUTOMATION_WEBHOOK_FOLD_SECONDS_FILTER,
+  AUTOMATION_WEBHOOK_MAX_AGE_FILTER,
 } from "@octant/contracts";
 
 /** One delivery as the spoke keeps it: no signature, timestamp or id header. */
@@ -56,6 +57,8 @@ export interface WebhookFold {
 export interface WebhookRoutineRules {
   readonly conditions: ReadonlyArray<WebhookCondition>;
   readonly fold?: WebhookFold;
+  /** A delivery the hub received longer ago than this starts nothing. */
+  readonly maxAgeMinutes?: number;
 }
 
 /** `fold-by` without `fold-seconds` folds over two minutes. */
@@ -136,6 +139,7 @@ export function readWebhookRoutineRules(
   const conditions: WebhookCondition[] = [];
   let foldSeconds: number | undefined;
   let foldBy: WebhookExpression | undefined;
+  let maxAgeMinutes: number | undefined;
   for (const key of Object.keys(filters).sort(compareKeys)) {
     const value = filters[key]?.trim() ?? "";
     if (key === AUTOMATION_WEBHOOK_ENDPOINT_FILTER) continue;
@@ -143,6 +147,12 @@ export function readWebhookRoutineRules(
       if (value === "") continue;
       foldSeconds = wholeNumber(value, 10, 3_600);
       if (foldSeconds === undefined) return { status: "refused", kind: "unreadable-value", key };
+      continue;
+    }
+    if (key === AUTOMATION_WEBHOOK_MAX_AGE_FILTER) {
+      if (value === "") continue;
+      maxAgeMinutes = wholeNumber(value, 1, 1_440);
+      if (maxAgeMinutes === undefined) return { status: "refused", kind: "unreadable-value", key };
       continue;
     }
     if (key === AUTOMATION_WEBHOOK_FOLD_BY_FILTER) {
@@ -166,7 +176,14 @@ export function readWebhookRoutineRules(
           seconds: foldSeconds ?? WEBHOOK_FOLD_DEFAULT_SECONDS,
           ...(foldBy === undefined ? {} : { by: foldBy }),
         };
-  return { status: "read", rules: { conditions, ...(fold === undefined ? {} : { fold }) } };
+  return {
+    status: "read",
+    rules: {
+      conditions,
+      ...(fold === undefined ? {} : { fold }),
+      ...(maxAgeMinutes === undefined ? {} : { maxAgeMinutes }),
+    },
+  };
 }
 
 function wholeNumber(value: string, minimum: number, maximum: number): number | undefined {
@@ -369,4 +386,13 @@ export function foldWebhookDeliveries(input: {
     shown: shown.sort(byTime).map(({ id, count }) => ({ id, count })),
     left: left.sort(byTime).map(({ id }) => id),
   };
+}
+
+/** Whether a delivery the hub received at `receivedAt` is past the routine's maximum age. */
+export function webhookDeliveryTooOld(
+  rules: WebhookRoutineRules,
+  receivedAt: number,
+  nowMs: number,
+): boolean {
+  return rules.maxAgeMinutes !== undefined && nowMs - receivedAt > rules.maxAgeMinutes * 60_000;
 }

@@ -1899,6 +1899,8 @@ export type AutomationListResponse = typeof AutomationListResponse.Type;
 
 export const AutomationDetailResponse = Schema.Struct({
   eventSource: Schema.optional(AutomationEventSourceCheckpoint),
+  /** Events the routine's source left out while it watched, since it was last armed. */
+  eventSourceNotRun: Schema.optional(NonNegativeInt),
   fileSource: Schema.optional(AutomationFileSourceSummary),
   finishWait: Schema.optional(AutomationFinishWaitRecord),
   kind: Schema.Literal("automation-detail"),

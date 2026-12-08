@@ -1230,6 +1230,9 @@ function AutomationDetail(props: {
         <AutomationEventSourceStatus
           automation={automation}
           source={controller.detail.eventSource}
+          {...(controller.detail.eventSourceNotRun === undefined
+            ? {}
+            : { notRun: controller.detail.eventSourceNotRun })}
           execute={controller.execute}
           refresh={controller.retryDetail}
         />

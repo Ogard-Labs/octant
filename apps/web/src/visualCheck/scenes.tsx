@@ -16,6 +16,7 @@ import { ArtifactLibraryView } from "../artifacts/ArtifactLibraryView";
 import { ArtifactDockList } from "../dockModules/ArtifactsModule";
 import { INITIAL_ARTIFACT_FILTERS } from "../artifacts/useArtifactLibrary";
 import { AutomationCenter } from "../automation/AutomationCenter";
+import { AutomationEventSourceStatus } from "../automation/AutomationEventSourceStatus";
 import { RoutineEventFields } from "../automation/RoutineEventFields";
 import { initialRoutineScheduleState } from "../automation/RoutineScheduleFields";
 import { CodeWhereControl } from "../code/composer/CodeWhereControl";
@@ -48,6 +49,8 @@ import {
   ARTIFACT_LISTING,
   automationCatalog,
   automationClient,
+  webhookRoutine,
+  WEBHOOK_ROUTINE_SOURCE,
   CODE_PROJECT,
   CODE_SOURCES,
   CODE_TAB,
@@ -893,6 +896,20 @@ const RENDERERS: ReadonlyArray<SceneRenderer> = [
             onChange={noop}
           />
         </form>
+      </Pane>
+    ),
+  },
+  {
+    id: "routine-webhook-detail",
+    render: () => (
+      <Pane padded>
+        <AutomationEventSourceStatus
+          automation={webhookRoutine()}
+          source={WEBHOOK_ROUTINE_SOURCE}
+          notRun={3}
+          execute={async () => ({ kind: "unconfirmed" }) as never}
+          refresh={noop}
+        />
       </Pane>
     ),
   },

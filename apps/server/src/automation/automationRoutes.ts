@@ -525,6 +525,7 @@ async function handleGet(
   });
   const fileSource = dependencies.projection.getFileSourceSummary(automationId);
   const eventSource = dependencies.projection.getEventSource(automationId);
+  const eventSourceNotRun = dependencies.projection.getEventSourceNotRun(automationId);
   const finishWait = includeThreadFinished
     ? dependencies.projection.getFinishWait(automationId)
     : undefined;
@@ -534,6 +535,9 @@ async function handleGet(
       kind: "automation-detail",
       ...(fileSource === undefined ? {} : { fileSource }),
       ...(eventSource === undefined ? {} : { eventSource }),
+      ...(eventSource === undefined || eventSourceNotRun === undefined
+        ? {}
+        : { eventSourceNotRun }),
       ...(finishWait === undefined ? {} : { finishWait }),
       automation: { ...definition, trigger: shown.trigger(definition, definition.trigger) },
       runs: runs.runs.map((run) => shown.run(definition, run)),

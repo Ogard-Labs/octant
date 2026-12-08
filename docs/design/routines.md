@@ -184,7 +184,12 @@ Chat still take no app-managed tools.
   the group's latest delivery is the event, labelled "latest of N". The
   spoke records each group's members among its seven-day claims, so the
   count survives the earlier ones being read. Runs are fewer and later by up
-  to the window plus one look. An unknown key or an unreadable value binds no source, so Save
+  to the window plus one look. `max-age-minutes` (1 to 1,440) leaves out a
+  delivery the hub received longer ago. The order is age, then replay key,
+  then conditions, then folding. The routine's detail counts the deliveries
+  its source left out while it watched since it was last armed (a creation
+  or a re-arm starts the count again); the count is rebuilt from the
+  journaled checkpoints, so it adds nothing to the journal. An unknown key or an unreadable value binds no source, so Save
   refuses it and a stored routine with one stops as `source-unavailable`.
   A trigger holds at most 21 filter keys and a source offers at most 21
   fields, for every source: that fits a webhook routine's 16 conditions

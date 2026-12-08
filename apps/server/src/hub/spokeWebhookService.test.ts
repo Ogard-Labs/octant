@@ -309,6 +309,19 @@ describe("a webhook routine's conditions and the bodies it reads", () => {
     expect(closed.window).toEqual([`${created.endpointId}:burst-49`]);
   });
 
+  it("leaves a delivery older than the routine's maximum age out of its events", async () => {
+    const { service, created, send, clock } = await pullRequests();
+    send("old", { action: "opened", n: 1 });
+    clock.now += 31 * 60_000;
+    send("fresh", { action: "opened", n: 2 });
+    const read = await readEvents(service, created.endpointId, { "max-age-minutes": "30" });
+    expect(read.events.map((event) => event.id)).toEqual([`${created.endpointId}:fresh`]);
+    expect(read.window).toEqual([`${created.endpointId}:old`, `${created.endpointId}:fresh`]);
+    await expect(
+      readEvents(service, created.endpointId, { "max-age-minutes": "1441" }),
+    ).rejects.toThrow("did not bind");
+  });
+
   it("removes leftover body files at start and when the endpoint is removed", async () => {
     const { service, created, send, directory, state, clock } = await pullRequests();
     send("kept", { action: "opened" });

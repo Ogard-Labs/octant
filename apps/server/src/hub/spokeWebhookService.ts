@@ -17,6 +17,7 @@ import {
   AUTOMATION_WEBHOOK_FOLD_BY_FILTER,
   AUTOMATION_WEBHOOK_FOLD_SECONDS_FILTER,
   AUTOMATION_WEBHOOK_INTEGRATION_ID,
+  AUTOMATION_WEBHOOK_MAX_AGE_FILTER,
   AUTOMATION_WEBHOOK_SOURCE_ID,
   HUB_WEBHOOK_MAX_ENDPOINTS_PER_SPOKE,
   HubMemberId,
@@ -42,6 +43,7 @@ import {
   replacedWebhookSecretVerifies,
   foldWebhookDeliveries,
   webhookDeliveryMatches,
+  webhookDeliveryTooOld,
   webhookFoldKey,
   type WebhookFold,
   type WebhookRequest,
@@ -644,6 +646,12 @@ export class SpokeWebhookService {
                 required: false,
                 placeholder: "body.pull_request.number",
               },
+              {
+                id: AUTOMATION_WEBHOOK_MAX_AGE_FILTER,
+                label: "Skip deliveries older than (minutes, 1–1440)",
+                required: false,
+                placeholder: "60",
+              },
             ],
           },
         ];
@@ -745,7 +753,10 @@ export class SpokeWebhookService {
         (delivery) => String(delivery.endpointId) === endpointId && delivery.readAt === undefined,
       )
       .slice(-EVENTS_PER_READ);
+    const now = this.#options.now();
     const matching = unread.flatMap((delivery) => {
+      // Age first: a delivery past the routine's maximum age is let go unread.
+      if (webhookDeliveryTooOld(rules, delivery.receivedAt, now)) return [];
       const request = this.#requestOf(delivery);
       return webhookDeliveryMatches(rules, request) ? [{ delivery, request }] : [];
     });

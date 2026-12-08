@@ -4,6 +4,7 @@ import type {
   AutomationDefinitionDraft,
   AutomationEventSourceCheckpoint,
 } from "@octant/contracts";
+import { AUTOMATION_WEBHOOK_INTEGRATION_ID } from "@octant/contracts/automation";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantDialog } from "../ui/base/OctantDialog";
 import { OctantAlert } from "../ui/base/OctantAlert";
@@ -11,9 +12,17 @@ import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
 import { automationAuthoritySummary } from "./automationCenterModel";
 import type { AutomationCenterController } from "./useAutomationCenterController";
 
+function notRunSentence(count: number, integrationId: string): string {
+  if (integrationId === AUTOMATION_WEBHOOK_INTEGRATION_ID)
+    return `${count} ${count === 1 ? "delivery" : "deliveries"} did not start a run since this routine was armed: they did not match its conditions, were too old, repeated an earlier one, or folded into a later one.`;
+  return `${count} ${count === 1 ? "event" : "events"} did not start a run since this routine was armed, because they did not match it.`;
+}
+
 export function AutomationEventSourceStatus(props: {
   readonly automation: AutomationDefinition;
   readonly source: AutomationEventSourceCheckpoint | undefined;
+  /** Events the source left out while the routine watched, since it was last armed. */
+  readonly notRun?: number;
   readonly execute: AutomationCenterController["execute"];
   readonly refresh: () => void;
 }) {
@@ -77,6 +86,9 @@ export function AutomationEventSourceStatus(props: {
         {Math.max(0, automation.trigger.automaticStartLimit - (source?.automaticStarts ?? 0))}{" "}
         automatic runs remaining.
       </p>
+      {props.notRun === undefined || props.notRun === 0 ? null : (
+        <p>{notRunSentence(props.notRun, automation.trigger.integrationId)}</p>
+      )}
       {source?.reason === undefined ? null : (
         <p role="status">
           {source.reason === "busy-input"
