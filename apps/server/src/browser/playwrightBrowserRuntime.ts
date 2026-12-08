@@ -1962,8 +1962,6 @@ export class PlaywrightBrowserRuntime implements BrowserRuntimePort {
    * Make the agent's page look like another device, on this page only: the
    * context and the browser stay as they were. Each field changes what it
    * names; a call naming none restores size, touch, and color scheme together.
-   */
-  /**
    * `beforeSizeChange` runs once nothing can refuse the call any more and only
    * when the page's size changes, or may change: the scale an override set is
    * not kept, so a page under one counts as changing.
