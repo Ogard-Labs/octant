@@ -1828,7 +1828,14 @@ async function launchOneCodeThread(input: {
         ? { branchIntent: prepared.checkout.head.name }
         : {}),
     };
-    const baseBranch = ws?.baseRef ?? caller.deliveryTarget.proposedBaseBranch;
+    // A detached checkout's base is the commit it stands at now, not the one
+    // recorded when the caller's thread was made; Code starts a commit base
+    // without asking the remote for it.
+    const baseBranch =
+      ws?.baseRef ??
+      (prepared.checkout.head.kind === "detached"
+        ? prepared.checkout.head.oid
+        : caller.deliveryTarget.proposedBaseBranch);
     const branchPrefix = deps.readWorktreeBranchPrefix?.(caller.projectId);
     const worktreeBranch =
       ws?.type === "worktree"

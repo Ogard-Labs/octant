@@ -5187,6 +5187,75 @@ describe("CodeService managed thread creation", () => {
     });
   });
 
+  it("a launch onto a new worktree from a detached checkout starts it from the checkout's current commit", async () => {
+    const oid = "d".repeat(40);
+    const detached = decodeCodeCheckoutIdentity({ ...checkout, head: { kind: "detached", oid } });
+    const port = mockCreationPort();
+    const fixture = serviceFixture({
+      threads: [],
+      project: approvalGatedProject as Project,
+      observedCheckout: detached,
+      checkout: detached,
+      managedThreadCreation: port as never,
+    });
+    const settings = (await fixture.service.bootstrap(ids.window)).settings;
+    fixture.persistence.readCodeSettings.mockReturnValue({
+      settings: {
+        ...settings,
+        defaultModel: { providerInstanceId: ids.provider, modelId: "model-a" },
+        worktrees: { startFromOrigin: true },
+      },
+    } as never);
+
+    await fixture.service.startProjectThread(ids.window, {
+      projectId: ids.project,
+      title: "Try it from here",
+      worktree: {},
+    });
+
+    // No branch named the base, so the commit is the source: fetching
+    // `origin/<commit>` would fail, and the Project's default start-from-origin
+    // setting must not send it there.
+    expect(port.prepare).toHaveBeenCalledWith(
+      expect.objectContaining({ sourceRevision: oid, startFromOrigin: false }),
+      expect.anything(),
+    );
+  });
+
+  it("starts a new worktree whose base is a commit from that commit without asking the remote for it", async () => {
+    const oid = "e".repeat(40);
+    const port = mockCreationPort();
+    const fixture = serviceFixture({ threads: [], managedThreadCreation: port as never });
+
+    await fixture.service.execute(ids.window, {
+      ...managedCommand,
+      deliveryTarget: { ...managedCommand.deliveryTarget, proposedBaseBranch: oid },
+      sourceBranch: oid,
+      startFromOrigin: true,
+    });
+
+    expect(port.prepare).toHaveBeenCalledWith(
+      expect.objectContaining({ sourceRevision: oid, startFromOrigin: false }),
+      expect.anything(),
+    );
+  });
+
+  it("keeps a named branch base on the remote", async () => {
+    const port = mockCreationPort();
+    const fixture = serviceFixture({ threads: [], managedThreadCreation: port as never });
+
+    await fixture.service.execute(ids.window, managedCommand);
+
+    expect(port.prepare).toHaveBeenCalledWith(
+      expect.objectContaining({ sourceBranch: "development", startFromOrigin: true }),
+      expect.anything(),
+    );
+    expect(port.prepare).not.toHaveBeenCalledWith(
+      expect.objectContaining({ sourceRevision: expect.anything() }),
+      expect.anything(),
+    );
+  });
+
   it("binds a worktree made on a server as a remote-root checkout this host never resolves", async () => {
     const port = mockCreationPort({
       prepare: async () => ({

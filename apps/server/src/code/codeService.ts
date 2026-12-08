@@ -2775,6 +2775,13 @@ export class CodeService {
             "This provider or model is not allowed by this Code Project's provider policy.",
           );
         }
+        // A detached checkout has no branch, so a launch from it carries the
+        // checkout's commit as its base. `refs/heads/<commit>` does not exist and
+        // `origin/<commit>` cannot be fetched, so such a base is the revision to
+        // start from, which never goes to the remote.
+        const baseIsCommit =
+          command.sourceRevision === undefined &&
+          /^[a-f0-9]{40}(?:[a-f0-9]{24})?$/.test(command.sourceBranch);
         const creationInput = {
           authenticatedWindowId,
           projectId: command.projectId,
@@ -2782,12 +2789,14 @@ export class CodeService {
           threadId: command.threadId,
           branchIntent: command.deliveryTarget.branchIntent,
           sourceBranch: command.sourceBranch,
-          startFromOrigin: command.startFromOrigin,
+          startFromOrigin: baseIsCommit ? false : command.startFromOrigin,
           ...(command.remoteName === undefined ? {} : { remoteName: command.remoteName }),
           ...(command.repositories === undefined ? {} : { repositories: command.repositories }),
-          ...(command.sourceRevision === undefined
-            ? {}
-            : { sourceRevision: command.sourceRevision }),
+          ...(baseIsCommit
+            ? { sourceRevision: command.sourceBranch }
+            : command.sourceRevision === undefined
+              ? {}
+              : { sourceRevision: command.sourceRevision }),
           ...(sourceFiles === undefined ? {} : { sourceFiles }),
           executionPolicy: managedAuthority.executionPolicy,
         };

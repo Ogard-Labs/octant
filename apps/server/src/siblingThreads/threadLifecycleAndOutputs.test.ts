@@ -10,6 +10,7 @@ import {
   MAX_THREAD_MENTION_TRANSCRIPT_ENTRIES,
   decodeAggregateVersion,
   decodeCodeCheckoutId,
+  decodeCodeCommand,
   decodeCodeOperationId,
   decodeCodeThreadId,
   decodeProjectId,
@@ -4564,5 +4565,64 @@ describe("thread actions across Projects", () => {
     expect(outcome.isError).toBe(false);
     expect(other.organize).toHaveBeenCalledTimes(1);
     expect(own.commands).toEqual([]);
+  });
+});
+
+describe("a launch onto a new worktree from a detached checkout", () => {
+  it("starts it from the checkout's current commit, as a base the command accepts", async () => {
+    // The caller was created when the checkout stood at an older commit; the
+    // launch takes the commit it stands at now.
+    const oid = "d".repeat(40);
+    const baseThread = makeThread();
+    const caller = makeThread({
+      deliveryTarget: {
+        ...baseThread.deliveryTarget,
+        branchIntent: "HEAD",
+        proposedBaseBranch: "c".repeat(40),
+      },
+    });
+    const commands: Array<Record<string, unknown>> = [];
+    const lifecycle = createCodeThreadLifecyclePort({
+      uuid: () => "99000000-0000-4000-8000-000000000099",
+      clock: () => "2026-12-08T00:00:00.000Z",
+      readThread: (id) => (String(id) === String(caller.id) ? caller : undefined),
+      listThreads: () => [caller],
+      readProjectRoot: () => "/repo/root",
+      readCheckoutPath: async () => ({ path: "/repo/root" }),
+      executeCodeCommand: async (_w, cmd) => {
+        commands.push(cmd as unknown as Record<string, unknown>);
+        if (cmd.kind === "prepare-code-project-checkout") {
+          return {
+            kind: "checkout-prepared",
+            bindingRevisionId: caller.bindingRevisionId,
+            checkout: {
+              id: caller.checkoutId,
+              repositoryId: caller.repositoryId,
+              kind: "existing-worktree",
+              availability: "available",
+              head: { kind: "detached", oid },
+            },
+          } as never;
+        }
+        return { kind: "managed-thread-created", thread: caller } as never;
+      },
+      executeCodeOperation: async () => ({ kind: "operation-accepted" }) as never,
+      stagePrompt: async () => ({}) as never,
+      readTranscript: () => [],
+      askApproval: async () => "approved",
+    });
+
+    const launched = await lifecycle.launch({
+      windowId,
+      callerThreadId: String(caller.id),
+      posture: "full-access",
+      strict: false,
+      threads: [{ title: "From here", workspaceStrategy: { type: "worktree" } }],
+    });
+
+    expect(launched.isError).toBe(false);
+    const created = commands.find((cmd) => cmd.kind === "create-managed-code-thread");
+    expect(created).toMatchObject({ sourceBranch: oid });
+    expect(() => decodeCodeCommand(created)).not.toThrow();
   });
 });
