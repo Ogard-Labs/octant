@@ -3812,14 +3812,13 @@ with the list, and nothing is drawn round it or between the two; the sheet begin
 at the sidebar's right edge, or at the rail's while the sidebar is hidden.
 From the top the rail holds:
 
-1. Navigator, alone over a divider.
-2. Home, then the places.
-3. Under a divider, Projects and More.
-4. Under a divider, a tile for each Project the person pinned, in both states.
-5. Only while the sidebar is hidden: the mode switch, stood on end (with one mode
+1. Home, then the places.
+2. Under a divider, Projects and More.
+3. Under a divider, a tile for each Project the person pinned, in both states.
+4. Only while the sidebar is hidden: the mode switch, stood on end (with one mode
    there is none), then the first Projects of the automatic list, up to six tiles
    with the pinned ones.
-6. The foot: plan usage and the account face.
+5. The foot: Navigator over a divider, then plan usage and the account face.
 
 The pinned Projects come before the mode switch because they stand in both states;
 after it they would move each time the sidebar was hidden. New thread and Search are
@@ -3827,8 +3826,9 @@ not on the rail: they are in the sidebar's header, and among the window's contro
 while it is hidden. A place the person has hidden is hidden on the rail in both
 states, Projects among them.
 
-Navigator, the first bot, leads the rail
-in both states, before Home, in every window that has a Navigator: its
+Navigator, the first bot, stands at the rail's foot
+in both states, over a divider above plan usage and the account face, in every
+window that has a Navigator (maintainer decision, 2026-12-07): its
 icon opens and closes Navigator, shows as pressed while Navigator is open (it
 is not a place, so the current place stays marked), and focus goes back to
 where the person was when Navigator closes. Its face is round, as the person's

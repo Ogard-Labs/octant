@@ -200,7 +200,7 @@ resolved values are for the default theme.
 | ---------------- | ------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- | --------------- | --------------- |
 | Ground           | `--octant-ground-opaque`                                | workspace 80%, the rest sidebar (dark); sidebar 97% toward the ink (light)                                            | `#181818`       | about `#f3f3f3` |
 | Pane (the sheet) | `--octant-panel-opaque`                                 | workspace 98% (dark) / 99.5% (light) toward the ink                                                                   | about `#1e1e1e` | about `#fefefe` |
-| Bar on the sheet | `--octant-sidebar-fill`                                 | pane 70% toward the ground (90% under Glass), at 94% opacity (100% under reduced transparency and increased contrast) | about `#1c1c1c` | about `#fbfbfb` |
+| Bar on the sheet | `--octant-sidebar-fill`                                 | pane 70% toward the ground (90% under Glass), at 90% opacity (100% under reduced transparency and increased contrast) | about `#1c1c1c` | about `#fbfbfb` |
 | Sheet veil       | `--octant-sheet-veil`                                   | under Glass only: workspace at 14% over the Glass ground, less where less veil is left                                |                 |                 |
 | Card             | `--octant-card`                                         | workspace 95.5% toward the ink (oklab); workspace in light                                                            | `#222222`       | `#ffffff`       |
 | Float            | `--octant-float`                                        | floating 91% toward the ink (oklab); floating in light                                                                | `#333333`       | `#fdfdfc`       |
@@ -223,9 +223,9 @@ weight on any fill and on glass:
 
 | Token                               | Value               | Use                                                            |
 | ----------------------------------- | ------------------- | -------------------------------------------------------------- |
-| `--oct-wash-hover`                  | ink 3.5% (oklab)    | A pointed-at row in the sidebar, rail, Settings rail and lists |
-| `--oct-wash-selected`               | ink 7% (oklab)      | The row a list is showing; the rail's current face             |
-| `--oct-wash-pressed`                | ink 10% (oklab)     | A row or rail face under a pointer held down                   |
+| `--oct-wash-hover`                  | ink 4.5% (oklab)    | A pointed-at row in the sidebar, rail, Settings rail and lists |
+| `--oct-wash-selected`               | ink 9.5% (oklab)    | The row a list is showing; the rail's current face             |
+| `--oct-wash-pressed`                | ink 12.5% (oklab)   | A row or rail face under a pointer held down                   |
 | `--oct-fill-4` / `-3` / `-2` / `-1` | ink 4 / 6 / 8 / 14% | Tile faces, chips, count tiles                                 |
 | `--oct-fg-soft`                     | ink 7%              | A chip's resting fill                                          |
 
@@ -531,7 +531,7 @@ under the fill).
   4.99:1 for the tile's glyph. No text passes behind a notice, so a spread over
   text was not measured; were it needed, a fill keeps a 160-level spread to
   about 20 levels only from about 88% up. Over a ground the notice keeps the
-  dense float (96%, over the reading keep of 94%), so the pattern never runs
+  dense float (96%, over the reading keep of 82%), so the pattern never runs
   through its text. With Glass off it stays the dense float too: behind it is
   only the pane's own colour, and a thinner fill would just grey it. A browser
   keeps its frosted float. A card that asks is not see-through: it is drawn as
@@ -900,8 +900,8 @@ fetched, never emoji.
 | Token                    | Value                                                                                                                                                                           | Where it lives                                                                                                                                             |
 | ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `--octant-pane-line`     | ink 9% (dark) or 14% (light) mixed into the pane's opaque colour (oklab), so it is one opaque colour; ink 12%, translucent, under Glass; strong border under increased contrast | The sheet's outline, the notch's included, and every pane divider on the sheet                                                                             |
-| `--oct-hairline`         | ink 10% (oklab)                                                                                                                                                                 | Rows in a card, section rules, the rail's dividers, the edge of a card, a Settings group, an empty state, the composer's box and a card that asks above it |
-| `--oct-hairline-strong`  | ink 14% (oklab)                                                                                                                                                                 | A line that must be found on its surface (a waiting message's dashed bubble)                                                                               |
+| `--oct-hairline`         | ink 8% (oklab)                                                                                                                                                                  | Rows in a card, section rules, the rail's dividers, the edge of a card, a Settings group, an empty state, the composer's box and a card that asks above it |
+| `--oct-hairline-strong`  | ink 13% (oklab)                                                                                                                                                                 | A line that must be found on its surface (a waiting message's dashed bubble)                                                                               |
 | `--oct-border-faint`     | ink 5% (srgb)                                                                                                                                                                   | A callout's outline, a composer notice's among them                                                                                                        |
 | `--octant-border-strong` | theme role                                                                                                                                                                      | A field's border, an outline button, a hovered divider, the rule beside reasoning                                                                          |
 | `--octant-float-line`    | float 88% toward the ink                                                                                                                                                        | A rule inside a floating surface                                                                                                                           |
@@ -921,7 +921,8 @@ fetched, never emoji.
 | ---------- | --------------------------------------------------------------------------------------------------- | ---------------------------------------------------------- | ------------------------------------------------- |
 | 0 Ground   | The rail and the thread list                                                                        | the window's ground (the Glass ground under Glass)         | none                                              |
 | 1 Pane     | The sheet: the stage, a dock tile, the bottom panel; Navigator's panel                              | pane (or the sheet's veil on the Glass ground)             | the pane line; no shadow                          |
-| 2 Card     | A card, a Settings group, a bubble, the composer's box, a card that asks                            | card or wash                                               | one hairline; no shadow                           |
+| 2 Card     | A card, a Settings group, a bubble, a card that asks on a Canvas page                               | card or wash                                               | one hairline; no shadow                           |
+| 2 Composer | The composer's box, and a card that asks above it                                                   | `--octant-float-glass` (see [Translucency](#translucency)) | one hairline; no shadow                           |
 | 3 Control  | A filled button, a chip, a selected row, a segmented thumb                                          | control fill or wash                                       | none; an outline button or a field has one border |
 | 3 Well     | A segmented track, a history capsule, a command block, a stepper                                    | `--octant-well` or the field paint                         | one hairline at most                              |
 | 4 Floating | A menu, popover, hover card, toast, dialog, the Settings sheet, the tour card, the Environment card | `--octant-float-glass` (see [Translucency](#translucency)) | `--octant-shadow-pop`                             |
@@ -1334,24 +1335,20 @@ opening under it and the scope starting the list.
 **New thread.** Mod+N by default and bindable; every New thread button shows
 the chord as a quiet key cap in its tooltip.
 
-**Navigator's panel.** In a window at least 1280px wide Navigator opens in a
-column of its own at the window's right edge, `clamp(340px, 28vw, 440px)`
-wide. It is a sheet of its own beside the stage's: the pane fill, the pane line all
-round at `--oct-radius-md`, 2px from the window's top edge, 4px from its right and
-bottom edges and 4px from the stage, whose outline ends before it. The workspace gives it the
-room, so the dock and its Browser stay on screen beside it and the actions stay at
-the stage's corner; the rail does not change, and the sidebar gives width only where
-the thread and the dock are both at their least (a 280px sidebar is 234px at 1280px),
-down to its 220px. Its head is a sheet's 32px header at every interface size and starts with
-Navigator's face, a 28px round tile
-in the accent's 16% wash holding the 16px compass in accent ink. Its words are one
+**Navigator's view.** Navigator opens in the stage, as a thread does, at every
+window width: the full centred reading column, with the sidebar and the rail in
+place (maintainer decision, 2026-12-07;
+[Workspace](docs/design/workspace.md)). It has no column of its own at the
+window's edge and no popover. It can also be a tab in a thread's side panel,
+where it is a tool tile like any other. Its head is a sheet's 32px header at
+every interface size and starts with Navigator's face, a 24px round tile
+in the accent's 16% wash holding the compass in accent ink. Its words are one
 line: the name, then the model in the muted ink, which gives way first and is whole in
-its tooltip, then "Replying…", which is never cut. The popover and Zen's panel have a
+its tooltip, then "Replying…", which is never cut. Zen's panel has a
 taller head with the model under the name. On the rail
 Navigator's face is round too, as the account face is, with a bot's status
 dot (the shared 6px dot) at its lower shoulder and the count of its asks as
-the badge at the upper one. A narrower window opens Navigator as the
-popover ([Workspace](docs/design/workspace.md)).
+the badge at the upper one.
 
 **The sidebar.** 280px by default, resizable (220 to 420px); Settings shares the
 saved width. It starts under the window row, at y 40, and holds none of the
@@ -2288,10 +2285,10 @@ narrowest pane's width.
 - **The box** rests flat on the sheet: the frosted float fill with its blur in
   a browser, the float colour at 96% with no blur in the desktop app, and the
   control wash (ink 7%) under glass in a browser, the standard hairline
-  (`--oct-hairline`, ink 10%) in both schemes, and no shadow. A card that asks
-  floats over the foot of the conversation above it with the floating shadow,
-  and two lifted surfaces one on the other read as one, so the box does not
-  lift (maintainer decision, 2026-12-04). It is a calm rounded rectangle at `--oct-radius-lg`
+  (`--oct-hairline`, ink 8%) in both schemes, and no shadow. A card that asks
+  above it is drawn the same way
+  (maintainer decisions, 2026-12-04 and 2026-12-08;
+  [Cards above the composer](#cards-above-the-composer)). It is a calm rounded rectangle at `--oct-radius-lg`
   (16px) at every height, with a full-width prompt row on top and a balanced
   control bar along the bottom so typing a second line never flips the box's
   layout (`data-shape="box"`). Over an application ground in
@@ -2795,8 +2792,8 @@ reading veil.
   default (`scope: welcome`). A person may put it behind every page
   (`scope: everywhere`, which includes the sidebar); then every
   surface that shows text or information lies under the reading veil (the sheet
-  colour at 94%), a thread's only behind its text column, so the ground shows at
-  its own strength beside a conversation and Home, faintly through the sidebar,
+  colour at 82%, edge to edge, with no band behind the text column), so the
+  ground shows evenly through a conversation and Home, faintly through the sidebar,
   and only the start screens stay open on it. The Environment card is a floating
   surface on `--octant-float-glass`, not a plate at the sidebar's keep.
   Under Glass the ground keeps its strength behind a thread and Home; it steps

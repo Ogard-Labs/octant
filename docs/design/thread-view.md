@@ -968,20 +968,19 @@ setting: the panel is closed until asked for, so the figures cost the page
 nothing.
 
 **Plan meters.** Remaining plan usage shows in the rail's usage rings (the
-account menu where no rail shows), on a start screen as the [plan usage line](start-screen.md#plan-usage-line)
-at the end of the context-chip row above the card, and in Settings › Usage. It
+account menu where no rail shows), on a start screen as the [plan usage strip](start-screen.md#plan-usage-line)
+centred under the composer, and in Settings › Usage. It
 does not stand beside a thread's composer, and the Environment panel's Usage row
 shows the thread's own tokens and cost, not the plan. Its form is the start
-screen's line: each window's share left and its reset, no bar (the bar meters
-went with the Inbox card and the Usage bars setting, maintainer request,
-2026-11-18). The line describes the provider the composer will send to (a start
+screen's strip: a quiet pill for each window, with its share left, its reset
+and a micro bar. The strip describes the provider the composer will send to (a start
 screen follows the model menu's choice) and reads the same host observation as
 the rail's rings. A provider that reports
-no window shows none. The row under the box
-([The row under the box](../../DESIGN.md#composer-row)) keeps its controls: the
-approval mode is its shield icon alone, the model button names the model with a
-chosen effort in muted ink and no chevron, the microphone sits just before send,
-and send is the 28px icon button with an up arrow, with the control corner: the quiet secondary tile until there is something to send, then the accent primary (see [DESIGN.md: Composer row](../../DESIGN.md#composer-row)).
+no window shows none. The box's bottom bar
+([Composer row](../../DESIGN.md#composer-row)) keeps its controls: the
+approval mode is a labelled pill (its icon, the mode's name and a chevron), the
+model pill names the model with a chosen effort and a chevron, the microphone sits just before send,
+and send is the 28px icon button with an up arrow, with the control corner: the quiet tile until there is something to send, then the strong ink (see [DESIGN.md: Composer row](../../DESIGN.md#composer-row)).
 
 ## Composer behavior
 
