@@ -146,6 +146,13 @@ export const AgentRunAuthority = Schema.Struct({
   subagents: Schema.Boolean,
   executionPolicy: ProviderExecutionPolicy,
   permissionPersistence: PermissionPersistence,
+  /**
+   * Who answers this helper's prompts before its person: set for a helper
+   * started at Auto (Ask first with Octant Shield answering) under a parent
+   * that is not, and for one at Accept edits under an Auto parent, which
+   * keeps the parent's reviewer. An older build refuses the field.
+   */
+  reviewer: Schema.optional(Schema.Literal("octant-shield")),
 });
 export type AgentRunAuthority = typeof AgentRunAuthority.Type;
 

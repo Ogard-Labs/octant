@@ -17,6 +17,7 @@ import {
   type WorkspaceLayoutNode,
 } from "@octant/contracts";
 import {
+  agentRunHelperCeiling,
   clampTurnAccessPosture,
   defaultAgentRunAuthorityCeilingForMode,
   resolveAgentRunLiveParentGrant,
@@ -391,6 +392,7 @@ export function boundAgentRunLiveAuthority(
     readonly persistence: Pick<PersistenceService, "readCodeThread">;
     readonly run: Pick<AgentRun, "requestId" | "parentThreadId"> & {
       readonly routingReceipt: Pick<AgentRun["routingReceipt"], "mode">;
+      readonly authority?: AgentRunAuthority;
     };
     readonly executionWindows: ReadonlyMap<
       AgentRun["requestId"],
@@ -446,6 +448,8 @@ export function scheduledAgentRunLiveAuthority(
     readonly persistence: Pick<PersistenceService, "readCodeThread">;
     readonly run: Pick<AgentRun, "parentThreadId"> & {
       readonly routingReceipt: Pick<AgentRun["routingReceipt"], "mode">;
+      /** The run's own authority; absent, the parent's grant is returned whole. */
+      readonly authority?: AgentRunAuthority;
     };
     readonly executionWindow?: {
       readonly windowId: WindowId;
@@ -456,6 +460,14 @@ export function scheduledAgentRunLiveAuthority(
     readonly readWorkThread?: WorkThreadReader;
   } & WorkParentGrantReads,
 ): AgentRunAuthority | undefined {
+  // A run's checks compare it with the grant narrowed to its own level, so an
+  // Auto parent ranks a helper at Accept edits, and a helper's reviewer counts
+  // only while its parent ranks at Auto or above.
+  const { authority } = input.run;
+  const helperCeiling = (grant: AgentRunAuthority, parentReviewed: boolean) =>
+    authority === undefined
+      ? grant
+      : agentRunHelperCeiling({ grant, parentReviewed, helper: authority });
   switch (input.run.routingReceipt.mode) {
     case "chat":
       return chatParentLiveGrant();
@@ -469,7 +481,11 @@ export function scheduledAgentRunLiveAuthority(
       } catch {
         thread = { access: DEFAULT_WORK_ACCESS };
       }
-      return workParentGrantFor(input, String(input.run.parentThreadId), thread);
+      const grant = workParentGrantFor(input, String(input.run.parentThreadId), thread);
+      return helperCeiling(
+        grant,
+        workParentReviewed(input, String(input.run.parentThreadId), thread, grant),
+      );
     }
     case "code": {
       let codeThread;
@@ -488,7 +504,11 @@ export function scheduledAgentRunLiveAuthority(
         ) ?? codeThread;
       // A resume while the parent is mid-turn is bound by that turn's posture too.
       const thread = input.activeTurn?.(sessionThread) ?? sessionThread;
-      return codeThreadLiveGrant(thread);
+      const grant = codeThreadLiveGrant(thread);
+      return helperCeiling(
+        grant,
+        thread.autoApprove === true && grant.executionPolicy === "approval-gated",
+      );
     }
     default:
       return undefined;

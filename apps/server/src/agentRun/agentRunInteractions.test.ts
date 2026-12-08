@@ -178,6 +178,65 @@ describe("a child under a parent Octant Shield reviews", () => {
   });
 });
 
+describe("a helper that recorded Octant Shield as its reviewer", () => {
+  const reviewedRun: AgentRun = {
+    ...run,
+    authority: { ...run.authority, reviewer: "octant-shield" },
+  };
+  const interactionsUnder = (parentAuthority: AgentRun["authority"]) => {
+    const ask = vi.fn<NativeHarnessApprovalStore["ask"]>(async () => "approved");
+    const review = vi.fn(async () => ({
+      reviewer: "octant-shield" as const,
+      verdict: "allow" as const,
+      stage: "model" as const,
+      reason: "Shield said allow.",
+      latencyMs: 1,
+      decidedAt: "2026-10-31T00:00:00.000Z" as never,
+    }));
+    const interactions = createAgentRunInteractions({
+      parentLead,
+      parentAuthority: () => parentAuthority,
+      getById: () => reviewedRun,
+      approvals: { ask, recordReviewed: vi.fn() },
+      questions: { ask: vi.fn() },
+      shield: () => ({ review, recordOnTranscript: vi.fn() }),
+      childTainted: () => false,
+      childWatcherLabels: () => [],
+    });
+    return { interactions, ask, review };
+  };
+
+  it("is reviewed by Shield as at Auto under a parent at Full access", async () => {
+    const { interactions, ask, review } = interactionsUnder({
+      ...run.authority,
+      executionPolicy: "full-access",
+    });
+    expect(
+      await interactions.approve({
+        run: reviewedRun,
+        event,
+        signal: new AbortController().signal,
+      }),
+    ).toBe("approved-by-reviewer");
+    expect(review).toHaveBeenCalledWith(expect.objectContaining({ asAuto: true }));
+    expect(ask).not.toHaveBeenCalled();
+  });
+
+  it("is neither reviewed nor asked about once its parent ranks below Auto", async () => {
+    const { interactions, ask, review } = interactionsUnder(run.authority);
+    expect(
+      await interactions.approve({
+        run: reviewedRun,
+        event,
+        signal: new AbortController().signal,
+      }),
+    ).toBe(false);
+    expect(interactions.isCurrent(reviewedRun)).toBe(false);
+    expect(review).not.toHaveBeenCalled();
+    expect(ask).not.toHaveBeenCalled();
+  });
+});
+
 describe("managed child interactions", () => {
   it("allows reviewing a waiting child's session without allowing that child to execute", () => {
     let live: AgentRun = { ...run, lifecycleStatus: "waiting" };

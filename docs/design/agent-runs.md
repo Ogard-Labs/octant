@@ -487,9 +487,26 @@ waiting included) at 16 per parent and 32 per host as the runaway guard.
   parent when it asks. The run records the narrower authority in its existing
   fields, and resume, retry and follow-up run at it. Targets are judged at the
   helper's level, so a runtime that carries Octant's tools only at Full access
-  is not offered below it. Two levels within the parent's are refused with
-  `level-unavailable` until a run can record them: Accept edits under an Auto
-  parent, and Auto under a Full access parent. `level` on a helper on another
+  is not offered below it.
+- **Levels a reviewer ranks.** A helper at Auto under a Full access parent,
+  and one at Accept edits under an Auto parent, record Octant Shield as their
+  reviewer (the authority's `reviewer` field, which an older build refuses):
+  Shield answers the helper's prompts as it would the parent's at Auto,
+  whatever level above Auto the parent holds, and the person is asked only
+  when Shield asks. A helper at Auto under an Auto parent records it too
+  where Shield is that parent's reviewer. A recorded reviewer ranks the
+  helper at Auto, so every check that holds a helper within its parent's live
+  grant (each prompt, resume, retry, follow-up, a usage-limit resume) refuses
+  it once the parent ranks below Auto, and Accept edits ranks within an Auto
+  parent only while the parent stays at Auto. Shield reviews a Code helper
+  only, in its own worktree, and only where Shield would be the parent's
+  reviewer at Auto (the person chose it, or the provider has no reviewer of
+  its own) and can run. Where it cannot, both levels are refused with
+  `reviewer-unavailable` before anything is made, rather than run with the
+  person asked in the reviewer's place: a capability the host lacks, not a
+  policy limit. Under Strict a Work parent's helpers stay at Ask first, and a
+  Work helper keeps no reviewer, so neither level starts there.
+  `level` on a helper on another
   member is refused with `remote-delegation-options-unsupported`; a remote
   helper is approval-gated at most. Absent, the helper runs at the parent's
   level, as before. No level adds an ask.

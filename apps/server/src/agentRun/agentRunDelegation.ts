@@ -25,6 +25,7 @@ import {
 } from "@octant/contracts";
 import {
   AgentRunPolicyRejected,
+  agentRunHelperCeiling,
   narrowAgentRunGrant,
   type AgentRunHelperLevel,
   clampAgentRunAuthority,
@@ -267,6 +268,13 @@ export interface AgentRunDelegationOptions {
   readonly projectId?: string | undefined;
   /** Absent when this host cannot reach other members; a target member is then refused. */
   readonly remote?: RemoteDelegationPort;
+  /**
+   * Whether Octant Shield would answer a helper's prompts here as it answers
+   * this thread's at Auto: a Code helper, under a thread whose reviewer at
+   * Auto is Shield and whose Shield can run. Absent, no helper keeps one, so
+   * the levels a reviewer ranks are refused.
+   */
+  readonly shieldReviewsHelpers?: () => boolean;
 }
 
 export type AgentRunDelegationResult =
@@ -552,13 +560,20 @@ export async function startAgentRunDelegation(
             grant: parent.liveAuthority,
             level: input.level,
             parentReviewed: parent.parentReviewed === true,
+            // Auto, and Accept edits under an Auto parent, are the levels a
+            // reviewer answers for; at any other a helper's person answers.
+            ...((input.level === "auto" ||
+              (input.level === "auto-accept-edits" && parent.parentReviewed === true)) &&
+            options.shieldReviewsHelpers?.() === true
+              ? { reviewer: "octant-shield" }
+              : {}),
           });
           if (narrowed.status === "refused") {
             refusal = narrowed.reason;
             refusalMessage =
               narrowed.reason === "level-above-parent"
                 ? "A helper cannot run at a level above this thread's own."
-                : "A helper cannot run at this level under this thread's level yet.";
+                : "No reviewer can answer this helper's prompts at this level: Octant Shield reviews a Code helper only, and only where Shield is this thread's reviewer at Auto.";
             return undefined;
           }
           liveAuthority = narrowed.authority;
@@ -898,57 +913,62 @@ export async function followUpAgentRunDelegation(
       creationPosture: "automatic",
       nativeEvidence: options.admission.nativeEvidence({ parent }),
     });
+    const ceiling = agentRunHelperCeiling({
+      grant: parent.liveAuthority,
+      parentReviewed: parent.parentReviewed === true,
+      helper: run.authority,
+    });
     clampAgentRunAuthority({
       requestedAuthority: run.authority,
       parentAuthority: parent.parentAuthority,
-      liveParentGrant: parent.liveAuthority,
+      liveParentGrant: ceiling,
     });
     if (!isAgentRunTargetEligible(run, options.listTargets()))
       return { status: "refused", reason: "delegate-target-unavailable" };
-    const result = await options.orchestration.resume(
-      run.id,
-      request.expectedVersion,
-      parent.liveAuthority,
-      {
-        message: request.message,
-        ownerWindowId: options.windowId,
-        resolveLiveAuthority: () => {
-          if (
-            options.admission.settings.current().creationPosture !== "automatic" ||
-            options.isTainted?.() ||
-            options.isPaused?.()
-          )
-            return undefined;
-          const currentParent = options.admission.authorizeCreation({
-            parentThreadId: run.parentThreadId,
-            windowId: options.windowId,
-          });
-          if (
-            currentParent === undefined ||
-            currentParent.parentMode !== parent.parentMode ||
-            currentParent.parentRoute.projectId !== parent.parentRoute.projectId ||
-            !currentParent.parentAuthority.subagents ||
-            !currentParent.liveAuthority.subagents
-          )
-            return undefined;
-          clampAgentRunAuthority({
-            requestedAuthority: run.authority,
-            parentAuthority: currentParent.parentAuthority,
-            liveParentGrant: currentParent.liveAuthority,
-          });
-          if (!isAgentRunTargetEligible(run, options.listTargets())) return undefined;
-          return currentParent.liveAuthority;
-        },
-        onExecutionAccepted: (accepted) => {
-          input.onAccepted?.(accepted);
-          options.admission.onExecutionAccepted?.({
-            run: accepted,
-            windowId: options.windowId,
-            operation: "resume",
-          });
-        },
+    const result = await options.orchestration.resume(run.id, request.expectedVersion, ceiling, {
+      message: request.message,
+      ownerWindowId: options.windowId,
+      resolveLiveAuthority: () => {
+        if (
+          options.admission.settings.current().creationPosture !== "automatic" ||
+          options.isTainted?.() ||
+          options.isPaused?.()
+        )
+          return undefined;
+        const currentParent = options.admission.authorizeCreation({
+          parentThreadId: run.parentThreadId,
+          windowId: options.windowId,
+        });
+        if (
+          currentParent === undefined ||
+          currentParent.parentMode !== parent.parentMode ||
+          currentParent.parentRoute.projectId !== parent.parentRoute.projectId ||
+          !currentParent.parentAuthority.subagents ||
+          !currentParent.liveAuthority.subagents
+        )
+          return undefined;
+        const currentCeiling = agentRunHelperCeiling({
+          grant: currentParent.liveAuthority,
+          parentReviewed: currentParent.parentReviewed === true,
+          helper: run.authority,
+        });
+        clampAgentRunAuthority({
+          requestedAuthority: run.authority,
+          parentAuthority: currentParent.parentAuthority,
+          liveParentGrant: currentCeiling,
+        });
+        if (!isAgentRunTargetEligible(run, options.listTargets())) return undefined;
+        return currentCeiling;
       },
-    );
+      onExecutionAccepted: (accepted) => {
+        input.onAccepted?.(accepted);
+        options.admission.onExecutionAccepted?.({
+          run: accepted,
+          windowId: options.windowId,
+          operation: "resume",
+        });
+      },
+    });
     if (result.kind === "run-command-failed")
       return { status: "refused", reason: result.reason, message: result.message };
     if (result.kind !== "run-updated" || result.run.lifecycleStatus !== "starting")

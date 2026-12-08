@@ -81,7 +81,14 @@ export interface ShieldSpendPort {
  * before Shield existed.
  */
 export interface ShieldThreadFacts {
-  readonly reviewing: (threadId: string) =>
+  /**
+   * With `asAuto`, whether Shield would review the thread were it at Auto, for
+   * a helper that recorded Shield as its reviewer under a parent at Full access.
+   */
+  readonly reviewing: (
+    threadId: string,
+    asAuto?: boolean,
+  ) =>
     | {
         readonly projectId?: string | undefined;
         readonly level: GuardrailLevel;
@@ -144,6 +151,11 @@ export interface ShieldReviewRequest {
   readonly alsoTainted?: boolean | undefined;
   /** What the Watcher found in what a subagent read, beside its parent's. */
   readonly alsoWatcherLabels?: ReadonlyArray<ShieldWatcherLabel> | undefined;
+  /**
+   * A subagent that recorded Shield as its reviewer: Shield answers it as it
+   * would its parent at Auto, whatever level the parent holds above that.
+   */
+  readonly asAuto?: true | undefined;
   readonly signal?: AbortSignal | undefined;
 }
 
@@ -167,6 +179,8 @@ export interface ShieldTranscriptRecord {
  */
 export interface ShieldReviewPort {
   readonly review: (request: ShieldReviewRequest) => Promise<ShieldDecision | undefined>;
+  /** Whether Shield would review this thread's prompts were it at Auto. */
+  readonly reviewsAsAuto?: (threadId: string) => boolean;
   readonly recordOnTranscript?: (input: ShieldTranscriptRecord) => void;
 }
 
@@ -194,13 +208,18 @@ export class OctantShield {
     return this.#options.facts.reviewing(threadId) !== undefined;
   }
 
+  /** Whether Shield would answer this thread's prompts were it at Auto. */
+  reviewsAsAuto(threadId: string): boolean {
+    return this.#options.facts.reviewing(threadId, true) !== undefined;
+  }
+
   /**
    * Shield's decision on one pending call, or undefined when Shield is not
    * this thread's reviewer, so the caller asks as it always did.
    */
   async review(request: ShieldReviewRequest): Promise<ShieldDecision | undefined> {
     const facts = this.#options.facts;
-    const reviewing = facts.reviewing(request.threadId);
+    const reviewing = facts.reviewing(request.threadId, request.asAuto === true);
     if (reviewing === undefined) return undefined;
     const nowMs = this.#options.nowMs ?? Date.now;
     const startedAt = nowMs();

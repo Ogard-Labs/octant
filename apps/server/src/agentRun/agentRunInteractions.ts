@@ -183,6 +183,9 @@ export function createAgentRunInteractions(options: AgentRunInteractionOptions) 
         // A child whose own taint cannot be read is treated as marked.
         alsoTainted: options.childTainted?.(input.run) ?? true,
         alsoWatcherLabels: options.childWatcherLabels?.(input.run) ?? [],
+        // A helper the person started at Auto, or at Accept edits under an
+        // Auto parent, keeps Shield whatever level above that its parent holds.
+        ...(input.run.authority.reviewer === "octant-shield" ? { asAuto: true } : {}),
         signal: input.signal,
       });
       if (!current(input.run, input.signal)) return { outcome: "cancelled" };

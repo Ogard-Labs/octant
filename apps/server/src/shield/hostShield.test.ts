@@ -100,6 +100,21 @@ describe("Octant Shield as the host wires it", () => {
     }
   });
 
+  it("reviews a helper that recorded Shield as it would the Full access parent at Auto", async () => {
+    const atFull = thread({ executionPolicy: "full-access", autoApprove: false });
+    const shield = hostShieldWith(atFull);
+    const request = { threadId, call: command("git status"), boundRoot: "/Users/dev/app" };
+    expect(await shield.review({ ...request, asAuto: true })).toMatchObject({ verdict: "allow" });
+    expect(await shield.review(request)).toBeUndefined();
+    expect(shield.reviewsAsAuto(threadId)).toBe(true);
+    // Where the parent's reviewer at Auto is the provider's own, no helper keeps Shield.
+    const providerOwn = hostShieldWith(atFull, {
+      providerCapabilities: () => ({ harnessAutoReview: "supported" }),
+    });
+    expect(providerOwn.reviewsAsAuto(threadId)).toBe(false);
+    expect(await providerOwn.review({ ...request, asAuto: true })).toBeUndefined();
+  });
+
   it("leaves a provider's own reviewer in place by default", async () => {
     const shield = hostShieldWith(thread(), {
       providerCapabilities: () => ({ harnessAutoReview: "supported" }),

@@ -108,13 +108,15 @@ export type AgentRunGrantNarrowing =
   | {
       /**
        * `level-above-parent`: the level ranks above the parent's own.
-       * `level-unavailable`: within the parent's level, but a run cannot
-       * record it yet (Accept edits under an Auto parent, whose own policy is
-       * Ask first; Auto under a Full access parent, which has no reviewer to
-       * pass on).
+       * `reviewer-unavailable`: the level needs a reviewer to answer the
+       * helper's prompts (Auto under a Full access parent, Accept edits under
+       * an Auto parent) and none can: the reviewer the parent would use is the
+       * provider's own, Shield cannot be reached, or the helper runs in Work,
+       * where Shield does not review a helper. A capability the host lacks,
+       * refused rather than run without the reviewer.
        */
       readonly status: "refused";
-      readonly reason: "level-above-parent" | "level-unavailable";
+      readonly reason: "level-above-parent" | "reviewer-unavailable";
     };
 
 const helperLevelRank: Record<AgentRunHelperLevel, number> = {
@@ -126,45 +128,125 @@ const helperLevelRank: Record<AgentRunHelperLevel, number> = {
 };
 
 /**
+ * How much a grant lets a run do without its person, lowest first: Plan, Ask
+ * first, Accept edits, then Auto (a prompting level whose prompts a reviewer
+ * answers), then Full access. Every check that holds a helper within its
+ * parent compares this rank, so a reviewer counts wherever a level does.
+ */
+export function agentRunExecutionRank(authority: AgentRunAuthority): number {
+  switch (authority.executionPolicy) {
+    case "plan":
+      return helperLevelRank.plan;
+    case "full-access":
+      return helperLevelRank["full-access"];
+    case "approval-gated":
+    case "auto-accept-edits":
+      return authority.reviewer === undefined
+        ? helperLevelRank[authority.executionPolicy]
+        : helperLevelRank.auto;
+  }
+}
+
+/** The level a helper's recorded authority stands for. */
+function helperLevelOf(authority: AgentRunAuthority): AgentRunHelperLevel {
+  return authority.executionPolicy === "approval-gated" && authority.reviewer !== undefined
+    ? "auto"
+    : authority.executionPolicy;
+}
+
+/** The grant with exactly this reviewer, or none. */
+function withReviewer(
+  authority: AgentRunAuthority,
+  reviewer: AgentRunAuthority["reviewer"],
+): AgentRunAuthority {
+  return {
+    filesystem: authority.filesystem,
+    shell: authority.shell,
+    git: authority.git,
+    network: authority.network,
+    tools: authority.tools,
+    subagents: authority.subagents,
+    executionPolicy: authority.executionPolicy,
+    permissionPersistence: authority.permissionPersistence,
+    ...(reviewer === undefined ? {} : { reviewer }),
+  };
+}
+
+/**
  * One helper's grant at `level`, narrowed from its parent's live grant. A level
  * above the parent's own is refused, never run as something smaller. Plan gives
  * the read-only grant a Plan parent's helper gets: no shell, Git or network.
- * Only the execution policy narrows otherwise, so under an Auto parent the
- * helper keeps the parent's reviewer (`parentReviewed`: the parent runs at
- * Auto, Ask first with its reviewer answering).
+ * Only the execution policy narrows otherwise.
+ *
+ * `parentReviewed`: the parent runs at Auto, Ask first with its reviewer
+ * answering. `reviewer`: the reviewer that would answer this helper's prompts
+ * as it answers an Auto thread's, if any can. A helper at Auto or Accept
+ * edits records it while its parent ranks at Auto or above; Auto under a Full
+ * access parent and Accept edits under an Auto parent need it, so neither
+ * starts without the reviewer that ranks it.
  */
 export function narrowAgentRunGrant(input: {
   readonly grant: AgentRunAuthority;
   readonly level: AgentRunHelperLevel;
   readonly parentReviewed: boolean;
+  readonly reviewer?: "octant-shield";
 }): AgentRunGrantNarrowing {
-  const { grant, level } = input;
+  const { level } = input;
+  const grant = withReviewer(input.grant, undefined);
   const reviewed = input.parentReviewed && grant.executionPolicy === "approval-gated";
   const parentLevel: AgentRunHelperLevel = reviewed ? "auto" : grant.executionPolicy;
   if (helperLevelRank[level] > helperLevelRank[parentLevel]) {
     return { status: "refused", reason: "level-above-parent" };
   }
-  if (
-    (level === "auto-accept-edits" && reviewed) ||
-    (level === "auto" && parentLevel === "full-access")
-  ) {
-    return { status: "refused", reason: "level-unavailable" };
+  const parentAtAutoOrAbove = parentLevel === "auto" || parentLevel === "full-access";
+  const reviewerRanksIt =
+    (level === "auto" && parentLevel === "full-access") ||
+    (level === "auto-accept-edits" && parentLevel === "auto");
+  if (reviewerRanksIt && input.reviewer === undefined) {
+    return { status: "refused", reason: "reviewer-unavailable" };
   }
-  if (level === parentLevel) return { status: "narrowed", authority: grant };
+  const reviewer =
+    parentAtAutoOrAbove && (level === "auto" || level === "auto-accept-edits")
+      ? input.reviewer
+      : undefined;
+  if (level === parentLevel && reviewer === undefined) {
+    return { status: "narrowed", authority: grant };
+  }
   if (level === "plan") {
     return {
       status: "narrowed",
       authority: { ...grant, shell: false, git: false, network: false, executionPolicy: "plan" },
     };
   }
-  // `auto` reaches here only as the parent's own level, handled above.
   return {
     status: "narrowed",
-    authority: {
-      ...grant,
-      executionPolicy: level === "auto" ? "approval-gated" : level,
-    },
+    authority: withReviewer(
+      { ...grant, executionPolicy: level === "auto" ? "approval-gated" : level },
+      reviewer,
+    ),
   };
+}
+
+/**
+ * The parent's live grant as the ceiling for one helper it already started,
+ * narrowed to the helper's own level. A reviewer the helper recorded counts
+ * only while the parent ranks at Auto or above, and only an Auto parent ranks
+ * a helper at Accept edits above its own Ask first, so a parent lowered below
+ * either refuses the helper at its next check. A helper above its parent gets
+ * the grant unchanged, which refuses it too.
+ */
+export function agentRunHelperCeiling(input: {
+  readonly grant: AgentRunAuthority;
+  readonly parentReviewed: boolean;
+  readonly helper: AgentRunAuthority;
+}): AgentRunAuthority {
+  const narrowed = narrowAgentRunGrant({
+    grant: input.grant,
+    level: helperLevelOf(input.helper),
+    parentReviewed: input.parentReviewed,
+    ...(input.helper.reviewer === undefined ? {} : { reviewer: input.helper.reviewer }),
+  });
+  return narrowed.status === "narrowed" ? narrowed.authority : input.grant;
 }
 
 export function clampAgentRunAuthority(input: {
@@ -187,20 +269,13 @@ export function clampAgentRunAuthority(input: {
   ].filter((value): value is AgentRunAuthority => value !== undefined);
 
   const intersectBoolean = (
-    key: keyof Omit<AgentRunAuthority, "executionPolicy" | "permissionPersistence">,
+    key: keyof Omit<AgentRunAuthority, "executionPolicy" | "permissionPersistence" | "reviewer">,
   ) => input.requestedAuthority[key] && ceilings.every((ceiling) => ceiling[key]);
 
-  const executionRank: Record<AgentRunAuthority["executionPolicy"], number> = {
-    plan: 0,
-    "approval-gated": 1,
-    "auto-accept-edits": 2,
-    "full-access": 3,
-  };
-  const minPolicy = ceilings.reduce<AgentRunAuthority["executionPolicy"]>((current, ceiling) => {
-    return executionRank[ceiling.executionPolicy] < executionRank[current]
-      ? ceiling.executionPolicy
-      : current;
-  }, input.requestedAuthority.executionPolicy);
+  // Every ceiling must rank at least as the request does; a reviewer the
+  // request records ranks it at Auto, so a ceiling below Auto refuses it.
+  const requestedRank = agentRunExecutionRank(input.requestedAuthority);
+  const policyFits = ceilings.every((ceiling) => agentRunExecutionRank(ceiling) >= requestedRank);
 
   // Permission persistence may narrow from project-default to current-session only.
   const permissionPersistence =
@@ -216,8 +291,11 @@ export function clampAgentRunAuthority(input: {
     network: intersectBoolean("network"),
     tools: intersectBoolean("tools"),
     subagents: intersectBoolean("subagents"),
-    executionPolicy: minPolicy,
+    executionPolicy: input.requestedAuthority.executionPolicy,
     permissionPersistence,
+    ...(input.requestedAuthority.reviewer === undefined
+      ? {}
+      : { reviewer: input.requestedAuthority.reviewer }),
   };
 
   // Fail closed if the request asked to widen any capability beyond ceilings.
@@ -229,9 +307,7 @@ export function clampAgentRunAuthority(input: {
       );
     }
   }
-  if (
-    executionRank[input.requestedAuthority.executionPolicy] > executionRank[clamped.executionPolicy]
-  ) {
+  if (!policyFits) {
     reject(
       "authority-widening",
       "Child execution policy cannot be more privileged than parent/project ceilings.",
@@ -286,13 +362,7 @@ function assertLiveParentGrantWithinModeCeiling(
       );
     }
   }
-  const executionRank: Record<AgentRunAuthority["executionPolicy"], number> = {
-    plan: 0,
-    "approval-gated": 1,
-    "auto-accept-edits": 2,
-    "full-access": 3,
-  };
-  if (executionRank[liveParentGrant.executionPolicy] > executionRank[modeCeiling.executionPolicy]) {
+  if (agentRunExecutionRank(liveParentGrant) > agentRunExecutionRank(modeCeiling)) {
     reject(
       "authority-widening",
       "Live parent grant cannot exceed the mode ceiling execution policy.",
