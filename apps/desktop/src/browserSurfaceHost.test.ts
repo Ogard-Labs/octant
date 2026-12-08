@@ -2516,6 +2516,70 @@ describe("BrowserSurfaceHost", () => {
     ).rejects.toThrow("ERR_TIMED_OUT");
   });
 
+  it("opens a new address while the previous page is still loading, and still reports the new page's own failure", async () => {
+    const created = view();
+    const host = createBrowserSurfaceHost({ createView: () => created });
+    await host.createContext({
+      contextId,
+      owner: { windowId: "window-a", threadId },
+      policy: {
+        profileMode: "isolated",
+        allowedOrigins: ["https://example.com"],
+        credentialFieldProtection: true,
+        maxConcurrentTabs: 1,
+        sessionTimeoutMs: 300_000,
+      },
+    });
+    // Electron's loadURL rejects with any main-frame did-fail-load that
+    // arrives while it waits, whichever page it names. Stopping a committed
+    // page that is still loading reports that page's ERR_ABORTED (with an
+    // empty description) and then did-stop-loading, both a moment later.
+    let loading = true;
+    let mainFrameFailure: ((code: number, url: string) => void) | undefined;
+    const hostListeners = (name: string) =>
+      vi
+        .mocked(created.webContents.on)
+        .mock.calls.filter(([event]) => event === name)
+        .map(([, listener]) => listener);
+    vi.mocked(created.webContents.isLoading).mockImplementation(() => loading);
+    vi.mocked(created.webContents.stop).mockImplementation(() => {
+      if (!loading) return;
+      setTimeout(() => {
+        mainFrameFailure?.(-3, "https://example.com/still-loading");
+        loading = false;
+        for (const listener of hostListeners("did-stop-loading")) listener({});
+      }, 0);
+    });
+    const electronLoad = (url: string, own?: { code: number; description: string }) =>
+      new Promise<void>((resolve, reject) => {
+        mainFrameFailure = (code, failed) => {
+          mainFrameFailure = undefined;
+          reject(new Error(` (${String(code)}) loading '${failed}'`));
+        };
+        setTimeout(() => {
+          if (own !== undefined) {
+            mainFrameFailure?.(own.code, url);
+            return;
+          }
+          mainFrameFailure = undefined;
+          resolve();
+        }, 5);
+      });
+    vi.mocked(created.webContents.loadURL).mockImplementationOnce((url) => electronLoad(url));
+
+    await host.act(contextId, { kind: "navigate", target: "https://example.com/next" });
+    expect(created.webContents.stop).toHaveBeenCalled();
+    expect(created.webContents.loadURL).toHaveBeenLastCalledWith("https://example.com/next");
+
+    loading = true;
+    vi.mocked(created.webContents.loadURL).mockImplementationOnce((url) =>
+      electronLoad(url, { code: -105, description: "ERR_NAME_NOT_RESOLVED" }),
+    );
+    await expect(
+      host.act(contextId, { kind: "navigate", target: "https://example.com/gone" }),
+    ).rejects.toThrow("(-105) loading 'https://example.com/gone'");
+  });
+
   describe("a navigation the person started from the address bar", () => {
     const policy = {
       profileMode: "isolated" as const,

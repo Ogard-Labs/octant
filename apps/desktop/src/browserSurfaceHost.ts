@@ -495,6 +495,9 @@ export interface BrowserSurfaceHostOptions {
 const HIBERNATE_IDLE_MS = 5 * 60_000;
 const HIBERNATE_HOT_LIMIT = 4;
 
+/** How long a named load waits for the page it stops to report stopping. */
+const STOP_LOADING_WAIT_MS = 2_000;
+
 /**
  * How many remembered revisions one icon read may carry. A context's tab count
  * is bounded by policy, so this bounds only a window that is asking about tabs
@@ -540,6 +543,8 @@ interface OwnedTab {
    * the main document commits.
    */
   namedLoad?: NamedBrowserLoad | undefined;
+  /** Told when this tab stops loading; a named load waits on it after `stop()`. */
+  stoppedLoading?: (() => void) | undefined;
   /** Exact local origin acquired by a committed named load in this live tab. */
   openedLocalOrigin?: string | undefined;
   /** Local renderer load that has not left its starting origin. */
@@ -1969,6 +1974,7 @@ export function createBrowserSurfaceHost(options: BrowserSurfaceHostOptions) {
             tab.iconRevision = owned.nextIconRevision++;
           }
         }
+        if (event === "did-stop-loading") tab.stoppedLoading?.();
         // A displayed frame belongs to this document, not its navigation successor.
         if (event === "did-start-loading") {
           void owned.textComposition.close();
@@ -3785,6 +3791,10 @@ export function createBrowserSurfaceHost(options: BrowserSurfaceHostOptions) {
                   activeTab(owned),
                   request.target,
                   personNavigation ? "person" : "agent",
+                  () => {
+                    checkObservation();
+                    throwIfAborted(signal);
+                  },
                 );
                 break;
               }
@@ -3909,7 +3919,10 @@ export function createBrowserSurfaceHost(options: BrowserSurfaceHostOptions) {
                   if (request.target === undefined) {
                     await opened.view.webContents.loadURL("about:blank");
                   } else {
-                    await loadNamedBrowserUrl(opened, request.target, "agent");
+                    await loadNamedBrowserUrl(opened, request.target, "agent", () => {
+                      checkObservation();
+                      throwIfAborted(signal);
+                    });
                   }
                 } finally {
                   await releaseTabDialogs().catch(() => undefined);
@@ -5298,6 +5311,8 @@ async function loadNamedBrowserUrl(
   tab: OwnedTab,
   target: string,
   kind: NamedBrowserLoad["kind"],
+  /** The act's own checks, repeated after waiting for the old page to stop. */
+  beforeLoad: () => void,
 ): Promise<void> {
   const url = normalizeUrl(target);
   const named: NamedBrowserLoad = {
@@ -5306,7 +5321,8 @@ async function loadNamedBrowserUrl(
     url,
     started: false,
   };
-  tab.view.webContents.stop();
+  await stopLoading(tab);
+  beforeLoad();
   tab.namedLoad = named;
   try {
     await tab.view.webContents.loadURL(url);
@@ -5315,6 +5331,35 @@ async function loadNamedBrowserUrl(
     throw error;
   } finally {
     if (tab.namedLoad === named) tab.namedLoad = undefined;
+  }
+}
+
+/**
+ * Stops the page this tab is still loading and waits until it has stopped.
+ * Stopping a committed page reports that page's ERR_ABORTED a moment later,
+ * and Electron's `loadURL` rejects with any main-frame load failure that
+ * arrives while it waits: a navigate started at once failed with the old
+ * page's abort, naming the old address, though the new page went on to load.
+ * The wait is bounded because a page that never reports stopping must not
+ * hold the navigate.
+ */
+async function stopLoading(tab: OwnedTab): Promise<void> {
+  const contents = tab.view.webContents;
+  if (!contents.isLoading()) {
+    contents.stop();
+    return;
+  }
+  let deadline: ReturnType<typeof setTimeout> | undefined;
+  const stopped = new Promise<void>((resolve) => {
+    tab.stoppedLoading = resolve;
+    deadline = setTimeout(resolve, STOP_LOADING_WAIT_MS);
+  });
+  try {
+    contents.stop();
+    await stopped;
+  } finally {
+    clearTimeout(deadline);
+    tab.stoppedLoading = undefined;
   }
 }
 
