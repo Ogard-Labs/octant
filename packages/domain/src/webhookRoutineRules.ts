@@ -128,11 +128,11 @@ export function webhookExpressionNeverPresent(expression: WebhookExpression): st
   if (expression.kind === "body") return undefined;
   const { name } = expression;
   if (expression.kind === "query")
-    return `Octant does not carry a delivery's query to its routines, so query.${name} is never there`;
+    return `Octant does not keep a delivery's query, so query.${name} is never there`;
   if ((WEBHOOK_VERIFICATION_HEADERS as ReadonlyArray<string>).includes(name))
     return `the ${name} header only proves a delivery, and the spoke does not keep it`;
   if (ROUTINE_HEADERS.includes(name)) return undefined;
-  return `Octant carries only the ${ROUTINE_HEADERS.join(" and ")} headers to a routine, not ${name}`;
+  return `Octant keeps only a delivery's ${ROUTINE_HEADERS.join(" and ")} headers, not ${name}`;
 }
 
 const SEGMENT = /^([^\s.[\]{}]+)(\[\])?$/;
