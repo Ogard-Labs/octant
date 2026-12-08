@@ -6033,6 +6033,38 @@ describe("CodeOperationRuntime", () => {
     ).toBe("full-access");
   });
 
+  it("keeps a routine's turn at Auto or Ask first as it was given while the person changes its thread's level", () => {
+    const at = (autoApprove: boolean, executionPolicy = "approval-gated" as const) =>
+      decodeCodeThread({ ...thread(), executionPolicy, autoApprove });
+    const held = (routineAt: CodeThread, threadNow: CodeThread) =>
+      threadWithActiveTurnPosture(
+        threadNow,
+        new Map([[String(threadNow.id), { thread: routineAt, routineLevel: true as const }]]),
+      );
+    // An Ask first routine in an Auto thread asks; an Auto one in an Ask first thread does not.
+    expect(held(at(false), at(true))).toMatchObject({
+      executionPolicy: "approval-gated",
+      autoApprove: false,
+    });
+    expect(held(at(true), at(false))).toMatchObject({
+      executionPolicy: "approval-gated",
+      autoApprove: true,
+    });
+    // The person raising the thread to Full access mid-run leaves the run at Auto.
+    expect(
+      held(at(true), decodeCodeThread({ ...thread(), executionPolicy: "full-access" })),
+    ).toMatchObject({ executionPolicy: "approval-gated", autoApprove: true });
+    // Plan still wins.
+    expect(
+      held(at(true), decodeCodeThread({ ...thread(), executionPolicy: "plan" })).executionPolicy,
+    ).toBe("plan");
+    // Any other turn follows the thread's Auto as before.
+    expect(
+      threadWithActiveTurnPosture(at(true), new Map([[String(thread().id), { thread: at(false) }]]))
+        .autoApprove,
+    ).toBe(true);
+  });
+
   it("narrows a routine's running turn to Plan when the person switches its thread to Plan", () => {
     const fullAccess = decodeCodeThread({ ...thread(), executionPolicy: "full-access" });
     expect(activeTurnLevel({ thread: fullAccess, routineLevel: true }, "plan")).toBe("plan");
@@ -17029,6 +17061,54 @@ describe("the threads tool on Code turns", () => {
     } finally {
       await fixture.runtime.close();
       fixture.close();
+    }
+  });
+
+  it("hands the thread tools a routine turn's own Ask first, not its thread's Auto", async () => {
+    for (const routine of [true, false]) {
+      const queue = Effect.runSync(Queue.unbounded<ProviderRuntimeEvent>());
+      const connection = providerConnection(queue);
+      let readAutoApprove: (() => boolean) | undefined;
+      const fixture = runtimeFixture({
+        provider: providerDriver(connection),
+        supportsAppManagedTools: true,
+        threads: (input) => {
+          readAutoApprove = input.readAutoApprove;
+          return undefined;
+        },
+      });
+      fixture.setThread(
+        decodeCodeThread({ ...thread(), executionPolicy: "approval-gated", autoApprove: true }),
+      );
+      try {
+        await fixture.runtime.execute(
+          windowId,
+          {
+            kind: "start-provider-turn",
+            operationId: operationId(routine ? 1321 : 1322),
+            threadId,
+            checkoutId,
+            sessionId,
+            prompt: fixture.prompt,
+            executionPolicy: "approval-gated",
+          },
+          routine
+            ? {
+                routineRun: {
+                  automationId: "00000000-0000-4000-8000-000000000a01",
+                  runId: "00000000-0000-4000-8000-000000000a02",
+                } as never,
+              }
+            : {},
+        );
+        await vi.waitFor(() => expect(connection.send).toHaveBeenCalledOnce());
+        // A routine given Ask first stays Ask first in an Auto thread; any
+        // other turn of that thread runs as Auto.
+        expect(readAutoApprove?.()).toBe(!routine);
+      } finally {
+        await fixture.runtime.close();
+        fixture.close();
+      }
     }
   });
 

@@ -258,7 +258,11 @@ async function startOrRecover(
     // The run this turn is for, handed over here and nowhere else, so only
     // this turn can report the run's result.
     const result = await options.operations.execute(input.scopeId, command, {
-      routineRun: { automationId: input.run.automationId, runId: input.run.id },
+      routineRun: {
+        automationId: input.run.automationId,
+        runId: input.run.id,
+        ...(turnAutoApprove(input.run) ? { autoApprove: true as const } : {}),
+      },
       ...(automationFileContext(input.run) !== undefined
         ? {
             prepareTurnInput: (preparation) =>
@@ -316,6 +320,20 @@ function turnExecutionPolicy(run: AutomationRun): {
   return {
     executionPolicy: threadAccessOf(permissionModeOfWorkAccess(snapshot.runLevel)).executionPolicy,
   };
+}
+
+/**
+ * Whether a run's turn in an existing thread was given Auto, which shares
+ * Ask first's posture and differs only here; the thread's own Auto does not
+ * stand in for it (see {@link turnExecutionPolicy}).
+ */
+function turnAutoApprove(run: AutomationRun): boolean {
+  const snapshot = run.definitionSnapshot;
+  return (
+    turnExecutionPolicy(run).executionPolicy !== undefined &&
+    snapshot.runLevel !== undefined &&
+    threadAccessOf(permissionModeOfWorkAccess(snapshot.runLevel)).autoApprove
+  );
 }
 
 async function resolveCheckoutId(

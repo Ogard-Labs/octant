@@ -116,6 +116,13 @@ describe("Octant Shield as the host wires it", () => {
     ).toBeUndefined();
   });
 
+  it("follows a routine turn's own Ask first, not its thread's Auto", async () => {
+    const shield = hostShieldWith(thread(), { readTurnAutoApprove: () => false });
+    expect(
+      await shield.review({ threadId, call: command("git status"), boundRoot: "/Users/dev/app" }),
+    ).toBeUndefined();
+  });
+
   it("is unavailable where the runtime does not route its prompts or no driver resolves", () => {
     expect(
       hostShieldWith(thread(), { routesApprovals: () => false }).availableFor(

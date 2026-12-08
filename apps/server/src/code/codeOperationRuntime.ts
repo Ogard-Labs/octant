@@ -850,6 +850,11 @@ export interface CodeOperationRuntimeOptions {
     readonly windowId: WindowId;
     readonly thread: CodeThread;
     readonly readPosture: () => CodeThread["executionPolicy"];
+    /**
+     * Whether the turn may use Auto: a routine's turn keeps the Auto or Ask
+     * first it was given, which share a posture, over its thread's.
+     */
+    readonly readAutoApprove: () => boolean;
     readonly planner?: CodePlannerToolPort;
     readonly askPerson?: (
       summary: string,
@@ -3686,11 +3691,19 @@ export function threadWithActiveTurnPosture(
   // takes effect from the next turn, as a wider posture does.
   const keepsSandbox =
     active.thread.fullAccessSandbox === true && thread.fullAccessSandbox !== true;
-  if (executionPolicy === thread.executionPolicy && !keepsSandbox) return thread;
+  // A routine's turn keeps the Auto or Ask first it was given, which share a
+  // posture, as it keeps its level; Plan still wins.
+  const autoApprove =
+    active.routineLevel === true && thread.executionPolicy !== "plan"
+      ? active.thread.autoApprove === true
+      : undefined;
+  const keepsAuto = autoApprove !== undefined && (thread.autoApprove === true) !== autoApprove;
+  if (executionPolicy === thread.executionPolicy && !keepsSandbox && !keepsAuto) return thread;
   return {
     ...thread,
     executionPolicy,
     ...(keepsSandbox ? { fullAccessSandbox: true } : {}),
+    ...(keepsAuto && autoApprove !== undefined ? { autoApprove } : {}),
   };
 }
 
@@ -7426,6 +7439,9 @@ class RuntimeTurnController implements CodeOperationTurnPort {
               this.#effectiveThread(active.windowId, active.thread.id)?.executionPolicy ??
                 active.thread.executionPolicy,
             ),
+          readAutoApprove: () =>
+            (this.#effectiveThread(active.windowId, active.thread.id) ?? active.thread)
+              .autoApprove === true,
           ...(this.#options.planner === undefined ? {} : { planner: this.#options.planner }),
           askPerson: (summary, signal) => {
             const bounded = boundProviderSummary(summary);

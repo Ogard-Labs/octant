@@ -128,14 +128,14 @@ async function startInThread(overrides: Partial<AutomationDefinition>) {
     promptDigest: automationPromptDigest(automationDispatchPromptText(run)),
     scopeId,
   });
-  const command = (
-    operations.execute.mock.calls[0] as unknown as [
-      unknown,
-      { executionPolicy?: string; freshContext?: boolean },
-    ]
-  )[1];
+  const [, command, options] = operations.execute.mock.calls[0] as unknown as [
+    unknown,
+    { executionPolicy?: string; freshContext?: boolean },
+    { routineRun?: { autoApprove?: true } },
+  ];
   return {
     executionPolicy: command.executionPolicy,
+    autoApprove: options.routineRun?.autoApprove,
     freshContext: command.freshContext,
     prompt: put.mock.calls[0]?.[0],
   };
@@ -291,6 +291,15 @@ describe("Code routine threads", () => {
     expect(following.executionPolicy).toBeUndefined();
     expect(following.prompt?.startsWith(AUTOMATION_FOLLOW_UP_TURN_HEADING)).toBe(true);
     expect((await start({ runLevel: "full-access" })).executionPolicy).toBe("full-access");
+    // Auto and Ask first share a posture, so the run carries which one it was given.
+    expect(await start({ runLevel: "auto" })).toMatchObject({
+      executionPolicy: "approval-gated",
+      autoApprove: true,
+    });
+    expect(await start({ runLevel: "ask-first" })).toMatchObject({
+      executionPolicy: "approval-gated",
+      autoApprove: undefined,
+    });
     expect(
       (
         await start({

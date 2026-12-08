@@ -2753,6 +2753,7 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
           thread,
           operationId,
           readPosture,
+          readAutoApprove,
           planner,
           askPerson,
           worktreeMove,
@@ -2761,14 +2762,14 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
             windowId,
             thread,
             readPosture,
-            // The turn's own level, with its thread's Auto: an approval-gated
-            // turn of an Auto thread runs as Auto.
+            // The turn's own level and Auto: an approval-gated turn of an
+            // Auto thread runs as Auto, except a routine's turn given Ask
+            // first, which keeps it.
             callerAccess: () =>
               workThreadAccessOfMode(
                 permissionModeOf({
                   executionPolicy: readPosture(),
-                  autoApprove:
-                    persistence.readCodeThread(thread.id)?.autoApprove ?? thread.autoApprove,
+                  autoApprove: readAutoApprove(),
                 }),
               ),
             reader: { providerInstanceId: thread.providerInstanceId, modelId: thread.modelId },
