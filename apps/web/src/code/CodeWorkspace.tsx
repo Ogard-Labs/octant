@@ -1841,6 +1841,7 @@ function TerminalWorkspaceSurface(
           startedTerminalId !== undefined &&
           String(startedTerminalId) === String(terminal.terminalId)
         }
+        onOpeningDrawn={() => setStartedTerminalId(undefined)}
         onRunningProgram={(program) => publishRunningProgram(programKey, program)}
         {...(props.startsIn === undefined ? {} : { startsIn: props.startsIn })}
         {...(providerTab && props.providerProgramName !== undefined

@@ -79,12 +79,18 @@ export function createRunningProgramWatch(options: {
   const watched = (entry: Entry, at: number) => at - entry.askedAt < RUNNING_PROGRAM_WATCHED_MS;
 
   // Only an answer clears a name: a read that failed says nothing about what
-  // runs, and a close would otherwise stop a busy shell without asking.
+  // runs, and a close would otherwise stop a busy shell without asking. The
+  // shells it missed are read again on the next tick rather than at the next
+  // idle interval, up to fifteen seconds on.
   const readNow = async (pids: ReadonlyArray<number>) => {
     let answers: ReadonlyMap<number, string | undefined>;
     try {
       answers = await options.read(pids);
     } catch {
+      for (const pid of pids) {
+        const entry = entries.get(pid);
+        if (entry !== undefined) entry.stirred = true;
+      }
       return;
     }
     const at = now();

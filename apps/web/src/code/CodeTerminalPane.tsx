@@ -109,6 +109,13 @@ export interface CodeTerminalPaneProps {
    * shell started elsewhere, and a query in it is not this view's to answer.
    */
   readonly startedHere?: boolean;
+  /**
+   * Told once the opening of a shell `startedHere` names is drawn, so the view
+   * that started it stops saying so: a pane it mounts again for that shell,
+   * after Plan or a checkout that went away, draws the history as a replay
+   * and answers none of the queries in it.
+   */
+  readonly onOpeningDrawn?: () => void;
   readonly scope: { readonly checkoutId: CodeCheckoutId; readonly threadId: CodeThreadId };
   /**
    * The thread's working directory inside its checkout, where the shell starts
@@ -317,7 +324,10 @@ export function CodeTerminalPane(props: CodeTerminalPaneProps) {
             // A running frame without a name means the shell is at its prompt.
             setRunningProgram(frame.state === "running" ? frame.runningProgram : undefined);
             const opens = openingOf.current === String(result.terminalId);
-            if (opens) openingOf.current = undefined;
+            if (opens) {
+              openingOf.current = undefined;
+              props.onOpeningDrawn?.();
+            }
             if (frame.replace) outputSink.current?.replace(frame.text, opens);
             else outputSink.current?.append(frame.text);
             if (reconnecting) {

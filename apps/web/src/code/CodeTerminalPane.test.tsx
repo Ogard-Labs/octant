@@ -953,12 +953,15 @@ describe("CodeTerminalPane", () => {
         }),
       };
 
+      const openingDrawn = vi.fn();
+
       const { unmount } = render(
         <CodeTerminalPane
           client={client}
           createOperationId={() => ids.operation as never}
           executionPolicy="full-access"
           loadRuntime={async () => runtime}
+          onOpeningDrawn={openingDrawn}
           result={newShell}
           scope={scope}
           startedHere={startedHere}
@@ -967,6 +970,9 @@ describe("CodeTerminalPane", () => {
 
       await waitFor(() => expect(drawn.map((write) => write.text)).toContain("opening\nmore\n"));
       expect(drawn.filter((write) => write.opening).map((write) => write.text)).toEqual(openings);
+      // The view that started it hears the opening is spent, so a pane it
+      // mounts again for the same shell draws the history as a replay.
+      expect(openingDrawn).toHaveBeenCalledTimes(openings.length);
       unmount();
     },
   );

@@ -82,6 +82,31 @@ describe("running program watch", () => {
     shell.stop();
   });
 
+  it("reads a shell again on the next tick when the read before a close failed", async () => {
+    let name = "vim";
+    let fails = false;
+    const read = vi.fn(async (pids: ReadonlyArray<number>) => {
+      if (fails) throw new Error("ps did not answer");
+      return new Map(pids.map((pid) => [pid, name] as const));
+    });
+    const watch = createRunningProgramWatch({ read, now: () => Date.now() });
+    const shell = watch.follow(88);
+    shell.current();
+    await vi.advanceTimersByTimeAsync(RUNNING_PROGRAM_ACTIVE_READ_MS);
+    await vi.advanceTimersByTimeAsync(RUNNING_PROGRAM_WATCHED_MS);
+
+    fails = true;
+    name = "make";
+    await expect(shell.settled(400)).resolves.toBe("vim");
+    expect(read).toHaveBeenCalledTimes(2);
+    // Well inside the idle interval: only the failed read brings it back.
+    fails = false;
+    await vi.advanceTimersByTimeAsync(RUNNING_PROGRAM_ACTIVE_READ_MS);
+    expect(read).toHaveBeenCalledTimes(3);
+    expect(shell.current()).toBe("make");
+    shell.stop();
+  });
+
   it("reads a shell no window read lately once before answering, within the time it is given", async () => {
     let answer: (names: ReadonlyMap<number, string | undefined>) => void = () => {};
     const read = vi.fn(
