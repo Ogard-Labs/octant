@@ -148,7 +148,7 @@ export async function captureBrowserFeedbackPoint(
     abortable(
       direct(
         "Runtime.evaluate",
-        { contextId, returnByValue: true, expression: "delete globalThis.octantPickedElement" },
+        { contextId, returnByValue: true, expression: FORGET_KEPT_ELEMENT },
         session,
       ),
       signal,
@@ -663,6 +663,21 @@ export async function captureBrowserFeedbackPoint(
     // Sent even after an abort: the protocol command leaves before the wait does.
     for (const world of keptWorlds) await forget(world.contextId, world.session);
   }
+}
+
+const FORGET_KEPT_ELEMENT = "delete globalThis.octantPickedElement";
+
+/**
+ * A command that only lets go of what a pick holds in the page: an object
+ * group's handles, or the element the reader kept. A port sends it even once
+ * the pick has ended or the page moved on, so nothing the pick took stays
+ * referenced; it reads nothing back.
+ */
+export function releasesPickHold(method: string, parameters?: Record<string, unknown>): boolean {
+  return (
+    method === "Runtime.releaseObjectGroup" ||
+    (method === "Runtime.evaluate" && parameters?.expression === FORGET_KEPT_ELEMENT)
+  );
 }
 
 /** A listed own data property, as its name and a primitive value or handle. Never its description. */

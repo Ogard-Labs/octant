@@ -1475,6 +1475,33 @@ describe("a headless pick inside a frame in another process", () => {
     await f.runtime.closeAll();
   });
 
+  it("forgets the element the page's world kept even when the pick was cut off", async () => {
+    const f = await framedFixture();
+    let asked = false;
+    f.holdChildTree(() => {
+      asked = true;
+      return new Promise<unknown>(() => undefined);
+    });
+    const abort = new AbortController();
+    const pending = f.runtime.describePoint(
+      firstId,
+      { x: 0.3, y: 0.3 },
+      abort.signal,
+      undefined,
+      true,
+    );
+    // The top page's world kept the frame element before the frame was asked for.
+    await vi.waitFor(() => expect(asked).toBe(true));
+    abort.abort();
+    await expect(pending).resolves.toEqual({ status: "unavailable", reason: "page-changed" });
+    expect(f.pageSession.send).toHaveBeenCalledWith("Runtime.evaluate", {
+      contextId: 10,
+      returnByValue: true,
+      expression: "delete globalThis.octantPickedElement",
+    });
+    await f.runtime.closeAll();
+  });
+
   it("releases a frame's session that never answers once the pick ends", async () => {
     const f = await framedFixture();
     let asked = false;

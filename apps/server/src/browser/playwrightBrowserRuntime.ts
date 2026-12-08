@@ -1,6 +1,7 @@
 import {
   captureBrowserFeedbackPoint,
   pickReadsAddress,
+  releasesPickHold,
   normalizeNavigationUrl,
   onThisComputerOrNetwork,
   refusesPageNavigation,
@@ -1068,8 +1069,12 @@ export class PlaywrightBrowserRuntime implements BrowserRuntimePort {
       return await captureBrowserFeedbackPoint(
         {
           send: async (method, parameters, frame) => {
-            const value = frame === undefined ? await opened : frameSessions.get(frame);
-            if (value === undefined || !current()) throw new Error("Feedback page changed.");
+            // A release is sent at once, before the pick's own cleanup detaches
+            // the session, and even after the pick was cut off.
+            const value =
+              frame === undefined ? (session ?? (await opened)) : frameSessions.get(frame);
+            if (value === undefined || (!current() && !releasesPickHold(method, parameters)))
+              throw new Error("Feedback page changed.");
             return value.send(method, parameters);
           },
           current,
