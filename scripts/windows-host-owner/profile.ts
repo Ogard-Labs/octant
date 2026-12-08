@@ -142,8 +142,11 @@ try {
     // The reader lives exactly as long as the publisher needs it: it stops when
     // its input ends, and the fixture's outer limit bounds both processes.
     let readerDiagnostic = "";
+    // Kept apart from the bounded tail, which a long stack trace could push it out of.
+    let readerStoppedFacts: string | undefined;
     reader.stderr.on("data", (bytes: Buffer) => {
       readerDiagnostic = (readerDiagnostic + bytes.toString("utf8")).slice(-4096);
+      readerStoppedFacts ??= /\{"publicationReaderStopped[^\n]*\}/.exec(readerDiagnostic)?.[0];
     });
     try {
       await new Promise<void>((resolve, reject) => {
@@ -220,9 +223,10 @@ try {
                 ? "no-reads"
                 : "reader-failed";
       // The reader's own last line says how far it got before it ended.
-      const readerFacts = /\{"publicationRead[^\n]*\}/.exec(
-        readerCode === 0 ? readerOutput : readerDiagnostic,
-      )?.[0];
+      const readerFacts =
+        readerCode === 0
+          ? /\{"publicationReads[^\n]*\}/.exec(readerOutput)?.[0]
+          : readerStoppedFacts;
       console.log(
         JSON.stringify({
           publications: 128,

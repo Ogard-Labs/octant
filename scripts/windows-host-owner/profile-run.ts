@@ -77,9 +77,12 @@ const local = await new Promise<string>((resolve, reject) => {
       }
       // Say whether the limit fired or PowerShell itself failed, and after how long.
       const elapsedMs = Math.ceil(performance.now() - queryBegan);
-      const outcome = error.killed
-        ? `was stopped at its limit after ${elapsedMs} ms`
-        : `exited with ${String(error.code ?? error.signal)} after ${elapsedMs} ms`;
+      const outcome =
+        error.code === "ERR_CHILD_PROCESS_STDIO_MAXBUFFER"
+          ? `printed more than 32 KiB after ${elapsedMs} ms`
+          : error.killed
+            ? `was stopped at its limit after ${elapsedMs} ms`
+            : `exited with ${String(error.code ?? error.signal)} after ${elapsedMs} ms`;
       const detail = stderr.replace(/\s+/g, " ").trim().slice(0, 300);
       reject(
         new Error(
@@ -286,7 +289,9 @@ async function probe(runtime: string, profile: string, mode = "normal") {
       ...process.env,
       ...(runtime.toLowerCase().endsWith("electron.exe") ? { ELECTRON_RUN_AS_NODE: "1" } : {}),
     },
-    45_000,
+    // A slow runner disk stretched the publication proof alone to 35 seconds;
+    // this stays under the launcher's own 90-second wait so this limit names itself.
+    75_000,
   );
 }
 async function acl(profile: string, mode: string) {
