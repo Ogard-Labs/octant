@@ -4,6 +4,7 @@ import {
   createConnectionSupervisor,
   createRemoteSessionBridge,
   type ConnectionSupervisor,
+  type HostConnectionDiagnosis,
   type RemoteDeviceKeyStore,
   type RemoteSessionBridge,
   type RemoteSessionBridgeState,
@@ -25,6 +26,8 @@ export interface MobileHostHealth {
   readonly label: string;
   readonly kind: MobileHostHealthKind;
   readonly detail?: string;
+  /** Which stage stopped the last failed attempt, read from that failure; no probe is run. */
+  readonly diagnosis?: HostConnectionDiagnosis;
 }
 
 export interface MobileHostSessionSlot {
@@ -183,11 +186,13 @@ export function createMobileHostSessionHub(input: {
         const detailParts: ReadonlyArray<string> = [detail, supervisorDetail].filter(
           (value): value is string => value !== undefined,
         );
+        const diagnosis = "diagnosis" in slot.state ? slot.state.diagnosis : undefined;
         return {
           hostId: slot.registration.hostId,
           origin: slot.registration.origin,
           label: slot.registration.label,
           kind,
+          ...(diagnosis === undefined ? {} : { diagnosis }),
           ...(detailParts.length === 0
             ? {}
             : {

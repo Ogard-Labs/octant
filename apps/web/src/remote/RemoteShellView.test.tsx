@@ -653,6 +653,48 @@ async function readyBridge(
 }
 
 describe("RemoteShellView", () => {
+  it("a failed connection names the stage that stopped it, shows next steps and copies the report", async () => {
+    // A browser's fetch hides why it failed, so the transport stages read unknown.
+    const bridge = createRemoteSessionBridge({
+      fetch: async () => {
+        throw new TypeError("Failed to fetch");
+      },
+      deviceKeyStore: createInMemoryDeviceKeyStore(),
+    });
+    bridge.connect({
+      ticketId: TICKET_ID,
+      hostId,
+      deviceId: "22222222-2222-4222-8222-222222222222",
+      credentialGeneration: 1,
+      deviceKeyId: "missing-key",
+      origin: ORIGIN,
+      hostKeyFingerprint: HOST_KEY_FINGERPRINT,
+      listenerTrust: PLATFORM_LISTENER_TRUST,
+    });
+    await waitUntil(() => bridge.getState().kind === "unavailable");
+    const user = userEvent.setup();
+    const writeText = vi.fn(async (_value: string) => undefined);
+    const clipboard = Object.getOwnPropertyDescriptor(navigator, "clipboard");
+    Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
+    try {
+      render(<RemoteShellView bridge={bridge} onReset={vi.fn()} />);
+      expect(await screen.findByText(/^Stopped at:/)).toHaveTextContent(
+        "Stopped at: Connecting (this window can't see which step)",
+      );
+      expect(screen.getByText(/Octant is running on it/)).toBeVisible();
+      await user.click(screen.getByRole("button", { name: "Copy connection report" }));
+      expect(await screen.findByText("Report copied.")).toBeVisible();
+      const report = writeText.mock.calls[0]?.[0] ?? "";
+      expect(report).toContain("Octant connection report");
+      expect(report).toContain("address: unknown");
+      expect(report).not.toContain(new URL(ORIGIN).hostname);
+    } finally {
+      if (clipboard === undefined) Reflect.deleteProperty(navigator, "clipboard");
+      else Object.defineProperty(navigator, "clipboard", clipboard);
+      bridge.disconnect();
+    }
+  });
+
   it("passes a local credential cleanup warning after revocation unmounts the shell", async () => {
     const user = userEvent.setup();
     const { bridge } = await readyBridge();

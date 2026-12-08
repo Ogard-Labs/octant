@@ -15,7 +15,9 @@ import {
 } from "./hostHelloVerification";
 import { createPairingDeviceKeyAdapter } from "./pairingDeviceKeyAdapter";
 import type { ListenerOriginTrust } from "./remoteListenerTrust";
+import { diagnoseConnectionFailure, type HostConnectionDiagnosis } from "./hostConnectionDiagnosis";
 import {
+  atConnectionStage,
   createRemoteConnection,
   rateLimitedConnectionError,
   requireProvenHostHello,
@@ -40,6 +42,8 @@ export type RemoteSessionBridgeState =
       readonly reason: string;
       readonly hostId?: string;
       readonly displayName?: string;
+      /** Which stage stopped the attempt, read from the failure alone. */
+      readonly diagnosis?: HostConnectionDiagnosis;
     }
   | {
       readonly kind: "unauthorized";
@@ -47,6 +51,7 @@ export type RemoteSessionBridgeState =
       readonly reasonCode?: "expired" | "revoked" | "lost-key" | "host-changed";
       readonly hostId?: string;
       readonly displayName?: string;
+      readonly diagnosis?: HostConnectionDiagnosis;
     }
   | {
       readonly kind: "unavailable";
@@ -55,6 +60,7 @@ export type RemoteSessionBridgeState =
       readonly retryAfterMs?: number;
       readonly hostId?: string;
       readonly displayName?: string;
+      readonly diagnosis?: HostConnectionDiagnosis;
     };
 
 export interface RemoteSessionBridgeOptions {
@@ -216,8 +222,14 @@ export function createRemoteSessionBridge(
     error: unknown,
     facts?: { hostId: string; displayName: string },
   ): RemoteSessionBridgeState => {
+    const origin = activeRegistration?.origin;
+    const diagnosis = diagnoseConnectionFailure(
+      error,
+      "direct",
+      origin === undefined ? {} : { origin },
+    );
     if (error instanceof RemoteConnectionError) {
-      const partial = facts === undefined ? {} : facts;
+      const partial = { ...(facts === undefined ? {} : facts), diagnosis };
       switch (error.category) {
         case "incompatible":
           return { kind: "incompatible", reason: error.message, ...partial };
@@ -249,7 +261,7 @@ export function createRemoteSessionBridge(
           return { kind: "unavailable", reason: error.message, ...partial };
       }
     }
-    const partial = facts === undefined ? {} : facts;
+    const partial = { ...(facts === undefined ? {} : facts), diagnosis };
     return { kind: "unavailable", reason: "Remote host is unavailable.", ...partial };
   };
 
@@ -299,24 +311,36 @@ export function createRemoteSessionBridge(
     }
     if (operation !== bridgeGeneration) return;
     if (helloResponse.status === HOST_HELLO_OUTDATED_STATUS) {
-      throw new RemoteConnectionError("incompatible", HOST_OUTDATED_MESSAGE);
+      throw new RemoteConnectionError("incompatible", HOST_OUTDATED_MESSAGE, undefined, undefined, {
+        stage: "identity",
+      });
     }
     if (helloResponse.status === 429) {
       throw rateLimitedConnectionError(helloResponse.headers.get("retry-after"));
     }
     if (!helloResponse.ok) {
-      throw new RemoteConnectionError("unavailable", "Remote host hello failed.");
+      throw new RemoteConnectionError(
+        "unavailable",
+        "Remote host hello failed.",
+        undefined,
+        undefined,
+        {
+          stage: "identity",
+        },
+      );
     }
     const hello = decodeHostAnswer(HostHelloV1)(await helloResponse.json());
     if (operation !== bridgeGeneration) return;
     // The display name shown while connecting comes from this hello, so it is
     // checked against the key recorded at pairing before anything is shown.
     // The connection below checks every hello it fetches again.
-    await requireProvenHostHello(
-      hello,
-      { hostId: approval.hostId, hostKeyFingerprint: approval.hostKeyFingerprint },
-      Date.now(),
-      clientNonce,
+    await atConnectionStage("identity", () =>
+      requireProvenHostHello(
+        hello,
+        { hostId: approval.hostId, hostKeyFingerprint: approval.hostKeyFingerprint },
+        Date.now(),
+        clientNonce,
+      ),
     );
     if (operation !== bridgeGeneration) return;
     const facts = factsFromHello(hello);

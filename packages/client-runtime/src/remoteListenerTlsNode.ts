@@ -39,7 +39,12 @@ export type ListenerConnection =
    * The listener could not be reached or did not complete a TLS 1.3
    * handshake the client could judge; nothing was sent. Retrying is safe.
    */
-  | { readonly status: "failed"; readonly reason: "unreachable" | "handshake-failed" };
+  | {
+      readonly status: "failed";
+      readonly reason: "unreachable" | "handshake-failed";
+      /** Which step did not answer: the name, the dial, or the hub's relay. */
+      readonly stage?: "address" | "reach" | "relay";
+    };
 
 export interface ListenerConnectionOptions {
   /** Exactly an HTTPS origin, as stored with the pairing record. */
@@ -158,7 +163,11 @@ function createListenerFetchOver(
     const previous = trust;
     const connection = await connect({ ...options, trust: previous });
     if (connection.status === "refused") throw new ListenerTrustRefused(connection.reason);
-    if (connection.status === "failed") throw new ListenerUnreachable();
+    if (connection.status === "failed") {
+      throw new ListenerUnreachable(
+        connection.reason === "handshake-failed" ? "certificate" : (connection.stage ?? "reach"),
+      );
+    }
     const socket = connection.socket;
     try {
       await remember(previous, connection.trust);
@@ -261,7 +270,7 @@ async function connectListenerOver(
   try {
     addresses = isIP(hostname) === 0 ? await network.resolve(hostname) : [hostname];
   } catch {
-    return { status: "failed", reason: "unreachable" };
+    return { status: "failed", reason: "unreachable", stage: "address" };
   }
   const resolved = judgeListenerAddresses(addresses);
   if (resolved.status === "refused") return resolved;
@@ -271,7 +280,7 @@ async function connectListenerOver(
   try {
     socket = await network.dial(resolved.address, port);
   } catch {
-    return { status: "failed", reason: "unreachable" };
+    return { status: "failed", reason: "unreachable", stage: "reach" };
   }
   const peer = judgeListenerAddresses([socket.remoteAddress]);
   if (peer.status === "refused") {
@@ -476,7 +485,7 @@ export function createRelayedListenerFetch(
       throw new Error("A listener origin must be exactly an HTTPS origin.");
     }
     const stream = await openRelayStream(options.relay);
-    if (stream === undefined) return { status: "failed", reason: "unreachable" };
+    if (stream === undefined) return { status: "failed", reason: "unreachable", stage: "relay" };
     return secureListenerSocket({
       socket: stream,
       hostname: url.hostname.replace(/^\[(.*)\]$/, "$1"),
