@@ -1746,6 +1746,18 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
           keywords: "browser wait minutes limit timeout page agent strict",
         },
         {
+          id: settingId("pick-component-property-reads"),
+          label: "Property reads per picked element",
+          scope: "host",
+          keywords: "pick element browser component source react vue svelte property reads limit",
+        },
+        {
+          id: settingId("pick-component-depth"),
+          label: "Objects deep per picked element",
+          scope: "host",
+          keywords: "pick element browser component source react vue svelte depth objects limit",
+        },
+        {
           id: settingId("child-run-wait-limit"),
           label: "Longest wait for an agent",
           scope: "host",

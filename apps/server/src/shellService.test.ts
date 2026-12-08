@@ -1896,7 +1896,7 @@ describe("ShellService", () => {
     );
   });
 
-  it("replays pre-existing settings without the messaging and Browser wait limits to their defaults and persists updates from a local window", () => {
+  it("replays pre-existing settings without the messaging, Browser wait and Pick element limits to their defaults and persists updates from a local window", () => {
     const directory = mkdtempSync(join(tmpdir(), "octant-shell-strict-limits-"));
     try {
       const connection = openSqlite(join(directory, "store.sqlite3"));
@@ -1914,6 +1914,8 @@ describe("ShellService", () => {
         siblingThreadReadsPerTurn: _reads,
         siblingThreadWaitsPerTurn: _waits,
         browserWaitLimitMinutes: _waitMinutes,
+        pickComponentPropertyReads: _pickReads,
+        pickComponentDepth: _pickDepth,
         ...predatesLimits
       } = defaultShellSettings();
       journal.append({
@@ -1947,6 +1949,8 @@ describe("ShellService", () => {
         siblingThreadReadsPerTurn: 8,
         siblingThreadWaitsPerTurn: 4,
         browserWaitLimitMinutes: 10,
+        pickComponentPropertyReads: 32,
+        pickComponentDepth: 8,
       });
 
       service.bootstrap(ids.window);
@@ -1960,6 +1964,8 @@ describe("ShellService", () => {
           siblingThreadReadsPerTurn: 14,
           siblingThreadWaitsPerTurn: 7,
           browserWaitLimitMinutes: 25,
+          pickComponentPropertyReads: 64,
+          pickComponentDepth: 16,
         }),
       });
       expect(replaced).toMatchObject({
@@ -1970,6 +1976,8 @@ describe("ShellService", () => {
           siblingThreadReadsPerTurn: 14,
           siblingThreadWaitsPerTurn: 7,
           browserWaitLimitMinutes: 25,
+          pickComponentPropertyReads: 64,
+          pickComponentDepth: 16,
         },
       });
       expect(readShellSettings(connection)?.settings).toMatchObject({
@@ -1977,6 +1985,8 @@ describe("ShellService", () => {
         siblingThreadReadsPerTurn: 14,
         siblingThreadWaitsPerTurn: 7,
         browserWaitLimitMinutes: 25,
+        pickComponentPropertyReads: 64,
+        pickComponentDepth: 16,
       });
     } finally {
       rmSync(directory, { recursive: true, force: true });

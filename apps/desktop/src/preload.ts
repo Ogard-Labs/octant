@@ -342,6 +342,7 @@ export interface OctantHostBridge {
     request: Omit<BrowserSurfaceRequest, "bounds"> & {
       readonly enabled: boolean;
       readonly requestId: string;
+      readonly forPick?: boolean;
     },
   ) => Promise<BrowserSurfaceState>;
   /** Shows an extension's popup or options page beside the Browser toolbar's extensions button. */
@@ -873,16 +874,26 @@ export function createHostBridge(
       request: Omit<BrowserSurfaceRequest, "bounds"> & {
         readonly enabled: boolean;
         readonly requestId: string;
+        readonly forPick?: boolean;
       },
     ) => {
       validateBrowserSurfaceIdentity(request);
       if (
         typeof request.enabled !== "boolean" ||
         typeof request.requestId !== "string" ||
-        !PROVIDER_INSTANCE_ID_PATTERN.test(request.requestId)
+        !PROVIDER_INSTANCE_ID_PATTERN.test(request.requestId) ||
+        (request.forPick !== undefined && typeof request.forPick !== "boolean")
       )
         throw new TypeError("Invalid Browser selection request.");
-      return decodeBrowserSurfaceState(await ipc.invoke(IPC_CHANNELS.browserSurfacePoint, request));
+      return decodeBrowserSurfaceState(
+        await ipc.invoke(IPC_CHANNELS.browserSurfacePoint, {
+          contextId: request.contextId,
+          threadId: request.threadId,
+          enabled: request.enabled,
+          requestId: request.requestId,
+          ...(request.forPick === true ? { forPick: true } : {}),
+        }),
+      );
     },
     tabBrowserSurface: async (
       request: Omit<BrowserSurfaceRequest, "bounds"> & {

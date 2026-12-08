@@ -378,6 +378,8 @@ describe("octantSettingsRegistry", () => {
       "pull-request-watch-days",
       "auto-fix-attempts",
       "browser-wait-limit",
+      "pick-component-property-reads",
+      "pick-component-depth",
       "child-run-wait-limit",
       "shield-denials-in-a-row",
       "shield-denials-per-thread",

@@ -26,6 +26,12 @@ import {
   MAX_BROWSER_CAPTURES_PER_THREAD,
 } from "./browserCapture";
 import { StoredBrowserProfile } from "./browserProfiles";
+import {
+  DEFAULT_PICK_COMPONENT_DEPTH,
+  DEFAULT_PICK_COMPONENT_PROPERTY_READS,
+  MAX_PICK_COMPONENT_DEPTH_SETTING,
+  MAX_PICK_COMPONENT_PROPERTY_READS_SETTING,
+} from "./productFeedback";
 import { HomeActivityCustomization } from "./codeHomeActivity";
 import { HomeWidgetId, HomeWidgetSize } from "./homeWidgets";
 import {
@@ -1426,6 +1432,18 @@ export const ShellSettings = Schema.Struct({
   browserWaitLimitMinutes: Schema.Int.pipe(
     Schema.check(Schema.isBetween({ minimum: 1, maximum: MAX_BROWSER_WAIT_LIMIT_MINUTES_SETTING })),
     Schema.withDecodingDefaultType(Effect.succeed(DEFAULT_BROWSER_WAIT_LIMIT_MINUTES)),
+  ),
+  /** Own property lists the Browser picker may ask for on one picked element. */
+  pickComponentPropertyReads: Schema.Int.pipe(
+    Schema.check(
+      Schema.isBetween({ minimum: 1, maximum: MAX_PICK_COMPONENT_PROPERTY_READS_SETTING }),
+    ),
+    Schema.withDecodingDefaultType(Effect.succeed(DEFAULT_PICK_COMPONENT_PROPERTY_READS)),
+  ),
+  /** Objects the Browser picker may follow from a picked element's node. */
+  pickComponentDepth: Schema.Int.pipe(
+    Schema.check(Schema.isBetween({ minimum: 1, maximum: MAX_PICK_COMPONENT_DEPTH_SETTING })),
+    Schema.withDecodingDefaultType(Effect.succeed(DEFAULT_PICK_COMPONENT_DEPTH)),
   ),
   /** The longest one `wait` on a child run may block, in seconds. */
   childRunWaitLimitSeconds: Schema.Int.pipe(

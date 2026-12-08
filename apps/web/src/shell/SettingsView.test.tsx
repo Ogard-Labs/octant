@@ -573,6 +573,7 @@ describe("SettingsView", () => {
       "Coordinators",
       "Pull requests",
       "Waiting",
+      "Pick element",
       "Automations",
     ]);
   });

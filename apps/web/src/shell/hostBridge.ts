@@ -645,6 +645,8 @@ export interface OctantHostBridge
     request: Omit<BrowserSurfaceRequest, "bounds"> & {
       readonly enabled: boolean;
       readonly requestId: string;
+      /** Armed for the element picker; grants nothing without the server's pick. */
+      readonly forPick?: boolean;
     },
   ) => Promise<BrowserSurfaceState>;
   /**

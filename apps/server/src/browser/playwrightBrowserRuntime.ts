@@ -1,5 +1,7 @@
 import {
   captureBrowserFeedbackPoint,
+  pickReadsAddress,
+  releasesPickHold,
   normalizeNavigationUrl,
   onThisComputerOrNetwork,
   refusesPageNavigation,
@@ -83,6 +85,7 @@ import {
   BrowserRecordingUnavailableError,
   BrowserTargetStaleError,
   BrowserWaitTimedOutError,
+  type BrowserPickRead,
   type BrowserPointObservation,
   type BrowserRuntimeRecording,
   type BrowserRuntimeObservation,
@@ -205,7 +208,10 @@ export interface PlaywrightPagePort {
    */
   emulateMedia?(options: { readonly colorScheme: "light" | "dark" | null }): Promise<void>;
   context?(): {
-    newCDPSession(page: PlaywrightPagePort): Promise<PlaywrightProtocolSessionPort>;
+    /** A frame in another process has a session of its own; one in the page's refuses. */
+    newCDPSession(
+      target: PlaywrightPagePort | PlaywrightFramePort,
+    ): Promise<PlaywrightProtocolSessionPort>;
   };
   title(): Promise<string>;
   url(): string;
@@ -987,15 +993,21 @@ export class PlaywrightBrowserRuntime implements BrowserRuntimePort {
     signal: AbortSignal,
     _selectionId?: string,
     withMarkup?: boolean,
+    pick?: BrowserPickRead,
   ): Promise<BrowserPointObservation> {
     const page = await this.#page(contextId, signal);
     const owned = this.#contexts.get(contextId);
+    // The element picker reads any http or https page; a note keeps the origin check.
+    const admits = (url: string) =>
+      withMarkup === true
+        ? pickReadsAddress(url)
+        : owned !== undefined && originAllowed(url, owned.allowedOrigins);
     const current = () =>
       !signal.aborted &&
       owned !== undefined &&
       this.#contexts.get(contextId) === owned &&
       owned.page === page &&
-      originAllowed(page.url(), owned.allowedOrigins);
+      admits(page.url());
     if (!current()) return { status: "unavailable", reason: "page-changed" };
     const opening = page.context?.().newCDPSession(page);
     if (opening === undefined) return { status: "unavailable", reason: "capture-unavailable" };
@@ -1011,26 +1023,78 @@ export class PlaywrightBrowserRuntime implements BrowserRuntimePort {
       else session = value;
       return value;
     });
+    // Sessions of child frames in another process, opened for this pick only.
+    const frameSessions = new Map<string, PlaywrightProtocolSessionPort>();
+    const frameSession = async (frameId: string): Promise<string | undefined> => {
+      const context = page.context?.();
+      if (context === undefined) return undefined;
+      // The first frame is the page's own, already reached through its session.
+      for (const frame of page.frames().slice(1)) {
+        let candidate: PlaywrightProtocolSessionPort;
+        try {
+          candidate = await context.newCDPSession(frame);
+        } catch {
+          continue;
+        }
+        if (finished || !current()) {
+          release(candidate);
+          return undefined;
+        }
+        // A frame that stops answering must not hold its session past the
+        // pick: the pick's own end wins the race and releases it below.
+        const tree = await new Promise<unknown>((resolve) => {
+          const ended = () => resolve(undefined);
+          if (signal.aborted) return ended();
+          signal.addEventListener("abort", ended, { once: true });
+          void candidate
+            .send("Page.getFrameTree")
+            .then(resolve, ended)
+            .finally(() => signal.removeEventListener("abort", ended));
+        });
+        // The pick may have ended while the frame answered; its cleanup has run.
+        if (finished || !current()) {
+          release(candidate);
+          return undefined;
+        }
+        if (frameTreeRootId(tree) === frameId) {
+          const key = `frame-${String(frameSessions.size + 1)}`;
+          frameSessions.set(key, candidate);
+          return key;
+        }
+        release(candidate);
+      }
+      return undefined;
+    };
     try {
       return await captureBrowserFeedbackPoint(
         {
-          send: async (method, parameters) => {
-            const value = await opened;
-            if (!current()) throw new Error("Feedback page changed.");
+          send: async (method, parameters, frame) => {
+            // A release is sent at once, before the pick's own cleanup detaches
+            // the session, and even after the pick was cut off.
+            const value =
+              frame === undefined ? (session ?? (await opened)) : frameSessions.get(frame);
+            if (value === undefined || (!current() && !releasesPickHold(method, parameters)))
+              throw new Error("Feedback page changed.");
             return value.send(method, parameters);
           },
           current,
-          admits: (url) => owned !== undefined && originAllowed(url, owned.allowedOrigins),
-          sensitive: () => sensitiveDocument(page),
+          admits,
+          sensitive:
+            withMarkup === true && pick?.readsSignInPages === true
+              ? async () => false
+              : () => sensitiveDocument(page),
+          ...(withMarkup === true ? { frameSession } : {}),
           digest: (value) => createHash("sha256").update(value).digest("hex"),
         },
         point,
         signal,
         withMarkup === true,
+        withMarkup === true ? pick?.componentRead : undefined,
       );
     } finally {
       finished = true;
       if (session !== undefined) release(session);
+      for (const frame of frameSessions.values()) release(frame);
       // Attach a rejection handler even if credential protection refused
       // before the capture needed its protocol session.
       void opened.catch(() => undefined);
@@ -3250,6 +3314,19 @@ function cdpDocumentIsClearForScript(value: unknown): boolean {
     if (node.contentDocument !== undefined) return false;
   }
   return true;
+}
+
+function frameTreeRootId(tree: unknown): string | undefined {
+  if (typeof tree !== "object" || tree === null || !("frameTree" in tree)) return undefined;
+  const root = tree.frameTree;
+  if (typeof root !== "object" || root === null || !("frame" in root)) return undefined;
+  const frame = root.frame;
+  return typeof frame === "object" &&
+    frame !== null &&
+    "id" in frame &&
+    typeof frame.id === "string"
+    ? frame.id
+    : undefined;
 }
 
 async function sensitiveDocument(page: PlaywrightPagePort): Promise<boolean> {

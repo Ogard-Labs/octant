@@ -170,7 +170,7 @@ assurance or a cost is never dropped to make a sentence short: its first
 sentence stays on the row and the rest moves behind More.
 
 **Octant's own limits** sit on Settings › Limits after Tool steps, as
-host settings in five sections of number steppers (1 to the stated top) and
+host settings in sections of number steppers (1 to the stated top) and
 switches, each stepper naming its default beside it once the value differs, and
 a Strict-only limit saying "Under Strict" in its sentence, with what holds
 outside Strict behind its More
@@ -191,7 +191,10 @@ for the command is deleted when the time runs out; Longest
 Browser wait, in minutes, 10, up to 60, under Strict only, whose description
 says outside Strict there is no wait limit and a Claude Code
 thread still ends one tool call at eleven minutes; Longest wait for an agent,
-in seconds, 120, up to 3,600), then **Automations** with the switch **Start
+in seconds, 120, up to 3,600), **Pick element** (Property reads per picked
+element, 32, up to 1,024; Objects deep per picked element, 8, up to 64; past
+either, a pick adds the element without its component), then **Automations**
+with the switch **Start
 agent-created automations active at Full access**, on, whose description reads
 "An automation an agent suggests while its thread runs at Full access starts
 enabled, with no card. Off, it is created paused and waits for you to turn it

@@ -4986,6 +4986,52 @@ describe("BrowserSurfaceHost", () => {
     }
   });
 
+  it("arms a pick on a page whose site is not approved, and still refuses a note's pointing there", async () => {
+    // The page shows https://example.com/, which this context has not approved.
+    const unapproved = { allowedOrigins: ["https://approved.example.org"], forPick: true };
+    const f = await selectedSurface(false, unapproved);
+    try {
+      expect(() =>
+        f.host.setPointSelection(
+          contextId,
+          { windowId: "window-a", threadId },
+          true,
+          "61000000-0000-4000-8000-000000000999",
+        ),
+      ).toThrow("Octant Browser selection is unavailable on this page.");
+    } finally {
+      await f.host.closeAll();
+    }
+    const picking = await selectedSurface(false, unapproved);
+    try {
+      // The renderer's flag alone reads nothing: a read without the server's markup request is refused.
+      expect(
+        await picking.host.describePoint(
+          contextId,
+          picking.selected.point,
+          new AbortController().signal,
+          picking.selected.selectionId,
+        ),
+      ).toEqual({ status: "unavailable", reason: "page-changed" });
+    } finally {
+      await picking.host.closeAll();
+    }
+    const picked = await selectedSurface(false, unapproved);
+    try {
+      expect(
+        await picked.host.describePoint(
+          contextId,
+          picked.selected.point,
+          new AbortController().signal,
+          picked.selected.selectionId,
+          true,
+        ),
+      ).toMatchObject({ status: "described", element: { selector: "#save" } });
+    } finally {
+      await picked.host.closeAll();
+    }
+  });
+
   it("refuses a changed caller point before native DOM or screenshot reads", async () => {
     const f = await selectedSurface();
     try {
@@ -5772,7 +5818,10 @@ describe("native page script ownership", () => {
   });
 });
 
-async function selectedSurface(extraTab = false) {
+async function selectedSurface(
+  extraTab = false,
+  options: { readonly allowedOrigins?: ReadonlyArray<string>; readonly forPick?: boolean } = {},
+) {
   const created = view();
   vi.mocked(created.webContents.executeJavaScriptInIsolatedWorld).mockResolvedValue(false);
   let screenshot: (() => Promise<unknown>) | undefined;
@@ -5845,7 +5894,7 @@ async function selectedSurface(extraTab = false) {
     owner,
     policy: {
       profileMode: "isolated",
-      allowedOrigins: ["https://example.com"],
+      allowedOrigins: [...(options.allowedOrigins ?? ["https://example.com"])],
       credentialFieldProtection: true,
       maxConcurrentTabs: extraTab ? 2 : 1,
       sessionTimeoutMs: 300_000,
@@ -5861,7 +5910,7 @@ async function selectedSurface(extraTab = false) {
     },
     { x: 10, y: 20, width: 640, height: 480 },
   );
-  host.setPointSelection(contextId, owner, true, requestId);
+  host.setPointSelection(contextId, owner, true, requestId, options.forPick === true);
   const mouse = vi
     .mocked(created.webContents.on)
     .mock.calls.find(([event]) => event === "before-mouse-event")?.[1];
