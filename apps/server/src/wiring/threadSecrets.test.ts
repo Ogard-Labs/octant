@@ -321,6 +321,17 @@ describe("a message sent now on a thread", () => {
         body: "Use the staging bucket.",
       });
       expect(closedByMessage).toHaveBeenCalledWith(base.id);
+      // The agent has the words even when the journal refuses them.
+      const refusing = recordDeclineReasonAsMessageSent({
+        record: () => {
+          throw new Error("journal refused the row");
+        },
+        service: { closedByMessage },
+      });
+      expect(() =>
+        refusing({ mode, threadId: base.id, body: "Use the staging bucket." }),
+      ).toThrow();
+      expect(closedByMessage).toHaveBeenCalledTimes(2);
     },
   );
 

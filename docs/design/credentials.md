@@ -293,7 +293,7 @@
     authority, the host, or a message sent now on its thread by anyone who may
     answer an approval card there (a window on this computer, a device paired at
     Full or at Approve and steer, or a hub-introduced device within its Act
-    item). That message is never read for a value; the agent is told one was
+    item), including a decline reason the agent's runtime took. That message is never read for a value; the agent is told one was
     sent, and where the runtime does not steer it, it is the next turn. The agent asks with `octant_request_secret` in a Code
     or Work turn started at a window here or at a device this host's person
     paired at Full; a routine's turn has nobody to answer and is offered none of

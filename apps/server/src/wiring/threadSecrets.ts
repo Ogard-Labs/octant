@@ -199,19 +199,23 @@ export function closeSecretCardsOnMessage(sources: {
 }
 
 /**
- * A message sent now that the agent's runtime took as a decline reason went
- * with the denial and never reached the queue, whose send closes a card
+ * A decline reason the agent's runtime took, sent now or typed on the card,
+ * went with the denial and never reached the queue, whose send closes a card
  * otherwise. Recording it on the asking turn closes the thread's waiting
  * secret cards too: its sender answered an approval there, so the answer
- * route has already held them to what may answer a card.
+ * route has already held them to what may answer a card. The agent has the
+ * words even when the journal refuses them, so the cards close either way.
  */
 export function recordDeclineReasonAsMessageSent(sources: {
   readonly record: DeclineReasonRecorder;
   readonly service: Pick<ThreadSecretService, "closedByMessage">;
 }): DeclineReasonRecorder {
   return (input) => {
-    sources.record(input);
-    sources.service.closedByMessage(input.threadId);
+    try {
+      sources.record(input);
+    } finally {
+      sources.service.closedByMessage(input.threadId);
+    }
   };
 }
 
