@@ -622,7 +622,15 @@ window.
   reason other than being aborted ends the wait at once. A link to a file ends
   its navigation before the browser reports the download, so on a busy machine
   the report could otherwise arrive after the action answered and the file
-  would be cancelled. A link that opens its file in a new tab has no such wait.
+  would be cancelled. A new tab the action opens is awaited the same way from
+  its first hop, until a download is reported on the page that opened it, the
+  tab shows a page at that address, or the two seconds pass; its closing does
+  not end the wait, because a tab that became a download closes before the
+  download may be reported. A new tab that ends on an error page or a No
+  Content answer waits the full two seconds. A page that closes ends its own
+  wait, and a cancelled action does not wait. A navigation aborted by the page
+  itself (a script stopping the load, or a removed frame) looks like one that
+  became a download, so it costs the full two seconds.
   The runtime keeps a held file in a private temporary folder of the host (never
   the workspace) and cancels it as soon as more than 25 MB has arrived. At
   most 5 files are held per browsing context, the oldest discarded first. Both

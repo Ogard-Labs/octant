@@ -336,6 +336,12 @@ export interface PlaywrightBrowserRuntimeOptions {
   readonly shutdownTimeoutMs?: number;
   /** Where the browser writes a download as it arrives; see `PlaywrightDownloadHold`. */
   readonly downloadFolder?: string;
+  /**
+   * How long an action waits for a navigation it started to become a page or
+   * a download; two seconds when absent. A test lengthens it to prove that a
+   * navigation's own outcome, not the bound, ended the wait.
+   */
+  readonly downloadNavigationWaitMs?: number;
 }
 
 /**
@@ -582,7 +588,10 @@ export class PlaywrightBrowserRuntime implements BrowserRuntimePort {
       armedDialogAnswer: undefined,
       failedRequests: [],
       instrumentedPages: new WeakSet(),
-      downloads: new PlaywrightDownloadHold(this.#downloadWatch),
+      downloads: new PlaywrightDownloadHold(
+        this.#downloadWatch,
+        this.#options.downloadNavigationWaitMs,
+      ),
     };
     try {
       // Every request, not only navigations: a subresource reaches the network
@@ -658,6 +667,11 @@ export class PlaywrightBrowserRuntime implements BrowserRuntimePort {
         // case it looks like it handles. The collection refuses a page it has
         // already instrumented, which is the property that actually matters.
         this.#collectDiagnostics(owned, candidate);
+        // Playwright reports a new tab only once its first document has
+        // committed, so that commit's `framenavigated` reached no listener.
+        // Report it here, or a new tab that shows a page would keep its
+        // action waiting for a download until the bound.
+        owned.downloads.navigationCommitted(candidate, candidate.url());
         if (owned.openingTab) return;
         if (owned.page === undefined) {
           owned.page = candidate;
@@ -1153,7 +1167,7 @@ export class PlaywrightBrowserRuntime implements BrowserRuntimePort {
         owned.dialogAnswer = undefined;
       }
       // The reports wait for the next answer if this action failed.
-      if (request.downloads === "hold") await owned?.downloads.finish();
+      if (request.downloads === "hold") await owned?.downloads.finish(signal);
     }
     // Every dialog the page raised since the last action is reported once,
     // with how it was answered.
@@ -2259,30 +2273,40 @@ export class PlaywrightBrowserRuntime implements BrowserRuntimePort {
     // until one of them happens. A No Content answer (how a refused hop is
     // answered) and a failure other than the abort a download causes end it
     // with neither.
-    const frontMainFrame = (request: {
+    // Only the front page starts a wait; whatever ends one counts on any page,
+    // since a click may bring another tab to the front meanwhile. An abort
+    // (`window.stop()`, a detached frame) ends none: it is also how a
+    // navigation that became a download ends.
+    const mainFrameNavigation = (request: {
       isNavigationRequest?(): boolean;
       frame?(): unknown;
-    }): boolean =>
-      owned.page === page &&
-      request.isNavigationRequest?.() === true &&
-      request.frame?.() === page.mainFrame?.();
+    }): boolean => {
+      if (request.isNavigationRequest?.() !== true) return false;
+      try {
+        return request.frame?.() === page.mainFrame?.();
+      } catch {
+        // A request that owns no frame belongs to no page's navigation.
+        return false;
+      }
+    };
     page.on?.("request", (request) => {
-      if (frontMainFrame(request)) owned.downloads.navigationStarted(request.url());
+      if (mainFrameNavigation(request))
+        owned.downloads.navigationStarted(page, request.url(), owned.page === page);
     });
     page.on?.("response", (response) => {
       const status = response.status();
-      if ((status === 204 || status === 205) && frontMainFrame(response.request()))
-        owned.downloads.navigationEnded();
+      if ((status === 204 || status === 205) && mainFrameNavigation(response.request()))
+        owned.downloads.navigationEnded(page);
     });
     page.on?.("requestfailed", (request) => {
-      if (request.failure()?.errorText !== "net::ERR_ABORTED" && frontMainFrame(request))
-        owned.downloads.navigationEnded();
+      if (request.failure()?.errorText !== "net::ERR_ABORTED" && mainFrameNavigation(request))
+        owned.downloads.navigationEnded(page);
     });
     page.on?.("framenavigated", (frame) => {
-      if (owned.page === page && frame === page.mainFrame?.())
-        owned.downloads.navigationCommitted(frame.url());
+      if (frame === page.mainFrame?.()) owned.downloads.navigationCommitted(page, frame.url());
     });
-    page.on?.("download", (download) => owned.downloads.onDownload(download));
+    page.on?.("close", () => owned.downloads.pageClosed(page));
+    page.on?.("download", (download) => owned.downloads.onDownload(download, page));
     page.on?.("dialog", (dialog) => {
       const type = dialogType(dialog.type());
       const message = dialog.message();
@@ -2539,6 +2563,7 @@ export class PlaywrightBrowserRuntime implements BrowserRuntimePort {
     } catch {
       admitted = false;
     }
+    if (admitted) await this.#awaitNewTabNavigation(session, paused).catch(() => undefined);
     await session
       .send(
         admitted ? "Fetch.continueRequest" : "Fetch.fulfillRequest",
@@ -2589,6 +2614,41 @@ export class PlaywrightBrowserRuntime implements BrowserRuntimePort {
           );
     if (owned === undefined) return !onThisComputerOrNetwork(target);
     return !refusesPageNavigation(target, owned.allowedOrigins);
+  }
+
+  /**
+   * A new tab's document hop during an agent action that holds downloads. A
+   * link that opens its file in a new tab is reported to Playwright only
+   * after its navigation is over, and its download on the opener, so the
+   * hop is recorded here, before it is let through, and the action waits
+   * for that download. Asked only while some action holds downloads.
+   */
+  async #awaitNewTabNavigation(
+    session: PlaywrightProtocolSessionPort,
+    paused: PausedDocumentRequest,
+  ): Promise<void> {
+    const target = paused.request?.url;
+    const frameId = paused.frameId;
+    if (typeof target !== "string" || frameId === undefined) return;
+    const holding = [...this.#contexts.values()].filter((owned) => owned.downloads.holding);
+    if (holding.length === 0 || this.#guardedMainFrame(frameId)) return;
+    const info = (await session.send("Target.getTargetInfo", { targetId: frameId })) as
+      | {
+          targetInfo?: { type?: unknown; browserContextId?: unknown; openerId?: unknown };
+        }
+      | undefined;
+    const targetInfo = info?.targetInfo;
+    if (targetInfo?.type !== "page") return;
+    const owned = holding.find(
+      (candidate) => candidate.browserContextId === targetInfo.browserContextId,
+    );
+    if (owned === undefined) return;
+    const opener = owned.tabs.find(
+      (tab) =>
+        typeof targetInfo.openerId === "string" &&
+        tab.navigation.mainFrameId === targetInfo.openerId,
+    )?.page;
+    owned.downloads.newTabNavigationStarted(frameId, target, opener);
   }
 
   /** Whether `frameId` is the main frame of a tab whose own guard is armed. */
@@ -3903,6 +3963,7 @@ export function createPlaywrightBrowserRuntime(
       | "processGroupExists"
       | "killProcessGroup"
       | "shutdownTimeoutMs"
+      | "downloadNavigationWaitMs"
     >
   > = {},
 ): PlaywrightBrowserRuntime {

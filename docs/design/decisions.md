@@ -3697,7 +3697,7 @@ At Full access an agent's download is saved into `downloads/` of the thread's wo
 - A page origin grants no download provenance; an unproved source reads as unverified.
 - Programs, installers and scripts are refused only below Full access. A symbolic link is refused. A terminal grant and Plan cannot save. A Full device saves as a window does; a hub-introduced device is refused (maintainer decision, 2026-11-12).
 - A download the person starts in the Browser pane saves to the Downloads folder at every level.
-- A download a link opened in the same tab becomes is held and reported by that click's own answer, even when the browser reports it after the page went quiet; the headless runtime waits at most two seconds for the link's navigation to become a page or a download.
+- A download a link becomes, in the same tab or a new one, is held and reported by that click's own answer, even when the browser reports it after the page went quiet; the headless runtime waits at most two seconds for the link's navigation to become a page or a download.
 - A save creates only an exclusive name in a verified directory, so a swap cannot redirect it. A routine's recurring download needs the person's separate manifest; restart restores no grant.
 
 Not built yet:
