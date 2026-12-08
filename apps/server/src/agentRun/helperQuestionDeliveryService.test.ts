@@ -809,6 +809,40 @@ describe("a helper's question reaching its parent agent", () => {
     expect(executeOperation).not.toHaveBeenCalled();
   });
 
+  it("holds a Chat or Work wake while the parent is archived, reading neither thread's history", async () => {
+    const mark = {
+      kind: "helper-question",
+      requests: [{ runId: runningRun().id, requestId: QUESTION }],
+    } as HelperQuestionDeliveryMark;
+    const read = vi.fn();
+    const execute = vi.fn();
+    const chat = createChatHelperQuestionDeliveryPort({
+      readThread: () => ({ id: PARENT, lifecycle: "archived" }) as unknown as ChatThread,
+      chat: { read, execute } as never,
+    });
+    await expect(chat.dispatch(PARENT, mark, "note")).resolves.toMatchObject({ kind: "held" });
+    expect(read).not.toHaveBeenCalled();
+    expect(execute).not.toHaveBeenCalled();
+
+    const startFirstTurn = vi.fn();
+    const turnDeliveryMarks = vi.fn(() => []);
+    const work = createWorkHelperQuestionDeliveryPort({
+      uuid: () => "d8a1b000-0000-4000-8000-0000000000f1",
+      isEnabled: () => true,
+      readThread: () =>
+        ({
+          id: PARENT,
+          lifecycle: "archived",
+          bindingRevisionId: "binding-1",
+        }) as unknown as WorkThread,
+      startFirstTurn,
+      turnDeliveryMarks,
+    });
+    await expect(work.dispatch(PARENT, mark, "note")).resolves.toMatchObject({ kind: "held" });
+    expect(startFirstTurn).not.toHaveBeenCalled();
+    expect(turnDeliveryMarks).not.toHaveBeenCalled();
+  });
+
   it("runs no timer for a parent that cannot take a turn, and wakes it once its person reopens it while the question waits", async () => {
     let done = true;
     const parent = fixture({
