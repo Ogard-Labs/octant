@@ -413,7 +413,7 @@ export interface DesktopLeaseService {
          */
         readonly answeredForProject?: boolean;
         /**
-         * The thread runs outside Strict, as the tool binding read it, where
+         * The thread runs outside Strict, read when this send was made, where
          * a send to a desktop on this machine asks nothing. Absent reads as
          * Strict.
          */
