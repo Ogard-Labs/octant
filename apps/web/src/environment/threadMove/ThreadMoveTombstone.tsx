@@ -62,8 +62,8 @@ export function ThreadMoveTombstone(props: {
   // person's browser, which admits that browser as it already would, so this
   // computer grants nothing; the desktop reads where it went from the host and
   // the window names only the thread. No window shows another member's thread
-  // in place, and the desktop's own `octant://` handler takes only
-  // `octant://code/` links, so when the destination serves no web app, or the
+  // in place, and the desktop's own `octant://` handler opens only threads on
+  // this computer's host, so when the destination serves no web app, or the
   // window has no such door, the link is copied for the phone app instead.
   const copyLink = () => {
     const write = props.writeClipboard ?? ((text: string) => navigator.clipboard.writeText(text));

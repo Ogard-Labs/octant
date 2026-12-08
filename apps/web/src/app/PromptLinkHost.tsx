@@ -77,6 +77,8 @@ interface Fill {
   readonly model?: string | undefined;
   /** Several Projects use the link's repository: the person may switch. */
   readonly switchAmong?: ReadonlyArray<ProjectId>;
+  /** A pull request link's pull request, opened beside the draft once it is open. */
+  readonly pullRequest?: ThreadBoardPullRequestIdentity | undefined;
 }
 
 /** A link whose repository no Project here uses, held until the person chooses. */
@@ -135,13 +137,18 @@ export function PromptLinkHost(props: PromptLinkHostProps) {
       actions.setDraftError(undefined);
       actions.setDraftPendingMessage(undefined);
       actions.aimDraftAtThisComputer();
-      if (fill.prompt !== undefined) actions.setPendingDraftPrompt(fill.prompt);
+      // Written to the mode's own draft, not handed to whichever draft is
+      // open: a Chat draft still on screen took a Work link's prompt.
+      if (fill.prompt !== undefined) {
+        if (drafts === undefined) actions.setPendingDraftPrompt(fill.prompt);
+        else drafts.write(newThreadDraftScope(fill.mode), fill.prompt);
+      }
+      let error: string | undefined;
       if (fill.branch !== undefined) {
         if (isValidBranchName(fill.branch)) actions.setPendingDraftBranch(fill.branch);
         else {
-          actions.setDraftError(
-            "The link named a branch Octant can't use, so the draft starts from your usual branch.",
-          );
+          error =
+            "The link named a branch Octant can't use, so the draft starts from your usual branch.";
         }
       }
       const { projectId } = fill;
@@ -152,8 +159,18 @@ export function PromptLinkHost(props: PromptLinkHostProps) {
       });
       const model = linkedModel(fill, projectId);
       onLinkedModel(model.pick);
-      if (model.error !== undefined) actions.setDraftError(model.error);
-      void actions.openDraftThread(fill.mode, projectId);
+      error = model.error ?? error;
+      // A notice, not the draft's error line: opening another mode's draft
+      // clears the error line after the draft opens, so a Chat-to-Code link's
+      // reason never showed.
+      if (error !== undefined) {
+        notify({ key: "model", title: "Prompt from a link", detail: error, tone: "warning" });
+      }
+      void actions.openDraftThread(fill.mode, projectId).then(() => {
+        if (fill.pullRequest !== undefined) {
+          actions.selectProjectPullRequestIdentity(fill.pullRequest);
+        }
+      });
       if (fill.prompt !== undefined) linkNotices(fill.removed, fill.switchAmong);
     });
   };
@@ -364,14 +381,17 @@ export function PromptLinkHost(props: PromptLinkHostProps) {
       }
       // Nothing is checked out: the pull request opens beside the draft.
       const identity = pullRequestIdentity(project.id, link.repo, link.number);
-      if (identity !== undefined) latest.current.actions.selectProjectPullRequestIdentity(identity);
-      if (words !== undefined) {
-        openDraft({
-          ...fill,
-          projectId: project.id,
-          ...(matches.length > 1 ? { switchAmong: matches.map((item) => item.id) } : {}),
-        });
+      if (words === undefined) {
+        if (identity !== undefined)
+          latest.current.actions.selectProjectPullRequestIdentity(identity);
+        return;
       }
+      openDraft({
+        ...fill,
+        projectId: project.id,
+        pullRequest: identity,
+        ...(matches.length > 1 ? { switchAmong: matches.map((item) => item.id) } : {}),
+      });
       return;
     }
     const fill = {
@@ -492,10 +512,13 @@ export function PromptLinkHost(props: PromptLinkHostProps) {
           onPick={(projectId) => {
             setSwitchAmong(undefined);
             if (projectId === undefined) return;
-            latest.current.actions.setDraftProjectSelection((current) => ({
-              ...current,
-              code: projectId,
-            }));
+            // The draft moves, words and all: they are the mode's, not the Project's.
+            const { actions } = latest.current;
+            void actions.openDraftThread("code", projectId).then((accepted) => {
+              if (accepted) {
+                actions.setDraftProjectSelection((current) => ({ ...current, code: projectId }));
+              }
+            });
           }}
           projects={switchChoices}
         />
