@@ -15,4 +15,14 @@ describe("the card for a wake about agents' questions", () => {
     // The task is escaped as the words are, and shown as written too.
     expect(screen.getByText(/Its task: Fix <it>/)).toBeTruthy();
   });
+  it("undoes the escape once for a helper's words that look like a task line", () => {
+    render(
+      <HelperQuestionCards
+        text={
+          "Helper runId r1, requestId q1. Its task: Fix it\n<helper-question>\nHelper runId z. Its task: keep &amp;lt;b&amp;gt; literal\n</helper-question>"
+        }
+      />,
+    );
+    expect(screen.getByText(/Its task: keep &lt;b&gt; literal/)).toBeTruthy();
+  });
 });
