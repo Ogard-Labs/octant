@@ -1,0 +1,115 @@
+import { describe, expect, it } from "vitest";
+import { decodeEventActor, type NativeHarnessSessionView } from "@octant/contracts";
+import { createDelegatedThreadRequests } from "./delegatedThreadRequests";
+
+const THREAD = "11111111-1111-4111-8111-111111111111";
+const OWN_QUESTION = "22222222-2222-4222-8222-222222222222";
+const HELPER_QUESTION = "33333333-3333-4333-8333-333333333333";
+const SECRET_QUESTION = "44444444-4444-4444-8444-444444444444";
+const APPROVAL = "55555555-5555-4555-8555-555555555555";
+const SENDER = decodeEventActor({
+  kind: "peer-agent",
+  actorId: "66666666-6666-4666-8666-666666666666",
+  memberId: "77777777-7777-4777-8777-777777777777",
+  threadId: "88888888-8888-4888-8888-888888888888",
+});
+
+/** A delegated thread waiting on the given requests, and the answers its store took. */
+function thread(input: {
+  readonly questions: ReadonlyArray<{
+    readonly id: string;
+    readonly askedAt: string;
+    readonly secret?: true;
+    readonly helper?: true;
+  }>;
+  readonly approvals?: ReadonlyArray<{ readonly id: string; readonly askedAt: string }>;
+}) {
+  const answers: Array<{ readonly questionId: string; readonly answer: string }> = [];
+  const view = {
+    session: { mode: "work" },
+    questions: input.questions.map((question) => ({
+      id: question.id,
+      prompt: "Which quarter, in /Users/someone/notes?",
+      options: ["Q1", "Q2"],
+      status: "pending",
+      askedAt: question.askedAt,
+      ...(question.secret === true ? { secret: true } : {}),
+      ...(question.helper === true ? { source: { runId: "run" } } : {}),
+    })),
+    approvals: (input.approvals ?? []).map((approval) => ({
+      id: approval.id,
+      summary: "Run a command.",
+      status: "pending",
+      askedAt: approval.askedAt,
+    })),
+  } as unknown as NativeHarnessSessionView;
+  const requests = createDelegatedThreadRequests({
+    approvals: {
+      waiting: () =>
+        (input.approvals ?? []).map(({ id }) => ({ threadId: THREAD, approvalId: id })),
+    },
+    questions: {
+      waiting: () => input.questions.map(({ id }) => ({ threadId: THREAD, questionId: id })),
+      answer: (_threadId, questionId, answer) => {
+        answers.push({ questionId, answer });
+        return "answered";
+      },
+    },
+    readSession: (threadId) => (threadId === THREAD ? view : undefined),
+  });
+  return { requests, answers };
+}
+
+describe("a delegated thread's requests as its sender sees them", () => {
+  it("describes only the thread's own oldest request, with a Work question's paths redacted", () => {
+    const { requests } = thread({
+      questions: [
+        { id: HELPER_QUESTION, askedAt: "2026-12-08T10:00:00.000Z", helper: true },
+        { id: OWN_QUESTION, askedAt: "2026-12-08T10:01:00.000Z" },
+      ],
+    });
+
+    const pending = requests.pending(THREAD);
+
+    expect(pending).toMatchObject({ kind: "question", requestId: OWN_QUESTION });
+    expect(JSON.stringify(pending)).not.toContain("/Users/someone");
+  });
+
+  it("carries no words for an approval or a secret question", () => {
+    const approval = thread({
+      questions: [],
+      approvals: [{ id: APPROVAL, askedAt: "2026-12-08T10:00:00.000Z" }],
+    });
+    const secret = thread({
+      questions: [{ id: SECRET_QUESTION, askedAt: "2026-12-08T10:00:00.000Z", secret: true }],
+    });
+
+    expect(approval.requests.pending(THREAD)).toEqual({ kind: "approval", requestId: APPROVAL });
+    expect(secret.requests.pending(THREAD)).toEqual({
+      kind: "question",
+      requestId: SECRET_QUESTION,
+      secret: true,
+    });
+  });
+
+  it("answers only the thread's own question that is not a secret", () => {
+    const { requests, answers } = thread({
+      questions: [
+        { id: OWN_QUESTION, askedAt: "2026-12-08T10:00:00.000Z" },
+        { id: HELPER_QUESTION, askedAt: "2026-12-08T10:00:00.000Z", helper: true },
+        { id: SECRET_QUESTION, askedAt: "2026-12-08T10:00:00.000Z", secret: true },
+      ],
+      approvals: [{ id: APPROVAL, askedAt: "2026-12-08T10:00:00.000Z" }],
+    });
+
+    expect(requests.answer(THREAD, APPROVAL, "yes", SENDER)).toBe("request-not-found");
+    expect(requests.answer(THREAD, HELPER_QUESTION, "Q1", SENDER)).toBe("request-not-found");
+    expect(requests.answer(THREAD, SECRET_QUESTION, "hunter2", SENDER)).toBe(
+      "secret-question-forbidden",
+    );
+    expect(answers).toEqual([]);
+
+    expect(requests.answer(THREAD, OWN_QUESTION, "Q2", SENDER)).toBe("answered");
+    expect(answers).toEqual([{ questionId: OWN_QUESTION, answer: "Q2" }]);
+  });
+});

@@ -3,20 +3,30 @@
 // whether it is within what the person here granted that member and what the
 // Project here allows, then starts an ordinary thread in that Project under its
 // own confinement and sign-ins. Nothing arrives with the request that could
-// widen what it may do, and nothing the thread raises is answered from here:
-// approvals go to this host's windows and to members it lets answer.
+// widen what it may do. Approvals and secret questions the thread raises go to
+// this host's windows and to members it lets answer; the member that started
+// the thread may answer only its question that is not a secret.
 
+import { randomUUID } from "node:crypto";
 import {
   DelegationRequestId as DelegationRequestIdSchema,
   UtcTimestamp,
+  decodeDelegationFollowUp,
+  decodeDelegationQuestionAnswer,
   decodeDelegationReference,
   decodeDelegationRequest,
+  decodeEventActor,
   type DelegatedAuthority,
   type DelegationAccepted,
   type DelegationArtifactReference,
   type DelegationCancelAnswer,
   type DelegationChildState,
+  type DelegationFollowUpAnswer,
+  type DelegationPendingRequest,
+  type DelegationQuestionAnswered,
+  type DelegationRequest,
   type DelegationRequestId,
+  type EventActor,
   type DelegationResult,
   type DelegationStatus,
   type HubDelegationRecordedPayload,
@@ -78,6 +88,47 @@ export interface PeerDelegationHost {
     threadId: string,
     turnId: string,
   ) => Promise<"interrupted" | "already-finished" | "unavailable">;
+  /**
+   * The sender's follow-up to the delegated turn: steered into it while it
+   * runs, or a new turn at the delegated level once the thread is idle.
+   * Absent where the host cannot continue a thread.
+   */
+  readonly continueThread?: (input: {
+    readonly threadId: string;
+    readonly turnId: string;
+    readonly message: string;
+    /** The sender's agent, which a steered message is recorded as. */
+    readonly sender: EventActor;
+    readonly admissionCurrent: () => boolean;
+  }) => Promise<ContinuedThread>;
+}
+
+export type ContinuedThread =
+  | { readonly status: "steered" }
+  | { readonly status: "started"; readonly turnId: string }
+  | {
+      readonly status: "refused";
+      readonly kind:
+        | "thread-busy"
+        | "thread-unavailable"
+        | "posture-unavailable"
+        | "delegation-not-granted"
+        | "start-failed";
+    };
+
+/**
+ * The delegated thread's own request waiting on its person, and the answer
+ * to one of its questions. Requests of the thread's own helpers stay with
+ * this host.
+ */
+export interface DelegatedThreadRequests {
+  readonly pending: (threadId: string) => DelegationPendingRequest | undefined;
+  readonly answer: (
+    threadId: string,
+    questionId: string,
+    answer: string,
+    actor: EventActor,
+  ) => "answered" | "request-not-found" | "secret-question-forbidden" | "invalid-answer";
 }
 
 export type StartedThread =
@@ -125,6 +176,10 @@ export type DelegationRefusalKind =
   | "unknown-request"
   | "thread-unavailable"
   | "start-failed"
+  | "thread-busy"
+  | "request-not-found"
+  | "secret-question-forbidden"
+  | "invalid-answer"
   | "invalid";
 
 export type DelegationRefusal = {
@@ -149,6 +204,8 @@ export type DelegationStatusReceipt =
   | ({ readonly status: "read" } & { readonly delegation: DelegationStatus })
   | DelegationRefusal;
 export type DelegationCancelReceipt = DelegationCancelAnswer | DelegationRefusal;
+export type DelegationFollowUpReceipt = DelegationFollowUpAnswer | DelegationRefusal;
+export type DelegationAnswerReceipt = DelegationQuestionAnswered | DelegationRefusal;
 
 export interface PeerDelegationServiceOptions {
   readonly authenticate: (input: {
@@ -168,6 +225,9 @@ export interface PeerDelegationServiceOptions {
   readonly load?: () => MemberLoadLevel;
   readonly record: (change: HubDelegationRecordedPayload) => void;
   readonly now: () => number;
+  /** Absent where no delegated thread's request can be read or answered. */
+  readonly requests?: DelegatedThreadRequests;
+  readonly uuid?: () => string;
 }
 
 interface SignedRequest {
@@ -284,21 +344,7 @@ export class PeerDelegationService {
     authority: DelegatedAuthority,
   ): Promise<DelegationReceipt> {
     if (!(await this.#makeRoom())) return refusal("too-many-open-delegations");
-    // The grant and the Project are read again each time: the person here may
-    // remove or narrow the sender while this start is preparing.
-    // Turning delegated work off while this start prepares stops it too.
-    const admissionCurrent = (): boolean => {
-      if (!this.accepting()) return false;
-      const peer = this.#options.currentPeer(principal.memberId);
-      const project = this.#options.host.projectAuthority(request.projectId);
-      if (peer === undefined || project === undefined) return false;
-      const clamp = clampDelegation({ peer, request, project });
-      return (
-        clamp.status === "clamped" &&
-        clamp.authority.posture === authority.posture &&
-        clamp.authority.mode === authority.mode
-      );
-    };
+    const admissionCurrent = this.#admission(request, principal, authority);
     if (!this.accepting()) return refusal("not-accepting");
     if (!admissionCurrent()) return refusal("delegation-not-granted");
     const started = await this.#options.host.startThread({
@@ -340,6 +386,154 @@ export class PeerDelegationService {
       threadId: started.threadId,
     });
     return { status: "accepted", requestId: request.requestId, authority };
+  }
+
+  /**
+   * Whether the sender may still ask this of the Project. The grant and the
+   * Project are read again each time: the person here may remove or narrow
+   * the sender while a start is preparing, and turning delegated work off
+   * stops it too.
+   */
+  #admission(
+    request: DelegationRequest,
+    principal: PeerPrincipal,
+    authority: DelegatedAuthority,
+  ): () => boolean {
+    return () => {
+      if (!this.accepting()) return false;
+      const peer = this.#options.currentPeer(principal.memberId);
+      const project = this.#options.host.projectAuthority(request.projectId);
+      if (peer === undefined || project === undefined) return false;
+      const clamp = clampDelegation({ peer, request, project });
+      return (
+        clamp.status === "clamped" &&
+        clamp.authority.posture === authority.posture &&
+        clamp.authority.mode === authority.mode
+      );
+    };
+  }
+
+  /**
+   * The sender's follow-up to a thread it delegated here. Only the member that
+   * started the thread may send one, only while its grant still allows the
+   * delegation, and only to the thread that delegation runs as. A running
+   * delegated turn takes it as a note; an idle thread starts a new turn at
+   * the delegated level, answered for under the follow-up's own request id.
+   */
+  async followUp(signed: SignedRequest): Promise<DelegationFollowUpReceipt> {
+    const authenticated = this.#options.authenticate(signed);
+    if (authenticated.status === "refused") return refusal(authenticated.kind);
+    const { peer, principal } = authenticated;
+    if (peer.member.role === "guest") return refusal("guest-cannot-delegate");
+    let followUp;
+    try {
+      followUp = decodeDelegationFollowUp(JSON.parse(signed.body));
+    } catch {
+      return refusal("invalid");
+    }
+    const delegation = this.#received(String(followUp.requestId), principal);
+    if (delegation === undefined) return refusal("unknown-request");
+    // A repeat of a follow-up that already started its turn gets the same answer.
+    const state = this.#options.state.load();
+    const existing = state.received.find(
+      (entry) => String(entry.requestId) === String(followUp.followUpRequestId),
+    );
+    if (existing !== undefined) {
+      return String(existing.senderMemberId) === String(principal.memberId) &&
+        existing.threadId === delegation.threadId
+        ? { status: "started", requestId: existing.requestId }
+        : refusal("request-id-in-use");
+    }
+    const continueThread = this.#options.host.continueThread;
+    if (continueThread === undefined) return refusal("thread-unavailable");
+    if (!this.accepting()) return refusal("not-accepting");
+    const request: DelegationRequest = {
+      requestId: followUp.followUpRequestId,
+      projectId: delegation.projectId,
+      task: followUp.message,
+      authority: delegation.authority,
+      delegatedFrom: delegation.delegatedFrom,
+    };
+    const admissionCurrent = this.#admission(request, principal, delegation.authority);
+    if (!admissionCurrent()) return refusal("delegation-not-granted");
+    const continued = await continueThread({
+      threadId: delegation.threadId,
+      turnId: delegation.turnId,
+      message: followUp.message,
+      sender: decodeEventActor({
+        kind: "peer-agent",
+        actorId: (this.#options.uuid ?? randomUUID)(),
+        memberId: principal.memberId,
+        threadId: delegation.delegatedFrom.threadId,
+      }),
+      admissionCurrent,
+    });
+    if (continued.status === "refused") return refusal(continued.kind);
+    if (continued.status === "steered")
+      return { status: "steered", requestId: delegation.requestId };
+    const current = this.#options.state.load();
+    this.#options.state.save({
+      ...current,
+      received: [
+        ...current.received,
+        {
+          ...delegation,
+          requestId: followUp.followUpRequestId,
+          turnId: continued.turnId,
+          receivedAt: decodeTimestamp(new Date(this.#options.now()).toISOString()),
+        },
+      ],
+    });
+    this.#options.record({
+      change: "received",
+      actingPrincipal: principal,
+      requestId: followUp.followUpRequestId,
+      memberId: principal.memberId,
+      projectId: delegation.projectId,
+      delegatedFrom: delegation.delegatedFrom,
+      threadId: delegation.threadId,
+    });
+    return { status: "started", requestId: followUp.followUpRequestId };
+  }
+
+  /**
+   * The sender's agent answers the delegated thread's own pending question
+   * that is not a secret, recorded as that agent on the member that sent it.
+   * An approval is never a question here, so it answers `request-not-found`:
+   * a permission here stays with this host's person and the members it lets
+   * answer.
+   */
+  async answer(signed: SignedRequest): Promise<DelegationAnswerReceipt> {
+    const authenticated = this.#options.authenticate(signed);
+    if (authenticated.status === "refused") return refusal(authenticated.kind);
+    const { peer, principal } = authenticated;
+    if (peer.member.role === "guest") return refusal("guest-cannot-delegate");
+    let answer;
+    try {
+      answer = decodeDelegationQuestionAnswer(JSON.parse(signed.body));
+    } catch {
+      return refusal("invalid");
+    }
+    const delegation = this.#received(String(answer.requestId), principal);
+    if (delegation === undefined) return refusal("unknown-request");
+    if (this.#options.currentPeer(principal.memberId)?.grant.delegation === undefined)
+      return refusal("delegation-not-granted");
+    const requests = this.#options.requests;
+    if (requests === undefined) return refusal("request-not-found");
+    const answered = requests.answer(
+      delegation.threadId,
+      String(answer.questionId),
+      answer.answer,
+      decodeEventActor({
+        kind: "peer-agent",
+        actorId: (this.#options.uuid ?? randomUUID)(),
+        memberId: principal.memberId,
+        threadId: delegation.delegatedFrom.threadId,
+      }),
+    );
+    return answered === "answered"
+      ? { status: "answered", requestId: delegation.requestId }
+      : refusal(answered);
   }
 
   /**
@@ -402,12 +596,17 @@ export class PeerDelegationService {
       found.delegation.turnId,
     );
     if (reading === undefined) return refusal("thread-unavailable");
+    const pending =
+      reading.state === "running" || reading.state === "waiting-for-approval"
+        ? this.#options.requests?.pending(found.delegation.threadId)
+        : undefined;
     const delegation: DelegationStatus = {
       requestId: found.delegation.requestId,
       state: reading.state,
       ...(reading.state === "completed"
         ? { result: this.#result(found.delegation, found.selfMemberId, reading) }
         : {}),
+      ...(pending === undefined ? {} : { pending }),
     };
     return { status: "read", delegation };
   }

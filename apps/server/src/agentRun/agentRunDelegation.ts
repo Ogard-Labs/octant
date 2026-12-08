@@ -187,7 +187,64 @@ export interface RemoteDelegationPort {
    * thread's request answers `not-found` before anything is sent.
    */
   readonly cancel?: (parentThreadId: string, requestId: string) => Promise<RemoteHelperCancel>;
+  /**
+   * Sends a helper this thread started on another member a follow-up.
+   * Another thread's request answers `not-found` before anything is sent.
+   */
+  readonly followUp?: (
+    parentThreadId: string,
+    requestId: string,
+    message: string,
+  ) => Promise<RemoteHelperFollowUp>;
+  /**
+   * Answers the pending question, not a secret, of a helper this thread
+   * started on another member. Another thread's request answers `not-found`,
+   * and an approval or a secret question is refused, before anything is sent.
+   */
+  readonly answer?: (
+    parentThreadId: string,
+    requestId: string,
+    questionId: string,
+    answer: string,
+  ) => Promise<RemoteHelperAnswer>;
 }
+
+/** Why a follow-up or an answer did not reach a helper on another member. */
+type RemoteHelperControlRefusal =
+  | { readonly status: "not-found" }
+  | {
+      readonly status: "unreachable" | "remote-unsupported" | "refused-by-target";
+      readonly memberId: string;
+    };
+
+export type RemoteHelperFollowUp =
+  | RemoteHelperControlRefusal
+  | { readonly status: "not-started"; readonly memberId: string }
+  | { readonly status: "too-many-open-delegations" }
+  | { readonly status: "steered"; readonly memberId: string }
+  /** A new turn there; its result reports back under `requestId`, like any helper's. */
+  | { readonly status: "started"; readonly memberId: string; readonly requestId: string };
+
+export type RemoteHelperAnswer =
+  | RemoteHelperControlRefusal
+  | { readonly status: "request-not-found" | "secret-question-forbidden" | "invalid-answer" }
+  | { readonly status: "answered"; readonly memberId: string };
+
+/**
+ * What a helper on another member waits on its person for. Its member names
+ * the request; a question's words are there only once the parent was marked
+ * as reading them, and never for an approval or a secret question.
+ */
+export type RemoteHelperWait =
+  | { readonly kind: "person-at-member" }
+  | { readonly kind: "approval"; readonly requestId: string }
+  | { readonly kind: "question"; readonly requestId: string; readonly secret: true }
+  | {
+      readonly kind: "question";
+      readonly requestId: string;
+      readonly prompt?: string;
+      readonly options?: ReadonlyArray<string>;
+    };
 
 /**
  * What cancelling a helper on another member came to. `cancel-pending`: the
@@ -207,16 +264,18 @@ export interface RemoteHelperEntry {
   /** The state the member last reported, or `awaiting-acceptance` while its answer is lost. */
   readonly state: string;
   readonly resultAvailable: boolean;
-  /**
-   * Set while the member reports its helper waiting on a person there. The
-   * member says no more than that, so it names no request and carries no text.
-   */
-  readonly waitingOn?: { readonly kind: "person-at-member" };
+  /** Set while the member reports its helper waiting on a person there. */
+  readonly waitingOn?: RemoteHelperWait;
 }
 
 export type RemoteHelperRead =
   | { readonly status: "not-found" }
-  | { readonly status: "in-progress"; readonly memberId: string; readonly state: string }
+  | {
+      readonly status: "in-progress";
+      readonly memberId: string;
+      readonly state: string;
+      readonly waitingOn?: RemoteHelperWait;
+    }
   | {
       readonly status: "ended";
       readonly memberId: string;
@@ -888,6 +947,31 @@ export function isAgentRunTargetEligible(
           run.routingReceipt.rawReasoning,
         ) === true),
   );
+}
+
+/**
+ * A follow-up to a helper this thread started on another member. It passes
+ * the gates a new delegation passes here, since a follow-up to a finished
+ * helper starts a turn there as a delegation does; the member checks its own
+ * grant and that the helper is this host's.
+ */
+export async function followUpRemoteHelper(
+  options: AgentRunDelegationOptions,
+  input: { readonly requestId: string; readonly message: string },
+  signal?: AbortSignal,
+): Promise<
+  | RemoteHelperFollowUp
+  | { readonly status: "refused"; readonly reason: string; readonly message?: string }
+> {
+  const followUp = options.remote?.followUp;
+  if (followUp === undefined || (options.mode !== "work" && options.mode !== "code"))
+    return { status: "not-found" };
+  if (options.admission.settings.current().creationPosture !== "automatic")
+    return { status: "refused", reason: "creation-posture-off" };
+  if (options.isPaused?.()) return { status: "refused", reason: "session-paused" };
+  if (await markedDelegationRefused(options, signal))
+    return { status: "refused", reason: "delegate-tainted", message: TAINTED_DELEGATION_MESSAGE };
+  return followUp(options.parentThreadId, input.requestId, input.message);
 }
 
 /** A follow-up keeps the admitted route and workspace; it cannot create a new child. */

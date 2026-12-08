@@ -20,6 +20,7 @@ import {
   agentRunDelegationCapabilities,
   agentRunStopReason,
   followUpAgentRunDelegation,
+  followUpRemoteHelper,
   helperSteerRefusal,
   recordHelperWordsIngestion,
   budgetedAgentRunChildren,
@@ -117,6 +118,15 @@ export interface AgentsManagedToolsOptions {
     input: { readonly run: AgentRun; readonly requestId: string; readonly answer: string },
     signal?: AbortSignal,
   ) => Promise<ChildQuestionAnswer>;
+  /**
+   * Asks this thread's person, as a local helper's answer under Strict does,
+   * before its agent answers a remote helper's question. Absent declines
+   * such an answer under Strict.
+   */
+  readonly ask?: (
+    summary: string,
+    signal?: AbortSignal,
+  ) => Promise<"approved" | "denied" | "cancelled" | "expired">;
 }
 
 /** How an agent's answer to its child's question ended. */
@@ -178,14 +188,14 @@ const REMOTE_RESULT_PIECE_BYTES = MAX_PROVIDER_TOOL_RESULT_BYTES - 2 * WAIT_ENTR
 const WAITING_ON_PERSON_MESSAGE =
   "This helper waits on its person, who answers on the card in this thread. A question that is not a secret you may answer with answer when the task or the person's instructions settle it. Do not wait for it inside this turn: finish your turn or continue other work; the helper goes on once it is answered.";
 const REMOTE_WAITING_ON_PERSON_MESSAGE =
-  "This helper waits on a person at the member running it. Do not wait for it inside this turn: finish your turn or continue other work; its result is delivered to this thread when the member reports it.";
+  "This helper waits on a person at the member running it. A question that is not a secret you may answer with answer when the task or the person's instructions settle it; an approval stays with that person. Do not wait for it inside this turn: finish your turn or continue other work; its result is delivered to this thread when the member reports it.";
 const REMOTE_CANCEL_PENDING_MESSAGE =
   "The member running this helper could not be reached. The cancel stays owed and is sent when the member answers; the helper may run until then.";
 
 export const AGENTS_TOOL_DEFINITION = {
   name: AGENTS_TOOL_NAME,
   description:
-    "Delegate parts of this task to child agent runs the host owns and supervises; each appears in the Agents surface, where the person can watch and stop it. capabilities lists the provider models you may target, the enabled providers you may not with why (unavailableTargets), and whether delegation is open; pick a target from it rather than naming one you have not seen. delegate starts one child with a bounded, standalone task (objective, expected output, boundaries) and returns its runId; independent children run in parallel, and after names existing siblings whose results a child needs, so it starts once they all completed and receives their replies. compareGroup gives sibling children the same short label when a person should compare their results side by side; the host only groups them and ranks nothing. status lists this thread's children without consuming their replies. wait blocks up to timeoutMs for one child (runId) and returns its reply once it completed, or for several (runIds) until the first settles (waitFor any) or all have (waitFor all), returning each settled reply and the ids still pending (timeoutMs 0 reads finished replies without waiting); status lists helpers on other members as remoteChildren; wait and cancel take their requestId as runId. A child's reply can count as outside content, so under Strict below Full access this thread may need its person's approval to delegate again after one. cancel stops one child of this thread. answer replies to a child's non-secret question; approvals stay with the person. follow-up continues a completed child in its saved session using runId, expectedVersion from status or wait, and an explicit message (at most 4096 characters); unsupported continuity is refused. Omit providerInstanceId and modelId to use the configured role slot. A @model(<providerInstanceId>/<modelId>, reasoning=<value>) tag in the person's message names the exact route for the subagent that part of the message asks for: delegate it with exactly that providerInstanceId and modelId, and that reasoning or none when the tag has none (the provider's default). If that route is refused, do not choose another; tell the person which choice is unavailable so they can change it. Delegation is refused when subagents are off in Settings, the thread has read outside content under Strict below Full access and its person did not allow it, or it is paused.",
+    "Delegate parts of this task to child agent runs the host owns and supervises; each appears in the Agents surface, where the person can watch and stop it. capabilities lists the provider models you may target, the enabled providers you may not with why (unavailableTargets), and whether delegation is open; pick a target from it rather than naming one you have not seen. delegate starts one child with a bounded, standalone task (objective, expected output, boundaries) and returns its runId; independent children run in parallel, and after names existing siblings whose results a child needs, so it starts once they all completed and receives their replies. compareGroup gives sibling children the same short label when a person should compare their results side by side; the host only groups them and ranks nothing. status lists this thread's children without consuming their replies. wait blocks up to timeoutMs for one child (runId) and returns its reply once it completed, or for several (runIds) until the first settles (waitFor any) or all have (waitFor all), returning each settled reply and the ids still pending (timeoutMs 0 reads finished replies without waiting); status lists helpers on other members as remoteChildren; wait, cancel, answer and follow-up (no expectedVersion) take their requestId as runId. A child's reply can count as outside content, so under Strict below Full access this thread may need its person's approval to delegate again after one. cancel stops one child of this thread. answer replies to a child's non-secret question; approvals stay with the person. follow-up continues a completed child in its saved session using runId, expectedVersion from status or wait, and an explicit message (at most 4096 characters); unsupported continuity is refused. Omit providerInstanceId and modelId to use the configured role slot. A @model(<providerInstanceId>/<modelId>, reasoning=<value>) tag in the person's message names the exact route for the subagent that part of the message asks for: delegate it with exactly that providerInstanceId and modelId, and that reasoning or none when the tag has none (the provider's default). If that route is refused, do not choose another; tell the person which choice is unavailable so they can change it. Delegation is refused when subagents are off in Settings, the thread has read outside content under Strict below Full access and its person did not allow it, or it is paused.",
   inputSchema: {
     type: "object",
     properties: {
@@ -301,7 +311,7 @@ export const AGENTS_TOOL_DEFINITION = {
         type: "string",
         minLength: 1,
         maxLength: 4096,
-        description: "Explicit message for the completed child; required for follow-up.",
+        description: "Explicit message for the child; required for follow-up.",
       },
       timeoutMs: {
         type: "integer",
@@ -512,9 +522,10 @@ function parseInput(inputJson: string): AgentsToolInput | undefined {
   if (
     operation === "follow-up" &&
     (typeof runId !== "string" ||
-      typeof expectedVersion !== "number" ||
-      !Number.isSafeInteger(expectedVersion) ||
-      expectedVersion < 1 ||
+      (expectedVersion !== undefined &&
+        (typeof expectedVersion !== "number" ||
+          !Number.isSafeInteger(expectedVersion) ||
+          expectedVersion < 1)) ||
       typeof message !== "string" ||
       message.trim().length === 0 ||
       message.length > 4096)
@@ -886,14 +897,14 @@ export function createAgentsManagedTools(options: AgentsManagedToolsOptions): Ap
       case "in-progress":
         // The member reports its helper waiting on a person there: blocking
         // would only hold this turn, so the wait answers at once.
-        return read.state === "waiting-for-approval"
+        return read.waitingOn !== undefined || read.state === "waiting-for-approval"
           ? {
               kind: "settled",
               result: {
                 status: "waiting-on-person",
                 runId: requestId,
                 memberId: read.memberId,
-                waitingOn: { kind: "person-at-member" },
+                waitingOn: read.waitingOn ?? { kind: "person-at-member" },
                 message: REMOTE_WAITING_ON_PERSON_MESSAGE,
               },
             }
@@ -984,6 +995,122 @@ export function createAgentsManagedTools(options: AgentsManagedToolsOptions): Ap
         });
     }
   };
+  /** What `follow-up` answers for a helper on another member, in fixed words. */
+  const remoteFollowUpAnswer = (
+    requestId: string,
+    outcome: Awaited<ReturnType<typeof followUpRemoteHelper>>,
+  ) => {
+    switch (outcome.status) {
+      case "not-found":
+        return failure("run-not-found");
+      case "refused":
+        return answer(outcome);
+      case "steered":
+        return answer({ status: "steered", runId: requestId, memberId: outcome.memberId });
+      case "started":
+        // The member answers for the new turn under a new request id, which
+        // status, wait and the delivery turn report like any remote helper.
+        return answer({
+          status: "delegated-remote",
+          runId: outcome.requestId,
+          followUpOf: requestId,
+          memberId: outcome.memberId,
+        });
+      case "unreachable":
+        return answer({
+          status: "refused",
+          reason: "target-unreachable",
+          runId: requestId,
+          memberId: outcome.memberId,
+          message: "The member running this helper could not be reached. Nothing was sent.",
+        });
+      case "remote-unsupported":
+        return answer({
+          status: "refused",
+          reason: "remote-unsupported",
+          runId: requestId,
+          memberId: outcome.memberId,
+          message: "The member running this helper does not take follow-ups or answers from here.",
+        });
+      case "refused-by-target":
+        return answer({
+          status: "refused",
+          reason: "refused-by-target",
+          runId: requestId,
+          memberId: outcome.memberId,
+          message: "The member running this helper refused the follow-up.",
+        });
+      case "not-started":
+        return answer({
+          status: "refused",
+          reason: "not-started",
+          runId: requestId,
+          memberId: outcome.memberId,
+          message: "This helper has not started on its member yet, so it takes no follow-up.",
+        });
+      case "too-many-open-delegations":
+        return answer({ status: "refused", reason: "too-many-open-delegations", runId: requestId });
+    }
+  };
+  /**
+   * Answers a remote helper's question as this thread's agent. Under Strict
+   * the person is asked first, as for a local helper.
+   */
+  const remoteAnswer = async (
+    answerRemote: NonNullable<RemoteDelegationPort["answer"]>,
+    requestId: string,
+    questionId: string,
+    text: string,
+    signal: AbortSignal | undefined,
+  ) => {
+    if (options.strict?.() === true) {
+      const allowed = await options.ask?.(
+        "Let this thread's agent answer its helper's question on another member? Under Strict you are asked before it does.",
+        signal,
+      );
+      if (allowed !== "approved") return failure("answer-declined");
+    }
+    const outcome = await answerRemote(options.parentThreadId, requestId, questionId, text);
+    switch (outcome.status) {
+      case "not-found":
+        return failure("run-not-found");
+      case "request-not-found":
+      case "secret-question-forbidden":
+      case "invalid-answer":
+        return failure(outcome.status);
+      case "answered":
+        return answer({
+          status: "answered",
+          runId: requestId,
+          requestId: questionId,
+          memberId: outcome.memberId,
+        });
+      case "unreachable":
+        return answer({
+          status: "refused",
+          reason: "target-unreachable",
+          runId: requestId,
+          memberId: outcome.memberId,
+          message: "The member running this helper could not be reached. Nothing was sent.",
+        });
+      case "remote-unsupported":
+        return answer({
+          status: "refused",
+          reason: "remote-unsupported",
+          runId: requestId,
+          memberId: outcome.memberId,
+          message: "The member running this helper does not take follow-ups or answers from here.",
+        });
+      case "refused-by-target":
+        return answer({
+          status: "refused",
+          reason: "refused-by-target",
+          runId: requestId,
+          memberId: outcome.memberId,
+          message: "The member running this helper refused the answer.",
+        });
+    }
+  };
   return {
     definitions: [AGENTS_TOOL_DEFINITION],
     execute: async ({ name, inputJson, signal }) => {
@@ -1031,7 +1158,7 @@ export function createAgentsManagedTools(options: AgentsManagedToolsOptions): Ap
           .filter((entry) => input.runId === undefined || entry.requestId === input.runId)
           .map((entry) => {
             const row =
-              entry.state === "waiting-for-approval"
+              entry.waitingOn === undefined && entry.state === "waiting-for-approval"
                 ? { ...entry, waitingOn: { kind: "person-at-member" as const } }
                 : entry;
             return { full: row, bare: row, waiting: row.waitingOn !== undefined };
@@ -1159,12 +1286,19 @@ export function createAgentsManagedTools(options: AgentsManagedToolsOptions): Ap
       }
 
       if (input.operation === "follow-up") {
-        if (
-          input.runId === undefined ||
-          input.expectedVersion === undefined ||
-          input.message === undefined
-        )
+        if (input.runId === undefined || input.message === undefined)
           return failure("invalid-agents-input");
+        if (childRun(input.runId) === undefined && options.remote?.followUp !== undefined) {
+          return remoteFollowUpAnswer(
+            input.runId,
+            await followUpRemoteHelper(
+              options,
+              { requestId: input.runId, message: input.message },
+              signal,
+            ),
+          );
+        }
+        if (input.expectedVersion === undefined) return failure("invalid-agents-input");
         const followUpRunId = input.runId;
         const followUpResult = await followUpAgentRunDelegation(
           options,
@@ -1556,7 +1690,11 @@ export function createAgentsManagedTools(options: AgentsManagedToolsOptions): Ap
         )
           return failure("invalid-agents-input");
         const run = childRun(input.runId);
-        if (run === undefined) return failure("run-not-found");
+        if (run === undefined) {
+          const answerRemote = options.remote?.answer;
+          if (answerRemote === undefined) return failure("run-not-found");
+          return remoteAnswer(answerRemote, input.runId, input.requestId, input.answer, signal);
+        }
         if (options.answerChildQuestion === undefined) return failure("tool-unavailable");
         // An answer sends the agent's words into the helper as a follow-up
         // does, so it meets the same gates; where those would refuse or ask

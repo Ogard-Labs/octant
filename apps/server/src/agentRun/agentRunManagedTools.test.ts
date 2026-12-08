@@ -121,6 +121,7 @@ function tool(
     answerChildQuestion?: Parameters<typeof createAgentsManagedTools>[0]["answerChildQuestion"];
     paused?: boolean;
     askMarkedDelegation?: () => Promise<boolean>;
+    ask?: Parameters<typeof createAgentsManagedTools>[0]["ask"];
   } = {},
 ) {
   const calls: string[] = [];
@@ -280,6 +281,7 @@ function tool(
         ? {}
         : { childQuestionReports: options.questionReports }),
       ...(options.parentTurnId === undefined ? {} : { parentTurnId: options.parentTurnId }),
+      ...(options.ask === undefined ? {} : { ask: options.ask }),
       ...(options.answerChildQuestion === undefined
         ? {}
         : { answerChildQuestion: options.answerChildQuestion }),
@@ -3429,5 +3431,119 @@ describe("cancelling a helper on another member", () => {
     expect(result.result).toEqual({ status: "cancelled", runId: ids.run });
     expect(calls).toContain("cancel");
     expect(asked).toEqual([]);
+  });
+});
+
+describe("following up and answering a helper on another member", () => {
+  const REQUEST = "00000000-0000-4000-8000-0000000000f1";
+  const QUESTION_ID = "00000000-0000-4000-8000-0000000000f2";
+  function remoteControls(
+    followUp: Awaited<ReturnType<NonNullable<RemoteDelegationPort["followUp"]>>>,
+    answered: Awaited<ReturnType<NonNullable<RemoteDelegationPort["answer"]>>> = {
+      status: "answered",
+      memberId: ids.member,
+    },
+  ) {
+    const sent: unknown[] = [];
+    const remote: RemoteDelegationPort = {
+      start: async () => ({ status: "refused", reason: "unused", message: "unused" }) as never,
+      followUp: async (...input) => {
+        sent.push(["follow-up", ...input]);
+        return followUp;
+      },
+      answer: async (...input) => {
+        sent.push(["answer", ...input]);
+        return answered;
+      },
+    };
+    return { remote, sent };
+  }
+
+  it("sends a follow-up to a helper on another member with no version, and names the new request", async () => {
+    const { remote, sent } = remoteControls({
+      status: "started",
+      memberId: ids.member,
+      requestId: "00000000-0000-4000-8000-0000000000f3",
+    });
+    const { set } = tool({ remote, mode: "work" });
+
+    const result = await call(set, {
+      operation: "follow-up",
+      runId: REQUEST,
+      message: "Now the April notes.",
+    });
+
+    expect(result.result).toEqual({
+      status: "delegated-remote",
+      runId: "00000000-0000-4000-8000-0000000000f3",
+      followUpOf: REQUEST,
+      memberId: ids.member,
+    });
+    expect(sent).toEqual([["follow-up", String(ids.thread), REQUEST, "Now the April notes."]]);
+  });
+
+  it("sends no follow-up to another member from a thread that may not delegate", async () => {
+    const { remote, sent } = remoteControls({ status: "steered", memberId: ids.member });
+    const off = tool({ remote, mode: "work", posture: "off" });
+    const tainted = tool({ remote, mode: "work", tainted: true });
+
+    for (const { set } of [off, tainted]) {
+      const result = await call(set, { operation: "follow-up", runId: REQUEST, message: "Go on." });
+      expect(result.result).toMatchObject({ status: "refused" });
+    }
+    expect(sent).toEqual([]);
+  });
+
+  it("answers a remote helper's question as the agent, and asks the person first under Strict", async () => {
+    const { remote, sent } = remoteControls({ status: "steered", memberId: ids.member });
+    const plain = tool({ remote, mode: "work" });
+    const answered = await call(plain.set, {
+      operation: "answer",
+      runId: REQUEST,
+      requestId: QUESTION_ID,
+      answer: "Q2",
+    });
+    expect(answered.result).toEqual({
+      status: "answered",
+      runId: REQUEST,
+      requestId: QUESTION_ID,
+      memberId: ids.member,
+    });
+
+    const asks: string[] = [];
+    const declined = tool({
+      remote,
+      mode: "work",
+      strict: true,
+      ask: async (summary) => {
+        asks.push(summary);
+        return "denied";
+      },
+    });
+    const refused = await call(declined.set, {
+      operation: "answer",
+      runId: REQUEST,
+      requestId: QUESTION_ID,
+      answer: "Q2",
+    });
+    expect(refused).toMatchObject({ isError: true, result: { error: "answer-declined" } });
+    expect(asks).toHaveLength(1);
+    expect(sent).toEqual([["answer", String(ids.thread), REQUEST, QUESTION_ID, "Q2"]]);
+  });
+
+  it("refuses to answer a remote approval or a secret question", async () => {
+    for (const status of ["request-not-found", "secret-question-forbidden"] as const) {
+      const { remote } = remoteControls({ status: "steered", memberId: ids.member }, { status });
+      const { set } = tool({ remote, mode: "work" });
+
+      const result = await call(set, {
+        operation: "answer",
+        runId: REQUEST,
+        requestId: QUESTION_ID,
+        answer: "yes",
+      });
+
+      expect(result).toMatchObject({ isError: true, result: { error: status } });
+    }
   });
 });

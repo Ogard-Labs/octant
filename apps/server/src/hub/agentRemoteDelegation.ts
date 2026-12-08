@@ -16,6 +16,7 @@ import type {
   RemoteDelegationPort,
   RemoteHelperRead,
   RemoteResultPiece,
+  RemoteHelperWait,
 } from "../agentRun/agentRunDelegation";
 import {
   framedDelegationResultPiece,
@@ -26,8 +27,12 @@ import {
 export interface AgentRemoteDelegationOptions {
   readonly delegation: Pick<
     DelegatingSpokeService,
+    | "answer"
     | "cancel"
     | "delegate"
+    | "followUp"
+    | "markParentForQuestion"
+    | "pendingFor"
     | "listTargets"
     | "listForParent"
     | "parentThreadOf"
@@ -48,15 +53,42 @@ function refusal(reason: string, message?: string): AgentRunDelegationResult {
 export function createAgentRemoteDelegation(
   options: AgentRemoteDelegationOptions,
 ): RemoteDelegationPort {
+  /** This thread's own request, or undefined for another thread's. */
+  const ownSent = (parentThreadId: string, requestId: string) =>
+    options.delegation.parentThreadOf(requestId) === parentThreadId
+      ? options.delegation
+          .listForParent(parentThreadId)
+          .find((entry) => String(entry.requestId) === requestId)
+      : undefined;
+  /**
+   * What the helper waits on its person for, as its member last reported it.
+   * A question's words are the member's, so they are handed on only once the
+   * parent is marked as reading them.
+   */
+  const waitOf = (requestId: string, state: string): RemoteHelperWait | undefined => {
+    const pending = options.delegation.pendingFor(requestId);
+    if (pending === undefined)
+      return state === "waiting-for-approval" ? { kind: "person-at-member" } : undefined;
+    const id = String(pending.requestId);
+    if (pending.kind === "approval") return { kind: "approval", requestId: id };
+    if ("secret" in pending) return { kind: "question", requestId: id, secret: true };
+    return options.delegation.markParentForQuestion(requestId)
+      ? { kind: "question", requestId: id, prompt: pending.prompt, options: pending.options }
+      : { kind: "question", requestId: id };
+  };
   return {
     listTargets: () => options.delegation.listTargets(),
     list: (parentThreadId) =>
-      options.delegation.listForParent(parentThreadId).map((entry) => ({
-        requestId: String(entry.requestId),
-        memberId: String(entry.targetMemberId),
-        state: entry.state,
-        resultAvailable: entry.resultRecorded === true && entry.result !== undefined,
-      })),
+      options.delegation.listForParent(parentThreadId).map((entry) => {
+        const waitingOn = waitOf(String(entry.requestId), entry.state);
+        return {
+          requestId: String(entry.requestId),
+          memberId: String(entry.targetMemberId),
+          state: entry.state,
+          resultAvailable: entry.resultRecorded === true && entry.result !== undefined,
+          ...(waitingOn === undefined ? {} : { waitingOn }),
+        };
+      }),
     read: async (parentThreadId, requestId, piece) => {
       // Only the thread that sent a request may read it; another thread's id
       // reads as unknown before anything is sent to the member.
@@ -67,11 +99,64 @@ export function createAgentRemoteDelegation(
         .listForParent(parentThreadId)
         .find((entry) => String(entry.requestId) === requestId);
       if (sent === undefined) return { status: "not-found" };
-      return helperRead(
+      const read = helperRead(
         await options.delegation.refresh(requestId),
         String(sent.targetMemberId),
         piece,
       );
+      if (read.status !== "in-progress") return read;
+      const waitingOn = waitOf(requestId, read.state);
+      return waitingOn === undefined ? read : { ...read, waitingOn };
+    },
+    followUp: async (parentThreadId, requestId, message) => {
+      const sent = ownSent(parentThreadId, requestId);
+      if (sent === undefined) return { status: "not-found" };
+      const memberId = String(sent.targetMemberId);
+      const outcome = await options.delegation.followUp(requestId, message);
+      switch (outcome.status) {
+        case "unknown-request":
+          return { status: "not-found" };
+        case "target-unreachable":
+          return { status: "unreachable", memberId };
+        case "remote-unsupported":
+        case "refused-by-target":
+        case "not-started":
+        case "steered":
+          return { status: outcome.status, memberId };
+        case "too-many-open-delegations":
+          return { status: outcome.status };
+        case "started":
+          return { status: "started", memberId, requestId: String(outcome.requestId) };
+      }
+    },
+    answer: async (parentThreadId, requestId, questionId, answer) => {
+      const sent = ownSent(parentThreadId, requestId);
+      if (sent === undefined) return { status: "not-found" };
+      const memberId = String(sent.targetMemberId);
+      // What the member last reported settles the plain cases before anything
+      // is sent: an approval is never answered here, nor a secret question.
+      const pending = options.delegation.pendingFor(requestId);
+      if (pending !== undefined && String(pending.requestId) === questionId) {
+        if (pending.kind === "approval") return { status: "request-not-found" };
+        if ("secret" in pending) return { status: "secret-question-forbidden" };
+      }
+      const outcome = await options.delegation.answer(requestId, questionId, answer);
+      switch (outcome.status) {
+        case "unknown-request":
+          return { status: "not-found" };
+        case "target-unreachable":
+          return { status: "unreachable", memberId };
+        case "remote-unsupported":
+          return { status: outcome.status, memberId };
+        case "refused-by-target":
+          return outcome.reason === "request-not-found" ||
+            outcome.reason === "secret-question-forbidden" ||
+            outcome.reason === "invalid-answer"
+            ? { status: outcome.reason }
+            : { status: "refused-by-target", memberId };
+        case "answered":
+          return { status: "answered", memberId };
+      }
     },
     collect: (parentThreadId, requestId) => {
       if (options.delegation.parentThreadOf(requestId) !== parentThreadId) return;

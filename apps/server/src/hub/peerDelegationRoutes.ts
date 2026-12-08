@@ -1,9 +1,10 @@
 // What a member asks of this spoke to delegate work to it, on the private
 // listener outside any paired device's session: start a remote child run, read
-// its state, cancel it, and list the Projects it may ask. Every request is signed with the sender's identity
-// key (see hubLink) and resolves to the `peer` principal, held to the peer grant
-// this spoke gave that member. No route here answers an approval, marks a
-// thread Done, or carries a credential.
+// its state, cancel it, send it a follow-up, answer its question that is not a
+// secret, and list the Projects it may ask. Every request is signed with the
+// sender's identity key (see hubLink) and resolves to the `peer` principal, held
+// to the peer grant this spoke gave that member. No route here answers an
+// approval, marks a thread Done, or carries a credential.
 
 import { HUB_LINK_HEADER, HUB_PEER_KEY_HEADER } from "./hubLink";
 import { readBody, refused } from "./hubLinkRoutes";
@@ -13,6 +14,8 @@ export const PEER_DELEGATION_ROUTES = {
   create: "/api/hub/peer/delegations",
   status: "/api/hub/peer/delegations/status",
   cancel: "/api/hub/peer/delegations/cancel",
+  followUp: "/api/hub/peer/delegations/follow-up",
+  answer: "/api/hub/peer/delegations/answer",
   projects: "/api/hub/peer/delegations/projects",
 } as const;
 
@@ -45,8 +48,9 @@ const NOT_AVAILABLE: ReadonlySet<string> = new Set([
 function refusalStatus(kind: DelegationRefusal["kind"]): number {
   if (UNAUTHENTICATED.has(kind)) return 401;
   if (kind === "invalid" || kind === "project-mismatch") return 400;
-  if (kind === "unknown-request") return 404;
-  if (kind === "request-id-in-use") return 409;
+  if (kind === "unknown-request" || kind === "request-not-found") return 404;
+  if (kind === "request-id-in-use" || kind === "thread-busy") return 409;
+  if (kind === "invalid-answer") return 400;
   if (kind === "too-many-open-delegations") return 429;
   if (NOT_AVAILABLE.has(kind)) return 422;
   if (kind === "start-failed") return 503;
@@ -113,6 +117,18 @@ export function createPeerDelegationRouteHandler(
             { headers: NO_STORE },
           )
         : refusedWith(listed);
+    }
+    if (route === PEER_DELEGATION_ROUTES.followUp) {
+      const receipt = await options.delegation.followUp(signed);
+      return receipt.status === "refused"
+        ? refusedWith(receipt)
+        : Response.json(receipt, { headers: NO_STORE });
+    }
+    if (route === PEER_DELEGATION_ROUTES.answer) {
+      const receipt = await options.delegation.answer(signed);
+      return receipt.status === "refused"
+        ? refusedWith(receipt)
+        : Response.json(receipt, { headers: NO_STORE });
     }
     const receipt = await options.delegation.cancel(signed);
     return receipt.status === "refused"

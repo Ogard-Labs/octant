@@ -18,7 +18,10 @@ import {
   decodeCodeThreadId,
   decodeDelegationAccepted,
   decodeDelegationCancelAnswer,
+  decodeDelegationFollowUpAnswer,
+  decodeDelegationQuestionAnswered,
   decodeDelegationStatus,
+  type DelegationPendingRequest,
   type DelegatedAuthority,
   type DelegationRequest,
   type DelegationRequestId,
@@ -177,6 +180,8 @@ export type DelegationProgress =
       readonly status: "in-progress";
       readonly requestId: DelegationRequestId;
       readonly state: SentDelegation["state"];
+      /** What the child waits on its person for, as its member last reported it. */
+      readonly pending?: DelegationPendingRequest;
     }
   | {
       readonly status: "ended";
@@ -192,6 +197,27 @@ export type DelegationProgress =
       readonly framedText?: string;
     };
 
+/** Why a follow-up or an answer did not reach the member. */
+type RemoteControlRefusal =
+  | { readonly status: "unknown-request" }
+  | { readonly status: "target-unreachable" }
+  /** The member runs a build without this route. */
+  | { readonly status: "remote-unsupported" }
+  | { readonly status: "refused-by-target"; readonly httpStatus: number; readonly reason: string };
+
+export type DelegationFollowUpOutcome =
+  | RemoteControlRefusal
+  /** The member has not accepted the request yet, so there is no thread to follow up. */
+  | { readonly status: "not-started" }
+  | { readonly status: "too-many-open-delegations" }
+  | { readonly status: "steered"; readonly requestId: DelegationRequestId }
+  /** A new turn started; its result reports back under this new request id. */
+  | { readonly status: "started"; readonly requestId: DelegationRequestId };
+
+export type DelegationAnswerOutcome =
+  | RemoteControlRefusal
+  | { readonly status: "answered"; readonly requestId: DelegationRequestId };
+
 export type DelegationCancellation =
   | { readonly status: "unknown-request" }
   | { readonly status: "target-unreachable" }
@@ -201,9 +227,37 @@ export type DelegationCancellation =
 export class DelegatingSpokeService {
   readonly #options: DelegatingSpokeOptions;
   #openPass: Promise<void> | undefined;
+  /**
+   * What each open child waits on its person for, as its member last said.
+   * Kept in memory only: the next read after a restart asks the member again.
+   */
+  readonly #pending = new Map<string, DelegationPendingRequest>();
 
   constructor(options: DelegatingSpokeOptions) {
     this.#options = options;
+  }
+
+  /** What an open child waits on its person for, as its member last reported it. */
+  pendingFor(requestId: string): DelegationPendingRequest | undefined {
+    return this.#pending.get(requestId);
+  }
+
+  /**
+   * Marks the parent as reading a remote helper's question, which is that
+   * member's words, before any of it is handed on.
+   */
+  markParentForQuestion(requestId: string): boolean {
+    const sent = this.#find(requestId);
+    const pending = this.#pending.get(requestId);
+    if (sent === undefined || pending === undefined) return false;
+    return (
+      this.#options.parent.ingest({
+        threadId: sent.parent.threadId,
+        sourceLabel: peerSourceLabel(String(sent.targetMemberId)),
+        contentReference: `delegation-question:${String(pending.requestId)}`,
+        correlationId: (this.#options.uuid ?? randomUUID)(),
+      }) !== "refused"
+    );
   }
 
   /** Every delegation this host sent for a parent thread, newest last. */
@@ -503,12 +557,19 @@ export class DelegatingSpokeService {
         delegatedFrom: delegatedFromParent(sent.parent, target.self),
       });
     }
+    if (status.pending === undefined) this.#pending.delete(String(sent.requestId));
+    else this.#pending.set(String(sent.requestId), status.pending);
     if (status.state !== "completed" || status.result === undefined) {
       this.#update(sent.requestId, { state: status.state });
       if (status.state === "failed") this.#options.onResultOwed?.(sent.parent.threadId);
       return status.state === "failed" || status.state === "cancelled"
         ? { status: "ended", requestId: sent.requestId, state: status.state }
-        : { status: "in-progress", requestId: sent.requestId, state: status.state };
+        : {
+            status: "in-progress",
+            requestId: sent.requestId,
+            state: status.state,
+            ...(status.pending === undefined ? {} : { pending: status.pending }),
+          };
     }
     return this.#recordResult(sent, status.result, target.member);
   }
@@ -643,6 +704,129 @@ export class DelegatingSpokeService {
       });
     }
     return { status: cancelled.status, requestId: sent.requestId };
+  }
+
+  /**
+   * Sends the remote child a follow-up from its parent's agent. The member
+   * steers it into the child's running turn, or starts a new turn whose
+   * result reports back under a new request id, kept here as a delegation of
+   * its own. Nothing is owed when the member cannot be reached: the agent
+   * hears that and may send it again.
+   */
+  async followUp(requestId: string, message: string): Promise<DelegationFollowUpOutcome> {
+    const sent = this.#find(requestId);
+    if (sent === undefined) return { status: "unknown-request" };
+    if (sent.state === "awaiting-acceptance") return { status: "not-started" };
+    if (openSentCount(this.#options.state.load()) >= MAX_OPEN_DELEGATIONS)
+      return { status: "too-many-open-delegations" };
+    const followUpRequestId = decodeRequestId((this.#options.uuid ?? randomUUID)());
+    const answer = await this.#control(sent, PEER_DELEGATION_ROUTES.followUp, {
+      requestId: sent.requestId,
+      followUpRequestId,
+      message,
+    });
+    if (answer.status !== "ok") return answer;
+    let followed;
+    try {
+      followed = decodeDelegationFollowUpAnswer(answer.body);
+    } catch {
+      return { status: "target-unreachable" };
+    }
+    if (followed.status === "started") {
+      if (String(followed.requestId) !== String(followUpRequestId))
+        return { status: "target-unreachable" };
+      const current = this.#options.state.load();
+      this.#options.state.save({
+        ...current,
+        sent: [
+          ...current.sent,
+          {
+            requestId: followUpRequestId,
+            targetMemberId: sent.targetMemberId,
+            projectId: sent.projectId,
+            parent: sent.parent,
+            authority: sent.authority,
+            state: "running",
+            sentAt: decodeTimestamp(new Date(this.#options.now()).toISOString()),
+          },
+        ],
+      });
+    }
+    this.#options.record({
+      change: "follow-up-sent",
+      actingPrincipal: { kind: "local-window" },
+      requestId: followed.status === "started" ? followUpRequestId : sent.requestId,
+      memberId: sent.targetMemberId,
+      projectId: sent.projectId,
+    });
+    return followed.status === "started"
+      ? { status: "started", requestId: followUpRequestId }
+      : { status: "steered", requestId: sent.requestId };
+  }
+
+  /**
+   * Answers the remote child's pending question that is not a secret, for
+   * its parent's agent. The member checks it is still that thread's own
+   * question and records the answer as this member's agent; an approval or a
+   * secret question is refused there too.
+   */
+  async answer(
+    requestId: string,
+    questionId: string,
+    answerText: string,
+  ): Promise<DelegationAnswerOutcome> {
+    const sent = this.#find(requestId);
+    if (sent === undefined) return { status: "unknown-request" };
+    const answer = await this.#control(sent, PEER_DELEGATION_ROUTES.answer, {
+      requestId: sent.requestId,
+      questionId,
+      answer: answerText,
+    });
+    if (answer.status !== "ok") return answer;
+    try {
+      decodeDelegationQuestionAnswered(answer.body);
+    } catch {
+      return { status: "target-unreachable" };
+    }
+    this.#pending.delete(String(sent.requestId));
+    this.#options.record({
+      change: "answer-sent",
+      actingPrincipal: { kind: "local-window" },
+      requestId: sent.requestId,
+      memberId: sent.targetMemberId,
+      projectId: sent.projectId,
+    });
+    return { status: "answered", requestId: sent.requestId };
+  }
+
+  /** One follow-up or answer request to the child's member, and its readable answer. */
+  async #control(
+    sent: SentDelegation,
+    path: string,
+    body: unknown,
+  ): Promise<RemoteControlRefusal | { readonly status: "ok"; readonly body: unknown }> {
+    const target = this.#options.target(String(sent.targetMemberId));
+    const origin = target.status === "member" ? memberOrigin(target.member) : undefined;
+    if (target.status !== "member" || origin === undefined) return { status: "target-unreachable" };
+    const answer = await this.#send(target, origin, path, body);
+    if (answer.status === "unreachable") return { status: "target-unreachable" };
+    if (!answer.response.ok) {
+      const refusal = await refusalOf(answer.response);
+      // A member on an older build has no such route: it answers as for any
+      // path it does not serve, not with a delegation refusal.
+      if (
+        (refusal.httpStatus === 404 || refusal.httpStatus === 405) &&
+        !KNOWN_CONTROL_REFUSALS.has(refusal.reason)
+      )
+        return { status: "remote-unsupported" };
+      if (refusal.reason === "unknown-request") return { status: "unknown-request" };
+      return { status: "refused-by-target", ...refusal };
+    }
+    try {
+      return { status: "ok", body: await answer.response.json() };
+    } catch {
+      return { status: "target-unreachable" };
+    }
   }
 
   /** Cancelling a parent thread asks every target still running one of its children to interrupt it. */
@@ -924,6 +1108,12 @@ export { memberOrigin };
  * gateway that is closed answers 503 with no body), is the target not
  * answering: the cancel stays owed instead of being treated as decided.
  */
+/** Refusals the follow-up and answer routes give, as opposed to a path a member does not serve. */
+const KNOWN_CONTROL_REFUSALS: ReadonlySet<string> = new Set([
+  "unknown-request",
+  "request-not-found",
+]);
+
 function isDefiniteAnswer(refusal: {
   readonly httpStatus: number;
   readonly reason: string;

@@ -3365,6 +3365,8 @@ export function startOctantServer(
       languageServerApprovals,
       languageService,
       nativeHarnessSessions,
+      nativeHarnessApprovals,
+      nativeHarnessQuestions,
       serverAttachmentCleanup,
       onWorkTurnCancelled,
       remoteDelegationHolder,

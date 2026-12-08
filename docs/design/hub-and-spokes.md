@@ -1858,10 +1858,26 @@ sent it, as for a local helper
 already handed back starts none. A's agent may also cancel its own thread's
 child with `octant_agents` `cancel` and the request id, over the same cancel
 route; another thread's id answers as not found and nothing is sent, and a B
-that cannot be reached leaves the cancel owed for the poll to send. B answers
-for the turn the request started: a follow-up a person runs on
-that thread is neither the result A receives nor something A can interrupt. A
-guest never receives delegated work.
+that cannot be reached leaves the cancel owed for the poll to send. A's agent
+may send its own thread's child a follow-up with `follow-up` and the request id
+(at most 4,096 characters), over a signed follow-up route: B checks the peer
+grant and that the thread is one it started for A, steers the message into the
+delegated turn while it runs, and starts a new turn on a finished thread at
+the delegated level, under a new request id that reports back to A as a new
+result. That turn is one billed turn on B, under B's sign-ins. While the
+delegated turn waits on B's person, B's status names the request: its kind and
+id, and for a question that is not a secret its prompt and options, which A
+hands its agent only after marking the parent thread. A's agent may answer
+such a question with `answer`, over a signed answer route; B records the
+answer as A's agent (`peer-agent`, naming A and A's thread). An approval or a
+secret question carries no text and is never answered this way: approvals
+stay with B's person (Authority is checked on the host before any side
+effect), and a secret question with whoever B lets answer, since the journal
+never holds a secret value. A follow-up or answer for another thread's id
+answers as not found and nothing is sent; a member that did not start the
+thread finds nothing on B; a B on an older build answers `remote-unsupported`.
+A follow-up a person on B runs on that thread is neither a result A receives
+nor something A can interrupt. A guest never receives delegated work.
 
 A keeps the request on file before it sends it. If B's answer is lost (a
 timeout, a reset connection, a reply that cannot be read), B may already run the

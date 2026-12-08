@@ -94,7 +94,11 @@ import { OwnerApprovalAnswerUnlock } from "./ownerApprovalAnswerUnlock";
 import { createHubStateStore, type HubStatePort } from "./hubStateStore";
 import { HubService, type HubHostIdentity, type HubPairingPort } from "./hubService";
 import { createPeerDelegationRouteHandler } from "./peerDelegationRoutes";
-import { PeerDelegationService, type PeerDelegationHost } from "./peerDelegationService";
+import {
+  PeerDelegationService,
+  type DelegatedThreadRequests,
+  type PeerDelegationHost,
+} from "./peerDelegationService";
 import { createHubMemberSenders } from "./memberSenders";
 import { createPeerThreadsJournal } from "./peerThreadsJournal";
 import { createPeerThreadsRouteHandler } from "./peerThreadsRoutes";
@@ -365,6 +369,8 @@ export async function startHubTestHost(input: {
   readonly relayAddress?: () => RelayAddress | undefined;
   /** What a delegation to this host becomes; absent, this host has no Project open for delegated work. */
   readonly delegationHost?: PeerDelegationHost;
+  /** What a delegated thread here waits on its person for, and the answer to its question. */
+  readonly delegationRequests?: DelegatedThreadRequests;
   /** This host's active Projects, for the list a member asks for. */
   readonly delegationProjects?: () => ReadonlyArray<{
     readonly projectId: ProjectId;
@@ -1125,6 +1131,7 @@ export async function startHubTestHost(input: {
       currentPeer: (memberId) => spoke.currentPeer(memberId),
       host: input.delegationHost ?? NO_DELEGATION_HOST,
       ...(input.delegationProjects === undefined ? {} : { projects: input.delegationProjects }),
+      ...(input.delegationRequests === undefined ? {} : { requests: input.delegationRequests }),
       load: () => "busy",
       state: delegationState,
       record: (change) => delegationRecords.push(change),

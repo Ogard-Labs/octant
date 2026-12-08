@@ -495,6 +495,8 @@ describe("the hub-link routes the private listener serves", () => {
       [REMOTE_HUB_LINK_ROUTE_IDS.delegate, "POST", PEER_DELEGATION_ROUTES.create],
       [REMOTE_HUB_LINK_ROUTE_IDS.delegationStatus, "POST", PEER_DELEGATION_ROUTES.status],
       [REMOTE_HUB_LINK_ROUTE_IDS.delegationCancel, "POST", PEER_DELEGATION_ROUTES.cancel],
+      [REMOTE_HUB_LINK_ROUTE_IDS.delegationFollowUp, "POST", PEER_DELEGATION_ROUTES.followUp],
+      [REMOTE_HUB_LINK_ROUTE_IDS.delegationAnswer, "POST", PEER_DELEGATION_ROUTES.answer],
       [REMOTE_HUB_LINK_ROUTE_IDS.credentialTransfer, "POST", PEER_CREDENTIAL_ROUTE],
       [REMOTE_HUB_LINK_ROUTE_IDS.threadMoveOffer, "POST", THREAD_MOVE_ROUTES.offer],
       [REMOTE_HUB_LINK_ROUTE_IDS.threadMoveChunk, "POST", THREAD_MOVE_ROUTES.chunk],

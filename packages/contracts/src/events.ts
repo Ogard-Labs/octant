@@ -85,6 +85,8 @@ export type EventActorThreadId = typeof EventActorThreadId.Type;
  * `remote-device` and `agent` carry the
  * identity fields required so a remote approval is never indistinguishable from
  * a local one and agent petitions name their provider instance + thread.
+ * `peer-agent` is another member's agent acting on a thread that member
+ * delegated here: it names that member and the thread there that asked.
  */
 export const EventActor = Schema.Union([
   Schema.Struct({ kind: Schema.Literal("system"), actorId: ActorId }),
@@ -103,6 +105,12 @@ export const EventActor = Schema.Union([
     kind: Schema.Literal("agent"),
     actorId: ActorId,
     providerInstanceId: EventActorProviderInstanceId,
+    threadId: EventActorThreadId,
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("peer-agent"),
+    actorId: ActorId,
+    memberId: GuidString,
     threadId: EventActorThreadId,
   }),
 ]);

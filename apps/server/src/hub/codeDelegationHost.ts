@@ -9,11 +9,17 @@ import { randomUUID } from "node:crypto";
 import type {
   CodeProjectDelegatedCode,
   DelegationRequestId,
+  EventActor,
   Project,
   ProjectId,
 } from "@octant/contracts";
 import type { DelegationProjectAuthority } from "@octant/domain";
-import type { ChildReading, PeerDelegationHost, StartedThread } from "./peerDelegationService";
+import type {
+  ChildReading,
+  ContinuedThread,
+  PeerDelegationHost,
+  StartedThread,
+} from "./peerDelegationService";
 
 const MAX_TITLE = 80;
 const MAX_SLUG = 40;
@@ -78,6 +84,25 @@ export interface CodeDelegationServices {
     threadId: string,
     operationId: string,
   ) => Promise<"interrupted" | "already-finished" | "unavailable">;
+  /**
+   * The thread's newest turn and what a new turn on it needs: its checkout,
+   * and whether it still runs ask-first, the level the delegation started it at.
+   */
+  readonly readThread?: (threadId: string) => Promise<
+    | {
+        readonly checkoutId: string;
+        readonly asksFirst: boolean;
+        readonly latestOperationId?: string | undefined;
+        readonly latestActive: boolean;
+      }
+    | undefined
+  >;
+  /** Steers the sender's follow-up into the thread's running turn. */
+  readonly steer?: (
+    threadId: string,
+    message: string,
+    sender: EventActor,
+  ) => Promise<"steered" | "not-steered">;
   readonly uuid?: () => string;
 }
 
@@ -209,6 +234,46 @@ export function createCodeDelegationHost(services: CodeDelegationServices): Peer
 
     readThread: (threadId, turnId) => services.readTurn(threadId, turnId),
     interrupt: (threadId, turnId) => services.cancelTurn(threadId, turnId),
+
+    continueThread: async (input): Promise<ContinuedThread> => {
+      const thread = await services.readThread?.(input.threadId);
+      if (thread === undefined) return { status: "refused", kind: "thread-unavailable" };
+      if (thread.latestActive) {
+        // A turn a person here started is theirs; the follow-up does not join it.
+        if (thread.latestOperationId !== input.turnId)
+          return { status: "refused", kind: "thread-busy" };
+        const steered =
+          (await services.steer?.(input.threadId, input.message, input.sender)) ?? "not-steered";
+        return steered === "steered"
+          ? { status: "steered" }
+          : { status: "refused", kind: "thread-busy" };
+      }
+      // A person here may have raised the thread's level; a peer's turn never
+      // runs above the level the delegation started it at.
+      if (!thread.asksFirst) return { status: "refused", kind: "posture-unavailable" };
+      if (!input.admissionCurrent()) return { status: "refused", kind: "delegation-not-granted" };
+      const operationId = uuid();
+      try {
+        const started = await services.startTurn({
+          threadId: input.threadId,
+          checkoutId: thread.checkoutId,
+          operationId,
+          sessionId: uuid(),
+          prompt: input.message,
+          admissionCurrent: input.admissionCurrent,
+        });
+        if (started === "refused" && !input.admissionCurrent())
+          return { status: "refused", kind: "delegation-not-granted" };
+        return started === "accepted"
+          ? { status: "started", turnId: operationId }
+          : { status: "refused", kind: "start-failed" };
+      } catch {
+        return {
+          status: "refused",
+          kind: input.admissionCurrent() ? "start-failed" : "delegation-not-granted",
+        };
+      }
+    },
   };
 }
 
@@ -233,6 +298,12 @@ export function delegationHostByProjectType(input: {
     startThread: (start) => hostFor(start.projectId).startThread(start),
     readThread: (threadId, turnId) => hostForThread(threadId).readThread(threadId, turnId),
     interrupt: (threadId, turnId) => hostForThread(threadId).interrupt(threadId, turnId),
+    continueThread: async (continued) => {
+      const host = hostForThread(continued.threadId);
+      return host.continueThread === undefined
+        ? { status: "refused", kind: "thread-unavailable" }
+        : host.continueThread(continued);
+    },
   };
 }
 

@@ -2124,6 +2124,9 @@ export function wireAgentRuns(deps: AgentRunsDependencies) {
           question,
           signal,
         ),
+      // Under Strict the person is asked before the agent answers a helper's
+      // question on another member, as for a local helper's.
+      ...(ask === undefined ? {} : { ask }),
       uuid: randomUUID,
     });
   };
