@@ -267,6 +267,9 @@ function clipToBytes(text: string, maxLength: number, maxBytes: number): string 
   return `${clipped.slice(0, end).trimEnd()}…`;
 }
 
+/** Enough to cover every resend of a lost answer; the oldest is forgotten first. */
+const MAX_REMEMBERED_STEERS = 256;
+
 export class PeerDelegationService {
   readonly #options: PeerDelegationServiceOptions;
   /** Starts in flight by request id, so a repeat that arrives mid-start awaits the first instead of starting a second thread. */
@@ -274,6 +277,13 @@ export class PeerDelegationService {
     string,
     { readonly senderMemberId: string; readonly outcome: Promise<DelegationReceipt> }
   >();
+  /**
+   * Follow-ups already steered into a running turn, by sender and follow-up id.
+   * A sender whose answer was lost resends the same id, and the turn must not
+   * read the note twice. Kept in memory and bounded, since a steer leaves no
+   * delegation of its own to find; after a restart a resend may steer again.
+   */
+  readonly #steered = new Map<string, string>();
 
   constructor(options: PeerDelegationServiceOptions) {
     this.#options = options;
@@ -445,6 +455,13 @@ export class PeerDelegationService {
         ? { status: "started", requestId: existing.requestId }
         : refusal("request-id-in-use");
     }
+    const steeredKey = `${String(principal.memberId)}:${String(followUp.followUpRequestId)}`;
+    const steeredInto = this.#steered.get(steeredKey);
+    if (steeredInto !== undefined) {
+      return steeredInto === String(delegation.requestId)
+        ? { status: "steered", requestId: delegation.requestId }
+        : refusal("request-id-in-use");
+    }
     const continueThread = this.#options.host.continueThread;
     if (continueThread === undefined) return refusal("thread-unavailable");
     if (!this.accepting()) return refusal("not-accepting");
@@ -472,8 +489,14 @@ export class PeerDelegationService {
       admissionCurrent,
     });
     if (continued.status === "refused") return refusal(continued.kind);
-    if (continued.status === "steered")
+    if (continued.status === "steered") {
+      if (this.#steered.size >= MAX_REMEMBERED_STEERS) {
+        const oldest = this.#steered.keys().next();
+        if (oldest.done !== true) this.#steered.delete(oldest.value);
+      }
+      this.#steered.set(steeredKey, String(delegation.requestId));
       return { status: "steered", requestId: delegation.requestId };
+    }
     const current = this.#options.state.load();
     this.#options.state.save({
       ...current,

@@ -2104,6 +2104,33 @@ describe("an agent's helper request that names another member", () => {
     ]);
   });
 
+  it("steers a resent follow-up whose answer was lost into the running turn only once", async () => {
+    let loseFollowUpAnswer = true;
+    const { a, b, child } = await threeHosts({
+      aTransport: (inner) => (target) => {
+        const send = inner(target);
+        return async (url, init) => {
+          const response = await send(url, init);
+          if (loseFollowUpAnswer && url.endsWith(PEER_DELEGATION_ROUTES.followUp))
+            throw new Error("timed out");
+          return response;
+        };
+      },
+    });
+    const port = agentPort(a);
+    const started = await port.start(request(b));
+    if (started.status !== "delegated-remote") throw new Error(JSON.stringify(started));
+
+    const lost = await port.followUp?.(PARENT_THREAD, started.requestId, "Skip the drafts.");
+    loseFollowUpAnswer = false;
+    const resent = await port.followUp?.(PARENT_THREAD, started.requestId, "Skip the drafts.");
+
+    expect(lost).toEqual({ status: "unreachable", memberId: b.hostId });
+    expect(resent).toEqual({ status: "steered", memberId: b.hostId });
+    expect(child.steered.map((entry) => entry.message)).toEqual(["Skip the drafts."]);
+    expect(child.continued).toEqual([]);
+  });
+
   it("refuses a follow-up or an answer from a member that did not start the thread", async () => {
     const asked = delegatedRequests({
       kind: "question",
