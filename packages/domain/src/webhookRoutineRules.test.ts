@@ -5,6 +5,8 @@ import {
   readWebhookExpression,
   readWebhookRoutineRules,
   webhookDeliveryMatches,
+  webhookFoldKey,
+  WEBHOOK_BODY_MAX_NESTING,
   type WebhookRequest,
 } from "./webhookRoutineRules";
 
@@ -191,5 +193,34 @@ describe("a webhook routine's replay key", () => {
         kind: "unreadable-value",
         key: "replay-key",
       });
+  });
+});
+
+describe("a webhook body nested past the bound", () => {
+  const depth = 20_000;
+  const deep: WebhookRequest = {
+    ...pullRequest,
+    body: `{"id":5,"deep":${"[".repeat(depth)}${"]".repeat(depth)}}`,
+  };
+
+  it("reads as text with no fields, so no condition, fold key or replay key reaches into it", () => {
+    expect(depth).toBeGreaterThan(WEBHOOK_BODY_MAX_NESTING);
+    expect(matches(["body.id is 5"], deep)).toBe(false);
+    expect(matches(["body.id exists"], deep)).toBe(false);
+    expect(matches(["headers.x-github-event is pull_request"], deep)).toBe(true);
+    const fold = readWebhookRoutineRules({ "fold-seconds": "60", "fold-by": "body.deep" });
+    if (fold.status !== "read" || fold.rules.fold === undefined) throw new Error("fold");
+    expect(() => webhookFoldKey(fold.rules.fold ?? { seconds: 60 }, deep)).not.toThrow();
+    expect(webhookFoldKey(fold.rules.fold, deep)).toBeUndefined();
+    expect(webhookReplayKey("{{body.deep}}", deep)).toBeUndefined();
+    expect(webhookReplayKey("{{body.id}}", deep)).toBeUndefined();
+  });
+
+  it("keeps reading a body exactly at the bound", () => {
+    const atBound: WebhookRequest = {
+      ...pullRequest,
+      body: `{"id":5,"deep":${"[".repeat(WEBHOOK_BODY_MAX_NESTING - 1)}${"]".repeat(WEBHOOK_BODY_MAX_NESTING - 1)}}`,
+    };
+    expect(matches(["body.id is 5"], atBound)).toBe(true);
   });
 });

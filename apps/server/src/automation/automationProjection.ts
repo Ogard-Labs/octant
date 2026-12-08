@@ -370,7 +370,8 @@ export class AutomationProjection implements Projection {
   /**
    * How many events the routine's source covered and left out while it
    * watched (a webhook delivery that did not match, was too old, a replay, or
-   * folded into a later one) since the routine was last armed.
+   * folded into a later one, or a waiting one its edited conditions no longer
+   * take) since the routine was last armed.
    */
   getEventSourceNotRun(automationId: AutomationId): number | undefined {
     return this.#eventSourceNotRun.get(automationId);
@@ -389,9 +390,16 @@ export class AutomationProjection implements Projection {
     if (previous?.baselineReady !== true || checkpoint.phase !== "watching") return;
     const seen = new Set(checkpoint.seen);
     const before = new Set(previous.observedWindow ?? []);
-    const left = (checkpoint.observedWindow ?? []).filter(
-      (id) => !seen.has(id) && !before.has(id),
-    ).length;
+    const window = new Set(checkpoint.observedWindow ?? []);
+    const waiting = new Set(checkpoint.pending.map((event) => event.id));
+    const left =
+      [...window].filter((id) => !seen.has(id) && !before.has(id)).length +
+      // A waiting event the source still covers but no longer offered was
+      // dropped because the routine's current filters no longer take it; one
+      // that was claimed is offered, so it is seen.
+      previous.pending.filter(
+        (event) => window.has(event.id) && !waiting.has(event.id) && !seen.has(event.id),
+      ).length;
     if (left > 0)
       this.#eventSourceNotRun.set(
         automationId,

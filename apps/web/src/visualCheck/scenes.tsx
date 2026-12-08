@@ -200,7 +200,7 @@ const WEBHOOK_SOURCE: AutomationEventSourceChoice = {
       id: `when-${index + 1}`,
       label: `Condition ${index + 1}`,
       required: false,
-      placeholder: "headers.x-github-event is push · body.ref starts-with refs/heads/",
+      placeholder: "body.ref starts-with refs/heads/",
     })),
   ],
 };

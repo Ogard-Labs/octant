@@ -239,10 +239,37 @@ function compareKeys(a: string, b: string): number {
   return a.localeCompare(b, "en", { numeric: true });
 }
 
+/**
+ * The deepest a JSON body may nest and still be read as fields. Serializing or
+ * walking a value nested thousands deep throws in every JavaScript runtime, so
+ * a body past this bound is text with no fields: no condition on its fields
+ * holds and no placeholder fills from it. Real senders nest a few levels.
+ */
+export const WEBHOOK_BODY_MAX_NESTING = 64;
+
+/** Whether JSON text opens more than `max` arrays or objects inside each other, counted without recursion. */
+function nestsDeeperThan(text: string, max: number): boolean {
+  let depth = 0;
+  let inString = false;
+  for (let index = 0; index < text.length; index += 1) {
+    const char = text[index];
+    if (inString) {
+      if (char === "\\") index += 1;
+      else if (char === '"') inString = false;
+    } else if (char === '"') inString = true;
+    else if (char === "{" || char === "[") {
+      depth += 1;
+      if (depth > max) return true;
+    } else if (char === "}" || char === "]") depth -= 1;
+  }
+  return false;
+}
+
 /** A delivery's body as data: JSON whatever the content type says, or form fields, or nothing. */
 export function webhookBodyData(request: WebhookRequest): unknown {
   const body = request.body;
   if (body === undefined) return undefined;
+  if (nestsDeeperThan(body, WEBHOOK_BODY_MAX_NESTING)) return undefined;
   try {
     return JSON.parse(body);
   } catch {

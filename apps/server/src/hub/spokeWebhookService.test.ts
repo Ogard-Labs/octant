@@ -11,7 +11,7 @@ import {
   type WebhookEndpointId,
   WEBHOOK_HOLD_MS,
 } from "@octant/contracts";
-import { hubSealingKeyPayload, type WebhookRequest } from "@octant/domain";
+import { hubSealingKeyPayload, readWebhookRoutineRules, type WebhookRequest } from "@octant/domain";
 import {
   existsSync,
   mkdirSync,
@@ -293,6 +293,22 @@ describe("a webhook routine's conditions and the bodies it reads", () => {
     expect(closed.events[1]?.data).toBe('{"number":7,"step":3}');
   });
 
+  it("keeps an open group when the routine's maximum age or replay key changes", async () => {
+    const { service, created, send, clock } = await pullRequests();
+    const fold = { "fold-seconds": "60", "fold-by": "body.number" };
+    send("first", { number: 7, step: 1 });
+    clock.now += 10_000;
+    send("second", { number: 7, step: 2 });
+    const open = await readEvents(service, created.endpointId, fold);
+    await open.source.acknowledge?.(open.window);
+    clock.now += 60_000;
+    const edited = { ...fold, "max-age-minutes": "60", "replay-key": "{{body.step}}" };
+    const closed = await readEvents(service, created.endpointId, edited);
+    expect(closed.events.map((event) => event.label)).toEqual([
+      "GitHub push delivery (latest of 2)",
+    ]);
+  });
+
   it("a burst of fifty deliveries in one group holds one unread place and starts one run", async () => {
     const { service, created, send, clock, state } = await pullRequests();
     const unread = () =>
@@ -378,6 +394,85 @@ describe("a webhook routine's conditions and the bodies it reads", () => {
       await service.eventSources().choices(),
     );
     expect(choices[0]?.fields).toHaveLength(21);
+    // Every condition's example saves as typed and is one condition.
+    for (const field of choices[0]?.fields ?? []) {
+      if (!field.id.startsWith("when-") || field.placeholder === undefined) continue;
+      expect(readWebhookRoutineRules({ [field.id]: field.placeholder })).toMatchObject({
+        status: "read",
+        rules: { conditions: [expect.anything()] },
+      });
+      expect(field.placeholder).not.toContain("·");
+    }
+  });
+
+  it("still catches a replay after the endpoint is rotated", async () => {
+    const { service, created, send } = await pullRequests();
+    const replay = { "replay-key": "pr-{{body.number}}" };
+    send("first", { action: "opened", number: 7 });
+    const first = await readEvents(service, created.endpointId, replay);
+    expect(first.events.map((event) => event.id)).toEqual([`${created.endpointId}:first`]);
+    await first.source.acknowledge?.(first.window);
+    const rotated = await service.rotate(created.endpointId);
+    if (rotated.status !== "created") throw new Error(rotated.status);
+    service.receive(
+      githubEnvelope({
+        endpointId: rotated.endpointId,
+        secret: rotated.secret,
+        guid: "resent",
+        body: JSON.stringify({ action: "opened", number: 7, resent: true }),
+        receivedAt: NOW,
+      }),
+    );
+    // The routine still names the old id; it reads the endpoint that replaced it.
+    const after = await readEvents(service, created.endpointId, replay);
+    expect(after.window).toEqual([`${rotated.endpointId}:resent`]);
+    expect(after.events).toEqual([]);
+  });
+
+  it("drops the oldest replay records when the claims are full, so a recent replay is still caught", async () => {
+    const { service, created, send, clock, state } = await pullRequests();
+    const replay = { "replay-key": "pr-{{body.number}}" };
+    send("first", { action: "opened", number: 1 });
+    const first = await readEvents(service, created.endpointId, replay);
+    await first.source.acknowledge?.(first.window);
+    const held = state.load().webhooks;
+    const record = held?.claimed.find((entry) => entry.deliveryId === "first");
+    if (held === undefined || record === undefined) throw new Error("no replay record");
+    const prefix = record.key.slice(0, record.key.lastIndexOf("|") + 1);
+    // A day's old replay records, and dedupe keys up to one short of the bound.
+    const old = Array.from({ length: 100 }, (_, index) => ({
+      key: `${prefix}old-${index}`,
+      at: NOW - 24 * 60 * 60_000,
+      deliveryId: `old-${index}`,
+    }));
+    const dedupe = Array.from(
+      { length: 50_000 - 1 - held.claimed.length - old.length },
+      (_, i) => ({
+        key: `${created.endpointId}|github:filler-${i}`,
+        at: NOW,
+      }),
+    );
+    state.save({
+      ...state.load(),
+      webhooks: { ...held, claimed: [...old, ...held.claimed, ...dedupe] },
+    });
+    clock.now += 60_000;
+    expect(send("second", { action: "opened", number: 2 })).toEqual({ status: "accepted" });
+    const second = await readEvents(service, created.endpointId, replay);
+    expect(second.events.map((event) => event.id)).toEqual([`${created.endpointId}:second`]);
+    await second.source.acknowledge?.(second.window);
+    clock.now += 60_000;
+    expect(send("resent", { action: "opened", number: 2, resent: true })).toEqual({
+      status: "accepted",
+    });
+    const later = await readEvents(service, created.endpointId, replay);
+    expect(later.window).toEqual([`${created.endpointId}:resent`]);
+    expect(later.events).toEqual([]);
+    const claimed = state.load().webhooks?.claimed ?? [];
+    expect(claimed).toHaveLength(50_000);
+    // Only the oldest replay records made room; every dedupe key is kept.
+    expect(claimed.filter((entry) => entry.key.includes("filler"))).toHaveLength(dedupe.length);
+    expect(claimed.some((entry) => entry.deliveryId === "first")).toBe(true);
   });
 
   it("a replay key never answers for a different key that fills to the same text", async () => {
@@ -539,6 +634,36 @@ describe("webhook deliveries on the spoke", () => {
     // Reading alone never frees slots while a routine has not taken an event.
     expect(send(20)).toEqual({ status: "refused", kind: "busy" });
     await firstRead.source.acknowledge?.([firstRead.events[0]!.id]);
+    expect(send(20)).toEqual({ status: "accepted" });
+  });
+
+  it("marks a delivery read and frees its place even when its body file cannot be removed", async () => {
+    const bodies = memoryBodies();
+    const { service } = setup(true, {
+      bodies: {
+        ...bodies,
+        remove: () => {
+          throw new Error("the disk refused");
+        },
+      },
+    });
+    const created = await service.create({ scheme: "github", label: "Repository pushes" });
+    if (created.status !== "created") throw new Error(created.status);
+    const send = (index: number) =>
+      service.receive(
+        githubEnvelope({
+          endpointId: created.endpointId,
+          secret: created.secret,
+          guid: `guid-${index}`,
+          body: `{"n":${index}}`,
+          receivedAt: NOW,
+        }),
+      );
+    for (let index = 0; index < 20; index += 1) expect(send(index)).toEqual({ status: "accepted" });
+    const read = await readEvents(service, created.endpointId);
+    const first = read.events[0];
+    if (first === undefined) throw new Error("Expected a delivery");
+    expect(() => read.source.acknowledge?.([first.id])).not.toThrow();
     expect(send(20)).toEqual({ status: "accepted" });
   });
 

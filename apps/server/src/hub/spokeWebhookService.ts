@@ -576,16 +576,14 @@ export class SpokeWebhookService {
     if (decision.status === "refused") return outcome({ status: "refused", kind: decision.kind });
     // An accepted decision always has a verified delivery; this narrows it.
     if (verified === undefined) return outcome({ status: "refused", kind: "bad-signature" });
-    // Claims are the only replay guard for GitHub, so they are never evicted
-    // to make room; a spoke that is full, or whose routine has not read what
-    // it holds, answers busy and the hub keeps the delivery for a later look.
+    // Dedupe keys are the only replay guard for GitHub, so they are never
+    // evicted to make room; a spoke that is full, or whose routine has not read
+    // what it holds, answers busy and the hub keeps the delivery for a later look.
     const unread = held.deliveries.filter(
       (entry) => String(entry.endpointId) === endpointId && entry.readAt === undefined,
     ).length;
-    if (
-      unread >= UNREAD_PER_ENDPOINT_MAX ||
-      held.claimed.length + decision.claimKeys.length > CLAIMED_MAX
-    ) {
+    const room = claimsWithRoom(held.claimed, decision.claimKeys.length);
+    if (unread >= UNREAD_PER_ENDPOINT_MAX || room === undefined) {
       return outcome({ status: "refused", kind: "busy" });
     }
     const delivery: SpokeWebhookDelivery = {
@@ -615,7 +613,7 @@ export class SpokeWebhookService {
       ...held,
       deliveries: keepUnread([...held.deliveries, delivery]),
       claimed: [
-        ...held.claimed,
+        ...room,
         ...decision.claimKeys.map((key) => ({ key: `${endpointId}|${key}`, at: now })),
       ],
     });
@@ -728,10 +726,12 @@ export class SpokeWebhookService {
                 id: `${AUTOMATION_WEBHOOK_CONDITION_FILTER_PREFIX}${index + 1}`,
                 label: `Condition ${index + 1}`,
                 required: false,
+                // One condition per field: text after the test is its value, so
+                // two conditions typed in one field save as one that never matches.
                 placeholder:
                   index === 0
                     ? "body.action is opened, reopened"
-                    : "headers.x-github-event is push · body.ref starts-with refs/heads/",
+                    : "body.ref starts-with refs/heads/",
               })),
               {
                 id: AUTOMATION_WEBHOOK_FOLD_SECONDS_FILTER,
@@ -825,7 +825,11 @@ export class SpokeWebhookService {
             // Read is saved first: a file left by a failed delete is swept at
             // the next start, while a delivery whose file went first could
             // still be shown without its body.
-            this.#options.bodies.remove(String(live.endpointId), read);
+            try {
+              this.#options.bodies.remove(String(live.endpointId), read);
+            } catch {
+              /* The next start sweeps a body no unread delivery names. */
+            }
           },
         };
       },
@@ -845,6 +849,7 @@ export class SpokeWebhookService {
   ): {
     readonly events: ReadonlyArray<AutomationIntegrationEvent>;
     readonly window: { readonly ids: ReadonlyArray<string>; readonly atLimit: boolean };
+    readonly held?: ReadonlyArray<string>;
   } {
     const endpointId = String(endpoint.endpointId);
     const held = this.#load();
@@ -862,7 +867,7 @@ export class SpokeWebhookService {
     );
     // Then the replay key, then the conditions.
     const firstSeen =
-      rules.replayKey === undefined ? fresh : this.#firstSeen(endpointId, rules.replayKey, fresh);
+      rules.replayKey === undefined ? fresh : this.#firstSeen(endpoint, rules.replayKey, fresh);
     const matching = firstSeen.filter(({ request }) => webhookDeliveryMatches(rules, request));
     const fold = rules.fold;
     if (fold === undefined) {
@@ -879,6 +884,7 @@ export class SpokeWebhookService {
         ids: unread.map(eventIdOf).filter((id) => !withheld.has(id)),
         atLimit: false,
       },
+      held: [...withheld],
     };
   }
 
@@ -889,35 +895,50 @@ export class SpokeWebhookService {
    * the same key is a replay. Routines with the same template share the
    * record, so they give the same answer; the record names the template, so
    * two templates that fill to the same text never answer for each other. A
-   * delivery with no value for a placeholder is never a replay.
+   * delivery with no value for a placeholder is never a replay. Records made
+   * under the ids a rotate replaced still count, so a sender that resends to
+   * the new address within the seven days is caught.
    */
   #firstSeen<
     T extends { readonly delivery: SpokeWebhookDelivery; readonly request: WebhookRequest },
-  >(endpointId: string, template: string, deliveries: ReadonlyArray<T>): ReadonlyArray<T> {
-    const prefix = `${endpointId}|replay|${digestOf(template)}|`;
+  >(
+    endpoint: SpokeWebhookEndpoint,
+    template: string,
+    deliveries: ReadonlyArray<T>,
+  ): ReadonlyArray<T> {
+    const record = `|replay|${digestOf(template)}|`;
+    const prefixes = [endpoint.endpointId, ...(endpoint.formerIds ?? [])].map(
+      (id) => `${String(id)}${record}`,
+    );
+    const [prefix = ""] = prefixes;
     const held = this.#load();
     const firstOf = new Map(
-      held.claimed.flatMap((entry) =>
-        entry.key.startsWith(prefix) && entry.deliveryId !== undefined
-          ? [[entry.key, entry.deliveryId] as const]
-          : [],
-      ),
+      held.claimed.flatMap((entry) => {
+        const under = prefixes.find((candidate) => entry.key.startsWith(candidate));
+        return under === undefined || entry.deliveryId === undefined
+          ? []
+          : [[entry.key.slice(under.length), entry.deliveryId] as const];
+      }),
     );
     const added: { readonly key: string; readonly at: number; readonly deliveryId: string }[] = [];
     const kept = deliveries.filter(({ delivery, request }) => {
       const filled = webhookReplayKey(template, request);
       if (filled === undefined) return true;
-      const key = `${prefix}${createHash("sha256").update(filled).digest("hex")}`;
-      const first = firstOf.get(key);
+      const digest = createHash("sha256").update(filled).digest("hex");
+      const first = firstOf.get(digest);
       if (first !== undefined) return first === delivery.deliveryId;
-      firstOf.set(key, delivery.deliveryId);
-      added.push({ key, at: delivery.receivedAt, deliveryId: delivery.deliveryId });
+      firstOf.set(digest, delivery.deliveryId);
+      added.push({
+        key: `${prefix}${digest}`,
+        at: delivery.receivedAt,
+        deliveryId: delivery.deliveryId,
+      });
       return true;
     });
-    // A spoke whose claims are full keeps the answer for this look only.
-    if (added.length > 0 && held.claimed.length + added.length <= CLAIMED_MAX) {
-      this.#save({ ...held, claimed: [...held.claimed, ...added] });
-    }
+    // A spoke whose claims hold nothing but dedupe keys and open groups keeps
+    // the answer for this look only.
+    const room = added.length > 0 ? claimsWithRoom(held.claimed, added.length) : undefined;
+    if (room !== undefined) this.#save({ ...held, claimed: [...room, ...added] });
     return kept;
   }
 
@@ -1082,19 +1103,49 @@ function keptPrevious(
   );
 }
 
+/**
+ * The claims with room for `needed` more, made by dropping the oldest replay
+ * records (the only claims that name a delivery). A busy spoke can reach the
+ * bound inside the seven days, at about five deliveries a minute, and a recent
+ * replay is worth more than an old one. A dedupe key is a sender's only replay
+ * guard and a fold record holds an open group, so neither is dropped; with
+ * only those left there is no room.
+ */
+function claimsWithRoom<T extends { readonly at: number; readonly deliveryId?: string }>(
+  claimed: ReadonlyArray<T>,
+  needed: number,
+): ReadonlyArray<T> | undefined {
+  const over = claimed.length + needed - CLAIMED_MAX;
+  if (over <= 0) return claimed;
+  const oldest = claimed
+    .filter((entry) => entry.deliveryId !== undefined)
+    .toSorted((a, b) => a.at - b.at)
+    .slice(0, over);
+  if (oldest.length < over) return undefined;
+  const dropped = new Set(oldest);
+  return claimed.filter((entry) => !dropped.has(entry));
+}
+
 function digestOf(text: string): string {
   return createHash("sha256").update(text).digest("base64url");
 }
 
 /**
- * The keys that decide how a routine folds, in a fixed order: two routines
- * with the same conditions and folding share one record of their groups,
- * and so give the same answer.
+ * The keys that decide a routine's groups, in a fixed order: its conditions,
+ * which choose the members, and its folding. Two routines with the same ones
+ * share one record of their groups, and so give the same answer; an edit of
+ * any other key, such as the maximum age, keeps an open group.
  */
 function foldRulesText(filters: Readonly<Record<string, string>>): string {
   return JSON.stringify(
     Object.entries(filters)
-      .filter(([key, value]) => key !== AUTOMATION_WEBHOOK_ENDPOINT_FILTER && value.trim() !== "")
+      .filter(
+        ([key, value]) =>
+          (key.startsWith(AUTOMATION_WEBHOOK_CONDITION_FILTER_PREFIX) ||
+            key === AUTOMATION_WEBHOOK_FOLD_SECONDS_FILTER ||
+            key === AUTOMATION_WEBHOOK_FOLD_BY_FILTER) &&
+          value.trim() !== "",
+      )
       .map(([key, value]) => [key, value.trim()])
       .sort(([a = ""], [b = ""]) => a.localeCompare(b)),
   );

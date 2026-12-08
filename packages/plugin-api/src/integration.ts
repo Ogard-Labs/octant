@@ -45,6 +45,12 @@ export interface IntegrationEventSource {
         readonly events: ReadonlyArray<import("@octant/contracts").AutomationIntegrationEvent>;
         /** The complete bounded observation before event filters are applied. */
         readonly window?: import("@octant/contracts").AutomationEventSourceWindow;
+        /**
+         * Ids the source holds back for now and offers later (a burst it folds
+         * into its latest event), in neither `events` nor `window`. A routine's
+         * first look counts them as already there, so they never start its run.
+         */
+        readonly held?: ReadonlyArray<string>;
       }
     | {
         readonly kind: "unavailable";

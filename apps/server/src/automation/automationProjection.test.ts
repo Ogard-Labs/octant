@@ -718,13 +718,20 @@ describe("a webhook routine's deliveries that did not start a run", () => {
       baselineReady: boolean,
       seen: ReadonlyArray<string>,
       observedWindow: ReadonlyArray<string>,
+      pending: ReadonlyArray<string> = [],
     ) => ({
       sourceIdentity: identity,
       observationRevision: revision,
       automaticStarts: 0,
       baselineReady,
       seen,
-      pending: [],
+      pending: pending.map((id) => ({
+        id,
+        label: id,
+        occurredAt: now,
+        data: "{}",
+        routineOutput: false,
+      })),
       observedAt: now,
       observedWindow,
       phase: baselineReady ? ("watching" as const) : ("arming" as const),
@@ -735,7 +742,12 @@ describe("a webhook routine's deliveries that did not start a run", () => {
       eventSource: checkpoint(0, false, [], []),
     });
     let version = 1;
-    const look = (revision: number, seen: ReadonlyArray<string>, window: ReadonlyArray<string>) => {
+    const look = (
+      revision: number,
+      seen: ReadonlyArray<string>,
+      window: ReadonlyArray<string>,
+      pending: ReadonlyArray<string> = [],
+    ) => {
       store.appendOccurrenceLedger({
         automationId: definition.id,
         expectedVersion: version,
@@ -743,7 +755,7 @@ describe("a webhook routine's deliveries that did not start a run", () => {
           {
             kind: "event-source-observed",
             definitionRevision: definition.definitionRevision,
-            checkpoint: checkpoint(revision, true, seen, window),
+            checkpoint: checkpoint(revision, true, seen, window, pending),
             at: later,
           },
         ],
@@ -758,12 +770,17 @@ describe("a webhook routine's deliveries that did not start a run", () => {
     // A delivery still in the window is counted once.
     look(3, [], ["c", "e"]);
     expect(projection.getEventSourceNotRun(definition.id)).toBe(2);
+    // A waiting delivery its routine's edited conditions now leave out is counted.
+    look(4, ["e", "p"], ["c", "e", "p"], ["p"]);
+    expect(projection.getEventSourceNotRun(definition.id)).toBe(2);
+    look(5, ["e"], ["c", "e", "p"]);
+    expect(projection.getEventSourceNotRun(definition.id)).toBe(3);
 
     const replay = store.replayAll();
     if (replay.status !== "ok") throw new Error(replay.status);
     const rebuilt = new AutomationProjection();
     for (const envelope of replay.events) rebuilt.apply(undefined as never, envelope);
-    expect(rebuilt.getEventSourceNotRun(definition.id)).toBe(2);
+    expect(rebuilt.getEventSourceNotRun(definition.id)).toBe(3);
   });
 });
 

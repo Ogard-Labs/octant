@@ -789,6 +789,24 @@ describe("durable routine integration polling", () => {
     f.sources.stop();
   });
 
+  it("a burst still folding at a routine's first look never starts its run once the fold closes", async () => {
+    const f = await webhookFixture();
+    const routine = await f.createRoutine({ keys: { "fold-seconds": "60" } });
+    expect(f.deliver(0)).toEqual({ status: "accepted" });
+    expect(f.deliver(1)).toEqual({ status: "accepted" });
+    // The first look comes while the burst's window is still open.
+    await f.poll(routine.id, 1_000);
+    await f.poll(routine.id);
+    expect(f.offers).not.toHaveBeenCalled();
+    expect(f.projection.getEventSource(routine.id)).toMatchObject({
+      phase: "watching",
+      pending: [],
+    });
+    // Both places are free again.
+    for (let i = 2; i < 22; i += 1) expect(f.deliver(i)).toEqual({ status: "accepted" });
+    f.sources.stop();
+  });
+
   it("saves a changed webhook condition without re-arm and keeps the checkpoint, and still asks for re-arm when the endpoint changes", async () => {
     const f = await webhookFixture();
     const routine = await f.createRoutine({ keys: { "when-1": "body.n is 1" } });

@@ -45,6 +45,8 @@ export function reconcileAutomationEventObservation(input: {
   readonly trigger: AutomationIntegrationEventTrigger;
   readonly events: ReadonlyArray<AutomationIntegrationEvent>;
   readonly window?: AutomationEventSourceWindow;
+  /** Ids the source holds back for now; see `IntegrationEventSource.read`. */
+  readonly held?: ReadonlyArray<string>;
   readonly semantics: "assignment-set" | "append";
   readonly observedAt: UtcTimestamp;
   readonly coverageGap: boolean;
@@ -94,10 +96,16 @@ export function reconcileAutomationEventObservation(input: {
     windowIds.every((id) => !previousWindow.has(id))
   )
     return checkpoint({ phase: "needs-rearm", reason: "source-limit" });
-  const seen =
-    input.semantics === "assignment-set"
-      ? input.events.map((event) => event.id)
-      : [...new Set([...previous.seen, ...input.events.map((event) => event.id)])];
+  // An event the source held back at the first look was already there, so it
+  // stays seen while it is held and is no new event once it is shown.
+  const keptHeld = (input.held ?? []).filter((id) => !previous.baselineReady || seenBefore.has(id));
+  const seen = [
+    ...new Set([
+      ...(input.semantics === "assignment-set" ? [] : previous.seen),
+      ...input.events.map((event) => event.id),
+      ...keptHeld,
+    ]),
+  ];
   if (seen.length > 256) return checkpoint({ phase: "needs-rearm", reason: "source-limit" });
   if (!previous.baselineReady) {
     return checkpoint(
@@ -105,7 +113,14 @@ export function reconcileAutomationEventObservation(input: {
       input.events.map((event) => event.id),
     );
   }
-  const pending = [...previous.pending, ...fresh].sort(
+  // A waiting event the source still covers but no longer offers was left out
+  // under the routine's current filters (an edit since it was recorded), so it
+  // starts no run; the source frees it with the rest of what it left out.
+  const offered = new Set(input.events.map((event) => event.id));
+  const stillOffered = previous.pending.filter(
+    (event) => input.window === undefined || !currentWindow.has(event.id) || offered.has(event.id),
+  );
+  const pending = [...stillOffered, ...fresh].sort(
     (a, b) => a.occurredAt.localeCompare(b.occurredAt) || a.id.localeCompare(b.id),
   );
   if (pending.length > 32) return checkpoint({ phase: "needs-rearm", reason: "source-limit" });

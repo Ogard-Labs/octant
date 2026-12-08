@@ -237,10 +237,16 @@ export class AutomationEventSources {
             Schema.check(Schema.isMaxLength(256)),
           ),
           window: Schema.optional(AutomationEventSourceWindow),
+          held: Schema.optional(
+            Schema.Array(Schema.String.pipe(Schema.check(Schema.isMaxLength(256)))).pipe(
+              Schema.check(Schema.isMaxLength(256)),
+            ),
+          ),
         }),
       )({
         events: result.events,
         ...(result.window === undefined ? {} : { window: result.window }),
+        ...(result.held === undefined ? {} : { held: result.held }),
       });
     } catch {
       unavailable("source-limit");
@@ -271,6 +277,7 @@ export class AutomationEventSources {
             trigger,
             events: observed.events,
             ...(observed.window === undefined ? {} : { window: observed.window }),
+            ...(observed.held === undefined ? {} : { held: observed.held }),
             semantics: source.semantics,
             observedAt: this.#options.now(),
             coverageGap: gap,

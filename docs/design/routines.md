@@ -183,7 +183,10 @@ Chat still take no app-managed tools.
   holds one unread place however long the burst; once the window has passed,
   the group's latest delivery is the event, labelled "latest of N". The
   spoke records each group's members among its seven-day claims, so the
-  count survives the earlier ones being read. Runs are fewer and later by up
+  count survives the earlier ones being read. A group still open at a
+  routine's first look was already there, so it never starts that routine's
+  run; the source names such held-back deliveries apart from its events and
+  window. Runs are fewer and later by up
   to the window plus one look. `max-age-minutes` (1 to 1,440) leaves out a
   delivery the hub received longer ago. `replay-key` is a template with at
   least one placeholder in the same grammar, other text allowed
@@ -192,10 +195,15 @@ Chat still take no app-managed tools.
   to fill a key records its digest among the spoke's seven-day claims, and
   routines with the same template share the record; a different template
   that fills to the same text keeps its own. A delivery with no value
-  for a placeholder is never a replay. The order is age, then replay key,
+  for a placeholder is never a replay. Records made before a rotate still
+  count at the new address. A changed template starts a record of its own,
+  so a delivery from the last seven days can start a run again under it.
+  When the spoke's 50,000 claims are full, the oldest replay records make
+  room (a busy spoke can reach the bound at about five deliveries a minute);
+  dedupe keys and fold records are never dropped. The order is age, then replay key,
   then conditions, then folding. The routine's detail lists the endpoint's
   recent deliveries with their outcomes; opening one shows its method,
-  content type, kept headers, kept query and body (cut at 64 KiB) as plain
+  content type, kept headers and body (cut at 64 KiB) as plain
   text and, when it started a run of this routine, the prompt that run
   received, for the host's own person only
   ([Webhook triggers](hub-and-spokes.md#webhook-triggers)). The routine's detail counts the deliveries
@@ -209,8 +217,10 @@ Chat still take no app-managed tools.
   filter, so a changed filter there still needs re-arm. The Webhook source's
   identity is its endpoint alone: a person's or agent's edit of the
   conditions, folding, maximum age or replay key is saved as it is and
-  changes only which of the same deliveries start a run, and a changed
-  endpoint needs Review and re-arm.
+  changes only which of the same deliveries start a run: a delivery already
+  waiting to run is judged again under the edited rules when it is claimed,
+  and one they no longer take starts nothing and is counted with those that
+  did not start a run. A changed endpoint needs Review and re-arm.
   A trigger holds at most 21 filter keys and a source offers at most 21
   fields, for every source: that fits a webhook routine's 16 conditions
   beside its endpoint, folding, maximum age and replay keys, and it bounds
