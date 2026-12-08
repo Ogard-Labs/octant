@@ -74,6 +74,8 @@ export type RequestedRoutineCreator = (input: {
 export type FinishWaitArmer = (input: {
   readonly windowId: WindowId;
   readonly proposal: RoutineFinishWaitProposal;
+  /** The calling turn's level, which a follow-up it sets up runs at. */
+  readonly runLevel?: AutomationRunLevel;
   readonly signal?: AbortSignal;
 }) => Promise<Extract<RoutineAskOutcome, { readonly status: "confirmed" | "not-created" }>>;
 
@@ -260,6 +262,7 @@ export class RoutineProposalService {
   armFinishWait(input: {
     readonly windowId: WindowId;
     readonly proposal: Omit<RoutineFinishWaitProposal, "kind" | "proposalId" | "requestedAt">;
+    readonly runLevel?: AutomationRunLevel;
     readonly signal?: AbortSignal;
   }): Promise<Extract<RoutineAskOutcome, { readonly status: "confirmed" | "not-created" }>> {
     if (this.#armFinishWait === undefined) {
@@ -276,6 +279,7 @@ export class RoutineProposalService {
         proposalId: decodeRoutineProposalId(this.#options.uuid()),
         requestedAt: new Date(this.#options.now()).toISOString(),
       }),
+      ...(input.runLevel === undefined ? {} : { runLevel: input.runLevel }),
       ...(input.signal === undefined ? {} : { signal: input.signal }),
     });
   }

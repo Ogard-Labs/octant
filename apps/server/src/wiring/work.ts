@@ -174,7 +174,11 @@ import {
   type HostSiblingThreadsSlot,
 } from "../siblingThreads/hostSiblingThreadSource";
 import { createRoutineProposalTools } from "../automation/routineProposalTools";
-import { createRoutineTools } from "../automation/routineTools";
+import {
+  createRoutineTools,
+  readRoutineRunLevels,
+  type RoutineToolPorts,
+} from "../automation/routineTools";
 import { isRoutineHostScope } from "../routineHostScope";
 import type { StructuredOutputStore } from "../structuredOutput/structuredOutputService";
 import {
@@ -1136,6 +1140,29 @@ export function wireWork(deps: WorkDependencies) {
             return outcome === "too-many-waiting" ? ("denied" as const) : outcome;
           };
       const routineManagement = routineProposalService.managementPort(askWorkRoutineConfirm);
+      const workRoutineLevels: Pick<RoutineToolPorts, "readProjectLevel" | "readThreadLevel"> = {
+        // A Work routine runs in Work threads only.
+        readProjectLevel: ({ mode, projectId }) => {
+          if (mode !== "work") return undefined;
+          try {
+            const project = persistence.readProject(decodeProjectId(projectId));
+            return project?.type === "work"
+              ? workProjectNewThreadAccess(project, workThreadProjection.settings()?.defaultAccess)
+              : undefined;
+          } catch {
+            return undefined;
+          }
+        },
+        readThreadLevel: ({ mode, threadId }) => {
+          if (mode !== "work") return undefined;
+          const thread = workThreadProjection.read(decodeWorkThreadId(threadId));
+          return thread === undefined ||
+            thread.lifecycle === "deleting" ||
+            thread.lifecycle === "deleted"
+            ? undefined
+            : thread.access;
+        },
+      };
       return combineAppManagedToolSets(
         createRoutineProposalTools({
           ...routineTurn,
@@ -1151,6 +1178,12 @@ export function wireWork(deps: WorkDependencies) {
               .agentInThreadRoutinesWaitForCard,
           readPosture: readRoutinePosture,
           readLevel: readRoutineLevel,
+          readRoutineRunLevels: (routineId) => {
+            const routine = persistence.automationProjection.getDefinition(routineId);
+            return routine === undefined
+              ? undefined
+              : readRoutineRunLevels(routine, workRoutineLevels);
+          },
           readStrict: () => resolveThreadStrict(String(input.thread.id)),
           readOutsideContent: () =>
             readThreadExternalContentTaint(persistence.connection, String(input.thread.id))
@@ -1169,30 +1202,7 @@ export function wireWork(deps: WorkDependencies) {
             store: automationEventStore,
             changes: routineProposalService,
             ...(routineManagement === undefined ? {} : { management: routineManagement }),
-            // A Work routine runs in Work threads only.
-            readProjectLevel: ({ mode, projectId }) => {
-              if (mode !== "work") return undefined;
-              try {
-                const project = persistence.readProject(decodeProjectId(projectId));
-                return project?.type === "work"
-                  ? workProjectNewThreadAccess(
-                      project,
-                      workThreadProjection.settings()?.defaultAccess,
-                    )
-                  : undefined;
-              } catch {
-                return undefined;
-              }
-            },
-            readThreadLevel: ({ mode, threadId }) => {
-              if (mode !== "work") return undefined;
-              const thread = workThreadProjection.read(decodeWorkThreadId(threadId));
-              return thread === undefined ||
-                thread.lifecycle === "deleting" ||
-                thread.lifecycle === "deleted"
-                ? undefined
-                : thread.access;
-            },
+            ...workRoutineLevels,
           },
           recordExternalContentIngestion: (mark) => externalContentIngestionStore.record(mark),
           uuid: randomUUID,

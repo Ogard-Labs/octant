@@ -46,6 +46,7 @@ import {
 import { AutomationThreadFinishWatcher } from "./automationThreadFinishWatcher";
 import { RoutineProposalService } from "./routineProposalService";
 import { createRoutineProposalTools } from "./routineProposalTools";
+import { readRoutineRunLevels } from "./routineTools";
 import {
   buildThreadRoutineDraft,
   type RoutineSourceThread,
@@ -375,8 +376,17 @@ function createHarness(options?: {
     (windowId) => String(windowId) === String(WINDOW_ID),
   );
 
-  const tools = (fullAccess = false, strict = true, windowId: string = String(WINDOW_ID)) =>
+  const tools = (
+    fullAccess = false,
+    strict = true,
+    windowId: string = String(WINDOW_ID),
+    levels: Pick<
+      Parameters<typeof createRoutineProposalTools>[0],
+      "readLevel" | "readRoutineRunLevels"
+    > = {},
+  ) =>
     createRoutineProposalTools({
+      ...levels,
       windowId: windowId as WindowId,
       thread: { id: ORIGIN_THREAD, mode, projectId: PROJECT },
       isAutomationOrigin: false,
@@ -744,6 +754,146 @@ describe("thread-finished follow-ups and routine waits", () => {
     const listed = await h.requestJson("/api/automations/proposals?reads=thread-finished");
     expect(decodeRoutineProposalList(listed.body).proposals).toEqual([]);
     expect(h.projection.listArmedFinishWaits()).toHaveLength(1);
+  });
+
+  it("keeps the card when an Ask first turn arms a routine whose runs take Full access, and arms nothing when declined", async () => {
+    const h = createHarness();
+    const existingId = decodeAutomationId(h.uuid());
+    expect(
+      h.commands.execute(
+        decodeAutomationCommand({
+          kind: "create-automation",
+          automationId: existingId,
+          expectedVersion: 0,
+          principal: { kind: "local-window", windowId: String(WINDOW_ID), capabilityGeneration: 0 },
+          origin: { kind: "interactive" },
+          definition: automationDefinitionDraftFixture({
+            projectId: PROJECT as never,
+            trigger: { kind: "once", scheduledAt: "2026-12-01T09:00:00.000Z" as UtcTimestamp },
+          }),
+        }),
+      ).kind,
+    ).toBe("automation-created");
+    const call = h
+      .tools(false, false, String(WINDOW_ID), {
+        readLevel: () => "ask-first",
+        readRoutineRunLevels: () => ["full-access"],
+      })
+      .execute({
+        name: "octant_propose_routine",
+        inputJson: JSON.stringify({
+          name: "Run the release routine",
+          trigger: "thread-finished",
+          action: "run-routine",
+          targetRoutineId: existingId,
+          targetThreadId: TARGET_THREAD,
+          targetMode: "code",
+          targetProjectId: TARGET_PROJECT,
+          condition: "turn-finished",
+        }),
+      });
+    const listed = await h.requestJson("/api/automations/proposals?reads=thread-finished");
+    const card = decodeRoutineProposalList(listed.body).proposals;
+    expect(card).toHaveLength(1);
+    await h.requestJson("/api/automations/proposals/decide", {
+      method: "POST",
+      body: { proposalId: card[0]?.proposalId, decision: "decline" },
+    });
+    expect(await call).toMatchObject({ result: { status: "declined" } });
+    expect(h.projection.getFinishWait(existingId)).toBeUndefined();
+  });
+
+  it("arms a routine whose runs take the turn's own level or less with no card when Strict is off", async () => {
+    const h = createHarness();
+    const existingId = decodeAutomationId(h.uuid());
+    h.commands.execute(
+      decodeAutomationCommand({
+        kind: "create-automation",
+        automationId: existingId,
+        expectedVersion: 0,
+        principal: { kind: "local-window", windowId: String(WINDOW_ID), capabilityGeneration: 0 },
+        origin: { kind: "interactive" },
+        definition: automationDefinitionDraftFixture({
+          projectId: PROJECT as never,
+          trigger: { kind: "once", scheduledAt: "2026-12-01T09:00:00.000Z" as UtcTimestamp },
+        }),
+      }),
+    );
+    const result = await h
+      .tools(false, false, String(WINDOW_ID), {
+        readLevel: () => "auto-accept-edits",
+        readRoutineRunLevels: () => ["ask-first", "auto-accept-edits"],
+      })
+      .execute({
+        name: "octant_propose_routine",
+        inputJson: JSON.stringify({
+          name: "Run the release routine",
+          trigger: "thread-finished",
+          action: "run-routine",
+          targetRoutineId: existingId,
+          targetThreadId: TARGET_THREAD,
+          targetMode: "code",
+          targetProjectId: TARGET_PROJECT,
+          condition: "turn-finished",
+        }),
+      });
+    expect(result).toMatchObject({ result: { status: "created" } });
+    const listed = await h.requestJson("/api/automations/proposals?reads=thread-finished");
+    expect(decodeRoutineProposalList(listed.body).proposals).toEqual([]);
+    expect(h.projection.getFinishWait(existingId)?.state).toBe("armed");
+  });
+
+  it("keeps an Ask first turn's no-card follow-up at Ask first after its thread is raised, and a Full access turn's at Full access", async () => {
+    const h = createHarness();
+    const askFirst = await h
+      .tools(false, false, String(WINDOW_ID), {
+        readLevel: () => "ask-first",
+      })
+      .execute({
+        name: "octant_propose_routine",
+        inputJson: JSON.stringify({
+          name: "Follow up after build",
+          trigger: "thread-finished",
+          action: "same-thread",
+          targetThreadId: TARGET_THREAD,
+          targetMode: "code",
+          targetProjectId: TARGET_PROJECT,
+          condition: "turn-finished",
+          prompt: "Inspect the test report.",
+        }),
+      });
+    expect(askFirst).toMatchObject({ result: { status: "created" } });
+    const askFirstId = decodeAutomationId(
+      (askFirst.result as { readonly routineId: string }).routineId,
+    );
+    const askFirstRoutine = h.projection.getDefinition(askFirstId);
+    expect(askFirstRoutine?.runLevel).toBe("ask-first");
+    // The thread is raised to Full access after the wait was armed: its runs
+    // keep the level of the turn that set it up.
+    expect(
+      askFirstRoutine === undefined
+        ? undefined
+        : readRoutineRunLevels(askFirstRoutine, { readThreadLevel: () => "full-access" }),
+    ).toEqual(["ask-first"]);
+
+    const fullAccess = await h.tools(true, false).execute({
+      name: "octant_propose_routine",
+      inputJson: JSON.stringify({
+        name: "Start a release thread",
+        trigger: "thread-finished",
+        action: "new-thread",
+        targetThreadId: TARGET_THREAD,
+        targetMode: "code",
+        targetProjectId: TARGET_PROJECT,
+        condition: "done",
+        prompt: "Draft the release notes.",
+      }),
+    });
+    expect(fullAccess).toMatchObject({ result: { status: "created" } });
+    const fullAccessId = decodeAutomationId(
+      (fullAccess.result as { readonly routineId: string }).routineId,
+    );
+    expect(h.projection.getDefinition(fullAccessId)?.runLevel).toBe("full-access");
   });
 
   it("keeps the card for a turn whose scope is not a local window, even when Strict is off", async () => {

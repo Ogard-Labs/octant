@@ -517,6 +517,44 @@ export interface RoutineToolPorts {
 
 type ToolOutcome = Awaited<ReturnType<AppManagedToolSet["execute"]>>;
 
+/**
+ * Every level a routine's runs take now, or would take placed in or out of
+ * the given thread. Both the routine tools and the wait-on-thread proposal
+ * read it, so arming a routine with no card meets the same above-the-caller
+ * check as running or resuming it.
+ */
+export function readRoutineRunLevels(
+  routine: AutomationDefinition,
+  ports: Pick<RoutineToolPorts, "readThreadLevel" | "readProjectLevel">,
+  placement?: { readonly inThread: boolean; readonly threadId: string },
+): ReadonlyArray<RoutineRunLevel> {
+  const inThread =
+    placement === undefined ? routine.targetPolicy === "same-thread" : placement.inThread;
+  const threadId =
+    placement?.inThread === true ? placement.threadId : routine.originThreadId?.toString();
+  return routineRunLevels({
+    routine: {
+      mode: routine.mode,
+      targetPolicy: inThread ? "same-thread" : "new-thread",
+      ...(routine.runLevel === undefined ? {} : { runLevel: routine.runLevel }),
+      ...(routine.projectLevel === undefined ? {} : { projectLevel: routine.projectLevel }),
+      // Read only where it counts: a Work routine in new threads with no level.
+      capturedExecutionPolicy:
+        routine.mode === "work" && routine.runLevel === undefined
+          ? routine.authorityProfile.effective.executionPolicy
+          : "approval-gated",
+    },
+    threadLevel:
+      inThread && threadId !== undefined
+        ? ports.readThreadLevel?.({ mode: routine.mode, threadId })
+        : undefined,
+    projectLevel: ports.readProjectLevel?.({
+      mode: routine.mode,
+      projectId: String(routine.projectId),
+    }),
+  });
+}
+
 function refused(reason: string, message: string): ToolOutcome {
   return { result: { status: "refused", reason, message }, isError: true };
 }
@@ -618,33 +656,12 @@ export function createRoutineTools(input: {
   const runLevels = (
     routine: AutomationDefinition,
     placement?: { readonly inThread: boolean },
-  ): ReadonlyArray<RoutineRunLevel> => {
-    const inThread =
-      placement === undefined ? routine.targetPolicy === "same-thread" : placement.inThread;
-    const threadId =
-      placement?.inThread === true ? input.thread.id : routine.originThreadId?.toString();
-    return routineRunLevels({
-      routine: {
-        mode: routine.mode,
-        targetPolicy: inThread ? "same-thread" : "new-thread",
-        ...(routine.runLevel === undefined ? {} : { runLevel: routine.runLevel }),
-        ...(routine.projectLevel === undefined ? {} : { projectLevel: routine.projectLevel }),
-        // Read only where it counts: a Work routine in new threads with no level.
-        capturedExecutionPolicy:
-          routine.mode === "work" && routine.runLevel === undefined
-            ? routine.authorityProfile.effective.executionPolicy
-            : "approval-gated",
-      },
-      threadLevel:
-        inThread && threadId !== undefined
-          ? input.routines.readThreadLevel?.({ mode: routine.mode, threadId })
-          : undefined,
-      projectLevel: input.routines.readProjectLevel?.({
-        mode: routine.mode,
-        projectId: String(routine.projectId),
-      }),
-    });
-  };
+  ): ReadonlyArray<RoutineRunLevel> =>
+    readRoutineRunLevels(
+      routine,
+      input.routines,
+      placement === undefined ? undefined : { ...placement, threadId: input.thread.id },
+    );
   const callerLevel = (): WorkAccess | undefined => {
     const level = input.readCallerLevel?.();
     if (level !== undefined) return level;

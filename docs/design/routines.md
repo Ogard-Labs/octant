@@ -732,9 +732,15 @@ Chat still take no app-managed tools.
   `arm-routine-finish-wait`, or `arm-finish-wait` on an existing routine);
   hub-introduced devices, narrower paired devices, agent grants, and
   automation-origin turns are refused. An agent may only propose a finish wait
-  via `octant_propose_routine` (`trigger: "thread-finished"`), which always
-  waits on the person's confirmation card at every access level (never auto-arms
-  at Full access). Self-waits and waits on a thread's own child runs or
+  via `octant_propose_routine` (`trigger: "thread-finished"`). Under Strict,
+  in Plan and in Chat it waits on the person's confirmation card at every
+  level; otherwise it is armed with no card, as the turn's own local window,
+  and a turn from any other scope keeps the card. Such a wait is no broader
+  than its own turn: a follow-up it sets up (`same-thread` or `new-thread`)
+  stores the level of the turn that set it up, as any routine an agent
+  creates does, and arming an existing routine (`run-routine`) keeps the card
+  at every level when that routine's runs take a level above the turn's, by
+  the **Above the agent's level** rule. Self-waits and waits on a thread's own child runs or
   coordinator workers are refused, and waits are bounded to 8 armed per thread
   and 32 armed per host. Every wait runs at the level it was given, as any
   routine does (Ask first when it has none), and revalidates host,

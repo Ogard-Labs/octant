@@ -40,6 +40,7 @@ import {
   type AutomationTrigger,
   type AutomationMode,
   type AutomationRun,
+  type AutomationRunLevel,
   type AutomationThreadId,
   type HostId,
   type ProjectId,
@@ -1685,6 +1686,7 @@ async function armThreadFinishFollowUp(
   >,
   nowMs: number,
   armerCurrent: () => boolean,
+  runLevel?: AutomationRunLevel,
 ): Promise<AutomationCommandResult> {
   if (!canArmFinishWaitPrincipal(context.principal)) {
     return commandFailure(
@@ -1757,6 +1759,7 @@ async function armThreadFinishFollowUp(
       trigger,
       missedRunPolicy: "run-once",
       targetPolicy: request.action,
+      ...(runLevel === undefined ? {} : { runLevel }),
     },
     verifiedRemote,
   );
@@ -1864,6 +1867,7 @@ async function confirmFinishWaitProposal(
   context: PrincipalRouteContext,
   proposal: RoutineFinishWaitProposal,
   armerCurrent: () => boolean,
+  runLevel?: AutomationRunLevel,
 ): Promise<AutomationCommandResult> {
   const nowMs = (dependencies.now ?? Date.now)();
   if (proposal.action === "run-routine") {
@@ -1917,6 +1921,7 @@ async function confirmFinishWaitProposal(
     },
     nowMs,
     armerCurrent,
+    runLevel,
   );
 }
 
@@ -1932,6 +1937,7 @@ export function armFinishWaitForWindow(
   input: {
     readonly windowId: WindowId;
     readonly proposal: RoutineFinishWaitProposal;
+    readonly runLevel?: AutomationRunLevel;
     readonly signal?: AbortSignal;
   },
 ): Promise<AutomationCommandResult> {
@@ -1949,6 +1955,7 @@ export function armFinishWaitForWindow(
       dependencies.windowAuthorityStore
         .listWindowIds()
         .some((id) => String(id) === String(input.windowId)),
+    input.runLevel,
   );
 }
 

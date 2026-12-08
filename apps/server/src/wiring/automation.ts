@@ -102,6 +102,7 @@ import { createRoutineProposalTools } from "../automation/routineProposalTools";
 import {
   createRoutineManagementOperations,
   createRoutineTools,
+  readRoutineRunLevels,
   type RoutineManagementOperations,
 } from "../automation/routineTools";
 import { combineAppManagedToolSets } from "../providers/appManagedToolSet";
@@ -1601,6 +1602,15 @@ export function wireAutomation(deps: AutomationDependencies) {
               persistence.readCodeThread(thread.id)?.executionPolicy ?? thread.executionPolicy,
           }),
         readLevel: readTurnLevel,
+        readRoutineRunLevels: (routineId) => {
+          const routine = persistence.automationProjection.getDefinition(routineId);
+          return routine === undefined
+            ? undefined
+            : readRoutineRunLevels(routine, {
+                readThreadLevel: readRoutineThreadLevel,
+                readProjectLevel: readRoutineProjectLevel,
+              });
+        },
         readStrict: () => resolveThreadStrict(String(thread.id)),
         readOutsideContent: () =>
           readThreadExternalContentTaint(persistence.connection, String(thread.id))
