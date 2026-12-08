@@ -1265,7 +1265,10 @@ export function ComposerModelPicker(props: ComposerModelPickerProps) {
                     <p className="composer-model-picker__unavailable">
                       This model has no faster tier.
                     </p>
-                  ) : tierSegments.length === 2 && tierSegments[1] !== undefined ? (
+                  ) : // Only a tier whose second choice is the faster one is a switch:
+                  // the row says "Faster tokens when available", and any other
+                  // pair of tiers under it would be named wrongly.
+                  tierSegments.length === 2 && tierSegments[1]?.fast === true ? (
                     <TierSwitchRow
                       ariaLabel={tierOption.displayName}
                       disabled={controlsDisabled}

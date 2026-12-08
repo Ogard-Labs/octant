@@ -683,7 +683,7 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
 
 /* The shared button recipe sizes every glyph inside a button to 1rem, which
    drew the rail's icons at 13px; the rail renders its icons 1:1 at 18px inside
-   the 32px face with geometricPrecision so strokes stay crisp and uncrowded
+   the 36px face with geometricPrecision so strokes stay crisp and uncrowded
    (maintainer request, 2026-12-06). */
 .sidebar-rail__face > svg {
   width: var(--oct-icon-rail);
@@ -850,34 +850,6 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
 .project-action-buttons [data-slot="button"] {
   height: var(--oct-rail-button-h);
   border-radius: var(--oct-radius-sm);
-}
-
-.open-in-menu {
-  display: inline-flex;
-}
-
-.open-in-menu__trigger {
-  display: inline-flex;
-  height: 28px;
-  align-items: center;
-  gap: var(--oct-space-1);
-  padding: 0 var(--oct-space-2);
-  border: 0;
-  border-radius: var(--oct-radius-sm);
-  /* A ghost button: no border, the muted ink, and the ghost recipe's hover. */
-  background: transparent;
-  color: var(--oct-fg-2);
-  cursor: default;
-}
-
-.open-in-menu__trigger:hover,
-.open-in-menu__trigger:focus-visible,
-.open-in-menu__trigger[data-popup-open] {
-  color: var(--oct-fg);
-  background: var(--oct-wash-hover);
-}
-.open-in-menu__trigger:active {
-  background: var(--oct-wash-pressed);
 }
 
 /* The 28px rail control, centred on the sheet's headers' line.

@@ -1,5 +1,7 @@
 import {
   AUTOMATION_WEBHOOK_INTEGRATION_ID,
+  MAX_AUTOMATION_INTERVAL_MINUTES,
+  MIN_AUTOMATION_INTERVAL_MINUTES,
   decodeAutomationDefinitionDraft,
   decodeAutomationTrigger,
   type AutomationFileArrivalTrigger,
@@ -168,7 +170,7 @@ function intervalPhrase(intervalMinutes: number): string {
     const hours = intervalMinutes / 60;
     return hours === 1 ? "Every hour" : `Every ${hours} hours`;
   }
-  return `Every ${intervalMinutes} minutes`;
+  return intervalMinutes === 1 ? "Every minute" : `Every ${intervalMinutes} minutes`;
 }
 
 export function automationTriggerSummary(
@@ -414,10 +416,10 @@ export function automationTriggerIssues(trigger: AutomationTriggerFormValue): re
       if (!isStrictUtcInstant(trigger.anchorAt)) issues.push("Choose a valid start time.");
       if (
         !Number.isInteger(trigger.intervalMinutes) ||
-        trigger.intervalMinutes < 15 ||
-        trigger.intervalMinutes > 43_200
+        trigger.intervalMinutes < MIN_AUTOMATION_INTERVAL_MINUTES ||
+        trigger.intervalMinutes > MAX_AUTOMATION_INTERVAL_MINUTES
       ) {
-        issues.push("Repeat intervals run from 15 minutes to 30 days.");
+        issues.push("Repeat intervals run from 1 minute to 30 days.");
       }
       return issues;
     }

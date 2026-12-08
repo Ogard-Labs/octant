@@ -800,8 +800,6 @@ export function shellRenderers(thread: () => ReactNode): ReadonlyArray<ShellRend
         await drawn(".code-project-planner__controls")();
         return;
       }
-      if (window.desktop && window.navigator !== true)
-        await drawn(".workspace-pane__actions .open-in-menu__trigger")();
       if (window.navigator === true)
         await drawn(".navigator-panel__conversation [role='textbox']")();
       // The search results come in a chunk of their own, which can arrive
@@ -812,8 +810,10 @@ export function shellRenderers(thread: () => ReactNode): ReadonlyArray<ShellRend
       if (window.reader === true || window.navigator === true || window.panelHidden === true)
         return;
       const { tabs } = SHELL_DOCKS[window.dock];
-      if (tabs.some((tab) => tab.surface === "environment"))
+      if (tabs.some((tab) => tab.surface === "environment")) {
         await drawn(".floating-environment .thread-environment-dock")();
+        if (window.desktop) await drawn(".floating-environment .environment-open-in__action")();
+      }
       if (tabs.some((tab) => tab.surface === "terminal"))
         await drawn(".dock-tile .xterm-rows > div, .dock-tile .xterm-screen canvas")();
       if (window.dock === "split") await drawn(".dock-tile .unified-diff")();

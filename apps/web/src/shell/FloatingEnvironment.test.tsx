@@ -155,4 +155,53 @@ describe("the floating Environment card", () => {
       host.remove();
     }
   });
+
+  it("keeps a pinned Environment floating in a pane too narrow for the column, and docks it when the pane widens", () => {
+    globalThis.localStorage?.setItem("octant:environment-pinned", "true");
+    const resized: Array<() => void> = [];
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        readonly #changed: () => void;
+        constructor(changed: () => void) {
+          this.#changed = changed;
+        }
+        observe() {
+          resized.push(this.#changed);
+        }
+        disconnect() {}
+      },
+    );
+    const pane = document.createElement("div");
+    pane.className = "workspace-pane";
+    const host = document.createElement("div");
+    host.className = "workspace-pane__environment";
+    pane.append(host);
+    document.body.append(pane);
+    const width = vi.spyOn(pane, "getBoundingClientRect");
+    width.mockReturnValue(new DOMRect(0, 0, 480, 600));
+    act(() => setEnvironmentCardHost(host));
+    try {
+      render(
+        <FloatingEnvironment onClose={vi.fn()}>
+          <p>Checkout facts</p>
+        </FloatingEnvironment>,
+      );
+      const card = within(host).getByRole("region", { name: "Environment" });
+      // A split's 480px pane: the card floats, and the pin stays on.
+      expect(card).not.toHaveAttribute("data-pinned");
+      expect(within(host).getByRole("button", { name: "Unpin Environment" })).toHaveAttribute(
+        "aria-pressed",
+        "true",
+      );
+      width.mockReturnValue(new DOMRect(0, 0, 900, 600));
+      act(() => {
+        for (const changed of resized) changed();
+      });
+      expect(card).toHaveAttribute("data-pinned", "true");
+    } finally {
+      vi.unstubAllGlobals();
+      pane.remove();
+    }
+  });
 });

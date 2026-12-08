@@ -29,6 +29,8 @@ import type {
   BackgroundHostChange,
   BackgroundHostState,
   BoundProjectType,
+  BrowserSurfaceFindEvent,
+  BrowserSurfaceFindRequest,
   BrowserSurfaceRequest,
   BrowserSurfaceState,
   BrowserSurfaceTabCommand,
@@ -86,6 +88,8 @@ export type {
   BackgroundHostState,
   AttentionReason,
   BoundProjectType,
+  BrowserSurfaceFindEvent,
+  BrowserSurfaceFindRequest,
   BrowserSurfaceRequest,
   BrowserSurfaceState,
   BrowserSurfaceTabCommand,
@@ -643,6 +647,24 @@ export interface OctantHostBridge
       readonly requestId: string;
     },
   ) => Promise<BrowserSurfaceState>;
+  /**
+   * Find on this window's own Browser page. Absent on a remote client. The
+   * Nightly bridge carries it, but its main process refuses the channel and
+   * the pane offers neither find nor zoom there, since Nightly shows the
+   * embedded presentation. The text and the counts that come back stay on
+   * this window's own IPC: never an observation, a tool result, or a server
+   * call.
+   */
+  readonly findInBrowserSurface?: (
+    request: Omit<BrowserSurfaceRequest, "bounds"> & { readonly find: BrowserSurfaceFindRequest },
+  ) => Promise<void>;
+  readonly subscribeBrowserSurfaceFind?: (
+    listener: (event: BrowserSurfaceFindEvent) => void,
+  ) => () => void;
+  /** One zoom step on this window's own Browser page; absent where find is. */
+  readonly zoomBrowserSurface?: (
+    request: Omit<BrowserSurfaceRequest, "bounds"> & { readonly zoom: "in" | "out" | "reset" },
+  ) => Promise<void>;
   /**
    * The desktop app's own update path. Absent on a remote client, which is
    * served by a host it does not update.

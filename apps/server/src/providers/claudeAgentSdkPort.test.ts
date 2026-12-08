@@ -1975,18 +1975,6 @@ describe("Claude Agent SDK port", () => {
         session_id: "session-1",
       },
       { type: "prompt_suggestion", suggestion: "next", uuid: "4", session_id: "session-1" },
-      // Captured from Claude Code 2.1.234 retrying a 401 during a turn.
-      {
-        type: "system",
-        subtype: "api_retry",
-        attempt: 1,
-        max_retries: 10,
-        retry_delay_ms: 581,
-        error_status: 401,
-        error: "authentication_failed",
-        session_id: "session-1",
-        uuid: "b441de81-ec9d-4c62-9be9-9a0b09954fbd",
-      },
       {
         type: "system",
         subtype: "thinking_tokens",
@@ -2025,9 +2013,64 @@ describe("Claude Agent SDK port", () => {
       { kind: "ignored" },
       { kind: "ignored" },
       { kind: "ignored" },
-      { kind: "ignored" },
     ]);
   });
+
+  test.each([
+    [
+      "an authentication failure",
+      // Captured from Claude Code 2.1.234 retrying a 401 during a turn.
+      {
+        type: "system",
+        subtype: "api_retry",
+        attempt: 1,
+        max_retries: 10,
+        retry_delay_ms: 581,
+        error_status: 401,
+        error: "authentication_failed",
+        session_id: "session-1",
+        uuid: "b441de81-ec9d-4c62-9be9-9a0b09954fbd",
+      },
+      { retryNumber: 1, maxRetries: 10, delayMs: 581, rateLimited: false },
+    ],
+    [
+      "a rate limit by status",
+      {
+        type: "system",
+        subtype: "api_retry",
+        attempt: 3,
+        max_retries: 10,
+        retry_delay_ms: 4000,
+        error_status: 429,
+        error: "unknown",
+        session_id: "session-1",
+        uuid: "retry-429",
+      },
+      { retryNumber: 3, maxRetries: 10, delayMs: 4000, rateLimited: true },
+    ],
+    [
+      "a rate limit with no status",
+      {
+        type: "system",
+        subtype: "api_retry",
+        attempt: 2,
+        max_retries: 4,
+        retry_delay_ms: 0,
+        error_status: null,
+        error: "rate_limit",
+        session_id: "session-1",
+        uuid: "retry-null",
+      },
+      { retryNumber: 2, maxRetries: 4, delayMs: 0, rateLimited: true },
+    ],
+  ])(
+    "reads a retry note as a retry with its number, limit and wait (%s)",
+    async (_, frame, read) => {
+      expect(await afterInitialization(frame)).toEqual([
+        { kind: "retry", sessionId: "session-1", ...read },
+      ]);
+    },
+  );
 
   test.each([
     [{ type: "future_information", detail: "not allowlisted" }],
@@ -2062,7 +2105,8 @@ describe("Claude Agent SDK port", () => {
         session_id: "session-1",
       },
     ],
-    // A retry note is never read, whatever its counters hold.
+    // A retry note whose counters are not whole numbers of at least 1, or
+    // whose wait is not a number, says nothing a retry row could show.
     [
       {
         type: "system",
@@ -2071,6 +2115,28 @@ describe("Claude Agent SDK port", () => {
         max_retries: 10.5,
         retry_delay_ms: 581,
         uuid: "8",
+        session_id: "session-1",
+      },
+    ],
+    [
+      {
+        type: "system",
+        subtype: "api_retry",
+        attempt: 1,
+        max_retries: 10,
+        retry_delay_ms: -5,
+        uuid: "9",
+        session_id: "session-1",
+      },
+    ],
+    [
+      {
+        type: "system",
+        subtype: "api_retry",
+        attempt: 0,
+        max_retries: 10,
+        retry_delay_ms: "581",
+        uuid: "10",
         session_id: "session-1",
       },
     ],

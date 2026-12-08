@@ -264,27 +264,36 @@ html[data-octant-increased-contrast="true"]
   outline-offset: -1px;
 }
 
-/* Level 4 again, the cards that ask (an approval, a question, a sign-in, a
-   proposal): each is a floating panel over the stack above the composer, in the
-   Environment card's material: the float fill and its frost, the 12px corner,
-   and the pop shadow, whose 1px ring is the card's only edge. The composer under
-   it stays flat, so the card and not the composer reads as the thing that
-   floats (maintainer decision, 2026-12-04: "ALL CARDS that ask ... should look
-   like distinguishable cards, more like to the floating environment dock").
-   A Canvas form is a page, not a float, and keeps the card above. It enters as
-   a notice does: a fade and a 4px rise, none under reduced motion. */
+/* The cards that ask (an approval, a question, a sign-in, a proposal), in the
+   stack above the composer: each is the composer's own card, with the same
+   fill and frost, the same large corner and the same standard hairline, and no
+   shadow, rail, ring or colour of its own. Where the composer turns
+   see-through (window glass, an application ground) the card keeps this dense
+   fill, so nothing runs through its reason and meta lines. LOCKED (maintainer decision,
+   2026-12-08: "I essentially want all cards to look the same"); it changes
+   only when the maintainer asks for that change, and
+   visualLanguageContract.test.ts holds it. A pop shadow on a 12px corner
+   (2026-12-04), then a coloured rail and a tinted badge (2026-12-07), each
+   made the card a different object from the composer under it. A Canvas form
+   is a page and keeps the card above. It enters as a notice does: a fade and
+   a 4px rise, none under reduced motion. */
 .ask-card:not(.canvas-choice *) {
   max-width: none;
   border: 0;
-  border-radius: var(--oct-radius-md);
+  border-radius: var(--oct-radius-lg);
   background: var(--octant-float-glass);
   backdrop-filter: var(--octant-float-blur);
   -webkit-backdrop-filter: var(--octant-float-blur);
-  box-shadow:
-    0 0 0 1px
-      color-mix(in oklab, var(--ask-card-accent, var(--oct-warn-fg)) 22%, var(--oct-hairline)),
-    var(--octant-shadow-pop);
+  box-shadow: none;
+  outline: 1px solid var(--oct-hairline);
+  outline-offset: -1px;
   animation: composer-notice-in var(--oct-motion-base) var(--oct-ease-standard) both;
+}
+/* Under increased contrast the card takes a real border below, and the
+   hairline is painted on top of it, so it takes that border's colour. Forced
+   colours repaints the outline itself. */
+html[data-octant-increased-contrast="true"] .ask-card:not(.canvas-choice *) {
+  outline-color: var(--octant-border-strong);
 }
 
 /* On a dark page the faint outline all but vanishes, so the family keeps the
@@ -392,6 +401,7 @@ html[data-octant-theme-mode="light"] .turn-user .bubble {
 }
 .oct-field:focus-visible {
   border-color: var(--input);
+  background: var(--accent);
 }
 
 /* Input and secret ask cards use deeper recessed fields with crisp accent
@@ -414,6 +424,18 @@ html[data-octant-theme-mode="light"] .turn-user .bubble {
 :root[data-octant-style="mono"] .ask-card .oct-field:focus-visible {
   border-color: var(--oct-fg-strong);
   box-shadow: 0 0 0 2px color-mix(in oklab, var(--oct-fg-strong) 18%, transparent);
+}
+/* A refused value keeps its danger edge in every state. The rules above sit
+   outside a cascade layer, so they outrank the utilities a field carries
+   (`aria-invalid:border-destructive`, `focus-visible:bg-accent`): a bad email
+   in the profile editor kept the resting hairline. The edge is restated here,
+   after every state it has to outrank. */
+.oct-field[aria-invalid="true"],
+.oct-field[aria-invalid="true"]:is(:hover, :focus, :focus-visible),
+:root[data-octant-style="mono"]
+  .ask-card
+  .oct-field[aria-invalid="true"]:is(:focus, :focus-visible) {
+  border-color: var(--destructive);
 }
 
 /* Edges that do not depend on a shadow. The rim is a shadow, and forced colours
@@ -503,9 +525,8 @@ html[data-octant-increased-contrast="true"]
 /* The composer's notices are opaque floats under reduced transparency too, so
    they keep the strong edge there: without the frost or the see-through fill,
    the faint outline alone no longer parts them from the page. A card that asks
-   is drawn as the floats above are: the strong border under increased
-   contrast, and under reduced transparency the pop shadow's ring alone, on
-   the opaque float fill. */
+   takes the strong border under increased contrast, and under reduced
+   transparency keeps its own hairline, on the opaque float fill. */
 html:is([data-octant-reduced-transparency="true"], [data-octant-increased-contrast="true"])
   :is(.callout.composer-notice, .thread-column > .callout) {
   outline-color: var(--octant-border-strong);

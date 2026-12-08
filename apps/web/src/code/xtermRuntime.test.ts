@@ -364,6 +364,32 @@ describe("Xterm runtime", () => {
     shell.remove();
   });
 
+  it("moves an open terminal onto the Glass plate when a window with only its sidebar see-through turns its workspace to Glass", async () => {
+    const shell = document.createElement("div");
+    shell.className = "shell shell--sidebar-translucent";
+    const element = document.createElement("div");
+    shell.append(element);
+    document.body.append(shell);
+    const session = mount(element, {
+      colors: darkColors,
+      interactive: false,
+      onData: vi.fn(),
+      onResize: vi.fn(),
+      output: "",
+    });
+    expect(mocks.terminal).toHaveBeenCalledWith(
+      expect.objectContaining({ theme: expect.objectContaining({ background: "#1a1a1a" }) }),
+    );
+
+    shell.className = "shell shell--material-translucent";
+    await Promise.resolve();
+    expect(mocks.terminalOptions).toMatchObject({
+      theme: expect.objectContaining({ background: "#323232", cursorAccent: "#323232" }),
+    });
+    session.dispose();
+    shell.remove();
+  });
+
   it("drops the Glass plate from an open terminal when reduced transparency is turned on", async () => {
     const shell = document.createElement("div");
     shell.className = "shell shell--material-translucent";

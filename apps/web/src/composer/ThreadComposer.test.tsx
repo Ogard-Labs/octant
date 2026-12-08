@@ -472,7 +472,7 @@ describe("ThreadComposer", () => {
     );
   });
 
-  it("shows a marked thread's mark as a globe right before the mode control, only below Full access, and holds the clear while the thread is busy", async () => {
+  it("shows a marked thread's mark as an Outside pill among the composer's trailing controls, only below Full access, and holds the clear while the thread is busy", async () => {
     const threadId = "40000000-0000-4000-8000-000000000001";
     const marked = decodeThreadExternalContentState({
       threadId,

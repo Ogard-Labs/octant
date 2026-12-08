@@ -354,7 +354,10 @@ function followPlate(
     glass = next;
     repaint();
   });
-  const shell = element.closest('[class*="shell--material-"]');
+  // The shell by its own class, or by a material class where it has no other:
+  // a window with only its sidebar see-through names no material class, and a
+  // terminal opened there stayed off the plate when the workspace turned Glass.
+  const shell = element.closest('.shell, [class*="shell--material-"]');
   if (shell !== null) watcher.observe(shell, { attributeFilter: ["class"] });
   watcher.observe(document.documentElement, {
     attributeFilter: ["data-octant-reduced-transparency"],

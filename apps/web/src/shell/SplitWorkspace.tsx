@@ -686,6 +686,9 @@ function WorkspacePaneView(props: WorkspaceNodeProps & { readonly pane: Workspac
   const namedByProject =
     projectName !== undefined &&
     (pageProjectId !== undefined || projectViews !== null || title.trim() === projectName.trim());
+  // The Project's name heads its conversation, which has no heading of its
+  // own. Its page has one, and a second there would name the page twice.
+  const headsConversation = namedByProject && projectViews !== null && pageProjectId === undefined;
   const lead = useRef<HTMLDivElement>(null);
   const nameFolded = usePaneNameFold(
     lead,
@@ -816,7 +819,12 @@ function WorkspacePaneView(props: WorkspaceNodeProps & { readonly pane: Workspac
                           name={projectName}
                           {...(projectId === undefined ? {} : { projectId })}
                         />
-                        <span className="workspace-pane__context-name">{projectName}</span>
+                        <span
+                          className="workspace-pane__context-name"
+                          {...(headsConversation ? { role: "heading", "aria-level": 2 } : {})}
+                        >
+                          {projectName}
+                        </span>
                       </span>
                     )}
                     {showTabs ? null : (

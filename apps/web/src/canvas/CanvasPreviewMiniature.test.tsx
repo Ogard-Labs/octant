@@ -62,9 +62,14 @@ describe("the miniature of a previewed Canvas", () => {
         preview={preview}
       />,
     );
-    await waitFor(() => {
-      expect(container.querySelector(".canvas-preview-shot__frame img")).not.toBeNull();
-    });
+    // The image block's first draw takes about 800 ms on a cold module load,
+    // close enough to waitFor's 1 s default that a loaded runner misses it.
+    await waitFor(
+      () => {
+        expect(container.querySelector(".canvas-preview-shot__frame img")).not.toBeNull();
+      },
+      { timeout: 5_000 },
+    );
     expect(designAssets).toHaveBeenCalledWith({
       canvasId,
       versionId: preview.versionId,

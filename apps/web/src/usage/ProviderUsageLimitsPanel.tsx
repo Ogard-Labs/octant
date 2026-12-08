@@ -755,7 +755,11 @@ function PooledWindowBar(props: {
                 <span aria-hidden="true" className="provider-limits__segment-overlay">
                   <span className="provider-limits__segment-name">{segment.account}</span>
                   <span className="provider-limits__segment-pct">
-                    {segment.exhausted ? "0%" : `${shownPercent(segment.remainingPercent ?? 0)}%`}
+                    {/* The meter under it holds the share the window still
+                        reports, so "0%" here contradicted it and the legend. */}
+                    {segment.exhausted
+                      ? "Limit reached"
+                      : `${shownPercent(segment.remainingPercent ?? 0)}%`}
                   </span>
                   {segment.resetsAt === undefined ? null : (
                     <span className="provider-limits__bar-chip">

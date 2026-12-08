@@ -1347,6 +1347,29 @@ describe("ComposerModelPicker", () => {
     expect(toggle).toHaveAttribute("aria-checked", "false");
   });
 
+  it("offers a tier that is not a faster one as a named choice, not as the Fast mode switch", async () => {
+    const user = userEvent.setup();
+    const onModelOptionChange = vi.fn();
+    render(
+      <ComposerModelPicker
+        groups={groups()}
+        modelOptions={[{ id: "service-tier", displayName: "Service tier", values: ["flex"] }]}
+        onModelOptionChange={onModelOptionChange}
+        onSelect={vi.fn()}
+        selectedModelId={modelOne}
+        selectedProviderInstanceId={providerA}
+      />,
+    );
+
+    await user.click(screen.getByRole("button", { name: "Provider and model" }));
+    const tier = await screen.findByRole("group", { name: "Service tier" });
+    // A switch here read "Flex" over "Faster tokens when available".
+    expect(within(tier).queryByRole("switch")).toBeNull();
+    expect(screen.queryByText("Faster tokens when available")).toBeNull();
+    await user.click(within(tier).getByRole("button", { name: "Flex" }));
+    expect(onModelOptionChange).toHaveBeenLastCalledWith("service-tier", "flex");
+  });
+
   it("keeps the tier row as a quiet line saying why when the model has no faster tier", async () => {
     const user = userEvent.setup();
     render(

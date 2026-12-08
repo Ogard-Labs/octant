@@ -208,13 +208,16 @@ describe("default modes on a browser the host's own person paired", () => {
       />,
     );
 
-    await user.click(await screen.findByRole("switch", { name: "Agents may merge" }));
+    // A Project that never set the switch lets agents merge, so it starts on.
+    const merge = await screen.findByRole("switch", { name: "Agents may merge" });
+    expect(merge).toBeChecked();
+    await user.click(merge);
     await waitFor(() =>
       expect(executeProject).toHaveBeenCalledWith({
         kind: "change-code-project-agent-merge",
         projectId: project.id,
         expectedVersion: 3,
-        agentMerge: "enabled",
+        agentMerge: "disabled",
       }),
     );
     for (const name of [

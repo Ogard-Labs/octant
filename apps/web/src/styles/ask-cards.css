@@ -5,67 +5,42 @@
 
 /* ─── the cards that ask ───────────────────────────────────────────────
    The card every ask is drawn on (`OctantApprovalCard`, and the question
-   cards that keep their own form or section root): an elevated native prompt
-   sheet with a semantic left accent rail, a compact badge eyebrow, stacked
-   question and rationale, recessed context well, and a quiet separated action
-   footer so it stands unmistakably apart from the composer below it
-   (maintainer request, 2026-12-07). Its floating material is in components.css. */
+   cards that keep their own form or section root): the kind and its glyph in
+   the quiet ink, the stacked question and rationale, a recessed context well,
+   and the answers at the trailing edge. LOCKED (maintainer decision,
+   2026-12-08): no card carries a status colour, a rail, a tinted badge or a
+   banded footer, and every kind looks the same. A 3px coloured rail, a tinted
+   badge and then the kind in the waiting colour were each drawn and rejected
+   on sight that day. Its surface is in components.css. */
 .ask-card {
-  --ask-card-accent: var(--oct-warn-fg);
-  --ask-card-tint: var(--oct-warn-soft);
-  --ask-card-ink: var(--oct-warn-fg);
-  position: relative;
   display: grid;
   min-width: 0;
   /* `clip` rather than `hidden` keeps intrinsic min-content height inside the
      grid stack (.ask-stack) so multiple queued cards scroll instead of
-     squashing each other vertically while still clipping the 3px accent rail
-     cleanly to the rounded corners. */
+     squashing each other vertically, while the foot still follows the rounded
+     corners. */
   overflow: clip;
   color: var(--oct-fg);
   font-family: var(--oct-font-display);
   font-size: var(--oct-text-detail);
   line-height: 1.45;
 }
-.ask-card:is([data-ask-kind="question"], [data-ask-kind="input"], [data-ask-kind="proposal"]) {
-  --ask-card-accent: var(--octant-accent);
-  --ask-card-tint: var(--oct-accent-soft);
-  --ask-card-ink: var(--octant-accent-text);
-}
-:root[data-octant-style="mono"] .ask-card {
-  --ask-card-accent: var(--oct-fg-2);
-  --ask-card-tint: var(--oct-fill-3);
-  --ask-card-ink: var(--oct-fg-strong);
-}
-.ask-card:not(.canvas-choice *)::before {
-  position: absolute;
-  inset-block: 0;
-  inset-inline-start: 0;
-  width: 3px;
-  background: var(--ask-card-accent);
-  content: "";
-  pointer-events: none;
-}
-/* Compact semantic eyebrow badge instead of a heavy boxed header bar, with the
-   card's place in the stack quiet at the trailing edge. */
+/* The kind and its glyph in the quiet ink, with the card's place in the stack
+   at the trailing edge. The words say what waits; no colour does. */
 .ask-card__head {
   display: flex;
   min-width: 0;
   align-items: center;
   gap: var(--oct-space-2);
   padding: var(--oct-space-4) var(--oct-space-5) 0;
-  color: var(--ask-card-ink);
+  color: var(--oct-meta);
   font-size: var(--oct-text-2xs);
-  font-weight: var(--oct-weight-strong);
+  font-weight: var(--oct-weight-medium);
 }
 .ask-card__badge {
   display: inline-flex;
   align-items: center;
   gap: var(--oct-space-1);
-  padding: 2px var(--oct-space-2);
-  border-radius: var(--oct-radius-sm);
-  background: var(--ask-card-tint);
-  color: var(--ask-card-ink);
   line-height: var(--oct-line-chrome-sm);
 }
 .ask-card__glyph {
@@ -114,10 +89,9 @@
   align-items: center;
   gap: var(--oct-space-2) var(--oct-space-3);
   min-width: 0;
-  margin-top: var(--oct-space-4);
-  padding: var(--oct-space-3) var(--oct-space-5);
-  border-top: 1px solid var(--oct-border-faint);
-  background: color-mix(in oklab, var(--octant-text-strong) 2%, transparent);
+  /* No rule and no band: a banded footer made the card two surfaces. */
+  margin-top: var(--oct-space-3);
+  padding: 0 var(--oct-space-5) var(--oct-space-4);
 }
 .ask-card__where {
   display: flex;

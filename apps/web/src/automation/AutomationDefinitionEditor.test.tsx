@@ -561,6 +561,38 @@ describe("AutomationDefinitionEditor creation", () => {
     });
   });
 
+  it("refuses a repeat interval of zero minutes and saves one of a minute", async () => {
+    const props = editorProps();
+    render(<AutomationDefinitionEditor {...props} />);
+
+    await userEvent.type(screen.getByLabelText("Name"), "Heartbeat");
+    await userEvent.type(screen.getByLabelText("Task for each run"), "Check the build.");
+    await chooseLabeledOption("Project", "Docs Project");
+    await chooseLabeledOption("Execution profile", "Work default");
+    await chooseLabeledOption("Authority profile", "Ask for approvals Work");
+    await chooseLabeledOption("Schedule", "Repeat on an interval");
+    fireEvent.change(screen.getByLabelText("Starts at"), { target: { value: "2026-09-01T09:00" } });
+    const interval = screen.getByLabelText("Repeat every (minutes)");
+    expect(interval).toHaveAttribute("min", "1");
+    fireEvent.change(interval, { target: { value: "0" } });
+    await userEvent.type(screen.getByLabelText("Delivery"), "The build was checked.");
+    await userEvent.click(screen.getByLabelText("I confirm this delivery for every scheduled run"));
+    await userEvent.click(screen.getByRole("button", { name: "Save automation" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Repeat intervals run from 1 minute to 30 days.",
+    );
+    expect(props.onSubmit).not.toHaveBeenCalled();
+
+    fireEvent.change(interval, { target: { value: "1" } });
+    await userEvent.click(screen.getByRole("button", { name: "Save automation" }));
+
+    await waitFor(() => expect(props.onSubmit).toHaveBeenCalledOnce());
+    const draft = (props.onSubmit as ReturnType<typeof vi.fn>).mock
+      .calls[0]?.[0] as AutomationDefinitionDraft;
+    expect(draft.trigger).toMatchObject({ kind: "interval", intervalMinutes: 1 });
+  });
+
   it("refuses to save without explicit delivery-target confirmation", async () => {
     const props = editorProps();
     render(<AutomationDefinitionEditor {...props} />);

@@ -427,11 +427,11 @@ export type CodeProjectPullRequestBackgroundRefresh =
   typeof CodeProjectPullRequestBackgroundRefresh.Type;
 
 /**
- * Whether a Code agent may merge the pull request its thread owns without the
- * per-merge approval a request in the turn needs. Absent means disabled: the
- * agent merges only on the person's request, with that act's approval. Only a
- * window on the host sets it, and every merge it allows is journaled as
- * allowed by the Project.
+ * Whether a Code agent may merge the pull request its thread owns. Absent
+ * means enabled: an agent merges the pull request its thread owns with no
+ * card. The person turns it off to make each merge ask. Only a window on the
+ * host or a device the host's person paired sets it, and every merge it allows
+ * is journaled as allowed by the Project.
  */
 export const CodeProjectAgentMerge = Schema.Literals(["enabled", "disabled"]);
 export type CodeProjectAgentMerge = typeof CodeProjectAgentMerge.Type;

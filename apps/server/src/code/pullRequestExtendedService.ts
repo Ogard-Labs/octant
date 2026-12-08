@@ -210,6 +210,24 @@ export function createPullRequestExtendedPort(
     number: target.number,
   });
 
+  /**
+   * The thread's own call merged or closed the pull request it watches, so a
+   * final wake would only tell it what it just did: its watch ends as its own
+   * change instead. A failure here leaves the watch to end on its next pass.
+   */
+  const endOwnWatch = async (
+    thread: CodeThread,
+    target: Parameters<typeof toSchemaTarget>[0],
+  ): Promise<void> => {
+    await deps
+      .unwatchPullRequest?.({
+        threadId: thread.id,
+        providerInstanceId: String(thread.providerInstanceId),
+        target: toSchemaTarget(target),
+      })
+      .catch(() => undefined);
+  };
+
   return {
     read: async (input, signal) => {
       const thread = deps.readThread(input.threadId);
@@ -661,6 +679,7 @@ export function createPullRequestExtendedPort(
         const res = await deps.actions.setState({ ...identity, state: input.state }, activeSignal);
         if (res.status !== "done") return fail(`pull-request-update-${res.reason}`);
         updated.push(`state:${input.state}`);
+        if (input.state === "closed") await endOwnWatch(thread, target);
       }
       if (input.title !== undefined || input.body !== undefined) {
         const res = await deps.actions.edit(
@@ -838,6 +857,7 @@ export function createPullRequestExtendedPort(
       if (merged.status !== "merged") {
         return fail(`pull-request-merge-${merged.reason}`);
       }
+      await endOwnWatch(thread, target);
       return ok({
         status: "merged",
         number: merged.number,

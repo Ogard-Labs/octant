@@ -737,8 +737,9 @@ Project's connection, under the same levels, approvals, and journal.
   run's level is chosen as for a local routine; with no Project level on a
   server Project, an opted-in routine takes the account default.
 - **Routine tools.** A server Project's turns are offered the routine tools a
-  local turn has (propose a routine, list and read the Project's routines, ask
-  to pause or archive the thread's own, report a run's result), since they act
+  local turn has, under the same rules (see "Proposed from a thread" and
+  "Routine tools in a thread" in
+  [Routines](routines.md#routines-and-the-automation-center)), since they act
   only on this host's routine records. A proposal confirmed from a server
   thread binds the Project, never the thread's worktree.
 - **Who sees them.** Automation lists and changes a server Project's routines

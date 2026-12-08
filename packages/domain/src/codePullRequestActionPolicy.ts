@@ -129,10 +129,14 @@ export function decideStackMerge(
 
 /**
  * Pull-request changes that need the person's approval for this one act at
- * every guardrail level, Full access included: only merging, which cannot be
- * taken back. A comment follows {@link decidePullRequestComment}. A watch
- * changes nothing on the forge and is bounded by its own wake and lifetime
- * limits, so it never asks; neither does ending one.
+ * every guardrail level, Full access included, when no stored choice allows
+ * them: merging, which cannot be taken back. The Project's Agents may merge
+ * switch, on by default, is such a choice, so the ask shows only where the
+ * person turned it off and no routine's merge choice applies. A review shows
+ * no card outside Strict (maintainer decision, 2026-12-07). A comment follows
+ * {@link decidePullRequestComment}. A watch changes nothing on the forge and
+ * is bounded by its own wake and lifetime limits, so it never asks; neither
+ * does ending one.
  */
 export function pullRequestChangeNeedsPerActApproval(
   kind: "merge" | "comment" | "close" | "reopen" | "labels" | "watch" | "unwatch",

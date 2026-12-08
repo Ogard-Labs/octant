@@ -2199,8 +2199,11 @@ textarea.settings-view__text-input {
   color: var(--oct-fg-strong);
 }
 
+/* The mark is for the eye: the card already says it is pressed, and without
+   the empty alternative a screen reader named it "check mark Window". */
 .settings-transparency__card[aria-pressed="true"] .settings-transparency__label::before {
   content: "✓ ";
+  content: "✓ " / "";
 }
 
 .settings-transparency__hint {

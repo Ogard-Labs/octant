@@ -1,6 +1,8 @@
-import type {
-  CodeCheckoutOpenRequest,
-  CodeExternalEditorRequest,
+import {
+  MAX_BROWSER_FIND_TEXT,
+  type BrowserSurfaceFindRequest,
+  type CodeCheckoutOpenRequest,
+  type CodeExternalEditorRequest,
 } from "@octant/contracts/desktop-bridge";
 import type { OpenInApplicationId } from "@octant/contracts/shell";
 
@@ -21,6 +23,9 @@ export const DESKTOP_IPC_CHANNELS = {
   browserSurfaceAttach: "octant:browser-surface:attach",
   browserSurfaceBounds: "octant:browser-surface:bounds",
   browserSurfaceCommand: "octant:browser-surface:command",
+  browserSurfaceFind: "octant:browser-surface:find",
+  browserSurfaceFindEvent: "octant:browser-surface:find-event",
+  browserSurfaceZoom: "octant:browser-surface:zoom",
   browserSurfacePoint: "octant:browser-surface:point",
   browserSurfaceDetach: "octant:browser-surface:detach",
   browserSurfacePreview: "octant:browser-surface:preview",
@@ -322,4 +327,77 @@ export function decodeCodeCheckoutOpenRequest(value: unknown): CodeCheckoutOpenR
     threadId: requireBridgeUuid(value.threadId),
     applicationId: value.applicationId as OpenInApplicationId,
   };
+}
+
+/** One find request from a window for its own Browser page. */
+export interface BrowserSurfaceFindIpcRequest {
+  readonly contextId: string;
+  readonly threadId: string;
+  readonly find: BrowserSurfaceFindRequest;
+}
+
+function hasExactKeys(value: Record<string, unknown>, keys: ReadonlyArray<string>): boolean {
+  return Object.keys(value).sort().join("\0") === [...keys].sort().join("\0");
+}
+
+/**
+ * Decodes a find request at each process boundary it crosses, the preload
+ * and the main process alike: exact keys, and text the find row's own field
+ * could have held, so nothing longer ever reaches the page.
+ */
+export function decodeBrowserSurfaceFindRequest(value: unknown): BrowserSurfaceFindIpcRequest {
+  if (
+    !isRecord(value) ||
+    !hasExactKeys(value, ["contextId", "threadId", "find"]) ||
+    typeof value.contextId !== "string" ||
+    typeof value.threadId !== "string" ||
+    !PROVIDER_INSTANCE_ID_PATTERN.test(value.contextId) ||
+    !PROVIDER_INSTANCE_ID_PATTERN.test(value.threadId) ||
+    !isRecord(value.find)
+  ) {
+    throw new TypeError("Invalid Browser find request.");
+  }
+  const find = value.find;
+  const identity = { contextId: value.contextId, threadId: value.threadId };
+  if (find.kind === "stop" && hasExactKeys(find, ["kind"])) {
+    return { ...identity, find: { kind: "stop" } };
+  }
+  if (
+    find.kind !== "search" ||
+    !hasExactKeys(find, ["kind", "text", "forward", "next"]) ||
+    typeof find.text !== "string" ||
+    find.text.length === 0 ||
+    find.text.length > MAX_BROWSER_FIND_TEXT ||
+    typeof find.forward !== "boolean" ||
+    typeof find.next !== "boolean"
+  ) {
+    throw new TypeError("Invalid Browser find request.");
+  }
+  return {
+    ...identity,
+    find: { kind: "search", text: find.text, forward: find.forward, next: find.next },
+  };
+}
+
+/** One zoom step from a window for its own Browser page. */
+export interface BrowserSurfaceZoomIpcRequest {
+  readonly contextId: string;
+  readonly threadId: string;
+  readonly zoom: "in" | "out" | "reset";
+}
+
+/** Decodes a zoom request at the preload and again in the main process. */
+export function decodeBrowserSurfaceZoomRequest(value: unknown): BrowserSurfaceZoomIpcRequest {
+  if (
+    !isRecord(value) ||
+    !hasExactKeys(value, ["contextId", "threadId", "zoom"]) ||
+    typeof value.contextId !== "string" ||
+    typeof value.threadId !== "string" ||
+    !PROVIDER_INSTANCE_ID_PATTERN.test(value.contextId) ||
+    !PROVIDER_INSTANCE_ID_PATTERN.test(value.threadId) ||
+    (value.zoom !== "in" && value.zoom !== "out" && value.zoom !== "reset")
+  ) {
+    throw new TypeError("Invalid Browser zoom request.");
+  }
+  return { contextId: value.contextId, threadId: value.threadId, zoom: value.zoom };
 }

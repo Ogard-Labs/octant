@@ -9,8 +9,9 @@ import {
  * The pushes and pull-request changes a provider runtime's own shell makes,
  * as Octant sees them: the runtime reports a command only as it starts, so
  * nothing here can stop one. Each is journaled under the thread, and at Full
- * access, where no one was asked, one that crosses a hard line is flagged
- * with it. Canonical: docs/design/pull-requests.md.
+ * access, where no one was asked, one that crosses a hard line, or merges
+ * where the person turned the Project's Agents may merge switch off, is
+ * flagged with it. Canonical: docs/design/pull-requests.md.
  */
 export interface RuntimeForgeChangeObserver {
   readonly observe: (input: {
@@ -25,6 +26,8 @@ export function createRuntimeForgeChangeObserver(input: {
   readonly branches: (threadId: string) => {
     readonly ownBranch?: string | undefined;
     readonly otherThreadBranches: ReadonlyArray<string>;
+    /** Whether the thread's Project lets agents merge; absent reads as off. */
+    readonly agentsMayMerge?: boolean | undefined;
   };
   readonly record: (input: {
     readonly threadId: string;

@@ -254,7 +254,7 @@ describe("extended routine proposals and management", () => {
     expect(createWebhook).not.toHaveBeenCalled();
   });
 
-  it("supports resume, update, delete, and run-now on octant_routines while enforcing Plan refusal", async () => {
+  it("supports resume, update, delete, and run-now on octant_routines under Strict while enforcing Plan refusal", async () => {
     const routine = {
       id: routineId,
       hostId,
@@ -285,6 +285,7 @@ describe("extended routine proposals and management", () => {
         projectId: String(projectId),
       },
       readPosture: () => posture,
+      readStrict: () => true,
       isAutomationOrigin: false,
       routines: {
         hostId,
@@ -392,6 +393,94 @@ describe("extended routine proposals and management", () => {
         inputJson: JSON.stringify({ operation: "run-now", routineId }),
       }),
     ).toMatchObject({ isError: true, result: { reason: "plan-mode-read-only" } });
+  });
+
+  it("resumes, updates, deletes and runs a routine now with no card at Ask first outside Strict, still refuses them in Plan, and asks where the level cannot be read", async () => {
+    const routine = {
+      id: routineId,
+      hostId,
+      mode: "code",
+      projectId,
+      displayName: "Nightly check",
+      taskPrompt: "Run tests",
+      lifecycle: "paused",
+      version: 1,
+      trigger: { kind: "interval", anchorAt: "2026-11-01T10:00:00.000Z", intervalMinutes: 60 },
+      missedRunPolicy: "skip",
+    } as unknown as AutomationDefinition;
+
+    let posture: "approval-gated" | "plan" | undefined = "approval-gated";
+    const askConfirm = vi.fn(async (_summary: string) => "denied" as const);
+    const management = {
+      update: vi.fn(async () => ({ status: "updated" as const })),
+      resume: vi.fn(async () => ({ status: "resumed" as const })),
+      deleteRoutine: vi.fn(async () => ({ status: "deleted" as const })),
+      runNow: vi.fn(async () => ({ status: "started" as const, runId: "run-9", threadId: "t-9" })),
+      askConfirm,
+    };
+    const tools = createRoutineTools({
+      windowId,
+      thread: {
+        id: "50000000-0000-4000-8000-000000000001",
+        mode: "code",
+        projectId: String(projectId),
+      },
+      readPosture: () => posture,
+      readStrict: () => false,
+      isAutomationOrigin: false,
+      routines: {
+        hostId,
+        projection: {
+          listSummaries: () => ({ items: [] }),
+          getDefinition: () => routine,
+          listRuns: () => ({ runs: [] }),
+          getRun: () => undefined,
+          latestRun: () => undefined,
+          runForThread: () => undefined,
+        },
+        store: { appendRunResultReported: vi.fn() },
+        changes: { requestChange: vi.fn() },
+        management,
+      },
+      recordExternalContentIngestion: () => ({
+        kind: "recorded",
+        taint: { externalContentIngested: true, ingestedSources: [] },
+      }),
+      uuid: () => "60000000-0000-4000-8000-000000000001",
+      now: () => Date.parse("2026-11-01T10:00:00.000Z"),
+    });
+    const call = (input: Record<string, unknown>) =>
+      tools.execute({
+        name: ROUTINES_TOOL_NAME,
+        inputJson: JSON.stringify({ ...input, routineId }),
+      });
+
+    expect(await call({ operation: "resume" })).toMatchObject({ result: { status: "resumed" } });
+    expect(await call({ operation: "update", enabled: false })).toMatchObject({
+      result: { status: "updated" },
+    });
+    expect(await call({ operation: "run-now" })).toMatchObject({
+      result: { status: "started", runId: "run-9" },
+    });
+    expect(await call({ operation: "delete" })).toMatchObject({ result: { status: "deleted" } });
+    expect(askConfirm).not.toHaveBeenCalled();
+    expect(management.update).toHaveBeenCalledWith(expect.objectContaining({ enabled: false }));
+
+    posture = "plan";
+    for (const operation of ["resume", "update", "run-now", "delete"]) {
+      expect(await call({ operation, enabled: true })).toMatchObject({
+        isError: true,
+        result: { reason: "plan-mode-read-only" },
+      });
+    }
+    expect(management.resume).toHaveBeenCalledTimes(1);
+    expect(management.deleteRoutine).toHaveBeenCalledTimes(1);
+
+    // With no level to read, Plan cannot be ruled out, so the person is asked.
+    posture = undefined;
+    expect(await call({ operation: "resume" })).toMatchObject({ isError: true });
+    expect(askConfirm).toHaveBeenCalledTimes(1);
+    expect(management.resume).toHaveBeenCalledTimes(1);
   });
 
   it("wires bound routine management into Work turns through RoutineProposalService", async () => {

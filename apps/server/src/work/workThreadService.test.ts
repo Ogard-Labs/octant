@@ -3626,7 +3626,6 @@ describe("scheduling a Work thread's usage-limit resume", () => {
     const fixture = serviceFixture({ threads: [thread()], turns: [turn] });
     const defaults = new UsageLimitDefaults({
       settings: () => ({ resumeAtReset: true, snoozeUntilReset: true }),
-      personSent: () => true,
       providerInstanceOf: () => String(ids.provider),
       refusesHostContinuations: () => false,
       leftToAccountHandoff: () => false,
@@ -4477,7 +4476,6 @@ describe("moving a Work thread to another account", () => {
     );
     const defaults = new UsageLimitDefaults({
       settings: () => ({ resumeAtReset: true, snoozeUntilReset: true }),
-      personSent: () => true,
       providerInstanceOf: () => String(ids.provider),
       refusesHostContinuations: () => false,
       leftToAccountHandoff: (stop) => {

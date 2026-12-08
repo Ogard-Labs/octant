@@ -80,8 +80,7 @@ export interface OctantApprovalCardProps {
  * The one card every ask is drawn on: a head that names the kind of ask (and
  * "1 of N" when several wait), the question, what it is about, and a foot with
  * where it applies at its start and the answers at its end. Above the composer
- * it is a floating panel, apart from the composer under it; it never takes
- * focus when it appears.
+ * it is drawn as the composer's box is; it never takes focus when it appears.
  */
 export function OctantApprovalCard(props: OctantApprovalCardProps) {
   const root = useRef<HTMLElement>(null);

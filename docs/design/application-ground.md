@@ -95,7 +95,7 @@ stage and continues to the left, so no seam and no second composition shows at t
 sidebar's edge. There it has no frame. The rail and the list stand on the window's
 bare ground, so a picture that started at the rail, or 4px inside the window, drew
 that edge through the rows; it runs from every edge of the window, and the window's
-ground lies over it at 94% everywhere but in the sheet, so it is a whisper behind the
+ground lies over it at 90% everywhere but in the sheet, so it is a whisper behind the
 names. A drawn
 ground dims itself to a third there first. It runs under the sidebar only where the
 list can be read over it: not on a phone, not with the sidebar hidden, not under
