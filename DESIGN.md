@@ -2039,12 +2039,14 @@ is costly to render mounts only while open.
 - **Purpose.** The one card every ask is drawn on: a permission, a question,
   an input, a sign-in or a proposal, standing in the
   [stack above the composer](#cards-above-the-composer).
-- **Anatomy.** A 3px semantic left accent rail (amber for Permission and
-  Sign-in, accent hue for Question, Input and Proposal; neutral in Mono) and a
-  subtle tinted hairline ring distinguish every ask card unmistakably from the
-  composer below it (maintainer request, 2026-12-07). `kind` renders as a
-  compact tinted eyebrow badge in the head beside its quiet right-aligned stack
-  place; `summary` (the question) stacks cleanly above `detail` (why it is
+- **Anatomy.** An elevated sheet whose only edge is the float's own ring; its
+  elevation, its footer strip and the gap above the composer set it apart from
+  the composer below it (maintainer request, 2026-12-07). It carries no
+  coloured rail, no tinted ring and no fill behind the kind (maintainer
+  decision, 2026-12-08, withdrawing the rail and tinted badge drawn the day
+  before). `kind` names the ask in the head, its glyph and word in the waiting
+  colour for every kind (the strong ink in Mono), beside its quiet
+  right-aligned stack place; `summary` (the question) stacks cleanly above `detail` (why it is
   asked, derived from the thread's mode for provider approvals); `context`
   renders in a recessed terminal well (`--octant-well` with a `--oct-hairline`
   edge); `children` carry structured choice rows or forms; and a separated

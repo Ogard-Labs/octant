@@ -735,7 +735,7 @@ describe("the public-block visual language", () => {
     }
   });
 
-  it("draws every card that asks as one elevated prompt sheet: a left accent rail, a compact eyebrow badge, stacked question, recessed terminal well, and separated footer", () => {
+  it("draws every card that asks as one elevated prompt sheet with no coloured rail or filled badge: the kind in the waiting colour, a stacked question, a recessed terminal well, and a separated footer", () => {
     const system = readFileSync(join(webRoot, "styles/octant.css"), "utf8");
     // The card's layout loads with the card; the answer's width is the
     // system's, since a waiting request's row answers with it too.
@@ -749,17 +749,20 @@ describe("the public-block visual language", () => {
         ),
       )?.[0] ?? "";
     expect(block(cards, ".ask-card")).toMatch(/display:\s*grid/);
-    expect(block(cards, ".ask-card:not(.canvas-choice *)::before")).toContain(
-      "background: var(--ask-card-accent)",
+    // A coloured rail down the leading edge and a tint behind the kind made
+    // the card read as a warning callout (rejected, 2026-12-08). The waiting
+    // colour is the kind's ink and nothing else, and the card's only edge is
+    // the float's own ring.
+    expect(cards).not.toContain(".ask-card:not(.canvas-choice *)::before");
+    expect(block(components, ".ask-card:not(.canvas-choice *)")).toContain(
+      "box-shadow: var(--octant-shadow-pop);",
     );
-    // The head pairs a compact tinted eyebrow badge with the card's place at
-    // the trailing edge instead of a boxed pane-header bar.
+    // The head pairs the kind with the card's place at the trailing edge
+    // instead of a boxed pane-header bar.
     const head = block(cards, ".ask-card__head");
     expect(head).not.toContain("border-bottom");
-    expect(head).toContain("color: var(--ask-card-ink)");
-    const badge = block(cards, ".ask-card__badge");
-    expect(badge).toContain("background: var(--ask-card-tint)");
-    expect(badge).toContain("color: var(--ask-card-ink)");
+    expect(head).toContain("color: var(--oct-warn-fg)");
+    expect(block(cards, ".ask-card__badge")).not.toContain("background");
     expect(block(cards, ".ask-card__place")).toContain("margin-inline-start: auto");
     // The question in the strong ink stacked cleanly above why it is asked.
     expect(block(cards, ".ask-card__title")).toContain("color: var(--oct-fg-strong)");

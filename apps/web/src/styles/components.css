@@ -280,10 +280,7 @@ html[data-octant-increased-contrast="true"]
   background: var(--octant-float-glass);
   backdrop-filter: var(--octant-float-blur);
   -webkit-backdrop-filter: var(--octant-float-blur);
-  box-shadow:
-    0 0 0 1px
-      color-mix(in oklab, var(--ask-card-accent, var(--oct-warn-fg)) 22%, var(--oct-hairline)),
-    var(--octant-shadow-pop);
+  box-shadow: var(--octant-shadow-pop);
   animation: composer-notice-in var(--oct-motion-base) var(--oct-ease-standard) both;
 }
 
