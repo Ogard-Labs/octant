@@ -1094,7 +1094,8 @@ describe("octant_browser profile argument", () => {
       readonly plan?: boolean;
       readonly uploadRoot?: string;
       readonly page?: AbortSignal;
-      readonly strict?: boolean;
+      readonly strict?: boolean | (() => boolean);
+      readonly inPlan?: () => boolean;
       readonly rememberedTransfers?: ReadonlyArray<{
         readonly direction: string;
         readonly origin: string;
@@ -1147,7 +1148,13 @@ describe("octant_browser profile argument", () => {
       ...(options.fullAccess === undefined
         ? {}
         : { fullAccess: () => options.fullAccess === true }),
-      ...(options.strict === undefined ? {} : { strict: () => options.strict === true }),
+      ...(options.strict === undefined
+        ? {}
+        : {
+            strict:
+              typeof options.strict === "function" ? options.strict : () => options.strict === true,
+          }),
+      ...(options.inPlan === undefined ? {} : { inPlan: options.inPlan }),
       resolveAuthority: () => workAuthority,
       browser: {
         inspectThread: () => options.inspect ?? snapshot(),
@@ -1452,6 +1459,64 @@ describe("octant_browser profile argument", () => {
       expect(request).not.toHaveBeenCalled();
       // Only Full access lets a program or installer be saved.
       expect(saveDownload.mock.calls[0]?.[0].fullAccess).toBeUndefined();
+    } finally {
+      await rm(folder, { recursive: true, force: true });
+    }
+  });
+
+  it("asks before an upload and a saved download once a Work turn enters Plan in place, even with Strict off", async () => {
+    const { folder, workspace } = await projectFolder();
+    try {
+      let inPlan = false;
+      const { run, request } = fixture({
+        strict: false,
+        inPlan: () => inPlan,
+        uploadRoot: workspace,
+        inspect: openPage(),
+        modelBindings: boundPage(),
+      });
+      request.mockResolvedValue("denied" as never);
+      expect((await run({ operation: "upload", ref: "e1", files: ["report.txt"] })).isError).toBe(
+        false,
+      );
+      expect(request).not.toHaveBeenCalled();
+
+      inPlan = true;
+      expect(await run({ operation: "upload", ref: "e1", files: ["report.txt"] })).toEqual({
+        result: { error: "browser-upload-denied" },
+        isError: true,
+      });
+      expect(await run({ operation: "download-save", downloadId: "d1" })).toEqual({
+        result: { error: "browser-download-denied" },
+        isError: true,
+      });
+      expect(request).toHaveBeenCalledTimes(2);
+    } finally {
+      await rm(folder, { recursive: true, force: true });
+    }
+  });
+
+  it("asks before an upload and a saved download when Strict cannot be read", async () => {
+    const { folder, workspace } = await projectFolder();
+    try {
+      const { run, request } = fixture({
+        strict: () => {
+          throw new Error("Strict is unreadable");
+        },
+        uploadRoot: workspace,
+        inspect: openPage(),
+        modelBindings: boundPage(),
+      });
+      request.mockResolvedValue("denied" as never);
+      expect(await run({ operation: "upload", ref: "e1", files: ["report.txt"] })).toEqual({
+        result: { error: "browser-upload-denied" },
+        isError: true,
+      });
+      expect(await run({ operation: "download-save", downloadId: "d1" })).toEqual({
+        result: { error: "browser-download-denied" },
+        isError: true,
+      });
+      expect(request).toHaveBeenCalledTimes(2);
     } finally {
       await rm(folder, { recursive: true, force: true });
     }

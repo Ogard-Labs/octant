@@ -1498,6 +1498,9 @@ export function wireWork(deps: WorkDependencies) {
               // The level the running turn has; with no turn running, none.
               fullAccess: () =>
                 runningWorkTurns.get(String(input.thread.id))?.access === "full-access",
+              // A turn that enters Plan in place keeps tools built for its
+              // starting level, so Plan is read at each call too.
+              inPlan: () => runningLevel().posture === "plan",
               // A routine's run has nobody to ask, so what would ask stays
               // refused there; its tool is lent no Strict reader.
               ...(input.routineRun !== undefined

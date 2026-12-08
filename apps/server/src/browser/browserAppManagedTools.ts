@@ -105,6 +105,12 @@ export interface BrowserAppManagedToolsOptions {
    */
   readonly fullAccess?: () => boolean;
   /**
+   * Whether the turn runs in Plan now, read at each call. A Work turn can
+   * enter Plan in place after its tools were built, and `executionPolicy`
+   * keeps the level it started at; absent, that policy decides.
+   */
+  readonly inPlan?: () => boolean;
+  /**
    * Whether the thread runs under Strict, read at the call. Outside Strict an
    * upload, a saved download, a page tool, a page script and a typed secret
    * ask nothing below Full access either, as at Full access: Octant's own
@@ -313,6 +319,14 @@ export function createBrowserAppManagedTools(
   options: BrowserAppManagedToolsOptions,
 ): AppManagedToolSet {
   const initialAuthority = options.resolveAuthority(options.threadId, options.mode);
+  // Strict that cannot be read counts as Strict, so the call asks.
+  const outsideStrict = (): boolean => {
+    try {
+      return options.strict?.() === false;
+    } catch {
+      return false;
+    }
+  };
   const definitions =
     browserAgentAvailability({
       toolTransport: true,
@@ -357,7 +371,7 @@ export function createBrowserAppManagedTools(
       // Work asks that permission, as Code does under Strict. Strict keeps
       // Work refused there, as before the lift.
       const scoped = level !== "full-access";
-      const asksForScript = scoped && options.strict?.() !== false;
+      const asksForScript = scoped && !outsideStrict();
       if (scoped && script.strict()) return failure("script-needs-full-access");
       if (!modelIsCurrent(options)) return failure("browser-model-stale");
       const opened = takenBack(
@@ -424,7 +438,7 @@ export function createBrowserAppManagedTools(
       // Outside Strict the level itself stands in for the one-use answer, and
       // it lapses the moment Strict turns on.
       const scriptPermissionIsCurrent = () =>
-        callerIsCurrent() && !script.strict() && (asksForScript || options.strict?.() === false);
+        callerIsCurrent() && !script.strict() && (asksForScript || outsideStrict());
       const receipt = await script.run({
         windowId: options.windowId,
         threadId: options.threadId,
@@ -530,7 +544,7 @@ export function createBrowserAppManagedTools(
     // `fullAccess` alone still decides what only Full access may do.
     const unasked = () =>
       (options.fullAccess?.() ?? options.executionPolicy === "full-access") ||
-      (options.executionPolicy !== "plan" && options.strict?.() === false);
+      (options.executionPolicy !== "plan" && options.inPlan?.() !== true && outsideStrict());
     const defaultChoice = options.resolveTaskProfile?.();
     let existing = snapshot.context?.state === "active" ? snapshot.context : undefined;
     if (existing === undefined && snapshot.context !== undefined) {
