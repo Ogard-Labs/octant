@@ -14,7 +14,7 @@ import { LOCAL_HOST_ID } from "@octant/contracts/host";
 import { defaultWindowWorkspace } from "@octant/domain";
 import { describe, expect, it } from "vitest";
 import type { RemoteDelegationPort } from "../agentRun/agentRunDelegation";
-import { createAgentRunRouteAuthority, forwardRemoteDelegation } from "./agentRuns";
+import { agentsHostAsks, createAgentRunRouteAuthority, forwardRemoteDelegation } from "./agentRuns";
 
 const ids = {
   window: decodeWindowId("00000000-0000-4000-8000-00000000b001"),
@@ -240,5 +240,39 @@ describe("the running server's port to helpers on other members", () => {
     await expect(forwarded.start({} as never)).resolves.toMatchObject({ status: "refused" });
     await expect(forwarded.read?.("thread", "request")).resolves.toEqual({ status: "not-found" });
     expect(forwarded.list?.("thread")).toEqual([]);
+  });
+});
+
+describe("a Chat or Work turn asking its person through the host's card", () => {
+  it("files an agent's answer to a helper's question as an answer card and a helper start as a delegation card, each for one use", async () => {
+    const filed: Array<{ readonly approvalClass: string; readonly singleUse?: boolean }> = [];
+    const asks = agentsHostAsks(
+      {
+        ask: async (input) => {
+          filed.push({
+            approvalClass: input.approvalClass,
+            ...(input.singleUse === undefined ? {} : { singleUse: input.singleUse }),
+          });
+          return "approved";
+        },
+      },
+      {
+        threadId: String(ids.chat),
+        mode: "chat",
+        lead: {
+          hostId: "00000000-0000-4000-8000-0000000000aa",
+          providerInstanceId: "00000000-0000-4000-8000-000000000001",
+          modelId: "lead-model",
+        } as never,
+      },
+    );
+
+    await expect(asks.answer("Let this thread's agent answer?")).resolves.toBe("approved");
+    await expect(asks.delegate("Let this thread start a helper?")).resolves.toBe("approved");
+
+    expect(filed).toEqual([
+      { approvalClass: "agents.answer", singleUse: true },
+      { approvalClass: "agents.delegate", singleUse: true },
+    ]);
   });
 });

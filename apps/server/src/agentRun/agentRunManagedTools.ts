@@ -925,7 +925,8 @@ export function createAgentsManagedTools(options: AgentsManagedToolsOptions): Ap
         // words left out would refuse its next delegation for nothing.
         const words = waiting.kind === "question" && "prompt" in waiting;
         const wordBytes = Buffer.byteLength(JSON.stringify(waiting), "utf8");
-        const fits = wordBytes + WAIT_ENTRY_OVERHEAD_BYTES <= roomBytes;
+        const fits =
+          wordBytes <= QUESTION_WORDS_BYTES && wordBytes + WAIT_ENTRY_OVERHEAD_BYTES <= roomBytes;
         const shown =
           words &&
           fits &&
@@ -1825,24 +1826,32 @@ export function createAgentsManagedTools(options: AgentsManagedToolsOptions): Ap
         )
           return failure("invalid-agents-input");
         const run = childRun(input.runId);
-        if (run === undefined) {
-          const answerRemote = options.remote?.answer;
-          if (answerRemote === undefined) return failure("run-not-found");
-          return remoteAnswer(answerRemote, input.runId, input.requestId, input.answer, signal);
-        }
-        if (options.answerChildQuestion === undefined) return failure("tool-unavailable");
+        const answerRemote = run === undefined ? options.remote?.answer : undefined;
+        if (run === undefined && answerRemote === undefined) return failure("run-not-found");
+        if (run !== undefined && options.answerChildQuestion === undefined)
+          return failure("tool-unavailable");
         // An answer sends the agent's words into the helper as a follow-up
-        // does, so it meets the same gates; where those would refuse or ask
-        // the person, the person answers on the question's card.
-        const steerRefusal = await helperSteerRefusal(options, false, signal);
+        // does, here or on another member, so it meets the same gates; where
+        // those would refuse or ask the person, the person answers on the
+        // question's card.
+        const steerRefusal = await helperSteerRefusal(
+          options,
+          { startsTurnHere: false, mayAsk: false },
+          signal,
+        );
         if (steerRefusal !== undefined)
           return answer({
             status: "refused",
             reason: steerRefusal.reason,
-            runId: String(run.id),
+            runId: input.runId,
             requestId: input.requestId,
             message: `${steerRefusal.message === undefined ? "" : `${steerRefusal.message} `}The question still waits; the person answers it on its card.`,
           });
+        if (run === undefined)
+          return answerRemote === undefined
+            ? failure("run-not-found")
+            : remoteAnswer(answerRemote, input.runId, input.requestId, input.answer, signal);
+        if (options.answerChildQuestion === undefined) return failure("tool-unavailable");
         const outcome = await options.answerChildQuestion(
           { run, requestId: input.requestId, answer: input.answer },
           signal,

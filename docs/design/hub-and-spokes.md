@@ -1862,7 +1862,10 @@ that cannot be reached, or does not yet know a request still awaiting its
 acceptance, leaves the cancel owed for the poll to send (`cancel-pending`): the
 helper will be cancelled, and may start and run briefly first. A start whose
 cancel was asked is never resent, so the same `delegate` again is a new
-request. A's agent
+request. Only the member that sent a delegation may cancel it; a cancel that
+reaches B while the child is still starting waits for the start, and a cancel
+B already carried out, sent again after a lost answer, answers `cancelled`
+again and interrupts nothing more. A's agent
 may send its own thread's child a follow-up with `follow-up` and the request id
 (at most 4,096 characters), over a signed follow-up route. A first applies
 the rules a new delegation from that thread meets, judged now, and refuses a
@@ -1870,10 +1873,16 @@ follow-up whose helper would run above the parent's current level
 (`authority-above-parent`). B checks the peer
 grant and that the thread is one it started for A, steers the message into the
 delegated turn while it runs (as host-relayed words whose text names them the
-delegating agent's, not a person's on B: no steer source names that agent), and starts a new turn on a finished thread at
+delegating agent's, not a person's on B or B's host: no steer source names
+that agent; the words sit inside a frame with every angle bracket and
+ampersand escaped, so they cannot close it or pass for a line B wrote, and
+B's transcript shows them as sent by the agent that delegated the task), and starts a new turn on a finished thread at
 the delegated level, under a new request id that reports back to A as a new
 result. Only that new turn counts against B's cap on open delegations; a steer
-joins a turn that already runs and takes no room, and a B with no room answers
+joins a turn that already runs and takes no room (A, too, sends a follow-up
+to a running helper while it holds its own full count, since a steer adds no
+delegation), a B making room for that new turn never forgets the delegation
+it continues, and a B with no room answers
 `too-many-open-delegations`, which A takes as decided (nothing started) and
 tells its agent in those words. A B with Work turned off refuses a Work steer
 as it refuses a new turn. That turn is one billed turn on B, under B's sign-ins and never one
@@ -1893,18 +1902,27 @@ restarts, such a resend may steer again. While the
 delegated turn waits on B's person, B's status names the request: its kind and
 id, and for a question that is not a secret its prompt and options, and a
 question set as B's mode shows it (or that B withheld one it cannot show),
-which A hands its agent only after marking the parent thread, once per question and
-only for words it hands on. A request B cannot describe within the wire
+which A hands its agent only after marking the parent thread, for words it
+hands on alone, held to a local helper's 16 KiB bound: once per question while
+the mark stands, and again if the person clears it. B bounds what it reports
+to the read route's 64 KiB response, sending a question set too large for it
+as withheld. A request B cannot describe within the wire
 bounds gives way to the next one that fits; when none fits, B reports the
 turn waiting on its person with no request named. Only the delegated turn
 counts, and only while it is the thread's newest: a question in a turn B's
 person started is theirs. A's agent may answer such a question with `answer`
 (at most 16,384 characters, as for a local helper; a set only in its own JSON
-shape, checked on A before anyone is asked), over a signed answer route. The
+shape, checked on A before anyone is asked), over a signed answer route. A
+holds the answer to the gates a follow-up meets (subagents on, the thread not
+paused, and below Full access a thread that read outside content), refusing
+rather than asking, since B's person has the question's card; and a question
+id the wire does not take answers `invalid-question-id` before anything is
+sent. The
 route's body cap is derived from that bound (16,384 characters at six bytes each
-when JSON escapes them, plus room for the ids); A checks an answer's encoded size
-against it before the person is asked under Strict, and a 413 from B is a
-decided refusal, never a B that did not answer. B admits the answer as it admits a follow-up
+when JSON escapes them, plus room for the ids), as the follow-up route's is from
+its 4,096 characters, and B reads each route at the cap A sends to; A checks an
+answer's encoded size against it before the person is asked under Strict, and a
+413 from B is a decided refusal, never a B that did not answer. B admits the answer as it admits a follow-up
 (delegated work on, A's grant still covering the Project at the delegated
 level) and takes it only for a question whose waiter is still live and whose
 set B sent in full (a set B's mode cannot show, or the wire could not carry,
@@ -1929,10 +1947,9 @@ later read finds B's child by that id, and cancel reaches B the same way. A
 refusal B itself wrote removes the request. A pending request B has no record of
 is dropped once its signature could no longer be accepted; a request B has
 accepted and is still starting reads as starting, never as unknown, so A keeps
-it. On macOS and Linux a delegation state file this build cannot decode is
-set aside beside the new one and read as no state, so a save never overwrites
-it; the server log names the file it was set aside as, since no surface shows
-delegation records. Erasing the parent thread stops its remote children and erases what A kept
+it. A missing delegation state file reads as no state; one this build cannot
+read or decode fails the call that needed it and is left as it is, so a save
+never overwrites delegations A still owes, on every platform. Erasing the parent thread stops its remote children and erases what A kept
 of them, a result included; a read for them then answers as unknown. If B could
 not be reached for that stop, A keeps only the request id and target, no task,
 result or thread, and asks again until B answers or a day has passed.

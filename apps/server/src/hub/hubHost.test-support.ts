@@ -373,6 +373,8 @@ export async function startHubTestHost(input: {
   readonly delegationHost?: PeerDelegationHost;
   /** What a delegated thread here waits on its person for, and the answer to its question. */
   readonly delegationRequests?: DelegatedThreadRequests;
+  /** The clock the received-delegation service reads, so a test can let its memory lapse. */
+  readonly delegationNow?: () => number;
   /** This host's active Projects, for the list a member asks for. */
   readonly delegationProjects?: () => ReadonlyArray<{
     readonly projectId: ProjectId;
@@ -1137,7 +1139,7 @@ export async function startHubTestHost(input: {
       load: () => "busy",
       state: delegationState,
       record: (change) => delegationRecords.push(change),
-      now: Date.now,
+      now: input.delegationNow ?? Date.now,
     }),
   });
   const startDelegating = () =>

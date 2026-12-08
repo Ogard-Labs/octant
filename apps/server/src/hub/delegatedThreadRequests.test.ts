@@ -253,7 +253,9 @@ describe("a delegated thread's requests as its sender sees them", () => {
     expect(Buffer.byteLength(JSON.stringify(largest))).toBeGreaterThan(131_072);
     const { requests, answers } = thread({
       mode: "code",
-      questions: [{ id: OWN_QUESTION, askedAt: "2026-12-08T10:00:00.000Z", questionnaire: largest }],
+      questions: [
+        { id: OWN_QUESTION, askedAt: "2026-12-08T10:00:00.000Z", questionnaire: largest },
+      ],
     });
 
     const sent = requests.pending(THREAD, TURN);

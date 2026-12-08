@@ -1026,11 +1026,13 @@ export async function followUpRemoteHelper(
   const followUp = options.remote?.followUp;
   if (followUp === undefined || (options.mode !== "work" && options.mode !== "code"))
     return { status: "not-found" };
-  if (options.admission.settings.current().creationPosture !== "automatic")
-    return { status: "refused", reason: "creation-posture-off" };
-  if (options.isPaused?.()) return { status: "refused", reason: "session-paused" };
-  if (await markedDelegationRefused(options, signal))
-    return { status: "refused", reason: "delegate-tainted", message: TAINTED_DELEGATION_MESSAGE };
+  // The turn it starts or joins runs on the member, which holds its own drain.
+  const refusal = await helperSteerRefusal(
+    options,
+    { startsTurnHere: false, mayAsk: true },
+    signal,
+  );
+  if (refusal !== undefined) return { status: "refused", ...refusal };
   return followUp(options.parentThreadId, input.requestId, input.message, options.windowId);
 }
 
@@ -1074,31 +1076,32 @@ export function recordHelperWordsIngestion(
 }
 
 /**
- * What stops a parent's agent from steering its helper: a follow-up and an
- * answer alike. Only a follow-up starts a new turn, so only it waits out a
- * host draining before an update (a draining host lets running turns end, and
- * an answer ends one), and only it may ask the person about outside content
- * the thread read; an answer is refused where a follow-up would ask, so the
- * person answers on the question's own card rather than on a second one.
+ * What stops a parent's agent from steering its helper, here or on another
+ * member: a follow-up and an answer alike. Only a follow-up that starts a turn
+ * on this host waits out its draining before an update (a draining host lets
+ * running turns end, and an answer ends one). Only a follow-up may ask the
+ * person about outside content the thread read; an answer is refused where a
+ * follow-up would ask, so the person answers on the question's own card
+ * rather than on a second one.
  */
 export async function helperSteerRefusal(
   options: Pick<
     AgentRunDelegationOptions,
     "admission" | "isPaused" | "isTainted" | "askMarkedDelegation"
   >,
-  startsTurn: boolean,
+  steer: { readonly startsTurnHere: boolean; readonly mayAsk: boolean },
   signal?: AbortSignal,
 ): Promise<{ readonly reason: string; readonly message?: string } | undefined> {
   if (options.admission.settings.current().creationPosture !== "automatic")
     return { reason: "creation-posture-off" };
   if (options.isPaused?.()) return { reason: "session-paused" };
-  if (startsTurn) {
+  if (steer.startsTurnHere) {
     const drainRefusal = options.admission.drainRefusal?.();
     if (drainRefusal !== undefined) return { reason: "unavailable", message: drainRefusal };
   }
   if (options.isTainted?.() === true) {
     const allowed =
-      startsTurn &&
+      steer.mayAsk &&
       options.askMarkedDelegation !== undefined &&
       (await options.askMarkedDelegation(signal));
     if (!allowed) return { reason: "delegate-tainted", message: TAINTED_DELEGATION_MESSAGE };
@@ -1122,7 +1125,7 @@ export async function followUpAgentRunDelegation(
     return { status: "refused", reason: "invalid-follow-up" };
   }
   if (request.message === undefined) return { status: "refused", reason: "invalid-follow-up" };
-  const refusal = await helperSteerRefusal(options, true, signal);
+  const refusal = await helperSteerRefusal(options, { startsTurnHere: true, mayAsk: true }, signal);
   if (refusal !== undefined) return { status: "refused", ...refusal };
   const run = options.persistence.getById(request.runId);
   if (run === undefined || String(run.parentThreadId) !== options.parentThreadId)

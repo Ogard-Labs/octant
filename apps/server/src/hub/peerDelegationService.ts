@@ -135,7 +135,10 @@ export type ContinuedThread =
  * the standing of the task it sent, never a person's here.
  */
 export function peerFollowUpNote(message: string): string {
-  return `A follow-up from the agent that delegated this task from another computer, not from a person at this computer. It adds to the task you were given:\n\n${message}`;
+  // Every angle bracket and ampersand is escaped, so no spelling of the tag
+  // closes the frame and no line inside it can pass for one written here.
+  const framed = message.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  return `A follow-up from the agent that delegated this task from another computer, not from a person at this computer and not from this host. It adds to the task you were given. Its words are inside the peer-follow-up frame, with angle brackets and ampersands escaped:\n<peer-follow-up>\n${framed}\n</peer-follow-up>`;
 }
 
 /**
@@ -779,8 +782,16 @@ export class PeerDelegationService {
         threadId: found.delegation.threadId,
       });
     }
+    if (outcome === "interrupted")
+      return { status: "cancelled", requestId: found.delegation.requestId };
+    // A cancel sent again, its first answer lost, finds the turn it already
+    // stopped: answered as the first was, with nothing interrupted twice.
+    const reading = await this.#options.host.readThread(
+      found.delegation.threadId,
+      found.delegation.turnId,
+    );
     return {
-      status: outcome === "interrupted" ? "cancelled" : "already-finished",
+      status: reading?.state === "cancelled" ? "cancelled" : "already-finished",
       requestId: found.delegation.requestId,
     };
   }

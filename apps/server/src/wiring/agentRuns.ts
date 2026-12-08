@@ -136,6 +136,7 @@ import { RuntimeOutsideContentMarks } from "../context/runtimeOutsideContentMark
 import { readThreadExternalContentTaint } from "../context/externalContentTaintProjection";
 import { defaultShellSettings, windowAdmitsProject } from "@octant/domain/shell-policy";
 import { outsideContentRefusesDelegation } from "@octant/domain/untrusted-content-policy";
+import type { NativeHarnessApprovalStore } from "../harness/nativeHarnessApprovals";
 import { NativeHarnessRouter } from "../harness/nativeHarnessRouter";
 import { NativeHarnessRoutingStore } from "../harness/nativeHarnessRoutingStore";
 import { ThreadFollowUpSuggestionStore } from "../followUps/threadFollowUpSuggestionStore";
@@ -885,6 +886,49 @@ export function forwardRemoteDelegation(holder: {
     markQuestionRead: (...args: RemoteDelegationArgs<"markQuestionRead">) =>
       holder.port?.markQuestionRead?.(...args) ?? false,
   };
+}
+
+/**
+ * How a Chat or Work turn asks its person through the host's card on the
+ * thread. Each kind of ask names its own class, since starting a marked
+ * thread's helper and letting the agent answer a helper's question (on this
+ * host or another member) are different things to allow, and each allows
+ * one thing, so no remembered class may answer it.
+ */
+export function agentsHostAsks(
+  approvals: Pick<NativeHarnessApprovalStore, "ask">,
+  card: {
+    readonly threadId: string;
+    readonly mode: OctantMode;
+    readonly projectId?: ProjectId;
+    readonly lead: NativeHarnessSlotCandidate;
+  },
+): Readonly<
+  Record<
+    "delegate" | "answer",
+    (
+      summary: string,
+      signal?: AbortSignal,
+    ) => Promise<"approved" | "denied" | "cancelled" | "expired">
+  >
+> {
+  const askAs =
+    (approvalClass: "agents.delegate" | "agents.answer") =>
+    async (summary: string, signal?: AbortSignal) => {
+      const outcome = await approvals.ask({
+        threadId: card.threadId,
+        mode: card.mode,
+        ...(card.projectId === undefined ? {} : { projectId: card.projectId }),
+        lead: card.lead,
+        toolName: "provider-action",
+        summary,
+        approvalClass,
+        singleUse: true,
+        signal,
+      });
+      return outcome === "too-many-waiting" ? ("denied" as const) : outcome;
+    };
+  return { delegate: askAs("agents.delegate"), answer: askAs("agents.answer") };
 }
 
 export function wireAgentRuns(deps: AgentRunsDependencies) {
@@ -1946,37 +1990,17 @@ export function wireAgentRuns(deps: AgentRunsDependencies) {
       }
     };
     const hostLead = input.askThroughHost?.lead;
-    // Each kind of ask names its own class: starting a helper and answering
-    // one's question are different things to allow.
-    const askAs = (
-      approvalClass: "agents.delegate" | "agents.answer",
-    ):
-      | ((
-          summary: string,
-          signal?: AbortSignal,
-        ) => Promise<"approved" | "denied" | "cancelled" | "expired">)
-      | undefined =>
-      input.ask ??
-      (hostLead === undefined
+    const hostAsks =
+      hostLead === undefined
         ? undefined
-        : async (summary, signal) => {
-            const outcome = await nativeHarnessApprovals.ask({
-              threadId: input.parentThreadId,
-              mode: input.mode,
-              ...(input.projectId === undefined ? {} : { projectId: input.projectId }),
-              lead: hostLead,
-              toolName: "provider-action",
-              summary,
-              approvalClass,
-              // Each ask allows one thing: a marked thread's helper, or one
-              // answer under Strict, so no remembered class may answer it.
-              singleUse: true,
-              signal,
-            });
-            return outcome === "too-many-waiting" ? ("denied" as const) : outcome;
+        : agentsHostAsks(nativeHarnessApprovals, {
+            threadId: input.parentThreadId,
+            mode: input.mode,
+            ...(input.projectId === undefined ? {} : { projectId: input.projectId }),
+            lead: hostLead,
           });
-    const ask = askAs("agents.delegate");
-    const askToAnswer = askAs("agents.answer");
+    const ask = input.ask ?? hostAsks?.delegate;
+    const askToAnswer = input.ask ?? hostAsks?.answer;
     const askMarkedDelegation =
       ask === undefined
         ? undefined

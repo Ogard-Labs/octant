@@ -2690,6 +2690,7 @@ describe("a helper waiting on its person", () => {
   it("marks the parent for a remote helper's question only when wait hands its words on", async () => {
     const marked: string[] = [];
     let markable = true;
+    let optionLength = 6_000;
     const remote: RemoteDelegationPort = {
       start: async () => ({ status: "refused", reason: "unused", message: "unused" }) as never,
       list: () => [
@@ -2703,7 +2704,7 @@ describe("a helper waiting on its person", () => {
           kind: "question",
           requestId: "question-1",
           prompt: "Which quarter?",
-          options: ["Q1", "Q2".padEnd(6_000, "x")],
+          options: ["Q1", "Q2".padEnd(optionLength, "x")],
         },
       }),
       markQuestionRead: (_parentThreadId, requestId) => {
@@ -2715,23 +2716,26 @@ describe("a helper waiting on its person", () => {
       lifecycleStatus: "completed",
       result: { text: "done" } as never,
     });
-    // A finished local helper whose reply leaves no room for the words.
     const { set } = tool({
       remote,
       runs: [finished],
       resultTexts: { [String(finished.id)]: "r".repeat(60_000) },
     });
 
-    const crowded = await call(set, {
+    // A question past the words' bound is named without them and marks nothing.
+    optionLength = 17_000;
+    const tooLong = await call(set, { operation: "wait", runId: "remote-1", timeoutMs: 0 });
+    expect(JSON.stringify(tooLong.result)).not.toContain("Which quarter?");
+    expect(marked).toEqual([]);
+
+    // A waiting helper's words come first, ahead of a finished helper's long reply.
+    optionLength = 6_000;
+    const beside = await call(set, {
       operation: "wait",
       runIds: [String(finished.id), "remote-1"],
       timeoutMs: 0,
     });
-    expect(JSON.stringify(crowded.result)).not.toContain("Which quarter?");
-    expect(marked).toEqual([]);
-
-    const alone = await call(set, { operation: "wait", runId: "remote-1", timeoutMs: 0 });
-    expect(JSON.stringify(alone.result)).toContain("Which quarter?");
+    expect(JSON.stringify(beside.result)).toContain("Which quarter?");
     expect(marked).toEqual(["remote-1"]);
 
     // A mark that cannot be recorded keeps the words out.
@@ -3668,6 +3672,38 @@ describe("following up and answering a helper on another member", () => {
       ["follow-up", String(ids.thread), REQUEST, "Also run the linter", String(ids.window)],
       ["answer", String(ids.thread), REQUEST, QUESTION_ID, "Q2"],
     ]);
+  });
+
+  it("refuses an answer to a helper on another member where a follow-up would be refused or would ask, sending nothing", async () => {
+    const asked: string[] = [];
+    for (const gate of [
+      { posture: "off" as const },
+      { paused: true },
+      {
+        tainted: true,
+        askMarkedDelegation: async () => {
+          asked.push("ask");
+          return true;
+        },
+      },
+    ]) {
+      const { remote, sent } = remoteControls({ status: "steered", memberId: ids.member });
+      const { set } = tool({ remote, mode: "work", ...gate });
+
+      const refused = await call(set, {
+        operation: "answer",
+        runId: REQUEST,
+        requestId: QUESTION_ID,
+        answer: "Q2",
+      });
+
+      expect(refused.result).toMatchObject({ status: "refused", runId: REQUEST });
+      expect((refused.result as { message: string }).message).toContain(
+        "the person answers it on its card",
+      );
+      expect(sent).toEqual([]);
+    }
+    expect(asked).toEqual([]);
   });
 
   it("names a question id the member could never take as invalid", async () => {
