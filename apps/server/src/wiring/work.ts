@@ -914,7 +914,14 @@ export function wireWork(deps: WorkDependencies) {
                 : [],
             );
           },
-          answer: async (_windowId, answer) => {
+          answer: async (windowId, answer) => {
+            // The window the turn runs as must reach the thread it answers on,
+            // as the person's own answer must.
+            try {
+              await workTurnService.turns(windowId, answer.threadId);
+            } catch {
+              return { status: "refused", message: "That question is no longer pending." };
+            }
             const thread = readThread(answer.threadId);
             const request =
               thread === undefined
@@ -953,7 +960,7 @@ export function wireWork(deps: WorkDependencies) {
               undefined,
               decodeEventActor({
                 kind: "agent",
-                actorId: OCTANT_LOCAL_ACTOR_ID,
+                actorId: randomUUID(),
                 providerInstanceId: String(
                   caller?.providerInstanceId ?? input.thread.providerInstanceId,
                 ),
@@ -977,11 +984,9 @@ export function wireWork(deps: WorkDependencies) {
                 first.prompt,
               );
         },
-        readFolder: (thread) => {
-          const project = persistence.readProject(thread.projectId);
-          if (project === undefined || project.type !== "work") return undefined;
-          return path.resolve(project.binding.canonicalRoot, thread.workingDirectory ?? ".");
-        },
+        // The folder the caller works in now, as its turn resolves it: an
+        // approved working folder and the thread's directory below it.
+        readFolder: async (thread) => await workThreadFolderNow(thread.id),
         stageAttachment: async (windowId, file) => {
           const staged = await workTurnService.stageAttachment(windowId, {
             threadId: file.threadId,
@@ -992,6 +997,12 @@ export function wireWork(deps: WorkDependencies) {
           });
           return String(staged.attachmentId);
         },
+        discardAttachment: async (windowId, threadId, attachmentId) =>
+          await workTurnService.discardAttachment(
+            windowId,
+            threadId,
+            decodeWorkAttachmentId(attachmentId),
+          ),
         recordExternalContentIngestion: (mark) => externalContentIngestionStore.record(mark),
         askApproval: async (callerThreadId, summary, signal) => {
           const outcome = await nativeHarnessApprovals.ask({

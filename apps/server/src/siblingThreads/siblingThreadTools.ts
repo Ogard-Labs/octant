@@ -89,6 +89,7 @@ import type {
 } from "../extensions/connectorHistoryHandoff";
 import {
   CODE_LAUNCH_LEVELS,
+  NOT_AVAILABLE_IN_WORK,
   WORK_LAUNCH_LEVELS,
   type ThreadLaunchLevel,
   type ThreadLaunchSpec,
@@ -1484,6 +1485,7 @@ export function createThreadsTools(input: {
       };
 
       if (operation === "worktree-status") {
+        if (input.mode === "work") return policy(NOT_AVAILABLE_IN_WORK);
         if (input.mode !== "code" || lifecycle?.worktreeStatus === undefined) {
           return policy("Worktree status is only available in Code mode.");
         }
@@ -1496,6 +1498,7 @@ export function createThreadsTools(input: {
       }
 
       if (operation === "worktree-list") {
+        if (input.mode === "work") return policy(NOT_AVAILABLE_IN_WORK);
         if (input.mode !== "code" || lifecycle?.worktreeList === undefined) {
           return policy("Worktree listing is only available in Code mode.");
         }

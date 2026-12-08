@@ -829,6 +829,19 @@ export function createCodeThreadLifecyclePort(
             "Could not regenerate a title for this thread.",
           );
         }
+        // The generator returns the title and renames nothing, so the thread
+        // takes it through the same command a person's rename uses.
+        const current = deps.readThread(target.id) ?? target;
+        await deps.executeCodeCommand(
+          input.windowId,
+          {
+            kind: "rename-code-thread",
+            threadId: current.id,
+            expectedVersion: current.version,
+            title: nextTitle.trim(),
+          },
+          signal,
+        );
         return ok({
           status: "updated",
           action: "regenerate-title",

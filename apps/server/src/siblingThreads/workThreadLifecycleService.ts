@@ -27,18 +27,18 @@ import type {
   RecordExternalContentIngestionInput,
 } from "../context/externalContentIngestionStore";
 import { formatAgentAuthoredPrompt } from "./threadLifecycleService";
-import type {
-  ThreadLifecycleToolOutcome,
-  ThreadLifecycleToolPort,
-  ThreadReadToolPort,
+import {
+  NOT_AVAILABLE_IN_WORK,
+  type ThreadLifecycleToolOutcome,
+  type ThreadLifecycleToolPort,
+  type ThreadReadToolPort,
 } from "./threadLifecyclePort";
+
+export { NOT_AVAILABLE_IN_WORK };
 
 const decodeQueueMessageId = Schema.decodeUnknownSync(ThreadQueueMessageId);
 const decodeQueueRequestId = Schema.decodeUnknownSync(ThreadMessageQueueRequestId);
 const decodeAggregateVersion = Schema.decodeUnknownSync(AggregateVersion);
-
-/** Why an action Work has no command for refuses: a Work thread has no such state. */
-export const NOT_AVAILABLE_IN_WORK = "Not available in Work.";
 
 /** A pending question on a Work thread, never an approval: agents answer questions only. */
 export interface WorkPendingQuestion {
@@ -118,7 +118,7 @@ export interface WorkThreadLifecycleDeps {
     thread: WorkThread,
   ) => Promise<string | undefined>;
   /** The thread's folder, where `attach` reads the files it names. */
-  readonly readFolder: (thread: WorkThread) => string | undefined;
+  readonly readFolder: (thread: WorkThread) => Promise<string | undefined>;
   /** Stages one file for the thread's next turn, as the composer's upload does. */
   readonly stageAttachment?: (
     windowId: WindowId,
@@ -129,6 +129,12 @@ export interface WorkThreadLifecycleDeps {
       readonly bytes: Uint8Array;
     },
   ) => Promise<string>;
+  /** Drops a file staged for a turn that did not start. */
+  readonly discardAttachment?: (
+    windowId: WindowId,
+    threadId: WorkThreadId,
+    attachmentId: string,
+  ) => Promise<void>;
   readonly recordExternalContentIngestion?: (
     input: RecordExternalContentIngestionInput,
   ) => ExternalContentIngestionResult;
@@ -331,6 +337,49 @@ export function createWorkThreadLifecyclePort(
     }
   };
 
+  // Work's turn service throws where a start is refused (the host draining,
+  // a compaction running, a stale identity); the tool returns those as
+  // refusals, never as an exception out of the call.
+  const startTurn = async (
+    windowId: WindowId,
+    turn: Parameters<WorkThreadLifecycleDeps["startTurn"]>[1],
+  ): Promise<"started" | "busy" | { readonly refused: string }> => {
+    try {
+      const started = await deps.startTurn(windowId, turn);
+      return started === "refused" ? { refused: "The host refused the turn." } : started;
+    } catch (error) {
+      return { refused: error instanceof Error ? error.message : "The host refused the turn." };
+    }
+  };
+  const turnRefusal = (
+    started: "busy" | { readonly refused: string },
+    busyMessage: string,
+  ): ThreadLifecycleToolOutcome =>
+    started === "busy" ? fail("thread-busy", busyMessage) : fail("send-refused", started.refused);
+  const cancelRunningTurn = async (
+    windowId: WindowId,
+    threadId: WorkThreadId,
+  ): Promise<"cancelled" | "idle" | { readonly refused: string }> => {
+    try {
+      return await deps.cancelRunningTurn(windowId, threadId);
+    } catch (error) {
+      return { refused: error instanceof Error ? error.message : "The host refused the stop." };
+    }
+  };
+  const readQueue = async (
+    queue: NonNullable<WorkThreadLifecycleDeps["queue"]>,
+    scope: ThreadMessageQueueScope,
+  ): Promise<ThreadMessageQueueSnapshot | { readonly refused: string }> => {
+    try {
+      return await queue.read(scope);
+    } catch (error) {
+      return {
+        refused:
+          error instanceof Error ? error.message : "The thread's message queue is unavailable.",
+      };
+    }
+  };
+
   const queueScopeOf = (threadId: WorkThreadId): ThreadMessageQueueScope => ({
     mode: "work",
     threadId: decodeMentionableThreadId(String(threadId)),
@@ -344,7 +393,8 @@ export function createWorkThreadLifecyclePort(
     const queue = deps.queue;
     if (queue === undefined) return fail("queue-unavailable");
     const scope = queueScopeOf(target.id);
-    const snapshot = await queue.read(scope);
+    const snapshot = await readQueue(queue, scope);
+    if ("refused" in snapshot) return fail("queue-unavailable", snapshot.refused);
     const messageId = decodeQueueMessageId(deps.uuid());
     const queued = await queue.execute({
       kind: "enqueue",
@@ -451,9 +501,7 @@ export function createWorkThreadLifecyclePort(
           referencePrefix: "agent-thread-launch",
         });
         const started = prepared.ok
-          ? await deps
-              .startTurn(input.windowId, { threadId, prompt: prepared.text })
-              .catch(() => "refused" as const)
+          ? await startTurn(input.windowId, { threadId, prompt: prepared.text })
           : "refused";
         launched.push({
           title: spec.title,
@@ -497,21 +545,21 @@ export function createWorkThreadLifecyclePort(
       if (!prepared.ok) return prepared.response;
       if (input.mode === "queue") return await enqueue(target, prepared.text, "next-turn");
       if (input.mode === "steer") return await enqueue(target, prepared.text, undefined);
-      if (input.mode === "restart") await deps.cancelRunningTurn(input.windowId, target.id);
-      const started = await deps.startTurn(input.windowId, {
+      if (input.mode === "restart") {
+        const stopped = await cancelRunningTurn(input.windowId, target.id);
+        if (typeof stopped !== "string") return fail("interrupt-refused", stopped.refused);
+      }
+      const started = await startTurn(input.windowId, {
         threadId: target.id,
         prompt: prepared.text,
       });
-      if (started === "busy" && input.mode === "auto" && deps.queue !== undefined) {
+      // A stopped turn settles after the stop returns, so a restart that
+      // still finds the thread busy waits for it in the queue, as auto does.
+      if (started === "busy" && deps.queue !== undefined) {
         return await enqueue(target, prepared.text, "next-turn");
       }
       if (started !== "started") {
-        return fail(
-          started === "busy" ? "thread-busy" : "send-refused",
-          started === "busy"
-            ? "The thread is running a turn; send with mode queue or steer."
-            : "The host refused the turn.",
-        );
+        return turnRefusal(started, "The thread is running a turn; send with mode queue or steer.");
       }
       return ok({ status: "sent", mode: input.mode, reference: referenceOf(target) });
     },
@@ -527,7 +575,8 @@ export function createWorkThreadLifecyclePort(
         signal,
       );
       if (gate !== undefined) return gate;
-      const outcome = await deps.cancelRunningTurn(input.windowId, target.id);
+      const outcome = await cancelRunningTurn(input.windowId, target.id);
+      if (typeof outcome !== "string") return fail("interrupt-refused", outcome.refused);
       return ok({
         status: outcome === "cancelled" ? "interrupted" : "idle",
         reference: referenceOf(target),
@@ -616,7 +665,16 @@ export function createWorkThreadLifecyclePort(
         "update-failed",
       );
       if (refused !== undefined) return refused;
-      return ok({ status: "updated", action: input.action, reference: referenceOf(target), title });
+      // A regenerated title is drawn from another thread's text, so only the
+      // caller's own thread hears it back, as in Code.
+      return ok({
+        status: "updated",
+        action: input.action,
+        reference: referenceOf(target),
+        ...(input.action === "rename" || String(target.id) === String(resolved.caller.id)
+          ? { title }
+          : {}),
+      });
     },
 
     configure: async (input, signal) => {
@@ -729,7 +787,8 @@ export function createWorkThreadLifecyclePort(
         scoped?.ok === true ? scoped.target : resolveThread(input.callerThreadId, input.reference);
       if (target === undefined) return fail("thread-not-found");
       const scope = queueScopeOf(target.id);
-      const snapshot = await queue.read(scope);
+      const snapshot = await readQueue(queue, scope);
+      if ("refused" in snapshot) return fail("queue-unavailable", snapshot.refused);
       if (input.action === "list") {
         const offset = Math.max(0, input.cursor ?? 0);
         const limit = Math.min(50, Math.max(1, input.limit ?? 20));
@@ -905,7 +964,7 @@ export function createWorkThreadLifecyclePort(
       if (gate !== undefined) return gate;
       // Files come from the caller's own folder: an agent attaches what its
       // own thread may read, never a path outside it.
-      const folder = deps.readFolder(caller);
+      const folder = await deps.readFolder(caller);
       if (folder === undefined) return fail("workspace-unavailable");
       let canonicalRoot: string;
       try {
@@ -971,18 +1030,19 @@ export function createWorkThreadLifecyclePort(
           );
         }
       }
-      const started = await deps.startTurn(input.windowId, {
+      const started = await startTurn(input.windowId, {
         threadId: target.id,
         prompt: prepared.text,
         attachmentIds,
       });
       if (started !== "started") {
-        return fail(
-          started === "busy" ? "thread-busy" : "send-refused",
-          started === "busy"
-            ? "The thread is running a turn; attach when it is idle."
-            : "The host refused the turn.",
-        );
+        // The files were staged for this turn alone; none is left behind.
+        for (const attachmentId of attachmentIds) {
+          await deps
+            .discardAttachment?.(input.windowId, target.id, attachmentId)
+            .catch(() => undefined);
+        }
+        return turnRefusal(started, "The thread is running a turn; attach when it is idle.");
       }
       return ok({
         status: "attached",

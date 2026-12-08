@@ -274,3 +274,6 @@ export interface ThreadLifecycleToolPort {
  */
 export type ThreadReadToolPort = Pick<ThreadLifecycleToolPort, "search"> &
   Required<Pick<ThreadLifecycleToolPort, "readPaginated">>;
+
+/** Why an action Work has no command for refuses: a Work thread has no such state. */
+export const NOT_AVAILABLE_IN_WORK = "Not available in Work.";

@@ -2516,6 +2516,7 @@ describe("extended octant_threads lifecycle, queue, pending requests, and worktr
       ],
     };
 
+    const renames: string[] = [];
     const lifecycle = createCodeThreadLifecyclePort({
       uuid: () => "80000000-0000-4000-8000-000000000099",
       clock: () => "2026-11-01T00:00:00.000Z",
@@ -2530,6 +2531,10 @@ describe("extended octant_threads lifecycle, queue, pending requests, and worktr
       readCheckoutPath: async () => ({ path: "/repo/root", branch: "main" }),
       readCompletedOperations: () => [{ operationId: completedOpId, status: "completed" }],
       executeCodeCommand: async (_windowId, cmd) => {
+        if (cmd.kind === "rename-code-thread") {
+          renames.push(cmd.title);
+          return { kind: "thread-updated", thread: siblingThread } as never;
+        }
         if (cmd.kind === "fork-code-thread") {
           return {
             kind: "thread-forked",
@@ -2650,6 +2655,11 @@ describe("extended octant_threads lifecycle, queue, pending requests, and worktr
           title: "GENERATED_FROM_SIBLING_TRANSCRIPT",
         },
       });
+      // Each regenerated title is taken by the thread through the rename command.
+      expect(renames).toEqual([
+        "GENERATED_FROM_SIBLING_TRANSCRIPT",
+        "GENERATED_FROM_SIBLING_TRANSCRIPT",
+      ]);
     } finally {
       close();
     }
@@ -3297,7 +3307,7 @@ describe("thread actions for every running turn", () => {
         return "cancelled";
       },
       forkPoint: () => undefined,
-      readFolder: () => undefined,
+      readFolder: async () => undefined,
       recordExternalContentIngestion: (mark) => {
         events.push(`mark:${mark.threadId}`);
         return { kind: "recorded", taint: { externalContentIngested: true, ingestedSources: [] } };
@@ -3364,16 +3374,21 @@ describe("thread actions for every running turn", () => {
       }),
     ).toMatchObject({ isError: true, result: { message: NOT_AVAILABLE_IN_WORK } });
     expect(commands).toHaveLength(0);
+    const { run } = toolWithActions("work", "full-access");
+    for (const operation of ["worktree-status", "worktree-list"]) {
+      expect(JSON.stringify((await run({ operation })).result)).toContain(NOT_AVAILABLE_IN_WORK);
+    }
   });
 
   it("a Work turn regenerates a sibling Work thread's title and attaches files to a turn it sends there", async () => {
     const folder = mkdtempSync(join(tmpdir(), "octant-work-attach-"));
+    const outside = mkdtempSync(join(tmpdir(), "octant-work-outside-"));
     try {
       writeFileSync(join(folder, "notes.md"), "# Notes\n");
       const staged: Array<{ displayName: string; mediaType: string }> = [];
       const { port, commands, turns } = workPort({
         regenerateTitle: async () => "March figures",
-        readFolder: () => folder,
+        readFolder: async () => folder,
         stageAttachment: async (_w, file) => {
           staged.push({ displayName: file.displayName, mediaType: file.mediaType });
           return "23000000-0000-4000-8000-000000000001";
@@ -3388,7 +3403,8 @@ describe("thread actions for every running turn", () => {
           reference,
           action: "regenerate-title",
         }),
-      ).toMatchObject({ isError: false, result: { title: "March figures" } });
+      ).toMatchObject({ isError: false, result: { status: "updated" } });
+      // The title comes from the sibling's text, so the caller hears only the receipt.
       expect(commands.at(-1)).toMatchObject({ kind: "rename-work-thread", title: "March figures" });
       const attached = await port.attach({
         windowId,
@@ -3401,17 +3417,22 @@ describe("thread actions for every running turn", () => {
       expect(attached).toMatchObject({ isError: false, result: { status: "attached" } });
       expect(staged).toEqual([{ displayName: "notes.md", mediaType: "text/plain" }]);
       expect(turns.at(-1)?.attachmentIds).toEqual(["23000000-0000-4000-8000-000000000001"]);
+      // A link inside the folder that leads out of it is refused, not followed.
+      writeFileSync(join(outside, "secret.md"), "secret\n");
+      symlinkSync(join(outside, "secret.md"), join(folder, "linked.md"));
       expect(
         await port.attach({
           windowId,
           callerThreadId: workCallerId,
           strict: false,
           reference,
-          paths: ["../outside.md"],
+          paths: ["linked.md"],
         }),
-      ).toMatchObject({ isError: true });
+      ).toMatchObject({ isError: true, result: { error: "path-outside-workspace" } });
+      expect(staged).toHaveLength(1);
     } finally {
       rmSync(folder, { recursive: true, force: true });
+      rmSync(outside, { recursive: true, force: true });
     }
   });
 
@@ -3429,7 +3450,47 @@ describe("thread actions for every running turn", () => {
   });
 
   it("under Strict every action asks, and a decline changes nothing", async () => {
-    const { port, commands, created, turns, askApproval } = workPort();
+    const queueCommands: unknown[] = [];
+    const answers: unknown[] = [];
+    const staged: unknown[] = [];
+    const folder = mkdtempSync(join(tmpdir(), "octant-work-strict-"));
+    writeFileSync(join(folder, "notes.md"), "notes\n");
+    const { port, commands, created, turns, askApproval } = workPort({
+      forkPoint: () => "24000000-0000-4000-8000-000000000001" as never,
+      readFolder: async () => folder,
+      stageAttachment: async (_w, file) => {
+        staged.push(file);
+        return "23000000-0000-4000-8000-000000000001";
+      },
+      queue: {
+        read: async () =>
+          ({
+            version: 1,
+            paused: false,
+            items: [
+              {
+                messageId: "25000000-0000-4000-8000-000000000001",
+                status: "queued",
+                payload: { mode: "work", prompt: "Queued" },
+                createdAt: "2026-12-08T00:00:00.000Z",
+              },
+            ],
+          }) as never,
+        execute: async (command) => {
+          queueCommands.push(command);
+          return { status: "applied" } as never;
+        },
+      },
+      questions: {
+        list: () => [
+          { requestId: "q-1", text: "Which month?", requestedAt: "2026-12-08", secret: false },
+        ],
+        answer: async (_w, answer) => {
+          answers.push(answer);
+          return { status: "answered" };
+        },
+      },
+    });
     askApproval.mockImplementation(async () => "denied" as const);
     const reference = `${workSiblingId}@${String(projectId)}`;
     const base = { windowId, callerThreadId: workCallerId, strict: true } as const;
@@ -3439,7 +3500,24 @@ describe("thread actions for every running turn", () => {
       await port.interrupt({ ...base, reference }),
       await port.organize({ ...base, reference, action: "settle" }),
       await port.update({ ...base, reference, action: "rename", title: "Renamed" }),
+      await port.configure({ ...base, reference, modelSelection: { modelId: "gpt-5-mini" } }),
+      await port.transfer({ ...base, reference, action: "fork" }),
+      await port.queue({
+        ...base,
+        reference,
+        action: "cancel",
+        queuedId: "25000000-0000-4000-8000-000000000001",
+      }),
+      await port.pendingRequests({
+        ...base,
+        reference,
+        action: "respond",
+        requestId: "q-1",
+        answers: { answer: "March" },
+      }),
+      await port.attach({ ...base, reference, paths: ["notes.md"] }),
     ];
+    rmSync(folder, { recursive: true, force: true });
     for (const outcome of outcomes) {
       expect(outcome).toMatchObject({ isError: true, result: { error: "action-denied" } });
     }
@@ -3447,6 +3525,42 @@ describe("thread actions for every running turn", () => {
     expect(commands).toHaveLength(0);
     expect(created).toHaveLength(0);
     expect(turns).toHaveLength(0);
+    expect(queueCommands).toHaveLength(0);
+    expect(answers).toHaveLength(0);
+    expect(staged).toHaveLength(0);
+  });
+
+  it("a send the host refuses comes back as a refusal, and an attach that cannot start leaves no file staged", async () => {
+    const folder = mkdtempSync(join(tmpdir(), "octant-work-refused-"));
+    writeFileSync(join(folder, "notes.md"), "notes\n");
+    const discarded: string[] = [];
+    const { port } = workPort({
+      startTurn: async () => {
+        throw new Error("This session is being compacted.");
+      },
+      readFolder: async () => folder,
+      stageAttachment: async () => "23000000-0000-4000-8000-000000000009",
+      discardAttachment: async (_w, _t, attachmentId) => {
+        discarded.push(attachmentId);
+      },
+    });
+    const reference = `${workSiblingId}@${String(projectId)}`;
+    const base = { windowId, callerThreadId: workCallerId, strict: false } as const;
+    try {
+      expect(
+        await port.sendDirect({ ...base, reference, message: "Hi", mode: "auto" }),
+      ).toMatchObject({
+        isError: true,
+        result: { error: "send-refused", message: "This session is being compacted." },
+      });
+      expect(await port.attach({ ...base, reference, paths: ["notes.md"] })).toMatchObject({
+        isError: true,
+        result: { error: "send-refused" },
+      });
+      expect(discarded).toEqual(["23000000-0000-4000-8000-000000000009"]);
+    } finally {
+      rmSync(folder, { recursive: true, force: true });
+    }
   });
 
   function codePort(caller: CodeThread) {
