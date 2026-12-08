@@ -347,9 +347,14 @@ worker thread under the rules in
   reaches the Project, its provider rule admits the caller's model, and its
   switch is on. Every refusal is one sentence, so none confirms a thread
   exists. A thread launched in another Project with no level named starts at
-  the lower of the caller's level and New thread's there; a Code workspace
-  strategy and an output schema stay with launches in the caller's own
-  Project. Text sent there names the sending thread and Project in its frame.
+  the lower of the caller's level and New thread's there. A Code thread
+  launched there may start on a new worktree of that Project and be asked
+  for a structured result, as in the caller's own Project (maintainer
+  decision, 2026-12-08); a Work thread takes neither. A routine's run
+  launches into another Code Project as any turn does: Code's rule that a
+  routine's window starts no thread yields to a launch the host decided,
+  and every other check holds (maintainer decision, 2026-12-08). Text sent
+  there names the sending thread and Project in its frame.
   Agent messages (`send` with `recipients`) keep their per-Project mailbox. Code has `launch` (1 to 20 threads, each with an optional first
   message, workspace strategy, model, level, and output schema), a direct
   `send` that starts, queues, steers, or restarts a turn there, `interrupt`,

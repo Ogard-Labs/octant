@@ -9,12 +9,14 @@ import type {
   ExternalContentIngestionResult,
   RecordExternalContentIngestionInput,
 } from "../context/externalContentIngestionStore";
+import type { StructuredOutputStore } from "../structuredOutput/structuredOutputService";
 import { formatAgentAuthoredPrompt } from "./threadLifecycleService";
 import type {
   CrossProjectLaunch,
   ThreadLaunchLevel,
   ThreadLifecycleToolOutcome,
   ThreadLifecycleToolPort,
+  ThreadWorkspaceStrategy,
 } from "./threadLifecyclePort";
 
 type AskPerson = (
@@ -25,7 +27,7 @@ type AskPerson = (
 /** The host side of a launch into another Project, the same for every turn. */
 export type CrossProjectLaunchHost = Pick<
   CrossProjectLaunchDeps,
-  "newThreadLevel" | "start" | "send"
+  "newThreadLevel" | "start" | "send" | "structuredOutputs"
 >;
 
 /**
@@ -79,6 +81,8 @@ export interface CrossProjectLaunchDeps {
       readonly level: WorkAccess;
       readonly providerInstanceId?: string;
       readonly modelId?: string;
+      /** A Code thread's checkout in that Project: its root, or a new worktree. */
+      readonly workspaceStrategy?: ThreadWorkspaceStrategy;
     },
   ) => Promise<
     | { readonly status: "started"; readonly mode: "work" | "code"; readonly threadId: string }
@@ -94,15 +98,17 @@ export interface CrossProjectLaunchDeps {
   ) => ExternalContentIngestionResult;
   /** Asks the person on the caller's thread. */
   readonly askApproval?: AskPerson;
+  /** Where a launched Code thread's structured result is expected and kept. */
+  readonly structuredOutputs?: Pick<StructuredOutputStore, "expect" | "clear">;
 }
 
 /**
  * Starts threads an agent launches in another Project of this host. Every
  * entry's level is decided before anything starts, and one card covers the
  * call when Strict is on or an entry names a level above the caller's; on a
- * decline nothing starts. A Code workspace strategy and a structured-output
- * schema stay with launches in the caller's own Project, where the Code
- * checkout and output store are the caller's.
+ * decline nothing starts. A Code thread may start on a new worktree of that
+ * Project and be asked for a structured result, as in the caller's own
+ * Project; a Work thread takes neither, as Work's own launch refuses them.
  */
 export function createCrossProjectLaunch(deps: CrossProjectLaunchDeps): CrossProjectLaunch {
   return async (input, signal) => {
@@ -111,15 +117,21 @@ export function createCrossProjectLaunch(deps: CrossProjectLaunchDeps): CrossPro
       return fail("project-unavailable", "No thread can be started in that Project now.");
     }
     if (
+      input.mode === "work" &&
       input.threads.some(
-        (spec) =>
-          (spec.workspaceStrategy !== undefined && spec.workspaceStrategy.type !== "root") ||
-          spec.outputSchema !== undefined,
+        (spec) => spec.workspaceStrategy !== undefined || spec.outputSchema !== undefined,
       )
     ) {
       return fail(
-        "not-available-across-projects",
-        "A worktree strategy and outputSchema are for threads in this Project; start the thread without them.",
+        "invalid-input",
+        "workspaceStrategy and outputSchema are for Code threads; a Work thread takes neither.",
+      );
+    }
+    const outputs = deps.structuredOutputs;
+    if (outputs === undefined && input.threads.some((spec) => spec.outputSchema !== undefined)) {
+      return fail(
+        "structured-output-unavailable",
+        "Structured output submission is unavailable on this host.",
       );
     }
     const caller = deps.callerLevel();
@@ -138,7 +150,7 @@ export function createCrossProjectLaunch(deps: CrossProjectLaunchDeps): CrossPro
         `Start ${String(planned.length)} thread(s) in another Project?`,
         ...planned.map(
           (entry) =>
-            `- "${entry.spec.title}" at ${entry.level}${entry.spec.message === undefined ? "" : `: ${entry.spec.message}`}`,
+            `- "${entry.spec.title}" at ${entry.level}${launchDetails(entry.spec)}${entry.spec.message === undefined ? "" : `: ${entry.spec.message}`}`,
         ),
       ]
         .join("\n")
@@ -171,6 +183,9 @@ export function createCrossProjectLaunch(deps: CrossProjectLaunchDeps): CrossPro
             ? {}
             : { providerInstanceId: spec.providerInstanceId }),
           ...(spec.modelId === undefined ? {} : { modelId: spec.modelId }),
+          ...(spec.workspaceStrategy === undefined
+            ? {}
+            : { workspaceStrategy: spec.workspaceStrategy }),
         })
         .catch(() => ({
           status: "not-started" as const,
@@ -181,6 +196,13 @@ export function createCrossProjectLaunch(deps: CrossProjectLaunchDeps): CrossPro
         continue;
       }
       const reference = `${started.threadId}@${input.projectId}`;
+      // Expected before the first message, so a result submitted on the
+      // thread's first turn is kept.
+      const schema = spec.outputSchema;
+      if (schema !== undefined) outputs?.expect(started.threadId, schema);
+      const unexpect = () => {
+        if (schema !== undefined) outputs?.clear(started.threadId);
+      };
       if (spec.message === undefined) {
         launched.push({ title: spec.title, status: "created", reference, level });
         continue;
@@ -198,6 +220,7 @@ export function createCrossProjectLaunch(deps: CrossProjectLaunchDeps): CrossPro
         marked === undefined ||
         (marked.kind !== "recorded" && marked.kind !== "already-recorded")
       ) {
+        unexpect();
         launched.push({
           title: spec.title,
           status: "created",
@@ -214,10 +237,16 @@ export function createCrossProjectLaunch(deps: CrossProjectLaunchDeps): CrossPro
         targetProjectId: input.projectId,
         sentAt: deps.clock(),
         body: spec.message,
+        ...(schema === undefined
+          ? {}
+          : {
+              suffix: `Submit your final structured result using octant_submit_output matching this JSON Schema:\n${JSON.stringify(schema)}`,
+            }),
       });
       const sent = await deps
         .send(input.windowId, { mode: started.mode, threadId: started.threadId, prompt })
         .catch(() => false);
+      if (!sent) unexpect();
       launched.push({
         title: spec.title,
         status: sent ? "started" : "created",
@@ -231,6 +260,29 @@ export function createCrossProjectLaunch(deps: CrossProjectLaunchDeps): CrossPro
       isError: launched.every((entry) => entry.status === "failed"),
     };
   };
+}
+
+/** What the card names beside a thread's level: its worktree and a structured result. */
+function launchDetails(spec: {
+  readonly workspaceStrategy?: ThreadWorkspaceStrategy;
+  readonly outputSchema?: Readonly<Record<string, unknown>>;
+}): string {
+  const ws = spec.workspaceStrategy;
+  const parts = [
+    ...(ws === undefined
+      ? []
+      : [
+          `workspace: ${
+            ws.type === "worktree" && ws.branch !== undefined
+              ? `worktree:${ws.branch}`
+              : ws.type === "existing_worktree" && ws.worktreePath !== undefined
+                ? `existing_worktree:${ws.worktreePath}`
+                : ws.type
+          }`,
+        ]),
+    ...(spec.outputSchema === undefined ? [] : ["structured output"]),
+  ];
+  return parts.length === 0 ? "" : ` [${parts.join(", ")}]`;
 }
 
 /** A launch level in the Work vocabulary: Code's levels read as their Work equivalents. */

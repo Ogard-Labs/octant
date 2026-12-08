@@ -1347,6 +1347,51 @@ describe("CodeService commands", () => {
     );
   });
 
+  it("starts a thread for a routine's window only when the host decided the launch", async () => {
+    const fixture = serviceFixture({ project: approvalGatedProject as Project });
+    const settings = (await fixture.service.bootstrap(ids.window)).settings;
+    fixture.persistence.readCodeSettings.mockReturnValue({
+      settings: {
+        ...settings,
+        defaultModel: { providerInstanceId: ids.provider, modelId: "model-a" },
+      },
+    } as never);
+    // The routine's scope reaches the Project as the host does.
+    fixture.access.canAccessProject.mockReturnValue(true);
+
+    // Code's own rule stands for anything else a routine's window asks.
+    await expect(
+      fixture.service.startProjectThread(ROUTINE_HOST_SCOPE_ID, {
+        projectId: ids.project,
+        title: "From a routine",
+        permissionMode: "ask-first",
+      }),
+    ).rejects.toMatchObject({ failure: { category: "unauthorized" } });
+
+    const started = await fixture.service.startProjectThread(ROUTINE_HOST_SCOPE_ID, {
+      projectId: ids.project,
+      title: "From a routine",
+      permissionMode: "ask-first",
+      launchDecidedByHost: true,
+    });
+    expect(started).toMatchObject({
+      projectId: ids.project,
+      title: "From a routine",
+      executionPolicy: "approval-gated",
+    });
+
+    // The host's decision never reaches a Project the scope cannot.
+    fixture.access.canAccessProject.mockReturnValue(false);
+    await expect(
+      fixture.service.startProjectThread(ROUTINE_HOST_SCOPE_ID, {
+        projectId: ids.project,
+        title: "From a routine",
+        permissionMode: "ask-first",
+        launchDecidedByHost: true,
+      }),
+    ).rejects.toMatchObject({ failure: { category: "unauthorized" } });
+  });
+
   it("starts no Project thread without a default Code model, or in a Project that is not a Code Project", async () => {
     const fixture = serviceFixture({ project: approvalGatedProject as Project });
 
@@ -5084,6 +5129,47 @@ describe("CodeService managed thread creation", () => {
       (call) => (call[0] as { events: { eventName: string }[] }).events[0]!.eventName,
     );
     expect(appended).toEqual(["code.checkout-observed@1", "code.thread-created@1"]);
+  });
+
+  it("starts a Project thread on a new worktree from the base the launch names", async () => {
+    const port = mockCreationPort();
+    const fixture = serviceFixture({
+      threads: [],
+      project: approvalGatedProject as Project,
+      managedThreadCreation: port as never,
+    });
+    const settings = (await fixture.service.bootstrap(ids.window)).settings;
+    fixture.persistence.readCodeSettings.mockReturnValue({
+      settings: {
+        ...settings,
+        defaultModel: { providerInstanceId: ids.provider, modelId: "model-a" },
+      },
+    } as never);
+
+    const thread = await fixture.service.startProjectThread(ids.window, {
+      projectId: ids.project,
+      title: "Review the upload fix",
+      permissionMode: "accept-edits",
+      worktree: { branch: "feature/managed", baseRef: "development", startFromOrigin: false },
+    });
+
+    expect(port.prepare).toHaveBeenCalledWith(
+      expect.objectContaining({
+        projectId: ids.project,
+        branchIntent: "feature/managed",
+        sourceBranch: "development",
+        startFromOrigin: false,
+        executionPolicy: "auto-accept-edits",
+      }),
+      expect.anything(),
+    );
+    expect(thread).toMatchObject({
+      projectId: ids.project,
+      title: "Review the upload fix",
+      checkoutId: managedCheckoutId,
+      executionPolicy: "auto-accept-edits",
+      deliveryTarget: { branchIntent: "feature/managed" },
+    });
   });
 
   it("binds a worktree made on a server as a remote-root checkout this host never resolves", async () => {

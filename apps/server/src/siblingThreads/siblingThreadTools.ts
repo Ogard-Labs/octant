@@ -2050,7 +2050,15 @@ export function createThreadsTools(input: {
             readonly connectorSource?: ConnectorHistoryHandoffSource;
           }
         | undefined;
-      if (call.operation === "wait" && wantsUntilOutput && lifecycle?.waitForOutput !== undefined) {
+      // A structured result is kept by the target's mode: a Work turn waits
+      // on a Code thread's result through Code's actions.
+      const outputPort =
+        wantsUntilOutput && typeof fields.reference === "string"
+          ? actionPortFor(fields.reference, true)
+          : undefined;
+      const waitForOutput =
+        outputPort === undefined || outputPort === "refused" ? undefined : outputPort.waitForOutput;
+      if (call.operation === "wait" && wantsUntilOutput && waitForOutput !== undefined) {
         const admitted = await admitSiblingContentRead(call.reference);
         if (!admitted.ok) return admitted.response;
         preAdmittedOutputRead = {
@@ -2090,13 +2098,13 @@ export function createThreadsTools(input: {
         if (
           call.operation === "wait" &&
           wantsUntilOutput &&
-          lifecycle?.waitForOutput !== undefined &&
+          waitForOutput !== undefined &&
           preAdmittedOutputRead !== undefined &&
           outcome.answer.status !== "refused"
         ) {
           const remainingMs =
             waitDeadlineMs === undefined ? 0 : Math.max(0, waitDeadlineMs - Date.now());
-          const out = await lifecycle.waitForOutput(
+          const out = await waitForOutput(
             {
               reference: call.reference,
               timeoutMs: remainingMs,

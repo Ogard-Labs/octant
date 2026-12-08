@@ -167,6 +167,7 @@ import {
 import { createRoutineProposalTools } from "../automation/routineProposalTools";
 import { createRoutineTools } from "../automation/routineTools";
 import { isRoutineHostScope } from "../routineHostScope";
+import type { StructuredOutputStore } from "../structuredOutput/structuredOutputService";
 import {
   browserTransferLimits,
   chosenAutoReviewer,
@@ -259,6 +260,8 @@ export type WorkDependencies = Pick<ServerStart, "persistence"> & {
   readonly workThreadActionsSlot?: WorkThreadActionsSlot;
   /** Code's thread actions for a Work turn acting on a Code thread in another Project. */
   readonly codeThreadActionsFor?: ThreadActionsForOutsideCaller;
+  /** Where a Code thread launched from a Work turn keeps its structured result. */
+  readonly structuredOutputs?: StructuredOutputStore;
 } & Pick<
     AuthorityWiring,
     | "agentRunPersistence"
@@ -2846,9 +2849,10 @@ export function wireWork(deps: WorkDependencies) {
      * sends it its first message. The caller names the Project, a title and
      * the message; the model and the access level are what New thread gives
      * in that Project, so nothing a caller says can start a thread above it.
-     * Only the host names a `level` or a model: an agent's launch from another
-     * Project, whose level the host decided (`crossProjectLaunchLevel`). With
-     * no `prompt` the thread starts empty, for a caller that marks it first.
+     * Only the host names a `level`, a model or a worktree: an agent's launch
+     * from another Project, whose level the host decided
+     * (`crossProjectLaunchLevel`), which a routine's run may make too. With no
+     * `prompt` the thread starts empty, for a caller that marks it first.
      */
     const startProjectThread = async (input: {
       readonly windowId: string;
@@ -2858,6 +2862,12 @@ export function wireWork(deps: WorkDependencies) {
       readonly level?: WorkAccess;
       readonly providerInstanceId?: string;
       readonly modelId?: string;
+      readonly worktree?: {
+        readonly branch?: string;
+        readonly baseRef?: string;
+        readonly startFromOrigin?: boolean;
+      };
+      readonly launchDecidedByHost?: true;
     }): Promise<
       | {
           readonly status: "started";
@@ -2902,6 +2912,8 @@ export function wireWork(deps: WorkDependencies) {
           const thread = await codeService.startProjectThread(window, {
             projectId: project.id,
             title: input.title,
+            ...(input.worktree === undefined ? {} : { worktree: input.worktree }),
+            ...(input.launchDecidedByHost === true ? { launchDecidedByHost: true as const } : {}),
             ...(input.level === undefined
               ? {}
               : { permissionMode: permissionModeOfWorkAccess(input.level) }),
@@ -2983,9 +2995,8 @@ export function wireWork(deps: WorkDependencies) {
         }
         if (project === undefined || project.lifecycle !== "active") return undefined;
         if (project.type === "code") {
-          // Code starts no thread for a routine's window (see
-          // `CodeService.startProjectThread`).
-          if (isRoutineHostScope(windowId)) return undefined;
+          // A routine's run reaches here too: the launch is the host's
+          // decision, which `CodeService.startProjectThread` lets through.
           const settings = persistence.readCodeSettings()?.settings ?? {
             defaultExecutionPolicy: "approval-gated" as const,
           };
@@ -2996,7 +3007,7 @@ export function wireWork(deps: WorkDependencies) {
           ? workThreadProjection.settings()?.defaultAccess
           : workThreadAccessOfMode(project.defaultPermissionMode);
       },
-      start: async (windowId, input) => {
+      start: async (windowId, { workspaceStrategy, ...input }) => {
         // A named model must be one the Project's provider rule admits; a
         // Project with a rule takes New thread's model.
         const project = persistence.readProject(decodeProjectId(input.projectId));
@@ -3012,13 +3023,53 @@ export function wireWork(deps: WorkDependencies) {
               "That Project's provider rule chooses its model; start the thread without one.",
           };
         }
-        const started = await startProjectThread({ windowId: String(windowId), ...input });
+        // As Code's own launch: an existing worktree is only the Project's
+        // checkout itself, and a worktree is a new one of that Project.
+        if (workspaceStrategy?.type === "existing_worktree") {
+          const requested = workspaceStrategy.worktreePath?.trim();
+          if (
+            requested === undefined ||
+            requested.length === 0 ||
+            project === undefined ||
+            project.type === "chat" ||
+            path.resolve(requested) !== path.resolve(project.binding.canonicalRoot)
+          ) {
+            return {
+              status: "not-started",
+              message:
+                'A new thread in another Project starts on its checkout or a new worktree; use workspaceStrategy.type "root" or "worktree".',
+            };
+          }
+        }
+        const started = await startProjectThread({
+          windowId: String(windowId),
+          ...input,
+          ...(workspaceStrategy?.type === "worktree"
+            ? {
+                worktree: {
+                  ...(workspaceStrategy.branch === undefined
+                    ? {}
+                    : { branch: workspaceStrategy.branch }),
+                  ...(workspaceStrategy.baseRef === undefined
+                    ? {}
+                    : { baseRef: workspaceStrategy.baseRef }),
+                  ...(workspaceStrategy.startFromOrigin === undefined
+                    ? {}
+                    : { startFromOrigin: workspaceStrategy.startFromOrigin }),
+                },
+              }
+            : {}),
+          launchDecidedByHost: true,
+        });
         return started.status === "started"
           ? { status: "started", mode: started.mode, threadId: started.threadId }
           : started;
       },
       send: async (windowId, input) =>
         await sendSideTaskTurn({ windowId: String(windowId), ...input }),
+      ...(deps.structuredOutputs === undefined
+        ? {}
+        : { structuredOutputs: deps.structuredOutputs }),
     };
     if (deps.workThreadActionsSlot !== undefined)
       deps.workThreadActionsSlot.current = {

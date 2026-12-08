@@ -1789,6 +1789,7 @@ export function startOctantServer(
     } = yield* wireWork({
       workThreadActionsSlot,
       codeThreadActionsFor,
+      structuredOutputs,
       htmlVisualToolsFor: (input) =>
         taintAppManagedToolResults({
           tools: createHtmlVisualTools({

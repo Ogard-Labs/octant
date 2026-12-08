@@ -16,7 +16,14 @@ import { decodeWindowId, type WindowId } from "@octant/contracts";
  * Minted per process and never registered with window authority, so no route
  * resolves to it and no renderer or paired device can claim it. Reaching this
  * scope grants nothing a routine's dispatcher has not already revalidated
- * against the routine's captured Project and authority. A benchmark run's Code
+ * against the routine's captured Project and authority, with one reach past
+ * that Project: a routine's run, like any running turn, reads and acts on
+ * threads in the person's other Projects whose switch lets agents in, and
+ * starts threads there. Those calls pass the same checks as every turn's (the
+ * Project's switch, the run's level as the ceiling, Plan refuses, Strict
+ * asks), and Code lets the host's launch start a thread under this scope
+ * (`CodeService.startProjectThread`), which it refuses to anything else here.
+ * A benchmark run's Code
  * cells act under it too, so a run revalidates at start instead: the starting
  * window must be able to reach every Code Project its suite names, and a run
  * that asks for more than a Project allows is refused whole.
