@@ -98,6 +98,17 @@ export interface CodeTerminalPaneProps {
     readonly rows: number;
   };
   readonly result: TerminalResult;
+  /**
+   * Set for a thread whose Project is on a server: its files are there, out
+   * of the desktop's editor's reach, so every click opens its Files tab.
+   */
+  readonly onServer?: boolean;
+  /**
+   * Set when this view started `result`'s shell, so its first frame is the
+   * shell's opening and is answered. Unset, the first frame is a replay of a
+   * shell started elsewhere, and a query in it is not this view's to answer.
+   */
+  readonly startedHere?: boolean;
   readonly scope: { readonly checkoutId: CodeCheckoutId; readonly threadId: CodeThreadId };
   /**
    * The thread's working directory inside its checkout, where the shell starts
@@ -131,6 +142,7 @@ export function CodeTerminalPane(props: CodeTerminalPaneProps) {
   const networkName = useHostNetworkName();
   const threadId = String(props.scope.threadId);
   const startsIn = props.startsIn === "." ? undefined : props.startsIn;
+  const onServer = props.onServer === true;
   const linkActions = useMemo<TerminalLinkActions>(
     () => ({
       openPath: async (printed, modified) => {
@@ -139,8 +151,9 @@ export function CodeTerminalPane(props: CodeTerminalPaneProps) {
         const file =
           rooted || base === undefined ? printed : { ...printed, path: `${base}/${printed.path}` };
         // Mod+click opens the person's editor where the window can launch one;
-        // a plain click, or one with no editor, opens the thread's Files tab.
-        if (modified && editor !== undefined)
+        // a plain click, one with no editor, or one on a server thread, whose
+        // files the editor here cannot open, opens the thread's Files tab.
+        if (modified && editor !== undefined && !onServer)
           return editor({ kind: "code-thread", threadId }, file);
         if (fileActions === undefined) return NO_FILE_VIEW_NOTICE;
         fileActions.openCitedFile(file);
@@ -150,7 +163,7 @@ export function CodeTerminalPane(props: CodeTerminalPaneProps) {
       // folder, so a `file:` link there opens nothing either.
       fileLinkHost: networkName ?? "",
     }),
-    [editor, fileActions, networkName, startedIn, startsIn, threadId],
+    [editor, fileActions, networkName, onServer, startedIn, startsIn, threadId],
   );
   const [confirmingBrowser, setConfirmingBrowser] = useState(false);
   const [confirmingBusy, setConfirmingBusy] = useState<
@@ -199,6 +212,16 @@ export function CodeTerminalPane(props: CodeTerminalPaneProps) {
     !browserOn;
 
   useEffect(() => setResult(props.result), [props.result]);
+
+  /** The shell whose first frame is its opening, until that frame is drawn. */
+  const openingOf = useRef<string | undefined>(undefined);
+  useEffect(() => {
+    if (props.startedHere === true) openingOf.current = String(props.result.terminalId);
+  }, [props.startedHere, props.result.terminalId]);
+  const startedHere = (next: TerminalResult) => {
+    openingOf.current = String(next.terminalId);
+    setResult(next);
+  };
 
   useEffect(() => {
     if (result.state !== "running") setRunningProgram(undefined);
@@ -293,7 +316,9 @@ export function CodeTerminalPane(props: CodeTerminalPaneProps) {
             offset = frame.characters;
             // A running frame without a name means the shell is at its prompt.
             setRunningProgram(frame.state === "running" ? frame.runningProgram : undefined);
-            if (frame.replace) outputSink.current?.replace(frame.text);
+            const opens = openingOf.current === String(result.terminalId);
+            if (opens) openingOf.current = undefined;
+            if (frame.replace) outputSink.current?.replace(frame.text, opens);
             else outputSink.current?.append(frame.text);
             if (reconnecting) {
               reconnecting = false;
@@ -575,7 +600,8 @@ export function CodeTerminalPane(props: CodeTerminalPaneProps) {
       setFailure(undefined);
       setBrowserRefusal(undefined);
       const next = await props.client.executeOperation(command);
-      if (next.kind === "terminal-state") setResult(next);
+      if (next.kind === "terminal-state" && command.kind === "start-terminal") startedHere(next);
+      else if (next.kind === "terminal-state") setResult(next);
       if (next.kind === "operation-failed") setFailure(next.failure.message);
     } catch {
       setFailure(`Terminal ${action} failed. Reconnect and retry.`);
@@ -626,7 +652,7 @@ export function CodeTerminalPane(props: CodeTerminalPaneProps) {
         folder,
         ...props.scope,
       });
-      if (next.kind === "terminal-state") setResult(next);
+      if (next.kind === "terminal-state") startedHere(next);
       else if (next.kind === "operation-failed") setFailure(next.failure.message);
     } catch {
       setFailure("Octant could not restart the terminal in that folder. Reconnect and retry.");
@@ -666,7 +692,7 @@ export function CodeTerminalPane(props: CodeTerminalPaneProps) {
         ...props.scope,
       });
       if (next.kind === "terminal-state") {
-        setResult(next);
+        startedHere(next);
         const refusal = browserGrantRefusal(next.browserGrant);
         if (refusal !== undefined) setBrowserRefusal(refusal);
       } else if (next.kind === "operation-failed") {

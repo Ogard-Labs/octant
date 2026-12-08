@@ -192,6 +192,33 @@ describe("CodeTerminalPane", () => {
     expect(openCitedFile).toHaveBeenCalledOnce();
   });
 
+  it("Mod+click on a path in a server thread's terminal opens its Files tab, as the desktop's editor cannot reach the server's files", async () => {
+    const runtime = xtermRuntime();
+    const openCitedFile = vi.fn();
+    const editor = vi.fn(async () => undefined);
+    render(
+      <TerminalEditorContext value={editor}>
+        <MarkdownFileActionsContext.Provider value={{ openCitedFile }}>
+          <CodeTerminalPane
+            client={codeClient({ evidence: "ready" })}
+            createOperationId={() => ids.operation as never}
+            executionPolicy="full-access"
+            loadRuntime={runtime.loadRuntime}
+            onServer
+            result={terminalResult}
+            scope={scope}
+          />
+        </MarkdownFileActionsContext.Provider>
+      </TerminalEditorContext>,
+    );
+    await waitFor(() => expect(runtime.options?.onLink).toBeDefined());
+    const file = { path: "src/app.ts", line: 4 };
+
+    await act(async () => runtime.options?.onLink?.({ kind: "path", file }, true));
+    expect(openCitedFile).toHaveBeenCalledExactlyOnceWith(file);
+    expect(editor).not.toHaveBeenCalled();
+  });
+
   it("opens a relative path from the thread's working directory, where its shell starts, and an absolute one as printed", async () => {
     const runtime = xtermRuntime();
     const openCitedFile = vi.fn();
@@ -891,6 +918,59 @@ describe("CodeTerminalPane", () => {
     unmount();
   });
 
+  it.each([
+    { startedHere: true, openings: ["opening\n"] },
+    { startedHere: false, openings: [] },
+  ])(
+    "draws a shell it started as an opening once and anything else as a replay (started here: $startedHere)",
+    async ({ startedHere, openings }) => {
+      const client = codeClient({ evidence: "" });
+      // A first frame, then the same shell's history again after a dropped stream.
+      const frames = [
+        { text: "opening\n", replace: true, characters: 8, state: "running" },
+        { text: "opening\nmore\n", replace: true, characters: 13, state: "running" },
+      ];
+      (client.watchTerminal as ReturnType<typeof vi.fn>).mockImplementation(async function* (
+        _request: unknown,
+        signal: AbortSignal,
+      ) {
+        for (const frame of frames) yield { terminalId: ids.terminal, ...frame } as never;
+        await new Promise<void>((resolve) =>
+          signal.addEventListener("abort", () => resolve(), { once: true }),
+        );
+      });
+      // A new shell has no transcript yet; its output comes from the stream.
+      const { transcript: _transcript, ...newShell } = terminalResult;
+      const drawn: Array<{ readonly text: string; readonly opening: boolean }> = [];
+      const runtime: XtermAdapterRuntime = {
+        mount: () => ({
+          dispose: vi.fn(),
+          focus: vi.fn(),
+          readSelection: () => "",
+          replaceOutput: (text, opening) => drawn.push({ text, opening: opening === true }),
+          setInteractive: vi.fn(),
+          setOutput: vi.fn(),
+        }),
+      };
+
+      const { unmount } = render(
+        <CodeTerminalPane
+          client={client}
+          createOperationId={() => ids.operation as never}
+          executionPolicy="full-access"
+          loadRuntime={async () => runtime}
+          result={newShell}
+          scope={scope}
+          startedHere={startedHere}
+        />,
+      );
+
+      await waitFor(() => expect(drawn.map((write) => write.text)).toContain("opening\nmore\n"));
+      expect(drawn.filter((write) => write.opening).map((write) => write.text)).toEqual(openings);
+      unmount();
+    },
+  );
+
   it("asks for the current output when the replay it holds was truncated by the host", async () => {
     const client = codeClient({ evidence: "tail only\n" });
     const requests: unknown[] = [];
@@ -1159,7 +1239,7 @@ describe("CodeTerminalPane", () => {
       </Profiler>,
     );
 
-    await waitFor(() => expect(replaceOutput).toHaveBeenCalledWith("start\n"));
+    await waitFor(() => expect(replaceOutput).toHaveBeenCalledWith("start\n", false));
     const commitsBeforeStream = commits;
     releaseChunks?.();
 

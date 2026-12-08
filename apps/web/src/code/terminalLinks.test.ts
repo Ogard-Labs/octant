@@ -114,6 +114,9 @@ describe("terminal links", () => {
     ]) {
       expect(osc8LinkTarget(target, "mac")).toBeUndefined();
     }
+    // A drive letter stays text, as it does printed: read as a POSIX path it
+    // would name /C:/x/y.ts, a file that is not the one meant.
+    expect(osc8LinkTarget("file:///C:/x/y.ts", "mac")).toBeUndefined();
     // A login on a server has no host name here: its file links name the server's files.
     expect(osc8LinkTarget("file:///Users/me/notes.md", undefined)).toBeUndefined();
   });

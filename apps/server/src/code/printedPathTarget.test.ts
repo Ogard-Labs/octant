@@ -87,6 +87,27 @@ describe("where a printed path leads", () => {
     expect(project).not.toBe(base);
   });
 
+  it("under Strict counts the folder the host started the shell in, a task's worktree, among the bound folders", async () => {
+    const { base, resolve } = host();
+    const worktree = join(base, "worktrees", "task");
+    mkdirSync(join(worktree, "src"), { recursive: true });
+    writeFileSync(join(worktree, "src", "task.ts"), "");
+
+    await expect(resolve("src/task.ts", true, worktree)).resolves.toEqual({
+      status: "resolved",
+      path: join(worktree, "src", "task.ts"),
+      kind: "file",
+    });
+    await expect(resolve(join(worktree, "src", "task.ts"), true, worktree)).resolves.toMatchObject({
+      status: "resolved",
+    });
+    // Only the shell's own folder: from the Project's folder the worktree is outside.
+    await expect(resolve(join(worktree, "src", "task.ts"), true)).resolves.toEqual({
+      status: "refused",
+      reason: "outside-folder",
+    });
+  });
+
   it("refuses a path that names nothing, or carries a NUL", async () => {
     const { resolve } = host();
     for (const printed of ["src/gone.ts", "", "src/app.ts\0.png"]) {

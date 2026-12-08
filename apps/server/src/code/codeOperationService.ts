@@ -187,6 +187,7 @@ import type { ProjectForgeChoices } from "./standingMergeAllowance";
 
 import type { ServerTerminalLogin, ServerTerminalRefusal } from "../serverProjects/serverTerminal";
 import type { ProviderTerminalLaunch } from "../providers/providerTerminal";
+import { RUNNING_PROGRAM_SETTLE_MS } from "./runningProgramWatch";
 import { turnHoldsSandboxPolicy } from "../process/sandboxRuntimePolicy";
 import {
   importedThreadContinuationMessage,
@@ -543,6 +544,11 @@ export interface CodeOperationTerminalPort {
   readonly terminate: (terminalId: string) => Promise<CodeOperationTerminalSnapshot>;
   /** The program running in place of the shell, for a window following the terminal live. */
   readonly runningProgram?: (terminalId: string) => string | undefined;
+  /** The same, read once first when no window read it lately; see `TerminalService`. */
+  readonly settledRunningProgram?: (
+    terminalId: string,
+    withinMs: number,
+  ) => Promise<string | undefined>;
 }
 
 export interface CodeOperationTerminalSnapshot {
@@ -3328,6 +3334,11 @@ export class CodeOperationService {
     revocation.signal.addEventListener("abort", wakeOnRevocation, { once: true });
     try {
       let checkedAt = 0;
+      // A window opening a shell no window read lately is told what runs in
+      // it now, not what ran when it was last read: its tab names it, and a
+      // close it may lead to asks from that name.
+      await terminals.settledRunningProgram?.(terminalId, RUNNING_PROGRAM_SETTLE_MS);
+      if (revocation.signal.aborted) return;
       // Catching the window up and observing from where that answer ended is one
       // synchronous step, so no output falls between the two.
       const first = readSince(

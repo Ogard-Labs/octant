@@ -532,7 +532,9 @@ export function CodeWorkspace(props: CodeWorkspaceProps) {
           {...(view.thread.workingDirectory === undefined
             ? {}
             : { startsIn: String(view.thread.workingDirectory) })}
-          {...(serverThread ? {} : providerTerminalOffer(props.providerGroups, view.thread))}
+          {...(serverThread
+            ? { onServer: true }
+            : providerTerminalOffer(props.providerGroups, view.thread))}
         />
       );
     case "code-test": {
@@ -1564,6 +1566,8 @@ function TerminalWorkspaceSurface(
     readonly startsIn?: string;
     /** The thread's provider's program, when it has one a terminal tab can open. */
     readonly providerProgramName?: string;
+    /** Set for a thread whose Project is on a server. */
+    readonly onServer?: boolean;
   },
 ) {
   const TERMINAL_REATTACH_INITIAL_MS = 500;
@@ -1578,6 +1582,8 @@ function TerminalWorkspaceSurface(
   );
   const [starting, setStarting] = useState(false);
   const startInFlight = useRef(false);
+  // The shell this view's own start asked for, whose opening it answers.
+  const [startedTerminalId, setStartedTerminalId] = useState<CodeTerminalId>();
   // Restoring a tab may attach a surviving process, but does not authorize a
   // new shell. Only this session's explicit tab activation may start one.
   const activatedThisSession = useTabActivatedThisSession(props.tab.id);
@@ -1740,6 +1746,7 @@ function TerminalWorkspaceSurface(
       ...props.scope,
     } as const;
     setFailure(undefined);
+    setStartedTerminalId(requestedTerminalId);
     let attachingAcceptedStart = false;
     try {
       // Opening a terminal is the user's own act; the host authorizes it as
@@ -1829,6 +1836,11 @@ function TerminalWorkspaceSurface(
         createOperationId={() => props.nextUuid() as never}
         executionPolicy={props.threadPolicy}
         offerBrowserGrant={!providerTab}
+        {...(props.onServer === true ? { onServer: true } : {})}
+        startedHere={
+          startedTerminalId !== undefined &&
+          String(startedTerminalId) === String(terminal.terminalId)
+        }
         onRunningProgram={(program) => publishRunningProgram(programKey, program)}
         {...(props.startsIn === undefined ? {} : { startsIn: props.startsIn })}
         {...(providerTab && props.providerProgramName !== undefined

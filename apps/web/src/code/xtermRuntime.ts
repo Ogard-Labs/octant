@@ -89,10 +89,17 @@ export const mount: XtermAdapterRuntime["mount"] = (element, options) => {
   // Output written again on attach or after a reload carries the questions a
   // program asked back then (its device attributes, the cursor's place, the
   // keyboard flags), which were answered then. Answered again, the replies
-  // would reach the shell now as if typed. And where two views in this window
-  // follow one shell, only one of them answers, or a program got two replies.
+  // would reach the shell now as if typed. The opening of a shell this view
+  // just started is live, not a replay: the shell may still wait on its
+  // questions (fish waits about two seconds), so the caller says which it is.
+  // And where two views in this window follow one shell, only one of them
+  // answers, or a program got two replies.
   let replaying = 0;
-  const replay = (text: string) => {
+  const replay = (text: string, opening = false) => {
+    if (opening) {
+      terminal.write(text);
+      return;
+    }
     replaying += 1;
     terminal.write(text, () => {
       replaying -= 1;
@@ -129,7 +136,7 @@ export const mount: XtermAdapterRuntime["mount"] = (element, options) => {
   const ligatures = followLigatures(terminal, element, typography.fontLigatures);
   const gpu = claimGpuWhileVisible(element, terminal);
   applyTerminalTypography(terminal, element, typography);
-  replay(options.output);
+  replay(options.output, options.outputIsOpening === true);
   const data = terminal.onData((value) => {
     if (interactive) options.onData(value);
   });
@@ -214,11 +221,11 @@ export const mount: XtermAdapterRuntime["mount"] = (element, options) => {
       terminal.paste(text);
     },
     readSelection: () => terminal.getSelection(),
-    replaceOutput: (nextOutput) => {
+    replaceOutput: (nextOutput, opening) => {
       output = nextOutput;
       keyboard.reset();
       terminal.reset();
-      if (nextOutput !== "") replay(nextOutput);
+      if (nextOutput !== "") replay(nextOutput, opening === true);
     },
     setScrollback: (lines) => {
       terminal.options.scrollback = lines;

@@ -2,7 +2,9 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { cssColorToHex } from "./cssColorHex";
 
 /** A 2D context that reads only the colours it was told about, as a canvas does. */
-function canvasReading(known: Readonly<Record<string, readonly [number, number, number]>>) {
+function canvasReading(
+  known: Readonly<Record<string, readonly [number, number, number, number?]>>,
+) {
   let fill = "#000000";
   const context = {
     get fillStyle() {
@@ -13,8 +15,8 @@ function canvasReading(known: Readonly<Record<string, readonly [number, number, 
     },
     fillRect: vi.fn(),
     getImageData: () => {
-      const channels = known[fill] ?? [0, 0, 0];
-      return { data: Uint8ClampedArray.from([...channels, 255]) };
+      const [red, green, blue, alpha = 255] = known[fill] ?? [0, 0, 0];
+      return { data: Uint8ClampedArray.from([red, green, blue, alpha]) };
     },
   };
   vi.stubGlobal("document", { createElement: () => ({ getContext: () => context }) });
@@ -34,5 +36,10 @@ describe("cssColorToHex", () => {
     canvasReading({});
     expect(cssColorToHex("not-a-colour")).toBeUndefined();
     expect(cssColorToHex("  ")).toBeUndefined();
+  });
+
+  it("gives none for a fully transparent colour, which paints nothing", () => {
+    canvasReading({ transparent: [0, 0, 0, 0] });
+    expect(cssColorToHex("transparent")).toBeUndefined();
   });
 });

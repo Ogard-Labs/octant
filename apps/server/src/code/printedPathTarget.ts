@@ -11,12 +11,18 @@ export type PrintedPathTarget =
  * from the folder its shell started in and `~/` from the home folder, and
  * symbolic links are followed. Outside Strict it may lead anywhere on the
  * host, as a stack trace names files in libraries and toolchains; under
- * Strict the real path must stay inside one of the bound folders, a link out
- * of them included. The answer is the real path, so what opens is what was
- * checked.
+ * Strict the real path must stay inside one of the bound folders or the
+ * folder the shell started in, a link out of them included. The answer is the
+ * real path, so what opens is what was checked.
  */
 export async function resolvePrintedPathTarget(input: {
   readonly printed: string;
+  /**
+   * The folder the host started the shell in, as the host recorded it and
+   * never as a window named it. A Work task's shell starts in the task's own
+   * worktree, which the Project's folders do not list, so this folder counts
+   * as bound too.
+   */
   readonly startsIn: string;
   readonly homeDirectory: string;
   readonly strict: boolean;
@@ -41,7 +47,9 @@ export async function resolvePrintedPathTarget(input: {
   }
   if (input.strict) {
     const bound = await Promise.all(
-      input.boundFolders.map((folder) => realpath(folder).catch(() => undefined)),
+      [input.startsIn, ...input.boundFolders].map((folder) =>
+        realpath(folder).catch(() => undefined),
+      ),
     );
     if (!bound.some((folder) => folder !== undefined && contains(folder, real))) {
       return { status: "refused", reason: "outside-folder" };

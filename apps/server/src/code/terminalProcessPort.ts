@@ -40,6 +40,7 @@ import {
 import {
   readNewestWindowsChildren,
   stopWindowsProcessTree,
+  WINDOWS_RUNNING_PROGRAM_READ_MS,
   type WindowsProcessTreeStop,
 } from "../process/windowsProcessTree";
 import { WINDOWS_SANDBOX_OPERATION_REFUSAL } from "@octant/domain/guardrail-policy";
@@ -123,6 +124,12 @@ export interface TerminalProcessHandle {
    * a read failed.
    */
   runningProgram?(): string | undefined;
+  /**
+   * The same name, read once first when no window read the shell within the
+   * watch's active interval, for at most `withinMs`; on a failed or late read
+   * the last name stands.
+   */
+  settledRunningProgram?(withinMs: number): Promise<string | undefined>;
 }
 
 export interface TerminalLaunchInput {
@@ -426,6 +433,9 @@ export class TerminalProcessPort {
     };
     this.#programs = createRunningProgramWatch({
       read: this.#dependencies.readRunningPrograms,
+      ...(this.#dependencies.platform === "win32"
+        ? { activeReadMs: WINDOWS_RUNNING_PROGRAM_READ_MS }
+        : {}),
     });
   }
 
@@ -552,6 +562,7 @@ export class TerminalProcessPort {
       // Read off the event loop by the port's shared watch, which reads it
       // only after output or input and with every other terminal's.
       runningProgram: program.current,
+      settledRunningProgram: program.settled,
       close: () => {
         releaseOwnership();
         return closeOwnedProcess().then(async () => {
@@ -960,7 +971,8 @@ function normalizeForegroundProcessName(raw: string): string | undefined {
 /**
  * The program in the foreground of each of several POSIX terminals, by the
  * shell's process id, read without blocking: on Linux from `/proc`, on macOS
- * with at most two `ps` runs for all of them, never one per terminal.
+ * with at most two `ps` runs for all of them, never one per terminal. A `ps`
+ * that fails or times out rejects the read, so the names last read stand.
  */
 export async function readForegroundProgramsAsync(
   pids: ReadonlyArray<number>,
@@ -994,20 +1006,16 @@ export async function readForegroundProgramsAsync(
   }
   if (platform !== "darwin" || valid.length === 0) return answers;
   const ps = async (args: ReadonlyArray<string>) => {
-    try {
-      const { stdout } = await execFileAsync("/bin/ps", [...args], {
-        encoding: "utf8",
-        timeout: 1_000,
-        maxBuffer: 256 * 1024,
-      });
-      return stdout;
-    } catch {
-      return undefined;
-    }
+    const { stdout } = await execFileAsync("/bin/ps", [...args], {
+      encoding: "utf8",
+      timeout: 1_000,
+      maxBuffer: 256 * 1024,
+    });
+    return stdout;
   };
   const shells = await ps(["-o", "pid=,tpgid=,tty=,comm=", "-p", valid.join(",")]);
   const waiting: Array<{ readonly pid: number; readonly tpgid: number; readonly tty: string }> = [];
-  for (const line of shells?.split("\n") ?? []) {
+  for (const line of shells.split("\n")) {
     const match = /^\s*(\d+)\s+(\d+)\s+(\S+)\s+(.+?)\s*$/.exec(line);
     if (match?.[1] === undefined || match[2] === undefined || match[3] === undefined) continue;
     const pid = Number(match[1]);
@@ -1026,7 +1034,7 @@ export async function readForegroundProgramsAsync(
     "pid=,pgid=,comm=",
   ]);
   const rows: Array<{ readonly pid: number; readonly pgid: number; readonly comm: string }> = [];
-  for (const line of members?.split("\n") ?? []) {
+  for (const line of members.split("\n")) {
     const member = /^\s*(\d+)\s+(\d+)\s+(.+?)\s*$/.exec(line);
     if (member?.[1] === undefined || member[2] === undefined || member[3] === undefined) continue;
     rows.push({ pid: Number(member[1]), pgid: Number(member[2]), comm: member[3] });

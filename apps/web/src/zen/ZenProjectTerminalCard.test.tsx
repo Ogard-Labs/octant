@@ -65,8 +65,11 @@ function answeringRuntime() {
   let interactive = false;
   let drawn = "";
   let mounts = 0;
-  const draw = (text: string) => {
+  // As the terminal does: output written again is a replay, and only live
+  // output, or the opening of a shell the view started, is answered.
+  const draw = (text: string, live: boolean) => {
     drawn += text;
+    if (!live) return;
     for (const [question, answer] of [
       [CURSOR_QUESTION, CURSOR_ANSWER],
       [ATTRIBUTES_QUESTION, ATTRIBUTES_ANSWER],
@@ -82,8 +85,13 @@ function answeringRuntime() {
       interactive = value.interactive;
       mounts += 1;
       drawn = "";
-      draw(value.output);
+      draw(value.output, value.outputIsOpening === true);
       return {
+        appendOutput: (chunk) => draw(chunk, true),
+        replaceOutput: (next, opening) => {
+          drawn = "";
+          draw(next, opening === true);
+        },
         dispose: () => undefined,
         focus: () => undefined,
         readSelection: () => "",
@@ -91,10 +99,10 @@ function answeringRuntime() {
           interactive = next;
         },
         setOutput: (next) => {
-          if (next.startsWith(drawn)) draw(next.slice(drawn.length));
+          if (next.startsWith(drawn)) draw(next.slice(drawn.length), true);
           else {
             drawn = "";
-            draw(next);
+            draw(next, false);
           }
         },
       };

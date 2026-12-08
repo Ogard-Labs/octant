@@ -35,7 +35,13 @@ export interface TerminalOutputSink {
   readonly clear: () => void;
   /** Pastes clipboard text through the terminal engine so bracketed-paste modes apply. */
   readonly paste: (text: string) => void;
-  readonly replace: (output: string) => void;
+  /**
+   * Replaces the output. `opening` marks the opening of a shell this view just
+   * started: the shell may still wait on the questions in it, so they are
+   * answered. Every other replacement is a replay, whose questions were
+   * answered when they were asked.
+   */
+  readonly replace: (output: string, opening?: boolean) => void;
 }
 
 /** Where a find stands: the current match (zero-based, -1 for none) and how many there are. */
@@ -59,7 +65,7 @@ export interface XtermAdapterSession {
   readonly paste?: (text: string) => void;
   /** The text the user has selected in the terminal, empty when none is. */
   readonly readSelection?: () => string;
-  readonly replaceOutput?: (output: string) => void;
+  readonly replaceOutput?: (output: string, opening?: boolean) => void;
   readonly setInteractive: (interactive: boolean) => void;
   readonly setOutput: (output: string) => void;
   /** How many lines of output the terminal keeps above the screen. */
@@ -67,6 +73,12 @@ export interface XtermAdapterSession {
   readonly setTypography?: (typography: TerminalTypographyProjection) => void;
   /** Repaints in the app's current theme while the session stays mounted. */
   readonly setColors?: (colors: TerminalColorProjection) => void;
+}
+
+interface PendingWrite {
+  readonly replace: boolean;
+  readonly text: string;
+  readonly opening?: boolean;
 }
 
 export interface XtermAdapterRuntime {
@@ -100,6 +112,8 @@ export interface XtermAdapterRuntime {
       readonly shellKey?: () => string | undefined;
       readonly onResize: (columns: number, rows: number) => void;
       readonly output: string;
+      /** `output` is the opening of a shell this view just started (`TerminalOutputSink.replace`). */
+      readonly outputIsOpening?: boolean;
       /** Lines kept above the screen; the default applies when absent. */
       readonly scrollback?: number;
       readonly typography?: TerminalTypographyProjection;
@@ -122,6 +136,8 @@ export interface XtermTerminalAdapterProps {
    */
   readonly onSelectionReader?: (read: (() => string) | undefined) => void;
   readonly output: string;
+  /** `output` is the opening of a shell this view just started (`TerminalOutputSink.replace`). */
+  readonly outputIsOpening?: boolean;
   /**
    * The shell this view shows. Of several views of one shell in a window,
    * only the one last focused answers what a program asks the terminal.
@@ -161,7 +177,7 @@ export function XtermTerminalAdapter(props: XtermTerminalAdapterProps) {
   const latestTypography = useRef(typography);
   const latestColors = useRef(colors);
   const session = useRef<XtermAdapterSession | undefined>(undefined);
-  const pendingWrites = useRef<Array<{ readonly replace: boolean; readonly text: string }>>([]);
+  const pendingWrites = useRef<Array<PendingWrite>>([]);
   const legacyOutput = useRef(props.output);
   const loader = props.loadRuntime ?? loadXtermRuntime;
 
@@ -169,13 +185,10 @@ export function XtermTerminalAdapter(props: XtermTerminalAdapterProps) {
     latestProps.current = props;
   }, [props]);
 
-  const deliverToSession = (
-    target: XtermAdapterSession,
-    write: { readonly replace: boolean; readonly text: string },
-  ) => {
+  const deliverToSession = (target: XtermAdapterSession, write: PendingWrite) => {
     if (write.replace) {
       if (target.replaceOutput !== undefined) {
-        target.replaceOutput(write.text);
+        target.replaceOutput(write.text, write.opening === true);
         return;
       }
       legacyOutput.current = write.text;
@@ -224,13 +237,14 @@ export function XtermTerminalAdapter(props: XtermTerminalAdapterProps) {
         }
         latestProps.current.onData(text);
       },
-      replace: (output) => {
+      replace: (output, opening) => {
+        const write = { replace: true, text: output, ...(opening === true ? { opening } : {}) };
         const mounted = session.current;
         if (mounted === undefined) {
-          pendingWrites.current = [{ replace: true, text: output }];
+          pendingWrites.current = [write];
           return;
         }
-        deliverToSession(mounted, { replace: true, text: output });
+        deliverToSession(mounted, write);
       },
     };
     latestProps.current.onOutputSink?.(sink);
@@ -330,6 +344,7 @@ export function XtermTerminalAdapter(props: XtermTerminalAdapterProps) {
           },
           onResize: (columns, rows) => latestProps.current.onResize(columns, rows),
           output: latestProps.current.output,
+          ...(latestProps.current.outputIsOpening === true ? { outputIsOpening: true } : {}),
           scrollback: latestScrollback.current,
           typography: latestTypography.current,
         });

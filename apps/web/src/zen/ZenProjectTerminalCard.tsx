@@ -84,6 +84,8 @@ export function ZenProjectTerminalCard(props: ZenProjectTerminalCardProps) {
   const { client, projectId, terminalId, live } = props;
   const [terminal, setTerminal] = useState<ProjectTerminalView>();
   const [initialOutput, setInitialOutput] = useState("");
+  // The output a terminal not yet drawn starts with is a new shell's opening.
+  const [initialIsOpening, setInitialIsOpening] = useState(false);
   const outputRef = useRef("");
   const outputSinkRef = useRef<TerminalOutputSink | undefined>(undefined);
   const [failure, setFailure] = useState<string>();
@@ -153,6 +155,7 @@ export function ZenProjectTerminalCard(props: ZenProjectTerminalCardProps) {
       const scrubbed = withoutTerminalQueries(outputRef.current);
       outputRef.current = scrubbed;
       setInitialOutput(scrubbed);
+      setInitialIsOpening(false);
       return;
     }
     const controller = new AbortController();
@@ -213,8 +216,12 @@ export function ZenProjectTerminalCard(props: ZenProjectTerminalCardProps) {
           const text = read?.text ?? "";
           const opening = answersStart ? text : withoutTerminalQueries(text);
           outputRef.current = opening;
-          if (outputSinkRef.current !== undefined) outputSinkRef.current.replace(opening);
-          else setInitialOutput(opening);
+          if (outputSinkRef.current !== undefined) {
+            outputSinkRef.current.replace(opening, answersStart);
+          } else {
+            setInitialOutput(opening);
+            setInitialIsOpening(answersStart);
+          }
           if (answersStart) latestProps.current.onStartDrawn?.();
           first = false;
         } else if (read !== undefined && read.text.length > 0) {
@@ -409,6 +416,7 @@ export function ZenProjectTerminalCard(props: ZenProjectTerminalCardProps) {
           }}
           onResize={resize}
           output={initialOutput}
+          outputIsOpening={initialIsOpening}
           shellKey={String(terminalId)}
         />
       </TerminalLinkActionsContext>

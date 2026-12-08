@@ -461,6 +461,20 @@ export class TerminalService {
     return this.#programOf(record.shell, record.process?.runningProgram?.());
   }
 
+  /**
+   * The same name, read once first when no window read the terminal within
+   * the watch's active interval, for at most `withinMs`; a read that fails or
+   * takes longer leaves the last name. For a window opening a shell it will
+   * name, and may close.
+   */
+  async settledRunningProgram(terminalId: string, withinMs: number): Promise<string | undefined> {
+    await this.#terminals
+      .get(terminalId)
+      ?.process?.settledRunningProgram?.(withinMs)
+      .catch(() => undefined);
+    return this.runningProgram(terminalId);
+  }
+
   #programOf(shell: string, foreground: string | undefined): string | undefined {
     return foreground === undefined || foreground === win32.basename(shell)
       ? undefined

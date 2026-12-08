@@ -474,6 +474,33 @@ describe("Xterm runtime", () => {
     session.dispose();
   });
 
+  it("answers the opening of a shell this view started, and replays a reattach unanswered", () => {
+    mocks.parsers.length = 0;
+    const deviceAttributes = (parser: FakeParser | undefined) => {
+      const found = parser?.csi.find(
+        (entry) => entry.id.final === "c" && entry.id.prefix === undefined,
+      );
+      if (found === undefined) throw new Error("no handler for device attributes");
+      return found.handler([]) ? "silent" : "answers";
+    };
+    const session = mount(document.createElement("div"), {
+      interactive: true,
+      onData: vi.fn(),
+      onResize: vi.fn(),
+      output: "\u001b[c",
+      outputIsOpening: true,
+    });
+    const parser = mocks.parsers[0];
+    // A shell that just started still waits on its questions: they are live.
+    expect(deviceAttributes(parser)).toBe("answers");
+    session.replaceOutput?.("\u001b[c");
+    expect(deviceAttributes(parser)).toBe("silent");
+    (mocks.write.mock.calls.at(-1)?.[1] as (() => void) | undefined)?.();
+    session.replaceOutput?.("\u001b[c", true);
+    expect(deviceAttributes(parser)).toBe("answers");
+    session.dispose();
+  });
+
   it("answers no query a replay repeats, and of two views of one shell only the one last focused answers", () => {
     mocks.parsers.length = 0;
     const query = (parser: FakeParser | undefined, id: CsiId) => {

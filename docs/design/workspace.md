@@ -6379,7 +6379,9 @@ only, with no telemetry and no copy kept by the shell.
   window's Terminal tool among them, a plain click opens it in the person's
   editor where the window can launch one (the desktop app); otherwise a local
   Work Project's path opens in Work's own file preview. `Mod`+click opens the
-  editor from any terminal, a Code thread's included. A relative path is read
+  editor from any terminal, a Code thread's included, except a thread on a
+  server, whose files the desktop's editor cannot reach: there it opens the
+  thread's Files tab too. A relative path is read
   from the folder its shell started in: a Code thread's working directory
   inside its checkout, or the extra folder a restart picked; a Project
   terminal's main or extra folder. The renderer never names a root: a Code
@@ -6401,7 +6403,10 @@ only, with no telemetry and no copy kept by the shell.
   the same rule as far as it can show a file, which is the Project's folder
   alone, so a path outside it says that instead. Under Strict every route
   keeps the path inside the folders the terminal is bound to (the checkout or
-  Project folder and the Project's extra folders), judged after following
+  Project folder, the Project's extra folders, and the folder the host
+  started the shell in as the host recorded it, never as a window names it,
+  such as a Work task's own worktree or a checkout's working root), judged
+  after following
   symbolic links, so a link inside the Project that points out of it is
   refused too. The host decides, from the Strict value of the thread, or of
   the Project for a Project terminal, read when the click arrives: the

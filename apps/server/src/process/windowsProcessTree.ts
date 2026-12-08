@@ -101,8 +101,18 @@ export async function stopWindowsTreeConfirmed(
   return ended ? "stopped" : "uncertain";
 }
 
-/** How long reading a shell's newest child may take before it names nothing. */
+/** How long reading a shell's newest child may take before the read fails. */
 export const WINDOWS_CHILD_READ_TIMEOUT_MS = 2_000;
+
+/**
+ * How often a Windows host reads the programs in watched terminals, at most.
+ * Each read starts a PowerShell that queries CIM, which takes most of a
+ * second and a core's worth of work on a typical machine, where `ps` takes a
+ * few milliseconds; reading every second while a person types would keep one
+ * running nearly all the time. A tab's name lags a started program by up to
+ * this long, and a close still reads the shell once before it asks.
+ */
+export const WINDOWS_RUNNING_PROGRAM_READ_MS = 5_000;
 
 /**
  * The name of the newest live process each Windows shell started, without
@@ -115,8 +125,9 @@ export const WINDOWS_CHILD_READ_TIMEOUT_MS = 2_000;
  * One query answers every shell. It asks the system's own PowerShell, from
  * System32 by absolute path and through no other shell, for the host's own
  * process list; nothing leaves the computer. A read that does not answer
- * within the timeout names nothing. It settles on `close`, once the output
- * is all read: on `exit` the last line could still be in the pipe.
+ * within the timeout, or fails, rejects, so the names last read stand. It
+ * settles on `close`, once the output is all read: on `exit` the last line
+ * could still be in the pipe.
  */
 export function readNewestWindowsChildren(
   pids: ReadonlyArray<number>,
@@ -126,7 +137,7 @@ export function readNewestWindowsChildren(
   const shells = [...new Set(pids.filter((pid) => Number.isSafeInteger(pid) && pid > 0))];
   if (shells.length === 0) return Promise.resolve(new Map());
   const filter = shells.map((pid) => `ParentProcessId=${String(pid)}`).join(" OR ");
-  return new Promise((resolve) => {
+  return new Promise((resolve, reject) => {
     let child;
     try {
       child = spawn(
@@ -140,8 +151,8 @@ export function readNewestWindowsChildren(
         ],
         { shell: false, stdio: ["ignore", "pipe", "ignore"], windowsHide: true },
       );
-    } catch {
-      resolve(new Map());
+    } catch (error) {
+      reject(error);
       return;
     }
     let output = "";
@@ -151,15 +162,16 @@ export function readNewestWindowsChildren(
     });
     const timer = setTimeout(() => {
       child.kill();
-      resolve(new Map());
+      reject(new Error("The process list did not answer in time."));
     }, timeoutMs);
-    child.once("error", () => {
+    child.once("error", (error) => {
       clearTimeout(timer);
-      resolve(new Map());
+      reject(error);
     });
     child.once("close", (code) => {
       clearTimeout(timer);
-      resolve(code === 0 ? newestChildren(output, shells) : new Map());
+      if (code === 0) resolve(newestChildren(output, shells));
+      else reject(new Error("The process list could not be read."));
     });
   });
 }

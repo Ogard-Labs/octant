@@ -2325,6 +2325,40 @@ describe("WorkspaceView tab isolation", () => {
     expect(runningProgramOf(String(busy.id))).toBeUndefined();
   });
 
+  it("closes without asking when the host says a program the tab still names has ended", async () => {
+    const terminalId = "b0000000-0000-4000-8000-000000000010";
+    const quiet = { ...codeTab("code-terminal", "Terminal 5"), terminalId } as WorkspaceTab;
+    const other = {
+      ...codeTab("code-git", "Git"),
+      id: "d0000000-0000-4000-8000-000000000010",
+    } as WorkspaceTab;
+    const base = propsFor(quiet);
+    const client = base.codeController.client!;
+    const executeOperation = client.executeOperation as ReturnType<typeof vi.fn>;
+    // The tab heard "vim" before it went behind another; the shell is at its prompt now.
+    client.watchTerminal = async function* (_request, signal) {
+      yield { terminalId, text: "", replace: true, characters: 0, state: "running" } as never;
+      await new Promise<void>((resolve) => signal.addEventListener("abort", () => resolve()));
+    };
+    const onCloseContentTab = vi.fn();
+    publishRunningProgram(String(quiet.id), "vim");
+    render(
+      <WorkspaceView
+        {...base}
+        contentTabs={new Map([[ids.pane, [quiet, other]]])}
+        onCloseContentTab={onCloseContentTab}
+      />,
+    );
+
+    fireEvent.click(await screen.findByRole("button", { name: "Close vim" }));
+
+    await waitFor(() => expect(onCloseContentTab).toHaveBeenCalledWith(ids.pane, quiet.id));
+    expect(busyTerminalPromptSnapshot()).toBeUndefined();
+    expect(executeOperation).toHaveBeenCalledWith(
+      expect.objectContaining({ kind: "stop-terminal", terminalId }),
+    );
+  });
+
   // The tab is the only thing carrying the identity, so if it goes while the
   // shell is still running there is nothing left to retry or stop it with.
   it("keeps a terminal tab when its shell will not stop", async () => {

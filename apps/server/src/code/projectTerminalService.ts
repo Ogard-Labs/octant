@@ -53,6 +53,7 @@ import {
   type TerminalSnapshot,
 } from "./terminalService";
 import { isTerminalReport } from "./terminalReports";
+import { RUNNING_PROGRAM_SETTLE_MS } from "./runningProgramWatch";
 import { defaultTerminalShell } from "./terminalShell";
 import type { WorktreePreparationService } from "./worktreePreparationService";
 
@@ -170,7 +171,7 @@ export interface ProjectTerminalServiceOptions {
     TerminalService,
     "launch" | "observe" | "readSince" | "write" | "resize" | "terminate"
   > &
-    Partial<Pick<TerminalService, "runningProgram">>;
+    Partial<Pick<TerminalService, "runningProgram" | "settledRunningProgram">>;
   readonly readProject: (projectId: ProjectId) => Project | undefined;
   /**
    * The window's own Project binding for that Project's mode; see
@@ -561,6 +562,12 @@ export class ProjectTerminalService {
     try {
       switch (command.kind) {
         case "attach":
+          // An attach names what runs now, read once if no window read the
+          // shell lately, as a close it may lead to asks from that name.
+          await this.#options.terminals.settledRunningProgram?.(
+            String(command.terminalId),
+            RUNNING_PROGRAM_SETTLE_MS,
+          );
           return this.#view(command.terminalId, owner, 0, command.replayLines);
         case "read-output":
           return this.#view(

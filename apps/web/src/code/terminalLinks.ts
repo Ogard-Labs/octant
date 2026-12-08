@@ -126,6 +126,8 @@ export function osc8LinkTarget(
   } catch {
     return undefined;
   }
+  // A drive letter (`file:///C:/x/y.ts`) stays text, as a printed one does.
+  if (/^\/[A-Za-z]:/u.test(path)) return undefined;
   const file = citedPath(path, undefined, undefined, true);
   return file === undefined ? undefined : { kind: "path", file };
 }
