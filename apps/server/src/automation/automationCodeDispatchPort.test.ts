@@ -247,6 +247,44 @@ describe("Code routine threads", () => {
     expect(await start("full-access")).toBe("full-access");
   });
 
+  it("sends a follow-up into a Full access Code thread at the thread's level", async () => {
+    const operations = {
+      execute: vi.fn(async () => ({ kind: "provider-turn-state", state: "running" })),
+    };
+    const dispatch = createAutomationCodeDispatchPort({
+      codeService: {
+        execute: vi.fn() as never,
+        bootstrap: async () => ({
+          threads: [{ id: threadId, checkoutId: "checkout-1", executionPolicy: "full-access" }],
+        }),
+      },
+      operations: operations as never,
+      evidence: { put: () => ({ contentId: "c", digest: "d", byteLength: 1 }) as never },
+      clock: () => "2026-08-10T12:00:00.000Z" as UtcTimestamp,
+      uuid: () => "aa000000-0000-4000-8000-0000000000fb",
+      projectLevel: () => "full-access",
+    });
+    const base = codeRun();
+    const run: AutomationRun = {
+      ...base,
+      definitionSnapshot: { ...base.definitionSnapshot, targetPolicy: "same-thread" },
+    };
+    await expect(
+      dispatch.startOrRecoverFirstTurn({
+        run,
+        threadId,
+        firstTurnRequestId: run.firstTurnRequestId,
+        promptDigest: automationPromptDigest(automationDispatchPromptText(run)),
+        scopeId,
+      }),
+    ).resolves.toMatchObject({ kind: "accepted" });
+    // No level named, so the turn takes the Full access the person gave the thread.
+    const command = (
+      operations.execute.mock.calls[0] as unknown as [unknown, { executionPolicy?: string }]
+    )[1];
+    expect(command.executionPolicy).toBeUndefined();
+  });
+
   it("runs a person's in-thread routine at its thread's current level, and one at the level the person picked", async () => {
     const start = startInThread;
     const following = await start({});

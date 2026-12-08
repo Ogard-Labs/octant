@@ -2652,6 +2652,28 @@ describe("WorkTurnService", () => {
     );
   });
 
+  it("runs a routine's turn at the level it was given above its thread's and records the level it used", async () => {
+    const seen: Array<WorkAccess | undefined> = [];
+    const fixture = serviceFixture({
+      threadAccess: "ask-first",
+      turnRuntime: {
+        run: async (input) => {
+          seen.push(input.access);
+          return { kind: "completed", response: "Done" };
+        },
+      },
+    });
+    const result = await fixture.service.startFirstTurn(ids.window, startCommand(), {
+      runLevel: "full-access",
+    });
+    await fixture.waitForIdle();
+    expect(seen).toEqual(["full-access"]);
+    expect(result.kind === "accepted" && result.turn.capabilities).toMatchObject({
+      shell: "full-access",
+      confinement: "unconfined",
+    });
+  });
+
   describe("a thread started from a session begun outside Octant", () => {
     const cursor = decodeProviderResumeCursor({ driverKind: "claude", value: "outside-cursor" });
     const withSessions = (
