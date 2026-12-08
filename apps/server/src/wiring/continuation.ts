@@ -471,6 +471,16 @@ export function wireContinuation(deps: ContinuationDependencies) {
       }),
     );
     agentResultDeliveryService.start();
+    // The turn as `wait` records it: a Work turn by its turn id, which its
+    // steered records name by request id instead.
+    const helperQuestionTurn = (run: AgentRun): string | undefined => {
+      const threadId = String(run.parentThreadId);
+      const live = deps.liveTurns.connection(threadId);
+      if (!turnTakesHelperQuestion(live)) return undefined;
+      return run.workspaceReceipt.mode === "work"
+        ? workTurnProjection.latestForThread(decodeWorkThreadId(threadId))?.turnId
+        : newestTurnKey(run.workspaceReceipt.mode, threadId);
+    };
     // A helper's question reaches its parent agent: steered into a running
     // turn that takes a note, or as one wake turn once the parent is idle.
     const helperQuestionDelivery = new HelperQuestionDeliveryService({
@@ -478,16 +488,7 @@ export function wireContinuation(deps: ContinuationDependencies) {
       pending: (threadId, requestId) => deps.nativeHarnessQuestions.owns(threadId, requestId),
       note: (run, requestId) => deps.helperQuestions.question(run, requestId),
       markParent: (run, requestId) => deps.helperQuestions.markQuestion(run, requestId),
-      // The turn as `wait` records it: a Work turn by its turn id, which
-      // its steered records name by request id instead.
-      steerableTurn: (run) => {
-        const threadId = String(run.parentThreadId);
-        const live = deps.liveTurns.connection(threadId);
-        if (!turnTakesHelperQuestion(live)) return undefined;
-        return run.workspaceReceipt.mode === "work"
-          ? workTurnProjection.latestForThread(decodeWorkThreadId(threadId))?.turnId
-          : newestTurnKey(run.workspaceReceipt.mode, threadId);
-      },
+      steerableTurn: helperQuestionTurn,
       reportedInTurn: (entry, turnKey) =>
         deps.helperQuestions.reportedInTurn(entry.run, entry.requestId, turnKey),
       steer: async (entry, turnKey, message) => {
@@ -496,6 +497,11 @@ export function wireContinuation(deps: ContinuationDependencies) {
         const steer = live?.connection.steer;
         if (live === undefined || steer === undefined || !turnTakesHelperQuestion(live))
           return "not-steered";
+        // The pass read its turn before it marked and composed this note; a
+        // turn that ended since would file the note under the wrong turn.
+        const liveTurn = helperQuestionTurn(entry.run);
+        if (liveTurn === undefined) return "not-steered";
+        if (liveTurn !== turnKey) return "turn-changed";
         // The runtime frames a host-relayed helper's words apart from the person's.
         const outcome = await Effect.runPromise(
           steer({ sessionId: live.sessionId, message, source: "agent-result" }).pipe(

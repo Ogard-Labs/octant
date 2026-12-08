@@ -894,6 +894,58 @@ export function agentRunReviewerUnavailable(
   );
 }
 
+/**
+ * Marks the parent before it reads a helper's words, a reply or a question
+ * alike. A child that read nothing from outside relays only what its
+ * parent's own brief gave it, so under Strict its words leave the parent
+ * unmarked and do not cost the parent its next helper. A child whose mark
+ * cannot be read is treated as marked.
+ */
+export function recordHelperWordsIngestion(
+  gate: {
+    readonly strict?: () => boolean;
+    readonly childMarked?: (run: AgentRun) => boolean;
+    readonly record: (run: AgentRun) => boolean;
+  },
+  run: AgentRun,
+): boolean {
+  if (gate.strict?.() === true && gate.childMarked?.(run) === false) return true;
+  return gate.record(run);
+}
+
+/**
+ * What stops a parent's agent from steering its helper: a follow-up and an
+ * answer alike. Only a follow-up starts a new turn, so only it waits out a
+ * host draining before an update (a draining host lets running turns end, and
+ * an answer ends one), and only it may ask the person about outside content
+ * the thread read; an answer is refused where a follow-up would ask, so the
+ * person answers on the question's own card rather than on a second one.
+ */
+export async function helperSteerRefusal(
+  options: Pick<
+    AgentRunDelegationOptions,
+    "admission" | "isPaused" | "isTainted" | "askMarkedDelegation"
+  >,
+  startsTurn: boolean,
+  signal?: AbortSignal,
+): Promise<{ readonly reason: string; readonly message?: string } | undefined> {
+  if (options.admission.settings.current().creationPosture !== "automatic")
+    return { reason: "creation-posture-off" };
+  if (options.isPaused?.()) return { reason: "session-paused" };
+  if (startsTurn) {
+    const drainRefusal = options.admission.drainRefusal?.();
+    if (drainRefusal !== undefined) return { reason: "unavailable", message: drainRefusal };
+  }
+  if (options.isTainted?.() === true) {
+    const allowed =
+      startsTurn &&
+      options.askMarkedDelegation !== undefined &&
+      (await options.askMarkedDelegation(signal));
+    if (!allowed) return { reason: "delegate-tainted", message: TAINTED_DELEGATION_MESSAGE };
+  }
+  return undefined;
+}
+
 export async function followUpAgentRunDelegation(
   options: AgentRunDelegationOptions,
   input: AgentRunFollowUpInput,
@@ -910,14 +962,8 @@ export async function followUpAgentRunDelegation(
     return { status: "refused", reason: "invalid-follow-up" };
   }
   if (request.message === undefined) return { status: "refused", reason: "invalid-follow-up" };
-  if (options.admission.settings.current().creationPosture !== "automatic")
-    return { status: "refused", reason: "creation-posture-off" };
-  if (options.isPaused?.()) return { status: "refused", reason: "session-paused" };
-  const drainRefusal = options.admission.drainRefusal?.();
-  if (drainRefusal !== undefined)
-    return { status: "refused", reason: "unavailable", message: drainRefusal };
-  if (await markedDelegationRefused(options, signal))
-    return { status: "refused", reason: "delegate-tainted", message: TAINTED_DELEGATION_MESSAGE };
+  const refusal = await helperSteerRefusal(options, true, signal);
+  if (refusal !== undefined) return { status: "refused", ...refusal };
   const run = options.persistence.getById(request.runId);
   if (run === undefined || String(run.parentThreadId) !== options.parentThreadId)
     return { status: "refused", reason: "run-not-found" };

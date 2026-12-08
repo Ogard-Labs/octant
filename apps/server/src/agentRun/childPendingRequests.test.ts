@@ -30,6 +30,7 @@ import { openSqlite } from "../persistence/sqlitePort";
 import {
   answerChildQuestionAsAgent,
   listChildPendingRequests,
+  markHelperQuestionWords,
   windowMayListChildParent,
   windowMayListChildThread,
   type ChildParentReads,
@@ -182,7 +183,11 @@ function fixture() {
       summary: input.summary ?? "shell: bun run test",
       approvalClass: "child-provider-action",
     });
-  const askQuestion = (prompt = "Which fixture should I use?", questionnaire?: Questionnaire) =>
+  const askQuestion = (
+    prompt = "Which fixture should I use?",
+    questionnaire?: Questionnaire,
+    secret?: true,
+  ) =>
     questions.ask({
       threadId: parentThread,
       mode: "work",
@@ -190,6 +195,7 @@ function fixture() {
       source,
       prompt,
       ...(questionnaire === undefined ? {} : { questionnaire }),
+      ...(secret === undefined ? {} : { secret }),
       options: ["a", "b"],
     });
   const list = (
@@ -293,6 +299,59 @@ describe("subagent pending requests", () => {
     expect(questions.waiting()).toEqual(waiting);
     expect(await answerAs("a")).toBe("answered");
     await expect(asked).resolves.toMatchObject({ status: "answered", answer: "a" });
+  });
+
+  it("marks the parent for a helper's question only when its words are shown, and not for a helper that read nothing from outside under Strict", () => {
+    const { questions, sessions, askQuestion } = fixture();
+    void askQuestion("Paste the deploy token", undefined, true);
+    void askQuestion();
+    const [secretId, shownId] = questions.waiting().map(({ questionId }) => questionId);
+    const marked: string[] = [];
+    const mark = (requestId: string, gate: { strict: boolean; childMarked: boolean }) =>
+      markHelperQuestionWords(
+        { questions, readSession: (threadId) => sessions.read(threadId) },
+        childRun,
+        requestId,
+        {
+          strict: () => gate.strict,
+          childMarked: () => gate.childMarked,
+          record: (run) => {
+            marked.push(String(run.id));
+            return true;
+          },
+        },
+      );
+
+    expect(mark(secretId ?? "", { strict: false, childMarked: true })).toBe(true);
+    expect(mark("not-a-waiting-question", { strict: false, childMarked: true })).toBe(true);
+    expect(marked).toEqual([]);
+    expect(mark(shownId ?? "", { strict: true, childMarked: false })).toBe(true);
+    expect(marked).toEqual([]);
+    expect(mark(shownId ?? "", { strict: true, childMarked: true })).toBe(true);
+    expect(mark(shownId ?? "", { strict: false, childMarked: false })).toBe(true);
+    expect(marked).toEqual([childRunId, childRunId]);
+  });
+
+  it("releases a helper whose question is cancelled even when the journal refuses the cancellation", async () => {
+    const { questions, sessions } = fixture();
+    const abort = new AbortController();
+    const asked = questions.ask({
+      threadId: parentThread,
+      mode: "work",
+      lead,
+      source,
+      prompt: "Which fixture should I use?",
+      options: [],
+      signal: abort.signal,
+    });
+    vi.spyOn(sessions, "settleQuestion").mockImplementation(() => {
+      throw new Error("The journal refused the append.");
+    });
+
+    abort.abort();
+
+    await expect(asked).resolves.toMatchObject({ status: "cancelled" });
+    expect(questions.waiting()).toEqual([]);
   });
 
   it("does not list the lead's own approval", async () => {

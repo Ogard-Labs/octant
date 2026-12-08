@@ -54,6 +54,12 @@ export type HelperQuestionDispatch =
   | { readonly kind: "dispatched" }
   | { readonly kind: "deferred"; readonly detail: string }
   /**
+   * The parent takes no turn until its person changes it (marked Done, or
+   * archived). Nothing is retried on a timer meanwhile: the commit that
+   * changes the parent offers the question again while it still waits.
+   */
+  | { readonly kind: "held"; readonly detail: string }
+  /**
    * Only for a parent that no longer exists, so the wake could never land.
    * Every other refusal defers: an admission can refuse for a while (a
    * working folder briefly unmounted), and a question that settled meanwhile
@@ -63,10 +69,13 @@ export type HelperQuestionDispatch =
 
 export interface HelperQuestionDeliveryModePort {
   /**
-   * Whether a turn the parent journaled already carried this question. A
-   * question so told is never told again, even beside a new one.
+   * Whether a turn the parent journaled already carried this question, or
+   * undefined while the parent's history cannot say. A question so told is
+   * never told again, even beside a new one. Asked once per question: after
+   * that only this service journals its wakes, and a port that tried one
+   * reads the journal itself, so a retry reads no whole thread.
    */
-  readonly alreadyTold?: (parentThreadId: string, requestId: string) => boolean;
+  readonly alreadyTold?: (parentThreadId: string, requestId: string) => boolean | undefined;
   readonly dispatch: (
     parentThreadId: string,
     mark: HelperQuestionDeliveryMark,
@@ -91,12 +100,17 @@ export interface HelperQuestionDeliveryServiceOptions {
   readonly steerableTurn: (run: AgentRun) => string | undefined;
   /** Whether `wait` already told this turn about the question. */
   readonly reportedInTurn: (entry: HelperQuestionEntry, turnKey: string) => boolean;
-  /** Steers the note into the running turn and journals that it did. */
+  /**
+   * Steers the note into the running turn `turnKey` and journals that it did
+   * under that turn. When another turn runs by now it steers nothing and
+   * answers `turn-changed`, so a note is never filed under a turn it did not
+   * enter.
+   */
   readonly steer: (
     entry: HelperQuestionEntry,
     turnKey: string,
     message: string,
-  ) => Promise<"steered" | "not-steered">;
+  ) => Promise<"steered" | "not-steered" | "turn-changed">;
   readonly ports: {
     readonly chat: HelperQuestionDeliveryModePort;
     readonly work: HelperQuestionDeliveryModePort;
@@ -116,6 +130,8 @@ interface WaitingQuestion {
   readonly requestId: string;
   /** The running turns this question was already told in. */
   readonly toldIn: Set<string>;
+  /** No journaled wake carried it when the parent's turns were last read. */
+  untoldOnRecord: boolean;
   /**
    * A wake for it is in flight. A Chat wake resolves only once its turn
    * ends, so the parent is not held for it: a question asked meanwhile is
@@ -131,6 +147,8 @@ interface PendingParent {
   evaluating: boolean;
   /** A commit or question arrived mid-pass; look again once the pass ends. */
   reoffer: boolean;
+  /** Commits that may have freed the parent, counted to catch one during a wake. */
+  commits: number;
 }
 
 /**
@@ -218,7 +236,12 @@ export function helperQuestionNote(
       run.routingReceipt.mode === "work"
         ? sanitizeRequestText(run.task, "Subagent task")
         : run.task;
-    const task = written.length > 200 ? `${cutWhole(written, 199)}…` : written;
+    // The task is the parent's own brief, but it is shown inside the note
+    // the helper's words are framed in: on one line and escaped like them,
+    // so a line break or a tag in it cannot pass for a host line or close
+    // the frame.
+    const oneLine = framed(written.replace(/\s+/g, " ").trim());
+    const task = oneLine.length > 200 ? `${cutWhole(oneLine, 199)}…` : oneLine;
     const named = `Helper runId ${String(run.id)}, requestId ${requestId}. Its task: ${task}`;
     if (note === undefined) return `${named}\nIts question could not be shown here.`;
     if (note.kind === "secret")
@@ -294,6 +317,7 @@ export class HelperQuestionDeliveryService {
         timer: undefined,
         evaluating: false,
         reoffer: false,
+        commits: 0,
       };
       this.#parents.set(input.threadId, parent);
     }
@@ -301,6 +325,7 @@ export class HelperQuestionDeliveryService {
       runId: input.runId,
       requestId: input.requestId,
       toldIn: new Set(),
+      untoldOnRecord: false,
       dispatching: false,
     });
     this.#offer(parent);
@@ -319,7 +344,9 @@ export class HelperQuestionDeliveryService {
     for (const event of append.events) {
       for (const threadId of parentThreadsACommitMayFree(event, this.#options.onError)) {
         const parent = this.#parents.get(threadId);
-        if (parent !== undefined) this.#offer(parent);
+        if (parent === undefined) continue;
+        parent.commits += 1;
+        this.#offer(parent);
       }
     }
   }
@@ -433,6 +460,12 @@ export class HelperQuestionDeliveryService {
           }
           const steered = await this.#options.steer(question, turnKey, this.#steeredNote(question));
           if (steered === "steered") held.toldIn.add(turnKey);
+          // The parent moved on to another turn while this pass steered:
+          // look again, so the rest are told in the turn now running.
+          if (steered === "turn-changed") {
+            parent.reoffer = true;
+            return;
+          }
         }
         // The commit that ends this turn offers what still waits again.
         return;
@@ -446,29 +479,57 @@ export class HelperQuestionDeliveryService {
           : mode === "work"
             ? this.#options.ports.work
             : this.#options.ports.code;
-      const untold = waiting.filter((question) => {
-        if (port.alreadyTold?.(parent.parentThreadId, question.requestId) !== true) return true;
-        parent.questions.delete(question.requestId);
-        return false;
-      });
+      const untold: Array<HelperQuestionEntry & WaitingQuestion> = [];
+      let unsure = false;
+      for (const question of waiting) {
+        const held = parent.questions.get(question.requestId);
+        if (held === undefined) continue;
+        if (!held.untoldOnRecord) {
+          const told =
+            port.alreadyTold === undefined
+              ? false
+              : port.alreadyTold(parent.parentThreadId, question.requestId);
+          if (told === undefined) {
+            unsure = true;
+            continue;
+          }
+          if (told) {
+            parent.questions.delete(question.requestId);
+            continue;
+          }
+          held.untoldOnRecord = true;
+        }
+        untold.push(question);
+      }
+      // A question whose history cannot say yet is looked at again later.
+      if (unsure) this.#armTimer(parent);
       // A wake is a billed provider turn; one that holds only questions the
       // person alone can answer (a secret, a question set the agent cannot
       // see) would tell the agent nothing it can act on, and the person has
-      // the card. Those questions have had their turn.
+      // the card. Those questions have had their turn. One whose words could
+      // not be read just now is neither: it stays for a later pass.
+      const notes = new Map(
+        untold.map((question) => [
+          question.requestId,
+          this.#options.note(question.run, question.requestId),
+        ]),
+      );
       const theAgents = untold.filter((question) => {
-        const note = this.#options.note(question.run, question.requestId);
+        const note = notes.get(question.requestId);
         return note !== undefined && note.kind !== "secret" && note.questionSetWithheld !== true;
       });
+      const thePersons = untold.filter((question) => {
+        const note = notes.get(question.requestId);
+        return note !== undefined && !theAgents.includes(question);
+      });
       if (theAgents.length === 0) {
-        for (const question of untold) parent.questions.delete(question.requestId);
+        for (const question of thePersons) parent.questions.delete(question.requestId);
+        if (thePersons.length < untold.length && parent.timer === undefined) this.#armTimer(parent);
         return;
       }
       // The agent's own questions lead, so a full wake never fills with ones
       // only the person can answer while the agent's waits for the next.
-      const batch = [
-        ...theAgents,
-        ...untold.filter((question) => !theAgents.includes(question)),
-      ].slice(0, MAX_HELPER_QUESTION_DELIVERY_BATCH_SIZE);
+      const batch = [...theAgents, ...thePersons].slice(0, MAX_HELPER_QUESTION_DELIVERY_BATCH_SIZE);
       if (batch[0] === undefined) return;
       wake = {
         batch,
@@ -502,6 +563,7 @@ export class HelperQuestionDeliveryService {
       if (!again) this.#rest(parent);
       return;
     }
+    const commitsBefore = parent.commits;
     let result: HelperQuestionDispatch;
     try {
       result = await wake.port.dispatch(parent.parentThreadId, wake.mark, wake.prompt);
@@ -514,10 +576,16 @@ export class HelperQuestionDeliveryService {
       if (held === undefined) continue;
       held.dispatching = false;
       // Dispatched or refused, these questions have had their one wake.
-      if (result.kind !== "deferred") parent.questions.delete(question.requestId);
+      if (result.kind === "dispatched" || result.kind === "refused")
+        parent.questions.delete(question.requestId);
     }
     if (this.#parents.get(parent.parentThreadId) !== parent) return;
     if (result.kind === "deferred") this.#armTimer(parent);
+    // Held until the parent changes; a change during this wake was already
+    // offered while the wake was in flight, so offer it again now.
+    else if (result.kind === "held") {
+      if (parent.commits !== commitsBefore) this.#offer(parent);
+    }
     // A Chat wake settles only after its turn ended, so the commit that ended
     // it found the wake still in flight: look again now rather than later.
     else if (parent.questions.size > 0) this.#offer(parent);
@@ -602,11 +670,10 @@ export function createChatHelperQuestionDeliveryPort(input: {
       const parent = input.readThread(threadId);
       if (parent === undefined || parent.lifecycle === "deleting" || parent.lifecycle === "deleted")
         return { kind: "refused", detail: "The parent Chat thread is gone." };
-      if (told(parentThreadId, markedIds(mark)) === true) return { kind: "dispatched" };
       // A person's Done mark holds the question on its card: a wake now
       // would reopen the thread.
       if (parent.completedAt !== undefined)
-        return { kind: "deferred", detail: "The parent Chat thread is marked Done." };
+        return { kind: "held", detail: "The parent Chat thread is marked Done." };
       try {
         const thread = input.chat.read(threadId).thread;
         const result = await input.chat.execute({
@@ -619,7 +686,10 @@ export function createChatHelperQuestionDeliveryPort(input: {
           ? receipt(mark, result.turn.delivery)
           : { kind: "deferred", detail: "The wake was not admitted." };
       } catch (error) {
-        return { kind: "deferred", detail: detailOf(error) };
+        // Only the journal can say whether a wake that threw still told it.
+        return told(parentThreadId, markedIds(mark)) === true
+          ? { kind: "dispatched" }
+          : { kind: "deferred", detail: detailOf(error) };
       }
     },
   };
@@ -644,8 +714,9 @@ export function createWorkHelperQuestionDeliveryPort(input: {
       const thread = input.readThread(decodeWorkThreadId(parentThreadId));
       if (thread === undefined || thread.lifecycle === "deleting" || thread.lifecycle === "deleted")
         return { kind: "refused", detail: "The parent Work thread is gone." };
-      if (told(parentThreadId, markedIds(mark)) === true) return { kind: "dispatched" };
-      if (thread.bindingRevisionId === undefined || thread.completionConfirmed === true)
+      if (thread.completionConfirmed === true)
+        return { kind: "held", detail: "The parent Work thread is marked Done." };
+      if (thread.bindingRevisionId === undefined)
         return { kind: "deferred", detail: "The parent Work thread cannot take a turn now." };
       try {
         const result = await input.startFirstTurn(ROUTINE_HOST_SCOPE_ID, {
@@ -669,7 +740,9 @@ export function createWorkHelperQuestionDeliveryPort(input: {
           ? receipt(mark, result.turn.delivery)
           : { kind: "deferred", detail: "The wake was not admitted." };
       } catch (error) {
-        return { kind: "deferred", detail: detailOf(error) };
+        return told(parentThreadId, markedIds(mark)) === true
+          ? { kind: "dispatched" }
+          : { kind: "deferred", detail: detailOf(error) };
       }
     },
   };
@@ -699,7 +772,8 @@ export function createCodeHelperQuestionDeliveryPort(input: {
   const told = (threadId: string, requestIds: ReadonlyArray<string>) =>
     toldIn(() => input.turnDeliveryMarks(threadId), requestIds);
   return {
-    alreadyTold: (parentThreadId, requestId) => told(parentThreadId, [requestId]) === true,
+    // Undefined while the thread's history is being rebuilt and cannot say.
+    alreadyTold: (parentThreadId, requestId) => told(parentThreadId, [requestId]),
     dispatch: async (parentThreadId, mark, prompt) => {
       if (!input.isEnabled())
         return { kind: "deferred", detail: "Code is turned off on this host." };
@@ -709,17 +783,11 @@ export function createCodeHelperQuestionDeliveryPort(input: {
       // An archived parent takes no turn until the person restores it; the
       // question waits on its card meanwhile.
       if (thread.lifecycle !== "active")
-        return { kind: "deferred", detail: "The parent Code thread is archived." };
-      // A turn that journaled the mark told the question, however it ended:
-      // it is never told again.
-      const already = told(thread.id, markedIds(mark));
-      if (already === undefined)
-        return { kind: "deferred", detail: "The parent Code thread's history is being rebuilt." };
-      if (already) return { kind: "dispatched" };
+        return { kind: "held", detail: "The parent Code thread is archived." };
       // A person's Done mark holds the question on its card: a wake now
       // would reopen the thread.
       if (thread.completedAt !== undefined)
-        return { kind: "deferred", detail: "The parent Code thread is marked Done." };
+        return { kind: "held", detail: "The parent Code thread is marked Done." };
       if (
         input.stageEvidence === undefined ||
         input.executeOperation === undefined ||

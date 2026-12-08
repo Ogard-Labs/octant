@@ -20,6 +20,8 @@ import {
   agentRunDelegationCapabilities,
   agentRunStopReason,
   followUpAgentRunDelegation,
+  helperSteerRefusal,
+  recordHelperWordsIngestion,
   budgetedAgentRunChildren,
   collectAgentRunResult,
   recordAgentRunResultConsumption,
@@ -418,7 +420,14 @@ function parseInput(inputJson: string): AgentsToolInput | undefined {
     operation !== "answer"
   )
     return undefined;
-  const requestId = record.requestId;
+  // An earlier wording told agents that `wait` takes a remote helper's
+  // requestId, and a resumed session may still hold it: `wait` takes it as
+  // that helper's runId.
+  const waitRequestId =
+    operation === "wait" && typeof record.requestId === "string" && record.requestId.length <= 128
+      ? record.requestId
+      : undefined;
+  const requestId = waitRequestId === undefined ? record.requestId : undefined;
   const answerText = record.answer;
   if (
     (requestId !== undefined || answerText !== undefined || operation === "answer") &&
@@ -477,7 +486,8 @@ function parseInput(inputJson: string): AgentsToolInput | undefined {
   if (targetMemberId !== undefined && typeof targetMemberId !== "string") return undefined;
   const targetProjectId = record.targetProjectId;
   if (targetProjectId !== undefined && typeof targetProjectId !== "string") return undefined;
-  const runId = record.runId;
+  const runId =
+    record.runId === undefined && record.runIds === undefined ? waitRequestId : record.runId;
   if (runId !== undefined && typeof runId !== "string") return undefined;
   const runIds = record.runIds;
   if (
@@ -615,10 +625,15 @@ export function createAgentsManagedTools(options: AgentsManagedToolsOptions): Ap
    * does not cost the parent its next helper. A child whose mark cannot be
    * read is treated as marked.
    */
-  const recordWaitedResultIngestion = (run: AgentRun): boolean => {
-    if (options.strict?.() === true && options.childMarked?.(run) === false) return true;
-    return options.recordResultIngestion(run);
-  };
+  const recordWaitedResultIngestion = (run: AgentRun): boolean =>
+    recordHelperWordsIngestion(
+      {
+        ...(options.strict === undefined ? {} : { strict: options.strict }),
+        ...(options.childMarked === undefined ? {} : { childMarked: options.childMarked }),
+        record: options.recordResultIngestion,
+      },
+      run,
+    );
   /**
    * What a child waits on its person for, as this thread may read it, before
    * any mark: a question's words only within `roomBytes` and the question
@@ -1515,6 +1530,18 @@ export function createAgentsManagedTools(options: AgentsManagedToolsOptions): Ap
         const run = childRun(input.runId);
         if (run === undefined) return failure("run-not-found");
         if (options.answerChildQuestion === undefined) return failure("tool-unavailable");
+        // An answer sends the agent's words into the helper as a follow-up
+        // does, so it meets the same gates; where those would refuse or ask
+        // the person, the person answers on the question's card.
+        const steerRefusal = await helperSteerRefusal(options, false, signal);
+        if (steerRefusal !== undefined)
+          return answer({
+            status: "refused",
+            reason: steerRefusal.reason,
+            runId: String(run.id),
+            requestId: input.requestId,
+            message: `${steerRefusal.message === undefined ? "" : `${steerRefusal.message} `}The question still waits; the person answers it on its card.`,
+          });
         const outcome = await options.answerChildQuestion(
           { run, requestId: input.requestId, answer: input.answer },
           signal,

@@ -158,7 +158,7 @@ export class NativeHarnessQuestionStore {
   ): Promise<SettledQuestionOutcome & { readonly questionId: NativeHarnessQuestionId }> {
     return new Promise((resolve) => {
       let settling = false;
-      const settle = (outcome: SettledQuestionOutcome, actor?: EventActor) => {
+      const settle = (outcome: SettledQuestionOutcome, actor?: EventActor, aborted = false) => {
         const waiter = this.#waiters.get(String(questionId));
         if (waiter === undefined || settling) return;
         settling = true;
@@ -175,6 +175,12 @@ export class NativeHarnessQuestionStore {
               : outcome,
             actor,
           );
+        } catch (error) {
+          // The call that asked is gone, and its abort fires once: kept
+          // waiting, the asker would never be released. The journal still
+          // shows the question pending, as after a restart, and an answer
+          // can settle it there.
+          if (!aborted) throw error;
         } finally {
           settling = false;
         }
@@ -192,7 +198,7 @@ export class NativeHarnessQuestionStore {
         ...(input.questionnaire === undefined ? {} : { questionnaire: input.questionnaire }),
         ...(input.secret === true ? { secret: true } : {}),
         resolve: settle,
-        onAbort: () => settle({ status: "cancelled" }),
+        onAbort: () => settle({ status: "cancelled" }, undefined, true),
         signal: input.signal,
       };
       this.#waiters.set(String(questionId), waiter);

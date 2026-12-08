@@ -119,6 +119,8 @@ function tool(
       | boolean
       | ((target: { readonly providerInstanceId: string; readonly modelId: string }) => boolean);
     answerChildQuestion?: Parameters<typeof createAgentsManagedTools>[0]["answerChildQuestion"];
+    paused?: boolean;
+    askMarkedDelegation?: () => Promise<boolean>;
   } = {},
 ) {
   const calls: string[] = [];
@@ -220,6 +222,10 @@ function tool(
       listTargets: (executionPolicy) =>
         options.listTargetsAt?.(executionPolicy) ?? options.targets ?? TARGETS,
       isTainted: () => options.tainted ?? false,
+      ...(options.paused === undefined ? {} : { isPaused: () => options.paused === true }),
+      ...(options.askMarkedDelegation === undefined
+        ? {}
+        : { askMarkedDelegation: options.askMarkedDelegation }),
       ...(options.strict === undefined ? {} : { strict: () => options.strict === true }),
       ...(options.childMarked === undefined
         ? {}
@@ -2544,7 +2550,7 @@ describe("a helper waiting on its person", () => {
     }
   });
 
-  it("answers wait at once while a helper on another member waits on a person there", async () => {
+  it("answers wait at once while a helper on another member waits on a person there, named by runId or by its requestId", async () => {
     const remote: RemoteDelegationPort = {
       start: async () => ({ status: "refused", reason: "unused", message: "unused" }) as never,
       list: () => [
@@ -2564,13 +2570,21 @@ describe("a helper waiting on its person", () => {
     const { set } = tool({ remote });
 
     const waited = await call(set, { operation: "wait", runId: "remote-1", timeoutMs: 120_000 });
+    // An earlier wording named the helper by its requestId, and a resumed
+    // session may still do so.
+    const waitedByRequestId = await call(set, {
+      operation: "wait",
+      requestId: "remote-1",
+      timeoutMs: 120_000,
+    });
     const listed = await call(set, { operation: "status" });
 
-    expect(waited.result).toMatchObject({
-      status: "waiting-on-person",
-      runId: "remote-1",
-      waitingOn: { kind: "person-at-member" },
-    });
+    for (const result of [waited.result, waitedByRequestId.result])
+      expect(result).toMatchObject({
+        status: "waiting-on-person",
+        runId: "remote-1",
+        waitingOn: { kind: "person-at-member" },
+      });
     expect(listed.result).toMatchObject({
       remoteChildren: [{ requestId: "remote-1", waitingOn: { kind: "person-at-member" } }],
     });
@@ -3105,6 +3119,64 @@ describe("a parent agent answering its helper's question", () => {
         }),
       },
     ]);
+  });
+
+  it("refuses an answer where a follow-up would be refused or would ask the person, leaving the question for the person's card", async () => {
+    const asked: string[] = [];
+    const gates = [
+      { gate: { posture: "off" as const }, reason: "creation-posture-off" },
+      { gate: { paused: true }, reason: "session-paused" },
+      {
+        gate: {
+          tainted: true,
+          askMarkedDelegation: async () => {
+            asked.push("ask");
+            return true;
+          },
+        },
+        reason: "delegate-tainted",
+      },
+    ];
+    for (const { gate, reason } of gates) {
+      const session = parentSession({ kind: "question" });
+      const { set } = tool({
+        runs: [running],
+        answerChildQuestion: session.answerChildQuestion,
+        ...gate,
+      });
+
+      const refused = await call(set, {
+        operation: "answer",
+        runId: String(running.id),
+        requestId: QUESTION,
+        answer: "main",
+      });
+
+      expect(refused.result).toMatchObject({ status: "refused", reason, requestId: QUESTION });
+      expect((refused.result as { message: string }).message).toContain(
+        "the person answers it on its card",
+      );
+      expect(session.answers).toEqual([]);
+    }
+    expect(asked).toEqual([]);
+  });
+
+  it("answers a helper's question while the host drains, since the answer ends a running turn rather than starting one", async () => {
+    const session = parentSession({ kind: "question" });
+    const { set } = tool({
+      runs: [running],
+      answerChildQuestion: session.answerChildQuestion,
+      drainRefusal: () => HOST_DRAINING_REFUSAL,
+    });
+
+    const answered = await call(set, {
+      operation: "answer",
+      runId: String(running.id),
+      requestId: QUESTION,
+      answer: "main",
+    });
+
+    expect(answered.result).toMatchObject({ status: "answered", requestId: QUESTION });
   });
 
   it("refuses to answer a secret question", async () => {

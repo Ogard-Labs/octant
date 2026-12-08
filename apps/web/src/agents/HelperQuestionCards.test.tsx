@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { HelperQuestionCards } from "./HelperQuestionCards";
 
 describe("the card for a wake about agents' questions", () => {
-  it("shows the helper's words as the helper wrote them, not as escaped for the agent", () => {
+  it("shows the helper's words and task as written, not as escaped for the agent", () => {
     render(
       <HelperQuestionCards
         text={
@@ -12,7 +12,7 @@ describe("the card for a wake about agents' questions", () => {
       />,
     );
     expect(screen.getByText(/Return Array<string> & keep &lt; as typed\?/)).toBeTruthy();
-    // Only the helper's framed words are undone; the host's own lines stay as sent.
-    expect(screen.getByText(/Its task: Fix &lt;it&gt;/)).toBeTruthy();
+    // The task is escaped as the words are, and shown as written too.
+    expect(screen.getByText(/Its task: Fix <it>/)).toBeTruthy();
   });
 });
