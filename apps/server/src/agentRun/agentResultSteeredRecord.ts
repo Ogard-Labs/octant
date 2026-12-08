@@ -35,7 +35,7 @@ const decodeAggregateVersion = Schema.decodeUnknownSync(AggregateVersion);
 const decodeEventId = Schema.decodeUnknownSync(EventId);
 const decodeCorrelationId = Schema.decodeUnknownSync(CorrelationId);
 
-/** Journal reads stop here; a thread steered into this often lists no more. */
+/** Journal reads keep a thread's newest this many; older ones are not listed. */
 const MAX_STEERED_RECORDS_PER_THREAD = 1_000;
 
 /**
@@ -102,28 +102,26 @@ export function agentResultSteeredFrom(envelope: EventEnvelope): AgentResultStee
   }
 }
 
-/** Every steered delivery journaled for one parent thread, in journal order. */
+/**
+ * A parent thread's steered deliveries, its newest 1,000 oldest first. A
+ * thread steered into more often than that loses its oldest cards, never the
+ * ones of its newest turns: reading from the start kept the first 1,000.
+ */
 export function readAgentResultsSteered(
-  journal: Pick<Journal, "replayAggregateTypeForThread">,
+  journal: Pick<Journal, "latestAggregateTypeForThread">,
   threadId: string,
 ): ReadonlyArray<AgentResultSteered> {
-  const records: AgentResultSteered[] = [];
-  let afterSequence = 0;
-  while (records.length < MAX_STEERED_RECORDS_PER_THREAD) {
-    const batch = journal.replayAggregateTypeForThread({
+  return journal
+    .latestAggregateTypeForThread({
       aggregateType: AGENT_RESULT_STEERING_AGGREGATE_TYPE,
       threadId,
-      afterSequence,
-      limit: 200,
-    });
-    for (const envelope of batch) {
-      afterSequence = envelope.globalSequence;
+      limit: MAX_STEERED_RECORDS_PER_THREAD,
+    })
+    .flatMap((envelope) => {
       const record = agentResultSteeredFrom(envelope);
-      if (record !== undefined) records.push(record);
-    }
-    if (batch.length < 200) break;
-  }
-  return records;
+      return record === undefined ? [] : [record];
+    })
+    .reverse();
 }
 
 /**
