@@ -28,9 +28,9 @@ import type { AutomationCapacityAdmissionPort } from "./automationModeDispatchPo
  * holds at most one admission at a time, so a second attempt that overlaps
  * the first waits instead of taking a second slot. An admission held longer
  * than the launch claim's lease belongs to a launch that never settled: its
- * claim has expired and the run may be launched again, so the admission is
- * given up (its slot frees and its usage stays counted at the estimate, as for
- * work whose end nobody saw) and a fresh one is taken.
+ * claim has expired and the run may be launched again, so the next admission
+ * any run asks for gives it up (its slot frees and its usage stays counted at
+ * the estimate, as for work whose end nobody saw).
  */
 export function createAutomationCapacityAdmission(options: {
   readonly scheduler: Pick<
@@ -74,16 +74,19 @@ export function createAutomationCapacityAdmission(options: {
   return {
     admit: (input) => {
       const run = input.reservationId;
-      const held = holding.get(run);
-      if (held !== undefined) {
-        if (options.now() - held.admittedAtMs < options.launchLeaseMs) {
-          return {
-            kind: "waiting",
-            message: "This routine run already holds provider capacity for its launch.",
-          };
-        }
-        holding.delete(run);
+      // Given up here rather than only when their own run asks again, so a
+      // never-settling launch whose run was cancelled meanwhile frees its slot.
+      const nowMs = options.now();
+      for (const [heldRun, held] of holding) {
+        if (nowMs - held.admittedAtMs < options.launchLeaseMs) continue;
+        holding.delete(heldRun);
         giveUp(held.reservationId);
+      }
+      if (holding.has(run)) {
+        return {
+          kind: "waiting",
+          message: "This routine run already holds provider capacity for its launch.",
+        };
       }
       let reservationId: CapacityReservationId;
       try {

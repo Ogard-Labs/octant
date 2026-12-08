@@ -264,17 +264,19 @@ slot and held it.
 
 A run holds at most one admission at a time and returns it when its launch
 ends. A launch that sent nothing (no launch claim was taken, the run was
-cancelled first, or the turn path answered that the provider is full) returns
+cancelled first, the launch threw while preparing, or the turn path answered
+that the provider is full) returns
 it unstarted, so it spends none of the provider's request allowance; any other
 end is counted like a finished turn. When the Work turn path answers that the
 provider is full after the admission, the run's launch claim stays live, and
 the run is offered again when that claim's five-minute lease ends, not on the
 next pass. An admission held longer than that lease belongs to a launch that
-never settled: the next try gives it up, which frees its slot while its usage
-stays counted at the estimate as for work whose end nobody saw, and takes a new
-one. A dispatch that throws before a launch may have reached the provider
-fails the run as `dispatch-failed` with the cause, rather than being retried on
-every pass without saying why the run does not start.
+never settled: the next admission any routine run asks for gives it up, which
+frees its slot while its usage stays counted at the estimate as for work whose
+end nobody saw, and the run itself takes a new one when it is offered again. A
+dispatch that throws before its launch could have sent anything, the launch
+itself included, fails the run as `dispatch-failed` with the cause, rather than
+being retried on every pass without saying why the run does not start.
 
 Only a Chat lead holds a slot while it works, so a Chat helper counts against
 the two-request limit together with its lead and any other Chat turn, such as

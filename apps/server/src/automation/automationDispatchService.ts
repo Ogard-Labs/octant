@@ -107,6 +107,14 @@ export interface AutomationDispatchServiceOptions {
 
 export const DEFAULT_LAUNCH_CLAIM_LEASE_MS = 300_000;
 
+/** A dispatch that threw before its launch could have sent anything to the provider. */
+class DispatchThrewBeforeSending extends Error {
+  constructor(cause: unknown) {
+    super(cause instanceof Error ? cause.message : "Automation dispatch failed.", { cause });
+    this.name = "DispatchThrewBeforeSending";
+  }
+}
+
 /**
  * A4 ordinary-thread dispatcher. Consumes durable scheduler offers, revalidates
  * authority, creates at most one ordinary Work/Code thread per occurrence,
@@ -193,16 +201,26 @@ export class AutomationDispatchService implements AutomationDispatchPort {
    * for a reason other than a version conflict, or authority facts that could
    * not be read) would be an unhandled rejection, and with a waiting run
    * offered on every pass it would recur on every pass without the run saying
-   * why it does not start. The run fails with the cause instead, unless a
-   * launch under a live claim may have reached the provider: that one is
-   * recovered when its lease ends, and fails here if it throws again then.
+   * why it does not start. The run fails with the cause instead. The one
+   * exception is a throw after a launch under a live claim returned (its
+   * acceptance or failure could not be recorded): that launch may have reached
+   * the provider, so its lease recovery recovers it rather than a guess failing
+   * it. A launch that threw itself sent nothing, though it threw under the
+   * claim this dispatch just took, so it fails the run too.
    */
   #failAfterDispatchThrew(runId: AutomationRun["id"], error: unknown): void {
     const run = this.#projection.getRun(runId);
     if (run === undefined || run.firstTurnAcceptance !== undefined) return;
     const claim = run.runtimeLaunchClaim;
-    if (claim !== undefined && Date.parse(this.#now()) < Date.parse(claim.leaseExpiresAt)) return;
-    const cause = error instanceof Error && error.message !== "" ? error.message : "unknown error";
+    if (
+      !(error instanceof DispatchThrewBeforeSending) &&
+      claim !== undefined &&
+      Date.parse(this.#now()) < Date.parse(claim.leaseExpiresAt)
+    )
+      return;
+    const thrown = error instanceof DispatchThrewBeforeSending ? error.cause : error;
+    const cause =
+      thrown instanceof Error && thrown.message !== "" ? thrown.message : "unknown error";
     try {
       this.#failRun(run, "dispatch-failed", `Octant could not start this run: ${cause}`);
     } catch {
@@ -387,6 +405,8 @@ export class AutomationDispatchService implements AutomationDispatchPort {
       run = this.#projection.getRun(runId);
       if (run === undefined || run.firstTurnAcceptance === undefined) return;
       this.#markRunning(run);
+    } catch (error) {
+      throw reachedProvider ? error : new DispatchThrewBeforeSending(error);
     } finally {
       capacity.release({ reachedProvider });
     }

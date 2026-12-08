@@ -2108,6 +2108,22 @@ describe("a routine run that waits for provider capacity", () => {
     expect(provider.slotIsFree()).toBe(true);
   });
 
+  it("frees the slot of a launch that never settled once the lease has passed, even if its run never asks again", () => {
+    let nowMs = Date.parse(AT);
+    const provider = providerWithSlots(1, { nowMs: () => nowMs });
+    expect(askAs(provider.admission).kind).toBe("admitted");
+    nowMs += LEASE_MS;
+
+    const other = provider.admission.admit({
+      reservationId: "ab000000-0000-4000-8000-0000000000f3",
+      providerInstanceId: AUTOMATION_TEST_IDS.providerInstance,
+      modelId: "approved-model",
+      subjectThreadId: "ab000000-0000-4000-8000-0000000000f4",
+    });
+
+    expect(other.kind).toBe("admitted");
+  });
+
   it("asks for a pass when a slot frees on a provider a run waits for, and only then", () => {
     const provider = providerWithSlots(1);
     const endFirst = provider.occupy();
@@ -2168,6 +2184,27 @@ describe("a routine run that waits for provider capacity", () => {
     expect(failed?.failure?.message).toContain("Project facts are unreadable.");
     await expect(routines.pass()).resolves.toBeUndefined();
     expect(code.launch).not.toHaveBeenCalled();
+    session.connection.close();
+  });
+
+  it("fails a run whose launch throws before sending anything, though it threw under its own live claim", async () => {
+    const session = openSession();
+    const definition = codeDefinition();
+    const run = claimQueuedRun(session, definition);
+    const provider = providerWithSlots(1);
+    const code = createCodePort();
+    code.launch.mockRejectedValue(new Error("The checkout could not be resolved."));
+    const routines = host(session, definition, provider.admission, { code: code.port });
+
+    await expect(routines.pass()).resolves.toBeUndefined();
+
+    const failed = session.projection.getRun(run.id);
+    expect(failed?.runtimeLaunchClaim).toBeDefined();
+    expect(failed?.lifecycle).toBe("failed");
+    expect(failed?.failure?.reason).toBe("dispatch-failed");
+    expect(failed?.failure?.message).toContain("The checkout could not be resolved.");
+    expect(code.launch).toHaveBeenCalledOnce();
+    expect(provider.slotIsFree()).toBe(true);
     session.connection.close();
   });
 
