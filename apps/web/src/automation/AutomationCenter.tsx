@@ -302,7 +302,11 @@ export function AutomationCenter(props: AutomationCenterProps) {
     if (focusId !== undefined) setPendingFocusId(focusId);
   }
 
-  async function submitEditor(draft: AutomationDefinitionDraft): Promise<string | undefined> {
+  async function submitEditor(
+    draft: AutomationDefinitionDraft,
+    placement?: { readonly targetThreadId: string },
+  ): Promise<string | undefined> {
+    const target = placement === undefined ? {} : { targetThreadId: placement.targetThreadId };
     const command: AutomationClientCommand =
       editor.kind === "edit" && controller.detail.status === "ready"
         ? ({
@@ -310,12 +314,14 @@ export function AutomationCenter(props: AutomationCenterProps) {
             automationId: controller.detail.automation.id,
             expectedVersion: controller.detail.automation.version,
             definition: draft,
+            ...target,
           } as AutomationClientCommand)
         : ({
             kind: "create-automation",
             automationId: generateId(),
             expectedVersion: 0,
             definition: draft,
+            ...target,
           } as unknown as AutomationClientCommand);
     const outcome = await controller.execute(
       command,

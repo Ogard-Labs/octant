@@ -85,6 +85,7 @@ import { providerTerminalOffer } from "./code/providerTerminalOffer";
 import { workThreadAccessOf } from "@octant/domain/guardrail-policy";
 import {
   automationServerProviderChoices,
+  automationThreadOptions,
   buildAutomationEditorCatalog,
 } from "./automation/automationEditorCatalog";
 import type { ComputerUseClient } from "@octant/client-runtime/computer-use-client";
@@ -5564,6 +5565,19 @@ function LaunchedShell(
       localHost?.displayName,
       props.launch.windowId,
     ],
+  );
+  // The threads a routine may run in come from the rows the sidebar lists,
+  // keyed by content so the catalog keeps its identity between refreshes.
+  const automationThreadChoices = automationThreadOptions({
+    work: workNavigation.navigation,
+    code: codeController.navigation,
+  });
+  const automationThreadChoicesKey = automationThreadChoices
+    .map((thread) => `${thread.mode}:${thread.threadId}:${thread.projectId}:${thread.title}`)
+    .join("\0");
+  const automationEditorCatalogWithThreads = useMemo(
+    () => ({ ...automationEditorCatalog, threads: automationThreadChoices }),
+    [automationEditorCatalog, automationThreadChoicesKey],
   );
   const activeWorkProject =
     projectController.activeProject?.type === "work" &&
@@ -11153,7 +11167,7 @@ function LaunchedShell(
                           {...(automationCenterFocusId === undefined
                             ? {}
                             : { automationCenterFocusId })}
-                          automationEditorCatalog={automationEditorCatalog}
+                          automationEditorCatalog={automationEditorCatalogWithThreads}
                           availabilityByProject={projectController.availabilityByProject}
                           boundCodeProjectId={controller.boundCodeProjectId}
                           clients={launchedClients}

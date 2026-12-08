@@ -20,6 +20,7 @@ import {
   type AutomationRunLevel,
   type AutomationRunLifecycle,
   type AutomationRunResultOutcome,
+  type AutomationTargetPolicy,
   type AutomationTrigger,
 } from "@octant/contracts";
 
@@ -283,8 +284,18 @@ export interface AutomationAuthorityProfileOption {
 }
 
 /** Server-provided facts the editor may choose between; never renderer truth. */
+/** An open thread a routine may run in: one of its Project's, of its mode. */
+export interface AutomationThreadOption {
+  readonly threadId: string;
+  readonly projectId: string;
+  readonly mode: AutomationMode;
+  readonly title: string;
+}
+
 export interface AutomationEditorCatalog {
   readonly eventSources?: ReadonlyArray<AutomationEventSourceChoice>;
+  /** The open threads this window lists, for a routine that runs in one. */
+  readonly threads?: ReadonlyArray<AutomationThreadOption>;
   readonly hosts: readonly AutomationHostOption[];
   readonly projects: readonly AutomationProjectOption[];
   readonly executionProfiles: readonly AutomationExecutionProfileOption[];
@@ -304,8 +315,17 @@ export type AutomationTriggerFormValue =
       readonly timeZone: string;
     };
 
-/** "project" follows the Project's level; the rest cap a run, never raise it. */
-export type AutomationRunLevelChoice = "project" | AutomationRunLevel;
+/**
+ * "project" follows the Project's level and "thread" the level of the thread
+ * a routine runs in, storing none; the rest cap a run, never raise it.
+ */
+export type AutomationRunLevelChoice = "project" | "thread" | AutomationRunLevel;
+
+/** The level offered first to a routine that runs in its thread: the thread's own. */
+export const AUTOMATION_FOLLOW_THREAD_OPTION = {
+  id: "thread",
+  label: "Follow the thread",
+} as const satisfies { readonly id: AutomationRunLevelChoice; readonly label: string };
 
 export const AUTOMATION_RUN_LEVEL_OPTIONS: ReadonlyArray<{
   readonly id: AutomationRunLevelChoice;
@@ -352,6 +372,11 @@ export interface AutomationDraftFormInput {
    * use. Absent asks first. A Chat routine has none.
    */
   readonly runLevel?: AutomationRunLevelChoice;
+  /**
+   * Whether each run starts a new thread or is a turn in the routine's thread.
+   * Absent starts a new thread; an edited routine passes its own.
+   */
+  readonly targetPolicy?: AutomationTargetPolicy;
   /** The person's choice to let a Code run merge the pull request its thread opened. */
   readonly mergesItsPullRequests?: boolean;
   readonly previousDeliveryTargetRevision?: number;
@@ -493,6 +518,10 @@ export function buildAutomationDraft(input: AutomationDraftFormInput): Automatio
 
   if (issues.length > 0) return { kind: "invalid", issues: dedupe(issues) };
 
+  const targetPolicy = input.targetPolicy ?? "new-thread";
+  // A one-time routine that runs in its thread is a follow-up, which runs once
+  // however late it is; the host stores it so when it moves one in.
+  const followUp = targetPolicy === "same-thread" && input.trigger.kind === "once";
   const candidate = {
     displayName,
     taskPrompt,
@@ -513,9 +542,9 @@ export function buildAutomationDraft(input: AutomationDraftFormInput): Automatio
       confirmedAt: input.now,
     },
     trigger: normalizedTrigger(input.trigger),
-    missedRunPolicy: input.missedRunPolicy,
-    targetPolicy: "new-thread",
-    ...(input.mode === "chat" || input.runLevel === undefined
+    missedRunPolicy: followUp ? "run-once" : input.missedRunPolicy,
+    targetPolicy,
+    ...(input.mode === "chat" || input.runLevel === undefined || input.runLevel === "thread"
       ? {}
       : input.runLevel === "project"
         ? { projectLevel: "opted-in" }

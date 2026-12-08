@@ -751,6 +751,84 @@ describe("AutomationDefinitionEditor editing", () => {
 });
 
 describe("choosing where a routine runs", () => {
+  const thisThread = "bb000000-0000-4000-8000-000000000001";
+  const otherThread = "bb000000-0000-4000-8000-000000000002";
+  const threads = [
+    {
+      threadId: thisThread,
+      projectId: String(workDraft.projectId),
+      mode: "work" as const,
+      title: "Inbox triage",
+    },
+    {
+      threadId: otherThread,
+      projectId: String(workDraft.projectId),
+      mode: "work" as const,
+      title: "Release notes",
+    },
+    {
+      threadId: "bb000000-0000-4000-8000-000000000003",
+      projectId: String(codeDraft.projectId),
+      mode: "code" as const,
+      title: "Repo thread",
+    },
+  ];
+
+  async function save(props: ReturnType<typeof editorProps>) {
+    await userEvent.click(screen.getByLabelText("I confirm this delivery for every scheduled run"));
+    await userEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    await waitFor(() => expect(props.onSubmit).toHaveBeenCalledOnce());
+    return (props.onSubmit as ReturnType<typeof vi.fn>).mock.calls[0] as [
+      AutomationDefinitionDraft,
+      { readonly targetThreadId: string } | undefined,
+    ];
+  }
+
+  it("keeps a routine's target unless the person changes Each run, and offers Follow the thread as its level", async () => {
+    const inThread = decodeAutomationDefinition({
+      ...automationDefinitionFixture(),
+      targetPolicy: "same-thread",
+      originThreadId: thisThread,
+    });
+    const kept = editorProps({ initial: inThread, catalog: catalog({ threads }) });
+    const { unmount } = render(<AutomationDefinitionEditor {...kept} />);
+    expect(screen.getByLabelText("Each run")).toHaveTextContent("Continues in a thread");
+    expect(screen.getByLabelText("Thread")).toHaveTextContent("Inbox triage");
+    expect(screen.getByLabelText("Mode for each run")).toHaveTextContent("Follow the thread");
+    await userEvent.click(screen.getByLabelText("Thread"));
+    expect((await screen.findAllByRole("option")).map((option) => option.textContent)).toEqual([
+      "Choose a thread",
+      "Inbox triage",
+      "Release notes",
+    ]);
+    await userEvent.keyboard("{Escape}");
+    const [keptDraft, keptPlacement] = await save(kept);
+    expect(keptDraft.targetPolicy).toBe("same-thread");
+    expect(keptDraft.runLevel).toBeUndefined();
+    expect(keptDraft.projectLevel).toBeUndefined();
+    expect(keptPlacement).toBeUndefined();
+    unmount();
+
+    // Moving it to another thread names that thread for the host to check.
+    const moved = editorProps({ initial: inThread, catalog: catalog({ threads }) });
+    const second = render(<AutomationDefinitionEditor {...moved} />);
+    await chooseLabeledOption("Thread", "Release notes");
+    const [, movedPlacement] = await save(moved);
+    expect(movedPlacement).toEqual({ targetThreadId: otherThread });
+    second.unmount();
+
+    // Moving it out sends a new thread per run, asking first by default.
+    const out = editorProps({ initial: inThread, catalog: catalog({ threads }) });
+    render(<AutomationDefinitionEditor {...out} />);
+    await chooseLabeledOption("Each run", "Starts a new thread");
+    expect(screen.queryByLabelText("Thread")).not.toBeInTheDocument();
+    expect(screen.getByLabelText("Mode for each run")).toHaveTextContent("Ask first");
+    const [outDraft, outPlacement] = await save(out);
+    expect(outDraft.targetPolicy).toBe("new-thread");
+    expect(outDraft.runLevel).toBe("ask-first");
+    expect(outPlacement).toBeUndefined();
+  });
+
   it("calls this window's own host Local rather than by its machine name", async () => {
     render(
       <AutomationDefinitionEditor

@@ -135,9 +135,13 @@ export type AutomationMissedRunPolicy = typeof AutomationMissedRunPolicy.Type;
 export const AutomationTargetPolicy = Schema.Literals(["new-thread", "same-thread"]);
 export type AutomationTargetPolicy = typeof AutomationTargetPolicy.Type;
 
-/** A one-shot routine in its origin thread: a `once` or `thread-finished` trigger. */
+/**
+ * A one-shot routine in its origin thread: a `once` or `thread-finished`
+ * trigger. A summary from an older host may carry no target, which is a new
+ * thread's.
+ */
 export function automationIsFollowUp(definition: {
-  readonly targetPolicy: AutomationTargetPolicy;
+  readonly targetPolicy?: AutomationTargetPolicy | undefined;
   readonly trigger: { readonly kind: AutomationTriggerKind };
 }): boolean {
   return (
@@ -148,7 +152,7 @@ export function automationIsFollowUp(definition: {
 
 /** A routine whose every run is a new turn in its origin thread: `same-thread` and not a follow-up. */
 export function automationRunsInThread(definition: {
-  readonly targetPolicy: AutomationTargetPolicy;
+  readonly targetPolicy?: AutomationTargetPolicy | undefined;
   readonly trigger: { readonly kind: AutomationTriggerKind };
 }): boolean {
   return definition.targetPolicy === "same-thread" && !automationIsFollowUp(definition);
@@ -1643,8 +1647,17 @@ export const RoutineProposal = Schema.Struct({
   taskPrompt: boundedText(MAX_AUTOMATION_TASK_PROMPT_LENGTH),
   trigger: AutomationScheduledTrigger,
   missedRunPolicy: AutomationMissedRunPolicy,
-  /** `same-thread` is a one-time follow-up in this thread; absent means a new thread per run. */
+  /**
+   * `same-thread` runs in this thread: once, as a follow-up, or each time for
+   * a recurring trigger. Absent means a new thread per run.
+   */
   targetPolicy: Schema.optional(AutomationTargetPolicy),
+  /**
+   * The level of the agent's turn when it asked, which a Work or Code
+   * routine's runs use. The host reads it from the turn, never from the
+   * agent's input; absent, the routine stores no level.
+   */
+  runLevel: Schema.optional(AutomationRunLevel),
   /** The first time it would run, resolved by the host when it was proposed. */
   firstRunAt: UtcTimestamp,
   requestedAt: UtcTimestamp,

@@ -10,7 +10,11 @@ import type {
 import { CalendarClock, MoreHorizontal, Plus } from "../ui/icons";
 import { lazy, Suspense, useCallback, useState } from "react";
 import { automationLifecycleLabel } from "../automation/automationCenterModel";
-import { followUpWhenLabel, routineScheduleLine } from "../automation/routinePresentation";
+import {
+  followUpWhenLabel,
+  routineCadence,
+  routineScheduleLine,
+} from "../automation/routinePresentation";
 import {
   THREAD_ACTIVITY_RECOVERY_MS,
   useThreadActivityRevision,
@@ -42,31 +46,48 @@ const MAX_ROUTINE_PAGES = 10;
 /** Past this many the row shows the first few and a Show all. */
 const COLLAPSED_ROUTINE_COUNT = 5;
 
-type Place = "follow-up-here" | "from-here" | "follow-up-elsewhere" | "project";
+type Place =
+  | "follow-up-here"
+  | "runs-here"
+  | "from-here"
+  | "follow-up-elsewhere"
+  | "runs-elsewhere"
+  | "project";
 type Opened =
   | { readonly kind: "follow-up"; readonly editing: Editing }
   | { readonly kind: "finish-wait" }
   | { readonly kind: "new" };
 
-/** Where a routine stands to this thread: its own follow-ups first, then what it created. */
+/**
+ * Where a routine stands to this thread: what runs in it first (its
+ * follow-ups and the routines that run each time in it), then what it
+ * created.
+ */
 function placeOf(summary: AutomationSummary, threadId: string): Place {
   const here = String(summary.originThreadId) === threadId;
-  if (summary.targetPolicy === "same-thread")
+  if (summary.targetPolicy === "same-thread") {
+    if (routineCadence(summary.trigger) === "recurring")
+      return here ? "runs-here" : "runs-elsewhere";
     return here ? "follow-up-here" : "follow-up-elsewhere";
+  }
   return here ? "from-here" : "project";
 }
 
 const PLACE_ORDER: Record<Place, number> = {
   "follow-up-here": 0,
+  "runs-here": 0,
   "from-here": 1,
   "follow-up-elsewhere": 2,
+  "runs-elsewhere": 2,
   project: 2,
 };
 
 const PLACE_LABEL: Record<Place, string | undefined> = {
   "follow-up-here": "Follow-up here",
+  "runs-here": "Runs in this thread",
   "from-here": "From this thread",
   "follow-up-elsewhere": "Follow-up in another thread",
+  "runs-elsewhere": "Runs in another thread",
   project: undefined,
 };
 
@@ -84,6 +105,7 @@ export function arrangeThreadRoutines(
         // wait visible so the person can act on it.
         !(
           item.targetPolicy === "same-thread" &&
+          routineCadence(item.trigger) === "one-time" &&
           item.latestRunLifecycle !== undefined &&
           item.finishWait?.state !== "armed" &&
           item.finishWait?.state !== "missed" &&

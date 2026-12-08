@@ -484,6 +484,54 @@ describe("EnvironmentRoutines", () => {
     expect(screen.getByRole("button", { name: "Automations" })).toBeInTheDocument();
   });
 
+  it("keeps listing an in-thread routine after its first run", async () => {
+    const fake = client([
+      routine({
+        displayName: "Hourly triage",
+        targetPolicy: "same-thread",
+        trigger: { kind: "interval", anchorAt: tomorrowNine, intervalMinutes: 60 },
+        latestRunLifecycle: "completed",
+      } as never),
+      projectRoutine("Weekly sweep", {
+        originThreadId: otherThread,
+        targetPolicy: "same-thread",
+      } as never),
+    ]);
+    renderRoutines(fake);
+    await userEvent.click(await screen.findByRole("button", { name: "Automations 2 automations" }));
+
+    expect(listedNames()).toEqual(["Hourly triage", "Weekly sweep"]);
+    expect(screen.getByText("Runs in this thread")).toBeInTheDocument();
+    expect(screen.getByText("Runs in another thread")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Actions for Hourly triage" }));
+    expect(await screen.findByRole("menuitem", { name: "Pause" })).toBeInTheDocument();
+    expect(screen.queryByRole("menuitem", { name: "Change time" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("menuitem", { name: "Cancel follow-up" })).not.toBeInTheDocument();
+  });
+
+  it("shows that each run is a turn in this thread", async () => {
+    const fake = client([]);
+    renderRoutines(fake, { mode: "code" });
+    await waitFor(() => expect(fake.list).toHaveBeenCalled());
+    await userEvent.click(screen.getByRole("button", { name: "Automations" }));
+    await choose("New automation");
+    const form = screen.getByRole("form", { name: "New automation" });
+    await userEvent.type(within(form).getByLabelText("Name"), "Triage");
+    await userEvent.type(within(form).getByLabelText("Task for each run"), "Triage new issues.");
+    await userEvent.click(within(form).getByLabelText("Each run"));
+    await userEvent.click(await screen.findByRole("option", { name: "Continues in this thread" }));
+
+    expect(
+      within(form).getByText(
+        "Each run is a new turn in this thread with this task, at this thread's level when it runs.",
+      ),
+    ).toBeInTheDocument();
+    await userEvent.click(within(form).getByRole("button", { name: "Create automation" }));
+    expect(fake.createThreadRoutine).toHaveBeenCalledWith(
+      expect.objectContaining({ mode: "code", targetPolicy: "same-thread" }),
+    );
+  });
+
   it("lists another thread's follow-up with the Project's routines, labelled as such", async () => {
     const fake = client([followUp({ originThreadId: otherThread } as never)]);
     renderRoutines(fake);

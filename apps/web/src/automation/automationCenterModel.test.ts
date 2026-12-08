@@ -156,6 +156,35 @@ describe("buildAutomationDraft", () => {
     expect(project.kind === "valid" && project.draft.runLevel).toBeUndefined();
   });
 
+  it("keeps a routine's target unless the person changes Each run, and offers Follow the thread as its level", () => {
+    const weekly = {
+      kind: "weekly-local",
+      weekdays: [1],
+      localTime: "09:00",
+      timeZone: "UTC",
+    } as const;
+    const inThread = buildAutomationDraft({
+      ...validFormInput(),
+      trigger: weekly,
+      targetPolicy: "same-thread",
+      runLevel: "thread",
+    });
+    expect(inThread).toMatchObject({
+      kind: "valid",
+      draft: { targetPolicy: "same-thread", missedRunPolicy: "skip" },
+    });
+    expect(inThread.kind === "valid" && inThread.draft.runLevel).toBeUndefined();
+    expect(inThread.kind === "valid" && inThread.draft.projectLevel).toBeUndefined();
+    // A one-time routine in its thread is a follow-up, which runs once however late.
+    expect(
+      buildAutomationDraft({ ...validFormInput(), targetPolicy: "same-thread" }),
+    ).toMatchObject({ kind: "valid", draft: { missedRunPolicy: "run-once" } });
+    expect(buildAutomationDraft(validFormInput())).toMatchObject({
+      kind: "valid",
+      draft: { targetPolicy: "new-thread" },
+    });
+  });
+
   it("builds a Chat routine from Chat's authority and drops any level", () => {
     const chat = automationChatDraftFixture();
     const input: AutomationDraftFormInput = {

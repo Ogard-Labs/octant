@@ -2,6 +2,7 @@ import "../styles/environment-details.css";
 import {
   decodeAutomationThreadRoutineRequest,
   type AutomationMissedRunPolicy,
+  type AutomationTargetPolicy,
   type AutomationThreadRoutineRequest,
 } from "@octant/contracts/automation";
 import { useId, useState } from "react";
@@ -19,6 +20,7 @@ import {
 } from "../automation/RoutineScheduleFields";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantInput } from "../ui/base/OctantInput";
+import { OctantSelectField } from "../ui/base/OctantSelect";
 import { OctantTextarea } from "../ui/base/OctantTextarea";
 
 function localTimeZone(): string {
@@ -43,7 +45,8 @@ export function EnvironmentRoutineForm(props: {
   readonly onSubmit: (request: AutomationThreadRoutineRequest) => void;
   readonly onClose: () => void;
 }) {
-  const ids = { name: useId(), prompt: useId() };
+  const ids = { name: useId(), prompt: useId(), target: useId() };
+  const [targetPolicy, setTargetPolicy] = useState<AutomationTargetPolicy>("new-thread");
   const [displayName, setDisplayName] = useState("");
   const [taskPrompt, setTaskPrompt] = useState("");
   const [trigger, setTrigger] = useState<RoutineScheduleFormState>(() =>
@@ -87,6 +90,7 @@ export function EnvironmentRoutineForm(props: {
             ? { ...schedule, weekdays: [...schedule.weekdays].sort((a, b) => a - b) }
             : schedule,
         missedRunPolicy,
+        ...(targetPolicy === "same-thread" ? { targetPolicy } : {}),
       });
     } catch {
       setIssues(["Check the schedule: it is not one an automation can use."]);
@@ -126,6 +130,19 @@ export function EnvironmentRoutineForm(props: {
           value={taskPrompt}
         />
       </div>
+      <div className="automation-editor__field">
+        <label htmlFor={ids.target}>Each run</label>
+        <OctantSelectField
+          className="select"
+          id={ids.target}
+          onValueChange={(value) => setTargetPolicy(value as AutomationTargetPolicy)}
+          options={[
+            { id: "new-thread", label: "Starts a new thread" },
+            { id: "same-thread", label: "Continues in this thread" },
+          ]}
+          value={targetPolicy}
+        />
+      </div>
       <RoutineScheduleFields
         missedRunPolicy={missedRunPolicy}
         onMissedRunPolicyChange={setMissedRunPolicy}
@@ -141,8 +158,9 @@ export function EnvironmentRoutineForm(props: {
         </ul>
       )}
       <p className="environment-follow-up-picker__note">
-        Each run starts a new {automationModeLabel(props.mode)} thread in this Project with this
-        task, with this thread&apos;s access at most, and asks before it changes anything.
+        {targetPolicy === "same-thread"
+          ? "Each run is a new turn in this thread with this task, at this thread's level when it runs."
+          : `Each run starts a new ${automationModeLabel(props.mode)} thread in this Project with this task, with this thread's access at most, and asks before it changes anything.`}
       </p>
       <div className="environment-routine__actions">
         <OctantButton className="window-no-drag" disabled={props.busy} size="sm" type="submit">

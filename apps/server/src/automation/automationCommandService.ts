@@ -484,6 +484,10 @@ export class AutomationCommandService {
         "blocked",
         "Choose an available local Work input folder before saving this file routine.",
       );
+    if (command.definition.targetPolicy === "same-thread" && originThreadIdOf === undefined)
+      return failure("invalid", "Pick the thread this routine runs in.", {
+        automationId: command.automationId,
+      });
     let initialFinishWait: AutomationFinishWaitRecord | undefined;
     if (command.definition.trigger.kind === "thread-finished") {
       if (!actsAsHostPerson(command.principal)) {
