@@ -92,9 +92,12 @@ export function threadSecretOperations(options: {
         (delivery ?? (purpose === undefined ? "file" : "handle")) === "handle" &&
         !handleConsumerAvailable
       )
+        // A signing secret asked again as a file would reach the agent's commands.
         return replyRefused(
           "unavailable",
-          "Nothing here can use a handle. Ask again with delivery file, and use octant_credential run-with-secret.",
+          purpose === undefined
+            ? "Nothing here can use a handle. Ask again with delivery file, and use octant_credential run-with-secret."
+            : "This turn cannot set a webhook endpoint's signing secret. Ask the person to paste it in Settings › Public entrance › Webhook endpoints.",
         );
       const result = await service.request(caller, decoded.success, signalOf(signal));
       return requested(result);

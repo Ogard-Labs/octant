@@ -390,6 +390,21 @@ describe("a command run with a secret", () => {
     ]);
   });
 
+  it("sends a signing secret nothing here can spend to Settings, never to a file", async () => {
+    const h = setup();
+    const answer = await h.operations.requestSecret({
+      name: "WH",
+      label: "Signing secret",
+      reason: "Sign deliveries.",
+      purpose: "webhook-signing-secret",
+    });
+    expect(answer).toMatchObject({ isError: true, result: { status: "refused" } });
+    const message = JSON.stringify(answer);
+    expect(message).toContain("Settings › Public entrance › Webhook endpoints");
+    expect(message).not.toContain("delivery file");
+    expect(h.service.view("window", THREAD).requests).toEqual([]);
+  });
+
   it("refuses an input that is not the operation's", async () => {
     const h = setup();
     await h.grant();
