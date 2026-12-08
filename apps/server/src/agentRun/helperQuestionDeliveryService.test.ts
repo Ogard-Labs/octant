@@ -188,6 +188,31 @@ describe("a helper's question reaching its parent agent", () => {
     expect(parent.dispatches).toHaveLength(1);
   });
 
+  it("wakes the parent with at most 16 questions in one turn and tells the rest in it", async () => {
+    const parent = fixture({
+      dispatch: async () => {
+        // The wake turn is admitted and runs.
+        parent.state.turn = "wake-turn";
+        return { kind: "dispatched" };
+      },
+    });
+    const questions = Array.from(
+      { length: 17 },
+      (_, index) => `d8a1b000-0000-4000-8000-${String(index).padStart(12, "0")}`,
+    );
+    for (const requestId of questions) {
+      parent.state.pending.add(requestId);
+      parent.service.asked({ threadId: PARENT, runId: parent.run.id, requestId });
+    }
+    await parent.flush();
+    expect(parent.dispatches.map((wake) => wake.mark.requests.length)).toEqual([16]);
+    expect(parent.steered).toEqual([{ requestId: questions[16], turnKey: "wake-turn" }]);
+
+    await parent.endTurn();
+    expect(parent.dispatches.map((wake) => wake.mark.requests.length)).toEqual([16, 1]);
+    expect(parent.dispatches[1]?.mark.requests[0]?.requestId).toBe(questions[16]);
+  });
+
   it("starts no turn for an approval, or for a question answered before dispatch", async () => {
     const parent = fixture();
     // An approval is never a pending question on the parent's session.
