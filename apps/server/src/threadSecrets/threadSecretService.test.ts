@@ -11,6 +11,7 @@ import {
   type ThreadSecretLifetime,
 } from "@octant/contracts/thread-secrets";
 import { Schema } from "effect";
+import { WEBHOOK_SECRET_CONSUMER } from "../automation/routineProposalTools";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { applyMigrations, MIGRATIONS } from "../persistence/migrations";
 import { Journal } from "../persistence/journal";
@@ -652,6 +653,41 @@ describe("a one-use handle", () => {
       "thread-secret.granted",
       "thread-secret.used",
     ]);
+  });
+
+  it("goes only to a consumer whose purpose it was requested for, which the card names", async () => {
+    const context = host();
+    // The consumer a webhook endpoint's secret is redeemed through.
+    const signing = WEBHOOK_SECRET_CONSUMER;
+    context.service.registerConsumer(signing);
+    const spend = (handle: string) =>
+      context.service.redeem({
+        consumerId: signing.id,
+        caller: context.caller,
+        handle,
+        signal: new AbortController().signal,
+      });
+    // A handle asked for something else is refused, and is not spent.
+    const other = handleOf(await grant(context, request({ delivery: "handle" })));
+    expect(
+      context.service.inspectHandle({
+        consumerId: signing.id,
+        caller: context.caller,
+        handle: other,
+        signal: new AbortController().signal,
+      }),
+    ).toEqual({ status: "refused", failure: "other-purpose" });
+    expect(await spend(other)).toEqual({ status: "refused", failure: "other-purpose" });
+    const asked = context.service.request(
+      context.caller,
+      request({ name: "SIGNING", delivery: "handle", purpose: "webhook-signing-secret" }),
+    );
+    expect(card(context.service).purpose).toBe("webhook-signing-secret");
+    expect(await save(context.service)).toEqual({ status: "accepted" });
+    expect(await spend(handleOf(decodeResult(await asked)))).toMatchObject({
+      status: "redeemed",
+      value: VALUE,
+    });
   });
 
   it("is handed to one of two redeemers that race", async () => {

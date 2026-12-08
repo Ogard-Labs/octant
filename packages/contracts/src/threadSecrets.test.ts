@@ -402,6 +402,7 @@ describe("what the agent is told", () => {
       "placeholder",
       "fields",
       "delivery",
+      "purpose",
       "clientRequestId",
     ]);
     expect(CREDENTIAL_TOOL_OPERATIONS).not.toContain("request-secret");

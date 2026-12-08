@@ -63,15 +63,17 @@ export function automationFileContext(run: AutomationRun): AutomationFileContext
     // the event's data loses its end first, marked, and the run still starts.
     const room =
       AUTOMATION_DISPATCH_PROMPT_MAX_CHARS - run.definitionSnapshot.taskPrompt.length - 2;
-    let event = eventSource.event;
-    let content = framed(event);
-    for (let round = 0; content.text.length > room && round < 4; round += 1) {
-      const keep = Math.max(0, event.data.length - (content.text.length - room) - 64);
-      event = {
-        ...event,
-        data: `${event.data.slice(0, keep)}[cut: ${event.data.length - keep} characters]`,
-      };
-      content = framed(event);
+    // Every cut starts from the delivery's own data, so the marker counts all
+    // that was left out, and the last round keeps none of it.
+    const original = eventSource.event.data;
+    let keep = original.length;
+    let content = framed(eventSource.event);
+    for (let round = 0; content.text.length > room && keep > 0; round += 1) {
+      keep = round < 3 ? Math.max(0, keep - (content.text.length - room) - 64) : 0;
+      content = framed({
+        ...eventSource.event,
+        data: `${original.slice(0, keep)}[cut: ${original.length - keep} characters]`,
+      });
     }
     return { referenceId: `automation-event:${run.occurrenceKey}`, content };
   }

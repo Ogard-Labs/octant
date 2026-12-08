@@ -5,6 +5,8 @@ import {
   HUB_GRANT_ITEMS,
   PEER_READ_THREADS_DEPTHS,
   PUBLIC_FUNNEL_PORTS,
+  publicEntranceDropsHeader,
+  signatureHeaderDroppedMessage,
   type AppReleaseRing,
   type HubAutoApplyKind,
   type HubGrantItem,
@@ -901,6 +903,13 @@ async function runWebhook(
     }
     input.stdout.write("The endpoint is removed; its URL answers nothing now.\n");
     return 0;
+  }
+  if (command.mode === "create" && command.signature !== undefined) {
+    const header = command.signature.header;
+    if (publicEntranceDropsHeader(header)) {
+      input.stderr.write(`${signatureHeaderDroppedMessage(header)}\n`);
+      return 1;
+    }
   }
   const response =
     command.mode === "create"

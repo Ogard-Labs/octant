@@ -117,6 +117,12 @@ export const AutomationEventSourceCheckpoint = Schema.Struct({
       "busy-input",
       "automatic-start-limit",
       "activity-history-limit",
+      /**
+       * The host stopped between writing a claimed run and journaling its look,
+       * so events that look first saw are gone; re-arm's baseline skips them.
+       * Set only when the projection is rebuilt, never journaled.
+       */
+      "events-lost",
     ]),
   ),
   coverageGap: Schema.Boolean,

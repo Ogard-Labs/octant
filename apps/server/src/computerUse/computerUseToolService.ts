@@ -59,6 +59,7 @@ const SECRET_FAILURE_MESSAGES: Readonly<Record<ThreadSecretFailure, string>> = {
   "refused-by-strict": "Strict does not allow that secret's lifetime here.",
   "lifetime-not-offered": "That secret's lifetime is not allowed here.",
   "unsupported-mode": "Chat threads do not hold thread secrets.",
+  "other-purpose": "That secret was asked for another use. Ask for it again.",
 };
 
 function sanitizeOneLine(value: string): string {

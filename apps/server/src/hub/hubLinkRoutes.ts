@@ -29,7 +29,7 @@ import {
 import { Schema } from "effect";
 import { HUB_HANDBACK_MAX_BODY_BYTES, HUB_WAKE_COPY_MAX_BODY_BYTES } from "../remoteRoutePolicy";
 import {
-  PUBLIC_FORWARD_MAX_BODY_BYTES,
+  PUBLIC_FORWARD_MAX_ENVELOPE_BYTES,
   WEBHOOK_DELIVERY_MAX_WIRE_BYTES,
   decodeHubWebhookEndpointsUpdate,
   decodeHubWebhookHandback,
@@ -141,8 +141,6 @@ const GUEST_REFUSAL_STATUS: ReadonlySet<string> = new Set([
 ]);
 
 const MAX_BODY_BYTES = 64 * 1_024;
-/** A forwarded request carries its body as base64 inside JSON. */
-const FORWARD_MAX_BODY_BYTES = Math.ceil((PUBLIC_FORWARD_MAX_BODY_BYTES * 4) / 3) + 16 * 1_024;
 const NO_STORE = { "cache-control": "no-store" } as const;
 
 export interface HubLinkRouteOptions {
@@ -271,7 +269,7 @@ export function createHubLinkRouteHandler(
             : route === HUB_LINK_ROUTES.publicForward ||
                 route === HUB_LINK_ROUTES.publicWebhookEndpoints ||
                 route === HUB_LINK_ROUTES.publicVisitorGrants
-              ? FORWARD_MAX_BODY_BYTES
+              ? PUBLIC_FORWARD_MAX_ENVELOPE_BYTES
               : MAX_BODY_BYTES,
     );
     if (body === undefined) return refused(413, "invalid");

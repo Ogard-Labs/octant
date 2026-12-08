@@ -2813,6 +2813,15 @@ describe("webhook routines an agent proposes", () => {
       result: { status: "refused", reason: "unreadable-value" },
     });
     expect(JSON.stringify(unreadable)).toContain("webhookConditions[0]");
+    // So does one on a header the hub never forwards, with the reason.
+    const neverPresent = await call({ webhookConditions: ["headers.cookie exists"] });
+    expect(neverPresent).toMatchObject({
+      isError: true,
+      result: { status: "refused", reason: "never-present" },
+    });
+    expect(JSON.stringify(neverPresent)).toContain(
+      'webhookConditions[0] \\"headers.cookie exists\\" can never hold: the public entrance drops the cookie header',
+    );
     expect(
       await call({ webhookConditions: Array.from({ length: 33 }, () => "body.a exists") }),
     ).toMatchObject({ isError: true, result: { reason: "invalid-routine-input" } });
@@ -2906,10 +2915,70 @@ describe("webhook routines an agent proposes", () => {
         ...extra,
       });
       expect(answer).toMatchObject({ result: { status: "created", secret: "set" } });
-      expect(setSecret).toHaveBeenCalledWith("AAAAAAAAAAAAAAAAAAAAAA", value);
+      // Created at once, with no card, at the person's own request.
+      expect(setSecret).toHaveBeenCalledWith("AAAAAAAAAAAAAAAAAAAAAA", value, {
+        threadId: THREAD,
+        confirmedOnCard: false,
+      });
       expect(JSON.stringify(answer)).not.toContain(value);
       expect(JSON.stringify(answer)).not.toContain("handle-1");
     }
+  });
+
+  it("says on the card that an existing endpoint's signing secret is replaced and for how many routines, and passes on who asked", async () => {
+    const value = "whsec_from-the-card-0123456789";
+    const proposals = new RoutineProposalService({ uuid, now: () => NOW_MS });
+    proposals.bindWebhookCreator(
+      vi.fn(async () => ({
+        status: "created" as const,
+        routineId: "bb000000-0000-4000-8000-000000000204",
+        endpointId: "AAAAAAAAAAAAAAAAAAAAAA",
+        scheme: "stripe" as const,
+        webhookPath: "/hooks/AAAAAAAAAAAAAAAAAAAAAA",
+        webhookUrl: "https://hub.example/hooks/AAAAAAAAAAAAAAAAAAAAAA",
+        published: true,
+        endpointCreated: false,
+        paused: false,
+      })),
+    );
+    const setSecret = vi.fn(async () => ({ status: "set" as const, published: true }));
+    proposals.bindWebhookSecretSetter(setSecret);
+    proposals.bindEndpointRoutineCounter(() => 3);
+    const shown: string[] = [];
+    const tools = createRoutineProposalTools({
+      windowId,
+      thread: { id: THREAD, mode: "work", projectId: PROJECT },
+      isAutomationOrigin: false,
+      proposals,
+      webhookSecrets: secretCard({ "handle-1": value }),
+      askWebhookConfirm: async (summary) => {
+        shown.push(summary);
+        return "approved";
+      },
+      readPosture: () => "approval-gated",
+      startsActiveAtFullAccess: () => false,
+      readStrict: () => false,
+      readOutsideContent: () => false,
+      now: () => NOW_MS,
+    });
+    const answer = await tools.execute({
+      name: "octant_propose_routine",
+      inputJson: JSON.stringify({
+        name: "Payments",
+        prompt: "Record the payment.",
+        trigger: "webhook",
+        webhookEndpointId: "AAAAAAAAAAAAAAAAAAAAAA",
+        webhookSecretHandle: "handle-1",
+      }),
+    });
+    expect(answer).toMatchObject({ result: { status: "created", secret: "set" } });
+    expect(shown[0]).toContain(
+      "Replaces the signing secret of webhook endpoint AAAAAAAAAAAAAAAAAAAAAA, which 3 routines use.",
+    );
+    expect(setSecret).toHaveBeenCalledWith("AAAAAAAAAAAAAAAAAAAAAA", value, {
+      threadId: THREAD,
+      confirmedOnCard: true,
+    });
   });
 
   it("refuses a handle for a scheme that mints its own secret, and an expired or spent handle", async () => {
@@ -2997,6 +3066,13 @@ describe("webhook routines an agent proposes", () => {
     expect(
       await call({ webhookScheme: "hmac-sha256", webhookSignatureHeader: "bad header" }),
     ).toMatchObject({ isError: true, result: { reason: "invalid-routine-input" } });
+    // A header the public entrance never passes on is refused, named, before anything is made.
+    const dropped = await call({
+      webhookScheme: "hmac-sha256",
+      webhookSignatureHeader: "Authorization",
+    });
+    expect(dropped).toMatchObject({ isError: true, result: { reason: "invalid-routine-input" } });
+    expect(JSON.stringify(dropped)).toContain("drops the authorization header");
     expect(createWebhook).toHaveBeenCalledTimes(1);
   });
 });

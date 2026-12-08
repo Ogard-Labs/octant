@@ -23,6 +23,7 @@ import {
   PUBLIC_ENTRANCE_REQUESTS_PER_MINUTE,
   PUBLIC_FORWARD_MAX_BODY_BYTES,
   WEBHOOK_METHODS,
+  publicEntranceDropsHeader,
   WEBHOOK_QUERY_MAX_CHARS,
   type PublicForwardAnswer,
   type PublicForwardEnvelope,
@@ -176,21 +177,6 @@ export interface PublicEntrance {
   readonly close: () => Promise<void>;
 }
 
-const DROPPED_HEADERS = new Set([
-  "cookie",
-  "authorization",
-  "proxy-authorization",
-  "forwarded",
-  "x-real-ip",
-  "connection",
-  "keep-alive",
-  "upgrade",
-  "transfer-encoding",
-  "te",
-  "trailer",
-  "host",
-]);
-
 const HARDENING: Readonly<Record<string, string>> = {
   "cache-control": "no-store",
   "referrer-policy": "no-referrer",
@@ -215,7 +201,7 @@ export function publicRequestHeaders(
   const kept = new Map<string, string>();
   for (const [name, value] of Object.entries(raw)) {
     const lower = name.toLowerCase();
-    if (DROPPED_HEADERS.has(lower) || lower.startsWith("x-forwarded-")) continue;
+    if (publicEntranceDropsHeader(lower)) continue;
     if (typeof value === "string") kept.set(lower, value);
     else if (Array.isArray(value)) kept.set(lower, value.join(", "));
   }

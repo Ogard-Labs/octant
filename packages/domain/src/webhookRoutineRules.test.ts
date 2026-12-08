@@ -115,13 +115,19 @@ describe("webhook routine conditions", () => {
     expect(readWebhookExpression("query.ref")).toEqual({ kind: "query", name: "ref" });
   });
 
-  it("refuses a condition, fold key or replay key on a value no delivery carries to a routine, and names it", () => {
+  it("refuses a condition, fold key or replay key on a name no delivery it reads carries, and says why", () => {
+    const refusal = (filters: Record<string, string>) => readWebhookRoutineRules(filters);
     for (const [filters, key, why] of [
+      [{ "when-1": "headers.authorization exists" }, "when-1", "public entrance drops"],
+      [{ "when-1": "headers.X-Forwarded-For is 1.2.3.4" }, "when-1", "public entrance drops"],
+      [{ "when-2": "headers.cookie is-not a" }, "when-2", "public entrance drops"],
       [{ "when-1": "headers.webhook-signature exists" }, "when-1", "only proves a delivery"],
-      [{ "fold-by": "headers.stripe-signature" }, "fold-by", "only proves a delivery"],
+      [{ "when-1": "headers.x-api-token exists" }, "when-1", "marks a credential"],
+      [{ "when-1": "query.access_token exists" }, "when-1", "marks a credential"],
+      [{ "fold-by": "headers.host" }, "fold-by", "public entrance drops"],
       [{ "replay-key": "{{headers.x-github-delivery}}" }, "replay-key", "only proves a delivery"],
     ] as const) {
-      expect(readWebhookRoutineRules(filters), JSON.stringify(filters)).toMatchObject({
+      expect(refusal(filters), JSON.stringify(filters)).toMatchObject({
         status: "refused",
         kind: "never-present",
         key,
@@ -129,7 +135,7 @@ describe("webhook routine conditions", () => {
       });
     }
     expect(
-      readWebhookRoutineRules({
+      refusal({
         "when-1": "headers.x-github-event is push",
         "when-2": "query.ref starts-with main",
         "fold-by": "headers.content-type",
@@ -303,6 +309,67 @@ describe("a webhook routine's placeholders", () => {
     );
     // A task with no placeholder is left to take the whole framed delivery.
     expect(fillWebhookPlaceholders("Summarise the delivery.", data, frame)).toBeUndefined();
+  });
+
+  it("keeps a number's text exactly as the sender wrote it, in a filled placeholder, a condition and shrunk event data", () => {
+    const numbers: WebhookRequest = {
+      ...delivery,
+      body: `{"id":1234567890123456789,"big":1e400,"one":1.0,"pad":"${"x".repeat(15_000)}"}`,
+    };
+    const data = webhookEventData(numbers, undefined);
+    expect(fillWebhookPlaceholders("{{body.id}} {{body.big}} {{body.one}}", data, frame)).toMatch(
+      /^\[\[1234567890123456789\]\] \[\[1e400\]\] \[\[1\.0\]\]\n/,
+    );
+    expect(matches(["body.id is 1234567890123456789"], numbers)).toBe(true);
+    // Shrunk, the body is written back from its fields, its numbers unchanged.
+    const shrunk = webhookEventData(numbers, undefined, 12_000);
+    expect(shrunk.length).toBeLessThanOrEqual(12_000);
+    expect(JSON.parse(shrunk).cut).toEqual(["body.pad"]);
+    for (const text of ['"id":1234567890123456789', '"big":1e400', '"one":1.0'])
+      expect(shrunk).toContain(text);
+    expect(fillWebhookPlaceholders("{{body.id}}", shrunk, frame)).toMatch(
+      /^\[\[1234567890123456789\]\]/,
+    );
+  });
+
+  it("cuts a string only where cutting saves, and lists only the paths it cut", () => {
+    const strings: WebhookRequest = {
+      ...delivery,
+      body: JSON.stringify({ items: Array.from({ length: 200 }, () => "s".repeat(70)) }),
+    };
+    const shrunk = JSON.parse(webhookEventData(strings, undefined, 15_000));
+    // A 70-character string marked as cut would be longer, so only the list's tail goes.
+    expect(shrunk.cut).toEqual(["body.items"]);
+    expect(shrunk.body.items[0]).toBe("s".repeat(70));
+  });
+
+  it("stays within its bound when the cut paths are made of characters that escape", () => {
+    const key = (index: number) => `${"\u0001".repeat(250)}${index}`;
+    const strings: WebhookRequest = {
+      ...delivery,
+      body: JSON.stringify(
+        Object.fromEntries(
+          Array.from({ length: 40 }, (_, index) => [key(index), "v".repeat(1_000)]),
+        ),
+      ),
+    };
+    const data = webhookEventData(strings, undefined, 20_000);
+    expect(data.length).toBeLessThanOrEqual(20_000);
+    expect(JSON.parse(data).cut.length).toBeGreaterThan(0);
+  });
+
+  it("shrinks a body nested past the bound as one string, without walking it", () => {
+    const depth = 20_000;
+    const deep: WebhookRequest = {
+      ...delivery,
+      body: `{"pad":"${"x".repeat(30_000)}","deep":${"[".repeat(depth)}${"]".repeat(depth)}}`,
+    };
+    const data = webhookEventData(deep, undefined, 20_000);
+    expect(data.length).toBeLessThanOrEqual(20_000);
+    expect(JSON.parse(data).cut).toEqual(["body"]);
+    expect(fillWebhookPlaceholders("{{body.pad}} {{body}}", data, frame)).toContain(
+      "These placeholders had no value in this delivery: {{body.pad}}.",
+    );
   });
 
   it("fills the whole body, the kept headers, the kept query and the whole request, each framed", () => {

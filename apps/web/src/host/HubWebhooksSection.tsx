@@ -1,4 +1,8 @@
-import { WEBHOOK_PASTED_SECRET_SCHEMES, WebhookSignatureScheme } from "@octant/contracts";
+import {
+  WEBHOOK_PASTED_SECRET_SCHEMES,
+  WebhookSignatureScheme,
+  signatureHeaderDroppedMessage,
+} from "@octant/contracts";
 import { useEffect, useId, useRef, useState } from "react";
 import { SettingsSection, SettingsState } from "../settings/primitives";
 import { OctantButton } from "../ui/base/OctantButton";
@@ -154,6 +158,10 @@ const REFUSALS: Readonly<Record<string, string>> = {
     "This endpoint still keeps two replaced secrets for deliveries the hub may hold, and another would drop one early. Paste again two days after the oldest was replaced. Rotating the endpoint instead retires its URL, drops the deliveries it has not run yet, and needs the new URL given to Stripe and the secret Stripe then shows pasted here.",
 };
 
+/** A signed-body sender signs the body alone (hub-and-spokes.md, Webhook triggers). */
+const SIGNED_BODY_HINT =
+  "The sender signs only the body: its query and headers are not signed, and a captured delivery can be sent again. Give each routine on this endpoint a replay key so a repeat starts nothing.";
+
 interface Minted {
   readonly endpointId: string;
   readonly label: string;
@@ -274,7 +282,10 @@ export default function HubWebhooksSection(props: {
       },
       ["created", "awaiting-secret"],
       "Octant could not make the endpoint.",
-      REFUSALS,
+      {
+        ...REFUSALS,
+        "signature-header-dropped": signatureHeaderDroppedMessage(signatureHeader.trim()),
+      },
     );
     if (body !== undefined) {
       setLabel("");
@@ -413,6 +424,7 @@ export default function HubWebhooksSection(props: {
             </OctantField>
             {!signedBody ? null : (
               <>
+                <p className="setrow-hint">{SIGNED_BODY_HINT}</p>
                 <OctantField>
                   <OctantFieldLabel htmlFor={headerId}>Signature header</OctantFieldLabel>
                   <OctantInput

@@ -212,7 +212,7 @@ Chat still take no app-managed tools.
   dedupe keys and fold records are never dropped. The order is age, then replay key,
   then conditions, then folding. The routine's detail lists the endpoint's
   recent deliveries with their outcomes; opening one shows its method,
-  content type, kept headers and body (cut at 64 KiB) as plain
+  content type, kept headers, kept query and body (cut at 64 KiB) as plain
   text and, when it started a run of this routine, the prompt that run
   received, for the host's own person only
   ([Webhook triggers](hub-and-spokes.md#webhook-triggers)). The routine's detail counts the deliveries
@@ -220,6 +220,20 @@ Chat still take no app-managed tools.
   or a re-arm starts the count again); the count is rebuilt from the
   journaled checkpoints, so it adds nothing to the journal. An unknown key or an unreadable value binds no source, so Save
   refuses it and a stored routine with one stops as `source-unavailable`.
+  So does a condition, `fold-by` or replay-key placeholder that names a value
+  no delivery the routine reads carries, and Save says why: a header the
+  public entrance drops (`authorization`, `proxy-authorization`, `cookie`,
+  `forwarded`, `x-real-ip`, `host`, every `x-forwarded-*` and the hop-by-hop
+  ones, one list the entrance itself reads), a header that only proves a
+  delivery (`webhook-id`, `webhook-timestamp`, `webhook-signature`,
+  `x-hub-signature-256`, `x-github-delivery`, `stripe-signature`), or a
+  header or query name that marks a credential. Every other header the
+  sender sent (up to 64, each value up to 4,096 characters) and the query
+  (up to 4,096 characters, the first value of a repeated name) reach the
+  routine. An `hmac-sha256` endpoint signs only the body: its query and
+  headers are not signed, so a captured delivery can be sent again with any
+  of them, and the editor says so under the endpoint until the routine has a
+  replay key.
   A source's identity covers what it reads, and an edit that keeps the
   identity keeps the checkpoint with no Review and re-arm (maintainer
   decision, 2026-12-07). The GitHub and Linear identities cover every
@@ -304,15 +318,25 @@ Chat still take no app-managed tools.
   braces that is no placeholder stays as written. Only the filled values reach
   the run when the task names a placeholder; otherwise the whole framed
   delivery follows the task. A delivery larger than the event's bound is
-  shrunk, its longest strings cut first and then the tails of its largest
-  lists, each marked, with the cut paths listed in the data. A pending
+  shrunk, its longest strings cut first (only where cutting makes it
+  shorter) and then the tails of its largest lists, each marked, with the cut
+  paths listed in the data. A number keeps the exact text the sender wrote,
+  in event data and a filled placeholder (`1234567890123456789`, `1e400` and
+  `1.0` stay as sent). When a delivery's kept copy is gone, its method is
+  still known and its headers, query and body are marked lost rather than
+  guessed. The framed event's cut marker counts everything left out of the
+  delivery's data. A pending
   event's data is journaled on the look that first records it; later looks
   and a claimed run's copy of the checkpoint journal its digest, the projection keeps the data from the first look, and
   a digest no earlier look matches is a lost window that waits for Review. If
   the host stops between writing a claimed run and journaling its look, the
   repaired look cannot restore a delivery that look first saw, so the routine
   waits for Review rather than guess (accepted by the maintainer, 2026-12-08,
-  because it fails closed to the person). Cancellation, history, run
+  because it fails closed to the person). Its reason is `events-lost`, set
+  when the projection is rebuilt and never journaled: re-arm's baseline skips
+  what the source still holds, so such a delivery never runs. Home's summary
+  of a routine keeps an event's data only when it is at most 2,048 characters
+  and not a webhook delivery's, so Home can read the branch a CI event names. Cancellation, history, run
   authority and first-turn idempotency stay with the existing routine path.
   Home's CI failures widget remains a read-only draft producer and adds
   no CI poll. Its bounded routine-history read shows existing routine work and

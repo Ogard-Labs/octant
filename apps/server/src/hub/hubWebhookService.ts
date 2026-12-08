@@ -240,7 +240,7 @@ export class HubWebhookService {
     const heldBytes = forEndpoint.reduce((total, entry) => total + entry.bytes, 0);
     // Counted from the delivery itself, not from what the standby says it weighs.
     const envelope = withoutCredentialQuery(queued.envelope);
-    const bytes = queuedBytes(envelope, body.length);
+    const bytes = queuedBytes(envelope);
     if (
       forEndpoint.length >= WEBHOOK_QUEUE_MAX_DELIVERIES ||
       heldBytes + bytes > WEBHOOK_QUEUE_MAX_BYTES
@@ -415,7 +415,7 @@ export class HubWebhookService {
       ...(signature === undefined || endpoint.scheme !== "hmac-sha256" ? {} : { signature }),
       body: body.bytes.toString("base64"),
     };
-    const bytes = queuedBytes(envelope, body.bytes.length);
+    const bytes = queuedBytes(envelope);
     const heldBytes = forEndpoint.reduce((total, queued) => total + queued.bytes, 0);
     if (
       forEndpoint.length >= WEBHOOK_QUEUE_MAX_DELIVERIES ||
@@ -705,15 +705,11 @@ function withoutCredentialQuery(envelope: WebhookDeliveryEnvelope): WebhookDeliv
 }
 
 /**
- * What a queued delivery weighs against the queue's bound: its body plus what
- * travels beside it, so forwarded headers cannot fill the hub's state file
- * past the bound a body alone respects.
+ * What a queued delivery weighs against the queue's bound: the envelope as the
+ * hub's state file holds it, the body as base64 with every header, the query
+ * and the signature beside it. Counting raw body bytes let 32 MiB of bodies
+ * fill the state file with about 43 MiB.
  */
-function queuedBytes(envelope: WebhookDeliveryEnvelope, bodyBytes: number): number {
-  return (
-    bodyBytes +
-    Buffer.byteLength(JSON.stringify(envelope.headers)) +
-    Buffer.byteLength(envelope.query ?? "") +
-    Buffer.byteLength(envelope.signature ?? "")
-  );
+function queuedBytes(envelope: WebhookDeliveryEnvelope): number {
+  return Buffer.byteLength(JSON.stringify(envelope));
 }

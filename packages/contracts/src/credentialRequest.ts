@@ -145,6 +145,11 @@ export const OCTANT_REQUEST_SECRET_TOOL = {
         description:
           "Defaults to file (for commands via octant_credential run-with-secret or private files outside a sandbox); use handle for octant_browser type-secret or octant_computer type-secret.",
       },
+      purpose: {
+        type: "string",
+        enum: ["webhook-signing-secret"],
+        description: "Needed for octant_propose_routine's webhookSecretHandle.",
+      },
       clientRequestId: {
         type: "string",
         maxLength: 128,

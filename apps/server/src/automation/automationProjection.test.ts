@@ -695,6 +695,69 @@ describe("automation projection", () => {
   });
 });
 
+describe("a routine's latest event run in its summary", () => {
+  it("keeps a small event's data, which Home reads for its branch, and leaves out a webhook delivery's", () => {
+    const { store, projection } = createHarness();
+    const summaryFor = (suffix: string, integrationId: string, data: string) => {
+      const base = automationDefinitionFixture({ id: automationId(suffix) });
+      const definition = Schema.decodeUnknownSync(AutomationDefinitionSchema)({
+        ...base,
+        nextDueAt: null,
+        trigger: {
+          kind: "integration-event",
+          integrationId,
+          sourceId: "endpoint",
+          filters: { endpoint: "AAAAAAAAAAAAAAAAAAAAAA" },
+          sourceIdentity: "d".repeat(64),
+          sourceLabel: "Events",
+          pollMinutes: 1,
+          automaticStartLimit: 8,
+        },
+      });
+      const checkpoint = {
+        sourceIdentity: "d".repeat(64),
+        observationRevision: 0,
+        automaticStarts: 0,
+        baselineReady: false,
+        seen: [],
+        pending: [],
+        observedAt: now,
+        phase: "arming" as const,
+        coverageGap: false,
+      };
+      store.appendDefinitionCreated({ automation: definition, eventSource: checkpoint });
+      const event = { id: "e-1", label: "Event", occurredAt: now, data, routineOutput: false };
+      const occurrence: AutomationOccurrence = {
+        kind: "integration-event",
+        automationId: definition.id,
+        definitionRevision: definition.definitionRevision,
+        source: {
+          event,
+          checkpoint: {
+            ...checkpoint,
+            observationRevision: 1,
+            automaticStarts: 1,
+            baselineReady: true,
+            phase: "watching",
+            seen: ["e-1"],
+          },
+        },
+      };
+      const built = buildAutomationRunForOccurrence({ definition, occurrence, now });
+      store.appendRunCreated({ run: built });
+      return decodeSummary(
+        projection
+          .listSummaries({ hostId: definition.hostId, mode: "all", limit: 10 })
+          .items.find((item) => String(item.id) === String(definition.id)),
+      );
+    };
+    const ci = JSON.stringify({ repository: "octant/octant", branch: "feature/list" });
+    expect(summaryFor("1401", "octant.github", ci).latestEventRun?.event.data).toBe(ci);
+    const delivery = JSON.stringify({ body: "x".repeat(50_000) });
+    expect(summaryFor("1402", "octant.webhooks", delivery).latestEventRun?.event.data).toBe("");
+  });
+});
+
 describe("a webhook routine's deliveries that did not start a run", () => {
   it("counts deliveries that did not start a run, and rebuilds the same count from the journal", () => {
     const { store, projection } = createHarness();
@@ -875,6 +938,8 @@ describe("a pending delivery's data in the journal", () => {
     expect(rebuilt.getEventSource(definition.id)?.pending).toEqual([delivery]);
 
     // A digest that no earlier look's data matches is a lost window, for Review.
+    // Re-arm's baseline skips what the source still holds, so the reason says
+    // the event is gone rather than that the source changed.
     look({
       ...checkpoint(4, [{ ...delivery, data: "" }]),
       pending: [{ ...delivery, data: "", dataDigest: "0".repeat(64) }],
@@ -882,6 +947,7 @@ describe("a pending delivery's data in the journal", () => {
     expect(projection.getEventSource(definition.id)).toMatchObject({
       pending: [],
       phase: "needs-rearm",
+      reason: "events-lost",
       coverageGap: true,
     });
   });

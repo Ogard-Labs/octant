@@ -61,6 +61,7 @@ import {
   type WebhookSignatureFormat,
   type WebhookSignatureScheme,
   WEBHOOK_PASTED_SECRET_SCHEMES,
+  signatureHeaderDroppedMessage,
   type WorkThreadId,
   type OctantMode,
   type ProjectId,
@@ -266,17 +267,20 @@ export interface WebhookEndpointPort {
           | "public-not-granted"
           | "unknown-endpoint"
           | "full"
-          | "missing-signature-format";
+          | "missing-signature-format"
+          | "signature-header-dropped";
       }
   >;
   readonly setSecret: (
     endpointId: string,
     secret: string,
+    asked?: { readonly threadId: string; readonly confirmedOnCard: boolean },
   ) => Promise<
     | { readonly status: "set"; readonly published: boolean }
     | { readonly status: "refused"; readonly kind: string }
   >;
   readonly remove: (endpointId: string) => Promise<unknown>;
+  readonly endpointIds: (endpointId: string) => ReadonlyArray<string>;
   readonly publicOrigin: () => string | undefined;
   readonly deliveryLog: NonNullable<AutomationRouteDependencies["webhookDeliveries"]>["log"];
   readonly deliveryDetail: NonNullable<AutomationRouteDependencies["webhookDeliveries"]>["detail"];
@@ -2036,11 +2040,24 @@ export function wireAutomation(deps: AutomationDependencies) {
   // create an integration-event routine through the authoritative Automation
   // command path. Because the hub public entrance is wired after Automation,
   // `webhookEndpointSlot` is late-bound alongside `webhookEventSourceSlot`.
-  routineProposalService.bindWebhookSecretSetter(async (endpointId, secret) => {
+  // The card that replaces an endpoint's signing secret says how many routines read it.
+  routineProposalService.bindEndpointRoutineCounter((endpointId) => {
+    const ids = new Set(webhookEndpointSlot.current()?.endpointIds(endpointId) ?? [endpointId]);
+    return persistence.automationProjection
+      .listDefinitions()
+      .filter(
+        (definition) =>
+          definition.lifecycle !== "archived" &&
+          definition.trigger.kind === "integration-event" &&
+          definition.trigger.integrationId === AUTOMATION_WEBHOOK_INTEGRATION_ID &&
+          ids.has(definition.trigger.filters[AUTOMATION_WEBHOOK_ENDPOINT_FILTER] ?? ""),
+      ).length;
+  });
+  routineProposalService.bindWebhookSecretSetter(async (endpointId, secret, asked) => {
     const endpoints = webhookEndpointSlot.current();
     return endpoints === undefined
       ? { status: "refused", kind: "unsupported" }
-      : endpoints.setSecret(endpointId, secret);
+      : endpoints.setSecret(endpointId, secret, asked);
   });
   routineProposalService.bindWebhookCreator(async (input) => {
     if (!automationHistoryAvailable) {
@@ -2106,7 +2123,9 @@ export function wireAutomation(deps: AutomationDependencies) {
             ? "Tick Public in this computer's hub grant first before creating a webhook routine."
             : minted.kind === "full"
               ? "This computer already has 64 webhook endpoints. Remove one first."
-              : "Could not create a webhook endpoint on this host.";
+              : minted.kind === "signature-header-dropped" && input.signature !== undefined
+                ? signatureHeaderDroppedMessage(input.signature.header)
+                : "Could not create a webhook endpoint on this host.";
         return { status: "refused", reason: minted.kind, message };
       }
       endpointId = minted.endpointId;

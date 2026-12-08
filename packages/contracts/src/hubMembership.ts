@@ -174,6 +174,10 @@ export const HubMembershipChangedPayload = Schema.Struct({
   followReason: Schema.optional(HubFollowReason),
   /** For a webhook change: how many endpoints or deliveries it concerned, never a payload or a secret. */
   webhookCount: Schema.optional(NonNegativeInt),
+  /** For a webhook secret an agent set: the thread whose turn asked, and whether the person confirmed it on a card. */
+  webhookSecretAskedIn: Schema.optional(
+    Schema.Struct({ threadId: bounded(128), confirmedOnCard: Schema.Boolean }),
+  ),
   /** For a push forward or refusal: the size of the delivery request in bytes, never its content. */
   pushBytes: Schema.optional(NonNegativeInt),
   /** For a push refusal: why. */

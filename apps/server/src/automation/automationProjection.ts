@@ -1,4 +1,5 @@
 import {
+  AUTOMATION_WEBHOOK_INTEGRATION_ID,
   AutomationEventSourceObserved,
   type AutomationEventSourceCheckpoint,
   AutomationFileSourceObserved,
@@ -167,6 +168,9 @@ export interface AutomationRunPage {
  * intent/launch-claim/acceptance receipts attach to the run so recovery can
  * distinguish a committed thread receipt from an expired pre-thread claim.
  */
+/** A summary carries an event's data only up to the size every source but a webhook keeps. */
+const SUMMARY_EVENT_DATA_MAX = 2_048;
+
 export class AutomationProjection implements Projection {
   readonly name = "automations";
   readonly dependencies: ReadonlyArray<string> = [];
@@ -618,8 +622,15 @@ export class AutomationProjection implements Projection {
         ? {}
         : {
             latestEventRun: {
-              // Named, not carried: the data stays with the run.
-              event: { ...eventReceipt.event, data: "" },
+              // A webhook delivery's data, up to 120,000 characters, stays
+              // with the run; another source's small data is what Home reads
+              // to find the routine already at work on a failing branch.
+              event:
+                eventReceipt.event.data.length > SUMMARY_EVENT_DATA_MAX ||
+                (definition.trigger.kind === "integration-event" &&
+                  definition.trigger.integrationId === AUTOMATION_WEBHOOK_INTEGRATION_ID)
+                  ? { ...eventReceipt.event, data: "" }
+                  : eventReceipt.event,
               runId: latestEventRun.id,
               lifecycle: latestEventRun.lifecycle,
             },

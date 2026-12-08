@@ -325,6 +325,23 @@ describe("webhook receipt on the hub", () => {
     expect(state.load().webhookHub?.queue[0]?.bytes).toBeGreaterThan(60 * 4000);
   });
 
+  it("counts a queued delivery by what its state file holds, the body as base64", async () => {
+    const { service, secret, state } = setup({ forward: "unreachable" });
+    const answer = await service.handle(
+      delivery({
+        secret,
+        id: "big",
+        timestampMs: NOW,
+        body: JSON.stringify({ t: "x".repeat(300_000) }),
+      }),
+    );
+    expect(answer.status).toBe(202);
+    const queued = state.load().webhookHub?.queue[0];
+    expect(queued?.bytes).toBeGreaterThanOrEqual(
+      Buffer.byteLength(JSON.stringify(queued?.envelope)),
+    );
+  });
+
   it("forwards the query and ordinary headers, never a cookie or a credential-named header", async () => {
     const { service, secret, envelopes, state } = setup({ forward: "accepted" });
     const answer = await service.handle(

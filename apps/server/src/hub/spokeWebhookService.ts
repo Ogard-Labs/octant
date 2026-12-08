@@ -29,6 +29,7 @@ import {
   WEBHOOK_PASTED_SECRET_SCHEMES,
   WEBHOOK_VERIFICATION_HEADERS,
   WebhookEndpointId,
+  publicEntranceDropsHeader,
   webhookNameMarksCredential,
   type WebhookSignatureFormat,
   type AutomationIntegrationEvent,
@@ -151,12 +152,17 @@ export type SpokeWebhookCreated =
     }
   | {
       readonly status: "refused";
-      /** `missing-signature-format`: an `hmac-sha256` endpoint names no signature header. */
+      /**
+       * `missing-signature-format`: an `hmac-sha256` endpoint names no signature
+       * header. `signature-header-dropped`: it names one the public entrance
+       * never passes on, so no delivery could carry its signature.
+       */
       readonly kind:
         | "public-not-granted"
         | "unknown-endpoint"
         | "full"
-        | "missing-signature-format";
+        | "missing-signature-format"
+        | "signature-header-dropped";
     };
 
 export type SpokeWebhookSecretSet =
@@ -282,6 +288,9 @@ export class SpokeWebhookService {
     if (input.scheme === "hmac-sha256" && input.signature === undefined) {
       return { status: "refused", kind: "missing-signature-format" };
     }
+    if (input.signature !== undefined && publicEntranceDropsHeader(input.signature.header)) {
+      return { status: "refused", kind: "signature-header-dropped" };
+    }
     const held = this.#load();
     if (held.endpoints.length >= HUB_WEBHOOK_MAX_ENDPOINTS_PER_SPOKE) {
       return { status: "refused", kind: "full" };
@@ -325,7 +334,11 @@ export class SpokeWebhookService {
    * Stripe for what it holds and Stripe will not send those deliveries again.
    * So a paste that would have to drop one still kept is refused.
    */
-  async setSecret(endpointId: string, secret: string): Promise<SpokeWebhookSecretSet> {
+  async setSecret(
+    endpointId: string,
+    secret: string,
+    asked?: { readonly threadId: string; readonly confirmedOnCard: boolean },
+  ): Promise<SpokeWebhookSecretSet> {
     if (!this.#options.publicGranted()) return { status: "refused", kind: "public-not-granted" };
     const held = this.#load();
     const endpoint = held.endpoints.find((entry) => String(entry.endpointId) === endpointId);
@@ -363,7 +376,11 @@ export class SpokeWebhookService {
       ),
       unpublished: true,
     });
-    this.#options.record({ change: "webhook-endpoint-secret-set", actingPrincipal: LOCAL_WINDOW });
+    this.#options.record({
+      change: "webhook-endpoint-secret-set",
+      actingPrincipal: LOCAL_WINDOW,
+      ...(asked === undefined ? {} : { webhookSecretAskedIn: asked }),
+    });
     return { status: "set", published: await this.publish() };
   }
 
@@ -616,6 +633,7 @@ export class SpokeWebhookService {
       ...(reading.event === undefined
         ? {}
         : { event: reading.event.replace(/[^A-Za-z0-9_.-]/g, "").slice(0, 64) }),
+      ...(envelope.method === undefined ? {} : { method: envelope.method }),
       data: eventData(body),
     };
     // The body is on disk before its row, so a crash leaves only an orphan
@@ -663,6 +681,14 @@ export class SpokeWebhookService {
         String(entry.endpointId) === endpointId ||
         (entry.formerIds ?? []).some((former) => String(former) === endpointId),
     );
+  }
+
+  /** The ids a routine may name for this endpoint: its own and the ones it replaced. */
+  endpointIds(endpointId: string): ReadonlyArray<string> {
+    const live = this.#liveEndpoint(endpointId);
+    return live === undefined
+      ? []
+      : [String(live.endpointId), ...(live.formerIds ?? []).map(String)];
   }
 
   /**
@@ -751,6 +777,16 @@ export class SpokeWebhookService {
                 options: endpoints.map((endpoint) => ({
                   value: String(endpoint.endpointId),
                   label: endpoint.label,
+                  // Its sender signs the body alone, so a captured delivery can be
+                  // sent again with any query or headers.
+                  ...(endpoint.scheme === "hmac-sha256"
+                    ? {
+                        note: {
+                          text: "This sender signs only the body: its query and headers are not signed, and a captured delivery can be sent again. Set a replay key below so a repeat starts nothing.",
+                          untilFilled: AUTOMATION_WEBHOOK_REPLAY_KEY_FILTER,
+                        },
+                      }
+                    : {}),
                 })),
               },
               ...Array.from({ length: AUTOMATION_WEBHOOK_CONDITIONS_MAX }, (_, index) => ({
@@ -1062,9 +1098,12 @@ export class SpokeWebhookService {
   #requestOf(delivery: SpokeWebhookDelivery): WebhookRequest {
     return (
       this.#options.bodies.read(String(delivery.endpointId), delivery.deliveryId) ?? {
+        // A row from before methods were kept came by POST, the only method then.
+        method: delivery.method ?? "POST",
         headers: delivery.event === undefined ? {} : { "x-github-event": delivery.event },
         query: {},
         body: delivery.data,
+        lost: true,
       }
     );
   }

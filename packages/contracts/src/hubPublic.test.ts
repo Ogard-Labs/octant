@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
+  PUBLIC_FORWARD_MAX_ENVELOPE_BYTES,
+  PUBLIC_FORWARD_MAX_WIRE_BYTES,
   decodeHubRelayDevicesReceipt,
   decodeRelayAddress,
   decodeWebhookDeliveryEnvelope,
@@ -25,6 +27,12 @@ describe("the relay address a hub names", () => {
         relayUrl,
       ).toThrow();
     }
+  });
+});
+
+describe("a public request forwarded over the private link", () => {
+  it("fits the link's own bound at its largest, so the transport never cuts one the route read", () => {
+    expect(PUBLIC_FORWARD_MAX_ENVELOPE_BYTES).toBeLessThanOrEqual(PUBLIC_FORWARD_MAX_WIRE_BYTES);
   });
 });
 

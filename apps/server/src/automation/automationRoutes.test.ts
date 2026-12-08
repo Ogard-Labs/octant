@@ -1109,6 +1109,41 @@ describe("automation routes", () => {
     });
   });
 
+  it("refuses to save a webhook condition no delivery can satisfy, and says why", async () => {
+    const harness = createHarness();
+    const result = decodeAutomationCommandResult(
+      await json(
+        await harness.handler(
+          postCommand({
+            kind: "create-automation",
+            automationId: automationId("af03"),
+            expectedVersion: 0,
+            definition: {
+              ...automationDefinitionDraftFixture(),
+              trigger: {
+                kind: "integration-event",
+                integrationId: "octant.webhooks",
+                sourceId: "endpoint",
+                filters: {
+                  endpoint: "AAAAAAAAAAAAAAAAAAAAAA",
+                  "when-1": "headers.authorization exists",
+                },
+                pollMinutes: 1,
+                automaticStartLimit: 8,
+              },
+            },
+          }),
+        ),
+      ),
+    );
+    expect(result).toMatchObject({
+      kind: "automation-command-failed",
+      message: expect.stringMatching(
+        /"headers\.authorization exists" can never hold: the public entrance drops the authorization header/,
+      ),
+    });
+  });
+
   it("rejects command bodies that smuggle principal or origin", async () => {
     const harness = createHarness();
     const withPrincipal = await harness.handler(

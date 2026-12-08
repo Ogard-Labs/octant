@@ -115,6 +115,42 @@ export const WEBHOOK_PASTED_SECRET_SCHEMES: ReadonlyArray<WebhookSignatureScheme
 export const WEBHOOK_HEADER_NAME = /^[a-z0-9!#$%&'*+^_`|~.-]{1,128}$/;
 
 /**
+ * Request headers the public entrance never passes to a handler: the
+ * hop-by-hop, cookie, credential and forwarding ones, and every
+ * `x-forwarded-*`. The entrance and every check on a name a person or agent
+ * gives read this one list, so a signature header or condition that names one
+ * is refused when it is set rather than failing on every delivery.
+ */
+export const PUBLIC_ENTRANCE_DROPPED_HEADERS = [
+  "cookie",
+  "authorization",
+  "proxy-authorization",
+  "forwarded",
+  "x-real-ip",
+  "connection",
+  "keep-alive",
+  "upgrade",
+  "transfer-encoding",
+  "te",
+  "trailer",
+  "host",
+] as const;
+
+/** Why an endpoint cannot read its signature from this header, in words a person reads. */
+export function signatureHeaderDroppedMessage(header: string): string {
+  return `The public entrance drops the ${header.toLowerCase()} header before any endpoint reads it, so no delivery would carry its signature. Name the header the sender signs with instead.`;
+}
+
+/** Whether the public entrance drops this request header before any handler reads it. */
+export function publicEntranceDropsHeader(name: string): boolean {
+  const lower = name.toLowerCase();
+  return (
+    (PUBLIC_ENTRANCE_DROPPED_HEADERS as ReadonlyArray<string>).includes(lower) ||
+    lower.startsWith("x-forwarded-")
+  );
+}
+
+/**
  * Where an `hmac-sha256` endpoint finds its signature: the HMAC-SHA256 of the
  * raw body with the endpoint's secret, in the named header, hex or base64,
  * after an optional prefix such as `sha256=`.
@@ -205,15 +241,6 @@ export const WEBHOOK_FORWARDED_HEADERS = [
   "content-type",
 ] as const;
 
-/** The most headers a delivery carries to the spoke, and the longest value of each. */
-export const WEBHOOK_HEADERS_MAX = 64;
-export const WEBHOOK_HEADER_VALUE_MAX_CHARS = 4096;
-/** The longest query string, after `?`, a delivery carries to the spoke. */
-export const WEBHOOK_QUERY_MAX_CHARS = 4096;
-
-const CREDENTIAL_NAME =
-  /token|secret|password|credential|auth|key|jwt|hmac|assertion|signature|cookie/;
-
 /**
  * The scheme headers that only prove a delivery. They travel to the spoke for
  * verification, and the spoke keeps none of them for its routines.
@@ -226,6 +253,15 @@ export const WEBHOOK_VERIFICATION_HEADERS = [
   "x-github-delivery",
   "stripe-signature",
 ] as const;
+
+/** The most headers a delivery carries to the spoke, and the longest value of each. */
+export const WEBHOOK_HEADERS_MAX = 64;
+export const WEBHOOK_HEADER_VALUE_MAX_CHARS = 4096;
+/** The longest query string, after `?`, a delivery carries to the spoke. */
+export const WEBHOOK_QUERY_MAX_CHARS = 4096;
+
+const CREDENTIAL_NAME =
+  /token|secret|password|credential|auth|key|jwt|hmac|assertion|signature|cookie/;
 
 /**
  * Whether a header or query name marks a credential. Such a value is never
@@ -365,6 +401,9 @@ export const decodeHubWebhookHandback = Schema.decodeUnknownSync(
   STRICT_DECODE_OPTIONS,
 );
 
+/** The longest path a member's entrance forwards. */
+export const PUBLIC_FORWARD_MAX_PATH_CHARS = 2048;
+
 /** The most raw bytes a forwarded request or its answer carries, before base64: a webhook's largest body. */
 export const PUBLIC_FORWARD_MAX_BODY_BYTES = WEBHOOK_BODY_MAX_BYTES;
 
@@ -375,6 +414,17 @@ export const PUBLIC_FORWARD_MAX_BODY_BYTES = WEBHOOK_BODY_MAX_BYTES;
  * an answer the other let through.
  */
 export const PUBLIC_FORWARD_MAX_WIRE_BYTES = 1536 * 1024;
+
+/**
+ * The most bytes a forwarded request's JSON takes, from its parts: the largest
+ * body as base64; the entrance's header, query and path bounds, each doubled
+ * because a quote or backslash doubles when escaped; and 16 KiB for the
+ * envelope's own fields. A standby reads every request its own entrance took.
+ */
+export const PUBLIC_FORWARD_MAX_ENVELOPE_BYTES =
+  Math.ceil(PUBLIC_FORWARD_MAX_BODY_BYTES / 3) * 4 +
+  2 * (PUBLIC_ENTRANCE_MAX_HEADER_BYTES + WEBHOOK_QUERY_MAX_CHARS + PUBLIC_FORWARD_MAX_PATH_CHARS) +
+  16 * 1024;
 
 /**
  * The most bytes one webhook delivery takes on the private link, from the hub
@@ -390,7 +440,10 @@ export const WEBHOOK_DELIVERY_MAX_WIRE_BYTES = 2 * 1024 * 1024;
  */
 export const PublicForwardEnvelope = Schema.Struct({
   method: Schema.Literals(["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"]),
-  path: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(2048)),
+  path: Schema.String.check(
+    Schema.isMinLength(1),
+    Schema.isMaxLength(PUBLIC_FORWARD_MAX_PATH_CHARS),
+  ),
   /** The query string after `?`; a member forwards it so a webhook's query reaches the hub. */
   query: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(WEBHOOK_QUERY_MAX_CHARS))),
   headers: Schema.Record(Schema.String, Schema.String),

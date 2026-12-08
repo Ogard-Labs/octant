@@ -18,6 +18,8 @@ import {
   AUTOMATION_WEBHOOK_MAX_AGE_FILTER,
   AUTOMATION_WEBHOOK_REPLAY_KEY_FILTER,
   WEBHOOK_VERIFICATION_HEADERS,
+  publicEntranceDropsHeader,
+  webhookNameMarksCredential,
 } from "@octant/contracts";
 
 /** One delivery as the spoke keeps it: no signature, timestamp or id header. */
@@ -30,6 +32,11 @@ export interface WebhookRequest {
   readonly query: Readonly<Record<string, string>>;
   /** Absent when the bytes are not text. */
   readonly body?: string;
+  /**
+   * Its kept copy was gone, so its headers and query are unknown and its body
+   * is the first 2,048 characters its row holds.
+   */
+  readonly lost?: true;
 }
 
 export interface WebhookPathSegment {
@@ -122,10 +129,16 @@ export type WebhookRoutineRulesReading =
  * a Save refuses it rather than store a rule that cannot work.
  */
 export function webhookExpressionNeverPresent(expression: WebhookExpression): string | undefined {
-  if (expression.kind !== "headers") return undefined;
+  if (expression.kind === "body") return undefined;
   const { name } = expression;
-  return (WEBHOOK_VERIFICATION_HEADERS as ReadonlyArray<string>).includes(name)
-    ? `the ${name} header only proves a delivery, and the spoke does not keep it`
+  if (expression.kind === "headers") {
+    if (publicEntranceDropsHeader(name))
+      return `the public entrance drops the ${name} header before any routine reads it`;
+    if ((WEBHOOK_VERIFICATION_HEADERS as ReadonlyArray<string>).includes(name))
+      return `the ${name} header only proves a delivery, and the spoke does not keep it`;
+  }
+  return webhookNameMarksCredential(name)
+    ? `${name} marks a credential, which Octant never forwards or keeps`
     : undefined;
 }
 
@@ -299,6 +312,47 @@ function nestsDeeperThan(text: string, max: number): boolean {
   return false;
 }
 
+/**
+ * A raw JSON value with this text, which `JSON.stringify` writes back as it
+ * is; undefined on a runtime without `JSON.rawJSON`. Node and Bun both have it,
+ * as does the V8 in the Electron the packaged host runs on.
+ */
+function rawJson(text: string): unknown {
+  const make: unknown = Reflect.get(JSON, "rawJSON");
+  return typeof make === "function" ? Reflect.apply(make, JSON, [text]) : undefined;
+}
+
+/** A raw JSON value's text, or undefined for any other value. */
+function rawJsonText(value: unknown): string | undefined {
+  const is: unknown = Reflect.get(JSON, "isRawJSON");
+  if (typeof is !== "function" || Reflect.apply(is, JSON, [value]) !== true) return undefined;
+  const text: unknown = Reflect.get(Object(value), "rawJSON");
+  return typeof text === "string" ? text : undefined;
+}
+
+/**
+ * JSON text as data, each number kept as the text its sender wrote: a plain
+ * parse turns 1234567890123456789 into 1234567890123456800, 1e400 into a
+ * number written back as null and 1.0 into 1. Text nested deeper than the
+ * bound is not read at all, so no walk over it can run out of stack.
+ */
+function parseDeliveryJson(text: string): { readonly value: unknown } | undefined {
+  if (nestsDeeperThan(text, WEBHOOK_BODY_MAX_NESTING)) return undefined;
+  try {
+    return {
+      value: JSON.parse(
+        text,
+        (_key: string, value: unknown, context?: { readonly source?: string }) =>
+          typeof value === "number" && context?.source !== undefined
+            ? (rawJson(context.source) ?? value)
+            : value,
+      ),
+    };
+  } catch {
+    return undefined;
+  }
+}
+
 /** A delivery's body as data: JSON whatever the content type says, or form fields, or nothing. */
 export function webhookBodyData(request: WebhookRequest): unknown {
   const body = request.body;
@@ -306,11 +360,8 @@ export function webhookBodyData(request: WebhookRequest): unknown {
   // Only JSON nests: brackets in a form body are text, so a form body is never
   // refused for them. A JSON body past the bound is not parsed at all.
   if (!nestsDeeperThan(body, WEBHOOK_BODY_MAX_NESTING)) {
-    try {
-      return JSON.parse(body);
-    } catch {
-      /* Not JSON; it may still be form fields. */
-    }
+    const parsed = parseDeliveryJson(body);
+    if (parsed !== undefined) return parsed.value;
   }
   const type = request.contentType?.split(";")[0]?.trim().toLowerCase();
   if (type !== "application/x-www-form-urlencoded") return undefined;
@@ -363,13 +414,21 @@ function child(value: unknown, name: string): unknown {
     const index = Number(name);
     return index < value.length ? value[index] : undefined;
   }
-  if (typeof value !== "object" || value === null || !Object.hasOwn(value, name)) return undefined;
+  if (
+    typeof value !== "object" ||
+    value === null ||
+    rawJsonText(value) !== undefined ||
+    !Object.hasOwn(value, name)
+  )
+    return undefined;
   return (value as Readonly<Record<string, unknown>>)[name];
 }
 
 /** A scalar's text, or nothing for an object or array, which only `exists` can test. */
 export function webhookScalarText(value: unknown): string | undefined {
   if (typeof value === "string") return value;
+  const raw = rawJsonText(value);
+  if (raw !== undefined) return raw;
   if (typeof value === "number" || typeof value === "boolean") return String(value);
   if (value === null) return "null";
   return undefined;
@@ -531,6 +590,8 @@ const LEFT_OUT_MARKER = "[value left out]";
 /** Room the list of cut paths takes beside the data. */
 const CUT_LIST_ROOM = 10_000;
 const CUT_LIST_MAX = 32;
+/** What a delivery whose kept copy is gone has lost. */
+const LOST_PATHS: ReadonlyArray<string> = ["headers", "query", "body"];
 const CUT_PATH_MAX = 256;
 
 function cutMarker(text: string, keep: number): string {
@@ -557,7 +618,7 @@ function stringLeaves(value: unknown, path: string, into: StringLeaf[]): void {
     });
     return;
   }
-  if (typeof value !== "object" || value === null) return;
+  if (typeof value !== "object" || value === null || rawJsonText(value) !== undefined) return;
   const record = value as Record<string, unknown>;
   for (const [name, element] of Object.entries(record)) {
     if (typeof element === "string")
@@ -576,7 +637,7 @@ function arrays(
     value.forEach((element: unknown, index) => arrays(element, `${path}[${index}]`, into));
     return;
   }
-  if (typeof value !== "object" || value === null) return;
+  if (typeof value !== "object" || value === null || rawJsonText(value) !== undefined) return;
   for (const [name, element] of Object.entries(value)) arrays(element, `${path}.${name}`, into);
 }
 
@@ -601,18 +662,17 @@ export function webhookEventData(
     headers: { ...request.headers },
     query: { ...request.query },
     ...(request.body === undefined ? {} : { body: request.body }),
+    ...(request.lost === true ? { cut: LOST_PATHS } : {}),
   };
   const whole = JSON.stringify(data);
   if (whole.length <= max) return whole;
   const budget = max - CUT_LIST_ROOM;
-  const cut: string[] = [];
+  const cut: string[] = request.lost === true ? [...LOST_PATHS] : [];
   // A JSON body is cut inside, so what is left still reads as the sender's fields.
+  // Not JSON, or nested past the bound: the body is one string, cut like any other.
   if (typeof data.body === "string") {
-    try {
-      data.body = JSON.parse(data.body);
-    } catch {
-      /* Not JSON: the body is one string, cut like any other. */
-    }
+    const parsed = parseDeliveryJson(data.body);
+    if (parsed !== undefined) data.body = parsed.value;
   }
   let size = serializedLength(data);
   const leaves: StringLeaf[] = [];
@@ -626,7 +686,10 @@ export function webhookEventData(
     const text = String((leaf.holder as Record<string | number, unknown>)[leaf.key]);
     const keep = Math.max(KEPT_CHARACTERS, text.length - (size - budget) - 40);
     const shorter = cutMarker(text, keep);
-    size += serializedLength(shorter) - serializedLength(text);
+    const saved = serializedLength(text) - serializedLength(shorter);
+    // A short string marked as cut can be longer than the string itself.
+    if (saved <= 0) continue;
+    size -= saved;
     (leaf.holder as Record<string | number, unknown>)[leaf.key] = shorter;
     cut.push(leaf.path);
   }
@@ -662,7 +725,13 @@ export function webhookEventData(
     data.query = {};
     cut.push("headers", "query");
   }
-  data.cut = [...new Set(cut)].slice(0, CUT_LIST_MAX).map((path) => path.slice(0, CUT_PATH_MAX));
+  // Bounded by what each path takes written out, escapes included, so the
+  // list always fits the room left for it.
+  data.cut = [...new Set(cut)].slice(0, CUT_LIST_MAX).map((path) => {
+    let kept = path.slice(0, CUT_PATH_MAX);
+    while (serializedLength(kept) > CUT_PATH_MAX + 2) kept = kept.slice(0, -1);
+    return kept;
+  });
   return JSON.stringify(data);
 }
 
@@ -680,12 +749,9 @@ function stringRecord(value: unknown): Readonly<Record<string, string>> {
  * an event a build before this one recorded, is read as the body's text.
  */
 export function readWebhookEventData(data: string): WebhookRequest {
-  let value: unknown;
-  try {
-    value = JSON.parse(data);
-  } catch {
-    return { headers: {}, query: {}, body: data };
-  }
+  const parsed = parseDeliveryJson(data);
+  if (parsed === undefined) return { headers: {}, query: {}, body: data };
+  const value = parsed.value;
   if (
     typeof value !== "object" ||
     value === null ||

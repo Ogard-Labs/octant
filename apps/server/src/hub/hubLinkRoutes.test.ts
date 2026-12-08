@@ -659,6 +659,31 @@ describe("a public request forwarded to the acting hub", () => {
     expect(response?.status).toBe(403);
     expect(await response?.json()).toEqual({ status: "refused", kind: "hub-role-off" });
   });
+
+  it("reads a forwarded request with the largest body, headers and query its entrance takes", async () => {
+    const { a, b } = await joinedPair();
+    // Quotes in header values double when the envelope is JSON, so this is the
+    // longest the entrance's 16 KiB of headers becomes on the link.
+    const quoted = '"'.repeat(4_000);
+    const largest = JSON.stringify({
+      method: "POST",
+      path: `/webhooks/${"a".repeat(22)}`,
+      query: "q".repeat(4_096),
+      headers: { "x-a": quoted, "x-b": quoted, "x-c": quoted, "x-d": quoted },
+      body: Buffer.alloc(1024 * 1024).toString("base64"),
+    });
+    const response = await b.hubLink(
+      signedRequest({
+        signer: a,
+        recipient: b,
+        method: "POST",
+        path: HUB_LINK_ROUTES.publicForward,
+        body: largest,
+      }),
+    );
+    // Read in full, it reaches the hub-role check rather than the size bound.
+    expect(response?.status).toBe(403);
+  });
 });
 
 const FAILOVER_AFTER_MS = 60;

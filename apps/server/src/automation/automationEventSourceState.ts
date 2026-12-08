@@ -102,7 +102,8 @@ export function runWithoutEventData(run: AutomationRun): AutomationRun {
 /**
  * A journaled checkpoint with each pending event's data taken back from the
  * look before it. Data no earlier look holds, or whose digest differs, is a
- * lost window: the event goes, and the routine waits for Review and re-arm.
+ * lost window: the event goes, and the routine waits for Review and re-arm,
+ * whose baseline skips it at the source, so the reason says it was lost.
  */
 export function restoredEventCheckpoint(
   checkpoint: AutomationEventSourceCheckpoint,
@@ -122,7 +123,7 @@ export function restoredEventCheckpoint(
     return [{ ...rest, data }];
   });
   return lost
-    ? { ...checkpoint, pending, phase: "needs-rearm", reason: "source-changed", coverageGap: true }
+    ? { ...checkpoint, pending, phase: "needs-rearm", reason: "events-lost", coverageGap: true }
     : { ...checkpoint, pending };
 }
 export function initialAutomationEventCheckpoint(

@@ -1700,6 +1700,21 @@ describe("octant hub webhook", () => {
     ).toBeUndefined();
   });
 
+  it("refuses a signed-body endpoint whose header the public entrance never passes on, and names it", async () => {
+    const host = await fixture(() => ok({ status: "created" }));
+    expect(
+      await host.run({
+        action: "webhook",
+        mode: "create",
+        scheme: "hmac-sha256",
+        label: "Billing",
+        signature: { header: "x-forwarded-signature", encoding: "hex", prefix: "" },
+      }),
+    ).toBe(1);
+    expect(host.errors()).toContain("drops the x-forwarded-signature header");
+    expect(host.sent).toEqual([]);
+  });
+
   it("a new Stripe endpoint prints its path and asks for the secret Stripe shows", async () => {
     const created = await fixture(() =>
       ok({

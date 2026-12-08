@@ -1544,8 +1544,9 @@ export function wireRemote(deps: RemoteDependencies) {
   webhookEndpointSlot.bind({
     view: () => spokeWebhooks.view(),
     create: (input) => spokeWebhooks.create(input),
-    setSecret: (endpointId, secret) => spokeWebhooks.setSecret(endpointId, secret),
+    setSecret: (endpointId, secret, asked) => spokeWebhooks.setSecret(endpointId, secret, asked),
     remove: (endpointId) => spokeWebhooks.remove(endpointId),
+    endpointIds: (endpointId) => spokeWebhooks.endpointIds(endpointId),
     deliveryLog: (endpointId) => spokeWebhooks.deliveryLog(endpointId),
     deliveryDetail: (endpointId, deliveryId) =>
       spokeWebhooks.deliveryDetail(endpointId, deliveryId),

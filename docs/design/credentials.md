@@ -283,8 +283,12 @@
   [Hub and spokes](hub-and-spokes.md); maintainer decision, 2026-12-08).
   - **Request.** The agent calls `octant_request_secret` naming the secret, a
     label, an optional kind (`token` default, or `account-password`), a reason,
-    an optional setup page, up to eight fields and an optional delivery (`file`
-    default, or `handle`). It can never pass a value: the person enters it in the
+    an optional setup page, up to eight fields, an optional delivery (`file`
+    default, or `handle`) and an optional purpose. A consumer that names a
+    purpose redeems only a handle requested with it and refuses any other as
+    `other-purpose` before the handle is spent; the card shows that purpose in
+    the host's words. The webhook consumer's purpose is
+    `webhook-signing-secret` ([Hub and spokes](hub-and-spokes.md)). It can never pass a value: the person enters it in the
     card every time, and one pasted in chat is not picked up, stays in the chat
     and should be changed (maintainer decision, 2026-11-24). Labels, reasons and
     placeholders are one line of visible text: no control, reordering or

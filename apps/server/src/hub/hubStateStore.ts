@@ -47,6 +47,7 @@ import {
   RosterMember,
   SignedHubRoster,
   WakeRoutineId,
+  WebhookMethod,
 } from "@octant/contracts";
 import { Schema } from "effect";
 
@@ -559,6 +560,8 @@ export const SpokeWebhookDelivery = Schema.Struct({
   ),
   receivedAt: Schema.Int.pipe(Schema.check(Schema.isGreaterThanOrEqualTo(0))),
   event: Schema.optional(Schema.String.pipe(Schema.check(Schema.isMaxLength(256)))),
+  /** Kept beside the body file, so a delivery whose file is gone still says how it came. */
+  method: Schema.optional(WebhookMethod),
   data: Schema.String.pipe(Schema.check(Schema.isMaxLength(2_048))),
   /** When a routine's read first showed it; until then it counts against the endpoint's backlog. */
   readAt: Schema.optional(Schema.Int.pipe(Schema.check(Schema.isGreaterThanOrEqualTo(0)))),

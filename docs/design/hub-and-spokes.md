@@ -3366,9 +3366,9 @@ Its rules:
   stable address across failover. With Funnel alone, a URL names one machine
   ([The public entrance during failover](#the-public-entrance-during-failover)).
 - **Limits.** Each webhook endpoint takes 60 requests a minute and a body of
-  at most 1 MiB (the largest common senders send; the queue's 32 MiB, which counts the
-  headers and query beside each body, keeps the hub's memory and state file in
-  check), and holds at most 500 queued deliveries or 32 MiB for at
+  at most 1 MiB (the largest common senders send; the queue's 32 MiB, which counts
+  each delivery as its state file holds it, the body as base64 with the headers
+  and query beside it, keeps the hub's memory and state file in check), and holds at most 500 queued deliveries or 32 MiB for at
   most 24 hours while its spoke is away. A visitor link expires after 24
   hours by default and 7 days at most, and is bound to the first browser that
   opens it with its secret, which the spoke itself checks before it binds
@@ -3561,7 +3561,11 @@ Built for a hub and its spokes (slice 24) and a standing-in standby (slice 26).
   the hub drops a query value with such a name before it queues the delivery,
   as the spoke does again before it stores anything (hard line: Octant never
   journals a secret value). A member's entrance
-  forwards the query to the acting hub with the request. The hub, standbys
+  forwards the query to the acting hub with the request, and the acting hub
+  reads a forwarded request up to the bound its parts make: the largest body
+  as base64, then the entrance's 16 KiB of headers, 4 KiB of query and 2 KiB
+  of path, each doubled for escaping, and 16 KiB for the envelope, so it reads
+  every request a member's entrance took. The hub, standbys
   and spokes are updated together: an older spoke refuses a delivery that
   carries a query or another header. The spoke checks them again with its
   own secret, judging the timestamp at the time the hub received it (which
@@ -3613,7 +3617,14 @@ Built for a hub and its spokes (slice 24) and a standing-in standby (slice 26).
   routine and endpoint exist, through the `webhook-secret` consumer; the tool
   answers with the outcome's kind and never the value. Until
   then the spoke hands the hub nothing for it and it takes no delivery;
-  pasting again after rolling the secret in Stripe replaces it. A replaced
+  pasting again after rolling the secret in Stripe replaces it. Only a handle
+  the agent requested with purpose `webhook-signing-secret` sets an
+  endpoint's secret, so the card says, in the host's words, that it will be
+  used as one; a handle requested for anything else is refused before it is
+  spent (`other-purpose`). For an existing endpoint the card names it and how
+  many routines use it. The journal entry for the new secret records the
+  thread that asked and whether the person confirmed it on the routine card,
+  never the value. A replaced
   secret has two deadlines, because the hub or a standby may have answered
   202 for a delivery signed with it that Stripe will not send again. The hub
   and a standby take a new delivery signed with it, as Stripe itself does,
@@ -3650,12 +3661,21 @@ Built for a hub and its spokes (slice 24) and a standing-in standby (slice 26).
   printable characters that comes before the digest (`sha256=`, or none);
   the CLI (`--signature-header`, `--signature-encoding`,
   `--signature-prefix`), Settings and `octant_propose_routine` take the same
-  three, and refuse them for another scheme. The hub and the spoke key
+  three, and refuse them for another scheme, and refuse a header the public
+  entrance never passes on (`authorization`, `proxy-authorization`, `cookie`,
+  `forwarded`, `x-real-ip`, `host`, every `x-forwarded-*` and the hop-by-hop
+  ones), naming it: no delivery would carry its signature. The entrance and
+  these checks read one list. The hub and the spoke key
   HMAC-SHA256 with the secret's text over the raw body and compare it with
   the header after the prefix in constant time. The sender signs no
   timestamp and gives no id, so there is no timestamp window, the hub mints
   each delivery a random 128-bit hex id, and a repeat is caught only by the
-  routine's own replay key ([routines](routines.md)). The named header
+  routine's own replay key ([routines](routines.md)). The sender signs only
+  the body: the query and headers, which fill a routine's `{{query.*}}` and
+  `{{headers.*}}`, are not signed, so a captured body can be sent again with
+  any of them. Nothing refuses such an endpoint; Settings, the agent tool's
+  description and the spec say so, and the routine editor says so under the
+  endpoint until the routine has a replay key. The named header
   travels to the spoke apart from the other headers, for verification only,
   and is never stored. The spoke mints a secret and shows it once, as for
   Standard Webhooks, or the person pastes the sender's own (16 to 246
@@ -3681,6 +3701,8 @@ Built for a hub and its spokes (slice 24) and a standing-in standby (slice 26).
   save, carries no body. The file is written before the delivery's row, so
   a crash leaves only an orphan; it is deleted once the delivery is read and
   with its endpoint, and each start removes files no unread delivery names.
+  The delivery's row keeps its method, so a delivery whose file is gone still
+  reads with it, its headers, query and body marked lost rather than guessed.
   A routine's read shows only unread deliveries, each in its window and, when
   it meets the routine's conditions, as an event
   ([Routines](routines.md#routines-and-the-automation-center)). On Windows
@@ -3688,7 +3710,7 @@ Built for a hub and its spokes (slice 24) and a standing-in standby (slice 26).
   ([Windows desktop and CLI](windows-platform.md)).
 - **A delivery can be opened after it was read.** Each accepted delivery
   also leaves a copy under `log/` in its endpoint's folder, written the same
-  owner-only way, with its method, content type, kept headers and body cut
+  owner-only way, with its method, content type, kept headers, kept query and body cut
   at 64 KiB, and whether it was cut. A copy lives while the spoke's
   log of its latest 50 deliveries names it: it is deleted when its entry
   leaves the log, with its endpoint, and at start when no entry names it.

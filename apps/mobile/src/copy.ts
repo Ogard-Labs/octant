@@ -39,6 +39,8 @@ export function mobileModelLabel(
 }
 
 export const MOBILE_COPY = {
+  webhookSigningPurpose:
+    "Octant uses this only as a webhook endpoint's signing secret, replacing the one it has.",
   inboxEmpty: "Pair a computer to see your Chat, Work and Code threads.",
   inboxWelcome: "Pick up your threads from anywhere.",
   searchThreads: "Search threads",

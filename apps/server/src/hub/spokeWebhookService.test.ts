@@ -5,6 +5,7 @@ import {
   decodeHubWebhookEndpointsUpdate,
   HUB_WEBHOOK_MAX_ENDPOINTS_PER_SPOKE,
   type HubMemberId,
+  type HubMembershipChangedPayload,
   type HubSealingKey,
   type HubWebhookEndpointsUpdate,
   type WebhookDeliveryEnvelope,
@@ -115,6 +116,7 @@ function setup(
     state.save({ link: { selfMemberId: SPOKE } as unknown as HubState["link"] });
   }
   let saves = 0;
+  const records: HubMembershipChangedPayload[] = [];
   const counted: HubStatePort = {
     load: state.load,
     save: (next) => {
@@ -128,10 +130,10 @@ function setup(
     remoteAccessPaused: options.paused ?? (() => false),
     bodies: options.bodies ?? webhookBodyFiles(directory),
     hub: options.hub,
-    record: () => undefined,
+    record: (change) => void records.push(change),
     now: () => clock.now,
   });
-  return { service, clock, saves: () => saves, state: counted, directory };
+  return { service, clock, saves: () => saves, state: counted, directory, records };
 }
 
 function githubEnvelope(input: {
@@ -434,6 +436,26 @@ describe("a webhook routine's conditions and the bodies it reads", () => {
     expect(existsSync(bodyPath(directory, created.endpointId, "next"))).toBe(true);
   });
 
+  it("keeps a delivery's method when its body file is gone, and marks its headers, query and body as lost", async () => {
+    const { service, created, directory, clock } = await pullRequests();
+    service.receive({
+      ...githubEnvelope({
+        endpointId: created.endpointId,
+        secret: created.secret,
+        guid: "put-1",
+        body: JSON.stringify({ action: "opened" }),
+        receivedAt: clock.now,
+      }),
+      method: "PUT",
+      query: "ref=main",
+    });
+    rmSync(bodyPath(directory, created.endpointId, "put-1"));
+    const read = await readEvents(service, created.endpointId);
+    const data = JSON.parse(read.events[0]?.data ?? "{}");
+    expect(data.method).toBe("PUT");
+    expect(data.cut).toEqual(["headers", "query", "body"]);
+  });
+
   it("leaves a delivery older than the routine's maximum age out of its events", async () => {
     const { service, created, send, clock } = await pullRequests();
     send("old", { action: "opened", n: 1 });
@@ -631,20 +653,53 @@ describe("a signed-body webhook endpoint", () => {
       status: "refused",
       kind: "missing-signature-format",
     });
+    // The public entrance never passes these on, so every delivery would fail its check.
+    for (const header of ["authorization", "cookie", "x-forwarded-signature"]) {
+      expect(
+        await spoke.service.create({
+          scheme: "hmac-sha256",
+          label: "Billing",
+          signature: { ...format, header },
+        }),
+        header,
+      ).toEqual({ status: "refused", kind: "signature-header-dropped" });
+    }
+    expect(spoke.service.view().endpoints).toEqual([]);
     const created = await spoke.service.create({
       scheme: "hmac-sha256",
       label: "Billing",
       signature: format,
     });
     if (created.status !== "created") throw new Error(created.status);
+    // The routine editor warns, until a replay key is set, that only the body is signed.
+    const [choice] = await spoke.service.eventSources().choices();
+    expect(choice?.fields[0]?.options).toEqual([
+      {
+        value: created.endpointId,
+        label: "Billing",
+        note: {
+          text: expect.stringMatching(/query and headers are not signed.*replay key/),
+          untilFilled: "replay-key",
+        },
+      },
+    ]);
     const pasted = "the-senders-own-secret-0123";
     expect(await spoke.service.setSecret(created.endpointId, "short")).toEqual({
       status: "refused",
       kind: "invalid-secret",
     });
-    expect(await spoke.service.setSecret(created.endpointId, pasted)).toMatchObject({
-      status: "set",
+    expect(
+      await spoke.service.setSecret(created.endpointId, pasted, {
+        threadId: "thread-1",
+        confirmedOnCard: true,
+      }),
+    ).toMatchObject({ status: "set" });
+    // Who asked for the new secret is journaled, never the secret.
+    expect(spoke.records.at(-1)).toMatchObject({
+      change: "webhook-endpoint-secret-set",
+      webhookSecretAskedIn: { threadId: "thread-1", confirmedOnCard: true },
     });
+    expect(JSON.stringify(spoke.records)).not.toContain(pasted);
     const body = '{"invoice":"in_1","status":"paid"}';
     const digest = createHmac("sha256", pasted).update(body).digest("hex");
     const envelope = (deliveryId: string, signature: string) => ({

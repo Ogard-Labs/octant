@@ -73,13 +73,22 @@ export function RoutineEventFields(props: {
             field.options !== undefined && field.options.length > 0
               ? `${id}-${field.id}-options`
               : undefined;
+          const current = props.trigger.eventFilters[field.id] ?? "";
+          const note = field.options?.find((option) => option.value === current)?.note;
+          const noteId =
+            note !== undefined &&
+            (note.untilFilled === undefined ||
+              (props.trigger.eventFilters[note.untilFilled] ?? "").trim() === "")
+              ? `${id}-${field.id}-note`
+              : undefined;
           return (
             <div className="automation-editor__field" key={field.id}>
               <label htmlFor={`${id}-${field.id}`}>{field.label}</label>
               <OctantInput
                 id={`${id}-${field.id}`}
                 {...(listId === undefined ? {} : { list: listId })}
-                value={props.trigger.eventFilters[field.id] ?? ""}
+                {...(noteId === undefined ? {} : { "aria-describedby": noteId })}
+                value={current}
                 required={field.required}
                 maxLength={256}
                 placeholder={field.placeholder}
@@ -97,6 +106,11 @@ export function RoutineEventFields(props: {
                     <option key={option.value} label={option.label} value={option.value} />
                   ))}
                 </datalist>
+              )}
+              {noteId === undefined || note === undefined ? null : (
+                <p id={noteId} className="automation-editor__note">
+                  {note.text}
+                </p>
               )}
             </div>
           );

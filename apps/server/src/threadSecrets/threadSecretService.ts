@@ -17,6 +17,7 @@ import type {
   ThreadSecretAnswerField,
   ThreadSecretCommandResult,
   ThreadSecretDelivery,
+  ThreadSecretPurpose,
   ThreadSecretFailure,
   ThreadSecretJournalRecord,
   ThreadSecretLifetime,
@@ -60,6 +61,8 @@ export interface ThreadSecretCaller {
 export interface ThreadSecretConsumer {
   readonly id: string;
   readonly label: string;
+  /** Set when the consumer takes only a value requested for this purpose. */
+  readonly purpose?: ThreadSecretPurpose;
 }
 
 export type ThreadSecretRedemption =
@@ -140,6 +143,7 @@ interface ActiveSecret {
   readonly source: ThreadSecretSource;
   readonly lifetime: ThreadSecretLifetime;
   readonly delivery: ThreadSecretDelivery;
+  readonly purpose: ThreadSecretPurpose | undefined;
   /** Set for a 1Password secret: every use but its file reads the item again. */
   readonly reference: Reference | undefined;
   /** None when the person chose to have the item read at each use and kept nowhere. */
@@ -271,6 +275,7 @@ const REFUSAL_NOTES: Readonly<Record<ThreadSecretFailure, string>> = {
   "refused-by-strict": "Strict does not allow this here.",
   "lifetime-not-offered": "That lifetime is not offered for this secret.",
   "unsupported-mode": "Chat runs no commands, so it takes no secrets.",
+  "other-purpose": "That secret was asked for another use. Ask for it again.",
 };
 
 const refusal = (failure: ThreadSecretFailure): ThreadSecretRequestResult => ({
@@ -600,12 +605,14 @@ export class ThreadSecretService {
     | { readonly status: "available"; readonly label: string }
     | { readonly status: "refused"; readonly failure: ThreadSecretFailure } {
     this.sweep();
-    if (!this.#consumers.has(input.consumerId))
-      return { status: "refused", failure: "unavailable" };
+    const consumer = this.#consumers.get(input.consumerId);
+    if (consumer === undefined) return { status: "refused", failure: "unavailable" };
     const secretId = this.#handles.get(input.handle);
     const secret = secretId === undefined ? undefined : this.#active.get(secretId);
     if (secret === undefined || secret.threadId !== input.caller.threadId)
       return { status: "refused", failure: "expired" };
+    if (consumer.purpose !== undefined && secret.purpose !== consumer.purpose)
+      return { status: "refused", failure: "other-purpose" };
     const refused = this.#refusesUse(input.caller, secret, input.signal);
     if (refused !== undefined) return { status: "refused", failure: refused };
     return { status: "available", label: secret.label };
@@ -626,6 +633,8 @@ export class ThreadSecretService {
     const secret = secretId === undefined ? undefined : this.#active.get(secretId);
     if (secret === undefined || secret.threadId !== caller.threadId)
       return { status: "refused", failure: "expired" };
+    if (consumer.purpose !== undefined && secret.purpose !== consumer.purpose)
+      return { status: "refused", failure: "other-purpose" };
     const before = this.#refusesUse(caller, secret, input.signal);
     if (before !== undefined) return { status: "refused", failure: before };
     // Spent before the value is read: two redeemers never both get it.
@@ -877,6 +886,7 @@ export class ThreadSecretService {
       // As the browser will open it: a look-alike host shows in its encoded form.
       ...(input.url === undefined ? {} : { url: new URL(input.url).href }),
       delivery: input.delivery ?? "file",
+      ...(input.purpose === undefined ? {} : { purpose: input.purpose }),
       fields:
         input.fields === undefined
           ? [
@@ -1205,6 +1215,7 @@ export class ThreadSecretService {
           source: value.source,
           lifetime,
           delivery,
+          purpose: input.purpose,
           reference: value.reference,
           value: value.eachUse ? undefined : value.value,
           path: undefined,

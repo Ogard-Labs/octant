@@ -429,6 +429,30 @@ describe("HubWebhooksSection", () => {
     expect(screen.queryByDisplayValue("sender-secret-0123456789")).not.toBeInTheDocument();
   });
 
+  it("says a signed-body endpoint signs only the body, and names a header the entrance drops when the host refuses it", async () => {
+    const user = userEvent.setup();
+    renderSection({
+      view: body({ endpoints: [] }),
+      answers: {
+        "webhook-create": {
+          status: 200,
+          body: { status: "refused", kind: "signature-header-dropped" },
+        },
+      },
+    });
+    await user.type(screen.getByLabelText("Name"), "Builds");
+    await user.click(screen.getByRole("combobox", { name: "Signing" }));
+    await user.click(await screen.findByRole("option", { name: "Signed body (HMAC-SHA256)" }));
+    expect(
+      screen.getByText(/its query and headers are not signed.*replay key/),
+    ).toBeInTheDocument();
+    await user.type(screen.getByLabelText("Signature header"), "Authorization");
+    await user.click(screen.getByRole("button", { name: "Make endpoint" }));
+    expect(
+      await screen.findByText(/drops the authorization header before any endpoint reads it/),
+    ).toBeInTheDocument();
+  });
+
   it("lists recent deliveries newest first, with what became of each", () => {
     renderSection({
       view: body({

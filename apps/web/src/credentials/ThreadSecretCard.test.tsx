@@ -227,6 +227,15 @@ describe("the secret card", () => {
     ).toBeInTheDocument();
   });
 
+  it("says in Octant's words what a value asked for as a webhook signing secret is used for", () => {
+    setup({ delivery: "handle", purpose: "webhook-signing-secret" });
+    expect(
+      screen.getByText(
+        "Octant uses this only as a webhook endpoint's signing secret, replacing the one it has.",
+      ),
+    ).toBeInTheDocument();
+  });
+
   it("starts on the lifetime the host chose and offers only the host's", async () => {
     const { user } = setup({
       lifetimes: ["this-command", "this-turn"],

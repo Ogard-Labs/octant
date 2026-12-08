@@ -136,6 +136,12 @@ export type WebhookRoutineCreator = (
   input: WebhookRoutineCreateInput,
 ) => Promise<WebhookRoutineCreateOutcome>;
 
+/** The thread whose agent set an endpoint's secret, and whether the person confirmed it on a card. */
+export interface WebhookSecretAsker {
+  readonly threadId: string;
+  readonly confirmedOnCard: boolean;
+}
+
 /**
  * Sets a Stripe or signed-body endpoint's pasted secret, answering with the
  * outcome's kind only. Bound with the spoke's endpoints.
@@ -143,6 +149,7 @@ export type WebhookRoutineCreator = (
 export type WebhookSecretSetter = (
   endpointId: string,
   secret: string,
+  asked: WebhookSecretAsker,
 ) => Promise<
   | { readonly status: "set"; readonly published: boolean }
   | { readonly status: "refused"; readonly kind: string }
@@ -179,6 +186,7 @@ export class RoutineProposalService {
   #createRequested: RequestedRoutineCreator | undefined;
   #createWebhook: WebhookRoutineCreator | undefined;
   #setWebhookSecret: WebhookSecretSetter | undefined;
+  #countEndpointRoutines: ((endpointId: string) => number) | undefined;
   #armFinishWait: FinishWaitArmer | undefined;
   #armsForTurn: (turn: FinishWaitTurn) => boolean = () => false;
   #management: RoutineManagementOperations | undefined;
@@ -213,10 +221,23 @@ export class RoutineProposalService {
     this.#setWebhookSecret = set;
   }
 
-  async setWebhookSecret(endpointId: string, secret: string): ReturnType<WebhookSecretSetter> {
+  bindEndpointRoutineCounter(count: (endpointId: string) => number): void {
+    this.#countEndpointRoutines = count;
+  }
+
+  /** How many routines read an endpoint, for the card that replaces its signing secret. */
+  countEndpointRoutines(endpointId: string): number | undefined {
+    return this.#countEndpointRoutines?.(endpointId);
+  }
+
+  async setWebhookSecret(
+    endpointId: string,
+    secret: string,
+    asked: WebhookSecretAsker,
+  ): ReturnType<WebhookSecretSetter> {
     return this.#setWebhookSecret === undefined
       ? { status: "refused", kind: "unsupported" }
-      : this.#setWebhookSecret(endpointId, secret);
+      : this.#setWebhookSecret(endpointId, secret, asked);
   }
 
   async createWebhook(input: WebhookRoutineCreateInput): Promise<WebhookRoutineCreateOutcome> {
