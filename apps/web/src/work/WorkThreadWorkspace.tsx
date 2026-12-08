@@ -1942,6 +1942,7 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
   const fileMentionOpen = fileMentions.open && !mention.open;
   const stash: ComposerStashBinding = {
     typedScope,
+    link: thread,
     submission: stashSubmission,
     target: {
       location: {
@@ -3662,7 +3663,7 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
                             <TrackerReferenceText asParagraph text={followUpPrompt} />
                           </div>
                           {row.at === undefined ? null : (
-                            <TurnTime at={row.at} copyValue={followUpPrompt} />
+                            <TurnTime at={row.at} copyValue={followUpPrompt} linkMode="work" />
                           )}
                         </article>,
                       );
@@ -3688,7 +3689,7 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
                             />
                           </div>
                           {row.at === undefined ? null : (
-                            <TurnTime at={row.at} copyValue={row.entry.text} />
+                            <TurnTime at={row.at} copyValue={row.entry.text} linkMode="work" />
                           )}
                           <AgentTurnSender agentName={sentBy} />
                         </TurnActionMenu>

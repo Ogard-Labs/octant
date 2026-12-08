@@ -44,6 +44,10 @@ export interface ComposerStashBinding {
   readonly typedScope?: string | undefined;
   readonly target: ComposerStashTarget;
   readonly draft: ComposerStashDraft;
+  /** The composer's provider and model, for Copy prompt link with Project and model. */
+  readonly link?:
+    | { readonly providerInstanceId?: string | undefined; readonly modelId?: string | undefined }
+    | undefined;
   readonly readCaret?: () => number | undefined;
   readonly unavailable?: string | undefined;
   readonly submission?: RefObject<ComposerStashSubmission | undefined>;

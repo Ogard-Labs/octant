@@ -54,10 +54,11 @@ import {
 type Handler = (event: IpcMainInvokeEvent, ...values: unknown[]) => unknown;
 
 /**
- * Holds `octant-nightly://` Code links until a Nightly window has loaded a
+ * Holds `octant-nightly://` links until a Nightly window has loaded a
  * renderer that can open them. A link that does not parse, or that names
- * anything beyond a Project, thread, file, diff, test or new thread, is
- * dropped without changing any state, as it is in Octant.
+ * anything beyond a Code Project, file, diff or test, a Code, Work or Chat
+ * thread or new thread, or a Code pull request, is dropped without changing
+ * any state, as it is in Octant.
  */
 export function createCodeDeepLinkInbox(options: {
   readonly scheme: string;

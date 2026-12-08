@@ -250,6 +250,7 @@ export function WorkComposerAdapter(props: WorkComposerAdapterProps) {
   const canSubmit = trimmed.length > 0 && !props.creating && !submitting && !atMenu.resolving;
   const stash = useNewTaskComposerStash({
     mode: "work",
+    link: { providerInstanceId: props.selectedProviderInstanceId, modelId: props.selectedModelId },
     host: props.fixedHostId ?? props.selectedHostId,
     projectId: props.projectId,
     prompt: prompt,

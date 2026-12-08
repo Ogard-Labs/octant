@@ -56,6 +56,7 @@ export function useNewTaskComposerStash(options: {
     | undefined;
   readonly source?: ComposerStashSource | undefined;
   readonly todo?: ComposerStashTodoSource | undefined;
+  readonly link?: ComposerStashBinding["link"];
 }): ComposerStashBinding {
   const draftScope = useContext(NewTaskDraftScopeContext);
   // The scope the prompt's composer notes its typing under, so a stash and a
@@ -88,6 +89,7 @@ export function useNewTaskComposerStash(options: {
   ];
   return {
     typedScope,
+    link: options.link,
     target: {
       location: {
         host: options.host ?? "local",

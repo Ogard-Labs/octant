@@ -1099,6 +1099,7 @@ export function ChatWorkspace(props: ChatWorkspaceProps) {
   const typedScope = threadDraftScope("chat", String(thread.id));
   const stash: ComposerStashBinding = {
     typedScope,
+    link: thread,
     submission: stashSubmission,
     target: {
       location: {
