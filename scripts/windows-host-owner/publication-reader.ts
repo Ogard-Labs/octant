@@ -20,8 +20,19 @@ if (resolved.status !== "ready") throw Error("Native publication profile unavail
 const startup = createWindowsHostStartup(native, resolved.paths);
 if (startup === undefined) throw Error("Native publication ports unavailable.");
 let reads = 0;
+// The slowest read and the longest gap between reads tell a stalled reader
+// apart from a reader that kept reading while its publisher did not finish.
+let slowestReadMs = 0;
+let longestGapMs = 0;
+let lastRead = performance.now();
+const readerFacts = () => ({
+  completedReads: reads,
+  slowestReadMs: Math.ceil(slowestReadMs),
+  longestGapMs: Math.ceil(longestGapMs),
+  sinceLastReadMs: Math.ceil(performance.now() - lastRead),
+});
 const lifetime = setTimeout(() => {
-  console.error(JSON.stringify({ publicationReaderDeadlineExpired: true, completedReads: reads }));
+  console.error(JSON.stringify({ publicationReaderDeadlineExpired: true, ...readerFacts() }));
   process.exit(2);
 }, 18_000);
 let ended = false;
@@ -32,14 +43,19 @@ process.stdin.resume();
 try {
   console.log("publication-reader-ready");
   while (!ended) {
+    const began = performance.now();
     const receipt = await startup.readHostInfo();
     if (receipt?.hostId !== resolved.paths.profileId)
       throw Error("Published snapshot unavailable.");
+    const now = performance.now();
+    slowestReadMs = Math.max(slowestReadMs, now - began);
+    longestGapMs = Math.max(longestGapMs, now - lastRead);
+    lastRead = now;
     reads++;
     await setImmediate();
   }
   if (reads === 0) throw Error("No publication reads completed.");
-  console.log(JSON.stringify({ publicationReads: reads }));
+  console.log(JSON.stringify({ publicationReads: reads, ...readerFacts() }));
 } finally {
   native.close();
   clearTimeout(lifetime);
