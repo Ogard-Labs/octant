@@ -207,6 +207,27 @@ describe("a webhook routine's first turn", () => {
     expect(turns.startFirstTurn).toHaveBeenCalledTimes(1);
   });
 
+  it("starts a task that begins with a placeholder the delivery lacks", async () => {
+    const run = webhookRun("{{body.action}} on PR {{body.number}}", JSON.stringify({ number: 7 }));
+    const { turns, start } = retainingPort(run);
+    expect((await start()).kind).toBe("accepted");
+    const prompt = automationDispatchPromptText(run);
+    expect(prompt).toBe(prompt.trim());
+    expect(prompt).toContain("These placeholders had no value in this delivery: {{body.action}}.");
+    expect(turns.startFirstTurn).toHaveBeenCalledOnce();
+  });
+
+  it("fails a run whose prompt the turn would refuse, and sends nothing", async () => {
+    const valid = webhookRun("Summarise the delivery.", JSON.stringify({ number: 7 }));
+    const run: AutomationRun = {
+      ...valid,
+      definitionSnapshot: { ...valid.definitionSnapshot, taskPrompt: " Summarise." },
+    };
+    const { turns, start } = retainingPort(run);
+    expect(await start()).toMatchObject({ kind: "failed", sentNothing: true });
+    expect(turns.startFirstTurn).not.toHaveBeenCalled();
+  });
+
   it("sends the framed delivery after the task only when the task has no placeholder", async () => {
     const run = webhookRun("Summarise the delivery.", JSON.stringify({ number: 7 }));
     const { turns, start } = retainingPort(run);

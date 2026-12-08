@@ -882,7 +882,9 @@ export function fillWebhookPlaceholders(
               ? ""
               : frame(slot.value),
       )
-      .join("")}\n\n${after}`;
+      .join("")}\n\n${after}`.trim();
+  // Trimmed: a task that starts with a placeholder the delivery lacks would
+  // otherwise start with the space after it, which no turn's prompt takes.
   let text = compose();
   for (let round = 0; text.length > max && round < values.length; round += 1) {
     let longest: (typeof values)[number] | undefined;

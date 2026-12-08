@@ -222,34 +222,46 @@ async function startOrRecover(
   const turnId = decodeWorkTurnId(
     deterministicUuid(`automation-work-turn:${String(input.run.occurrenceKey)}`),
   );
-  const command = decodeStartWorkThreadTurnCommand({
-    kind: "start-work-thread-turn",
-    requestId: decodeWorkTurnRequestId(String(input.firstTurnRequestId)),
-    threadId: input.threadId,
-    turnId,
-    prompt:
-      input.run.occurrence.kind === "thread-finished"
-        ? automationThreadFinishedTurnPrompt(
-            snapshot.taskPrompt,
-            automationThreadFinishedTargetReference(input.run.occurrence),
-          )
-        : followUp
-          ? automationFollowUpTurnPrompt(automationTurnTask(input.run))
-          : automationTurnTask(input.run),
-    // A routine that starts each run fresh asks for a clean session in its
-    // thread, with none of the thread's earlier conversation.
-    ...(snapshot.sessionPolicy === "fresh-each-run" ? { freshContext: true } : {}),
-    authority: {
-      hostId: LOCAL_HOST_ID,
-      projectId: snapshot.projectId,
-      bindingRevisionId: snapshot.binding.bindingRevisionId,
-      workingDirectory,
-      confinementPosture: "project-root-confined" as const,
-      providerInstanceId:
-        input.threadProfile?.providerInstanceId ?? snapshot.executionProfile.providerInstanceId,
-      modelId: input.threadProfile?.modelId ?? snapshot.executionProfile.modelId,
-    },
-  });
+  // A prompt the turn would refuse fails the run here, rather than throwing
+  // past this port's failure path; nothing has been sent yet.
+  let command: ReturnType<typeof decodeStartWorkThreadTurnCommand>;
+  try {
+    command = decodeStartWorkThreadTurnCommand({
+      kind: "start-work-thread-turn",
+      requestId: decodeWorkTurnRequestId(String(input.firstTurnRequestId)),
+      threadId: input.threadId,
+      turnId,
+      prompt:
+        input.run.occurrence.kind === "thread-finished"
+          ? automationThreadFinishedTurnPrompt(
+              snapshot.taskPrompt,
+              automationThreadFinishedTargetReference(input.run.occurrence),
+            )
+          : followUp
+            ? automationFollowUpTurnPrompt(automationTurnTask(input.run))
+            : automationTurnTask(input.run),
+      // A routine that starts each run fresh asks for a clean session in its
+      // thread, with none of the thread's earlier conversation.
+      ...(snapshot.sessionPolicy === "fresh-each-run" ? { freshContext: true } : {}),
+      authority: {
+        hostId: LOCAL_HOST_ID,
+        projectId: snapshot.projectId,
+        bindingRevisionId: snapshot.binding.bindingRevisionId,
+        workingDirectory,
+        confinementPosture: "project-root-confined" as const,
+        providerInstanceId:
+          input.threadProfile?.providerInstanceId ?? snapshot.executionProfile.providerInstanceId,
+        modelId: input.threadProfile?.modelId ?? snapshot.executionProfile.modelId,
+      },
+    });
+  } catch {
+    return {
+      kind: "failed",
+      reason: "provider-launch-failed",
+      message: "The automation's first turn could not be built. No task was sent.",
+      sentNothing: true,
+    };
+  }
 
   try {
     const expectedInput =
