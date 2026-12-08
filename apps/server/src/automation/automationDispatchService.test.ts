@@ -1975,8 +1975,10 @@ describe("a routine run that waits for provider capacity", () => {
       readonly code?: AutomationCodeDispatchPort;
       readonly work?: AutomationWorkDispatchPort;
       readonly resolveFacts?: () => ReturnType<typeof matchingFacts>;
+      readonly clock?: () => UtcTimestamp;
     },
   ) {
+    const now = ports.clock ?? (() => AT);
     const pending: Array<Promise<void>> = [];
     const dispatcher = new AutomationDispatchService({
       store: session.store,
@@ -1985,7 +1987,7 @@ describe("a routine run that waits for provider capacity", () => {
       work: ports.work ?? unavailableAutomationWorkDispatchPort(),
       capacity,
       resolveFacts: ports.resolveFacts ?? (() => matchingFacts(definition)),
-      now: () => AT,
+      now,
       schedule: (work) => {
         pending.push(work());
       },
@@ -1994,7 +1996,7 @@ describe("a routine run that waits for provider capacity", () => {
       store: session.store,
       projection: session.projection,
       dispatch: dispatcher,
-      now: () => AT,
+      now,
     });
     return {
       pass: async () => {
@@ -2157,7 +2159,71 @@ describe("a routine run that waits for provider capacity", () => {
     session.connection.close();
   });
 
-  it("fails a waiting run with the cause when its dispatch throws, instead of rejecting on every pass", async () => {
+  /** A clock the test moves forward past the launch claim's lease. */
+  function movableClock() {
+    let nowMs = Date.parse(AT);
+    return {
+      now: () => new Date(nowMs).toISOString() as UtcTimestamp,
+      passLease: () => {
+        nowMs += LEASE_MS + 1_000;
+      },
+    };
+  }
+
+  it("keeps a run whose dispatch throws once to be offered again, and it starts on the next pass", async () => {
+    const session = openSession();
+    const definition = codeDefinition();
+    const run = claimQueuedRun(session, definition);
+    const provider = providerWithSlots(1);
+    const code = createCodePort();
+    let unreadablePasses = 0;
+    const routines = host(session, definition, provider.admission, {
+      code: code.port,
+      resolveFacts: () => {
+        if (unreadablePasses > 0) {
+          unreadablePasses -= 1;
+          throw new Error("Project facts are unreadable.");
+        }
+        return matchingFacts(definition);
+      },
+    });
+    const endTurn = provider.occupy();
+    await routines.pass();
+    expect(session.projection.getRun(run.id)?.dispatchIntent).toBeDefined();
+
+    unreadablePasses = 2;
+    await expect(routines.pass()).resolves.toBeUndefined();
+    await expect(routines.pass()).resolves.toBeUndefined();
+    expect(session.projection.getRun(run.id)?.lifecycle).toBe("dispatching");
+    endTurn?.();
+    await routines.pass();
+
+    expect(code.launch).toHaveBeenCalledOnce();
+    expect(session.projection.getRun(run.id)?.lifecycle).toBe("running");
+    session.connection.close();
+  });
+
+  it("offers a queued run again after its first journal write throws once, and it starts", async () => {
+    const session = openSession();
+    const definition = codeDefinition();
+    const run = claimQueuedRun(session, definition);
+    const provider = providerWithSlots(1);
+    const code = createCodePort();
+    vi.spyOn(session.store, "appendRunStatusChanged").mockImplementationOnce(() => {
+      throw new Error("The database is busy.");
+    });
+    const routines = host(session, definition, provider.admission, { code: code.port });
+
+    await expect(routines.pass()).resolves.toBeUndefined();
+    expect(session.projection.getRun(run.id)?.lifecycle).toBe("queued");
+    await routines.pass();
+
+    expect(code.launch).toHaveBeenCalledOnce();
+    expect(session.projection.getRun(run.id)?.lifecycle).toBe("running");
+    session.connection.close();
+  });
+
+  it("fails a run with the cause once its dispatch has thrown on three passes in a row", async () => {
     const session = openSession();
     const definition = codeDefinition();
     const run = claimQueuedRun(session, definition);
@@ -2173,38 +2239,99 @@ describe("a routine run that waits for provider capacity", () => {
     });
     provider.occupy();
     await routines.pass();
-    expect(session.projection.getRun(run.id)?.dispatchIntent).toBeDefined();
 
     factsReadable = false;
+    await routines.pass();
+    await routines.pass();
+    expect(session.projection.getRun(run.id)?.lifecycle).toBe("dispatching");
     await expect(routines.pass()).resolves.toBeUndefined();
 
     const failed = session.projection.getRun(run.id);
     expect(failed?.lifecycle).toBe("failed");
     expect(failed?.failure?.reason).toBe("dispatch-failed");
     expect(failed?.failure?.message).toContain("Project facts are unreadable.");
-    await expect(routines.pass()).resolves.toBeUndefined();
     expect(code.launch).not.toHaveBeenCalled();
     session.connection.close();
   });
 
-  it("fails a run whose launch throws before sending anything, though it threw under its own live claim", async () => {
+  it("fails a run whose launch keeps throwing before sending anything, though each throw was under its own live claim", async () => {
     const session = openSession();
     const definition = codeDefinition();
     const run = claimQueuedRun(session, definition);
     const provider = providerWithSlots(1);
     const code = createCodePort();
     code.launch.mockRejectedValue(new Error("The checkout could not be resolved."));
-    const routines = host(session, definition, provider.admission, { code: code.port });
+    const clock = movableClock();
+    const routines = host(session, definition, provider.admission, {
+      code: code.port,
+      clock: clock.now,
+    });
 
     await expect(routines.pass()).resolves.toBeUndefined();
+    expect(session.projection.getRun(run.id)?.lifecycle).toBe("dispatching");
+    // Nothing was sent, so the slot is free while the run waits out its claim.
+    expect(provider.slotIsFree()).toBe(true);
+    clock.passLease();
+    await routines.pass();
+    clock.passLease();
+    await routines.pass();
 
     const failed = session.projection.getRun(run.id);
-    expect(failed?.runtimeLaunchClaim).toBeDefined();
+    expect(code.launch).toHaveBeenCalledTimes(3);
     expect(failed?.lifecycle).toBe("failed");
     expect(failed?.failure?.reason).toBe("dispatch-failed");
     expect(failed?.failure?.message).toContain("The checkout could not be resolved.");
-    expect(code.launch).toHaveBeenCalledOnce();
-    expect(provider.slotIsFree()).toBe(true);
+    session.connection.close();
+  });
+
+  it("never fails a run whose launch returned, even when recording it throws after the lease has passed", async () => {
+    const session = openSession();
+    const definition = codeDefinition();
+    const run = claimQueuedRun(session, definition);
+    const provider = providerWithSlots(1);
+    const clock = movableClock();
+    const code = createCodePort();
+    code.launch.mockImplementation(async () => {
+      clock.passLease();
+      return { kind: "accepted", runtimeReceipt: "code-operation:test", acceptedAt: AT };
+    });
+    const accepted = vi.spyOn(session.store, "appendFirstTurnAccepted");
+    accepted.mockImplementation(() => {
+      throw new Error("The journal could not be written.");
+    });
+    const routines = host(session, definition, provider.admission, {
+      code: code.port,
+      clock: clock.now,
+    });
+
+    for (let pass = 0; pass < 4; pass += 1) {
+      await expect(routines.pass()).resolves.toBeUndefined();
+    }
+
+    expect(code.launch.mock.calls.length).toBeGreaterThan(2);
+    expect(session.projection.getRun(run.id)?.lifecycle).toBe("dispatching");
+    expect(session.projection.getRun(run.id)?.failure).toBeUndefined();
+    session.connection.close();
+  });
+
+  it("spends none of the provider's requests when the port refuses before sending", async () => {
+    const session = openSession();
+    const definition = workDefinition();
+    const run = claimQueuedRun(session, definition);
+    const provider = providerWithSlots(1, { requests: 1 });
+    const work = workPort();
+    work.launch.mockResolvedValueOnce({
+      kind: "failed",
+      reason: "provider-launch-failed",
+      message: "The observed file context could not be recorded. No task was sent.",
+      sentNothing: true,
+    } as never);
+    const routines = host(session, definition, provider.admission, { work: work.port });
+
+    await routines.pass();
+
+    expect(session.projection.getRun(run.id)?.lifecycle).toBe("failed");
+    expect(provider.occupy()).toBeDefined();
     session.connection.close();
   });
 

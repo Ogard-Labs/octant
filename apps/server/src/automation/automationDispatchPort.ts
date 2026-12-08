@@ -10,6 +10,11 @@ export interface AutomationDispatchOffer {
    * interactive turn rather than an unattended host run.
    */
   readonly confirmedByWindowId?: WindowId;
+  /**
+   * Called when the dispatch this offer started threw, so the run is offered
+   * again on the next pass even though its version did not change.
+   */
+  readonly dispatchThrew?: () => void;
 }
 
 /**
@@ -19,9 +24,10 @@ export interface AutomationDispatchOffer {
  * behind it. Implementations must be idempotent per (run id, lifecycle,
  * version): the scheduler re-offers queued and recovering-dispatch runs after
  * restart and after recovery transitions, re-offers post-intent dispatching
- * runs whose launch claim is absent or expired, and a throwing implementation
- * only loses the notification — the claim stays journaled and is re-offered on
- * the next pass or restart.
+ * runs whose launch claim is absent or expired, and a throwing implementation,
+ * or a dispatch that throws later and calls `dispatchThrew`, only loses the
+ * notification — the claim stays journaled and is re-offered on the next pass
+ * or restart.
  */
 export interface AutomationDispatchPort {
   readonly offer: (offer: AutomationDispatchOffer) => void;

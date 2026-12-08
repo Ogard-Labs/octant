@@ -1182,7 +1182,7 @@ export class AutomationSchedulerService {
     if (this.#offered.has(key) && !awaitsLaunch) return;
     this.#offered.add(key);
     try {
-      this.#dispatch.offer({ definition, run });
+      this.#dispatch.offer({ definition, run, dispatchThrew: () => this.#offered.delete(key) });
     } catch {
       // The claim is durable; a lost notification re-offers after restart.
       this.#offered.delete(key);

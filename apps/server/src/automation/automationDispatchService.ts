@@ -107,13 +107,16 @@ export interface AutomationDispatchServiceOptions {
 
 export const DEFAULT_LAUNCH_CLAIM_LEASE_MS = 300_000;
 
-/** A dispatch that threw before its launch could have sent anything to the provider. */
-class DispatchThrewBeforeSending extends Error {
+/** A dispatch that threw after its launch returned, so the launch may have reached the provider. */
+class DispatchThrewAfterLaunch extends Error {
   constructor(cause: unknown) {
     super(cause instanceof Error ? cause.message : "Automation dispatch failed.", { cause });
-    this.name = "DispatchThrewBeforeSending";
+    this.name = "DispatchThrewAfterLaunch";
   }
 }
+
+/** Consecutive offers of one run that threw before its launch returned, before the run fails. */
+const DISPATCH_THROWS_BEFORE_FAILING = 3;
 
 /**
  * A4 ordinary-thread dispatcher. Consumes durable scheduler offers, revalidates
@@ -153,6 +156,11 @@ export class AutomationDispatchService implements AutomationDispatchPort {
    * Restart recovery starts empty and fails closed.
    */
   readonly #confirmedScopes = new Map<string, WindowId>();
+  /**
+   * In-memory only: offers of each run that threw in a row. A dispatch that
+   * did not throw, or a restart, starts the count again.
+   */
+  readonly #consecutiveThrows = new Map<string, number>();
 
   constructor(options: AutomationDispatchServiceOptions) {
     this.#store = options.store;
@@ -188,8 +196,10 @@ export class AutomationDispatchService implements AutomationDispatchPort {
     this.#schedule(async () => {
       try {
         await this.#dispatch(offer.definition.id, offer.run.id, offer.confirmedByWindowId);
+        this.#consecutiveThrows.delete(String(offer.run.id));
       } catch (error) {
-        this.#failAfterDispatchThrew(offer.run.id, error);
+        this.#recordDispatchThrew(offer.run.id, error);
+        offer.dispatchThrew?.();
       } finally {
         this.#inflight.delete(key);
       }
@@ -199,28 +209,27 @@ export class AutomationDispatchService implements AutomationDispatchPort {
   /**
    * An offer runs detached, so a dispatch that throws (a journal write refused
    * for a reason other than a version conflict, or authority facts that could
-   * not be read) would be an unhandled rejection, and with a waiting run
-   * offered on every pass it would recur on every pass without the run saying
-   * why it does not start. The run fails with the cause instead. The one
-   * exception is a throw after a launch under a live claim returned (its
-   * acceptance or failure could not be recorded): that launch may have reached
-   * the provider, so its lease recovery recovers it rather than a guess failing
-   * it. A launch that threw itself sent nothing, though it threw under the
-   * claim this dispatch just took, so it fails the run too.
+   * not be read) would be an unhandled rejection. It is caught here instead,
+   * and the run stays to be offered again, since one failed write or read may
+   * clear on the next pass and failing the run would end the occurrence, for
+   * example with its thread created but not yet adopted. Only when the same
+   * run throws on several offers in a row does it fail as `dispatch-failed`
+   * with the cause, so it does not retry for ever without saying why it does
+   * not start. A throw after its launch returned never fails the run here:
+   * that launch may have reached the provider, and lease recovery recovers it.
    */
-  #failAfterDispatchThrew(runId: AutomationRun["id"], error: unknown): void {
+  #recordDispatchThrew(runId: AutomationRun["id"], error: unknown): void {
+    if (error instanceof DispatchThrewAfterLaunch) return;
+    const key = String(runId);
+    const throws = (this.#consecutiveThrows.get(key) ?? 0) + 1;
+    if (throws < DISPATCH_THROWS_BEFORE_FAILING) {
+      this.#consecutiveThrows.set(key, throws);
+      return;
+    }
+    this.#consecutiveThrows.delete(key);
     const run = this.#projection.getRun(runId);
     if (run === undefined || run.firstTurnAcceptance !== undefined) return;
-    const claim = run.runtimeLaunchClaim;
-    if (
-      !(error instanceof DispatchThrewBeforeSending) &&
-      claim !== undefined &&
-      Date.parse(this.#now()) < Date.parse(claim.leaseExpiresAt)
-    )
-      return;
-    const thrown = error instanceof DispatchThrewBeforeSending ? error.cause : error;
-    const cause =
-      thrown instanceof Error && thrown.message !== "" ? thrown.message : "unknown error";
+    const cause = error instanceof Error && error.message !== "" ? error.message : "unknown error";
     try {
       this.#failRun(run, "dispatch-failed", `Octant could not start this run: ${cause}`);
     } catch {
@@ -382,6 +391,7 @@ export class AutomationDispatchService implements AutomationDispatchPort {
     // Only a launch that may have sent something counts against the
     // provider's request window when its admission is returned.
     let reachedProvider = false;
+    let launchReturned = false;
     try {
       const claim = this.#acquireLaunchClaim(run);
       if (claim === undefined) return;
@@ -390,10 +400,15 @@ export class AutomationDispatchService implements AutomationDispatchPort {
 
       const launch = await this.#launchFirstTurn(run, turnScopeId);
       if (launch.kind === "waiting-capacity") return;
+      launchReturned = true;
       // A port answers every failure after it starts sending as a value (it
       // throws only from local preparation), so a launch that threw, a run
-      // cancelled before its launch, and the full provider above sent nothing.
-      reachedProvider = !(launch.kind === "failed" && launch.reason === "cancelled");
+      // cancelled before its launch, a port's own refusal before sending, and
+      // the full provider above sent nothing.
+      reachedProvider = !(
+        launch.kind === "failed" &&
+        (launch.reason === "cancelled" || launch.sentNothing === true)
+      );
       if (launch.kind === "failed") {
         if (launch.reason === "cancelled") return;
         this.#failRun(run, launch.reason, launch.message);
@@ -406,7 +421,7 @@ export class AutomationDispatchService implements AutomationDispatchPort {
       if (run === undefined || run.firstTurnAcceptance === undefined) return;
       this.#markRunning(run);
     } catch (error) {
-      throw reachedProvider ? error : new DispatchThrewBeforeSending(error);
+      throw launchReturned ? new DispatchThrewAfterLaunch(error) : error;
     } finally {
       capacity.release({ reachedProvider });
     }
@@ -625,6 +640,7 @@ export class AutomationDispatchService implements AutomationDispatchPort {
         readonly kind: "failed";
         readonly reason: "provider-launch-failed" | "recovery-failed" | "cancelled";
         readonly message: string;
+        readonly sentNothing?: true;
       }
   > {
     const intent = run.dispatchIntent;

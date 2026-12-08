@@ -40,6 +40,8 @@ export type AutomationFirstTurnLaunchOutcome =
       readonly kind: "failed";
       readonly reason: "provider-launch-failed" | "recovery-failed" | "cancelled";
       readonly message: string;
+      /** The port refused before it sent anything to the provider. */
+      readonly sentNothing?: true;
     };
 
 /**
@@ -122,7 +124,8 @@ export interface AutomationCapacityAdmissionPort {
         /**
          * Returns the admission when the launch ends. `reachedProvider` is
          * false only when nothing was sent: no launch claim was taken, the
-         * run was cancelled first, or the turn path itself answered that the
+         * run was cancelled first, the launch threw while preparing, the port
+         * refused before sending, or the turn path itself answered that the
          * provider is full.
          */
         readonly release: (launch: { readonly reachedProvider: boolean }) => void;
