@@ -7,8 +7,16 @@ import type {
   ProjectTerminalView,
 } from "@octant/contracts/project-terminals";
 import { MoreHorizontal } from "../ui/icons";
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useProjectFileView } from "../code/projectFileView";
+import { useTerminalEditor } from "../code/terminalEditor";
+import {
+  NO_FILE_VIEW_NOTICE,
+  TerminalLinkActionsContext,
+  type TerminalLinkActions,
+} from "../code/terminalLinkActions";
 import { withoutTerminalQueries } from "../code/terminalQueries";
+import { useTerminalPreferences } from "../code/terminalPreferences";
 import {
   XtermTerminalAdapter,
   type TerminalOutputSink,
@@ -17,6 +25,9 @@ import {
 import { OctantMenu } from "../ui/base/OctantMenu";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton } from "../ui/base/OctantButton";
+import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
+import { BusyTerminalDialog } from "../code/BusyTerminalDialog";
+import { useHostNetworkName } from "../platform";
 
 export interface ZenProjectTerminalCardProps {
   readonly client: ProjectTerminalClient;
@@ -73,6 +84,8 @@ export function ZenProjectTerminalCard(props: ZenProjectTerminalCardProps) {
   const { client, projectId, terminalId, live } = props;
   const [terminal, setTerminal] = useState<ProjectTerminalView>();
   const [initialOutput, setInitialOutput] = useState("");
+  // The output a terminal not yet drawn starts with is a new shell's opening.
+  const [initialIsOpening, setInitialIsOpening] = useState(false);
   const outputRef = useRef("");
   const outputSinkRef = useRef<TerminalOutputSink | undefined>(undefined);
   const [failure, setFailure] = useState<string>();
@@ -84,7 +97,36 @@ export function ZenProjectTerminalCard(props: ZenProjectTerminalCardProps) {
   // The shell's own exit code after a stop is the signal it was sent, not
   // something it chose; the person pressed Stop, so the card says so.
   const [stopped, setStopped] = useState(false);
+  const [confirmingStop, setConfirmingStop] = useState<string>();
+  const editor = useTerminalEditor();
+  const fileView = useProjectFileView();
+  const onServer = props.serverConnection === true;
+  const networkName = useHostNetworkName();
+  // A Project terminal has no checkout: a printed path opens in the person's
+  // editor where the window can launch one, else in Work's own file view.
+  const linkActions = useMemo<TerminalLinkActions>(
+    () => ({
+      openPath: async (file) => {
+        if (onServer) return "Octant has no file view for a server Project's files yet.";
+        // Naming the terminal lets the host start a relative path in the
+        // folder this shell started in, not only the Project's main folder.
+        if (editor !== undefined)
+          return editor(
+            { kind: "project", projectId: String(projectId), terminalId: String(terminalId) },
+            file,
+          );
+        if (fileView !== undefined) return fileView(projectId, file, String(terminalId));
+        return NO_FILE_VIEW_NOTICE;
+      },
+      ...(onServer ? {} : { fileLinkHost: networkName ?? "" }),
+    }),
+    [editor, fileView, networkName, onServer, projectId, terminalId],
+  );
   const cursor = useRef(0);
+  const [preferences] = useTerminalPreferences();
+  // Read on each request, so a changed setting applies from the next read.
+  const scrollbackLines = useRef(preferences.scrollbackLines);
+  scrollbackLines.current = preferences.scrollbackLines;
   const wakeReader = useRef<(() => void) | undefined>(undefined);
   const writes = useRef(Promise.resolve());
   const pending = useRef("");
@@ -113,6 +155,7 @@ export function ZenProjectTerminalCard(props: ZenProjectTerminalCardProps) {
       const scrubbed = withoutTerminalQueries(outputRef.current);
       outputRef.current = scrubbed;
       setInitialOutput(scrubbed);
+      setInitialIsOpening(false);
       return;
     }
     const controller = new AbortController();
@@ -123,9 +166,18 @@ export function ZenProjectTerminalCard(props: ZenProjectTerminalCardProps) {
         let result: ProjectTerminalResult;
         try {
           result = first
-            ? await send({ kind: "attach", projectId, terminalId }, controller.signal)
+            ? await send(
+                { kind: "attach", projectId, terminalId, replayLines: scrollbackLines.current },
+                controller.signal,
+              )
             : await send(
-                { kind: "read-output", projectId, terminalId, afterCharacters: cursor.current },
+                {
+                  kind: "read-output",
+                  projectId,
+                  terminalId,
+                  afterCharacters: cursor.current,
+                  replayLines: scrollbackLines.current,
+                },
                 controller.signal,
               );
         } catch {
@@ -164,8 +216,12 @@ export function ZenProjectTerminalCard(props: ZenProjectTerminalCardProps) {
           const text = read?.text ?? "";
           const opening = answersStart ? text : withoutTerminalQueries(text);
           outputRef.current = opening;
-          if (outputSinkRef.current !== undefined) outputSinkRef.current.replace(opening);
-          else setInitialOutput(opening);
+          if (outputSinkRef.current !== undefined) {
+            outputSinkRef.current.replace(opening, answersStart);
+          } else {
+            setInitialOutput(opening);
+            setInitialIsOpening(answersStart);
+          }
           if (answersStart) latestProps.current.onStartDrawn?.();
           first = false;
         } else if (read !== undefined && read.text.length > 0) {
@@ -321,8 +377,11 @@ export function ZenProjectTerminalCard(props: ZenProjectTerminalCardProps) {
                   ]),
             ]}
             onValueChange={(value) => {
-              if (value === "stop") void stop();
-              else if (value === "provider") props.onOpenProviderTerminal?.open();
+              if (value !== "stop") props.onOpenProviderTerminal?.open();
+              // A program at work in the shell is what a stop would cut off.
+              else if (terminal.runningProgram !== undefined && preferences.confirmStopWhileBusy)
+                setConfirmingStop(terminal.runningProgram);
+              else void stop();
             }}
             selectionMode="action"
             trigger={<MoreHorizontal aria-hidden="true" size={16} />}
@@ -346,17 +405,41 @@ export function ZenProjectTerminalCard(props: ZenProjectTerminalCardProps) {
                 : "Stopped"}
         </p>
       )}
-      <XtermTerminalAdapter
-        ariaLabel="Project terminal"
-        interactive={running}
-        {...(props.loadRuntime === undefined ? {} : { loadRuntime: props.loadRuntime })}
-        onData={write}
-        onOutputSink={(sink) => {
-          outputSinkRef.current = sink;
-        }}
-        onResize={resize}
-        output={initialOutput}
-      />
+      <TerminalLinkActionsContext value={linkActions}>
+        <XtermTerminalAdapter
+          ariaLabel="Project terminal"
+          interactive={running}
+          {...(props.loadRuntime === undefined ? {} : { loadRuntime: props.loadRuntime })}
+          onData={write}
+          onOutputSink={(sink) => {
+            outputSinkRef.current = sink;
+          }}
+          onResize={resize}
+          output={initialOutput}
+          outputIsOpening={initialIsOpening}
+          shellKey={String(terminalId)}
+        />
+      </TerminalLinkActionsContext>
+      {terminal.state === "running" ? (
+        <span className="sr-only" role="status">
+          {terminal.runningProgram === undefined
+            ? "Running"
+            : `Running: ${terminal.runningProgram}`}
+        </span>
+      ) : null}
+      <OctantDialogPresence>
+        {confirmingStop === undefined ? null : (
+          <BusyTerminalDialog
+            action="stop"
+            onCancel={() => setConfirmingStop(undefined)}
+            onConfirm={() => {
+              setConfirmingStop(undefined);
+              void stop();
+            }}
+            program={confirmingStop}
+          />
+        )}
+      </OctantDialogPresence>
     </section>
   );
 }

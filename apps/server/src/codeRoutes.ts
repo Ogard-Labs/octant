@@ -3764,7 +3764,12 @@ function decodeFileWatchQuery(url: URL): Omit<CodeFileWatchInput, "signal"> {
 function decodeTerminalLiveQuery(url: URL): CodeTerminalLiveRequest {
   const afterCharacters = url.searchParams.get("afterCharacters");
   const operationId = url.searchParams.get("operationId");
-  const allowed = 3 + (afterCharacters === null ? 0 : 1) + (operationId === null ? 0 : 1);
+  const replayLines = url.searchParams.get("replayLines");
+  const allowed =
+    3 +
+    (afterCharacters === null ? 0 : 1) +
+    (operationId === null ? 0 : 1) +
+    (replayLines === null ? 0 : 1);
   if (url.searchParams.size !== allowed) {
     throw new CodeRouteRejected("Code terminal live query is invalid.", 400);
   }
@@ -3775,6 +3780,7 @@ function decodeTerminalLiveQuery(url: URL): CodeTerminalLiveRequest {
       terminalId: url.searchParams.get("terminalId"),
       ...(afterCharacters === null ? {} : { afterCharacters: Number(afterCharacters) }),
       ...(operationId === null ? {} : { operationId }),
+      ...(replayLines === null ? {} : { replayLines: Number(replayLines) }),
     });
   } catch {
     throw new CodeRouteRejected("Code terminal live query is invalid.", 400);

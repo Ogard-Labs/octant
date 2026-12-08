@@ -7,6 +7,7 @@ import {
   type FlowingPaletteMode,
 } from "@octant/theme/flowing-background";
 import { watchDisplayPixelRatio } from "./appBackdropPhoto";
+import { cssColorToHex } from "./cssColorHex";
 
 /**
  * Flowing ground: a full-window colour field whose stops come from the theme
@@ -130,20 +131,6 @@ export function applyFlowingPaletteCss(element: HTMLElement, palette: FlowingPal
   element.style.setProperty(CSS_VARS.mid, palette.mid);
   element.style.setProperty(CSS_VARS.light, palette.light);
   element.style.setProperty(CSS_VARS.glow, palette.glow);
-}
-
-function cssColorToHex(css: string): string | null {
-  if (css.trim() === "") return null;
-  const scratch = document.createElement("canvas");
-  scratch.width = 1;
-  scratch.height = 1;
-  const context = scratch.getContext("2d");
-  if (context === null) return null;
-  context.fillStyle = css;
-  context.fillRect(0, 0, 1, 1);
-  const data = context.getImageData(0, 0, 1, 1).data;
-  const hex = (channel: number) => channel.toString(16).padStart(2, "0");
-  return `#${hex(data[0] ?? 0)}${hex(data[1] ?? 0)}${hex(data[2] ?? 0)}`;
 }
 
 function themeMode(): FlowingPaletteMode {

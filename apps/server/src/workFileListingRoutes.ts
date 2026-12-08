@@ -1,12 +1,16 @@
 import {
+  decodeCodeTerminalId,
   decodeProjectId,
   decodeWorkFileListingResult,
+  decodeWorkFilePrintedPathResult,
   decodeWorkThreadId,
+  type CodeTerminalId,
   type ProjectId,
   type WorkFileListingResult,
   type WorkThreadId,
   type WindowId,
 } from "@octant/contracts";
+import { homedir } from "node:os";
 import { projectExtraFolderRoots } from "@octant/domain";
 import type { PersistenceService } from "./persistence/persistenceService";
 import type { ProjectService } from "./projectService";
@@ -16,6 +20,7 @@ import { authenticateRouteWindowId, authenticateRoutePrincipal } from "./princip
 import { WindowAuthorityError, type WindowAuthorityStore } from "./windowAuthorityStore";
 import type { WorkFileListingService } from "./work/workFileListingService";
 import type { ServerWorkFileListing } from "./serverProjects/serverWorkFiles";
+import type { ProjectTerminalService } from "./code/projectTerminalService";
 
 const METHODS = "GET, OPTIONS";
 const HEADERS = "content-type, x-octant-window-capability";
@@ -29,12 +34,15 @@ class WorkFileListingRouteRejected extends Error {
 }
 
 export interface WorkFileListingRouteDependencies {
-  readonly service: Pick<WorkFileListingService, "list">;
+  readonly service: Pick<WorkFileListingService, "list" | "resolvePrinted">;
   readonly persistence: Pick<PersistenceService, "readProject">;
   readonly projects: Pick<ProjectService, "bootstrap">;
   readonly windowAuthorityStore: WindowAuthorityStore;
   readonly server?: ServerWorkFileListing;
   readonly now?: () => number;
+  readonly homeDirectory?: string;
+  /** Where a Project terminal the window reaches started, for its relative paths. */
+  readonly projectTerminals?: Pick<ProjectTerminalService, "startedIn">;
 }
 
 /**
@@ -49,7 +57,8 @@ export function createWorkFileListingRouteHandler(dependencies: WorkFileListingR
   const now = dependencies.now ?? Date.now;
   return async (request: Request): Promise<Response | undefined> => {
     const url = new URL(request.url);
-    if (url.pathname !== "/api/work/files/listing") return undefined;
+    const printed = url.pathname === "/api/work/files/printed-path";
+    if (url.pathname !== "/api/work/files/listing" && !printed) return undefined;
     const origin = request.headers.get("origin");
     if (!isLoopbackHostname(url.hostname)) {
       return failureResponse(
@@ -108,6 +117,69 @@ export function createWorkFileListingRouteHandler(dependencies: WorkFileListingR
         error instanceof WorkFileListingRouteRejected ? error.status : 400,
         origin,
       );
+    }
+
+    if (printed) {
+      try {
+        const { projectId, path, terminalId } = decodePrintedPathParams(url);
+        // A server Project's files have no preview here yet, so a click on a
+        // path its terminal printed has nowhere to open. Only the host's own
+        // person is told so, as only they may list its files.
+        if (dependencies.server?.holds(projectId)) {
+          const context = authenticateRoutePrincipal({
+            request,
+            store: dependencies.windowAuthorityStore,
+            now: now(),
+          });
+          if (!principalActsAsHostPerson(context.principal))
+            return failureResponse(
+              {
+                category: "unauthorized",
+                message: "Server Work files are read only by the host's own person.",
+              },
+              403,
+              origin,
+            );
+          return jsonResponse({ status: "refused", reason: "no-preview" }, 200, origin);
+        }
+        const project = await loadAccessibleWorkProject(
+          dependencies.projects,
+          dependencies.persistence,
+          authenticatedWindowId,
+          projectId,
+        );
+        // A relative path is read from the folder its shell started in, which
+        // only a shell this window reaches answers for.
+        const startedIn =
+          terminalId === undefined
+            ? undefined
+            : dependencies.projectTerminals?.startedIn(
+                authenticatedWindowId,
+                projectId,
+                terminalId,
+              );
+        const result = await dependencies.service.resolvePrinted({
+          projectId,
+          rootPath: project.binding.canonicalRoot,
+          ...(startedIn === undefined ? {} : { startedIn }),
+          homeDirectory: dependencies.homeDirectory ?? homedir(),
+          path,
+        });
+        return jsonResponse(decodeWorkFilePrintedPathResult(result), 200, origin);
+      } catch (error) {
+        if (error instanceof WorkFileListingRouteRejected) {
+          return failureResponse(
+            { category: error.status === 404 ? "not-found" : "invalid", message: error.message },
+            error.status,
+            origin,
+          );
+        }
+        return failureResponse(
+          { category: "unavailable", message: "Work file listing is unavailable." },
+          503,
+          origin,
+        );
+      }
     }
 
     try {
@@ -254,6 +326,33 @@ function decodeListingParams(url: URL): {
   const directory =
     directoryRaw === null || directoryRaw.trim() === "" ? undefined : directoryRaw.trim();
   return { projectId, threadId, directory };
+}
+
+function decodePrintedPathParams(url: URL): {
+  readonly projectId: ProjectId;
+  readonly path: string;
+  readonly terminalId: CodeTerminalId | undefined;
+} {
+  for (const key of url.searchParams.keys()) {
+    if (key !== "projectId" && key !== "path" && key !== "terminalId") {
+      throw new WorkFileListingRouteRejected("Printed path request is invalid.", 400);
+    }
+  }
+  const projectIdRaw = url.searchParams.get("projectId");
+  const path = url.searchParams.get("path");
+  if (projectIdRaw === null || path === null || path === "" || path.length > 4_096) {
+    throw new WorkFileListingRouteRejected("Printed path request is invalid.", 400);
+  }
+  const terminalIdRaw = url.searchParams.get("terminalId");
+  try {
+    return {
+      projectId: decodeProjectId(projectIdRaw),
+      path,
+      terminalId: terminalIdRaw === null ? undefined : decodeCodeTerminalId(terminalIdRaw),
+    };
+  } catch {
+    throw new WorkFileListingRouteRejected("Printed path identity is invalid.", 400);
+  }
 }
 
 function jsonResponse(body: unknown, status: number, origin: string | null): Response {

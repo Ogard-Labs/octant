@@ -1,3 +1,4 @@
+import "./terminal-output.css";
 import {
   describeChord,
   isShadowedKeybinding,
@@ -21,6 +22,12 @@ import { useTerminalColorProjection } from "../theme/ThemeSettingsProvider";
 import { useTypographyProjection } from "../theme/TypographyProvider";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton } from "../ui/base/OctantButton";
+import { TranscriptFindBar } from "../transcript/TranscriptFindBar";
+import { useTerminalPreferences } from "./terminalPreferences";
+import { MarkdownLinkActionsContext } from "../markdown/markdownLinkActions";
+import { openExternalUrl } from "../shell/openExternalUrl";
+import { NO_FILE_VIEW_NOTICE, TerminalLinkActionsContext } from "./terminalLinkActions";
+import type { TerminalLinkTarget } from "./terminalLinks";
 
 export interface TerminalOutputSink {
   readonly append: (chunk: string) => void;
@@ -28,23 +35,50 @@ export interface TerminalOutputSink {
   readonly clear: () => void;
   /** Pastes clipboard text through the terminal engine so bracketed-paste modes apply. */
   readonly paste: (text: string) => void;
-  readonly replace: (output: string) => void;
+  /**
+   * Replaces the output. `opening` marks the opening of a shell this view just
+   * started: the shell may still wait on the questions in it, so they are
+   * answered. Every other replacement is a replay, whose questions were
+   * answered when they were asked.
+   */
+  readonly replace: (output: string, opening?: boolean) => void;
+}
+
+/** Where a find stands: the current match (zero-based, -1 for none) and how many there are. */
+export interface TerminalFindResults {
+  readonly index: number;
+  readonly count: number;
 }
 
 export interface XtermAdapterSession {
   readonly appendOutput?: (chunk: string) => void;
   readonly clear?: () => void;
   readonly dispose: () => void;
+  /** Clears a find's marks once the find bar closes. */
+  readonly endFind?: () => void;
+  /**
+   * Finds text in the output and scrollback. `same` re-runs the query as it
+   * is typed, staying on the current match while it still matches.
+   */
+  readonly find?: (query: string, direction: "next" | "previous" | "same") => void;
   readonly focus: () => void;
   readonly paste?: (text: string) => void;
   /** The text the user has selected in the terminal, empty when none is. */
   readonly readSelection?: () => string;
-  readonly replaceOutput?: (output: string) => void;
+  readonly replaceOutput?: (output: string, opening?: boolean) => void;
   readonly setInteractive: (interactive: boolean) => void;
   readonly setOutput: (output: string) => void;
+  /** How many lines of output the terminal keeps above the screen. */
+  readonly setScrollback?: (lines: number) => void;
   readonly setTypography?: (typography: TerminalTypographyProjection) => void;
   /** Repaints in the app's current theme while the session stays mounted. */
   readonly setColors?: (colors: TerminalColorProjection) => void;
+}
+
+interface PendingWrite {
+  readonly replace: boolean;
+  readonly text: string;
+  readonly opening?: boolean;
 }
 
 export interface XtermAdapterRuntime {
@@ -61,8 +95,27 @@ export interface XtermAdapterRuntime {
        */
       readonly interceptKey?: (event: KeyboardEvent) => boolean;
       readonly onData: (data: string) => void;
+      /** Told where a find stands each time its matches change. */
+      readonly onFindResults?: (results: TerminalFindResults) => void;
+      /** A link in the output was clicked; `modified` is Mod+click. */
+      readonly onLink?: (target: TerminalLinkTarget, modified: boolean) => void;
+      /**
+       * Read at each OSC 8 link: the network name a `file:` link to the
+       * terminal's own computer carries, or undefined where no `file:` link
+       * names a file this terminal can open.
+       */
+      readonly fileLinkHost?: () => string | undefined;
+      /**
+       * The shell this view shows, so that of several views of one shell in
+       * a window only one answers a program's queries.
+       */
+      readonly shellKey?: () => string | undefined;
       readonly onResize: (columns: number, rows: number) => void;
       readonly output: string;
+      /** `output` is the opening of a shell this view just started (`TerminalOutputSink.replace`). */
+      readonly outputIsOpening?: boolean;
+      /** Lines kept above the screen; the default applies when absent. */
+      readonly scrollback?: number;
       readonly typography?: TerminalTypographyProjection;
     },
   ) => XtermAdapterSession;
@@ -83,6 +136,13 @@ export interface XtermTerminalAdapterProps {
    */
   readonly onSelectionReader?: (read: (() => string) | undefined) => void;
   readonly output: string;
+  /** `output` is the opening of a shell this view just started (`TerminalOutputSink.replace`). */
+  readonly outputIsOpening?: boolean;
+  /**
+   * The shell this view shows. Of several views of one shell in a window,
+   * only the one last focused answers what a program asks the terminal.
+   */
+  readonly shellKey?: string;
   readonly typography?: TerminalTypographyProjection;
 }
 
@@ -97,16 +157,27 @@ export function XtermTerminalAdapter(props: XtermTerminalAdapterProps) {
   const [focused, setFocused] = useState(false);
   const shell = useContext(TerminalShellContext);
   const slot = useContext(TerminalSlotContext);
+  const pathActions = useContext(TerminalLinkActionsContext);
+  const urlActions = useContext(MarkdownLinkActionsContext);
+  const latestLinkActions = useRef({ pathActions, urlActions });
+  latestLinkActions.current = { pathActions, urlActions };
+  const [linkNotice, setLinkNotice] = useState<string>();
   const latestCycle = useRef<{ readonly cycle: TerminalCycle; readonly slot: string }>(undefined);
   // Counts sessions, so each new one says how to take the caret.
   const [sessionNumber, setSessionNumber] = useState(0);
   const { keybindings } = useKeybindings();
+  const [preferences] = useTerminalPreferences();
+  const latestScrollback = useRef(preferences.scrollbackLines);
+  const [findOpen, setFindOpen] = useState(false);
+  const [findQuery, setFindQuery] = useState("");
+  const [findResults, setFindResults] = useState<TerminalFindResults>({ index: -1, count: 0 });
+  const findInput = useRef<HTMLInputElement>(null);
   const latestKeybindings = useRef(keybindings);
   const latestProps = useRef(props);
   const latestTypography = useRef(typography);
   const latestColors = useRef(colors);
   const session = useRef<XtermAdapterSession | undefined>(undefined);
-  const pendingWrites = useRef<Array<{ readonly replace: boolean; readonly text: string }>>([]);
+  const pendingWrites = useRef<Array<PendingWrite>>([]);
   const legacyOutput = useRef(props.output);
   const loader = props.loadRuntime ?? loadXtermRuntime;
 
@@ -114,13 +185,10 @@ export function XtermTerminalAdapter(props: XtermTerminalAdapterProps) {
     latestProps.current = props;
   }, [props]);
 
-  const deliverToSession = (
-    target: XtermAdapterSession,
-    write: { readonly replace: boolean; readonly text: string },
-  ) => {
+  const deliverToSession = (target: XtermAdapterSession, write: PendingWrite) => {
     if (write.replace) {
       if (target.replaceOutput !== undefined) {
-        target.replaceOutput(write.text);
+        target.replaceOutput(write.text, write.opening === true);
         return;
       }
       legacyOutput.current = write.text;
@@ -169,13 +237,14 @@ export function XtermTerminalAdapter(props: XtermTerminalAdapterProps) {
         }
         latestProps.current.onData(text);
       },
-      replace: (output) => {
+      replace: (output, opening) => {
+        const write = { replace: true, text: output, ...(opening === true ? { opening } : {}) };
         const mounted = session.current;
         if (mounted === undefined) {
-          pendingWrites.current = [{ replace: true, text: output }];
+          pendingWrites.current = [write];
           return;
         }
-        deliverToSession(mounted, { replace: true, text: output });
+        deliverToSession(mounted, write);
       },
     };
     latestProps.current.onOutputSink?.(sink);
@@ -196,6 +265,10 @@ export function XtermTerminalAdapter(props: XtermTerminalAdapterProps) {
   useLayoutEffect(() => {
     latestKeybindings.current = keybindings;
   }, [keybindings]);
+
+  useLayoutEffect(() => {
+    latestScrollback.current = preferences.scrollbackLines;
+  }, [preferences.scrollbackLines]);
 
   // Only a mounted terminal with a place among the thread's own takes part.
   useEffect(() => {
@@ -230,13 +303,49 @@ export function XtermTerminalAdapter(props: XtermTerminalAdapterProps) {
             // claimed too so the shell never sees half of the chord.
             if (event.type === "keydown" && element.current !== null) {
               event.preventDefault();
-              runTerminalAction(action, element.current, latestCycle.current);
+              runTerminalAction(action, {
+                terminal: element.current,
+                place: latestCycle.current,
+                openFind: () => {
+                  setFindOpen(true);
+                  // Already open: the chord takes the caret back to the field.
+                  findInput.current?.focus();
+                  findInput.current?.select();
+                },
+              });
             }
             return true;
           },
           onData: (data) => latestProps.current.onData(data),
+          fileLinkHost: () => latestLinkActions.current.pathActions?.fileLinkHost,
+          shellKey: () => latestProps.current.shellKey,
+          onFindResults: (results) => setFindResults(results),
+          onLink: (target, modified) => {
+            const actions = latestLinkActions.current;
+            if (target.kind === "url") {
+              setLinkNotice(undefined);
+              // A link in output opens as a reply's link does: in the thread's
+              // Browser where the pane has one; Mod+click, the default browser.
+              const openInApp = modified ? undefined : actions.urlActions?.openInApp;
+              if (openInApp !== undefined) openInApp(target.url);
+              else if (actions.urlActions !== undefined)
+                actions.urlActions.openExternal(target.url);
+              else openExternalUrl(undefined, target.url);
+              return;
+            }
+            if (actions.pathActions === undefined) {
+              setLinkNotice(NO_FILE_VIEW_NOTICE);
+              return;
+            }
+            void actions.pathActions
+              .openPath(target.file, modified)
+              .then((notice) => setLinkNotice(notice))
+              .catch(() => setLinkNotice("The file could not be opened."));
+          },
           onResize: (columns, rows) => latestProps.current.onResize(columns, rows),
           output: latestProps.current.output,
+          ...(latestProps.current.outputIsOpening === true ? { outputIsOpening: true } : {}),
+          scrollback: latestScrollback.current,
           typography: latestTypography.current,
         });
         if (disposed) {
@@ -277,9 +386,42 @@ export function XtermTerminalAdapter(props: XtermTerminalAdapterProps) {
   useEffect(() => session.current?.setInteractive(props.interactive), [props.interactive]);
   useEffect(() => session.current?.setTypography?.(typography), [typography]);
   useEffect(() => session.current?.setColors?.(colors), [colors]);
+  useEffect(
+    () => session.current?.setScrollback?.(preferences.scrollbackLines),
+    [preferences.scrollbackLines],
+  );
+  useEffect(() => {
+    if (findOpen) findInput.current?.focus();
+  }, [findOpen]);
+
+  const closeFind = () => {
+    setFindOpen(false);
+    setFindQuery("");
+    setFindResults({ index: -1, count: 0 });
+    session.current?.endFind?.();
+    session.current?.focus();
+  };
 
   return (
     <>
+      {findOpen ? (
+        <TranscriptFindBar
+          className="terminal-find"
+          count={findResults.count}
+          current={Math.max(findResults.index, 0)}
+          label="Find in terminal"
+          onClose={closeFind}
+          onQueryChange={(query) => {
+            setFindQuery(query);
+            session.current?.find?.(query, "same");
+          }}
+          onStep={(direction) =>
+            session.current?.find?.(findQuery, direction === 1 ? "next" : "previous")
+          }
+          query={findQuery}
+          ref={findInput}
+        />
+      ) : null}
       <section
         aria-describedby={hintId}
         aria-label={props.ariaLabel}
@@ -315,6 +457,11 @@ export function XtermTerminalAdapter(props: XtermTerminalAdapterProps) {
       <p className="terminal-leave-hint" data-visible={focused} id={hintId}>
         {leaveHint(keybindings)}
       </p>
+      {linkNotice === undefined ? null : (
+        <p className="terminal-link-notice" role="status">
+          {linkNotice}
+        </p>
+      )}
       {runtimeUnavailable ? (
         <OctantAlert
           action={
@@ -371,9 +518,13 @@ function leaveHint(keybindings: OctantKeybindings): string {
 
 function runTerminalAction(
   action: OctantTerminalActionId,
-  terminal: HTMLElement,
-  place: { readonly cycle: TerminalCycle; readonly slot: string } | undefined,
+  context: {
+    readonly terminal: HTMLElement;
+    readonly place: { readonly cycle: TerminalCycle; readonly slot: string } | undefined;
+    readonly openFind: () => void;
+  },
 ): void {
+  const { terminal, place } = context;
   switch (action) {
     case "terminal-focus-next":
       moveFocusOut(terminal, "next");
@@ -386,11 +537,17 @@ function runTerminalAction(
       // A terminal with no place among the thread's own stays where it is.
       place?.cycle.cycle(place.slot, action === "terminal-cycle-next" ? "next" : "previous");
       return;
+    case "terminal-find":
+      context.openFind();
+      return;
     default:
       action satisfies never;
   }
 }
 
 async function loadXtermRuntime(): Promise<XtermAdapterRuntime> {
-  return import("./xtermRuntime");
+  const runtime = await import("./xtermRuntime");
+  // The engine measures its cells once, from the faces it has when it opens.
+  await runtime.loadPromptIconFont();
+  return runtime;
 }

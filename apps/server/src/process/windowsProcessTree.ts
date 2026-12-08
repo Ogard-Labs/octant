@@ -100,3 +100,102 @@ export async function stopWindowsTreeConfirmed(
   if (timer !== undefined) clearTimeout(timer);
   return ended ? "stopped" : "uncertain";
 }
+
+/** How long reading a shell's newest child may take before the read fails. */
+export const WINDOWS_CHILD_READ_TIMEOUT_MS = 2_000;
+
+/**
+ * How often a Windows host reads the programs in watched terminals, at most.
+ * Each read starts a PowerShell that queries CIM, which takes most of a
+ * second and a core's worth of work on a typical machine, where `ps` takes a
+ * few milliseconds; reading every second while a person types would keep one
+ * running nearly all the time. A tab's name lags a started program by up to
+ * this long, and a close still reads the shell once before it asks.
+ */
+export const WINDOWS_RUNNING_PROGRAM_READ_MS = 5_000;
+
+/**
+ * The name of the newest live process each Windows shell started, without
+ * `.exe`, by the shell's process id; a shell with none, or a read that failed,
+ * names nothing. A Windows console reports its shell whatever runs in it, so
+ * a terminal's tab cannot name the running program the way a POSIX terminal's
+ * foreground group does; the shell's newest child is the program the person
+ * last started there.
+ *
+ * One query answers every shell. It asks the system's own PowerShell, from
+ * System32 by absolute path and through no other shell, for the host's own
+ * process list; nothing leaves the computer. A read that does not answer
+ * within the timeout, or fails, rejects, so the names last read stand. It
+ * settles on `close`, once the output is all read: on `exit` the last line
+ * could still be in the pipe.
+ */
+export function readNewestWindowsChildren(
+  pids: ReadonlyArray<number>,
+  environment: NodeJS.ProcessEnv = process.env,
+  timeoutMs = WINDOWS_CHILD_READ_TIMEOUT_MS,
+): Promise<ReadonlyMap<number, string | undefined>> {
+  const shells = [...new Set(pids.filter((pid) => Number.isSafeInteger(pid) && pid > 0))];
+  if (shells.length === 0) return Promise.resolve(new Map());
+  const filter = shells.map((pid) => `ParentProcessId=${String(pid)}`).join(" OR ");
+  return new Promise((resolve, reject) => {
+    let child;
+    try {
+      child = spawn(
+        windowsSystemProgram("WindowsPowerShell\\v1.0\\powershell.exe", environment),
+        [
+          "-NoLogo",
+          "-NoProfile",
+          "-NonInteractive",
+          "-Command",
+          `Get-CimInstance -ClassName Win32_Process -Filter '${filter}' | Sort-Object CreationDate | ForEach-Object { [string]$_.ParentProcessId + ' ' + $_.Name }`,
+        ],
+        { shell: false, stdio: ["ignore", "pipe", "ignore"], windowsHide: true },
+      );
+    } catch (error) {
+      reject(error);
+      return;
+    }
+    let output = "";
+    child.stdout?.setEncoding("utf8");
+    child.stdout?.on("data", (chunk: string) => {
+      if (output.length < 64 * 1024) output += chunk;
+    });
+    const timer = setTimeout(() => {
+      child.kill();
+      reject(new Error("The process list did not answer in time."));
+    }, timeoutMs);
+    child.once("error", (error) => {
+      clearTimeout(timer);
+      reject(error);
+    });
+    child.once("close", (code) => {
+      clearTimeout(timer);
+      if (code === 0) resolve(newestChildren(output, shells));
+      else reject(new Error("The process list could not be read."));
+    });
+  });
+}
+
+/** The last child listed for each shell, the list being oldest first. */
+export function newestChildren(
+  output: string,
+  shells: ReadonlyArray<number>,
+): ReadonlyMap<number, string | undefined> {
+  const newest = new Map<number, string | undefined>();
+  for (const line of output.split(/\r?\n/u)) {
+    const match = /^(\d+) (.+)$/u.exec(line.trim());
+    if (match?.[1] === undefined || match[2] === undefined) continue;
+    const parent = Number(match[1]);
+    if (shells.includes(parent)) newest.set(parent, windowsProgramName(match[2]));
+  }
+  return newest;
+}
+
+/**
+ * A process name as a tab shows it: the base name, without `.exe`, bounded,
+ * and only from the characters an executable's name is made of.
+ */
+export function windowsProgramName(raw: string): string | undefined {
+  const name = win32.basename(raw.trim()).replace(/\.exe$/i, "");
+  return /^[\w.+@-]{1,64}$/u.test(name) ? name : undefined;
+}

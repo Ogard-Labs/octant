@@ -1472,7 +1472,11 @@ the agent; a binary or oversized one shows a notice. Reading outside the
 folder is the person's own act, as a terminal they open is: the host gives it
 to a local window and to a device its person paired at Full, refuses every
 other caller, and refuses a path the person's protected-files list covers for
-everyone. The open refuses a link in any part of the path, so the file read
+everyone. Under Strict it refuses a file outside the thread's checkout and
+extra folders, a link out of them included: this route also opens the paths
+a terminal prints, which Strict keeps inside those folders
+([Links in terminal output](#terminal-output-and-shell-configuration)), and
+the host cannot tell a citation from a click there. The open refuses a link in any part of the path, so the file read
 is the one judged. A server Project's thread places only a path relative to
 its folder, since an absolute one could name either machine. A refusal is
 one line above the editor, naming the path and the host's reason.
@@ -5281,6 +5285,59 @@ hosts it. Where none does, it floats at the pane's top right corner and the
 output keeps a gutter as wide as the button and its inset, so no line runs
 under it: without the gutter the button covered the end of the first lines.
 
+**Find** (`terminal-find`) opens a find bar over the output's top right
+corner: `Mod+F` on Apple hardware, `Mod+Shift+F` on Windows and Linux, where
+Control+F is the shell's, and remappable. It searches the output and its
+scrollback as the person types, marks every match on a wash of the theme's
+yellow with the current one stronger, says "2 of 7", and steps with Enter,
+Shift+Enter or its arrows. Escape closes it, clears the marks and gives the
+caret back to the terminal. Find is Octant's own: the terminal Octant
+otherwise follows has none, and it adds no restriction (maintainer decision,
+2026-12-07).
+
+A terminal keeps 10,000 lines of output above the screen by default, which
+Settings › Text › Terminal scrollback changes from 1,000 to 100,000 for this
+client ([Settings](settings.md#groups-and-pages)). The default is about the
+10 MB the terminal Octant follows keeps at ordinary widths; the engine's own
+1,000 lost the start of a build log before the build ended (maintainer
+decision, 2026-12-07).
+
+A terminal's tab, and its pane's title where no tabs show, names the program
+running in place of the shell (`vim`, `npm`) while one runs, with a mark a
+screen reader reads as "vim is running", and goes back to its own label
+("Terminal 2") at the prompt. The host reads the name from the shell's
+foreground process on macOS and Linux, and on Windows from the shell's newest
+child process, read with the system's own tool off the host's event loop. One
+query reads every terminal that needs it: only while a window watches the
+terminal, and then within a second after it prints or is typed into (a
+program starting or ending does one or the other), with one recheck of all of
+them every 15 seconds for a program that ended in silence; a read that fails
+names nothing. The name is the
+program's base name, at most 64 characters and without arguments, and reaches
+only a window or paired device that may already read that terminal's output,
+on its live frames or its Project terminal view. It is never journaled.
+
+Stop terminal, closing a tab that stops its shell, and Restart ask first while
+a program runs, and the question names it; a terminal at its prompt stops at
+once. Every close that stops a shell asks: a pane's close, a tab closed from a
+pane's row of tabs or the side panel (by its button, its menu or `Mod+W`), and
+the Terminal tool's button or menu closing all its tabs. A tab behind another
+keeps its program's name, so its close asks too; the side and bottom panels'
+own Terminal is one tab in every thread, so it names, and asks about, only
+the program of the thread the panel shows. A close that leaves the shell
+running (the thread's own Terminal, leaving a thread, closing the window) has
+nothing to ask. Settings › Text › Ask before stopping a busy terminal, on by default,
+turns the question off for this client. The question protects the person's
+own work from a slip, the way the terminal Octant follows asks, and is theirs
+to turn off (maintainer decision, 2026-12-07).
+
+A web address or a file path in the output is a link: it underlines under the
+pointer and opens on a plain click, and Shift+click or a drag selects text
+instead. While a program reads the mouse, a plain click is the program's and
+`Mod`+click opens the link. Where a path opens, and what a click may never do,
+is under [Links in terminal output](#terminal-output-and-shell-configuration)
+(maintainer decisions, 2026-12-07 and 2026-12-08).
+
 ### Code editor and terminal scrollbars
 
 The code editor and the terminal draw their scrollbars as elements of their
@@ -5314,11 +5371,22 @@ classes they hold on.
 Settings › Keybindings says an action "Shares … with another action and will not
 run" only where that is true. Two actions on one chord conflict when they answer
 in the same place: two global actions, two commands of the same page, or two
-terminal commands. A terminal command also conflicts with a global action listed
-ahead of it, because the terminal yields that chord. The action listed first
-keeps the chord. A page's command never conflicts with a global or a terminal
-action, and a terminal command listed ahead of a global action keeps the chord
-in the terminal while the global action runs everywhere else.
+terminal commands. The action listed first keeps the chord. A page's command
+never conflicts with a global or a terminal action. A terminal command never
+conflicts with a global action either: in a focused terminal the terminal
+command takes its chord, and the global action runs everywhere else, wherever
+either is listed (maintainer decision, 2026-12-07). The terminal claims the
+press before the window's listeners see it, so the two never both run. This is
+what lets the terminal's own commands sit on chords global actions hold, such
+as find on `Mod+Shift+F` off Apple hardware, where repository search keeps it
+outside the terminal. A composer's command still yields to a global action
+listed ahead of it.
+
+An action may have a second default for Windows and Linux, used there in place
+of its Apple default; without one, the Apple default applies everywhere, and a
+chord the person saved wins over either. Every action has a default on every
+platform. The terminal's commands need it: on Windows and Linux `Mod` is
+Control, and Control with a letter is a key the shell reads.
 
 ### Terminal keyboard exit
 
@@ -6265,7 +6333,17 @@ only, with no telemetry and no copy kept by the shell.
   offset starts from the transcript's current tail as a replace; a window that
   lost the stream resumes from the `characters` of its last frame and is sent
   only what it missed, or the tail as a replace when the host no longer holds
-  that offset. A window may therefore see output that was never journaled: up
+  that offset. A window names the lines of output it keeps (its scrollback
+  setting, `replayLines`); one the host cannot continue is replayed that many
+  of the last lines from the transcript rather than a 64 KiB tail, so a reload,
+  another window or a shell picked up again shows as much as the window will
+  hold (maintainer decision, 2026-12-07; the terminal Octant follows replays
+  5,000 lines). A window that names none, being older, still gets the tail, and
+  a reader that fell behind while following is sent the tail as before, so a
+  flooding shell never makes it re-read megabytes. The host's 8 MiB transcript
+  still bounds every replay, and nothing more is journaled. A Project
+  terminal's attach and read take the same field. A window may therefore see
+  output that was never journaled: up
   to one record window (about 50 ms) of it before the journal catches up, and
   any the evidence store refused when it closed the shell. The journal is the
   record; the live path is only how fast a window sees it. A window that also
@@ -6286,6 +6364,81 @@ only, with no telemetry and no copy kept by the shell.
   reaches it under the read authority of its window and sees only a terminal
   that window owns. Project terminals are unchanged: their output is never
   journaled and a window reads it from the host's transcript by offset.
+- **Links in terminal output.** A terminal finds `http` and `https`
+  addresses and file paths in each line of output, a line that wrapped across
+  rows read as one, with a `:line`, `:line:column`, `(line,column)` or
+  `", line N"` suffix. A path counts when it starts at `/` or `~/`, or names a
+  folder and an extension, or carries a line; prose, version numbers, bare
+  names and Windows paths (a drive letter or backslashes, which Octant does
+  not resolve) stay text. Trailing punctuation and an unmatched closing bracket are
+  left out. An address opens as a reply's link does: in the thread's Browser
+  where the pane has one, otherwise the default browser, and `Mod`+click opens
+  the default browser. A path opens at its line, a folder as a folder. In a
+  Code thread's terminal a plain click opens it in the Files tab, through the
+  same host resolution as a reply's cited file. In a Project terminal, a Work
+  window's Terminal tool among them, a plain click opens it in the person's
+  editor where the window can launch one (the desktop app); otherwise a local
+  Work Project's path opens in Work's own file preview. `Mod`+click opens the
+  editor from any terminal, a Code thread's included, except a thread on a
+  server, whose files the desktop's editor cannot reach: there it opens the
+  thread's Files tab too. A relative path is read
+  from the folder its shell started in: a Code thread's working directory
+  inside its checkout, or the extra folder a restart picked; a Project
+  terminal's main or extra folder. The renderer never names a root: a Code
+  thread's pane puts the thread's working directory before the path and names
+  the thread, whose checkout the host resolves; a Project terminal names the
+  Project and itself, and the host answers with the folder that shell started
+  in, only for a shell the window reaches, otherwise the Project's main
+  folder. A path that opens nothing (missing, or in a place with no file view,
+  such as a server Work Project, whose previews are not built) says why in
+  one line under the output.
+
+  _Where a path may lead._ Outside Strict a printed path opens wherever it
+  points on the host, inside the Project or not, for the host's own person: a
+  stack trace names files in libraries and toolchains, and the terminal
+  Octant follows opens any printed path the same way (maintainer decision,
+  2026-12-08). The editor opens any existing file or folder; a Code thread's
+  Files tab shows a file outside the checkout read-only, as it does a reply's
+  cited file, and only to the host's own person; Work's file preview follows
+  the same rule as far as it can show a file, which is the Project's folder
+  alone, so a path outside it says that instead. Under Strict every route
+  keeps the path inside the folders the terminal is bound to (the checkout or
+  Project folder, the Project's extra folders, and the folder the host
+  started the shell in as the host recorded it, never as a window names it,
+  such as a Work task's own worktree or a checkout's working root), judged
+  after following
+  symbolic links, so a link inside the Project that points out of it is
+  refused too. The host decides, from the Strict value of the thread, or of
+  the Project for a Project terminal, read when the click arrives: the
+  editor's route (`/api/desktop/terminal-path-target`, reached only by the
+  desktop over its own bridge, never by an agent, helper, plugin or paired
+  device) answers the real path to open or a refusal, and the desktop opens
+  only that path; the Files tab's route refuses with "Strict is on" (a
+  reply's cited file outside the thread's folders is refused under Strict by
+  the same route, since a caller cannot prove where a path came from); Work's
+  preview (`GET /api/work/files/printed-path`) answers a preview token, never
+  a path, and tells a server Project's "no preview" only to the host's own
+  person. A server Project's path never opens in the desktop's editor: its
+  files are on the server.
+
+  _What opens it._ A file or folder link opens in the person's editor: the
+  first one installed in Settings › Open in applications, passing over a
+  terminal app or the file manager listed before it, so a person whose first
+  choice is a terminal app still gets their editor and never a refusal. A
+  link never opens in a terminal app, because a terminal app handed an
+  executable file runs it, and a click opens what the output names; it never
+  runs it. This holds back nothing the terminal Octant follows allows (it
+  offers editors and the file manager), so it needs no hard line. The launch
+  passes the absolute path as one argument with no shell, so a path never
+  reads as an option (it always starts with `/`), and the program is the
+  person's chosen editor, never one the printed text names.
+
+  An OSC 8 hyperlink opens by the same rule: an `http` or `https` target as an address, a `file:` target on this
+  computer as a path, and any other target is not a link. It shows its target
+  under the pointer when that differs from its text, and opens with no
+  confirmation, as a person's own terminal does (maintainer decisions,
+  2026-12-07 and 2026-12-08).
+
 - **Terminal shell configuration.** On Windows a terminal opens the shell
   Settings › Code › Terminal shell names, only at Full access (the
   [Windows sequence](windows-platform.md#windows-sequence), step 3). On macOS a thread or Project terminal is
@@ -6309,3 +6462,32 @@ only, with no telemetry and no copy kept by the shell.
   grant; adding one is a change to the list under this rule. On Linux the
   shell's HOME is its state directory with a minimal rc, so none of this
   applies there.
+- **Keys and glyphs.** A terminal answers the first level of the progressive
+  keyboard protocol full-screen programs ask for ("disambiguate escape codes"):
+  a program that asks (`CSI > 1 u`) is sent Escape, and Enter, Tab and
+  Backspace with a modifier, and a letter with Control (or Alt, off Apple
+  hardware) as `CSI … u`, so Shift+Enter is not Enter; a program that never
+  asks, a plain shell among them, gets the legacy bytes. Bare Enter, Tab and
+  Backspace stay legacy, so `reset` still types after a program that asked
+  exits without undoing it. Option on a Mac keeps typing characters. The main
+  and alternate screens keep their own flags, a full reset clears them, and a
+  program that asks for more is told it has this level, and the alternate
+  screen's flags end with that screen, so a program killed without undoing
+  them hands none on. The engine's stable
+  release has no such protocol, so the terminal answers through the engine's
+  parser hooks. What a program asks the terminal (its flags, the device
+  attributes, where the cursor is, a mode, a colour) is answered only for
+  output arriving now: output written again on attach or after a reload
+  carries questions answered back then, and an answer sent again would reach
+  the shell as typed text. Of several views of one shell in a window, only
+  the one last focused answers, so a program gets one reply; separate windows
+  or devices each answer for their own, which only the host could settle. Emoji and combined characters take the cells they draw in
+  (the engine's grapheme add-on). With ligatures on, the GPU renderer joins
+  the arrows and comparisons a coding font draws as one glyph, from the
+  ligature add-on's fallback set: the add-on itself reads the font file and
+  asks the browser for access to local fonts, which Octant does not ask
+  for. `Symbols Nerd Font Mono` ships with the app, loaded before a terminal
+  opens, after the person's faces and before the generic family, so a
+  prompt's icons draw without a Nerd Font installed; its licences ship
+  beside the app's other notices (`SYMBOLS-NERD-FONT-LICENSE.txt`, maintainer
+  decision, 2026-12-07).

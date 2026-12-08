@@ -43,7 +43,7 @@ function optionId(index: number): string {
  */
 export function isCodePathSearchEvent(
   event: globalThis.KeyboardEvent,
-  keybindings: OctantKeybindings = resolveKeybindings(),
+  keybindings: OctantKeybindings = resolveKeybindings({}, isApplePlatform()),
 ): boolean {
   return matchKeybinding(keybindings, event, isApplePlatform()) === "code-file-search";
 }
@@ -51,7 +51,7 @@ export function isCodePathSearchEvent(
 /** Report whether a keyboard event opens search across file contents. */
 export function isCodeContentSearchEvent(
   event: globalThis.KeyboardEvent,
-  keybindings: OctantKeybindings = resolveKeybindings(),
+  keybindings: OctantKeybindings = resolveKeybindings({}, isApplePlatform()),
 ): boolean {
   return matchKeybinding(keybindings, event, isApplePlatform()) === "code-content-search";
 }

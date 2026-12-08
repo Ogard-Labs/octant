@@ -97,6 +97,7 @@ export type RoutesDependencies = {
   Pick<
     CodeToolingWiring,
     | "codeCheckoutOpenRoutes"
+    | "terminalPathTargetRoutes"
     | "codeExternalEditorRoutes"
     | "codeOperationApprovalRoutes"
     | "codeRoutes"
@@ -218,6 +219,7 @@ export function wireRoutes(deps: RoutesDependencies) {
     canvasRoutes,
     chatRoutes,
     codeCheckoutOpenRoutes,
+    terminalPathTargetRoutes,
     codeExternalEditorRoutes,
     codeOperationApprovalRoutes,
     codeProjectAccess,
@@ -368,6 +370,7 @@ export function wireRoutes(deps: RoutesDependencies) {
     (await linkedThreadRoutes(request)) ??
     (await codeOperationApprovalRoutes(request)) ??
     (await codeCheckoutOpenRoutes(request)) ??
+    (await terminalPathTargetRoutes(request)) ??
     (await codeExternalEditorRoutes(request)) ??
     (await previewHandoffBridgeRoutes(request)) ??
     (await codeRoutes(request)) ??

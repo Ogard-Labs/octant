@@ -40,6 +40,8 @@ export interface DockToolStripProps {
   /** Tabs whose tool is on screen in a tile, the focused one included. */
   readonly shown?: ReadonlySet<string>;
   readonly tabs: ReadonlyArray<RightUtilityDockSurfaceDescriptor | RightUtilityDockTabDescriptor>;
+  /** By tab: what the mark of a Terminal whose shell runs a program says. */
+  readonly busy?: ReadonlyMap<string, string>;
 }
 
 export const DockToolStrip = memo(function DockToolStrip(props: DockToolStripProps) {
@@ -259,6 +261,13 @@ export const DockToolStrip = memo(function DockToolStrip(props: DockToolStripPro
               >
                 <DockToolIcon surface={dockToolSurface(tool)} />
                 <span>{tool.label}</span>
+                {props.busy?.get(tool.id) === undefined ? null : (
+                  <span
+                    aria-label={props.busy.get(tool.id)}
+                    className="content-tab__busy"
+                    role="img"
+                  />
+                )}
               </OctantButton>
               <IconButton
                 className="dock-tool-strip__close content-tab__close text-muted-foreground"

@@ -1,6 +1,11 @@
 import type { SpawnOptions } from "node:child_process";
-import { basename, delimiter, isAbsolute, join } from "node:path";
+import { statSync } from "node:fs";
+import { basename, delimiter, dirname, isAbsolute, join, resolve } from "node:path";
 import type { OpenInApplicationId } from "@octant/contracts/shell";
+import type {
+  TerminalPathOpenOutcome,
+  TerminalPathOpenRequest,
+} from "@octant/contracts/desktop-bridge";
 
 export interface OpenInApplicationDescriptor {
   readonly id: OpenInApplicationId;
@@ -148,6 +153,212 @@ export async function launchOpenInApplication(options: {
     applicationPath,
     options.checkoutRoot,
   ]);
+}
+
+/**
+ * The applications a printed path may be handed to. An editor shows the file
+ * and Finder reveals it; a terminal app given a path runs it as a command, so
+ * text a program printed never reaches one.
+ */
+const FILE_APPLICATIONS: ReadonlySet<OpenInApplicationId> = new Set([
+  "vscode",
+  "cursor",
+  "zed",
+  "xcode",
+  "finder",
+]);
+
+/** A regular file or a folder, following links; a socket or a device is neither. */
+export function printedPathKind(path: string): PrintedPathKind {
+  try {
+    const info = statSync(path);
+    return info.isFile() ? "file" : info.isDirectory() ? "folder" : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+export function opensFiles(applicationId: OpenInApplicationId): boolean {
+  return FILE_APPLICATIONS.has(applicationId);
+}
+
+/** A file to open at a line, or a folder, by its absolute path on this computer. */
+export interface ApplicationFileTarget {
+  readonly path: string;
+  readonly line?: number;
+  readonly column?: number;
+}
+
+/** What a printed path names on this computer; anything else is not opened. */
+export type PrintedPathKind = "file" | "folder" | undefined;
+
+/**
+ * Opens one file at its line, or a folder, in an editor, or reveals it in
+ * Finder. The path is absolute, so it always starts with `/` and an editor's
+ * command line never reads it as an option; it travels as one argument with
+ * no shell, and the program is the person's chosen editor, never one the
+ * printed text names.
+ */
+export async function launchFileInApplication(options: {
+  readonly applicationId: OpenInApplicationId;
+  readonly file: ApplicationFileTarget;
+  readonly exists: (path: string) => boolean;
+  readonly kindOf: (path: string) => PrintedPathKind;
+  readonly homeDirectory: string;
+  readonly platform?: NodeJS.Platform;
+  readonly pathEnv?: string;
+  readonly shell: { readonly showItemInFolder: (path: string) => void };
+  readonly spawn: SpawnApplication;
+}): Promise<void> {
+  const platform = options.platform ?? "darwin";
+  const entry = OPEN_IN_APPLICATIONS.find((candidate) => candidate.id === options.applicationId);
+  const kind =
+    isAbsolute(options.file.path) && !options.file.path.includes("\0")
+      ? options.kindOf(options.file.path)
+      : undefined;
+  if (entry === undefined || !opensFiles(entry.id) || kind === undefined) {
+    throw new Error(OPEN_FAILURE);
+  }
+  // A folder opens as a folder; a line printed after one means nothing.
+  const file: ApplicationFileTarget =
+    kind === "folder" ? { path: options.file.path } : options.file;
+  if (entry.id === "finder") {
+    if (platform === "linux") {
+      const xdgOpen = resolveExecutableOnPath("xdg-open", options.exists, options.pathEnv);
+      if (xdgOpen === undefined) throw new Error(OPEN_FAILURE);
+      await spawnDetachedApplication(options.spawn, xdgOpen, [dirname(file.path)]);
+      return;
+    }
+    options.shell.showItemInFolder(file.path);
+    return;
+  }
+  const applicationPath = resolveApplicationPath(entry, options, platform);
+  if (applicationPath === undefined) throw new Error(OPEN_FAILURE);
+  const at = file.line === undefined ? file.path : `${file.path}:${file.line}:${file.column ?? 1}`;
+  if (platform === "linux") {
+    const arguments_ =
+      file.line !== undefined && (entry.id === "vscode" || entry.id === "cursor")
+        ? ["--goto", at]
+        : [at];
+    await spawnDetachedApplication(options.spawn, applicationPath, arguments_);
+    return;
+  }
+  if (file.line !== undefined && (entry.id === "vscode" || entry.id === "cursor")) {
+    // Both take a line only through their own address; `open -a` keeps the
+    // chosen copy of the app.
+    const encoded = file.path.split("/").map(encodeURIComponent).join("/");
+    const address = `${entry.id}://file${encoded}:${file.line}:${file.column ?? 1}`;
+    await spawnDetachedApplication(options.spawn, "/usr/bin/open", [
+      "-a",
+      applicationPath,
+      address,
+    ]);
+    return;
+  }
+  const zedCli = join(applicationPath, "Contents", "MacOS", "cli");
+  if (file.line !== undefined && entry.id === "zed" && options.exists(zedCli)) {
+    await spawnDetachedApplication(options.spawn, zedCli, [at]);
+    return;
+  }
+  if (file.line !== undefined && entry.id === "xcode" && options.exists("/usr/bin/xed")) {
+    await spawnDetachedApplication(options.spawn, "/usr/bin/xed", [
+      "--line",
+      String(file.line),
+      file.path,
+    ]);
+    return;
+  }
+  await spawnDetachedApplication(options.spawn, "/usr/bin/open", [
+    "-a",
+    applicationPath,
+    file.path,
+  ]);
+}
+
+/**
+ * Opens a path a terminal printed. The host resolves it from the folder its
+ * shell started in, follows links, and decides where it may lead (under
+ * Strict only inside the bound folders); this opens only the real path the
+ * host answers with, never the printed text itself.
+ */
+export async function openTerminalPathInApplicationFromServer(options: {
+  readonly serverUrl: string;
+  readonly brokerHeaders: () => Readonly<Record<string, string>>;
+  readonly windowId: string;
+  readonly request: TerminalPathOpenRequest;
+  readonly fetch: typeof globalThis.fetch;
+  readonly launch: (input: {
+    readonly applicationId: OpenInApplicationId;
+    readonly file: ApplicationFileTarget;
+  }) => void | Promise<void>;
+}): Promise<TerminalPathOpenOutcome> {
+  const { request } = options;
+  if (!opensFiles(request.applicationId)) throw new Error(OPEN_FAILURE);
+  let answer: TerminalPathAnswer;
+  try {
+    const subject =
+      request.place.kind === "code-thread"
+        ? { threadId: request.place.threadId }
+        : {
+            projectId: request.place.projectId,
+            ...(request.place.terminalId === undefined
+              ? {}
+              : { terminalId: request.place.terminalId }),
+          };
+    const response = await options.fetch(
+      new URL("/api/desktop/terminal-path-target", options.serverUrl).toString(),
+      {
+        method: "POST",
+        headers: { "content-type": "application/json", ...options.brokerHeaders() },
+        body: JSON.stringify({ windowId: options.windowId, ...subject, path: request.path }),
+      },
+    );
+    if (!response.ok) throw new Error("unavailable");
+    answer = decodeTerminalPathAnswer(await response.json());
+  } catch {
+    throw new Error(OPEN_FAILURE);
+  }
+  if (answer.status === "refused") return answer;
+  try {
+    await options.launch({
+      applicationId: request.applicationId,
+      file: {
+        path: answer.path,
+        ...(request.line === undefined || answer.kind === "folder" ? {} : { line: request.line }),
+        ...(request.column === undefined || answer.kind === "folder"
+          ? {}
+          : { column: request.column }),
+      },
+    });
+  } catch {
+    throw new Error(OPEN_FAILURE);
+  }
+  return { status: "opened" };
+}
+
+type TerminalPathAnswer =
+  | { readonly status: "resolved"; readonly path: string; readonly kind: "file" | "folder" }
+  | { readonly status: "refused"; readonly reason: "missing" | "outside-folder" };
+
+function decodeTerminalPathAnswer(value: unknown): TerminalPathAnswer {
+  if (typeof value !== "object" || value === null) throw new Error("invalid");
+  const record = value as Record<string, unknown>;
+  if (
+    record.status === "refused" &&
+    (record.reason === "missing" || record.reason === "outside-folder")
+  ) {
+    return { status: "refused", reason: record.reason };
+  }
+  if (
+    record.status === "resolved" &&
+    typeof record.path === "string" &&
+    isAbsolute(record.path) &&
+    !record.path.includes("\0") &&
+    (record.kind === "file" || record.kind === "folder")
+  ) {
+    return { status: "resolved", path: record.path, kind: record.kind };
+  }
+  throw new Error("invalid");
 }
 
 export async function openCodeCheckoutInApplicationFromServer(options: {

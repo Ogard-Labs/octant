@@ -124,6 +124,35 @@ export const WorkFileListingResult = Schema.Union([
 ]);
 export type WorkFileListingResult = typeof WorkFileListingResult.Type;
 
+/**
+ * A path a Project terminal printed, resolved to the preview a click on it
+ * opens. The host resolves it inside the Project's bound folder and answers
+ * `refused` for anything outside it or missing; like a listing, the answer
+ * names the file only relative to that folder.
+ */
+export const WorkFilePrintedPathResult = Schema.Union([
+  Schema.Struct({
+    status: Schema.Literal("resolved"),
+    path: NonEmptyTrimmedString,
+    preview: WorkFileListingPreview,
+    previewHostId: PreviewHostId,
+  }),
+  Schema.Struct({
+    status: Schema.Literal("refused"),
+    reason: Schema.Literals(["outside-folder", "missing", "no-preview"]),
+  }),
+  Schema.Struct({
+    status: Schema.Literal("failed"),
+    failure: WorkFileListingFailure,
+  }),
+]);
+export type WorkFilePrintedPathResult = typeof WorkFilePrintedPathResult.Type;
+
+export const decodeWorkFilePrintedPathResult = Schema.decodeUnknownSync(
+  WorkFilePrintedPathResult,
+  STRICT_DECODE_OPTIONS,
+);
+
 export const decodeWorkFileListingEntry = Schema.decodeUnknownSync(
   WorkFileListingEntry,
   STRICT_DECODE_OPTIONS,

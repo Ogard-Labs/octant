@@ -219,6 +219,7 @@ export const CodeCitedFileResult = Schema.Union([
       "person-only",
       "on-server",
       "unreadable",
+      "strict",
     ]),
     message: Schema.String,
   }),
@@ -253,6 +254,18 @@ export type CodeTerminalInspection = typeof CodeTerminalInspection.Type;
 export const MAX_CODE_TERMINAL_LIVE_FRAME_BYTES = 64 * 1024;
 
 /**
+ * The most lines a window may ask to be replayed when it reattaches to a
+ * terminal: the largest scrollback a window may keep. The host still sends no
+ * more than the transcript it holds (8 MiB).
+ */
+export const MAX_TERMINAL_REPLAY_LINES = 100_000;
+
+/** How many lines of output a reattaching window keeps, and so asks to be replayed. */
+export const TerminalReplayLines = Schema.Int.check(
+  Schema.isBetween({ minimum: 1, maximum: MAX_TERMINAL_REPLAY_LINES }),
+);
+
+/**
  * What a window asks to follow a terminal's output live. `afterCharacters` is
  * the absolute offset of the last character the window holds, as the previous
  * frame's `characters` reported it; absent, the host answers with the terminal's
@@ -264,6 +277,12 @@ export const CodeTerminalLiveRequest = Schema.Struct({
   terminalId: CodeTerminalId,
   afterCharacters: Schema.optional(Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))),
   /**
+   * The lines of output the window keeps. A window that cannot continue from
+   * `afterCharacters` is replayed this many of the last lines rather than a
+   * 64 KiB tail; absent (an older window), it gets the tail.
+   */
+  replayLines: Schema.optional(TerminalReplayLines),
+  /**
    * The operation whose journal the window also follows this terminal through.
    * A window reading live stops reading that journal, and the host collects the
    * journals nobody reads; naming it keeps a window that is on screen from
@@ -272,6 +291,17 @@ export const CodeTerminalLiveRequest = Schema.Struct({
   operationId: Schema.optional(CodeOperationId),
 });
 export type CodeTerminalLiveRequest = typeof CodeTerminalLiveRequest.Type;
+
+/**
+ * The program running in a terminal in place of its shell, by base name (no
+ * path, no arguments), for its tab and the question before stopping it. It
+ * reaches only a reader of that terminal's output, which already shows the
+ * command typed, and is never journaled.
+ */
+export const TerminalRunningProgram = Schema.String.check(
+  Schema.isMinLength(1),
+  Schema.isMaxLength(64),
+);
 
 /**
  * One publish of a terminal's output on the live path. The journal is not
@@ -287,6 +317,8 @@ export const CodeTerminalLiveFrame = Schema.Struct({
   characters: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
   state: Schema.Literals(["running", "exited", "interrupted"]),
   exitCode: Schema.optional(Schema.NullOr(Schema.Int)),
+  /** Absent at the shell's prompt, where the host cannot say, or from an older host. */
+  runningProgram: Schema.optional(TerminalRunningProgram),
 });
 export type CodeTerminalLiveFrame = typeof CodeTerminalLiveFrame.Type;
 
@@ -1560,6 +1592,12 @@ const TerminalStateFields = {
    * grant, and on an attach to a running terminal that holds a live one.
    */
   browserGrant: Schema.optional(TerminalBrowserGrantOutcome),
+  /**
+   * The extra folder the shell started in, when a restart picked one; absent
+   * for a shell in the thread's working directory. A relative path the shell
+   * prints is relative to it, so a window that attaches later learns it here.
+   */
+  startedIn: Schema.optional(Schema.String.check(Schema.isMaxLength(4_096))),
 } as const;
 const TerminalStateResult = Schema.Union([
   Schema.Struct({

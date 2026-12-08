@@ -1,3 +1,6 @@
+import { mkdtempSync, realpathSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { cleanedUpWorktreeSentence } from "@octant/domain/code-worktree-cleanup-policy";
 import {
   decodeAgentRun,
@@ -84,6 +87,106 @@ const thread = (): CodeThread =>
   });
 
 describe("CodeOperationService", () => {
+  it("tells a window that attaches later which extra folder a restarted shell started in", async () => {
+    const extra = realpathSync(mkdtempSync(join(tmpdir(), "octant-terminal-extra-")));
+    try {
+      const snapshot = {
+        terminalId: ids.terminal,
+        status: "running" as const,
+        canRerun: false,
+        transcript: { chunks: [], byteLength: 0, truncated: false, characters: 0 },
+      };
+      const terminals = {
+        launch: vi.fn(async () => snapshot),
+        attach: vi.fn(() => snapshot),
+        observe: vi.fn(() => () => undefined),
+        write: vi.fn(),
+        resize: vi.fn(),
+        terminate: vi.fn(),
+      };
+      const service = new CodeOperationService({
+        authority: {
+          readThread: vi.fn(() => thread()),
+          readCheckout: vi.fn(() =>
+            decodeCodeCheckoutIdentity({
+              id: ids.checkout,
+              repositoryId: thread().repositoryId,
+              kind: "existing-worktree",
+              availability: "available",
+              head: { kind: "branch", name: "feature/exact", oid: "b".repeat(40) },
+              observedAt: "2026-07-21T10:00:00.000Z",
+            }),
+          ),
+          canAccessProject: vi.fn(async () => true),
+          approvalContextDigest: vi.fn(async () => "a".repeat(64)),
+          resolveCheckoutRoot: vi.fn(async () => ({
+            checkoutRoot: "/private/exact-checkout",
+            workingDirectory: "/private/exact-checkout",
+            extraFolders: [extra],
+            shell: "/bin/zsh",
+            credentialReferences: [],
+            environment: {},
+          })),
+        },
+        approvals: { validate: vi.fn(async () => true) },
+        terminals,
+        repositoryTests: {
+          discover: vi.fn(async () => []),
+          run: vi.fn(),
+          cancel: vi.fn(async () => false),
+        },
+        git: {
+          observe: vi.fn(),
+          stage: vi.fn(),
+          unstage: vi.fn(),
+          discard: vi.fn(),
+          commit: vi.fn(),
+          push: vi.fn(),
+        },
+        pullRequests: {
+          ensure: vi.fn(),
+          observeReview: vi.fn(async () => ({ status: "unavailable" as const })),
+        },
+        reviewFindings: { create: vi.fn(), changeState: vi.fn() },
+        turns: {
+          start: vi.fn(async () => ({ state: "running" as const })),
+          answerInput: vi.fn(),
+          answerApproval: vi.fn(),
+          cancel: vi.fn(),
+        },
+        evidence: { put: vi.fn() },
+        events: {
+          replay: vi.fn(() => ({ status: "ok" as const, frames: [], nextCursor: 0 })),
+          append: vi.fn(),
+          historyForThread: vi.fn(() => ({ status: "ok" as const, frames: [] })),
+          summaryForThread: vi.fn(() => ({ status: "ok" as const, frames: [] })),
+        },
+      } as never);
+      const scope = { threadId: ids.thread, checkoutId: ids.checkout, terminalId: ids.terminal };
+
+      await expect(
+        service.execute(ids.window, {
+          kind: "start-terminal",
+          operationId: ids.operation,
+          ...scope,
+          columns: 80,
+          rows: 24,
+          credentialRefs: [],
+          folder: extra,
+        }),
+      ).resolves.toMatchObject({ kind: "terminal-state", startedIn: extra });
+      await expect(
+        service.execute(ids.window, {
+          kind: "attach-terminal",
+          operationId: decodeCodeOperationId("47474747-4747-4474-8474-474747474747"),
+          ...scope,
+        }),
+      ).resolves.toMatchObject({ kind: "terminal-state", startedIn: extra });
+    } finally {
+      rmSync(extra, { recursive: true, force: true });
+    }
+  });
+
   it("uses authoritative window, thread, checkout, root, and credentials without returning them", async () => {
     let terminalOutputObserver: ((snapshot: any) => void) | undefined;
     const removeTerminalOutputObserver = vi.fn();

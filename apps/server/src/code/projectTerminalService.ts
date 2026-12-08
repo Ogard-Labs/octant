@@ -53,6 +53,7 @@ import {
   type TerminalSnapshot,
 } from "./terminalService";
 import { isTerminalReport } from "./terminalReports";
+import { RUNNING_PROGRAM_SETTLE_MS } from "./runningProgramWatch";
 import { defaultTerminalShell } from "./terminalShell";
 import type { WorktreePreparationService } from "./worktreePreparationService";
 
@@ -169,7 +170,8 @@ export interface ProjectTerminalServiceOptions {
   readonly terminals: Pick<
     TerminalService,
     "launch" | "observe" | "readSince" | "write" | "resize" | "terminate"
-  >;
+  > &
+    Partial<Pick<TerminalService, "runningProgram" | "settledRunningProgram">>;
   readonly readProject: (projectId: ProjectId) => Project | undefined;
   /**
    * The window's own Project binding for that Project's mode; see
@@ -290,6 +292,13 @@ interface Owner {
    * window or device that opened them.
    */
   readonly shared: boolean;
+  /**
+   * The folder a local shell started in, which a path it prints is relative
+   * to. Absent for a login on a server, whose folders are the server's.
+   */
+  readonly startedIn?: string;
+  /** The Work task a terminal was opened for, whose Strict value holds for it. */
+  readonly workThreadId?: string;
   /** Whoever typed into the shell last; the shell is their size. */
   typist: string;
   /** The size each window or device showing the shell last asked for. */
@@ -553,9 +562,20 @@ export class ProjectTerminalService {
     try {
       switch (command.kind) {
         case "attach":
-          return this.#view(command.terminalId, owner, 0);
+          // An attach names what runs now, read once if no window read the
+          // shell lately, as a close it may lead to asks from that name.
+          await this.#options.terminals.settledRunningProgram?.(
+            String(command.terminalId),
+            RUNNING_PROGRAM_SETTLE_MS,
+          );
+          return this.#view(command.terminalId, owner, 0, command.replayLines);
         case "read-output":
-          return this.#view(command.terminalId, owner, command.afterCharacters);
+          return this.#view(
+            command.terminalId,
+            owner,
+            command.afterCharacters,
+            command.replayLines,
+          );
         case "write":
           if (
             owner.action !== undefined &&
@@ -706,6 +726,39 @@ export class ProjectTerminalService {
       String(owner.projectId) === String(projectId) &&
       owner.authorized?.() !== false &&
       this.#authority(windowId, projectId).kind !== "refused"
+    );
+  }
+
+  /**
+   * The folder a shell this window can reach started in, so a relative path
+   * it printed is read from there. Undefined for a shell the window cannot
+   * reach, or a login on a server.
+   */
+  startedIn(
+    windowId: WindowId,
+    projectId: ProjectId,
+    terminalId: CodeTerminalId,
+  ): string | undefined {
+    if (!this.reaches(windowId, projectId, terminalId)) return undefined;
+    return this.#owners.get(String(terminalId))?.startedIn;
+  }
+
+  /**
+   * Whether Strict holds for a shell this window can reach, read now: its Work
+   * task's value for a terminal opened for one, else the Project's, which is
+   * also the answer for a terminal the window does not reach. Strict when
+   * nothing says otherwise.
+   */
+  strictFor(windowId: WindowId, projectId: ProjectId, terminalId: CodeTerminalId): boolean {
+    const owner = this.reaches(windowId, projectId, terminalId)
+      ? this.#owners.get(String(terminalId))
+      : undefined;
+    if (owner === undefined) return this.#options.strict?.({ projectId }) ?? true;
+    return (
+      this.#options.strict?.({
+        projectId,
+        ...(owner.workThreadId === undefined ? {} : { workThreadId: owner.workThreadId }),
+      }) ?? true
     );
   }
 
@@ -1408,6 +1461,7 @@ export class ProjectTerminalService {
       device,
       providerProgram === undefined ? undefined : providerProgram.name,
       action === undefined && providerProgram === undefined,
+      folder,
     );
   }
 
@@ -1609,6 +1663,8 @@ export class ProjectTerminalService {
     programName?: string,
     /** A plain shell in a local Project, which the person's other windows and devices may pick up. */
     shared = false,
+    /** The folder a local shell started in. */
+    startedIn?: string,
   ): Promise<ProjectTerminalResult> {
     const personPairedDevice = this.#options.personPairedDevice;
     // A device's shell holds only while that device still acts as the person.
@@ -1639,6 +1695,8 @@ export class ProjectTerminalService {
             },
           }),
       shared,
+      ...(startedIn === undefined ? {} : { startedIn }),
+      ...(command.workThreadId === undefined ? {} : { workThreadId: command.workThreadId }),
       typist: openedBy,
       sizes: new Map([[openedBy, { columns: command.columns, rows: command.rows }]]),
     };
@@ -1913,9 +1971,23 @@ export class ProjectTerminalService {
     });
   }
 
-  #view(terminalId: CodeTerminalId, owner: Owner, afterCharacters?: number): ProjectTerminalResult {
-    const read = this.#options.terminals.readSince(String(terminalId), afterCharacters ?? 0);
+  #view(
+    terminalId: CodeTerminalId,
+    owner: Owner,
+    afterCharacters?: number,
+    replayLines?: number,
+  ): ProjectTerminalResult {
+    const read = this.#options.terminals.readSince(
+      String(terminalId),
+      afterCharacters ?? 0,
+      replayLines === undefined ? undefined : { replayLines },
+    );
     const snapshot = read.snapshot;
+    // Named only to a reader of this terminal's output, which this view already is.
+    const runningProgram =
+      snapshot.status === "running"
+        ? this.#options.terminals.runningProgram?.(String(terminalId))
+        : undefined;
     // The exit can be readable before the terminal observer records it, so a
     // dropped SSH connection is classified here too, from the same exit code.
     const uncertainty =
@@ -1935,6 +2007,7 @@ export class ProjectTerminalService {
         ...(snapshot.exitCode === undefined ? {} : { exitCode: snapshot.exitCode }),
         posture: owner.posture,
         ...(owner.action === undefined ? {} : { action: owner.action }),
+        ...(runningProgram === undefined ? {} : { runningProgram }),
       },
       ...(afterCharacters === undefined
         ? {}

@@ -230,6 +230,111 @@ export function createCodeCheckoutOpenRouteHandler(options: {
   };
 }
 
+/**
+ * Who printed a path a terminal link names: a Code thread's terminal, or a
+ * local Project's terminal (named, so the host knows the folder it started
+ * in; the Project's main folder when it is not).
+ */
+export type TerminalPathPlaceRequest =
+  | { readonly windowId: string; readonly threadId: string; readonly path: string }
+  | {
+      readonly windowId: string;
+      readonly projectId: string;
+      readonly terminalId?: string;
+      readonly path: string;
+    };
+
+/** The host's answer for a printed path: its real path, or why it opens nothing. */
+export type TerminalPathTargetAnswer =
+  | { readonly status: "resolved"; readonly path: string; readonly kind: "file" | "folder" }
+  | { readonly status: "refused"; readonly reason: "missing" | "outside-folder" };
+
+const MAX_PRINTED_PATH_LENGTH = 4_096;
+
+/**
+ * Resolves a path a terminal printed for the desktop to open in the person's
+ * editor. Only the desktop's own main reaches this route, on behalf of a
+ * window it holds, so no agent, helper, plugin or paired device can ask it.
+ * The host decides where the path may lead (Strict keeps it inside the bound
+ * folders); the desktop opens only the real path answered here.
+ */
+export function createTerminalPathTargetRouteHandler(options: {
+  readonly desktopBridgeSecret: string | undefined;
+  readonly windowAuthorityStore?: WindowAuthorityStore;
+  readonly now?: () => number;
+  readonly resolve: (
+    input: TerminalPathPlaceRequest,
+  ) => Promise<TerminalPathTargetAnswer | undefined>;
+}) {
+  return async (request: Request): Promise<Response | undefined> => {
+    const url = new URL(request.url);
+    if (url.pathname !== "/api/desktop/terminal-path-target") return undefined;
+    const admission = admitDesktopBroker({
+      request,
+      desktopBridgeSecret: options.desktopBridgeSecret,
+      ...(options.windowAuthorityStore === undefined
+        ? {}
+        : { windowAuthorityStore: options.windowAuthorityStore }),
+      now: (options.now ?? Date.now)(),
+    });
+    if (
+      options.desktopBridgeSecret === undefined ||
+      url.hostname !== "127.0.0.1" ||
+      admission.status !== "admitted"
+    ) {
+      return failure("unauthorized", 401);
+    }
+    if (request.method !== "POST" || url.search !== "") return failure("invalid", 400);
+    let body: unknown;
+    try {
+      body = await request.json();
+    } catch {
+      return failure("invalid", 400);
+    }
+    if (!record(body)) return failure("invalid", 400);
+    const subject = exact(body, ["windowId", "threadId", "path"])
+      ? "threadId"
+      : exact(body, ["windowId", "projectId", "path"]) ||
+          exact(body, ["windowId", "projectId", "terminalId", "path"])
+        ? "projectId"
+        : undefined;
+    if (subject === undefined) return failure("invalid", 400);
+    for (const key of ["windowId", subject] as const) {
+      if (typeof body[key] !== "string" || !UUID.test(body[key])) return failure("invalid", 400);
+    }
+    if (
+      "terminalId" in body &&
+      (typeof body.terminalId !== "string" || !UUID.test(body.terminalId))
+    )
+      return failure("invalid", 400);
+    const path = body.path;
+    if (
+      typeof path !== "string" ||
+      path === "" ||
+      path.length > MAX_PRINTED_PATH_LENGTH ||
+      path.includes("\0")
+    )
+      return failure("invalid", 400);
+    if (!admitsWindow(admission, body.windowId)) return failure("unauthorized", 401);
+    try {
+      const windowId = body.windowId as string;
+      const answer = await options.resolve(
+        subject === "threadId"
+          ? { windowId, threadId: body.threadId as string, path }
+          : {
+              windowId,
+              projectId: body.projectId as string,
+              ...(typeof body.terminalId === "string" ? { terminalId: body.terminalId } : {}),
+              path,
+            },
+      );
+      return answer === undefined ? failure("unavailable", 404) : Response.json(answer);
+    } catch {
+      return failure("unavailable", 503);
+    }
+  };
+}
+
 function record(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
