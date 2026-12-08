@@ -14,6 +14,7 @@ import { resolve } from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { MonacoDiffRuntime } from "./MonacoEditorAdapter";
 import { CodeDiffPane, type CodeDiffProjection } from "./CodeDiffPane";
+import { SidePanelPanes } from "../shell/SidePanelPanes";
 import { chooseReviewView, reviewMenuRows, reviewViewIsOn } from "./reviewMenuTestHelpers";
 
 const DIFF = [
@@ -381,6 +382,37 @@ describe("CodeDiffPane", () => {
     await chooseReviewView("Ignore whitespace");
 
     expect(onChange).toHaveBeenCalledWith(true);
+  });
+
+  it("keeps its More menu in a side panel tile's bar when the menu is its only control, as a turn's review has", async () => {
+    render(
+      <SidePanelPanes
+        focusedTabId="review"
+        onFocusPane={() => {}}
+        onResizeSplit={() => {}}
+        renderPane={(tabId) => ({
+          key: tabId,
+          label: "Review",
+          surface: "review",
+          bodyClassName: "right-utility-dock__tool",
+          inset: false,
+          children: (
+            <CodeDiffPane
+              client={client()}
+              diff={available()}
+              loadRuntime={runtime().loadRuntime}
+            />
+          ),
+        })}
+        share={1}
+        shownTabIds={["review"]}
+      />,
+    );
+    await screen.findByRole("region", { name: "src/index.ts" });
+    const bar = document.querySelector(".dock-tile__bar");
+    if (!(bar instanceof HTMLElement)) throw new Error("The tile has no bar");
+    expect(within(bar).getByRole("button", { name: "More review actions" })).toBeInTheDocument();
+    expect(bar).toHaveAttribute("data-has-controls", "true");
   });
 
   it.each([320, 640])(

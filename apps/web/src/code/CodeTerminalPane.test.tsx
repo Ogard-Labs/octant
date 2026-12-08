@@ -1,4 +1,5 @@
 import { DockBarTestHost } from "../shell/dockBarHost.test-support";
+import { SidePanelPanes } from "../shell/SidePanelPanes";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { Profiler } from "react";
 import { describe, expect, it, vi } from "vitest";
@@ -56,6 +57,40 @@ describe("CodeTerminalPane", () => {
     expect(await screen.findByRole("menuitem", { name: "Add selection to chat" })).toBeVisible();
     expect(screen.getByRole("menuitem", { name: "New terminal" })).toBeVisible();
     expect(screen.getByRole("menuitem", { name: "Stop terminal" })).toBeVisible();
+  });
+
+  it("draws no tile bar in the side panel, and offers its actions on the terminal's context menu instead", async () => {
+    render(
+      <SidePanelPanes
+        focusedTabId="terminal"
+        onFocusPane={() => {}}
+        onResizeSplit={() => {}}
+        renderPane={(tabId) => ({
+          key: tabId,
+          label: "Terminal",
+          surface: "terminal",
+          bodyClassName: "right-utility-dock__tool",
+          inset: false,
+          children: (
+            <CodeTerminalPane
+              client={codeClient({ evidence: "ready" })}
+              createOperationId={() => ids.operation as never}
+              executionPolicy="full-access"
+              loadRuntime={xtermRuntime().loadRuntime}
+              result={terminalResult}
+              scope={scope}
+            />
+          ),
+        })}
+        share={1}
+        shownTabIds={["terminal"]}
+      />,
+    );
+    const bar = document.querySelector(".dock-tile__bar");
+    expect(bar).not.toHaveAttribute("data-has-controls");
+    expect(screen.queryByRole("button", { name: "More terminal actions" })).toBeNull();
+    fireEvent.contextMenu(screen.getByRole("region", { name: "Terminal pane" }));
+    expect(await screen.findByRole("menuitem", { name: "Stop terminal" })).toBeVisible();
   });
 
   it("lists the terminal's actions in the bar, changes the list with the state and floats no menu over the output", async () => {

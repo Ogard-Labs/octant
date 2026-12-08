@@ -19,6 +19,7 @@ import {
   type ServerCodeProjects,
 } from "../projects/serverProjectEntries";
 import { createFocusedDockTool, FocusedDockToolContext } from "../shell/dockBarControls";
+import { BrowserWorkspace } from "../browser/BrowserWorkspace";
 import { environmentApart, splitEnvironmentCard } from "../shell/dockEnvironmentCard";
 import { isDockToolLaunchable } from "../shell/dockToolAvailability";
 import { buildDockToolButtons } from "../shell/dockToolButtonsModel";
@@ -75,6 +76,8 @@ import {
 } from "./shellFixtures";
 import { desktopBehindGlass } from "./groundScenes";
 import {
+  BROWSER_TAB,
+  browserClient,
   NARROW_TERMINAL_OUTPUT,
   REVIEW_PROJECTION,
   reviewClient,
@@ -313,6 +316,18 @@ const WINDOWS: ReadonlyArray<ShellWindow> = [
     sidebarRows: "headings",
   },
   {
+    // The thread, Environment's card and a Browser in the side panel: the
+    // pane bars of the three share one rule, and the panel's leading line
+    // runs from the sheet's top to its bottom. Drawn at 1600, where the
+    // Browser keeps its floor beside the thread and the card.
+    id: "shell-environment-browser",
+    iconRail: "always",
+    sidebarHidden: false,
+    desktop: true,
+    dock: "browser",
+    projectAction: false,
+  },
+  {
     // Only Environment's card is open and the thread's toggle asked for the
     // side panel: the panel stands beside the card with its bar and its +,
     // over the overview, and the toggle reads "Hide side panel".
@@ -330,6 +345,7 @@ const WINDOWS: ReadonlyArray<ShellWindow> = [
 // read its fixture again.
 const CLIENTS = {
   automations: threadRoutinesClient(),
+  browser: browserClient(),
   planUsage: planUsageClient(),
   project: codeProjectClient(),
   review: reviewClient(),
@@ -576,6 +592,8 @@ function ShellWindowScene(props: {
   const tool = (surface: RightUtilityDockSurfaceId): ReactNode =>
     surface === "environment" ? (
       <EnvironmentModule />
+    ) : surface === "browser" ? (
+      <BrowserWorkspace client={CLIENTS.browser} tab={BROWSER_TAB} />
     ) : surface === "review" ? (
       <CodeDiffPane
         client={CLIENTS.review}
@@ -868,6 +886,7 @@ export function shellRenderers(thread: () => ReactNode): ReadonlyArray<ShellRend
       if (tabs.some((tab) => tab.surface === "terminal"))
         await drawn(".dock-tile .xterm-rows > div, .dock-tile .xterm-screen canvas")();
       if (window.dock === "split") await drawn(".dock-tile .unified-diff")();
+      if (window.dock === "browser") await drawn(".browser-workspace__chrome")();
     },
   }));
 }

@@ -47,6 +47,7 @@ import type { ThreadProviderIdentity } from "./navigationModel";
 import { LOCAL_HOST_ID } from "@octant/contracts/host";
 import type { OctantMode } from "@octant/contracts/modes";
 import { EnvironmentMark, type EnvironmentMarkProps } from "./EnvironmentMark";
+import { holdHandleMarksWhole } from "./headerMarkWhole";
 import { allDockToolButtons } from "./dockToolButtonsModel";
 import { DraftHeaderToolsContext } from "./draftHeaderTools";
 import { holdThreadEnvironmentCardHost } from "./environmentCardHost";
@@ -788,6 +789,7 @@ function WorkspacePaneView(props: WorkspaceNodeProps & { readonly pane: Workspac
                 {showHeader || showTabs ? (
                   <span
                     className="workspace-pane__grip window-no-drag"
+                    ref={holdHandleMarksWhole}
                     onPointerCancel={props.drag.onPointerCancel}
                     onPointerDown={(event) =>
                       props.drag.onPointerDown(event, {
@@ -1054,7 +1056,7 @@ function WorkspacePaneView(props: WorkspaceNodeProps & { readonly pane: Workspac
                   onClick={() => props.onClosePane(pane.paneId)}
                   type="button"
                 >
-                  <X aria-hidden="true" size={16} />
+                  <X aria-hidden="true" size={20} />
                 </OctantIconButton>
               )}
             </OctantContextMenuTrigger>

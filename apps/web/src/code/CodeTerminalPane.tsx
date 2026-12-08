@@ -929,6 +929,7 @@ export function CodeTerminalPane(props: CodeTerminalPaneProps) {
             icon: Ellipsis,
             items: actions.map((action) => ({ id: action.value, label: action.label })),
             onSelect: selectAction,
+            alsoInContextMenu: true,
           },
         ],
   );
@@ -941,7 +942,7 @@ export function CodeTerminalPane(props: CodeTerminalPaneProps) {
             items={actions}
             onValueChange={selectAction}
             selectionMode="action"
-            trigger={<Ellipsis aria-hidden="true" size={16} />}
+            trigger={<Ellipsis aria-hidden="true" size={20} />}
             triggerClassName="code-terminal-pane__actions-trigger"
             triggerLabel="More terminal actions"
             value={actions[0]?.value ?? ""}

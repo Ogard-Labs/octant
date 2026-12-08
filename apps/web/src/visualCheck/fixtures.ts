@@ -738,12 +738,14 @@ export const SIDEBAR_THREADS = [
     updatedAt: new Date(Date.parse(VISUAL_NOW) - (index + 2) * 3_600_000).toISOString(),
   })),
   {
-    // A thread carrying every counted mark, with a long issue key, so the
-    // check shows the row's third line at the sidebar's widths.
+    // A thread carrying every counted mark, with a long issue key and its
+    // provider, so the check shows the row's whole third line at the
+    // sidebar's widths.
     projectId: String(CODE_PROJECT.id),
     threadId: "sidebar-counted",
     title: "Move the phone app to the new SDK",
     updatedAt: "2026-08-18T08:40:00.000Z",
+    provider: { displayName: "Codex", driverKind: "codex" },
     pullRequests: {
       items: [1205, 1204, 1203].map((number, index) => ({
         identity: {
@@ -787,6 +789,7 @@ export const SIDEBAR_THREADS = [
     // so the row says how long the turn has run.
     turnStartedAt: "2026-08-18T08:51:00.000Z",
     updatedAt: "2026-08-18T08:55:00.000Z",
+    provider: { displayName: "Claude", driverKind: "claude" },
   },
   {
     projectId: String(CODE_PROJECT.id),

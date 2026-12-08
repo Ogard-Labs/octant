@@ -300,10 +300,10 @@ describe("the bar's sizes", () => {
     expect(rule(".dock-tile__tool-actions")).toMatch(/gap:\s*var\(--oct-space-1\)/);
   });
 
-  it("draws every bar control at 24px with a 16px glyph and the word switch as a 28px tray of 24px segments", () => {
-    expect(rule(".dock-tile__control")).toMatch(/width:\s*24px/);
-    expect(rule(".dock-tile__control")).toMatch(/height:\s*24px/);
-    expect(rule(".dock-tile__control > svg")).toMatch(/width:\s*var\(--oct-icon-md\)/);
+  it("draws every bar control on the 28px header face and the word switch as a 28px tray of 24px segments", () => {
+    expect(rule(".dock-tile__control")).toMatch(/width:\s*var\(--oct-rail-button-h\)/);
+    expect(rule(".dock-tile__control")).toMatch(/height:\s*var\(--oct-rail-button-h\)/);
+    expect(dockStylesheet).not.toContain(".dock-tile__control > svg");
     expect(rule(".dock-bar-switch")).toMatch(/height:\s*28px/);
     // The ruler that decides the fold is plain spans with these classes, so the
     // sizes must be here as well as on the shared toggle group.
@@ -860,6 +860,43 @@ describe("cues that are never cut", () => {
       .getAllByRole("button")
       .map((button) => button.getAttribute("aria-label") ?? button.textContent);
     expect(labels.at(-1)).toBe("Hide bottom panel");
+  });
+});
+
+function MenuOnly(props: { readonly alsoInContextMenu: boolean }) {
+  useDockBarControls([
+    {
+      kind: "menu",
+      id: "more",
+      label: "More thing actions",
+      icon: RefreshCw,
+      items: [{ id: "x", label: "Export things" }],
+      onSelect: () => {},
+      alsoInContextMenu: props.alsoInContextMenu,
+    },
+  ]);
+  return <p>menu only</p>;
+}
+
+describe("a pane whose bar would hold its More menu alone", () => {
+  it("draws no bar when the tool's own context menu offers the same entries, and still lists them in the palette", () => {
+    const store = createFocusedDockTool();
+    render(
+      <FocusedDockToolContext.Provider value={store}>
+        {dockOf(<MenuOnly alsoInContextMenu />)}
+      </FocusedDockToolContext.Provider>,
+    );
+    const region = screen.getByRole("region", { name: "one" });
+    expect(within(region).queryByRole("button", { name: "More thing actions" })).toBeNull();
+    expect(region.querySelector(".dock-tile__bar")).not.toHaveAttribute("data-has-controls");
+    expect(store.get()?.items.map((item) => item.id)).toEqual(["more"]);
+  });
+
+  it("keeps the bar when the menu is the only place its entries are offered", () => {
+    render(dockOf(<MenuOnly alsoInContextMenu={false} />));
+    const region = screen.getByRole("region", { name: "one" });
+    expect(within(region).getByRole("button", { name: "More thing actions" })).toBeInTheDocument();
+    expect(region.querySelector(".dock-tile__bar")).toHaveAttribute("data-has-controls", "true");
   });
 });
 

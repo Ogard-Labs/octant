@@ -162,6 +162,7 @@ export function BottomUtilityPanel(props: BottomUtilityPanelProps) {
         <IconButton
           className="dock-tile__control text-muted-foreground"
           icon={X}
+          iconSize={20}
           label="Hide bottom panel"
           onClick={() => props.onClose()}
         />

@@ -780,21 +780,21 @@ describe("the ground behind a thread and Home", () => {
     const surface = flat(read("styles/surface.css"));
     expect(surface).not.toContain("dock-env-strip");
     expect(surface).not.toMatch(/\.floating-environment[^{]*\{[^}]*--octant-panel-surface/);
-    // It joins the float recipe, so the frosted fill, the dense float under
-    // reduced transparency and increased contrast, and the system's own
-    // fallback all reach it as they reach a menu.
+    // It wears the in-page card's look (dock.css), not the float's shadow and
+    // frost, but takes the floats' fallbacks: the dense float under reduced
+    // transparency and increased contrast, and the system's own setting.
     const components = flat(read("styles/components.css"));
-    expect(components).toMatch(
-      /\.thread-info__panel, \.floating-environment, [^{]*\{ background: var\(--octant-float-glass\);/,
+    expect(components).not.toMatch(
+      /\.floating-environment, [^{]*\{ background: var\(--octant-float-glass\);/,
     );
-    // Every list that names the thread's info panel as a float names the card
-    // after it: the glass, the three fallbacks (reduced transparency, increased
-    // contrast, the system's setting), the forced-colours edge and the strong
-    // border.
+    // Every other list that names the thread's info panel as a float names
+    // the card after it: the three fallbacks (reduced transparency, increased
+    // contrast, the system's setting), the forced-colours edge, the strong
+    // border and the float's roles.
     const lists = components.match(/\.thread-info__panel, /g) ?? [];
     expect(lists.length).toBeGreaterThanOrEqual(7);
     expect(components.match(/\.thread-info__panel, \.floating-environment, /g) ?? []).toHaveLength(
-      lists.length,
+      lists.length - 1,
     );
     // A tile in the dock keeps the solid pane fill.
     expect(read("styles/dock.css")).toMatch(
@@ -814,7 +814,7 @@ describe("the ground behind a thread and Home", () => {
       .split(/[{}]/)
       .filter((part) => part.includes(".floating-environment, "));
     const environments = (part: string) => count(part, /\.floating-environment, /g);
-    expect(parts.reduce((sum, part) => sum + environments(part), 0)).toBeGreaterThanOrEqual(7);
+    expect(parts.reduce((sum, part) => sum + environments(part), 0)).toBeGreaterThanOrEqual(6);
     expect(parts.filter((part) => count(part, /\.home-gallery,/g) !== environments(part))).toEqual(
       [],
     );

@@ -832,14 +832,14 @@ interface size; a recipe never names a half step. `--oct-composer-gutter` is
 One scale. This table is the one statement; elsewhere this document names the
 token.
 
-| Token                | Value  | Every use                                                                                                                                                                                                                                                                                                                                                                                                                  |
-| -------------------- | ------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `--oct-radius-sm`    | 8px    | A control: every button size and variant, field, select trigger, combobox group, tab, segmented item, menu and option row, filled list or navigation row, chip, tag, the composer's attach and send, a one-line tooltip, a status chip, a drag preview, a capsule or track that only groups controls, the Open in split button's outside corners                                                                           |
-| `--oct-radius-md`    | 12px   | A container: a Settings group, a dock card, an Environment card, a card that asks on a Canvas page, an empty state, a well, a person's message, the window's sheet and the notch in it, Navigator's panel                                                                                                                                                                                                                  |
-| `--oct-radius-lg`    | 16px   | A floating surface: menu, context menu, popover, select list, combobox list, hover card, tooltip card (and a tooltip that wraps to several lines), palette, toast, the guided tour's card, composer popups; the composer's box with a card that asks above it; and the in-page card (`octant-card`: `OctantCard`, a Home tile, a callout and composer notice, a pull-request page card), which takes the composer's corner |
-| `--oct-radius-xl`    | 20px   | A dialog, the Settings sheet, the narrow dock sheet (an `OctantDialog`)                                                                                                                                                                                                                                                                                                                                                    |
-| `--oct-radius-inset` | 8px    | An object resting inside a container: a board card in its column                                                                                                                                                                                                                                                                                                                                                           |
-| `--oct-radius-pill`  | 9999px | Only what is round: a switch's track and thumb, an avatar, a status dot, a count badge, a spinner, a radio, a round swatch, a meter, a slider thumb, the composer's round buttons                                                                                                                                                                                                                                          |
+| Token                | Value  | Every use                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| -------------------- | ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `--oct-radius-sm`    | 8px    | A control: every button size and variant, field, select trigger, combobox group, tab, segmented item, menu and option row, filled list or navigation row, chip, tag, the composer's attach and send, a one-line tooltip, a status chip, a drag preview, a capsule or track that only groups controls, the Open in split button's outside corners                                                                                                 |
+| `--oct-radius-md`    | 12px   | A container: a Settings group, a dock card, a card that asks on a Canvas page, an empty state, a well, a person's message, the window's sheet and the notch in it, Navigator's panel                                                                                                                                                                                                                                                             |
+| `--oct-radius-lg`    | 16px   | A floating surface: menu, context menu, popover, select list, combobox list, hover card, tooltip card (and a tooltip that wraps to several lines), palette, toast, the guided tour's card, composer popups; the Environment card; the composer's box with a card that asks above it; and the in-page card (`octant-card`: `OctantCard`, a Home tile, a callout and composer notice, a pull-request page card), which takes the composer's corner |
+| `--oct-radius-xl`    | 20px   | A dialog, the Settings sheet, the narrow dock sheet (an `OctantDialog`)                                                                                                                                                                                                                                                                                                                                                                          |
+| `--oct-radius-inset` | 8px    | An object resting inside a container: a board card in its column                                                                                                                                                                                                                                                                                                                                                                                 |
+| `--oct-radius-pill`  | 9999px | Only what is round: a switch's track and thumb, an avatar, a status dot, a count badge, a spinner, a radio, a round swatch, a meter, a slider thumb, the composer's round buttons                                                                                                                                                                                                                                                                |
 
 - A part inside a control takes the control radius less the padding between
   them, never below 2px (a segmented thumb, a toggle-group item, a field's
@@ -858,16 +858,16 @@ token.
 
 ### Heights
 
-| Height | Token or recipe                                                                                      | Used by                                                                                                                             |
-| ------ | ---------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
-| 20     | button `xs`, `icon-xs`                                                                               | The smallest button                                                                                                                 |
-| 24     | button `sm`, `icon-sm`; `--oct-tray-segment-h`; `--oct-toast-control-h`                              | A row action, a chip, a tab, a tray segment, a tile bar control, a toast's dismiss                                                  |
-| 28     | button `default`, `icon`; `--oct-rail-button-h`; `--oct-menu-row-h`; `--oct-settings-control-height` | A button, field, select, combobox, tray, menu row, a window control, a panel toggle in a pane header, a rail face, Settings control |
-| 32     | button `lg`; `--oct-nav-row-h`                                                                       | A large button, a navigation row                                                                                                    |
-| 36     | `--oct-pane-header-h`                                                                                | Every header on the sheet: a pane's title row, a tile bar, a tool's own second row, the bottom panel's toolbar                      |
-| 40     | `--oct-window-row-h`                                                                                 | The window row: the sheet's inset and one header, where the rail, the list and every pane body start                                |
-| 44     | `--oct-toolbar-h`                                                                                    | A header that is not on the sheet: Settings, the design studio, the one row of a window 680px wide or narrower                      |
-| 44     | `--oct-nav-head-h`, `--oct-menu-row-two-h`                                                           | The account row, a two-line row, a touch target, the one-row composer                                                               |
+| Height | Token or recipe                                                                                      | Used by                                                                                                                                                                                                                                               |
+| ------ | ---------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 20     | button `xs`, `icon-xs`                                                                               | The smallest button                                                                                                                                                                                                                                   |
+| 24     | button `sm`, `icon-sm`; `--oct-tray-segment-h`; `--oct-toast-control-h`                              | A chip, a tab, a tray segment, a toast's dismiss, a control inside a field                                                                                                                                                                            |
+| 28     | button `default`, `icon`; `--oct-rail-button-h`; `--oct-menu-row-h`; `--oct-settings-control-height` | A button, field, select, combobox, tray, menu row, a rail face, Settings control; every control in a header on the sheet (a window control, a pane's or a tile bar's actions, a tool's own row) and a row action, each a ghost face with a 20px glyph |
+| 32     | button `lg`; `--oct-nav-row-h`                                                                       | A large button, a navigation row                                                                                                                                                                                                                      |
+| 32     | `--oct-pane-header-h`                                                                                | Every header on the sheet: a pane's title row, a tile bar, a tool's own second row, the bottom panel's toolbar                                                                                                                                        |
+| 34     | `--oct-window-row-h`                                                                                 | The window row: the sheet's 2px top inset and one header, where the rail, the list and every pane body start                                                                                                                                          |
+| 44     | `--oct-toolbar-h`                                                                                    | A header that is not on the sheet: Settings, the design studio, the one row of a window 680px wide or narrower                                                                                                                                        |
+| 44     | `--oct-nav-head-h`, `--oct-menu-row-two-h`                                                           | The account row, a two-line row, a touch target, the one-row composer                                                                                                                                                                                 |
 
 Recipe heights are rem rounded to a whole 2px (`h-[round(2rem,2px)]` is 28
 at the 14px default root) so they grow with the interface size. They were
@@ -990,15 +990,15 @@ fetched, never emoji.
 
 ### Depth
 
-| Level      | What                                                                                                | Fill                                                       | Edge and shadow                                   |
-| ---------- | --------------------------------------------------------------------------------------------------- | ---------------------------------------------------------- | ------------------------------------------------- |
-| 0 Ground   | The rail and the thread list                                                                        | the window's ground (the Glass ground under Glass)         | none                                              |
-| 1 Pane     | The sheet: the stage, a dock tile, the bottom panel; Navigator's panel                              | pane (or the sheet's veil on the Glass ground)             | the pane line; no shadow                          |
-| 2 Card     | A card, a Settings group, a bubble, a card that asks on a Canvas page                               | card or wash                                               | one hairline; no shadow                           |
-| 2 Composer | The composer's box, and a card that asks above it                                                   | `--octant-float-glass` (see [Translucency](#translucency)) | one hairline; no shadow                           |
-| 3 Control  | A filled button, a chip, a selected row, a segmented thumb                                          | control fill or wash                                       | none; an outline button or a field has one border |
-| 3 Well     | A segmented track, a history capsule, a command block, a stepper                                    | `--octant-well` or the field paint                         | one hairline at most                              |
-| 4 Floating | A menu, popover, hover card, toast, dialog, the Settings sheet, the tour card, the Environment card | `--octant-float-glass` (see [Translucency](#translucency)) | `--octant-shadow-pop`                             |
+| Level      | What                                                                          | Fill                                                       | Edge and shadow                                   |
+| ---------- | ----------------------------------------------------------------------------- | ---------------------------------------------------------- | ------------------------------------------------- |
+| 0 Ground   | The rail and the thread list                                                  | the window's ground (the Glass ground under Glass)         | none                                              |
+| 1 Pane     | The sheet: the stage, a dock tile, the bottom panel; Navigator's panel        | pane (or the sheet's veil on the Glass ground)             | the pane line; no shadow                          |
+| 2 Card     | A card, a Settings group, a bubble, a card that asks on a Canvas page         | card or wash                                               | one hairline; no shadow                           |
+| 2 Composer | The composer's box, a card that asks above it, and the Environment card       | `--octant-float-glass` (see [Translucency](#translucency)) | one hairline; no shadow                           |
+| 3 Control  | A filled button, a chip, a selected row, a segmented thumb                    | control fill or wash                                       | none; an outline button or a field has one border |
+| 3 Well     | A segmented track, a history capsule, a command block, a stepper              | `--octant-well` or the field paint                         | one hairline at most                              |
+| 4 Floating | A menu, popover, hover card, toast, dialog, the Settings sheet, the tour card | `--octant-float-glass` (see [Translucency](#translucency)) | `--octant-shadow-pop`                             |
 
 | Shadow token               | Dark                                                                                            | Light                                                                                           | Use                                                                                                 |
 | -------------------------- | ----------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
@@ -1172,7 +1172,7 @@ failed, never painted.
 | `--oct-nav-row-h`               | 32px        | 28px    |
 | Settings row minimum            | 52px        | 44px    |
 | Dock card row                   | 44px        | 32px    |
-| Environment row                 | 28px        | 28px    |
+| Environment row                 | 32px        | 32px    |
 | `--oct-thread-gutter`           | 40px        | 32px    |
 | Composer prompt padding (block) | 12px        | 8px     |
 
@@ -1241,10 +1241,15 @@ transparency and increased contrast).
 **Headers on the sheet.** Every pane's and every tool's is 32px. The top row stands at y 2 to 34, with
 its controls centred on y 18: the thread's title row, a top tile's bar, Navigator's
 head, and over them the window's controls at the left and the actions at the right.
-A header of the top row draws no fill and no rule, because the pane's fill already
-runs under it. A lower tile's bar and the bottom panel's toolbar are the same 32px
+A header of the top row draws no fill, because the pane's fill already runs under
+it. The thread's header draws no rule; the side panel's tab bar, over its tools,
+draws its rule inside its own last pixel row (y 33), as every tool row does, so
+it is 32px with its rule. A divider between two tiles side by side starts under
+that shared tab row (y 34); the panel's own leading divider runs from the sheet's
+top. A lower tile's bar and the bottom panel's toolbar are the same 32px
 on the bar surface with their hairline. A tool's own row under its bar (the Browser's
-address row) keeps the 36px of a tool's bar, so it centres on y 52 under a top header.
+address row) is a header of the same 32px with its hairline drawn inside it, so its
+rule meets the thread's and a tile bar's at one y.
 
 A title (the Project mark and name, the thread title, the device chip) is
 left-aligned and vertically centred, starting 20px after the sheet's left edge,
@@ -1561,19 +1566,31 @@ flexible rules. Environment is not a pane and takes no column: it floats as one
 card over the focused thread's top-right corner, 308px wide, its right edge 10px
 inside the thread pane's right edge and its top 8px under the pane's header. The
 card is as tall as its content, down to 12px above the pane's foot, and its body
-scrolls under a head that stays. It lies over the thread it describes, never over
+scrolls. It lies over the thread it describes, never over
 a tool beside it, above the thread's content and below every menu, popover, tooltip
-and dialog, so the thread keeps its width and nothing moves when the card opens
-or closes. The head is one 32px row: the word "Environment"
-(13px, the muted ink, 12px from the card's edge) as the card's only heading, and
-a Close icon button at its end. The card draws the floating level (see
-[Depth](#depth)) with the sheet's 12px corners. It stays open until it is closed,
+and dialog. The thread pane keeps its width; while the card is open the
+thread's column gives way at its end, so it ends 12px before the card. That is
+read from the pane's own width: in a pane too narrow to keep a 264px column
+beside the card (under about 615px, a split's narrow pane) the column keeps its
+width and the card lies over it, as it does in a window 680px wide or less. It
+has no title row: its accessible name is "Environment", and Pin and Close (28px
+ghost icon buttons with 20px glyphs, each named and reached by Tab) end its
+first section's caption row. The card's content edge is inset from its trailing
+edge by the rows' inset, as the leading glyphs are from the other: every action's
+glyph (Close, a "+") ends on it, a row with no action
+runs its value to it, and a row with an action ends its value a gap before the
+action's glyph. The card wears the in-page card's recipe
+(the composer level in [Depth](#depth)): `--octant-float-glass`, one hairline
+outline, `--oct-radius-lg`, no shadow and no blur, wherever it stands. It stays open until it is closed,
 by Close, by its button at the end of the thread's header or by Escape while
 focus is inside it; a press in the thread leaves it open, and opening it moves no focus. Its body
 is a flat list: a muted 12px section label, rows of a 16px muted icon, a 13px label
-and a right-aligned muted plain-text detail (28px tall, filled only by the
-pointer, a chevron only on hover), and a hairline between sections and none
-between rows.
+and a right-aligned muted plain-text detail (32px tall, filled only by the
+pointer; a row that opens something draws no chevron and keeps no room for one, as
+the hover fill and the pointer already say it opens), and a hairline between sections and none
+between rows. Every row ends on one trailing edge, and a row's action is one
+style: a 28px ghost icon button whose glyph ends on that edge.
+The list keeps 8px under its last row.
 
 **Narrow windows.**
 
@@ -1620,8 +1637,9 @@ float follows [Translucency](#translucency).
 - **Keyboard and accessibility.** A native button; an icon-only button always
   has a label and a tooltip.
 - **Do.** Use `bare` for a card-shaped button whose feature owns its face, `chip`
-  for suggestions, `OctantIconButton` for a panel or header control and a 24px
-  square for a row action. A dialog or sheet's dismiss or cancel is `outline`,
+  for suggestions, `OctantIconButton` (28px, a 20px glyph) for a panel or
+  header control and for a row action; a control inside a field keeps the 24px
+  `icon-sm`. A dialog or sheet's dismiss or cancel is `outline`,
   never `ghost`, beside its solid primary. An action is never bare text: a
   textual action is a `link` or `ghost` button with the focus edge and at least
   a 24px target. **Don't** repaint a button from a feature
@@ -1667,8 +1685,9 @@ float follows [Translucency](#translucency).
   cards also wear: `--octant-float-glass`, one 1px hairline outline
   (`outline-offset: -1px`), no border, `--oct-radius-lg`, no shadow, no
   coloured rail, tinted ring or blur. Title 15/600, snug; description 14px
-  secondary. A float (menu, popover, dialog, the Environment card, a tooltip)
-  is not a card and keeps its float edge and shadow.
+  secondary. A float (menu, popover, dialog, a tooltip) is not a card and
+  keeps its float edge and shadow. The Environment card lies over the thread
+  as the composer does and wears the composer's card recipe, not the float's.
 - **States.** Reduced transparency and increased contrast: the opaque float,
   and under increased contrast the strong outline. `glass` variant: the
   glass floor and thick tint over a blur, only where a ground lies behind it on
@@ -2331,10 +2350,20 @@ y 18 ([Window frame](#window-frame)). The active thread's header ends with the P
 actions, 28px ghost buttons with the Play glyph and a More menu. When the header
 runs short the free run gives way first, then the Project's actions fold into their
 More menu one at a time from the last; only when no action is inline does the
-Project name drop to its mark (the mark stays), and only then does the title
-truncate. Coming back is the reverse: the name returns before any action, and an
-action returns only while the name is shown. A Project with no actions folds its
-name the same way. The status chip never folds. A header on the sheet reads
+Project name drop to its mark (the mark stays whole, and the slash after the name
+goes with it), and only then does the title truncate, down to a floor of about six
+characters and its ellipsis (less only where the handle itself is narrower). If the
+header's controls would still cross the pane's edge, the More menu drops its word
+and chevron and stays, a 28px ghost icon button with the More glyph and a tooltip,
+so the thread's own controls at its end are never clipped and the menu's actions,
+"Run in" and "Worktrees…" stay in reach. A mark or chip the handle would cut (the
+Project's mark, or after the title the environment mark, the pull request chip and
+the status chip) is not drawn, and keeps its room. In a split's pane too narrow for its end controls, the
+panel toggles and then Environment and the Project actions are not drawn at all
+([Workspace](docs/design/workspace.md)), so no control is ever clipped. Coming back is the reverse: the menu's word
+returns first, once the header has room for the difference it makes, then the name,
+and an action returns only while the name is shown. A Project with no actions folds
+its name the same way. A header on the sheet reads
 `--oct-pane-header-h`, whatever stands below the window's controls starts at
 `--oct-window-row-h`, and a header that is not on the sheet reads
 `--oct-toolbar-h`; none of them writes a height of its own. In native full screen
@@ -2372,7 +2401,8 @@ second tool moved every tab and control of the first (measured 2026-11-15);
 tiles then gave every pane a bar that named its tool beside the tool's own
 tabs, which the side panel's one tab bar replaced (2026-12-05).
 The bottom panel's toolbar is the same bar: the same height, its tabs 28px and
-every control 24px (Add tool and Hide included), centred on the row.
+every control the 28px header face with its 20px glyph (Add tool and Hide
+included), centred on the row.
 The folding order is in [Workspace: Tool lifecycles](docs/design/workspace.md#tool-lifecycles), and the tab bar in
 [Workspace: Side panel tabs](docs/design/workspace.md#side-panel-tabs).
 
@@ -2394,13 +2424,14 @@ shows a dot in the × slot until it is hovered or focused. In a pane the tabs
 (the Browser's pages, a shell's sessions, Files' open files) stand in the pane
 bar in place of the tool's name; where no pane bar hosts them (the bottom
 panel) a panel's own tab row
-is a 36px bar (`.panel-tabs`) a step off the pane with a hairline under it; it
+is the pane header's 32px bar (`.panel-tabs`, `--oct-pane-header-h`) on the pane's own
+ground, with no tint, and its hairline drawn inside its last pixel row; it
 scrolls sideways without a scrollbar and moves only its own scroll to keep the
 open tab in view. It is a tablist: arrows, Home and End move between tabs, a
 middle click, Delete, Backspace or Cmd+W closes a closable one, and a "+" icon
 button follows the last tab where a new one makes sense. A Files preview tab is
 italic. A segmented view switch (Review's Working tree, Local commits, History)
-stays a segmented control and sits in the same 36px row. A tab strip is never
+stays a segmented control and sits in the same 32px row. A tab strip is never
 drawn a second way in a panel: reuse `.content-tab`. A bar or toolbar row is
 `flex: none`: it never shrinks, and the content under it scrolls inside itself
 (`min-height: 0`), so nothing covers a bar. A row too narrow for its controls
@@ -2958,8 +2989,8 @@ reading veil.
   surface that shows text or information lies under the reading veil (the sheet
   colour at 82%, edge to edge, with no band behind the text column), so the
   ground shows evenly through a conversation and Home, faintly through the sidebar,
-  and only the start screens stay open on it. The Environment card is a floating
-  surface on `--octant-float-glass`, not a plate at the sidebar's keep.
+  and only the start screens stay open on it. The Environment card lies on
+  `--octant-float-glass` as the composer does, not a plate at the sidebar's keep.
   Under Glass the ground keeps its strength behind a thread and Home; it steps
   down to an eighth only while a destination page is up (v7, maintainer
   decision 2026-11-28).
@@ -2983,7 +3014,7 @@ reading veil.
   opaque on an opaque window, Home masks or dims behind its text, lifts the
   lines it sets on the ground (question, hint, context tray, list headers) with
   a stroke-wide glow in the sheet's colour and holds its list on cards, a tool's pane (a dock tile, the bottom panel) is solid wherever
-  a ground is on, the Environment card follows the floating-surface rules in
+  a ground is on, the Environment card follows the composer's rules in
   Translucency, a thread
   reads on its plate, every other
   page lies under the veil. The Home ground fades to the stage colour over the lower 45% in both modes. Reduced

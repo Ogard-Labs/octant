@@ -129,6 +129,7 @@ describe("Project actions in a narrow header", () => {
   const observed = new Map<() => void, Element[]>();
   let free = 200;
   let truncated = false;
+  let overflowing = false;
 
   beforeEach(() => {
     widths.clear();
@@ -136,6 +137,7 @@ describe("Project actions in a narrow header", () => {
     observed.clear();
     free = 200;
     truncated = false;
+    overflowing = false;
     vi.stubGlobal(
       "ResizeObserver",
       class {
@@ -152,17 +154,23 @@ describe("Project actions in a narrow header", () => {
         disconnect() {}
       },
     );
-    // jsdom lays nothing out: each button is 80px wide, and the header's
+    // jsdom lays nothing out: each button and the menu are 80px wide, and the header's
     // spare room and its title's truncation are what the test says they are.
     vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(
       function (this: HTMLElement) {
-        const width = this.matches("[data-slot='button']") ? 80 : 0;
+        // The compact menu is the 28px icon button; with its word it is 80px.
+        const width = this.matches("[data-project-actions-menu][data-compact]")
+          ? 28
+          : this.matches("[data-slot='button'], [data-project-actions-menu]")
+            ? 80
+            : 0;
         return { width, height: 28, left: 0, right: width, top: 0, bottom: 28 } as DOMRect;
       },
     );
     Object.defineProperty(HTMLElement.prototype, "scrollWidth", {
       configurable: true,
       get(this: HTMLElement) {
+        if (this.matches(".workspace-pane__lead") && overflowing) return 140;
         return this.matches(".workspace-pane__title") && truncated ? 300 : 100;
       },
     });
@@ -228,6 +236,84 @@ describe("Project actions in a narrow header", () => {
     free = 80 + 4 + 12;
     act(() => observers.forEach((notify) => notify()));
     expect(inline(host)).toEqual(["Run", "Test", "More"]);
+  });
+
+  it("drops the menu's word only once the title has given way and the header's controls would still cross its edge, and brings the word back first", () => {
+    const host = header();
+    render(<ProjectActionButtons actions={["Run", "Test", "Dev"].map(action)} onRun={vi.fn()} />);
+    truncated = true;
+    for (let fold = 0; fold < 3; fold += 1) act(() => observers.forEach((notify) => notify()));
+    expect(inline(host)).toEqual(["More"]);
+    // The title truncating is the handle giving way: the menu keeps its word.
+    act(() => observers.forEach((notify) => notify()));
+    expect(inline(host)).toEqual(["More"]);
+
+    // At 760 wide with the sidebar hidden the window's controls took most of
+    // the header and the thread's Environment button was pushed past the
+    // pane's edge, clipped but still in the tab order. The menu drops its word
+    // and stays, as the header's other 28px icon controls stand.
+    overflowing = true;
+    act(() => observers.forEach((notify) => notify()));
+    const more = within(host).getByRole("button", { name: "More Project actions" });
+    expect(more.textContent).toBe("");
+    expect(more).toHaveAttribute("data-compact");
+    expect(host).toHaveAttribute("data-actions-compact");
+
+    // The word comes back only with room for the difference it makes and the
+    // margin, so it never brings back the overflow that took it.
+    overflowing = false;
+    truncated = false;
+    free = 80 - 28 + 8 - 1;
+    act(() => observers.forEach((notify) => notify()));
+    expect(inline(host)).toEqual([""]);
+    free = 80 - 28 + 8;
+    act(() => observers.forEach((notify) => notify()));
+    expect(inline(host)).toEqual(["More"]);
+    expect(host).not.toHaveAttribute("data-actions-compact");
+  });
+
+  it("keeps where the actions run within reach in a header too narrow for the menu's word", async () => {
+    const host = header();
+    render(
+      <ProjectActionButtons
+        actions={["Run", "Test"].map(action)}
+        extraFolders={["/work/notes"]}
+        mainFolder="/work/app"
+        onRun={vi.fn()}
+        onSetup={vi.fn()}
+      />,
+    );
+    truncated = true;
+    overflowing = true;
+    for (let fold = 0; fold < 4; fold += 1) act(() => observers.forEach((notify) => notify()));
+
+    const more = within(host).getByRole("button", { name: "More Project actions" });
+    expect(more).toBeInTheDocument();
+    await userEvent.click(more);
+    expect(await screen.findByText("Run in")).toBeVisible();
+    expect(screen.getByRole("menuitemradio", { name: "notes" })).toBeVisible();
+    expect(screen.getByRole("menuitem", { name: "Worktrees…" })).toBeVisible();
+  });
+
+  it("stops holding the Project's name folded once the last action is gone from a compact menu", () => {
+    const host = header();
+    const { rerender } = render(
+      <ProjectActionButtons actions={["Run"].map(action)} onRun={vi.fn()} />,
+    );
+    truncated = true;
+    overflowing = true;
+    for (let fold = 0; fold < 2; fold += 1) act(() => observers.forEach((notify) => notify()));
+    expect(host).toHaveAttribute("data-actions-compact");
+
+    // The header stays as narrow as it was: nothing but the list changes.
+    rerender(<ProjectActionButtons actions={[]} onRun={vi.fn()} />);
+    expect(host).not.toHaveAttribute("data-actions-compact");
+
+    // Actions that come back start with their word, as in any header.
+    truncated = false;
+    overflowing = false;
+    rerender(<ProjectActionButtons actions={["Run"].map(action)} onRun={vi.fn()} />);
+    expect(host).not.toHaveAttribute("data-actions-compact");
   });
 
   it("brings a folded action back when a sibling goes and only the free run grows", () => {

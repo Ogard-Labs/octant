@@ -284,7 +284,7 @@ export function ChatThreadActionsMenu(props: ChatThreadActionsMenuProps) {
           else if (value === "move-to-account") setAccountMoveOpen(true);
           else if (value === "canvas") props.canvas?.onToggle();
         }}
-        trigger={<Ellipsis aria-hidden="true" className="icon" size={16} />}
+        trigger={<Ellipsis aria-hidden="true" className="icon" size={20} />}
         triggerClassName="shell-icon-button"
         triggerLabel="Thread actions"
         // No item is a persistent choice: an empty value keeps every click a

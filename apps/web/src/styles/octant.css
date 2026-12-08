@@ -319,10 +319,6 @@
   --oct-tray-segment-h: 24px;
   /* The toast's dismiss button, and so its first line: the small control step. */
   --oct-toast-control-h: 24px;
-  /* The bottom edge of a rail head: the 4px step less the hairline, so a 30px
-     field between 4px above and this below, centred in the rail's minimum
-     height, keeps the head at the rail's height with its 1px border. */
-  --oct-rail-pad-end: calc(var(--oct-space-1) - 1px);
   --oct-nav-head-h: 44px;
   --oct-nav-row-h: 32px;
   --oct-nav-inset: 12px;

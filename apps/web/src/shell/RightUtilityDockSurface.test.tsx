@@ -457,13 +457,11 @@ describe("the Environment card", () => {
   const card = () => screen.getByRole("region", { name: "Environment" });
   const environmentButton = () => screen.getByRole("button", { name: "Environment" });
 
-  it("heads Environment with its own header and names it once", () => {
+  it("names the card Environment with no title row of its own, and keeps its Close in reach", () => {
     render(<SidePanel initial={opened("environment")} />);
-    const head = card().querySelector("header");
-    if (head === null) throw new Error("The card has no head");
-    expect(within(card()).getAllByRole("heading")).toHaveLength(1);
-    expect(within(head).getByRole("heading", { level: 2, name: "Environment" })).toBeVisible();
-    expect(within(head).getByRole("button", { name: "Close Environment" })).toBeVisible();
+    expect(card().querySelector("header")).toBeNull();
+    expect(within(card()).queryAllByRole("heading")).toHaveLength(0);
+    expect(within(card()).getByRole("button", { name: "Close Environment" })).toBeVisible();
     expect(within(card()).getByText("Live environment")).toBeVisible();
   });
 
@@ -507,9 +505,15 @@ describe("the Environment card", () => {
     expect(screen.getByText("Live files")).toBeVisible();
   });
 
-  it("draws the card with the sheet's corners, not the float recipe's larger ones", () => {
-    expect(ruleBody(dockStylesheet, ".shell-frame__environment > .floating-environment")).toMatch(
-      /border-radius:\s*var\(--oct-radius-md\)/,
+  it("draws the card as the in-page card wherever it stands: its fill, corner and one hairline edge, with no float shadow or frost", () => {
+    const card =
+      dockStylesheet.match(/\n\.floating-environment \{([^}]*background[^}]*)\}/)?.[1] ?? "";
+    expect(card).toMatch(/background:\s*var\(--octant-float-glass\)/);
+    expect(card).toMatch(/border-radius:\s*var\(--oct-radius-lg\)/);
+    expect(card).toMatch(/box-shadow:\s*none/);
+    expect(card).toMatch(/backdrop-filter:\s*none/);
+    expect(ruleBody(dockStylesheet, '.floating-environment:not([data-pinned="true"])')).toMatch(
+      /outline:\s*1px solid var\(--oct-hairline\);\s*outline-offset:\s*-1px/,
     );
   });
 
@@ -558,7 +562,7 @@ describe("the Environment card", () => {
 });
 
 describe("the side panel's stylesheet", () => {
-  it("draws the bar on the thread header's line: as tall, with no fill and no rule", () => {
+  it("draws the bar on the thread header's line: as tall, with no fill, its rule over the tools its own", () => {
     const body = ruleBody(dockStylesheet, ".side-panel-bar");
     expect(body).toMatch(/height:\s*var\(--oct-pane-header-h\)/);
     expect(body).not.toMatch(/background|box-shadow|border/);

@@ -50,7 +50,7 @@ it("draws a scene wide, and narrow too where it reflows, or at the full width al
     visualShots()
       .filter((shot) => shot.scene === scene && shot.scheme === "dark")
       .map((shot) => shot.size);
-  expect(sizesOf("shell-collapsed")).toEqual([WIDE]);
+  expect(sizesOf("shell-panel-tabs")).toEqual([WIDE]);
   expect(sizesOf("new-thread")).toEqual([WIDE, NARROW]);
   expect(sizesOf("shell-open")).toEqual([FULL]);
   // A picture's name carries its width, so no two sizes share a baseline.

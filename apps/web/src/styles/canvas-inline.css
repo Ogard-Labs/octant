@@ -106,12 +106,13 @@
   gap: 2px;
 }
 
-/* Sized to the strip, like a code block's copy control; the ghost recipe paints it. */
+/* A header's icon control: the 28px face with the 20px drawing, as every
+   header control is; the ghost recipe paints it. */
 
 .thread-canvas__action {
-  width: 24px;
-  height: 24px;
-  min-height: 24px;
+  width: var(--oct-rail-button-h);
+  height: var(--oct-rail-button-h);
+  min-height: var(--oct-rail-button-h);
 }
 
 .thread-canvas__viewport {

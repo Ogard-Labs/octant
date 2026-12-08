@@ -1,4 +1,4 @@
-import { ChevronRight, type IconComponent } from "../ui/icons";
+import type { IconComponent } from "../ui/icons";
 import { useId, useState, type ReactNode, type Ref } from "react";
 import { OctantButton } from "../ui/base/OctantButton";
 
@@ -16,8 +16,8 @@ export function EnvironmentTile(props: { readonly icon: IconComponent }) {
 
 /**
  * One Environment row: a 16px glyph, the name, and a plain muted detail at the
- * trailing edge. With `onClick` it is a button that fills on hover and shows a
- * chevron there; without, it states a fact. The name gives way first when the
+ * trailing edge. With `onClick` it is a button that fills on hover, with no
+ * chevron; without, it states a fact. The name gives way first when the
  * line is short, the detail never. `title` carries what the line cannot hold.
  */
 export function EnvironmentRow(props: {
@@ -65,10 +65,12 @@ export function EnvironmentRow(props: {
       variant="bare"
     >
       {content}
-      <ChevronRight aria-hidden="true" className="environment-row__trailing" size={16} />
     </OctantButton>
   );
 }
+
+/** Where the Environment card stands its Pin and Close (the caption row's end). */
+export const ENVIRONMENT_CARD_CONTROLS_SELECTOR = "[data-environment-card-controls]";
 
 /**
  * One plain section of Environment rows: a quiet label row (optional count,
@@ -77,7 +79,7 @@ export function EnvironmentRow(props: {
  * sections and no card outline or outer fold.
  */
 export function EnvironmentCard(props: {
-  /** Absent for the opening "where it runs" group, which needs no label. */
+  /** The section's name on its caption row; absent, the section has no caption row. */
   readonly caption?: string;
   /** Optional count shown directly after the label (e.g. "Pull requests 2"). */
   readonly count?: number | undefined;
@@ -85,6 +87,12 @@ export function EnvironmentCard(props: {
   readonly headerMeta?: ReactNode;
   /** Small controls at the right end of the label row (Refresh, "…" menu). */
   readonly titleAction?: ReactNode;
+  /**
+   * The card's first section: its caption row ends with the place where the
+   * Environment card stands its Pin and Close (FloatingEnvironment), so the
+   * card needs no title row of its own.
+   */
+  readonly controls?: boolean;
   /** Identifies one of Environment's five groups in work order. */
   readonly groupId?: "where" | "changes" | "pull-requests" | "running" | "context";
   readonly className?: string;
@@ -94,7 +102,8 @@ export function EnvironmentCard(props: {
   const hasHeader =
     props.caption !== undefined ||
     props.headerMeta !== undefined ||
-    props.titleAction !== undefined;
+    props.titleAction !== undefined ||
+    props.controls === true;
   return (
     <div
       aria-labelledby={props.caption === undefined ? undefined : captionId}
@@ -124,6 +133,9 @@ export function EnvironmentCard(props: {
           {props.titleAction === undefined ? null : (
             <span className="environment-card__title-action">{props.titleAction}</span>
           )}
+          {props.controls === true ? (
+            <span className="environment-card__controls" data-environment-card-controls="" />
+          ) : null}
         </div>
       ) : null}
       <div className="environment-card__rows">{props.children}</div>
@@ -207,9 +219,6 @@ export function EnvironmentGroup(props: EnvironmentGroupProps) {
           {props.summary === undefined ? null : (
             <span className="environment-group__summary"> {props.summary}</span>
           )}
-          {/* Trailing, where the eye ends the row: a leading chevron pushed
-              every title a step right of the rows that have none. */}
-          <ChevronRight aria-hidden="true" className="environment-group__chevron" size={16} />
         </OctantButton>
         {props.action === undefined ? null : (
           <span className="environment-group__head-action">{props.action}</span>

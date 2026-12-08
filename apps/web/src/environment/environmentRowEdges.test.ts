@@ -14,16 +14,27 @@ function rule(selector: string): string {
 }
 
 describe("the Environment list's edges", () => {
-  it("ends every row's value on one edge, whether or not the row opens anything", () => {
-    // A row with nothing to open keeps the slot a chevron takes on the others.
-    const slot = rule(
-      ".environment-row:not(:has(> .environment-row__trailing, > .environment-row__action))::after",
-    );
-    expect(slot).toMatch(/width:\s*var\(--oct-icon-md\)/);
-    expect(slot).toMatch(/flex:\s*none/);
-    expect(rule(".environment-group__chevron,\n.environment-row__trailing")).toMatch(
-      /width:\s*var\(--oct-icon-md\)/,
-    );
+  it("runs a row's value to the content edge when the row has no action, and ends every action's glyph on that edge", () => {
+    // A row with nothing to open kept an empty 16px slot and a gap, so its
+    // value ended 24px short of the "+" and Close beside it.
+    expect(styles).not.toMatch(/\.environment-row:not\([^{]*::after\s*\{/);
+    expect(styles).not.toMatch(/\.environment-group__header--static::after\s*\{/);
+    // A row that opens something draws no chevron and keeps no room for one:
+    // a chevron drawn only under the pointer kept a 16px slot and a gap, so
+    // those rows' values ended 24px short of the others'.
+    expect(styles).not.toMatch(/\.environment-row__trailing|\.environment-group__chevron/);
+    // A 28px control draws its 20px glyph centred, so its end inset is the
+    // row inset less 4px; reckoned from a 16px glyph it stood 2px past the edge.
+    for (const selector of [
+      ".environment-card__title-action",
+      ".environment-card__controls",
+      ".environment-group__head-action:has(.environment-menu-trigger)",
+    ]) {
+      expect(rule(selector), selector).toMatch(
+        /var\(--environment-row-inset\) - \(var\(--oct-rail-button-h\) - var\(--oct-icon-lg\)\) \/ 2/,
+      );
+    }
+    expect(styles).not.toMatch(/var\(--oct-rail-button-h\) - var\(--oct-icon-md\)/);
   });
 
   it("stands an action that drops under its head on the rows' own height", () => {

@@ -225,7 +225,7 @@ export function ProviderUsageHistoryWorkspace(props: {
               >
                 <RefreshCw aria-hidden="true" size={20} />
               </OctantButton>
-              <UsageInfoMark label="About this history">
+              <UsageInfoMark glyph={20} label="About this history">
                 {`Local provider history · this computer. Activity recorded by provider tools on this computer can include Octant sessions. It is not added to Octant’s own ledger.`}
               </UsageInfoMark>
             </>

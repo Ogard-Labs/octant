@@ -35,8 +35,9 @@
    coloured rail, no tinted ring and no filled badge: those made each card a
    different object from the next one (a 2% wash on Home, a 12px corner on a
    pull request, a tinted icon dot on a notice). A feature sheet lays a card
-   out but never repaints it. Floats (menus, popovers, dialogs, tooltips, the
-   floating Environment card) keep the float recipe below. A card in the page
+   out but never repaints it. The Environment card, which stands over the
+   thread, wears this look too (dock.css), with no float shadow or frost.
+   Floats (menus, popovers, dialogs, tooltips) keep the float recipe below. A card in the page
    is never frosted: Home's tiles lie flat on the sheet (maintainer decision,
    2026-12-03), so the card draws no blur of its own. The cards that ask above
    the composer have this look by their own locked rule, not this one. */
@@ -199,7 +200,6 @@ html:is([data-octant-reduced-transparency="true"], [data-octant-increased-contra
 .octant-preview-card,
 .guided-tour__card,
 .thread-info__panel,
-.floating-environment,
 .home-gallery,
 .chat-composer__command-typeahead,
 .thread-mention__typeahead,

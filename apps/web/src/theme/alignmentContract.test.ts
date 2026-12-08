@@ -129,7 +129,10 @@ describe("the shell's edges and gaps", () => {
     // on a half pixel.
     expect(bar).not.toMatch(/border-bottom/);
     expect(bar).toMatch(/box-shadow:\s*inset 0 -1px 0/);
-    expect(rule(dock, ".dock-tile__control > svg")).toContain("var(--oct-icon-md)");
+    // A header's icon control is the 28px face; its glyph is the 20px drawing
+    // the control asks for, never sized here.
+    expect(rule(dock, ".dock-tile__control")).toContain("height: var(--oct-rail-button-h);");
+    expect(dock).not.toContain(".dock-tile__control > svg");
   });
 
   it("draws a 52px rail of 36px faces that start 4px under the window row, on every host", () => {

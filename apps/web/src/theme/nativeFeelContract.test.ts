@@ -271,6 +271,20 @@ describe("native feel", () => {
     expect(px(inset) + px(header) / 2).toBe(18);
     // Headers that are not on the sheet keep their own 44px.
     expect(px(declared(octant, "--oct-toolbar-h"))).toBe(44);
+    // The design system names the same two heights in both of its tables: its
+    // Heights table had kept 36 and 40 after the tokens moved to 32 and 34.
+    const design = readFileSync(join(webRoot, "../../../DESIGN.md"), "utf8");
+    const heightsRow = (token: string) =>
+      new RegExp(`^\\|\\s*(\\d+)\\s*\\|\\s*\`${token}\`\\s*\\|`, "m").exec(design)?.[1];
+    const frameRow = (token: string) =>
+      new RegExp(`^\\|\\s*\`${token}\`\\s*\\|\\s*(\\d+)px`, "m").exec(design)?.[1];
+    for (const [token, height] of [
+      ["--oct-pane-header-h", px(header)],
+      ["--oct-window-row-h", 34],
+    ] as const) {
+      expect(Number(heightsRow(token)), `${token} in Heights`).toBe(height);
+      expect(Number(frameRow(token)), `${token} in Window frame`).toBe(height);
+    }
   });
 
   it("gives the icon rail one width in both sidebar states", () => {

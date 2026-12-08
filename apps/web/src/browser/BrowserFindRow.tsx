@@ -135,30 +135,30 @@ export const BrowserFindRow = forwardRef<HTMLInputElement, BrowserFindRowProps>(
           aria-label="Previous match"
           disabled={cannotStep}
           onClick={() => step(false)}
-          size="icon-sm"
+          size="icon"
           type="button"
           variant="ghost"
         >
-          <ChevronUp size={16} />
+          <ChevronUp size={20} />
         </OctantButton>
         <OctantButton
           aria-label="Next match"
           disabled={cannotStep}
           onClick={() => step(true)}
-          size="icon-sm"
+          size="icon"
           type="button"
           variant="ghost"
         >
-          <ChevronDown size={16} />
+          <ChevronDown size={20} />
         </OctantButton>
         <OctantButton
           aria-label="Close find"
           onClick={props.onClose}
-          size="icon-sm"
+          size="icon"
           type="button"
           variant="ghost"
         >
-          <X size={16} />
+          <X size={20} />
         </OctantButton>
       </div>
     );

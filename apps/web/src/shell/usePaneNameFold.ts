@@ -41,6 +41,8 @@ export function usePaneNameFold(lead: RefObject<HTMLElement | null>, shape: stri
           setFolded(true);
         return;
       }
+      // The Project actions' menu, the last to drop its word, takes it back first.
+      if (element.querySelector("[data-actions-compact]") !== null) return;
       if (
         !headerIsSqueezed(element) &&
         headerSpareRoom(element) >= nameWidth.current + RETURN_MARGIN

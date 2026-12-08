@@ -622,6 +622,31 @@ describe("CodeThreadEnvironment", () => {
     );
   });
 
+  it("names the working folder and the branch's checkout apart when the thread works in the Project's own checkout", async () => {
+    render(
+      <CodeThreadEnvironment
+        environmentOpen
+        onExecute={vi.fn() as never}
+        project={codeProject()}
+        projectClient={projectClient({
+          ...readyObservation(),
+          worktreeRoot: readyObservation().repositoryRoot,
+          workingFolder: { id: "main" as never, label: "Main folder", kind: "main" },
+        })}
+        tab={codeTab()}
+      >
+        <div />
+      </CodeThreadEnvironment>,
+    );
+    await openEnvironment();
+    const folder = screen.getByRole("button", { name: /^Working folder/ });
+    const branch = screen.getByText("feature/issue-204").closest(".environment-row");
+    expect(folder).toHaveTextContent("Main folder");
+    // The branch row names the checkout the branch is on, not a folder.
+    expect(branch).toHaveTextContent("Main checkout");
+    expect(branch).not.toHaveTextContent("Main folder");
+  });
+
   it("reports an unavailable identity when no project is bound to the tab", () => {
     render(
       <CodeThreadEnvironment
@@ -2033,11 +2058,12 @@ describe("CodeThreadEnvironment branch and move actions", () => {
     expect(screen.getByRole("button", { name: /^Extra folders/ })).toBeVisible();
     expect(screen.getByRole("button", { name: "Branch feature/issue-204" })).toBeVisible();
 
-    // Changes: files changed -> Review, commits to push -> Push, Delivers, Create pull request,
-    // and Changes' More menu holding Link an issue and New thread in this Project.
+    // Changes: files changed -> Review, the commits-to-push row -> Git, Delivers,
+    // Create pull request, and Changes' More menu holding Link an issue and New
+    // thread in this Project.
     await user.click(screen.getByRole("button", { name: "View changes" }));
     expect(onOpenChanges).toHaveBeenCalledOnce();
-    await user.click(screen.getByRole("button", { name: "Push" }));
+    await user.click(screen.getByRole("button", { name: "2 commits to push" }));
     expect(onOpenGit).toHaveBeenCalledOnce();
     expect(screen.getByRole("button", { name: /^Delivers/ })).toBeVisible();
     await user.click(screen.getByRole("button", { name: "Create pull request" }));

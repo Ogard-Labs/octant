@@ -1351,7 +1351,7 @@ strong {
   z-index: 3;
   display: flex;
   min-width: 0;
-  min-height: 34px;
+  min-height: var(--oct-pane-header-h);
   align-items: center;
   gap: 4px;
   /* Where the header's content starts: its own inset, after the window's
@@ -1451,7 +1451,7 @@ strong {
   }
 
   .workspace-pane > .workspace-pane__environment:has(> .floating-environment[data-pinned="true"]) {
-    position: static;
+    position: relative;
     top: auto;
     right: auto;
     height: 100%;
@@ -1461,6 +1461,62 @@ strong {
     grid-row: -2 / -1;
     border-left: 1px solid var(--octant-pane-line, var(--oct-border-soft));
     pointer-events: auto;
+  }
+
+  /* The column's line runs on up through the header's row to the sheet's top
+     edge, as every pane's leading line does; stopping under the header, it
+     read as a box hung from the header rather than a column of the sheet.
+     The header keeps the row and its controls; only the line crosses it. */
+  .workspace-pane
+    > .workspace-pane__environment:has(> .floating-environment[data-pinned="true"])::before {
+    position: absolute;
+    z-index: 4;
+    bottom: 100%;
+    left: -1px;
+    width: 1px;
+    height: var(--oct-pane-header-h);
+    background: var(--octant-pane-line, var(--oct-border-soft));
+    content: "";
+    pointer-events: none;
+  }
+}
+
+/* While Environment floats over a thread, the thread's column keeps clear of
+   it: the panel takes just enough room at its end that the centred column
+   (`--oct-thread-column`, read here against the pane's width) ends 12px
+   before the card; capped at half the gutter's share, the cap is what the
+   column's own narrowing would need anyway.
+   Floating over the column's corner, the card covered transcript text at 1280
+   and 760 wide. Where the pane is wide enough nothing moves. The card's width
+   is ENVIRONMENT_CARD_WIDTH (rightUtilityDockModel.ts) and its 10px inset is
+   the place's own, above. The pinned column is a grid column instead.
+   Every term is the pane's own width (a padding's percentage is the pane's),
+   not the window's: in a split a 400px pane took the 310px cap and left the
+   transcript 50px wide. Below the pane width at which the capped clearance
+   would leave the column under 264px (a pane of about 615px) the panel takes
+   none, and the card lies over the column as it does in a narrow window: the
+   third term is that step, 0 under the width and past the other two above it.
+   At 320px the step switched the clearance off in the two layouts used most:
+   a 632px pane (1600 wide with a tool) and a 560px one (1280 with the sidebar
+   open) both drew the card over transcript text; at 264px the 632px pane keeps
+   clear and the 560px pane still lets the card lie over the column. The pane is not made a
+   size container for a query instead: containment would make it a stacking
+   context and the containing block of its fixed descendants, and the native
+   header's z-index has to outrank the rails beside the pane. */
+@media (min-width: 681px) {
+  .workspace-pane:has(
+      > .workspace-pane__environment > .floating-environment:not([data-pinned="true"])
+    )
+    > .workspace-pane__panel {
+    --environment-card-clear: calc(308px + 10px + var(--oct-space-3));
+    padding-inline-end: max(
+      0px,
+      min(
+        calc(2 * var(--environment-card-clear) + var(--oct-thread-column) - 100%),
+        calc(var(--environment-card-clear) - var(--oct-thread-gutter) / 2),
+        calc((100% - 264px - var(--environment-card-clear) - var(--oct-thread-gutter) / 2) * 1000)
+      )
+    );
   }
 }
 
@@ -1488,9 +1544,9 @@ strong {
 .workspace-pane__close {
   flex: 0 0 auto;
   margin-inline-start: auto;
-  width: 24px;
-  height: 24px;
-  min-height: 24px;
+  width: var(--oct-rail-button-h);
+  height: var(--oct-rail-button-h);
+  min-height: var(--oct-rail-button-h);
   margin-right: var(--oct-space-1);
 }
 
@@ -1630,13 +1686,27 @@ html[data-octant-native-host="true"]
   border-radius: 4px;
 }
 
+/* What follows the title and does not shrink (the environment mark, the pull
+   request chip, the status chip), and the Project's mark once its name has
+   dropped, is shown whole or not at all: where the handle would cut one, it is
+   hidden in its own room (headerMarkWhole.ts), so nothing else moves. At 760 wide with the sidebar hidden the handle drew a
+   1px sliver of "Needs you" at its end. */
+.workspace-pane__grip > [data-handle-cut] {
+  visibility: hidden;
+}
+
 /* Also carries `oct-nav-name`, which owns the size, weight and leading; this
-   rule gives it its share of the row and truncates it. */
+   rule gives it its share of the row and truncates it. It names the pane, so
+   it goes last: it keeps about six characters with its ellipsis, less only
+   where the handle itself is narrower. With no floor it gave way to nothing
+   first, and at 760 wide the squeezed handle showed the environment mark and
+   no title at all. What follows it then overflows the handle and is hidden
+   whole (above). */
 .workspace-pane__title {
   color: var(--oct-fg-strong);
   font-weight: var(--oct-weight-medium);
   flex: 0 8 auto;
-  min-width: 0;
+  min-width: min(6ch, 100%);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -1714,11 +1784,54 @@ html[data-octant-native-host="true"]
   container-type: inline-size;
 }
 
+/* A header too narrow for its end controls draws fewer of them, never a
+   clipped one. The folds stop at the stage's floor (a 360px pane), and a
+   split's pane has no floor of its own: it goes down to a fifth of the stage.
+   Measured at that fifth in a 760px window (a 139px pane), "Show side panel"
+   ended 34px past the pane's edge and Environment stood under the pane's
+   close button, each still in the tab order. Under 166px the lead cannot hold
+   the three end tools beside the compact Project actions (the handle's own
+   14px of padding and border, the 28px menu, 12px of free run, 92px of tools,
+   their gaps and the 8px end margin), so the two panel toggles are not drawn.
+   Under 102px it cannot hold Environment beside the Project actions either,
+   and neither is drawn. Widening the pane brings them back, and the side
+   panel keeps its key meanwhile. */
+@container pane-header (max-width: 165px) {
+  .workspace-pane__header-tools [data-panel-toggle] {
+    display: none;
+  }
+}
+
+@container pane-header (max-width: 101px) {
+  .workspace-pane__header-tools,
+  .workspace-pane__actions {
+    display: none;
+  }
+}
+
 /* The third step of a narrow header, after the free run and the Project
    actions: the name drops and its mark stays. The header sets the attribute
    (usePaneNameFold) only once no action stands inline, and takes it off before
    an action returns. */
 .workspace-pane__header[data-name-folded="true"] .workspace-pane__context-name {
+  display: none;
+}
+
+/* Dropped to its mark, the Project keeps the mark whole: it shrank with the
+   handle and drew 14.8px of its 16 at 1280, and nothing at 760. The title's
+   floor gives up the mark's room and the gap. */
+.workspace-pane__header[data-name-folded="true"] .workspace-pane__context {
+  flex-shrink: 0;
+}
+
+.workspace-pane__header[data-name-folded="true"] .workspace-pane__context ~ .workspace-pane__title {
+  min-width: min(6ch, 100% - 16px - var(--oct-space-2));
+}
+
+/* The slash goes with the name it followed. It does not shrink, so in a
+   squeezed handle (a 360px pane at 760 wide) it was the one thing left
+   standing, a lone "/" before a title cut to nothing. */
+.workspace-pane__header[data-name-folded="true"] .workspace-pane__crumb {
   display: none;
 }
 
@@ -4583,11 +4696,11 @@ html[data-octant-increased-contrast="true"] .environment-checkout {
 .content-tab[data-preview="true"] .content-tab__label {
   font-style: italic;
 }
-/* A panel's tab bar: its own row a step off the pane, a hairline under it, and
-   tabs that scroll sideways without a scrollbar. */
+/* A panel's tab bar: a header of the sheet, on the pane's own ground with a
+   hairline under it, and tabs that scroll sideways without a scrollbar. */
 .panel-tabs {
   display: flex;
-  height: 36px;
+  height: var(--oct-pane-header-h);
   min-width: 0;
   flex: none;
   align-items: center;
@@ -4596,7 +4709,7 @@ html[data-octant-increased-contrast="true"] .environment-checkout {
   overflow-x: auto;
   overscroll-behavior-x: contain;
   scrollbar-width: none;
-  background: var(--octant-sidebar-fill);
+  background: transparent;
   box-shadow: inset 0 -1px 0 var(--octant-pane-line, var(--octant-border-soft));
 }
 .panel-tabs::-webkit-scrollbar {

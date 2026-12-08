@@ -1482,7 +1482,7 @@ html[data-octant-increased-contrast="true"] .code-editor-pane__warning {
    findings marks trail and shorten first. It never wraps to a second line. */
 .code-diff-pane__status {
   display: flex;
-  height: 32px;
+  height: var(--oct-pane-header-h);
   flex: none;
   align-items: center;
   justify-content: space-between;

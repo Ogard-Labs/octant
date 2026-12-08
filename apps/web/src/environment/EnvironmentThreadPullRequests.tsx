@@ -447,6 +447,7 @@ function ThreadPullRequestRow(props: {
             pullRequest={summary.identity}
             {...(props.threadId === undefined ? {} : { threadId: props.threadId })}
             title={summary.title}
+            trigger={<Ellipsis aria-hidden="true" size={20} />}
             triggerClassName="environment-menu-trigger"
             triggerLabel={`More for pull request #${number}`}
           />
@@ -458,7 +459,7 @@ function ThreadPullRequestRow(props: {
               else if (value === "copy" && url !== undefined) void copyText(url);
             }}
             selectionMode="action"
-            trigger={<Ellipsis aria-hidden="true" size={16} />}
+            trigger={<Ellipsis aria-hidden="true" size={20} />}
             triggerClassName="environment-menu-trigger"
             triggerLabel={`More for pull request #${number}`}
             value=""

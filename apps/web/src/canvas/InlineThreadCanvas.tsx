@@ -10,7 +10,7 @@ import {
   FileStack,
   Maximize2,
   Minimize2,
-  PanelRight,
+  PanelRightOpen,
   RotateCcw,
 } from "../ui/icons";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -586,7 +586,7 @@ export function InlineThreadCanvas(props: InlineThreadCanvasProps) {
                 type="button"
                 variant="ghost"
               >
-                <ChevronsDownUp aria-hidden="true" size={16} />
+                <ChevronsDownUp aria-hidden="true" size={20} />
               </OctantButton>
             </OctantTooltip>
             {restore.onRestore === undefined ? null : (
@@ -601,7 +601,7 @@ export function InlineThreadCanvas(props: InlineThreadCanvasProps) {
                   type="button"
                   variant="ghost"
                 >
-                  <RotateCcw aria-hidden="true" size={16} />
+                  <RotateCcw aria-hidden="true" size={20} />
                 </OctantButton>
               </OctantTooltip>
             )}
@@ -615,7 +615,7 @@ export function InlineThreadCanvas(props: InlineThreadCanvasProps) {
                   type="button"
                   variant="ghost"
                 >
-                  <PanelRight aria-hidden="true" size={16} />
+                  <PanelRightOpen aria-hidden="true" size={20} />
                 </OctantButton>
               </OctantTooltip>
             )}
@@ -655,7 +655,7 @@ export function InlineThreadCanvas(props: InlineThreadCanvasProps) {
               type="button"
               variant="ghost"
             >
-              <ToggleIcon aria-hidden="true" size={16} />
+              <ToggleIcon aria-hidden="true" size={20} />
             </OctantButton>
           </OctantTooltip>
           {inline ? (
@@ -670,9 +670,9 @@ export function InlineThreadCanvas(props: InlineThreadCanvasProps) {
                 variant="ghost"
               >
                 {view === "card" ? (
-                  <ChevronsUpDown aria-hidden="true" size={16} />
+                  <ChevronsUpDown aria-hidden="true" size={20} />
                 ) : (
-                  <ChevronsDownUp aria-hidden="true" size={16} />
+                  <ChevronsDownUp aria-hidden="true" size={20} />
                 )}
               </OctantButton>
             </OctantTooltip>
@@ -689,7 +689,7 @@ export function InlineThreadCanvas(props: InlineThreadCanvasProps) {
                 type="button"
                 variant="ghost"
               >
-                <RotateCcw aria-hidden="true" size={16} />
+                <RotateCcw aria-hidden="true" size={20} />
               </OctantButton>
             </OctantTooltip>
           )}
@@ -703,7 +703,7 @@ export function InlineThreadCanvas(props: InlineThreadCanvasProps) {
                 type="button"
                 variant="ghost"
               >
-                <PanelRight aria-hidden="true" size={16} />
+                <PanelRightOpen aria-hidden="true" size={20} />
               </OctantButton>
             </OctantTooltip>
           )}

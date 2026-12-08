@@ -53,7 +53,7 @@ export function DockUtilityLauncher(props: DockUtilityLauncherProps) {
           aria-label="Add tool"
           className="shell-icon-button dock-tile__control window-no-drag"
         >
-          <Plus aria-hidden="true" size={16} />
+          <Plus aria-hidden="true" size={20} />
         </OctantMenuTrigger>
         <OctantMenuPortal>
           <OctantMenuPositioner>

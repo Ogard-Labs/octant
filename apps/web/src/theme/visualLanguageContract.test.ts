@@ -384,8 +384,11 @@ describe("the public-block visual language", () => {
     // A divider stands between two panes of the sheet, on the left edge of the
     // second or the top edge of the lower one, over its content. Where a pane
     // meets the sheet's own edge the outline is the line, so none is drawn
-    // beside the sidebar.
-    const dockLine = panel(`${overview}::after`);
+    // beside the sidebar. The side panel draws its own leading line, tiled or
+    // not, from the sheet's top edge to its bottom: drawn by its tiles alone,
+    // the line started under the tab bar.
+    const dockLine = panel(".shell-frame .right-utility-dock::after");
+    expect(dockLine).toMatch(/inset:\s*0/);
     expect(dockLine).toMatch(/border-left:\s*1px solid var\(--octant-pane-line\)/);
     expect(dockLine).not.toMatch(/border-(top|right|bottom)/);
     const bottomRule = panel(".shell-frame .bottom-utility-panel::after");
@@ -413,7 +416,12 @@ describe("the public-block visual language", () => {
     // The panel's tab bar is the sheet's top row, so no pane starts on the
     // sheet's outline: every pane draws its own top line under the bar.
     expect(dockStyles).not.toContain("data-dock-tile-edge");
-    expect(panel(".browser-workspace__chrome")).toMatch(/border-bottom:[^;]*--octant-pane-line/);
+    // Inside the row, as the tile bar's, so the address row is the header's
+    // height and its rule stands on the tile bar's line beside it.
+    expect(panel(".browser-workspace__chrome")).toMatch(
+      /box-shadow:\s*inset 0 -1px 0 var\(--octant-pane-line/,
+    );
+    expect(panel(".browser-workspace__chrome")).toMatch(/border-bottom:\s*0/);
     // The rail and the list stand on the ground: no fill and no gap under them,
     // in either state. One hairline parts them while the list stands beside the
     // rail, unbroken from the window's top to its foot (2026-12-07), in the
@@ -530,13 +538,19 @@ describe("the public-block visual language", () => {
       );
     }
     // The side panel's tab bar in the sheet's top row is the sheet's own
-    // header: no fill and no rule.
+    // header: no fill. Over the tools its rule is its own last pixel row, as
+    // every tool row's is, so it is 32px with its rule like every header.
     expect(rule(dock, ".side-panel-bar")).not.toMatch(/background|box-shadow|border/);
-    // Environment is a card under the top row, not a column of the sheet: its
-    // head is one header tall and nothing of it stands in the row.
-    expect(rule(dock, ".floating-environment__head")).toMatch(
-      /height:\s*var\(--oct-pane-header-h\)/,
+    const barRule = rule(
+      dock,
+      ".side-panel-bar:has(+ .right-utility-dock__content > .dock-tiles)::after",
     );
+    expect(barRule).toMatch(/bottom: 0;/);
+    expect(barRule).toMatch(/border-bottom: 1px solid var\(--octant-pane-line\);/);
+    // Environment is a card under the top row, not a column of the sheet, and
+    // it has no title row of its own: Pin and Close end its first section's
+    // caption row, so nothing of it stands in the sheet's header row.
+    expect(dock).not.toContain(".floating-environment__head");
     expect(dock).not.toContain("dock-env-strip");
     // A page has no header in that row: its own header stands a gap under it,
     // over the page's scroller, so rows are cut where the header ends. A
@@ -2116,9 +2130,9 @@ describe("the public-block visual language", () => {
       expect(wide).toMatch(/:active::before \{\s*background: var\(--oct-meta\)/);
     });
 
-    it("gives every pane bar one height and surface, alone or tiled", () => {
+    it("gives every pane bar the sheet's header height and no tint of its own, alone or tiled", () => {
       expect(body(".dock-tile__bar")).toMatch(/height:\s*var\(--oct-pane-header-h\)/);
-      expect(body(".dock-tile__bar")).toMatch(/background:\s*var\(--octant-sidebar-fill\)/);
+      expect(body(".dock-tile__bar")).toMatch(/background:\s*transparent/);
       expect(dock).not.toContain("dock-tile__row");
       expect(dock).not.toContain("dock-tile__caption");
     });
@@ -2144,6 +2158,9 @@ describe("the public-block visual language", () => {
       expect(line).toMatch(/border-top:\s*1px solid var\(--octant-pane-line\)/);
       expect(line).toMatch(/border-left:\s*1px solid var\(--octant-pane-line\)/);
       expect(line).not.toMatch(/border-(right|bottom)/);
+      // A tile right under the panel's bar leaves that line to the bar.
+      const media = wide.slice(0, wide.indexOf("\n}\n"));
+      expect(media).toMatch(/\.dock-tile\[data-top="true"\]::after \{\s*border-top: 0;\s*\}/);
     });
   });
 
@@ -2209,6 +2226,30 @@ describe("the public-block visual language", () => {
       expect(ruleBody(system, ".toast")).toContain("pointer-events: auto;");
       expect(ruleBody(base, ".computer-use-activity")).toContain("z-index: var(--oct-z-toast);");
     });
+  });
+
+  it("places a draft's Environment button against its pane, so a start screen's ground does not move it a row lower", () => {
+    // The stage lifts every child with `position: relative` and starts under
+    // the sheet's top row. Placed against it, the button stood at y 42 on a
+    // ground and at y 10 without one; placed against the pane it has one place.
+    const read = (file: string) =>
+      readFileSync(join(webRoot, file), "utf8")
+        .replace(/\/\*[\s\S]*?\*\//g, "")
+        .replace(/\s+/g, " ");
+    expect(read("styles/surface.css")).toMatch(
+      /\.welcome-stage > :not\(\.app-backdrop\) \{[^}]*position: relative/,
+    );
+    expect(read("shell/DraftEnvironment.tsx")).toContain('closest(".workspace-pane")');
+    const css = read("shell/draftEnvironment.css");
+    expect(css).not.toContain(".welcome-stage");
+    expect(css).toMatch(
+      /\.draft-environment__button\[data-inline="true"\] \{[^}]*position: absolute;[^}]*top: var\(--oct-space-2\);[^}]*right: var\(--oct-space-2\);/,
+    );
+    // On the sheet, in the clear top row of a pane with no header: the line
+    // and edge a header's last control takes.
+    expect(css).toMatch(
+      /\.shell-frame \.workspace-pane:not\(:has\(> \.workspace-pane__header\)\) > \.draft-environment__button\[data-inline="true"\] \{ top: calc\(\(var\(--oct-pane-header-h\) - var\(--oct-rail-button-h\)\) \/ 2\); \}/,
+    );
   });
 });
 

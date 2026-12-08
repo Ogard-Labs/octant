@@ -35,14 +35,15 @@
   min-width: 0;
   min-height: var(--oct-pane-header-h);
   box-sizing: border-box;
-  /* A pixel less under the controls than over them, where the hairline is, so
-     28px controls make the row 36px: a tool's own bar, 4px taller than a header
-     on the sheet. */
-  padding: var(--oct-space-1) var(--oct-space-1) var(--oct-rail-pad-end) var(--browser-row-inset);
+  /* The sheet's header height, with the hairline inside it as a tile bar's
+     is. Padded over a border, 28px controls made the row 36px, and its rule
+     stood 4px under the rule of the pane beside it. */
+  padding: 0 var(--oct-space-1) 0 var(--browser-row-inset);
   --browser-row-inset: calc(
     var(--oct-space-3) - (var(--oct-rail-button-h) - var(--oct-icon-lg)) / 2
   );
-  border-bottom: 1px solid var(--octant-pane-line, var(--oct-border-soft));
+  border-bottom: 0;
+  box-shadow: inset 0 -1px 0 var(--octant-pane-line, var(--oct-border-soft));
   background: transparent;
 }
 
@@ -513,9 +514,10 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
   min-width: 0;
   min-height: var(--oct-pane-header-h);
   box-sizing: border-box;
-  padding: var(--oct-space-1) var(--oct-space-1) var(--oct-rail-pad-end)
+  padding: 0 var(--oct-space-1) 0
     calc(var(--oct-space-3) - (var(--oct-rail-button-h) - var(--oct-icon-lg)) / 2);
-  border-bottom: 1px solid var(--octant-pane-line, var(--oct-border-soft));
+  border-bottom: 0;
+  box-shadow: inset 0 -1px 0 var(--octant-pane-line, var(--oct-border-soft));
   background: var(--oct-surface);
 }
 

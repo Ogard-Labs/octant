@@ -1024,9 +1024,9 @@ export function ZenSurface(props: ZenSurfaceProps) {
                     type="button"
                   >
                     {element.minimized ? (
-                      <Maximize2 aria-hidden="true" size={16} />
+                      <Maximize2 aria-hidden="true" size={20} />
                     ) : (
-                      <Minus aria-hidden="true" size={16} />
+                      <Minus aria-hidden="true" size={20} />
                     )}
                   </OctantIconButton>
                   <OctantIconButton
@@ -1038,7 +1038,7 @@ export function ZenSurface(props: ZenSurfaceProps) {
                     }}
                     type="button"
                   >
-                    <X aria-hidden="true" size={16} />
+                    <X aria-hidden="true" size={20} />
                   </OctantIconButton>
                 </span>
               </header>
@@ -1206,11 +1206,11 @@ export function ZenSurface(props: ZenSurfaceProps) {
               aria-label="Close"
               className="zen-panel__close"
               onClick={() => setManualPanel(null)}
-              size="icon-sm"
+              size="icon"
               type="button"
               variant="ghost"
             >
-              <X aria-hidden="true" size={16} />
+              <X aria-hidden="true" size={20} />
             </OctantButton>
           </header>
           {manualPanel === "appearance" ? (

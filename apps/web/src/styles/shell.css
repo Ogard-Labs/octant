@@ -832,8 +832,11 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
   pointer-events: none;
 }
 
+/* A flex box, not an inline one: inline, it sat on its host's text line, and
+   the compact menu (a glyph and no word) sat on that line's baseline with the
+   descent under it, which made the thread's header 2px taller at 760. */
 .project-action-buttons {
-  display: inline-flex;
+  display: flex;
   align-items: center;
   gap: var(--oct-space-1);
 }
@@ -1424,6 +1427,7 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
    of it under the age. A forked row keeps its older room for the fork mark. */
 .sidebar-navigation__thread-row:has(.sidebar-navigation__thread-lineage)
   .sidebar-navigation__thread-context {
+  --thread-action-room: 28px;
   padding-inline-end: 28px;
 }
 
@@ -1431,6 +1435,7 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
    from the right, so the quiet line still stops before it there. */
 @media (pointer: coarse), (max-width: 560px) {
   .sidebar-navigation__thread-context {
+    --thread-action-room: 28px;
     padding-inline-end: 28px;
   }
 }
@@ -1444,6 +1449,13 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
     inline-size: 50px;
     justify-content: flex-end;
     margin-inline-start: 0;
+  }
+
+  .sidebar-navigation__thread-row:has(.sidebar-navigation__thread-actions):has(
+      .sidebar-navigation__thread-context
+    ):not(:has(.sidebar-navigation__thread-lineage))
+    .sidebar-navigation__thread-context:has(> .sidebar-navigation__thread-provider:last-child) {
+    --thread-provider-slot: 50px;
   }
 
   .sidebar-navigation__thread-row:has(.sidebar-navigation__thread-actions):is(
@@ -1575,6 +1587,53 @@ html[data-octant-density="compact"] .sidebar-navigation__thread {
   flex-wrap: wrap;
   align-content: flex-start;
   max-height: max(var(--thread-line-context), 16px);
+}
+
+/* The provider's mark is what every row ends with, so it does not come and go
+   with how much a row carries. Where it ends a line that wraps this way it
+   stands out of the wrapping run, on the line's end, and the line keeps its
+   room (the mark's slot and the gap before it), so the chips before it are the
+   ones that leave. Last in the run, it left first: the fullest row read
+   "PLATFORM-… · +1 · #1205 · +2 · 3" and no provider. The slot is the mark's
+   width, or the trailing column it ends (below); a row whose action keeps room
+   at the line's end keeps the mark before that room. Out of the run the mark
+   no longer gives the line its height, so a line with nothing else on it
+   keeps the mark's. */
+:is(.sidebar-navigation__thread-context, .sidebar-navigation__thread-detail):not(
+  :has(.sidebar-navigation__thread-title)
+):has(> .sidebar-navigation__thread-provider:last-child) {
+  --thread-provider-mark: 12px;
+  position: relative;
+  min-block-size: var(--thread-provider-mark);
+  padding-inline-end: calc(
+    var(--thread-action-room, 0px) + var(--thread-provider-slot, var(--thread-provider-mark)) +
+      var(--oct-space-2)
+  );
+}
+
+:is(.sidebar-navigation__thread-context, .sidebar-navigation__thread-detail):not(
+  :has(.sidebar-navigation__thread-title)
+):has(> .sidebar-navigation__thread-provider:last-child .coordinator-mark) {
+  --thread-provider-mark: 16px;
+}
+
+:is(.sidebar-navigation__thread-context, .sidebar-navigation__thread-detail):not(
+    :has(.sidebar-navigation__thread-title)
+  )
+  > .sidebar-navigation__thread-provider:last-child {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-end: var(--thread-action-room, 0px);
+}
+
+/* With provider marks off in Settings the mark is not drawn, and its room is
+   not kept. */
+.shell[data-thread-provider-icons="false"]
+  :is(.sidebar-navigation__thread-context, .sidebar-navigation__thread-detail):not(
+    :has(.sidebar-navigation__thread-title)
+  ):has(> .sidebar-navigation__thread-provider:last-child) {
+  min-block-size: 0;
+  padding-inline-end: var(--thread-action-room, 0px);
 }
 
 /* A quiet line never shrinks a name to nothing. The counted marks and the
@@ -2760,8 +2819,11 @@ html[data-octant-density="compact"] .sidebar-navigation__thread {
      again above the content by a pseudo-element, on the edge the pane shares
      with the one above or beside it: that edge is the other pane's bottom or
      right, which draws nothing. An edge of the sheet is the outline's. A border
-     rather than a shadow, so forced colours keeps it. */
-  .shell-frame .right-utility-dock:not(:has(.dock-tiles))::after {
+     rather than a shadow, so forced colours keeps it. The panel draws its own
+     leading line, from the sheet's top edge to its foot, whether or not a tool
+     is open: drawn by the first tool's pane, it started under the panel's tab
+     bar and the bar's run of the top row had no edge. */
+  .shell-frame .right-utility-dock::after {
     position: absolute;
     z-index: 4;
     inset: 0;
