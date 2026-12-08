@@ -33,7 +33,12 @@ import {
 import type { OsNetworkEgress } from "../process/threadEgressPolicy";
 import type { SandboxPolicySelection } from "@octant/contracts/sandbox-policy";
 import {
-  readNewestWindowsChild,
+  createRunningProgramWatch,
+  type ReadRunningPrograms,
+  type RunningProgramWatch,
+} from "./runningProgramWatch";
+import {
+  readNewestWindowsChildren,
   stopWindowsProcessTree,
   type WindowsProcessTreeStop,
 } from "../process/windowsProcessTree";
@@ -112,9 +117,10 @@ export interface TerminalProcessHandle {
   foreground?(): string | undefined;
   /**
    * The program a window's tab names: the foreground process on macOS and
-   * Linux, and on Windows the shell's newest child. Read off the event loop
-   * at most once a second; undefined while the first read is out or after a
-   * read failed.
+   * Linux, and on Windows the shell's newest child. The last read's answer,
+   * read off the event loop with the host's other terminals after the shell
+   * printed or was typed into; undefined while the first read is out or after
+   * a read failed.
    */
   runningProgram?(): string | undefined;
 }
@@ -156,8 +162,11 @@ interface TerminalProcessDependencies {
   readonly killProcessGroup?: (pid: number, signal: NodeJS.Signals) => void;
   /** Ends a Windows shell and every program it started. */
   readonly stopWindowsTree?: (pid: number) => Promise<WindowsProcessTreeStop>;
-  /** The newest program a Windows shell started, by name. */
-  readonly readNewestWindowsChild?: (pid: number) => Promise<string | undefined>;
+  /**
+   * What runs in each of several shells, by process id, in one query: the
+   * foreground program on macOS and Linux, the newest child on Windows.
+   */
+  readonly readRunningPrograms?: ReadRunningPrograms;
   readonly waitForExit?: (process: PtyProcess, timeoutMs: number) => Promise<boolean>;
   readonly processGroupExists?: (pid: number) => boolean;
   readonly gracefulTimeoutMs?: number;
@@ -313,13 +322,12 @@ export class TerminalProcessPort {
     return owned;
   }
 
+  readonly #programs: RunningProgramWatch;
   readonly #dependencies: {
     readonly spawn: NonNullable<TerminalProcessDependencies["spawn"]>;
     readonly killProcessGroup: NonNullable<TerminalProcessDependencies["killProcessGroup"]>;
     readonly stopWindowsTree: NonNullable<TerminalProcessDependencies["stopWindowsTree"]>;
-    readonly readNewestWindowsChild: NonNullable<
-      TerminalProcessDependencies["readNewestWindowsChild"]
-    >;
+    readonly readRunningPrograms: ReadRunningPrograms;
     readonly waitForExit: NonNullable<TerminalProcessDependencies["waitForExit"]>;
     readonly processGroupExists: NonNullable<TerminalProcessDependencies["processGroupExists"]>;
     readonly gracefulTimeoutMs: number;
@@ -355,8 +363,11 @@ export class TerminalProcessPort {
       killProcessGroup:
         dependencies.killProcessGroup ?? ((pid, signal) => process.kill(pid, signal)),
       stopWindowsTree: dependencies.stopWindowsTree ?? stopWindowsProcessTree,
-      readNewestWindowsChild:
-        dependencies.readNewestWindowsChild ?? ((pid) => readNewestWindowsChild(pid)),
+      readRunningPrograms:
+        dependencies.readRunningPrograms ??
+        (platform === "win32"
+          ? (pids) => readNewestWindowsChildren(pids)
+          : (pids) => readForegroundProgramsAsync(pids, platform)),
       waitForExit: dependencies.waitForExit ?? waitForPtyExit,
       processGroupExists: dependencies.processGroupExists ?? defaultProcessGroupExists,
       gracefulTimeoutMs: dependencies.gracefulTimeoutMs ?? 1_000,
@@ -413,6 +424,9 @@ export class TerminalProcessPort {
             : { usersDirectory: dependencies.seatbeltUsersDirectory }),
         }),
     };
+    this.#programs = createRunningProgramWatch({
+      read: this.#dependencies.readRunningPrograms,
+    });
   }
 
   start(input: TerminalLaunchInput): TerminalProcessHandle {
@@ -494,7 +508,12 @@ export class TerminalProcessPort {
     // wait for an exit event that already fired, which the Windows close
     // otherwise did for a PowerShell that had run its command and exited.
     let shellExited = false;
+    // Stirred from the consumer's own output listener, not one of its own: a
+    // first listener on the pseudo-terminal would be handed the output held
+    // back for the consumer.
+    const program = this.#programs.follow(pty.pid);
     pty.onExit(() => {
+      program.stop();
       shellExited = true;
       releaseOwnership();
       void this.#removeReceiptWhenReleased(pty, receiptReady, () => receipt);
@@ -510,13 +529,17 @@ export class TerminalProcessPort {
           throw new Error("Terminal input is too large.");
         }
         pty.write(data);
+        program.stirred();
       },
       resize: (columns, rows) => {
         validateGeometry(columns, rows);
         pty.resize(columns, rows);
       },
       onData: (listener) => {
-        const disposable = pty.onData(listener);
+        const disposable = pty.onData((data) => {
+          program.stirred();
+          listener(data);
+        });
         return () => disposable.dispose();
       },
       onExit: (listener) => {
@@ -526,14 +549,9 @@ export class TerminalProcessPort {
       pause: () => pty.pause(),
       resume: () => pty.resume(),
       foreground: () => (this.#dependencies.platform === "win32" ? undefined : pty.process),
-      // Read off the event loop and at most once a second, because a window
-      // asks for it on every live frame and on macOS a read starts `ps`.
-      runningProgram: followNewestWindowsChild(
-        pty.pid,
-        this.#dependencies.platform === "win32"
-          ? this.#dependencies.readNewestWindowsChild
-          : (pid) => readForegroundProcessNameAsync(pid, this.#dependencies.platform),
-      ),
+      // Read off the event loop by the port's shared watch, which reads it
+      // only after output or input and with every other terminal's.
+      runningProgram: program.current,
       close: () => {
         releaseOwnership();
         return closeOwnedProcess().then(async () => {
@@ -932,46 +950,6 @@ function tailUtf8Bytes(value: string, maxBytes: number): string {
   return bytes.subarray(start).toString("utf8");
 }
 
-/** How often a terminal's running program may be read from the process list. */
-export const WINDOWS_FOREGROUND_READ_INTERVAL_MS = 1_000;
-
-/**
- * A shell's running program, as `foreground` answers it: the last read's
- * answer at once, and a new read started in the background when the last one
- * is at least a second old and none is out. Only a caller that asks (a window
- * showing the terminal) causes a read, and a read that failed or timed out
- * names nothing, so the tab stays plain and nothing asks. Windows reads the
- * shell's newest child; macOS and Linux the terminal's foreground process.
- */
-export function followNewestWindowsChild(
-  pid: number,
-  read: (pid: number) => Promise<string | undefined>,
-  now: () => number = Date.now,
-): () => string | undefined {
-  let name: string | undefined;
-  let readAt = Number.NEGATIVE_INFINITY;
-  let reading = false;
-  return () => {
-    if (!reading && now() - readAt >= WINDOWS_FOREGROUND_READ_INTERVAL_MS) {
-      reading = true;
-      readAt = now();
-      void read(pid)
-        .then(
-          (next) => {
-            name = next;
-          },
-          () => {
-            name = undefined;
-          },
-        )
-        .finally(() => {
-          reading = false;
-        });
-    }
-    return name;
-  };
-}
-
 function normalizeForegroundProcessName(raw: string): string | undefined {
   const trimmed = raw.trim();
   if (trimmed.length === 0) return undefined;
@@ -980,64 +958,85 @@ function normalizeForegroundProcessName(raw: string): string | undefined {
 }
 
 /**
- * `readForegroundProcessName` without blocking: the same answer, read with
- * asynchronous file reads and `ps` runs, for a caller that asks every second.
+ * The program in the foreground of each of several POSIX terminals, by the
+ * shell's process id, read without blocking: on Linux from `/proc`, on macOS
+ * with at most two `ps` runs for all of them, never one per terminal.
  */
-async function readForegroundProcessNameAsync(
-  pid: number,
+export async function readForegroundProgramsAsync(
+  pids: ReadonlyArray<number>,
   platform: NodeJS.Platform,
-): Promise<string | undefined> {
-  if (!Number.isSafeInteger(pid) || pid < 1) return undefined;
+): Promise<ReadonlyMap<number, string | undefined>> {
+  const answers = new Map<number, string | undefined>();
+  const valid = pids.filter((pid) => Number.isSafeInteger(pid) && pid > 0);
   if (platform === "linux") {
-    try {
-      const stat = await readFile(`/proc/${pid}/stat`, "utf8");
-      const closeParen = stat.lastIndexOf(")");
-      if (closeParen === -1) return undefined;
-      const fields = stat
-        .slice(closeParen + 1)
-        .trim()
-        .split(/\s+/);
-      const tpgid = Number(fields[5]);
-      if (!Number.isSafeInteger(tpgid) || tpgid < 1) return undefined;
-      return normalizeForegroundProcessName(await readFile(`/proc/${tpgid}/comm`, "utf8"));
-    } catch {
-      return undefined;
-    }
+    await Promise.all(
+      valid.map(async (pid) => {
+        try {
+          const stat = await readFile(`/proc/${pid}/stat`, "utf8");
+          const closeParen = stat.lastIndexOf(")");
+          if (closeParen === -1) return;
+          const fields = stat
+            .slice(closeParen + 1)
+            .trim()
+            .split(/\s+/);
+          const tpgid = Number(fields[5]);
+          if (!Number.isSafeInteger(tpgid) || tpgid < 1) return;
+          answers.set(
+            pid,
+            normalizeForegroundProcessName(await readFile(`/proc/${tpgid}/comm`, "utf8")),
+          );
+        } catch {
+          // An unreadable shell names nothing.
+        }
+      }),
+    );
+    return answers;
   }
-  if (platform !== "darwin") return undefined;
+  if (platform !== "darwin" || valid.length === 0) return answers;
   const ps = async (args: ReadonlyArray<string>) => {
     try {
       const { stdout } = await execFileAsync("/bin/ps", [...args], {
         encoding: "utf8",
         timeout: 1_000,
-        maxBuffer: 64 * 1024,
+        maxBuffer: 256 * 1024,
       });
       return stdout;
     } catch {
       return undefined;
     }
   };
-  const shell = await ps(["-o", "tpgid=,tty=,comm=", "-p", String(pid)]);
-  const match = shell === undefined ? null : /^\s*(\d+)\s+(\S+)\s+(.+?)\s*$/.exec(shell.trim());
-  if (match?.[1] === undefined || match[2] === undefined || match[3] === undefined) {
-    return undefined;
+  const shells = await ps(["-o", "pid=,tpgid=,tty=,comm=", "-p", valid.join(",")]);
+  const waiting: Array<{ readonly pid: number; readonly tpgid: number; readonly tty: string }> = [];
+  for (const line of shells?.split("\n") ?? []) {
+    const match = /^\s*(\d+)\s+(\d+)\s+(\S+)\s+(.+?)\s*$/.exec(line);
+    if (match?.[1] === undefined || match[2] === undefined || match[3] === undefined) continue;
+    const pid = Number(match[1]);
+    const tpgid = Number(match[2]);
+    if (!valid.includes(pid) || !Number.isSafeInteger(tpgid) || tpgid < 1) continue;
+    if (tpgid === pid) answers.set(pid, normalizeForegroundProcessName(match[4] ?? ""));
+    else if (/^ttys\d+$/.test(match[3])) waiting.push({ pid, tpgid, tty: match[3] });
   }
-  const tpgid = Number(match[1]);
-  if (!Number.isSafeInteger(tpgid) || tpgid < 1) return undefined;
-  if (tpgid === pid) return normalizeForegroundProcessName(match[3]);
-  const foreground = await ps(["-o", "comm=", "-p", String(tpgid)]);
-  const direct = foreground === undefined ? undefined : normalizeForegroundProcessName(foreground);
-  if (direct !== undefined) return direct;
-  const tty = match[2];
-  if (!/^ttys\d+$/.test(tty)) return undefined;
-  const members = await ps(["-t", tty, "-o", "pgid=,comm="]);
+  if (waiting.length === 0) return answers;
+  // Every process on those terminals at once: the foreground group's leader,
+  // or a member when the leader already exited.
+  const members = await ps([
+    "-t",
+    [...new Set(waiting.map((shell) => shell.tty))].join(","),
+    "-o",
+    "pid=,pgid=,comm=",
+  ]);
+  const rows: Array<{ readonly pid: number; readonly pgid: number; readonly comm: string }> = [];
   for (const line of members?.split("\n") ?? []) {
-    const member = /^\s*(\d+)\s+(.+?)\s*$/.exec(line);
-    if (member?.[1] !== undefined && member[2] !== undefined && Number(member[1]) === tpgid) {
-      return normalizeForegroundProcessName(member[2]);
-    }
+    const member = /^\s*(\d+)\s+(\d+)\s+(.+?)\s*$/.exec(line);
+    if (member?.[1] === undefined || member[2] === undefined || member[3] === undefined) continue;
+    rows.push({ pid: Number(member[1]), pgid: Number(member[2]), comm: member[3] });
   }
-  return undefined;
+  for (const shell of waiting) {
+    const leader =
+      rows.find((row) => row.pid === shell.tpgid) ?? rows.find((row) => row.pgid === shell.tpgid);
+    if (leader !== undefined) answers.set(shell.pid, normalizeForegroundProcessName(leader.comm));
+  }
+  return answers;
 }
 
 /**

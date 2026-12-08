@@ -1,3 +1,5 @@
+import { asksBeforeStoppingBusy } from "./terminalPreferences";
+
 /**
  * The question before a tab strip's close stops a terminal that is running a
  * program. It loads the first time such a close asks
@@ -10,17 +12,6 @@ export interface BusyTerminalPrompt {
   readonly program: string;
   readonly action: BusyTerminalAction;
   readonly answer: (proceed: boolean) => void;
-}
-
-/**
- * The person's "ask before stopping a busy terminal" choice, which the
- * terminal preferences keep current. A program is known only once a terminal
- * loaded them, so the choice is always told before it is needed.
- */
-let askBeforeStoppingBusy = true;
-
-export function setAskBeforeStoppingBusy(ask: boolean): void {
-  askBeforeStoppingBusy = ask;
 }
 
 let pending: BusyTerminalPrompt | undefined;
@@ -46,7 +37,7 @@ function emitPrompt(): void {
  * for two closes.
  */
 export function askBeforeClosing(program: string): Promise<boolean> {
-  if (!askBeforeStoppingBusy) return Promise.resolve(true);
+  if (!asksBeforeStoppingBusy()) return Promise.resolve(true);
   if (pending !== undefined) return Promise.resolve(false);
   return new Promise((resolve) => {
     const prompt: BusyTerminalPrompt = {

@@ -23,6 +23,8 @@ import { WorkspaceView, type WorkspaceViewProps } from "./WorkspaceView";
 import { stubSurfaceDragHandle } from "../App.test-fixtures";
 import { createChatReadCursorStore } from "../chat/useChatController";
 import { createCodeThreadControllers } from "../code/codeThreadControllers";
+import { publishRunningProgram, runningProgramOf } from "../code/terminalRunningPrograms";
+import { busyTerminalPromptSnapshot } from "../code/busyTerminalPrompt";
 import {
   agentBrowserCardContext,
   resetBrowserCardActivityForTests,
@@ -2286,6 +2288,41 @@ describe("WorkspaceView tab isolation", () => {
     expect(shared).not.toHaveBeenCalledWith(
       expect.objectContaining({ kind: "stop-terminal" as const }),
     );
+  });
+
+  it("asks before a busy terminal tab closed from a pane's row of tabs stops its shell", async () => {
+    const terminalId = "b0000000-0000-4000-8000-000000000009";
+    const busy = { ...codeTab("code-terminal", "Terminal 4"), terminalId } as WorkspaceTab;
+    const other = {
+      ...codeTab("code-git", "Git"),
+      id: "d0000000-0000-4000-8000-000000000009",
+    } as WorkspaceTab;
+    const base = propsFor(busy);
+    const executeOperation = base.codeController.client!.executeOperation as ReturnType<
+      typeof vi.fn
+    >;
+    const onCloseContentTab = vi.fn();
+    publishRunningProgram(String(busy.id), "vim");
+    render(
+      <WorkspaceView
+        {...base}
+        contentTabs={new Map([[ids.pane, [busy, other]]])}
+        onCloseContentTab={onCloseContentTab}
+      />,
+    );
+
+    fireEvent.click(await screen.findByRole("button", { name: "Close vim" }));
+    await waitFor(() => expect(busyTerminalPromptSnapshot()?.program).toBe("vim"));
+    expect(executeOperation).not.toHaveBeenCalledWith(
+      expect.objectContaining({ kind: "stop-terminal" as const }),
+    );
+    busyTerminalPromptSnapshot()?.answer(true);
+
+    await waitFor(() => expect(onCloseContentTab).toHaveBeenCalledWith(ids.pane, busy.id));
+    expect(executeOperation).toHaveBeenCalledWith(
+      expect.objectContaining({ kind: "stop-terminal", terminalId }),
+    );
+    expect(runningProgramOf(String(busy.id))).toBeUndefined();
   });
 
   // The tab is the only thing carrying the identity, so if it goes while the

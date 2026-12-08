@@ -1,5 +1,4 @@
 import { useSyncExternalStore } from "react";
-import { setAskBeforeStoppingBusy } from "./busyTerminalPrompt";
 
 /**
  * How many lines of output a terminal keeps above the screen when the person
@@ -110,10 +109,15 @@ export function createTerminalPreferenceStore(
 }
 
 const defaultStore = createTerminalPreferenceStore();
-setAskBeforeStoppingBusy(defaultStore.getSnapshot().confirmStopWhileBusy);
-defaultStore.subscribe(() =>
-  setAskBeforeStoppingBusy(defaultStore.getSnapshot().confirmStopWhileBusy),
-);
+
+/**
+ * Whether this client asks before stopping a busy terminal, read when the
+ * question would be asked. The question's own module reads it from here, so
+ * the question stays out of the first load until a close needs it.
+ */
+export function asksBeforeStoppingBusy(): boolean {
+  return defaultStore.getSnapshot().confirmStopWhileBusy;
+}
 
 export function useTerminalPreferences(
   store: TerminalPreferenceStore = defaultStore,

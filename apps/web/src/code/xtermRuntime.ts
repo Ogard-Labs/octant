@@ -2,7 +2,13 @@ import { FitAddon } from "@xterm/addon-fit";
 import { SearchAddon, type ISearchOptions } from "@xterm/addon-search";
 import { UnicodeGraphemesAddon } from "@xterm/addon-unicode-graphemes";
 import { WebglAddon } from "@xterm/addon-webgl";
-import { Terminal, type IBufferRange, type ILink, type ITheme } from "@xterm/xterm";
+import {
+  Terminal,
+  type IBufferRange,
+  type IDisposable,
+  type ILink,
+  type ITheme,
+} from "@xterm/xterm";
 import "@xterm/xterm/css/xterm.css";
 import {
   DEFAULT_TERMINAL_COLORS,
@@ -79,7 +85,22 @@ export const mount: XtermAdapterRuntime["mount"] = (element, options) => {
   // An emoji or a flag is one character two cells wide; the engine's own
   // table counted many as one cell, and the cursor then drew a column early.
   terminal.loadAddon(new UnicodeGraphemesAddon());
-  const keyboard = followKeyboardProtocol(terminal);
+  // Output written again on attach or after a reload carries the questions a
+  // program asked back then (its device attributes, the cursor's place, the
+  // keyboard flags), which were answered then. Answered again, the replies
+  // would reach the shell now as if typed. And where two views in this window
+  // follow one shell, only one of them answers, or a program got two replies.
+  let replaying = 0;
+  const replay = (text: string) => {
+    replaying += 1;
+    terminal.write(text, () => {
+      replaying -= 1;
+    });
+  };
+  const answering = answeringView(options.shellKey ?? (() => undefined), element);
+  const answers = () => replaying === 0 && answering.answers();
+  const queries = silenceQueriesUnless(terminal, answers);
+  const keyboard = followKeyboardProtocol(terminal, answers);
   const links = terminal.registerLinkProvider({
     provideLinks: (bufferLine, callback) =>
       callback(printedLinks(terminal, bufferLine, activateLink)),
@@ -107,7 +128,7 @@ export const mount: XtermAdapterRuntime["mount"] = (element, options) => {
   const ligatures = followLigatures(terminal, element, typography.fontLigatures);
   const gpu = claimGpuWhileVisible(element, terminal);
   applyTerminalTypography(terminal, element, typography);
-  terminal.write(options.output);
+  replay(options.output);
   const data = terminal.onData((value) => {
     if (interactive) options.onData(value);
   });
@@ -166,6 +187,8 @@ export const mount: XtermAdapterRuntime["mount"] = (element, options) => {
       findResults.dispose();
       links.dispose();
       keyboard.dispose();
+      queries.dispose();
+      answering.dispose();
       ligatures.dispose();
       gpu.dispose();
       terminal.dispose();
@@ -194,7 +217,7 @@ export const mount: XtermAdapterRuntime["mount"] = (element, options) => {
       output = nextOutput;
       keyboard.reset();
       terminal.reset();
-      if (nextOutput !== "") terminal.write(nextOutput);
+      if (nextOutput !== "") replay(nextOutput);
     },
     setScrollback: (lines) => {
       terminal.options.scrollback = lines;
@@ -210,7 +233,7 @@ export const mount: XtermAdapterRuntime["mount"] = (element, options) => {
       } else {
         keyboard.reset();
         terminal.reset();
-        terminal.write(nextOutput);
+        replay(nextOutput);
       }
       output = nextOutput;
     },
@@ -236,6 +259,63 @@ export const mount: XtermAdapterRuntime["mount"] = (element, options) => {
  * its wrapped rows joined so a long path underlines whole. Only links that
  * touch the asked row are returned; the engine asks row by row.
  */
+/**
+ * The terminal views open in this window, the one last focused first. Of the
+ * views that show one shell, the first answers its queries. Separate windows
+ * each answer for their own views; only the host could pick one among them.
+ */
+let openViews: ReadonlyArray<{ readonly view: symbol; readonly shell: () => string | undefined }> =
+  [];
+
+function answeringView(
+  shell: () => string | undefined,
+  element: HTMLElement,
+): { readonly answers: () => boolean; readonly dispose: () => void } {
+  const view = Symbol("terminal view");
+  const entry = { view, shell };
+  openViews = [...openViews, entry];
+  const focused = () => {
+    openViews = [entry, ...openViews.filter((other) => other.view !== view)];
+  };
+  element.addEventListener("focusin", focused);
+  return {
+    answers: () => {
+      const key = shell();
+      if (key === undefined) return true;
+      return openViews.find((other) => other.shell() === key)?.view === view;
+    },
+    dispose: () => {
+      element.removeEventListener("focusin", focused);
+      openViews = openViews.filter((other) => other.view !== view);
+    },
+  };
+}
+
+/**
+ * Swallows the queries the engine itself answers (device attributes, status
+ * and cursor reports, mode and setting requests, colour queries) while this
+ * view may not answer; otherwise the engine answers them as it always did.
+ */
+function silenceQueriesUnless(terminal: Terminal, answers: () => boolean): IDisposable {
+  const silent = () => !answers();
+  const colourQuery = (data: string) => data.split(";").includes("?") && silent();
+  const handlers: Array<IDisposable> = [
+    terminal.parser.registerCsiHandler({ final: "c" }, silent),
+    terminal.parser.registerCsiHandler({ prefix: ">", final: "c" }, silent),
+    terminal.parser.registerCsiHandler({ prefix: "=", final: "c" }, silent),
+    terminal.parser.registerCsiHandler({ final: "n" }, silent),
+    terminal.parser.registerCsiHandler({ prefix: "?", final: "n" }, silent),
+    terminal.parser.registerCsiHandler({ intermediates: "$", final: "p" }, silent),
+    terminal.parser.registerCsiHandler({ prefix: "?", intermediates: "$", final: "p" }, silent),
+    terminal.parser.registerDcsHandler({ intermediates: "$", final: "q" }, silent),
+    terminal.parser.registerOscHandler(4, colourQuery),
+    terminal.parser.registerOscHandler(10, colourQuery),
+    terminal.parser.registerOscHandler(11, colourQuery),
+    terminal.parser.registerOscHandler(12, colourQuery),
+  ];
+  return { dispose: () => handlers.forEach((handler) => handler.dispose()) };
+}
+
 /** How far on each side of a hovered row its link search reads, in characters. */
 const LINK_WINDOW_CHARACTERS = 4_096;
 
@@ -636,25 +716,44 @@ export function withPromptIconFonts(family: string): string {
 /**
  * How a find marks its matches: every match on a wash of the theme's yellow
  * over the plate, the current one stronger. The engine takes only #RRGGBB
- * here, so a theme whose colours are not plain hex keeps the engine's own
- * selection for the current match and marks no others.
+ * here, and reports a find's count only when it draws marks, so a colour
+ * written another way is turned into hex first, and one that cannot be falls
+ * back to the default terminal colours: without marks, "2 of 7" never showed.
  */
-function findOptions(colors: TerminalColorProjection, incremental: boolean): ISearchOptions {
-  const match = mixHex(colors.palette.background, colors.palette.yellow, 0.3);
-  const active = mixHex(colors.palette.background, colors.palette.yellow, 0.6);
+export function findOptions(colors: TerminalColorProjection, incremental: boolean): ISearchOptions {
+  const background = asHex(colors.palette.background) ?? DEFAULT_TERMINAL_COLORS.palette.background;
+  const yellow = asHex(colors.palette.yellow) ?? DEFAULT_TERMINAL_COLORS.palette.yellow;
+  const match = mixHex(background, yellow, 0.3) ?? yellow;
+  const active = mixHex(background, yellow, 0.6) ?? yellow;
   return {
     incremental,
-    ...(match === undefined || active === undefined
-      ? {}
-      : {
-          decorations: {
-            matchBackground: match,
-            matchOverviewRuler: match,
-            activeMatchBackground: active,
-            activeMatchColorOverviewRuler: active,
-          },
-        }),
+    decorations: {
+      matchBackground: match,
+      matchOverviewRuler: match,
+      activeMatchBackground: active,
+      activeMatchColorOverviewRuler: active,
+    },
   };
+}
+
+/**
+ * A colour as #RRGGBB: as written when it already is, else as the page's own
+ * canvas reads it (a named, `rgb()` or `hsl()` colour, opaque), else none.
+ */
+function asHex(color: string): string | undefined {
+  if (/^#[0-9a-f]{6}$/i.test(color)) return color;
+  if (/^#[0-9a-f]{3}$/i.test(color))
+    return `#${Array.from(color.slice(1), (digit) => digit + digit).join("")}`;
+  try {
+    const context = document.createElement("canvas").getContext("2d");
+    if (context === null) return undefined;
+    context.fillStyle = "#000000";
+    context.fillStyle = color;
+    const read = String(context.fillStyle);
+    return /^#[0-9a-f]{6}$/i.test(read) ? read : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 /**

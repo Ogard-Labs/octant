@@ -35,7 +35,20 @@ const mocks = vi.hoisted(() => ({
   bufferRows: [] as Array<{ readonly text: string; readonly isWrapped: boolean }>,
   rowsRead: { count: 0 },
   modes: { mouseTrackingMode: "none" },
+  // Each terminal's parser hooks, so a test can play a program's query.
+  parsers: [] as Array<FakeParser>,
 }));
+
+interface FakeParser {
+  readonly csi: Array<{ readonly id: CsiId; readonly handler: (params: Array<number>) => boolean }>;
+  readonly input: ReturnType<typeof vi.fn>;
+}
+
+interface CsiId {
+  readonly prefix?: string;
+  readonly intermediates?: string;
+  readonly final: string;
+}
 
 interface FakeLink {
   readonly text: string;
@@ -87,9 +100,12 @@ vi.mock("@xterm/addon-unicode-graphemes", () => ({
 
 vi.mock("@xterm/xterm", () => ({
   Terminal: mocks.terminal.mockImplementation(function TerminalMock() {
+    const parser: FakeParser = { csi: [], input: vi.fn() };
+    mocks.parsers.push(parser);
     return {
       attachCustomKeyEventHandler: mocks.attachCustomKeyEventHandler,
       buffer: {
+        onBufferChange: vi.fn(() => ({ dispose: vi.fn() })),
         active: {
           type: "normal",
           getLine: (row: number) => {
@@ -107,10 +123,15 @@ vi.mock("@xterm/xterm", () => ({
       clear: mocks.clear,
       deregisterCharacterJoiner: mocks.deregisterCharacterJoiner,
       dispose: mocks.terminalDispose,
-      input: vi.fn(),
+      input: parser.input,
       parser: {
-        registerCsiHandler: vi.fn(() => ({ dispose: vi.fn() })),
+        registerCsiHandler: (id: CsiId, handler: (params: Array<number>) => boolean) => {
+          parser.csi.push({ id, handler });
+          return { dispose: vi.fn() };
+        },
+        registerDcsHandler: vi.fn(() => ({ dispose: vi.fn() })),
         registerEscHandler: vi.fn(() => ({ dispose: vi.fn() })),
+        registerOscHandler: vi.fn(() => ({ dispose: vi.fn() })),
       },
       registerCharacterJoiner: mocks.registerCharacterJoiner,
       focus: mocks.terminalFocus,
@@ -126,9 +147,18 @@ vi.mock("@xterm/xterm", () => ({
   }),
 }));
 
-import { resolveTerminalColorProjection } from "@octant/theme/terminal-colors";
+import {
+  DEFAULT_TERMINAL_COLORS,
+  resolveTerminalColorProjection,
+} from "@octant/theme/terminal-colors";
 import { DEFAULT_DARK_TOKENS, DEFAULT_LIGHT_TOKENS } from "@octant/theme/tokens";
-import { ligatureRanges, loadPromptIconFont, mount, withPromptIconFonts } from "./xtermRuntime";
+import {
+  findOptions,
+  ligatureRanges,
+  loadPromptIconFont,
+  mount,
+  withPromptIconFonts,
+} from "./xtermRuntime";
 
 const darkColors = resolveTerminalColorProjection({ mode: "dark", tokens: DEFAULT_DARK_TOKENS });
 const lightColors = resolveTerminalColorProjection({ mode: "light", tokens: DEFAULT_LIGHT_TOKENS });
@@ -333,6 +363,18 @@ describe("Xterm runtime", () => {
     session.dispose();
   });
 
+  it("marks find matches, so the count shows, whatever way the theme writes its colours", () => {
+    for (const palette of [
+      DEFAULT_TERMINAL_COLORS.palette,
+      { ...DEFAULT_TERMINAL_COLORS.palette, background: "rgb(10, 20, 30)", yellow: "#fc0" },
+      { ...DEFAULT_TERMINAL_COLORS.palette, background: "oklch(0.2 0 0)", yellow: "gold" },
+    ]) {
+      const { decorations } = findOptions({ ...DEFAULT_TERMINAL_COLORS, palette }, true);
+      expect(decorations?.matchBackground).toMatch(/^#[0-9a-f]{6}$/i);
+      expect(decorations?.activeMatchBackground).toMatch(/^#[0-9a-f]{6}$/i);
+    }
+  });
+
   it("finds text in the output and reports where the find stands", () => {
     const onFindResults = vi.fn();
     const session = mount(document.createElement("div"), {
@@ -381,7 +423,7 @@ describe("Xterm runtime", () => {
       output: "ready\n",
     });
 
-    expect(mocks.write).toHaveBeenCalledWith("ready\n");
+    expect(mocks.write).toHaveBeenCalledWith("ready\n", expect.any(Function));
     expect(warn).toHaveBeenCalledOnce();
     warn.mockRestore();
     expect(() => session.dispose()).not.toThrow();
@@ -422,7 +464,7 @@ describe("Xterm runtime", () => {
     mocks.write.mockClear();
     session.setOutput("replacement");
     expect(mocks.reset).toHaveBeenCalledOnce();
-    expect(mocks.write).toHaveBeenCalledWith("replacement");
+    expect(mocks.write).toHaveBeenCalledWith("replacement", expect.any(Function));
 
     mocks.reset.mockClear();
     mocks.write.mockClear();
@@ -430,6 +472,68 @@ describe("Xterm runtime", () => {
     expect(mocks.reset).not.toHaveBeenCalled();
     expect(mocks.write).not.toHaveBeenCalled();
     session.dispose();
+  });
+
+  it("answers no query a replay repeats, and of two views of one shell only the one last focused answers", () => {
+    mocks.parsers.length = 0;
+    const query = (parser: FakeParser | undefined, id: CsiId) => {
+      const found = parser?.csi.find(
+        (entry) =>
+          entry.id.final === id.final &&
+          entry.id.prefix === id.prefix &&
+          entry.id.intermediates === id.intermediates,
+      );
+      if (found === undefined) throw new Error(`no handler for ${JSON.stringify(id)}`);
+      // The engine answers a query whose hook returned false.
+      return found.handler([]) ? "silent" : "answers";
+    };
+    const deviceAttributes = { final: "c" };
+    const cursorReport = { final: "n" };
+    const keyboardFlags = { prefix: "?", final: "u" };
+    const first = document.createElement("div");
+    const firstSession = mount(first, {
+      interactive: true,
+      onData: vi.fn(),
+      onResize: vi.fn(),
+      output: "\u001b[c\u001b[6n\u001b[?u",
+      shellKey: () => "shell-1",
+    });
+    const firstParser = mocks.parsers[0];
+    const replayed = mocks.write.mock.calls.at(-1)?.[1] as (() => void) | undefined;
+    // While the output written on attach is still being read, its old
+    // questions go unanswered, the keyboard query among them.
+    expect(query(firstParser, deviceAttributes)).toBe("silent");
+    expect(query(firstParser, cursorReport)).toBe("silent");
+    query(firstParser, keyboardFlags);
+    expect(firstParser?.input).not.toHaveBeenCalled();
+    replayed?.();
+    expect(query(firstParser, deviceAttributes)).toBe("answers");
+    query(firstParser, keyboardFlags);
+    expect(firstParser?.input).toHaveBeenCalledWith("\u001b[?0u", false);
+
+    const second = document.createElement("div");
+    const secondSession = mount(second, {
+      interactive: true,
+      onData: vi.fn(),
+      onResize: vi.fn(),
+      output: "",
+      shellKey: () => "shell-1",
+    });
+    const secondParser = mocks.parsers[1];
+    (mocks.write.mock.calls.at(-1)?.[1] as (() => void) | undefined)?.();
+    expect(query(firstParser, deviceAttributes)).toBe("answers");
+    expect(query(secondParser, deviceAttributes)).toBe("silent");
+
+    second.dispatchEvent(new FocusEvent("focusin"));
+    expect(query(firstParser, deviceAttributes)).toBe("silent");
+    expect(query(secondParser, deviceAttributes)).toBe("answers");
+    firstParser?.input.mockClear();
+    query(firstParser, keyboardFlags);
+    expect(firstParser?.input).not.toHaveBeenCalled();
+
+    secondSession.dispose();
+    expect(query(firstParser, deviceAttributes)).toBe("answers");
+    firstSession.dispose();
   });
 
   it("lets a prompt's icons fall back to an installed Nerd Font after the chosen faces", () => {
@@ -792,7 +896,7 @@ describe("Xterm runtime", () => {
 
     session.replaceOutput?.("reset\n");
     expect(mocks.reset).toHaveBeenCalledTimes(1);
-    expect(mocks.write).toHaveBeenLastCalledWith("reset\n");
+    expect(mocks.write).toHaveBeenLastCalledWith("reset\n", expect.any(Function));
 
     session.replaceOutput?.("");
     expect(mocks.reset).toHaveBeenCalledTimes(2);
@@ -803,7 +907,7 @@ describe("Xterm runtime", () => {
     session.appendOutput?.("live\n");
     session.setOutput("replacement\n");
     expect(mocks.reset).toHaveBeenCalledTimes(3);
-    expect(mocks.write).toHaveBeenLastCalledWith("replacement\n");
+    expect(mocks.write).toHaveBeenLastCalledWith("replacement\n", expect.any(Function));
 
     session.dispose();
   });

@@ -105,22 +105,27 @@ export async function stopWindowsTreeConfirmed(
 export const WINDOWS_CHILD_READ_TIMEOUT_MS = 2_000;
 
 /**
- * The name of the newest live process a Windows shell started, without
- * `.exe`, or undefined when it has none or the read failed. A Windows console
- * reports its shell whatever runs in it, so a terminal's tab cannot name the
- * running program the way a POSIX terminal's foreground group does; the
- * shell's newest child is the program the person last started there.
+ * The name of the newest live process each Windows shell started, without
+ * `.exe`, by the shell's process id; a shell with none, or a read that failed,
+ * names nothing. A Windows console reports its shell whatever runs in it, so
+ * a terminal's tab cannot name the running program the way a POSIX terminal's
+ * foreground group does; the shell's newest child is the program the person
+ * last started there.
  *
- * It asks the system's own PowerShell, from System32 by absolute path and
- * through no other shell, for the host's own process list; nothing leaves the
- * computer. A read that does not answer within the timeout names nothing.
+ * One query answers every shell. It asks the system's own PowerShell, from
+ * System32 by absolute path and through no other shell, for the host's own
+ * process list; nothing leaves the computer. A read that does not answer
+ * within the timeout names nothing. It settles on `close`, once the output
+ * is all read: on `exit` the last line could still be in the pipe.
  */
-export function readNewestWindowsChild(
-  pid: number,
+export function readNewestWindowsChildren(
+  pids: ReadonlyArray<number>,
   environment: NodeJS.ProcessEnv = process.env,
   timeoutMs = WINDOWS_CHILD_READ_TIMEOUT_MS,
-): Promise<string | undefined> {
-  if (!Number.isSafeInteger(pid) || pid < 1) return Promise.resolve(undefined);
+): Promise<ReadonlyMap<number, string | undefined>> {
+  const shells = [...new Set(pids.filter((pid) => Number.isSafeInteger(pid) && pid > 0))];
+  if (shells.length === 0) return Promise.resolve(new Map());
+  const filter = shells.map((pid) => `ParentProcessId=${String(pid)}`).join(" OR ");
   return new Promise((resolve) => {
     let child;
     try {
@@ -131,32 +136,47 @@ export function readNewestWindowsChild(
           "-NoProfile",
           "-NonInteractive",
           "-Command",
-          `Get-CimInstance -ClassName Win32_Process -Filter 'ParentProcessId=${String(pid)}' | Sort-Object CreationDate | Select-Object -Last 1 -ExpandProperty Name`,
+          `Get-CimInstance -ClassName Win32_Process -Filter '${filter}' | Sort-Object CreationDate | ForEach-Object { [string]$_.ParentProcessId + ' ' + $_.Name }`,
         ],
         { shell: false, stdio: ["ignore", "pipe", "ignore"], windowsHide: true },
       );
     } catch {
-      resolve(undefined);
+      resolve(new Map());
       return;
     }
     let output = "";
     child.stdout?.setEncoding("utf8");
     child.stdout?.on("data", (chunk: string) => {
-      if (output.length < 4_096) output += chunk;
+      if (output.length < 64 * 1024) output += chunk;
     });
     const timer = setTimeout(() => {
       child.kill();
-      resolve(undefined);
+      resolve(new Map());
     }, timeoutMs);
     child.once("error", () => {
       clearTimeout(timer);
-      resolve(undefined);
+      resolve(new Map());
     });
-    child.once("exit", (code) => {
+    child.once("close", (code) => {
       clearTimeout(timer);
-      resolve(code === 0 ? windowsProgramName(output) : undefined);
+      resolve(code === 0 ? newestChildren(output, shells) : new Map());
     });
   });
+}
+
+/** The last child listed for each shell, the list being oldest first. */
+export function newestChildren(
+  output: string,
+  shells: ReadonlyArray<number>,
+): ReadonlyMap<number, string | undefined> {
+  const newest = new Map<number, string | undefined>();
+  for (const line of output.split(/\r?\n/u)) {
+    const match = /^(\d+) (.+)$/u.exec(line.trim());
+    if (match?.[1] === undefined || match[2] === undefined) continue;
+    const parent = Number(match[1]);
+    if (shells.includes(parent)) newest.set(parent, windowsProgramName(match[2]));
+  }
+  return newest;
 }
 
 /**

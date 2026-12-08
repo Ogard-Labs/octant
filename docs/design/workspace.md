@@ -5307,15 +5307,24 @@ running in place of the shell (`vim`, `npm`) while one runs, with a mark a
 screen reader reads as "vim is running", and goes back to its own label
 ("Terminal 2") at the prompt. The host reads the name from the shell's
 foreground process on macOS and Linux, and on Windows from the shell's newest
-child process, read with the system's own tool at most once a second and only
-while a window watches; a read that fails names nothing. The name is the
+child process, read with the system's own tool off the host's event loop. One
+query reads every terminal that needs it: only while a window watches the
+terminal, and then within a second after it prints or is typed into (a
+program starting or ending does one or the other), with one recheck of all of
+them every 15 seconds for a program that ended in silence; a read that fails
+names nothing. The name is the
 program's base name, at most 64 characters and without arguments, and reaches
 only a window or paired device that may already read that terminal's output,
 on its live frames or its Project terminal view. It is never journaled.
 
 Stop terminal, closing a tab that stops its shell, and Restart ask first while
 a program runs, and the question names it; a terminal at its prompt stops at
-once. Settings › Text › Ask before stopping a busy terminal, on by default,
+once. Every close that stops a shell asks: a pane's close, a tab closed from a
+pane's row of tabs or the side panel (by its button, its menu or `Mod+W`), and
+the Terminal tool's button or menu closing all its tabs. A tab behind another
+keeps its program's name, so its close asks too. A close that leaves the shell
+running (the thread's own Terminal, leaving a thread, closing the window) has
+nothing to ask. Settings › Text › Ask before stopping a busy terminal, on by default,
 turns the question off for this client. The question protects the person's
 own work from a slip, the way the terminal Octant follows asks, and is theirs
 to turn off (maintainer decision, 2026-12-07).
@@ -6455,9 +6464,17 @@ only, with no telemetry and no copy kept by the shell.
   Backspace stay legacy, so `reset` still types after a program that asked
   exits without undoing it. Option on a Mac keeps typing characters. The main
   and alternate screens keep their own flags, a full reset clears them, and a
-  program that asks for more is told it has this level. The engine's stable
+  program that asks for more is told it has this level, and the alternate
+  screen's flags end with that screen, so a program killed without undoing
+  them hands none on. The engine's stable
   release has no such protocol, so the terminal answers through the engine's
-  parser hooks. Emoji and combined characters take the cells they draw in
+  parser hooks. What a program asks the terminal (its flags, the device
+  attributes, where the cursor is, a mode, a colour) is answered only for
+  output arriving now: output written again on attach or after a reload
+  carries questions answered back then, and an answer sent again would reach
+  the shell as typed text. Of several views of one shell in a window, only
+  the one last focused answers, so a program gets one reply; separate windows
+  or devices each answer for their own, which only the host could settle. Emoji and combined characters take the cells they draw in
   (the engine's grapheme add-on). With ligatures on, the GPU renderer joins
   the arrows and comparisons a coding font draws as one glyph, from the
   ligature add-on's fallback set: the add-on itself reads the font file and

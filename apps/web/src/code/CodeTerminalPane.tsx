@@ -204,10 +204,12 @@ export function CodeTerminalPane(props: CodeTerminalPaneProps) {
     if (result.state !== "running") setRunningProgram(undefined);
   }, [result.state, result.terminalId]);
 
+  // Not cleared when the pane unmounts: a terminal in a tab behind another
+  // keeps running, and its tab, and a close that would stop it, still need
+  // its program. The close that ends the shell clears it.
   useEffect(() => {
     onRunningProgram.current?.(runningProgram);
   }, [runningProgram]);
-  useEffect(() => () => onRunningProgram.current?.(undefined), []);
 
   useEffect(() => {
     return () => {
@@ -931,6 +933,7 @@ export function CodeTerminalPane(props: CodeTerminalPaneProps) {
               readSelection.current = read;
             }}
             output={initialOutput}
+            shellKey={String(result.terminalId)}
           />
         </TerminalLinkActionsContext>
       ) : (

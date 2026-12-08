@@ -26,7 +26,15 @@ export interface KeyboardProtocol extends IDisposable {
   readonly reset: () => void;
 }
 
-export function followKeyboardProtocol(terminal: Terminal): KeyboardProtocol {
+/**
+ * `answers` says whether this view may reply to a query now: not while it
+ * replays output a program printed earlier, whose questions were answered
+ * then, and not from a second view of a shell another view answers for.
+ */
+export function followKeyboardProtocol(
+  terminal: Terminal,
+  answers: () => boolean = () => true,
+): KeyboardProtocol {
   // The main and alternate screens keep separate stacks, so a full-screen
   // program's flags end with its screen.
   const stacks = { normal: [] as number[], alternate: [] as number[] };
@@ -35,7 +43,7 @@ export function followKeyboardProtocol(terminal: Terminal): KeyboardProtocol {
   const handlers: IDisposable[] = [
     // Query: answered with the flags in force.
     terminal.parser.registerCsiHandler({ prefix: "?", final: "u" }, () => {
-      terminal.input(`\u001b[?${String(current())}u`, false);
+      if (answers()) terminal.input(`\u001b[?${String(current())}u`, false);
       return true;
     }),
     // Push.
@@ -67,6 +75,12 @@ export function followKeyboardProtocol(terminal: Terminal): KeyboardProtocol {
     terminal.parser.registerEscHandler({ final: "c" }, () => {
       reset();
       return false;
+    }),
+    // A full-screen program that ended without popping its flags (it
+    // crashed, or was killed) must not hand them to the next one: the
+    // alternate screen's stack ends when the screen does.
+    terminal.buffer.onBufferChange((buffer) => {
+      if (buffer.type === "normal") stacks.alternate.length = 0;
     }),
   ];
   const reset = () => {

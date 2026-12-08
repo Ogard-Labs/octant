@@ -93,6 +93,11 @@ export interface XtermAdapterRuntime {
        * names a file this terminal can open.
        */
       readonly fileLinkHost?: () => string | undefined;
+      /**
+       * The shell this view shows, so that of several views of one shell in
+       * a window only one answers a program's queries.
+       */
+      readonly shellKey?: () => string | undefined;
       readonly onResize: (columns: number, rows: number) => void;
       readonly output: string;
       /** Lines kept above the screen; the default applies when absent. */
@@ -117,6 +122,11 @@ export interface XtermTerminalAdapterProps {
    */
   readonly onSelectionReader?: (read: (() => string) | undefined) => void;
   readonly output: string;
+  /**
+   * The shell this view shows. Of several views of one shell in a window,
+   * only the one last focused answers what a program asks the terminal.
+   */
+  readonly shellKey?: string;
   readonly typography?: TerminalTypographyProjection;
 }
 
@@ -294,6 +304,7 @@ export function XtermTerminalAdapter(props: XtermTerminalAdapterProps) {
           },
           onData: (data) => latestProps.current.onData(data),
           fileLinkHost: () => latestLinkActions.current.pathActions?.fileLinkHost,
+          shellKey: () => latestProps.current.shellKey,
           onFindResults: (results) => setFindResults(results),
           onLink: (target, modified) => {
             const actions = latestLinkActions.current;

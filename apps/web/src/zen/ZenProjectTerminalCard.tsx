@@ -409,6 +409,7 @@ export function ZenProjectTerminalCard(props: ZenProjectTerminalCardProps) {
           }}
           onResize={resize}
           output={initialOutput}
+          shellKey={String(terminalId)}
         />
       </TerminalLinkActionsContext>
       {terminal.state === "running" ? (

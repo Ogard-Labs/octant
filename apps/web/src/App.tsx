@@ -26,7 +26,11 @@ import {
   TabActivationProvider,
   type TabActivationRegistry,
 } from "./shell/TabActivation";
-import { addedTerminalId, workspaceDockTabId } from "./dockModules/workspaceDockTab";
+import {
+  addedTerminalId,
+  dockTerminalTabKey,
+  workspaceDockTabId,
+} from "./dockModules/workspaceDockTab";
 import { useMenuBarThread } from "./shell/useMenuBarThread";
 import {
   MODEL_CHOICE_CHANGED,
@@ -674,7 +678,12 @@ import type { ComposerCompaction } from "./context/composerContextMeterScope";
 import type { ContextInspectorSnapshot } from "@octant/contracts/context-rpc";
 import { confirmFilesClose, filesCloseScope } from "./code/filesCloseGuard";
 import { FilesClosePrompt } from "./code/FilesClosePrompt";
-import { useBusyTerminalQuestionAsked } from "./code/terminalRunningPrograms";
+import {
+  confirmBusyTerminalClose,
+  publishRunningProgram,
+  runningProgramOf,
+  useBusyTerminalQuestionAsked,
+} from "./code/terminalRunningPrograms";
 import { useDesktopFilesClose } from "./code/useDesktopFilesClose";
 import { createCodeReadCursorStore, useCodeController } from "./code/useCodeController";
 import { sidebarThreadsWithWorkers } from "./code/coordinatorWorkerListing";
@@ -6071,7 +6080,33 @@ function LaunchedShell(
    * move the tool (to the bottom panel, back beside the thread, or to the
    * shelf) close directly: the tool keeps running and nothing is asked.
    */
-  function closeToolTab(surface: RightUtilityDockSurfaceId | undefined, close: () => void) {
+  function closeToolTab(
+    surface: RightUtilityDockSurfaceId | undefined,
+    close: () => void,
+    tabIds: ReadonlyArray<string> = [],
+  ) {
+    if (surface === "terminal") {
+      // The tool's button and menu close every Terminal tab at once, and each
+      // one the + added stops its shell, so each busy one is asked about first,
+      // as its own tab's close asks.
+      const busy = tabIds.filter(
+        (tabId) =>
+          addedTerminalId(tabId) !== undefined &&
+          runningProgramOf(dockTerminalTabKey(tabId)) !== undefined,
+      );
+      if (busy.length === 0) {
+        close();
+        return;
+      }
+      const asked = dockThreadKey;
+      void (async () => {
+        for (const tabId of busy) {
+          if (!(await confirmBusyTerminalClose(dockTerminalTabKey(tabId)))) return;
+        }
+        if (dockThreadKeyRef.current === asked) close();
+      })();
+      return;
+    }
     if (surface !== "files" || dockThread === undefined || dockThreadKey === undefined) {
       close();
       return;
@@ -6116,6 +6151,10 @@ function LaunchedShell(
   function closeDockTab(tabId: string) {
     const closedTab = dockState.tabs.find((tab) => tab.id === tabId);
     removeDockTab(tabId);
+    // The tab that named its program is gone; a Terminal opened again names
+    // it afresh from the host.
+    if (closedTab?.surface === "terminal")
+      publishRunningProgram(dockTerminalTabKey(tabId), undefined);
     // A dock Browser tab bound to a context owns it: closing the tab is the
     // only close path a dedicated context has, so the context stops here.
     // The shared tab binds the thread's context the same way once it exists,
@@ -6435,9 +6474,13 @@ function LaunchedShell(
         selectDockTab(press.tabId);
         return;
       case "close":
-        closeToolTab(surface, () => {
-          for (const tabId of press.tabIds) closeDockTab(tabId);
-        });
+        closeToolTab(
+          surface,
+          () => {
+            for (const tabId of press.tabIds) closeDockTab(tabId);
+          },
+          press.tabIds,
+        );
         return;
       case "close-bottom":
         // The panel's own close sends focus to its toggle; this press came
@@ -6507,7 +6550,7 @@ function LaunchedShell(
     if (value === "close") {
       closeToolTab(surface, () => {
         closeDockTab(tabId);
-      });
+      }, [tabId]);
       return;
     }
     if (value === "to-bottom") openBottomTool(surface);

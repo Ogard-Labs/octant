@@ -21,7 +21,7 @@ import type { CitedFile } from "../markdown/citedFile";
 import type { WorkspaceContentTabs } from "./workspaceContentTabs";
 import { chosenAutoReviewer } from "@octant/domain/guardrail-policy";
 import { autoReviewFor, type AutoReview } from "../code/autoReview";
-import { confirmBusyTerminalClose } from "../code/terminalRunningPrograms";
+import { confirmBusyTerminalClose, publishRunningProgram } from "../code/terminalRunningPrograms";
 import {
   discardNewTaskDraftForOverview,
   discardNewTaskDraftForPane,
@@ -965,9 +965,12 @@ export function WorkspaceView(props: WorkspaceViewProps) {
     onAttachCanvasContext: pinCanvasContext,
     onRemoveCanvasSelection: removeCanvasSelection,
   };
-  const closePane = useCallback(
-    async (paneId: PaneId) => {
-      const surface = findWorkspacePane(props.workspace, paneId)?.surface;
+  /**
+   * Stops the shell a closing terminal surface owns, asking first while a
+   * program runs in it, and says whether the surface may go.
+   */
+  const stopsOwnShell = useCallback(
+    async (surface: WorkspaceTab | undefined): Promise<boolean> => {
       // A terminal surface that carries an identity of its own is the only
       // thing that knows it: the identity was minted for that view and is
       // recorded nowhere else, so closing the pane would leave the shell
@@ -978,29 +981,37 @@ export function WorkspaceView(props: WorkspaceViewProps) {
       // A surface with no identity of its own only views the thread's original
       // terminal, which the thread's own Terminal surface still reaches, so it
       // is left running.
-      if (surface?.kind === "code-terminal" && surface.terminalId !== undefined) {
-        const checkoutId = resolveCodeTabCheckoutId(surface, props.codeController);
-        if (checkoutId === undefined) return;
-        // The close stops the shell, so a program at work in it is asked about first.
-        if (!(await confirmBusyTerminalClose(String(surface.id)))) return false;
-        const stopped = await props.codeController.client
-          .executeOperation({
-            kind: "stop-terminal",
-            operationId: globalThis.crypto.randomUUID() as never,
-            terminalId: surface.terminalId,
-            threadId: surface.threadId,
-            checkoutId,
-          })
-          .catch(() => undefined);
-        // A terminal the host no longer owns has already stopped — the user
-        // pressed Stop inside it, or its shell exited on its own — so there is
-        // nothing left to strand and the pane may go. Every other answer keeps
-        // the pane, because the pane is the only thing that can retry.
-        const cleaned =
-          stopped?.kind === "terminal-state" ||
-          (stopped?.kind === "operation-failed" && stopped.failure.category === "unavailable");
-        if (!cleaned) return false;
-      }
+      if (surface?.kind !== "code-terminal" || surface.terminalId === undefined) return true;
+      const checkoutId = resolveCodeTabCheckoutId(surface, props.codeController);
+      if (checkoutId === undefined) return false;
+      // The close stops the shell, so a program at work in it is asked about first.
+      if (!(await confirmBusyTerminalClose(String(surface.id)))) return false;
+      const stopped = await props.codeController.client
+        .executeOperation({
+          kind: "stop-terminal",
+          operationId: globalThis.crypto.randomUUID() as never,
+          terminalId: surface.terminalId,
+          threadId: surface.threadId,
+          checkoutId,
+        })
+        .catch(() => undefined);
+      // A terminal the host no longer owns has already stopped — the user
+      // pressed Stop inside it, or its shell exited on its own — so there is
+      // nothing left to strand and the pane may go. Every other answer keeps
+      // the pane, because the pane is the only thing that can retry.
+      const cleaned =
+        stopped?.kind === "terminal-state" ||
+        (stopped?.kind === "operation-failed" && stopped.failure.category === "unavailable");
+      // The tab that named its program is going, with the program.
+      if (cleaned) publishRunningProgram(String(surface.id), undefined);
+      return cleaned;
+    },
+    [props.codeController],
+  );
+  const closePane = useCallback(
+    async (paneId: PaneId) => {
+      const surface = findWorkspacePane(props.workspace, paneId)?.surface;
+      if (!(await stopsOwnShell(surface))) return false;
       const closed = await props.onClosePane(paneId);
       if (closed === false) return false;
       if (
@@ -1040,10 +1051,24 @@ export function WorkspaceView(props: WorkspaceViewProps) {
     [
       newTaskDrafts,
       props.browserAutomationClient,
-      props.codeController,
       props.onClosePane,
       props.workspace,
+      stopsOwnShell,
     ],
+  );
+  // A terminal tab closed from a pane's row of tabs stops its shell as the
+  // pane's own close does, asking first while a program runs in it; closing
+  // it there left the shell running with nothing able to reach it.
+  const onCloseContentTab = props.onCloseContentTab;
+  const closeContentTab = useCallback(
+    async (paneId: PaneId, tabId: WorkspaceTab["id"]) => {
+      const entry = props.contentTabs
+        ?.get(paneId)
+        ?.find((candidate) => String(candidate.id) === String(tabId));
+      if (!(await stopsOwnShell(entry))) return;
+      onCloseContentTab?.(paneId, tabId);
+    },
+    [onCloseContentTab, props.contentTabs, stopsOwnShell],
   );
 
   const activePaneId = props.workspace.activePaneIds[props.mode];
@@ -1147,7 +1172,10 @@ export function WorkspaceView(props: WorkspaceViewProps) {
                   : { onArrangeSideBySide: props.onArrangeSideBySide })}
                 {...(props.onCloseContentTab === undefined
                   ? {}
-                  : { onCloseContentTab: props.onCloseContentTab })}
+                  : {
+                      onCloseContentTab: (paneId: PaneId, tabId: WorkspaceTab["id"]) =>
+                        void closeContentTab(paneId, tabId),
+                    })}
                 {...(contextProject === undefined
                   ? {}
                   : {
