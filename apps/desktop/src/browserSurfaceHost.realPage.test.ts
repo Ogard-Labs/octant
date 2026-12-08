@@ -2689,7 +2689,8 @@ describe.skipIf(chrome === undefined)(
         const replies = new Map<number, (reply: Record<string, unknown>) => void>();
         opened.addEventListener("message", (event) => {
           const reply = JSON.parse(String(event.data)) as Record<string, unknown>;
-          if (typeof reply.id === "number") replies.get(reply.id)?.(reply);
+          const settle = typeof reply.id === "number" ? replies.get(reply.id) : undefined;
+          if (typeof settle === "function") settle(reply);
         });
         const raw = (method: string, params: object = {}, sessionId?: string) =>
           bounded(

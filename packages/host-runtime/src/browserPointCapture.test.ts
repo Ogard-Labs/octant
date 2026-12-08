@@ -338,6 +338,19 @@ describe("host point capture", () => {
     });
     // Read once, on the second read, and every handle released.
     expect(listed(f.send)).toBe(3);
+    // Only the read that lists the component keeps the element, and it forgets it.
+    const reads = f.send.mock.calls.filter(
+      ([method, parameters]) =>
+        method === "Runtime.evaluate" && String(parameters?.expression).includes('"viewportWidth"'),
+    );
+    expect(
+      reads.map(([, parameters]) => String(parameters?.expression).includes('"keep":true')),
+    ).toEqual([false, true]);
+    expect(f.send).toHaveBeenCalledWith("Runtime.evaluate", {
+      contextId: 7,
+      returnByValue: true,
+      expression: "delete globalThis.octantPickedElement",
+    });
     expect(f.send).toHaveBeenCalledWith("Runtime.releaseObjectGroup", {
       objectGroup: "octant-element-component",
     });
@@ -488,6 +501,8 @@ function framedPage(options: {
   readonly childUrl?: string;
   readonly remote?: boolean;
   readonly admits?: (url: string) => boolean;
+  /** How the read inside the child frame fails, if it does. */
+  readonly childFails?: "exception" | "detached" | "invalid";
 }) {
   const topUrl = options.topUrl ?? "https://example.com/app";
   const childUrl = options.childUrl ?? "https://widgets.example.net/panel?token=secret";
@@ -498,6 +513,12 @@ function framedPage(options: {
       parameters?: Record<string, unknown>,
       session?: string,
     ): Promise<unknown> => {
+      if (
+        options.childFails === "detached" &&
+        session === "child-session" &&
+        method !== "Page.getFrameTree"
+      )
+        throw new Error("Target closed.");
       if (method === "Page.getFrameTree")
         return session === "child-session"
           ? { frameTree: { frame: child } }
@@ -523,8 +544,12 @@ function framedPage(options: {
           return {
             result: { value: { x: 100, y: 50, scaleX: 1, scaleY: 1, width: 300, height: 200 } },
           };
+        if (expression === "delete globalThis.octantPickedElement") return { result: {} };
         if (parameters?.contextId === 10)
           return { result: { value: { title: "App", read: { frame: true } } } };
+        if (options.childFails === "exception") return { exceptionDetails: { text: "Uncaught" } };
+        if (options.childFails === "invalid")
+          return { result: { value: { title: "Panel", read: { element: null } } } };
         return {
           result: {
             value: {
@@ -636,6 +661,33 @@ describe("picking inside a child frame", () => {
       status: "described",
       frameUrl: "https://example.com/app",
     });
+  });
+
+  it("says the frame cannot be read when the read inside it fails", async () => {
+    expect(await pick(framedPage({ childFails: "exception" }).port)).toEqual({
+      status: "unavailable",
+      reason: "child-frame-unavailable",
+    });
+    expect(await pick(framedPage({ childFails: "invalid" }).port)).toEqual({
+      status: "unavailable",
+      reason: "child-frame-unavailable",
+    });
+    expect(await pick(framedPage({ remote: true, childFails: "detached" }).port)).toEqual({
+      status: "unavailable",
+      reason: "child-frame-unavailable",
+    });
+  });
+
+  it("forgets the frame element it kept, in the world it kept it in", async () => {
+    const f = framedPage({});
+    await pick(f.port);
+    const forgotten = f.send.mock.calls.filter(
+      ([method, parameters]) =>
+        method === "Runtime.evaluate" &&
+        parameters?.expression === "delete globalThis.octantPickedElement",
+    );
+    // Two reads, each through the top page's frame element.
+    expect(forgotten.map(([, parameters]) => parameters?.contextId)).toEqual([10, 10]);
   });
 
   it("picks on a top page the context has not approved and refuses one that is not http or https", async () => {

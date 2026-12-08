@@ -1039,7 +1039,17 @@ export class PlaywrightBrowserRuntime implements BrowserRuntimePort {
           release(candidate);
           return undefined;
         }
-        const tree = await candidate.send("Page.getFrameTree").catch(() => undefined);
+        // A frame that stops answering must not hold its session past the
+        // pick: the pick's own end wins the race and releases it below.
+        const tree = await new Promise<unknown>((resolve) => {
+          const ended = () => resolve(undefined);
+          if (signal.aborted) return ended();
+          signal.addEventListener("abort", ended, { once: true });
+          void candidate
+            .send("Page.getFrameTree")
+            .then(resolve, ended)
+            .finally(() => signal.removeEventListener("abort", ended));
+        });
         // The pick may have ended while the frame answered; its cleanup has run.
         if (finished || !current()) {
           release(candidate);

@@ -105,6 +105,9 @@ export async function captureBrowserFeedbackPoint(
 ): Promise<BrowserFeedbackPointObservation> {
   let refusal: Extract<BrowserFeedbackPointObservation, { status: "unavailable" }>["reason"] =
     "capture-unavailable";
+  // Once the click led into a child frame, a read that fails there is that
+  // frame's to explain, not the top page's (whose wording names sign-in pages).
+  let followedFrame = false;
   const check = () => {
     if (signal.aborted || !port.current()) {
       refusal = "page-changed";
@@ -131,6 +134,21 @@ export async function captureBrowserFeedbackPoint(
       throw new Error("Feedback observation paused.");
     }
   };
+  /**
+   * The reader keeps the picked element on its isolated world's global for the
+   * next protocol step. Each read makes a new world that lives as long as the
+   * document, so the element is forgotten once used: a long-lived page would
+   * otherwise hold every node a pick passed through.
+   */
+  const forget = (contextId: number, session: string | undefined) =>
+    abortable(
+      direct(
+        "Runtime.evaluate",
+        { contextId, returnByValue: true, expression: "delete globalThis.octantPickedElement" },
+        session,
+      ),
+      signal,
+    ).catch(() => undefined);
   /**
    * The picked node's page-world object, listed with the debugger only. The
    * host evaluates nothing in the page's world: an isolated-world handle to the
@@ -223,6 +241,7 @@ export async function captureBrowserFeedbackPoint(
       await abortable(direct("Runtime.releaseObjectGroup", { objectGroup }, session), signal).catch(
         () => undefined,
       );
+      await forget(contextId, session);
     }
   };
   /** A frame the picker followed the click into, and the session that reaches it. */
@@ -306,9 +325,11 @@ export async function captureBrowserFeedbackPoint(
       viewportHeight: viewport.clientHeight,
       pageX: viewport.pageX,
       pageY: viewport.pageY,
-      // Only the picker asks for markup, follows the click into a child frame,
-      // and keeps the element it read for the next protocol step.
-      ...(withMarkup ? { markup: true, frames: true, keep: true } : {}),
+      // Only the picker asks for markup and follows the click into a child
+      // frame; only the read that lists the component keeps the element it read.
+      ...(withMarkup
+        ? { markup: true, frames: true, ...(component === undefined ? {} : { keep: true }) }
+        : {}),
     };
     const hit = record(
       await send("DOM.getNodeForLocation", {
@@ -476,6 +497,7 @@ export async function captureBrowserFeedbackPoint(
         };
       }
       // The click landed on a frame element: follow it into the frame it shows.
+      followedFrame = true;
       const box = record(
         record(
           await send(
@@ -520,6 +542,7 @@ export async function captureBrowserFeedbackPoint(
           direct("Runtime.releaseObjectGroup", { objectGroup }, current.session),
           signal,
         ).catch(() => undefined);
+        await forget(world.executionContextId, current.session);
       }
       if (
         offset === undefined ||
@@ -618,7 +641,14 @@ export async function captureBrowserFeedbackPoint(
       ...(before.title === undefined || before.title.length === 0 ? {} : { title: before.title }),
     };
   } catch {
-    return { status: "unavailable", reason: signal.aborted ? "page-changed" : refusal };
+    return {
+      status: "unavailable",
+      reason: signal.aborted
+        ? "page-changed"
+        : followedFrame && refusal === "capture-unavailable"
+          ? "child-frame-unavailable"
+          : refusal,
+    };
   }
 }
 

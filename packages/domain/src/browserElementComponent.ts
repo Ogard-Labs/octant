@@ -265,8 +265,14 @@ export function walkComponentCreationStack(
   text?: string,
 ): ComponentWalkStep {
   if (frames.length === 0 && text !== undefined) return creatorFromStackText(step, text);
-  const react = frames[0]?.url;
-  const creator = frames.find((frame) => frame.url.length > 0 && frame.url !== react);
+  // A frame without an address (an eval or native frame) names no file, as in
+  // the stack text: React's file is the first frame that has one.
+  const reactAt = frames.findIndex((frame) => frame.url.length > 0);
+  const react = frames[reactAt]?.url;
+  const creator =
+    reactAt === -1
+      ? undefined
+      : frames.slice(reactAt + 1).find((frame) => frame.url.length > 0 && frame.url !== react);
   if (creator === undefined) return reported("react", step.position.name, undefined);
   return reported(
     "react",

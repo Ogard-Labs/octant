@@ -258,6 +258,37 @@ describe("reading a picked element's component", () => {
     });
   });
 
+  it("takes React's file from the first frame with an address, not a frame without one", () => {
+    const fiber = [
+      { name: "_debugOwner", handle: "owner" },
+      { name: "_debugStack", handle: "stack" },
+    ];
+    expect(
+      walk(
+        { ...reactNode, fiber },
+        {
+          stack: [
+            { url: "", lineNumber: 0, columnNumber: 0 },
+            {
+              url: "http://localhost:5173/node_modules/.vite/deps/react_jsx-dev-runtime.js?v=1",
+              lineNumber: 249,
+              columnNumber: 12,
+            },
+            { url: "", lineNumber: 0, columnNumber: 0 },
+            { url: "http://localhost:5173/src/App.tsx", lineNumber: 9, columnNumber: 2 },
+          ],
+        },
+      ),
+    ).toEqual({
+      kind: "done",
+      component: {
+        framework: "react",
+        name: "CheckoutButton",
+        source: { file: "/src/App.tsx", line: 10, column: 3 },
+      },
+    });
+  });
+
   it("reports only the name when every frame of the creation stack lies in React's own file", () => {
     const react = "http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=1";
     expect(
