@@ -3,6 +3,7 @@ import {
   EMPTY_THREAD_ATTENTION,
   evaluateThreadAttention,
   type ThreadAttentionSignal,
+  type ThreadStopSignal,
 } from "./threadAttention";
 
 const finished: ThreadAttentionSignal = {
@@ -115,5 +116,51 @@ describe("thread attention", () => {
       EMPTY_THREAD_ATTENTION,
     );
     expect(outcome.badgeCount).toBe(0);
+  });
+
+  it("announces a stop once, never counts it toward the badge, and stays quiet for the watched thread", () => {
+    const failed: ThreadStopSignal = {
+      threadId: "thread-c",
+      reason: "turn-failed",
+      title: "Port the parser",
+      source: "work",
+    };
+    const first = evaluateThreadAttention({ signals: [], stops: [failed], windowFocused: false });
+    expect(first.announce).toEqual([failed]);
+    expect(first.badgeCount).toBe(0);
+    expect(
+      evaluateThreadAttention({ signals: [], stops: [failed], windowFocused: false }, first.raised)
+        .announce,
+    ).toEqual([]);
+
+    const watched = evaluateThreadAttention({
+      signals: [],
+      stops: [failed],
+      windowFocused: true,
+      watchedThreadId: "thread-c",
+    });
+    expect(watched.announce).toEqual([]);
+    expect(watched.badgeCount).toBe(0);
+  });
+
+  it("announces the stop in place of the finished turn for the same thread", () => {
+    const limited: ThreadStopSignal = {
+      threadId: finished.threadId,
+      reason: "usage-limited",
+      title: finished.title,
+      detail: "Resets in 2 hours",
+      source: "chat",
+    };
+    const first = evaluateThreadAttention({
+      signals: [finished, asked],
+      stops: [limited],
+      windowFocused: false,
+    });
+    expect(first.announce).toEqual([asked, limited]);
+    // The finished turn stays raised, so it does not banner once the stop clears.
+    expect(
+      evaluateThreadAttention({ signals: [finished, asked], windowFocused: false }, first.raised)
+        .announce,
+    ).toEqual([]);
   });
 });

@@ -1,16 +1,41 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { OctantHostBridge } from "../shell/hostBridge";
+import { playAttentionSound, primeAttentionSound } from "./attentionSound";
+import { showBrowserAttentionNotification } from "./browserAttentionNotification";
+import { setBrowserTabBadge } from "./browserTabBadge";
+import {
+  desktopNotificationDelivery,
+  modePlaysSound,
+  useDesktopNotificationMode,
+  useInAppNotices,
+} from "./desktopNotificationMode";
 import {
   EMPTY_THREAD_ATTENTION,
   evaluateThreadAttention,
+  type ThreadAnnouncement,
   type ThreadAttentionSignal,
+  type ThreadStopSignal,
 } from "./threadAttention";
 
 export interface ThreadAttentionNotificationsInput {
   readonly hostBridge?: OctantHostBridge;
   readonly signals: ReadonlyArray<ThreadAttentionSignal>;
+  readonly stops?: ReadonlyArray<ThreadStopSignal>;
   readonly watchedThreadId?: string;
 }
+
+/** An event shown inside the window, with Open thread, while it is in front. */
+export interface AttentionNotice {
+  readonly id: string;
+  readonly item: ThreadAnnouncement;
+}
+
+export interface ThreadAttentionNotifications {
+  readonly notices: ReadonlyArray<AttentionNotice>;
+  readonly dismissNotice: (id: string) => void;
+}
+
+const EMPTY_STOPS: ReadonlyArray<ThreadStopSignal> = [];
 
 function useWindowFocus(): boolean {
   const [focused, setFocused] = useState(
@@ -33,47 +58,107 @@ function useWindowFocus(): boolean {
 }
 
 /**
- * Mirrors outstanding thread attention onto the native shell: one banner per
- * newly raised signal, and a dock badge counting the threads still waiting.
- * Both are best-effort — a rejected bridge call must not break the workspace.
+ * Mirrors outstanding thread attention onto the shell: a banner, a sound or an
+ * in-app notice per newly raised signal or stop, as this device's Desktop
+ * notifications mode says, and a count of the threads still waiting on the
+ * dock or, in a browser, the tab's icon. Every surface is best-effort: a
+ * rejected bridge call or a refused sound must not break the workspace.
  */
-export function useThreadAttentionNotifications(input: ThreadAttentionNotificationsInput): void {
+export function useThreadAttentionNotifications(
+  input: ThreadAttentionNotificationsInput,
+): ThreadAttentionNotifications {
   const windowFocused = useWindowFocus();
   const raised = useRef(EMPTY_THREAD_ATTENTION);
   const lastBadgeCount = useRef<number | undefined>(undefined);
+  const noticeSerial = useRef(0);
+  const [notices, setNotices] = useState<ReadonlyArray<AttentionNotice>>([]);
   const { hostBridge, signals, watchedThreadId } = input;
+  const stops = input.stops ?? EMPTY_STOPS;
+  const desktopApp = hostBridge?.notifyAttention !== undefined;
+  const mode = useDesktopNotificationMode(desktopApp);
+  const inAppNotices = useInAppNotices();
 
   useEffect(() => {
     const outcome = evaluateThreadAttention(
       {
         signals,
+        stops,
         windowFocused,
         ...(watchedThreadId === undefined ? {} : { watchedThreadId }),
       },
       raised.current,
     );
     raised.current = outcome.raised;
-    if (hostBridge === undefined) return;
-    for (const signal of outcome.announce) {
-      void hostBridge
-        .notifyAttention?.({
-          reason: signal.reason,
-          threadTitle: signal.title,
-          ...(signal.detail === undefined ? {} : { detail: signal.detail }),
-        })
-        .catch(() => undefined);
+    const delivery = desktopNotificationDelivery(mode, outcome.announce, {
+      windowFocused,
+      inAppNotices,
+    });
+    for (const { item, silent } of delivery.banners) {
+      if (hostBridge?.notifyAttention !== undefined) {
+        void hostBridge
+          .notifyAttention({
+            reason: item.reason,
+            threadTitle: item.title,
+            ...(item.detail === undefined ? {} : { detail: item.detail }),
+            ...(silent ? { silent: true as const } : {}),
+          })
+          .catch(() => undefined);
+      } else {
+        showBrowserAttentionNotification(item, silent);
+      }
     }
-    if (lastBadgeCount.current !== outcome.badgeCount) {
-      lastBadgeCount.current = outcome.badgeCount;
-      void hostBridge.setAttentionBadge?.(outcome.badgeCount).catch(() => undefined);
+    for (const kind of delivery.sounds) playAttentionSound(kind);
+    if (delivery.notices.length > 0) {
+      setNotices((current) => [
+        ...current,
+        ...delivery.notices.map((item) => {
+          noticeSerial.current += 1;
+          return { id: `attention-notice-${String(noticeSerial.current)}`, item };
+        }),
+      ]);
     }
-  }, [hostBridge, signals, watchedThreadId, windowFocused]);
+    if (hostBridge?.setAttentionBadge !== undefined) {
+      if (lastBadgeCount.current !== outcome.badgeCount) {
+        lastBadgeCount.current = outcome.badgeCount;
+        void hostBridge.setAttentionBadge(outcome.badgeCount).catch(() => undefined);
+      }
+    } else {
+      // A browser draws the count on its tab only while the mode is not Off.
+      setBrowserTabBadge(mode === "off" ? 0 : outcome.badgeCount);
+    }
+  }, [hostBridge, inAppNotices, mode, signals, stops, watchedThreadId, windowFocused]);
+
+  // Opening a thread any way at all answers its notices.
+  useEffect(() => {
+    if (watchedThreadId === undefined) return;
+    setNotices((current) =>
+      current.some((notice) => notice.item.threadId === watchedThreadId)
+        ? current.filter((notice) => notice.item.threadId !== watchedThreadId)
+        : current,
+    );
+  }, [watchedThreadId]);
+
+  // A browser plays sound only after a gesture in the page.
+  useEffect(() => {
+    if (desktopApp || !modePlaysSound(mode)) return;
+    return primeAttentionSound();
+  }, [desktopApp, mode]);
 
   useEffect(
     () => () => {
       lastBadgeCount.current = undefined;
-      void hostBridge?.setAttentionBadge?.(0).catch(() => undefined);
+      if (hostBridge?.setAttentionBadge !== undefined) {
+        void hostBridge.setAttentionBadge(0).catch(() => undefined);
+      } else {
+        setBrowserTabBadge(0);
+      }
     },
     [hostBridge],
   );
+
+  const dismissNotice = useCallback((id: string) => {
+    setNotices((current) => current.filter((notice) => notice.id !== id));
+  }, []);
+
+  return { notices, dismissNotice };
 }

@@ -1050,7 +1050,7 @@ export function useChatController(options: ChatControllerOptions) {
           ...(limitedByThread.has(String(thread.id))
             ? { limited: limitedByThread.get(String(thread.id)) }
             : {}),
-          ...(failedThreads.has(String(thread.id)) ? { latestTurnFailed: true } : {}),
+          ...(failedThreads.has(String(thread.id)) ? { latestTurnFailed: true as const } : {}),
           ...(followUpByThread.get(String(thread.id)) === undefined
             ? {}
             : { followUpOpen: followUpByThread.get(String(thread.id))! }),

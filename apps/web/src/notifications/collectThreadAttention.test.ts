@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { CodeThread, CodeThreadId } from "@octant/contracts/code";
 import type { CodeApprovalId } from "@octant/contracts";
-import { collectThreadAttentionSignals } from "./collectThreadAttention";
+import { collectThreadAttentionSignals, collectThreadStops } from "./collectThreadAttention";
 
 describe("collecting thread attention", () => {
   it("reads a finished Chat turn as unread and a durable question as a follow-up", () => {
@@ -413,5 +413,147 @@ describe("collecting thread attention", () => {
         codeThreads: [],
       }),
     ).toEqual([]);
+  });
+});
+
+describe("collecting thread stops", () => {
+  const now = Date.parse("2026-12-07T12:00:00.000Z");
+  const codeBase = {
+    executionPolicy: "approval-gated" as const,
+    lifecycle: "active" as const,
+    providerInstanceId: "provider-one" as never,
+    projectId: "project-1" as CodeThread["projectId"],
+  };
+  const at = (value: string) => value as NonNullable<CodeThread["completedAt"]>;
+
+  it("raises a failed turn for a Chat, a Work and a Code thread whose row says so", () => {
+    expect(
+      collectThreadStops(
+        {
+          chatThreads: [
+            { threadId: "chat-a", title: "Chat", latestTurnFailed: true, unread: true },
+            { threadId: "chat-b", title: "Quiet", unread: true },
+          ],
+          workThreads: [
+            { threadId: "work-a", title: "Work", latestTurnFailed: true, projectId: "project-1" },
+          ],
+          codeThreads: [
+            {
+              ...codeBase,
+              threadId: "code-a" as CodeThreadId,
+              title: "Code",
+              latestTurnFailed: true,
+            },
+          ],
+        },
+        now,
+      ),
+    ).toEqual([
+      { threadId: "chat-a", title: "Chat", source: "chat", reason: "turn-failed" },
+      {
+        threadId: "work-a",
+        title: "Work",
+        source: "work",
+        projectId: "project-1",
+        reason: "turn-failed",
+      },
+      {
+        threadId: "code-a",
+        title: "Code",
+        source: "code",
+        projectId: "project-1",
+        reason: "turn-failed",
+      },
+    ]);
+  });
+
+  it("raises a usage-limit stop with the reset the host named", () => {
+    expect(
+      collectThreadStops(
+        {
+          chatThreads: [
+            {
+              threadId: "chat-a",
+              title: "Reset named",
+              limited: { resetsAt: at("2026-12-07T14:00:00.000Z") },
+              latestTurnFailed: true,
+            },
+            { threadId: "chat-b", title: "Billing stop", limited: {} },
+            {
+              threadId: "chat-c",
+              title: "Reset passed",
+              limited: { resetsAt: at("2026-12-07T11:00:00.000Z") },
+            },
+          ],
+          workThreads: [],
+          codeThreads: [],
+        },
+        now,
+      ),
+    ).toEqual([
+      {
+        threadId: "chat-a",
+        title: "Reset named",
+        source: "chat",
+        reason: "usage-limited",
+        detail: "Resets in 2 hours",
+      },
+      { threadId: "chat-b", title: "Billing stop", source: "chat", reason: "usage-limited" },
+    ]);
+  });
+
+  it("raises no stop for a snoozed or put-away thread", () => {
+    const snooze = { until: at("2026-12-08T09:00:00.000Z"), at: at("2026-12-07T11:00:00.000Z") };
+    expect(
+      collectThreadStops(
+        {
+          chatThreads: [
+            { threadId: "chat-a", title: "Snoozed", latestTurnFailed: true, snooze },
+            {
+              threadId: "chat-b",
+              title: "Put away",
+              limited: {},
+              completedAt: "2026-12-07T10:00:00.000Z",
+            },
+          ],
+          workThreads: [{ threadId: "work-a", title: "Snoozed", limited: {}, snooze }],
+          codeThreads: [
+            {
+              ...codeBase,
+              threadId: "code-a" as CodeThreadId,
+              title: "Put away",
+              latestTurnFailed: true,
+              completedAt: "2026-12-07T10:00:00.000Z" as NonNullable<CodeThread["completedAt"]>,
+            },
+            {
+              ...codeBase,
+              threadId: "code-b" as CodeThreadId,
+              title: "Snoozed",
+              latestTurnFailed: true,
+              snooze,
+            },
+          ],
+        },
+        now,
+      ),
+    ).toEqual([]);
+  });
+
+  it("lists no failed or limited turn in the Inbox or the jump", () => {
+    const quiet = {
+      chatThreads: [{ threadId: "chat-a", title: "Chat", unread: true }],
+      workThreads: [{ threadId: "work-a", title: "Work" }],
+      codeThreads: [{ ...codeBase, threadId: "code-a" as CodeThreadId, title: "Code" }],
+    };
+    const stopped = {
+      chatThreads: quiet.chatThreads.map((row) => ({ ...row, latestTurnFailed: true as const })),
+      workThreads: quiet.workThreads.map((row) => ({ ...row, limited: {} })),
+      codeThreads: quiet.codeThreads.map((row) => ({
+        ...row,
+        latestTurnFailed: true as const,
+        limited: {},
+      })),
+    };
+    expect(collectThreadAttentionSignals(stopped)).toEqual(collectThreadAttentionSignals(quiet));
   });
 });

@@ -2764,10 +2764,13 @@ function validateAttentionNotificationRequest(value: unknown): void {
     (value.reason !== "turn-finished" &&
       value.reason !== "approval-required" &&
       value.reason !== "question-asked" &&
-      value.reason !== "follow-up-due") ||
+      value.reason !== "follow-up-due" &&
+      value.reason !== "turn-failed" &&
+      value.reason !== "usage-limited") ||
     typeof value.threadTitle !== "string" ||
     value.threadTitle.trim() === "" ||
-    (value.detail !== undefined && typeof value.detail !== "string")
+    (value.detail !== undefined && typeof value.detail !== "string") ||
+    (value.silent !== undefined && value.silent !== true)
   ) {
     throw new TypeError("Invalid attention notification request.");
   }

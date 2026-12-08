@@ -1,6 +1,8 @@
-import type { ChatThreadNavigationItem } from "../shell/navigationModel";
+import { threadLimitHolds, type ChatThreadNavigationItem } from "../shell/navigationModel";
 import type { CodeProviderRequest, CodeThreadNavigationItem } from "../code/useCodeController";
-import type { ThreadAttentionSignal } from "./threadAttention";
+import { limitResetsInWords } from "../projects/threadRowState";
+import { threadRest } from "../shell/shellModeRouting";
+import type { ThreadAttentionSignal, ThreadStopSignal } from "./threadAttention";
 
 export interface ThreadAttentionSources {
   readonly chatThreads: ReadonlyArray<ChatThreadNavigationItem>;
@@ -138,4 +140,71 @@ export function collectThreadAttentionSignals(
     }
   }
   return signals;
+}
+
+/**
+ * Every thread whose latest turn stopped without finishing, from the same rows:
+ * a usage limit the row still says holds, otherwise a failure the host
+ * reported. A thread resting on a shelf, snoozed or put away, raises neither.
+ * The renderer never infers a stop; it reads the host's facts.
+ */
+export function collectThreadStops(
+  sources: Pick<ThreadAttentionSources, "chatThreads" | "workThreads" | "codeThreads">,
+  now: number = Date.now(),
+): ReadonlyArray<ThreadStopSignal> {
+  const at = new Date(now);
+  const stops: ThreadStopSignal[] = [];
+  const consider = (
+    row: {
+      readonly threadId: string;
+      readonly title: string;
+      readonly projectId?: string | undefined;
+      readonly limited?: ChatThreadNavigationItem["limited"] | undefined;
+      readonly latestTurnFailed?: true | undefined;
+      readonly completedAt?: string | undefined;
+      readonly snooze?: ChatThreadNavigationItem["snooze"] | undefined;
+      readonly executing?: boolean | undefined;
+      readonly activity?: ChatThreadNavigationItem["activity"] | undefined;
+    },
+    source: ThreadStopSignal["source"],
+    awaitingInput: boolean,
+  ) => {
+    if (row.limited === undefined && row.latestTurnFailed !== true) return;
+    const { shelf } = threadRest(row, { now: at, awaitingInput });
+    if (shelf !== undefined) return;
+    const shared = {
+      threadId: row.threadId,
+      title: row.title,
+      source,
+      ...(row.projectId === undefined ? {} : { projectId: row.projectId }),
+    };
+    if (threadLimitHolds({ limited: row.limited }, now)) {
+      const resetsIn = limitResetsInWords(row.limited?.resetsAt, now);
+      stops.push({
+        ...shared,
+        reason: "usage-limited",
+        ...(resetsIn === undefined ? {} : { detail: `Resets in ${resetsIn}` }),
+      });
+    } else if (row.latestTurnFailed === true) {
+      stops.push({ ...shared, reason: "turn-failed" });
+    }
+  };
+  for (const thread of sources.chatThreads) {
+    consider(thread, "chat", thread.activity === "attention");
+  }
+  for (const thread of sources.workThreads) {
+    consider(thread, "work", thread.activity === "attention");
+  }
+  for (const thread of sources.codeThreads) {
+    consider(
+      {
+        ...thread,
+        threadId: String(thread.threadId),
+        projectId: thread.projectId === undefined ? undefined : String(thread.projectId),
+      },
+      "code",
+      thread.awaitingInput === true,
+    );
+  }
+  return stops;
 }
