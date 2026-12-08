@@ -47,6 +47,7 @@ import {
 import type { RemoteAuthenticatedRequestResultV1 } from "@octant/contracts/remote-request-proof";
 import { buildRemoteSessionMetadataPayload, canonicalizeRemotePathQuery } from "@octant/domain";
 import {
+  AGENT_ACCESS_ORIGIN,
   isAgentGrantSession,
   principalAccessLevel,
   principalActsAsHostPerson,
@@ -1548,8 +1549,12 @@ async function authenticateRequest(
 
   // A session stays on the origin it was negotiated on. With one origin per
   // host this always held; a host that serves several private addresses must
-  // not let a session made on one be used on another.
-  if (new URL(request.url).origin !== sessionFacts.origin) {
+  // not let a session made on one be used on another. An agent grant's
+  // session names no address, so it keeps answering on every one.
+  if (
+    sessionFacts.origin !== AGENT_ACCESS_ORIGIN &&
+    new URL(request.url).origin !== sessionFacts.origin
+  ) {
     throw new RemoteHttpAuthFailure(401, "unauthorized");
   }
   const origin = request.headers.get("origin");
