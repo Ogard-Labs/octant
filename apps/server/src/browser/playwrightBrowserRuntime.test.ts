@@ -901,6 +901,210 @@ describe("PlaywrightBrowserRuntime", () => {
     });
   });
 
+  it("ends a recording at a resize under the page it showed, though no frame of the new size came before the call moved on", async () => {
+    const { checks, recorder, runtime, session } = await recordingHarness();
+    recorder.frame();
+    await vi.waitFor(() => expect(checks.pending).toBe(1));
+    checks.settle(false);
+    await vi.waitFor(() => expect(recorder.looked()).toBe(1));
+    // The page paints nothing between the resize and the navigation.
+    await runtime.act(
+      firstId,
+      { ...action("resize"), viewport: { width: 390, height: 844 } },
+      new AbortController().signal,
+    );
+    expect(session.send).toHaveBeenCalledWith("Page.stopScreencast");
+    await runtime.act(
+      firstId,
+      action("navigate", "https://example.com/next"),
+      new AbortController().signal,
+    );
+
+    const stopped = await runtime.act(firstId, action("record-stop"), new AbortController().signal);
+
+    expect(stopped.url).toBe("https://example.com/next");
+    expect(stopped.recording).toMatchObject({
+      status: "recorded",
+      frames: 1,
+      truncated: "viewport-changed",
+      url: "https://example.com/start",
+    });
+  });
+
+  it("keeps recording across a resize that changes only touch", async () => {
+    const { checks, recorder, runtime } = await recordingHarness();
+    recorder.frame();
+    await vi.waitFor(() => expect(checks.pending).toBe(1));
+    checks.settle(false);
+    await vi.waitFor(() => expect(recorder.looked()).toBe(1));
+    await runtime.act(firstId, { ...action("resize"), touch: true }, new AbortController().signal);
+
+    const stopped = await runtime.act(firstId, action("record-stop"), new AbortController().signal);
+
+    expect(stopped.recording).toMatchObject({ status: "recorded" });
+    expect(stopped.recording).not.toHaveProperty("truncated");
+  });
+
+  it("keeps recording across a resize that changes no size", async () => {
+    const { checks, recorder, runtime } = await recordingHarness();
+    recorder.frame();
+    await vi.waitFor(() => expect(checks.pending).toBe(1));
+    checks.settle(false);
+    await vi.waitFor(() => expect(recorder.looked()).toBe(1));
+    // A bare resize on a page with nothing emulated, then the size it already has.
+    await runtime.act(firstId, action("resize"), new AbortController().signal);
+    await runtime.act(
+      firstId,
+      { ...action("resize"), viewport: { width: 1280, height: 720 } },
+      new AbortController().signal,
+    );
+
+    const stopped = await runtime.act(firstId, action("record-stop"), new AbortController().signal);
+
+    expect(stopped.recording).toMatchObject({ status: "recorded" });
+    expect(stopped.recording).not.toHaveProperty("truncated");
+  });
+
+  it("leaves a recording running when a resize is refused before the page changes size", async () => {
+    const { checks, pages, recorder, runtime } = await recordingHarness();
+    recorder.frame();
+    await vi.waitFor(() => expect(checks.pending).toBe(1));
+    checks.settle(false);
+    await vi.waitFor(() => expect(recorder.looked()).toBe(1));
+    // A device scale needs a protocol session this page can no longer open.
+    Object.assign(pages[0]!, { context: () => ({ newCDPSession: async () => undefined }) });
+
+    await expect(
+      runtime.act(
+        firstId,
+        { ...action("resize"), viewport: { width: 390, height: 844 }, deviceScaleFactor: 3 },
+        new AbortController().signal,
+      ),
+    ).rejects.toThrow("This Browser cannot emulate a device.");
+    const stopped = await runtime.act(firstId, action("record-stop"), new AbortController().signal);
+
+    expect(pages[0]!.setViewportSize).not.toHaveBeenCalledWith({ width: 390, height: 844 });
+    expect(stopped.recording).toMatchObject({ status: "recorded" });
+    expect(stopped.recording).not.toHaveProperty("truncated");
+  });
+
+  it("keeps a recording a frame of another size cut short after a navigation under the page it showed", async () => {
+    const { checks, recorder, runtime } = await recordingHarness();
+    recorder.frame();
+    await vi.waitFor(() => expect(checks.pending).toBe(1));
+    checks.settle(false);
+    await vi.waitFor(() => expect(recorder.looked()).toBe(1));
+    await runtime.act(
+      firstId,
+      action("navigate", "https://example.com/next"),
+      new AbortController().signal,
+    );
+    // The page was resized some other way, and its first frame of the new size
+    // is looked at only once the tab is on the next page.
+    recorder.frame(2);
+    await vi.waitFor(() => expect(checks.pending).toBe(1));
+    checks.settle(false);
+    await vi.waitFor(() => expect(recorder.looked()).toBe(2));
+
+    const stopped = await runtime.act(firstId, action("record-stop"), new AbortController().signal);
+
+    expect(stopped.recording).toMatchObject({
+      status: "recorded",
+      frames: 1,
+      truncated: "viewport-changed",
+      url: "https://example.com/start",
+    });
+  });
+
+  it("labels a recording with an address and a title from the same page", async () => {
+    const { checks, pages, recorder, runtime } = await recordingHarness();
+    const page = pages[0]!;
+    await runtime.act(
+      firstId,
+      action("navigate", "https://example.com/next"),
+      new AbortController().signal,
+    );
+    // The first frame of this page has its title read still pending when the
+    // tab moves on to a third page.
+    let titleRead = (_title: string) => {};
+    vi.mocked(page.title).mockImplementationOnce(
+      () => new Promise((resolve) => (titleRead = resolve)),
+    );
+    const reads = vi.mocked(page.title).mock.calls.length;
+    recorder.frame();
+    await vi.waitFor(() => expect(checks.pending).toBe(1));
+    checks.settle(false);
+    await vi.waitFor(() => expect(page.title).toHaveBeenCalledTimes(reads + 1));
+    const navigating = runtime.act(
+      firstId,
+      action("navigate", "https://example.com/third"),
+      new AbortController().signal,
+    );
+    await vi.waitFor(() => expect(page.url()).toBe("https://example.com/third"));
+    titleRead("third page");
+    await navigating;
+    await vi.waitFor(() => expect(recorder.looked()).toBe(1));
+    // A frame of another size, looked at on the third page, cuts the recording.
+    recorder.frame(2);
+    await vi.waitFor(() => expect(checks.pending).toBe(1));
+    checks.settle(false);
+    await vi.waitFor(() => expect(recorder.looked()).toBe(2));
+
+    const stopped = await runtime.act(firstId, action("record-stop"), new AbortController().signal);
+
+    expect(stopped.recording).toMatchObject({
+      truncated: "viewport-changed",
+      url: "https://example.com/next",
+    });
+    expect(stopped.recording).not.toHaveProperty("title");
+  });
+
+  it("reads a recorded page's title again while the page has none yet", async () => {
+    const { checks, pages, recorder, runtime } = await recordingHarness();
+    const page = pages[0]!;
+    await runtime.act(
+      firstId,
+      action("navigate", "https://example.com/next"),
+      new AbortController().signal,
+    );
+    // The page sets its title only after its first frame.
+    vi.mocked(page.title).mockImplementationOnce(async () => "");
+    for (const looked of [1, 2]) {
+      recorder.frame();
+      await vi.waitFor(() => expect(checks.pending).toBe(1));
+      checks.settle(false);
+      await vi.waitFor(() => expect(recorder.looked()).toBe(looked));
+    }
+    recorder.frame(2);
+    await vi.waitFor(() => expect(checks.pending).toBe(1));
+    checks.settle(false);
+    await vi.waitFor(() => expect(recorder.looked()).toBe(3));
+
+    const stopped = await runtime.act(firstId, action("record-stop"), new AbortController().signal);
+
+    expect(stopped.recording).toMatchObject({
+      truncated: "viewport-changed",
+      url: "https://example.com/next",
+      title: "first",
+    });
+  });
+
+  it("reads a recorded page's title once, not for every frame", async () => {
+    const { checks, pages, recorder, runtime } = await recordingHarness();
+    recorder.frame();
+    await vi.waitFor(() => expect(checks.pending).toBe(1));
+    checks.settle(false);
+    await vi.waitFor(() => expect(recorder.looked()).toBe(1));
+    const reads = vi.mocked(pages[0]!.title).mock.calls.length;
+    recorder.frame();
+    await vi.waitFor(() => expect(checks.pending).toBe(1));
+    checks.settle(false);
+    await vi.waitFor(() => expect(recorder.looked()).toBe(2));
+
+    expect(vi.mocked(pages[0]!.title).mock.calls.length).toBe(reads);
+    await runtime.act(firstId, action("record-stop"), new AbortController().signal);
+  });
+
   it("labels a recording that ran on across a navigation with the page it stopped on", async () => {
     const { checks, recorder, runtime } = await recordingHarness();
     recorder.frame();
@@ -1114,7 +1318,7 @@ async function recordingHarness(options: { readonly startFrame?: boolean } = {})
       stopScreencast = listener;
     },
   };
-  return { checks, recorder, runtime, session, starting };
+  return { checks, pages, recorder, runtime, session, starting };
 }
 
 /** A one-pixel RGBA PNG, the shape a page's screencast sends. */

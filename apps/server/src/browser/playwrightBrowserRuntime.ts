@@ -453,11 +453,11 @@ interface PlaywrightRecording {
   readonly ended: () => RecordingEnd | undefined;
   /**
    * Note that frame collection stopped, for whatever reason: a bound, another
-   * tab in front, or the call's own stop. The recorded tab's address and title
-   * are read now, so a recording cut short is not labelled with a page the
-   * tab moved to after its last frame. The first end wins.
+   * tab in front, a resize, or the call's own stop. The recorded tab's address
+   * and title are read now, so a recording cut short is not labelled with a
+   * page the tab moved to after its last frame. The first end wins.
    */
-  readonly endCollection: (atMs: number, reason?: "tab-changed") => RecordingEnd;
+  readonly endCollection: (atMs: number, reason?: RecordingCut) => RecordingEnd;
   readonly frames: BrowserRecordingFrames;
   readonly session: PlaywrightProtocolSessionPort;
   readonly timer: ReturnType<typeof setTimeout>;
@@ -467,10 +467,17 @@ interface PlaywrightRecording {
   readonly stopReceiving: () => void;
 }
 
+/**
+ * Why the runtime itself cut a recording short. A resize is one: the frames
+ * would see it only in a frame of the new size, which the page may paint only
+ * after the call moved on to another page, or never before the stop.
+ */
+type RecordingCut = "tab-changed" | "viewport-changed";
+
 interface RecordingEnd {
   readonly atMs: number;
   /** A reason only the runtime can see; a bound's own reason is already in the frames. */
-  readonly reason?: "tab-changed";
+  readonly reason?: RecordingCut;
   readonly facts: Promise<RecordedTabFacts>;
 }
 
@@ -1521,7 +1528,9 @@ export class PlaywrightBrowserRuntime implements BrowserRuntimePort {
         }
         break;
       case "resize":
-        await this.#emulate(page, request);
+        // A size change ends the recording before the page takes the new
+        // size, under the page it shows now.
+        await this.#emulate(page, request, () => this.#cutRecording(owned, "viewport-changed"));
         break;
       case "hover": {
         const target = await at(request.target, "Hover actions require an element.");
@@ -1753,11 +1762,19 @@ export class PlaywrightBrowserRuntime implements BrowserRuntimePort {
     const firstFrame = new Promise<void>((resolve) => {
       firstFrameLooked = resolve;
     });
-    const endCollection = (atMs: number, reason?: "tab-changed"): RecordingEnd => {
+    // The facts of the last frame kept, read once for each address it showed,
+    // and again while that address has no title yet (a page may set its
+    // title only after its first frame).
+    let lastShown: { readonly address: string; readonly facts: RecordedTabFacts } | undefined;
+    const endCollection = (
+      atMs: number,
+      reason?: RecordingCut,
+      facts?: Promise<RecordedTabFacts>,
+    ): RecordingEnd => {
       ended ??= {
         atMs,
         ...(reason === undefined ? {} : { reason }),
-        facts: recordedTabFacts(page).catch(() => ({})),
+        facts: facts ?? recordedTabFacts(page).catch(() => ({})),
       };
       return ended;
     };
@@ -1786,9 +1803,29 @@ export class PlaywrightBrowserRuntime implements BrowserRuntimePort {
             frames.leaveOut();
             return;
           }
-          frames.offer(Uint8Array.from(Buffer.from(frame.data, "base64")), performance.now());
-          // A bound this frame met stopped the frames; the page is the one it showed.
-          if (!frames.recording) endCollection(performance.now());
+          const offer = frames.offer(
+            Uint8Array.from(Buffer.from(frame.data, "base64")),
+            performance.now(),
+          );
+          if (
+            (offer === "kept" || offer === "replaced" || offer === "unchanged") &&
+            (lastShown?.address !== shown || lastShown.facts.title === undefined)
+          ) {
+            lastShown = {
+              address: shown,
+              facts: await recordedTabFacts(page, shown).catch(() => ({})),
+            };
+          }
+          // A bound this frame met stopped the frames without keeping this
+          // frame, which may have been looked at only after the tab moved to
+          // another page; label the recording with the last page kept.
+          if (!frames.recording) {
+            endCollection(
+              performance.now(),
+              undefined,
+              lastShown === undefined ? undefined : Promise.resolve(lastShown.facts),
+            );
+          }
         } catch {
           frames.leaveOut();
         } finally {
@@ -1894,15 +1931,23 @@ export class PlaywrightBrowserRuntime implements BrowserRuntimePort {
     owned: OwnedRuntimeContext | undefined,
     front: PlaywrightPagePort | undefined,
   ): Promise<void> {
+    if (front === owned?.recording?.page) return;
+    await this.#cutRecording(owned, "tab-changed");
+  }
+
+  /**
+   * Stop collecting frames now, under what the recorded tab shows now; the
+   * stop still looks at the frames already received.
+   */
+  async #cutRecording(owned: OwnedRuntimeContext | undefined, reason: RecordingCut): Promise<void> {
     const recording = owned?.recording;
-    if (recording === undefined || recording.ended() !== undefined || front === recording.page) {
-      return;
-    }
-    const ended = recording.endCollection(performance.now(), "tab-changed");
+    if (recording === undefined || recording.ended() !== undefined) return;
+    const ended = recording.endCollection(performance.now(), reason);
     recording.stopReceiving();
     clearTimeout(recording.timer);
     void recording.session.send("Page.stopScreencast").catch(() => undefined);
-    // Read before the caller closes the tab: a closed tab has no title.
+    // Read before the caller closes the tab or resizes it: a closed tab has
+    // no title, and the call's next step may take the tab to another page.
     await ended.facts;
   }
 
@@ -1932,12 +1977,16 @@ export class PlaywrightBrowserRuntime implements BrowserRuntimePort {
    * Make the agent's page look like another device, on this page only: the
    * context and the browser stay as they were. Each field changes what it
    * names; a call naming none restores size, touch, and color scheme together.
+   * `beforeSizeChange` runs once nothing can refuse the call any more and only
+   * when the page's size changes, or may change: the scale an override set is
+   * not kept, so a page under one counts as changing.
    */
-  async #emulate(page: PlaywrightPagePort, request: BrowserRuntimeAction): Promise<void> {
-    const restoring =
-      request.viewport === undefined &&
-      request.touch === undefined &&
-      request.colorScheme === undefined;
+  async #emulate(
+    page: PlaywrightPagePort,
+    request: BrowserRuntimeAction,
+    beforeSizeChange: () => Promise<void>,
+  ): Promise<void> {
+    const restoring = emulationRestore(request);
     const state = this.#emulation.get(page) ?? {
       deviceOverride: false,
       touch: false,
@@ -1950,10 +1999,39 @@ export class PlaywrightBrowserRuntime implements BrowserRuntimePort {
       state.session = opened;
       return opened;
     };
-    if (request.viewport !== undefined || restoring) {
-      const size = request.viewport ?? DEFAULT_VIEWPORT;
-      const scale = request.deviceScaleFactor ?? 1;
-      const mobile = request.mobile ?? false;
+    const sizing = request.viewport !== undefined || restoring;
+    const size = request.viewport ?? DEFAULT_VIEWPORT;
+    const scale = request.deviceScaleFactor ?? 1;
+    const mobile = request.mobile ?? false;
+    const touch = restoring ? false : request.touch;
+    const colorScheme = restoring ? "default" : request.colorScheme;
+    // Nothing was overridden yet, so there is nothing for "default" to undo.
+    const schemeChange =
+      colorScheme !== undefined &&
+      !(colorScheme === "default" && state.baselineScheme === undefined);
+    // What can refuse the call is found out before the page changes at all,
+    // so a refused call leaves the page, and a recording of it, as they were.
+    if (
+      (sizing && (state.deviceOverride || scale !== 1 || mobile)) ||
+      (touch !== undefined && touch !== state.touch)
+    ) {
+      await session();
+    }
+    if (schemeChange && page.emulateMedia === undefined) {
+      throw new Error("This Browser cannot emulate a device.");
+    }
+    if (sizing) {
+      const held = page.viewportSize();
+      if (
+        state.deviceOverride ||
+        scale !== 1 ||
+        mobile ||
+        held === null ||
+        held.width !== size.width ||
+        held.height !== size.height
+      ) {
+        await beforeSizeChange();
+      }
       // The protocol override replaces the viewport's own, so it is cleared
       // before the viewport is set again and set last when a device needs it.
       if (state.deviceOverride) {
@@ -1982,7 +2060,6 @@ export class PlaywrightBrowserRuntime implements BrowserRuntimePort {
         state.deviceOverride = true;
       }
     }
-    const touch = restoring ? false : request.touch;
     if (touch !== undefined && touch !== state.touch) {
       await (
         await session()
@@ -1992,13 +2069,7 @@ export class PlaywrightBrowserRuntime implements BrowserRuntimePort {
       });
       state.touch = touch;
     }
-    const colorScheme = restoring ? "default" : request.colorScheme;
-    // Nothing was overridden yet, so there is nothing for "default" to undo.
-    if (
-      colorScheme !== undefined &&
-      !(colorScheme === "default" && state.baselineScheme === undefined)
-    ) {
-      if (page.emulateMedia === undefined) throw new Error("This Browser cannot emulate a device.");
+    if (schemeChange && page.emulateMedia !== undefined) {
       if (state.baselineScheme === undefined) {
         const before = await measureEmulation(page);
         if (before !== undefined) state.baselineScheme = before.colorScheme;
@@ -2849,6 +2920,15 @@ export class PlaywrightBrowserRuntime implements BrowserRuntimePort {
   }
 }
 
+/** A `resize` naming none of its fields restores the page's own size, touch, and color scheme. */
+function emulationRestore(request: BrowserRuntimeAction): boolean {
+  return (
+    request.viewport === undefined &&
+    request.touch === undefined &&
+    request.colorScheme === undefined
+  );
+}
+
 /**
  * What the page itself reports about its device, read by a fixed script, so
  * the answer states what the page sees rather than what was asked for.
@@ -3005,11 +3085,20 @@ interface RecordedTabFacts {
   readonly title?: string;
 }
 
-/** The recorded tab's address and title, read as an observation reads them. */
-async function recordedTabFacts(page: PlaywrightPagePort): Promise<RecordedTabFacts> {
-  const url = page.url();
+/**
+ * The recorded tab's address and title, read as an observation reads them.
+ * The title takes a round trip, so it counts only if the tab still shows the
+ * same address after it: one read while the tab moved on would pair this
+ * page's address with the next page's title, a page the recording never
+ * showed and may have been refused to show.
+ */
+async function recordedTabFacts(
+  page: PlaywrightPagePort,
+  url = page.url(),
+): Promise<RecordedTabFacts> {
   // A closed tab still reports the address it last showed, but not its title.
-  const title = await page.title().catch(() => "");
+  const read = await page.title().catch(() => "");
+  const title = page.url() === url ? read : "";
   return {
     ...(url === "" || url === "about:blank" ? {} : { url: bounded(url, 4096) }),
     ...(title.trim() === "" ? {} : { title: bounded(title, 1024) }),

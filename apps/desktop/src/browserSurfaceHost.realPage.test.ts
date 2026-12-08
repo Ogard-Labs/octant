@@ -31,6 +31,7 @@ import {
   createBrowserSurfaceHost,
   type BrowserSurfaceViewPort,
 } from "./browserSurfaceHost";
+import type { SurfaceProtocolListener } from "./browserSurfaceFrames";
 
 /**
  * The desktop Browser's agent actions against a real Chromium page. Electron
@@ -372,6 +373,8 @@ async function pageView(options: { readonly bridge?: boolean } = {}): Promise<{
   /** Plays the person's key into the page, as Electron's input event does. */
   personKey: () => void;
   personPoint: (x: number, y: number) => void;
+  /** Emits an event of the view's own (Electron's `did-navigate`, say) to the host. */
+  contentsEvent: (event: string, ...args: ReadonlyArray<unknown>) => void;
 }> {
   if (browser === undefined) throw new Error("No Chromium.");
   // An Electron view has no color scheme of its own: it follows the machine.
@@ -380,6 +383,8 @@ async function pageView(options: { readonly bridge?: boolean } = {}): Promise<{
   let session: CDPSession | undefined;
   let attached = false;
   const inputListeners = new Set<(event: unknown, input: unknown) => void>();
+  // The view emits none of its own events here; a test that needs one says so.
+  const contentsListeners = new Map<string, Array<(...args: ReadonlyArray<unknown>) => void>>();
   const mouseListeners = new Set<(event: unknown, input: unknown) => void>();
   const messageListeners = new Set<
     (event: unknown, method: string, params: unknown, sessionId?: string) => void
@@ -578,6 +583,9 @@ async function pageView(options: { readonly bridge?: boolean } = {}): Promise<{
       on: (event: string, listener: (event: unknown, input: unknown) => void) => {
         if (event === "before-input-event") inputListeners.add(listener);
         if (event === "before-mouse-event") mouseListeners.add(listener);
+        const listeners = contentsListeners.get(event) ?? [];
+        listeners.push(listener as (...args: ReadonlyArray<unknown>) => void);
+        contentsListeners.set(event, listeners);
       },
       reload: () => undefined,
       session: {
@@ -605,6 +613,9 @@ async function pageView(options: { readonly bridge?: boolean } = {}): Promise<{
       for (const listener of inputListeners) {
         listener({ preventDefault: () => undefined }, { type: "keyDown", key: "a" });
       }
+    },
+    contentsEvent: (event, ...args) => {
+      for (const listener of contentsListeners.get(event) ?? []) listener(...args);
     },
   };
 }
@@ -655,7 +666,70 @@ async function surface(
     view,
     personKey: pool[0]?.personKey ?? (() => undefined),
     personPoint: pool[0]?.personPoint ?? (() => undefined),
+    contentsEvent: pool[0]?.contentsEvent ?? (() => undefined),
     owner,
+  };
+}
+
+/**
+ * Pass the page's first screencast frame to the host and withhold every later
+ * one, so the test, not the page's painting, decides which frames the host
+ * sees. `looked` counts the frames the host has finished with (acknowledged).
+ * `holdFirstFrame` keeps the first frame back until `release`, then hands it
+ * to the listeners still registered, as a page slow to paint would.
+ */
+function onlyTheFirstFrame(
+  view: BrowserSurfaceViewPort,
+  options: { readonly holdFirstFrame?: boolean } = {},
+): {
+  readonly looked: () => number;
+  readonly screencastStarted: () => boolean;
+  readonly release: () => void;
+} {
+  const port = view.webContents.debugger;
+  const { on, removeListener, sendCommand } = port;
+  const gated = new Map<SurfaceProtocolListener, SurfaceProtocolListener>();
+  // Every listener hears each message, so the gate holds back later frames,
+  // not later calls: an action's dialog guard hears the first frame too.
+  let first: unknown;
+  let looked = 0;
+  let started = false;
+  let held = options.holdFirstFrame === true;
+  const waiting: Array<() => void> = [];
+  port.on = (event, listener) => {
+    const gate: SurfaceProtocolListener = (sent, method, params, sessionId) => {
+      if (method === "Page.screencastFrame") {
+        first ??= params;
+        if (params !== first) return;
+        if (held) {
+          waiting.push(() => {
+            if (gated.get(listener) === gate) listener(sent, method, params, sessionId);
+          });
+          return;
+        }
+      }
+      listener(sent, method, params, sessionId);
+    };
+    gated.set(listener, gate);
+    on?.(event, gate);
+  };
+  port.removeListener = (event, listener) => {
+    removeListener?.(event, gated.get(listener) ?? listener);
+    gated.delete(listener);
+  };
+  port.sendCommand = async (method, parameters, sessionId) => {
+    const answer = await sendCommand(method, parameters, sessionId);
+    if (method === "Page.screencastFrameAck") looked += 1;
+    if (method === "Page.startScreencast") started = true;
+    return answer;
+  };
+  return {
+    looked: () => looked,
+    screencastStarted: () => started,
+    release: () => {
+      held = false;
+      for (const deliver of waiting.splice(0)) deliver();
+    },
   };
 }
 
@@ -1846,22 +1920,118 @@ describe.skipIf(chrome === undefined)(
     });
 
     it("keeps a recording a resize cut short under the page it showed, not the one the tab moved to", async () => {
+      const { host, contextId, page, view } = await surface("/red");
+      try {
+        // The host sees the page's first frame and no other, so no frame of
+        // the new size can tell it about the resize: the resize itself must.
+        const frames = onlyTheFirstFrame(view);
+        await host.act(contextId, { kind: "record-start" });
+        await expect.poll(frames.looked, { timeout: 10_000 }).toBe(1);
+        await host.act(contextId, { kind: "resize", viewport: { width: 390, height: 844 } });
+        await host.act(contextId, { kind: "navigate", target: `${origin}/blue` });
+        const stopped = await host.act(contextId, { kind: "record-stop" });
+        expect(stopped.url).toBe(`${origin}/blue`);
+        expect(stopped.recording).toMatchObject({
+          status: "recorded",
+          frames: 1,
+          truncated: "viewport-changed",
+          url: `${origin}/red`,
+          title: "Red",
+        });
+      } finally {
+        await page.close();
+      }
+    });
+
+    it("keeps the page's first frame of a recording that a resize ends right after it starts", async () => {
+      const { host, contextId, page, view } = await surface("/red");
+      try {
+        // The page's first frame is held until the screencast has started;
+        // the call's first step is a resize.
+        const frames = onlyTheFirstFrame(view, { holdFirstFrame: true });
+        const starting = host.act(contextId, { kind: "record-start" });
+        await expect.poll(frames.screencastStarted, { timeout: 10_000 }).toBe(true);
+        frames.release();
+        await starting;
+        await host.act(contextId, { kind: "resize", viewport: { width: 390, height: 844 } });
+        const stopped = await host.act(contextId, { kind: "record-stop" });
+        expect(stopped.recording).toMatchObject({
+          status: "recorded",
+          frames: 1,
+          truncated: "viewport-changed",
+          url: `${origin}/red`,
+          title: "Red",
+        });
+      } finally {
+        await page.close();
+      }
+    });
+
+    it("keeps recording across a resize that changes no size", async () => {
       const { host, contextId, page } = await surface("/red");
-      await host.act(contextId, { kind: "record-start" });
-      await page.waitForTimeout(600);
-      await host.act(contextId, { kind: "resize", viewport: { width: 390, height: 844 } });
-      await page.waitForTimeout(600);
-      await host.act(contextId, { kind: "navigate", target: `${origin}/blue` });
-      await page.waitForTimeout(300);
-      const stopped = await host.act(contextId, { kind: "record-stop" });
-      expect(stopped.url).toBe(`${origin}/blue`);
-      expect(stopped.recording).toMatchObject({
-        status: "recorded",
-        truncated: "viewport-changed",
-        url: `${origin}/red`,
-        title: "Red",
-      });
-      await page.close();
+      try {
+        // A bare resize on a page with nothing emulated.
+        await host.act(contextId, { kind: "record-start" });
+        await host.act(contextId, { kind: "resize" });
+        const unemulated = await host.act(contextId, { kind: "record-stop" });
+        expect(unemulated.recording).toMatchObject({ status: "recorded" });
+        expect(unemulated.recording).not.toHaveProperty("truncated");
+        // The size the page was already given.
+        await host.act(contextId, { kind: "resize", viewport: { width: 390, height: 844 } });
+        await host.act(contextId, { kind: "record-start" });
+        await host.act(contextId, { kind: "resize", viewport: { width: 390, height: 844 } });
+        const same = await host.act(contextId, { kind: "record-stop" });
+        expect(same.recording).toMatchObject({ status: "recorded" });
+        expect(same.recording).not.toHaveProperty("truncated");
+      } finally {
+        await page.close();
+      }
+    });
+
+    it("ends a recording at a resize to the size the page had before it navigated", async () => {
+      const { host, contextId, page, view, contentsEvent } = await surface("/red");
+      try {
+        await host.act(contextId, { kind: "resize", viewport: { width: 390, height: 844 } });
+        await host.act(contextId, { kind: "navigate", target: `${origin}/blue` });
+        // A new document may be in a new renderer that holds no emulation.
+        contentsEvent("did-navigate", {}, `${origin}/blue`);
+        // Only the first frame reaches the host, so only the resize can cut.
+        const frames = onlyTheFirstFrame(view);
+        await host.act(contextId, { kind: "record-start" });
+        await expect.poll(frames.looked, { timeout: 10_000 }).toBe(1);
+        await host.act(contextId, { kind: "resize", viewport: { width: 390, height: 844 } });
+        const stopped = await host.act(contextId, { kind: "record-stop" });
+        expect(stopped.recording).toMatchObject({
+          status: "recorded",
+          truncated: "viewport-changed",
+          url: `${origin}/blue`,
+          title: "Blue",
+        });
+      } finally {
+        await page.close();
+      }
+    });
+
+    it("stops waiting for the page's first frame when the start is cancelled", async () => {
+      const { host, contextId, page, view } = await surface("/red");
+      try {
+        const frames = onlyTheFirstFrame(view, { holdFirstFrame: true });
+        const cancel = new AbortController();
+        let settled = false;
+        const starting = host
+          .act(contextId, { kind: "record-start" }, cancel.signal)
+          .catch(() => undefined)
+          .finally(() => (settled = true));
+        await expect.poll(frames.screencastStarted, { timeout: 10_000 }).toBe(true);
+        cancel.abort();
+        // Well inside the two seconds a start waits for a first frame.
+        await expect.poll(() => settled, { timeout: 1_000 }).toBe(true);
+        await starting;
+        frames.release();
+        await host.act(contextId, { kind: "record-stop" });
+      } finally {
+        await page.close();
+      }
     });
 
     it("withholds a recording of a page that holds a credential field", async () => {
