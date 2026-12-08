@@ -84,7 +84,8 @@ export interface ProviderUsageLimitsServiceOptions {
 
 /** How often each provider's usage is read on the host's own schedule. */
 export const DEFAULT_REFRESH_INTERVAL_MS = 5 * 60_000;
-const DEFAULT_REFRESH_TIMEOUT_MS = 15_000;
+/** How long a scheduled pass waits for a provider's reading. */
+export const DEFAULT_REFRESH_TIMEOUT_MS = 15_000;
 
 /**
  * Where an entry's runtime evidence sits. `runtime-only` entries are nothing

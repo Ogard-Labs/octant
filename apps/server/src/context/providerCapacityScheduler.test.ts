@@ -149,7 +149,7 @@ const testCapacityPolicy: SchedulerCapacityPolicy = {
 };
 
 function fixture(
-  options: { jitter?: number; ambiguousTtlMs?: number; readingIntervalMs?: number } = {},
+  options: { jitter?: number; ambiguousTtlMs?: number; nextReadingDueMs?: number } = {},
 ) {
   let nowMs = baseMs;
   let randomCalls = 0;
@@ -161,9 +161,9 @@ function fixture(
     },
     maxRetryJitterMs: 400,
     ambiguousReservationTtlMs: options.ambiguousTtlMs ?? 5_000,
-    ...(options.readingIntervalMs === undefined
+    ...(options.nextReadingDueMs === undefined
       ? {}
-      : { readingIntervalMs: options.readingIntervalMs }),
+      : { nextReadingDueMs: options.nextReadingDueMs }),
     capacityPolicy: testCapacityPolicy,
   });
   return {
@@ -1064,9 +1064,11 @@ describe("ProviderCapacityScheduler", () => {
 
     describe("an exhausted window with no reset time", () => {
       const interval = 300_000;
+      const timeout = 15_000;
+      const due = interval + timeout;
       const exhausted = (
         windows: ReadonlyArray<{ readonly window: string; readonly resetsAt?: number }>,
-        readAtMs = baseMs,
+        readAtMs: number,
       ) =>
         providerLimits(providerA, {
           concurrency: oneAtATime,
@@ -1086,64 +1088,99 @@ describe("ProviderCapacityScheduler", () => {
         }
         return submission.status === "queued";
       };
-
-      it("stops holding once its reading is older than the scheduled reading interval, though every later reading fails", () => {
-        const state = fixture({ readingIntervalMs: interval });
+      // The account-usage cache hands on the reading the previous pass started,
+      // so each one is already an interval old when the scheduler receives it.
+      const handOnCachedReadings = (state: ReturnType<typeof fixture>, count: number) => {
+        let launches = 0;
+        let nowMs = baseMs;
         state.scheduler.updateProviderFacts({
-          limits: exhausted([{ window: "credits" }]),
+          limits: exhausted([{ window: "credits" }], nowMs - interval),
           enforcement,
         });
-        // The scheduled readings after this one fail, so nothing newer arrives.
-        state.advance(interval - 1);
-        expect(held(state, 1)).toBe(true);
+        for (let pass = 0; pass < count; pass++) {
+          // The next pass's reading comes in as late as the read's timeout.
+          state.advance(due - 1);
+          nowMs += due - 1;
+          expect(held(state, ++launches)).toBe(true);
+          expect(
+            state.scheduler.observeProviderFacts({
+              limits: exhausted([{ window: "credits" }], nowMs - interval),
+            }),
+          ).toBe(true);
+          expect(held(state, ++launches)).toBe(true);
+        }
+        return launches;
+      };
+
+      it("holds without a gap while cached readings an interval old arrive, each still exhausted", () => {
+        handOnCachedReadings(fixture({ nextReadingDueMs: due }), 3);
+      });
+
+      it("stops holding an interval plus the read's timeout after the last reading received, though every later reading fails", () => {
+        const state = fixture({ nextReadingDueMs: due });
+        const launches = handOnCachedReadings(state, 2);
+        state.advance(due - 1);
+        expect(held(state, launches + 1)).toBe(true);
         state.advance(1);
-        expect(held(state, 2)).toBe(false);
+        expect(held(state, launches + 2)).toBe(false);
       });
 
       it("holds while any exhausted window still holds, each by its own rule", () => {
-        const resetLater = fixture({ readingIntervalMs: interval });
+        const resetLater = fixture({ nextReadingDueMs: due });
         resetLater.scheduler.updateProviderFacts({
-          limits: exhausted([
-            { window: "credits" },
-            { window: "weekly", resetsAt: baseMs + 2 * interval },
-          ]),
+          limits: exhausted(
+            [{ window: "credits" }, { window: "weekly", resetsAt: baseMs + 2 * due }],
+            baseMs,
+          ),
           enforcement,
         });
-        resetLater.advance(interval);
+        resetLater.advance(due);
         expect(held(resetLater, 1)).toBe(true);
-        resetLater.advance(interval);
+        resetLater.advance(due);
         expect(held(resetLater, 2)).toBe(false);
 
-        const resetSooner = fixture({ readingIntervalMs: interval });
+        const resetSooner = fixture({ nextReadingDueMs: due });
         resetSooner.scheduler.updateProviderFacts({
-          limits: exhausted([
-            { window: "credits" },
-            { window: "five-hour", resetsAt: baseMs + 60_000 },
-          ]),
+          limits: exhausted(
+            [{ window: "credits" }, { window: "five-hour", resetsAt: baseMs + 60_000 }],
+            baseMs,
+          ),
           enforcement,
         });
         resetSooner.advance(60_000);
         expect(held(resetSooner, 1)).toBe(true);
-        resetSooner.advance(interval - 60_000);
+        resetSooner.advance(due - 60_000);
         expect(held(resetSooner, 2)).toBe(false);
       });
 
-      it("keeps holding while each newer reading says the window is still exhausted", () => {
-        const state = fixture({ readingIntervalMs: interval });
-        state.scheduler.updateProviderFacts({
-          limits: exhausted([{ window: "credits" }]),
+      it("holds a quota with no windows, and a bucket with no reset time, until the next reading was due after receipt", () => {
+        const quota = fixture({ nextReadingDueMs: due });
+        quota.scheduler.updateProviderFacts({
+          limits: providerLimits(providerA, {
+            concurrency: oneAtATime,
+            quota: "exhausted",
+            updatedAt: at(baseMs - interval),
+          }),
           enforcement,
         });
-        state.advance(interval - 10_000);
-        expect(
-          state.scheduler.observeProviderFacts({
-            limits: exhausted([{ window: "credits" }], baseMs + interval - 10_000),
+        quota.advance(due - 1);
+        expect(held(quota, 1)).toBe(true);
+        quota.advance(1);
+        expect(held(quota, 2)).toBe(false);
+
+        const bucket = fixture({ nextReadingDueMs: due });
+        bucket.scheduler.updateProviderFacts({
+          limits: providerLimits(providerA, {
+            requests: { status: "available", limit: 1, remaining: 0 },
+            concurrency: oneAtATime,
+            updatedAt: at(baseMs - interval),
           }),
-        ).toBe(true);
-        state.advance(10_000);
-        expect(held(state, 1)).toBe(true);
-        state.advance(interval - 10_000);
-        expect(held(state, 2)).toBe(false);
+          enforcement,
+        });
+        bucket.advance(due - 1);
+        expect(held(bucket, 1)).toBe(true);
+        bucket.advance(1);
+        expect(held(bucket, 2)).toBe(false);
       });
     });
 

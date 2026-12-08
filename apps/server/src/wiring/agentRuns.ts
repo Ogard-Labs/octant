@@ -151,7 +151,10 @@ import {
   type AppToolThreadLevel,
 } from "@octant/domain";
 import { type AppManagedToolSet, combineAppManagedToolSets } from "../providers/appManagedToolSet";
-import { DEFAULT_REFRESH_INTERVAL_MS as PROVIDER_USAGE_READING_INTERVAL_MS } from "../providers/providerUsageLimitsService";
+import {
+  DEFAULT_REFRESH_INTERVAL_MS as PROVIDER_USAGE_READING_INTERVAL_MS,
+  DEFAULT_REFRESH_TIMEOUT_MS as PROVIDER_USAGE_READING_TIMEOUT_MS,
+} from "../providers/providerUsageLimitsService";
 import type { PersonMemoryTurnScope } from "../personMemory/personMemoryAccess";
 import { type ConfiguredProviderDriverOptions, makeConfiguredProviderDriver } from "./providers";
 import type { ServerStart } from "./serverShape";
@@ -1012,8 +1015,9 @@ export function wireAgentRuns(deps: AgentRunsDependencies) {
     maxRetryJitterMs: 250,
     ambiguousReservationTtlMs: 60_000,
     // The usage reading's own schedule: a fact with no reset time holds only
-    // until the next reading was due.
-    readingIntervalMs: PROVIDER_USAGE_READING_INTERVAL_MS,
+    // until the next reading would have arrived, one interval plus its timeout
+    // after the scheduler received it.
+    nextReadingDueMs: PROVIDER_USAGE_READING_INTERVAL_MS + PROVIDER_USAGE_READING_TIMEOUT_MS,
   });
   const spendCeilingHolder: { service?: SpendCeilingService } = {};
   // The coordinator service is built with the Code runtime, after this wiring.
