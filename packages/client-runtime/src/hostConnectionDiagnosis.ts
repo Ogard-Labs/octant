@@ -56,7 +56,19 @@ export interface HostConnectionDiagnosis {
   /** The failing error's name, code and message, with every origin, address, name, pin, fingerprint and id replaced by its kind. */
   readonly errorDetail: string;
   /** The class of the address dialled, never the address. */
-  readonly addressClass: "lan-private" | "tailscale" | "name" | "other" | "unknown";
+  readonly addressClass: HostAddressClass;
+  /** Where every route was tried and failed: each one's kind, address class and stop. */
+  readonly routes?: ReadonlyArray<HostRouteFailure>;
+}
+
+export type HostAddressClass = "lan-private" | "tailscale" | "name" | "other" | "unknown";
+
+/** One route of a host that was tried and failed, as it crosses a process boundary. */
+export interface HostRouteFailure {
+  readonly route: HostConnectionRoute;
+  readonly addressClass: HostAddressClass;
+  /** Absent where the transport cannot tell which step failed. */
+  readonly failure?: HostConnectionFailure;
 }
 
 /**
@@ -274,6 +286,31 @@ function chainCarriedByRelay(error: unknown): boolean {
   return false;
 }
 
+const ROUTE_FAILURES = new WeakMap<object, ReadonlyArray<HostRouteFailure>>();
+
+/** Marks a failure that ended an attempt over several routes with how each route failed. */
+export function markHostRouteFailures<T extends object>(
+  value: T,
+  routes: ReadonlyArray<HostRouteFailure>,
+): T {
+  ROUTE_FAILURES.set(value, routes);
+  return value;
+}
+
+/** How each route failed, when an attempt tried more than one. */
+export function hostRouteFailuresOf(error: unknown): ReadonlyArray<HostRouteFailure> | undefined {
+  const seen: Array<unknown> = [];
+  let current: unknown = error;
+  while (typeof current === "object" && current !== null && seen.length < 8) {
+    if (seen.includes(current)) return undefined;
+    const routes = ROUTE_FAILURES.get(current);
+    if (routes !== undefined) return routes;
+    seen.push(current);
+    current = (current as ReadableError).cause;
+  }
+  return undefined;
+}
+
 /** The stage and code a failed attempt stopped at, for passing across a process boundary. */
 export function hostConnectionFailureOf(error: unknown): HostConnectionFailure | undefined {
   return findFailure(error).failure;
@@ -292,7 +329,8 @@ const TRANSPORT_STAGES: ReadonlySet<HostConnectionStage> = new Set([
   "certificate",
 ]);
 
-function addressClassOf(origin: string | undefined): HostConnectionDiagnosis["addressClass"] {
+/** The class of an origin's address, for a report that never names the address. */
+export function addressClassOfOrigin(origin: string | undefined): HostAddressClass {
   if (origin === undefined) return "unknown";
   let hostname: string;
   try {
@@ -391,6 +429,7 @@ export function diagnoseConnectionFailure(
   context: { readonly origin?: string } = {},
 ): HostConnectionDiagnosis {
   const { failure, carrier } = findFailure(error);
+  const routes = hostRouteFailuresOf(error);
   const effectiveRoute: HostConnectionRoute =
     failure?.stage === "relay" || chainCarriedByRelay(error) ? "relay" : route;
   const order = stagesFor(effectiveRoute);
@@ -411,7 +450,8 @@ export function diagnoseConnectionFailure(
     stages,
     nextSteps: nextSteps.slice(0, 3),
     errorDetail: errorDetailOf(carrier, context.origin),
-    addressClass: addressClassOf(context.origin),
+    addressClass: addressClassOfOrigin(context.origin),
+    ...(routes === undefined ? {} : { routes }),
   };
 }
 
@@ -447,6 +487,19 @@ export function formatHostConnectionReport(
     "Next steps:",
     ...diagnosis.nextSteps.map((step) => `  - ${step}`),
     `Error detail: ${redactConnectionDetail(diagnosis.errorDetail)}`,
+    ...(diagnosis.routes === undefined
+      ? []
+      : [
+          "Routes tried:",
+          ...diagnosis.routes.map(
+            (each) =>
+              `  ${each.route} (${each.addressClass}): ${
+                each.failure === undefined
+                  ? "stopped at an unknown stage"
+                  : `${each.failure.stage} (${each.failure.reason})`
+              }`,
+          ),
+        ]),
   ];
   return lines.join("\n");
 }

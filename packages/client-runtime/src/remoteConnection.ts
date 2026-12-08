@@ -40,6 +40,7 @@ import {
 } from "@octant/domain";
 import { bindFetchPort } from "./bindFetchPort";
 import { carriedByRelay, markCarriedByRelay } from "./hostConnectionDiagnosis";
+import { dialledOriginOf } from "./hostRoutes";
 import {
   createHelloClientNonce,
   HOST_HELLO_OUTDATED_STATUS,
@@ -357,6 +358,11 @@ export function createRemoteConnection(config: RemoteConnectionConfig): RemoteCo
   let fetch = bindFetchPort(config.fetch);
   let state: RemoteConnectionState = "disconnected";
   let session: RemoteSessionFacts | undefined;
+  // The host's origin this connection talks to. A hello sent to the primary
+  // may be answered on another of the host's routes; sign-in and every later
+  // request then stay on that route, because the host binds a session to the
+  // origin it was made on.
+  let activeOrigin = config.origin;
   let deviceIdentity: DeviceIdentity | undefined = config.knownDevice;
   let renewal: Promise<void> | undefined;
   let generation = 0;
@@ -474,10 +480,13 @@ export function createRemoteConnection(config: RemoteConnectionConfig): RemoteCo
   };
 
   /** Fetches a hello that must answer a nonce this call chose. */
-  const fetchHello = async (signal?: AbortSignal): Promise<AnsweredHostHello> => {
+  const fetchHello = async (
+    signal?: AbortSignal,
+    origin: string = config.origin,
+  ): Promise<AnsweredHostHello> => {
     const clientNonce = createHelloClientNonce();
     const response = await fetchWithTimeout(
-      hostHelloUrl(config.origin, clientNonce),
+      hostHelloUrl(origin, clientNonce),
       { method: "GET" },
       signal,
     );
@@ -485,14 +494,18 @@ export function createRemoteConnection(config: RemoteConnectionConfig): RemoteCo
       throw new RemoteConnectionError("incompatible", HOST_OUTDATED_MESSAGE);
     }
     if (!response.ok) throw await protocolStatusError(response);
-    return { hello: decodeHostAnswer(HostHelloV1)(await response.json()), clientNonce };
+    return {
+      hello: decodeHostAnswer(HostHelloV1)(await response.json()),
+      clientNonce,
+      origin: dialledOriginOf(response) ?? origin,
+    };
   };
 
   const verifyHelloIdentity = async (
-    { hello, clientNonce }: AnsweredHostHello,
+    { hello, clientNonce, origin }: AnsweredHostHello,
     known: DeviceIdentity | undefined,
   ): Promise<void> => {
-    if (hello.remoteOrigin !== config.origin) {
+    if (hello.remoteOrigin !== origin) {
       throw new RemoteConnectionError(
         "incompatible",
         "Host hello advertised an unexpected remote origin.",
@@ -518,7 +531,7 @@ export function createRemoteConnection(config: RemoteConnectionConfig): RemoteCo
       credentialGeneration: known.credentialGeneration,
     };
     const response = await fetchWithTimeout(
-      new URL("/api/remote/auth/challenge", config.origin).toString(),
+      new URL("/api/remote/auth/challenge", activeOrigin).toString(),
       {
         method: "POST",
         headers: { "content-type": "application/json" },
@@ -540,7 +553,7 @@ export function createRemoteConnection(config: RemoteConnectionConfig): RemoteCo
       hostHelloNonce: helloNonce,
       challengeId: challenge.challengeId,
       deviceId: known.deviceId,
-      origin: config.origin,
+      origin: activeOrigin,
       clientHello: {
         webBuildVersion: config.webBuildVersion,
         supportedProtocolRange: CLIENT_PROTOCOL_RANGE,
@@ -548,7 +561,7 @@ export function createRemoteConnection(config: RemoteConnectionConfig): RemoteCo
       },
     };
     const response = await fetchWithTimeout(
-      new URL("/api/remote/negotiate", config.origin).toString(),
+      new URL("/api/remote/negotiate", activeOrigin).toString(),
       {
         method: "POST",
         headers: { "content-type": "application/json" },
@@ -568,7 +581,7 @@ export function createRemoteConnection(config: RemoteConnectionConfig): RemoteCo
     signal?: AbortSignal,
   ): Promise<RemoteSessionFacts> => {
     const sessionFacts = {
-      origin: config.origin,
+      origin: activeOrigin,
       protocolVersion: negotiated.protocolVersion,
       authenticationVersion: negotiated.authenticationVersion,
       capabilityDigest: negotiated.capabilityDigest,
@@ -592,7 +605,7 @@ export function createRemoteConnection(config: RemoteConnectionConfig): RemoteCo
     const route =
       kind === "product" ? "/api/remote/auth/session" : "/api/remote/auth/server-proxy-session";
     const response = await fetchWithTimeout(
-      new URL(route, config.origin).toString(),
+      new URL(route, activeOrigin).toString(),
       {
         method: "POST",
         headers: { "content-type": "application/json" },
@@ -632,14 +645,17 @@ export function createRemoteConnection(config: RemoteConnectionConfig): RemoteCo
     },
   ): Promise<RemoteSessionFacts> => {
     const signal = options?.signal;
-    await atConnectionStage("identity", async () =>
-      verifyHelloIdentity(await fetchHello(signal), known),
-    );
+    activeOrigin = config.origin;
+    await atConnectionStage("identity", async () => {
+      const answered = await fetchHello(signal);
+      await verifyHelloIdentity(answered, known);
+      activeOrigin = answered.origin;
+    });
     if (options?.token !== undefined) assertCurrentAttempt(options.token);
     const challenge = await atConnectionStage("session", () => requestChallenge(known, signal));
     if (options?.token !== undefined) assertCurrentAttempt(options.token);
     const helloForNegotiate = await atConnectionStage("identity", async () => {
-      const answered = await fetchHello(signal);
+      const answered = await fetchHello(signal, activeOrigin);
       if (options?.token !== undefined) assertCurrentAttempt(options.token);
       await verifyHelloIdentity(answered, known);
       return answered;
@@ -928,7 +944,7 @@ export function createRemoteConnection(config: RemoteConnectionConfig): RemoteCo
     }
     const headers: Record<string, string> = {
       ...callerHeaders,
-      origin: config.origin,
+      origin: activeOrigin,
       "sec-fetch-site": "same-origin",
       "x-octant-device-proof": signed.proofHeader,
       cookie: `${SESSION_COOKIE_NAME}=${session.sessionId}`,
@@ -940,7 +956,7 @@ export function createRemoteConnection(config: RemoteConnectionConfig): RemoteCo
     }
     // The gateway refuses a request whose path and query differ from the
     // canonical form the proof signs (sorted query keys), so send that form.
-    return fetch(new URL(canonical, config.origin).toString(), {
+    return fetch(new URL(canonical, activeOrigin).toString(), {
       method,
       headers,
       body: safe ? null : bodyBytes.byteLength === 0 ? null : (bodyBytes as unknown as BodyInit),
@@ -1044,6 +1060,8 @@ function sessionNeedsRenewal(session: RemoteSessionFacts, nowMs: number): boolea
 interface AnsweredHostHello {
   readonly hello: HostHelloV1;
   readonly clientNonce: string;
+  /** The host's origin the hello came from: the primary, or another route a route choice dialled. */
+  readonly origin: string;
 }
 
 /**
