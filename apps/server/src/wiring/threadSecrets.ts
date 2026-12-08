@@ -41,8 +41,13 @@ import {
 import {
   ThreadSecretService,
   type ThreadSecretAuthority,
+  type ThreadSecretCaller,
   type ThreadSecretServiceOptions,
 } from "../threadSecrets/threadSecretService";
+import {
+  WEBHOOK_SECRET_CONSUMER,
+  type WebhookSecretCard,
+} from "../automation/routineProposalTools";
 import { threadSecretsJournal } from "../threadSecrets/threadSecretsJournal";
 import {
   threadSecretOperations,
@@ -440,6 +445,38 @@ function withLifetime(
     close: () => {
       operations.close();
       lifetime.abort();
+    },
+  };
+}
+
+/**
+ * A turn's secret-card handles as the routine tool may spend them on a
+ * webhook endpoint's pasted secret: checked first, redeemed once.
+ */
+export function webhookSecretCard(
+  service: Pick<ThreadSecretService, "inspectHandle" | "redeem">,
+  caller: ThreadSecretCaller,
+): WebhookSecretCard {
+  return {
+    inspect: (handle, signal) => {
+      const checked = service.inspectHandle({
+        consumerId: WEBHOOK_SECRET_CONSUMER.id,
+        caller,
+        handle,
+        signal,
+      });
+      return checked.status === "available" ? "available" : checked.failure;
+    },
+    redeem: async (handle, signal) => {
+      const redeemed = await service.redeem({
+        consumerId: WEBHOOK_SECRET_CONSUMER.id,
+        caller,
+        handle,
+        signal,
+      });
+      return redeemed.status === "redeemed"
+        ? { status: "redeemed", value: redeemed.value, done: redeemed.done }
+        : redeemed;
     },
   };
 }

@@ -4,6 +4,7 @@ import { createCredentialTool } from "../credentials/credentialTool";
 import {
   closeSecretCardsOnMessage,
   recordDeclineReasonAsMessageSent,
+  webhookSecretCard,
   workThreadSecrets,
   type ThreadSecretTurnFacts,
 } from "./threadSecrets";
@@ -1101,6 +1102,8 @@ export function wireWork(deps: WorkDependencies) {
       readonly windowId: WindowId;
       readonly thread: WorkThread;
       readonly routineRun?: AutomationRunReference;
+      /** The running turn, on this host only; a server Project's turn has none here. */
+      readonly turnId?: unknown;
     }) => {
       const routineTurn = {
         windowId: input.windowId,
@@ -1118,6 +1121,33 @@ export function wireWork(deps: WorkDependencies) {
         const access = readRoutineLevel();
         return access === undefined ? undefined : workThreadAccessOf(access).executionPolicy;
       };
+      // A secret card's handle is the turn's own: only a person's turn on this
+      // host, which could have answered the card, may spend one.
+      const webhookSecrets =
+        routineTurn.isAutomationOrigin || input.turnId === undefined
+          ? undefined
+          : webhookSecretCard(threadSecretFacts.service, {
+              windowId: String(input.windowId),
+              threadId: String(input.thread.id),
+              turnId: String(input.turnId),
+              authority: () => {
+                const current = workThreadProjection.read(input.thread.id);
+                const posture = readRoutinePosture();
+                return current === undefined ||
+                  posture === undefined ||
+                  posture === "plan" ||
+                  !threadSecretFacts.windowCurrent(input.windowId) ||
+                  current.lifecycle !== "active" ||
+                  String(current.projectId) !== String(input.thread.projectId)
+                  ? undefined
+                  : {
+                      mode: "work" as const,
+                      strict: resolveThreadStrict(String(input.thread.id)),
+                      commandsConfined: false,
+                    };
+              },
+              signal: new AbortController().signal,
+            });
       // A Work thread's card is answered only by the person: a device paired
       // below Full answers just the child requests its own turns raised, so
       // an ask the routine tools hold to the person needs nothing more here.
@@ -1169,6 +1199,7 @@ export function wireWork(deps: WorkDependencies) {
         createRoutineProposalTools({
           ...routineTurn,
           proposals: routineProposalService,
+          ...(webhookSecrets === undefined ? {} : { webhookSecrets }),
           ...(askWorkRoutineConfirm === undefined
             ? {}
             : { askWebhookConfirm: askWorkRoutineConfirm }),

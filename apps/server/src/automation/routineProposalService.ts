@@ -99,6 +99,11 @@ export interface WebhookRoutineCreateInput {
   readonly runLevel?: AutomationRunLevel;
   /** The routine's conditions, folding, maximum age and replay key, as Webhook source keys. */
   readonly keys?: Readonly<Record<string, string>>;
+  /**
+   * The agent will give the endpoint a pasted secret, so an existing endpoint
+   * whose scheme mints its own is refused before anything is made.
+   */
+  readonly pastesSecret?: boolean;
   readonly active?: boolean;
   readonly signal?: AbortSignal;
 }
@@ -131,6 +136,18 @@ export type WebhookRoutineCreator = (
   input: WebhookRoutineCreateInput,
 ) => Promise<WebhookRoutineCreateOutcome>;
 
+/**
+ * Sets a Stripe or signed-body endpoint's pasted secret, answering with the
+ * outcome's kind only. Bound with the spoke's endpoints.
+ */
+export type WebhookSecretSetter = (
+  endpointId: string,
+  secret: string,
+) => Promise<
+  | { readonly status: "set"; readonly published: boolean }
+  | { readonly status: "refused"; readonly kind: string }
+>;
+
 interface PendingProposal {
   readonly view: RoutineAgentRequest;
   readonly windowId: WindowId;
@@ -161,6 +178,7 @@ export class RoutineProposalService {
   readonly #options: RoutineProposalServiceOptions;
   #createRequested: RequestedRoutineCreator | undefined;
   #createWebhook: WebhookRoutineCreator | undefined;
+  #setWebhookSecret: WebhookSecretSetter | undefined;
   #armFinishWait: FinishWaitArmer | undefined;
   #armsForTurn: (turn: FinishWaitTurn) => boolean = () => false;
   #management: RoutineManagementOperations | undefined;
@@ -189,6 +207,16 @@ export class RoutineProposalService {
    */
   bindWebhookCreator(create: WebhookRoutineCreator): void {
     this.#createWebhook = create;
+  }
+
+  bindWebhookSecretSetter(set: WebhookSecretSetter): void {
+    this.#setWebhookSecret = set;
+  }
+
+  async setWebhookSecret(endpointId: string, secret: string): ReturnType<WebhookSecretSetter> {
+    return this.#setWebhookSecret === undefined
+      ? { status: "refused", kind: "unsupported" }
+      : this.#setWebhookSecret(endpointId, secret);
   }
 
   async createWebhook(input: WebhookRoutineCreateInput): Promise<WebhookRoutineCreateOutcome> {

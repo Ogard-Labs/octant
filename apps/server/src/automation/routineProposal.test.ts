@@ -2831,6 +2831,111 @@ describe("webhook routines an agent proposes", () => {
     expect(createWebhook).toHaveBeenCalledTimes(1);
   });
 
+  /** A secret card's handles as a turn holds them: each one is spent by its first use. */
+  function secretCard(handles: Record<string, string>) {
+    const live = new Map(Object.entries(handles));
+    return {
+      inspect: (handle: string) => (live.has(handle) ? "available" : "expired") as never,
+      redeem: async (handle: string) => {
+        const value = live.get(handle);
+        live.delete(handle);
+        return value === undefined
+          ? ({ status: "refused", failure: "expired" } as const)
+          : ({ status: "redeemed", value, done: () => undefined } as const);
+      },
+    };
+  }
+
+  function secretTools(options: {
+    readonly scheme: "stripe" | "hmac-sha256" | "github";
+    readonly handles: Record<string, string>;
+  }) {
+    const proposals = new RoutineProposalService({ uuid, now: () => NOW_MS });
+    const createWebhook = vi.fn(async () => ({
+      status: "created" as const,
+      routineId: "bb000000-0000-4000-8000-000000000203",
+      endpointId: "AAAAAAAAAAAAAAAAAAAAAA",
+      scheme: options.scheme,
+      webhookPath: "/hooks/AAAAAAAAAAAAAAAAAAAAAA",
+      webhookUrl: "https://hub.example/hooks/AAAAAAAAAAAAAAAAAAAAAA",
+      published: true,
+      ...(options.scheme === "stripe" ? { awaitingSecret: true } : {}),
+      endpointCreated: true,
+      paused: false,
+    }));
+    const setSecret = vi.fn(async () => ({ status: "set" as const, published: true }));
+    proposals.bindWebhookCreator(createWebhook);
+    proposals.bindWebhookSecretSetter(setSecret);
+    const tools = createRoutineProposalTools({
+      windowId,
+      thread: { id: THREAD, mode: "work", projectId: PROJECT },
+      isAutomationOrigin: false,
+      proposals,
+      webhookSecrets: secretCard(options.handles),
+      readPosture: () => "full-access",
+      startsActiveAtFullAccess: () => true,
+      readStrict: () => false,
+      readOutsideContent: () => false,
+      now: () => NOW_MS,
+    });
+    const call = (extra: Record<string, unknown>) =>
+      tools.execute({
+        name: "octant_propose_routine",
+        inputJson: JSON.stringify({
+          name: "Payments",
+          prompt: "Record the payment.",
+          trigger: "webhook",
+          requestedByPerson: true,
+          ...extra,
+        }),
+      });
+    return { call, createWebhook, setSecret };
+  }
+
+  it("sets a Stripe or signed-body endpoint's secret from a secret-card handle and never returns the value", async () => {
+    for (const [scheme, extra] of [
+      ["stripe", {}],
+      ["hmac-sha256", { webhookSignatureHeader: "x-signature" }],
+    ] as const) {
+      const value =
+        scheme === "stripe" ? "whsec_from-the-card-0123456789" : "sender-secret-0123456789";
+      const { call, setSecret } = secretTools({ scheme, handles: { "handle-1": value } });
+      const answer = await call({
+        webhookScheme: scheme,
+        webhookSecretHandle: "handle-1",
+        ...extra,
+      });
+      expect(answer).toMatchObject({ result: { status: "created", secret: "set" } });
+      expect(setSecret).toHaveBeenCalledWith("AAAAAAAAAAAAAAAAAAAAAA", value);
+      expect(JSON.stringify(answer)).not.toContain(value);
+      expect(JSON.stringify(answer)).not.toContain("handle-1");
+    }
+  });
+
+  it("refuses a handle for a scheme that mints its own secret, and an expired or spent handle", async () => {
+    const minted = secretTools({ scheme: "github", handles: { "handle-1": "x".repeat(20) } });
+    expect(
+      await minted.call({ webhookScheme: "github", webhookSecretHandle: "handle-1" }),
+    ).toMatchObject({ isError: true, result: { reason: "invalid-routine-input" } });
+    expect(minted.createWebhook).not.toHaveBeenCalled();
+
+    const stripe = secretTools({
+      scheme: "stripe",
+      handles: { "handle-1": "whsec_" + "y".repeat(20) },
+    });
+    expect(
+      await stripe.call({ webhookScheme: "stripe", webhookSecretHandle: "handle-2" }),
+    ).toMatchObject({ isError: true, result: { reason: "secret-expired" } });
+    expect(stripe.createWebhook).not.toHaveBeenCalled();
+    // A handle is spent by its first use; a second routine cannot reuse it.
+    await stripe.call({ webhookScheme: "stripe", webhookSecretHandle: "handle-1" });
+    expect(
+      await stripe.call({ webhookScheme: "stripe", webhookSecretHandle: "handle-1" }),
+    ).toMatchObject({ isError: true, result: { reason: "secret-expired" } });
+    expect(stripe.createWebhook).toHaveBeenCalledTimes(1);
+    expect(stripe.setSecret).toHaveBeenCalledTimes(1);
+  });
+
   it("makes a signed-body endpoint with the header, encoding and prefix an agent names, and refuses them for another scheme", async () => {
     const proposals = new RoutineProposalService({ uuid, now: () => NOW_MS });
     const createWebhook = vi.fn(async () => ({

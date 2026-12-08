@@ -163,6 +163,7 @@ import { wireCode } from "./wiring/code";
 import { threadHasWork } from "./code/threadCleanupWork";
 import { wireBrowser } from "./wiring/browser";
 import { BROWSER_SECRET_CONSUMER } from "./browser/browserToolDefinition";
+import { WEBHOOK_SECRET_CONSUMER } from "./automation/routineProposalTools";
 import { wireCodeRuntime } from "./wiring/codeRuntime";
 import { wireDevices } from "./wiring/devices";
 import { wireCodeTooling } from "./wiring/codeTooling";
@@ -886,6 +887,8 @@ export function startOctantServer(
     installThreadSecrets(threadSecrets);
     const unregisterBrowserSecretConsumer = threadSecrets.registerConsumer(BROWSER_SECRET_CONSUMER);
     yield* Effect.addFinalizer(() => Effect.sync(() => unregisterBrowserSecretConsumer()));
+    const unregisterWebhookSecretConsumer = threadSecrets.registerConsumer(WEBHOOK_SECRET_CONSUMER);
+    yield* Effect.addFinalizer(() => Effect.sync(() => unregisterWebhookSecretConsumer()));
     const {
       threadKeepsSandbox,
       isHarnessProvider,
@@ -2335,6 +2338,7 @@ export function startOctantServer(
       coordinatorService,
       playbookService,
       hostSiblingThreadsSlot,
+      threadSecretFacts,
     });
     const benchmarkThreadPurge: BenchmarkThreadPurgeSlot = {};
     const { benchmarkRoutes, benchmarkRunner } = wireBenchmarks({

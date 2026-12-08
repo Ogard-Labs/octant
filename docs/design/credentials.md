@@ -272,12 +272,15 @@
 - **Thread secrets.** An agent in a Code or Work thread may ask the person for a
   secret its work needs: a login, an API key, a token, a PIN, a pairing code, or
   an account password for `sudo` (maintainer decisions, 2026-11-24 and
-  2026-12-04). Built. Two host consumers register for `handle` redemptions:
+  2026-12-04). Built. Three host consumers register for `handle` redemptions:
   Computer use on this Mac (`type-secret` into verified password fields,
   [Computer use plugin](computer-use.md#computer-use-plugin); maintainer
-  decisions, 2026-11-24 and 2026-11-28; disposable desktops deferred), and the
+  decisions, 2026-11-24 and 2026-11-28; disposable desktops deferred), the
   Browser tool (`octant_browser` `type-secret` into verified editable/credential
-  inputs on both desktop and headless pages; maintainer decision, 2026-12-04).
+  inputs on both desktop and headless pages; maintainer decision, 2026-12-04),
+  and a webhook endpoint's pasted secret (`octant_propose_routine`
+  `webhookSecretHandle` for a Stripe or signed-body endpoint,
+  [Hub and spokes](hub-and-spokes.md); maintainer decision, 2026-12-08).
   - **Request.** The agent calls `octant_request_secret` naming the secret, a
     label, an optional kind (`token` default, or `account-password`), a reason,
     an optional setup page, up to eight fields and an optional delivery (`file`
