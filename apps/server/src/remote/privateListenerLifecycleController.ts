@@ -63,13 +63,15 @@ export interface SelfMadePrivateListenerConfig extends Omit<PrivateListenerConfi
 export type RequestedPrivateListenerConfig = PrivateListenerConfig | SelfMadePrivateListenerConfig;
 
 /**
- * One private address the host found while its listener is on. `served` is
- * served now; `not-named` is left out because a pasted certificate does not
- * name it; `not-served` did not bind and is tried again at the next reread.
+ * One private address the host has. `served` is served now; `not-named` is
+ * left out because a pasted certificate does not name it; `not-served` is not
+ * served yet: the listener is off, or the address did not bind and is tried
+ * again at the next reread.
  */
 export interface PrivateListenerHostAddress {
   readonly address: string;
-  readonly origin: string;
+  /** Null while the listener is off, before a port is chosen. */
+  readonly origin: string | null;
   readonly addressClass: PrivateListenerHostExposureClass;
   readonly primary: boolean;
   readonly serving: "served" | "not-named" | "not-served";
@@ -102,7 +104,7 @@ export interface PrivateListenerHostStatus {
   readonly tlsPin: string | null;
   readonly keyTransition?: ListenerKeyTransition;
   readonly errorCode?: PrivateListenerFailureCode;
-  /** Every private address found, the primary first; absent while disabled. */
+  /** Every private address found, the primary first; while off, those it would serve. */
   readonly addresses?: ReadonlyArray<PrivateListenerHostAddress>;
 }
 
@@ -291,9 +293,26 @@ export function createPrivateListenerLifecycleController(
     return found.filter((each) => each.address !== primary);
   };
 
+  // While the listener is off, the addresses it would serve, so the
+  // confirmation to enable it can list them.
+  const withFoundNow = (off: PrivateListenerHostStatus): PrivateListenerHostStatus => {
+    const now = readFound();
+    if (now.length === 0) return off;
+    return {
+      ...off,
+      addresses: now.map((each) => ({
+        address: each.address,
+        origin: null,
+        addressClass: each.addressClass,
+        primary: false,
+        serving: "not-served" as const,
+      })),
+    };
+  };
+
   const status = (): PrivateListenerHostStatus => {
-    if (state === "disabled") return disabledStatus();
-    if (state === "failed") return failedStatus(errorCode ?? "bind-failed");
+    if (state === "disabled") return withFoundNow(disabledStatus());
+    if (state === "failed") return withFoundNow(failedStatus(errorCode ?? "bind-failed"));
     // Ready: project authoritative endpoint facts. `activeConfig` and
     // `gateway` are always set in the ready state.
     const config = activeConfig!;

@@ -777,7 +777,8 @@ describe("private listener lifecycle controller with a tailnet certificate", () 
 describe("a listener on every private address", () => {
   const directories: string[] = [];
   afterEach(() => {
-    for (const directory of directories.splice(0)) rmSync(directory, { recursive: true, force: true });
+    for (const directory of directories.splice(0))
+      rmSync(directory, { recursive: true, force: true });
   });
 
   function setup(initial: ReadonlyArray<PrivateListenerAddress>, primaryOrigin: string) {
@@ -828,6 +829,14 @@ describe("a listener on every private address", () => {
     origin: "https://100.64.0.7:8443",
     tls: "self-made",
   } as const;
+
+  it("lists the addresses it would serve while off, so enabling can name them", () => {
+    const { controller } = setup([TAILSCALE, LAN], "https://100.64.0.7:8443");
+    expect(controller.status().addresses).toEqual([
+      { ...TAILSCALE, origin: null, primary: false, serving: "not-served" },
+      { ...LAN, origin: null, primary: false, serving: "not-served" },
+    ]);
+  });
 
   it("serves a second private address on the same key and pin", async () => {
     const { controller, served, routes } = setup([TAILSCALE, LAN], "https://100.64.0.7:8443");
