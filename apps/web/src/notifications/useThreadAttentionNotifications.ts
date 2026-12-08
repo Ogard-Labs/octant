@@ -91,7 +91,9 @@ export function useThreadAttentionNotifications(
       raised.current,
     );
     raised.current = outcome.raised;
-    const announce = announceStopsOncePerClient(outcome.announce);
+    const announce = announceStopsOncePerClient(outcome.announce, {
+      watched: stops.filter((stop) => windowFocused && stop.threadId === watchedThreadId),
+    });
     const delivery = desktopNotificationDelivery(mode, announce, {
       windowFocused,
       inAppNotices,

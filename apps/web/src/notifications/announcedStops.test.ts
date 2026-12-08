@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import { announceStopsOncePerClient } from "./announcedStops";
 import { evaluateThreadAttention, type ThreadStopSignal } from "./threadAttention";
 
@@ -24,10 +24,24 @@ const workFailure = (turnId: string): ThreadStopSignal => ({
 function load(
   stops: ReadonlyArray<ThreadStopSignal>,
   storage: Pick<Storage, "getItem" | "setItem">,
+  watchedThreadId?: string,
 ) {
-  const outcome = evaluateThreadAttention({ signals: [], stops, windowFocused: false });
-  return announceStopsOncePerClient(outcome.announce, storage);
+  const windowFocused = watchedThreadId !== undefined;
+  const outcome = evaluateThreadAttention({
+    signals: [],
+    stops,
+    windowFocused,
+    ...(watchedThreadId === undefined ? {} : { watchedThreadId }),
+  });
+  return announceStopsOncePerClient(outcome.announce, {
+    watched: stops.filter((stop) => windowFocused && stop.threadId === watchedThreadId),
+    storage,
+  });
 }
+
+afterEach(() => {
+  Reflect.deleteProperty(globalThis, "localStorage");
+});
 
 describe("announcing a stopped turn once per client", () => {
   it("announces a standing Work failure on the first load only, and a newer failed turn once more", () => {
@@ -43,6 +57,35 @@ describe("announcing a stopped turn once per client", () => {
     const { turnId: _turnId, ...older } = workFailure("turn-1");
     expect(load([older], storage)).toEqual([older]);
     expect(load([older], storage)).toEqual([older]);
+  });
+
+  it("does not announce on a later load a stop the person watched happen", () => {
+    const storage = memoryStorage();
+    expect(load([workFailure("turn-1")], storage, "work-a")).toEqual([]);
+    expect(load([workFailure("turn-1")], storage)).toEqual([]);
+    expect(load([workFailure("turn-2")], storage)).toEqual([workFailure("turn-2")]);
+  });
+
+  it("starts remembering again over a stored record it cannot read", () => {
+    const storage = memoryStorage();
+    storage.setItem("octant.notifications.announced-stops.v1", "not json");
+    expect(load([workFailure("turn-1")], storage)).toEqual([workFailure("turn-1")]);
+    expect(load([workFailure("turn-1")], storage)).toEqual([]);
+  });
+
+  it("announces as before when this browser blocks reading its storage at all", () => {
+    Object.defineProperty(globalThis, "localStorage", {
+      configurable: true,
+      get: () => {
+        throw new Error("The operation is insecure.");
+      },
+    });
+    const outcome = evaluateThreadAttention({
+      signals: [],
+      stops: [workFailure("turn-1")],
+      windowFocused: false,
+    });
+    expect(announceStopsOncePerClient(outcome.announce)).toEqual([workFailure("turn-1")]);
   });
 
   it("announces as before when this browser will not store what it announced", () => {
