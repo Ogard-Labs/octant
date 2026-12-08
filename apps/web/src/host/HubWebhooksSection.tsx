@@ -160,7 +160,7 @@ const REFUSALS: Readonly<Record<string, string>> = {
 
 /** A signed-body sender signs the body alone (hub-and-spokes.md, Webhook triggers). */
 const SIGNED_BODY_HINT =
-  "The sender signs only the body: its query and headers are not signed, and a captured delivery can be sent again. Give each routine on this endpoint a replay key so a repeat starts nothing.";
+  "The sender signs only the body: its query and headers are not signed, and a captured delivery can be sent again. Give each automation on this endpoint a replay key so a repeat starts nothing.";
 
 interface Minted {
   readonly endpointId: string;

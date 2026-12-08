@@ -133,7 +133,7 @@ export function webhookExpressionNeverPresent(expression: WebhookExpression): st
   const { name } = expression;
   if (expression.kind === "headers") {
     if (publicEntranceDropsHeader(name))
-      return `the public entrance drops the ${name} header before any routine reads it`;
+      return `the public entrance drops the ${name} header before it reaches the spoke`;
     if ((WEBHOOK_VERIFICATION_HEADERS as ReadonlyArray<string>).includes(name))
       return `the ${name} header only proves a delivery, and the spoke does not keep it`;
   }

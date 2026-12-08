@@ -397,8 +397,8 @@ export function createRoutineProposalTools(input: {
           const using = (endpointId: string) => {
             const count = input.proposals.countEndpointRoutines?.(endpointId);
             return count === undefined
-              ? "which every routine bound to it uses"
-              : `which ${count} ${count === 1 ? "routine uses" : "routines use"}`;
+              ? "which every automation bound to it uses"
+              : `which ${count} ${count === 1 ? "automation uses" : "automations use"}`;
           };
           const endpointSummary =
             parsed.endpointId !== undefined

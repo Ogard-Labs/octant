@@ -2973,7 +2973,7 @@ describe("webhook routines an agent proposes", () => {
     });
     expect(answer).toMatchObject({ result: { status: "created", secret: "set" } });
     expect(shown[0]).toContain(
-      "Replaces the signing secret of webhook endpoint AAAAAAAAAAAAAAAAAAAAAA, which 3 routines use.",
+      "Replaces the signing secret of webhook endpoint AAAAAAAAAAAAAAAAAAAAAA, which 3 automations use.",
     );
     expect(setSecret).toHaveBeenCalledWith("AAAAAAAAAAAAAAAAAAAAAA", value, {
       threadId: THREAD,
