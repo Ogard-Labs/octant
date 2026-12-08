@@ -235,6 +235,124 @@ describe("automation contracts", () => {
     ).toMatchObject({ eventName: "automation-definition-created@1" });
   });
 
+  const fileTrigger = {
+    kind: "file-arrival" as const,
+    directory: "Inbox",
+    includeExtensions: ["pdf"],
+    excludeDirectories: [],
+    settleSeconds: 5,
+    automaticStartLimit: 8,
+  };
+  const eventTrigger = {
+    kind: "integration-event" as const,
+    integrationId: "octant.webhooks",
+    sourceId: "endpoint",
+    filters: { endpoint: "AAAAAAAAAAAAAAAAAAAAAA" },
+    sourceIdentity: "a".repeat(64),
+    sourceLabel: "Webhook",
+    pollMinutes: 1,
+    automaticStartLimit: 8,
+  };
+
+  it("accepts an interval, weekly, file or event routine in its origin thread, with either missed-run policy", () => {
+    const inThread = {
+      ...definition,
+      targetPolicy: "same-thread" as const,
+      originThreadId: ids.run,
+    };
+    const interval = {
+      ...inThread,
+      trigger: { kind: "interval" as const, anchorAt: at, intervalMinutes: 15 },
+      nextDueAt: at,
+      nextDueResolution: undefined,
+    };
+    for (const missedRunPolicy of ["skip", "run-once"] as const) {
+      for (const mode of ["work", "code"] as const) {
+        const code =
+          mode === "code"
+            ? {
+                binding: {
+                  kind: "code" as const,
+                  hostId: "local",
+                  projectId: ids.project,
+                  projectVersion: 4,
+                  bindingRevisionId: ids.binding,
+                  repositoryId: `repo_${"b".repeat(64)}`,
+                  checkoutId: "00000000-0000-4000-8000-000000000811",
+                  worktreeReceiptId: "00000000-0000-4000-8000-000000000812",
+                },
+                executionProfile: { ...definition.executionProfile, mode: "code" as const },
+                deliveryTarget: { ...target, mode: "code" as const },
+              }
+            : {};
+        const withMode = { mode, ...code };
+        expect(persists({ ...inThread, ...withMode, missedRunPolicy })).toBeDefined();
+        expect(persists({ ...interval, ...withMode, missedRunPolicy })).toBeDefined();
+        for (const event of [fileTrigger, eventTrigger]) {
+          expect(
+            persists({
+              ...inThread,
+              ...withMode,
+              missedRunPolicy,
+              trigger: event,
+              nextDueAt: null,
+              nextDueResolution: undefined,
+            }),
+          ).toBeDefined();
+        }
+      }
+    }
+    // A one-time routine in its thread is a follow-up, which still runs late
+    // rather than never.
+    expect(() =>
+      persists({
+        ...inThread,
+        trigger: { kind: "once", scheduledAt: weeklyDueAt },
+        missedRunPolicy: "skip",
+        nextDueAt: weeklyDueAt,
+        nextDueResolution: undefined,
+      }),
+    ).toThrow();
+    // The host sets the thread; a routine in a thread always names it.
+    expect(() => persists({ ...interval, originThreadId: undefined })).toThrow();
+  });
+
+  it("still refuses a file or event routine in Chat", () => {
+    const chatAuthority = {
+      ...approvalAuthority,
+      filesystem: false,
+      shell: false,
+      git: false,
+      subagents: false,
+    };
+    const chat = {
+      ...definition,
+      mode: "chat" as const,
+      binding: {
+        kind: "chat" as const,
+        hostId: "local",
+        projectId: ids.project,
+        projectVersion: 4,
+      },
+      executionProfile: { ...definition.executionProfile, mode: "chat" as const },
+      authorityProfile: {
+        ...definition.authorityProfile,
+        requested: chatAuthority,
+        effective: chatAuthority,
+      },
+      deliveryTarget: { ...target, mode: "chat" as const },
+      nextDueAt: null,
+      nextDueResolution: undefined,
+    };
+    for (const event of [fileTrigger, eventTrigger]) {
+      for (const targetPolicy of ["new-thread", "same-thread"] as const) {
+        expect(() =>
+          persists({ ...chat, trigger: event, targetPolicy, originThreadId: ids.run }),
+        ).toThrow();
+      }
+    }
+  });
+
   it("takes one level choice on a Work or Code routine: the Project's, or a named one", () => {
     expect(persists({ ...definition, runLevel: "full-access" })).toBeDefined();
     expect(persists({ ...definition, projectLevel: "opted-in" })).toBeDefined();
