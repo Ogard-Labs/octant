@@ -3451,13 +3451,61 @@ describe("following up and answering a helper on another member", () => {
         sent.push(["follow-up", ...input]);
         return followUp;
       },
-      answer: async (...input) => {
-        sent.push(["answer", ...input]);
+      // As the real port does: what it can settle here comes back before the
+      // person is asked, and nothing is sent once they decline.
+      answer: async (parentThreadId, requestId, questionId, text, confirm) => {
+        if (answered.status !== "answered") return answered;
+        if (confirm !== undefined && !(await confirm())) return { status: "declined" };
+        sent.push(["answer", parentThreadId, requestId, questionId, text]);
         return answered;
       },
     };
     return { remote, sent };
   }
+
+  it("sends a follow-up and an answer without the whitespace around them", async () => {
+    const { remote, sent } = remoteControls({ status: "steered", memberId: ids.member });
+    const { set } = tool({ remote, mode: "work" });
+
+    await call(set, { operation: "follow-up", runId: REQUEST, message: "Also run the linter\n" });
+    await call(set, {
+      operation: "answer",
+      runId: REQUEST,
+      requestId: QUESTION_ID,
+      answer: "  Q2\n",
+    });
+
+    expect(sent).toEqual([
+      ["follow-up", String(ids.thread), REQUEST, "Also run the linter"],
+      ["answer", String(ids.thread), REQUEST, QUESTION_ID, "Q2"],
+    ]);
+  });
+
+  it("asks the person nothing under Strict for an answer the helper cannot take", async () => {
+    for (const status of ["not-found", "request-not-found", "secret-question-forbidden"] as const) {
+      const { remote } = remoteControls({ status: "steered", memberId: ids.member }, { status });
+      const asks: string[] = [];
+      const { set } = tool({
+        remote,
+        mode: "work",
+        strict: true,
+        ask: async (summary) => {
+          asks.push(summary);
+          return "approved";
+        },
+      });
+
+      const result = await call(set, {
+        operation: "answer",
+        runId: REQUEST,
+        requestId: QUESTION_ID,
+        answer: "Q2",
+      });
+
+      expect(result).toMatchObject({ isError: true });
+      expect(asks).toEqual([]);
+    }
+  });
 
   it("sends a follow-up to a helper on another member with no version, and names the new request", async () => {
     const { remote, sent } = remoteControls({
@@ -3545,5 +3593,55 @@ describe("following up and answering a helper on another member", () => {
 
       expect(result).toMatchObject({ isError: true, result: { error: status } });
     }
+  });
+
+  it("hands on only the asked-for helper's question, and marks the thread only for words it returns", async () => {
+    const OTHER = "00000000-0000-4000-8000-0000000000f4";
+    const OTHER_QUESTION = "00000000-0000-4000-8000-0000000000f5";
+    const marked: string[] = [];
+    let markable = true;
+    const remote: RemoteDelegationPort = {
+      start: async () => ({ status: "refused", reason: "unused", message: "unused" }) as never,
+      list: () => [
+        {
+          requestId: REQUEST,
+          memberId: ids.member,
+          state: "running",
+          resultAvailable: false,
+          waitingOn: { kind: "question", requestId: QUESTION_ID },
+        },
+        {
+          requestId: OTHER,
+          memberId: ids.member,
+          state: "running",
+          resultAvailable: false,
+          waitingOn: { kind: "question", requestId: OTHER_QUESTION },
+        },
+      ],
+      questionOf: (_parentThreadId, requestId) => ({
+        prompt: requestId === REQUEST ? "Which quarter?" : "Which region?",
+        options: ["A", "B"],
+      }),
+      markQuestionRead: (_parentThreadId, requestId) => {
+        marked.push(requestId);
+        return markable;
+      },
+    };
+    const { set } = tool({ remote, mode: "work" });
+
+    const one = await call(set, { operation: "status", runId: REQUEST });
+
+    expect(JSON.stringify(one.result)).toContain("Which quarter?");
+    expect(JSON.stringify(one.result)).not.toContain("Which region?");
+    expect(marked).toEqual([REQUEST]);
+
+    markable = false;
+    const unmarked = await call(set, { operation: "status", runId: OTHER });
+    expect(JSON.stringify(unmarked.result)).not.toContain("Which region?");
+    expect(unmarked.result).toMatchObject({
+      remoteChildren: [
+        { requestId: OTHER, waitingOn: { kind: "question", requestId: OTHER_QUESTION } },
+      ],
+    });
   });
 });

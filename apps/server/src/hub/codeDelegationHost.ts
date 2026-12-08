@@ -96,6 +96,8 @@ export interface CodeDelegationServices {
         readonly latestActive: boolean;
         /** The provider the thread's latest turn ran on, which a new turn continues. */
         readonly providerInstanceId?: string | undefined;
+        /** Archived, marked Done or put away by the person here. */
+        readonly closed?: boolean;
       }
     | undefined
   >;
@@ -253,6 +255,9 @@ export function createCodeDelegationHost(services: CodeDelegationServices): Peer
           ? { status: "steered" }
           : { status: "refused", kind: "thread-busy" };
       }
+      // A thread the person here closed stays closed: a peer's follow-up does
+      // not reopen it.
+      if (thread.closed === true) return { status: "refused", kind: "thread-closed" };
       // A person here may have raised the thread's level; a peer's turn never
       // runs above the level the delegation started it at.
       if (!thread.asksFirst) return { status: "refused", kind: "posture-unavailable" };

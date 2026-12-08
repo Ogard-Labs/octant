@@ -472,6 +472,29 @@ describe("the Work thread a delegation becomes on the receiving spoke", () => {
       });
       expect(started).toEqual([]);
     });
+
+    it("starts no follow-up turn on a thread the person here marked Done or archived", async () => {
+      for (const closed of [{ done: true }, { archived: true }] as const) {
+        const started: unknown[] = [];
+        const { host } = services({
+          ...finishedThread,
+          readThread: () => ({ ...finishedThread.readThread(), ...closed }),
+          turns: {
+            ...finishedThread.turns,
+            startFirstTurn: async (_scope, command) => {
+              started.push(command);
+              return { kind: "accepted" };
+            },
+          },
+        });
+
+        expect(await host.continueThread?.(followUp)).toEqual({
+          status: "refused",
+          kind: "thread-closed",
+        });
+        expect(started).toEqual([]);
+      }
+    });
   });
 });
 

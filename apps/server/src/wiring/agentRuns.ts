@@ -881,6 +881,9 @@ export function forwardRemoteDelegation(holder: {
       (await holder.port?.followUp?.(...args)) ?? { status: "not-found" },
     answer: async (...args: RemoteDelegationArgs<"answer">) =>
       (await holder.port?.answer?.(...args)) ?? { status: "not-found" },
+    questionOf: (...args: RemoteDelegationArgs<"questionOf">) => holder.port?.questionOf?.(...args),
+    markQuestionRead: (...args: RemoteDelegationArgs<"markQuestionRead">) =>
+      holder.port?.markQuestionRead?.(...args) ?? false,
   };
 }
 

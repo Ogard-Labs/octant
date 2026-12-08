@@ -232,6 +232,18 @@ export class DelegatingSpokeService {
    * Kept in memory only: the next read after a restart asks the member again.
    */
   readonly #pending = new Map<string, DelegationPendingRequest>();
+  /**
+   * The question the parent was last marked as reading, per open child, so a
+   * question handed on again does not mark the parent again.
+   */
+  readonly #questionRead = new Map<string, string>();
+  /**
+   * The request each follow-up still awaiting acceptance follows up. Kept in
+   * memory, not with the request: an older build refuses a state file with a
+   * field it does not know and would start over empty. After a restart a
+   * resent follow-up gets a new id.
+   */
+  readonly #followUpOf = new Map<string, string>();
 
   constructor(options: DelegatingSpokeOptions) {
     this.#options = options;
@@ -250,14 +262,17 @@ export class DelegatingSpokeService {
     const sent = this.#find(requestId);
     const pending = this.#pending.get(requestId);
     if (sent === undefined || pending === undefined) return false;
-    return (
+    const questionId = String(pending.requestId);
+    if (this.#questionRead.get(requestId) === questionId) return true;
+    const marked =
       this.#options.parent.ingest({
         threadId: sent.parent.threadId,
         sourceLabel: peerSourceLabel(String(sent.targetMemberId)),
-        contentReference: `delegation-question:${String(pending.requestId)}`,
+        contentReference: `delegation-question:${questionId}`,
         correlationId: (this.#options.uuid ?? randomUUID)(),
-      }) !== "refused"
-    );
+      }) !== "refused";
+    if (marked) this.#questionRead.set(requestId, questionId);
+    return marked;
   }
 
   /** Every delegation this host sent for a parent thread, newest last. */
@@ -378,7 +393,9 @@ export class DelegatingSpokeService {
     // which the target answers idempotently, so it never runs a second child.
     const pendingRequest = this.#options.state
       .load()
-      .sent.find((entry) => isSameStart(entry, command));
+      .sent.find(
+        (entry) => !this.#followUpOf.has(String(entry.requestId)) && isSameStart(entry, command),
+      );
     const requestId =
       pendingRequest?.requestId ?? decodeRequestId((this.#options.uuid ?? randomUUID)());
     const request: DelegationRequest = {
@@ -565,8 +582,10 @@ export class DelegatingSpokeService {
         delegatedFrom: delegatedFromParent(sent.parent, target.self),
       });
     }
-    if (status.pending === undefined) this.#pending.delete(String(sent.requestId));
-    else this.#pending.set(String(sent.requestId), status.pending);
+    if (status.pending === undefined) {
+      this.#pending.delete(String(sent.requestId));
+      this.#questionRead.delete(String(sent.requestId));
+    } else this.#pending.set(String(sent.requestId), status.pending);
     if (status.state !== "completed" || status.result === undefined) {
       this.#update(sent.requestId, { state: status.state });
       if (status.state === "failed") this.#options.onResultOwed?.(sent.parent.threadId);
@@ -731,7 +750,7 @@ export class DelegatingSpokeService {
       (entry) =>
         entry.state === "awaiting-acceptance" &&
         entry.task === message &&
-        String(entry.followUpOf) === String(sent.requestId) &&
+        this.#followUpOf.get(String(entry.requestId)) === String(sent.requestId) &&
         entry.parent.threadId === sent.parent.threadId &&
         String(entry.targetMemberId) === String(sent.targetMemberId),
     );
@@ -754,11 +773,11 @@ export class DelegatingSpokeService {
             authority: sent.authority,
             state: "awaiting-acceptance",
             task: message,
-            followUpOf: sent.requestId,
             sentAt,
           },
         ],
       });
+      this.#followUpOf.set(String(followUpRequestId), String(sent.requestId));
     }
     const answer = await this.#control(sent, PEER_DELEGATION_ROUTES.followUp, {
       requestId: sent.requestId,
@@ -847,6 +866,9 @@ export class DelegatingSpokeService {
         !KNOWN_CONTROL_REFUSALS.has(refusal.reason)
       )
         return { status: "remote-unsupported" };
+      // A member that says to try again has decided nothing: a follow-up keeps
+      // its new id, since the member may have started the turn before failing.
+      if (!isDefiniteAnswer(refusal)) return { status: "target-unreachable" };
       if (refusal.reason === "unknown-request") return { status: "unknown-request" };
       return { status: "refused-by-target", ...refusal };
     }
@@ -904,11 +926,19 @@ export class DelegatingSpokeService {
     });
   }
 
+  /** Drops what this host remembers in memory about one child. */
+  #forget(requestId: string): void {
+    this.#pending.delete(requestId);
+    this.#questionRead.delete(requestId);
+    this.#followUpOf.delete(requestId);
+  }
+
   #find(requestId: string): SentDelegation | undefined {
     return this.#options.state.load().sent.find((entry) => String(entry.requestId) === requestId);
   }
 
   #remove(requestId: DelegationRequestId): void {
+    this.#forget(String(requestId));
     const current = this.#options.state.load();
     this.#options.state.save({
       ...current,
@@ -917,6 +947,11 @@ export class DelegatingSpokeService {
   }
 
   #update(requestId: DelegationRequestId, change: Partial<SentDelegation>): void {
+    if (change.state !== undefined && change.state !== "awaiting-acceptance")
+      this.#followUpOf.delete(String(requestId));
+    // An ended child waits on nobody, whatever its member last reported.
+    if (change.state === "completed" || change.state === "failed" || change.state === "cancelled")
+      this.#forget(String(requestId));
     const current = this.#options.state.load();
     this.#options.state.save({
       ...current,
@@ -994,12 +1029,12 @@ export class DelegatingSpokeService {
 
 /**
  * A pending record the same start would recreate: same parent, target, Project,
- * authority and task. A pending follow-up is never one, even with the same words.
+ * authority and task. The caller leaves out pending follow-ups, which are never
+ * one even with the same words.
  */
 function isSameStart(entry: SentDelegation, command: DelegationStartCommand): boolean {
   return (
     entry.state === "awaiting-acceptance" &&
-    entry.followUpOf === undefined &&
     entry.task === command.task &&
     entry.parent.mode === command.parent.mode &&
     entry.parent.threadId === command.parent.threadId &&
@@ -1012,18 +1047,14 @@ function isSameStart(entry: SentDelegation, command: DelegationStartCommand): bo
 }
 
 /**
- * The task text, and the request a follow-up follows up, are needed only while
- * the target has not answered; any later state drops them.
+ * The task text is needed only while the target has not answered; any later
+ * state drops it.
  */
 function updated(entry: SentDelegation, change: Partial<SentDelegation>): SentDelegation {
-  const { task: _task, followUpOf: _followUpOf, ...rest } = entry;
+  const { task: _task, ...rest } = entry;
   const next = { ...rest, ...change };
   if (next.state !== "awaiting-acceptance") return next;
-  return {
-    ...next,
-    ...(entry.task === undefined ? {} : { task: entry.task }),
-    ...(entry.followUpOf === undefined ? {} : { followUpOf: entry.followUpOf }),
-  };
+  return { ...next, ...(entry.task === undefined ? {} : { task: entry.task }) };
 }
 
 /** The thread reference a request carries so the target knows which thread asked. */
@@ -1152,7 +1183,6 @@ const KNOWN_CONTROL_REFUSALS: ReadonlySet<string> = new Set([
  * gateway that is closed answers 503 with no body), is the target not
  * answering: the cancel stays owed instead of being treated as decided.
  */
-
 function isDefiniteAnswer(refusal: {
   readonly httpStatus: number;
   readonly reason: string;

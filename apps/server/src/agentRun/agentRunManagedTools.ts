@@ -33,6 +33,7 @@ import {
   type AgentsToolUnavailableTarget,
   type RemoteDelegationPort,
   type RemoteHelperCancel,
+  type RemoteHelperEntry,
   type RemoteHelperRead,
 } from "./agentRunDelegation";
 import type { AgentRunOrchestrationService } from "./agentRunOrchestrationService";
@@ -578,7 +579,9 @@ function parseInput(inputJson: string): AgentsToolInput | undefined {
     ...(runIds === undefined ? {} : { runIds }),
     ...(waitFor === undefined ? {} : { waitFor }),
     ...(expectedVersion === undefined ? {} : { expectedVersion }),
-    ...(message === undefined ? {} : { message }),
+    // Trimmed as `task` is: a member's wire and state keep trimmed text only,
+    // and a trailing newline from the model is not part of what it means.
+    ...(message === undefined ? {} : { message: message.trim() }),
     ...(timeoutMs === undefined ? {} : { timeoutMs }),
     ...(outputSchema === undefined
       ? {}
@@ -586,10 +589,21 @@ function parseInput(inputJson: string): AgentsToolInput | undefined {
     ...(untilOutput === undefined ? {} : { untilOutput }),
     ...(offset === undefined ? {} : { offset }),
     ...(typeof requestId === "string" ? { requestId } : {}),
-    // Trimmed as the person's card trims it; the journal keeps no space at
-    // either end of an answer.
     ...(typeof answerText === "string" ? { answer: answerText.trim() } : {}),
   };
+}
+
+/**
+ * A listed remote helper as `status` returns it: a question's words stay only
+ * when the thread could be marked as reading them; otherwise its kind and id.
+ */
+function withQuestionRead(entry: RemoteHelperEntry, mark: () => boolean): RemoteHelperEntry {
+  const waiting = entry.waitingOn;
+  if (waiting?.kind !== "question" || "secret" in waiting || waiting.prompt === undefined)
+    return entry;
+  return mark()
+    ? entry
+    : { ...entry, waitingOn: { kind: "question", requestId: waiting.requestId } };
 }
 
 function isTerminal(status: AgentRunLifecycleStatus): boolean {
@@ -1064,15 +1078,26 @@ export function createAgentsManagedTools(options: AgentsManagedToolsOptions): Ap
     text: string,
     signal: AbortSignal | undefined,
   ) => {
-    if (options.strict?.() === true) {
-      const allowed = await options.ask?.(
-        "Let this thread's agent answer its helper's question on another member? Under Strict you are asked before it does.",
-        signal,
-      );
-      if (allowed !== "approved") return failure("answer-declined");
-    }
-    const outcome = await answerRemote(options.parentThreadId, requestId, questionId, text);
+    // Under Strict the person is asked only once the host knows the answer
+    // can be sent: never for another thread's helper, an approval or a secret.
+    const confirm =
+      options.strict?.() === true
+        ? async () =>
+            (await options.ask?.(
+              "Let this thread's agent answer its helper's question on another member? Under Strict you are asked before it does.",
+              signal,
+            )) === "approved"
+        : undefined;
+    const outcome = await answerRemote(
+      options.parentThreadId,
+      requestId,
+      questionId,
+      text,
+      confirm,
+    );
     switch (outcome.status) {
+      case "declined":
+        return failure("answer-declined");
       case "not-found":
         return failure("run-not-found");
       case "request-not-found":
@@ -1153,17 +1178,39 @@ export function createAgentsManagedTools(options: AgentsManagedToolsOptions): Ap
           .parentSummary(options.parentThreadId as AgentRun["parentThreadId"])
           .filter((entry) => input.runId === undefined || String(entry.runId) === input.runId);
         // Helpers on other members are listed from this host's own records:
-        // ids and states, no text, so listing them reads nothing from outside.
-        // They carry no words, so each is its own least form, and one waiting
-        // on a person there is held to the same room as a waiting local row.
-        const remoteRows = (options.remote?.list?.(options.parentThreadId) ?? [])
+        // ids and states. A question's words are the member's, so they are
+        // sized here but reach the model only for the rows the answer keeps,
+        // once the thread is marked as reading them. Each row is held to the
+        // same budget as a local one: a waiting row keeps its room, and its
+        // words come last.
+        const remote = options.remote;
+        const remoteRows = (remote?.list?.(options.parentThreadId) ?? [])
           .filter((entry) => input.runId === undefined || entry.requestId === input.runId)
           .map((entry) => {
-            const row =
+            const row: RemoteHelperEntry =
               entry.waitingOn === undefined && entry.state === "waiting-for-approval"
-                ? { ...entry, waitingOn: { kind: "person-at-member" as const } }
+                ? { ...entry, waitingOn: { kind: "person-at-member" } }
                 : entry;
-            return { full: row, bare: row, waiting: row.waitingOn !== undefined };
+            const waiting = row.waitingOn;
+            const plain = { full: row, bare: row, waiting: waiting !== undefined };
+            if (waiting?.kind !== "question" || "secret" in waiting) return plain;
+            const words = remote?.questionOf?.(options.parentThreadId, row.requestId);
+            if (words === undefined) return plain;
+            const full: RemoteHelperEntry = {
+              ...row,
+              waitingOn: { ...waiting, prompt: words.prompt, options: words.options },
+            };
+            const fits =
+              Buffer.byteLength(JSON.stringify(full.waitingOn), "utf8") <= QUESTION_WORDS_BYTES;
+            const bare: RemoteHelperEntry = {
+              ...row,
+              waitingOn: {
+                ...waiting,
+                wordsWithheld: true,
+                message: fits ? QUESTION_WORDS_LEFT_OUT_MESSAGE : QUESTION_WORDS_WITHHELD_MESSAGE,
+              },
+            };
+            return { full: fits ? full : bare, bare, waiting: true };
           });
         const local = budgetedAgentRunChildren(
           children.map((entry) => {
@@ -1241,7 +1288,20 @@ export function createAgentsManagedTools(options: AgentsManagedToolsOptions): Ap
               : { ...child, waitingOn: markedWords(run, child.waitingOn) };
           }),
         };
-        return answer(carried);
+        return answer(
+          carried.remoteChildren === undefined
+            ? carried
+            : {
+                ...carried,
+                remoteChildren: carried.remoteChildren.map((entry) =>
+                  withQuestionRead(
+                    entry,
+                    () =>
+                      remote?.markQuestionRead?.(options.parentThreadId, entry.requestId) === true,
+                  ),
+                ),
+              },
+        );
       }
 
       if (input.operation === "delegate") {

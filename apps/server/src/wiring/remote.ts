@@ -1874,6 +1874,30 @@ export function wireRemote(deps: RemoteDependencies) {
     clock: () => new Date().toISOString(),
   });
   /**
+   * A delegated thread's newest turn: its id, and the key its transcript
+   * records steered words under (the Work turn's request, the Code turn).
+   */
+  const newestDelegatedTurn = (
+    mode: "work" | "code",
+    threadId: string,
+  ): { readonly turnId: string; readonly turnKey: string } | undefined => {
+    if (mode === "work") {
+      const turn = deps.workTurnProjection.latestForThread(decodeWorkThreadId(threadId));
+      return turn === undefined
+        ? undefined
+        : { turnId: String(turn.turnId), turnKey: String(turn.requestId) };
+    }
+    const started = persistence.journal.latestThreadEvents({
+      aggregateType: "code-operation",
+      threadId,
+      kind: "conversation-turn-started",
+      limit: 1,
+    })[0];
+    return started === undefined
+      ? undefined
+      : { turnId: String(started.aggregateId), turnKey: String(started.aggregateId) };
+  };
+  /**
    * Steers the sender's follow-up into a delegated thread's running turn,
    * framed as host-relayed words apart from the person's, and records it as
    * the sender's agent. A turn under the provider's own reviewer takes none.
@@ -1881,18 +1905,11 @@ export function wireRemote(deps: RemoteDependencies) {
   const steerDelegatedTurn =
     (mode: "work" | "code") =>
     async (threadId: string, turnId: string, message: string, sender: EventActor) => {
-      const newest =
-        mode === "work"
-          ? deps.workTurnProjection.latestForThread(decodeWorkThreadId(threadId))?.turnId
-          : persistence.journal.latestThreadEvents({
-              aggregateType: "code-operation",
-              threadId,
-              kind: "conversation-turn-started",
-              limit: 1,
-            })[0]?.aggregateId;
       // The live turn must still be the delegated one: a person may have
-      // started their own since the host checked.
-      if (newest === undefined || String(newest) !== turnId) return "not-steered" as const;
+      // started their own since the host checked. The transcript key comes
+      // from the same read, so the line lands on the turn that was checked.
+      const newest = newestDelegatedTurn(mode, threadId);
+      if (newest === undefined || newest.turnId !== turnId) return "not-steered" as const;
       const live = deps.liveTurns.connection(threadId);
       const steer = live?.connection.steer;
       if (live === undefined || steer === undefined || !turnTakesHelperQuestion(live))
@@ -1903,21 +1920,11 @@ export function wireRemote(deps: RemoteDependencies) {
         ),
       );
       if (outcome !== "steered") return "not-steered" as const;
-      const turnKey =
-        mode === "work"
-          ? deps.workTurnProjection.latestForThread(decodeWorkThreadId(threadId))?.requestId
-          : persistence.journal.latestThreadEvents({
-              aggregateType: "code-operation",
-              threadId,
-              kind: "conversation-turn-started",
-              limit: 1,
-            })[0]?.aggregateId;
-      if (turnKey === undefined) return "steered" as const;
       try {
         const record = journalThreadMessageSteered(persistence.journal, {
           mode,
           threadId,
-          turnKey: String(turnKey),
+          turnKey: newest.turnKey,
           messageId: randomUUID(),
           body: message,
           steeredAt: new Date().toISOString(),
@@ -1977,6 +1984,8 @@ export function wireRemote(deps: RemoteDependencies) {
                   workingDirectory: thread.workingDirectory,
                   providerInstanceId: String(thread.providerInstanceId),
                   modelId: String(thread.modelId),
+                  done: thread.completionConfirmed === true || thread.completedAt !== undefined,
+                  archived: thread.lifecycle !== "active",
                 };
           },
           steer: steerDelegatedTurn("work"),
@@ -2017,6 +2026,12 @@ export function wireRemote(deps: RemoteDependencies) {
         approvals: deps.nativeHarnessApprovals,
         questions: deps.nativeHarnessQuestions,
         readSession: (threadId) => nativeHarnessSessions.read(threadId),
+        newestTurn: (threadId) => {
+          const view = nativeHarnessSessions.read(threadId);
+          if (view === undefined) return undefined;
+          return newestDelegatedTurn(view.session.mode === "work" ? "work" : "code", threadId)
+            ?.turnId;
+        },
       }),
       uuid: randomUUID,
     }),

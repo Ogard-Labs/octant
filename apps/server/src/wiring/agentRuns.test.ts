@@ -207,6 +207,14 @@ describe("the running server's port to helpers on other members", () => {
         note("answer", args);
         return { status: "not-found" };
       },
+      questionOf: (...args) => {
+        note("questionOf", args);
+        return undefined;
+      },
+      markQuestionRead: (...args) => {
+        note("markQuestionRead", args);
+        return false;
+      },
     };
     return port;
   }
@@ -219,7 +227,7 @@ describe("the running server's port to helpers on other members", () => {
     expect(Object.keys(forwarded).sort()).toEqual(Object.keys(full).sort());
 
     holder.port = full;
-    const sentinels = (name: string) => [`${name}-1`, `${name}-2`, `${name}-3`, `${name}-4`];
+    const sentinels = (name: string) => [1, 2, 3, 4, 5].map((index) => `${name}-${String(index)}`);
     for (const name of Object.keys(full)) {
       const method: unknown = Reflect.get(forwarded, name);
       if (typeof method === "function") await method(...sentinels(name));

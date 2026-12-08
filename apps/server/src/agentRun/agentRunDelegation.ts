@@ -162,8 +162,27 @@ export interface RemoteDelegationPort {
       readonly load?: "light" | "busy" | "heavy";
     }>
   >;
-  /** The helpers this thread started on other members, from this host's own records. */
+  /**
+   * The helpers this thread started on other members, from this host's own
+   * records. A question one waits on is named without its words: listing
+   * reads nothing from outside, so it marks nothing.
+   */
   readonly list?: (parentThreadId: string) => ReadonlyArray<RemoteHelperEntry>;
+  /**
+   * The words of the question a helper this thread started waits on, as its
+   * member last reported them. For this host to size an answer with; they
+   * reach the model only after `markQuestionRead` marked the thread.
+   */
+  readonly questionOf?: (
+    parentThreadId: string,
+    requestId: string,
+  ) => { readonly prompt: string; readonly options: ReadonlyArray<string> } | undefined;
+  /**
+   * Marks the thread as reading that question, once per question however
+   * often it is handed on. False when the mark cannot be recorded, so the
+   * words stay out.
+   */
+  readonly markQuestionRead?: (parentThreadId: string, requestId: string) => boolean;
   /**
    * Reads one helper this thread started on another member. Another thread's
    * request answers `not-found`. A completed helper's text is framed as outside
@@ -200,12 +219,15 @@ export interface RemoteDelegationPort {
    * Answers the pending question, not a secret, of a helper this thread
    * started on another member. Another thread's request answers `not-found`,
    * and an approval or a secret question is refused, before anything is sent.
+   * `confirm` (the person's ask under Strict) runs only after those checks,
+   * so nobody is asked for an answer that could never be sent.
    */
   readonly answer?: (
     parentThreadId: string,
     requestId: string,
     questionId: string,
     answer: string,
+    confirm?: () => Promise<boolean>,
   ) => Promise<RemoteHelperAnswer>;
 }
 
@@ -227,7 +249,13 @@ export type RemoteHelperFollowUp =
 
 export type RemoteHelperAnswer =
   | RemoteHelperControlRefusal
-  | { readonly status: "request-not-found" | "secret-question-forbidden" | "invalid-answer" }
+  | {
+      readonly status:
+        | "request-not-found"
+        | "secret-question-forbidden"
+        | "invalid-answer"
+        | "declined";
+    }
   | { readonly status: "answered"; readonly memberId: string };
 
 /**
@@ -244,6 +272,9 @@ export type RemoteHelperWait =
       readonly requestId: string;
       readonly prompt?: string;
       readonly options?: ReadonlyArray<string>;
+      /** Set, with why, when the answer could not carry the words. */
+      readonly wordsWithheld?: true;
+      readonly message?: string;
     };
 
 /**

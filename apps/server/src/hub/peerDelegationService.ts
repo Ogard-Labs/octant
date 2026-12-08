@@ -111,6 +111,7 @@ export type ContinuedThread =
       readonly status: "refused";
       readonly kind:
         | "thread-busy"
+        | "thread-closed"
         | "thread-unavailable"
         | "provider-unavailable"
         | "posture-unavailable"
@@ -121,12 +122,18 @@ export type ContinuedThread =
 /**
  * The delegated thread's own request waiting on its person, and the answer
  * to one of its questions. Requests of the thread's own helpers stay with
- * this host.
+ * this host. Both read only while the delegated turn is the thread's newest:
+ * a question in a turn the person here started is theirs. `undescribed`
+ * means a request waits that no description fits on the wire.
  */
 export interface DelegatedThreadRequests {
-  readonly pending: (threadId: string) => DelegationPendingRequest | undefined;
+  readonly pending: (
+    threadId: string,
+    turnId: string,
+  ) => DelegationPendingRequest | "undescribed" | undefined;
   readonly answer: (
     threadId: string,
+    turnId: string,
     questionId: string,
     answer: string,
     actor: EventActor,
@@ -179,6 +186,7 @@ export type DelegationRefusalKind =
   | "thread-unavailable"
   | "start-failed"
   | "thread-busy"
+  | "thread-closed"
   | "request-not-found"
   | "secret-question-forbidden"
   | "invalid-answer"
@@ -574,12 +582,27 @@ export class PeerDelegationService {
     }
     const delegation = this.#received(String(answer.requestId), principal);
     if (delegation === undefined) return refusal("unknown-request");
-    if (this.#options.currentPeer(principal.memberId)?.grant.delegation === undefined)
-      return refusal("delegation-not-granted");
+    // An answer acts in the delegated thread as a follow-up does, so it meets
+    // the same gates: delegated work on here, and the sender's grant still
+    // covering this Project at the delegated level.
+    if (!this.accepting()) return refusal("not-accepting");
+    const admitted = this.#admission(
+      {
+        requestId: delegation.requestId,
+        projectId: delegation.projectId,
+        task: answer.answer,
+        authority: delegation.authority,
+        delegatedFrom: delegation.delegatedFrom,
+      },
+      principal,
+      delegation.authority,
+    );
+    if (!admitted()) return refusal("delegation-not-granted");
     const requests = this.#options.requests;
     if (requests === undefined) return refusal("request-not-found");
     const answered = requests.answer(
       delegation.threadId,
+      delegation.turnId,
       String(answer.questionId),
       answer.answer,
       decodeEventActor({
@@ -659,13 +682,16 @@ export class PeerDelegationService {
       found.delegation.turnId,
     );
     if (reading === undefined) return refusal("thread-unavailable");
-    const pending =
+    const waiting =
       withRequest && (reading.state === "running" || reading.state === "waiting-for-approval")
-        ? this.#options.requests?.pending(found.delegation.threadId)
+        ? this.#options.requests?.pending(found.delegation.threadId, found.delegation.turnId)
         : undefined;
+    // A request no description fits is still a person being waited on: the
+    // sender reads the state alone as its person here.
+    const pending = waiting === "undescribed" ? undefined : waiting;
     const delegation: DelegationStatus = {
       requestId: found.delegation.requestId,
-      state: reading.state,
+      state: waiting === "undescribed" ? "waiting-for-approval" : reading.state,
       ...(reading.state === "completed"
         ? { result: this.#result(found.delegation, found.selfMemberId, reading) }
         : {}),

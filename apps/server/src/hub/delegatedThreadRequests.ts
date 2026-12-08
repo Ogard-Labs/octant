@@ -13,7 +13,8 @@ import type { DelegatedThreadRequests } from "./peerDelegationService";
  * a helper the thread started stays with this host's person. A question's
  * words pass through the same mode redaction a parent agent reads here, and
  * an approval or a secret question carries none. Only a pending, non-secret
- * question takes an answer; an approval is never one.
+ * question takes an answer; an approval is never one. Nothing counts once the
+ * person here has started a newer turn on the thread: its questions are theirs.
  */
 export function createDelegatedThreadRequests(sources: {
   readonly approvals: {
@@ -24,7 +25,11 @@ export function createDelegatedThreadRequests(sources: {
   };
   readonly questions: Pick<NativeHarnessQuestionStore, "waiting" | "answer">;
   readonly readSession: (threadId: string) => NativeHarnessSessionView | undefined;
+  /** The thread's newest turn, which must be the delegated one. */
+  readonly newestTurn: (threadId: string) => string | undefined;
 }): DelegatedThreadRequests {
+  const isDelegatedTurn = (threadId: string, turnId: string) =>
+    sources.newestTurn(threadId) === turnId;
   const ownQuestion = (threadId: string, questionId: string) =>
     sources
       .readSession(threadId)
@@ -35,7 +40,8 @@ export function createDelegatedThreadRequests(sources: {
           question.source === undefined,
       );
   return {
-    pending: (threadId) => {
+    pending: (threadId, turnId) => {
+      if (!isDelegatedTurn(threadId, turnId)) return undefined;
       const view = sources.readSession(threadId);
       if (view === undefined) return undefined;
       const mode = view.session.mode === "work" ? "work" : "code";
@@ -79,17 +85,35 @@ export function createDelegatedThreadRequests(sources: {
             return [{ askedAt: item.askedAt, request }];
           }),
       ].sort((left, right) => left.askedAt.localeCompare(right.askedAt));
-      const first = waits[0];
-      if (first === undefined) return undefined;
-      try {
-        return decodeDelegationPendingRequest(first.request);
-      } catch {
-        // A request this member cannot describe within the wire bounds is
-        // reported as waiting on a person here, with nothing to answer.
-        return undefined;
+      if (waits.length === 0) return undefined;
+      // A request this member cannot describe within the wire bounds gives
+      // way to the next one that fits; when none fits the sender still learns
+      // a person is waited on, with nothing to answer.
+      for (const wait of waits) {
+        try {
+          return decodeDelegationPendingRequest(wait.request);
+        } catch {
+          continue;
+        }
       }
+      return "undescribed";
     },
-    answer: (threadId: string, questionId: string, answer: string, actor: EventActor) => {
+    answer: (
+      threadId: string,
+      turnId: string,
+      questionId: string,
+      answer: string,
+      actor: EventActor,
+    ) => {
+      if (!isDelegatedTurn(threadId, turnId)) return "request-not-found";
+      // A question still journaled as pending whose waiter is gone (this
+      // member restarted) can take no answer.
+      if (
+        !sources.questions
+          .waiting()
+          .some((wait) => wait.threadId === threadId && wait.questionId === questionId)
+      )
+        return "request-not-found";
       const item = ownQuestion(threadId, questionId);
       if (item === undefined) return "request-not-found";
       if (item.secret === true) return "secret-question-forbidden";

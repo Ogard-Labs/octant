@@ -7,6 +7,9 @@ const OWN_QUESTION = "22222222-2222-4222-8222-222222222222";
 const HELPER_QUESTION = "33333333-3333-4333-8333-333333333333";
 const SECRET_QUESTION = "44444444-4444-4444-8444-444444444444";
 const APPROVAL = "55555555-5555-4555-8555-555555555555";
+/** The turn the delegation started; a person's own later turn is another. */
+const TURN = "99999999-9999-4999-8999-999999999999";
+const PERSON_TURN = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 const SENDER = decodeEventActor({
   kind: "peer-agent",
   actorId: "66666666-6666-4666-8666-666666666666",
@@ -21,8 +24,13 @@ function thread(input: {
     readonly askedAt: string;
     readonly secret?: true;
     readonly helper?: true;
+    /** Options too many or too long for the wire. */
+    readonly oversized?: true;
+    /** Journaled as pending, but its live waiter is gone (the member restarted). */
+    readonly orphaned?: true;
   }>;
   readonly approvals?: ReadonlyArray<{ readonly id: string; readonly askedAt: string }>;
+  readonly newestTurn?: string;
 }) {
   const answers: Array<{ readonly questionId: string; readonly answer: string }> = [];
   const view = {
@@ -30,7 +38,10 @@ function thread(input: {
     questions: input.questions.map((question) => ({
       id: question.id,
       prompt: "Which quarter, in /Users/someone/notes?",
-      options: ["Q1", "Q2"],
+      options:
+        question.oversized === true
+          ? Array.from({ length: 21 }, (_, index) => `Option ${String(index + 1)}`)
+          : ["Q1", "Q2"],
       status: "pending",
       askedAt: question.askedAt,
       ...(question.secret === true ? { secret: true } : {}),
@@ -49,13 +60,17 @@ function thread(input: {
         (input.approvals ?? []).map(({ id }) => ({ threadId: THREAD, approvalId: id })),
     },
     questions: {
-      waiting: () => input.questions.map(({ id }) => ({ threadId: THREAD, questionId: id })),
+      waiting: () =>
+        input.questions
+          .filter((question) => question.orphaned !== true)
+          .map(({ id }) => ({ threadId: THREAD, questionId: id })),
       answer: (_threadId, questionId, answer) => {
         answers.push({ questionId, answer });
         return "answered";
       },
     },
     readSession: (threadId) => (threadId === THREAD ? view : undefined),
+    newestTurn: (threadId) => (threadId === THREAD ? (input.newestTurn ?? TURN) : undefined),
   });
   return { requests, answers };
 }
@@ -69,7 +84,7 @@ describe("a delegated thread's requests as its sender sees them", () => {
       ],
     });
 
-    const pending = requests.pending(THREAD);
+    const pending = requests.pending(THREAD, TURN);
 
     expect(pending).toMatchObject({ kind: "question", requestId: OWN_QUESTION });
     expect(JSON.stringify(pending)).not.toContain("/Users/someone");
@@ -84,8 +99,11 @@ describe("a delegated thread's requests as its sender sees them", () => {
       questions: [{ id: SECRET_QUESTION, askedAt: "2026-12-08T10:00:00.000Z", secret: true }],
     });
 
-    expect(approval.requests.pending(THREAD)).toEqual({ kind: "approval", requestId: APPROVAL });
-    expect(secret.requests.pending(THREAD)).toEqual({
+    expect(approval.requests.pending(THREAD, TURN)).toEqual({
+      kind: "approval",
+      requestId: APPROVAL,
+    });
+    expect(secret.requests.pending(THREAD, TURN)).toEqual({
       kind: "question",
       requestId: SECRET_QUESTION,
       secret: true,
@@ -102,14 +120,56 @@ describe("a delegated thread's requests as its sender sees them", () => {
       approvals: [{ id: APPROVAL, askedAt: "2026-12-08T10:00:00.000Z" }],
     });
 
-    expect(requests.answer(THREAD, APPROVAL, "yes", SENDER)).toBe("request-not-found");
-    expect(requests.answer(THREAD, HELPER_QUESTION, "Q1", SENDER)).toBe("request-not-found");
-    expect(requests.answer(THREAD, SECRET_QUESTION, "hunter2", SENDER)).toBe(
+    expect(requests.answer(THREAD, TURN, APPROVAL, "yes", SENDER)).toBe("request-not-found");
+    expect(requests.answer(THREAD, TURN, HELPER_QUESTION, "Q1", SENDER)).toBe("request-not-found");
+    expect(requests.answer(THREAD, TURN, SECRET_QUESTION, "hunter2", SENDER)).toBe(
       "secret-question-forbidden",
     );
     expect(answers).toEqual([]);
 
-    expect(requests.answer(THREAD, OWN_QUESTION, "Q2", SENDER)).toBe("answered");
+    expect(requests.answer(THREAD, TURN, OWN_QUESTION, "Q2", SENDER)).toBe("answered");
     expect(answers).toEqual([{ questionId: OWN_QUESTION, answer: "Q2" }]);
+  });
+
+  it("reports and answers nothing once a turn the member's person started is the thread's newest", () => {
+    const { requests, answers } = thread({
+      questions: [{ id: OWN_QUESTION, askedAt: "2026-12-08T10:00:00.000Z" }],
+      newestTurn: PERSON_TURN,
+    });
+
+    expect(requests.pending(THREAD, TURN)).toBeUndefined();
+    expect(requests.answer(THREAD, TURN, OWN_QUESTION, "Q1", SENDER)).toBe("request-not-found");
+    expect(answers).toEqual([]);
+  });
+
+  it("refuses an answer to a question whose live waiter is gone", () => {
+    const { requests, answers } = thread({
+      questions: [{ id: OWN_QUESTION, askedAt: "2026-12-08T10:00:00.000Z", orphaned: true }],
+    });
+
+    expect(requests.answer(THREAD, TURN, OWN_QUESTION, "Q1", SENDER)).toBe("request-not-found");
+    expect(answers).toEqual([]);
+  });
+
+  it("describes the next request when the oldest does not fit the wire", () => {
+    const { requests } = thread({
+      questions: [
+        { id: HELPER_QUESTION, askedAt: "2026-12-08T10:00:00.000Z", oversized: true },
+        { id: OWN_QUESTION, askedAt: "2026-12-08T10:01:00.000Z" },
+      ],
+    });
+
+    expect(requests.pending(THREAD, TURN)).toMatchObject({
+      kind: "question",
+      requestId: OWN_QUESTION,
+    });
+  });
+
+  it("says the thread waits on its person, with no words, when no request fits the wire", () => {
+    const { requests } = thread({
+      questions: [{ id: OWN_QUESTION, askedAt: "2026-12-08T10:00:00.000Z", oversized: true }],
+    });
+
+    expect(requests.pending(THREAD, TURN)).toBe("undescribed");
   });
 });

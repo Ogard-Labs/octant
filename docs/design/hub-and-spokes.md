@@ -1865,18 +1865,31 @@ grant and that the thread is one it started for A, steers the message into the
 delegated turn while it runs, and starts a new turn on a finished thread at
 the delegated level, under a new request id that reports back to A as a new
 result. That turn is one billed turn on B, under B's sign-ins and never one
-that refuses helper runs. A keeps the new id before it sends, so a lost answer
-leaves the turn found by A's poll, and the same follow-up sent again to the same
-helper reuses it (the same words to another helper get a new id). B remembers
+that refuses helper runs. B starts no new turn on a thread its person marked
+Done, put away or archived (`thread-closed`): a peer's follow-up never reopens
+it. A keeps the new id before it sends, so a lost answer, or a B that says to
+try again (408, 429 or a 5xx), leaves the turn found by A's poll, and the same
+follow-up sent again to the same helper reuses it (the same words to another
+helper get a new id). Which helper a pending follow-up follows is kept in
+memory only, because an older build refuses a state file with a field it does
+not know and would start over empty; after A restarts, a resend gets a new id
+and B may run the follow-up twice. B remembers
 the follow-up ids it steered (the last 256, in memory), and a resend that
 arrives while the first is still in flight awaits its answer, so a resend after
 a lost answer is not steered into the running turn a second time; after B
 restarts, such a resend may steer again. While the
 delegated turn waits on B's person, B's status names the request: its kind and
 id, and for a question that is not a secret its prompt and options, which A
-hands its agent only after marking the parent thread. A's agent may answer
-such a question with `answer`, over a signed answer route; B records the
-answer as A's agent (`peer-agent`, naming A and A's thread). An approval or a
+hands its agent only after marking the parent thread, once per question and
+only for words it hands on. A request B cannot describe within the wire
+bounds gives way to the next one that fits; when none fits, B reports the
+turn waiting on its person with no request named. Only the delegated turn
+counts, and only while it is the thread's newest: a question in a turn B's
+person started is theirs. A's agent may answer such a question with `answer`,
+over a signed answer route. B admits the answer as it admits a follow-up
+(delegated work on, A's grant still covering the Project at the delegated
+level) and takes it only for a question whose waiter is still live, then
+records it as A's agent (`peer-agent`, naming A and A's thread). An approval or a
 secret question carries no text and is never answered this way: approvals
 stay with B's person (Authority is checked on the host before any side
 effect), and a secret question with whoever B lets answer, since the journal

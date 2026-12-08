@@ -181,6 +181,10 @@ export function createCodeDelegationServices(input: {
           latestOperationId: latest === undefined ? undefined : String(latest.operationId),
           latestActive: latest?.status === "incomplete" || latest?.status === "waiting",
           providerInstanceId: latest === undefined ? undefined : String(latest.providerInstanceId),
+          closed:
+            view.thread.lifecycle !== "active" ||
+            view.thread.markedDoneAt !== undefined ||
+            view.thread.completedAt !== undefined,
         };
       } catch {
         return undefined;

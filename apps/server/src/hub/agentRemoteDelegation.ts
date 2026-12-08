@@ -62,25 +62,39 @@ export function createAgentRemoteDelegation(
       : undefined;
   /**
    * What the helper waits on its person for, as its member last reported it.
-   * A question's words are the member's, so they are handed on only once the
-   * parent is marked as reading them.
+   * A helper that ended waits on nothing, whatever was last reported. A
+   * question's words are the member's, so they are handed on only with
+   * `reveal`, once the parent is marked as reading them.
    */
-  const waitOf = (requestId: string, state: string): RemoteHelperWait | undefined => {
+  const waitOf = (
+    requestId: string,
+    state: string,
+    reveal: boolean,
+  ): RemoteHelperWait | undefined => {
+    if (state !== "running" && state !== "waiting-for-approval") return undefined;
     const pending = options.delegation.pendingFor(requestId);
     if (pending === undefined)
       return state === "waiting-for-approval" ? { kind: "person-at-member" } : undefined;
     const id = String(pending.requestId);
     if (pending.kind === "approval") return { kind: "approval", requestId: id };
     if ("secret" in pending) return { kind: "question", requestId: id, secret: true };
-    return options.delegation.markParentForQuestion(requestId)
+    return reveal && options.delegation.markParentForQuestion(requestId)
       ? { kind: "question", requestId: id, prompt: pending.prompt, options: pending.options }
       : { kind: "question", requestId: id };
+  };
+  /** The words of an open helper's question, for this host only (see the port). */
+  const questionOf = (parentThreadId: string, requestId: string) => {
+    const sent = ownSent(parentThreadId, requestId);
+    if (sent === undefined || (sent.state !== "running" && sent.state !== "waiting-for-approval"))
+      return undefined;
+    const pending = options.delegation.pendingFor(requestId);
+    return pending?.kind === "question" && !("secret" in pending) ? pending : undefined;
   };
   return {
     listTargets: () => options.delegation.listTargets(),
     list: (parentThreadId) =>
       options.delegation.listForParent(parentThreadId).map((entry) => {
-        const waitingOn = waitOf(String(entry.requestId), entry.state);
+        const waitingOn = waitOf(String(entry.requestId), entry.state, false);
         return {
           requestId: String(entry.requestId),
           memberId: String(entry.targetMemberId),
@@ -105,9 +119,18 @@ export function createAgentRemoteDelegation(
         piece,
       );
       if (read.status !== "in-progress") return read;
-      const waitingOn = waitOf(requestId, read.state);
+      const waitingOn = waitOf(requestId, read.state, true);
       return waitingOn === undefined ? read : { ...read, waitingOn };
     },
+    questionOf: (parentThreadId, requestId) => {
+      const pending = questionOf(parentThreadId, requestId);
+      return pending === undefined
+        ? undefined
+        : { prompt: pending.prompt, options: pending.options };
+    },
+    markQuestionRead: (parentThreadId, requestId) =>
+      questionOf(parentThreadId, requestId) !== undefined &&
+      options.delegation.markParentForQuestion(requestId),
     followUp: async (parentThreadId, requestId, message) => {
       const sent = ownSent(parentThreadId, requestId);
       if (sent === undefined) return { status: "not-found" };
@@ -129,7 +152,7 @@ export function createAgentRemoteDelegation(
           return { status: "started", memberId, requestId: String(outcome.requestId) };
       }
     },
-    answer: async (parentThreadId, requestId, questionId, answer) => {
+    answer: async (parentThreadId, requestId, questionId, answer, confirm) => {
       const sent = ownSent(parentThreadId, requestId);
       if (sent === undefined) return { status: "not-found" };
       const memberId = String(sent.targetMemberId);
@@ -140,6 +163,7 @@ export function createAgentRemoteDelegation(
         if (pending.kind === "approval") return { status: "request-not-found" };
         if ("secret" in pending) return { status: "secret-question-forbidden" };
       }
+      if (confirm !== undefined && !(await confirm())) return { status: "declined" };
       const outcome = await options.delegation.answer(requestId, questionId, answer);
       switch (outcome.status) {
         case "unknown-request":

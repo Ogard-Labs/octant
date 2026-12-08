@@ -5,6 +5,7 @@ import {
   DelegationRequestId,
   ProjectId,
   decodeCodeProjectDelegatedCode,
+  decodeEventActor,
   type DelegatedAuthority,
 } from "@octant/contracts";
 import {
@@ -77,6 +78,52 @@ function start(host: PeerDelegationHost, overrides: { authority?: DelegatedAutho
 }
 
 describe("a delegated Code thread", () => {
+  it("starts no follow-up turn on a thread the person here marked Done or archived", async () => {
+    const sender = decodeEventActor({
+      kind: "peer-agent",
+      actorId: "14141414-1414-4414-8414-141414141414",
+      memberId: "15151515-1515-4515-8515-151515151515",
+      threadId: "16161616-1616-4616-8616-161616161616",
+    });
+    for (const closed of [true, false]) {
+      const startTurn = vi.fn<CodeDelegationServices["startTurn"]>(async () => "accepted");
+      const host = createCodeDelegationHost({
+        readProject: () => codeProject(),
+        defaultProvider: () => ({ providerInstanceId: "provider-1", modelId: "model-a" }),
+        helperRunRefusal: () => undefined,
+        deliveryRepository: async () => "acme/widget",
+        createThread: async () => ({ kind: "refused" }),
+        startTurn,
+        readTurn: async () => undefined,
+        cancelTurn: async () => "already-finished",
+        readThread: async () => ({
+          checkoutId: "checkout-1",
+          asksFirst: true,
+          latestOperationId: "turn-1",
+          latestActive: false,
+          providerInstanceId: "provider-1",
+          closed,
+        }),
+        uuid: () => "00000000-0000-4000-8000-000000000009",
+      });
+
+      const continued = await host.continueThread?.({
+        threadId: "33333333-3333-4333-8333-333333333333",
+        turnId: "turn-1",
+        message: "Now the April notes.",
+        sender,
+        admissionCurrent: () => true,
+      });
+
+      expect(continued).toEqual(
+        closed
+          ? { status: "refused", kind: "thread-closed" }
+          : { status: "started", turnId: "00000000-0000-4000-8000-000000000009" },
+      );
+      expect(startTurn).toHaveBeenCalledTimes(closed ? 0 : 1);
+    }
+  });
+
   it("is offered only in a Code Project its person marked, and never above asking first", () => {
     expect(fixture().host.projectAuthority(PROJECT)).toEqual({
       projectId: PROJECT,

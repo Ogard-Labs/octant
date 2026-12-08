@@ -103,6 +103,9 @@ export interface WorkDelegationServices {
         readonly workingDirectory?: string | undefined;
         readonly providerInstanceId: string;
         readonly modelId: string;
+        /** Marked Done by the person here. */
+        readonly done?: boolean;
+        readonly archived?: boolean;
       }
     | undefined;
   /** Steers the sender's follow-up into the thread's running turn. */
@@ -256,6 +259,10 @@ export function createWorkDelegationHost(services: WorkDelegationServices): Peer
       const thread = services.readThread?.(input.threadId);
       if (thread?.bindingRevisionId === undefined)
         return { status: "refused", kind: "thread-unavailable" };
+      // A thread the person here closed stays closed: a peer's follow-up does
+      // not reopen it, as the sender's own words would not either.
+      if (thread.done === true || thread.archived === true)
+        return { status: "refused", kind: "thread-closed" };
       // As at the start: a person's own sign-in here never runs a peer's turn.
       if (services.helperRunRefusal(thread.providerInstanceId) !== undefined)
         return { status: "refused", kind: "provider-unavailable" };
