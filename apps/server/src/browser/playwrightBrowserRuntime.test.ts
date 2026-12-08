@@ -1499,6 +1499,13 @@ describe("a headless pick inside a frame in another process", () => {
       returnByValue: true,
       expression: "delete globalThis.octantPickedElement",
     });
+    // It left before the pick's cleanup detached the session it went on.
+    const forgotten = f.pageSession.send.mock.calls.findIndex(
+      ([, parameters]) => parameters?.expression === "delete globalThis.octantPickedElement",
+    );
+    expect(f.pageSession.send.mock.invocationCallOrder[forgotten]).toBeLessThan(
+      f.pageSession.detach.mock.invocationCallOrder[0] ?? 0,
+    );
     await f.runtime.closeAll();
   });
 
