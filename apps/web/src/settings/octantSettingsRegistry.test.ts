@@ -319,10 +319,11 @@ describe("octantSettingsRegistry", () => {
     ]);
     expect(section("host")?.keywords).toMatch(/lifecycle/);
     expect(section("host")?.keywords).toMatch(/diagnostics/);
-    expect(ids("general")?.slice(-5)).toEqual([
+    expect(ids("general")?.slice(-6)).toEqual([
       "user-profile",
       "your-instructions",
       "orchestration-instructions",
+      "desktop-notifications",
       "host-phone-notifications",
       "host-automation-notifications",
     ]);
@@ -774,6 +775,8 @@ const UNLISTED_SETTING_ROWS = new Set([
   "host-push-development",
   "host-push-apple",
   "host-push-google",
+  // The in-app notice switch inside Desktop notifications.
+  "desktop-notifications-in-app",
 ]);
 
 /**

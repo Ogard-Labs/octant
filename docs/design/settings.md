@@ -101,7 +101,12 @@ back), which control the composer's Tab suggestion ([Thread view](thread-view.md
 and **While a turn runs** (Steer or Queue, Steer by default, kept on this
 device only), which says what a Work or Code message sent during a turn does
 ([Thread view](thread-view.md#message-queue-and-stop)),
-and ends on Notifications (what Octant sends while a person is away); Permissions holds the files no agent may touch, then the provider tools the person blocked,
+and ends on Notifications, which opens with **Desktop notifications** (Banner,
+Sound, Banner and sound, or Off for every banner; Banner by default in the
+desktop app and Off in a browser; kept on this device only) and its **Show
+notices in the app** switch, off by default
+([Workspace: Desktop notifications](workspace.md#desktop-notifications)), then
+what Octant sends while a person is away; Permissions holds the files no agent may touch, then the provider tools the person blocked,
 then the network places and servers agents may reach (Network limits, Safe
 networks, Servers), then what a person has already allowed (remembered
 websites, remembered tool approvals, public links); the counts and waits that

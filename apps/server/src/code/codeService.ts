@@ -167,6 +167,7 @@ import {
   USAGE_RESUME_SCHEDULED,
   type UsageResumeRecord,
   type WindowsTerminalShell,
+  type CodeRuntimeWorkId,
 } from "@octant/contracts";
 import type {
   AgentProfile,
@@ -2087,6 +2088,7 @@ export class CodeService {
         ...this.#touchedIssuesFor(thread, pullRequests),
         ...this.#linkedIssuesFor(thread),
         ...this.#limitedFact(thread, works),
+        ...latestTurnFailedFact(works),
         // Rides on the row the caller was already allowed to see: `threads`
         // is the authority-filtered list, so a window never learns what a
         // thread it cannot browse is running.
@@ -2107,7 +2109,7 @@ export class CodeService {
   #limitedFact(
     thread: CodeThread,
     works: ReadonlyArray<ProjectedCodeRuntimeWork>,
-  ): { readonly limited?: ThreadUsageLimited } {
+  ): { readonly limited?: ThreadUsageLimited; readonly stoppedTurnId?: CodeRuntimeWorkId } {
     const latest = works.filter(({ work }) => work.kind === "provider-turn").at(-1)?.work;
     if (latest === undefined || latest.state !== "waiting") {
       this.#limitStops.delete(String(thread.id));
@@ -2125,7 +2127,9 @@ export class CodeService {
       limit: read.limit,
       turnId: String(latest.id),
     });
-    return stop === undefined ? {} : { limited: limitedThreadFact(stop.limit) };
+    return stop === undefined
+      ? {}
+      : { limited: limitedThreadFact(stop.limit), stoppedTurnId: latest.id };
   }
 
   #linkedIssuesFor(thread: CodeThread): {
@@ -7665,4 +7669,18 @@ async function* multiplexFileChanges(
     stop();
     await Promise.allSettled(readers);
   }
+}
+
+/**
+ * The thread's latest provider turn failed. A retry or the next message starts
+ * a newer provider turn, which replaces it. A turn a restart cut off is
+ * `interrupted`, and a fork copies the conversation, not its works, so neither
+ * reads as failed.
+ */
+function latestTurnFailedFact(works: ReadonlyArray<ProjectedCodeRuntimeWork>): {
+  readonly latestTurnFailed?: true;
+  readonly stoppedTurnId?: CodeRuntimeWorkId;
+} {
+  const latest = works.filter(({ work }) => work.kind === "provider-turn").at(-1)?.work;
+  return latest?.state === "failed" ? { latestTurnFailed: true, stoppedTurnId: latest.id } : {};
 }

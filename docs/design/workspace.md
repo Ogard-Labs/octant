@@ -576,7 +576,9 @@ within a reason, in the order the signals are listed. The jump goes to the entry
 after the open thread and wraps from the last to the first; when the open thread
 is not waiting it goes to the first, and when nothing waits it does nothing and
 the command is absent from the palette. A failed turn is not in the order: the
-thread listing reports no failure, and a status is never inferred from silence.
+thread listing reports a failed latest turn, which raises a notification (see
+[Desktop notifications](#desktop-notifications)) but is not in the jump order,
+and a status is never inferred from silence.
 A due follow-up is a reminder, not a waiting thread, and is left out. The
 Status arrangement's **Needs you** and **Ready for review** headings are the
 list-side counterpart, so no second priority group is added to the Projects tree.
@@ -5541,6 +5543,71 @@ non-loopback host is refused with an explanation and never used.
 Requests that send the window capability set
 `redirect: "error"` so a later hop cannot carry the header to an address the
 parser never judged.
+
+## Desktop notifications
+
+A thread the person is not watching raises one notification per event, for six
+reasons: a finished turn, an approval, a question, a due follow-up, a failed
+turn and a usage-limit stop. The last two take the place of "Turn finished" for
+the same thread, so one event makes one notification. Their words are fixed:
+"Turn failed" and "Usage limit reached", with the thread title and, for a
+limit, the time until the reset the host named. A notification never carries a
+provider's error text, because a banner can show on a locked screen.
+
+The host says a turn failed; the renderer never infers it. A thread's
+navigation row reports a failed latest turn until a retry or a later turn
+replaces it. Chat counts an attempt whose outcome is failed; Work counts a
+failed turn unless a host restart cut it off (journaled failed with the
+category interrupted, which Chat and Code call interrupted); Code counts a
+failed provider turn. An interrupted, cancelled or completed turn, and a turn a
+fork or branch copied from its source, report no failure; nor does a Chat
+turn an edit replaced, even once the edit was rewound. A snoozed or put-away
+thread raises neither stop. A Chat or Code stop raises only while the thread is
+unread, as the "Turn finished" it replaces does; Work threads carry no read
+state. Every row names its stop: the Chat attempt, or the Work or Code turn.
+A retry or a later turn that stops again names a new one, so it is announced
+even when no read saw the thread running in between. Each client remembers on
+its own device which stop it last announced, or showed in the thread the
+person was watching, per thread, so a standing stop is announced once per
+client, not on every window load.
+
+**Desktop notifications** in General decides how every notification reaches
+the person on this device: **Banner**, **Sound**, **Banner and sound** or
+**Off**. It is kept on this device only, never on the host. The desktop app
+starts at Banner, which keeps every banner as it was: approvals and questions
+carry the system sound, and the rest are quiet. A browser client starts at Off,
+which shows nothing, as before. In a browser, choosing a mode with banners asks
+the browser's permission from that click; the browser's own banners then show
+while the page is not in front, one per thread, and the tab's icon carries the
+waiting count the dock badge shows in the desktop app while the mode is not
+Off. A newer banner for the same thread replaces the older one and still
+alerts. A browser that refuses to construct a banner (Chrome on Android shows
+them only from a service worker, which Octant does not register) is
+remembered on that device, and the row says Banner shows nothing there while
+Sound still works. Banner and sound, and Sound, play Octant's own two sounds, shipped with the
+app (`apps/web/public/SOUNDS-LICENSE.txt`): one for a finished turn and one for
+anything that needs the person. Each plays at most once per evaluation, whether
+or not the window is in front, and a banner shown with them is shown silent, so
+the system sound never plays on top. A browser plays sound only after the first
+click or key press in the page. Off shows no banner, plays no sound and draws
+no tab count.
+
+**Show notices in the app**, off by default and kept on this device, shows an
+event announced while the window is in front as a notice inside the window, in
+the same fixed words, with **Open thread**, in place of a banner. It works in
+every mode, Off included; the sounds still follow the mode. A finished turn's
+notice leaves by itself; the others stay until dismissed, and opening the
+thread any way closes its notices. The watched thread in a focused window is
+never announced at all.
+
+What each mode's first loaded thread list holds was already waiting when the
+window loaded: it gets the banner an unfocused window always got, but no sound
+and no notice, so a reload never chimes or stacks notices for a standing list.
+Each mode sets its own baseline, so a mode whose first read failed and whose
+retry loads later does not chime either.
+
+No mode changes the Inbox, the dock badge, the jump, the sidebar's words or the
+menu bar: they are not notifications, and a stop is not in them.
 
 ## Desktop menu bar
 

@@ -231,6 +231,10 @@ export interface CodeThreadNavigationItem {
   readonly turnStartedAt?: string;
   readonly liveStep?: ThreadLiveStep;
   readonly limited?: ThreadUsageLimited;
+  /** The host says the latest turn failed; absent otherwise. */
+  readonly latestTurnFailed?: true;
+  /** The provider turn the row's failure or usage-limit stop belongs to. */
+  readonly stopId?: string;
   /** Between turns the thread waits on a pull request, since this time. */
   readonly waitingSince?: string;
   /** Running terminals owned by this thread; absent when zero. */
@@ -2698,6 +2702,8 @@ export function useCodeController(options: CodeControllerOptions) {
         readonly turnStartedAt?: string;
         readonly liveStep?: ThreadLiveStep;
         readonly limited?: ThreadUsageLimited;
+        readonly latestTurnFailed?: true;
+        readonly stopId?: string;
         readonly waitingSince?: string;
         readonly runningTerminalCount?: number;
         readonly runningSubagentCount?: number;
@@ -2712,6 +2718,8 @@ export function useCodeController(options: CodeControllerOptions) {
         ...(entry.turnStartedAt === undefined ? {} : { turnStartedAt: entry.turnStartedAt }),
         ...(entry.liveStep === undefined ? {} : { liveStep: entry.liveStep }),
         ...(entry.limited === undefined ? {} : { limited: entry.limited }),
+        ...(entry.latestTurnFailed === true ? { latestTurnFailed: true as const } : {}),
+        ...(entry.stoppedTurnId === undefined ? {} : { stopId: String(entry.stoppedTurnId) }),
         ...(entry.waitingSince === undefined ? {} : { waitingSince: entry.waitingSince }),
         ...(entry.checkoutChip === undefined ? {} : { checkoutChip: entry.checkoutChip }),
         ...(pullRequestSummaries === undefined ? {} : { pullRequestSummaries }),
@@ -2792,6 +2800,8 @@ export function useCodeController(options: CodeControllerOptions) {
               : { turnStartedAt: runtime.turnStartedAt }),
             ...(runtime?.liveStep === undefined ? {} : { liveStep: runtime.liveStep }),
             ...(runtime?.limited === undefined ? {} : { limited: runtime.limited }),
+            ...(runtime?.latestTurnFailed === true ? { latestTurnFailed: true as const } : {}),
+            ...(runtime?.stopId === undefined ? {} : { stopId: runtime.stopId }),
             ...(runtime?.waitingSince === undefined ? {} : { waitingSince: runtime.waitingSince }),
             ...(runtime?.checkoutChip === undefined ? {} : { checkoutChip: runtime.checkoutChip }),
             ...(runtime?.pullRequestSummaries === undefined
