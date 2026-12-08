@@ -661,27 +661,6 @@ async function handleCommand(
       origin,
     );
   }
-  // A device the host's person did not pair at Full may lower a thread but
-  // never raise one to Full access, which is chosen at a window on this host
-  // or on a device they paired there. A routine's runs are held to the same
-  // line: such a device neither sets up or moves a routine where its runs
-  // would take Full access nor changes, resumes, runs or confirms a held run
-  // of one whose runs take it. Pausing and archiving stay open to it.
-  const aboveGrant =
-    body.kind === "create-automation" ||
-    body.kind === "update-automation" ||
-    body.kind === "resume-automation" ||
-    body.kind === "run-now-automation" ||
-    body.kind === "confirm-automation-run"
-      ? routineCommandRunsAboveDeviceGrant(dependencies, context.principal, body)
-      : undefined;
-  if (aboveGrant !== undefined) {
-    return jsonResponse(
-      decodeAutomationCommandResult(commandFailure("unauthorized", aboveDeviceGrant(aboveGrant))),
-      200,
-      origin,
-    );
-  }
   // Letting a routine merge the pull requests it opens is the person's standing
   // permission for work nobody watches, so only a window on this host grants it.
   if (
@@ -720,6 +699,29 @@ async function handleCommand(
   const denial = authorizeCommandProject(dependencies, body, accessible);
   if (denial !== undefined) {
     return jsonResponse(decodeAutomationCommandResult(denial), 200, origin);
+  }
+  // A device the host's person did not pair at Full may lower a thread but
+  // never raise one to Full access, which is chosen at a window on this host
+  // or on a device they paired there. A routine's runs are held to the same
+  // line: such a device neither sets up or moves a routine where its runs
+  // would take Full access nor changes, resumes, runs or confirms a held run
+  // of one whose runs take it. Pausing and archiving stay open to it. Checked
+  // after the Project check, so its answer tells a device nothing about a
+  // routine or thread in a Project it cannot open.
+  const aboveGrant =
+    body.kind === "create-automation" ||
+    body.kind === "update-automation" ||
+    body.kind === "resume-automation" ||
+    body.kind === "run-now-automation" ||
+    body.kind === "confirm-automation-run"
+      ? routineCommandRunsAboveDeviceGrant(dependencies, context.principal, body, accessible)
+      : undefined;
+  if (aboveGrant !== undefined) {
+    return jsonResponse(
+      decodeAutomationCommandResult(commandFailure("unauthorized", aboveDeviceGrant(aboveGrant))),
+      200,
+      origin,
+    );
   }
 
   let command = {
@@ -2179,6 +2181,7 @@ function routineCommandRunsAboveDeviceGrant(
   dependencies: AutomationRouteDependencies,
   principal: ClientPrincipal,
   body: Readonly<Record<string, unknown>>,
+  accessible: AccessibleProjects,
 ): "full-access" | "unknown" | undefined {
   if (principalActsAsHostPerson(principal)) return undefined;
   const runsIn = (routine: Pick<AutomationDefinition, "targetPolicy">, threadId: unknown) =>
@@ -2202,7 +2205,19 @@ function routineCommandRunsAboveDeviceGrant(
         command.targetThreadId === undefined
           ? command.definition
           : { ...command.definition, targetPolicy: "same-thread" as const };
-      placed = { draft, threadId: command.targetThreadId };
+      // A named thread is read for its level only when it is a thread of the
+      // draft's own Project the device can open. Any other is refused by the
+      // thread check that follows, with the same answer whatever its level.
+      const named = command.targetThreadId;
+      const thread =
+        named === undefined || accessible.get(String(draft.projectId)) !== draft.mode
+          ? undefined
+          : dependencies.readRoutineThread?.({ mode: draft.mode, threadId: named });
+      if (
+        named === undefined ||
+        (thread?.kind === "present" && thread.projectId === String(draft.projectId))
+      )
+        placed = { draft, threadId: named };
     }
   }
   let current: AutomationDefinition | undefined;

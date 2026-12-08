@@ -504,9 +504,14 @@ export class AutomationDispatchService implements AutomationDispatchPort {
 
   /**
    * True when another routine run has recorded this thread and not yet
-   * started its turn there. A run that recorded the thread itself yields
-   * only to one that recorded it earlier, so two runs that both hold it
-   * (recorded before this check existed) never wait on each other.
+   * started its turn there. A run whose launch is under way always holds it,
+   * since its turn may be reaching the thread now. A run that has not begun
+   * its launch holds it only while its routine is enabled: a paused routine's
+   * run sends nothing until the person resumes it, and holding the thread
+   * meanwhile would leave every other routine there waiting until each of its
+   * runs is missed. Among runs that have not begun their launch, one that
+   * recorded the thread itself yields only to one that recorded it earlier,
+   * so two that both hold it never wait on each other.
    */
   #heldByAnotherRun(run: AutomationRun, threadId: AutomationThreadId): boolean {
     const mine = run.dispatchIntent;
@@ -517,6 +522,8 @@ export class AutomationDispatchService implements AutomationDispatchPort {
       if (intent === undefined || String(intent.threadId) !== String(threadId)) continue;
       if (other.firstTurnAcceptance !== undefined || other.cancellationTombstone !== undefined)
         continue;
+      if (other.runtimeLaunchClaim !== undefined) return true;
+      if (definition.lifecycle !== "enabled") continue;
       if (
         mine !== undefined &&
         (intent.recordedAt > mine.recordedAt ||

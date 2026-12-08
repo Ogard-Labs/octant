@@ -2223,15 +2223,19 @@ describe("recurring routines in their own thread", () => {
     let now = "2026-08-10T13:00:10.000Z";
     let thread: AutomationFollowUpThreadFacts = idleThread;
     const create = vi.fn();
+    let launchWaits = false;
     const launch = vi.fn(
       async (_input: {
         readonly threadId: string;
         readonly threadProfile?: { readonly providerInstanceId: string; readonly modelId: string };
-      }) => ({
-        kind: "accepted" as const,
-        runtimeReceipt: "work-turn:in-thread",
-        acceptedAt: now as UtcTimestamp,
-      }),
+      }) =>
+        launchWaits
+          ? { kind: "waiting-capacity" as const, message: "The provider has no slot yet." }
+          : {
+              kind: "accepted" as const,
+              runtimeReceipt: "work-turn:in-thread",
+              acceptedAt: now as UtcTimestamp,
+            },
     );
     const admitted: Array<{ readonly providerInstanceId: string; readonly modelId: string }> = [];
     let capacityWaits = false;
@@ -2280,6 +2284,23 @@ describe("recurring routines in their own thread", () => {
       },
       setCapacityWaits: (next: boolean) => {
         capacityWaits = next;
+      },
+      setLaunchWaits: (next: boolean) => {
+        launchWaits = next;
+      },
+      setLifecycle: (id: AutomationDefinition["id"], lifecycle: "enabled" | "paused") => {
+        const current = session.projection.getDefinition(id);
+        if (current === undefined) throw new Error("expected the routine");
+        session.store.appendDefinitionLifecycleChanged({
+          automation: decodeAutomationDefinition({
+            ...current,
+            lifecycle,
+            version: Number(current.version) + 1,
+            updatedAt: now,
+          }),
+          previousLifecycle: current.lifecycle,
+          expectedVersion: current.version,
+        });
       },
       settle: (runId: AutomationRun["id"]) => {
         const run = session.projection.getRun(runId);
@@ -2429,6 +2450,35 @@ describe("recurring routines in their own thread", () => {
     await h.dispatcher.dispatchNow(other.id, second);
     expect(h.launch).toHaveBeenCalledTimes(2);
     expect(h.session.projection.getRun(second)?.lifecycle).toBe("running");
+    h.session.connection.close();
+  });
+
+  it("does not let a paused routine's waiting run hold its thread, and never sends two turns once it is resumed", async () => {
+    const h = harness();
+    const other = inThreadDefinition({ id: AUTOMATION_TEST_IDS.otherAutomation as never });
+    h.session.store.appendDefinitionCreated({ automation: other });
+    const claimed = h.pass().claimedRunIds;
+    const runOf = (id: string) =>
+      claimed.find((run) => String(h.session.projection.getRun(run)?.automationId) === id);
+    const first = runOf(String(h.definition.id));
+    const second = runOf(String(other.id));
+    if (first === undefined || second === undefined) throw new Error("expected two claimed runs");
+    h.setCapacityWaits(true);
+    await h.dispatcher.dispatchNow(h.definition.id, first);
+    h.setCapacityWaits(false);
+    h.setLifecycle(h.definition.id, "paused");
+    // The paused routine's run no longer holds the thread, so the other
+    // routine's run records it; its launch is under way but not yet accepted.
+    h.setLaunchWaits(true);
+    await h.dispatcher.dispatchNow(other.id, second);
+    expect(h.session.projection.getRun(second)?.dispatchIntent?.threadId).toBe(ORIGIN);
+    expect(h.launch).toHaveBeenCalledTimes(1);
+    h.setLaunchWaits(false);
+    // Resumed, the earlier run yields to the one whose launch is under way.
+    h.setLifecycle(h.definition.id, "enabled");
+    await h.dispatcher.dispatchNow(h.definition.id, first);
+    expect(h.launch).toHaveBeenCalledTimes(1);
+    expect(h.session.projection.getRun(first)?.lifecycle).toBe("dispatching");
     h.session.connection.close();
   });
 

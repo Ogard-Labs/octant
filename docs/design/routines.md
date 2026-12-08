@@ -651,8 +651,11 @@ Chat still take no app-managed tools.
   counted from the run's claim, past which only that run fails as
   `follow-up-missed` and the routine stays enabled. A thread another routine
   run has recorded but not yet started its turn in counts as busy, since the
-  thread reads busy only once a turn starts; of two runs that both recorded
-  it, the later waits for the earlier. A run that recorded its thread and then
+  thread reads busy only once a turn starts: always while that run's launch
+  is under way, and otherwise only while its routine is enabled, so a paused
+  routine's waiting run does not starve the thread's other routines. Of two
+  runs that both recorded it and have not begun their launch, the later
+  waits for the earlier. A run that recorded its thread and then
   waited for provider capacity or across a restart repeats these checks before
   it sends anything, and the scheduler offers it on every pass while it waits;
   a run that already began its launch is recovered by its operation id

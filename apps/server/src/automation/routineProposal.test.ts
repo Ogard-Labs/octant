@@ -126,6 +126,7 @@ function harness(options: { readonly mode?: "chat" | "work" | "code" } = {}) {
     ["bb000000-0000-4000-8000-000000000009", { projectId: PROJECT }],
     ["bb000000-0000-4000-8000-00000000000a", { projectId: "bb000000-0000-4000-8000-0000000000ff" }],
     ["bb000000-0000-4000-8000-00000000000b", { projectId: PROJECT, archived: true }],
+    ["bb000000-0000-4000-8000-00000000000c", { projectId: PROJECT }],
   ]);
   const thread: { current: RoutineSourceThread | undefined } = {
     current: {
@@ -1527,8 +1528,36 @@ describe("routines a person runs in a thread", () => {
       ),
     ).toMatchObject({ kind: "automation-run-accepted" });
 
+    // A thread in a Project the device cannot open is not read for its level:
+    // it gets the same answer whatever that thread's state.
+    const elsewhere = "bb000000-0000-4000-8000-00000000000a";
+    const elsewhereAnswer = {
+      kind: "automation-command-failed",
+      reason: "invalid",
+      message: "Pick an open thread of this automation's mode in its own Project.",
+    };
+    expect(
+      await device(
+        createIn("bb000000-0000-4000-8000-0000000000c4", elsewhere),
+        "approve-and-steer",
+      ),
+    ).toMatchObject(elsewhereAnswer);
+    h.threadLevels.set(elsewhere, "full-access");
+    expect(
+      await device(
+        createIn("bb000000-0000-4000-8000-0000000000c5", elsewhere),
+        "approve-and-steer",
+      ),
+    ).toMatchObject(elsewhereAnswer);
+    expect(
+      await device(
+        createIn("bb000000-0000-4000-8000-0000000000c6", "bb000000-0000-4000-8000-0000000000ee"),
+        "approve-and-steer",
+      ),
+    ).toMatchObject(elsewhereAnswer);
+
     // A thread whose level cannot be read is named as such.
-    const unreadable = "bb000000-0000-4000-8000-00000000000a";
+    const unreadable = "bb000000-0000-4000-8000-00000000000c";
     h.threadLevels.set(unreadable, "unreadable");
     expect(
       await device(
