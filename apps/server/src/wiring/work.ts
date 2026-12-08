@@ -1178,11 +1178,14 @@ export function wireWork(deps: WorkDependencies) {
               .agentInThreadRoutinesWaitForCard,
           readPosture: readRoutinePosture,
           readLevel: readRoutineLevel,
-          readRoutineRunLevels: (routineId) => {
+          readRoutineRun: (routineId) => {
             const routine = persistence.automationProjection.getDefinition(routineId);
             return routine === undefined
               ? undefined
-              : readRoutineRunLevels(routine, workRoutineLevels);
+              : {
+                  projectId: String(routine.projectId),
+                  levels: readRoutineRunLevels(routine, workRoutineLevels),
+                };
           },
           readStrict: () => resolveThreadStrict(String(input.thread.id)),
           readOutsideContent: () =>

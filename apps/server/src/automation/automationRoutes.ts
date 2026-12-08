@@ -25,6 +25,7 @@ import {
   decodeAutomationRunId,
   decodeAutomationQueryResponse,
   decodeProjectId,
+  decodeWindowId,
   MAX_AUTOMATION_HISTORY_ENTRIES,
   MAX_AUTOMATION_QUERY_CURSOR_LENGTH,
   MAX_AUTOMATION_QUERY_LIMIT,
@@ -1928,34 +1929,50 @@ async function confirmFinishWaitProposal(
 /**
  * Arm a wait-on-thread follow-up or routine run that a thread's agent set up
  * with no card: Octant's own tools show no card outside Strict (maintainer
- * decision, 2026-12-08). It acts as the turn's own window, through the same
- * Project check and command a confirmed card takes, and stops when that
- * window no longer holds authority or the turn ended.
+ * decision, 2026-12-07). It acts as the turn's own principal, through the same
+ * principal check, Project check and command a confirmed card takes, and stops
+ * when that principal no longer holds authority or the turn ended.
  */
-export function armFinishWaitForWindow(
+export function armFinishWaitAsTurn(
   dependencies: AutomationRouteDependencies,
   input: {
-    readonly windowId: WindowId;
+    readonly principal: ClientPrincipal;
+    readonly scopeId: WindowId;
     readonly proposal: RoutineFinishWaitProposal;
     readonly runLevel?: AutomationRunLevel;
     readonly signal?: AbortSignal;
   },
 ): Promise<AutomationCommandResult> {
   const context: PrincipalRouteContext = {
-    principal: { kind: "local-window", windowId: String(input.windowId), capabilityGeneration: 0 },
-    scopeId: input.windowId,
+    principal: input.principal,
+    scopeId: input.scopeId,
     ...(input.signal === undefined ? {} : { abortSignal: input.signal }),
   };
   return confirmFinishWaitProposal(
     dependencies,
     context,
     input.proposal,
-    () =>
-      input.signal?.aborted !== true &&
-      dependencies.windowAuthorityStore
-        .listWindowIds()
-        .some((id) => String(id) === String(input.windowId)),
+    () => input.signal?.aborted !== true && turnPrincipalCurrent(dependencies, context),
     input.runLevel,
+  );
+}
+
+function turnPrincipalCurrent(
+  dependencies: AutomationRouteDependencies,
+  context: PrincipalRouteContext,
+): boolean {
+  const { principal } = context;
+  if (principal.kind === "local-window") {
+    const authority = dependencies.windowAuthorityStore.currentAuthority(
+      decodeWindowId(principal.windowId),
+    );
+    return (
+      authority !== undefined && (authority.generation ?? 0) === principal.capabilityGeneration
+    );
+  }
+  return (
+    canArmFinishWaitPrincipal(principal) &&
+    dependencies.personPairedDeviceCurrent?.(context.scopeId) === true
   );
 }
 
@@ -2022,7 +2039,7 @@ async function verifyRemoteFinishWaitTarget(
   };
 }
 
-function canArmFinishWaitPrincipal(principal: ClientPrincipal): boolean {
+export function canArmFinishWaitPrincipal(principal: ClientPrincipal): boolean {
   return principalActsAsHostPerson(principal) && !isAgentGrantSession(principal);
 }
 

@@ -62,7 +62,9 @@ import {
   type OctantMode,
   type ProjectId,
   type WorkAccess,
+  type WindowId,
 } from "@octant/contracts";
+import type { ClientPrincipal } from "../clientPrincipal";
 import { AutomationThreadFinishWatcher } from "../automation/automationThreadFinishWatcher";
 import {
   listRemoteFinishWaitTargets,
@@ -94,7 +96,8 @@ import {
 } from "../automation/automationDispatchService";
 import { hydrateAutomationProjection } from "../automation/automationProjection";
 import {
-  armFinishWaitForWindow,
+  armFinishWaitAsTurn,
+  canArmFinishWaitPrincipal,
   createAutomationRouteHandler,
 } from "../automation/automationRoutes";
 import { AutomationSchedulerService } from "../automation/automationSchedulerService";
@@ -1602,14 +1605,17 @@ export function wireAutomation(deps: AutomationDependencies) {
               persistence.readCodeThread(thread.id)?.executionPolicy ?? thread.executionPolicy,
           }),
         readLevel: readTurnLevel,
-        readRoutineRunLevels: (routineId) => {
+        readRoutineRun: (routineId) => {
           const routine = persistence.automationProjection.getDefinition(routineId);
           return routine === undefined
             ? undefined
-            : readRoutineRunLevels(routine, {
-                readThreadLevel: readRoutineThreadLevel,
-                readProjectLevel: readRoutineProjectLevel,
-              });
+            : {
+                projectId: String(routine.projectId),
+                levels: readRoutineRunLevels(routine, {
+                  readThreadLevel: readRoutineThreadLevel,
+                  readProjectLevel: readRoutineProjectLevel,
+                }),
+              };
         },
         readStrict: () => resolveThreadStrict(String(thread.id)),
         readOutsideContent: () =>
@@ -1854,10 +1860,31 @@ export function wireAutomation(deps: AutomationDependencies) {
   };
   const automationRoutes = createAutomationRouteHandler(automationRouteDependencies);
   // A wait-on-thread an agent sets up outside Strict is armed as its turn's
-  // window through the same command a confirmed card takes.
+  // own principal through the same check and command a confirmed card takes.
+  // A tool call carries only its scope, so the principal is the local window
+  // that scope names, as its capability authenticates; any other scope (a
+  // paired device's) has no principal here and keeps the card.
+  const turnPrincipal = (windowId: WindowId): ClientPrincipal | undefined => {
+    const authority = automationRouteDependencies.windowAuthorityStore.currentAuthority(windowId);
+    return authority === undefined
+      ? undefined
+      : {
+          kind: "local-window",
+          windowId: String(authority.windowId),
+          capabilityGeneration: authority.generation ?? 0,
+        };
+  };
   routineProposalService.bindFinishWaitArmer(
-    async (input) => {
-      const armed = await armFinishWaitForWindow(automationRouteDependencies, input);
+    async ({ windowId, ...input }) => {
+      const principal = turnPrincipal(windowId);
+      if (principal === undefined) {
+        return { status: "not-created", message: "This turn's window is no longer open." };
+      }
+      const armed = await armFinishWaitAsTurn(automationRouteDependencies, {
+        ...input,
+        principal,
+        scopeId: windowId,
+      });
       return armed.kind === "automation-created" || armed.kind === "automation-updated"
         ? { status: "confirmed", automationId: armed.automation.id }
         : {
@@ -1868,10 +1895,10 @@ export function wireAutomation(deps: AutomationDependencies) {
                 : "The wait was not armed.",
           };
     },
-    (windowId) =>
-      automationRouteDependencies.windowAuthorityStore
-        .listWindowIds()
-        .some((id) => String(id) === String(windowId)),
+    (windowId) => {
+      const principal = turnPrincipal(windowId);
+      return principal !== undefined && canArmFinishWaitPrincipal(principal);
+    },
   );
   // A routine the person asked a thread for is created at once, paused, as
   // that window's principal through the same draft and command path a

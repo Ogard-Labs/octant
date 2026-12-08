@@ -192,13 +192,16 @@ export function createRoutineProposalTools(input: {
    */
   readonly readLevel?: () => WorkAccess | undefined;
   /**
-   * Every level an existing routine's runs take, read the way the routine
-   * tools read it for running or resuming one; absent, or for a routine it
-   * cannot find, a wait that would run it keeps the card.
+   * An existing routine's Project and every level its runs take, read the
+   * way the routine tools read it for running or resuming one; absent, or
+   * for a routine it cannot find, a wait that would run it keeps the card.
    */
-  readonly readRoutineRunLevels?: (
-    routineId: AutomationId,
-  ) => ReadonlyArray<RoutineRunLevel> | undefined;
+  readonly readRoutineRun?: (routineId: AutomationId) =>
+    | {
+        readonly projectId: string;
+        readonly levels: ReadonlyArray<RoutineRunLevel>;
+      }
+    | undefined;
   /**
    * Settings' "Start agent-created routines active at Full access", read at
    * each call. Absent is off: a routine the agent suggests at Full access
@@ -400,28 +403,29 @@ export function createRoutineProposalTools(input: {
           finishStrict = true;
         }
         // Arming an existing routine sets its runs going at the routine's
-        // levels, so one that runs above this turn keeps the card at every
-        // level, as running or resuming it does.
-        const routineAboveCaller = (): boolean => {
+        // levels, so one in another Project, or one that runs above this
+        // turn, keeps the card at every level, as running or resuming it does.
+        const routineBeyondTurn = (): boolean => {
           if (parsed.action !== "run-routine") return false;
-          const levels =
+          const routine =
             parsed.targetRoutineId === undefined
               ? undefined
-              : input.readRoutineRunLevels?.(parsed.targetRoutineId);
+              : input.readRoutineRun?.(parsed.targetRoutineId);
           const posture = input.readPosture?.();
           const caller =
             input.readLevel?.() ??
             (posture === undefined ? undefined : workAccessOfPosture(posture));
           return (
-            levels === undefined ||
+            routine === undefined ||
+            routine.projectId !== input.thread.projectId ||
             caller === undefined ||
-            routineRunsAboveCaller({ levels, caller })
+            routineRunsAboveCaller({ levels: routine.levels, caller })
           );
         };
         const armsUnasked =
           mode !== "chat" &&
           input.proposals.armsFinishWaitUnasked?.(input.windowId) === true &&
-          !routineAboveCaller() &&
+          !routineBeyondTurn() &&
           decideRoutineFromAgent({
             requestedByPerson: false,
             followUp: false,
@@ -447,6 +451,9 @@ export function createRoutineProposalTools(input: {
           condition: parsed.condition,
           expiresAt: parsed.expiresAt,
         };
+        // "created" says the wait was armed with no card; a card that ran
+        // reports the person's answer instead.
+        const armedUnasked = armsUnasked && input.proposals.armFinishWait !== undefined;
         const outcome =
           armsUnasked && input.proposals.armFinishWait !== undefined
             ? await input.proposals.armFinishWait({
@@ -466,9 +473,9 @@ export function createRoutineProposalTools(input: {
           case "confirmed":
             return {
               result: {
-                status: armsUnasked ? "created" : "confirmed",
+                status: armedUnasked ? "created" : "confirmed",
                 routineId: String(outcome.automationId),
-                message: armsUnasked
+                message: armedUnasked
                   ? "The wait-on-thread follow-up is armed with no card, because Strict is off. It is shown in this thread and Automation Center, where the person can cancel it; tell them."
                   : "The person confirmed the wait-on-thread follow-up. It is armed and shown in this thread and Automation Center.",
               },
@@ -524,8 +531,9 @@ export function createRoutineProposalTools(input: {
       // attests that they asked, so it takes only the authority a confirmed
       // proposal gets. At Full access the agent's own suggestion is created
       // without a card, enabled unless the person's Settings keep such
-      // routines paused. A follow-up stays on the card, and Plan changes
-      // nothing. The attestation is the model's own, so a thread that read
+      // routines paused. Under Strict a follow-up stays on the card; outside
+      // it a follow-up is created with no card at the turn's level. Plan
+      // changes nothing. The attestation is the model's own, so a thread that read
       // outside content (a page can tell the agent to claim the person
       // asked) and a Strict thread do not act on it.
       let strict = true;

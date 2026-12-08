@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Schema } from "effect";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   automationThreadFinishedTurnPrompt,
   decodeAutomationCommand,
@@ -38,7 +38,11 @@ import { AutomationCommandService } from "./automationCommandService";
 import { AutomationDispatchService } from "./automationDispatchService";
 import { AutomationEventStore, registerAutomationEvents } from "./automationEventStore";
 import { AutomationProjection, hydrateAutomationProjection } from "./automationProjection";
-import { armFinishWaitForWindow, createAutomationRouteHandler } from "./automationRoutes";
+import {
+  armFinishWaitAsTurn,
+  canArmFinishWaitPrincipal,
+  createAutomationRouteHandler,
+} from "./automationRoutes";
 import {
   listRemoteFinishWaitTargets,
   mergeFinishWaitTargetCandidates,
@@ -366,14 +370,29 @@ function createHarness(options?: {
     ],
   };
   const handler = createAutomationRouteHandler(routeDependencies);
+  // A turn in the harness's window acts as that window; any other scope, as a
+  // paired device's, has no principal to arm as.
+  const turnPrincipal = (windowId: WindowId): ClientPrincipal | undefined =>
+    String(windowId) === String(WINDOW_ID)
+      ? { kind: "local-window", windowId: String(WINDOW_ID), capabilityGeneration: 0 }
+      : undefined;
   proposals.bindFinishWaitArmer(
-    async (input) => {
-      const armed = await armFinishWaitForWindow(routeDependencies, input);
+    async ({ windowId, ...input }) => {
+      const principal = turnPrincipal(windowId);
+      if (principal === undefined) return { status: "not-created", message: "No principal." };
+      const armed = await armFinishWaitAsTurn(routeDependencies, {
+        ...input,
+        principal,
+        scopeId: windowId,
+      });
       return armed.kind === "automation-created" || armed.kind === "automation-updated"
         ? { status: "confirmed", automationId: armed.automation.id }
         : { status: "not-created", message: "The wait was not armed." };
     },
-    (windowId) => String(windowId) === String(WINDOW_ID),
+    (windowId) => {
+      const principal = turnPrincipal(windowId);
+      return principal !== undefined && canArmFinishWaitPrincipal(principal);
+    },
   );
 
   const tools = (
@@ -382,7 +401,7 @@ function createHarness(options?: {
     windowId: string = String(WINDOW_ID),
     levels: Pick<
       Parameters<typeof createRoutineProposalTools>[0],
-      "readLevel" | "readRoutineRunLevels"
+      "readLevel" | "readRoutineRun"
     > = {},
   ) =>
     createRoutineProposalTools({
@@ -777,7 +796,7 @@ describe("thread-finished follow-ups and routine waits", () => {
     const call = h
       .tools(false, false, String(WINDOW_ID), {
         readLevel: () => "ask-first",
-        readRoutineRunLevels: () => ["full-access"],
+        readRoutineRun: () => ({ projectId: PROJECT, levels: ["full-access"] }),
       })
       .execute({
         name: "octant_propose_routine",
@@ -803,6 +822,47 @@ describe("thread-finished follow-ups and routine waits", () => {
     expect(h.projection.getFinishWait(existingId)).toBeUndefined();
   });
 
+  it("keeps the card for a wait that would run an automation in another Project", async () => {
+    const h = createHarness();
+    const existingId = decodeAutomationId(h.uuid());
+    h.commands.execute(
+      decodeAutomationCommand({
+        kind: "create-automation",
+        automationId: existingId,
+        expectedVersion: 0,
+        principal: { kind: "local-window", windowId: String(WINDOW_ID), capabilityGeneration: 0 },
+        origin: { kind: "interactive" },
+        definition: automationDefinitionDraftFixture({
+          projectId: PROJECT as never,
+          trigger: { kind: "once", scheduledAt: "2026-12-01T09:00:00.000Z" as UtcTimestamp },
+        }),
+      }),
+    );
+    void h
+      .tools(false, false, String(WINDOW_ID), {
+        readLevel: () => "full-access",
+        readRoutineRun: () => ({ projectId: TARGET_PROJECT, levels: ["ask-first"] }),
+      })
+      .execute({
+        name: "octant_propose_routine",
+        inputJson: JSON.stringify({
+          name: "Run the release routine",
+          trigger: "thread-finished",
+          action: "run-routine",
+          targetRoutineId: existingId,
+          targetThreadId: TARGET_THREAD,
+          targetMode: "code",
+          targetProjectId: TARGET_PROJECT,
+          condition: "turn-finished",
+        }),
+      });
+    await vi.waitFor(async () => {
+      const listed = await h.requestJson("/api/automations/proposals?reads=thread-finished");
+      expect(decodeRoutineProposalList(listed.body).proposals).toHaveLength(1);
+    });
+    expect(h.projection.getFinishWait(existingId)).toBeUndefined();
+  });
+
   it("arms a routine whose runs take the turn's own level or less with no card when Strict is off", async () => {
     const h = createHarness();
     const existingId = decodeAutomationId(h.uuid());
@@ -822,7 +882,7 @@ describe("thread-finished follow-ups and routine waits", () => {
     const result = await h
       .tools(false, false, String(WINDOW_ID), {
         readLevel: () => "auto-accept-edits",
-        readRoutineRunLevels: () => ["ask-first", "auto-accept-edits"],
+        readRoutineRun: () => ({ projectId: PROJECT, levels: ["ask-first", "auto-accept-edits"] }),
       })
       .execute({
         name: "octant_propose_routine",
@@ -896,7 +956,7 @@ describe("thread-finished follow-ups and routine waits", () => {
     expect(h.projection.getDefinition(fullAccessId)?.runLevel).toBe("full-access");
   });
 
-  it("keeps the card for a turn whose scope is not a local window, even when Strict is off", async () => {
+  it("keeps the card for a turn from a paired device, which has no principal here to arm as, even when Strict is off", async () => {
     const h = createHarness();
     const call = h.tools(false, false, "ee000000-0000-4000-8000-000000000001").execute({
       name: "octant_propose_routine",

@@ -424,6 +424,27 @@ export class WindowAuthorityStore {
     return this.#byCapability.size;
   }
 
+  /**
+   * The authority a registered local window holds now, as the capability
+   * header would authenticate it: its id and its native lease's generation.
+   * Absent for a window that is not registered or has expired. A turn that
+   * runs in this window acts as this principal, never as one built for it.
+   */
+  currentAuthority(
+    windowId: WindowId,
+    rawNow: number = Date.now(),
+  ): { readonly windowId: WindowId; readonly generation?: number } | undefined {
+    const now = this.#clampNow(rawNow);
+    this.#removeExpired(now);
+    const capability = this.#capabilityByWindow.get(windowId);
+    const record = capability === undefined ? undefined : this.#byCapability.get(capability);
+    if (record === undefined) return undefined;
+    return {
+      windowId: record.windowId,
+      ...(record.native === undefined ? {} : { generation: record.native.source.generation }),
+    };
+  }
+
   /** Snapshot of currently registered (non-expired) local window ids. */
   listWindowIds(rawNow: number = Date.now()): ReadonlyArray<WindowId> {
     const now = this.#clampNow(rawNow);
