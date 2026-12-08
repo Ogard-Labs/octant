@@ -58,5 +58,15 @@ describe("in-app notices", () => {
     expect(result.current.notices.map((notice) => notice.item)).toEqual([failed]);
     rerender({ watchedThreadId: "thread-a" });
     expect(result.current.notices).toEqual([]);
+
+    // A notice leaves once its event is no longer outstanding.
+    const cleared = renderHook(
+      (props: { readonly stops: ReadonlyArray<ThreadStopSignal> }) =>
+        useThreadAttentionNotifications({ signals: [], ...props }),
+      { initialProps: { stops: [failed] } },
+    );
+    expect(cleared.result.current.notices).toHaveLength(1);
+    cleared.rerender({ stops: [] });
+    expect(cleared.result.current.notices).toEqual([]);
   });
 });

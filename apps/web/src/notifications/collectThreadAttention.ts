@@ -147,6 +147,12 @@ export function collectThreadAttentionSignals(
  * a usage limit the row still says holds, otherwise a failure the host
  * reported. A thread resting on a shelf, snoozed or put away, raises neither.
  * The renderer never infers a stop; it reads the host's facts.
+ *
+ * A Chat or Code stop raises only while the row is unread, as the "Turn
+ * finished" it replaces does: the host keeps reporting a failure until a
+ * retry, so without it a failure the person already read was announced again
+ * on every launch. Work rows carry no read state, so a Work stop raises while
+ * the host reports it.
  */
 export function collectThreadStops(
   sources: Pick<ThreadAttentionSources, "chatThreads" | "workThreads" | "codeThreads">,
@@ -165,11 +171,13 @@ export function collectThreadStops(
       readonly snooze?: ChatThreadNavigationItem["snooze"] | undefined;
       readonly executing?: boolean | undefined;
       readonly activity?: ChatThreadNavigationItem["activity"] | undefined;
+      readonly unread?: boolean | undefined;
     },
     source: ThreadStopSignal["source"],
     awaitingInput: boolean,
   ) => {
     if (row.limited === undefined && row.latestTurnFailed !== true) return;
+    if (source !== "work" && row.unread !== true) return;
     const { shelf } = threadRest(row, { now: at, awaitingInput });
     if (shelf !== undefined) return;
     const shared = {

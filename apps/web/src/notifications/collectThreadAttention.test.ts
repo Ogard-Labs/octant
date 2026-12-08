@@ -433,6 +433,8 @@ describe("collecting thread stops", () => {
           chatThreads: [
             { threadId: "chat-a", title: "Chat", latestTurnFailed: true, unread: true },
             { threadId: "chat-b", title: "Quiet", unread: true },
+            // Read already: the person saw the failure, so it is not raised again.
+            { threadId: "chat-c", title: "Read", latestTurnFailed: true },
           ],
           workThreads: [
             { threadId: "work-a", title: "Work", latestTurnFailed: true, projectId: "project-1" },
@@ -443,6 +445,7 @@ describe("collecting thread stops", () => {
               threadId: "code-a" as CodeThreadId,
               title: "Code",
               latestTurnFailed: true,
+              unread: true,
             },
           ],
         },
@@ -477,10 +480,12 @@ describe("collecting thread stops", () => {
               title: "Reset named",
               limited: { resetsAt: at("2026-12-07T14:00:00.000Z") },
               latestTurnFailed: true,
+              unread: true,
             },
-            { threadId: "chat-b", title: "Billing stop", limited: {} },
+            { threadId: "chat-b", title: "Billing stop", limited: {}, unread: true },
             {
               threadId: "chat-c",
+              unread: true,
               title: "Reset passed",
               limited: { resetsAt: at("2026-12-07T11:00:00.000Z") },
             },
@@ -508,10 +513,11 @@ describe("collecting thread stops", () => {
       collectThreadStops(
         {
           chatThreads: [
-            { threadId: "chat-a", title: "Snoozed", latestTurnFailed: true, snooze },
+            { threadId: "chat-a", title: "Snoozed", latestTurnFailed: true, snooze, unread: true },
             {
               threadId: "chat-b",
               title: "Put away",
+              unread: true,
               limited: {},
               completedAt: "2026-12-07T10:00:00.000Z",
             },
@@ -523,6 +529,7 @@ describe("collecting thread stops", () => {
               threadId: "code-a" as CodeThreadId,
               title: "Put away",
               latestTurnFailed: true,
+              unread: true,
               completedAt: "2026-12-07T10:00:00.000Z" as NonNullable<CodeThread["completedAt"]>,
             },
             {
@@ -530,6 +537,7 @@ describe("collecting thread stops", () => {
               threadId: "code-b" as CodeThreadId,
               title: "Snoozed",
               latestTurnFailed: true,
+              unread: true,
               snooze,
             },
           ],

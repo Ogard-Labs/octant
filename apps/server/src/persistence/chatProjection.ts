@@ -952,6 +952,15 @@ export function readChatNavigation(
                  AND stopped.sequence > coalesce(
                    json_extract(thread.thread_json, '$.branchedFrom.carriedTurnCount'), 0
                  )
+                 -- An edit that revised this turn replaced it, even when the
+                 -- edit was rewound afterwards: the conversation no longer
+                 -- holds the failed turn.
+                 AND NOT EXISTS (
+                   SELECT 1 FROM chat_turn_projection AS edit
+                   WHERE edit.thread_id = thread.thread_id
+                     AND edit.sequence > stopped.sequence
+                     AND json_extract(edit.turn_json, '$.supersedes') = stopped.turn_id
+                 )
                  -- The same conditions as limit_waiting: no retry has replaced
                  -- this attempt and no later turn has passed it.
                  AND json_extract(stopped.turn_json, '$.attempts[#-1].id') = attempt.attempt_id

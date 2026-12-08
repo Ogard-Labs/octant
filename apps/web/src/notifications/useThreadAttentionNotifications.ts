@@ -12,6 +12,7 @@ import {
 import {
   EMPTY_THREAD_ATTENTION,
   evaluateThreadAttention,
+  signalKey,
   type ThreadAnnouncement,
   type ThreadAttentionSignal,
   type ThreadStopSignal,
@@ -108,15 +109,16 @@ export function useThreadAttentionNotifications(
       }
     }
     for (const kind of delivery.sounds) playAttentionSound(kind);
-    if (delivery.notices.length > 0) {
-      setNotices((current) => [
-        ...current,
-        ...delivery.notices.map((item) => {
-          noticeSerial.current += 1;
-          return { id: `attention-notice-${String(noticeSerial.current)}`, item };
-        }),
-      ]);
-    }
+    const added = delivery.notices.map((item) => {
+      noticeSerial.current += 1;
+      return { id: `attention-notice-${String(noticeSerial.current)}`, item };
+    });
+    // A notice whose event is no longer outstanding (an approval answered
+    // elsewhere, a finished turn read on another device) has nothing left to open.
+    setNotices((current) => {
+      const kept = current.filter((notice) => outcome.raised.has(signalKey(notice.item)));
+      return kept.length === current.length && added.length === 0 ? current : [...kept, ...added];
+    });
     if (hostBridge?.setAttentionBadge !== undefined) {
       if (lastBadgeCount.current !== outcome.badgeCount) {
         lastBadgeCount.current = outcome.badgeCount;

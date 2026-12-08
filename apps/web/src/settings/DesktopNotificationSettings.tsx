@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   modeShowsBanners,
   useDesktopNotificationMode,
@@ -48,6 +48,14 @@ export function DesktopNotificationSettings(props: {
   const mode = useDesktopNotificationMode(props.desktopApp);
   const inAppNotices = useInAppNotices();
   const [permission, setPermission] = useState(browserPermission);
+  // The person may allow or block notifications in the browser's own site
+  // settings; the row says what the browser says when they come back.
+  useEffect(() => {
+    if (props.desktopApp) return;
+    const reread = () => setPermission(browserPermission());
+    window.addEventListener("focus", reread);
+    return () => window.removeEventListener("focus", reread);
+  }, [props.desktopApp]);
   const canNotify = props.desktopApp || permission !== undefined;
   const choose = (next: DesktopNotificationMode) => {
     writeDesktopNotificationMode(next);

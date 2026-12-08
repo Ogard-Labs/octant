@@ -5511,8 +5511,12 @@ replaces it. Chat counts an attempt whose outcome is failed; Work counts a
 failed turn unless a host restart cut it off (journaled failed with the
 category interrupted, which Chat and Code call interrupted); Code counts a
 failed provider turn. An interrupted, cancelled or completed turn, and a turn a
-fork or branch copied from its source, report no failure. A snoozed or
-put-away thread raises neither stop.
+fork or branch copied from its source, report no failure; nor does a Chat
+turn an edit replaced, even once the edit was rewound. A snoozed or put-away
+thread raises neither stop. A Chat or Code stop raises only while the thread is
+unread, as the "Turn finished" it replaces does, so a failure the person
+already read is not announced again when a window loads; Work threads carry no
+read state, so a standing Work stop is announced once per window load.
 
 **Desktop notifications** in General decides how every notification reaches
 the person on this device: **Banner**, **Sound**, **Banner and sound** or

@@ -82,7 +82,7 @@ export function needsThePerson(signal: ThreadAttentionSignal): boolean {
   return signal.reason !== "turn-finished";
 }
 
-function signalKey(signal: ThreadAnnouncement): string {
+export function signalKey(signal: ThreadAnnouncement): string {
   return `${signal.threadId}:${signal.reason}`;
 }
 

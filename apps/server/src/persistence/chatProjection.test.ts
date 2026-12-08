@@ -2123,6 +2123,23 @@ describe("ChatProjection", () => {
       const passed = seedThread(3, { outcomeAt: new Map([[1, "failed"]]) });
       expect(latestTurnFailed(passed)).toBeUndefined();
       passed.close();
+
+      // The failed turn 1 was edited (turn 2) and the edit rewound: turn 0 is
+      // the newest active turn, and the failure is no longer in the thread.
+      const editedAway = seedThread(3, {
+        outcomeAt: new Map([[1, "failed"]]),
+        supersedes: new Map([[2, 1]]),
+      });
+      editedAway
+        .prepare(
+          "UPDATE chat_turn_projection SET turn_json = json_set(turn_json, '$.rewound', json(?)) WHERE turn_id = ?",
+        )
+        .run(
+          JSON.stringify({ rewindId: "86000000-0000-4000-8000-000000000002", rewoundAt: now }),
+          turnId(2),
+        );
+      expect(latestTurnFailed(editedAway)).toBeUndefined();
+      editedAway.close();
     });
 
     it("says nothing of failure for an interrupted, cancelled, completed or copied latest turn", () => {
