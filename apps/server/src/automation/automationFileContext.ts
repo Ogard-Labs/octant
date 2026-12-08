@@ -68,8 +68,10 @@ export function automationFileContext(run: AutomationRun): AutomationFileContext
     // Every cut starts from the delivery's own data, so the marker counts all
     // that was left out, and the last round keeps none of it. The first round
     // already fits: each raw character left out removes at least one framed
-    // one, except a split surrogate pair, which adds at most 5, and the 64
-    // spare characters cover that and the marker's at most 24.
+    // one, except a split surrogate pair, which adds at most 5, and a cut that
+    // ends a word such as `<<<OCTANT_EXTERNAL_DATAX` before its last letter, so
+    // the marker's `[` makes it a delimiter whose `<<<` escapes into 9 more.
+    // The 64 spare characters cover those and the marker's at most 24.
     const original = eventSource.event.data;
     let keep = original.length;
     let content = framed(eventSource.event);
