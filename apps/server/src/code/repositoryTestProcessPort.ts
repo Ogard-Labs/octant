@@ -941,7 +941,7 @@ export class RepositoryTestProcessPort {
       }
       return settledProcess.kind === "closed"
         ? exited(settledProcess.code, output, !groupReleased)
-        : unavailable(!groupReleased, output);
+        : unreadExit(!groupReleased, output);
     }
     if (settledProcess?.kind === "timed-out" || settledProcess?.kind === "cancelled") {
       const cleanup = await this.#terminate(child, closed, input.interruptFirst === true);
@@ -981,7 +981,9 @@ export class RepositoryTestProcessPort {
       // close waits for the output to drain. Reporting that as unavailable
       // turned a check that exited 1 into one a finished report accepted
       // (seen on hosted Linux CI with 12 KiB of output), so the command's own
-      // exit decides the result, as it does when the close comes first.
+      // exit decides the result, as it does when the close comes first. A
+      // descendant holding the output open keeps this wait going, with no
+      // receipt, until the command's own timeout or cancellation stops it.
       const first = await settlement;
       if (first.kind === "closed" || first.kind === "error") {
         const groupReleased = await this.#waitForProcessGroupExit(child.pid ?? -1);
@@ -989,7 +991,7 @@ export class RepositoryTestProcessPort {
         if (!groupReleased) await this.#terminate(child, closed).catch(() => undefined);
         return first.kind === "closed"
           ? exited(first.code, output, !groupReleased)
-          : unavailable(!groupReleased, output);
+          : unreadExit(!groupReleased, output);
       }
       const cleanup = await this.#terminate(child, closed, input.interruptFirst === true);
       return {
@@ -1001,15 +1003,15 @@ export class RepositoryTestProcessPort {
     }
     if (receiptOutcome.kind === "receipt-error") {
       const cleanup = await this.#terminate(child, closed, input.interruptFirst === true);
-      return unavailable(cleanup.uncertain, output);
+      return unreadExit(cleanup.uncertain, output);
     }
-    if (receiptOutcome.kind !== "receipt") return unavailable(true, output);
+    if (receiptOutcome.kind !== "receipt") return unreadExit(true, output);
     const receipt: OwnedProcessReceiptHandle = receiptOutcome.value;
 
     const first = await settlement;
     if (first.kind === "error") {
       const groupReleased = await this.#removeReceiptWhenReleased(receipt, child.pid);
-      return unavailable(!groupReleased, output);
+      return unreadExit(!groupReleased, output);
     }
     if (first.kind === "closed") {
       const groupReleased = await this.#removeReceiptWhenReleased(receipt, child.pid);
@@ -1533,6 +1535,14 @@ function exited(
     ...output.result(),
     cleanupUncertain,
   };
+}
+
+/** A process that started and whose exit status was not read. */
+function unreadExit(
+  cleanupUncertain: boolean,
+  output: CombinedOutputCapture,
+): RepositoryTestProcessResult {
+  return { ...unavailable(cleanupUncertain, output), launched: true };
 }
 
 function unavailable(

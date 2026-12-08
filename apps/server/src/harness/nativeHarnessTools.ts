@@ -76,6 +76,11 @@ export interface NativeHarnessShellRun {
   readonly truncated: boolean;
   /** Why an `unavailable` command never ran, when Octant refused it on purpose. */
   readonly refusal?: { readonly reason: string; readonly message: string };
+  /**
+   * `false` on an `unavailable` run whose process never started. Absent, it
+   * may have run with an exit status Octant did not read or withheld.
+   */
+  readonly launched?: false;
 }
 
 export interface NativeHarnessShellPort {

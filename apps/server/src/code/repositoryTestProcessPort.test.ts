@@ -935,6 +935,7 @@ describe("RepositoryTestProcessPort", () => {
     await expect(execution).resolves.toMatchObject({
       termination: "unavailable",
       cleanupUncertain: true,
+      launched: true,
     });
   });
 

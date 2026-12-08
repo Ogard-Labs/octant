@@ -294,7 +294,7 @@ function run(
     };
     const result = (exitCode: number | null): RepositoryTestProcessResult =>
       ending === "unowned"
-        ? { ...unavailable(), cleanupUncertain }
+        ? { ...unavailable(), cleanupUncertain, launched: true }
         : {
             termination: ending ?? "exited",
             exitCode: ending === undefined ? exitCode : null,

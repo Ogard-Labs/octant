@@ -133,7 +133,7 @@ export function createNativeHarnessShell(
         input.confirmedHosts,
       );
       if (started.status === "refused") {
-        return { status: "unavailable", output: "", truncated: false };
+        return { status: "unavailable", output: "", truncated: false, launched: false };
       }
       const proxy = started.launch.proxy;
       let run: NativeHarnessShellRun;
@@ -160,7 +160,8 @@ async function runScript(
 ): Promise<NativeHarnessShellRun> {
   const sandboxPolicy = options.sandboxPolicy?.() ?? sandboxToolPolicy();
   const fileName = options.scriptFileName === undefined ? "command.sh" : options.scriptFileName();
-  if (fileName === undefined) return { status: "unavailable", output: "", truncated: false };
+  if (fileName === undefined)
+    return { status: "unavailable", output: "", truncated: false, launched: false };
   const directory = await mkdtemp(join(options.scriptDirectory, "octant-harness-"));
   const script = join(directory, fileName);
   // Opened in the command's own script folder, which it reads and cannot write.
@@ -177,7 +178,7 @@ async function runScript(
         ? await options.googleCliCredentials?.(directory, input.signal)
         : undefined;
     if (google?.status === "refused")
-      return { status: "unavailable", output: google.message, truncated: false };
+      return { status: "unavailable", output: google.message, truncated: false, launched: false };
     const credentials = google;
     await writeFile(script, options.scriptText?.(input.command) ?? `${input.command}\n`, {
       mode: 0o600,
@@ -262,7 +263,12 @@ function shellRunOf(result: RepositoryTestProcessResult): NativeHarnessShellRun 
     case "cancelled":
       return { status: "cancelled", output, truncated };
     case "unavailable":
-      return { status: "unavailable", output: "", truncated: false };
+      return {
+        status: "unavailable",
+        output: "",
+        truncated: false,
+        ...(result.launched === true ? {} : { launched: false }),
+      };
   }
 }
 

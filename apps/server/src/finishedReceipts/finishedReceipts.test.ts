@@ -405,7 +405,7 @@ describe("octant_report_finished tool and receipt store", () => {
     }
   });
 
-  it("records nothing when Octant cannot run a check or read its exit status", async () => {
+  it("records nothing when a check may have run but Octant has no exit status for it", async () => {
     const { journal } = openTestJournal();
     const { store, unsubscribe } = makeStore(journal);
     try {
@@ -448,12 +448,39 @@ describe("octant_report_finished tool and receipt store", () => {
       expect(body.failedChecks).toEqual([
         expect.objectContaining({
           command: "bun run test",
-          reason: "Octant could not run this check or read its exit status.",
+          reason: "Octant could not read this check's exit status.",
         }),
       ]);
       expect(body.failedChecks[0]?.exitCode).toBeUndefined();
       expect(store.read(THREAD_ID)).toEqual([]);
       expect(store.boardMark(THREAD_ID)).toBeUndefined();
+
+      // A check that never started is recorded as unavailable, never proven.
+      const neverStarted = createReportFinishedTool({
+        mode: "code",
+        threadId: THREAD_ID,
+        projectId: String(PROJECT_ID),
+        turnId: "turn-unstarted",
+        readPosture: () => "full-access",
+        folder: "/tmp/repo",
+        shell: makeShell(() => ({
+          status: "unavailable",
+          output: "",
+          truncated: false,
+          launched: false,
+        })).shell,
+        observeDiff: async () => ({ status: "unavailable", reason: "Not a Git repo." }),
+        store,
+        uuid: randomUUID,
+        clock: () => "2026-11-19T12:00:00.000Z",
+      });
+      const recorded = await neverStarted.execute({
+        name: REPORT_FINISHED_TOOL_NAME,
+        inputJson: JSON.stringify({ summary: "Done", checks: ["bun run test"] }),
+      });
+      expect(recorded.isError).toBeUndefined();
+      expect(store.read(THREAD_ID)[0]?.status).toBe("unavailable");
+      expect(store.read(THREAD_ID)[0]?.provenCount).toBe(0);
     } finally {
       unsubscribe();
     }

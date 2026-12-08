@@ -860,7 +860,7 @@ export function createNativeHarnessComposition(
       : { steering: () => options.activity!.deliverSteering(scope.parentThreadId) }),
   });
   const unavailableShell: NativeHarnessShellPort = {
-    run: async () => ({ status: "unavailable", output: "", truncated: false }),
+    run: async () => ({ status: "unavailable", output: "", truncated: false, launched: false }),
   };
   /**
    * The shell a command runs on, chosen when it runs from the egress the
