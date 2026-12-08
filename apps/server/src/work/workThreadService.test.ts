@@ -3816,6 +3816,7 @@ describe("scheduling a Work thread's usage-limit resume", () => {
         threadId: ids.thread,
         executing: false,
         limited: { resetsAt: "2026-07-19T13:00:00.000Z" },
+        stoppedTurnId: "72000000-0000-4000-8000-0000000000b2",
       },
     ]);
     expect((await fixture.service.bootstrap(ids.window)).runtime).toEqual(navigation.runtime);
@@ -3829,7 +3830,13 @@ describe("scheduling a Work thread's usage-limit resume", () => {
     });
 
     await expect(fixture.service.navigation(ids.window)).resolves.toMatchObject({
-      runtime: [{ awaitingInput: true, limited: {} }],
+      runtime: [
+        {
+          awaitingInput: true,
+          limited: {},
+          stoppedTurnId: "72000000-0000-4000-8000-0000000000b2",
+        },
+      ],
     });
   });
 
@@ -3891,7 +3898,7 @@ describe("scheduling a Work thread's usage-limit resume", () => {
     });
   };
 
-  it("says a thread's latest turn failed until a retry or a later turn replaces it", async () => {
+  it("says a thread's latest turn failed, and which turn, until a retry or a later turn replaces it", async () => {
     const failed = stoppedTurn("d1", "failed");
     const fixture = serviceFixture({
       threads: [thread()],
@@ -3899,7 +3906,12 @@ describe("scheduling a Work thread's usage-limit resume", () => {
       observeRuntime: () => ({ executing: false }),
     });
     expect((await fixture.service.navigation(ids.window)).runtime).toEqual([
-      { threadId: ids.thread, executing: false, latestTurnFailed: true },
+      {
+        threadId: ids.thread,
+        executing: false,
+        latestTurnFailed: true,
+        stoppedTurnId: "72000000-0000-4000-8000-0000000000d1",
+      },
     ]);
 
     const replaced = serviceFixture({

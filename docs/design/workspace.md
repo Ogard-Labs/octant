@@ -5515,8 +5515,11 @@ fork or branch copied from its source, report no failure; nor does a Chat
 turn an edit replaced, even once the edit was rewound. A snoozed or put-away
 thread raises neither stop. A Chat or Code stop raises only while the thread is
 unread, as the "Turn finished" it replaces does, so a failure the person
-already read is not announced again when a window loads; Work threads carry no
-read state, so a standing Work stop is announced once per window load.
+already read is not announced again when a window loads. Work threads carry no
+read state, so a Work row names its stopped turn, and each client remembers on
+its own device which stopped turn it last announced per thread: a standing
+Work stop is announced once per client, not on every window load, and a newer
+stopped turn is announced again.
 
 **Desktop notifications** in General decides how every notification reaches
 the person on this device: **Banner**, **Sound**, **Banner and sound** or

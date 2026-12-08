@@ -709,7 +709,7 @@ export class WorkThreadService {
     activity: WorkThreadRuntimeActivity,
   ): Pick<
     WorkThreadNavigationRuntime,
-    "awaitingInput" | "awaitingKind" | "limited" | "latestTurnFailed"
+    "awaitingInput" | "awaitingKind" | "limited" | "latestTurnFailed" | "stoppedTurnId"
   > {
     const turn = this.#latestTurn(thread.id);
     const stop = currentUsageLimitStop(
@@ -718,7 +718,12 @@ export class WorkThreadService {
         ? undefined
         : { state: turn.status, limit: turn.failure?.usageLimit, turnId: String(turn.turnId) },
     );
-    const limited = stop === undefined ? {} : { limited: limitedThreadFact(stop.limit) };
+    // Names the stopped turn, so a client announces a standing stop once
+    // rather than on every window load.
+    const limited =
+      stop === undefined || turn === undefined
+        ? {}
+        : { limited: limitedThreadFact(stop.limit), stoppedTurnId: turn.turnId };
     // A stop a move released is no longer current, but its turn still reads
     // `waiting` with nothing asked of the person, so it stays out of Needs you.
     const stoppedOnLimit = turn?.status === "waiting" && turn.failure?.usageLimit !== undefined;
@@ -735,7 +740,7 @@ export class WorkThreadService {
       ...(activity.awaitingInput === true ? { awaitingInput: true } : {}),
       ...(activity.awaitingKind === undefined ? {} : { awaitingKind: activity.awaitingKind }),
       ...limited,
-      ...(failed ? { latestTurnFailed: true } : {}),
+      ...(failed ? { latestTurnFailed: true, stoppedTurnId: turn.turnId } : {}),
     };
   }
 

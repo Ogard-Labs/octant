@@ -26,6 +26,7 @@ export function buildWorkThreadNavigation(
     readonly liveStep?: ThreadLiveStep | undefined;
     readonly limited?: ThreadUsageLimited | undefined;
     readonly latestTurnFailed?: true | undefined;
+    readonly stoppedTurnId?: string | undefined;
     readonly waitingSince?: string | undefined;
     readonly runningSubagentCount?: number | undefined;
     readonly runningTerminalCount?: number | undefined;
@@ -52,6 +53,7 @@ export function buildWorkThreadNavigation(
         ...(live?.liveStep === undefined ? {} : { liveStep: live.liveStep }),
         ...(live?.limited === undefined ? {} : { limited: live.limited }),
         ...(live?.latestTurnFailed === true ? { latestTurnFailed: true as const } : {}),
+        ...(live?.stoppedTurnId === undefined ? {} : { stoppedTurnId: String(live.stoppedTurnId) }),
         ...(live?.waitingSince === undefined ? {} : { waitingSince: live.waitingSince }),
         ...(live?.runningSubagentCount !== undefined && live.runningSubagentCount > 0
           ? { runningSubagentCount: live.runningSubagentCount }

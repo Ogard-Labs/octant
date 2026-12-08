@@ -39,6 +39,11 @@ export interface ThreadStopSignal {
   readonly detail?: string;
   readonly source: "chat" | "code" | "work";
   readonly projectId?: string;
+  /**
+   * The stopped turn, when the host names it (Work rows). This client then
+   * announces that turn's stop once, not on every window load.
+   */
+  readonly turnId?: string;
 }
 
 /** Anything an evaluation can announce. */

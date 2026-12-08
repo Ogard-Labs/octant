@@ -437,7 +437,13 @@ describe("collecting thread stops", () => {
             { threadId: "chat-c", title: "Read", latestTurnFailed: true },
           ],
           workThreads: [
-            { threadId: "work-a", title: "Work", latestTurnFailed: true, projectId: "project-1" },
+            {
+              threadId: "work-a",
+              title: "Work",
+              latestTurnFailed: true,
+              stoppedTurnId: "turn-1",
+              projectId: "project-1",
+            },
           ],
           codeThreads: [
             {
@@ -459,6 +465,7 @@ describe("collecting thread stops", () => {
         source: "work",
         projectId: "project-1",
         reason: "turn-failed",
+        turnId: "turn-1",
       },
       {
         threadId: "code-a",

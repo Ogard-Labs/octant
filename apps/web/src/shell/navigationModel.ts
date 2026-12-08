@@ -187,6 +187,12 @@ export interface ChatThreadNavigationItem {
    */
   readonly latestTurnFailed?: true;
   /**
+   * The turn a Work row's failure or usage-limit stop belongs to, so this
+   * client announces it once across window loads; Work rows carry no read
+   * state. Absent on Chat rows and from an older host.
+   */
+  readonly stoppedTurnId?: string;
+  /**
    * Between turns the thread waits on something outside it (a Code thread's
    * pull request), since this time. Absent while it works or needs the person.
    */

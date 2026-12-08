@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { OctantHostBridge } from "../shell/hostBridge";
+import { announceStopsOncePerClient } from "./announcedStops";
 import { playAttentionSound, primeAttentionSound } from "./attentionSound";
 import { showBrowserAttentionNotification } from "./browserAttentionNotification";
 import { setBrowserTabBadge } from "./browserTabBadge";
@@ -90,7 +91,8 @@ export function useThreadAttentionNotifications(
       raised.current,
     );
     raised.current = outcome.raised;
-    const delivery = desktopNotificationDelivery(mode, outcome.announce, {
+    const announce = announceStopsOncePerClient(outcome.announce);
+    const delivery = desktopNotificationDelivery(mode, announce, {
       windowFocused,
       inAppNotices,
     });

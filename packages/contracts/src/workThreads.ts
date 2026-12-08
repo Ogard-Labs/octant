@@ -663,6 +663,13 @@ export const WorkThreadNavigationRuntime = Schema.Struct({
   /** The latest turn failed and nothing has replaced it; absent otherwise. */
   ...ThreadTurnFailedFields,
   /**
+   * The turn the row's failure or usage-limit stop belongs to, so a client
+   * announces each stop once rather than on every load: Work rows carry no
+   * read state. Absent with neither. Branded inline: importing WorkTurnId
+   * would cycle with workTurns.ts.
+   */
+  stoppedTurnId: Schema.optional(brandedUuid("WorkTurnId")),
+  /**
    * Earliest time the thread began waiting between turns (a live task, a
    * wake-up, or a working child). Absent while a turn runs or waits on the
    * person, and for a settled or archived thread.

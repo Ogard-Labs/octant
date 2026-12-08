@@ -31,8 +31,16 @@ describe("a navigation row's stopped turn", () => {
       decodeChatNavigationThread({ ...chatRow, latestTurnFailed: true, limited: {} }),
     ).toMatchObject({ latestTurnFailed: true, limited: {} });
     expect(
-      decodeWorkThreadNavigationRuntime({ threadId, executing: false, latestTurnFailed: true }),
-    ).toMatchObject({ latestTurnFailed: true });
+      decodeWorkThreadNavigationRuntime({
+        threadId,
+        executing: false,
+        latestTurnFailed: true,
+        stoppedTurnId: "00000000-0000-4000-8000-000000000003",
+      }),
+    ).toMatchObject({
+      latestTurnFailed: true,
+      stoppedTurnId: "00000000-0000-4000-8000-000000000003",
+    });
     expect(
       decodeCodeNavigationRuntime({
         threadId,
