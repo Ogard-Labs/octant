@@ -17067,8 +17067,14 @@ describe("the threads tool on Code turns", () => {
         approvalId: approval.event.approvalId,
         decision: "approved",
       });
-      await vi.waitFor(() => expect(connection.answerTool).toHaveBeenCalled());
-      expect(JSON.stringify(connection.answerTool.mock.calls[0])).toContain("approved");
+      await vi.waitFor(() =>
+        expect(connection.answerTool).toHaveBeenCalledWith(
+          expect.objectContaining({
+            requestId: "routine-1",
+            resultJson: expect.stringContaining("approved"),
+          }),
+        ),
+      );
     } finally {
       await fixture.runtime.close();
       fixture.close();
