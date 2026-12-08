@@ -122,6 +122,8 @@ export type ChildQuestionAnswer =
   /** No pending question of that run's has this id: an approval is never one. */
   | "request-not-found"
   | "secret-question-forbidden"
+  /** A question set whose ids this mode cannot show: only the person answers it. */
+  | "question-set-withheld"
   | "invalid-answer"
   /** Under Strict, the person declined to let the agent answer. */
   | "declined";
@@ -331,6 +333,7 @@ type AgentsToolFailure =
   | "cancel-unauthorized"
   | "request-not-found"
   | "secret-question-forbidden"
+  | "question-set-withheld"
   | "invalid-answer"
   | "answer-declined";
 
@@ -1514,6 +1517,11 @@ export function createAgentsManagedTools(options: AgentsManagedToolsOptions): Ap
         if (outcome === "answered")
           return answer({ status: "answered", runId: String(run.id), requestId: input.requestId });
         if (outcome === "invalid-answer") return failure(outcome, INVALID_QUESTION_SET_ANSWER);
+        if (outcome === "question-set-withheld")
+          return failure(
+            outcome,
+            "Only the person can answer this question set, on its card: its ids cannot be shown here.",
+          );
         return failure(outcome === "declined" ? "answer-declined" : outcome);
       }
 

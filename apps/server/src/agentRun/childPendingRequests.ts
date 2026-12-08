@@ -336,6 +336,11 @@ export type HelperQuestionNote =
       readonly options: ReadonlyArray<string>;
       /** A question set, answered only in its own JSON shape. */
       readonly questionnaire?: Questionnaire;
+      /**
+       * A question set this mode cannot show (a Work set whose ids are not
+       * Work's), so only the person can answer it, on its card.
+       */
+      readonly questionSetWithheld?: true;
     }
   | { readonly kind: "secret" };
 
@@ -365,6 +370,9 @@ export function childQuestion(
     prompt: modeText(mode, "question", item.text) ?? "Input requested",
     options: item.options.flatMap((option) => modeText(mode, "question", option) ?? []),
     ...(questionnaire === undefined ? {} : { questionnaire }),
+    ...(questionnaire === undefined && item.questionnaire !== undefined
+      ? { questionSetWithheld: true as const }
+      : {}),
   };
 }
 
@@ -390,11 +398,18 @@ export async function answerChildQuestionAsAgent(
   input: { readonly run: AgentRun; readonly requestId: string; readonly answer: string },
   signal?: AbortSignal,
 ): Promise<
-  "answered" | "request-not-found" | "secret-question-forbidden" | "invalid-answer" | "declined"
+  | "answered"
+  | "request-not-found"
+  | "secret-question-forbidden"
+  | "question-set-withheld"
+  | "invalid-answer"
+  | "declined"
 > {
   const question = childQuestion(sources, input.run, input.requestId);
   if (question === undefined) return "request-not-found";
   if (question.kind === "secret") return "secret-question-forbidden";
+  // The agent cannot see this set's ids, so no answer of its own could fit.
+  if (question.questionSetWithheld === true) return "question-set-withheld";
   // A question set takes only its own JSON shape; an answer that cannot
   // settle it is refused before anyone is asked to allow it.
   if (

@@ -110,6 +110,7 @@ function fixture(
     readonly dispatch?: () => Promise<HelperQuestionDispatch>;
     readonly reported?: (entry: HelperQuestionEntry, turnKey: string) => boolean;
     readonly steer?: () => Promise<"steered" | "not-steered">;
+    readonly alreadyTold?: (parentThreadId: string, requestId: string) => boolean;
   } = {},
 ) {
   const run = runningRun();
@@ -127,6 +128,7 @@ function fixture(
       dispatches.push({ mark, prompt });
       return options.dispatch === undefined ? { kind: "dispatched" as const } : options.dispatch();
     }),
+    ...(options.alreadyTold === undefined ? {} : { alreadyTold: options.alreadyTold }),
   };
   const service = new HelperQuestionDeliveryService({
     getRun: (runId: AgentRunId) => (String(runId) === String(run.id) ? run : undefined),
@@ -344,6 +346,19 @@ describe("a helper's question reaching its parent agent", () => {
     expect(parent.timers).toHaveLength(0);
   });
 
+  it("never tells a question again that a journaled wake already carried, even beside a new one", async () => {
+    const parent = fixture({ alreadyTold: (_threadId, requestId) => requestId === QUESTION });
+    parent.state.pending.add(QUESTION);
+    parent.state.pending.add(SECOND);
+    parent.service.asked({ threadId: PARENT, runId: parent.run.id, requestId: QUESTION });
+    parent.service.asked({ threadId: PARENT, runId: parent.run.id, requestId: SECOND });
+    await parent.flush();
+
+    expect(parent.dispatches.map((wake) => wake.mark.requests.map((r) => r.requestId))).toEqual([
+      [SECOND],
+    ]);
+  });
+
   it("starts no turn after a restart", async () => {
     // A restart builds a new service: it holds nothing asked before boot,
     // even while the question still shows on the parent's session.
@@ -392,6 +407,18 @@ describe("a helper's question reaching its parent agent", () => {
       "<helper-question>",
       "</helper-question>",
     ]);
+  });
+
+  it("leaves a question set it cannot show to the person's card", () => {
+    const note = helperQuestionNote([
+      {
+        run: runningRun(),
+        requestId: QUESTION,
+        note: { kind: "question", prompt: "Which layout?", options: [], questionSetWithheld: true },
+      },
+    ]);
+    expect(note).toContain("only the person can answer");
+    expect(note).not.toContain('"version":1');
   });
 
   it("shows a question set's ids and the JSON shape its answer takes", () => {
