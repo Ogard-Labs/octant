@@ -48,7 +48,6 @@ import {
   decodeAgentRunParentThreadId,
   decodeProjectId,
   decodeThreadMessageQueueScope,
-  type CapacityReservationId,
   type AutomationRun,
   type CodeThreadId,
   decodeChatThreadId,
@@ -84,6 +83,7 @@ import { createAutomationCodeDispatchPort } from "../automation/automationCodeDi
 import { automationCodeOperationId } from "../automation/automationRunIdentity";
 import { createAutomationChatDispatchPort } from "../automation/automationChatDispatchPort";
 import { createAutomationWorkDispatchPort } from "../automation/automationWorkDispatchPort";
+import { createAutomationCapacityAdmission } from "../automation/automationCapacityAdmission";
 import { AutomationDispatchService } from "../automation/automationDispatchService";
 import { hydrateAutomationProjection } from "../automation/automationProjection";
 import { createAutomationRouteHandler } from "../automation/automationRoutes";
@@ -1120,59 +1120,10 @@ export function wireAutomation(deps: AutomationDependencies) {
     code: automationCodeDispatch,
     work: automationWorkDispatch,
     chat: automationChatDispatch,
-    capacity: {
-      admit: (input) => {
-        try {
-          const submission = capacityScheduler.submit({
-            reservationId: input.reservationId as CapacityReservationId,
-            subject: {
-              aggregateType: "code-thread" as never,
-              aggregateId: input.subjectThreadId as never,
-            },
-            providerInstanceId: input.providerInstanceId as never,
-            modelId: input.modelId as never,
-            estimatedTokens: 0,
-            requests: 1,
-            origin: "thread",
-          });
-          if (submission.status === "queued") {
-            return {
-              kind: "waiting",
-              message: "Provider capacity is unavailable for Automation dispatch.",
-            };
-          }
-          capacityScheduler.markRunning(input.reservationId as CapacityReservationId);
-          return {
-            kind: "admitted",
-            release: () => {
-              try {
-                capacityScheduler.recordTerminal({
-                  reservationId: input.reservationId as CapacityReservationId,
-                  outcome: "completed",
-                });
-              } catch {
-                // Capacity release is best-effort; the claim lease bounds retry.
-              }
-            },
-          };
-        } catch (error) {
-          // No provider capacity facts yet: do not invent a limit, but do not
-          // block Automation behind an unconfigured scheduler.
-          if (
-            error instanceof Error &&
-            error.name === "ProviderCapacitySchedulerRejected" &&
-            "code" in error &&
-            (error as { readonly code?: string }).code === "invalid-configuration"
-          ) {
-            return { kind: "admitted", release: () => undefined };
-          }
-          return {
-            kind: "waiting",
-            message: "Provider capacity admission failed for Automation dispatch.",
-          };
-        }
-      },
-    },
+    capacity: createAutomationCapacityAdmission({
+      scheduler: capacityScheduler,
+      newReservationId: randomUUID,
+    }),
     followUpLatenessLimitHours: () =>
       (persistence.readShellSettings()?.settings ?? defaultShellSettings())
         .followUpLatenessLimitHours,

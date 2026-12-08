@@ -249,6 +249,16 @@ the other typed start refusals (spend ceiling, workspace, provider, context)
 are not capacity: those end the child Interrupted at once under their own
 reason, and a process death is recorded only for a failure nothing typed.
 
+A Work or Code routine run that has its thread but finds its provider full when it is about
+to start its first turn does not queue inside the scheduler either. It
+withdraws the request, holds no slot while it waits, and stays `dispatching`;
+the routine scheduler offers it again on every pass (at most a minute apart)
+and after a restart, and each try is a reservation of its own. A run holds at
+most one admission at a time, and returns it when its launch ends, however it
+ends. One reservation id reused for every try left the first try queued, so
+every later try was refused as a duplicate and the run waited until the host
+restarted, while the abandoned request took the next free slot and held it.
+
 Only a Chat lead holds a slot while it works, so a Chat helper counts against
 the two-request limit together with its lead and any other Chat turn, such as
 one waiting for a person's answer; a Work or Code lead holds none. A lead that
