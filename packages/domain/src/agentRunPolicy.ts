@@ -108,12 +108,10 @@ export type AgentRunGrantNarrowing =
   | {
       /**
        * `level-above-parent`: the level ranks above the parent's own.
-       * `reviewer-unavailable`: the level needs a reviewer to answer the
-       * helper's prompts (Auto under a Full access parent, Accept edits under
-       * an Auto parent) and none can: the reviewer the parent would use is the
-       * provider's own, Shield cannot be reached, or the helper runs in Work,
-       * where Shield does not review a helper. A capability the host lacks,
-       * refused rather than run without the reviewer.
+       * `reviewer-unavailable`: Auto under a Full access parent needs a
+       * reviewer to answer the helper's prompts, and the person's Auto
+       * reviewer cannot review this helper on its runtime. A capability the
+       * host lacks, refused rather than run without the reviewer.
        */
       readonly status: "refused";
       readonly reason: "level-above-parent" | "reviewer-unavailable";
@@ -180,10 +178,11 @@ function withReviewer(
  *
  * `parentReviewed`: the parent runs at Auto, Ask first with its reviewer
  * answering. `reviewer`: the reviewer that would answer this helper's prompts
- * as it answers an Auto thread's, if any can. A helper at Auto or Accept
- * edits records it while its parent ranks at Auto or above; Auto under a Full
- * access parent and Accept edits under an Auto parent need it, so neither
- * starts without the reviewer that ranks it.
+ * as it answers an Auto thread's, if any can. Only Auto under a Full access
+ * parent records it, and starts only with it: no other level ranks above what
+ * the parent's own grant gives. Under an Auto parent, Auto is the parent's
+ * own grant and Accept edits ranks below it, so neither records a reviewer;
+ * the parent's reviewer answers their prompts while the parent is at Auto.
  */
 export function narrowAgentRunGrant(input: {
   readonly grant: AgentRunAuthority;
@@ -198,17 +197,11 @@ export function narrowAgentRunGrant(input: {
   if (helperLevelRank[level] > helperLevelRank[parentLevel]) {
     return { status: "refused", reason: "level-above-parent" };
   }
-  const parentAtAutoOrAbove = parentLevel === "auto" || parentLevel === "full-access";
-  const reviewerRanksIt =
-    (level === "auto" && parentLevel === "full-access") ||
-    (level === "auto-accept-edits" && parentLevel === "auto");
+  const reviewerRanksIt = level === "auto" && parentLevel === "full-access";
   if (reviewerRanksIt && input.reviewer === undefined) {
     return { status: "refused", reason: "reviewer-unavailable" };
   }
-  const reviewer =
-    parentAtAutoOrAbove && (level === "auto" || level === "auto-accept-edits")
-      ? input.reviewer
-      : undefined;
+  const reviewer = reviewerRanksIt ? input.reviewer : undefined;
   if (level === parentLevel && reviewer === undefined) {
     return { status: "narrowed", authority: grant };
   }
@@ -230,8 +223,8 @@ export function narrowAgentRunGrant(input: {
 /**
  * The parent's live grant as the ceiling for one helper it already started,
  * narrowed to the helper's own level. A reviewer the helper recorded counts
- * only while the parent ranks at Auto or above, and only an Auto parent ranks
- * a helper at Accept edits above its own Ask first, so a parent lowered below
+ * only while the parent ranks at Auto or above, and only an Auto parent ranks a
+ * helper at Accept edits above its own Ask first, so a parent lowered below
  * either refuses the helper at its next check. A helper above its parent gets
  * the grant unchanged, which refuses it too.
  */
@@ -246,7 +239,13 @@ export function agentRunHelperCeiling(input: {
     parentReviewed: input.parentReviewed,
     ...(input.helper.reviewer === undefined ? {} : { reviewer: input.helper.reviewer }),
   });
-  return narrowed.status === "narrowed" ? narrowed.authority : input.grant;
+  if (narrowed.status !== "narrowed") return input.grant;
+  // A helper that recorded its reviewer under Full access still ranks at Auto
+  // under a parent lowered to Auto, which ranks the same.
+  const parentAtAuto = input.parentReviewed && input.grant.executionPolicy === "approval-gated";
+  return parentAtAuto && input.helper.reviewer !== undefined
+    ? withReviewer(narrowed.authority, input.helper.reviewer)
+    : narrowed.authority;
 }
 
 export function clampAgentRunAuthority(input: {

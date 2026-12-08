@@ -144,14 +144,15 @@ export interface HostShield extends ShieldReviewPort {
   readonly showDecisionsWith: (record: (input: ShieldTranscriptRecord) => void) => void;
 }
 
+/** A thread at Auto: Ask first with its reviewer answering. */
+const AUTO_ACCESS: ThreadAccess = { executionPolicy: "approval-gated", autoApprove: true };
+
 /**
  * Octant Shield as this host wires it, for Work and Code threads. It is the thread's
  * reviewer at Auto on a prompting posture when the person chose it, or when
  * the thread's provider has no reviewer of its own; the provider's own
  * reviewer keeps answering where it exists and was not overruled.
  */
-/** A thread at Auto: Ask first with its reviewer answering. */
-const AUTO_ACCESS: ThreadAccess = { executionPolicy: "approval-gated", autoApprove: true };
 
 export function createHostShield(deps: HostShieldDependencies): HostShield {
   let showDecision: ((input: ShieldTranscriptRecord) => void) | undefined;
@@ -243,9 +244,13 @@ export function createHostShield(deps: HostShieldDependencies): HostShield {
           reviewer: deps.chosenReviewer?.(thread),
           access: asAuto === true ? AUTO_ACCESS : subject.access,
           capabilities: {
+            // A helper's session carries no reviewer of the provider's own, so
+            // for it "the provider's own" means Shield, as on a provider
+            // without one.
             providerReview:
+              asAuto !== true &&
               deps.providerCapabilities(thread.providerInstanceId)?.harnessAutoReview ===
-              "supported",
+                "supported",
             providerSandbox: false,
             shield: availableFor(thread.providerInstanceId)
               ? { available: true }

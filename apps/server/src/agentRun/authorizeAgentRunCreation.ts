@@ -148,7 +148,7 @@ const workParentReviewed = (
   if (thread.access !== "auto" || grant.executionPolicy !== "approval-gated") return false;
   try {
     const running = reads.runningWorkTurnAccess?.(threadId);
-    return running === undefined || (running !== "ask-first" && running !== "plan");
+    return running === undefined || running === "auto" || running === "full-access";
   } catch {
     return false;
   }

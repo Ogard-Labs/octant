@@ -1079,22 +1079,27 @@ describe("a helper started at a level up to its parent's", () => {
     }
   });
 
-  it("refuses a helper a reviewer answers for once its parent ranks below Auto", () => {
+  it("refuses a helper its recorded reviewer answers for once its parent ranks below Auto", () => {
     const atAuto = narrowAgentRunGrant({
       grant: grantAt("full-access"),
       level: "auto",
       parentReviewed: false,
       reviewer: "octant-shield",
     });
-    const acceptingEdits = narrowAgentRunGrant({
-      grant: grantAt("approval-gated"),
-      level: "auto-accept-edits",
-      parentReviewed: true,
-      reviewer: "octant-shield",
-    });
-    if (atAuto.status !== "narrowed" || acceptingEdits.status !== "narrowed")
-      throw new Error("Both helpers should start.");
-    for (const helper of [atAuto.authority, acceptingEdits.authority]) {
+    if (atAuto.status !== "narrowed") throw new Error("The helper should start.");
+    // A parent lowered to Auto still ranks it, with the reviewer it recorded.
+    expect(
+      clampAgentRunAuthority({
+        parentAuthority: grantAt("full-access"),
+        liveParentGrant: agentRunHelperCeiling({
+          grant: grantAt("approval-gated"),
+          parentReviewed: true,
+          helper: atAuto.authority,
+        }),
+        requestedAuthority: atAuto.authority,
+      }),
+    ).toEqual(atAuto.authority);
+    for (const helper of [atAuto.authority]) {
       for (const lowered of [
         { grant: grantAt("approval-gated"), parentReviewed: false },
         { grant: grantAt("auto-accept-edits"), parentReviewed: false },
@@ -1111,37 +1116,53 @@ describe("a helper started at a level up to its parent's", () => {
     }
   });
 
-  it("never starts Accept edits under an Auto parent without the parent's reviewer", () => {
-    expect(
-      narrowAgentRunGrant({
+  it("starts Accept edits under an Auto parent with no reviewer of its own", () => {
+    for (const reviewer of [undefined, "octant-shield"] as const) {
+      const started = narrowAgentRunGrant({
         grant: grantAt("approval-gated"),
         level: "auto-accept-edits",
         parentReviewed: true,
-      }),
-    ).toEqual({ status: "refused", reason: "reviewer-unavailable" });
-    const kept = narrowAgentRunGrant({
+        ...(reviewer === undefined ? {} : { reviewer }),
+      });
+      expect(started).toEqual({ status: "narrowed", authority: grantAt("auto-accept-edits") });
+      if (started.status !== "narrowed") return;
+      // Resumed under the same Auto parent, it still fits.
+      expect(
+        clampAgentRunAuthority({
+          parentAuthority: grantAt("full-access"),
+          liveParentGrant: agentRunHelperCeiling({
+            grant: grantAt("approval-gated"),
+            parentReviewed: true,
+            helper: started.authority,
+          }),
+          requestedAuthority: started.authority,
+        }),
+      ).toEqual(started.authority);
+    }
+  });
+
+  it("keeps a helper at Auto under an Auto parent as the parent's own grant, following it down", () => {
+    const started = narrowAgentRunGrant({
       grant: grantAt("approval-gated"),
-      level: "auto-accept-edits",
+      level: "auto",
       parentReviewed: true,
       reviewer: "octant-shield",
     });
-    expect(kept).toEqual({
-      status: "narrowed",
-      authority: { ...grantAt("auto-accept-edits"), reviewer: "octant-shield" },
-    });
-    if (kept.status !== "narrowed") return;
-    // Resumed under the same Auto parent, it keeps the reviewer it recorded.
+    // No reviewer of its own: the parent's reviewer answers while the parent is at Auto.
+    expect(started).toEqual({ status: "narrowed", authority: grantAt("approval-gated") });
+    if (started.status !== "narrowed") return;
+    // The parent drops to Ask first: the helper is not stopped; its person answers.
     expect(
       clampAgentRunAuthority({
         parentAuthority: grantAt("full-access"),
         liveParentGrant: agentRunHelperCeiling({
           grant: grantAt("approval-gated"),
-          parentReviewed: true,
-          helper: kept.authority,
+          parentReviewed: false,
+          helper: started.authority,
         }),
-        requestedAuthority: kept.authority,
-      }).reviewer,
-    ).toBe("octant-shield");
+        requestedAuthority: started.authority,
+      }),
+    ).toEqual(started.authority);
   });
 
   it("starts a helper at Auto under a Full access parent only with a reviewer it records", () => {

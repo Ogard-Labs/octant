@@ -147,10 +147,11 @@ export const AgentRunAuthority = Schema.Struct({
   executionPolicy: ProviderExecutionPolicy,
   permissionPersistence: PermissionPersistence,
   /**
-   * Who answers this helper's prompts before its person: set for a helper
-   * started at Auto (Ask first with Octant Shield answering) under a parent
-   * that is not, and for one at Accept edits under an Auto parent, which
-   * keeps the parent's reviewer. An older build refuses the field.
+   * Who answers this helper's prompts before its person: set only for a
+   * helper started at Auto (Ask first with Octant Shield answering) under a
+   * Full access parent. Under an Auto parent a helper records none: the
+   * parent's reviewer answers while the parent is at Auto. An older build
+   * refuses the field.
    */
   reviewer: Schema.optional(Schema.Literal("octant-shield")),
 });

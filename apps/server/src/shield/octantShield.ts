@@ -82,8 +82,10 @@ export interface ShieldSpendPort {
  */
 export interface ShieldThreadFacts {
   /**
-   * With `asAuto`, whether Shield would review the thread were it at Auto, for
-   * a helper that recorded Shield as its reviewer under a parent at Full access.
+   * With `asAuto`, whether Shield would review a helper of the thread were the
+   * thread at Auto, for a helper that recorded Shield as its reviewer under a
+   * parent at Full access. A helper's session has no reviewer of the
+   * provider's own, so the person's choice resolves as on a provider without one.
    */
   readonly reviewing: (
     threadId: string,

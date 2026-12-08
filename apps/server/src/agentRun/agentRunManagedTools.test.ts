@@ -2024,6 +2024,88 @@ describe("a helper waiting on its person", () => {
     expect(JSON.stringify([waited.result, listed.result])).not.toContain("release");
   });
 
+  it("returns a wait on several helpers as soon as one waits on its person, the rest pending", async () => {
+    const sibling = queuedRun({
+      id: "00000000-0000-4000-8000-0000000000a2",
+      lifecycleStatus: "running",
+      routingReceipt: { mode: "code" },
+    } as Partial<AgentRun>);
+    const naps: number[] = [];
+    // A wait that blocks stops at its first nap rather than spinning to its deadline.
+    const sleep = async (milliseconds: number) => {
+      naps.push(milliseconds);
+      throw new Error("blocked");
+    };
+    const local = tool({
+      runs: [running, sibling],
+      summary,
+      waitReads: waiting({ kind: "question" }),
+      sleep,
+    });
+    const remote: RemoteDelegationPort = {
+      start: async () => ({ status: "refused", reason: "unused", message: "unused" }) as never,
+      read: async () => ({
+        status: "in-progress",
+        memberId: "member-1",
+        state: "waiting-for-approval",
+      }),
+    };
+    const mixed = tool({ runs: [sibling], summary, remote, sleep });
+
+    const both = await call(local.set, {
+      operation: "wait",
+      runIds: [String(sibling.id), ids.run],
+      timeoutMs: 120_000,
+    });
+    const across = await call(mixed.set, {
+      operation: "wait",
+      runIds: [String(sibling.id), "remote-1"],
+      timeoutMs: 120_000,
+    });
+
+    expect(both.result).toMatchObject({
+      status: "waiting-on-person",
+      settled: [{ runId: ids.run, status: "waiting-on-person" }],
+      pending: [String(sibling.id)],
+    });
+    expect(across.result).toMatchObject({
+      status: "waiting-on-person",
+      settled: [{ runId: "remote-1", status: "waiting-on-person" }],
+      pending: [String(sibling.id)],
+    });
+    expect(naps).toEqual([]);
+  });
+
+  it("names a question too long for one answer without its words, and marks nothing for it", async () => {
+    const long = waiting({ kind: "question" });
+    const view = long.readSession(String(ids.thread)) as unknown as {
+      questions: Array<{ options: ReadonlyArray<string> }>;
+    };
+    const question = view.questions[0];
+    if (question === undefined) throw new Error("fixture has no question");
+    question.options = Array.from({ length: 20 }, (_, index) =>
+      `Option ${String(index)} `.padEnd(4_000, "x"),
+    );
+    const { set, ingested } = tool({ runs: [running], summary, waitReads: long });
+
+    const waited = await call(set, { operation: "wait", runId: ids.run, timeoutMs: 120_000 });
+    const several = await call(set, { operation: "wait", runIds: [ids.run], timeoutMs: 120_000 });
+    const listed = await call(set, { operation: "status" });
+
+    for (const answer of [waited.result, listed.result, several.result]) {
+      expect(JSON.stringify(answer)).not.toContain("Option 1");
+      expect(Buffer.byteLength(JSON.stringify(answer), "utf8")).toBeLessThan(65_536);
+    }
+    expect(waited.result).toMatchObject({
+      status: "waiting-on-person",
+      waitingOn: { kind: "question", requestId: QUESTION, wordsWithheld: true },
+    });
+    expect(listed.result).toMatchObject({
+      children: [{ runId: ids.run, waitingOn: { requestId: QUESTION, wordsWithheld: true } }],
+    });
+    expect(ingested).toEqual([]);
+  });
+
   it("answers wait at once while a helper on another member waits on a person there", async () => {
     const remote: RemoteDelegationPort = {
       start: async () => ({ status: "refused", reason: "unused", message: "unused" }) as never,
@@ -2159,24 +2241,41 @@ describe("a helper started at a chosen level", () => {
     });
   });
 
-  it("starts Accept edits under an Auto parent, keeping the parent's reviewer", async () => {
+  it("starts Accept edits under an Auto parent with no reviewer of its own, wherever it runs", async () => {
+    for (const shieldReviewsHelpers of [true, false]) {
+      const { set, admitted } = tool({
+        workspace,
+        parent: { ...at("approval-gated"), parentReviewed: true },
+        shieldReviewsHelpers,
+      });
+
+      const result = await call(set, {
+        operation: "delegate",
+        task: "Edit",
+        level: "auto-accept-edits",
+      });
+
+      expect(result.result).toMatchObject({ status: "accepted" });
+      // It ranks below its Auto parent; the parent's reviewer answers what is not an edit.
+      expect(admitted[0]?.liveAuthority).toEqual({
+        ...fullAccess,
+        executionPolicy: "auto-accept-edits",
+      });
+    }
+  });
+
+  it("records no reviewer on Auto under an Auto parent, which is the parent's own grant", async () => {
     const { set, admitted } = tool({
       workspace,
       parent: { ...at("approval-gated"), parentReviewed: true },
       shieldReviewsHelpers: true,
     });
 
-    const result = await call(set, {
-      operation: "delegate",
-      task: "Edit",
-      level: "auto-accept-edits",
-    });
+    await call(set, { operation: "delegate", task: "Fix the test", level: "auto" });
 
-    expect(result.result).toMatchObject({ status: "accepted" });
     expect(admitted[0]?.liveAuthority).toEqual({
       ...fullAccess,
-      executionPolicy: "auto-accept-edits",
-      reviewer: "octant-shield",
+      executionPolicy: "approval-gated",
     });
   });
 
@@ -2197,32 +2296,17 @@ describe("a helper started at a chosen level", () => {
     });
   });
 
-  it("refuses Accept edits under Auto and Auto under Full access when no reviewer can answer", async () => {
-    const underAuto = tool({
-      workspace,
-      parent: { ...at("approval-gated"), parentReviewed: true },
-      shieldReviewsHelpers: false,
-    });
-    const underFull = tool({ workspace, parent: at("full-access") });
+  it("refuses Auto under Full access when the person's reviewer cannot review the helper", async () => {
+    const underFull = tool({ workspace, parent: at("full-access"), shieldReviewsHelpers: false });
 
-    const acceptEdits = await call(underAuto.set, {
-      operation: "delegate",
-      task: "Edit",
-      level: "auto-accept-edits",
-    });
     const auto = await call(underFull.set, { operation: "delegate", task: "Edit", level: "auto" });
 
-    expect(acceptEdits.result).toMatchObject({ status: "refused", reason: "reviewer-unavailable" });
     expect(auto.result).toMatchObject({ status: "refused", reason: "reviewer-unavailable" });
-    expect([...underAuto.calls, ...underFull.calls]).not.toContain("start");
+    expect(underFull.calls).not.toContain("start");
   });
 
   it("follows up a helper at Accept edits under its Auto parent, and refuses it once the parent drops to Ask first", async () => {
-    const helper: AgentRunAuthority = {
-      ...fullAccess,
-      executionPolicy: "auto-accept-edits",
-      reviewer: "octant-shield",
-    };
+    const helper: AgentRunAuthority = { ...fullAccess, executionPolicy: "auto-accept-edits" };
     const completed = queuedRun({
       role: "research",
       authority: helper,
@@ -2259,7 +2343,7 @@ describe("a helper started at a chosen level", () => {
       parent: { ...at("approval-gated"), parentReviewed: true },
     });
     expect((await call(underAuto.set, followUp)).result).toMatchObject({ status: "accepted" });
-    // The resumed helper is held to the grant at its own level, reviewer included.
+    // The resumed helper is held to the grant at its own level.
     expect(resumedAt).toEqual([helper]);
 
     const underAskFirst = tool({
