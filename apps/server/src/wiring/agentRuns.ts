@@ -823,6 +823,37 @@ export type AgentRunsDependencies = Pick<ServerStart, "options" | "persistence">
     readonly onAgentRunWaitStateChanged?: () => void;
   };
 
+type RemoteDelegationArgs<K extends keyof RemoteDelegationPort> = Parameters<
+  NonNullable<RemoteDelegationPort[K]>
+>;
+
+/**
+ * The port `octant_agents` holds to helpers on other members, forwarding to
+ * the one hub membership fills in later. Each method passes its arguments on
+ * whole: a forwarder that named them dropped one a later change added (the
+ * piece `wait` reads), and one that left a method out dropped it entirely.
+ */
+export function forwardRemoteDelegation(holder: {
+  readonly port?: RemoteDelegationPort;
+}): RemoteDelegationPort {
+  return {
+    start: async (...args: RemoteDelegationArgs<"start">) =>
+      holder.port === undefined
+        ? {
+            status: "refused",
+            reason: "remote-delegation-unavailable",
+            message: "This host cannot start helpers on other members.",
+          }
+        : holder.port.start(...args),
+    listTargets: async (...args: RemoteDelegationArgs<"listTargets">) =>
+      (await holder.port?.listTargets?.(...args)) ?? [],
+    list: (...args: RemoteDelegationArgs<"list">) => holder.port?.list?.(...args) ?? [],
+    read: async (...args: RemoteDelegationArgs<"read">) =>
+      (await holder.port?.read?.(...args)) ?? { status: "not-found" },
+    collect: (...args: RemoteDelegationArgs<"collect">) => holder.port?.collect?.(...args),
+  };
+}
+
 export function wireAgentRuns(deps: AgentRunsDependencies) {
   const inputSource = conversationInputSource(deps.persistence, deps.workThreadProjection);
   const {
@@ -1742,24 +1773,7 @@ export function wireAgentRuns(deps: AgentRunsDependencies) {
     delivered: (parentThreadId, requestIds) =>
       remoteDelegationHolder.results?.delivered(parentThreadId, requestIds),
   };
-  const remoteDelegation: RemoteDelegationPort = {
-    start: async (input) =>
-      remoteDelegationHolder.port === undefined
-        ? {
-            status: "refused",
-            reason: "remote-delegation-unavailable",
-            message: "This host cannot start helpers on other members.",
-          }
-        : remoteDelegationHolder.port.start(input),
-    listTargets: async () => (await remoteDelegationHolder.port?.listTargets?.()) ?? [],
-    list: (parentThreadId) => remoteDelegationHolder.port?.list?.(parentThreadId) ?? [],
-    read: async (parentThreadId, requestId) =>
-      (await remoteDelegationHolder.port?.read?.(parentThreadId, requestId)) ?? {
-        status: "not-found",
-      },
-    collect: (parentThreadId, requestId) =>
-      remoteDelegationHolder.port?.collect?.(parentThreadId, requestId),
-  };
+  const remoteDelegation = forwardRemoteDelegation(remoteDelegationHolder);
   const structuredOutputs = new StructuredOutputStore();
   // Every turn's `octant_agents` tool set binds to the calling thread: the
   // delegation and the cancellation authority it petitions are the same ones
