@@ -35,6 +35,46 @@ export function attentionBannerBody(item: ThreadAnnouncement): string {
   return clamp(`${item.title}${detail}`, BODY_LIMIT);
 }
 
+/**
+ * Some browsers have the Notification interface but refuse its constructor:
+ * Chrome on Android throws "Illegal constructor" and shows banners only from
+ * a service worker, which Octant does not register. Once seen, the refusal is
+ * kept on this device so Settings can say banners show nothing here.
+ */
+const REFUSED_KEY = "octant.notifications.browser-banners-refused.v1";
+
+function rememberRefused(): void {
+  try {
+    globalThis.localStorage?.setItem(REFUSED_KEY, "yes");
+  } catch {
+    // Without storage the next banner finds the refusal again.
+  }
+}
+
+function constructorRefuses(): boolean {
+  // Only while permission is not granted: a browser that accepts the
+  // constructor then shows nothing, so this probe never flashes a banner.
+  if (typeof Notification === "undefined" || Notification.permission === "granted") return false;
+  try {
+    new Notification("", { silent: true }).close();
+    return false;
+  } catch (error) {
+    return error instanceof TypeError;
+  }
+}
+
+/** Whether this browser refuses to construct a banner, as Chrome on Android does. */
+export function browserRefusesBanners(): boolean {
+  try {
+    if (globalThis.localStorage?.getItem(REFUSED_KEY) === "yes") return true;
+  } catch {
+    // A browser that blocks site data still answers from the probe.
+  }
+  if (!constructorRefuses()) return false;
+  rememberRefused();
+  return true;
+}
+
 function pageInFront(): boolean {
   return typeof document !== "undefined" && !document.hidden && document.hasFocus();
 }
@@ -48,17 +88,24 @@ function pageInFront(): boolean {
 export function showBrowserAttentionNotification(item: ThreadAnnouncement, silent: boolean): void {
   try {
     if (typeof Notification === "undefined" || Notification.permission !== "granted") return;
-    if (pageInFront()) return;
-    const notification = new Notification(ATTENTION_BANNER_TITLES[item.reason], {
+    if (pageInFront() || browserRefusesBanners()) return;
+    // A banner that replaces the thread's older one by tag would otherwise not
+    // alert again: an approval replacing a finished turn still in the
+    // notification centre would neither pop up nor sound. The DOM typings in
+    // use omit `renotify`, so it is added beside them.
+    const options: NotificationOptions & { readonly renotify: boolean } = {
       body: attentionBannerBody(item),
       tag: `octant-thread:${item.threadId}`,
       silent: silent || !AUDIBLE_BY_DEFAULT.has(item.reason),
-    });
+      renotify: true,
+    };
+    const notification = new Notification(ATTENTION_BANNER_TITLES[item.reason], options);
     notification.onclick = () => {
       globalThis.focus?.();
       notification.close();
     };
-  } catch {
+  } catch (error) {
     // A browser that refuses the banner breaks nothing in the workspace.
+    if (error instanceof TypeError) rememberRefused();
   }
 }

@@ -1,5 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { showBrowserAttentionNotification } from "./browserAttentionNotification";
+import {
+  browserRefusesBanners,
+  showBrowserAttentionNotification,
+} from "./browserAttentionNotification";
 
 class FakeNotification {
   static permission: NotificationPermission = "granted";
@@ -23,6 +26,34 @@ const failed = {
   title: "Port the parser",
   source: "chat",
 } as const;
+
+describe("a browser whose Notification constructor refuses", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+    localStorage.removeItem("octant.notifications.browser-banners-refused.v1");
+  });
+
+  it("remembers on this device that it cannot show banners, and stops trying", () => {
+    let attempts = 0;
+    vi.stubGlobal(
+      "Notification",
+      class {
+        static permission: NotificationPermission = "granted";
+        constructor() {
+          attempts += 1;
+          throw new TypeError("Illegal constructor.");
+        }
+      },
+    );
+    vi.spyOn(document, "hasFocus").mockReturnValue(false);
+    expect(browserRefusesBanners()).toBe(false);
+    showBrowserAttentionNotification(failed, false);
+    expect(browserRefusesBanners()).toBe(true);
+    showBrowserAttentionNotification(failed, false);
+    expect(attempts).toBe(1);
+  });
+});
 
 describe("a browser banner", () => {
   let inFront = false;
@@ -61,6 +92,8 @@ describe("a browser banner", () => {
         body: options.body,
         tag: options.tag,
         silent: options.silent,
+        // A newer banner replaces the thread's older one and still alerts.
+        renotify: (options as { readonly renotify?: boolean }).renotify,
       })),
     ).toEqual([
       {
@@ -68,14 +101,22 @@ describe("a browser banner", () => {
         body: "Port the parser",
         tag: "octant-thread:thread-a",
         silent: true,
+        renotify: true,
       },
       {
         title: "Usage limit reached",
         body: "Draft the memo — Resets in 2 hours",
         tag: "octant-thread:thread-b",
         silent: true,
+        renotify: true,
       },
-      { title: "Approval needed", body: "Deploy", tag: "octant-thread:thread-c", silent: false },
+      {
+        title: "Approval needed",
+        body: "Deploy",
+        tag: "octant-thread:thread-c",
+        silent: false,
+        renotify: true,
+      },
     ]);
 
     FakeNotification.shown[0]?.onclick?.();

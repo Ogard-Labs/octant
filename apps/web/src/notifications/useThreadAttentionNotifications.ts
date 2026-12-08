@@ -24,6 +24,13 @@ export interface ThreadAttentionNotificationsInput {
   readonly signals: ReadonlyArray<ThreadAttentionSignal>;
   readonly stops?: ReadonlyArray<ThreadStopSignal>;
   readonly watchedThreadId?: string;
+  /**
+   * Whether every mode's thread list has loaded once. Until it has, and in
+   * the first evaluation after, what the window finds was already waiting:
+   * it gets the banner an unfocused window always got on load, but no sound
+   * and no in-app notice. Absent reads as loaded.
+   */
+  readonly settled?: boolean;
 }
 
 /** An event shown inside the window, with Open thread, while it is in front. */
@@ -73,8 +80,10 @@ export function useThreadAttentionNotifications(
   const raised = useRef(EMPTY_THREAD_ATTENTION);
   const lastBadgeCount = useRef<number | undefined>(undefined);
   const noticeSerial = useRef(0);
+  const loading = useRef(true);
   const [notices, setNotices] = useState<ReadonlyArray<AttentionNotice>>([]);
   const { hostBridge, signals, watchedThreadId } = input;
+  const settled = input.settled !== false;
   const stops = input.stops ?? EMPTY_STOPS;
   const desktopApp = hostBridge?.notifyAttention !== undefined;
   const mode = useDesktopNotificationMode(desktopApp);
@@ -94,10 +103,18 @@ export function useThreadAttentionNotifications(
     const announce = announceStopsOncePerClient(outcome.announce, {
       watched: stops.filter((stop) => windowFocused && stop.threadId === watchedThreadId),
     });
-    const delivery = desktopNotificationDelivery(mode, announce, {
-      windowFocused,
-      inAppNotices,
-    });
+    // Before this, a reload in front showed nothing for what was already
+    // waiting (the main process drops a focused window's banners); sound and
+    // notices must not turn that standing list into a chime and a stack.
+    const standing = loading.current;
+    if (settled) loading.current = false;
+    const delivery = standing
+      ? {
+          ...desktopNotificationDelivery(mode, announce, { windowFocused }),
+          sounds: [],
+          notices: [],
+        }
+      : desktopNotificationDelivery(mode, announce, { windowFocused, inAppNotices });
     for (const { item, silent } of delivery.banners) {
       if (hostBridge?.notifyAttention !== undefined) {
         void hostBridge
@@ -132,7 +149,7 @@ export function useThreadAttentionNotifications(
       // A browser draws the count on its tab only while the mode is not Off.
       setBrowserTabBadge(mode === "off" ? 0 : outcome.badgeCount);
     }
-  }, [hostBridge, inAppNotices, mode, signals, stops, watchedThreadId, windowFocused]);
+  }, [hostBridge, inAppNotices, mode, settled, signals, stops, watchedThreadId, windowFocused]);
 
   // Opening a thread any way at all answers its notices.
   useEffect(() => {

@@ -146,6 +146,15 @@ function defaultProps(): SettingsViewProps {
   };
 }
 
+/** A browser's Notification: a constructor whose permission is not yet granted. */
+function browserNotification(requestPermission: () => Promise<NotificationPermission>) {
+  return class {
+    static permission: NotificationPermission = "default";
+    static requestPermission = requestPermission;
+    close(): void {}
+  };
+}
+
 describe("SettingsView", () => {
   it.each([false, true])(
     "keeps exactly one Nightly identity in standalone Settings (narrow: %s)",
@@ -2897,15 +2906,41 @@ describe("SettingsView", () => {
     desktop.unmount();
     localStorage.removeItem("octant.notifications.desktop-mode.v1");
 
-    vi.stubGlobal("Notification", { permission: "default", requestPermission: vi.fn() });
+    vi.stubGlobal("Notification", browserNotification(vi.fn()));
     try {
       const browser = renderSettings();
       expect(screen.getByRole("combobox", { name: "Desktop notifications" })).toHaveTextContent(
         "Off",
       );
+      expect(screen.queryByText(/cannot show Octant's banners/)).toBeNull();
       browser.unmount();
     } finally {
       vi.unstubAllGlobals();
+    }
+
+    // A browser whose Notification constructor refuses (as on a phone) still
+    // offers the choice for Sound, and says banners show nothing there.
+    vi.stubGlobal(
+      "Notification",
+      class extends browserNotification(vi.fn()) {
+        constructor() {
+          super();
+          throw new TypeError("Illegal constructor.");
+        }
+      },
+    );
+    try {
+      const phone = renderSettings();
+      expect(screen.getByRole("combobox", { name: "Desktop notifications" })).toBeInTheDocument();
+      expect(
+        screen.getByText(
+          "This browser cannot show Octant's banners, so Banner shows nothing here. Sound still works.",
+        ),
+      ).toBeInTheDocument();
+      phone.unmount();
+    } finally {
+      vi.unstubAllGlobals();
+      localStorage.removeItem("octant.notifications.browser-banners-refused.v1");
     }
 
     renderSettings();
@@ -2917,7 +2952,7 @@ describe("SettingsView", () => {
   it("asks the browser's permission when the person chooses a mode with banners, and says so when the browser blocks it", async () => {
     const user = userEvent.setup();
     const requestPermission = vi.fn(async () => "denied" as const);
-    vi.stubGlobal("Notification", { permission: "default", requestPermission });
+    vi.stubGlobal("Notification", browserNotification(requestPermission));
     try {
       renderSettings();
       const mode = screen.getByRole("combobox", { name: "Desktop notifications" });

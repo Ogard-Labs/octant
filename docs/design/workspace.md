@@ -5514,13 +5514,13 @@ failed provider turn. An interrupted, cancelled or completed turn, and a turn a
 fork or branch copied from its source, report no failure; nor does a Chat
 turn an edit replaced, even once the edit was rewound. A snoozed or put-away
 thread raises neither stop. A Chat or Code stop raises only while the thread is
-unread, as the "Turn finished" it replaces does, so a failure the person
-already read is not announced again when a window loads. Work threads carry no
-read state, so a Work row names its stopped turn, and each client remembers on
-its own device which stopped turn it last announced, or showed in the thread
-the person was watching, per thread: a standing
-Work stop is announced once per client, not on every window load, and a newer
-stopped turn is announced again.
+unread, as the "Turn finished" it replaces does; Work threads carry no read
+state. Every row names its stop: the Chat attempt, or the Work or Code turn.
+A retry or a later turn that stops again names a new one, so it is announced
+even when no read saw the thread running in between. Each client remembers on
+its own device which stop it last announced, or showed in the thread the
+person was watching, per thread, so a standing stop is announced once per
+client, not on every window load.
 
 **Desktop notifications** in General decides how every notification reaches
 the person on this device: **Banner**, **Sound**, **Banner and sound** or
@@ -5531,7 +5531,11 @@ which shows nothing, as before. In a browser, choosing a mode with banners asks
 the browser's permission from that click; the browser's own banners then show
 while the page is not in front, one per thread, and the tab's icon carries the
 waiting count the dock badge shows in the desktop app while the mode is not
-Off. Banner and sound, and Sound, play Octant's own two sounds, shipped with the
+Off. A newer banner for the same thread replaces the older one and still
+alerts. A browser that refuses to construct a banner (Chrome on Android shows
+them only from a service worker, which Octant does not register) is
+remembered on that device, and the row says Banner shows nothing there while
+Sound still works. Banner and sound, and Sound, play Octant's own two sounds, shipped with the
 app (`apps/web/public/SOUNDS-LICENSE.txt`): one for a finished turn and one for
 anything that needs the person. Each plays at most once per evaluation, whether
 or not the window is in front, and a banner shown with them is shown silent, so
@@ -5546,6 +5550,11 @@ every mode, Off included; the sounds still follow the mode. A finished turn's
 notice leaves by itself; the others stay until dismissed, and opening the
 thread any way closes its notices. The watched thread in a focused window is
 never announced at all.
+
+What a window finds waiting when it loads (until every mode's thread list has
+loaded once, and in the first evaluation after) was already waiting: it gets
+the banner an unfocused window always got, but no sound and no notice, so a
+reload never chimes or stacks notices for a standing list.
 
 No mode changes the Inbox, the dock badge, the jump, the sidebar's words or the
 menu bar: they are not notifications, and a stop is not in them.

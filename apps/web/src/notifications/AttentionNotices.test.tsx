@@ -41,30 +41,32 @@ describe("in-app notices", () => {
     expect(onDismiss).toHaveBeenCalledWith("notice-1");
     expect(onOpenThread).toHaveBeenCalledWith(failed);
 
-    // Nothing shows while the switch is off; with it on, the stop becomes a
-    // notice, and opening its thread any way at all closes it.
-    const quiet = renderHook(() =>
-      useThreadAttentionNotifications({ signals: [], stops: [failed] }),
-    );
+    // Nothing shows while the switch is off; with it on, a stop that arrives
+    // after the window loaded becomes a notice, and opening its thread any way
+    // at all closes it.
+    type Props = {
+      readonly stops: ReadonlyArray<ThreadStopSignal>;
+      readonly watchedThreadId?: string;
+    };
+    const arriving = () =>
+      renderHook((props: Props) => useThreadAttentionNotifications({ signals: [], ...props }), {
+        initialProps: { stops: [] } as Props,
+      });
+    const quiet = arriving();
+    quiet.rerender({ stops: [failed] });
     expect(quiet.result.current.notices).toEqual([]);
     quiet.unmount();
 
     act(() => writeInAppNotices(true));
-    const { result, rerender } = renderHook(
-      (props: { readonly watchedThreadId?: string }) =>
-        useThreadAttentionNotifications({ signals: [], stops: [failed], ...props }),
-      { initialProps: {} },
-    );
+    const { result, rerender } = arriving();
+    rerender({ stops: [failed] });
     expect(result.current.notices.map((notice) => notice.item)).toEqual([failed]);
-    rerender({ watchedThreadId: "thread-a" });
+    rerender({ stops: [failed], watchedThreadId: "thread-a" });
     expect(result.current.notices).toEqual([]);
 
     // A notice leaves once its event is no longer outstanding.
-    const cleared = renderHook(
-      (props: { readonly stops: ReadonlyArray<ThreadStopSignal> }) =>
-        useThreadAttentionNotifications({ signals: [], ...props }),
-      { initialProps: { stops: [failed] } },
-    );
+    const cleared = arriving();
+    cleared.rerender({ stops: [failed] });
     expect(cleared.result.current.notices).toHaveLength(1);
     cleared.rerender({ stops: [] });
     expect(cleared.result.current.notices).toEqual([]);

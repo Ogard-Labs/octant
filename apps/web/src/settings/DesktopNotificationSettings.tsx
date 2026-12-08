@@ -7,6 +7,7 @@ import {
   writeInAppNotices,
   type DesktopNotificationMode,
 } from "../notifications/desktopNotificationMode";
+import { browserRefusesBanners } from "../notifications/browserAttentionNotification";
 import { OctantSelectField } from "../ui/base/OctantSelect";
 import { OctantSwitch } from "../ui/base/OctantSwitch";
 import { SettingRow, SettingsSection } from "./primitives";
@@ -48,11 +49,15 @@ export function DesktopNotificationSettings(props: {
   const mode = useDesktopNotificationMode(props.desktopApp);
   const inAppNotices = useInAppNotices();
   const [permission, setPermission] = useState(browserPermission);
+  const [refused, setRefused] = useState(() => !props.desktopApp && browserRefusesBanners());
   // The person may allow or block notifications in the browser's own site
   // settings; the row says what the browser says when they come back.
   useEffect(() => {
     if (props.desktopApp) return;
-    const reread = () => setPermission(browserPermission());
+    const reread = () => {
+      setPermission(browserPermission());
+      setRefused(browserRefusesBanners());
+    };
     window.addEventListener("focus", reread);
     return () => window.removeEventListener("focus", reread);
   }, [props.desktopApp]);
@@ -68,7 +73,8 @@ export function DesktopNotificationSettings(props: {
       setPermission(browserPermission());
     }
   };
-  const blocked = !props.desktopApp && permission === "denied" && modeShowsBanners(mode);
+  const blocked =
+    !props.desktopApp && !refused && permission === "denied" && modeShowsBanners(mode);
   return (
     <SettingsSection title="Desktop notifications">
       <div className="setgroup">
@@ -94,6 +100,12 @@ export function DesktopNotificationSettings(props: {
             <p className="settings-section-line">This browser cannot show banners or sound.</p>
           )}
         </SettingRow>
+        {refused && canNotify ? (
+          <p className="settings-section-line" role="status">
+            This browser cannot show Octant&apos;s banners, so Banner shows nothing here. Sound
+            still works.
+          </p>
+        ) : null}
         {blocked ? (
           <p className="settings-section-line" role="status">
             This browser blocks notifications for this page, so it shows no banners. Sound still
