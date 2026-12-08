@@ -263,10 +263,13 @@ Chat still take no app-managed tools.
   lower a thread but never raise one to Full access, and a routine's runs are
   held to the same line (maintainer decision, 2026-12-08): it neither moves a
   routine where its runs would take Full access, nor sets one up in a Full
-  access thread, nor changes, resumes, or runs now one whose runs take Full
-  access or a level the host cannot read. It is refused with "An automation
-  that runs at Full access is changed in the Octant window on this computer." Pausing
-  and archiving stay open to it. This keeps the hard line that a phone or web
+  access thread, nor changes, resumes, runs now, or confirms a held run of one
+  whose runs take Full access or a level the host cannot read, nor reschedules
+  such a follow-up. It is refused with "An automation that runs at Full access
+  is changed in the Octant window on this computer." Nor may it allow an
+  agent's change to one: that card takes only the person's allow, from a
+  local window or a device they paired at Full. Pausing and archiving stay
+  open to it. This keeps the hard line that a phone or web
   client never exceeds what the person allowed on the host
   ([Remote client authority](remote-client-authority.md)). A person may instead
   **pick a level on the routine itself** (`runLevel` on the definition, one of

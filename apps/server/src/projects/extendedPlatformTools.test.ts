@@ -560,7 +560,10 @@ describe("extended routine proposals and management", () => {
         ...fields,
       }) as unknown as AutomationDefinition;
     let routine = routineAt({ runLevel: "full-access" });
-    const askConfirm = vi.fn(async (_summary: string) => "denied" as const);
+    const askConfirm = vi.fn(
+      async (_summary: string, _signal?: AbortSignal, _options?: { readonly personOnly?: true }) =>
+        "denied" as const,
+    );
     let attended = true;
     const management = {
       update: vi.fn(async () => ({ status: "updated" as const })),
@@ -624,6 +627,10 @@ describe("extended routine proposals and management", () => {
     expect(String(askConfirm.mock.calls[0]?.[0])).toContain(
       "Its runs take a level above this turn's",
     );
+    // Its runs take Full access, so only the person may allow it: a device
+    // paired below Full is held to its grant here too.
+    for (const [, , options] of askConfirm.mock.calls)
+      expect(options).toEqual({ personOnly: true });
     expect(management.update).not.toHaveBeenCalled();
     expect(management.resume).not.toHaveBeenCalled();
     expect(management.runNow).not.toHaveBeenCalled();
@@ -644,6 +651,12 @@ describe("extended routine proposals and management", () => {
     });
     expect(await call({ operation: "update", inThread: true })).toMatchObject({ isError: true });
     expect(askConfirm).toHaveBeenCalledTimes(7);
+    expect(askConfirm.mock.calls[6]?.[2]).toEqual({ personOnly: true });
+    // One that runs at Auto asks too, and any device that may approve here answers.
+    routine = routineAt({ runLevel: "auto" });
+    expect(await call({ operation: "run-now" })).toMatchObject({ isError: true });
+    expect(askConfirm).toHaveBeenCalledTimes(8);
+    expect(askConfirm.mock.calls[7]?.[2]).toBeUndefined();
 
     // One opted into its Project's level runs at what that Project's new
     // threads start at, here the agent's own.
@@ -651,7 +664,7 @@ describe("extended routine proposals and management", () => {
     expect(await call({ operation: "run-now" })).toMatchObject({
       result: { status: "started" },
     });
-    expect(askConfirm).toHaveBeenCalledTimes(7);
+    expect(askConfirm).toHaveBeenCalledTimes(8);
 
     // Where nobody can answer, it is refused with a plain reason.
     routine = routineAt({ runLevel: "full-access" });

@@ -1365,6 +1365,41 @@ describe("routines a person runs in a thread", () => {
       expect(await device("commands", body, "approve-and-steer")).toMatchObject(aboveGrant);
     }
     expect(h.projection.getDefinition(routine.id)?.taskPrompt).toBe(atFull.taskPrompt);
+    // Nor lets a run held for confirmation start.
+    const accepted = await device(
+      "commands",
+      {
+        kind: "run-now-automation",
+        automationId: atFull.id,
+        expectedVersion: atFull.version,
+        runNowRequestId: "bb000000-0000-4000-8000-000000000302",
+      },
+      "person-full",
+    );
+    expect(accepted).toMatchObject({ kind: "automation-run-accepted" });
+    const held = h.projection.getRun(accepted.run.id);
+    if (held === undefined) throw new Error("run not projected");
+    h.store.appendRunStatusChanged({
+      automationId: atFull.id,
+      runId: held.id,
+      previousLifecycle: held.lifecycle,
+      lifecycle: "awaiting-confirmation",
+      version: held.version + 1,
+      expectedVersion: held.version,
+      updatedAt: "2026-11-01T08:00:00.000Z" as never,
+    });
+    const confirm = {
+      kind: "confirm-automation-run",
+      automationId: atFull.id,
+      expectedVersion: atFull.version,
+      runId: held.id,
+      expectedRunVersion: held.version + 1,
+    };
+    expect(await device("commands", confirm, "approve-and-steer")).toMatchObject(aboveGrant);
+    expect(h.projection.getRun(held.id)?.lifecycle).toBe("awaiting-confirmation");
+    expect(await device("commands", confirm, "person-full")).toMatchObject({
+      kind: "automation-run-confirmed",
+    });
     // Pausing it stays open to the device.
     expect(
       await device(

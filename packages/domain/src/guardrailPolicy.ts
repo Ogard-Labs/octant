@@ -1,4 +1,5 @@
 import { isAcpAgentKind } from "@octant/contracts/acp-agent-profiles";
+import { DEFAULT_WORK_ACCESS } from "@octant/contracts";
 import type {
   AutoReviewer,
   GuardrailLevel,
@@ -520,14 +521,15 @@ export function workThreadAccessOfMode(mode: PermissionMode): WorkAccess {
 
 /**
  * The level a Work Project's new threads start at: the Project's own mode,
- * else Settings › Chat & Work; none where neither can be read.
+ * else Settings › Chat & Work, which reads as Ask first until it is first
+ * saved, as a new Work thread itself does.
  */
 export function workProjectNewThreadAccess(
   project: { readonly defaultPermissionMode?: PermissionMode | undefined },
   workDefaultAccess: WorkAccess | undefined,
-): WorkAccess | undefined {
+): WorkAccess {
   return project.defaultPermissionMode === undefined
-    ? workDefaultAccess
+    ? (workDefaultAccess ?? DEFAULT_WORK_ACCESS)
     : workThreadAccessOfMode(project.defaultPermissionMode);
 }
 

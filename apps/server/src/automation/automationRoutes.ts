@@ -663,12 +663,13 @@ async function handleCommand(
   // never raise one to Full access, which is chosen at a window on this host
   // or on a device they paired there. A routine's runs are held to the same
   // line: such a device neither moves a routine where its runs would take
-  // Full access nor changes, resumes or runs one whose runs take it. Pausing
-  // and archiving stay open to it.
+  // Full access nor changes, resumes, runs or confirms a held run of one whose
+  // runs take it. Pausing and archiving stay open to it.
   if (
     (body.kind === "update-automation" ||
       body.kind === "resume-automation" ||
-      body.kind === "run-now-automation") &&
+      body.kind === "run-now-automation" ||
+      body.kind === "confirm-automation-run") &&
     routineCommandRunsAboveDeviceGrant(dependencies, context.principal, body)
   ) {
     return jsonResponse(
@@ -1437,7 +1438,10 @@ function checkRoutineThreadTarget(
   if (dependencies.readRoutineThread === undefined)
     return {
       kind: "refused",
-      failure: commandFailure("unsupported", "Routines cannot run in a thread on this host."),
+      failure: commandFailure(
+        "unsupported",
+        "Automations cannot run in a thread on this computer.",
+      ),
     };
   if (accessible.get(String(definition.projectId)) !== definition.mode)
     return {
@@ -1461,7 +1465,7 @@ function checkRoutineThreadTarget(
       kind: "refused",
       failure: commandFailure(
         "invalid",
-        "Pick an open thread of this routine's mode in its own Project.",
+        "Pick an open thread of this automation's mode in its own Project.",
       ),
     };
   return { kind: "verified", target: { threadId: checked.targetThreadId } };

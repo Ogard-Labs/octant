@@ -478,9 +478,14 @@ export interface RoutineManagementPort {
     | { readonly status: "started"; readonly runId: string; readonly threadId?: string }
     | { readonly status: "refused"; readonly message: string }
   >;
+  /**
+   * Asks the person in the thread. `personOnly` holds the allow to a local
+   * window or a device the person paired at Full, as their own commands are.
+   */
   readonly askConfirm?: (
     summary: string,
     signal?: AbortSignal,
+    options?: { readonly personOnly?: true },
   ) => Promise<"approved" | "denied" | "cancelled" | "expired" | "unavailable">;
 }
 
@@ -971,15 +976,23 @@ export function createRoutineTools(input: {
                 updateFields.inThread !== undefined ||
                 updateFields.enabled === true));
           const caller = callerLevel();
+          const levelsNow = runLevels(routine);
+          const levelsAfter =
+            updateFields?.inThread === undefined
+              ? levelsNow
+              : runLevels(routine, { inThread: updateFields.inThread });
           const aboveCaller =
             changesTheRun &&
             (caller === undefined ||
-              routineRunsAboveCaller({ levels: runLevels(routine), caller }) ||
-              (updateFields?.inThread !== undefined &&
-                routineRunsAboveCaller({
-                  levels: runLevels(routine, { inThread: updateFields.inThread }),
-                  caller,
-                })));
+              routineRunsAboveCaller({ levels: levelsNow, caller }) ||
+              routineRunsAboveCaller({ levels: levelsAfter, caller }));
+          // A device paired below Full may not change, resume or run a routine
+          // whose runs take Full access, so it may not allow an agent to either.
+          const personOnly =
+            changesTheRun &&
+            [...levelsNow, ...levelsAfter].some(
+              (level) => level === "full-access" || level === "unknown",
+            );
           const posture = input.readPosture?.();
           if ((waitsForThePerson(posture) && posture !== "full-access") || aboveCaller) {
             if (management.askConfirm === undefined) {
@@ -1021,7 +1034,11 @@ export function createRoutineTools(input: {
                 "The routine update is too long to show whole in the approval. Shorten the prompt (about 1.5 KB together) and ask again.",
               );
             }
-            const answer = await management.askConfirm(summary, signal);
+            const answer = await management.askConfirm(
+              summary,
+              signal,
+              personOnly ? { personOnly: true } : undefined,
+            );
             if (answer !== "approved") {
               return refused(
                 `routine-${op}-${answer}`,

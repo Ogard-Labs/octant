@@ -1110,6 +1110,9 @@ export function wireWork(deps: WorkDependencies) {
         const access = readRoutineLevel();
         return access === undefined ? undefined : workThreadAccessOf(access).executionPolicy;
       };
+      // A Work thread's card is answered only by the person: a device paired
+      // below Full answers just the child requests its own turns raised, so
+      // an ask the routine tools hold to the person needs nothing more here.
       const askWorkRoutineConfirm = routineTurn.isAutomationOrigin
         ? undefined
         : async (summary: string, signal?: AbortSignal) => {

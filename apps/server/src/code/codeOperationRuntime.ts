@@ -921,6 +921,7 @@ export interface CodeOperationRuntimeOptions {
     readonly askPerson: (
       summary: string,
       signal?: AbortSignal,
+      options?: { readonly personOnly?: true },
     ) => Promise<"approved" | "denied" | "cancelled" | "expired">;
     /**
      * Journals a mid-turn verbatim Markdown message straight into the active
@@ -945,6 +946,7 @@ export interface CodeOperationRuntimeOptions {
     readonly askPerson?: (
       summary: string,
       signal?: AbortSignal,
+      options?: { readonly personOnly?: true },
     ) => Promise<"approved" | "denied" | "cancelled" | "expired">;
     readonly deliverMidTurnMessage?: (
       message: string,
@@ -7086,11 +7088,11 @@ class RuntimeTurnController implements CodeOperationTurnPort {
           thread: active.thread,
           readThread: () => this.#effectiveThread(active.windowId, active.thread.id),
           ...(active.routineRun === undefined ? {} : { routineRun: active.routineRun }),
-          askPerson: (summary, signal) => {
+          askPerson: (summary, signal, options) => {
             const bounded = boundProviderSummary(summary);
             return bounded === undefined
               ? Promise.resolve("cancelled" as const)
-              : this.#askToolApproval(active, bounded, undefined, signal);
+              : this.#askToolApproval(active, bounded, undefined, signal, options?.personOnly);
           },
           deliverMidTurnMessage: (message) => this.#deliverMidTurnMessage(active, message),
         }),
@@ -7438,11 +7440,11 @@ class RuntimeTurnController implements CodeOperationTurnPort {
           folders: [active.providerRoot, ...active.extraFolders],
           operationId: String(active.operationId),
           ...(active.routineRun === undefined ? {} : { routineRun: active.routineRun }),
-          askPerson: (summary, signal) => {
+          askPerson: (summary, signal, options) => {
             const bounded = boundProviderSummary(summary);
             return bounded === undefined
               ? Promise.resolve("cancelled" as const)
-              : this.#askToolApproval(active, bounded, undefined, signal);
+              : this.#askToolApproval(active, bounded, undefined, signal, options?.personOnly);
           },
           deliverMidTurnMessage: (message) => this.#deliverMidTurnMessage(active, message),
         }),
