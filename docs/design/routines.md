@@ -264,8 +264,8 @@ Chat still take no app-managed tools.
   held to the same line (maintainer decision, 2026-12-08): it neither moves a
   routine where its runs would take Full access, nor sets one up in a Full
   access thread, nor changes, resumes, runs now, or confirms a held run of one
-  whose runs take Full access or a level the host cannot read, nor reschedules
-  such a follow-up. It is refused with "An automation that runs at Full access
+  whose runs take Full access or a level the host cannot read (a held run by
+  the levels it was made with), nor reschedules such a follow-up. It is refused with "An automation that runs at Full access
   is changed in the Octant window on this computer." Nor may it allow an
   agent's change to one: that card takes only the person's allow, from a
   local window or a device they paired at Full. Pausing and archiving stay

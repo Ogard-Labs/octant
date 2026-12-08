@@ -16992,6 +16992,89 @@ describe("the threads tool on Code turns", () => {
     }
   });
 
+  it("holds a contributed tool's person-only ask to the person, refusing a device paired below Full", async () => {
+    const queue = Effect.runSync(Queue.unbounded<ProviderRuntimeEvent>());
+    const connection = providerConnection(queue);
+    const narrowerDevice = "10000000-0000-4000-8000-0000000000ab" as WindowId;
+    const fixture = runtimeFixture({
+      provider: providerDriver(connection),
+      supportsAppManagedTools: true,
+      actsAsPerson: (candidate) => String(candidate) !== String(narrowerDevice),
+      contributedTools: ({ askPerson }) => ({
+        definitions: [{ name: "octant_routines", inputSchema: { type: "object" } }],
+        execute: async ({ signal }) => ({
+          result: {
+            answer: await askPerson("Run the nightly automation at Full access?", signal, {
+              personOnly: true,
+            }),
+          },
+        }),
+      }),
+    });
+    const startOperation = operationId(1311);
+    try {
+      await fixture.runtime.execute(windowId, {
+        kind: "start-provider-turn",
+        operationId: startOperation,
+        threadId,
+        checkoutId,
+        sessionId,
+        prompt: fixture.prompt,
+      });
+      await vi.waitFor(() => expect(connection.send).toHaveBeenCalledOnce());
+      await Effect.runPromise(
+        Queue.offer(
+          queue,
+          providerEvent({
+            kind: "tool-request",
+            requestId: "routine-1",
+            toolName: "octant_routines",
+            inputJson: "{}",
+          }),
+        ),
+      );
+      let frames: readonly OperationFrame[] = [];
+      await vi.waitFor(async () => {
+        frames = await fixture.runtime.subscribe(windowId, threadId, startOperation, 0, 50);
+        expect(frames.some((frame) => frame.event.kind === "approval-requested")).toBe(true);
+      });
+      const approval = frames.find(
+        (
+          frame,
+        ): frame is OperationFrame & {
+          event: { kind: "approval-requested"; approvalId: string };
+        } => frame.event.kind === "approval-requested",
+      );
+      if (approval === undefined) throw new Error("expected an approval");
+      expect(
+        JSON.stringify(
+          await fixture.runtime.execute(narrowerDevice, {
+            kind: "answer-provider-approval",
+            operationId: operationId(1313),
+            threadId,
+            checkoutId,
+            approvalId: approval.event.approvalId,
+            decision: "approved",
+          }),
+        ),
+      ).toContain("a device you paired at Full access");
+      expect(connection.answerTool).not.toHaveBeenCalled();
+      await fixture.runtime.execute(windowId, {
+        kind: "answer-provider-approval",
+        operationId: operationId(1312),
+        threadId,
+        checkoutId,
+        approvalId: approval.event.approvalId,
+        decision: "approved",
+      });
+      await vi.waitFor(() => expect(connection.answerTool).toHaveBeenCalled());
+      expect(JSON.stringify(connection.answerTool.mock.calls[0])).toContain("approved");
+    } finally {
+      await fixture.runtime.close();
+      fixture.close();
+    }
+  });
+
   it("posts an agent's approving review at Ask first with no card when the thread's Strict is off", async () => {
     const queue = Effect.runSync(Queue.unbounded<ProviderRuntimeEvent>());
     const connection = providerConnection(queue);

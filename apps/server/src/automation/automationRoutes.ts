@@ -22,6 +22,7 @@ import {
   decodeRoutineProposalDecisionResult,
   decodeRoutineProposalList,
   decodeAutomationId,
+  decodeAutomationRunId,
   decodeAutomationQueryResponse,
   decodeProjectId,
   MAX_AUTOMATION_HISTORY_ENTRIES,
@@ -2177,6 +2178,26 @@ function routineCommandRunsAboveDeviceGrant(
     )
   )
     return true;
+  if (body.kind === "confirm-automation-run") {
+    // A held run starts with the levels saved when it was made, in the
+    // routine's thread now, so a narrower pick since then does not lower it.
+    let run: AutomationRun | undefined;
+    try {
+      run = dependencies.projection.getRun(decodeAutomationRunId(body.runId));
+    } catch {
+      return false;
+    }
+    return (
+      run !== undefined &&
+      String(run.automationId) === String(current.id) &&
+      routineRunsAboveDeviceGrant(
+        dependencies,
+        principal,
+        run.definitionSnapshot,
+        runsIn(run.definitionSnapshot, current.originThreadId),
+      )
+    );
+  }
   if (body.kind !== "update-automation" || !isRecord(body.definition)) return false;
   // Where an update places it: the levels it names are refused above, so
   // only its thread and Project can change what its runs take.

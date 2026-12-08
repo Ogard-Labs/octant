@@ -6485,7 +6485,8 @@ class RuntimeTurnController implements CodeOperationTurnPort {
       ) {
         return turnState("failed", {
           category: "failed",
-          message: "Only you, from a window or a device you paired, can allow this.",
+          message:
+            "Only you, from the Octant window on this computer or a device you paired at Full access, can allow this.",
         });
       }
       // The person's wait ends at the accepted answer, before the call it

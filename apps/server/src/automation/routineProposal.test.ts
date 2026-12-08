@@ -1446,6 +1446,64 @@ describe("routines a person runs in a thread", () => {
     ).toMatchObject(aboveGrant);
   });
 
+  it("refuses a device below Full to confirm a run held at Full access after the routine's pick was lowered", async () => {
+    const h = harness();
+    const created = await threadRoutines(h.handler, { ...manualRoutine, mode: "work" });
+    const device = async (body: unknown, kind: "person-full" | "approve-and-steer") =>
+      (await h.handler(fromDevice("commands", body, kind)))?.json();
+    const current = () => {
+      const routine = h.projection.getDefinition(created.body.automation.id);
+      if (routine === undefined) throw new Error("routine not projected");
+      return routine;
+    };
+    expect(
+      await device(updateOf(current(), { runLevel: "full-access" }), "person-full"),
+    ).toMatchObject({ kind: "automation-updated" });
+    const accepted = await device(
+      {
+        kind: "run-now-automation",
+        automationId: current().id,
+        expectedVersion: current().version,
+        runNowRequestId: "bb000000-0000-4000-8000-000000000303",
+      },
+      "person-full",
+    );
+    expect(accepted).toMatchObject({ kind: "automation-run-accepted" });
+    const held = h.projection.getRun(accepted.run.id);
+    if (held === undefined) throw new Error("run not projected");
+    h.store.appendRunStatusChanged({
+      automationId: current().id,
+      runId: held.id,
+      previousLifecycle: held.lifecycle,
+      lifecycle: "awaiting-confirmation",
+      version: held.version + 1,
+      expectedVersion: held.version,
+      updatedAt: "2026-11-01T08:00:00.000Z" as never,
+    });
+    // The held run starts with the level it was made with, so a narrower pick
+    // since then does not let a device below Full start it.
+    expect(
+      await device(updateOf(current(), { runLevel: "ask-first" }), "person-full"),
+    ).toMatchObject({ kind: "automation-updated" });
+    const confirm = () => ({
+      kind: "confirm-automation-run",
+      automationId: current().id,
+      expectedVersion: current().version,
+      runId: held.id,
+      expectedRunVersion: held.version + 1,
+    });
+    expect(await device(confirm(), "approve-and-steer")).toMatchObject({
+      kind: "automation-command-failed",
+      reason: "unauthorized",
+      message:
+        "An automation that runs at Full access is changed in the Octant window on this computer.",
+    });
+    expect(h.projection.getRun(held.id)?.lifecycle).toBe("awaiting-confirmation");
+    expect(await device(confirm(), "person-full")).toMatchObject({
+      kind: "automation-run-confirmed",
+    });
+  });
+
   it("refuses to reschedule one", async () => {
     const h = harness();
     const created = await threadRoutines(h.handler, {
