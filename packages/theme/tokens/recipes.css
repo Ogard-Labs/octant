@@ -278,8 +278,8 @@
 
 /* ── Menu ──────────────────────────────────────────────────────────────
    A floating surface, frosted over whatever is behind it: the float fill
-   at partial strength over a blur, and the pop shadow, which draws the one
-   outer hairline and the lift (the menu sets no border). Rows are at the shared menu row height, standing in from the
+   at partial strength over a blur, the card's one hairline outline, and the
+   pop shadow, which is only the lift (the menu sets no border). Rows are at the shared menu row height, standing in from the
    edge by the menu inset, at the control radius. A reduced-transparency
    preference puts the opaque float fill back. */
 .oct-menu {
@@ -292,6 +292,8 @@
   backdrop-filter: var(--octant-float-blur);
   -webkit-backdrop-filter: var(--octant-float-blur);
   box-shadow: var(--octant-shadow-pop);
+  outline: 1px solid var(--oct-hairline);
+  outline-offset: -1px;
 }
 @media (prefers-reduced-transparency: reduce) {
   .oct-menu {

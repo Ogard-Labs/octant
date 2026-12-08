@@ -215,7 +215,7 @@ describe("window glass", () => {
     expect(rule).toContain("--octant-float-blur: none;");
   });
 
-  it("lights every float's top edge under Glass only, and never under reduced transparency or increased contrast", () => {
+  it("lights a composer notice's top edge under Glass only, never a menu's, and never under reduced transparency or increased contrast", () => {
     const css = read("styles.css");
     const glass =
       /html\[data-octant-host-vibrancy="active"\]:not\(([^)]*)\)\s*\{([^}]*)\}/.exec(css) ?? [];
@@ -224,22 +224,26 @@ describe("window glass", () => {
     expect(glass[2]).toContain("--octant-float-rim: inset 0 1px 0 var(--octant-float-rim-lit);");
     const lit = [...css.matchAll(/--octant-float-rim:\s*([^;]*);/g)].map((match) => match[1]);
     expect(lit).toEqual(["0 0 transparent", "inset 0 1px 0 var(--octant-float-rim-lit)"]);
+    // The float recipe's shadow never reads the lit slot (2026-12-09: a lit
+    // top line made a menu look like glass beside the cards).
     for (const pop of css.matchAll(/--octant-shadow-pop:\s*([^;]*);/g)) {
-      expect(pop[1]?.trim().startsWith("var(--octant-float-rim),")).toBe(true);
+      expect(pop[1]).not.toContain("--octant-float-rim");
     }
-    // A composer notice floats on its own soft shadow and carries the same rim.
+    // A composer notice floats on its own soft shadow and carries the rim.
     const notice =
       /\.callout\.composer-notice,\s*\.thread-column > \.callout\s*\{([^}]*)\}/.exec(
         read("styles/octant.css"),
       )?.[1] ?? "";
     expect(notice).toContain("box-shadow: var(--octant-float-rim), var(--oct-shadow-float);");
-    // The picture-in-picture draws one lit line under Glass, not its own on top of the rim.
-    const pip =
-      /html\[data-octant-host-vibrancy="active"\]:not\([^)]*\)\s*:is\(([^)]*)\)\s*\{([^}]*)\}/.exec(
-        read("styles/components.css"),
-      ) ?? [];
-    expect(pip[1]).toContain(".thread-activity-pip__card");
-    expect(pip[2]?.trim()).toBe("box-shadow: var(--octant-shadow-pop);");
+    // The picture-in-picture draws its own highlight in every mode, Glass
+    // included: no rule takes it away now that a float's shadow lights nothing.
+    const components = read("styles/components.css");
+    expect(components).toMatch(
+      /\.thread-activity-pip__card,\s*\.thread-activity-pip__collapsed-controls\s*\{[^}]*box-shadow: var\(--octant-glass-highlight\), var\(--octant-shadow-pop\);/,
+    );
+    expect(components).not.toMatch(
+      /html\[data-octant-host-vibrancy="active"\][^{]*thread-activity-pip__card[^{]*\{\s*box-shadow: var\(--octant-shadow-pop\);/,
+    );
   });
 
   it("draws a float dense and without a backdrop filter in the desktop app whether Glass is on or off, full screen included", () => {

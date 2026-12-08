@@ -680,6 +680,28 @@ html[data-octant-input="pointer"] :focus-visible {
   outline: none;
 }
 
+/* A popup can hold the keyboard itself (a dialog with nothing to tab to, a
+   menu opened from the keyboard), and the two rules above then set
+   `outline: none` on it: the one for a container that takes focus only to hold
+   the keyboard, and the one that hides every focus edge while the person uses
+   the pointer. A float's edge is its outline (components.css), so there it
+   kept its fill and its shadow and lost its only line. It keeps the edge
+   whatever holds focus; the selector is weighted to outrank both rules. */
+html:root
+  :is(
+    .octant-dialog__popup,
+    .octant-sheet__popup,
+    [data-slot="dropdown-menu-content"],
+    [data-slot="context-menu-content"],
+    [data-slot="popover-content"],
+    [data-slot="select-content"],
+    [data-slot="combobox-content"],
+    .octant-preview-card
+  ):focus-visible {
+  outline: 1px solid var(--oct-hairline);
+  outline-offset: -1px;
+}
+
 html[data-octant-input="pointer"] [data-slot="input"]:focus-visible,
 html[data-octant-input="pointer"] [data-slot="textarea"]:focus-visible,
 html[data-octant-input="pointer"] [data-slot="combobox-input-group"]:focus-within {

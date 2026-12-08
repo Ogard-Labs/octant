@@ -238,7 +238,7 @@ its own colour.
 | 2 Card     | An object on a pane: a tool or decision card, a Settings group                      | `--octant-card` and one hairline                                                        |
 | 3 Control  | A filled button, a chip, the selected row, a segmented thumb                        | `--octant-control`: a flat fill                                                         |
 | 3 Well     | A segmented track, a capsule of buttons, a stepper, a search                        | `--octant-well` or the field fill, one hairline at most                                 |
-| 4 Floating | A menu, popover, hover card, toast, notice card, dialog, the Settings sheet         | `--octant-float-glass` over `--octant-float-blur`, `--octant-shadow-pop`                |
+| 4 Floating | A menu, popover, hover card, toast, notice card, dialog, the Settings sheet         | `--octant-float-glass` over `--octant-float-blur`, one hairline, `--octant-shadow-pop`  |
 
 - **The resting shadow tokens are `none`** (`--octant-shadow-xs`, `-sm`, `-md`,
   `-lg`, `-control`, `-control-pressed`, `-selected`, `-well`, `-primary`), kept
@@ -369,16 +369,16 @@ Source: [Motion](../../DESIGN.md#motion),
 or shadow of its own; a few tints are mixed from exported colour tokens. A test
 refuses a raw colour or a token the export does not define. Add `class="oct-root"` to the page and use:
 
-| Recipe      | Classes                                                                                               | Built from                                                                                       |
-| ----------- | ----------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
-| Button      | `oct-button`, `--primary`, `--ghost`                                                                  | `--octant-control`, `--octant-accent`, `--oct-radius-sm`                                         |
-| Icon button | `oct-icon-button` with an `svg`                                                                       | `--oct-rail-button-h`, `--oct-icon-md`                                                           |
-| Field       | `oct-field`                                                                                           | `--octant-border-strong`, `--octant-control-hover`                                               |
-| Card        | `oct-card`, `oct-card__row`                                                                           | `--octant-card`, `--oct-hairline`, `--oct-radius-md`                                             |
-| Well        | `oct-well`, `oct-segmented`, `oct-segmented__item`                                                    | `--octant-well`, `--octant-shadow-well`, `--octant-shadow-control`                               |
-| Menu        | `oct-menu`, `oct-menu__row`, `oct-menu__rule`                                                         | `--octant-float-glass`, `--octant-float-blur`, `--octant-shadow-pop`, `--oct-menu-row-h`         |
-| Pane layout | `oct-panes`, `__sidebar`, `__stage`, `__band`, `__body`, `oct-nav-row`                                | `--oct-hairline`, `--oct-sidebar-w`, `--oct-pane-header-h`, `--oct-radius-md`, `--oct-nav-row-h` |
-| Type roles  | `oct-type-title`, `-page-title`, `-section-label`, `-row-label`, `-row-detail`, `-meta`, `-meta-mono` | `--oct-role-*`                                                                                   |
+| Recipe      | Classes                                                                                               | Built from                                                                                                 |
+| ----------- | ----------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| Button      | `oct-button`, `--primary`, `--ghost`                                                                  | `--octant-control`, `--octant-accent`, `--oct-radius-sm`                                                   |
+| Icon button | `oct-icon-button` with an `svg`                                                                       | `--oct-rail-button-h`, `--oct-icon-md`                                                                     |
+| Field       | `oct-field`                                                                                           | `--octant-border-strong`, `--octant-control-hover`                                                         |
+| Card        | `oct-card`, `oct-card__row`                                                                           | `--octant-card`, `--oct-hairline`, `--oct-radius-md`                                                       |
+| Well        | `oct-well`, `oct-segmented`, `oct-segmented__item`                                                    | `--octant-well`, `--octant-shadow-well`, `--octant-shadow-control`                                         |
+| Menu        | `oct-menu`, `oct-menu__row`, `oct-menu__rule`                                                         | `--octant-float-glass`, `--octant-float-blur`, `--oct-hairline`, `--octant-shadow-pop`, `--oct-menu-row-h` |
+| Pane layout | `oct-panes`, `__sidebar`, `__stage`, `__band`, `__body`, `oct-nav-row`                                | `--oct-hairline`, `--oct-sidebar-w`, `--oct-pane-header-h`, `--oct-radius-md`, `--oct-nav-row-h`           |
+| Type roles  | `oct-type-title`, `-page-title`, `-section-label`, `-row-label`, `-row-detail`, `-meta`, `-meta-mono` | `--oct-role-*`                                                                                             |
 
 The button, in full, as the template for the others:
 

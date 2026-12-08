@@ -182,11 +182,12 @@ html:is([data-octant-reduced-transparency="true"], [data-octant-increased-contra
 }
 
 /* Level 4, floating: frosted over the page content behind it (a blur and a
-   saturation lift), the brightest rim, a short shadow that seats it and a long
-   one that lifts it. The rim and both shadows are one token, so a surface that
-   also set a border or a ring drew two lines on one edge: the border is gone.
-   The frost is for content behind the window's own page; it is not asked to
-   blur the desktop. */
+   saturation lift), the in-page card's one hairline outline (drawn inside the
+   edge, so it follows the corner and no border or shadow ring doubles it), and
+   one drop that stands it off the page. A white ring and a lit top line made a
+   menu read as a different material from the cards (2026-12-09). The frost is
+   for content behind the window's own page; it is not asked to blur the
+   desktop. */
 .octant-dialog__popup,
 .octant-sheet__popup,
 .workspace-disclosure,
@@ -211,6 +212,8 @@ html:is([data-octant-reduced-transparency="true"], [data-octant-increased-contra
      the row's 8px corner is concentric); a dialog and a sheet take one more. */
   border-radius: var(--oct-radius-lg);
   box-shadow: var(--octant-shadow-pop);
+  outline: 1px solid var(--oct-hairline);
+  outline-offset: -1px;
   backdrop-filter: var(--octant-float-blur);
   -webkit-backdrop-filter: var(--octant-float-blur);
 }
@@ -1110,27 +1113,15 @@ html[data-octant-reduced-motion="true"]
 }
 
 /* The native activity overlay may keep translucency because it floats above
-   the workspace instead of behaving like an application menu or form. */
+   the workspace instead of behaving like an application menu or form. It
+   draws its own top highlight in every mode: under window Glass a float's
+   shadow lit that line for it until the floats lost their lit edge. */
 .thread-activity-pip__card,
 .thread-activity-pip__collapsed-controls {
   background: var(--octant-glass-bg);
   border: 1px solid var(--octant-glass-border);
   box-shadow: var(--octant-glass-highlight), var(--octant-shadow-pop);
   backdrop-filter: blur(var(--octant-glass-blur)) saturate(var(--octant-glass-saturate));
-}
-
-/* Under window Glass the floating shadow already lights the top edge, so the
-   overlay drops its own highlight rather than paint the same line twice. */
-html[data-octant-host-vibrancy="active"]:not(
-    [data-octant-reduced-transparency="true"],
-    [data-octant-increased-contrast="true"]
-  )
-  :is(
-    .octant-glass--overlay,
-    .thread-activity-pip__card,
-    .thread-activity-pip__collapsed-controls
-  ) {
-  box-shadow: var(--octant-shadow-pop);
 }
 
 /* ── Accessibility and capability fallbacks ────────────────────────── */

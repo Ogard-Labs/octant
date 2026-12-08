@@ -665,12 +665,13 @@ describe("the public-block visual language", () => {
 
   it("gives a floating surface one hairline and one soft drop, and dims what shows through a dark menu", () => {
     const runtime = readFileSync(join(webRoot, "styles.css"), "utf8");
-    // A float is the only thing that casts a shadow: one ring outside its edge
-    // and one soft drop, with no sheen. Its rim slot stays empty here; only
-    // window Glass lights it (see the translucency contract).
+    // A float is the only thing that casts a shadow: at most one ring and one
+    // soft drop, with no sheen and no inset line (the recipe's float draws its
+    // hairline as an outline; see the next test). The composer notice's rim
+    // slot stays empty here; only window Glass lights it.
     for (const token of ["--octant-shadow-overlay", "--octant-shadow-pop"]) {
       for (const match of runtime.matchAll(new RegExp(`${token}:\\s*([^;]*);`, "g"))) {
-        const value = (match[1] ?? "").replace("var(--octant-float-rim),", "");
+        const value = match[1] ?? "";
         expect(value, token).not.toContain("inset");
         expect(value.split("),").length, token).toBeLessThanOrEqual(2);
       }
@@ -685,6 +686,41 @@ describe("the public-block visual language", () => {
     const light =
       runtime.match(/html\[data-octant-theme-mode="light"\]\s*\{[\s\S]*?\n\}/)?.[0] ?? "";
     expect(light).toMatch(/--octant-float-blur:[^;]*contrast\(0\.5\)/);
+  });
+
+  it("draws a float's edge as one hairline in the card's line ink, with no white ring and no lit inner line", () => {
+    const runtime = readFileSync(join(webRoot, "styles.css"), "utf8");
+    const components = readFileSync(join(webRoot, "styles/components.css"), "utf8");
+    // The float's shadow is only the drop that stands it off the page, in dark
+    // and light alike: no ring drawn by the shadow, white or otherwise, and no
+    // inset line along its top.
+    const pops = [...runtime.matchAll(/--octant-shadow-pop:\s*([^;]*);/g)].map((m) => m[1] ?? "");
+    expect(pops.length).toBeGreaterThanOrEqual(2);
+    for (const pop of pops) {
+      expect(pop).not.toMatch(/inset|0 0 0 1px|255 255 255|--octant-float-rim/);
+      expect(pop.split("),").length).toBe(1);
+    }
+    // Every float on the recipe wears the in-page card's outline, which
+    // follows the corner. Increased contrast already draws the strong border
+    // on the same pixel (the outline sits inside it), so the edge stays one
+    // line there too.
+    const recipe =
+      /\.palette,\n\.toast \{\n  background: var\(--octant-float-glass\);([^}]*)\}/.exec(
+        components,
+      )?.[1] ?? "";
+    expect(recipe).toContain("box-shadow: var(--octant-shadow-pop);");
+    expect(recipe).toContain("outline: 1px solid var(--oct-hairline);");
+    expect(recipe).toContain("outline-offset: -1px;");
+    // A popup that holds the keyboard itself keeps that edge: the rules that
+    // hide a container's focus edge set `outline: none`, which would take the
+    // float's only line. This rule outranks both of them, and stands with
+    // them in the stylesheet that owns the focus edge.
+    expect(readFileSync(join(webRoot, "styles/octant.css"), "utf8")).toMatch(
+      /html:root\s*:is\(\s*\.octant-dialog__popup,[^{]*\[data-slot="popover-content"\][^{]*\):focus-visible \{\s*outline: 1px solid var\(--oct-hairline\);\s*outline-offset: -1px;\s*\}/,
+    );
+    expect(components).toMatch(
+      /html\[data-octant-increased-contrast="true"\]\s*:is\(\s*\.octant-dialog__popup,[^{]*\[data-slot="dropdown-menu-content"\][^{]*\{\s*border: 1px solid var\(--octant-border-strong\);\s*\}/,
+    );
   });
 
   it("does not flatten the Code composer into two hairline boxes", () => {
