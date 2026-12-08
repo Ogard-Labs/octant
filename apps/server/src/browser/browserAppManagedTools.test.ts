@@ -1464,7 +1464,7 @@ describe("octant_browser profile argument", () => {
     }
   });
 
-  it("asks before an upload and a saved download once a Work turn enters Plan in place, even with Strict off", async () => {
+  it("refuses a click, an upload and a saved download once a Work turn enters Plan in place, even with Strict off", async () => {
     const { folder, workspace } = await projectFolder();
     try {
       let inPlan = false;
@@ -1482,15 +1482,11 @@ describe("octant_browser profile argument", () => {
       expect(request).not.toHaveBeenCalled();
 
       inPlan = true;
-      expect(await run({ operation: "upload", ref: "e1", files: ["report.txt"] })).toEqual({
-        result: { error: "browser-upload-denied" },
-        isError: true,
-      });
-      expect(await run({ operation: "download-save", downloadId: "d1" })).toEqual({
-        result: { error: "browser-download-denied" },
-        isError: true,
-      });
-      expect(request).toHaveBeenCalledTimes(2);
+      const refused = { result: { error: "plan-mode-read-only" }, isError: true };
+      expect(await run({ operation: "click", ref: "e1" })).toEqual(refused);
+      expect(await run({ operation: "upload", ref: "e1", files: ["report.txt"] })).toEqual(refused);
+      expect(await run({ operation: "download-save", downloadId: "d1" })).toEqual(refused);
+      expect(request).not.toHaveBeenCalled();
     } finally {
       await rm(folder, { recursive: true, force: true });
     }

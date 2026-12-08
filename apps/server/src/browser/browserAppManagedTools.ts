@@ -327,6 +327,17 @@ export function createBrowserAppManagedTools(
       return false;
     }
   };
+  // Plan is read at each call: a Work turn can enter Plan in place after its
+  // tools were built, while `executionPolicy` keeps the level it started at.
+  // A Plan reader that throws counts as Plan, so the write is refused.
+  const planNow = (): boolean => {
+    if (options.executionPolicy === "plan") return true;
+    try {
+      return options.inPlan?.() === true;
+    } catch {
+      return true;
+    }
+  };
   const definitions =
     browserAgentAvailability({
       toolTransport: true,
@@ -359,7 +370,7 @@ export function createBrowserAppManagedTools(
       return failure("browser-authority-stale");
     }
     if (input.operation === "run-script") {
-      if (options.executionPolicy === "plan") return failure("plan-mode-read-only");
+      if (planNow()) return failure("plan-mode-read-only");
       const script = options.pageScript;
       if (script === undefined || options.mode !== "work") return failure("script-unavailable");
       if (signInRefusal(options) !== undefined) return failure("script-needs-a-local-person");
@@ -480,7 +491,7 @@ export function createBrowserAppManagedTools(
     if (!modelIsCurrent(options)) return failure("browser-model-stale");
     // Plan admits the reads of the page already open; every other gate below
     // still applies to them.
-    if (options.executionPolicy === "plan" && browserOperationRefusedInPlan(input.operation)) {
+    if (planNow() && browserOperationRefusedInPlan(input.operation)) {
       return failure("plan-mode-read-only");
     }
     // The agent takes back a page the person took over. While the person
@@ -544,7 +555,7 @@ export function createBrowserAppManagedTools(
     // `fullAccess` alone still decides what only Full access may do.
     const unasked = () =>
       (options.fullAccess?.() ?? options.executionPolicy === "full-access") ||
-      (options.executionPolicy !== "plan" && options.inPlan?.() !== true && outsideStrict());
+      (!planNow() && outsideStrict());
     const defaultChoice = options.resolveTaskProfile?.();
     let existing = snapshot.context?.state === "active" ? snapshot.context : undefined;
     if (existing === undefined && snapshot.context !== undefined) {
@@ -1182,7 +1193,7 @@ export function createBrowserAppManagedTools(
       return failure("browser-authority-stale");
     }
     if (!modelIsCurrent(options)) return failure("browser-model-stale");
-    if (options.executionPolicy === "plan" && browserOperationRefusedInPlan(input.operation)) {
+    if (planNow() && browserOperationRefusedInPlan(input.operation)) {
       return failure("plan-mode-read-only");
     }
     return runBrowserFlowOperation(input, {
@@ -1215,7 +1226,7 @@ export function createBrowserAppManagedTools(
       // on to its own bound.
       const record = async (operation: BrowserToolRecordingOperation) => {
         if (operation === "record-start") return runOne({ operation }, signal);
-        if (options.executionPolicy !== "plan") return runOne({ operation }, undefined);
+        if (!planNow()) return runOne({ operation }, undefined);
         const stopped = await runOne({ operation, discard: true }, undefined);
         return stopped.isError ? stopped : failure("plan-mode-read-only");
       };
