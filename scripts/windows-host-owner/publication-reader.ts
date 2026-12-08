@@ -31,11 +31,12 @@ const readerFacts = () => ({
   longestGapMs: Math.ceil(longestGapMs),
   sinceLastReadMs: Math.ceil(performance.now() - lastRead),
 });
-const lifetime = setTimeout(() => {
-  console.error(JSON.stringify({ publicationReaderDeadlineExpired: true, ...readerFacts() }));
-  process.exit(2);
-}, 18_000);
+// No lifetime of its own: a fixed one failed the proof whenever a runner's slow
+// disk stretched the publisher past it, though every read stayed complete.
+// Ending input, from the publisher or its death, stops this reader, and the
+// fixture's outer limit stops a reader that never returns.
 let ended = false;
+let completed = false;
 process.stdin.on("end", () => {
   ended = true;
 });
@@ -56,7 +57,9 @@ try {
   }
   if (reads === 0) throw Error("No publication reads completed.");
   console.log(JSON.stringify({ publicationReads: reads, ...readerFacts() }));
+  completed = true;
 } finally {
+  if (!completed)
+    console.error(JSON.stringify({ publicationReaderStopped: true, ...readerFacts() }));
   native.close();
-  clearTimeout(lifetime);
 }

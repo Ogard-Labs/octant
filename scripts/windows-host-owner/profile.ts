@@ -29,7 +29,9 @@ function check(value: boolean, name: string) {
   if (!value) throw new Error(`Native profile check failed: ${name}`);
   checks.push(name);
 }
-const lifetime = setTimeout(() => process.exit(2), 25_000);
+// No wall-clock limit of its own: the runner that starts this fixture bounds
+// it and names that limit when it fires. A hosted runner's disk can make the
+// write-through publication proof alone take 25 seconds, where it takes 3.
 const options = {
   native,
   profile,
@@ -137,9 +139,8 @@ try {
     });
     // Attach rejection handling immediately; a failed spawn must not escape cleanup.
     void readerExit.catch(() => undefined);
-    // The full 128-publication proof reached its former eight-second reader
-    // lifetime; retain its count within the existing outer owned-job deadline.
-    const readerDeadline = setTimeout(() => reader.kill(), 20_000);
+    // The reader lives exactly as long as the publisher needs it: it stops when
+    // its input ends, and the fixture's outer limit bounds both processes.
     let readerDiagnostic = "";
     reader.stderr.on("data", (bytes: Buffer) => {
       readerDiagnostic = (readerDiagnostic + bytes.toString("utf8")).slice(-4096);
@@ -211,15 +212,13 @@ try {
       const failure =
         readerCode === 0
           ? undefined
-          : readerDiagnostic.includes('"publicationReaderDeadlineExpired":true')
-            ? "reader-deadline-expired"
-            : readerDiagnostic.includes("The native host projection is unsafe or unavailable.")
-              ? "snapshot-refused"
-              : readerDiagnostic.includes("Published snapshot unavailable.")
-                ? "snapshot-missing"
-                : readerDiagnostic.includes("No publication reads completed.")
-                  ? "no-reads"
-                  : "reader-failed";
+          : readerDiagnostic.includes("The native host projection is unsafe or unavailable.")
+            ? "snapshot-refused"
+            : readerDiagnostic.includes("Published snapshot unavailable.")
+              ? "snapshot-missing"
+              : readerDiagnostic.includes("No publication reads completed.")
+                ? "no-reads"
+                : "reader-failed";
       // The reader's own last line says how far it got before it ended.
       const readerFacts = /\{"publicationRead[^\n]*\}/.exec(
         readerCode === 0 ? readerOutput : readerDiagnostic,
@@ -249,7 +248,6 @@ try {
       reader.stdin.end();
       if (!readerJoined) reader.kill();
       await readerExit.catch(() => undefined);
-      clearTimeout(readerDeadline);
     }
     await startup.clearProjections({ instanceId: randomUUID() });
     check(
@@ -433,5 +431,4 @@ try {
 } finally {
   if (held?.status === "ready" && held.ownership.kind === "owner") await held.ownership.release();
   native.close();
-  clearTimeout(lifetime);
 }
