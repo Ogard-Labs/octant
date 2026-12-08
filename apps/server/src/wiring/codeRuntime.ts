@@ -1,6 +1,6 @@
 import { projectConversationId } from "../code/projectConversationBinding";
 import { cleanedUpWorktreeOf } from "../code/cleanedUpWorktrees";
-import { decodeBrowserThreadId } from "@octant/contracts";
+import { decodeBrowserThreadId, type ProjectId } from "@octant/contracts";
 import { ownPullRequestsFromHistory } from "../code/codeThreadMetadataService";
 import { splitRepositoryName } from "../code/pullRequestLinkService";
 import { MergedThreadPutAway, threadDeliversPullRequest } from "../code/mergedThreadPutAway";
@@ -658,7 +658,7 @@ export type CodeRuntimeDependencies = Pick<ServerStart, "options" | "persistence
       };
     };
     /** Host preference default for worktree `startFromOrigin`. */
-    readonly readStartFromOriginDefault?: () => boolean;
+    readonly readStartFromOriginDefault?: (projectId: ProjectId) => boolean;
     /** Thread secrets service and window liveness check for `octant_browser` `type-secret`. */
     readonly threadSecrets?: Pick<
       import("../threadSecrets/threadSecretService").ThreadSecretService,

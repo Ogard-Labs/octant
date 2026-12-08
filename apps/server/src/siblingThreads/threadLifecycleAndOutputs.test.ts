@@ -57,7 +57,12 @@ import {
   type WorkThreadLifecycleDeps,
 } from "./workThreadLifecycleService";
 import { runAllowedWorktreeMove } from "../code/agentWorktreeMove";
-import { createCrossProjectLaunch, type CrossProjectLaunchDeps } from "./crossProjectLaunch";
+import {
+  createCrossProjectLaunch,
+  createCrossProjectLaunchHost,
+  type CrossProjectLaunchDeps,
+  type CrossProjectLaunchHostDeps,
+} from "./crossProjectLaunch";
 import { ROUTINE_HOST_SCOPE_ID } from "../routineHostScope";
 
 const windowId = decodeWindowId("10000000-0000-4000-8000-000000000001");
@@ -4404,6 +4409,92 @@ describe("thread actions across Projects", () => {
       const asked = await launchFrom(asking);
       expect(asked.host.askApproval).toHaveBeenCalledTimes(1);
     }
+  });
+
+  it("the host starts a launched Code thread on the Project's checkout or a new worktree of it, for a routine's run as for any window", async () => {
+    const codeProject = {
+      id: String(foreignProjectId),
+      type: "code",
+      lifecycle: "active",
+      binding: { canonicalRoot: "/repos/far" },
+    } as never;
+    const starts: Array<Parameters<CrossProjectLaunchHostDeps["startProjectThread"]>[0]> = [];
+    const host = createCrossProjectLaunchHost({
+      readProject: (id) => (id === String(foreignProjectId) ? codeProject : undefined),
+      codeSettings: () => ({ defaultExecutionPolicy: "auto-accept-edits" }),
+      workDefaultAccess: () => "auto",
+      startProjectThread: async (input) => {
+        starts.push(input);
+        return {
+          status: "started",
+          mode: "code",
+          threadId: "23000000-0000-4000-8000-000000000001",
+        };
+      },
+      sendTurn: async () => true,
+    });
+    // The window plays no part in New thread's level there.
+    expect(host.newThreadLevel(ROUTINE_HOST_SCOPE_ID, String(foreignProjectId))).toBe(
+      "auto-accept-edits",
+    );
+    expect(host.newThreadLevel(windowId, String(foreignProjectId))).toBe("auto-accept-edits");
+    expect(host.newThreadLevel(windowId, String(workProjectId))).toBeUndefined();
+
+    const start = (
+      workspaceStrategy?: NonNullable<Parameters<typeof host.start>[1]["workspaceStrategy"]>,
+    ) =>
+      host.start(ROUTINE_HOST_SCOPE_ID, {
+        projectId: String(foreignProjectId),
+        title: "Nightly triage",
+        level: "auto-accept-edits",
+        ...(workspaceStrategy === undefined ? {} : { workspaceStrategy }),
+      });
+    expect(
+      await start({
+        type: "worktree",
+        branch: "triage/nightly",
+        baseRef: "main",
+        startFromOrigin: false,
+      }),
+    ).toMatchObject({ status: "started" });
+    expect(await start({ type: "existing_worktree", worktreePath: "/repos/far/" })).toMatchObject({
+      status: "started",
+    });
+    expect(await start()).toMatchObject({ status: "started" });
+    expect(starts).toEqual([
+      {
+        windowId: String(ROUTINE_HOST_SCOPE_ID),
+        projectId: String(foreignProjectId),
+        title: "Nightly triage",
+        level: "auto-accept-edits",
+        worktree: { branch: "triage/nightly", baseRef: "main", startFromOrigin: false },
+        launchDecidedByHost: true,
+      },
+      {
+        windowId: String(ROUTINE_HOST_SCOPE_ID),
+        projectId: String(foreignProjectId),
+        title: "Nightly triage",
+        level: "auto-accept-edits",
+        launchDecidedByHost: true,
+      },
+      {
+        windowId: String(ROUTINE_HOST_SCOPE_ID),
+        projectId: String(foreignProjectId),
+        title: "Nightly triage",
+        level: "auto-accept-edits",
+        launchDecidedByHost: true,
+      },
+    ]);
+
+    // An existing worktree other than the Project's checkout starts nothing.
+    for (const worktreePath of ["/repos/far-other", "", undefined]) {
+      const refused = await start({
+        type: "existing_worktree",
+        ...(worktreePath === undefined ? {} : { worktreePath }),
+      });
+      expect(refused).toMatchObject({ status: "not-started" });
+    }
+    expect(starts).toHaveLength(3);
   });
 
   it("a Code turn settles, renames and archives a thread in another Project with no card at Auto", async () => {

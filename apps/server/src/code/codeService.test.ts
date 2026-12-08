@@ -1379,6 +1379,17 @@ describe("CodeService commands", () => {
       title: "From a routine",
       executionPolicy: "approval-gated",
     });
+    // A routine's run is never the person: the journal names the host.
+    expect(fixture.persistence.journal.append).toHaveBeenCalledWith(
+      expect.objectContaining({
+        events: [
+          expect.objectContaining({
+            eventName: "code.thread-created@1",
+            actor: expect.objectContaining({ kind: "system" }),
+          }),
+        ],
+      }),
+    );
 
     // The host's decision never reaches a Project the scope cannot.
     fixture.access.canAccessProject.mockReturnValue(false);
@@ -5131,7 +5142,7 @@ describe("CodeService managed thread creation", () => {
     expect(appended).toEqual(["code.checkout-observed@1", "code.thread-created@1"]);
   });
 
-  it("starts a Project thread on a new worktree from the base the launch names", async () => {
+  it("starts a Project thread on a new worktree from the base the launch names, from origin as that Project's own setting says", async () => {
     const port = mockCreationPort();
     const fixture = serviceFixture({
       threads: [],
@@ -5143,6 +5154,10 @@ describe("CodeService managed thread creation", () => {
       settings: {
         ...settings,
         defaultModel: { providerInstanceId: ids.provider, modelId: "model-a" },
+        worktrees: {
+          startFromOrigin: true,
+          byProject: { [String(ids.project)]: { startFromOrigin: false } },
+        },
       },
     } as never);
 
@@ -5150,7 +5165,7 @@ describe("CodeService managed thread creation", () => {
       projectId: ids.project,
       title: "Review the upload fix",
       permissionMode: "accept-edits",
-      worktree: { branch: "feature/managed", baseRef: "development", startFromOrigin: false },
+      worktree: { branch: "feature/managed", baseRef: "development" },
     });
 
     expect(port.prepare).toHaveBeenCalledWith(

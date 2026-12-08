@@ -1,10 +1,18 @@
+import path from "node:path";
 import {
   MAX_CODE_OPERATION_SUMMARY_BYTES,
+  type Project,
   type ProviderInstanceId,
   type WindowId,
   type WorkAccess,
 } from "@octant/contracts";
-import { crossProjectLaunchLevel, workAccessOfPosture } from "@octant/domain";
+import {
+  crossProjectLaunchLevel,
+  defaultPermissionModeFor,
+  effectiveProjectProviderPolicy,
+  workAccessOfPosture,
+  workThreadAccessOfMode,
+} from "@octant/domain";
 import type {
   ExternalContentIngestionResult,
   RecordExternalContentIngestionInput,
@@ -259,6 +267,128 @@ export function createCrossProjectLaunch(deps: CrossProjectLaunchDeps): CrossPro
       result: { status: "launched", projectId: input.projectId, threads: launched },
       isError: launched.every((entry) => entry.status === "failed"),
     };
+  };
+}
+
+/** What the host reads and does to start threads for a launch into another Project. */
+export interface CrossProjectLaunchHostDeps {
+  /** A Project of this host; `undefined` for an unknown or malformed id. */
+  readonly readProject: (projectId: string) => Project | undefined;
+  /** Code Settings' defaults for a new thread, when they are saved. */
+  readonly codeSettings: () =>
+    | Parameters<typeof defaultPermissionModeFor>[0]["settings"]
+    | undefined;
+  /** Work Settings' level for a new thread, when it is saved. */
+  readonly workDefaultAccess: () => WorkAccess | undefined;
+  /** Starts the thread as the window, at the level the host decided. */
+  readonly startProjectThread: (input: {
+    readonly windowId: string;
+    readonly projectId: string;
+    readonly title: string;
+    readonly level: WorkAccess;
+    readonly providerInstanceId?: string;
+    readonly modelId?: string;
+    readonly worktree?: {
+      readonly branch?: string;
+      readonly baseRef?: string;
+      readonly startFromOrigin?: boolean;
+    };
+    readonly launchDecidedByHost: true;
+  }) => Promise<
+    | { readonly status: "started"; readonly mode: "work" | "code"; readonly threadId: string }
+    | { readonly status: "not-started"; readonly message: string }
+  >;
+  readonly sendTurn: (input: {
+    readonly windowId: string;
+    readonly mode: "work" | "code";
+    readonly threadId: string;
+    readonly prompt: string;
+  }) => Promise<boolean>;
+  readonly structuredOutputs?: Pick<StructuredOutputStore, "expect" | "clear">;
+}
+
+/**
+ * Where an agent's launch into another Project starts its threads, for a Work
+ * or a Code turn: New thread's level there, a start at the level the host
+ * decided, and the framed first message once the thread is marked. The window
+ * plays no part in the level, so a routine's run gets the level any turn gets;
+ * the start tells Code the host decided it, which lets that run's window
+ * through (`CodeService.startProjectThread`).
+ */
+export function createCrossProjectLaunchHost(
+  deps: CrossProjectLaunchHostDeps,
+): CrossProjectLaunchHost {
+  return {
+    newThreadLevel: (_windowId, projectId) => {
+      const project = deps.readProject(projectId);
+      if (project === undefined || project.lifecycle !== "active") return undefined;
+      if (project.type === "code") {
+        const settings = deps.codeSettings() ?? {
+          defaultExecutionPolicy: "approval-gated" as const,
+        };
+        return workThreadAccessOfMode(defaultPermissionModeFor({ project, settings }));
+      }
+      if (project.type !== "work") return undefined;
+      return project.defaultPermissionMode === undefined
+        ? deps.workDefaultAccess()
+        : workThreadAccessOfMode(project.defaultPermissionMode);
+    },
+    start: async (windowId, { workspaceStrategy, ...input }) => {
+      const project = deps.readProject(input.projectId);
+      // A named model must be one the Project's provider rule admits; a
+      // Project with a rule takes New thread's model.
+      if (
+        (input.modelId !== undefined || input.providerInstanceId !== undefined) &&
+        project !== undefined &&
+        project.type !== "chat" &&
+        effectiveProjectProviderPolicy(project).mode !== "all"
+      ) {
+        return {
+          status: "not-started",
+          message: "That Project's provider rule chooses its model; start the thread without one.",
+        };
+      }
+      // As Code's own launch: an existing worktree is only the Project's
+      // checkout itself, and a worktree is a new one of that Project.
+      if (workspaceStrategy?.type === "existing_worktree") {
+        const requested = workspaceStrategy.worktreePath?.trim();
+        if (
+          requested === undefined ||
+          requested.length === 0 ||
+          project === undefined ||
+          project.type === "chat" ||
+          path.resolve(requested) !== path.resolve(project.binding.canonicalRoot)
+        ) {
+          return {
+            status: "not-started",
+            message:
+              'A new thread in another Project starts on its checkout or a new worktree; use workspaceStrategy.type "root" or "worktree".',
+          };
+        }
+      }
+      return await deps.startProjectThread({
+        windowId: String(windowId),
+        ...input,
+        ...(workspaceStrategy?.type === "worktree"
+          ? {
+              worktree: {
+                ...(workspaceStrategy.branch === undefined
+                  ? {}
+                  : { branch: workspaceStrategy.branch }),
+                ...(workspaceStrategy.baseRef === undefined
+                  ? {}
+                  : { baseRef: workspaceStrategy.baseRef }),
+                ...(workspaceStrategy.startFromOrigin === undefined
+                  ? {}
+                  : { startFromOrigin: workspaceStrategy.startFromOrigin }),
+              },
+            }
+          : {}),
+        launchDecidedByHost: true,
+      });
+    },
+    send: async (windowId, input) => await deps.sendTurn({ windowId: String(windowId), ...input }),
+    ...(deps.structuredOutputs === undefined ? {} : { structuredOutputs: deps.structuredOutputs }),
   };
 }
 

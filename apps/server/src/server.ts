@@ -10,6 +10,7 @@ import {
   importCanvasHtmlPage,
   isToolAllowedByAllowlist,
 } from "@octant/domain";
+import { resolveWorktreeSettingsForProject } from "@octant/domain/code-worktree-cleanup-policy";
 import type { PlatformToolHostPort } from "@octant/plugin-api/platform-tools";
 import {
   composeBuiltinPlatformToolSet,
@@ -1280,8 +1281,11 @@ export function startOctantServer(
       threadQueueSlot,
       workThreadReadsSlot,
       workThreadActionsSlot,
-      readStartFromOriginDefault: () =>
-        persistence.readCodeSettings()?.settings.worktrees?.startFromOrigin ?? true,
+      readStartFromOriginDefault: (projectId) =>
+        resolveWorktreeSettingsForProject(
+          persistence.readCodeSettings()?.settings.worktrees,
+          projectId,
+        ).startFromOrigin ?? true,
       threadSecrets,
       threadSecretScopeCurrent,
       threadsWaitingSince: (threadIds) =>

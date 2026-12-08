@@ -86,7 +86,8 @@ export interface CodeThreadLifecycleDeps {
   readonly readCompletedOperations?: (
     threadId: CodeThreadId,
   ) => ReadonlyArray<{ readonly operationId: string; readonly status: string }>;
-  readonly readStartFromOriginDefault?: () => boolean;
+  /** Whether a new worktree in that Project starts from origin, its own setting over the global one. */
+  readonly readStartFromOriginDefault?: (projectId: CodeThread["projectId"]) => boolean;
   readonly readWorktreeBranchPrefix?: (projectId: CodeThread["projectId"]) => string | undefined;
   readonly readModelOptions?: (
     providerInstanceId: CodeThread["providerInstanceId"],
@@ -1486,7 +1487,7 @@ export function createCodeThreadLifecyclePort(
         path: checkout?.path,
         branch: checkout?.branch ?? thread.deliveryTarget.branchIntent,
         projectRoot,
-        startFromOriginDefault: deps.readStartFromOriginDefault?.() ?? true,
+        startFromOriginDefault: deps.readStartFromOriginDefault?.(thread.projectId) ?? true,
       });
     },
 
@@ -1863,7 +1864,8 @@ async function launchOneCodeThread(input: {
               ...(worktreeBranch === undefined ? {} : { branchIntent: worktreeBranch }),
             },
             sourceBranch: baseBranch,
-            startFromOrigin: ws.startFromOrigin ?? deps.readStartFromOriginDefault?.() ?? true,
+            startFromOrigin:
+              ws.startFromOrigin ?? deps.readStartFromOriginDefault?.(caller.projectId) ?? true,
           } as CodeCommand)
         : ({
             kind: "create-code-thread",

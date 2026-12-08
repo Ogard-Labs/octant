@@ -27,7 +27,7 @@ import { workTurnDecision } from "../turnDecisions/workTurnDecisions";
 import { ROUTINE_HOST_SCOPE_ID } from "../routineHostScope";
 import { mkdirSync, rmSync } from "node:fs";
 import { lstat } from "node:fs/promises";
-import path, { join } from "node:path";
+import { join } from "node:path";
 import {
   decodeAgentRunParentThreadId,
   decodeChatThreadId,
@@ -156,7 +156,7 @@ import { createWorkThreadLifecyclePort } from "../siblingThreads/workThreadLifec
 import type { ThreadReadToolPort } from "../siblingThreads/threadLifecyclePort";
 import {
   createCrossProjectLaunch,
-  type CrossProjectLaunchHost,
+  createCrossProjectLaunchHost,
   type ThreadActionsForOutsideCaller,
   type WorkThreadActionsSlot,
 } from "../siblingThreads/crossProjectLaunch";
@@ -177,11 +177,8 @@ import {
   projectExtraFolderRoots,
   THREAD_MENTION_UNREADABLE_CONTEXT,
   WORK_GOAL_LOOP_CEILING,
-  defaultPermissionModeFor,
-  effectiveProjectProviderPolicy,
   permissionModeOfWorkAccess,
   workThreadAccessOf,
-  workThreadAccessOfMode,
 } from "@octant/domain";
 import {
   boardRuntimeActivityFromTurnsAndSignals,
@@ -2980,97 +2977,27 @@ export function wireWork(deps: WorkDependencies) {
         );
       }
     };
-    /**
-     * Where an agent's launch into another Project starts its threads, for a
-     * Work or a Code turn: New thread's level there, a start at the level the
-     * host decided, and the framed first message once the thread is marked.
-     */
-    const crossProjectLaunchHost: CrossProjectLaunchHost = {
-      newThreadLevel: (windowId, projectId) => {
-        let project: ReturnType<typeof persistence.readProject>;
+    const crossProjectLaunchHost = createCrossProjectLaunchHost({
+      readProject: (projectId) => {
         try {
-          project = persistence.readProject(decodeProjectId(projectId));
+          return persistence.readProject(decodeProjectId(projectId));
         } catch {
           return undefined;
         }
-        if (project === undefined || project.lifecycle !== "active") return undefined;
-        if (project.type === "code") {
-          // A routine's run reaches here too: the launch is the host's
-          // decision, which `CodeService.startProjectThread` lets through.
-          const settings = persistence.readCodeSettings()?.settings ?? {
-            defaultExecutionPolicy: "approval-gated" as const,
-          };
-          return workThreadAccessOfMode(defaultPermissionModeFor({ project, settings }));
-        }
-        if (project.type !== "work") return undefined;
-        return project.defaultPermissionMode === undefined
-          ? workThreadProjection.settings()?.defaultAccess
-          : workThreadAccessOfMode(project.defaultPermissionMode);
       },
-      start: async (windowId, { workspaceStrategy, ...input }) => {
-        // A named model must be one the Project's provider rule admits; a
-        // Project with a rule takes New thread's model.
-        const project = persistence.readProject(decodeProjectId(input.projectId));
-        if (
-          (input.modelId !== undefined || input.providerInstanceId !== undefined) &&
-          project !== undefined &&
-          project.type !== "chat" &&
-          effectiveProjectProviderPolicy(project).mode !== "all"
-        ) {
-          return {
-            status: "not-started",
-            message:
-              "That Project's provider rule chooses its model; start the thread without one.",
-          };
-        }
-        // As Code's own launch: an existing worktree is only the Project's
-        // checkout itself, and a worktree is a new one of that Project.
-        if (workspaceStrategy?.type === "existing_worktree") {
-          const requested = workspaceStrategy.worktreePath?.trim();
-          if (
-            requested === undefined ||
-            requested.length === 0 ||
-            project === undefined ||
-            project.type === "chat" ||
-            path.resolve(requested) !== path.resolve(project.binding.canonicalRoot)
-          ) {
-            return {
-              status: "not-started",
-              message:
-                'A new thread in another Project starts on its checkout or a new worktree; use workspaceStrategy.type "root" or "worktree".',
-            };
-          }
-        }
-        const started = await startProjectThread({
-          windowId: String(windowId),
-          ...input,
-          ...(workspaceStrategy?.type === "worktree"
-            ? {
-                worktree: {
-                  ...(workspaceStrategy.branch === undefined
-                    ? {}
-                    : { branch: workspaceStrategy.branch }),
-                  ...(workspaceStrategy.baseRef === undefined
-                    ? {}
-                    : { baseRef: workspaceStrategy.baseRef }),
-                  ...(workspaceStrategy.startFromOrigin === undefined
-                    ? {}
-                    : { startFromOrigin: workspaceStrategy.startFromOrigin }),
-                },
-              }
-            : {}),
-          launchDecidedByHost: true,
-        });
+      codeSettings: () => persistence.readCodeSettings()?.settings,
+      workDefaultAccess: () => workThreadProjection.settings()?.defaultAccess,
+      startProjectThread: async (input) => {
+        const started = await startProjectThread(input);
         return started.status === "started"
           ? { status: "started", mode: started.mode, threadId: started.threadId }
           : started;
       },
-      send: async (windowId, input) =>
-        await sendSideTaskTurn({ windowId: String(windowId), ...input }),
+      sendTurn: sendSideTaskTurn,
       ...(deps.structuredOutputs === undefined
         ? {}
         : { structuredOutputs: deps.structuredOutputs }),
-    };
+    });
     if (deps.workThreadActionsSlot !== undefined)
       deps.workThreadActionsSlot.current = {
         actions: (input) => workThreadActionsFor(input),

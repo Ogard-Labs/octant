@@ -20,8 +20,8 @@ import { decodeWindowId, type WindowId } from "@octant/contracts";
  * that Project: a routine's run, like any running turn, reads and acts on
  * threads in the person's other Projects whose switch lets agents in, and
  * starts threads there. Those calls pass the same checks as every turn's (the
- * Project's switch, the run's level as the ceiling, Plan refuses, Strict
- * asks), and Code lets the host's launch start a thread under this scope
+ * Project's switch, no level above the run's without the person's card,
+ * Plan refuses, Strict asks), and Code lets the host's launch start a thread under this scope
  * (`CodeService.startProjectThread`), which it refuses to anything else here.
  * A benchmark run's Code
  * cells act under it too, so a run revalidates at start instead: the starting

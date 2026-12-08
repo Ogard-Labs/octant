@@ -2560,6 +2560,10 @@ export class CodeService {
     settings: CodeSettings,
   ) {
     const baseBranch = worktree.baseRef ?? thread.deliveryTarget.proposedBaseBranch;
+    const projectWorktrees = resolveWorktreeSettingsForProject(
+      settings.worktrees,
+      thread.projectId,
+    );
     const named = worktree.branch?.trim();
     const branch =
       named !== undefined && named.length > 0
@@ -2567,8 +2571,7 @@ export class CodeService {
         : deriveDeliveryBranch({
             baseBranch,
             shortId: String(thread.id).replace(/-/g, "").slice(0, 12),
-            prefix: resolveWorktreeSettingsForProject(settings.worktrees, thread.projectId)
-              .branchPrefix,
+            prefix: projectWorktrees.branchPrefix,
             existingBranches: this.#persistence
               .readCodeThreads()
               .filter((candidate) => String(candidate.projectId) === String(thread.projectId))
@@ -2587,7 +2590,7 @@ export class CodeService {
       ...(thread.autoApprove === true ? { autoApprove: true } : {}),
       deliveryTarget: { ...thread.deliveryTarget, branchIntent: branch },
       sourceBranch: baseBranch,
-      startFromOrigin: worktree.startFromOrigin ?? settings.worktrees?.startFromOrigin ?? true,
+      startFromOrigin: worktree.startFromOrigin ?? projectWorktrees.startFromOrigin ?? true,
     } as const;
   }
 
@@ -3590,6 +3593,8 @@ export class CodeService {
           };
         }
         this.#journalNewThread(thread.id, inheritedMark ?? terminalSession?.mark, () => {
+          // A routine's run is never the person, on the checkout as on a
+          // worktree: its thread is journaled as the host's.
           this.#append(
             "code-thread",
             thread.id,
@@ -3599,7 +3604,7 @@ export class CodeService {
               kind: "thread-created",
               thread,
             },
-            actor,
+            isRoutineHostScope(authenticatedWindowId) ? "system" : actor,
           );
           if (terminalSession !== undefined) {
             this.#terminalSessions?.journalImported(String(thread.id), terminalSession, actor);
