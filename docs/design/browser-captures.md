@@ -614,9 +614,14 @@ attached the same way.
   second), at most 120 frames, each scaled by the page's own screencast to fit
   800 pixels on its longer side, and at most 2 MiB in all. It stops taking
   frames at whichever it meets first and says which (`duration-limit`,
-  `frame-limit`, `size-limit`). A frame of a different size (the page was
-  resized) ends it too (`viewport-changed`): an animation has one size. The
-  call goes on; only the recording stops. A capture is labelled with the
+  `frame-limit`, `size-limit`). A resize ends it too (`viewport-changed`):
+  an animation has one size. A `resize` step that sets a viewport, or a bare
+  `resize` that restores the page's own, ends it as the step starts, before
+  the page takes the new size, so a page that paints no frame of the new size
+  before the call moves on is still cut there; a `resize` that changes only
+  touch or color scheme does not end it. A frame of a different size (the
+  view was resized another way) ends it as it arrives. The call goes on; only
+  the recording stops. A capture is labelled with the
   recorded tab's address and title as they were when frame collection
   stopped: at the bound, for one cut short, so a later navigation of the same
   tab does not lend it the name of a page it never showed; at the call's end,

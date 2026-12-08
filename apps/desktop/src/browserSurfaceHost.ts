@@ -756,11 +756,11 @@ interface SurfaceRecording {
   readonly ended: () => RecordingEnd | undefined;
   /**
    * Note that frame collection stopped, for whatever reason: a bound, another
-   * tab in front, or the call's own stop. The recorded tab's address and title
-   * are read now, so a recording cut short is not labelled with a page the
-   * tab moved to after its last frame. The first end wins.
+   * tab in front, a resize, or the call's own stop. The recorded tab's address
+   * and title are read now, so a recording cut short is not labelled with a
+   * page the tab moved to after its last frame. The first end wins.
    */
-  readonly endCollection: (atMs: number, reason?: "tab-changed") => RecordingEnd;
+  readonly endCollection: (atMs: number, reason?: RecordingCut) => RecordingEnd;
   readonly client: BrowserSurfaceViewPort["webContents"]["debugger"];
   readonly frames: BrowserRecordingFrames;
   readonly listener: SurfaceProtocolListener;
@@ -769,10 +769,17 @@ interface SurfaceRecording {
   readonly settled: () => Promise<void>;
 }
 
+/**
+ * Why the host itself cut a recording short. A resize is one: the frames would
+ * see it only in a frame of the new size, which the page may paint only after
+ * the call moved on to another page, or never before the stop.
+ */
+type RecordingCut = "tab-changed" | "viewport-changed";
+
 interface RecordingEnd extends RecordedTabFacts {
   readonly atMs: number;
   /** A reason only the host can see; a bound's own reason is already in the frames. */
-  readonly reason?: "tab-changed";
+  readonly reason?: RecordingCut;
 }
 
 /**
@@ -3878,6 +3885,11 @@ export function createBrowserSurfaceHost(options: BrowserSurfaceHostOptions) {
                 }
                 break;
               case "resize":
+                // A size change ends the recording before the page takes the
+                // new size, under the page it shows now.
+                if (request.viewport !== undefined || emulationRestore(request)) {
+                  cutRecording(owned, "viewport-changed");
+                }
                 await emulateDevice(contentsView(owned), request);
                 break;
               case "hover":
@@ -6292,10 +6304,7 @@ async function emulateDevice(
   checkExecutionView(view);
   const contents = view.webContents;
   const client = contents.debugger;
-  const restoring =
-    request.viewport === undefined &&
-    request.touch === undefined &&
-    request.colorScheme === undefined;
+  const restoring = emulationRestore(request);
   const state = emulationOf(client);
   const touch = restoring ? false : (request.touch ?? state.touch);
   const colorScheme = restoring ? "default" : (request.colorScheme ?? state.colorScheme);
@@ -6356,6 +6365,15 @@ async function emulateDevice(
     state.held = state.touch || state.colorScheme !== "default";
     if (!state.held && attachedHere) detachAgentDebugger(client);
   }
+}
+
+/** A `resize` naming none of its fields restores the page's own size, touch, and color scheme. */
+function emulationRestore(request: BrowserSurfaceAction): boolean {
+  return (
+    request.viewport === undefined &&
+    request.touch === undefined &&
+    request.colorScheme === undefined
+  );
 }
 
 /** What the page itself reports about its device, read by a fixed script. */
@@ -6590,7 +6608,7 @@ async function startRecording(owned: OwnedSurface, tab: OwnedTab): Promise<void>
   let lastShownFacts: RecordedTabFacts | undefined;
   const endCollection = (
     atMs: number,
-    reason?: "tab-changed",
+    reason?: RecordingCut,
     facts?: RecordedTabFacts,
   ): RecordingEnd => {
     ended ??= {
@@ -6752,11 +6770,18 @@ async function finishRecording(
  * behind the one in front, and the stop saved it under the front tab's address.
  */
 function leaveRecordedTab(owned: OwnedSurface, front: OwnedTab | undefined): void {
+  if (front === owned.recording?.tab) return;
+  cutRecording(owned, "tab-changed");
+}
+
+/**
+ * Stop collecting frames now, under what the recorded tab shows now; the stop
+ * still looks at the frames already received.
+ */
+function cutRecording(owned: OwnedSurface, reason: RecordingCut): void {
   const recording = owned.recording;
-  if (recording === undefined || recording.ended() !== undefined || front === recording.tab) {
-    return;
-  }
-  recording.endCollection(performance.now(), "tab-changed");
+  if (recording === undefined || recording.ended() !== undefined) return;
+  recording.endCollection(performance.now(), reason);
   endScreencast(owned, recording);
 }
 

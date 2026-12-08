@@ -453,11 +453,11 @@ interface PlaywrightRecording {
   readonly ended: () => RecordingEnd | undefined;
   /**
    * Note that frame collection stopped, for whatever reason: a bound, another
-   * tab in front, or the call's own stop. The recorded tab's address and title
-   * are read now, so a recording cut short is not labelled with a page the
-   * tab moved to after its last frame. The first end wins.
+   * tab in front, a resize, or the call's own stop. The recorded tab's address
+   * and title are read now, so a recording cut short is not labelled with a
+   * page the tab moved to after its last frame. The first end wins.
    */
-  readonly endCollection: (atMs: number, reason?: "tab-changed") => RecordingEnd;
+  readonly endCollection: (atMs: number, reason?: RecordingCut) => RecordingEnd;
   readonly frames: BrowserRecordingFrames;
   readonly session: PlaywrightProtocolSessionPort;
   readonly timer: ReturnType<typeof setTimeout>;
@@ -467,10 +467,17 @@ interface PlaywrightRecording {
   readonly stopReceiving: () => void;
 }
 
+/**
+ * Why the runtime itself cut a recording short. A resize is one: the frames
+ * would see it only in a frame of the new size, which the page may paint only
+ * after the call moved on to another page, or never before the stop.
+ */
+type RecordingCut = "tab-changed" | "viewport-changed";
+
 interface RecordingEnd {
   readonly atMs: number;
   /** A reason only the runtime can see; a bound's own reason is already in the frames. */
-  readonly reason?: "tab-changed";
+  readonly reason?: RecordingCut;
   readonly facts: Promise<RecordedTabFacts>;
 }
 
@@ -1521,6 +1528,11 @@ export class PlaywrightBrowserRuntime implements BrowserRuntimePort {
         }
         break;
       case "resize":
+        // A size change ends the recording before the page takes the new
+        // size, under the page it shows now.
+        if (request.viewport !== undefined || emulationRestore(request)) {
+          await this.#cutRecording(owned, "viewport-changed");
+        }
         await this.#emulate(page, request);
         break;
       case "hover": {
@@ -1753,7 +1765,7 @@ export class PlaywrightBrowserRuntime implements BrowserRuntimePort {
     const firstFrame = new Promise<void>((resolve) => {
       firstFrameLooked = resolve;
     });
-    const endCollection = (atMs: number, reason?: "tab-changed"): RecordingEnd => {
+    const endCollection = (atMs: number, reason?: RecordingCut): RecordingEnd => {
       ended ??= {
         atMs,
         ...(reason === undefined ? {} : { reason }),
@@ -1894,15 +1906,23 @@ export class PlaywrightBrowserRuntime implements BrowserRuntimePort {
     owned: OwnedRuntimeContext | undefined,
     front: PlaywrightPagePort | undefined,
   ): Promise<void> {
+    if (front === owned?.recording?.page) return;
+    await this.#cutRecording(owned, "tab-changed");
+  }
+
+  /**
+   * Stop collecting frames now, under what the recorded tab shows now; the
+   * stop still looks at the frames already received.
+   */
+  async #cutRecording(owned: OwnedRuntimeContext | undefined, reason: RecordingCut): Promise<void> {
     const recording = owned?.recording;
-    if (recording === undefined || recording.ended() !== undefined || front === recording.page) {
-      return;
-    }
-    const ended = recording.endCollection(performance.now(), "tab-changed");
+    if (recording === undefined || recording.ended() !== undefined) return;
+    const ended = recording.endCollection(performance.now(), reason);
     recording.stopReceiving();
     clearTimeout(recording.timer);
     void recording.session.send("Page.stopScreencast").catch(() => undefined);
-    // Read before the caller closes the tab: a closed tab has no title.
+    // Read before the caller closes the tab or resizes it: a closed tab has
+    // no title, and the call's next step may take the tab to another page.
     await ended.facts;
   }
 
@@ -1934,10 +1954,7 @@ export class PlaywrightBrowserRuntime implements BrowserRuntimePort {
    * names; a call naming none restores size, touch, and color scheme together.
    */
   async #emulate(page: PlaywrightPagePort, request: BrowserRuntimeAction): Promise<void> {
-    const restoring =
-      request.viewport === undefined &&
-      request.touch === undefined &&
-      request.colorScheme === undefined;
+    const restoring = emulationRestore(request);
     const state = this.#emulation.get(page) ?? {
       deviceOverride: false,
       touch: false,
@@ -2853,6 +2870,15 @@ export class PlaywrightBrowserRuntime implements BrowserRuntimePort {
  * What the page itself reports about its device, read by a fixed script, so
  * the answer states what the page sees rather than what was asked for.
  */
+/** A `resize` naming none of its fields restores the page's own size, touch, and color scheme. */
+function emulationRestore(request: BrowserRuntimeAction): boolean {
+  return (
+    request.viewport === undefined &&
+    request.touch === undefined &&
+    request.colorScheme === undefined
+  );
+}
+
 async function measureEmulation(
   page: PlaywrightPagePort,
 ): Promise<BrowserEmulationReport | undefined> {

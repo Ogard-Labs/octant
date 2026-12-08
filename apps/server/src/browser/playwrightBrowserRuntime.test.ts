@@ -901,6 +901,50 @@ describe("PlaywrightBrowserRuntime", () => {
     });
   });
 
+  it("ends a recording at a resize under the page it showed, though no frame of the new size came before the call moved on", async () => {
+    const { checks, recorder, runtime, session } = await recordingHarness();
+    recorder.frame();
+    await vi.waitFor(() => expect(checks.pending).toBe(1));
+    checks.settle(false);
+    await vi.waitFor(() => expect(recorder.looked()).toBe(1));
+    // The page paints nothing between the resize and the navigation.
+    await runtime.act(
+      firstId,
+      { ...action("resize"), viewport: { width: 390, height: 844 } },
+      new AbortController().signal,
+    );
+    expect(session.send).toHaveBeenCalledWith("Page.stopScreencast");
+    await runtime.act(
+      firstId,
+      action("navigate", "https://example.com/next"),
+      new AbortController().signal,
+    );
+
+    const stopped = await runtime.act(firstId, action("record-stop"), new AbortController().signal);
+
+    expect(stopped.url).toBe("https://example.com/next");
+    expect(stopped.recording).toMatchObject({
+      status: "recorded",
+      frames: 1,
+      truncated: "viewport-changed",
+      url: "https://example.com/start",
+    });
+  });
+
+  it("keeps recording across a resize that changes only touch", async () => {
+    const { checks, recorder, runtime } = await recordingHarness();
+    recorder.frame();
+    await vi.waitFor(() => expect(checks.pending).toBe(1));
+    checks.settle(false);
+    await vi.waitFor(() => expect(recorder.looked()).toBe(1));
+    await runtime.act(firstId, { ...action("resize"), touch: true }, new AbortController().signal);
+
+    const stopped = await runtime.act(firstId, action("record-stop"), new AbortController().signal);
+
+    expect(stopped.recording).toMatchObject({ status: "recorded" });
+    expect(stopped.recording).not.toHaveProperty("truncated");
+  });
+
   it("labels a recording that ran on across a navigation with the page it stopped on", async () => {
     const { checks, recorder, runtime } = await recordingHarness();
     recorder.frame();

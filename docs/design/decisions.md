@@ -3656,7 +3656,7 @@ Status: Built. Detail: [Artifact replica sync: Store selection](artifact-replica
 Only an explicit screenshot or recording is kept, and it stays with the thread.
 
 - A capture is kept at a window or a Full device; other devices, the thread-less Project browser and a terminal CLI keep nothing. Whoever opens the thread as the person reads its captures and steps.
-- Plan refuses a recording. A recording skips credential, unchecked and off-origin pages.
+- Plan refuses a recording. A recording skips credential, unchecked and off-origin pages. A resize, another tab in front, or a bound ends a recording, and it is kept under the page it showed then.
 - Bytes live under the data directory, never a Project; the journal holds metadata and a hash. The person sets how many a thread keeps (maintainer request, 2026-11-12). Captures leave the host only in the owner's thread or data export.
 - Steps never keep typed text, field values or secret query values.
 - "Pick element" keeps nothing, never reads form values or scripts, and marks the thread as holding outside content (maintainer decision, 2026-11-14). It names the React, Vue 3 or Svelte component and source a development build reports, by listing properties with no host code run in the page's world, within two Settings › Limits values; enters http or https child frames, in another process through the frame's own session; reads any http or https top page while a note keeps the origin check; and a sign-in field refuses it only under Strict (maintainer decision, 2026-12-07). Where a React 19 creation stack has no recorded frames, as on the desktop, a file and line are read from its stack text (maintainer decision, 2026-12-08). [Picking an element](browser-captures.md#picking-an-element).

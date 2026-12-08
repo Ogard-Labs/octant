@@ -31,6 +31,7 @@ import {
   createBrowserSurfaceHost,
   type BrowserSurfaceViewPort,
 } from "./browserSurfaceHost";
+import type { SurfaceProtocolListener } from "./browserSurfaceFrames";
 
 /**
  * The desktop Browser's agent actions against a real Chromium page. Electron
@@ -657,6 +658,40 @@ async function surface(
     personPoint: pool[0]?.personPoint ?? (() => undefined),
     owner,
   };
+}
+
+/**
+ * Pass the page's first screencast frame to the host and withhold every later
+ * one, so the test, not the page's painting, decides which frames the host
+ * sees. `looked` counts the frames the host has finished with (acknowledged).
+ */
+function onlyTheFirstFrame(view: BrowserSurfaceViewPort): { readonly looked: () => number } {
+  const port = view.webContents.debugger;
+  const { on, removeListener, sendCommand } = port;
+  const gated = new Map<SurfaceProtocolListener, SurfaceProtocolListener>();
+  let delivered = 0;
+  let looked = 0;
+  port.on = (event, listener) => {
+    const gate: SurfaceProtocolListener = (sent, method, params, sessionId) => {
+      if (method === "Page.screencastFrame") {
+        if (delivered >= 1) return;
+        delivered += 1;
+      }
+      listener(sent, method, params, sessionId);
+    };
+    gated.set(listener, gate);
+    on?.(event, gate);
+  };
+  port.removeListener = (event, listener) => {
+    removeListener?.(event, gated.get(listener) ?? listener);
+    gated.delete(listener);
+  };
+  port.sendCommand = async (method, parameters, sessionId) => {
+    const answer = await sendCommand(method, parameters, sessionId);
+    if (method === "Page.screencastFrameAck") looked += 1;
+    return answer;
+  };
+  return { looked: () => looked };
 }
 
 /**
@@ -1846,22 +1881,27 @@ describe.skipIf(chrome === undefined)(
     });
 
     it("keeps a recording a resize cut short under the page it showed, not the one the tab moved to", async () => {
-      const { host, contextId, page } = await surface("/red");
-      await host.act(contextId, { kind: "record-start" });
-      await page.waitForTimeout(600);
-      await host.act(contextId, { kind: "resize", viewport: { width: 390, height: 844 } });
-      await page.waitForTimeout(600);
-      await host.act(contextId, { kind: "navigate", target: `${origin}/blue` });
-      await page.waitForTimeout(300);
-      const stopped = await host.act(contextId, { kind: "record-stop" });
-      expect(stopped.url).toBe(`${origin}/blue`);
-      expect(stopped.recording).toMatchObject({
-        status: "recorded",
-        truncated: "viewport-changed",
-        url: `${origin}/red`,
-        title: "Red",
-      });
-      await page.close();
+      const { host, contextId, page, view } = await surface("/red");
+      try {
+        // The host sees the page's first frame and no other, so no frame of
+        // the new size can tell it about the resize: the resize itself must.
+        const frames = onlyTheFirstFrame(view);
+        await host.act(contextId, { kind: "record-start" });
+        await expect.poll(frames.looked, { timeout: 10_000 }).toBe(1);
+        await host.act(contextId, { kind: "resize", viewport: { width: 390, height: 844 } });
+        await host.act(contextId, { kind: "navigate", target: `${origin}/blue` });
+        const stopped = await host.act(contextId, { kind: "record-stop" });
+        expect(stopped.url).toBe(`${origin}/blue`);
+        expect(stopped.recording).toMatchObject({
+          status: "recorded",
+          frames: 1,
+          truncated: "viewport-changed",
+          url: `${origin}/red`,
+          title: "Red",
+        });
+      } finally {
+        await page.close();
+      }
     });
 
     it("withholds a recording of a page that holds a credential field", async () => {
