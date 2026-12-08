@@ -3276,7 +3276,7 @@ Status: Built. Detail: [Workspace: Tool lifecycles](workspace.md#tool-lifecycles
 
 Agents may propose routines and delegate work, but only the thread's agent starts a subagent. A routine exists only through a person's confirmation, on the person's own request (active outside Strict on an unmarked thread, paused under Strict), or at Full access on the agent's own suggestion (maintainer decision, 2026-11-12), active unless the person's Settings keep it paused (maintainer decision, 2026-11-25; [Routines](#routines), [Octant's own limits become settings](#octants-own-limits-become-settings)).
 
-- A proposed follow-up, and below Full access a proposed routine, waits as a suggestion chip; dismissing declines. A routine's runs get at most the creating thread's access.
+- A proposed follow-up, and below Full access a proposed routine, waits as a Proposal card above the composer; dismissing declines. A routine's runs get at most the creating thread's access.
 - An agent's request to pause or archive its routine waits as the same kind of card; dismissing keeps the routine.
 - The Agents dock shows and controls subagents without starting them. A provider-started subagent reads "Started by <provider>" and has no managed controls (maintainer request, 2026-11-15); it offers Stop only while the running turn can stop that one alone.
 - A subagent's model, summary and usage show only where the runtime reports them, never zero; the summary reaches the person, never the parent's context. A dependency is named only where the window may read that run.
