@@ -101,7 +101,8 @@ import {
 import { combineAppManagedToolSets } from "../providers/appManagedToolSet";
 import { readThreadExternalContentTaint } from "../context/externalContentTaintProjection";
 import { buildThreadRoutineDraft } from "../automation/threadRoutineDraft";
-import { isRoutineHostScope } from "../routineHostScope";
+import { isRoutineHostScope, ROUTINE_HOST_SCOPE_ID } from "../routineHostScope";
+import { CodeService } from "../code/codeService";
 import {
   resolveAutomationAuthorityLiveFacts,
   type ResolveAutomationAuthorityLiveFactsDeps,
@@ -192,6 +193,7 @@ export type AutomationDependencies = {
   Pick<
     CodeRuntimeWiring,
     | "codeCompletedThreadSource"
+    | "codeService"
     | "contributeCodeTools"
     | "contributeServerCodeTools"
     | "routeCodeService"
@@ -268,6 +270,7 @@ export function wireAutomation(deps: AutomationDependencies) {
     chatService,
     contributeChatTools,
     codeCompletedThreadSource,
+    codeService,
     codeEvidence,
     codeBoardEventStore,
     contributeCodeTools,
@@ -1240,6 +1243,18 @@ export function wireAutomation(deps: AutomationDependencies) {
     };
   };
 
+  /** Only a Code thread has a folder that is looked at again; the host looks as itself. */
+  const recheckThreadFolder = async ({
+    mode,
+    threadId,
+  }: Parameters<typeof readRoutineThread>[0]) => {
+    if (mode !== "code" || !(codeService instanceof CodeService)) return;
+    await codeService.recheckUnavailableCheckout(
+      ROUTINE_HOST_SCOPE_ID,
+      decodeCodeThreadId(String(threadId)),
+    );
+  };
+
   const automationDispatch = new AutomationDispatchService({
     store: automationEventStore,
     refusesNewRuns: () => hostDrain.refusal() !== undefined,
@@ -1304,6 +1319,7 @@ export function wireAutomation(deps: AutomationDependencies) {
       (persistence.readShellSettings()?.settings ?? defaultShellSettings())
         .followUpLatenessLimitHours,
     readFollowUpThread: readRoutineThread,
+    recheckThreadFolder,
     resolveFacts: (input) => resolveAutomationAuthorityLiveFacts(automationAuthorityDeps, input),
     admitCoordinatorWake: (threadId, nowMs) => {
       if (deps.coordinatorService?.isCoordinator(threadId) !== true) {
@@ -1845,6 +1861,7 @@ export function wireAutomation(deps: AutomationDependencies) {
     hostId: String(LOCAL_HOST_ID),
     historyAvailable: () => automationHistoryAvailable,
     readRoutineThread,
+    recheckRoutineThreadFolder: recheckThreadFolder,
     readThreadLevel: readRoutineThreadLevel,
     readProjectLevel: readRoutineProjectLevel,
     personPairedDeviceCurrent: (scopeId) =>

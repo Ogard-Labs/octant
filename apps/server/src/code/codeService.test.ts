@@ -494,6 +494,58 @@ describe("CodeService reads", () => {
     );
   });
 
+  it("brings one thread's checkout back from Unavailable at once when the host looks again, even right after a window looked", async () => {
+    let at = Date.parse(now);
+    const unavailable = decodeCodeCheckoutIdentity({ ...checkout, availability: "unavailable" });
+    const fixture = serviceFixture({
+      threads: [thread()],
+      checkout: unavailable,
+      clock: () => new Date(at).toISOString(),
+    });
+    // A window just looked and the folder was still gone.
+    fixture.checkouts.observe.mockRejectedValueOnce(
+      new Error("Code Project binding is unavailable."),
+    );
+    await fixture.service.bootstrap(ids.window);
+    expect(fixture.checkouts.observe).toHaveBeenCalledTimes(1);
+    expect(fixture.persistence.journal.append).not.toHaveBeenCalled();
+
+    at += 5_000;
+    await fixture.service.recheckUnavailableCheckout(ids.window, ids.thread);
+    expect(fixture.checkouts.observe).toHaveBeenCalledTimes(2);
+    expect(fixture.persistence.journal.append).toHaveBeenCalledWith(
+      expect.objectContaining({
+        events: [
+          expect.objectContaining({
+            eventName: "code.checkout-observed@1",
+            payload: expect.objectContaining({
+              checkout: expect.objectContaining({ id: ids.checkout, availability: "available" }),
+            }),
+          }),
+        ],
+      }),
+    );
+  });
+
+  it("leaves a thread on its own checkout when the host looks again and its Project now uses another folder", async () => {
+    const unavailable = decodeCodeCheckoutIdentity({ ...checkout, availability: "unavailable" });
+    const superseding = decodeCodeCheckoutIdentity({
+      ...checkout,
+      id: "00000000-0000-4000-8000-000000001014",
+      availability: "available",
+    });
+    const fixture = serviceFixture({
+      threads: [thread()],
+      checkout: unavailable,
+      observedCheckout: superseding,
+    });
+
+    await fixture.service.recheckUnavailableCheckout(ids.window, ids.thread);
+
+    expect(fixture.checkouts.observe).toHaveBeenCalledTimes(1);
+    expect(fixture.persistence.journal.append).not.toHaveBeenCalled();
+  });
+
   it("does not re-observe an available checkout during bootstrap", async () => {
     const fixture = serviceFixture({ threads: [thread()] });
 

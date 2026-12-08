@@ -136,6 +136,11 @@ export interface AutomationRouteDependencies {
     readonly mode: AutomationMode;
     readonly threadId: AutomationThreadId;
   }) => AutomationFollowUpThreadFacts;
+  /** Looks now at a thread's unreachable folder, so one put back counts before a refusal. */
+  readonly recheckRoutineThreadFolder?: (input: {
+    readonly mode: AutomationMode;
+    readonly threadId: AutomationThreadId;
+  }) => Promise<void>;
   /**
    * The level a thread runs at now, Auto included; absent where it cannot be
    * read, which a device below Full is refused on.
@@ -1108,7 +1113,7 @@ async function handleCommand(
     (command.kind === "create-automation" || command.kind === "update-automation") &&
     body.targetThreadId !== undefined
   ) {
-    const checked = checkRoutineThreadTarget(dependencies, accessible, command);
+    const checked = await checkRoutineThreadTarget(dependencies, accessible, command);
     if (checked.kind === "refused")
       return jsonResponse(decodeAutomationCommandResult(checked.failure), 200, origin);
     threadTarget = checked.target;
@@ -1430,13 +1435,14 @@ async function handleThreadRoutine(
  * finds it live (not archived, done, or gone) in the routine's own Project and
  * mode, a Project the person may open.
  */
-function checkRoutineThreadTarget(
+async function checkRoutineThreadTarget(
   dependencies: AutomationRouteDependencies,
   accessible: ReadonlyMap<string, "chat" | "work" | "code">,
   command: AutomationCommand,
-):
+): Promise<
   | { readonly kind: "verified"; readonly target: AutomationThreadTarget }
-  | { readonly kind: "refused"; readonly failure: AutomationCommandResult } {
+  | { readonly kind: "refused"; readonly failure: AutomationCommandResult }
+> {
   let checked: AutomationCommand;
   try {
     checked = decodeAutomationCommand(command);
@@ -1475,10 +1481,12 @@ function checkRoutineThreadTarget(
         "You can only pick a thread in a Project you can open.",
       ),
     };
-  const thread = dependencies.readRoutineThread({
-    mode: definition.mode,
-    threadId: checked.targetThreadId,
-  });
+  const target = { mode: definition.mode, threadId: checked.targetThreadId };
+  let thread = dependencies.readRoutineThread(target);
+  if (thread.kind === "present" && thread.checkoutUnavailable === true) {
+    await dependencies.recheckRoutineThreadFolder?.(target).catch(() => undefined);
+    thread = dependencies.readRoutineThread(target);
+  }
   if (
     thread.kind !== "present" ||
     thread.archived ||

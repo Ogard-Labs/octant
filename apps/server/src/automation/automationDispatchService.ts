@@ -75,6 +75,10 @@ export interface AutomationDispatchServiceOptions {
     readonly mode: AutomationRun["definitionSnapshot"]["mode"];
     readonly threadId: AutomationThreadId;
   }) => AutomationFollowUpThreadFacts;
+  /** Looks now at a thread's unreachable folder, so one put back counts before a pause. */
+  readonly recheckThreadFolder?: (
+    input: Parameters<NonNullable<AutomationDispatchServiceOptions["readFollowUpThread"]>>[0],
+  ) => Promise<void>;
   /** Settings' `followUpLatenessLimitHours`, read at each offer; absent is one day. */
   readonly followUpLatenessLimitHours?: () => number;
   readonly now: () => UtcTimestamp;
@@ -129,6 +133,7 @@ export class AutomationDispatchService implements AutomationDispatchPort {
   readonly #refusesNewRuns: (() => boolean) | undefined;
   readonly #resolveFacts: AutomationDispatchServiceOptions["resolveFacts"];
   readonly #readFollowUpThread: AutomationDispatchServiceOptions["readFollowUpThread"];
+  readonly #recheckThreadFolder: AutomationDispatchServiceOptions["recheckThreadFolder"];
   readonly #followUpLatenessLimitHours: AutomationDispatchServiceOptions["followUpLatenessLimitHours"];
   readonly #now: () => UtcTimestamp;
   readonly #launchClaimLeaseMs: number;
@@ -160,6 +165,7 @@ export class AutomationDispatchService implements AutomationDispatchPort {
     this.#refusesNewRuns = options.refusesNewRuns;
     this.#resolveFacts = options.resolveFacts;
     this.#readFollowUpThread = options.readFollowUpThread;
+    this.#recheckThreadFolder = options.recheckThreadFolder;
     this.#followUpLatenessLimitHours = options.followUpLatenessLimitHours;
     this.#now = options.now;
     this.#launchClaimLeaseMs = options.launchClaimLeaseMs ?? DEFAULT_LAUNCH_CLAIM_LEASE_MS;
@@ -208,6 +214,7 @@ export class AutomationDispatchService implements AutomationDispatchPort {
     confirmedByWindowId?: WindowId,
   ): Promise<void> {
     const runKey = String(runId);
+    await this.#recheckUnreachableFolder(definitionId, runId);
     const definition = this.#projection.getDefinition(definitionId);
     let run = this.#projection.getRun(runId);
     if (definition === undefined || run === undefined) {
@@ -457,6 +464,20 @@ export class AutomationDispatchService implements AutomationDispatchPort {
         executionProfile: { ...snapshot.executionProfile, providerInstanceId, modelId },
       },
     };
+  }
+
+  /** Looks once more at an unreachable folder before a run in a thread reads the thread. */
+  async #recheckUnreachableFolder(definitionId: AutomationId, runId: AutomationRun["id"]) {
+    const run = this.#projection.getRun(runId);
+    if (run?.definitionSnapshot.targetPolicy !== "same-thread" || run.runtimeLaunchClaim) return;
+    const threadId =
+      run.dispatchIntent?.threadId ?? this.#projection.getDefinition(definitionId)?.originThreadId;
+    if (threadId === undefined || this.#readFollowUpThread === undefined) return;
+    const target = { mode: run.definitionSnapshot.mode, threadId };
+    const thread = this.#readFollowUpThread(target);
+    // A failed look leaves the folder as recorded, and the checks after it pause.
+    if (thread.kind === "present" && thread.checkoutUnavailable === true)
+      await this.#recheckThreadFolder?.(target).catch(() => undefined);
   }
 
   /** The provider and model an in-thread run's thread has now; undefined for any other run. */

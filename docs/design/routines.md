@@ -653,9 +653,12 @@ Chat still take no app-managed tools.
   unavailable: "The thread cannot reach its folder now: it was removed or
   cleaned up, or its Project now uses another folder, so the run did not
   start." Without that, every run would fail at launch while the routine
-  stayed on. A removed folder that returns reads available again once a window
-  loads the Project's threads, and a cleaned-up worktree once it is restored; a
-  rebound Project leaves the thread's checkout unavailable for good. Moving a
+  stayed on. Before it pauses the routine, or refuses a save into such a
+  thread, the host looks at that one thread's folder again, so a removed
+  folder the person put back counts at once and the routine runs once resumed.
+  A cleaned-up worktree comes back once it is restored, and a thread whose
+  Project now uses another folder once the person moves it there with **Use
+  the Project's checkout**; the host does neither on its own. Moving a
   routine into such a thread is refused at save with the same reason. A run
   claimed before the person moved its routine to another Project or mode, or
   out to new threads, fails on its own (`project-mismatch`) and the routine

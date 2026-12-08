@@ -17,7 +17,11 @@ import {
   type UtcTimestamp,
 } from "@octant/contracts";
 import { EventActor } from "@octant/contracts/events";
-import { isAutomationMutationAllowed, type AutomationFollowUpThreadFacts } from "@octant/domain";
+import {
+  AUTOMATION_THREAD_FOLDER_UNREACHABLE,
+  isAutomationMutationAllowed,
+  type AutomationFollowUpThreadFacts,
+} from "@octant/domain";
 import { Journal } from "../persistence/journal";
 import { applyMigrations, MIGRATIONS } from "../persistence/migrations";
 import { createPhase1RuntimeRegistries } from "../persistence/runtimeRegistry";
@@ -2242,6 +2246,11 @@ describe("recurring routines in their own thread", () => {
     /** Provider instances removed from this computer, and those on a personal sign-in. */
     const removedProviders = new Set<string>();
     const personalSignIns = new Set<string>();
+    /** Whether this computer finds the thread's folder back when it looks again. */
+    let folderBack = false;
+    const recheckThreadFolder = vi.fn(async () => {
+      if (folderBack) thread = idleThread;
+    });
     const dispatcher = new AutomationDispatchService({
       store: session.store,
       projection: session.projection,
@@ -2276,6 +2285,7 @@ describe("recurring routines in their own thread", () => {
           ? { refusesUnattendedRuns: "This sign-in does not run unattended." }
           : undefined,
       readFollowUpThread: () => thread,
+      recheckThreadFolder,
       now: () => now as UtcTimestamp,
     });
     session.store.appendDefinitionCreated({ automation: definition });
@@ -2302,6 +2312,10 @@ describe("recurring routines in their own thread", () => {
       },
       removedProviders,
       personalSignIns,
+      recheckThreadFolder,
+      setFolderBack: (next: boolean) => {
+        folderBack = next;
+      },
       setCapacityWaits: (next: boolean) => {
         capacityWaits = next;
       },
@@ -2345,11 +2359,15 @@ describe("recurring routines in their own thread", () => {
         id: AutomationDefinition["id"],
         lifecycle: "enabled" | "paused" | "archived",
       ) => {
-        const current = session.projection.getDefinition(id);
-        if (current === undefined) throw new Error("expected the routine");
+        const found = session.projection.getDefinition(id);
+        if (found === undefined) throw new Error("expected the routine");
+        // Resuming clears the reason a routine was paused for.
+        const { blockedReason: _reason, blockedRunId: _run, ...current } = found;
         session.store.appendDefinitionLifecycleChanged({
           automation: decodeAutomationDefinition({
-            ...current,
+            ...(lifecycle === "enabled"
+              ? { ...current, nextDueAt: current.nextDueAt ?? "2026-08-10T14:00:00.000Z" }
+              : found),
             lifecycle,
             ...(lifecycle === "archived" ? { nextDueAt: null } : {}),
             version: Number(current.version) + 1,
@@ -2446,6 +2464,43 @@ describe("recurring routines in their own thread", () => {
       h.session.connection.close();
     },
   );
+
+  it("looks at the folder again before it pauses, and still pauses with the folder's reason while the folder is gone", async () => {
+    const h = harness();
+    h.setThread({ ...idleThread, checkoutUnavailable: true });
+    const run = h.pass().claimedRunIds[0];
+    if (run === undefined) throw new Error("expected a claimed run");
+    await h.dispatcher.dispatchNow(h.definition.id, run);
+    expect(h.recheckThreadFolder).toHaveBeenCalledTimes(1);
+    expect(h.recheckThreadFolder).toHaveBeenCalledWith({ mode: "work", threadId: ORIGIN });
+    expect(h.launch).not.toHaveBeenCalled();
+    expect(h.session.projection.getRun(run)?.failure?.message).toBe(
+      `${AUTOMATION_THREAD_FOLDER_UNREACHABLE}, so the run did not start.`,
+    );
+    expect(h.session.projection.getDefinition(h.definition.id)?.lifecycle).toBe("paused");
+    h.session.connection.close();
+  });
+
+  it("runs a routine resumed after its folder came back, with no window having loaded its threads", async () => {
+    const h = harness();
+    h.setThread({ ...idleThread, checkoutUnavailable: true });
+    const paused = h.pass().claimedRunIds[0];
+    if (paused === undefined) throw new Error("expected a claimed run");
+    await h.dispatcher.dispatchNow(h.definition.id, paused);
+    expect(h.session.projection.getDefinition(h.definition.id)?.lifecycle).toBe("paused");
+    // The person puts the folder back and resumes; the thread's mark still
+    // says unavailable, since no window has loaded the Project's threads.
+    h.setFolderBack(true);
+    h.setLifecycle(h.definition.id, "enabled");
+    h.setNow("2026-08-10T14:00:10.000Z");
+    const next = h.pass().claimedRunIds[0];
+    if (next === undefined) throw new Error("expected the next run");
+    await h.dispatcher.dispatchNow(h.definition.id, next);
+    expect(h.launch).toHaveBeenCalledTimes(1);
+    expect(h.session.projection.getRun(next)?.lifecycle).toBe("running");
+    expect(h.session.projection.getDefinition(h.definition.id)?.lifecycle).toBe("enabled");
+    h.session.connection.close();
+  });
 
   it("fails only the run when a held run outlasts the lateness limit", async () => {
     const h = harness();

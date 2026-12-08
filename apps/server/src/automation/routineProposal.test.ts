@@ -133,6 +133,9 @@ function harness(options: { readonly mode?: "chat" | "work" | "code" } = {}) {
     ["bb000000-0000-4000-8000-00000000000c", { projectId: PROJECT }],
     ["bb000000-0000-4000-8000-00000000000d", { projectId: PROJECT, checkoutUnavailable: true }],
   ]);
+  /** Threads whose folder this computer finds back when it looks again, and each look. */
+  const foldersBack = new Set<string>();
+  const folderRechecks: string[] = [];
   const thread: { current: RoutineSourceThread | undefined } = {
     current: {
       projectId: PROJECT,
@@ -238,6 +241,12 @@ function harness(options: { readonly mode?: "chat" | "work" | "code" } = {}) {
             ...(known.checkoutUnavailable === true ? { checkoutUnavailable: true } : {}),
           };
     },
+    recheckRoutineThreadFolder: async ({ threadId }) => {
+      folderRechecks.push(String(threadId));
+      const known = routineThreads.get(String(threadId));
+      if (known !== undefined && foldersBack.has(String(threadId)))
+        routineThreads.set(String(threadId), { projectId: known.projectId });
+    },
   });
   /** Every outside-content mark a routine read journaled, and whether the journal refuses them. */
   const ingestion = {
@@ -336,6 +345,8 @@ function harness(options: { readonly mode?: "chat" | "work" | "code" } = {}) {
     handler,
     projection,
     proposals,
+    foldersBack,
+    folderRechecks,
     thread,
     tools,
     routines,
@@ -1623,6 +1634,29 @@ describe("routines a person runs in a thread", () => {
         "The thread cannot reach its folder now: it was removed or cleaned up, or its Project now uses another folder, so an automation cannot run in it.",
     });
     expect(h.projection.getDefinition(routine.id)?.targetPolicy).toBe("new-thread");
+    expect(h.folderRechecks).toEqual(["bb000000-0000-4000-8000-00000000000d"]);
+  });
+
+  it("moves an automation into a thread whose folder is back, looking at it again with no window having loaded its threads", async () => {
+    const h = harness();
+    h.foldersBack.add("bb000000-0000-4000-8000-00000000000d");
+    const created = await threadRoutines(h.handler, { ...manualRoutine, mode: "work" });
+    const routine = h.projection.getDefinition(created.body.automation.id);
+    if (routine === undefined) throw new Error("routine not projected");
+    const moved = await commandRoutine(
+      h.handler,
+      updateOf(routine, {
+        targetPolicy: "same-thread",
+        targetThreadId: "bb000000-0000-4000-8000-00000000000d",
+      }),
+    );
+    expect(moved.body).toMatchObject({
+      kind: "automation-updated",
+      automation: { targetPolicy: "same-thread" },
+    });
+    expect(String(h.projection.getDefinition(routine.id)?.originThreadId)).toBe(
+      "bb000000-0000-4000-8000-00000000000d",
+    );
   });
 
   it("answers a device about a thread or routine in a Project it cannot open only with the Project refusal, on every path", async () => {
