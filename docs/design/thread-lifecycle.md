@@ -454,7 +454,18 @@ It accepts a summary (at most 1,000 characters) and up to 12 check commands
 criterion check once in the thread's checkout or folder under the thread's
 guardrail level (no prompt at Full access, normal approval rules below it),
 marks goal criteria without a check `claimed`, and records the observed diff
-file and line counts (or `unavailable` when no folder exists). If any check
+file and line counts (or `unavailable` when no folder exists). A check passes
+only when it ran and exited 0. A check that exited non-zero, was ended by a
+signal, timed out, had its approval denied or cancelled, or may have run
+without an exit status the host could read fails, and how much of its output
+the host kept never changes that. Failing a check whose exit status the host
+could not read applies with Strict off; it holds the
+[hard line](../architecture.md#hard-lines) "Providers report capabilities
+honestly and fail closed": the receipt is the host's proof of what the
+provider's agent claims, and a result the host never saw is not proof. A check is `unavailable`, which does not stop
+the report and is never counted as proven, only when it never started: the
+thread has no folder, the host has no way to run it, or Octant refused it on
+purpose. If any check
 fails, nothing is recorded as finished and each failed check returns with the
 last 2,000 characters of its output in the same turn so the agent can fix and
 report again; outside Strict Octant adds no retry cap and never starts a new

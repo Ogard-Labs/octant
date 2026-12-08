@@ -77,7 +77,7 @@ describe("a server connection's arguments", () => {
       { alias: "web1", user: "deploy" },
       { script: "true", timeoutMs: 1_000, maxOutputBytes: 64 },
     );
-    expect(call.status).toBe("unreachable");
+    expect(call).toMatchObject({ status: "unreachable", notStarted: true });
   });
 
   it("runs nothing for a word that cannot travel or a call too long to send", async () => {
@@ -93,10 +93,12 @@ describe("a server connection's arguments", () => {
     expect(await send(["a\0b"])).toMatchObject({
       status: "unreachable",
       message: expect.stringContaining("NUL"),
+      notStarted: true,
     });
     expect(await send(["!".repeat(40_000)])).toMatchObject({
       status: "unreachable",
       message: expect.stringContaining("too long"),
+      notStarted: true,
     });
   });
 
@@ -114,9 +116,58 @@ describe("a server connection's arguments", () => {
       { alias: "m-1.machines.test", user: "octant" },
       { script: "true", timeoutMs: 1_000, maxOutputBytes: 64 },
     );
-    expect(call).toEqual({ status: "unreachable", message: "This machine is suspended." });
+    expect(call).toEqual({
+      status: "unreachable",
+      message: "This machine is suspended.",
+      notStarted: true,
+    });
     expect(asked).toEqual(["octant@m-1.machines.test"]);
   });
+
+  it("says nothing ran when ssh itself could not be started", async () => {
+    const scratch = mkdtempSync(join(tmpdir(), "octant-ssh-control-"));
+    try {
+      const connection = new ServerConnection({
+        agentSocket: () => undefined,
+        sshPath: "/nonexistent/ssh",
+        controlDirectory: () => scratch,
+      });
+      const call = await connection.run(
+        { alias: "web1", user: "deploy" },
+        { script: "true", timeoutMs: 1_000, maxOutputBytes: 64 },
+      );
+      expect(call).toMatchObject({ status: "unreachable", notStarted: true });
+    } finally {
+      rmSync(scratch, { recursive: true, force: true });
+    }
+  });
+
+  it.skipIf(process.platform === "win32")(
+    "does not say a call never ran when ssh started and the mark never arrived",
+    async () => {
+      // The server prints the mark and starts the script at once, so a
+      // connection that drops before the mark arrives may still have run it.
+      const scratch = mkdtempSync(join(tmpdir(), "octant-dropped-ssh-"));
+      const executable = join(scratch, "ssh");
+      writeFileSync(executable, "#!/bin/sh\nexit 255\n");
+      chmodSync(executable, 0o700);
+      try {
+        const connection = new ServerConnection({
+          sshPath: executable,
+          agentSocket: () => undefined,
+          controlDirectory: () => scratch,
+        });
+        const call = await connection.run(
+          { alias: "web1", user: "deploy" },
+          { script: "git push", timeoutMs: 5_000, maxOutputBytes: 64 },
+        );
+        expect(call.status).toBe("unreachable");
+        expect(call).not.toHaveProperty("notStarted");
+      } finally {
+        rmSync(scratch, { recursive: true, force: true });
+      }
+    },
+  );
 
   it("checks a pinned server's host key against its pinned keys alone", () => {
     const args = serverSshArguments({ alias: "m-1.machines.test", user: "octant" }, "true", {

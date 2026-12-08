@@ -268,6 +268,7 @@ import {
 import { providerSettingsViewProps } from "../providers/providerSettingsViewProps";
 import { ApplicationIdentity } from "./ApplicationIdentity";
 import { OctantRadioGroup, OctantRadioGroupItem } from "../ui/base/OctantRadioGroup";
+import { TerminalTextSettings } from "../code/TerminalTextSettings";
 import "../styles/settings.css";
 import "../styles/settings-specialty.css";
 import "../styles/extensions-settings.css";
@@ -1732,6 +1733,9 @@ function ActiveSectionContent({
           <ServerAccessSettings
             codeProjectId={props.codeProjectId}
             workProjectId={props.workProjectId}
+            {...(props.workSettings?.settings?.defaultStrict === undefined
+              ? {}
+              : { workStrict: props.workSettings.settings.defaultStrict })}
             {...(props.onOpenServerProject === undefined
               ? {}
               : { onOpenServerProject: props.onOpenServerProject })}
@@ -3396,6 +3400,10 @@ function AppearanceSection({
       </div>
     </SettingsSection>
   );
+  const terminalSection = () =>
+    isAvailable("terminal-scrollback") ? (
+      <TerminalTextSettings focusedSetting={focusedSetting} />
+    ) : null;
   if (page === "background") {
     const theme = props.themeController;
     return (
@@ -3453,10 +3461,18 @@ function AppearanceSection({
     return (
       <section aria-label="Text" className="settings-section-stack" id="settings-text">
         {props.themeController === undefined ? (
-          readingSection()
+          <>
+            {readingSection()}
+            {terminalSection()}
+          </>
         ) : (
           <ThemeAppearanceEditor
-            afterTypography={readingSection()}
+            afterTypography={
+              <>
+                {readingSection()}
+                {terminalSection()}
+              </>
+            }
             controller={props.themeController}
             part="text"
             {...(focusedSetting === undefined ? {} : { focusedSetting })}

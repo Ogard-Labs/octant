@@ -1,6 +1,9 @@
+import { MarkdownFileActionsContext } from "../markdown/markdownLinkActions";
 import { coordinatorWorkersOf } from "../agents/coordinatorWorkers";
 import { BOTTOM_TERMINAL_SLOT, dockTerminalSlot, TerminalSlot } from "../shell/terminalSlot";
-import { confirmFilesClose, filesCloseScope } from "../code/filesCloseGuard";
+import { DockTerminalProgramKeyContext } from "../code/terminalRunningPrograms";
+import { dockTerminalTabKey } from "../dockModules/workspaceDockTab";
+import { TerminalTabCloseContext } from "../code/terminalTabClose";
 import { requestThreadControl } from "../composer/threadControlNavigation";
 import type { CodeReviewFileRequest } from "../code/codeReviewNavigation";
 import type { CitedFile } from "../markdown/citedFile";
@@ -21,13 +24,14 @@ import type {
   ThreadBoardPullRequestSummaries,
 } from "@octant/contracts";
 import type { ProjectClient } from "@octant/client-runtime/project-client";
+import type { ProjectTerminalClient } from "@octant/client-runtime/project-terminal-client";
 import type { ContextInspectorSnapshot } from "@octant/contracts/context-rpc";
 import type { OctantMode } from "@octant/contracts/modes";
 import type { ProjectId } from "@octant/contracts/projects";
 import type { ProviderInstanceId, ProviderModelId } from "@octant/contracts/providers";
 import type { buildModelPickerGroups } from "@octant/domain";
 import type { SideChatSidecar } from "@octant/contracts";
-import { memo, useEffect, useMemo, useRef } from "react";
+import { memo, useCallback, useEffect, useMemo, type ReactNode } from "react";
 import { useMinuteTick } from "../polling/useMinuteTick";
 import type { AgentRunViewRequest } from "../agents/AgentRunHierarchy";
 import type { createChatReadCursorStore } from "../chat/useChatController";
@@ -90,6 +94,7 @@ export interface DockContainerProps {
     | "closeBottomPanelTab"
     | "closeDock"
     | "closeDockTab"
+    | "closeToolTab"
     | "chooseDockTool"
     | "moveDockTab"
     | "moveBottomToolToSide"
@@ -99,6 +104,7 @@ export interface DockContainerProps {
     | "resizeDockSplit"
     | "showDockTabAlone"
     | "showDockTabBeside"
+    | "openCitedFileForThread"
     | "openCodeSurface"
     | "openDockTab"
     | "openLinkedProjectPullRequestThread"
@@ -202,6 +208,8 @@ export interface DockContainerProps {
   /** The Project catalogue a docked Code tool resolves its thread's Project from. */
   readonly projects?: ReadonlyArray<ProjectSummary>;
   readonly projectClient?: ProjectClient;
+  /** A Work window's Terminal tool opens its Work Project's own terminal. */
+  readonly projectTerminalClient?: ProjectTerminalClient;
   readonly projectPullRequestReviewOpen: boolean;
   /** Like `codeThreadController`: only while a tool is on screen. */
   readonly providerController?: ProviderController;
@@ -254,6 +262,25 @@ function pullRequestLinkedToThread(
       item.identity.repositoryOwner.toLowerCase() === pullRequest.repositoryOwner.toLowerCase() &&
       item.identity.repositoryName.toLowerCase() === pullRequest.repositoryName.toLowerCase() &&
       item.identity.number === pullRequest.number,
+  );
+}
+
+/**
+ * What everything the panels hold reads from them: their link actions, and
+ * the key a panel Terminal's program goes under, which names the panel's
+ * thread (`dockTerminalTabKey`).
+ */
+function DockProviders(props: {
+  readonly fileActions: Parameters<typeof MarkdownFileActionsContext.Provider>[0]["value"];
+  readonly terminalProgramKey: (tabId: string) => string;
+  readonly children: ReactNode;
+}) {
+  return (
+    <DockTerminalProgramKeyContext value={props.terminalProgramKey}>
+      <MarkdownFileActionsContext.Provider value={props.fileActions}>
+        {props.children}
+      </MarkdownFileActionsContext.Provider>
+    </DockTerminalProgramKeyContext>
   );
 }
 
@@ -314,10 +341,6 @@ const DockContainerBody = memo(function DockContainerBody(props: DockContainerPr
     windowCapability,
     writtenDocumentsByThread,
   } = props;
-  // A Files close prompt resolves after focus may have moved the dock to
-  // another thread; the answer must never act on that other thread's tabs.
-  const dockThreadKeyRef = useRef(dockThreadKey);
-  dockThreadKeyRef.current = dockThreadKey;
   // Relative-time labels tick here, so the minute re-renders this subtree
   // rather than the whole shell.
   const now = useMinuteTick().getTime();
@@ -352,6 +375,18 @@ const DockContainerBody = memo(function DockContainerBody(props: DockContainerPr
   // the Agents tool lists them and asks the host only for their runs.
   const codeProjectThreads = navigation.codeProjectThreads;
   const coordinatorThreadId = dockThread?.mode === "code" ? dockThread.threadId : undefined;
+  const openCitedFileForThread = actions.openCitedFileForThread;
+  // A Code thread's terminal in the dock opens a printed path in the
+  // thread's Files tab, as a reply's cited file does.
+  const dockFileActions = useMemo(
+    () =>
+      coordinatorThreadId === undefined
+        ? undefined
+        : {
+            openCitedFile: (file: CitedFile) => openCitedFileForThread(coordinatorThreadId, file),
+          },
+    [coordinatorThreadId, openCitedFileForThread],
+  );
   const coordinatorWorkers = useMemo(
     () =>
       coordinatorWorkersOf(codeProjectThreads, coordinatorThreadId, (worker) =>
@@ -516,6 +551,9 @@ const DockContainerBody = memo(function DockContainerBody(props: DockContainerPr
         providerController={providerController}
         {...(props.projects === undefined ? {} : { projects: props.projects })}
         {...(props.projectClient === undefined ? {} : { projectClient: props.projectClient })}
+        {...(props.projectTerminalClient === undefined
+          ? {}
+          : { projectTerminalClient: props.projectTerminalClient })}
         serverUrl={serverUrl}
         {...(selectedProjectPullRequestKey === undefined ? {} : { selectedProjectPullRequestKey })}
         {...(sidecarThreadId === undefined ? {} : { sidecarThreadId })}
@@ -536,7 +574,13 @@ const DockContainerBody = memo(function DockContainerBody(props: DockContainerPr
 
   function bottomToolContent(surface: RightUtilityDockSurfaceId) {
     if (surface === "terminal") {
-      return <TerminalSlot slot={BOTTOM_TERMINAL_SLOT}>{threadUtility(surface)}</TerminalSlot>;
+      return (
+        <TerminalSlot slot={BOTTOM_TERMINAL_SLOT}>
+          <TerminalTabCloseContext value={() => actions.closeBottomPanelTab("terminal")}>
+            {threadUtility(surface)}
+          </TerminalTabCloseContext>
+        </TerminalSlot>
+      );
     }
     return threadUtility(surface);
   }
@@ -701,8 +745,19 @@ const DockContainerBody = memo(function DockContainerBody(props: DockContainerPr
       pageObservation(tabId),
     );
 
+  const terminalProgramKey = useCallback(
+    (tabId: string) => dockTerminalTabKey(tabId, pageThreadId),
+    [pageThreadId],
+  );
+  // A Files tool asks about its drafts, and a Terminal that stops its shell
+  // as it closes (one the + added, any in Work) about a busy program, before
+  // the tab goes; a Code thread's own Terminal keeps its shell and just goes.
+  const closeDockTab = (tabId: string) => {
+    const closed = displayedDockState.tabs.find((tab) => tab.id === tabId);
+    actions.closeToolTab(closed?.surface, () => actions.closeDockTab(tabId), [tabId]);
+  };
   return (
-    <>
+    <DockProviders fileActions={dockFileActions} terminalProgramKey={terminalProgramKey}>
       <RightUtilityDock
         {...(displayedDockState.active === undefined
           ? {}
@@ -759,24 +814,7 @@ const DockContainerBody = memo(function DockContainerBody(props: DockContainerPr
         }
         tasks={threadUtility("tasks")}
         onClose={actions.closeDock}
-        onCloseTab={(tabId) => {
-          const closed = displayedDockState.tabs.find((tab) => tab.id === tabId);
-          if (closed?.surface === "files") {
-            // A Files tool with unsaved edits asks per file before it goes.
-            if (dockThread === undefined) {
-              actions.closeDockTab(tabId);
-              return;
-            }
-            const asked = dockThreadKey;
-            void confirmFilesClose(filesCloseScope(dockThreadHostId, dockThread.threadId)).then(
-              (proceed) => {
-                if (proceed && dockThreadKeyRef.current === asked) actions.closeDockTab(tabId);
-              },
-            );
-            return;
-          }
-          actions.closeDockTab(tabId);
-        }}
+        onCloseTab={closeDockTab}
         onCommitWidth={(width) => {
           actions.setPreviewContextWidth(width);
           actions.setDockWidthChosen(true);
@@ -833,7 +871,9 @@ const DockContainerBody = memo(function DockContainerBody(props: DockContainerPr
           if (utilityTab.surface === "terminal") {
             return (
               <TerminalSlot slot={dockTerminalSlot(utilityTab.id)}>
-                {threadUtility("terminal", utilityTab)}
+                <TerminalTabCloseContext value={() => closeDockTab(utilityTab.id)}>
+                  {threadUtility("terminal", utilityTab)}
+                </TerminalTabCloseContext>
               </TerminalSlot>
             );
           }
@@ -894,17 +934,7 @@ const DockContainerBody = memo(function DockContainerBody(props: DockContainerPr
               actions.closeBottomPanel();
               return;
             }
-            if (surface === "files" && dockThread !== undefined) {
-              const asked = dockThreadKey;
-              void confirmFilesClose(filesCloseScope(dockThreadHostId, dockThread.threadId)).then(
-                (proceed) => {
-                  if (proceed && dockThreadKeyRef.current === asked)
-                    actions.closeBottomPanelTab(surface);
-                },
-              );
-              return;
-            }
-            actions.closeBottomPanelTab(surface);
+            actions.closeToolTab(surface, () => actions.closeBottomPanelTab(surface));
           }}
           onCommitHeight={(height) => {
             actions.setPreviewBottomPanelHeight(undefined);
@@ -920,7 +950,7 @@ const DockContainerBody = memo(function DockContainerBody(props: DockContainerPr
           tabs={bottomPanelTabs}
         />
       ) : null}
-    </>
+    </DockProviders>
   );
 });
 

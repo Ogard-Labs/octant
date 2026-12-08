@@ -30,13 +30,23 @@ const KNOWN_HOSTS: ReadonlyMap<string, HostIdentity> = new Map([[LOCAL_HOST_ID, 
 /**
  * Returns the full list of known hosts for the v1 selector UI.
  * In v1 this is always exactly one healthy local entry. The caller supplies the
- * platform it runs on; this module does no I/O, so it cannot read it.
+ * platform it runs on and its network name; this module does no I/O, so it
+ * cannot read them.
  */
 export function listHosts(
   displayName = LOCAL_HOST_DISPLAY_NAME,
   platform?: HostPlatform,
+  networkName?: string,
 ): ReadonlyArray<HostIdentity> {
   const localHost = KNOWN_HOSTS.get(LOCAL_HOST_ID);
   if (localHost === undefined) return [];
-  return [{ ...localHost, displayName, ...(platform === undefined ? {} : { platform }) }];
+  const name = networkName?.trim();
+  return [
+    {
+      ...localHost,
+      displayName,
+      ...(platform === undefined ? {} : { platform }),
+      ...(name === undefined || name === "" ? {} : { networkName: name }),
+    },
+  ];
 }

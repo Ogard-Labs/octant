@@ -401,7 +401,7 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
     {
       ...octantSettingsNavigation.text,
       keywords:
-        "text typography font fonts size reading transcript width reply detail ligatures line height interface code terminal smoothing",
+        "text typography font fonts size reading transcript width reply detail ligatures line height interface code terminal smoothing scrollback",
       settings: [
         {
           id: settingId("appearance.typography.smoothing"),
@@ -487,6 +487,18 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
           scope: "app",
           keywords:
             "reply detail transcript thinking reasoning tool calls expand collapse fold open verbose quiet low medium high",
+        },
+        {
+          id: settingId("terminal-scrollback"),
+          label: "Terminal scrollback",
+          scope: "app",
+          keywords: "terminal scrollback history lines buffer memory output scroll back",
+        },
+        {
+          id: settingId("terminal-confirm-stop"),
+          label: "Ask before stopping a busy terminal",
+          scope: "app",
+          keywords: "terminal stop close restart confirm ask question busy running program kill",
         },
       ],
     },

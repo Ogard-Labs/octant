@@ -36,6 +36,7 @@ export type OctantKeybindingActionId =
   | "review-mark-seen"
   | "thread-search"
   | "toggle-side-panel"
+  | "terminal-toggle"
   | OctantTerminalActionId;
 
 /** The actions a terminal itself answers, so its handler can cover every one. */
@@ -43,13 +44,23 @@ export type OctantTerminalActionId =
   | "terminal-focus-next"
   | "terminal-focus-previous"
   | "terminal-cycle-next"
-  | "terminal-cycle-previous";
+  | "terminal-cycle-previous"
+  | "terminal-find"
+  | "terminal-new"
+  | "terminal-close"
+  | "terminal-split-right"
+  | "terminal-split-down";
 
 const TERMINAL_ACTION_IDS: Readonly<Record<OctantTerminalActionId, true>> = {
   "terminal-focus-next": true,
   "terminal-focus-previous": true,
   "terminal-cycle-next": true,
   "terminal-cycle-previous": true,
+  "terminal-find": true,
+  "terminal-new": true,
+  "terminal-close": true,
+  "terminal-split-right": true,
+  "terminal-split-down": true,
 };
 
 function isTerminalAction(id: OctantKeybindingActionId): id is OctantTerminalActionId {
@@ -61,7 +72,15 @@ export interface OctantKeybindingAction {
   readonly label: string;
   /** Where the action lives, so the settings list can group it. */
   readonly area: "Shell" | "Code" | "Review" | "Terminal";
+  /** The default on Apple hardware, and everywhere when no other is given. */
   readonly defaultChord: string;
+  /**
+   * The default on Windows and Linux, where it differs. There `Mod` is
+   * Control, and Control with a letter is a key the shell reads, so a
+   * terminal command that takes a plain `Mod` letter on Apple hardware needs
+   * another chord there.
+   */
+  readonly windowsLinuxDefaultChord?: string;
   /**
    * An action that only means something while one page has focus. Its chord
    * may be a bare key, because that page decides when a keystroke is typing
@@ -278,7 +297,73 @@ export const OCTANT_KEYBINDING_ACTIONS: ReadonlyArray<OctantKeybindingAction> = 
     // person already saved on an earlier action stays with that action.
     defaultChord: "Mod+Shift+B",
   },
+  {
+    id: "terminal-find",
+    label: "Find in the terminal's output",
+    area: "Terminal",
+    // Octant's own: the terminal it otherwise follows has no find. In a
+    // focused terminal it takes the chord a global action may also hold
+    // (repository search, off Apple hardware); everywhere else that action
+    // still runs. Control+F is a shell key on Windows and Linux (forward one
+    // character), so there it holds Shift as well.
+    defaultChord: "Mod+F",
+    windowsLinuxDefaultChord: "Mod+Shift+F",
+    scope: "terminal",
+  },
+  // The chords below follow, on Apple hardware, the terminal Octant otherwise
+  // follows (maintainer decision, 2026-12-07). On Windows and Linux, Control
+  // with D, N and W are keys the shell reads (end of input, next line, delete
+  // a word), so there they hold Shift as well and depart from it on purpose.
+  {
+    id: "terminal-toggle",
+    label: "Show or hide the terminal",
+    area: "Terminal",
+    // The same everywhere, and the window's while a terminal has focus, so the
+    // shell receives nothing. On Windows and Linux that is Control+J, which a
+    // shell reads as Enter but some programs bind (nano justifies, fzf and vim
+    // move down a line, less moves forward a line): those lose it unless the
+    // person rebinds this action in Settings. It answers in a text field and
+    // the code editor too, where it types nothing.
+    defaultChord: "Mod+J",
+  },
+  {
+    id: "terminal-new",
+    label: "Open a new terminal",
+    area: "Terminal",
+    defaultChord: "Mod+N",
+    windowsLinuxDefaultChord: "Mod+Shift+N",
+    scope: "terminal",
+  },
+  {
+    id: "terminal-close",
+    label: "Close the terminal",
+    area: "Terminal",
+    defaultChord: "Mod+W",
+    windowsLinuxDefaultChord: "Mod+Shift+W",
+    scope: "terminal",
+  },
+  {
+    id: "terminal-split-right",
+    label: "Split the terminal to the right",
+    area: "Terminal",
+    defaultChord: "Mod+D",
+    windowsLinuxDefaultChord: "Mod+Shift+D",
+    scope: "terminal",
+  },
+  {
+    id: "terminal-split-down",
+    label: "Split the terminal down",
+    area: "Terminal",
+    defaultChord: "Mod+Shift+D",
+    windowsLinuxDefaultChord: "Mod+Alt+Shift+D",
+    scope: "terminal",
+  },
 ];
+
+/** The default chord an action starts on, on this platform. */
+export function defaultChordFor(action: OctantKeybindingAction, apple: boolean): string {
+  return apple ? action.defaultChord : (action.windowsLinuxDefaultChord ?? action.defaultChord);
+}
 
 export interface OctantChord {
   /** Command on Apple hardware, Control elsewhere. */
@@ -481,10 +566,12 @@ export interface OctantKeybindings {
  *
  * Every action always ends up bound: an override that cannot be read, names an
  * action that does not exist, or collides with one already taken leaves that
- * action on its default rather than unreachable.
+ * action on its default rather than unreachable. `apple` picks each action's
+ * default for the keyboard in front of the person.
  */
 export function resolveKeybindings(
-  overrides: Readonly<Record<string, string>> = {},
+  overrides: Readonly<Record<string, string>>,
+  apple: boolean,
 ): OctantKeybindings {
   const bindings = new Map<OctantKeybindingActionId, OctantChord>();
   const rejected: OctantKeybindingRejection[] = [];
@@ -506,7 +593,7 @@ export function resolveKeybindings(
 
   for (const action of OCTANT_KEYBINDING_ACTIONS) {
     if (bindings.has(action.id)) continue;
-    const fallback = parseChord(action.defaultChord, chordRulesFor(action));
+    const fallback = parseChord(defaultChordFor(action, apple), chordRulesFor(action));
     if (fallback.status === "ok") bindings.set(action.id, fallback.chord);
   }
 
@@ -563,38 +650,53 @@ export function matchPageKeybinding(
  * Whether an action lost its chord to an earlier action in the table, and so
  * never runs. Anything that tells the user a chord must ask this first, or it
  * advertises a key that does nothing.
- *
- * Global chords compete with each other, and a page's only with that page's. A
- * terminal's compete with each other and yield to a global chord listed ahead
- * of them, but never take one from a global action listed after them: that
- * action still runs everywhere else.
  */
 export function isShadowedKeybinding(
   keybindings: OctantKeybindings,
   actionId: OctantKeybindingActionId,
 ): boolean {
+  return keybindingHolder(keybindings, actionId) !== undefined;
+}
+
+/**
+ * The action that holds this action's chord in its place, when it is not this
+ * action itself.
+ *
+ * Two actions compete for a chord only where both answer. Global chords
+ * compete with each other, a page's only with that page's, and a terminal's
+ * only with the terminal's: in a focused terminal its command takes the chord,
+ * and a global action on the same chord runs everywhere else. A composer's
+ * command yields to a global action listed ahead of it. The action listed
+ * first keeps the chord.
+ */
+export function keybindingHolder(
+  keybindings: OctantKeybindings,
+  actionId: OctantKeybindingActionId,
+): OctantKeybindingActionId | undefined {
   const action = OCTANT_KEYBINDING_ACTIONS.find((candidate) => candidate.id === actionId);
   const chord = keybindings.bindings.get(actionId);
-  if (action === undefined || chord === undefined) return false;
+  if (action === undefined || chord === undefined) return undefined;
   const holder = OCTANT_KEYBINDING_ACTIONS.find((earlier) => {
     const bound = keybindings.bindings.get(earlier.id);
     return (
       bound !== undefined &&
       sameChord(bound, chord) &&
       earlier.page === action.page &&
-      (earlier.scope === undefined || earlier.scope === action.scope)
+      (earlier.scope === action.scope ||
+        (earlier.scope === undefined && action.scope === "composer"))
     );
   });
-  return holder !== action;
+  return holder === undefined || holder === action ? undefined : holder.id;
 }
 
 /**
  * Which terminal command a keyboard event runs, if any.
  *
  * The terminal calls this from its own key handler, before the key reaches the
- * shell. A chord that two actions share stays with the one listed first, as
- * {@link isShadowedKeybinding} reports, so a terminal command that lost its chord
- * to a global one does not also run.
+ * shell, and prevents the press's default, so a window listener skips it: a
+ * terminal command wins its chord over a global action while the terminal has
+ * focus. Two terminal commands on one chord leave it with the one listed
+ * first, as {@link isShadowedKeybinding} reports.
  */
 export function matchTerminalKeybinding(
   keybindings: OctantKeybindings,

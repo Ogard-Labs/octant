@@ -361,7 +361,7 @@ export function bindServerCodeTurn(
           message:
             ran.status === "unreachable"
               ? ran.message
-              : `${serverName} did not answer in time. Nothing ran there.`,
+              : `${serverName} did not answer in time. The command may have run there; its result is unknown.`,
         };
       },
     };

@@ -780,7 +780,7 @@ export function useProjectController(options: ProjectControllerOptions) {
   }
 
   /**
-   * Turn a Work Project's developer surfaces (its terminal and actions) on or
+   * Turn a Work Project's developer surfaces (its actions) on or
    * off. The host journals who and when; it changes what the Project shows,
    * not what its threads may do.
    */

@@ -1,6 +1,10 @@
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
+import { act } from "react";
+import { DockTerminalProgramKeyContext } from "../code/terminalRunningPrograms";
+import { forgetRunningPrograms, publishRunningProgram } from "../code/terminalShellPrograms";
+import { dockTerminalTabKey } from "../dockModules/workspaceDockTab";
 import { BottomUtilityPanel } from "./BottomUtilityPanel";
 import { RIGHT_UTILITY_DOCK_SURFACES } from "./rightUtilityDockModel";
 
@@ -42,6 +46,32 @@ describe("BottomUtilityPanel", () => {
     expect(onOpenTool).toHaveBeenCalledWith("browser");
     await user.click(screen.getByRole("button", { name: "Hide bottom panel" }));
     expect(onClose).toHaveBeenCalledOnce();
+  });
+
+  it("names only its own thread's program on the thread's Terminal tab", () => {
+    const keyFor = (threadId: string) => (tabId: string) => dockTerminalTabKey(tabId, threadId);
+    const panel = (threadId: string) => (
+      <DockTerminalProgramKeyContext value={keyFor(threadId)}>
+        <BottomUtilityPanel
+          activeSurface={terminal}
+          height={260}
+          launchableSurfaces={[terminal]}
+          tabs={[terminal]}
+          onClose={vi.fn()}
+          onCommitHeight={vi.fn()}
+          onOpenTool={vi.fn()}
+          onPreviewHeight={vi.fn()}
+          content={<p>Live Terminal</p>}
+        />
+      </DockTerminalProgramKeyContext>
+    );
+    act(() => publishRunningProgram(keyFor("thread-a")("terminal"), "vim"));
+    const { rerender } = render(panel("thread-b"));
+    expect(screen.getByRole("tab", { name: "Terminal" })).toBeVisible();
+
+    rerender(panel("thread-a"));
+    expect(screen.getByRole("tab", { name: /vim/ })).toBeVisible();
+    act(() => forgetRunningPrograms(keyFor("thread-a")("terminal")));
   });
 
   it("keeps opened bottom tools selectable while one shared panel is mounted", async () => {

@@ -23,6 +23,10 @@ import { WorkspaceView, type WorkspaceViewProps } from "./WorkspaceView";
 import { stubSurfaceDragHandle } from "../App.test-fixtures";
 import { createChatReadCursorStore } from "../chat/useChatController";
 import { createCodeThreadControllers } from "../code/codeThreadControllers";
+import { runningProgramOf } from "../code/terminalRunningPrograms";
+import { publishRunningProgram } from "../code/terminalShellPrograms";
+import { writeTerminalSplits } from "../code/terminalSplits";
+import { busyTerminalPromptSnapshot } from "../code/busyTerminalPrompt";
 import {
   agentBrowserCardContext,
   resetBrowserCardActivityForTests,
@@ -2286,6 +2290,99 @@ describe("WorkspaceView tab isolation", () => {
     expect(shared).not.toHaveBeenCalledWith(
       expect.objectContaining({ kind: "stop-terminal" as const }),
     );
+  });
+
+  it("asks before a busy terminal tab closed from a pane's row of tabs stops its shell", async () => {
+    const terminalId = "b0000000-0000-4000-8000-000000000009";
+    const busy = { ...codeTab("code-terminal", "Terminal 4"), terminalId } as WorkspaceTab;
+    const other = {
+      ...codeTab("code-git", "Git"),
+      id: "d0000000-0000-4000-8000-000000000009",
+    } as WorkspaceTab;
+    const base = propsFor(busy);
+    const executeOperation = base.codeController.client!.executeOperation as ReturnType<
+      typeof vi.fn
+    >;
+    const onCloseContentTab = vi.fn();
+    publishRunningProgram(String(busy.id), "vim", terminalId);
+    render(
+      <WorkspaceView
+        {...base}
+        contentTabs={new Map([[ids.pane, [busy, other]]])}
+        onCloseContentTab={onCloseContentTab}
+      />,
+    );
+
+    fireEvent.click(await screen.findByRole("button", { name: "Close vim" }));
+    await waitFor(() => expect(busyTerminalPromptSnapshot()?.program).toBe("vim"));
+    expect(executeOperation).not.toHaveBeenCalledWith(
+      expect.objectContaining({ kind: "stop-terminal" as const }),
+    );
+    busyTerminalPromptSnapshot()?.answer(true);
+
+    await waitFor(() => expect(onCloseContentTab).toHaveBeenCalledWith(ids.pane, busy.id));
+    expect(executeOperation).toHaveBeenCalledWith(
+      expect.objectContaining({ kind: "stop-terminal", terminalId }),
+    );
+    expect(runningProgramOf(String(busy.id))).toBeUndefined();
+  });
+
+  it("closes without asking when the host says a program the tab still names has ended", async () => {
+    const terminalId = "b0000000-0000-4000-8000-000000000010";
+    const quiet = { ...codeTab("code-terminal", "Terminal 5"), terminalId } as WorkspaceTab;
+    const other = {
+      ...codeTab("code-git", "Git"),
+      id: "d0000000-0000-4000-8000-000000000010",
+    } as WorkspaceTab;
+    const base = propsFor(quiet);
+    const client = base.codeController.client!;
+    const executeOperation = client.executeOperation as ReturnType<typeof vi.fn>;
+    // The tab heard "vim" before it went behind another; the shell is at its prompt now.
+    client.watchTerminal = async function* (_request, signal) {
+      yield { terminalId, text: "", replace: true, characters: 0, state: "running" } as never;
+      await new Promise<void>((resolve) => signal.addEventListener("abort", () => resolve()));
+    };
+    const onCloseContentTab = vi.fn();
+    publishRunningProgram(String(quiet.id), "vim");
+    render(
+      <WorkspaceView
+        {...base}
+        contentTabs={new Map([[ids.pane, [quiet, other]]])}
+        onCloseContentTab={onCloseContentTab}
+      />,
+    );
+
+    fireEvent.click(await screen.findByRole("button", { name: "Close vim" }));
+
+    await waitFor(() => expect(onCloseContentTab).toHaveBeenCalledWith(ids.pane, quiet.id));
+    expect(busyTerminalPromptSnapshot()).toBeUndefined();
+    expect(executeOperation).toHaveBeenCalledWith(
+      expect.objectContaining({ kind: "stop-terminal", terminalId }),
+    );
+  });
+
+  it("closes the thread's own terminal tab without asking about the thread's shell, which runs on", async () => {
+    const own = codeTab("code-terminal", "Terminal");
+    const props = propsFor(own);
+    // The thread's own shell runs a program and the tab's one split sits at
+    // its prompt: the close stops only the split, so it asks nothing.
+    const split = "b0000000-0000-4000-8000-0000000000aa";
+    writeTerminalSplits(String(own.id), String(codeIds.thread), {
+      kind: "split",
+      direction: "right",
+      first: { kind: "shell", terminalId: String(codeIds.thread) },
+      second: { kind: "shell", terminalId: split },
+    });
+    publishRunningProgram(String(own.id), "npm", String(codeIds.thread));
+    render(<WorkspaceView {...props} />);
+
+    // The pane names the program running in the thread's shell.
+    await closePaneShowing("npm");
+
+    await waitFor(() => expect(props.onClosePane).toHaveBeenCalled());
+    expect(busyTerminalPromptSnapshot()).toBeUndefined();
+    expect(runningProgramOf(String(own.id))).toBeUndefined();
+    sessionStorage.clear();
   });
 
   // The tab is the only thing carrying the identity, so if it goes while the

@@ -23,6 +23,11 @@ export interface RepositoryTestProcessResult {
   readonly cleanupUncertain: boolean;
   /** The process's output was cut off before it reached the runner, as a server's connection bounds it. */
   readonly outputTruncated?: boolean;
+  /**
+   * Set on an `unavailable` result whose process had started: it may have
+   * exited with any status, and none was read. Absent, it never started.
+   */
+  readonly launched?: true;
 }
 
 export interface RepositoryTestRunnerOptions {

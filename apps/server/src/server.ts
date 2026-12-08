@@ -119,6 +119,7 @@ import {
 import { MAX_CHAT_ATTACHMENT_BYTES } from "./chat/chatAttachmentStore";
 import { MAX_CODE_FILE_BODY_SIZE } from "./codeRoutes";
 import { existsSync, statSync } from "node:fs";
+import { hostname } from "node:os";
 import { join } from "node:path";
 import { CANVAS_PREVIEW_ASSET_FOLDER, CANVAS_PREVIEW_PAGE } from "./canvas/canvasPreviewRenderer";
 import { healthResponse, hostActivity } from "./health";
@@ -1016,6 +1017,7 @@ export function startOctantServer(
       codeEvidence,
       isProjectPolicyTargetAllowed,
       resolveHostStrict,
+      resolveThreadStrict,
       selectCodeConversation,
       worktreeBranchSuggestion,
       managedCodeThreadCreation,
@@ -1441,6 +1443,7 @@ export function startOctantServer(
     workShieldHolder.port = hostShield;
     const {
       codeCheckoutOpenRoutes,
+      terminalPathTargetRoutes,
       codeExternalEditorRoutes,
       codeOperationApprovalRoutes,
       codeRoutes,
@@ -2212,6 +2215,7 @@ export function startOctantServer(
       options,
       persistence,
       projectService,
+      projectTerminals,
       providerDataDirectory,
       routeCodeService,
       roots,
@@ -3125,6 +3129,7 @@ export function startOctantServer(
       canvasRoutes,
       chatRoutes,
       codeCheckoutOpenRoutes,
+      terminalPathTargetRoutes,
       codeExternalEditorRoutes,
       codeOperationApprovalRoutes,
       codeProjectAccess,
@@ -3486,7 +3491,7 @@ export function startOctantServer(
                   headers.set("access-control-allow-origin", origin);
                 }
                 return Response.json(
-                  { hosts: listHosts(localHostDisplayName(), process.platform) },
+                  { hosts: listHosts(localHostDisplayName(), process.platform, hostname()) },
                   { headers },
                 );
               }

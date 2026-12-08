@@ -279,7 +279,7 @@ describe("resolving what the right utility dock shows", () => {
       {
         id: "terminal",
         label: "Terminal",
-        modes: ["code"],
+        modes: ["work", "code"],
         scope: "thread",
       },
       {
@@ -368,6 +368,20 @@ describe("resolving what the right utility dock shows", () => {
       kind: "surface",
       surface: surface("review"),
     });
+  });
+
+  it("a Work window offers the Project terminal with Developer tools off", () => {
+    // Nothing about a Work Project's Developer tools switch reaches the dock:
+    // the Terminal is offered to every Work thread, and opens its Project's.
+    expect(
+      resolveRightUtilityDockSurface({
+        activeMode: "work",
+        activeThreadId: "30000000-0000-4000-8000-000000000003",
+        connectionState: "connected",
+        presentationAvailability: "available",
+        savedSurface: "terminal",
+      }),
+    ).toEqual({ kind: "surface", surface: surface("terminal") });
   });
 
   it("does not offer a mode-incompatible utility", () => {

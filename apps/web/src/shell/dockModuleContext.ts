@@ -26,6 +26,7 @@ import type {
   CodeThreadView,
 } from "@octant/contracts/code";
 import type { ProjectSummary } from "@octant/contracts";
+import type { ProjectTerminalClient } from "@octant/client-runtime/project-terminal-client";
 import type { ProjectClient } from "@octant/client-runtime/project-client";
 import type { ChatThreadId } from "@octant/contracts/chat";
 import type { OctantMode } from "@octant/contracts/modes";
@@ -131,6 +132,8 @@ export interface ThreadUtilityDockContentProps {
   // module against the thread's own Project, never assumed to be the active one.
   readonly projects?: ReadonlyArray<ProjectSummary>;
   readonly projectClient?: ProjectClient;
+  /** Opens a Work Project's own terminal, for a Work window's Terminal tool. */
+  readonly projectTerminalClient?: ProjectTerminalClient;
   readonly subject: ThreadUtilityDockSubject;
   readonly surface: RightUtilityDockSurfaceId;
   readonly utilityTabId?: string;

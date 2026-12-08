@@ -27,7 +27,7 @@ import { ToolCallAuthorityService } from "../toolCallAuthorityService";
 import { createNativeHarnessAuthority } from "./nativeHarnessAuthority";
 import { RepositoryTestProcessPort } from "../code/repositoryTestProcessPort";
 import { createNativeHarnessShell } from "./nativeHarnessShell";
-import type { NativeHarnessShellPort } from "./nativeHarnessTools";
+import type { NativeHarnessShellPort, NativeHarnessShellRun } from "./nativeHarnessTools";
 import { createNativeHarnessComposition } from "./nativeHarnessComposition";
 import { MemoryNativeHarnessTranscriptStore } from "./nativeHarnessTranscriptStore";
 import { harnessWebSearch } from "./nativeHarnessWebSearch";
@@ -1353,6 +1353,8 @@ describe("native harness composition", () => {
       readonly withoutEgressRules?: boolean;
       /** How each push or pull-request change's record goes. */
       readonly forgeRecord?: "recorded" | "unavailable";
+      /** What the Full access shell answers; it otherwise runs and exits 0. */
+      readonly fullAccessRun?: NativeHarnessShellRun;
       readonly shell?: NativeHarnessShellPort;
       readonly checkoutRoot?: string;
       readonly branchesUnavailable?: boolean;
@@ -1430,7 +1432,14 @@ describe("native harness composition", () => {
                 fullAccessShell: {
                   run: async (call) => {
                     ran.push(`full:${call.command}`);
-                    return { status: "ran", exitCode: 0, output: "sent", truncated: false };
+                    return (
+                      input.fullAccessRun ?? {
+                        status: "ran",
+                        exitCode: 0,
+                        output: "sent",
+                        truncated: false,
+                      }
+                    );
                   },
                 },
                 readCodeExecutionPolicy: () => "full-access",
@@ -1596,6 +1605,37 @@ describe("native harness composition", () => {
       );
       const failing = setup({ fullAccessTag: "not-tagged", forgeRecord: "unavailable" });
       expect(JSON.stringify(await failing.bash("git push"))).not.toContain("sent");
+    });
+
+    it("journals a push whose exit status was not read, and none that never started", async () => {
+      const unread = setup({
+        fullAccessTag: "not-tagged",
+        forgeRecord: "recorded",
+        fullAccessRun: { status: "unavailable", output: "", truncated: false },
+      });
+      await unread.bash("git push -u origin feature/mine");
+      expect(unread.forgeRecorded).toHaveBeenCalledWith(
+        expect.objectContaining({ outcome: "ran", command: "git push -u origin feature/mine" }),
+      );
+      expect(unread.forgeRecorded.mock.calls[0]?.[0]).not.toHaveProperty("exitCode");
+
+      const unstarted = setup({
+        fullAccessTag: "not-tagged",
+        forgeRecord: "recorded",
+        fullAccessRun: { status: "unavailable", output: "", truncated: false, launched: false },
+      });
+      await unstarted.bash("git push -u origin feature/mine");
+      expect(unstarted.forgeRecorded).not.toHaveBeenCalled();
+
+      const unrecorded = setup({
+        fullAccessTag: "not-tagged",
+        forgeRecord: "unavailable",
+        fullAccessRun: { status: "unavailable", output: "pushed", truncated: false },
+      });
+      expect(JSON.stringify(await unrecorded.bash("git push"))).not.toContain("pushed");
+      expect(unrecorded.forgeRecorded).toHaveBeenCalledWith(
+        expect.objectContaining({ outcome: "ran", command: "git push" }),
+      );
     });
 
     it.each([

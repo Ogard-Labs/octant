@@ -405,6 +405,89 @@ describe("octant_report_finished tool and receipt store", () => {
     }
   });
 
+  it("records nothing when a check may have run but Octant has no exit status for it", async () => {
+    const { journal } = openTestJournal();
+    const { store, unsubscribe } = makeStore(journal);
+    try {
+      const { shell } = makeShell((command) =>
+        command === "bun run test"
+          ? { status: "unavailable", output: "FINAL_ASSERTION_FAILURE_999\n", truncated: true }
+          : { status: "ran", exitCode: 0, output: "all green", truncated: false },
+      );
+      const tool = createReportFinishedTool({
+        mode: "code",
+        threadId: THREAD_ID,
+        projectId: String(PROJECT_ID),
+        turnId: "turn-unread",
+        readPosture: () => "full-access",
+        folder: "/tmp/repo",
+        shell,
+        observeDiff: async () => ({ status: "unavailable", reason: "Not a Git repo." }),
+        store,
+        uuid: randomUUID,
+        clock: () => "2026-11-19T12:00:00.000Z",
+      });
+
+      const outcome = await tool.execute({
+        name: REPORT_FINISHED_TOOL_NAME,
+        inputJson: JSON.stringify({ summary: "Done", checks: ["bun run lint", "bun run test"] }),
+      });
+
+      expect(outcome.isError).toBe(true);
+      const body = outcome.result as {
+        readonly status: string;
+        readonly recorded: boolean;
+        readonly failedChecks: ReadonlyArray<{
+          readonly command?: string;
+          readonly exitCode?: number;
+          readonly reason?: string;
+          readonly outputTail?: string;
+        }>;
+      };
+      expect(body.status).toBe("failed");
+      expect(body.recorded).toBe(false);
+      expect(body.failedChecks).toEqual([
+        expect.objectContaining({
+          command: "bun run test",
+          reason: "Octant could not read this check's exit status.",
+        }),
+      ]);
+      expect(body.failedChecks[0]?.exitCode).toBeUndefined();
+      expect(body.failedChecks[0]?.outputTail).toContain("FINAL_ASSERTION_FAILURE_999");
+      expect(store.read(THREAD_ID)).toEqual([]);
+      expect(store.boardMark(THREAD_ID)).toBeUndefined();
+
+      // A check that never started is recorded as unavailable, never proven.
+      const neverStarted = createReportFinishedTool({
+        mode: "code",
+        threadId: THREAD_ID,
+        projectId: String(PROJECT_ID),
+        turnId: "turn-unstarted",
+        readPosture: () => "full-access",
+        folder: "/tmp/repo",
+        shell: makeShell(() => ({
+          status: "unavailable",
+          output: "",
+          truncated: false,
+          launched: false,
+        })).shell,
+        observeDiff: async () => ({ status: "unavailable", reason: "Not a Git repo." }),
+        store,
+        uuid: randomUUID,
+        clock: () => "2026-11-19T12:00:00.000Z",
+      });
+      const recorded = await neverStarted.execute({
+        name: REPORT_FINISHED_TOOL_NAME,
+        inputJson: JSON.stringify({ summary: "Done", checks: ["bun run test"] }),
+      });
+      expect(recorded.isError).toBeUndefined();
+      expect(store.read(THREAD_ID)[0]?.status).toBe("unavailable");
+      expect(store.read(THREAD_ID)[0]?.provenCount).toBe(0);
+    } finally {
+      unsubscribe();
+    }
+  });
+
   it("marks a receipt stale on a later file-change journal event, clears the board mark, and rebuilds identically on replay", async () => {
     const { journal } = openTestJournal();
     const { store, unsubscribe } = makeStore(journal);

@@ -29,3 +29,15 @@ export function addedTerminalId(utilityTabId: string | undefined): CodeTerminalI
   if (utilityTabId === undefined || utilityTabId === "terminal") return undefined;
   return Schema.is(CodeTerminalId)(utilityTabId) ? utilityTabId : undefined;
 }
+
+/**
+ * The key a dock Terminal tab's running program is published under. A
+ * Terminal the + added is its own tab. The thread's own Terminal is one tab id
+ * for every thread, so its key names the dock's thread too: one thread's
+ * program never names, or answers the close question for, another's tab.
+ */
+export function dockTerminalTabKey(dockTabId: string, threadId: string | undefined): string {
+  return dockTabId === "terminal" || dockTabId === String(dockTabIds.terminal)
+    ? `${String(dockTabIds.terminal)}:${threadId ?? ""}`
+    : dockTabId;
+}

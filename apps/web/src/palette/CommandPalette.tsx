@@ -39,7 +39,7 @@ function optionId(index: number): string {
  */
 export function isCommandPaletteEvent(
   event: globalThis.KeyboardEvent,
-  keybindings: OctantKeybindings = resolveKeybindings(),
+  keybindings: OctantKeybindings = resolveKeybindings({}, isApplePlatform()),
 ): boolean {
   return matchKeybinding(keybindings, event, isApplePlatform()) === "command-palette";
 }

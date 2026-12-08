@@ -4685,6 +4685,15 @@ html[data-octant-increased-contrast="true"] .environment-checkout {
   background: var(--oct-warn-fg);
   border-radius: var(--oct-radius-pill);
 }
+/* A terminal tab whose shell is running a program, which a close would stop. */
+.content-tab__busy {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  margin-left: var(--oct-space-1);
+  background: var(--oct-success-fg);
+  border-radius: var(--oct-radius-pill);
+}
 .workspace-content-tabs .content-tab > .content-tab__select {
   flex: 1 1 auto;
   height: 28px;

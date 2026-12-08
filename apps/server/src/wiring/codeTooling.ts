@@ -8,7 +8,7 @@ import {
   threadWorkingDirectoryCurrent,
 } from "../threadWorkingDirectoryAuthority";
 import { decodeThreadWorkingDirectory } from "@octant/contracts";
-import { workThreadAccessOf } from "@octant/domain";
+import { resolveStrict, workThreadAccessOf } from "@octant/domain";
 import { clampAgentRunSessionAuthority } from "../agentRun/agentRunSessionRuntime";
 import { randomUUID } from "node:crypto";
 import { existsSync, mkdirSync, realpathSync } from "node:fs";
@@ -20,6 +20,7 @@ import {
   decodeChatThreadId,
   decodeCodeCheckoutId,
   decodeCodeFileId,
+  decodeCodeTerminalId,
   decodeCodeThreadId,
   type CodeCheckoutId,
   type CodeThread,
@@ -94,6 +95,7 @@ import { readDeviceRegistration } from "../persistence/remoteAccessProjection";
 import {
   createCodeCheckoutOpenRouteHandler,
   createCodeExternalEditorRouteHandler,
+  createTerminalPathTargetRouteHandler,
   isCodeCheckoutOpenTargetCurrent,
   isCodeExternalEditorTargetCurrent,
   resolveConfinedDesktopFilePath,
@@ -104,6 +106,8 @@ import {
 } from "../codeOperationApprovalRoutes";
 import { suggestProjectActions } from "../code/projectActionSuggestions";
 import { ProjectTerminalService } from "../code/projectTerminalService";
+import { resolvePrintedPathTarget } from "../code/printedPathTarget";
+import { workThreadStillHoldsShell } from "../work/workThreadShellHold";
 import { OCTANT_LOCAL_ACTOR_ID } from "../shellService";
 import { createLocalServerRouteHandler } from "../localServerRoutes";
 import { createRemoteServerGrantLocalRouteHandler } from "../remoteServerGrantLocalRoutes";
@@ -531,7 +535,7 @@ export function wireCodeTooling(deps: CodeToolingDependencies) {
                   physicalCurrent() &&
                   latest?.type === "work" &&
                   approvedWorkingFolderRoot(latest, thread.workingFolderId) === selected &&
-                  JSON.stringify(workThreadProjection.read(threadId)) === JSON.stringify(thread) &&
+                  workThreadStillHoldsShell(thread, workThreadProjection.read(threadId)) &&
                   canAccessTerminalWorkProject(windowId, projectId)
                 );
               };
@@ -693,7 +697,10 @@ export function wireCodeTooling(deps: CodeToolingDependencies) {
                 bindingRevisionId,
                 ...(project.mode === "work"
                   ? {
-                      interactiveAllowed: project.developerTools?.enabled === true,
+                      developerTools: project.developerTools?.enabled === true,
+                      // A server Project has no Strict choice of its own, so
+                      // Work's default in Settings decides it.
+                      strict: resolveStrict({ settings: workThreadProjection.settings() }),
                       current: () => {
                         const fresh = serverProjectStore.workProject(String(projectId));
                         const freshServer = serverProjectStore.serverOf(String(projectId));
@@ -731,7 +738,13 @@ export function wireCodeTooling(deps: CodeToolingDependencies) {
     const unsubscribeProjectTerminalAuthority = persistence.journal.subscribeCommitted((append) => {
       if (projectTerminals === undefined) return;
       for (const event of append.events) {
-        if (event.aggregateType === "server-projects" || event.aggregateType === "shield-servers") {
+        if (
+          event.aggregateType === "server-projects" ||
+          event.aggregateType === "shield-servers" ||
+          // Work's Strict default decides whether a server Work shell needs
+          // Developer tools, and its projection applies after append returns.
+          event.aggregateType === "work-settings"
+        ) {
           // These catalogs apply their records after append returns. Read the
           // committed state, rather than keeping a session against the old one.
           queueMicrotask(() => void projectTerminals.settleAuthorities().catch(() => undefined));
@@ -741,10 +754,15 @@ export function wireCodeTooling(deps: CodeToolingDependencies) {
         // the next command or the periodic check.
         if (event.aggregateType === "remote-device" || event.aggregateType === "remote-host")
           queueMicrotask(() => void projectTerminals.settleAuthorities().catch(() => undefined));
+        // The Work thread service applies a thread's change to its projection
+        // after the append returns, and a shell started for the thread holds
+        // only while that projection agrees; read at once, the archive, Done
+        // or delete that should end the shell was not there yet.
+        if (event.aggregateType === "work-thread")
+          queueMicrotask(() => void projectTerminals.settleAuthorities().catch(() => undefined));
         if (
           event.aggregateType === "code-thread" ||
           event.aggregateType === "code-checkout" ||
-          event.aggregateType === "work-thread" ||
           event.aggregateType === "shell-settings" ||
           event.aggregateType === "window-workspace"
         )
@@ -1581,33 +1599,94 @@ export function wireCodeTooling(deps: CodeToolingDependencies) {
         }
       },
     });
+    // A Code thread's checkout root, for a window that may use the thread.
+    const codeThreadCheckoutRoot = async (windowId: WindowId, thread: CodeThread) => {
+      const checkout = persistence.readCodeCheckout(thread.checkoutId);
+      if (checkout === undefined || !isCodeCheckoutOpenTargetCurrent({ thread, checkout })) {
+        return undefined;
+      }
+      try {
+        const rooted = await roots.resolve(
+          windowId,
+          thread,
+          checkout,
+          codeWorkingDirectoryProbePath,
+        );
+        return rooted === undefined ? undefined : await realpath(rooted.rootPath);
+      } catch {
+        return undefined;
+      }
+    };
     const codeCheckoutOpenRoutes = createCodeCheckoutOpenRouteHandler({
       desktopBridgeSecret: options.desktopBridgeSecret,
       windowAuthorityStore,
       resolve: async (input) => {
-        const windowId = decodeWindowId(input.windowId);
         const thread = persistence.readCodeThread(decodeCodeThreadId(input.threadId));
         if (thread === undefined) return undefined;
-        const checkout = persistence.readCodeCheckout(thread.checkoutId);
-        if (checkout === undefined || !isCodeCheckoutOpenTargetCurrent({ thread, checkout })) {
-          return undefined;
-        }
-        try {
-          const rooted = await roots.resolve(
-            windowId,
-            thread,
-            checkout,
-            codeWorkingDirectoryProbePath,
+        const checkoutRoot = await codeThreadCheckoutRoot(decodeWindowId(input.windowId), thread);
+        return checkoutRoot === undefined ? undefined : { checkoutRoot };
+      },
+    });
+    const terminalPathTargetRoutes = createTerminalPathTargetRouteHandler({
+      desktopBridgeSecret: options.desktopBridgeSecret,
+      windowAuthorityStore,
+      resolve: async (input) => {
+        const windowId = decodeWindowId(input.windowId);
+        if ("projectId" in input) {
+          const projectId = decodeProjectId(input.projectId);
+          // A server Project's files are the server's; this host opens none
+          // of them, whatever the window asks.
+          if (serverProjectStore.project(String(projectId)) !== undefined) return undefined;
+          const reachable = (await projectService.bootstrap(windowId)).active.some(
+            (project) => String(project.id) === String(projectId),
           );
-          if (rooted === undefined) return undefined;
-          return { checkoutRoot: await realpath(rooted.rootPath) };
-        } catch {
-          return undefined;
+          const project = reachable ? persistence.readProject(projectId) : undefined;
+          if (project === undefined || project.type === "chat" || project.lifecycle !== "active") {
+            return undefined;
+          }
+          const terminalId =
+            input.terminalId === undefined ? undefined : decodeCodeTerminalId(input.terminalId);
+          const startedIn =
+            terminalId === undefined
+              ? undefined
+              : projectTerminals?.startedIn(windowId, projectId, terminalId);
+          return resolvePrintedPathTarget({
+            printed: input.path,
+            startsIn: startedIn ?? project.binding.canonicalRoot,
+            homeDirectory: homedir(),
+            strict:
+              terminalId === undefined || projectTerminals === undefined
+                ? deps.resolveProjectStrict(String(projectId))
+                : projectTerminals.strictFor(windowId, projectId, terminalId),
+            boundFolders: [project.binding.canonicalRoot, ...projectExtraFolderRoots(project)],
+          });
         }
+        const thread = persistence.readCodeThread(decodeCodeThreadId(input.threadId));
+        if (
+          thread === undefined ||
+          serverProjectStore.project(String(thread.projectId)) !== undefined
+        )
+          return undefined;
+        const checkoutRoot = await codeThreadCheckoutRoot(windowId, thread);
+        if (checkoutRoot === undefined) return undefined;
+        // The thread's own extra folders, as its Files tab reads them: a
+        // worktree set's thread is bound to its member worktrees, never to
+        // the original checkouts its Project lists.
+        const extraFolders = await deps.resolveThreadExtraFolders(thread).catch(() => []);
+        // The renderer has already put the thread's working directory before
+        // a relative path, so it is read from the checkout root.
+        return resolvePrintedPathTarget({
+          printed: input.path,
+          startsIn: checkoutRoot,
+          homeDirectory: homedir(),
+          strict: deps.resolveThreadStrict(String(thread.id)),
+          boundFolders: [checkoutRoot, ...extraFolders],
+        });
       },
     });
     return {
       codeCheckoutOpenRoutes,
+      terminalPathTargetRoutes,
       codeExternalEditorRoutes,
       codeOperationApprovalRoutes,
       codeRoutes,

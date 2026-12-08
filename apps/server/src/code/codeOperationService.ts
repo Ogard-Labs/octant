@@ -187,6 +187,7 @@ import type { ProjectForgeChoices } from "./standingMergeAllowance";
 
 import type { ServerTerminalLogin, ServerTerminalRefusal } from "../serverProjects/serverTerminal";
 import type { ProviderTerminalLaunch } from "../providers/providerTerminal";
+import { RUNNING_PROGRAM_SETTLE_MS } from "./runningProgramWatch";
 import { turnHoldsSandboxPolicy } from "../process/sandboxRuntimePolicy";
 import {
   importedThreadContinuationMessage,
@@ -531,6 +532,7 @@ export interface CodeOperationTerminalPort {
   readonly readSince?: (
     terminalId: string,
     afterCharacters: number,
+    options?: { readonly replayLines?: number },
   ) => {
     readonly text: string;
     readonly replace: boolean;
@@ -540,6 +542,13 @@ export interface CodeOperationTerminalPort {
   readonly write: (terminalId: string, data: string) => void;
   readonly resize: (terminalId: string, columns: number, rows: number) => void;
   readonly terminate: (terminalId: string) => Promise<CodeOperationTerminalSnapshot>;
+  /** The program running in place of the shell, for a window following the terminal live. */
+  readonly runningProgram?: (terminalId: string) => string | undefined;
+  /** The same, read once first when no window read it lately; see `TerminalService`. */
+  readonly settledRunningProgram?: (
+    terminalId: string,
+    withinMs: number,
+  ) => Promise<string | undefined>;
 }
 
 export interface CodeOperationTerminalSnapshot {
@@ -646,6 +655,8 @@ interface TerminalOwner {
   journaledCharacters?: number;
   /** The shell runs the thread's provider's own program; only the person types into it. */
   readonly providerProgram?: true;
+  /** The extra folder a restart started the shell in; absent for the working directory. */
+  readonly startedIn?: string;
 }
 
 export type CodeOperationServerTestPort = CodeOperationRepositoryTestPort & {
@@ -3260,17 +3271,30 @@ export class CodeOperationService {
       return;
     }
 
+    // The catch-up a window asked for on attach is sent before anything the
+    // shell prints after it, and does not count against the bound on frames a
+    // slow reader may queue: a window replayed many lines would otherwise be
+    // resynchronised to the short tail by the first output that followed.
+    const backlog: CodeTerminalLiveFrame[] = [];
     const queue: CodeTerminalLiveFrame[] = [];
     let wake: (() => void) | undefined;
     let resynchronise = false;
     let stopObserving: (() => void) | undefined;
+    const runningProgram = terminals.runningProgram?.bind(terminals);
+    // What the window was last told runs in place of the shell, and where its
+    // output ended, so a program that starts or ends without printing is still
+    // reported, on the next recheck.
+    let toldProgram: string | undefined;
+    let toldCharacters = 0;
     const framesOf = (emission: {
       readonly text: string;
       readonly replace: boolean;
       readonly characters: number;
       readonly snapshot: CodeOperationTerminalSnapshot;
-    }): ReadonlyArray<CodeTerminalLiveFrame> =>
-      liveFramesOf({
+    }): ReadonlyArray<CodeTerminalLiveFrame> => {
+      toldProgram = runningProgram?.(terminalId);
+      toldCharacters = emission.characters;
+      return liveFramesOf({
         terminalId: input.terminalId,
         text: emission.text,
         replace: emission.replace,
@@ -3279,14 +3303,18 @@ export class CodeOperationService {
         ...(emission.snapshot.exitCode === undefined
           ? {}
           : { exitCode: emission.snapshot.exitCode }),
+        runningProgram: toldProgram,
       });
+    };
     const follow = (afterCharacters: number) => {
       stopObserving?.();
       stopObserving = observe(
         terminalId,
         (emission) => {
           if (resynchronise) return;
-          if (queue.length >= MAX_LIVE_TERMINAL_FRAMES_QUEUED) {
+          // While the catch-up is still being sent the reader is not behind:
+          // what the shell prints meanwhile may queue as long as the catch-up.
+          if (queue.length >= MAX_LIVE_TERMINAL_FRAMES_QUEUED + backlog.length) {
             // A reader this far behind is sent where the terminal is now, not
             // every step it missed; continuing from its queue would hand it
             // output the replacement already carries.
@@ -3317,24 +3345,50 @@ export class CodeOperationService {
     revocation.signal.addEventListener("abort", wakeOnRevocation, { once: true });
     try {
       let checkedAt = 0;
+      // A window opening a shell no window read lately is told what runs in
+      // it now, not what ran when it was last read: its tab names it, and a
+      // close it may lead to asks from that name.
+      await terminals.settledRunningProgram?.(terminalId, RUNNING_PROGRAM_SETTLE_MS);
+      if (revocation.signal.aborted) return;
       // Catching the window up and observing from where that answer ended is one
       // synchronous step, so no output falls between the two.
-      const first = readSince(terminalId, input.afterCharacters ?? Number.MAX_SAFE_INTEGER);
-      queue.push(...framesOf(first));
+      const first = readSince(
+        terminalId,
+        input.afterCharacters ?? Number.MAX_SAFE_INTEGER,
+        input.replayLines === undefined ? undefined : { replayLines: input.replayLines },
+      );
+      backlog.push(...framesOf(first));
       follow(first.characters);
       for (;;) {
         if (revocation.signal.aborted) return;
         if (Date.now() - checkedAt >= LIVE_TERMINAL_RECHECK_MS) {
           if (!(await stillAuthorized()) || revocation.signal.aborted) return;
           checkedAt = Date.now();
+          const program = runningProgram?.(terminalId);
+          if (program !== toldProgram && backlog.length === 0 && queue.length === 0) {
+            toldProgram = program;
+            queue.push(
+              ...liveFramesOf({
+                terminalId: input.terminalId,
+                text: "",
+                replace: false,
+                characters: toldCharacters,
+                state: "running",
+                runningProgram: program,
+              }),
+            );
+          }
         }
         if (resynchronise) {
+          // A reader that fell behind while following is sent the short tail,
+          // as before, so a flooding shell cannot make it re-read megabytes.
           const current = readSince(terminalId, Number.MAX_SAFE_INTEGER);
           resynchronise = false;
+          backlog.length = 0;
           queue.push(...framesOf(current));
           follow(current.characters);
         }
-        const next = queue.shift();
+        const next = backlog.shift() ?? queue.shift();
         if (next !== undefined) {
           yield next;
           if (next.state !== "running") return;
@@ -4812,6 +4866,7 @@ export class CodeOperationService {
           checkoutId: checkout.id,
           readers: new Map(),
           ...(providerProgram === undefined ? {} : { providerProgram: true }),
+          ...(command.folder === undefined ? {} : { startedIn: folder.cwd }),
         };
         const starting = this.#options.terminals.launch({
           terminalId: command.terminalId,
@@ -5644,6 +5699,7 @@ export class CodeOperationService {
     browserGrant?: TerminalBrowserGrantOutcome,
   ): CodeOperationResult {
     const transcript = includeTranscript ? snapshot.transcript.chunks.join("") : "";
+    const startedIn = this.#terminalOwners.get(snapshot.terminalId)?.startedIn;
     const base = {
       kind: "terminal-state",
       operationId,
@@ -5651,6 +5707,7 @@ export class CodeOperationService {
       state: snapshot.status,
       ...(transcript.length === 0 ? {} : { transcript: this.#options.evidence.put(transcript) }),
       ...(browserGrant === undefined ? {} : { browserGrant }),
+      ...(startedIn === undefined ? {} : { startedIn }),
     } as const;
     return snapshot.status === "exited"
       ? decodeCodeOperationResult({ ...base, state: "exited", exitCode: snapshot.exitCode ?? null })

@@ -37,7 +37,18 @@ export type ServerCall =
       readonly truncated: boolean;
     }
   /** The server could not be reached, or the connection dropped; `message` says what ssh reported. */
-  | { readonly status: "unreachable"; readonly message: string; readonly errorOutput?: string };
+  | {
+      readonly status: "unreachable";
+      readonly message: string;
+      readonly errorOutput?: string;
+      /**
+       * Proof the script never ran: the host refused the call before starting
+       * ssh, or ssh itself could not be started. Absent, ssh ran, and the
+       * server prints its mark and starts the script at once, so a connection
+       * that failed before the mark arrived may still have run it.
+       */
+      readonly notStarted?: true;
+    };
 
 export interface ServerCallInput {
   /** A POSIX `sh` script; its arguments arrive as `$1`, `$2`, …. */
@@ -414,7 +425,8 @@ export class ServerConnection {
 
   run(server: ServerAddress, input: ServerCallInput): Promise<ServerCall> {
     const refusal = this.refusal(server);
-    if (refusal !== undefined) return Promise.resolve({ status: "unreachable", message: refusal });
+    if (refusal !== undefined)
+      return Promise.resolve({ status: "unreachable", message: refusal, notStarted: true });
     const terminal = input.terminal === true;
     const words = input.args ?? [];
     // A NUL cannot travel in a server argument: the decoder would drop it and
@@ -423,6 +435,7 @@ export class ServerConnection {
       return Promise.resolve({
         status: "unreachable",
         message: "This call holds a NUL byte, which no server command can carry. Nothing ran.",
+        notStarted: true,
       });
     }
     const remoteCommand = serverRemoteCommand(
@@ -435,6 +448,7 @@ export class ServerConnection {
       return Promise.resolve({
         status: "unreachable",
         message: "This call is too long to send to the server. Nothing ran.",
+        notStarted: true,
       });
     }
     // Read once, so the shared connection and the file it checks name one pin.
@@ -448,6 +462,7 @@ export class ServerConnection {
       return Promise.resolve({
         status: "unreachable",
         message: "Octant could not make the folder its server connections share.",
+        notStarted: true,
       });
     }
     const args = serverSshArguments(server, remoteCommand, {
@@ -534,7 +549,14 @@ export class ServerConnection {
         input.signal?.removeEventListener("abort", onAbort);
         resolve(result);
       };
-      child.on("error", (error) => finish({ status: "unreachable", message: error.message }));
+      // Without a pid ssh never started; an error after it started proves nothing.
+      child.on("error", (error) =>
+        finish({
+          status: "unreachable",
+          message: error.message,
+          ...(child.pid === undefined ? { notStarted: true as const } : {}),
+        }),
+      );
       child.on("close", (code) => {
         const raw = Buffer.concat(chunks);
         const output = terminal ? Buffer.from(raw.toString("utf8").replaceAll("\r\n", "\n")) : raw;

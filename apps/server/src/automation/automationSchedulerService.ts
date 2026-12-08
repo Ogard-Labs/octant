@@ -1190,10 +1190,18 @@ export class AutomationSchedulerService {
 
   #offer(definition: AutomationDefinition, run: AutomationRun): void {
     const key = `${String(run.id)}:${run.lifecycle}:${run.version}`;
-    if (this.#offered.has(key)) return;
+    // A run that recorded its thread and holds no live launch claim (recovery
+    // offers it only then) is offered on every pass: one that waits for
+    // provider capacity journals nothing while it waits, so its version never
+    // changes, and offering each version once left it waiting until a restart.
+    const awaitsLaunch =
+      run.lifecycle === "dispatching" &&
+      run.dispatchIntent !== undefined &&
+      run.firstTurnAcceptance === undefined;
+    if (this.#offered.has(key) && !awaitsLaunch) return;
     this.#offered.add(key);
     try {
-      this.#dispatch.offer({ definition, run });
+      this.#dispatch.offer({ definition, run, dispatchThrew: () => this.#offered.delete(key) });
     } catch {
       // The claim is durable; a lost notification re-offers after restart.
       this.#offered.delete(key);

@@ -113,7 +113,18 @@ export interface AutomationDispatchServiceOptions {
   readonly personalSignInRefusals?: typeof personalSignInRefusals;
 }
 
-const DEFAULT_LAUNCH_CLAIM_LEASE_MS = 300_000;
+export const DEFAULT_LAUNCH_CLAIM_LEASE_MS = 300_000;
+
+/** A dispatch that threw after its launch returned, so the launch may have reached the provider. */
+class DispatchThrewAfterLaunch extends Error {
+  constructor(cause: unknown) {
+    super(cause instanceof Error ? cause.message : "Automation dispatch failed.", { cause });
+    this.name = "DispatchThrewAfterLaunch";
+  }
+}
+
+/** Consecutive offers of one run that threw before its launch returned, before the run fails. */
+const DISPATCH_THROWS_BEFORE_FAILING = 3;
 
 /**
  * A4 ordinary-thread dispatcher. Consumes durable scheduler offers, revalidates
@@ -154,6 +165,11 @@ export class AutomationDispatchService implements AutomationDispatchPort {
    * Restart recovery starts empty and fails closed.
    */
   readonly #confirmedScopes = new Map<string, WindowId>();
+  /**
+   * In-memory only: offers of each run that threw in a row. A dispatch that
+   * did not throw, or a restart, starts the count again.
+   */
+  readonly #consecutiveThrows = new Map<string, number>();
 
   constructor(options: AutomationDispatchServiceOptions) {
     this.#store = options.store;
@@ -190,10 +206,45 @@ export class AutomationDispatchService implements AutomationDispatchPort {
     this.#schedule(async () => {
       try {
         await this.#dispatch(offer.definition.id, offer.run.id, offer.confirmedByWindowId);
+        this.#consecutiveThrows.delete(String(offer.run.id));
+      } catch (error) {
+        this.#recordDispatchThrew(offer.run.id, error);
+        offer.dispatchThrew?.();
       } finally {
         this.#inflight.delete(key);
       }
     });
+  }
+
+  /**
+   * An offer runs detached, so a dispatch that throws (a journal write refused
+   * for a reason other than a version conflict, or authority facts that could
+   * not be read) would be an unhandled rejection. It is caught here instead,
+   * and the run stays to be offered again, since one failed write or read may
+   * clear on the next pass and failing the run would end the occurrence, for
+   * example with its thread created but not yet adopted. Only when the same
+   * run throws on several offers in a row does it fail as `dispatch-failed`
+   * with the cause, so it does not retry for ever without saying why it does
+   * not start. A throw after its launch returned never fails the run here:
+   * that launch may have reached the provider, and lease recovery recovers it.
+   */
+  #recordDispatchThrew(runId: AutomationRun["id"], error: unknown): void {
+    if (error instanceof DispatchThrewAfterLaunch) return;
+    const key = String(runId);
+    const throws = (this.#consecutiveThrows.get(key) ?? 0) + 1;
+    if (throws < DISPATCH_THROWS_BEFORE_FAILING) {
+      this.#consecutiveThrows.set(key, throws);
+      return;
+    }
+    this.#consecutiveThrows.delete(key);
+    const run = this.#projection.getRun(runId);
+    if (run === undefined || run.firstTurnAcceptance !== undefined) return;
+    const cause = error instanceof Error && error.message !== "" ? error.message : "unknown error";
+    try {
+      this.#failRun(run, "dispatch-failed", `Octant could not start this run: ${cause}`);
+    } catch {
+      // The journal refuses writes, so nothing about the run can be recorded.
+    }
   }
 
   /** Test/helper entry: process one run to completion of the dispatch attempt. */
@@ -376,7 +427,7 @@ export class AutomationDispatchService implements AutomationDispatchPort {
     // run reserving here too would take a second slot for one turn.
     const capacity =
       run.definitionSnapshot.mode === "chat"
-        ? ({ kind: "admitted", release: () => undefined } as const)
+        ? ({ kind: "admitted", release: (_launch: unknown) => undefined } as const)
         : this.#capacity.admit({
             reservationId: String(run.firstTurnRequestId),
             providerInstanceId:
@@ -391,6 +442,10 @@ export class AutomationDispatchService implements AutomationDispatchPort {
       return;
     }
 
+    // Only a launch that may have sent something counts against the
+    // provider's request window when its admission is returned.
+    let reachedProvider = false;
+    let launchReturned = false;
     try {
       const claim = this.#acquireLaunchClaim(run);
       if (claim === undefined) return;
@@ -399,6 +454,15 @@ export class AutomationDispatchService implements AutomationDispatchPort {
 
       const launch = await this.#launchFirstTurn(run, turnScopeId, threadProfile);
       if (launch.kind === "waiting-capacity") return;
+      launchReturned = true;
+      // A port answers every failure after it starts sending as a value (it
+      // throws only from local preparation), so a launch that threw, a run
+      // cancelled before its launch, a port's own refusal before sending, and
+      // the full provider above sent nothing.
+      reachedProvider = !(
+        launch.kind === "failed" &&
+        (launch.reason === "cancelled" || launch.sentNothing === true)
+      );
       if (launch.kind === "failed") {
         if (launch.reason === "cancelled") return;
         this.#failRun(run, launch.reason, launch.message);
@@ -410,8 +474,10 @@ export class AutomationDispatchService implements AutomationDispatchPort {
       run = this.#projection.getRun(runId);
       if (run === undefined || run.firstTurnAcceptance === undefined) return;
       this.#markRunning(run);
+    } catch (error) {
+      throw launchReturned ? new DispatchThrewAfterLaunch(error) : error;
     } finally {
-      capacity.release();
+      capacity.release({ reachedProvider });
     }
   }
 
@@ -755,6 +821,7 @@ export class AutomationDispatchService implements AutomationDispatchPort {
         readonly kind: "failed";
         readonly reason: "provider-launch-failed" | "recovery-failed" | "cancelled";
         readonly message: string;
+        readonly sentNothing?: true;
       }
   > {
     const intent = run.dispatchIntent;

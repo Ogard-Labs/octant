@@ -163,6 +163,7 @@ import {
   decodeBrowserSurfaceFindRequest,
   decodeBrowserSurfaceZoomRequest,
   decodeCodeCheckoutOpenRequest,
+  decodeTerminalPathOpenRequest,
   decodeCodeExternalEditorRequest,
 } from "./ipcChannels";
 import type {
@@ -232,7 +233,10 @@ import { createExtensionTabsService } from "./browserExtensionTabs";
 import { openCodeExternalEditorFromServer } from "./codeExternalEditor";
 import {
   detectOpenInApplications,
+  launchFileInApplication,
+  printedPathKind,
   launchOpenInApplication,
+  openTerminalPathInApplicationFromServer,
   openCodeCheckoutInApplicationFromServer,
 } from "./openInApplications";
 import { createNativePreviewHandoffExecutor, openPreviewHandoffFromServer } from "./previewHandoff";
@@ -4249,6 +4253,37 @@ function installIpcHandlers(): void {
         }),
     });
   });
+  ipcMain.handle(IPC_CHANNELS.openTerminalPathInApplication, async (event, request: unknown) => {
+    const context = ownedWindowContext(event);
+    if (activeServerUrl === undefined) {
+      throw new Error("Octant Open in is unavailable.");
+    }
+    let openRequest: ReturnType<typeof decodeTerminalPathOpenRequest>;
+    try {
+      openRequest = decodeTerminalPathOpenRequest(request);
+    } catch {
+      throw new Error("Octant rejected an invalid Open in request.");
+    }
+    return await openTerminalPathInApplicationFromServer({
+      serverUrl: activeServerUrl,
+      brokerHeaders: desktopBrokerHeaders,
+      windowId: context.windowId,
+      request: openRequest,
+      fetch: globalThis.fetch,
+      launch: ({ applicationId, file }) =>
+        launchFileInApplication({
+          applicationId,
+          file,
+          exists: existsSync,
+          kindOf: printedPathKind,
+          homeDirectory: homedir(),
+          platform: process.platform,
+          ...(process.env.PATH === undefined ? {} : { pathEnv: process.env.PATH }),
+          shell,
+          spawn: (executable, arguments_, options) => spawn(executable, [...arguments_], options),
+        }),
+    });
+  });
   ipcMain.handle(IPC_CHANNELS.previewHandoff, async (event, request: unknown) => {
     const context = ownedWindowContext(event);
     if (activeServerUrl === undefined) {
@@ -4665,15 +4700,21 @@ function installIpcHandlers(): void {
   });
   ipcMain.handle(IPC_CHANNELS.viewMenuShortcuts, (event, value: unknown) => {
     ownedTopLevelWindowContext(event);
-    const sidebar =
-      typeof value === "object" && value !== null
-        ? Reflect.get(value, "toggle-sidebar")
-        : undefined;
+    const chord = (command: "toggle-sidebar" | "toggle-terminal") => {
+      const reported =
+        typeof value === "object" && value !== null ? Reflect.get(value, command) : undefined;
+      return typeof reported === "string" && reported.length <= 64 ? reported : undefined;
+    };
     // A chord the menu cannot show leaves the item without one; nothing else is read.
     const next: ViewMenuShortcuts = {
-      "toggle-sidebar": typeof sidebar === "string" && sidebar.length <= 64 ? sidebar : undefined,
+      "toggle-sidebar": chord("toggle-sidebar"),
+      "toggle-terminal": chord("toggle-terminal"),
     };
-    if (next["toggle-sidebar"] === viewMenuShortcuts["toggle-sidebar"]) return;
+    if (
+      next["toggle-sidebar"] === viewMenuShortcuts["toggle-sidebar"] &&
+      next["toggle-terminal"] === viewMenuShortcuts["toggle-terminal"]
+    )
+      return;
     viewMenuShortcuts = next;
     installApplicationMenu();
   });

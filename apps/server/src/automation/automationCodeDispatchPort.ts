@@ -220,6 +220,7 @@ async function startOrRecover(
       kind: "failed",
       reason: "recovery-failed",
       message: "The retained Code routine input does not match its dispatch intent.",
+      sentNothing: true,
     };
   const prompt = options.evidence.put(
     input.run.occurrence.kind === "thread-finished"
@@ -239,6 +240,7 @@ async function startOrRecover(
       kind: "failed",
       reason: "provider-launch-failed",
       message: "Code thread checkout is unavailable for the Automation first turn.",
+      sentNothing: true,
     };
   }
   const command: CodeOperationCommand = {

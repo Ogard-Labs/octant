@@ -1,4 +1,8 @@
-import type { NativeHarnessShellPort, NativeHarnessShellRun } from "../harness/nativeHarnessTools";
+import {
+  withheldShellRun,
+  type NativeHarnessShellPort,
+  type NativeHarnessShellRun,
+} from "../harness/nativeHarnessTools";
 import type { ServerAddress, ServerConnection } from "./serverConnection";
 
 /**
@@ -42,6 +46,7 @@ export function createServerShell(options: ServerShellOptions): NativeHarnessShe
           status: "unavailable",
           output: "The server is no longer registered, so the command did not run anywhere.",
           truncated: false,
+          launched: false,
         };
       }
       const call = await options.connection.run(server, {
@@ -63,8 +68,18 @@ export function createServerShell(options: ServerShellOptions): NativeHarnessShe
           : call.status === "unreachable"
             ? {
                 status: "unavailable",
-                output: `The server could not be reached (${call.message}). The command did not run here or there.`,
-                truncated: false,
+                ...(call.notStarted === true
+                  ? {
+                      output: `The server could not be reached (${call.message}). The command did not run here or there.`,
+                      truncated: false,
+                      launched: false as const,
+                    }
+                  : {
+                      // ssh ran, and the server starts the script as soon as
+                      // it answers, so the command may have run there.
+                      output: `The connection to the server failed (${call.message}). The command may have run there; its result is unknown.`,
+                      truncated: false,
+                    }),
               }
             : {
                 status: call.status,
@@ -83,9 +98,7 @@ export function createServerShell(options: ServerShellOptions): NativeHarnessShe
       } catch {
         recorded = "unavailable";
       }
-      return recorded === "unavailable"
-        ? { status: "unavailable", output: "", truncated: false }
-        : run;
+      return recorded === "unavailable" ? withheldShellRun(run) : run;
     },
   };
 }

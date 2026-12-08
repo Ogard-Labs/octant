@@ -38,6 +38,8 @@ import {
   decodeBrowserSurfaceFindRequest,
   decodeBrowserSurfaceZoomRequest,
   decodeCodeCheckoutOpenRequest,
+  decodeTerminalPathOpenOutcome,
+  decodeTerminalPathOpenRequest,
   decodeCodeExternalEditorRequest,
   decodeFilesCloseRequest,
   type BrowserSurfaceFindIpcRequest,
@@ -64,6 +66,8 @@ import type {
   CaptureWindowPermissionOutcome,
   CaptureWindowResult,
   CodeCheckoutOpenRequest,
+  TerminalPathOpenOutcome,
+  TerminalPathOpenRequest,
   CodeExternalEditorRequest,
   CodeOperationApprovalAnchor,
   ForgetPairedComputerOutcome,
@@ -412,6 +416,9 @@ export interface OctantHostBridge {
   readonly openCodeExternalEditor: (request: CodeExternalEditorRequest) => Promise<void>;
   readonly listOpenInApplications: () => Promise<ReadonlyArray<OpenInApplicationDescriptor>>;
   readonly openCodeCheckoutInApplication: (request: CodeCheckoutOpenRequest) => Promise<void>;
+  readonly openTerminalPathInApplication: (
+    request: TerminalPathOpenRequest,
+  ) => Promise<TerminalPathOpenOutcome>;
   readonly openInNewWindow: (target: ProjectWindowTarget) => Promise<void>;
   readonly previewHandoff: (request: PreviewHandoffRequest) => Promise<void>;
   readonly requestCodeOperationApproval: (
@@ -529,8 +536,11 @@ export interface OctantHostBridge {
   readonly subscribeViewMenuCommand: (
     listener: (command: "toggle-sidebar" | "toggle-terminal" | "toggle-environment") => void,
   ) => () => void;
-  /** Reports the sidebar's chord, so the View menu shows the one the person set. */
-  readonly setViewMenuShortcuts: (shortcuts: { readonly "toggle-sidebar"?: string }) => void;
+  /** Reports the sidebar's and the terminal's chords, so the View menu shows the person's. */
+  readonly setViewMenuShortcuts: (shortcuts: {
+    readonly "toggle-sidebar"?: string;
+    readonly "toggle-terminal"?: string;
+  }) => void;
   /** Prepare to shut down… from the menu, or Move threads first… from the quit confirmation. */
   readonly subscribePrepareToShutDown?: (
     listener: (request: { readonly fromQuit: boolean }) => void,
@@ -1068,6 +1078,12 @@ export function createHostBridge(
         decodeCodeCheckoutOpenRequest(request),
       ).then(() => undefined);
     },
+    openTerminalPathInApplication: (request: TerminalPathOpenRequest) => {
+      return invokeBrokered(
+        IPC_CHANNELS.openTerminalPathInApplication,
+        decodeTerminalPathOpenRequest(request),
+      ).then(decodeTerminalPathOpenOutcome);
+    },
     openInNewWindow: async (target: ProjectWindowTarget) => {
       validateProjectWindowTarget(target);
       await invoke(IPC_CHANNELS.openInNewWindow, target);
@@ -1522,13 +1538,17 @@ export function createHostBridge(
       ipc.on(IPC_CHANNELS.viewMenuCommand, receive);
       return () => ipc.removeListener(IPC_CHANNELS.viewMenuCommand, receive);
     },
-    setViewMenuShortcuts: (shortcuts: { readonly "toggle-sidebar"?: string }) => {
+    setViewMenuShortcuts: (shortcuts: {
+      readonly "toggle-sidebar"?: string;
+      readonly "toggle-terminal"?: string;
+    }) => {
       const sidebar = shortcuts["toggle-sidebar"];
+      const terminal = shortcuts["toggle-terminal"];
       void ipc
-        .invoke(
-          IPC_CHANNELS.viewMenuShortcuts,
-          typeof sidebar === "string" ? { "toggle-sidebar": sidebar } : {},
-        )
+        .invoke(IPC_CHANNELS.viewMenuShortcuts, {
+          ...(typeof sidebar === "string" ? { "toggle-sidebar": sidebar } : {}),
+          ...(typeof terminal === "string" ? { "toggle-terminal": terminal } : {}),
+        })
         .catch(() => undefined);
     },
     subscribeStartNewAgent: (listener: () => void) => {

@@ -45,6 +45,8 @@ import type {
   CaptureWindowPermissionOutcome,
   CaptureWindowResult,
   CodeCheckoutOpenRequest,
+  TerminalPathOpenOutcome,
+  TerminalPathOpenRequest,
   CodeDeepLink,
   CodeExternalEditorRequest,
   CodeOperationApprovalAnchor,
@@ -751,6 +753,10 @@ export interface OctantHostBridge
   readonly openCodeExternalEditor?: (request: CodeExternalEditorRequest) => Promise<void>;
   readonly listOpenInApplications?: () => Promise<ReadonlyArray<OpenInApplicationDescriptor>>;
   readonly openCodeCheckoutInApplication?: (request: CodeCheckoutOpenRequest) => Promise<void>;
+  /** Opens a path a terminal printed at its line in an editor; desktop only. */
+  readonly openTerminalPathInApplication?: (
+    request: TerminalPathOpenRequest,
+  ) => Promise<TerminalPathOpenOutcome>;
   readonly openInNewWindow?: (target: ProjectWindowTarget) => Promise<void> | void;
   readonly requestCodeOperationApproval?: (
     request: CodeOperationApprovalRequest,
@@ -917,7 +923,10 @@ export interface OctantHostBridge
     listener: (command: "toggle-sidebar" | "toggle-terminal" | "toggle-environment") => void,
   ) => () => void;
   /** Reports the sidebar's chord, so the native View menu shows the one the person set. */
-  readonly setViewMenuShortcuts?: (shortcuts: { readonly "toggle-sidebar"?: string }) => void;
+  readonly setViewMenuShortcuts?: (shortcuts: {
+    readonly "toggle-sidebar"?: string;
+    readonly "toggle-terminal"?: string;
+  }) => void;
   readonly subscribeStartNewAgent?: (listener: () => void) => () => void;
 }
 

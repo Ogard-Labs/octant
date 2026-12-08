@@ -1885,7 +1885,7 @@ describe("SettingsView", () => {
     navigateTo("Appearance");
     expect(headings()).toEqual(["Colour scheme", "Window", "Accessibility"]);
     navigateTo("Text");
-    expect(headings()).toEqual(["Typography", "Reading"]);
+    expect(headings()).toEqual(["Typography", "Reading", "Terminal"]);
   });
 
   it("opens Text on the row of a font link written when Appearance held it", () => {
