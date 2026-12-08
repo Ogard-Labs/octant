@@ -199,6 +199,13 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
             "orchestration coordinator planner workers instructions delegate providers models",
         },
         {
+          id: settingId("desktop-notifications"),
+          label: "Desktop notifications",
+          scope: "app",
+          keywords:
+            "desktop notifications banner sound alert off browser tab count failed turn usage limit approval question follow-up finished in-app notice toast open thread",
+        },
+        {
           id: settingId("host-phone-notifications"),
           label: "Phone notifications",
           scope: "host",
@@ -1737,6 +1744,18 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
           label: "Longest Browser wait",
           scope: "host",
           keywords: "browser wait minutes limit timeout page agent strict",
+        },
+        {
+          id: settingId("pick-component-property-reads"),
+          label: "Property reads per picked element",
+          scope: "host",
+          keywords: "pick element browser component source react vue svelte property reads limit",
+        },
+        {
+          id: settingId("pick-component-depth"),
+          label: "Objects deep per picked element",
+          scope: "host",
+          keywords: "pick element browser component source react vue svelte depth objects limit",
         },
         {
           id: settingId("child-run-wait-limit"),

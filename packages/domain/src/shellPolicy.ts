@@ -15,6 +15,10 @@ import {
 } from "@octant/contracts/browser-automation";
 import { DEFAULT_PAIRED_DEVICE_LIFETIME } from "@octant/contracts/remote-access";
 import {
+  DEFAULT_PICK_COMPONENT_DEPTH,
+  DEFAULT_PICK_COMPONENT_PROPERTY_READS,
+} from "@octant/contracts/product-feedback";
+import {
   DEFAULT_AUTO_COMPACT_OCTANT_WINDOW_PERCENT,
   DEFAULT_COMPLETED_THREAD_ARCHIVE_AFTER_DAYS,
   DEFAULT_OPEN_IN_APPLICATIONS,
@@ -249,6 +253,8 @@ export function defaultShellSettings(): ShellSettings {
     siblingThreadReadsPerTurn: DEFAULT_SIBLING_THREAD_READS_PER_TURN,
     siblingThreadWaitsPerTurn: DEFAULT_SIBLING_THREAD_WAITS_PER_TURN,
     browserWaitLimitMinutes: DEFAULT_BROWSER_WAIT_LIMIT_MINUTES,
+    pickComponentPropertyReads: DEFAULT_PICK_COMPONENT_PROPERTY_READS,
+    pickComponentDepth: DEFAULT_PICK_COMPONENT_DEPTH,
     childRunWaitLimitSeconds: DEFAULT_CHILD_RUN_WAIT_LIMIT_SECONDS,
     shieldDenialsInARow: DEFAULT_SHIELD_DENIALS_IN_A_ROW,
     shieldDenialsPerThread: DEFAULT_SHIELD_DENIALS_PER_THREAD,

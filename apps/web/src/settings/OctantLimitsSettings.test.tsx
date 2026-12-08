@@ -153,4 +153,36 @@ describe("Octant's own limits in Settings", () => {
     await user.type(waitInput, "11");
     expect(onSettingsChange).toHaveBeenLastCalledWith({ browserWaitLimitMinutes: 11 });
   });
+
+  it("changes the picker's property reads and depth on Settings › Limits", async () => {
+    const onSettingsChange = vi.fn();
+    render(
+      <OctantLimitsSettings
+        focusedSetting={undefined}
+        onSettingsChange={onSettingsChange}
+        settings={defaultShellSettings()}
+      />,
+    );
+    expect(
+      screen
+        .getByRole("group", { name: "Property reads per picked element setting" })
+        .querySelector(".setrow-default"),
+    ).toHaveTextContent("Default 32");
+    expect(
+      screen
+        .getByRole("group", { name: "Objects deep per picked element setting" })
+        .querySelector(".setrow-default"),
+    ).toHaveTextContent("Default 8");
+
+    const user = userEvent.setup();
+    for (const [label, nextValue, patch] of [
+      ["Property reads per picked element", "64", { pickComponentPropertyReads: 64 }],
+      ["Objects deep per picked element", "12", { pickComponentDepth: 12 }],
+    ] as const) {
+      const input = screen.getByRole("spinbutton", { name: label });
+      await user.clear(input);
+      await user.type(input, nextValue);
+      expect(onSettingsChange).toHaveBeenLastCalledWith(patch);
+    }
+  });
 });

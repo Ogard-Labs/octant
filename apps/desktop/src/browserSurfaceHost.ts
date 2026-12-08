@@ -4,7 +4,9 @@ import {
   normalizeNavigationUrl as normalizeUrl,
   onThisComputerOrNetwork,
   refusesPageNavigation,
+  pickReadsAddress,
   type BrowserFeedbackPointObservation,
+  type BrowserPickRead,
 } from "@octant/host-runtime";
 import { createPersistentBrowserOwner, type BrowserExecutionOwner } from "./persistentBrowserOwner";
 import { BrowserPageScript, type PageScriptTarget } from "./browserPageScript";
@@ -601,6 +603,8 @@ interface OwnedSurface {
         readonly expiresAt: number;
         readonly shellWindow: BrowserSurfaceShellWindowPort;
         readonly viewportBounds: { readonly width: number; readonly height: number };
+        /** Armed for the element picker, which reads any http or https page. */
+        readonly forPick: boolean;
         personInputs: number | undefined;
         /**
          * The armed page's own hover outline: one read in flight, whether one
@@ -2315,7 +2319,9 @@ export function createBrowserSurfaceHost(options: BrowserSurfaceHostOptions) {
               selection.tabId === owned.activeTabId &&
               selection.tabId === tabId &&
               selection.documentRevision === tab.documentRevision &&
-              originAllowed(view.webContents.getURL(), owned.policy.allowedOrigins) &&
+              (selection.forPick
+                ? pickReadsAddress(view.webContents.getURL())
+                : originAllowed(view.webContents.getURL(), owned.policy.allowedOrigins)) &&
               input.x >= 0 &&
               input.y >= 0 &&
               input.x <= bounds.width &&
@@ -2960,6 +2966,12 @@ export function createBrowserSurfaceHost(options: BrowserSurfaceHostOptions) {
       owner: BrowserSurfaceOwner,
       enabled: boolean,
       requestId: string,
+      /**
+       * Armed for the element picker: any http or https page may be pointed at.
+       * The flag grants nothing alone; only the server's pick asks for markup,
+       * and the read admits an unapproved page only when both are present.
+       */
+      forPick = false,
     ): BrowserSurfaceState => {
       const owned = surface(contextId);
       if (owned.owner.windowId !== owner.windowId || owned.owner.threadId !== owner.threadId) {
@@ -2982,12 +2994,15 @@ export function createBrowserSurfaceHost(options: BrowserSurfaceHostOptions) {
           owned.shellWindow === undefined ||
           owned.shellWindow.isDestroyed() ||
           owned.lastBounds === undefined ||
-          !originAllowed(tab.view.webContents.getURL(), owned.policy.allowedOrigins)
+          !(forPick
+            ? pickReadsAddress(tab.view.webContents.getURL())
+            : originAllowed(tab.view.webContents.getURL(), owned.policy.allowedOrigins))
         ) {
           throw new Error("Octant Browser selection is unavailable on this page.");
         }
         owned.pointSelection = {
           state: { status: "armed", requestId, selectionId: randomUUID() },
+          forPick: forPick === true,
           tabId: tab.tabId,
           documentRevision: tab.documentRevision,
           expiresAt: Date.now() + 60_000,
@@ -3464,6 +3479,7 @@ export function createBrowserSurfaceHost(options: BrowserSurfaceHostOptions) {
       signal: AbortSignal,
       selectionId: string,
       withMarkup = false,
+      pick?: BrowserPickRead,
     ): Promise<BrowserFeedbackPointObservation> => {
       const owned = surface(contextId);
       let checkObservation: () => void;
@@ -3474,6 +3490,10 @@ export function createBrowserSurfaceHost(options: BrowserSurfaceHostOptions) {
       }
       const selection = owned.pointSelection;
       const tab = owned.tabs.find((candidate) => candidate.tabId === owned.activeTabId);
+      // A selection armed for the picker, read with the server's markup request.
+      const picking = withMarkup && selection?.forPick === true;
+      const admits = (url: string) =>
+        picking ? pickReadsAddress(url) : originAllowed(url, owned.policy.allowedOrigins);
       const current = () => {
         try {
           checkObservation();
@@ -3503,7 +3523,7 @@ export function createBrowserSurfaceHost(options: BrowserSurfaceHostOptions) {
           owned.lastBounds.height === selection.viewportBounds.height &&
           owned.shellWindow !== undefined &&
           !owned.shellWindow.isDestroyed() &&
-          originAllowed(tab.view.webContents.getURL(), owned.policy.allowedOrigins)
+          admits(tab.view.webContents.getURL())
         );
       };
       if (tab === undefined || !current()) return { status: "unavailable", reason: "page-changed" };
@@ -3516,13 +3536,29 @@ export function createBrowserSurfaceHost(options: BrowserSurfaceHostOptions) {
               {
                 send,
                 current,
-                admits: (url) => originAllowed(url, owned.policy.allowedOrigins),
-                sensitive: () => hasSensitiveDocument(tab.view, true),
+                admits,
+                sensitive:
+                  withMarkup && pick?.readsSignInPages === true
+                    ? async () => false
+                    : () => hasSensitiveDocument(tab.view, true),
+                ...(withMarkup
+                  ? {
+                      frameSession: async (frameId: string, parent: string | undefined) =>
+                        (
+                          await autoAttachSurfaceFrames(
+                            send,
+                            frameTargetsOf(tab.view.webContents.debugger),
+                            parent,
+                          )
+                        ).get(frameId)?.sessionId,
+                    }
+                  : {}),
                 digest: (value) => createHash("sha256").update(value).digest("hex"),
               },
               point,
               captureSignal,
               withMarkup,
+              withMarkup ? pick?.componentRead : undefined,
             ),
           );
         } finally {

@@ -35,6 +35,7 @@ import { useDeviceApprovals } from "./deviceApprovals";
 import type { CitedFile } from "../markdown/citedFile";
 import type { CodeReviewFileRequest } from "../code/codeReviewNavigation";
 import { RemoteCodeThreadStart, RemoteWorkThreadStart } from "./RemoteThreadStart";
+import { HostProviderAccountsContext } from "../providers/hostProviderAccounts";
 import { ThreadNativeSetupProvider } from "../providers/ThreadNativeSetupControl";
 import { useProviderController } from "../providers/useProviderController";
 import { OctantBadge } from "../ui/base/OctantBadge";
@@ -324,7 +325,9 @@ function RemoteModeSurface(props: RemoteWorkspaceProps) {
   return (
     <>
       <ThreadNativeSetupProvider services={threadNativeSetupServices}>
-        {surface}
+        <HostProviderAccountsContext value={providerController.instances}>
+          {surface}
+        </HostProviderAccountsContext>
       </ThreadNativeSetupProvider>
       {props.actsAsHostPerson === true && props.mode !== "chat" ? (
         <RemoteAccessDefaults

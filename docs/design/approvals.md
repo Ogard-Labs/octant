@@ -1245,6 +1245,11 @@ settings sandbox on|off [--work]`. Only a window on this host or a device
     up to an hour, and the host refuses a wait past the setting; a Claude Code
     thread still ends one tool call at eleven minutes; maintainer decision,
     2026-11-19; built).
+  - **Element picker.** How many objects a pick lists to name a component
+    (32, up to 1,024) and how deep it follows them from the node (8, up to 64) are host settings with those defaults; past either, the pick adds the
+    element without its component
+    ([Picking an element](browser-captures.md#picking-an-element);
+    maintainer decision, 2026-12-07; built).
   - **Harness asks.** The native harness's 32 waiting approvals and 32
     waiting questions across the host apply under Strict only; outside
     Strict an ask waits until answered or its turn stops (maintainer

@@ -78,6 +78,15 @@ const unconfigured = navigatorSnapshot({
   threadId: null,
 });
 
+/**
+ * The composer is a lazily loaded chunk that renders after the import settles.
+ * On a loaded CI runner it arrived just past the default one-second wait
+ * (failed at 1,047 ms), so the wait is longer than the default.
+ */
+function findComposer(): Promise<HTMLElement> {
+  return screen.findByRole("textbox", { name: "Message" }, { timeout: 5_000 });
+}
+
 describe("NavigatorPanel", () => {
   it("opens the host's conversation and shows it as a thread the person can message", async () => {
     const requested: string[] = [];
@@ -91,34 +100,36 @@ describe("NavigatorPanel", () => {
 
     await waitFor(() => expect(requested).toEqual([String(NAVIGATOR_THREAD_ID)]));
     await act(() => vi.dynamicImportSettled());
-    expect(await screen.findByRole("textbox", { name: "Message" })).toBeInTheDocument();
+    expect(await findComposer()).toBeInTheDocument();
     expect(navigator.commands).toEqual([{ kind: "open-conversation" }]);
   });
 
   it("offers no composer on an existing conversation until opening has put it on the configured model", async () => {
     const requested: string[] = [];
-    let finishOpening: () => void = () => {};
-    const navigator = {
-      ...client({}),
-      execute: () =>
-        new Promise<{ kind: "conversation-opened"; snapshot: NavigatorAssistantSnapshot }>(
-          (resolve) => {
-            finishOpening = () =>
-              resolve({ kind: "conversation-opened", snapshot: navigatorSnapshot() });
-          },
-        ),
-    };
+    const opening = Promise.withResolvers<{
+      kind: "conversation-opened";
+      snapshot: NavigatorAssistantSnapshot;
+    }>();
+    const execute = vi.fn(() => opening.promise);
+    const navigator = { ...client({}), execute };
 
     render(<Harness client={navigator} conversation={navigatorConversation(requested)} />);
 
+    // "Opening Navigator…" can be on screen before the panel's effect has
+    // asked the host to open, so wait for the ask itself.
+    await waitFor(() => expect(execute).toHaveBeenCalledOnce());
     // The host already holds a conversation, but a turn sent now could still
     // run on the model it had before this open changes it.
-    expect(await screen.findByText("Opening Navigator…")).toBeInTheDocument();
+    expect(screen.getByText("Opening Navigator…")).toBeInTheDocument();
     expect(screen.queryByRole("textbox", { name: "Message" })).not.toBeInTheDocument();
+    expect(requested).toEqual([]);
 
-    await act(async () => finishOpening());
+    await act(async () =>
+      opening.resolve({ kind: "conversation-opened", snapshot: navigatorSnapshot() }),
+    );
+    await waitFor(() => expect(requested).toEqual([String(NAVIGATOR_THREAD_ID)]));
     await act(() => vi.dynamicImportSettled());
-    expect(await screen.findByRole("textbox", { name: "Message" })).toBeInTheDocument();
+    expect(await findComposer()).toBeInTheDocument();
   });
 
   it("opens nothing and offers no composer until a model is chosen", async () => {
@@ -233,7 +244,8 @@ describe("NavigatorPanel", () => {
 
   it("sends Report back into Navigator's conversation as the person's turn, not marked as typed", async () => {
     const user = userEvent.setup();
-    const conversation = navigatorConversation();
+    const requested: string[] = [];
+    const conversation = navigatorConversation(requested);
     const followed = decodeNavigatorFollowedThread({
       mode: "code",
       threadId: "dd000000-0000-4000-8000-000000000001",
@@ -257,6 +269,7 @@ describe("NavigatorPanel", () => {
         }}
       />,
     );
+    await waitFor(() => expect(requested).toEqual([String(NAVIGATOR_THREAD_ID)]));
     await act(() => vi.dynamicImportSettled());
 
     const report = await screen.findByRole("button", { name: "Report back" });

@@ -940,7 +940,48 @@ export function readChatNavigation(
                          AND json_type(edit.turn_json, '$.supersedes') IS NOT NULL
                      )
                  )
-             ) AS limit_waiting
+             ) AS limit_waiting,
+             (
+               SELECT attempt.attempt_id FROM chat_attempt_projection AS attempt
+               INNER JOIN chat_turn_projection AS stopped
+                 ON stopped.turn_id = attempt.turn_id
+               WHERE attempt.thread_id = thread.thread_id
+                 AND json_extract(attempt.attempt_json, '$.outcome') = 'failed'
+                 AND json_type(stopped.turn_json, '$.rewound') IS NULL
+                 -- A branch's copies of its source's turns failed there, not here.
+                 AND stopped.sequence > coalesce(
+                   json_extract(thread.thread_json, '$.branchedFrom.carriedTurnCount'), 0
+                 )
+                 -- An edit that revised this turn replaced it, even when the
+                 -- edit was rewound afterwards: the conversation no longer
+                 -- holds the failed turn.
+                 AND NOT EXISTS (
+                   SELECT 1 FROM chat_turn_projection AS edit
+                   WHERE edit.thread_id = thread.thread_id
+                     AND edit.sequence > stopped.sequence
+                     AND json_extract(edit.turn_json, '$.supersedes') = stopped.turn_id
+                 )
+                 -- The same conditions as limit_waiting: no retry has replaced
+                 -- this attempt and no later turn has passed it.
+                 AND json_extract(stopped.turn_json, '$.attempts[#-1].id') = attempt.attempt_id
+                 AND NOT EXISTS (
+                   SELECT 1 FROM chat_turn_projection AS later
+                   WHERE later.thread_id = thread.thread_id
+                     AND later.sequence > stopped.sequence
+                     AND json_type(later.turn_json, '$.rewound') IS NULL
+                     AND NOT EXISTS (
+                       SELECT 1 FROM chat_turn_projection AS edit
+                       WHERE edit.thread_id = thread.thread_id
+                         AND edit.sequence > later.sequence
+                         AND json_type(edit.turn_json, '$.rewound') IS NOT NULL
+                         AND json_type(edit.turn_json, '$.supersedes') IS NOT NULL
+                     )
+                 )
+               -- A rewound edit can leave two failed turns unpassed; the
+               -- newest one is the current stop.
+               ORDER BY stopped.sequence DESC
+               LIMIT 1
+             ) AS latest_failed_attempt
       FROM chat_thread_projection AS thread
       LEFT JOIN thread_follow_up_projection AS follow_up
         ON follow_up.thread_id = thread.thread_id
@@ -954,6 +995,7 @@ export function readChatNavigation(
     readonly follow_up_open: number;
     readonly executing: number;
     readonly limit_waiting: number;
+    readonly latest_failed_attempt: string | null;
   }>;
   return rows.map((row) => {
     assertChatProjectionSchema(row.schema_version);
@@ -961,6 +1003,9 @@ export function readChatNavigation(
     // Only a thread whose stop may still be current reads its turn order: a
     // retried or passed stop leaves its waiting attempt in history for good.
     const limited = row.limit_waiting === 1 ? readChatLimitedFact(connection, thread) : undefined;
+    // Names the stopped attempt, so a client tells a retry that stopped again
+    // from the stop it already announced.
+    const stoppedAttemptId = limited?.attemptId ?? row.latest_failed_attempt ?? undefined;
     return decodeChatNavigationThread({
       id: thread.id,
       ...(thread.projectId === undefined ? {} : { projectId: thread.projectId }),
@@ -970,18 +1015,20 @@ export function readChatNavigation(
       lastSequence: row.last_sequence,
       followUpOpen: row.follow_up_open === 1,
       executing: row.executing === 1,
-      ...(limited === undefined ? {} : { limited }),
+      ...(limited === undefined ? {} : { limited: limited.limited }),
+      ...(row.latest_failed_attempt === null ? {} : { latestTurnFailed: true }),
+      ...(stoppedAttemptId === undefined ? {} : { stoppedAttemptId }),
       ...(thread.completedAt === undefined ? {} : { completedAt: thread.completedAt }),
       ...(thread.snooze === undefined ? {} : { snooze: thread.snooze }),
     });
   });
 }
 
-/** The current usage-limit stop on a thread's latest active turn, if any. */
+/** The current usage-limit stop on a thread's latest active turn, if any, and its attempt. */
 function readChatLimitedFact(
   connection: SqliteConnection,
   thread: ChatThread,
-): ThreadUsageLimited | undefined {
+): { readonly limited: ThreadUsageLimited; readonly attemptId: string } | undefined {
   const turnId = readTurnIds(connection, thread.id).active.at(-1);
   if (turnId === undefined) return undefined;
   const row = connection
@@ -1001,7 +1048,9 @@ function readChatLimitedFact(
     turnId,
     attemptId: String(attempt.id),
   });
-  return stop === undefined ? undefined : limitedThreadFact(stop.limit);
+  return stop === undefined
+    ? undefined
+    : { limited: limitedThreadFact(stop.limit), attemptId: String(attempt.id) };
 }
 
 export function readChatThreadView(

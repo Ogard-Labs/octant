@@ -209,12 +209,16 @@ export type AttentionReason =
   | "turn-finished"
   | "approval-required"
   | "question-asked"
-  | "follow-up-due";
+  | "follow-up-due"
+  | "turn-failed"
+  | "usage-limited";
 
 export interface AttentionNotificationRequest {
   readonly reason: AttentionReason;
   readonly threadTitle: string;
   readonly detail?: string;
+  /** Octant plays its own sound for this banner; show it without the system sound. */
+  readonly silent?: true;
 }
 
 /**

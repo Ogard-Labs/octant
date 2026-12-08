@@ -53,7 +53,10 @@ export interface ChatThreadActionsMenuProps {
    * Present when the thread's provider has other accounts set up. The host
    * decides whether the move is allowed; the menu only offers it.
    */
-  readonly moveToAccount?: Pick<MoveToAccountDialogProps, "accounts" | "onMove"> & {
+  readonly moveToAccount?: Pick<
+    MoveToAccountDialogProps,
+    "accounts" | "continuesOn" | "copiesSession" | "onMove"
+  > & {
     /** Why the move is not available now; the item shows it, disabled. */
     readonly unavailableReason?: string;
   };
@@ -302,6 +305,8 @@ export function ChatThreadActionsMenu(props: ChatThreadActionsMenuProps) {
         {accountMoveOpen && props.moveToAccount !== undefined ? (
           <MoveToAccountDialog
             accounts={props.moveToAccount.accounts}
+            continuesOn={props.moveToAccount.continuesOn}
+            copiesSession={props.moveToAccount.copiesSession}
             onClose={() => setAccountMoveOpen(false)}
             onMove={props.moveToAccount.onMove}
           />

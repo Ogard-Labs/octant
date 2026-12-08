@@ -322,7 +322,11 @@ import {
   loadAssignedLinearIssuesAcrossAccounts,
 } from "./inbox/loadAssignedLinearIssues";
 import { useInboxAssignedWork } from "./inbox/useInboxAssignedWork";
-import { collectThreadAttentionSignals } from "./notifications/collectThreadAttention";
+import {
+  collectThreadAttentionSignals,
+  collectThreadStops,
+} from "./notifications/collectThreadAttention";
+import { AttentionNotices } from "./notifications/AttentionNotices";
 import { nextWaitingThread } from "./notifications/nextWaitingThread";
 import { evaluateThreadAttention } from "./notifications/threadAttention";
 import { useThreadAttentionNotifications } from "./notifications/useThreadAttentionNotifications";
@@ -3589,10 +3593,29 @@ function LaunchedShell(
     setReplyDetailNotice(next);
     return true;
   });
-  useThreadAttentionNotifications({
+  // A failed or usage-limited turn raises its own notification but stays out
+  // of the signals above, so the Inbox, the badge and the jump never list it.
+  const threadStops = useMemo(
+    () =>
+      collectThreadStops({
+        chatThreads: chatController.navigation,
+        workThreads: workNavigation.navigation,
+        codeThreads: codeController.navigation,
+      }),
+    [chatController.navigation, workNavigation.navigation, codeController.navigation],
+  );
+  const attentionNotifications = useThreadAttentionNotifications({
     ...(props.hostBridge === undefined ? {} : { hostBridge: props.hostBridge }),
     signals: attentionSignals,
+    stops: threadStops,
     ...(watchedThreadId === undefined ? {} : { watchedThreadId }),
+    // What each mode's first loaded list holds was already waiting when the
+    // window loaded: it gets no sound and no in-app notice.
+    loadedSources: [
+      ...(chatController.status === "ready" ? (["chat"] as const) : []),
+      ...(workNavigation.status === "ready" ? (["work"] as const) : []),
+      ...(codeController.status === "ready" ? (["code"] as const) : []),
+    ],
   });
   // The row count mirrors the dock badge: distinct threads waiting, minus the
   // one the user is looking at, whose signal the open thread already answers.
@@ -11882,6 +11905,18 @@ function LaunchedShell(
             />
           </Suspense>
         </LazyPartBoundary>
+        <AttentionNotices
+          notices={attentionNotifications.notices}
+          onDismiss={attentionNotifications.dismissNotice}
+          onOpenThread={(item) =>
+            openCommandThread({
+              threadId: item.threadId,
+              title: item.title,
+              mode: item.source,
+              ...(item.projectId === undefined ? {} : { projectId: item.projectId }),
+            })
+          }
+        />
         {updateReadyNotice ? (
           <OctantToast
             action={{

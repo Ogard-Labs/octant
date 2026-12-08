@@ -37,6 +37,12 @@ import {
   MAX_THREAD_MESSAGES_PER_TURN_SETTING,
   type ShellSettings,
 } from "@octant/contracts/shell";
+import {
+  DEFAULT_PICK_COMPONENT_DEPTH,
+  DEFAULT_PICK_COMPONENT_PROPERTY_READS,
+  MAX_PICK_COMPONENT_DEPTH_SETTING,
+  MAX_PICK_COMPONENT_PROPERTY_READS_SETTING,
+} from "@octant/contracts/product-feedback";
 import { OctantNumberStepper } from "../ui/base/OctantNumberStepper";
 import { OctantSwitch } from "../ui/base/OctantSwitch";
 import { SettingRow, SettingsSection } from "./primitives";
@@ -54,6 +60,8 @@ type LimitKey =
   | "siblingThreadReadsPerTurn"
   | "siblingThreadWaitsPerTurn"
   | "browserWaitLimitMinutes"
+  | "pickComponentPropertyReads"
+  | "pickComponentDepth"
   | "childRunWaitLimitSeconds"
   | "shieldDenialsInARow"
   | "shieldDenialsPerThread"
@@ -263,6 +271,31 @@ const SECTIONS: ReadonlyArray<{ readonly title: string; readonly rows: ReadonlyA
           suffix: "s",
           defaultValue: DEFAULT_CHILD_RUN_WAIT_LIMIT_SECONDS,
           max: MAX_CHILD_RUN_WAIT_LIMIT_SECONDS_SETTING,
+        },
+      ],
+    },
+    {
+      title: "Pick element",
+      rows: [
+        {
+          key: "pickComponentPropertyReads",
+          id: "pick-component-property-reads",
+          label: "Property reads per picked element",
+          description:
+            "How many of a picked element's objects the Browser may list to find its component and source.",
+          more: "Past it, the pick still adds the element, without the component.",
+          defaultValue: DEFAULT_PICK_COMPONENT_PROPERTY_READS,
+          max: MAX_PICK_COMPONENT_PROPERTY_READS_SETTING,
+        },
+        {
+          key: "pickComponentDepth",
+          id: "pick-component-depth",
+          label: "Objects deep per picked element",
+          description:
+            "How many objects deep the Browser may follow from a picked element to find its component.",
+          more: "Past it, the pick still adds the element, without the component.",
+          defaultValue: DEFAULT_PICK_COMPONENT_DEPTH,
+          max: MAX_PICK_COMPONENT_DEPTH_SETTING,
         },
       ],
     },

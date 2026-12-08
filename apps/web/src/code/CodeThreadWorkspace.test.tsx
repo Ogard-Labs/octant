@@ -3732,9 +3732,22 @@ describe("CodeThreadWorkspace", () => {
   });
 
   it("marks a provider handoff between replayed assistant turns", () => {
+    const base = controller();
+    const view = base.activeView!;
     render(
       <CodeThreadWorkspace
-        controller={controller({
+        controller={{
+          ...base,
+          // The thread stays on the provider of its last reply, so the only
+          // boundary is the recorded one in the transcript.
+          activeView: {
+            ...view,
+            thread: {
+              ...view.thread,
+              providerInstanceId: alternateProviderId,
+              modelId: alternateModelId,
+            },
+          },
           conversation: [
             {
               id: "turn:assistant-one",
@@ -3753,7 +3766,7 @@ describe("CodeThreadWorkspace", () => {
               status: "completed",
             },
           ],
-        })}
+        }}
         providerGroups={[providerGroup(), alternateProviderGroup()]}
         threadId={threadId}
       />,
@@ -4115,12 +4128,219 @@ describe("CodeThreadWorkspace", () => {
       />,
     );
 
-    const disclosure = screen.getByText(/Your next message starts a new session on/);
-    expect(disclosure).toHaveTextContent("hidden reasoning and the");
-    // It stays until the next message, so it is a card that wraps, not the
-    // one-line passing message.
-    expect(disclosure.closest(".composer-notice")).not.toBeNull();
-    expect(disclosure.closest(".composer-progress")).toBeNull();
+    const note = within(document.querySelector(".composer-handoff") as HTMLElement).getByText(
+      /Your next message starts a new session/,
+    );
+    expect(note).toHaveTextContent("hidden reasoning and the previous session do not carry over");
+    // It is the transcript's own boundary above the box, not a notice card and
+    // not the one-line passing message, which cut it in a narrow pane.
+    const boundary = note.closest(".transcript-handoff");
+    expect(boundary).toHaveAttribute("data-handoff-pending", "true");
+    expect(boundary?.closest(".composer-handoff")).not.toBeNull();
+    expect(note.closest(".composer-notice")).toBeNull();
+    expect(note.closest(".composer-progress")).toBeNull();
+    expect(
+      within(boundary as HTMLElement).getByRole("separator", {
+        hidden: true,
+        name: /^Context handoff from /,
+      }),
+    ).toBeInTheDocument();
+    // Said once, by the status region that describes the prompt.
+    expect(document.querySelector(".composer-input")).toHaveAccessibleDescription(
+      /Context handoff from .*\. Your next message starts a new session\./,
+    );
+  });
+
+  it("does not draw the boundary under a message that is already crossing it", () => {
+    // The switching turn is running and its handoff is not journaled yet, so
+    // the last finished reply still names the old provider. The message above
+    // is the one crossing the boundary, not the next one.
+    const base = controller({ turnStatus: "running" });
+    const view = base.activeView!;
+    render(
+      <CodeThreadWorkspace
+        controller={{
+          ...base,
+          activeView: {
+            ...view,
+            thread: {
+              ...view.thread,
+              providerInstanceId: alternateProviderId,
+              modelId: alternateModelId,
+            },
+          },
+          conversation: [
+            {
+              id: "turn:assistant-one",
+              role: "assistant",
+              text: "The first pass is complete.",
+              providerInstanceId: providerId,
+              modelId,
+              status: "completed",
+            },
+            { id: "turn:user-two", role: "user", text: "Take over on provider two." },
+          ],
+        }}
+        providerGroups={[providerGroup(), alternateProviderGroup()]}
+        threadId={threadId}
+      />,
+    );
+
+    expect(document.querySelector(".composer-handoff")).toBeNull();
+    expect(screen.queryByText(/Your next message starts a new session/)).not.toBeInTheDocument();
+  });
+
+  it("says before sending that a thread moved to another account of its provider may keep its session", () => {
+    const base = controller();
+    const view = base.activeView!;
+    const account = (group: PickerGroup, displayName: string): PickerGroup =>
+      ({ ...group, instance: { ...group.instance, driverKind: "claude", displayName } }) as never;
+    render(
+      <CodeThreadWorkspace
+        controller={{
+          ...base,
+          activeView: {
+            ...view,
+            thread: {
+              ...view.thread,
+              providerInstanceId: alternateProviderId,
+              modelId: alternateModelId,
+            },
+          },
+          conversation: [
+            {
+              id: "turn:assistant-one",
+              role: "assistant",
+              text: "The first pass is complete.",
+              providerInstanceId: providerId,
+              modelId,
+              status: "completed",
+            },
+          ],
+        }}
+        providerGroups={[
+          account(providerGroup(), "Claude Personal"),
+          account(alternateProviderGroup(), "Claude Work"),
+        ]}
+        threadId={threadId}
+      />,
+    );
+
+    const boundary = document.querySelector<HTMLElement>(".composer-handoff");
+    expect(boundary).not.toBeNull();
+    const note = within(boundary as HTMLElement).getByText(
+      /Your next message continues on the new account/,
+    );
+    expect(note).toHaveTextContent("The provider's own session is copied there when it can be");
+    const separator = within(boundary as HTMLElement).getByRole("separator", {
+      hidden: true,
+      name: "Context handoff from Claude Personal — Model One to Claude Work — Model Two",
+    });
+    expect(separator).toHaveTextContent("Claude Personal · Model One");
+    expect(separator).toHaveTextContent("Claude Work · Model Two");
+    expect(screen.queryByText(/starts a new session/)).not.toBeInTheDocument();
+  });
+
+  it("promises a copied session on another account only to a thread that holds one here: not to a fork that has run no turn of its own, one rewound since its last session, or one moved into its own worktree", async () => {
+    const user = userEvent.setup();
+    const base = controller();
+    const view = base.activeView!;
+    // Both accounts list both models, as two accounts of one provider do.
+    const models = [providerGroup(), alternateProviderGroup()].flatMap(
+      (group) => group.sections[0]?.models ?? [],
+    );
+    const account = (group: PickerGroup, displayName: string): PickerGroup =>
+      ({
+        ...group,
+        instance: { ...group.instance, driverKind: "claude", displayName, enabled: true },
+        sections: [{ ...group.sections[0], models }],
+      }) as never;
+    const workspace = (
+      reply: Partial<CodeController["conversation"][number]>,
+      state: Partial<CodeController>,
+    ) => (
+      <CodeThreadWorkspace
+        controller={{
+          ...base,
+          ...state,
+          activeView: {
+            ...view,
+            thread: {
+              ...view.thread,
+              providerInstanceId: alternateProviderId,
+              modelId: alternateModelId,
+            },
+          },
+          conversation: [
+            {
+              id: "turn:assistant-one",
+              role: "assistant",
+              text: "The first pass is complete.",
+              providerInstanceId: providerId,
+              modelId,
+              status: "completed",
+              ...reply,
+            },
+          ],
+        }}
+        providerGroups={[
+          account(providerGroup(), "Claude Personal"),
+          account(alternateProviderGroup(), "Claude Work"),
+        ]}
+        threadId={threadId}
+      />
+    );
+    const dialogSentence = async () => {
+      await chooseFromAddMenu(user, "Thread info");
+      await user.click(await screen.findByRole("button", { name: "This thread's account" }));
+      await user.click(await screen.findByRole("menuitem", { name: "Move to account…" }));
+      return screen.findByText(/handed over as text/);
+    };
+
+    // The reply shown is the source's: its session stays with the source, and
+    // the host starts the fork's first session from text, as Forked context.
+    const fork = render(workspace({ sourceThreadId: "source-thread" as never }, {}));
+    const forked = document.querySelector<HTMLElement>(".composer-handoff");
+    expect(
+      within(forked as HTMLElement).getByRole("separator", {
+        hidden: true,
+        name: "Forked context from Claude Personal — Model One to Claude Work — Model Two",
+      }),
+    ).toBeInTheDocument();
+    expect(forked).toHaveTextContent("The forked conversation goes as text");
+    expect(forked).not.toHaveTextContent("copied");
+    expect(await dialogSentence()).not.toHaveTextContent("copied");
+    fork.unmount();
+
+    // The thread's own reply, on the checkout it is still on, left a session
+    // the host can copy.
+    const own = render(workspace({ checkoutId: view.thread.checkoutId }, {}));
+    expect(document.querySelector(".composer-handoff")).toHaveTextContent(
+      "The provider's own session is copied there when it can be",
+    );
+    own.unmount();
+
+    // A rewound thread's session still holds the removed turns, so the host
+    // neither resumes nor copies it.
+    const rewind = render(workspace({}, { rewoundAfterSession: true }));
+    const rewound = document.querySelector<HTMLElement>(".composer-handoff");
+    expect(rewound).toHaveTextContent("Your next message starts a new session");
+    expect(rewound).not.toHaveTextContent("copied");
+    expect(await dialogSentence()).not.toHaveTextContent("copied");
+    rewind.unmount();
+
+    // Moved into its own worktree, the thread left its session with the
+    // folder it ran in: the host starts a new one from text on any account,
+    // also on the one that reply ran on.
+    render(workspace({ checkoutId: "another-checkout" as never }, {}));
+    const moved = document.querySelector<HTMLElement>(".composer-handoff");
+    expect(moved).toHaveTextContent("Your next message starts a new session");
+    expect(moved).not.toHaveTextContent("copied");
+    const text = await dialogSentence();
+    expect(text).toHaveTextContent(
+      "Your next message starts a new session on the account you pick",
+    );
+    expect(text).not.toHaveTextContent("copied");
   });
 
   it("warns before sending that a thread switched to a model its provider cannot carry the session onto starts a new session", () => {
@@ -4153,7 +4373,9 @@ describe("CodeThreadWorkspace", () => {
       />,
     );
 
-    expect(screen.getByText(/Your next message starts a new session on/)).toBeInTheDocument();
+    expect(document.querySelector(".composer-handoff")).toHaveTextContent(
+      /Your next message starts a new session/,
+    );
   });
 
   it("does not warn of a new session when the provider can carry its session on to the new model", () => {
@@ -4189,7 +4411,7 @@ describe("CodeThreadWorkspace", () => {
       />,
     );
 
-    expect(screen.queryByText(/Your next message starts a new session on/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Your next message starts a new session/)).not.toBeInTheDocument();
   });
 
   it("does not promise another new session after a switching turn opened one and then stopped", () => {
@@ -4249,13 +4471,19 @@ describe("CodeThreadWorkspace", () => {
       />,
     );
 
-    expect(screen.queryByText(/Your next message starts a new session on/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Your next message starts a new session/)).not.toBeInTheDocument();
   });
 
   it("labels a model-only switch as a model switch rather than a provider handoff", () => {
+    const base = controller();
+    const view = base.activeView!;
     render(
       <CodeThreadWorkspace
-        controller={controller({
+        controller={{
+          ...base,
+          // The thread stays on the model of its last reply, so nothing is
+          // pending above the composer.
+          activeView: { ...view, thread: { ...view.thread, modelId: alternateModelId } },
           conversation: [
             {
               id: "turn:assistant-one",
@@ -4274,7 +4502,7 @@ describe("CodeThreadWorkspace", () => {
               status: "completed",
             },
           ],
-        })}
+        }}
         providerGroups={[providerGroup()]}
         threadId={threadId}
       />,

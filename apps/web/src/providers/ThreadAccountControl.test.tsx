@@ -35,6 +35,82 @@ describe("choosing a thread's account from its info panel", () => {
     expect(onUsageLimitHandoffChange).toHaveBeenCalledWith(personal);
   });
 
+  it("promises a copied session only when another account of the thread's provider holds one the host could copy", async () => {
+    const user = userEvent.setup();
+    const codex = "84000000-0000-4000-8000-0000000000b3" as never;
+    const control = (sessionAccountId: string | undefined) => (
+      <ThreadAccountControl
+        groups={[
+          ...groups,
+          {
+            instance: { id: codex, displayName: "Codex", driverKind: "codex", enabled: true },
+            readiness: "ready",
+            sections: [{ models: [{ model: { id: "model-a" } }] }],
+          } as never,
+        ]}
+        modelId={"model-a" as never}
+        onMove={vi.fn(async () => undefined)}
+        onUsageLimitHandoffChange={vi.fn(async () => undefined)}
+        providerInstanceId={work}
+        sessionAccountId={sessionAccountId as never}
+        usageLimitHandoff={undefined}
+      />
+    );
+    const dialogSentence = async () => {
+      await user.click(screen.getByRole("button", { name: "This thread's account" }));
+      await user.click(await screen.findByRole("menuitem", { name: "Move to account…" }));
+      return screen.findByText(/handed over as text/);
+    };
+
+    // The thread's last turn ran on this account: its session may come along.
+    const own = render(control(work));
+    expect(await dialogSentence()).toHaveTextContent(
+      "The provider's own session is copied there when it can be",
+    );
+    own.unmount();
+
+    // A fork that has run no turn of its own, a thread rewound since its last
+    // turn, or one in a Project on a server holds no session the host copies.
+    const none = render(control(undefined));
+    const text = await dialogSentence();
+    expect(text).toHaveTextContent(
+      "Your next message starts a new session on the account you pick",
+    );
+    expect(text).not.toHaveTextContent("copied");
+    none.unmount();
+
+    // The last reply ran on Codex and the person then picked this account:
+    // there is no Claude Code session to take to the next one.
+    render(control(codex));
+    expect(await dialogSentence()).not.toHaveTextContent("copied");
+  });
+
+  it("says which listed account already holds the session, beside what a move to the others does", async () => {
+    // The last turn ran on Personal and the thread is now on Work: moving back
+    // continues that session, while a third account gets a copy of it.
+    const user = userEvent.setup();
+    const third = "84000000-0000-4000-8000-0000000000b4" as never;
+    render(
+      <ThreadAccountControl
+        continuableSession={{ providerInstanceId: personal, modelId: "model-a" }}
+        groups={[...groups, account(third, "Team")]}
+        modelId={"model-a" as never}
+        onMove={vi.fn(async () => undefined)}
+        onUsageLimitHandoffChange={vi.fn(async () => undefined)}
+        providerInstanceId={work}
+        sessionAccountId={personal}
+        usageLimitHandoff={undefined}
+      />,
+    );
+    await user.click(screen.getByRole("button", { name: "This thread's account" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Move to account…" }));
+    const dialog = await screen.findByRole("dialog", { name: "Move to account" });
+    expect(dialog).toHaveTextContent("The provider's own session is copied there when it can be");
+    expect(dialog).toHaveTextContent(
+      "Personal already holds this conversation's session: your next message continues it there, and nothing is handed over.",
+    );
+  });
+
   it("offers Move to account and moves the thread to the account picked", async () => {
     const user = userEvent.setup();
     const onMove = vi.fn(async () => undefined);

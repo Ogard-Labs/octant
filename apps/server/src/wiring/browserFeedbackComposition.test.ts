@@ -192,3 +192,18 @@ it("composes the real persisted Code and hydrated Work feedback owner through se
     expect(existsSync(directory)).toBe(false);
   }
 });
+
+it("a pick outside Strict skips the sign-in check, and under Strict or for a note keeps it", () => {
+  const settings = { pickComponentPropertyReads: 48, pickComponentDepth: 6 };
+  expect(browser.feedbackPointRead({ withMarkup: true, strict: false, settings })).toEqual({
+    withMarkup: true,
+    componentRead: { propertyReads: 48, depth: 6 },
+    readsSignInPages: true,
+  });
+  expect(browser.feedbackPointRead({ withMarkup: true, strict: true, settings })).toEqual({
+    withMarkup: true,
+    componentRead: { propertyReads: 48, depth: 6 },
+  });
+  for (const strict of [false, true])
+    expect(browser.feedbackPointRead({ withMarkup: false, strict, settings })).toEqual({});
+});

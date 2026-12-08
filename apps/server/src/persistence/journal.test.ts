@@ -209,6 +209,8 @@ describe("Journal", () => {
         siblingThreadReadsPerTurn: 8,
         siblingThreadWaitsPerTurn: 4,
         browserWaitLimitMinutes: 10,
+        pickComponentPropertyReads: 32,
+        pickComponentDepth: 8,
         childRunWaitLimitSeconds: 120,
         shieldDenialsInARow: 3,
         shieldDenialsPerThread: 20,

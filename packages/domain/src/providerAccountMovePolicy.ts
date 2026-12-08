@@ -5,6 +5,7 @@ import type {
   ThreadUsageLimitHandoffOutcome,
 } from "@octant/contracts/usage-limit-handoff";
 import type { ModelPickerSelection, PickerGroup } from "./modelPickerPolicy";
+import { providerCopiesSessionBetweenAccounts } from "./providerPolicy";
 
 export type ProviderAccountMoveRefusal =
   | "unattended"
@@ -97,6 +98,30 @@ export function providerAccountMoveTargets(
       group.sections.some((section) =>
         section.models.some((picker) => String(picker.model.id) === String(selection.modelId)),
       ),
+  );
+}
+
+/**
+ * Whether a move to one of these accounts may keep the provider's own
+ * session, as the host decides it on the moved thread's next turn: the
+ * session is held by another account of the target's provider, and that
+ * provider's sessions can be copied between accounts. `sessionAccount` is the
+ * account the thread's latest turn ran on, which is not always the account
+ * the thread is on now: a thread whose last reply ran on another provider and
+ * was then pointed at one account holds no session to take to the next.
+ * Absent when the thread holds no session the host could copy at all.
+ */
+export function accountMoveMayCopySession(input: {
+  readonly sessionAccount: Pick<ProviderInstance, "id" | "driverKind"> | undefined;
+  readonly targets: ReadonlyArray<Pick<ProviderInstance, "id" | "driverKind">>;
+}): boolean {
+  const held = input.sessionAccount;
+  return (
+    held !== undefined &&
+    providerCopiesSessionBetweenAccounts(held.driverKind) &&
+    input.targets.some(
+      (target) => String(target.id) !== String(held.id) && target.driverKind === held.driverKind,
+    )
   );
 }
 

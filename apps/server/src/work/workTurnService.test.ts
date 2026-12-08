@@ -5993,6 +5993,27 @@ describe("WorkTurnService", () => {
       expect(run.mock.calls[1]?.[0].resumeCursor).toBeUndefined();
     });
 
+    it("says on the newest page that the thread was rewound, until it accepts another turn", async () => {
+      const fixture = serviceFixture({
+        turnRuntime: { run: vi.fn(async () => ({ kind: "completed" as const, response: "Done" })) },
+      });
+      const newest = async () =>
+        (await fixture.service.transcriptWindow(ids.window, ids.thread, { limit: 30 }))
+          .rewoundSinceLatestTurn;
+      await fixture.service.startFirstTurn(ids.window, startCommand());
+      await fixture.waitForIdle();
+      expect(await newest()).toBeUndefined();
+
+      // The removed turn's session still holds it, so the next turn neither
+      // resumes it nor copies it to another account, and a window says so.
+      await fixture.service.rewindThread(ids.window, rewindFrom(ids.request));
+      expect(await newest()).toBe(true);
+
+      await fixture.service.startFirstTurn(ids.window, secondCommand());
+      await fixture.waitForIdle(secondRequest);
+      expect(await newest()).toBeUndefined();
+    });
+
     it("refuses a turn whose thread a move froze while the turn was still being prepared", async () => {
       // Clear when the turn is admitted, held by the time its context is ready.
       let reads = 0;
