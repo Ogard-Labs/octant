@@ -58,7 +58,10 @@ import { ResearchRouter } from "../chat/research/researchRouter";
 import { WebSearchSettingsService } from "../webSearch/webSearchSettingsService";
 import { makeWebSearchCredentialBrokerClient } from "../providers/credentialBrokerClient";
 import { ThreadWorkService } from "../chat/threadWorkService";
-import { codeTurnExecutionPolicyReader } from "../code/codeTurnExecutionPolicy";
+import {
+  codeTurnAutoApproveReader,
+  codeTurnExecutionPolicyReader,
+} from "../code/codeTurnExecutionPolicy";
 import { RepositoryTestProcessPort } from "../code/repositoryTestProcessPort";
 import { nativeHarnessRecoveryBlockers } from "../harness/nativeHarnessRecovery";
 import { newestChatAttemptSession } from "../harness/nativeHarnessJournalLookup";
@@ -1161,6 +1164,10 @@ export function wireHarness(deps: HarnessDependencies) {
       personalSignInRefusals(persistence.readProviderInstance(providerInstanceId))
         ?.refusesBackgroundModelCalls,
     readTurnExecutionPolicy: (threadId) => readTurnExecutionPolicy(threadId),
+    readTurnAutoApprove: codeTurnAutoApproveReader({
+      readCodeThread: (threadId) => persistence.readCodeThread(threadId),
+      codeOperationRuntime: { threadWithActiveTurnPosture: codeParentActiveTurn },
+    }),
     // Work threads are reviewed at Auto as Code threads are; a Work turn's
     // level is its running turn's, else the thread's own.
     readWorkThread: (threadId) => workThreadProjection.read(threadId),

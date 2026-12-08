@@ -209,7 +209,10 @@ agent-created automations active at Full access**, on, whose description reads
 "An automation an agent suggests while its thread runs at Full access starts
 enabled, with no card. Off, it is created paused and waits for you to turn it
 on. An automation you asked for starts enabled at every level, and below Full
-access a suggested one waits for you to confirm its card." Each change is the
+access a suggested one waits for you to confirm its card.", and the switch
+**Confirm automations an agent repeats in its own thread**, off, whose
+description reads "An agent that sets up a repeating automation in its own thread waits for you to confirm its card." and whose More reads "Off, such an automation is created at once at the level of the turn that set it up. Plan never creates
+one, and under Strict it always waits for your card." Each change is the
 ordinary journaled settings replacement a local window or a device the host's
 own person paired makes; the server reads each value where it applies.
 

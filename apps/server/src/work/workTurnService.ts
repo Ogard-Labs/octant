@@ -335,6 +335,13 @@ export interface WorkTurnStartOptions {
    */
   readonly accessCeiling?: WorkAccess;
   /**
+   * The level a routine's run was given: the turn runs at it, whatever the
+   * thread's own level, since a routine runs at the level it was given.
+   * Set only by the routine dispatcher from the run's snapshot. Host-only:
+   * the wire command cannot carry it.
+   */
+  readonly runLevel?: WorkAccess;
+  /**
    * Set by the host's own usage-limit recovery when it dispatches the
    * authorized continuation: the send is not the person re-engaging, so it
    * must not wake a snooze or reopen a completion. Host-only: the wire
@@ -1856,13 +1863,17 @@ export class WorkTurnService {
       throw this.#failure("stale", THREAD_MOVING_REFUSAL);
     }
     const thread = await this.#threads.read(authenticatedWindowId, command.threadId);
-    // The level this turn runs at, fixed at admission: the thread's own,
-    // clamped to the caller's ceiling. It is journaled with the turn and is
-    // what the provider session starts with.
+    // The level this turn runs at, fixed at admission: a routine run's own
+    // level, otherwise the thread's, clamped to the caller's ceiling. A
+    // routine's level never overrides a Plan thread: its run is a Plan turn,
+    // as a message the person queued there would be. It is journaled with the
+    // turn and is what the provider session starts with.
     const turnAccess =
-      options?.accessCeiling === undefined
-        ? (thread?.access ?? DEFAULT_WORK_ACCESS)
-        : clampWorkAccess(thread?.access ?? DEFAULT_WORK_ACCESS, options.accessCeiling);
+      options?.runLevel !== undefined && thread?.access !== "plan"
+        ? options.runLevel
+        : options?.accessCeiling === undefined
+          ? (thread?.access ?? DEFAULT_WORK_ACCESS)
+          : clampWorkAccess(thread?.access ?? DEFAULT_WORK_ACCESS, options.accessCeiling);
     // Judged at that level, not only the thread's stored one, before anything
     // is journaled or started: on a host without Octant's sandbox a turn below
     // Full access runs with the provider's own approvals, and only Strict and
@@ -2270,15 +2281,19 @@ export class WorkTurnService {
       );
       if (connectorHistoryCurrent?.() !== true)
         throw this.#failure("unauthorized", CONNECTOR_HISTORY_HANDOFF_REFUSAL);
+      // A fresh turn starts a clean provider session with nothing handed
+      // over: it reads no earlier turn, so it resumes, hands over and
+      // rebuilds nothing, and a changed tool catalogue does not stop it.
+      const fresh = command.freshContext === true;
       const accountMove = await this.#carryMovedAccountSession(
         command,
         latest,
         projectRoot,
-        nativeConversation && server === undefined && command.toolCatalogHandoff !== true,
+        nativeConversation && server === undefined && command.toolCatalogHandoff !== true && !fresh,
       );
       // The turn the session decision reads: the moved session under the new
       // account when it came along, otherwise the latest turn as it stands.
-      const previous = accountMove.session ?? latest;
+      const previous = fresh ? undefined : (accountMove.session ?? latest);
       const catalogChanged =
         previous?.resumeCursor !== undefined &&
         String(previous.authority.providerInstanceId) ===
@@ -2388,7 +2403,7 @@ export class WorkTurnService {
       // starts again in a fresh session, as a Code thread rewound to its
       // first message does.
       const adopted =
-        previous === undefined && !this.#projection.rewoundSinceLatest(command.threadId)
+        previous === undefined && !fresh && !this.#projection.rewoundSinceLatest(command.threadId)
           ? thread?.adoptedSession
           : undefined;
       if (adopted !== undefined) {
@@ -2537,7 +2552,8 @@ export class WorkTurnService {
         server !== undefined ||
         command.delivery !== undefined ||
         options?.limitRecovery === true ||
-        options?.accessCeiling !== undefined
+        options?.accessCeiling !== undefined ||
+        options?.runLevel !== undefined
           ? undefined
           : this.#prepareProductFeedbackForTurn?.({
               windowId: authenticatedWindowId,
@@ -2546,9 +2562,8 @@ export class WorkTurnService {
               supportsImages: this.#modelReadsImages(command.authority),
               current: options?.admissionCurrent ?? (() => true),
             });
-      const priorTranscript = nativeConversation
-        ? []
-        : this.#priorTranscriptContributions(command.threadId);
+      const priorTranscript =
+        nativeConversation || fresh ? [] : this.#priorTranscriptContributions(command.threadId);
       // A sibling Work thread's messages reach this thread's next turn, as a
       // Code thread's do. Carrying marks the thread as having read outside
       // content before the text is returned. A failed read costs the turn its
@@ -2862,6 +2877,7 @@ export class WorkTurnService {
             ...(command.toolCatalogHandoff === undefined
               ? {}
               : { toolCatalogHandoff: command.toolCatalogHandoff }),
+            ...(fresh ? { freshContext: true } : {}),
             requestId: command.requestId,
             threadId: command.threadId,
             turnId: command.turnId,
@@ -4813,6 +4829,7 @@ export class WorkTurnService {
       String(existing.turnId) !== String(command.turnId) ||
       existing.prompt !== command.prompt ||
       (existing.toolCatalogHandoff === true) !== (command.toolCatalogHandoff === true) ||
+      (existing.freshContext === true) !== (command.freshContext === true) ||
       (existing.inputReceipt !== undefined &&
         existing.inputReceipt.policy !== (command.contextInputPolicy ?? "preserve")) ||
       JSON.stringify(existing.delivery ?? null) !== JSON.stringify(command.delivery ?? null) ||

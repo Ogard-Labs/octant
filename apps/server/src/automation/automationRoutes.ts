@@ -22,20 +22,25 @@ import {
   decodeRoutineProposalDecisionResult,
   decodeRoutineProposalList,
   decodeAutomationId,
+  decodeAutomationRunId,
   decodeAutomationQueryResponse,
   decodeProjectId,
   MAX_AUTOMATION_HISTORY_ENTRIES,
   MAX_AUTOMATION_QUERY_CURSOR_LENGTH,
   MAX_AUTOMATION_QUERY_LIMIT,
   type AutomationCommand,
+  type AutomationDefinitionDraft,
   type AutomationCommandFailure,
   type AutomationCommandResult,
   type AutomationDefinition,
+  type WorkAccess,
   type AutomationFinishWaitRemoteMember,
   type AutomationFinishWaitTargetCandidate,
   type AutomationId,
+  type AutomationTrigger,
   type AutomationMode,
   type AutomationRun,
+  type AutomationThreadId,
   type HostId,
   type ProjectId,
   type RoutineChangeRequest,
@@ -47,8 +52,12 @@ import { Schema } from "effect";
 import type { WindowId } from "@octant/contracts";
 import type { AutomationEventSourcePreparation } from "./automationEventSources";
 import {
+  AUTOMATION_THREAD_FOLDER_UNREACHABLE,
   defaultThreadFinishWaitExpiry,
   resolveNextAutomationOccurrence,
+  routineRunLevels,
+  triggerWithoutWebhookEndpoint,
+  type AutomationFollowUpThreadFacts,
   type ThreadFinishTargetFacts,
 } from "@octant/domain";
 import { ClientPrincipalError, WINDOW_CAPABILITY_HEADER } from "../clientPrincipal";
@@ -56,7 +65,7 @@ import { resolvePrincipalRouteContext, type PrincipalRouteContext } from "../pri
 import type { ProjectService } from "../projectService";
 import { isLoopbackHostname } from "../shellRoutes";
 import { WindowAuthorityError, type WindowAuthorityStore } from "../windowAuthorityStore";
-import type { AutomationCommandService } from "./automationCommandService";
+import type { AutomationCommandService, AutomationThreadTarget } from "./automationCommandService";
 import type { AutomationProjection } from "./automationProjection";
 import type { RoutineProposalService } from "./routineProposalService";
 import type { ThreadRoutineDraftInput, ThreadRoutineDraftResult } from "./threadRoutineDraft";
@@ -118,6 +127,33 @@ export interface AutomationRouteDependencies {
     readonly service: Pick<RoutineProposalService, "list" | "claim">;
     readonly draft: (proposal: ThreadRoutineDraftInput) => ThreadRoutineDraftResult;
   };
+  /**
+   * What the host knows now of a thread a person picked for a routine to run
+   * in, read in the routine's mode. Absent, no routine can be moved into a
+   * thread here.
+   */
+  readonly readRoutineThread?: (input: {
+    readonly mode: AutomationMode;
+    readonly threadId: AutomationThreadId;
+  }) => AutomationFollowUpThreadFacts;
+  /** Looks now at a thread's unreachable folder, so one put back counts before a refusal. */
+  readonly recheckRoutineThreadFolder?: (input: {
+    readonly mode: AutomationMode;
+    readonly threadId: AutomationThreadId;
+  }) => Promise<void>;
+  /**
+   * The level a thread runs at now, Auto included; absent where it cannot be
+   * read, which a device below Full is refused on.
+   */
+  readonly readThreadLevel?: (input: {
+    readonly mode: AutomationMode;
+    readonly threadId: string;
+  }) => WorkAccess | undefined;
+  /** The level a Project's new threads start at now; absent where it is not read. */
+  readonly readProjectLevel?: (input: {
+    readonly mode: AutomationMode;
+    readonly projectId: string;
+  }) => WorkAccess | undefined;
   /**
    * Reads a local target thread's current finish state (including baseline
    * completed turn id) when arming a `thread-finished` trigger or one-shot wait.
@@ -425,7 +461,10 @@ async function handleList(
     ...(cursor === undefined ? {} : { cursor }),
     includeThreadFinished,
   });
-  const items = page.items.filter((item) => accessible.get(String(item.projectId)) === item.mode);
+  const shown = shownToPrincipal(dependencies, context.principal);
+  const items = page.items
+    .filter((item) => accessible.get(String(item.projectId)) === item.mode)
+    .map((item) => ({ ...item, trigger: shown.summaryTrigger(item) }));
   const totals = dependencies.projection.totals({
     hostId: dependencies.hostId as HostId,
     mode,
@@ -487,14 +526,15 @@ async function handleGet(
   const finishWait = includeThreadFinished
     ? dependencies.projection.getFinishWait(automationId)
     : undefined;
+  const shown = shownToPrincipal(dependencies, context.principal);
   return jsonResponse(
     decodeAutomationQueryResponse({
       kind: "automation-detail",
       ...(fileSource === undefined ? {} : { fileSource }),
       ...(eventSource === undefined ? {} : { eventSource }),
       ...(finishWait === undefined ? {} : { finishWait }),
-      automation: definition,
-      runs: runs.runs,
+      automation: { ...definition, trigger: shown.trigger(definition, definition.trigger) },
+      runs: runs.runs.map((run) => shown.run(definition, run)),
     }),
     200,
     origin,
@@ -546,7 +586,9 @@ async function handleHistory(
     decodeAutomationQueryResponse({
       kind: "automation-history",
       automationId,
-      runs: page.runs,
+      runs: page.runs.map((run) =>
+        shownToPrincipal(dependencies, context.principal).run(definition, run),
+      ),
       ...(page.nextCursor === undefined ? {} : { nextCursor: page.nextCursor }),
     }),
     200,
@@ -659,11 +701,28 @@ async function handleCommand(
       origin,
     );
   }
-  const accessible = await accessibleProjects(dependencies, context);
-  const denial = authorizeCommandProject(dependencies, body, accessible);
-  if (denial !== undefined) {
-    return jsonResponse(decodeAutomationCommandResult(denial), 200, origin);
+  // A device the host's person did not pair at Full may lower a thread but
+  // never raise one to Full access, which is chosen at a window on this host
+  // or on a device they paired there. A routine's runs are held to the same
+  // line: such a device neither sets up or moves a routine where its runs
+  // would take Full access nor changes, resumes, runs or confirms a held run
+  // of one whose runs take it. Pausing and archiving stay open to it.
+  const gate = await gateRoutineChange(dependencies, context, body, (accessible) => ({
+    kind: "prepared",
+    value: accessible,
+    aboveGrant:
+      body.kind === "create-automation" ||
+      body.kind === "update-automation" ||
+      body.kind === "resume-automation" ||
+      body.kind === "run-now-automation" ||
+      body.kind === "confirm-automation-run"
+        ? routineCommandRunsAboveDeviceGrant(dependencies, context.principal, body, accessible)
+        : undefined,
+  }));
+  if (gate.kind === "refused") {
+    return jsonResponse(decodeAutomationCommandResult(gate.failure), 200, origin);
   }
+  const accessible = gate.value;
 
   let command = {
     ...body,
@@ -1059,12 +1118,23 @@ async function handleCommand(
       }),
     };
   }
+  let threadTarget: AutomationThreadTarget | undefined;
+  if (
+    (command.kind === "create-automation" || command.kind === "update-automation") &&
+    body.targetThreadId !== undefined
+  ) {
+    const checked = await checkRoutineThreadTarget(dependencies, accessible, command);
+    if (checked.kind === "refused")
+      return jsonResponse(decodeAutomationCommandResult(checked.failure), 200, origin);
+    threadTarget = checked.target;
+  }
   const result = dependencies.commands.execute(
     command,
     undefined,
     preparation,
     eventPreparation,
     remoteFinishTarget,
+    threadTarget,
   );
   if (
     result.kind === "automation-run-confirmed" ||
@@ -1080,7 +1150,11 @@ async function handleCommand(
       });
     }
   }
-  return jsonResponse(decodeAutomationCommandResult(result), 200, origin);
+  return jsonResponse(
+    decodeAutomationCommandResult(resultShownTo(dependencies, context.principal, result)),
+    200,
+    origin,
+  );
 }
 
 /**
@@ -1171,7 +1245,9 @@ async function handleProposalDecision(
       return jsonResponse(
         decodeRoutineProposalDecisionResult({
           kind: "routine-proposal-confirmed",
-          automation: changed.automation,
+          automation: shownToPrincipal(dependencies, context.principal).definition(
+            changed.automation,
+          ),
         }),
         200,
         origin,
@@ -1189,7 +1265,7 @@ async function handleProposalDecision(
     return jsonResponse(
       decodeRoutineProposalDecisionResult({
         kind: "routine-proposal-confirmed",
-        automation: result.automation,
+        automation: shownToPrincipal(dependencies, context.principal).definition(result.automation),
       }),
       200,
       origin,
@@ -1223,17 +1299,39 @@ async function createThreadRoutine(
   if (dependencies.proposals === undefined) {
     return commandFailure("unsupported", "Routines from a thread are unavailable on this host.");
   }
-  const built = dependencies.proposals.draft(proposal);
-  if (built.status === "refused") return commandFailure("invalid", built.message);
+  const proposals = dependencies.proposals;
+  // The draft reads the thread, so it is built only once the Project the
+  // request names has passed the Project check; the draft keeps that Project.
+  const gate = await gateRoutineChange(
+    dependencies,
+    context,
+    {
+      kind: "create-automation",
+      definition: { projectId: String(proposal.projectId), mode: proposal.mode },
+    },
+    () => {
+      const built = proposals.draft(proposal);
+      if (built.status === "refused")
+        return { kind: "refused", failure: commandFailure("invalid", built.message) };
+      return {
+        kind: "prepared",
+        value: built.draft,
+        aboveGrant: routineRunsAboveDeviceGrant(
+          dependencies,
+          context.principal,
+          built.draft,
+          built.draft.targetPolicy === "same-thread" ? String(proposal.threadId) : undefined,
+        ),
+      };
+    },
+  );
+  if (gate.kind === "refused") return gate.failure;
   const create = {
     kind: "create-automation",
     automationId: decodeAutomationId((dependencies.uuid ?? randomUUID)()),
     expectedVersion: 0,
-    definition: built.draft,
+    definition: gate.value,
   };
-  const accessible = await accessibleProjects(dependencies, context);
-  const denial = authorizeCommandProject(dependencies, create, accessible);
-  if (denial !== undefined) return denial;
   return dependencies.commands.execute(
     {
       ...create,
@@ -1296,6 +1394,16 @@ async function handleThreadRoutine(
   } catch {
     return failureResponse("Routine request is invalid.", 400, origin);
   }
+  // A one-time turn in the thread is a follow-up, which has its own way in.
+  if (request.targetPolicy === "same-thread" && request.trigger.kind === "once") {
+    return jsonResponse(
+      decodeAutomationCommandResult(
+        commandFailure("invalid", "Use Follow up later for a one-time turn in this thread."),
+      ),
+      200,
+      origin,
+    );
+  }
   const now = new Date((dependencies.now ?? Date.now)()).toISOString() as UtcTimestamp;
   const firstRunAt = resolveNextAutomationOccurrence({
     trigger: request.trigger,
@@ -1319,8 +1427,101 @@ async function handleThreadRoutine(
     taskPrompt: request.taskPrompt,
     trigger: request.trigger,
     missedRunPolicy: request.missedRunPolicy,
+    targetPolicy: request.targetPolicy,
+    ...(request.sessionPolicy === undefined ? {} : { sessionPolicy: request.sessionPolicy }),
   });
-  return jsonResponse(decodeAutomationCommandResult(result), 200, origin);
+  return jsonResponse(
+    decodeAutomationCommandResult(resultShownTo(dependencies, context.principal, result)),
+    200,
+    origin,
+  );
+}
+
+/**
+ * The thread a person picked for a routine to run in, used only once the host
+ * finds it live (not archived, done, or gone) in the routine's own Project and
+ * mode, a Project the person may open.
+ */
+async function checkRoutineThreadTarget(
+  dependencies: AutomationRouteDependencies,
+  accessible: ReadonlyMap<string, "chat" | "work" | "code">,
+  command: AutomationCommand,
+): Promise<
+  | { readonly kind: "verified"; readonly target: AutomationThreadTarget }
+  | { readonly kind: "refused"; readonly failure: AutomationCommandResult }
+> {
+  let checked: AutomationCommand;
+  try {
+    checked = decodeAutomationCommand(command);
+  } catch {
+    return { kind: "refused", failure: commandFailure("invalid", "The routine is invalid.") };
+  }
+  if (
+    (checked.kind !== "create-automation" && checked.kind !== "update-automation") ||
+    checked.targetThreadId === undefined
+  )
+    return { kind: "refused", failure: commandFailure("invalid", "The routine is invalid.") };
+  const definition = checked.definition;
+  // A thread is named only for a routine that runs in one, so the route and
+  // the command service read where it lands the same way.
+  if (definition.targetPolicy !== "same-thread")
+    return {
+      kind: "refused",
+      failure: commandFailure(
+        "invalid",
+        "A thread is picked only for an automation that runs in a thread.",
+      ),
+    };
+  if (dependencies.readRoutineThread === undefined)
+    return {
+      kind: "refused",
+      failure: commandFailure(
+        "unsupported",
+        "Automations cannot run in a thread on this computer.",
+      ),
+    };
+  if (accessible.get(String(definition.projectId)) !== definition.mode)
+    return {
+      kind: "refused",
+      failure: commandFailure(
+        "unauthorized",
+        "You can only pick a thread in a Project you can open.",
+      ),
+    };
+  const target = { mode: definition.mode, threadId: checked.targetThreadId };
+  const thread = dependencies.readRoutineThread(target);
+  if (
+    thread.kind !== "present" ||
+    thread.archived ||
+    thread.done ||
+    thread.projectId !== String(definition.projectId)
+  )
+    return {
+      kind: "refused",
+      failure: commandFailure(
+        "invalid",
+        "Pick an open thread of this automation's mode in its own Project.",
+      ),
+    };
+  // Saved there, its first run would pause it for the same reason. The folder
+  // is looked at again only now, once the thread is known to be this
+  // routine's own: looking journals what it sees, which no request may cause
+  // in a Project it cannot open.
+  let unreachable = thread.checkoutUnavailable === true;
+  if (unreachable) {
+    await dependencies.recheckRoutineThreadFolder?.(target).catch(() => undefined);
+    const again = dependencies.readRoutineThread(target);
+    unreachable = again.kind !== "present" || again.checkoutUnavailable === true;
+  }
+  if (unreachable)
+    return {
+      kind: "refused",
+      failure: commandFailure(
+        "invalid",
+        `${AUTOMATION_THREAD_FOLDER_UNREACHABLE}, so an automation cannot run in it.`,
+      ),
+    };
+  return { kind: "verified", target: { threadId: checked.targetThreadId } };
 }
 
 /** The plain name a follow-up a person set up from the thread goes by. */
@@ -1350,13 +1551,21 @@ async function handleFollowUp(
     const result = await armThreadFinishFollowUp(dependencies, context, request, nowMs, () =>
       isFinishWaitArmerStillCurrent(dependencies, context, httpRequest),
     );
-    return jsonResponse(decodeAutomationCommandResult(result), 200, origin);
+    return jsonResponse(
+      decodeAutomationCommandResult(resultShownTo(dependencies, context.principal, result)),
+      200,
+      origin,
+    );
   }
   if (request.kind === "arm-routine-finish-wait") {
     const result = await armRoutineFinishWait(dependencies, context, request, nowMs, () =>
       isFinishWaitArmerStillCurrent(dependencies, context, httpRequest),
     );
-    return jsonResponse(decodeAutomationCommandResult(result), 200, origin);
+    return jsonResponse(
+      decodeAutomationCommandResult(resultShownTo(dependencies, context.principal, result)),
+      200,
+      origin,
+    );
   }
   if (Date.parse(request.scheduledAt) <= nowMs) {
     return jsonResponse(
@@ -1380,7 +1589,11 @@ async function handleFollowUp(
       missedRunPolicy: "run-once",
       targetPolicy: "same-thread",
     });
-    return jsonResponse(decodeAutomationCommandResult(result), 200, origin);
+    return jsonResponse(
+      decodeAutomationCommandResult(resultShownTo(dependencies, context.principal, result)),
+      200,
+      origin,
+    );
   }
   if (dependencies.historyAvailable?.() === false) {
     return jsonResponse(
@@ -1394,14 +1607,39 @@ async function handleFollowUp(
       origin,
     );
   }
-  const current = dependencies.projection.getDefinition(request.automationId);
-  if (current === undefined || current.targetPolicy !== "same-thread") {
-    return jsonResponse(
-      decodeAutomationCommandResult(commandFailure("not-found", "That follow-up is gone.")),
-      200,
-      origin,
-    );
-  }
+  // What the routine is, and its thread's level, are read only once the
+  // Project check has passed, so the answer says nothing of a routine in a
+  // Project the device cannot open.
+  const gate = await gateRoutineChange(
+    dependencies,
+    context,
+    { kind: "update-automation", automationId: request.automationId },
+    () => {
+      const current = dependencies.projection.getDefinition(request.automationId);
+      // Only a one-time follow-up has a time to change; an in-thread routine
+      // keeps its schedule, which Automation Center edits.
+      if (
+        current === undefined ||
+        current.targetPolicy !== "same-thread" ||
+        current.trigger.kind !== "once"
+      )
+        return { kind: "refused", failure: commandFailure("not-found", "That follow-up is gone.") };
+      return {
+        kind: "prepared",
+        value: current,
+        // A new time is a change to the run, held to the same line as any other.
+        aboveGrant: routineRunsAboveDeviceGrant(
+          dependencies,
+          context.principal,
+          current,
+          current.originThreadId?.toString(),
+        ),
+      };
+    },
+  );
+  if (gate.kind === "refused")
+    return jsonResponse(decodeAutomationCommandResult(gate.failure), 200, origin);
+  const current = gate.value;
   const update = {
     kind: "update-automation",
     automationId: current.id,
@@ -1420,19 +1658,22 @@ async function handleFollowUp(
       trigger,
       missedRunPolicy: current.missedRunPolicy,
       targetPolicy: current.targetPolicy,
+      // A new time is the only change: the level it was given stays.
+      ...(current.projectLevel === undefined ? {} : { projectLevel: current.projectLevel }),
+      ...(current.runLevel === undefined ? {} : { runLevel: current.runLevel }),
+      ...(current.agentMerge === undefined ? {} : { agentMerge: current.agentMerge }),
     },
   };
-  const accessible = await accessibleProjects(dependencies, context);
-  const denial = authorizeCommandProject(dependencies, update, accessible);
-  if (denial !== undefined) {
-    return jsonResponse(decodeAutomationCommandResult(denial), 200, origin);
-  }
   const result = dependencies.commands.execute({
     ...update,
     principal: context.principal,
     origin: { kind: "interactive" },
   } as AutomationCommand);
-  return jsonResponse(decodeAutomationCommandResult(result), 200, origin);
+  return jsonResponse(
+    decodeAutomationCommandResult(resultShownTo(dependencies, context.principal, result)),
+    200,
+    origin,
+  );
 }
 
 async function armThreadFinishFollowUp(
@@ -1826,6 +2067,42 @@ function readsThreadFinished(url: URL): boolean {
     .includes(AUTOMATION_THREAD_FINISHED_READS_FLAG);
 }
 
+type DeviceGrantExcess = "full-access" | "unknown" | undefined;
+
+/**
+ * The one order every routine change a request makes goes through: the
+ * Project check first, then `prepare`, which may read the routine and its
+ * thread, then a device's level check on what `prepare` found. A device's
+ * answer therefore says nothing about a routine or thread in a Project it
+ * cannot open: whatever that thread's level, it gets the Project refusal.
+ * `project` is the command, or the part of it, the Project check reads.
+ */
+async function gateRoutineChange<T>(
+  dependencies: AutomationRouteDependencies,
+  context: PrincipalRouteContext,
+  project: Record<string, unknown>,
+  prepare: (
+    accessible: AccessibleProjects,
+  ) =>
+    | { readonly kind: "prepared"; readonly value: T; readonly aboveGrant: DeviceGrantExcess }
+    | { readonly kind: "refused"; readonly failure: AutomationCommandResult },
+): Promise<
+  | { readonly kind: "passed"; readonly value: T }
+  | { readonly kind: "refused"; readonly failure: AutomationCommandResult }
+> {
+  const accessible = await accessibleProjects(dependencies, context);
+  const denial = authorizeCommandProject(dependencies, project, accessible);
+  if (denial !== undefined) return { kind: "refused", failure: denial };
+  const prepared = prepare(accessible);
+  if (prepared.kind === "refused") return prepared;
+  if (prepared.aboveGrant !== undefined)
+    return {
+      kind: "refused",
+      failure: commandFailure("unauthorized", aboveDeviceGrant(prepared.aboveGrant)),
+    };
+  return { kind: "passed", value: prepared.value };
+}
+
 /**
  * Exact-Project authorization for mutations: create must target an accessible
  * Project of the matching mode, and every other command must address an
@@ -1868,7 +2145,250 @@ function authorizeCommandProject(
       definition.id,
     );
   }
+  // An update may move the routine to another Project, which must be one this
+  // principal can open too, or a device could write a routine into a Project
+  // it cannot open and read that Project's level from the answer.
+  // A body with no draft is refused by the command decoder.
+  const draft = body["kind"] === "update-automation" ? body["definition"] : undefined;
+  if (isRecord(draft)) {
+    if (
+      typeof draft["projectId"] !== "string" ||
+      typeof draft["mode"] !== "string" ||
+      accessible.get(draft["projectId"]) !== draft["mode"]
+    )
+      return commandFailure(
+        "unauthorized",
+        "Automation mutations require access to the owning Project.",
+        definition.id,
+      );
+  }
   return undefined;
+}
+
+/**
+ * What of a routine this principal is shown. A webhook routine's endpoint
+ * names its public URL, which a device below Full is not shown for a routine
+ * whose runs take Full access (maintainer decision, 2026-12-08); the signing
+ * secret never leaves the host's own window at all.
+ */
+function shownToPrincipal(dependencies: AutomationRouteDependencies, principal: ClientPrincipal) {
+  const trigger = (routine: AutomationDefinition, shown: AutomationTrigger): AutomationTrigger => {
+    const withheld = triggerWithoutWebhookEndpoint(shown);
+    if (withheld === shown) return shown;
+    return routineRunsAboveDeviceGrant(
+      dependencies,
+      principal,
+      routine,
+      routine.targetPolicy === "same-thread" ? routine.originThreadId?.toString() : undefined,
+    ) === undefined
+      ? shown
+      : withheld;
+  };
+  return {
+    trigger,
+    definition: (routine: AutomationDefinition): AutomationDefinition => ({
+      ...routine,
+      trigger: trigger(routine, routine.trigger),
+    }),
+    summaryTrigger: (summary: {
+      readonly id: AutomationId;
+      readonly trigger: AutomationTrigger;
+    }) => {
+      if (triggerWithoutWebhookEndpoint(summary.trigger) === summary.trigger)
+        return summary.trigger;
+      const routine = dependencies.projection.getDefinition(summary.id);
+      return routine === undefined
+        ? triggerWithoutWebhookEndpoint(summary.trigger)
+        : trigger(routine, summary.trigger);
+    },
+    run: <Run extends { readonly definitionSnapshot: { readonly trigger: AutomationTrigger } }>(
+      routine: AutomationDefinition,
+      run: Run,
+    ): Run => ({
+      ...run,
+      definitionSnapshot: {
+        ...run.definitionSnapshot,
+        trigger: trigger(routine, run.definitionSnapshot.trigger),
+      },
+    }),
+  };
+}
+
+/**
+ * A command's result as this principal may see it: the routine or run it
+ * hands back passes the same filter as a read, so pausing a routine never
+ * shows a device what reading it would not.
+ */
+function resultShownTo(
+  dependencies: AutomationRouteDependencies,
+  principal: ClientPrincipal,
+  result: AutomationCommandResult,
+): AutomationCommandResult {
+  if (principalActsAsHostPerson(principal)) return result;
+  const shown = shownToPrincipal(dependencies, principal);
+  if ("automation" in result && result.automation !== undefined)
+    return { ...result, automation: shown.definition(result.automation) };
+  if ("run" in result && result.run !== undefined) {
+    const routine = dependencies.projection.getDefinition(result.run.automationId);
+    return {
+      ...result,
+      run:
+        routine === undefined
+          ? {
+              ...result.run,
+              definitionSnapshot: {
+                ...result.run.definitionSnapshot,
+                trigger: triggerWithoutWebhookEndpoint(result.run.definitionSnapshot.trigger),
+              },
+            }
+          : shown.run(routine, result.run),
+    };
+  }
+  return result;
+}
+
+/** The refusal a device below Full gets, naming the level its runs execute at. */
+function aboveDeviceGrant(level: "full-access" | "unknown"): string {
+  return level === "full-access"
+    ? "An automation that runs at Full access is changed in the Octant window on this computer."
+    : "An automation whose mode this computer cannot read now is changed in the Octant window on this computer.";
+}
+
+/**
+ * Whether a principal that is not the host's person would set a routine
+ * running at Full access, or at a level the host cannot read now, and which.
+ * It judges the level a run executes at: the routine's own when it has one,
+ * else its thread's or its Project's (maintainer decision, 2026-12-08). A
+ * Chat routine's runs take no level.
+ */
+function routineRunsAboveDeviceGrant(
+  dependencies: AutomationRouteDependencies,
+  principal: ClientPrincipal,
+  routine: Pick<
+    AutomationDefinition,
+    "mode" | "projectId" | "targetPolicy" | "runLevel" | "projectLevel" | "authorityProfile"
+  >,
+  threadId: string | undefined,
+): DeviceGrantExcess {
+  if (principalActsAsHostPerson(principal) || routine.mode === "chat") return undefined;
+  const levels = routineRunLevels({
+    routine: {
+      mode: routine.mode,
+      targetPolicy: routine.targetPolicy,
+      ...(routine.runLevel === undefined ? {} : { runLevel: routine.runLevel }),
+      ...(routine.projectLevel === undefined ? {} : { projectLevel: routine.projectLevel }),
+      capturedExecutionPolicy: routine.authorityProfile.effective.executionPolicy,
+    },
+    threadLevel:
+      threadId === undefined
+        ? undefined
+        : dependencies.readThreadLevel?.({ mode: routine.mode, threadId }),
+    projectLevel: dependencies.readProjectLevel?.({
+      mode: routine.mode,
+      projectId: String(routine.projectId),
+    }),
+  });
+  if (levels.includes("full-access")) return "full-access";
+  return levels.includes("unknown") ? "unknown" : undefined;
+}
+
+/**
+ * A command from such a principal that would set runs going at Full access:
+ * one on a routine whose runs take it now, a held run made at it, or a
+ * create or update that lands one where its runs would take it. A change is
+ * judged at the higher of the level before and after it, so it can never
+ * lower the bar for itself. Where it lands is read as the command service
+ * reads it: a checked thread makes it run in that thread.
+ */
+function routineCommandRunsAboveDeviceGrant(
+  dependencies: AutomationRouteDependencies,
+  principal: ClientPrincipal,
+  body: Readonly<Record<string, unknown>>,
+  accessible: AccessibleProjects,
+): DeviceGrantExcess {
+  if (principalActsAsHostPerson(principal)) return undefined;
+  const runsIn = (routine: Pick<AutomationDefinition, "targetPolicy">, threadId: unknown) =>
+    routine.targetPolicy === "same-thread" && typeof threadId === "string" ? threadId : undefined;
+  const higher = (a: DeviceGrantExcess, b: DeviceGrantExcess) =>
+    a === "full-access" || b === "full-access" ? "full-access" : (a ?? b);
+  let placed: { readonly draft: AutomationDefinitionDraft; readonly threadId: unknown } | undefined;
+  if (body.kind === "create-automation" || body.kind === "update-automation") {
+    let command: AutomationCommand;
+    try {
+      // Decoded as the command service will receive it; one it cannot
+      // decode is refused there.
+      command = decodeAutomationCommand({ ...body, principal, origin: { kind: "interactive" } });
+    } catch {
+      return undefined;
+    }
+    if (command.kind === "create-automation" || command.kind === "update-automation") {
+      const draft =
+        command.targetThreadId === undefined
+          ? command.definition
+          : { ...command.definition, targetPolicy: "same-thread" as const };
+      // A named thread is read for its level only when it is a thread of the
+      // draft's own Project the device can open. Any other is refused by the
+      // thread check that follows, with the same answer whatever its level.
+      const named = command.targetThreadId;
+      const thread =
+        named === undefined || accessible.get(String(draft.projectId)) !== draft.mode
+          ? undefined
+          : dependencies.readRoutineThread?.({ mode: draft.mode, threadId: named });
+      if (
+        named === undefined ||
+        (thread?.kind === "present" && thread.projectId === String(draft.projectId))
+      )
+        placed = { draft, threadId: named };
+    }
+  }
+  let current: AutomationDefinition | undefined;
+  try {
+    current =
+      body.kind === "create-automation"
+        ? undefined
+        : dependencies.projection.getDefinition(decodeAutomationId(body.automationId));
+  } catch {
+    return undefined;
+  }
+  const now =
+    current === undefined
+      ? undefined
+      : routineRunsAboveDeviceGrant(
+          dependencies,
+          principal,
+          current,
+          runsIn(current, current.originThreadId),
+        );
+  if (body.kind === "confirm-automation-run" && current !== undefined) {
+    // A held run starts with the levels saved when it was made, in the
+    // routine's thread now, so a narrower pick since then does not lower it.
+    let run: AutomationRun | undefined;
+    try {
+      run = dependencies.projection.getRun(decodeAutomationRunId(body.runId));
+    } catch {
+      return now;
+    }
+    if (run === undefined || String(run.automationId) !== String(current.id)) return now;
+    return higher(
+      now,
+      routineRunsAboveDeviceGrant(
+        dependencies,
+        principal,
+        run.definitionSnapshot,
+        runsIn(run.definitionSnapshot, current.originThreadId),
+      ),
+    );
+  }
+  if (placed === undefined) return now;
+  return higher(
+    now,
+    routineRunsAboveDeviceGrant(
+      dependencies,
+      principal,
+      placed.draft,
+      runsIn(placed.draft, placed.threadId ?? current?.originThreadId),
+    ),
+  );
 }
 
 function commandFailure(

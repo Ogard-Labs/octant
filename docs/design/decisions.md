@@ -45,7 +45,7 @@ The former decision archive is history in `docs/legacy/` and has no authority.
 | [Modes, Projects and authority](#modes-projects-and-authority)                        | 18        | 14      | 4            | 0                   |
 | [Agents and delegation](#agents-and-delegation)                                       | 6         | 4       | 2            | 0                   |
 | [Boards, pull requests and delivery](#boards-pull-requests-and-delivery)              | 8         | 6       | 2            | 0                   |
-| [Routines and timed turns](#routines-and-timed-turns)                                 | 6         | 5       | 1            | 0                   |
+| [Routines and timed turns](#routines-and-timed-turns)                                 | 7         | 5       | 2            | 0                   |
 | [Transcript records](#transcript-records)                                             | 1         | 0       | 1            | 0                   |
 | [Persistence](#persistence)                                                           | 12        | 7       | 5            | 0                   |
 | [Providers](#providers)                                                               | 12        | 9       | 3            | 0                   |
@@ -73,7 +73,7 @@ The former decision archive is history in `docs/legacy/` and has no authority.
 | [Disposable desktops](#disposable-desktops)                                           | 4         | 1       | 3            | 0                   |
 | [Bots](#bots)                                                                         | 1         | 0       | 1            | 0                   |
 | [To-dos](#to-dos)                                                                     | 1         | 1       | 0            | 0                   |
-| **All areas**                                                                         | **333**   | **234** | **96**       | **3**               |
+| **All areas**                                                                         | **334**   | **234** | **97**       | **3**               |
 
 ## Principles and hard lines
 
@@ -1386,23 +1386,26 @@ A routine is a host-owned, Project-bound definition that starts an ordinary thre
 - The dispatcher revalidates host, Project, binding, profile, provider, model and authority at every occurrence; a stale definition never adopts replacement authority.
 - A routine runs as the host on an in-process timer; nothing runs in a cloud. An automation-origin turn cannot create, edit, run, pause or archive a routine.
 - An agent only proposes a new routine; a person confirms it. When the person's own message asked for the routine, the host creates it at once outside Plan, active outside Strict and paused under it; on a thread that read outside content the agent's word is not believed. (maintainer decision, 2026-11-25)
-- An agent's own suggestion waits for the card below Full access; at Full access it is created at once, active unless the person turned that off. Follow-ups and Plan turns always wait. (maintainer decision, 2026-11-12)
+- An agent's own suggestion waits for the card below Full access; at Full access it is created at once, active unless the person turned that off. Follow-ups and Plan turns always wait. (maintainer decision, 2026-11-12) A repeating routine in the agent's own thread is the exception ([Routines in a thread](#routines-in-a-thread)).
 - An agent may read its Project's routines, pause or archive its thread's own, and resume, edit, delete (archive) or run now any routine of its Project and mode, with no card outside Strict, so an edit can pause and a delete archive any of them. Under Strict pause and archive wait for the person's card at every level and the others ask below Full access. Plan and host-started turns are refused. (maintainer decision, 2026-12-07)
 - A Work or Code routine may target a Project on a registered server at the same levels and approvals; only the host's own person sets that up. (maintainer decision, 2026-11-14)
 - A Chat routine keeps Chat's authority and finishes when its turn settles.
 - File and integration-event triggers deliver their input as framed external data, never as grants; held changes need the person's Review or Re-arm, and nothing re-arms by itself. Event triggers are set at a local window or a host-person-paired device. (maintainer decision, 2026-11-13)
-- A `webhook` trigger is built as a Webhook source on the integration-event trigger, through the person's own hub (maintainer decision, 2026-11-26; [Hub public entrance](#hub-public-entrance)): the spoke mints and keeps the endpoint secret, the hub and the spoke both check each delivery on its raw bytes, the spoke dedupes by delivery id (and body digest for GitHub, and the signed body's event id for Stripe) for seven days, the payload is framed outside content, and a routine on that source cannot follow its Project's level or name one above Ask first, checked at save and before every occurrence. Endpoints are made from the CLI or Settings › Public entrance.
+- A `webhook` trigger is built as a Webhook source on the integration-event trigger, through the person's own hub (maintainer decision, 2026-11-26; [Hub public entrance](#hub-public-entrance)): the spoke mints and keeps the endpoint secret, the hub and the spoke both check each delivery on its raw bytes, the spoke dedupes by delivery id (and body digest for GitHub, and the signed body's event id for Stripe) for seven days, the payload is framed outside content, and a routine on that source runs at the level it was given, as any routine does ([Routine authority level](#routine-authority-level)). Endpoints are made from the CLI or Settings › Public entrance. A routine's endpoint, which names its URL, is withheld from an agent below the routine's level and from a device below Full for a Full access routine; the secret never leaves the host's window (maintainer decision, 2026-12-08).
 - Native watcher, filesystem and live provider acceptance evidence is owed; controlled fixtures prove the rest.
 
 Status: Built. Detail: [Architecture: Modes: Chat, Work, and Code](routines.md#routines-and-the-automation-center).
 
 ### Routine authority level
 
-A Work or Code routine asks first unless the person opts it into its Project's level, Full access included, or picks a level on it, which is a ceiling: each run takes the lower of the pick and its Project's level.
+A Work or Code routine runs at the level it was given, Full access included, in a thread or in new threads; with none it asks first. The person may opt it into its Project's level or pick a level on it, and a pick is the run's level, not a ceiling (maintainer decision, 2026-12-07, replacing the ceiling of 2026-11-12).
 
-- The stored execution profile is never Full access; a run reaches Full access only through the opt-in or a pick, read at dispatch.
-- Only the host's own person sets the opt-in, pick and merge choice, at a local window or a device they paired; an agent-proposed routine never has them. A Chat routine has no level. (maintainer decision, 2026-11-12)
+- A Full access execution profile is eligible, no trigger caps the level, and a follow-up into a Full access thread is not refused. Under Strict a Full access run is not refused; its turn asks as Strict asks. No hard line names the former caps.
+- A Code turn in an existing thread starts at the pick and keeps it while it runs, Auto or Ask first whatever the thread's own Auto, through host-only start options no wire command carries; a Work turn runs at the pick.
+- Only the host's own person sets the opt-in, pick and merge choice, at a local window or a device they paired. An agent never names a level, but a Work or Code routine an agent creates stores the level of the turn that created it, read by the host. A Chat routine has no level. (maintainer decisions, 2026-11-12, 2026-12-07 and 2026-12-08)
 - A Code routine may merge the pull requests it opens when the person allowed it ([Pull-request merge](#pull-request-merge)).
+- An agent changes what a routine's run does or where it runs, resumes it, or runs it now with no card only when the level its runs execute at (its stored level, else its thread's or Project's; for a move or a change to its stored level, the higher of before and after) is within its own; above it the change asks on the card outside Strict too, naming both levels, and is refused where nobody answers. Renaming, pausing and deleting are unchanged. It protects the hard line that the journal records every lowered guardrail with who allowed it. A routine an Auto turn sets up stores Auto. (maintainer decision, 2026-12-08)
+- A device that is not the host's person may lower a thread but never raise one to Full access, and a routine's runs are held to the same line, judged by the level a run executes at as above: it neither creates nor moves a routine whose runs would execute at Full access, nor changes, resumes, runs, reschedules or confirms a held run of one that does or whose level cannot be read, nor allows an agent's change to one. Every route checks the Project before it reads a routine or thread for this. It protects the hard line that a remote client never exceeds what the person allowed on the host. (maintainer decision, 2026-12-08)
 
 Status: Built. Detail: [Architecture: Modes: Chat, Work, and Code](routines.md#routines-and-the-automation-center).
 
@@ -1412,10 +1415,25 @@ A follow-up is a one-shot routine that sends one scheduled turn into the thread 
 
 - The host re-checks the thread at fire time and refuses with a typed reason rather than adapt; it never runs twice or after archive or cancel, and survives a restart. (maintainer request, 2026-11-12)
 - One missed or held runs once within the lateness limit (a setting), else fails without sending. (maintainer decision, 2026-11-21)
-- Its turn runs as the host under routine ceilings; widening the thread never widens it.
+- Its turn runs as the host at its stored level, or with none at its thread's current level.
 - A Chat thread may have one, created only on the person's confirmation, with Chat's authority. (maintainer decision, 2026-11-21)
 
-Status: Built. Detail: [Architecture: Modes: Chat, Work, and Code](native-harness.md#native-harness).
+Status: Built. Detail: [Routines: Follow-ups in the same thread](routines.md#routines-and-the-automation-center).
+
+### Routines in a thread
+
+A routine on any trigger may send each run as a new turn in one continuing thread, in Code, Work and Chat, and a person or an agent may move a routine into a thread or back out to new threads (maintainer decisions, 2026-12-07).
+
+- A person's routine in a thread with no stored level runs at its thread's current level, Full access included; an agent's stores its creating turn's level. The editor offers Follow the thread or a level there, not the Project's mode.
+- Each run follows the thread's current provider and model, which the person changed themselves. A missing, archived or Done thread, a Code thread that cannot reach its folder after the host looks at it again (also refused at save), or a change to the routine's own authority, pauses the routine; a run held past the lateness limit by a busy thread, or claimed before the routine moved to another Project, mode or recorded thread, fails alone. Every check before the launch judges the thread's current provider. A thread another routine run has recorded but not started counts as busy, and a run that recorded its thread and waited checks it again before sending.
+- An agent's interval and weekly routines run in its own thread unless it asks for new threads, and are created with no card, except that Plan refuses and Strict asks; a setting, off by default, adds the card.
+- Each run may start a fresh provider session instead of continuing the thread's (maintainer decision, 2026-12-08).
+- In a thread in Plan a run is a Plan turn, as a message the person queued there would be; the routine's level never overrides Plan (maintainer decision, 2026-12-08).
+- An agent's in-thread routine from a turn whose level cannot be read waits on the card, so none is created active with no level. An update that moves an in-thread routine to another Project or mode must name a thread the host checked there.
+
+Not built yet: file and event routines in Chat, since Chat has none.
+
+Status: Partly built. Since: 2026-12-08. Detail: [Routines: Routines in a thread](routines.md#routines-and-the-automation-center).
 
 ### Follow-ups when another thread finishes
 
@@ -1425,7 +1443,7 @@ A person may arm a one-shot `thread-finished` follow-up or routine wait that res
 - Only a person at a local window or a device they paired at Full access on the follow-up's host can arm a wait; agents may only propose one, which outside Strict is armed at once (maintainer decision, 2026-12-07) and under Strict waits on the person's confirmation card at every access level.
 - Self-waits and waits on a thread's own child runs or coordinator workers are refused; armed waits are bounded to 8 per thread and 32 per host, expire after 7 days by default, and hold finishes noticed past the lateness limit as missed for Run now or Cancel.
 - Cross-host waits reuse `PeerGrant.readThreads` and `POST /api/hub/peer/threads/state` with no new peer grant and no peer start route: the watched host decides state, the waiting host captures the baseline turn at arming (refusing older hosts with `"That computer does not answer this yet."`), polls on a 30-second schedule backing off to 15 minutes, stays armed while the watched computer is offline, transitions to `unavailable` ("cannot be checked") without starting work if the grant, member, or thread is gone, and limits a lying watched host to starting the person's own pre-authorized prompt once at the routine ceiling.
-- Every triggered run stays at the routine ceiling (ask first, no unattended Full access), revalidates thread, Project, and arming-device authority, fires at most once under a deterministic occurrence key across replay and crash recovery, and opens with a host sentence naming the watched thread only by reference (`<threadId>` locally or `<threadId>@<projectId>@<memberId>` across hosts, with no title or reply text and no taint).
+- Every triggered run runs at the level it was given, as any routine does, revalidates thread, Project, and arming-device authority, fires at most once under a deterministic occurrence key across replay and crash recovery, and opens with a host sentence naming the watched thread only by reference (`<threadId>` locally or `<threadId>@<projectId>@<memberId>` across hosts, with no title or reply text and no taint).
 - Older clients that do not pass `?reads=thread-finished` do not receive `thread-finished` rows or proposals, and the store migration version advances so older builds refuse downgrade.
 
 Status: Built. Since: 2026-11-28. Detail: [Architecture: Modes: Chat, Work, and Code](native-harness.md#native-harness).
@@ -1808,6 +1826,7 @@ One in-memory scheduler admits every Chat turn, managed child, automation and co
 - A refused request, rejected credential, unreachable endpoint or spent usage limit is not a capacity answer; the turn fails with its own cause.
 - A waiting child holds no slot or session, and one whose parent drifted in authority ends Interrupted. (maintainer request, 2026-11-12)
 - A Work or Code routine run that finds its provider full withdraws its request, holds no slot while it waits, and asks again with a new reservation on each scheduler pass, after a restart, and as soon as a slot frees on its provider; turns a person sent go first. A launch that sent nothing spends no request allowance.
+- The scheduler forgets a record when the next request arrives once nothing counts it (not queued, holding no slot, not counted toward an allowance); ended work that reached the provider stays counted, and kept, until newer provider facts stop counting it. A request withdrawn while waiting leaves no record behind. Records live in memory only.
 
 Status: Built. Detail: [Architecture: Context and usage accounting](provider-usage.md#context-and-usage-accounting).
 
@@ -4197,7 +4216,7 @@ A person's hub may open one narrow public entrance, through a front the person c
 - It is off at three levels: the hub's own switch, each spoke's Public (or Relay) hub-grant item, and each link, endpoint or device. Pause remote access closes it.
 - Every member's entrance forwards to the acting hub, and only the acting hub serves (decision H30). A standby serves only while it stands in, is not handing back, and its own person turned on Serve while standing in; hand-back carries the undelivered queue, which the hub verifies again with its own copy of each secret, and the spoke's dedupe keeps each delivery to one run. A member taken out of the order forgets its copies, and with Funnel alone a visitor link waits for the hub's own address. Octant runs no Tailscale command when a stand-in starts or ends. Built and run between three hosts on loopback; failover on a real network is a maintainer check. The standby's choice is in its own window and CLI.
 - The outside person is a visitor, with a visitor link (decision H31). The spoke that owns the thread signs each link with its host identity key and checks revocation on every fetch (decision H32). A visitor reads a redacted live projection from one browser and, where the link allows, comments as a Request the person sends or dismisses; a visitor never acts on the thread or answers an approval.
-- The spoke mints and keeps each webhook secret (or keeps the one Stripe mints, which the person pastes), sealed to the hub and standbys; the acting hub drops forged requests before queueing and the spoke verifies the original bytes again (decision H33). A webhook run never reaches Full access (decision H34). Built for the hub and a standing-in standby, through a Webhook source on the integration-event trigger and a sealing key each signs with its identity key, with endpoints made, rotated and removed from the CLI or Settings › Public entrance.
+- The spoke mints and keeps each webhook secret (or keeps the one Stripe mints, which the person pastes), sealed to the hub and standbys; the acting hub drops forged requests before queueing and the spoke verifies the original bytes again (decision H33). A webhook run runs at the level its routine was given, as any routine does (decision H34, amended 2026-12-07; [Routine authority level](#routine-authority-level)). Built for the hub and a standing-in standby, through a Webhook source on the integration-event trigger and a sealing key each signs with its identity key, with endpoints made, rotated and removed from the CLI or Settings › Public entrance.
 - Limits: a webhook endpoint takes 60 requests a minute and a 256 KiB body and holds at most 500 deliveries or 32 MiB for 24 hours, and the spoke holds at most 16 unread deliveries per endpoint and frees a slot only when the scheduler acknowledges a delivery that every enabled routine on that endpoint without a permanent authority mismatch has finished with (recoverable pauses such as a temporarily disabled provider keep the barrier; reconciled idempotently from durable checkpoints); a visitor link expires after 24 hours by default and 7 days at most, is bound to the first browser that opens it with its secret, which the spoke checks before it binds, and each browser key on it takes 120 requests and 10 comments a minute and at most 4 of the entrance's 64 streams (decision H35).
 - The person's own paired phone or computer reaches its hosts through the entrance on a channel pinned to the host key and certificate from pairing, so the hub and the front see only ciphertext; pairing stays on the private network or QR, and the relay is off by default (decision H36).
 - Phone push goes directly from any host (or a hub for spokes that grant Push) to Apple and Google with the person's own credentials ([Phone push notifications](#phone-push-notifications)).

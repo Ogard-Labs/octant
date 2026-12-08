@@ -131,6 +131,7 @@ const settings = {
   followUpLatenessLimitHours: 24,
   toolingCommandConfirmMinutes: 10,
   agentRoutinesStartActiveAtFullAccess: true,
+  agentInThreadRoutinesWaitForCard: false,
   navigatorAssistant: {},
   voice: {},
   imageGeneration: { customSources: [] },

@@ -47,6 +47,7 @@ import { automationChatSubmissionId, automationCodeOperationId } from "./automat
 import { automationDispatchPromptText } from "./automationFileContext";
 import {
   automationFollowUpTurnPrompt,
+  automationRunsInThread,
   automationThreadFinishedTargetReference,
   automationThreadFinishedTurnPrompt,
   decodeAutomationFinishWaitRecord,
@@ -512,9 +513,12 @@ export class AutomationSchedulerService {
       String(turn.authority.projectId) !== String(snapshot.projectId) ||
       String(turn.authority.hostId) !== String(snapshot.hostId) ||
       String(turn.authority.bindingRevisionId) !== String(snapshot.binding.bindingRevisionId) ||
-      String(turn.authority.providerInstanceId) !==
-        String(snapshot.executionProfile.providerInstanceId) ||
-      String(turn.authority.modelId) !== String(snapshot.executionProfile.modelId)
+      // An in-thread run follows its thread's provider and model, which the
+      // person may have changed since the routine was saved.
+      (!automationRunsInThread(snapshot) &&
+        (String(turn.authority.providerInstanceId) !==
+          String(snapshot.executionProfile.providerInstanceId) ||
+          String(turn.authority.modelId) !== String(snapshot.executionProfile.modelId)))
     )
       return;
     const lifecycle =
@@ -551,7 +555,7 @@ export class AutomationSchedulerService {
             automationThreadFinishedTargetReference(run.occurrence),
           )
         : snapshot.targetPolicy === "same-thread"
-          ? automationFollowUpTurnPrompt(snapshot.taskPrompt)
+          ? automationFollowUpTurnPrompt(automationDispatchPromptText(run))
           : automationDispatchPromptText(run);
     if (
       String(thread.id) !== String(run.threadId) ||
@@ -561,8 +565,9 @@ export class AutomationSchedulerService {
       String(turn.checkoutId) !== String(thread.checkoutId) ||
       String(turn.operationId) !== String(automationCodeOperationId(run)) ||
       String(turn.sessionId) !== String(run.firstTurnRequestId) ||
-      String(turn.providerInstanceId) !== String(snapshot.executionProfile.providerInstanceId) ||
-      String(turn.modelId) !== String(snapshot.executionProfile.modelId) ||
+      (!automationRunsInThread(snapshot) &&
+        (String(turn.providerInstanceId) !== String(snapshot.executionProfile.providerInstanceId) ||
+          String(turn.modelId) !== String(snapshot.executionProfile.modelId))) ||
       observed.prompt !== prompt
     )
       return;
@@ -835,8 +840,9 @@ export class AutomationSchedulerService {
       run.definitionSnapshot.targetPolicy === "same-thread" &&
       run.cancellationTombstone === undefined
     ) {
-      // A follow-up whose thread is busy waits here, and its dispatch up to
-      // the intent is synchronous, so a pass never sees one mid-dispatch.
+      // A follow-up whose thread is busy waits here. Its dispatch from the move
+      // to dispatching up to the intent is synchronous, so a pass never sees
+      // one midway; only a look at its thread's folder comes before the move.
       // It is offered again on every pass rather than through the lease: a
       // turn can run for hours, and a lease recovery would journal two rows
       // every few minutes for a run that has not changed.
@@ -889,6 +895,19 @@ export class AutomationSchedulerService {
       const claim = current.runtimeLaunchClaim;
       if (claim !== undefined && out.nowMs < parseUtc(claim.leaseExpiresAt)) {
         this.#addWake(out, parseUtc(claim.leaseExpiresAt));
+        return;
+      }
+      if (claim === undefined && current.definitionSnapshot.targetPolicy === "same-thread") {
+        // An in-thread run that recorded its thread but has not begun its
+        // launch waits for that thread or for capacity and journals nothing
+        // while it waits, so it is offered on every pass, as the wait before
+        // its thread is recorded is.
+        try {
+          this.#dispatch.offer({ definition, run: current });
+        } catch {
+          // The waiting run is durable; the next pass offers it again.
+        }
+        this.#addWake(out, out.nowMs + FOLLOW_UP_BUSY_RECHECK_MS);
         return;
       }
       this.#offer(definition, current);

@@ -25,6 +25,7 @@ describe("the settings Navigator may manage", () => {
       "providerCredentialPassThrough",
       "providerTelemetry",
       "agentRoutinesStartActiveAtFullAccess",
+      "agentInThreadRoutinesWaitForCard",
       "fullAccessToolStepsPerTurn",
       "toolStepsPerTurn",
       "siblingThreadReadsPerTurn",

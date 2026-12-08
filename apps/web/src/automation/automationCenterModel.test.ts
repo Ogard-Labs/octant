@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import {
-  automationRunLevelOptionsFor,
   automationAuthoritySummary,
   automationBlockReasonLabel,
   automationLifecycleLabel,
@@ -156,6 +155,35 @@ describe("buildAutomationDraft", () => {
     expect(project.kind === "valid" && project.draft.runLevel).toBeUndefined();
   });
 
+  it("keeps a routine's target unless the person changes Each run, and offers Follow the thread as its level", () => {
+    const weekly = {
+      kind: "weekly-local",
+      weekdays: [1],
+      localTime: "09:00",
+      timeZone: "UTC",
+    } as const;
+    const inThread = buildAutomationDraft({
+      ...validFormInput(),
+      trigger: weekly,
+      targetPolicy: "same-thread",
+      runLevel: "thread",
+    });
+    expect(inThread).toMatchObject({
+      kind: "valid",
+      draft: { targetPolicy: "same-thread", missedRunPolicy: "skip" },
+    });
+    expect(inThread.kind === "valid" && inThread.draft.runLevel).toBeUndefined();
+    expect(inThread.kind === "valid" && inThread.draft.projectLevel).toBeUndefined();
+    // A one-time routine in its thread is a follow-up, which runs once however late.
+    expect(
+      buildAutomationDraft({ ...validFormInput(), targetPolicy: "same-thread" }),
+    ).toMatchObject({ kind: "valid", draft: { missedRunPolicy: "run-once" } });
+    expect(buildAutomationDraft(validFormInput())).toMatchObject({
+      kind: "valid",
+      draft: { targetPolicy: "new-thread" },
+    });
+  });
+
   it("builds a Chat routine from Chat's authority and drops any level", () => {
     const chat = automationChatDraftFixture();
     const input: AutomationDraftFormInput = {
@@ -246,21 +274,25 @@ describe("buildAutomationDraft", () => {
     expect(result.issues).toContain("Choose an authority profile.");
   });
 
-  it("rejects a full-access authority profile instead of downgrading it", () => {
+  it("saves a routine with a Full access profile as it is, never downgraded", () => {
+    const input = validFormInput();
     const fullAccess = {
       ...definition.authorityProfile,
       requested: { ...definition.authorityProfile.requested, executionPolicy: "full-access" },
       effective: { ...definition.authorityProfile.effective, executionPolicy: "full-access" },
     };
     const result = buildAutomationDraft({
-      ...validFormInput(),
+      ...input,
+      executionProfile: { ...input.executionProfile, executionPolicy: "full-access" } as never,
       authorityProfile: fullAccess as never,
     });
-    expect(result.kind).toBe("invalid");
-    if (result.kind !== "invalid") return;
-    expect(result.issues).toContain(
-      "Automations cannot use Full access. Pick a profile that asks first.",
-    );
+    expect(result).toMatchObject({
+      kind: "valid",
+      draft: {
+        executionProfile: { executionPolicy: "full-access" },
+        authorityProfile: { effective: { executionPolicy: "full-access" } },
+      },
+    });
   });
 
   it("accepts a repeat interval of one minute", () => {
@@ -314,20 +346,6 @@ describe("buildAutomationDraft", () => {
     if (result.kind !== "invalid") return;
     expect(result.issues).toContain(
       "The selection does not satisfy the automation contract. Match computer, mode, and Project across every choice.",
-    );
-  });
-});
-
-describe("the modes a routine's trigger allows", () => {
-  it("offers a webhook routine only Ask first, and every other trigger the full list", () => {
-    expect(
-      automationRunLevelOptionsFor({
-        kind: "integration-event",
-        integrationId: "octant.webhooks",
-      }).map((option) => option.id),
-    ).toEqual(["ask-first"]);
-    expect(automationRunLevelOptionsFor({ kind: "interval" }).map((option) => option.id)).toContain(
-      "full-access",
     );
   });
 });

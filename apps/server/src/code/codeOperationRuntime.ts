@@ -850,6 +850,11 @@ export interface CodeOperationRuntimeOptions {
     readonly windowId: WindowId;
     readonly thread: CodeThread;
     readonly readPosture: () => CodeThread["executionPolicy"];
+    /**
+     * Whether the turn may use Auto: a routine's turn keeps the Auto or Ask
+     * first it was given, which share a posture, over its thread's.
+     */
+    readonly readAutoApprove: () => boolean;
     readonly planner?: CodePlannerToolPort;
     readonly askPerson?: (
       summary: string,
@@ -924,6 +929,7 @@ export interface CodeOperationRuntimeOptions {
     readonly askPerson: (
       summary: string,
       signal?: AbortSignal,
+      options?: { readonly personOnly?: true },
     ) => Promise<"approved" | "denied" | "cancelled" | "expired">;
     /**
      * Journals a mid-turn verbatim Markdown message straight into the active
@@ -948,6 +954,7 @@ export interface CodeOperationRuntimeOptions {
     readonly askPerson?: (
       summary: string,
       signal?: AbortSignal,
+      options?: { readonly personOnly?: true },
     ) => Promise<"approved" | "denied" | "cancelled" | "expired">;
     readonly deliverMidTurnMessage?: (
       message: string,
@@ -3675,24 +3682,46 @@ export type CodeActiveTurns = Map<string, ActiveTurn>;
  */
 export function threadWithActiveTurnPosture(
   thread: CodeThread,
-  activeTurns: ReadonlyMap<string, Pick<ActiveTurn, "thread">>,
+  activeTurns: ReadonlyMap<string, Pick<ActiveTurn, "thread" | "routineLevel">>,
 ): CodeThread {
   const active = activeTurns.get(String(thread.id));
   if (active === undefined) return thread;
-  const executionPolicy = clampTurnAccessPosture({
-    requested: active.thread.executionPolicy,
-    thread: thread.executionPolicy,
-  });
+  const executionPolicy = activeTurnLevel(active, thread.executionPolicy);
   // A turn that started sandboxed stays sandboxed: turning the sandbox off
   // takes effect from the next turn, as a wider posture does.
   const keepsSandbox =
     active.thread.fullAccessSandbox === true && thread.fullAccessSandbox !== true;
-  if (executionPolicy === thread.executionPolicy && !keepsSandbox) return thread;
+  // A routine's turn keeps the Auto or Ask first it was given, which share a
+  // posture, as it keeps its level; Plan still wins.
+  const autoApprove =
+    active.routineLevel === true && thread.executionPolicy !== "plan"
+      ? active.thread.autoApprove === true
+      : undefined;
+  const keepsAuto = autoApprove !== undefined && (thread.autoApprove === true) !== autoApprove;
+  if (executionPolicy === thread.executionPolicy && !keepsSandbox && !keepsAuto) return thread;
   return {
     ...thread,
     executionPolicy,
     ...(keepsSandbox ? { fullAccessSandbox: true } : {}),
+    ...(keepsAuto && autoApprove !== undefined ? { autoApprove } : {}),
   };
+}
+
+/**
+ * The level a running turn holds against its thread's level now. A routine's
+ * turn started at the level the routine was given keeps it, above or below
+ * the thread's: the routine's level is the person's or the creating turn's
+ * own grant, not a request the thread narrows. Plan is the exception: a
+ * thread the person switches to Plan narrows the routine's turn too, as it
+ * would a message they queued. Any other turn is clamped, so a later lower
+ * grant takes effect at once.
+ */
+export function activeTurnLevel(
+  active: Pick<ActiveTurn, "thread" | "routineLevel">,
+  thread: CodeThread["executionPolicy"],
+): CodeThread["executionPolicy"] {
+  if (active.routineLevel === true && thread !== "plan") return active.thread.executionPolicy;
+  return clampTurnAccessPosture({ requested: active.thread.executionPolicy, thread });
 }
 
 /** The Code thread whose running turn holds this provider session, if any. */
@@ -3762,6 +3791,11 @@ interface ActiveTurn {
   thread: CodeThread;
   /** The routine run this turn was started for, from the dispatcher only. */
   readonly routineRun?: AutomationRunReference;
+  /**
+   * Set when the dispatcher started this turn at the level its routine was
+   * given; the thread's level does not narrow it (see {@link activeTurnLevel}).
+   */
+  readonly routineLevel?: true;
   readonly operationId: CodeOperationId;
   readonly sessionId: string;
   readonly requestedSessionId: string;
@@ -5075,6 +5109,9 @@ class RuntimeTurnController implements CodeOperationTurnPort {
       windowId: input.windowId,
       thread: input.thread,
       ...(input.routineRun === undefined ? {} : { routineRun: input.routineRun }),
+      ...(input.routineRun !== undefined && command.executionPolicy !== undefined
+        ? { routineLevel: true as const }
+        : {}),
       operationId: command.operationId,
       sessionId:
         previous?.kind === "provider-session-ready" && providerSwitch === undefined
@@ -6422,12 +6459,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
     const active = this.#owned(input.thread, input.checkoutRoot);
     const providerRequestId = active?.approvals.get(input.approvalId);
     const turnPosture =
-      active === undefined
-        ? undefined
-        : clampTurnAccessPosture({
-            requested: active.thread.executionPolicy,
-            thread: input.thread.executionPolicy,
-          });
+      active === undefined ? undefined : activeTurnLevel(active, input.thread.executionPolicy);
     const toolApproval = active?.toolApprovals.get(input.approvalId);
     const levelChange = active?.levelChanges.get(input.approvalId);
 
@@ -6474,7 +6506,8 @@ class RuntimeTurnController implements CodeOperationTurnPort {
       ) {
         return turnState("failed", {
           category: "failed",
-          message: "Only you, from a window or a device you paired, can allow this.",
+          message:
+            "Only you, from the Octant window on this computer or a device you paired at Full access, can allow this.",
         });
       }
       // The person's wait ends at the accepted answer, before the call it
@@ -7077,11 +7110,11 @@ class RuntimeTurnController implements CodeOperationTurnPort {
           thread: active.thread,
           readThread: () => this.#effectiveThread(active.windowId, active.thread.id),
           ...(active.routineRun === undefined ? {} : { routineRun: active.routineRun }),
-          askPerson: (summary, signal) => {
+          askPerson: (summary, signal, options) => {
             const bounded = boundProviderSummary(summary);
             return bounded === undefined
               ? Promise.resolve("cancelled" as const)
-              : this.#askToolApproval(active, bounded, undefined, signal);
+              : this.#askToolApproval(active, bounded, undefined, signal, options?.personOnly);
           },
           deliverMidTurnMessage: (message) => this.#deliverMidTurnMessage(active, message),
         }),
@@ -7401,12 +7434,14 @@ class RuntimeTurnController implements CodeOperationTurnPort {
           windowId: active.windowId,
           thread: active.thread,
           readPosture: () =>
-            clampTurnAccessPosture({
-              requested: active.thread.executionPolicy,
-              thread:
-                this.#effectiveThread(active.windowId, active.thread.id)?.executionPolicy ??
+            activeTurnLevel(
+              active,
+              this.#effectiveThread(active.windowId, active.thread.id)?.executionPolicy ??
                 active.thread.executionPolicy,
-            }),
+            ),
+          readAutoApprove: () =>
+            (this.#effectiveThread(active.windowId, active.thread.id) ?? active.thread)
+              .autoApprove === true,
           ...(this.#options.planner === undefined ? {} : { planner: this.#options.planner }),
           askPerson: (summary, signal) => {
             const bounded = boundProviderSummary(summary);
@@ -7430,11 +7465,11 @@ class RuntimeTurnController implements CodeOperationTurnPort {
           folders: [active.providerRoot, ...active.extraFolders],
           operationId: String(active.operationId),
           ...(active.routineRun === undefined ? {} : { routineRun: active.routineRun }),
-          askPerson: (summary, signal) => {
+          askPerson: (summary, signal, options) => {
             const bounded = boundProviderSummary(summary);
             return bounded === undefined
               ? Promise.resolve("cancelled" as const)
-              : this.#askToolApproval(active, bounded, undefined, signal);
+              : this.#askToolApproval(active, bounded, undefined, signal, options?.personOnly);
           },
           deliverMidTurnMessage: (message) => this.#deliverMidTurnMessage(active, message),
         }),

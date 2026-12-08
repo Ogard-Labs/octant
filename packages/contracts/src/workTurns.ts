@@ -290,6 +290,8 @@ export type WorkExternalInputReceipt = typeof WorkExternalInputReceipt.Type;
 
 export const WorkTurnState = Schema.Struct({
   toolCatalogHandoff: Schema.optional(Schema.Boolean),
+  /** The turn started a clean provider session, with nothing of the thread handed over. */
+  freshContext: Schema.optional(Schema.Boolean),
   externalInput: Schema.optional(WorkExternalInputReceipt),
   inputReceipt: Schema.optional(ConversationInputReceipt),
   requestId: WorkTurnRequestId,
@@ -374,6 +376,12 @@ export const StartWorkThreadTurnCommand = Schema.Struct({
   kind: Schema.Literal("start-work-thread-turn"),
   /** Explicit consent to a fresh native session with a bounded conversation handoff. */
   toolCatalogHandoff: Schema.optional(Schema.Boolean),
+  /**
+   * A clean provider session with no handoff: the turn sees none of the
+   * thread's earlier conversation. A routine's run asks for it when its
+   * routine starts each run fresh; later turns continue this turn's session.
+   */
+  freshContext: Schema.optional(Schema.Boolean),
   requestId: WorkTurnRequestId,
   threadId: WorkThreadId,
   turnId: WorkTurnId,
@@ -618,6 +626,7 @@ export const WorkTurnAccepted = Schema.Struct({
   inputReceipt: Schema.optional(ConversationInputReceipt),
   kind: Schema.Literal("turn-accepted"),
   toolCatalogHandoff: Schema.optional(Schema.Boolean),
+  freshContext: Schema.optional(Schema.Boolean),
   requestId: WorkTurnRequestId,
   threadId: WorkThreadId,
   turnId: WorkTurnId,

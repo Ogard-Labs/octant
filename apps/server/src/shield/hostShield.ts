@@ -58,6 +58,8 @@ export interface HostShieldDependencies {
   ) => ReadonlyArray<string>;
   /** The posture the thread's running turn may use, when one runs. */
   readonly readTurnExecutionPolicy?: (threadId: string) => ProviderExecutionPolicy | undefined;
+  /** Whether the thread's running turn may use Auto, when one runs. */
+  readonly readTurnAutoApprove?: (threadId: string) => boolean | undefined;
   readonly providerCapabilities: (
     providerInstanceId: ProviderInstanceId,
   ) => Pick<ProviderCapabilities, "harnessAutoReview"> | undefined;
@@ -176,7 +178,7 @@ export function createHostShield(deps: HostShieldDependencies): HostShield {
         thread: code,
         access: {
           executionPolicy: deps.readTurnExecutionPolicy?.(threadId) ?? code.executionPolicy,
-          autoApprove: code.autoApprove,
+          autoApprove: deps.readTurnAutoApprove?.(threadId) ?? code.autoApprove,
         },
       };
     }

@@ -2652,6 +2652,44 @@ describe("WorkTurnService", () => {
     );
   });
 
+  it("runs a routine's turn at the level it was given above its thread's and records the level it used", async () => {
+    const seen: Array<WorkAccess | undefined> = [];
+    const fixture = serviceFixture({
+      threadAccess: "ask-first",
+      turnRuntime: {
+        run: async (input) => {
+          seen.push(input.access);
+          return { kind: "completed", response: "Done" };
+        },
+      },
+    });
+    const result = await fixture.service.startFirstTurn(ids.window, startCommand(), {
+      runLevel: "full-access",
+    });
+    await fixture.waitForIdle();
+    expect(seen).toEqual(["full-access"]);
+    expect(result.kind === "accepted" && result.turn.capabilities).toMatchObject({
+      shell: "full-access",
+      confinement: "unconfined",
+    });
+  });
+
+  it("runs a routine's turn in a Plan thread as a Plan turn, whatever level the routine was given", async () => {
+    const seen: Array<WorkAccess | undefined> = [];
+    const fixture = serviceFixture({
+      threadAccess: "plan",
+      turnRuntime: {
+        run: async (input) => {
+          seen.push(input.access);
+          return { kind: "completed", response: "Done" };
+        },
+      },
+    });
+    await fixture.service.startFirstTurn(ids.window, startCommand(), { runLevel: "full-access" });
+    await fixture.waitForIdle();
+    expect(seen).toEqual(["plan"]);
+  });
+
   describe("a thread started from a session begun outside Octant", () => {
     const cursor = decodeProviderResumeCursor({ driverKind: "claude", value: "outside-cursor" });
     const withSessions = (
@@ -5590,6 +5628,53 @@ describe("WorkTurnService", () => {
       });
     },
   );
+
+  it("starts a fresh-session Work run on a clean provider session with no handoff", async () => {
+    for (const nativeConversation of [true, false]) {
+      const run = vi.fn(async (input: Parameters<WorkTurnRuntimePort["run"]>[0]) => {
+        input.onSessionReady?.({
+          sessionId: input.providerSessionId,
+          resumeCursor: { driverKind: "pi" as const, value: String(input.providerSessionId) },
+        });
+        return { kind: "completed" as const, response: "Private earlier response" };
+      });
+      const fixture = serviceFixture({ nativeConversation, turnRuntime: { run } });
+      await fixture.service.startFirstTurn(ids.window, startCommand());
+      await fixture.waitForIdle();
+      const freshRequest = decodeWorkTurnRequestId("cccccccc-cccc-4ccc-8ccc-cccccccccccc");
+      await fixture.service.startFirstTurn(ids.window, {
+        ...startCommand(),
+        requestId: freshRequest,
+        turnId: decodeWorkTurnId("dddddddd-dddd-4ddd-8ddd-dddddddddddd"),
+        prompt: "Check the inbox",
+        freshContext: true,
+      });
+      await fixture.waitForIdle();
+      const first = run.mock.calls[0]?.[0];
+      const fresh = run.mock.calls[1]?.[0];
+      expect(fresh?.providerSessionId).not.toBe(first?.providerSessionId);
+      expect(fresh?.resumeCursor).toBeUndefined();
+      // Nothing of the thread is handed over or rebuilt.
+      expect(JSON.stringify(fresh?.context)).not.toContain("Private earlier response");
+      expect(JSON.stringify(fresh?.context)).not.toContain("Summarize the brief");
+      const accepted = fixture.projection.lookup(freshRequest);
+      expect(accepted).toMatchObject({ status: "completed", freshContext: true });
+      expect(accepted?.handoff).toBeUndefined();
+      // The person's next message continues the run's own session.
+      await fixture.service.startFirstTurn(ids.window, {
+        ...startCommand(),
+        requestId: decodeWorkTurnRequestId("eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee"),
+        turnId: decodeWorkTurnId("ffffffff-ffff-4fff-8fff-ffffffffffff"),
+        prompt: "What did you find?",
+      });
+      await fixture.waitForIdle();
+      if (nativeConversation)
+        expect(run.mock.calls[2]?.[0]).toMatchObject({
+          providerSessionId: fresh?.providerSessionId,
+          resumeCursor: { value: String(fresh?.providerSessionId) },
+        });
+    }
+  });
 
   it.each([
     ["completed", true],

@@ -138,6 +138,61 @@ describe("RoutineProposalPrompt", () => {
     expect(fake.decideProposal).toHaveBeenCalledWith({ proposalId, decision: "confirm" });
   });
 
+  it("shows that each run is a turn in this thread", async () => {
+    renderPrompt(client([proposal({ targetPolicy: "same-thread" } as never)]));
+
+    const card = await screen.findByRole("group", { name: "Automation proposal" });
+    expect(card).toHaveTextContent("Runs in this thread");
+    expect(card).toHaveTextContent("Each run is a new turn in this thread with this prompt");
+    expect(within(card).getByRole("button", { name: "Create automation" })).toBeVisible();
+  });
+
+  it("names the level the proposing turn ran at on each kind of card", async () => {
+    const once = {
+      trigger: { kind: "once", scheduledAt: "2026-11-01T08:00:00.000Z" },
+      targetPolicy: "same-thread",
+      firstRunAt: "2026-11-01T08:00:00.000Z",
+    };
+    const { unmount } = renderPrompt(
+      client([proposal({ ...once, runLevel: "full-access" } as never)]),
+    );
+    expect(await screen.findByRole("group", { name: "Follow-up proposal" })).toHaveTextContent(
+      "new turn in this thread, at Full access, and is skipped",
+    );
+    unmount();
+
+    const second = renderPrompt(client([proposal({ runLevel: "auto" } as never)]));
+    expect(await screen.findByRole("group", { name: "Automation proposal" })).toHaveTextContent(
+      "new Work thread in this Project with this prompt, at Auto.",
+    );
+    expect(screen.getByRole("group", { name: "Automation proposal" })).not.toHaveTextContent(
+      "asks before it changes anything",
+    );
+    second.unmount();
+
+    renderPrompt(client([proposal()]));
+    expect(await screen.findByRole("group", { name: "Automation proposal" })).toHaveTextContent(
+      "with this prompt, asking first.",
+    );
+  });
+
+  it("leaves the level out of a Chat proposal, which has none", async () => {
+    renderPrompt(
+      client([
+        proposal({
+          mode: "chat",
+          trigger: { kind: "once", scheduledAt: "2026-11-01T08:00:00.000Z" },
+          targetPolicy: "same-thread",
+          firstRunAt: "2026-11-01T08:00:00.000Z",
+        } as never),
+      ]),
+    );
+
+    const card = await screen.findByRole("group", { name: "Follow-up proposal" });
+    expect(card).toHaveTextContent("new turn in this thread, and is skipped");
+    expect(card).not.toHaveTextContent("level");
+  });
+
   it("asks before pausing a routine, with the agent's reason, and pauses it only on the click", async () => {
     const fake = client([changeRequest()]);
     renderPrompt(fake);

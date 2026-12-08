@@ -463,6 +463,8 @@ export type ChatTurnRewound = typeof ChatTurnRewound.Type;
 
 export const ChatTurn = Schema.Struct({
   toolCatalogHandoff: Schema.optional(Schema.Boolean),
+  /** The turn started a clean provider session, with nothing of the thread handed over. */
+  freshContext: Schema.optional(Schema.Boolean),
   id: ChatTurnId,
   threadId: ChatThreadId,
   /** Stable client submission identity used to reconcile an unknown response. */
@@ -789,6 +791,12 @@ export const SendChatTurnCommand = Schema.Struct({
   kind: Schema.Literal("send-chat-turn"),
   /** Explicit consent to a fresh native session with a bounded conversation handoff. */
   toolCatalogHandoff: Schema.optional(Schema.Boolean),
+  /**
+   * A clean provider session with no handoff: the turn sees none of the
+   * thread's earlier conversation. A routine's run asks for it when its
+   * routine starts each run fresh; later turns continue this turn's session.
+   */
+  freshContext: Schema.optional(Schema.Boolean),
   contextInputPolicy: Schema.optional(ConversationInputPolicy),
   ...ChatThreadCommandFields,
   prompt: PromptText,

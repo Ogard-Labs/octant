@@ -3043,6 +3043,15 @@ CREATE INDEX validation_evidence_authority_idx
       ) STRICT;
     `,
   },
+  {
+    version: 122,
+    name: "accept_recurring_routines_in_their_thread",
+    // Changes no table. Routines may now run every occurrence in their
+    // origin thread, which an older build's decoder refuses; advancing the
+    // version makes that build refuse the store instead of failing to read
+    // the journal.
+    sql: "SELECT 1;",
+  },
 ];
 
 interface AppliedMigrationRow {

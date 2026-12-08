@@ -217,6 +217,7 @@ describe("Journal", () => {
         followUpLatenessLimitHours: 24,
         toolingCommandConfirmMinutes: 10,
         agentRoutinesStartActiveAtFullAccess: false,
+        agentInThreadRoutinesWaitForCard: false,
         lastContextSurface: "project-memory",
         sidebarMaterial: "system",
         workspaceMaterial: "opaque",

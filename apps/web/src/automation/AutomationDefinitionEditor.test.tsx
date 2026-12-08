@@ -478,6 +478,8 @@ describe("AutomationDefinitionEditor creation", () => {
     await userEvent.click(screen.getByRole("button", { name: "Chat" }));
     expect(screen.queryByLabelText("Mode for each run")).toBeNull();
     expect(screen.getByText(/no files, commands, or Git/)).toBeVisible();
+    // A Chat routine may also continue in a Chat thread of its Project.
+    expect(screen.getByLabelText("Each run")).toHaveTextContent("Starts a new thread");
     await userEvent.type(screen.getByLabelText("Name"), "Morning briefing");
     await userEvent.type(screen.getByLabelText("Task for each run"), "Brief me on the day.");
     await chooseLabeledOption("Project", "Briefings");
@@ -612,7 +614,7 @@ describe("AutomationDefinitionEditor creation", () => {
     expect(props.onSubmit).not.toHaveBeenCalled();
   });
 
-  it("never offers Full access profiles and names the boundary", async () => {
+  it("offers Full access profiles, since a routine runs at the level it was given", async () => {
     const fullAccessExecution = {
       ...workDraft.executionProfile,
       profileId: AUTOMATION_UI_TEST_IDS.otherAutomation,
@@ -633,10 +635,8 @@ describe("AutomationDefinitionEditor creation", () => {
 
     await userEvent.click(screen.getByLabelText("Execution profile"));
     expect(await screen.findByRole("option", { name: "Work default" })).toBeInTheDocument();
-    expect(screen.queryByRole("option", { name: "Full access" })).not.toBeInTheDocument();
-    expect(
-      screen.getByText("Automations cannot use Full access. Pick a profile that asks first."),
-    ).toBeVisible();
+    expect(screen.getByRole("option", { name: "Full access" })).toBeInTheDocument();
+    expect(screen.queryByText(/Automations cannot use Full access/)).not.toBeInTheDocument();
   });
 
   it("filters Projects by mode and resets stale selections when the mode changes", async () => {
@@ -751,6 +751,126 @@ describe("AutomationDefinitionEditor editing", () => {
 });
 
 describe("choosing where a routine runs", () => {
+  const thisThread = "bb000000-0000-4000-8000-000000000001";
+  const otherThread = "bb000000-0000-4000-8000-000000000002";
+  const threads = [
+    {
+      threadId: thisThread,
+      projectId: String(workDraft.projectId),
+      mode: "work" as const,
+      title: "Inbox triage",
+    },
+    {
+      threadId: otherThread,
+      projectId: String(workDraft.projectId),
+      mode: "work" as const,
+      title: "Release notes",
+    },
+    {
+      threadId: "bb000000-0000-4000-8000-000000000003",
+      projectId: String(codeDraft.projectId),
+      mode: "code" as const,
+      title: "Repo thread",
+    },
+  ];
+
+  async function save(props: ReturnType<typeof editorProps>) {
+    await userEvent.click(screen.getByLabelText("I confirm this delivery for every scheduled run"));
+    await userEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    await waitFor(() => expect(props.onSubmit).toHaveBeenCalledOnce());
+    return (props.onSubmit as ReturnType<typeof vi.fn>).mock.calls[0] as [
+      AutomationDefinitionDraft,
+      { readonly targetThreadId: string } | undefined,
+    ];
+  }
+
+  it("keeps a routine's target unless the person changes Each run, and offers Follow the thread as its level", async () => {
+    const inThread = decodeAutomationDefinition({
+      ...automationDefinitionFixture(),
+      targetPolicy: "same-thread",
+      originThreadId: thisThread,
+    });
+    const kept = editorProps({ initial: inThread, catalog: catalog({ threads }) });
+    const { unmount } = render(<AutomationDefinitionEditor {...kept} />);
+    expect(screen.getByLabelText("Each run")).toHaveTextContent("Continues in a thread");
+    expect(screen.getByLabelText("Thread")).toHaveTextContent("Inbox triage");
+    expect(screen.getByLabelText("Mode for each run")).toHaveTextContent("Follow the thread");
+    await userEvent.click(screen.getByLabelText("Thread"));
+    expect((await screen.findAllByRole("option")).map((option) => option.textContent)).toEqual([
+      "Choose a thread",
+      "Inbox triage",
+      "Release notes",
+    ]);
+    await userEvent.keyboard("{Escape}");
+    const [keptDraft, keptPlacement] = await save(kept);
+    expect(keptDraft.targetPolicy).toBe("same-thread");
+    expect(keptDraft.runLevel).toBeUndefined();
+    expect(keptDraft.projectLevel).toBeUndefined();
+    expect(keptPlacement).toBeUndefined();
+    unmount();
+
+    // Moving it to another thread names that thread for the host to check.
+    const moved = editorProps({ initial: inThread, catalog: catalog({ threads }) });
+    const second = render(<AutomationDefinitionEditor {...moved} />);
+    await chooseLabeledOption("Thread", "Release notes");
+    const [, movedPlacement] = await save(moved);
+    expect(movedPlacement).toEqual({ targetThreadId: otherThread });
+    second.unmount();
+
+    // Moving it out sends a new thread per run, asking first by default.
+    const out = editorProps({ initial: inThread, catalog: catalog({ threads }) });
+    render(<AutomationDefinitionEditor {...out} />);
+    await chooseLabeledOption("Each run", "Starts a new thread");
+    expect(screen.queryByLabelText("Thread")).not.toBeInTheDocument();
+    expect(screen.getByLabelText("Mode for each run")).toHaveTextContent("Ask first");
+    const [outDraft, outPlacement] = await save(out);
+    expect(outDraft.targetPolicy).toBe("new-thread");
+    expect(outDraft.runLevel).toBe("ask-first");
+    expect(outPlacement).toBeUndefined();
+  });
+
+  it("offers an in-thread automation its own mode or its thread's, and reads a stored Project mode as the thread's", async () => {
+    const inThread = decodeAutomationDefinition({
+      ...automationDefinitionFixture(),
+      targetPolicy: "same-thread",
+      originThreadId: thisThread,
+      projectLevel: "opted-in",
+    });
+    const props = editorProps({ initial: inThread, catalog: catalog({ threads }) });
+    render(<AutomationDefinitionEditor {...props} />);
+    expect(screen.getByLabelText("Mode for each run")).toHaveTextContent("Follow the thread");
+    expect(screen.getByText(/Follow the thread runs each turn at its thread's mode/)).toBeVisible();
+    await userEvent.click(screen.getByLabelText("Mode for each run"));
+    expect((await screen.findAllByRole("option")).map((option) => option.textContent)).toEqual([
+      "Follow the thread",
+      "Ask first",
+      "Accept edits",
+      "Auto",
+      "Full access",
+    ]);
+    await userEvent.keyboard("{Escape}");
+    const [draft] = await save(props);
+    expect(draft.projectLevel).toBeUndefined();
+    expect(draft.runLevel).toBeUndefined();
+  });
+
+  it("drops the routine's current thread once the person picks another mode or Project", async () => {
+    const inThread = decodeAutomationDefinition({
+      ...automationDefinitionFixture(),
+      targetPolicy: "same-thread",
+      originThreadId: thisThread,
+    });
+    const props = editorProps({ initial: inThread, catalog: catalog() });
+    render(<AutomationDefinitionEditor {...props} />);
+    expect(screen.getByLabelText("Thread")).toHaveTextContent("Current thread");
+    await userEvent.click(screen.getByRole("button", { name: "Code" }));
+    expect(screen.getByLabelText("Thread")).toHaveTextContent("Choose a thread");
+    await userEvent.click(screen.getByLabelText("Thread"));
+    expect((await screen.findAllByRole("option")).map((option) => option.textContent)).toEqual([
+      "Choose a thread",
+    ]);
+  });
+
   it("calls this window's own host Local rather than by its machine name", async () => {
     render(
       <AutomationDefinitionEditor

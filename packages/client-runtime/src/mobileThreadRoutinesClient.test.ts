@@ -46,6 +46,8 @@ function transportOf(pages: ReadonlyArray<unknown>, status = 200, unreachable = 
   return { transport, requests };
 }
 
+const once = { kind: "once", scheduledAt: "2026-11-12T17:00:00.000Z" };
+
 const thread = { threadId: THREAD, mode: "work" as const, projectId: PROJECT };
 
 describe("reading a thread's routines over a paired session", () => {
@@ -93,8 +95,12 @@ describe("reading a thread's routines over a paired session", () => {
       {
         kind: "automation-list",
         items: [
-          summary("01", { targetPolicy: "same-thread", latestRunLifecycle: "completed" }),
-          summary("02", { targetPolicy: "same-thread" }),
+          summary("01", {
+            targetPolicy: "same-thread",
+            trigger: once,
+            latestRunLifecycle: "completed",
+          }),
+          summary("02", { targetPolicy: "same-thread", trigger: once }),
         ],
       },
     ]);
@@ -104,6 +110,20 @@ describe("reading a thread's routines over a paired session", () => {
     const routines = result.routines;
     expect(routines).toHaveLength(1);
     expect(routines[0]).toMatchObject({ name: "Routine 02", followUp: true });
+  });
+
+  it("keeps listing an in-thread routine after its first run", async () => {
+    const { transport } = transportOf([
+      {
+        kind: "automation-list",
+        items: [summary("01", { targetPolicy: "same-thread", latestRunLifecycle: "completed" })],
+      },
+    ]);
+    const result = await loadMobileThreadRoutines(transport, thread);
+    if (result.status !== "loaded")
+      throw new Error(`Expected a loaded list, got ${result.status}.`);
+    expect(result.routines).toHaveLength(1);
+    expect(result.routines[0]).toMatchObject({ name: "Routine 01", followUp: false });
   });
 
   it("says the host refused when it does not allow this device to read routines", async () => {

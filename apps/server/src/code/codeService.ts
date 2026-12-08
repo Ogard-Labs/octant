@@ -1684,6 +1684,53 @@ export class CodeService {
     );
   }
 
+  /**
+   * Observes the thread's Project folder, undefined when it cannot be read. A
+   * folder read again as the thread's own checkout is recorded available; the
+   * thread never moves here.
+   */
+  async #observeOwnCheckout(
+    scopeId: WindowId,
+    thread: CodeThread,
+  ): Promise<Awaited<ReturnType<CodeCheckoutObservationPort["observe"]>> | undefined> {
+    let prepared;
+    try {
+      prepared = await this.#checkouts.observe(scopeId, thread.projectId);
+    } catch {
+      return undefined;
+    }
+    if (prepared.checkout.availability !== "available") return undefined;
+    const bound = this.#persistence.readCodeCheckout(thread.checkoutId);
+    if (
+      String(prepared.checkout.id) === String(thread.checkoutId) &&
+      bound !== undefined &&
+      bound.availability !== "available"
+    )
+      this.#append(
+        "code-checkout",
+        prepared.checkout.id,
+        this.#persistence.readCodeCheckoutAggregateVersion(prepared.checkout.id),
+        "code.checkout-observed@1",
+        { kind: "checkout-observed", checkout: prepared.checkout },
+      );
+    return prepared;
+  }
+
+  /**
+   * Looks now at one thread's unreachable folder, before a routine is paused
+   * or refused for it: bootstrap looks again only when a window loads the
+   * Project's threads, at most once per bound. Restore and relinking stay the
+   * person's.
+   */
+  async recheckUnavailableCheckout(scopeId: WindowId, threadId: CodeThreadId): Promise<void> {
+    const thread = this.#persistence.readCodeThread(threadId);
+    if (thread === undefined) return;
+    const persisted = this.#persistence.readCodeCheckout(thread.checkoutId);
+    if (persisted?.kind !== "existing-worktree" || persisted.availability !== "unavailable") return;
+    if (!(await this.#access.canAccessProject(scopeId, thread.projectId))) return;
+    await this.#observeOwnCheckout(scopeId, thread);
+  }
+
   async bootstrap(authenticatedWindowId: WindowId): Promise<CodeBootstrap> {
     const [threads, pullRequests] = await Promise.all([
       this.#visibleThreads(authenticatedWindowId),
@@ -3955,29 +4002,14 @@ export class CodeService {
         if (bound?.kind === "managed-worktree") {
           return this.#rebindRefused(current.id, "managed-worktree");
         }
-        let prepared;
-        try {
-          prepared = await this.#checkouts.observe(authenticatedWindowId, current.projectId);
-        } catch {
-          return this.#rebindRefused(current.id, "checkout-unavailable");
-        }
-        if (prepared.checkout.availability !== "available") {
+        const prepared = await this.#observeOwnCheckout(authenticatedWindowId, current);
+        if (prepared === undefined) {
           return this.#rebindRefused(current.id, "checkout-unavailable");
         }
         if (String(prepared.checkout.id) === String(current.checkoutId)) {
           if (bound === undefined || bound.availability === "available") {
             return this.#rebindRefused(current.id, "already-bound");
           }
-          // The Project's checkout is the thread's own and observes cleanly
-          // now, but the journal still says it could not be read. Record the
-          // fresh answer; the thread itself does not move.
-          this.#append(
-            "code-checkout",
-            prepared.checkout.id,
-            this.#persistence.readCodeCheckoutAggregateVersion(prepared.checkout.id),
-            "code.checkout-observed@1",
-            { kind: "checkout-observed", checkout: prepared.checkout },
-          );
           return {
             kind: "thread-checkout-rebind",
             threadId: current.id,

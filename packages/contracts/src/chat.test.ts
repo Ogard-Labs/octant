@@ -259,6 +259,11 @@ describe("chat contracts", () => {
     ).toThrow();
   });
 
+  it("replays an older turn without the fresh-session field as continuing", () => {
+    expect(decodeChatTurn(turnFixture).freshContext).toBeUndefined();
+    expect(decodeChatTurn({ ...turnFixture, freshContext: true }).freshContext).toBe(true);
+  });
+
   it("decodes ChatTurn and ChatAttempt without accepting raw response bodies", () => {
     expect(decodeChatTurn(turnFixture)).toEqual(turnFixture);
     expect(() =>
