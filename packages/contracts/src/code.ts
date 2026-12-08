@@ -10,7 +10,7 @@ import { Effect, Schema, SchemaGetter } from "effect";
 import { AgentProfileId } from "./agentProfile";
 import { AggregateVersion, GlobalSequence, UtcTimestamp } from "./events";
 import { FinishedReceiptId } from "./finishedReceipt";
-import { ThreadRestFields, ThreadLimitedFields } from "./threadRest";
+import { ThreadRestFields, ThreadLimitedFields, ThreadTurnFailedFields } from "./threadRest";
 import { ThreadLiveTurnFields } from "./threadLiveTurn";
 import { GithubRepositoryName, GithubRepositoryOwner } from "./githubCatalogue";
 import { GithubIssueContextRequest } from "./githubIssueContext";
@@ -2307,6 +2307,8 @@ export const CodeNavigationRuntime = Schema.Struct({
   ...ThreadLiveTurnFields,
   /** The latest turn's current usage-limit stop; absent otherwise. */
   ...ThreadLimitedFields,
+  /** The latest turn failed and nothing has replaced it; absent otherwise. */
+  ...ThreadTurnFailedFields,
   /** Running terminals owned by this thread; omitted when zero so idle rows carry nothing extra. */
   runningTerminalCount: Schema.optional(
     Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 1_000 })),

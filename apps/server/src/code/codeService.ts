@@ -2087,6 +2087,7 @@ export class CodeService {
         ...this.#touchedIssuesFor(thread, pullRequests),
         ...this.#linkedIssuesFor(thread),
         ...this.#limitedFact(thread, works),
+        ...latestTurnFailedFact(works),
         // Rides on the row the caller was already allowed to see: `threads`
         // is the authority-filtered list, so a window never learns what a
         // thread it cannot browse is running.
@@ -7665,4 +7666,17 @@ async function* multiplexFileChanges(
     stop();
     await Promise.allSettled(readers);
   }
+}
+
+/**
+ * The thread's latest provider turn failed. A retry or the next message starts
+ * a newer provider turn, which replaces it. A turn a restart cut off is
+ * `interrupted`, and a fork copies the conversation, not its works, so neither
+ * reads as failed.
+ */
+function latestTurnFailedFact(works: ReadonlyArray<ProjectedCodeRuntimeWork>): {
+  readonly latestTurnFailed?: true;
+} {
+  const latest = works.filter(({ work }) => work.kind === "provider-turn").at(-1)?.work;
+  return latest?.state === "failed" ? { latestTurnFailed: true } : {};
 }

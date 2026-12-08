@@ -34,7 +34,7 @@ import {
   RewindConversationHandoff,
 } from "./contextHandoff";
 import { AggregateVersion, GlobalSequence, UtcTimestamp } from "./events";
-import { ThreadRestFields, ThreadLimitedFields } from "./threadRest";
+import { ThreadRestFields, ThreadLimitedFields, ThreadTurnFailedFields } from "./threadRest";
 import { ThreadLiveTurnFields } from "./threadLiveTurn";
 import { ExtensionSelection } from "./extensions";
 import { HostId } from "./host";
@@ -1363,6 +1363,8 @@ export const ChatNavigationThread = Schema.Struct({
   ...ThreadLiveTurnFields,
   /** The latest attempt's current usage-limit stop; absent otherwise. */
   ...ThreadLimitedFields,
+  /** The latest turn failed and nothing has replaced it; absent otherwise. */
+  ...ThreadTurnFailedFields,
   /** Completed and snoozed rest, so the sidebar can file the row; absent on an older host. */
   ...ThreadRestFields,
   /** Running child subagents owned by this thread; omitted when zero. */

@@ -1941,6 +1941,8 @@ describe("ChatProjection", () => {
         readonly supersedes?: ReadonlyMap<number, number>;
         /** Turns whose attempt stopped waiting on a spent usage limit. */
         readonly limitedAt?: ReadonlySet<number>;
+        /** Turns whose attempt ended in another outcome than completed. */
+        readonly outcomeAt?: ReadonlyMap<number, "failed" | "interrupted" | "cancelled">;
         readonly bodyOf?: (index: number) => string;
         readonly replyOf?: (index: number) => string;
       } = {},
@@ -1985,7 +1987,7 @@ describe("ChatProjection", () => {
                       contextManifestId: ids.manifest,
                       ...(options.limitedAt?.has(index) === true
                         ? { outcome: "waiting", usageLimit: { kind: "exhausted" } }
-                        : { outcome: "completed" }),
+                        : { outcome: options.outcomeAt?.get(index) ?? "completed" }),
                       responseRefs: [
                         {
                           contentId: contentId(index, "assistant"),
@@ -2089,6 +2091,68 @@ describe("ChatProjection", () => {
 
       expect(limitedRead(connection).limited).toEqual({});
       connection.close();
+    });
+
+    const latestTurnFailed = (connection: SqliteConnection) =>
+      readChatNavigation(connection)[0]?.latestTurnFailed;
+
+    it("says a thread's latest turn failed until a retry or a later turn replaces it", () => {
+      const failedLast = seedThread(3, { outcomeAt: new Map([[2, "failed"]]) });
+      expect(latestTurnFailed(failedLast)).toBe(true);
+      // A retry appends a newer attempt to the same turn.
+      const retried = JSON.parse(
+        (
+          failedLast
+            .prepare("SELECT turn_json FROM chat_turn_projection WHERE turn_id = ?")
+            .get(turnId(2)) as { readonly turn_json: string }
+        ).turn_json,
+      ) as { attempts: Array<Record<string, unknown>> };
+      const retry = {
+        ...retried.attempts[0],
+        id: "85000000-0000-4000-8000-000000000099",
+        outcome: "completed",
+      };
+      failedLast
+        .prepare(
+          "UPDATE chat_turn_projection SET turn_json = json_insert(turn_json, '$.attempts[#]', json(?)) WHERE turn_id = ?",
+        )
+        .run(JSON.stringify(retry), turnId(2));
+      expect(latestTurnFailed(failedLast)).toBeUndefined();
+      failedLast.close();
+
+      const passed = seedThread(3, { outcomeAt: new Map([[1, "failed"]]) });
+      expect(latestTurnFailed(passed)).toBeUndefined();
+      passed.close();
+    });
+
+    it("says nothing of failure for an interrupted, cancelled, completed or copied latest turn", () => {
+      for (const outcome of ["interrupted", "cancelled"] as const) {
+        const connection = seedThread(2, { outcomeAt: new Map([[1, outcome]]) });
+        expect(latestTurnFailed(connection)).toBeUndefined();
+        connection.close();
+      }
+      const completed = seedThread(2);
+      expect(latestTurnFailed(completed)).toBeUndefined();
+      completed.close();
+
+      // A branch carries its source's turns; one that failed there is a copy.
+      const branch = seedThread(2, { outcomeAt: new Map([[1, "failed"]]) });
+      branch
+        .prepare(
+          "UPDATE chat_thread_projection SET thread_json = json_set(thread_json, '$.branchedFrom', json(?))",
+        )
+        .run(
+          JSON.stringify({
+            threadId: "87000000-0000-4000-8000-000000000001",
+            turnId: "87000000-0000-4000-8000-000000000002",
+            sourceVersion: 4,
+            carriedTurnCount: 2,
+            omittedAttachmentCount: 0,
+            branchedAt: now,
+          }),
+        );
+      expect(latestTurnFailed(branch)).toBeUndefined();
+      branch.close();
     });
 
     it("opens on the newest active turns without reading earlier message bodies", () => {

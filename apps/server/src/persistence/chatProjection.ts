@@ -940,7 +940,35 @@ export function readChatNavigation(
                          AND json_type(edit.turn_json, '$.supersedes') IS NOT NULL
                      )
                  )
-             ) AS limit_waiting
+             ) AS limit_waiting,
+             EXISTS (
+               SELECT 1 FROM chat_attempt_projection AS attempt
+               INNER JOIN chat_turn_projection AS stopped
+                 ON stopped.turn_id = attempt.turn_id
+               WHERE attempt.thread_id = thread.thread_id
+                 AND json_extract(attempt.attempt_json, '$.outcome') = 'failed'
+                 AND json_type(stopped.turn_json, '$.rewound') IS NULL
+                 -- A branch's copies of its source's turns failed there, not here.
+                 AND stopped.sequence > coalesce(
+                   json_extract(thread.thread_json, '$.branchedFrom.carriedTurnCount'), 0
+                 )
+                 -- The same conditions as limit_waiting: no retry has replaced
+                 -- this attempt and no later turn has passed it.
+                 AND json_extract(stopped.turn_json, '$.attempts[#-1].id') = attempt.attempt_id
+                 AND NOT EXISTS (
+                   SELECT 1 FROM chat_turn_projection AS later
+                   WHERE later.thread_id = thread.thread_id
+                     AND later.sequence > stopped.sequence
+                     AND json_type(later.turn_json, '$.rewound') IS NULL
+                     AND NOT EXISTS (
+                       SELECT 1 FROM chat_turn_projection AS edit
+                       WHERE edit.thread_id = thread.thread_id
+                         AND edit.sequence > later.sequence
+                         AND json_type(edit.turn_json, '$.rewound') IS NOT NULL
+                         AND json_type(edit.turn_json, '$.supersedes') IS NOT NULL
+                     )
+                 )
+             ) AS latest_failed
       FROM chat_thread_projection AS thread
       LEFT JOIN thread_follow_up_projection AS follow_up
         ON follow_up.thread_id = thread.thread_id
@@ -954,6 +982,7 @@ export function readChatNavigation(
     readonly follow_up_open: number;
     readonly executing: number;
     readonly limit_waiting: number;
+    readonly latest_failed: number;
   }>;
   return rows.map((row) => {
     assertChatProjectionSchema(row.schema_version);
@@ -971,6 +1000,7 @@ export function readChatNavigation(
       followUpOpen: row.follow_up_open === 1,
       executing: row.executing === 1,
       ...(limited === undefined ? {} : { limited }),
+      ...(row.latest_failed === 1 ? { latestTurnFailed: true } : {}),
       ...(thread.completedAt === undefined ? {} : { completedAt: thread.completedAt }),
       ...(thread.snooze === undefined ? {} : { snooze: thread.snooze }),
     });

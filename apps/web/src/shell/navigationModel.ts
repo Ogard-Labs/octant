@@ -107,6 +107,8 @@ export interface ChatThreadNavigationSource {
   readonly liveStep?: ThreadLiveStep | undefined;
   /** The host's current usage-limit stop for the thread; absent from an older host. */
   readonly limited?: ThreadUsageLimited | undefined;
+  /** The host says the latest turn failed; absent otherwise and from an older host. */
+  readonly latestTurnFailed?: true | undefined;
   readonly followUpOpen?: boolean;
   readonly lastSequence?: number;
   /**
@@ -179,6 +181,11 @@ export interface ChatThreadNavigationItem {
    * Limited until the reset it names passes, or while the thread rests.
    */
   readonly limited?: ThreadUsageLimited;
+  /**
+   * The host says the latest turn failed and no retry or later turn has
+   * replaced it. It raises a notification only; the row draws no word for it.
+   */
+  readonly latestTurnFailed?: true;
   /**
    * Between turns the thread waits on something outside it (a Code thread's
    * pull request), since this time. Absent while it works or needs the person.
@@ -380,6 +387,7 @@ export function buildChatThreadNavigation(
       ? {}
       : { liveStep: thread.liveStep }),
     ...(thread.limited === undefined ? {} : { limited: thread.limited }),
+    ...(thread.latestTurnFailed === true ? { latestTurnFailed: true as const } : {}),
     ...(thread.followUpOpen === undefined ? {} : { followUp: thread.followUpOpen }),
     ...(thread.lineageParentThreadId === undefined
       ? {}
