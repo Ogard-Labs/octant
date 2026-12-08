@@ -32,6 +32,7 @@ import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
 import { waitForReconnect } from "../lib/waitForReconnect";
 import { useTerminalPreferences } from "./terminalPreferences";
 import { BusyTerminalDialog } from "./BusyTerminalDialog";
+import { useHostNetworkName } from "../platform";
 
 type TerminalResult = Extract<CodeOperationResult, { readonly kind: "terminal-state" }>;
 
@@ -121,11 +122,13 @@ export function CodeTerminalPane(props: CodeTerminalPaneProps) {
   const [failure, setFailure] = useState<string>();
   const [notice, setNotice] = useState<string>();
   const [confirmingFolder, setConfirmingFolder] = useState<string>();
-  // The extra folder a restart started the shell in; a relative path it prints
-  // is relative to that folder rather than the checkout.
-  const [startedIn, setStartedIn] = useState<string>();
+  // The extra folder a restart started the shell in, as the host reports it,
+  // so a window that attaches after a reload knows it too; a relative path the
+  // shell prints is relative to that folder rather than the checkout.
+  const startedIn = result.startedIn;
   const fileActions = useContext(MarkdownFileActionsContext);
   const editor = useTerminalEditor();
+  const networkName = useHostNetworkName();
   const threadId = String(props.scope.threadId);
   const startsIn = props.startsIn === "." ? undefined : props.startsIn;
   const linkActions = useMemo<TerminalLinkActions>(
@@ -143,8 +146,11 @@ export function CodeTerminalPane(props: CodeTerminalPaneProps) {
         fileActions.openCitedFile(file);
         return undefined;
       },
+      // A thread on a server is refused by the host for any path outside its
+      // folder, so a `file:` link there opens nothing either.
+      fileLinkHost: networkName ?? "",
     }),
-    [editor, fileActions, startedIn, startsIn, threadId],
+    [editor, fileActions, networkName, startedIn, startsIn, threadId],
   );
   const [confirmingBrowser, setConfirmingBrowser] = useState(false);
   const [confirmingBusy, setConfirmingBusy] = useState<
@@ -567,11 +573,7 @@ export function CodeTerminalPane(props: CodeTerminalPaneProps) {
       setFailure(undefined);
       setBrowserRefusal(undefined);
       const next = await props.client.executeOperation(command);
-      if (next.kind === "terminal-state") {
-        setResult(next);
-        // A plain restart starts in the checkout again.
-        if (command.kind === "start-terminal") setStartedIn(undefined);
-      }
+      if (next.kind === "terminal-state") setResult(next);
       if (next.kind === "operation-failed") setFailure(next.failure.message);
     } catch {
       setFailure(`Terminal ${action} failed. Reconnect and retry.`);
@@ -622,10 +624,8 @@ export function CodeTerminalPane(props: CodeTerminalPaneProps) {
         folder,
         ...props.scope,
       });
-      if (next.kind === "terminal-state") {
-        setResult(next);
-        setStartedIn(folder);
-      } else if (next.kind === "operation-failed") setFailure(next.failure.message);
+      if (next.kind === "terminal-state") setResult(next);
+      else if (next.kind === "operation-failed") setFailure(next.failure.message);
     } catch {
       setFailure("Octant could not restart the terminal in that folder. Reconnect and retry.");
     }

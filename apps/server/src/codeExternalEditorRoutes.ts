@@ -38,14 +38,10 @@ interface TargetRequest {
   readonly defaultApplication?: boolean;
 }
 
-/**
- * The folder an Open in starts from: a Code thread's checkout, or for a path a
- * local Project's terminal printed, the folder that terminal started in (the
- * Project's main folder when the terminal is not named).
- */
-type CheckoutTargetRequest =
-  | { readonly windowId: string; readonly threadId: string }
-  | { readonly windowId: string; readonly projectId: string; readonly terminalId?: string };
+interface CheckoutTargetRequest {
+  readonly windowId: string;
+  readonly threadId: string;
+}
 
 export function isCodeCheckoutOpenTargetCurrent(input: {
   readonly thread: Pick<CodeThread, "checkoutId" | "lifecycle">;
@@ -215,11 +211,91 @@ export function createCodeCheckoutOpenRouteHandler(options: {
     } catch {
       return failure("invalid", 400);
     }
+    if (!record(body) || !exact(body, ["windowId", "threadId"])) return failure("invalid", 400);
+    for (const key of ["windowId", "threadId"] as const) {
+      if (typeof body[key] !== "string" || !UUID.test(body[key])) return failure("invalid", 400);
+    }
+    if (!admitsWindow(admission, body.windowId)) return failure("unauthorized", 401);
+    try {
+      const target = await options.resolve({
+        windowId: body.windowId as string,
+        threadId: body.threadId as string,
+      });
+      return target === undefined
+        ? failure("unavailable", 404)
+        : Response.json({ checkoutRoot: target.checkoutRoot });
+    } catch {
+      return failure("unavailable", 503);
+    }
+  };
+}
+
+/**
+ * Who printed a path a terminal link names: a Code thread's terminal, or a
+ * local Project's terminal (named, so the host knows the folder it started
+ * in; the Project's main folder when it is not).
+ */
+export type TerminalPathPlaceRequest =
+  | { readonly windowId: string; readonly threadId: string; readonly path: string }
+  | {
+      readonly windowId: string;
+      readonly projectId: string;
+      readonly terminalId?: string;
+      readonly path: string;
+    };
+
+/** The host's answer for a printed path: its real path, or why it opens nothing. */
+export type TerminalPathTargetAnswer =
+  | { readonly status: "resolved"; readonly path: string; readonly kind: "file" | "folder" }
+  | { readonly status: "refused"; readonly reason: "missing" | "outside-folder" };
+
+const MAX_PRINTED_PATH_LENGTH = 4_096;
+
+/**
+ * Resolves a path a terminal printed for the desktop to open in the person's
+ * editor. Only the desktop's own main reaches this route, on behalf of a
+ * window it holds, so no agent, helper, plugin or paired device can ask it.
+ * The host decides where the path may lead (Strict keeps it inside the bound
+ * folders); the desktop opens only the real path answered here.
+ */
+export function createTerminalPathTargetRouteHandler(options: {
+  readonly desktopBridgeSecret: string | undefined;
+  readonly windowAuthorityStore?: WindowAuthorityStore;
+  readonly now?: () => number;
+  readonly resolve: (
+    input: TerminalPathPlaceRequest,
+  ) => Promise<TerminalPathTargetAnswer | undefined>;
+}) {
+  return async (request: Request): Promise<Response | undefined> => {
+    const url = new URL(request.url);
+    if (url.pathname !== "/api/desktop/terminal-path-target") return undefined;
+    const admission = admitDesktopBroker({
+      request,
+      desktopBridgeSecret: options.desktopBridgeSecret,
+      ...(options.windowAuthorityStore === undefined
+        ? {}
+        : { windowAuthorityStore: options.windowAuthorityStore }),
+      now: (options.now ?? Date.now)(),
+    });
+    if (
+      options.desktopBridgeSecret === undefined ||
+      url.hostname !== "127.0.0.1" ||
+      admission.status !== "admitted"
+    ) {
+      return failure("unauthorized", 401);
+    }
+    if (request.method !== "POST" || url.search !== "") return failure("invalid", 400);
+    let body: unknown;
+    try {
+      body = await request.json();
+    } catch {
+      return failure("invalid", 400);
+    }
     if (!record(body)) return failure("invalid", 400);
-    const subject = exact(body, ["windowId", "threadId"])
+    const subject = exact(body, ["windowId", "threadId", "path"])
       ? "threadId"
-      : exact(body, ["windowId", "projectId"]) ||
-          exact(body, ["windowId", "projectId", "terminalId"])
+      : exact(body, ["windowId", "projectId", "path"]) ||
+          exact(body, ["windowId", "projectId", "terminalId", "path"])
         ? "projectId"
         : undefined;
     if (subject === undefined) return failure("invalid", 400);
@@ -231,21 +307,28 @@ export function createCodeCheckoutOpenRouteHandler(options: {
       (typeof body.terminalId !== "string" || !UUID.test(body.terminalId))
     )
       return failure("invalid", 400);
+    const path = body.path;
+    if (
+      typeof path !== "string" ||
+      path === "" ||
+      path.length > MAX_PRINTED_PATH_LENGTH ||
+      path.includes("\0")
+    )
+      return failure("invalid", 400);
     if (!admitsWindow(admission, body.windowId)) return failure("unauthorized", 401);
     try {
       const windowId = body.windowId as string;
-      const target = await options.resolve(
+      const answer = await options.resolve(
         subject === "threadId"
-          ? { windowId, threadId: body.threadId as string }
+          ? { windowId, threadId: body.threadId as string, path }
           : {
               windowId,
               projectId: body.projectId as string,
               ...(typeof body.terminalId === "string" ? { terminalId: body.terminalId } : {}),
+              path,
             },
       );
-      return target === undefined
-        ? failure("unavailable", 404)
-        : Response.json({ checkoutRoot: target.checkoutRoot });
+      return answer === undefined ? failure("unavailable", 404) : Response.json(answer);
     } catch {
       return failure("unavailable", 503);
     }

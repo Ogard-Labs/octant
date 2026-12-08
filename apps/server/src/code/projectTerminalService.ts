@@ -296,6 +296,8 @@ interface Owner {
    * to. Absent for a login on a server, whose folders are the server's.
    */
   readonly startedIn?: string;
+  /** The Work task a terminal was opened for, whose Strict value holds for it. */
+  readonly workThreadId?: string;
   /** Whoever typed into the shell last; the shell is their size. */
   typist: string;
   /** The size each window or device showing the shell last asked for. */
@@ -732,6 +734,25 @@ export class ProjectTerminalService {
   ): string | undefined {
     if (!this.reaches(windowId, projectId, terminalId)) return undefined;
     return this.#owners.get(String(terminalId))?.startedIn;
+  }
+
+  /**
+   * Whether Strict holds for a shell this window can reach, read now: its Work
+   * task's value for a terminal opened for one, else the Project's, which is
+   * also the answer for a terminal the window does not reach. Strict when
+   * nothing says otherwise.
+   */
+  strictFor(windowId: WindowId, projectId: ProjectId, terminalId: CodeTerminalId): boolean {
+    const owner = this.reaches(windowId, projectId, terminalId)
+      ? this.#owners.get(String(terminalId))
+      : undefined;
+    if (owner === undefined) return this.#options.strict?.({ projectId }) ?? true;
+    return (
+      this.#options.strict?.({
+        projectId,
+        ...(owner.workThreadId === undefined ? {} : { workThreadId: owner.workThreadId }),
+      }) ?? true
+    );
   }
 
   /**
@@ -1668,6 +1689,7 @@ export class ProjectTerminalService {
           }),
       shared,
       ...(startedIn === undefined ? {} : { startedIn }),
+      ...(command.workThreadId === undefined ? {} : { workThreadId: command.workThreadId }),
       typist: openedBy,
       sizes: new Map([[openedBy, { columns: command.columns, rows: command.rows }]]),
     };

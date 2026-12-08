@@ -157,6 +157,14 @@ export interface TerminalPathOpenRequest {
   readonly column?: number;
 }
 
+/**
+ * What became of a printed path: opened, or refused by the host because it
+ * names nothing, or, under Strict, leads outside the bound folders.
+ */
+export type TerminalPathOpenOutcome =
+  | Readonly<{ status: "opened" }>
+  | Readonly<{ status: "refused"; reason: "missing" | "outside-folder" }>;
+
 export type CodeDeepLink =
   | Readonly<{ kind: "project"; projectId: string }>
   | Readonly<{ kind: "thread"; threadId: string }>

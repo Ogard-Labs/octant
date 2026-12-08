@@ -759,7 +759,7 @@ import { SidebarPendingRequestsProvider } from "./projects/sidebarPendingRequest
 import { usePendingRequests } from "./palette/usePendingRequests";
 import { usePendingRequests as usePendingRequestRead } from "./pendingRequests/usePendingRequests";
 import { useCommandExtensions } from "./palette/useCommandSkills";
-import { HostPlatformContext } from "./platform";
+import { HostNetworkNameContext, HostPlatformContext } from "./platform";
 import { CodeDebugWindowProvider } from "./debug/CodeDebugWindowProvider";
 
 export type { ShellLaunch } from "./shell/shellLaunch";
@@ -2939,9 +2939,11 @@ function LaunchedShell(
   // Copy that names the host's computer reads the platform the window's own
   // host reports. The federation registry's entries are the client's records of
   // hosts and carry no platform, so this reads the host's answer directly.
-  const hostPlatform = observedHosts.find(
+  const localHostIdentity = observedHosts.find(
     (host) => String(host.hostId) === String(LOCAL_HOST_ID),
-  )?.platform;
+  );
+  const hostPlatform = localHostIdentity?.platform;
+  const hostNetworkName = localHostIdentity?.networkName;
   const environmentNames = useMemo(
     () => new Map(hosts.map((host) => [String(host.hostId), host.displayName] as const)),
     [hosts],
@@ -12305,60 +12307,65 @@ function LaunchedShell(
                                                                   <HostPlatformContext.Provider
                                                                     value={hostPlatform}
                                                                   >
-                                                                    <ServerCodeProjectsContext.Provider
-                                                                      value={serverCodeProjects}
+                                                                    <HostNetworkNameContext.Provider
+                                                                      value={hostNetworkName}
                                                                     >
-                                                                      <CodeDebugWindowProvider
-                                                                        origin={
-                                                                          new URL(
-                                                                            props.launch.serverUrl,
-                                                                          ).origin
-                                                                        }
-                                                                        windowId={String(
-                                                                          props.launch.windowId,
-                                                                        )}
+                                                                      <ServerCodeProjectsContext.Provider
+                                                                        value={serverCodeProjects}
                                                                       >
-                                                                        <QuestionnaireDraftsProvider
-                                                                          serverUrl={
-                                                                            props.launch.serverUrl
+                                                                        <CodeDebugWindowProvider
+                                                                          origin={
+                                                                            new URL(
+                                                                              props.launch
+                                                                                .serverUrl,
+                                                                            ).origin
                                                                           }
-                                                                          windowId={
-                                                                            props.launch.windowId
-                                                                          }
+                                                                          windowId={String(
+                                                                            props.launch.windowId,
+                                                                          )}
                                                                         >
-                                                                          <PaneDockToolsContext.Provider
-                                                                            value={paneDockTools}
+                                                                          <QuestionnaireDraftsProvider
+                                                                            serverUrl={
+                                                                              props.launch.serverUrl
+                                                                            }
+                                                                            windowId={
+                                                                              props.launch.windowId
+                                                                            }
                                                                           >
-                                                                            <BenchmarkAdviceContext.Provider
-                                                                              value={
-                                                                                benchmarkAdviceValue
-                                                                              }
+                                                                            <PaneDockToolsContext.Provider
+                                                                              value={paneDockTools}
                                                                             >
-                                                                              <TerminalShellContext.Provider
+                                                                              <BenchmarkAdviceContext.Provider
                                                                                 value={
-                                                                                  terminalShell
+                                                                                  benchmarkAdviceValue
                                                                                 }
                                                                               >
-                                                                                <CodeTurnAttributionRevealContext.Provider
+                                                                                <TerminalShellContext.Provider
                                                                                   value={
-                                                                                    codeTurnAttributionReveal
+                                                                                    terminalShell
                                                                                   }
                                                                                 >
-                                                                                  <TerminalOpenerInputsContext
+                                                                                  <CodeTurnAttributionRevealContext.Provider
                                                                                     value={
-                                                                                      terminalOpeners
+                                                                                      codeTurnAttributionReveal
                                                                                     }
                                                                                   >
-                                                                                    {shell}
-                                                                                  </TerminalOpenerInputsContext>
-                                                                                </CodeTurnAttributionRevealContext.Provider>
-                                                                                {rootNotices}
-                                                                              </TerminalShellContext.Provider>
-                                                                            </BenchmarkAdviceContext.Provider>
-                                                                          </PaneDockToolsContext.Provider>
-                                                                        </QuestionnaireDraftsProvider>
-                                                                      </CodeDebugWindowProvider>
-                                                                    </ServerCodeProjectsContext.Provider>
+                                                                                    <TerminalOpenerInputsContext
+                                                                                      value={
+                                                                                        terminalOpeners
+                                                                                      }
+                                                                                    >
+                                                                                      {shell}
+                                                                                    </TerminalOpenerInputsContext>
+                                                                                  </CodeTurnAttributionRevealContext.Provider>
+                                                                                  {rootNotices}
+                                                                                </TerminalShellContext.Provider>
+                                                                              </BenchmarkAdviceContext.Provider>
+                                                                            </PaneDockToolsContext.Provider>
+                                                                          </QuestionnaireDraftsProvider>
+                                                                        </CodeDebugWindowProvider>
+                                                                      </ServerCodeProjectsContext.Provider>
+                                                                    </HostNetworkNameContext.Provider>
                                                                   </HostPlatformContext.Provider>
                                                                 </PlanUsageProvider>
                                                               </HostFederationStackContext.Provider>

@@ -1,5 +1,4 @@
 import type { ChildProcess, SpawnOptions } from "node:child_process";
-import { statSync } from "node:fs";
 import type { NightlyHostFeature, NightlyWindowBootstrap } from "@octant/contracts/nightly-browser";
 import { decodePreviewHandoffRequest } from "@octant/contracts/previews";
 import { openCodeExternalEditorFromServer } from "./codeExternalEditor";
@@ -14,6 +13,7 @@ import { NEEDS_NEWER_OCTANT } from "./nightlyClientChannels";
 import type { NativeMainAuthority } from "./nightlyNativeMainAuthority";
 import {
   launchFileInApplication,
+  printedPathKind,
   launchOpenInApplication,
   openCodeCheckoutInApplicationFromServer,
   openTerminalPathInApplicationFromServer,
@@ -230,8 +230,8 @@ export function installNightlyBrokeredFlows<TWindow extends BrokeredWindow>(
         }),
     });
   });
-  // A printed path asks for the same folder Open in does, so it rides the
-  // same brokered route.
+  // A printed path rides the Open in feature: the host that offers Open in
+  // also answers where a printed path leads.
   register(DESKTOP_IPC_CHANNELS.openTerminalPathInApplication, async (event, request) => {
     const call = brokered(event, "code-checkout-open-target");
     let decoded: ReturnType<typeof decodeTerminalPathOpenRequest>;
@@ -240,25 +240,18 @@ export function installNightlyBrokeredFlows<TWindow extends BrokeredWindow>(
     } catch {
       throw new Error("Octant rejected an invalid Open in request.");
     }
-    await openTerminalPathInApplicationFromServer({
+    return await openTerminalPathInApplicationFromServer({
       serverUrl: call.serverUrl,
       brokerHeaders: call.brokerHeaders,
       windowId: call.windowId,
       request: decoded,
       fetch: options.fetch,
-      homeDirectory: options.homeDirectory,
       launch: ({ applicationId, file }) =>
         launchFileInApplication({
           applicationId,
           file,
           exists: options.exists,
-          isFile: (path) => {
-            try {
-              return statSync(path).isFile();
-            } catch {
-              return false;
-            }
-          },
+          kindOf: printedPathKind,
           homeDirectory: options.homeDirectory,
           platform: options.platform,
           ...(options.pathEnv === undefined ? {} : { pathEnv: options.pathEnv }),

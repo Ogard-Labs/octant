@@ -57,6 +57,22 @@ export async function locateCitedFile(
 }
 
 /**
+ * Whether a canonical path sits inside one of the folders, each compared by
+ * its own canonical path; a folder that no longer exists holds nothing.
+ */
+export async function insideAnyFolder(
+  canonicalPath: string,
+  folders: ReadonlyArray<string>,
+): Promise<boolean> {
+  for (const folder of folders) {
+    const canonicalFolder = await realpath(folder).catch(() => undefined);
+    if (canonicalFolder !== undefined && canonicalPath.startsWith(`${canonicalFolder}${sep}`))
+      return true;
+  }
+  return false;
+}
+
+/**
  * Reads a file outside the checkout for the read-only viewer. The protected
  * files list the person keeps in Settings is asked first, so a link to a key
  * puts nothing on screen. The open itself refuses a link in any component

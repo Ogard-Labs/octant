@@ -3,6 +3,7 @@ import {
   type BrowserSurfaceFindRequest,
   type CodeCheckoutOpenRequest,
   type CodeExternalEditorRequest,
+  type TerminalPathOpenOutcome,
   type TerminalPathOpenRequest,
 } from "@octant/contracts/desktop-bridge";
 import type { OpenInApplicationId } from "@octant/contracts/shell";
@@ -329,6 +330,20 @@ export function decodeCodeCheckoutOpenRequest(value: unknown): CodeCheckoutOpenR
     threadId: requireBridgeUuid(value.threadId),
     applicationId: value.applicationId as OpenInApplicationId,
   };
+}
+
+/** What the main process answered for a printed path; anything else reads as a failure. */
+export function decodeTerminalPathOpenOutcome(value: unknown): TerminalPathOpenOutcome {
+  if (isRecord(value) && value.status === "opened" && hasExactKeys(value, ["status"]))
+    return { status: "opened" };
+  if (
+    isRecord(value) &&
+    value.status === "refused" &&
+    hasExactKeys(value, ["status", "reason"]) &&
+    (value.reason === "missing" || value.reason === "outside-folder")
+  )
+    return { status: "refused", reason: value.reason };
+  throw new TypeError("Invalid terminal path Open in outcome.");
 }
 
 /** A printed path from a window's terminal, to open at its line in an editor. */

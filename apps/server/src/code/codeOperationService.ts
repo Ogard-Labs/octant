@@ -649,6 +649,8 @@ interface TerminalOwner {
   journaledCharacters?: number;
   /** The shell runs the thread's provider's own program; only the person types into it. */
   readonly providerProgram?: true;
+  /** The extra folder a restart started the shell in; absent for the working directory. */
+  readonly startedIn?: string;
 }
 
 export type CodeOperationServerTestPort = CodeOperationRepositoryTestPort & {
@@ -4842,6 +4844,7 @@ export class CodeOperationService {
           checkoutId: checkout.id,
           readers: new Map(),
           ...(providerProgram === undefined ? {} : { providerProgram: true }),
+          ...(command.folder === undefined ? {} : { startedIn: folder.cwd }),
         };
         const starting = this.#options.terminals.launch({
           terminalId: command.terminalId,
@@ -5674,6 +5677,7 @@ export class CodeOperationService {
     browserGrant?: TerminalBrowserGrantOutcome,
   ): CodeOperationResult {
     const transcript = includeTranscript ? snapshot.transcript.chunks.join("") : "";
+    const startedIn = this.#terminalOwners.get(snapshot.terminalId)?.startedIn;
     const base = {
       kind: "terminal-state",
       operationId,
@@ -5681,6 +5685,7 @@ export class CodeOperationService {
       state: snapshot.status,
       ...(transcript.length === 0 ? {} : { transcript: this.#options.evidence.put(transcript) }),
       ...(browserGrant === undefined ? {} : { browserGrant }),
+      ...(startedIn === undefined ? {} : { startedIn }),
     } as const;
     return snapshot.status === "exited"
       ? decodeCodeOperationResult({ ...base, state: "exited", exitCode: snapshot.exitCode ?? null })

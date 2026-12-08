@@ -87,6 +87,12 @@ export interface XtermAdapterRuntime {
       readonly onFindResults?: (results: TerminalFindResults) => void;
       /** A link in the output was clicked; `modified` is Mod+click. */
       readonly onLink?: (target: TerminalLinkTarget, modified: boolean) => void;
+      /**
+       * Read at each OSC 8 link: the network name a `file:` link to the
+       * terminal's own computer carries, or undefined where no `file:` link
+       * names a file this terminal can open.
+       */
+      readonly fileLinkHost?: () => string | undefined;
       readonly onResize: (columns: number, rows: number) => void;
       readonly output: string;
       /** Lines kept above the screen; the default applies when absent. */
@@ -287,6 +293,7 @@ export function XtermTerminalAdapter(props: XtermTerminalAdapterProps) {
             return true;
           },
           onData: (data) => latestProps.current.onData(data),
+          fileLinkHost: () => latestLinkActions.current.pathActions?.fileLinkHost,
           onFindResults: (results) => setFindResults(results),
           onLink: (target, modified) => {
             const actions = latestLinkActions.current;

@@ -88,7 +88,7 @@ import { grabWindowFrame } from "./windowFrameGrab";
 import { createManagedToolService, type ManagedToolService } from "./managedToolService";
 import { spawn, type ChildProcess } from "node:child_process";
 import { randomBytes, randomUUID } from "node:crypto";
-import { existsSync, readFileSync, statSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { homedir, release as systemRelease } from "node:os";
@@ -234,6 +234,7 @@ import { openCodeExternalEditorFromServer } from "./codeExternalEditor";
 import {
   detectOpenInApplications,
   launchFileInApplication,
+  printedPathKind,
   launchOpenInApplication,
   openTerminalPathInApplicationFromServer,
   openCodeCheckoutInApplicationFromServer,
@@ -4263,25 +4264,18 @@ function installIpcHandlers(): void {
     } catch {
       throw new Error("Octant rejected an invalid Open in request.");
     }
-    await openTerminalPathInApplicationFromServer({
+    return await openTerminalPathInApplicationFromServer({
       serverUrl: activeServerUrl,
       brokerHeaders: desktopBrokerHeaders,
       windowId: context.windowId,
       request: openRequest,
       fetch: globalThis.fetch,
-      homeDirectory: homedir(),
       launch: ({ applicationId, file }) =>
         launchFileInApplication({
           applicationId,
           file,
           exists: existsSync,
-          isFile: (path) => {
-            try {
-              return statSync(path).isFile();
-            } catch {
-              return false;
-            }
-          },
+          kindOf: printedPathKind,
           homeDirectory: homedir(),
           platform: process.platform,
           ...(process.env.PATH === undefined ? {} : { pathEnv: process.env.PATH }),

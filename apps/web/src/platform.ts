@@ -41,6 +41,18 @@ export function useHostPlatform(): HostPlatform | undefined {
 }
 
 /**
+ * The network name the host this window drives reports, which a `file:` link
+ * to a file on that computer carries; undefined until the host has said, and
+ * for a window that reaches the host over the private listener, which does
+ * not answer the identity route.
+ */
+export const HostNetworkNameContext = createContext<string | undefined>(undefined);
+
+export function useHostNetworkName(): string | undefined {
+  return useContext(HostNetworkNameContext);
+}
+
+/**
  * How copy names the host's computer: "this Mac" when the host reports macOS,
  * "this computer" otherwise.
  *

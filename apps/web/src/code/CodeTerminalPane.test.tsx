@@ -220,6 +220,28 @@ describe("CodeTerminalPane", () => {
     ]);
   });
 
+  it("after a reload opens a relative path from the extra folder the host says the shell started in", async () => {
+    const runtime = xtermRuntime();
+    const openCitedFile = vi.fn();
+    render(
+      <MarkdownFileActionsContext.Provider value={{ openCitedFile }}>
+        <CodeTerminalPane
+          client={codeClient({ evidence: "ready" })}
+          createOperationId={() => ids.operation as never}
+          executionPolicy="full-access"
+          loadRuntime={runtime.loadRuntime}
+          result={{ ...terminalResult, startedIn: "/Users/me/notes" }}
+          scope={scope}
+          startsIn="packages/app"
+        />
+      </MarkdownFileActionsContext.Provider>,
+    );
+    await waitFor(() => expect(runtime.options?.onLink).toBeDefined());
+
+    act(() => runtime.options?.onLink?.({ kind: "path", file: { path: "todo.md" } }, false));
+    expect(openCitedFile).toHaveBeenCalledExactlyOnceWith({ path: "/Users/me/notes/todo.md" });
+  });
+
   it("says in one line why a path opened nothing where the terminal has no file view", async () => {
     const runtime = xtermRuntime();
     render(

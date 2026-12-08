@@ -57,12 +57,12 @@ export const mount: XtermAdapterRuntime["mount"] = (element, options) => {
     linkHandler: {
       allowNonHttpProtocols: true,
       activate: (event, uri) => {
-        const target = osc8LinkTarget(uri, "");
+        const target = osc8LinkTarget(uri, options.fileLinkHost?.());
         if (target !== undefined) activateLink(target, event);
       },
       hover: (_event, uri, range) => {
         // A link whose text hides where it goes says where, on hover.
-        if (osc8LinkTarget(uri, "") === undefined) return;
+        if (osc8LinkTarget(uri, options.fileLinkHost?.()) === undefined) return;
         if (rangeText(terminal, range).trim() !== uri) element.title = uri;
       },
       leave: () => element.removeAttribute("title"),
@@ -236,16 +236,30 @@ export const mount: XtermAdapterRuntime["mount"] = (element, options) => {
  * its wrapped rows joined so a long path underlines whole. Only links that
  * touch the asked row are returned; the engine asks row by row.
  */
+/** How far on each side of a hovered row its link search reads, in characters. */
+const LINK_WINDOW_CHARACTERS = 4_096;
+
 function printedLinks(
   terminal: Terminal,
   bufferLine: number,
   activate: (target: TerminalLinkTarget, event: MouseEvent) => void,
 ): Array<ILink> | undefined {
   const buffer = terminal.buffer.active;
-  let first = bufferLine - 1;
-  while (first > 0 && buffer.getLine(first)?.isWrapped === true) first -= 1;
-  let last = bufferLine - 1;
-  while (buffer.getLine(last + 1)?.isWrapped === true) last += 1;
+  // Only the rows near the hovered one are read: a program that prints one
+  // line of megabytes wraps it across thousands of rows, and every hover would
+  // otherwise read and search them all. The window reaches as far as the
+  // longest path a link may name on each side.
+  const hovered = bufferLine - 1;
+  const reach = Math.ceil(
+    LINK_WINDOW_CHARACTERS / Math.max(1, buffer.getLine(hovered)?.length ?? 1),
+  );
+  let first = hovered;
+  while (first > 0 && hovered - first < reach && buffer.getLine(first)?.isWrapped === true)
+    first -= 1;
+  const cutBefore = first > 0 && buffer.getLine(first)?.isWrapped === true;
+  let last = hovered;
+  while (last - hovered < reach && buffer.getLine(last + 1)?.isWrapped === true) last += 1;
+  const cutAfter = buffer.getLine(last + 1)?.isWrapped === true;
   const rows: Array<Array<string>> = [];
   for (let row = first; row <= last; row += 1) {
     const line = buffer.getLine(row);
@@ -258,6 +272,8 @@ function printedLinks(
   }
   const line = logicalLine(rows);
   const found = findTerminalLinks(line.text).flatMap((link): Array<ILink> => {
+    // A link that runs into a cut edge of the window may go on past it.
+    if ((cutBefore && link.start === 0) || (cutAfter && link.end === line.text.length)) return [];
     const start = line.cellOf(link.start);
     const end = line.cellOf(link.end - 1);
     const range = {

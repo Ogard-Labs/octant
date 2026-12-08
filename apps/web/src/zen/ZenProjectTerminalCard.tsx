@@ -27,6 +27,7 @@ import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
 import { BusyTerminalDialog } from "../code/BusyTerminalDialog";
+import { useHostNetworkName } from "../platform";
 
 export interface ZenProjectTerminalCardProps {
   readonly client: ProjectTerminalClient;
@@ -98,6 +99,7 @@ export function ZenProjectTerminalCard(props: ZenProjectTerminalCardProps) {
   const editor = useTerminalEditor();
   const fileView = useProjectFileView();
   const onServer = props.serverConnection === true;
+  const networkName = useHostNetworkName();
   // A Project terminal has no checkout: a printed path opens in the person's
   // editor where the window can launch one, else in Work's own file view.
   const linkActions = useMemo<TerminalLinkActions>(
@@ -114,8 +116,9 @@ export function ZenProjectTerminalCard(props: ZenProjectTerminalCardProps) {
         if (fileView !== undefined) return fileView(projectId, file, String(terminalId));
         return NO_FILE_VIEW_NOTICE;
       },
+      ...(onServer ? {} : { fileLinkHost: networkName ?? "" }),
     }),
-    [editor, fileView, onServer, projectId, terminalId],
+    [editor, fileView, networkName, onServer, projectId, terminalId],
   );
   const cursor = useRef(0);
   const [preferences] = useTerminalPreferences();

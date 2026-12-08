@@ -13,6 +13,13 @@ export interface TerminalLinkActions {
    * opened (refused, missing, no file view here), or `undefined` when it did.
    */
   readonly openPath: (file: CitedFile, modified: boolean) => Promise<string | undefined>;
+  /**
+   * The network name a `file:` link to a file on the terminal's own computer
+   * carries, or "" while the host has not said (then only a link with no host
+   * name, or `localhost`, counts). Absent for a login on a server: its `file:`
+   * links name the server's files, so none of them is a link here.
+   */
+  readonly fileLinkHost?: string;
 }
 
 export const TerminalLinkActionsContext = createContext<TerminalLinkActions | undefined>(undefined);

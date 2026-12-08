@@ -18,10 +18,15 @@ const URL_PATTERN = /\bhttps?:\/\/[^\s<>"'`]+/giu;
  * A path as programs print one: a run of path characters with at least one
  * slash or a line suffix, then an optional `:line`, `:line:column` or
  * `(line,column)`. A Python traceback's `"path", line N` is matched apart.
+ * A path never starts just after a colon or a backslash, so a Windows path
+ * (`C:\x\y.ts`, `C:/x/y.ts`) stays text rather than opening the wrong file
+ * as `/x/y.ts` or `y.ts`; nothing here resolves a drive letter.
  */
 const PATH_PATTERN =
-  /(?<![\w/.~-])((?:~|\.{1,2})?\/?[\w.@+~-]+(?:\/[\w.@+~-]+)*)(?::(\d+)(?::(\d+))?|\((\d+)(?:,\s?(\d+))?\))?/gu;
+  /(?<![\w/.~:\\-])((?:~|\.{1,2})?\/?[\w.@+~-]+(?:\/[\w.@+~-]+)*)(?::(\d+)(?::(\d+))?|\((\d+)(?:,\s?(\d+))?\))?/gu;
 const QUOTED_LINE_PATTERN = /"([^"\s]+)", line (\d+)/gu;
+/** A drive letter or a backslash: a Windows path, which stays text. */
+const WINDOWS_PATH = /^[A-Za-z]:|\\/u;
 const FILE_EXTENSION = /\.[A-Za-z0-9_-]{1,12}$/u;
 const TRAILING_PUNCTUATION = /[.,;:!?'"]+$/u;
 const CLOSERS: Readonly<Record<string, string>> = { ")": "(", "]": "[", "}": "{", ">": "<" };
@@ -36,21 +41,37 @@ const CLOSERS: Readonly<Record<string, string>> = { ")": "(", "]": "[", "}": "{"
  * prose would read as files.
  */
 export function findTerminalLinks(line: string): ReadonlyArray<TerminalTextLink> {
+  // Kept in order and never overlapping, so where a new link would go, and
+  // whether it overlaps one already found, is a binary search rather than a
+  // pass over every link: a line of many paths stays linear.
   const links: Array<TerminalTextLink> = [];
+  const add = (link: TerminalTextLink) => {
+    let low = 0;
+    let high = links.length;
+    while (low < high) {
+      const middle = (low + high) >>> 1;
+      if ((links[middle]?.end ?? 0) <= link.start) low = middle + 1;
+      else high = middle;
+    }
+    const next = links[low];
+    if (next !== undefined && next.start < link.end) return;
+    links.splice(low, 0, link);
+  };
   for (const match of line.matchAll(URL_PATTERN)) {
     const url = trimUrl(match[0]);
     if (url.length <= "https://".length) continue;
-    links.push({ start: match.index, end: match.index + url.length, target: { kind: "url", url } });
+    add({ start: match.index, end: match.index + url.length, target: { kind: "url", url } });
   }
-  const taken = (start: number, end: number) =>
-    links.some((link) => start < link.end && end > link.start);
   for (const match of line.matchAll(QUOTED_LINE_PATTERN)) {
     const path = match[1] ?? "";
-    const start = match.index + 1;
-    const end = match.index + match[0].length;
+    if (WINDOWS_PATH.test(path)) continue;
     const file = citedPath(path, Number(match[2]), undefined, true);
-    if (file === undefined || taken(start, end)) continue;
-    links.push({ start, end, target: { kind: "path", file } });
+    if (file === undefined) continue;
+    add({
+      start: match.index + 1,
+      end: match.index + match[0].length,
+      target: { kind: "path", file },
+    });
   }
   for (const match of line.matchAll(PATH_PATTERN)) {
     let path = match[1] ?? "";
@@ -69,19 +90,24 @@ export function findTerminalLinks(line: string): ReadonlyArray<TerminalTextLink>
       columnText === undefined ? undefined : Number(columnText),
       lineText !== undefined,
     );
-    if (file === undefined || taken(match.index, end)) continue;
-    links.push({ start: match.index, end, target: { kind: "path", file } });
+    if (file === undefined) continue;
+    add({ start: match.index, end, target: { kind: "path", file } });
   }
-  return links.sort((left, right) => left.start - right.start);
+  return links;
 }
 
 /**
  * Where an OSC 8 hyperlink may lead: an http or https address, or a file on
  * this computer. Any other target (`javascript:`, `data:`, an app's own scheme,
  * a file on another host) is not a link at all, since the text that names it
- * came from whatever program printed it.
+ * came from whatever program printed it. `hostname` is the terminal's own
+ * computer's network name; undefined for a login on a server, where no `file:`
+ * target names a file here.
  */
-export function osc8LinkTarget(uri: string, hostname: string): TerminalLinkTarget | undefined {
+export function osc8LinkTarget(
+  uri: string,
+  hostname: string | undefined,
+): TerminalLinkTarget | undefined {
   let parsed: URL;
   try {
     parsed = new URL(uri);
@@ -91,7 +117,7 @@ export function osc8LinkTarget(uri: string, hostname: string): TerminalLinkTarge
   if (parsed.protocol === "http:" || parsed.protocol === "https:") {
     return { kind: "url", url: parsed.href };
   }
-  if (parsed.protocol !== "file:") return undefined;
+  if (parsed.protocol !== "file:" || hostname === undefined) return undefined;
   const host = parsed.hostname.toLowerCase();
   if (host !== "" && host !== "localhost" && host !== hostname.toLowerCase()) return undefined;
   let path: string;

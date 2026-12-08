@@ -267,7 +267,7 @@ describe("Open in applications", () => {
           path === "/Applications/Zed.app/Contents/MacOS/cli" ||
           path === "/System/Applications/Utilities/Terminal.app" ||
           path === "/usr/bin/code",
-        isFile: (path) => path === "/Users/me/My App/src/app.ts",
+        kindOf: (path) => (path === "/Users/me/My App/src/app.ts" ? "file" : undefined),
         homeDirectory: "/Users/me",
         platform,
         shell: { showItemInFolder: vi.fn() },
@@ -301,57 +301,94 @@ describe("Open in applications", () => {
     expect(spawn).toHaveBeenCalledTimes(3);
   });
 
-  it("refuses a printed path that is not a file, and resolves a relative one from the host's folder", async () => {
+  it("opens a printed folder in the editor without a line, and refuses a path that names neither a file nor a folder", async () => {
     const spawn = vi.fn(() => mockSpawnedChild());
-    await expect(
+    const launch = (path: string, platform: NodeJS.Platform) =>
       launchFileInApplication({
         applicationId: "vscode",
-        file: { path: "/Users/me/folder" },
-        exists: () => true,
-        isFile: () => false,
+        file: { path, line: 12 },
+        exists: (candidate) =>
+          candidate === "/Applications/Visual Studio Code.app" || candidate === "/usr/bin/code",
+        kindOf: (candidate) => (candidate === "/Users/me/project" ? "folder" : undefined),
         homeDirectory: "/Users/me",
-        platform: "darwin",
+        platform,
+        shell: { showItemInFolder: vi.fn() },
+        spawn,
+      });
+
+    await launch("/Users/me/project", "darwin");
+    expect(spawn).toHaveBeenLastCalledWith(
+      "/usr/bin/open",
+      ["-a", "/Applications/Visual Studio Code.app", "/Users/me/project"],
+      expect.objectContaining({ shell: false }),
+    );
+    await launch("/Users/me/project", "linux");
+    expect(spawn).toHaveBeenLastCalledWith(
+      "/usr/bin/code",
+      ["/Users/me/project"],
+      expect.objectContaining({ shell: false }),
+    );
+    // A socket, a device, or nothing at all is not opened.
+    await expect(launch("/dev/null", "darwin")).rejects.toThrow();
+    expect(spawn).toHaveBeenCalledTimes(2);
+  });
+
+  it("never hands an editor a printed path it could read as an option", async () => {
+    const spawn = vi.fn(() => mockSpawnedChild());
+    // Only an absolute path is launched, so `-n` or `--new-window` never
+    // reaches an editor's command line as a flag.
+    await expect(
+      launchFileInApplication({
+        applicationId: "zed",
+        file: { path: "--new-window" },
+        exists: () => true,
+        kindOf: () => "file",
+        homeDirectory: "/Users/me",
+        platform: "linux",
         shell: { showItemInFolder: vi.fn() },
         spawn,
       }),
     ).rejects.toThrow();
     expect(spawn).not.toHaveBeenCalled();
 
-    const fetch = vi.fn(async () => Response.json({ checkoutRoot: "/Users/me/work" }));
+    // The host's answer is opened only when it is an absolute path.
     const launch = vi.fn();
-    await openTerminalPathInApplicationFromServer({
-      serverUrl: "http://127.0.0.1:13773",
-      brokerHeaders: () => ({ "x-octant-desktop-secret": "secret" }),
-      windowId: "10000000-0000-4000-8000-000000000001",
-      request: {
-        applicationId: "zed",
-        place: { kind: "project", projectId: "50000000-0000-4000-8000-000000000001" },
-        path: "notes/../plan.md",
-        line: 3,
-      },
-      fetch: fetch as unknown as typeof globalThis.fetch,
-      homeDirectory: "/Users/me",
-      launch,
-    });
-    expect(
-      JSON.parse(String((fetch.mock.calls[0] as unknown as [string, RequestInit])[1].body)),
-    ).toEqual({
-      windowId: "10000000-0000-4000-8000-000000000001",
-      projectId: "50000000-0000-4000-8000-000000000001",
-    });
+    const answering = (answer: unknown) =>
+      openTerminalPathInApplicationFromServer({
+        serverUrl: "http://127.0.0.1:13773",
+        brokerHeaders: () => ({ "x-octant-desktop-secret": "secret" }),
+        windowId: "10000000-0000-4000-8000-000000000001",
+        request: {
+          applicationId: "zed",
+          place: { kind: "project", projectId: "50000000-0000-4000-8000-000000000001" },
+          path: "-n",
+        },
+        fetch: (async () => Response.json(answer)) as unknown as typeof globalThis.fetch,
+        launch,
+      });
+    for (const path of ["-n", "--new-window", "/Users/me/a\0b"]) {
+      await expect(answering({ status: "resolved", path, kind: "file" })).rejects.toThrow();
+    }
+    expect(launch).not.toHaveBeenCalled();
+    await answering({ status: "resolved", path: "/Users/me/work/-n", kind: "file" });
     expect(launch).toHaveBeenCalledWith({
       applicationId: "zed",
-      file: { path: "/Users/me/work/plan.md", line: 3 },
+      file: { path: "/Users/me/work/-n" },
     });
   });
 
-  it("names the Project terminal that printed a path, so the host answers with the folder it started in", async () => {
+  it("asks the host where a printed path leads and opens only the real path it answers", async () => {
     const place = {
       kind: "project",
       projectId: "50000000-0000-4000-8000-000000000001",
       terminalId: "60000000-0000-4000-8000-000000000001",
     };
-    const request = decodeTerminalPathOpenRequest({ applicationId: "zed", place, path: "plan.md" });
+    const request = decodeTerminalPathOpenRequest({
+      applicationId: "zed",
+      place,
+      path: "../lib/trace.js",
+      line: 3,
+    });
     expect(request.place).toEqual(place);
     expect(() =>
       decodeTerminalPathOpenRequest({
@@ -368,28 +405,43 @@ describe("Open in applications", () => {
       }),
     ).toThrow();
 
-    const fetch = vi.fn(async () => Response.json({ checkoutRoot: "/Users/me/work/notes" }));
+    let answer: unknown = { status: "resolved", path: "/Users/me/lib/trace.js", kind: "file" };
+    const fetch = vi.fn(async () => Response.json(answer));
     const launch = vi.fn();
-    await openTerminalPathInApplicationFromServer({
-      serverUrl: "http://127.0.0.1:13773",
-      brokerHeaders: () => ({ "x-octant-desktop-secret": "secret" }),
-      windowId: "10000000-0000-4000-8000-000000000001",
-      request,
-      fetch: fetch as unknown as typeof globalThis.fetch,
-      homeDirectory: "/Users/me",
-      launch,
-    });
-    expect(
-      JSON.parse(String((fetch.mock.calls[0] as unknown as [string, RequestInit])[1].body)),
-    ).toEqual({
+    const open = () =>
+      openTerminalPathInApplicationFromServer({
+        serverUrl: "http://127.0.0.1:13773",
+        brokerHeaders: () => ({ "x-octant-desktop-secret": "secret" }),
+        windowId: "10000000-0000-4000-8000-000000000001",
+        request,
+        fetch: fetch as unknown as typeof globalThis.fetch,
+        launch,
+      });
+
+    await expect(open()).resolves.toEqual({ status: "opened" });
+    const [url, init] = fetch.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toBe("http://127.0.0.1:13773/api/desktop/terminal-path-target");
+    expect(JSON.parse(String(init.body))).toEqual({
       windowId: "10000000-0000-4000-8000-000000000001",
       projectId: place.projectId,
       terminalId: place.terminalId,
+      path: "../lib/trace.js",
     });
-    expect(launch).toHaveBeenCalledWith({
+    expect(launch).toHaveBeenLastCalledWith({
       applicationId: "zed",
-      file: { path: "/Users/me/work/notes/plan.md" },
+      file: { path: "/Users/me/lib/trace.js", line: 3 },
     });
+
+    // A folder opens as a folder; a refusal opens nothing and says why.
+    answer = { status: "resolved", path: "/Users/me/lib", kind: "folder" };
+    await open();
+    expect(launch).toHaveBeenLastCalledWith({
+      applicationId: "zed",
+      file: { path: "/Users/me/lib" },
+    });
+    answer = { status: "refused", reason: "outside-folder" };
+    await expect(open()).resolves.toEqual({ status: "refused", reason: "outside-folder" });
+    expect(launch).toHaveBeenCalledTimes(2);
   });
 
   it("reveals the checkout in Finder and refuses unavailable applications", async () => {

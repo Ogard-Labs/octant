@@ -63,6 +63,35 @@ describe("terminal links", () => {
     expect(line.cellOf(link?.start ?? -1)).toEqual({ row: 0, column: 3 });
   });
 
+  it("leaves a Windows path as text rather than opening part of it", () => {
+    for (const line of [
+      "C:/x/y.ts",
+      "C:\\x\\y.ts:3",
+      "at D:\\a\\src\\app.ts(4,2)",
+      "C:/x/y.ts:12",
+      'File "C:\\x\\y.py", line 3',
+      'File "C:/x/y.py", line 3',
+    ]) {
+      expect(findTerminalLinks(line)).toEqual([]);
+    }
+    // A path after a space or a bracket is still one.
+    expect(findTerminalLinks("(src/app.ts:4)").map((link) => link.target)).toEqual([
+      { kind: "path", file: { path: "src/app.ts", line: 4 } },
+    ]);
+  });
+
+  it("finds every link in a line that names thousands of paths, in order", () => {
+    const line = Array.from({ length: 5_000 }, (_, index) => `src/f${index}.ts:1`).join(" ");
+    const links = findTerminalLinks(`https://example.com/a ${line} "lib/x.py", line 3`);
+
+    expect(links).toHaveLength(5_002);
+    expect(links.map((link) => link.start)).toEqual(
+      links.map((link) => link.start).toSorted((left, right) => left - right),
+    );
+    expect(links[0]?.target).toEqual({ kind: "url", url: "https://example.com/a" });
+    expect(links.at(-1)?.target).toEqual({ kind: "path", file: { path: "lib/x.py", line: 3 } });
+  });
+
   it("an OSC 8 target is a link only for the web or a file on this computer", () => {
     expect(osc8LinkTarget("https://example.com/x", "mac")).toEqual({
       kind: "url",
@@ -85,5 +114,7 @@ describe("terminal links", () => {
     ]) {
       expect(osc8LinkTarget(target, "mac")).toBeUndefined();
     }
+    // A login on a server has no host name here: its file links name the server's files.
+    expect(osc8LinkTarget("file:///Users/me/notes.md", undefined)).toBeUndefined();
   });
 });

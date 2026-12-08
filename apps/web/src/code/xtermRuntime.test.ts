@@ -33,6 +33,7 @@ const mocks = vi.hoisted(() => ({
     provideLinks: (line: number, callback: (links: Array<FakeLink> | undefined) => void) => void;
   }>,
   bufferRows: [] as Array<{ readonly text: string; readonly isWrapped: boolean }>,
+  rowsRead: { count: 0 },
   modes: { mouseTrackingMode: "none" },
 }));
 
@@ -92,6 +93,7 @@ vi.mock("@xterm/xterm", () => ({
         active: {
           type: "normal",
           getLine: (row: number) => {
+            mocks.rowsRead.count += 1;
             const line = mocks.bufferRows[row];
             return line === undefined ? undefined : bufferLine(line);
           },
@@ -218,6 +220,42 @@ describe("Xterm runtime", () => {
     session.dispose();
   });
 
+  it("reads only the rows near a hovered one of a line wrapped across thousands of rows", () => {
+    mocks.linkProviders.length = 0;
+    // One printed line of 400,000 characters at 80 columns, with a path in it.
+    const rows = Array.from({ length: 5_000 }, (_, index) => ({
+      text: index === 2_500 ? `see src/app.ts:4 ${"x".repeat(63)}` : "x ".repeat(40),
+      isWrapped: index > 0,
+    }));
+    mocks.bufferRows.splice(0, mocks.bufferRows.length, ...rows);
+    const session = mount(document.createElement("div"), {
+      interactive: true,
+      onData: vi.fn(),
+      onResize: vi.fn(),
+      output: "",
+    });
+    mocks.rowsRead.count = 0;
+    let links: Array<FakeLink> = [];
+    mocks.linkProviders[0]?.provideLinks(2_501, (found) => (links = found ?? []));
+
+    expect(links.map((link) => link.text)).toEqual(["src/app.ts:4"]);
+    // 52 rows hold 4,096 characters at 80 columns; each side reads about that.
+    expect(mocks.rowsRead.count).toBeLessThan(400);
+    // A link running into the window's cut edge may go on past it, so it is left out.
+    mocks.bufferRows.splice(
+      0,
+      mocks.bufferRows.length,
+      ...Array.from({ length: 5_000 }, (_, index) => ({
+        text: "a".repeat(80),
+        isWrapped: index > 0,
+      })),
+    );
+    mocks.bufferRows[2_500] = { text: `ok https://${"a".repeat(69)}`, isWrapped: true };
+    mocks.linkProviders[0]?.provideLinks(2_501, (found) => (links = found ?? []));
+    expect(links).toEqual([]);
+    session.dispose();
+  });
+
   it("an OSC 8 link to a javascript: target is not a link", () => {
     mocks.bufferRows.splice(0, mocks.bufferRows.length, { text: "click me", isWrapped: false });
     const onLink = vi.fn();
@@ -257,6 +295,41 @@ describe("Xterm runtime", () => {
     );
     expect(confirm).not.toHaveBeenCalled();
     confirm.mockRestore();
+    session.dispose();
+  });
+
+  it("opens an OSC 8 file link that names this computer, and none from a login on a server", () => {
+    const onLink = vi.fn();
+    let fileLinkHost: string | undefined = "Studio.local";
+    const session = mount(document.createElement("div"), {
+      interactive: true,
+      onData: vi.fn(),
+      onLink,
+      onResize: vi.fn(),
+      output: "",
+      fileLinkHost: () => fileLinkHost,
+    });
+    const handler = (
+      mocks.terminal.mock.lastCall?.[0] as
+        | { linkHandler: { activate: (event: MouseEvent, uri: string) => void } }
+        | undefined
+    )?.linkHandler;
+    if (handler === undefined) throw new Error("the terminal was built without a link handler");
+
+    handler.activate(new MouseEvent("click"), "file://studio.local/Users/me/notes.md");
+    handler.activate(new MouseEvent("click"), "file:///Users/me/todo.md");
+    handler.activate(new MouseEvent("click"), "file://build-box/Users/me/notes.md");
+    expect(onLink.mock.calls).toEqual([
+      [{ kind: "path", file: { path: "/Users/me/notes.md" } }, false],
+      [{ kind: "path", file: { path: "/Users/me/todo.md" } }, false],
+    ]);
+
+    // A terminal that is a login on a server names the server's files.
+    fileLinkHost = undefined;
+    handler.activate(new MouseEvent("click"), "file:///Users/me/todo.md");
+    handler.activate(new MouseEvent("click"), "https://example.com/");
+    expect(onLink).toHaveBeenCalledTimes(3);
+    expect(onLink).toHaveBeenLastCalledWith({ kind: "url", url: "https://example.com/" }, false);
     session.dispose();
   });
 

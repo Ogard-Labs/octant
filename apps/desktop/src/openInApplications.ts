@@ -1,7 +1,11 @@
 import type { SpawnOptions } from "node:child_process";
+import { statSync } from "node:fs";
 import { basename, delimiter, dirname, isAbsolute, join, resolve } from "node:path";
 import type { OpenInApplicationId } from "@octant/contracts/shell";
-import type { TerminalPathOpenRequest } from "@octant/contracts/desktop-bridge";
+import type {
+  TerminalPathOpenOutcome,
+  TerminalPathOpenRequest,
+} from "@octant/contracts/desktop-bridge";
 
 export interface OpenInApplicationDescriptor {
   readonly id: OpenInApplicationId;
@@ -164,23 +168,42 @@ const FILE_APPLICATIONS: ReadonlySet<OpenInApplicationId> = new Set([
   "finder",
 ]);
 
+/** A regular file or a folder, following links; a socket or a device is neither. */
+export function printedPathKind(path: string): PrintedPathKind {
+  try {
+    const info = statSync(path);
+    return info.isFile() ? "file" : info.isDirectory() ? "folder" : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 export function opensFiles(applicationId: OpenInApplicationId): boolean {
   return FILE_APPLICATIONS.has(applicationId);
 }
 
-/** A file to open at a line, by its absolute path on this computer. */
+/** A file to open at a line, or a folder, by its absolute path on this computer. */
 export interface ApplicationFileTarget {
   readonly path: string;
   readonly line?: number;
   readonly column?: number;
 }
 
-/** Opens one file at its line in an editor, or reveals it in Finder. */
+/** What a printed path names on this computer; anything else is not opened. */
+export type PrintedPathKind = "file" | "folder" | undefined;
+
+/**
+ * Opens one file at its line, or a folder, in an editor, or reveals it in
+ * Finder. The path is absolute, so it always starts with `/` and an editor's
+ * command line never reads it as an option; it travels as one argument with
+ * no shell, and the program is the person's chosen editor, never one the
+ * printed text names.
+ */
 export async function launchFileInApplication(options: {
   readonly applicationId: OpenInApplicationId;
   readonly file: ApplicationFileTarget;
   readonly exists: (path: string) => boolean;
-  readonly isFile: (path: string) => boolean;
+  readonly kindOf: (path: string) => PrintedPathKind;
   readonly homeDirectory: string;
   readonly platform?: NodeJS.Platform;
   readonly pathEnv?: string;
@@ -188,17 +211,17 @@ export async function launchFileInApplication(options: {
   readonly spawn: SpawnApplication;
 }): Promise<void> {
   const platform = options.platform ?? "darwin";
-  const { file } = options;
   const entry = OPEN_IN_APPLICATIONS.find((candidate) => candidate.id === options.applicationId);
-  if (
-    entry === undefined ||
-    !opensFiles(entry.id) ||
-    !isAbsolute(file.path) ||
-    file.path.includes("\0") ||
-    !options.isFile(file.path)
-  ) {
+  const kind =
+    isAbsolute(options.file.path) && !options.file.path.includes("\0")
+      ? options.kindOf(options.file.path)
+      : undefined;
+  if (entry === undefined || !opensFiles(entry.id) || kind === undefined) {
     throw new Error(OPEN_FAILURE);
   }
+  // A folder opens as a folder; a line printed after one means nothing.
+  const file: ApplicationFileTarget =
+    kind === "folder" ? { path: options.file.path } : options.file;
   if (entry.id === "finder") {
     if (platform === "linux") {
       const xdgOpen = resolveExecutableOnPath("xdg-open", options.exists, options.pathEnv);
@@ -213,7 +236,10 @@ export async function launchFileInApplication(options: {
   if (applicationPath === undefined) throw new Error(OPEN_FAILURE);
   const at = file.line === undefined ? file.path : `${file.path}:${file.line}:${file.column ?? 1}`;
   if (platform === "linux") {
-    const arguments_ = entry.id === "vscode" || entry.id === "cursor" ? ["--goto", at] : [at];
+    const arguments_ =
+      file.line !== undefined && (entry.id === "vscode" || entry.id === "cursor")
+        ? ["--goto", at]
+        : [at];
     await spawnDetachedApplication(options.spawn, applicationPath, arguments_);
     return;
   }
@@ -250,10 +276,10 @@ export async function launchFileInApplication(options: {
 }
 
 /**
- * Opens a path a terminal printed. The host names the folder a relative path
- * starts in (the Code thread's checkout, or the Project's main folder) for a
- * window it already lets use that thread or Project; the path itself is the
- * person's own output, so an absolute one opens where it points.
+ * Opens a path a terminal printed. The host resolves it from the folder its
+ * shell started in, follows links, and decides where it may lead (under
+ * Strict only inside the bound folders); this opens only the real path the
+ * host answers with, never the printed text itself.
  */
 export async function openTerminalPathInApplicationFromServer(options: {
   readonly serverUrl: string;
@@ -261,14 +287,14 @@ export async function openTerminalPathInApplicationFromServer(options: {
   readonly windowId: string;
   readonly request: TerminalPathOpenRequest;
   readonly fetch: typeof globalThis.fetch;
-  readonly homeDirectory: string;
   readonly launch: (input: {
     readonly applicationId: OpenInApplicationId;
     readonly file: ApplicationFileTarget;
   }) => void | Promise<void>;
-}): Promise<void> {
+}): Promise<TerminalPathOpenOutcome> {
   const { request } = options;
   if (!opensFiles(request.applicationId)) throw new Error(OPEN_FAILURE);
+  let answer: TerminalPathAnswer;
   try {
     const subject =
       request.place.kind === "code-thread"
@@ -280,39 +306,59 @@ export async function openTerminalPathInApplicationFromServer(options: {
               : { terminalId: request.place.terminalId }),
           };
     const response = await options.fetch(
-      new URL("/api/desktop/code-checkout-open-target", options.serverUrl).toString(),
+      new URL("/api/desktop/terminal-path-target", options.serverUrl).toString(),
       {
         method: "POST",
         headers: { "content-type": "application/json", ...options.brokerHeaders() },
-        body: JSON.stringify({ windowId: options.windowId, ...subject }),
+        body: JSON.stringify({ windowId: options.windowId, ...subject, path: request.path }),
       },
     );
     if (!response.ok) throw new Error("unavailable");
-    const value: unknown = await response.json();
-    if (
-      typeof value !== "object" ||
-      value === null ||
-      !("checkoutRoot" in value) ||
-      typeof value.checkoutRoot !== "string" ||
-      !isAbsolute(value.checkoutRoot) ||
-      value.checkoutRoot.includes("\0")
-    ) {
-      throw new Error("invalid");
-    }
-    const path = request.path.startsWith("~/")
-      ? join(options.homeDirectory, request.path.slice(2))
-      : resolve(value.checkoutRoot, request.path);
+    answer = decodeTerminalPathAnswer(await response.json());
+  } catch {
+    throw new Error(OPEN_FAILURE);
+  }
+  if (answer.status === "refused") return answer;
+  try {
     await options.launch({
       applicationId: request.applicationId,
       file: {
-        path,
-        ...(request.line === undefined ? {} : { line: request.line }),
-        ...(request.column === undefined ? {} : { column: request.column }),
+        path: answer.path,
+        ...(request.line === undefined || answer.kind === "folder" ? {} : { line: request.line }),
+        ...(request.column === undefined || answer.kind === "folder"
+          ? {}
+          : { column: request.column }),
       },
     });
   } catch {
     throw new Error(OPEN_FAILURE);
   }
+  return { status: "opened" };
+}
+
+type TerminalPathAnswer =
+  | { readonly status: "resolved"; readonly path: string; readonly kind: "file" | "folder" }
+  | { readonly status: "refused"; readonly reason: "missing" | "outside-folder" };
+
+function decodeTerminalPathAnswer(value: unknown): TerminalPathAnswer {
+  if (typeof value !== "object" || value === null) throw new Error("invalid");
+  const record = value as Record<string, unknown>;
+  if (
+    record.status === "refused" &&
+    (record.reason === "missing" || record.reason === "outside-folder")
+  ) {
+    return { status: "refused", reason: record.reason };
+  }
+  if (
+    record.status === "resolved" &&
+    typeof record.path === "string" &&
+    isAbsolute(record.path) &&
+    !record.path.includes("\0") &&
+    (record.kind === "file" || record.kind === "folder")
+  ) {
+    return { status: "resolved", path: record.path, kind: record.kind };
+  }
+  throw new Error("invalid");
 }
 
 export async function openCodeCheckoutInApplicationFromServer(options: {

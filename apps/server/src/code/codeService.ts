@@ -265,7 +265,7 @@ import type {
 } from "@octant/contracts/code-operations";
 import type { AttributionCapture, LineAttribution } from "./lineAttribution";
 import { MAX_EDITABLE_CODE_FILE_BYTES } from "./codeFileService";
-import { locateCitedFile, readCitedHostFile } from "./citedFile";
+import { insideAnyFolder, locateCitedFile, readCitedHostFile } from "./citedFile";
 import { secretGuardRefusal } from "../process/secretGuard";
 import type { CodeFileWatchService } from "./codeFileWatchService";
 import type { CodeSearchService } from "./codeSearchService";
@@ -982,6 +982,11 @@ export interface CodeServiceOptions {
   readonly access: CodeWindowAccessPort;
   readonly checkouts: CodeCheckoutObservationPort;
   readonly roots: CodeFileRootAuthorityPort;
+  /**
+   * Whether Strict holds for a thread now. Absent, the thread's own choice,
+   * its Project's default and Code Settings are read directly.
+   */
+  readonly threadStrict?: (threadId: CodeThreadId) => boolean;
   /** Per-thread extra bound roots; falls back to the Project's extra folders when absent. */
   readonly resolveThreadExtraFolders?: (
     thread: CodeThread,
@@ -1518,6 +1523,7 @@ export class CodeService {
   readonly #terminalSessions: TerminalSessionImportPort | undefined;
   readonly #linearIssueContext?: LinearIssueContextPort;
   readonly #resolveThreadExtraFolders: CodeServiceOptions["resolveThreadExtraFolders"];
+  readonly #threadStrict: CodeServiceOptions["threadStrict"];
   /**
    * Content staged by `openFile` for the editor, keyed by the staged content
    * id in least-recently-opened order. The reference, not the file, is the
@@ -1550,6 +1556,7 @@ export class CodeService {
     this.#checkouts = options.checkouts;
     this.#roots = options.roots;
     this.#resolveThreadExtraFolders = options.resolveThreadExtraFolders;
+    this.#threadStrict = options.threadStrict;
     this.#gitHistory = options.gitHistory;
     this.#lineAttribution = options.lineAttribution;
     this.#serverGitHistory = options.serverGitHistory;
@@ -5133,6 +5140,16 @@ export class CodeService {
     });
   }
 
+  #isThreadStrict(thread: CodeThread): boolean {
+    if (this.#threadStrict !== undefined) return this.#threadStrict(thread.id);
+    const project = this.#persistence.readProject?.(thread.projectId);
+    return resolveStrict({
+      thread,
+      project: project?.type === "code" ? project : undefined,
+      settings: this.#persistence.readCodeSettings()?.settings,
+    });
+  }
+
   /** The thread's extra folders, for a read that spans them. */
   async #extraFolderRequest(thread: CodeThread): Promise<{
     readonly extraFolders?: ReadonlyArray<string>;
@@ -5528,7 +5545,12 @@ export class CodeService {
    * this host is the person's own to read, as a terminal they open is
    * (maintainer request, 2026-11-30): a local window and a device the host's
    * person paired at Full get it read-only, any other caller is refused, and
-   * the person's protected-files list refuses it for everyone.
+   * the person's protected-files list refuses it for everyone. Under Strict
+   * the file must sit inside the thread's checkout or one of its extra
+   * folders, links followed: the Files tab is also where a path a terminal
+   * printed opens, and Strict keeps that inside the folders the thread is
+   * bound to. A caller cannot say where a path came from in a way the host
+   * could check, so the rule holds for a reply's citation too.
    */
   async openCitedFile(
     authenticatedWindowId: WindowId,
@@ -5586,6 +5608,19 @@ export class CodeService {
         status: "refused",
         reason: "person-only",
         message: "Only this computer's own person can open a file outside the thread's folder.",
+      });
+    }
+    if (
+      this.#isThreadStrict(authorized.thread) &&
+      !(await insideAnyFolder(
+        located.path,
+        (await this.#extraFolderRequest(authorized.thread)).extraFolders ?? [],
+      ))
+    ) {
+      return answer({
+        status: "refused",
+        reason: "strict",
+        message: "Strict is on, and this file is outside the thread's folders.",
       });
     }
     const read = await readCitedHostFile(located.path, {

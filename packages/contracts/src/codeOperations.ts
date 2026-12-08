@@ -219,6 +219,7 @@ export const CodeCitedFileResult = Schema.Union([
       "person-only",
       "on-server",
       "unreadable",
+      "strict",
     ]),
     message: Schema.String,
   }),
@@ -1591,6 +1592,12 @@ const TerminalStateFields = {
    * grant, and on an attach to a running terminal that holds a live one.
    */
   browserGrant: Schema.optional(TerminalBrowserGrantOutcome),
+  /**
+   * The extra folder the shell started in, when a restart picked one; absent
+   * for a shell in the thread's working directory. A relative path the shell
+   * prints is relative to it, so a window that attaches later learns it here.
+   */
+  startedIn: Schema.optional(Schema.String.check(Schema.isMaxLength(4_096))),
 } as const;
 const TerminalStateResult = Schema.Union([
   Schema.Struct({

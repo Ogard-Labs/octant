@@ -1472,7 +1472,11 @@ the agent; a binary or oversized one shows a notice. Reading outside the
 folder is the person's own act, as a terminal they open is: the host gives it
 to a local window and to a device its person paired at Full, refuses every
 other caller, and refuses a path the person's protected-files list covers for
-everyone. The open refuses a link in any part of the path, so the file read
+everyone. Under Strict it refuses a file outside the thread's checkout and
+extra folders, a link out of them included: this route also opens the paths
+a terminal prints, which Strict keeps inside those folders
+([Links in terminal output](#terminal-output-and-shell-configuration)), and
+the host cannot tell a citation from a click there. The open refuses a link in any part of the path, so the file read
 is the one judged. A server Project's thread places only a path relative to
 its folder, since an absolute one could name either machine. A refusal is
 one line above the editor, naming the path and the host's reason.
@@ -6353,41 +6357,72 @@ only, with no telemetry and no copy kept by the shell.
   addresses and file paths in each line of output, a line that wrapped across
   rows read as one, with a `:line`, `:line:column`, `(line,column)` or
   `", line N"` suffix. A path counts when it starts at `/` or `~/`, or names a
-  folder and an extension, or carries a line; prose, version numbers and bare
-  names stay text. Trailing punctuation and an unmatched closing bracket are
+  folder and an extension, or carries a line; prose, version numbers, bare
+  names and Windows paths (a drive letter or backslashes, which Octant does
+  not resolve) stay text. Trailing punctuation and an unmatched closing bracket are
   left out. An address opens as a reply's link does: in the thread's Browser
   where the pane has one, otherwise the default browser, and `Mod`+click opens
-  the default browser. A path opens at its line. In a Code thread's terminal a
-  plain click opens it in the Files tab, through the same host resolution as a
-  reply's cited file, relative to the folder the terminal started in. In a
-  Project terminal a plain click opens it in the first editor among Settings ›
-  Open in applications that is installed, where the window can launch one (the
-  desktop app); otherwise a local Work Project's path opens in Work's own file
-  preview. `Mod`+click opens that editor from any terminal, a Code thread's
-  included. A path that opens nothing (outside the folder, missing, or in a
-  place with no file view, such as a server Work Project, whose previews are
-  not built) says why in one line under the output.
-  A click never runs what the output printed, since a program's output is not
-  the person's typing. A relative path is read from the folder its shell
-  started in: a Code thread's working directory inside its checkout, or the
-  extra folder a restart picked; a Project terminal's main or extra folder.
-  The renderer never names a root: a Code thread's pane puts the thread's
-  working directory before the path and names the thread, whose checkout the
-  host resolves; a Project terminal names the Project and itself, and the host
-  answers with the folder that shell started in, only for a shell the window
-  reaches, otherwise the Project's main folder. The desktop
-  launches only an editor (or reveals the file), never a terminal, and only for
-  a regular file; Work's preview asks the host
-  (`GET /api/work/files/printed-path`) to resolve the path inside the Project's
-  bound folder, refusing one outside it, a symbolic link out of it included, and
-  answers with a preview token, not a path. A path printed by a shell that
-  started in an extra folder therefore opens in the editor but not in that
-  preview, which shows only the bound folder. An OSC 8 hyperlink opens by the same
-  rule: an `http` or `https` target as an address, a `file:` target on this
+  the default browser. A path opens at its line, a folder as a folder. In a
+  Code thread's terminal a plain click opens it in the Files tab, through the
+  same host resolution as a reply's cited file. In a Project terminal, a Work
+  window's Terminal tool among them, a plain click opens it in the person's
+  editor where the window can launch one (the desktop app); otherwise a local
+  Work Project's path opens in Work's own file preview. `Mod`+click opens the
+  editor from any terminal, a Code thread's included. A relative path is read
+  from the folder its shell started in: a Code thread's working directory
+  inside its checkout, or the extra folder a restart picked; a Project
+  terminal's main or extra folder. The renderer never names a root: a Code
+  thread's pane puts the thread's working directory before the path and names
+  the thread, whose checkout the host resolves; a Project terminal names the
+  Project and itself, and the host answers with the folder that shell started
+  in, only for a shell the window reaches, otherwise the Project's main
+  folder. A path that opens nothing (missing, or in a place with no file view,
+  such as a server Work Project, whose previews are not built) says why in
+  one line under the output.
+
+  _Where a path may lead._ Outside Strict a printed path opens wherever it
+  points on the host, inside the Project or not, for the host's own person: a
+  stack trace names files in libraries and toolchains, and the terminal
+  Octant follows opens any printed path the same way (maintainer decision,
+  2026-12-08). The editor opens any existing file or folder; a Code thread's
+  Files tab shows a file outside the checkout read-only, as it does a reply's
+  cited file, and only to the host's own person; Work's file preview follows
+  the same rule as far as it can show a file, which is the Project's folder
+  alone, so a path outside it says that instead. Under Strict every route
+  keeps the path inside the folders the terminal is bound to (the checkout or
+  Project folder and the Project's extra folders), judged after following
+  symbolic links, so a link inside the Project that points out of it is
+  refused too. The host decides, from the Strict value of the thread, or of
+  the Project for a Project terminal, read when the click arrives: the
+  editor's route (`/api/desktop/terminal-path-target`, reached only by the
+  desktop over its own bridge, never by an agent, helper, plugin or paired
+  device) answers the real path to open or a refusal, and the desktop opens
+  only that path; the Files tab's route refuses with "Strict is on" (a
+  reply's cited file outside the thread's folders is refused under Strict by
+  the same route, since a caller cannot prove where a path came from); Work's
+  preview (`GET /api/work/files/printed-path`) answers a preview token, never
+  a path, and tells a server Project's "no preview" only to the host's own
+  person. A server Project's path never opens in the desktop's editor: its
+  files are on the server.
+
+  _What opens it._ A file or folder link opens in the person's editor: the
+  first one installed in Settings › Open in applications, passing over a
+  terminal app or the file manager listed before it, so a person whose first
+  choice is a terminal app still gets their editor and never a refusal. A
+  link never opens in a terminal app, because a terminal app handed an
+  executable file runs it, and a click opens what the output names; it never
+  runs it. This holds back nothing the terminal Octant follows allows (it
+  offers editors and the file manager), so it needs no hard line. The launch
+  passes the absolute path as one argument with no shell, so a path never
+  reads as an option (it always starts with `/`), and the program is the
+  person's chosen editor, never one the printed text names.
+
+  An OSC 8 hyperlink opens by the same rule: an `http` or `https` target as an address, a `file:` target on this
   computer as a path, and any other target is not a link. It shows its target
   under the pointer when that differs from its text, and opens with no
   confirmation, as a person's own terminal does (maintainer decisions,
   2026-12-07 and 2026-12-08).
+
 - **Terminal shell configuration.** On Windows a terminal opens the shell
   Settings › Code › Terminal shell names, only at Full access (the
   [Windows sequence](windows-platform.md#windows-sequence), step 3). On macOS a thread or Project terminal is

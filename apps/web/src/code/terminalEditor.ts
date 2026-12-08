@@ -58,18 +58,24 @@ export function useTerminalEditor(): TerminalEditor | undefined {
     if (editor === undefined) return undefined;
     const label = catalogue.find((entry) => entry.id === editor)?.label ?? "the editor";
     return async (place, file) => {
+      let outcome;
       try {
-        await open({
+        outcome = await open({
           applicationId: editor,
           place,
           path: file.path,
           ...(file.line === undefined ? {} : { line: file.line }),
           ...(file.column === undefined ? {} : { column: file.column }),
         });
-        return undefined;
       } catch {
         return `${label} could not open ${file.path}.`;
       }
+      if (outcome.status === "opened") return undefined;
+      // Only Strict keeps a path inside the folders; outside it the host
+      // opens any file or folder the path names.
+      return outcome.reason === "outside-folder"
+        ? `Strict is on, and ${file.path} is outside this Project's folders.`
+        : `Octant could not find ${file.path}.`;
     };
   }, [applications, catalogue, open]);
   return named ?? derived;
