@@ -237,23 +237,22 @@ it("round-trips native revocations and erases each owned encoded transfer", () =
 });
 
 it.skipIf(process.platform === "win32")(
-  "sets an unreadable delegation state file aside instead of overwriting it",
+  "fails a call on a delegation state file it cannot decode, and leaves the file as it is",
   () => {
     const directory = mkdtempSync(join(tmpdir(), "octant-delegations-"));
     directories.push(directory);
     mkdirSync(join(directory, "hub"));
-    // A file this build cannot decode, such as one a newer build wrote.
+    // A file this build cannot decode, such as one a newer build wrote. It may
+    // name children still running elsewhere and cancels still owed.
     const unreadable = '{"received":[],"sent":[],"fromANewerBuild":true}';
     writeFileSync(join(directory, "hub", "delegations.json"), unreadable);
     const store = createDelegationStateStore(directory);
 
-    expect(store.load()).toEqual({ received: [], sent: [] });
-    store.save({ received: [], sent: [] });
-
-    const aside = readdirSync(join(directory, "hub")).filter((name) =>
-      name.startsWith("delegations.json.unreadable-"),
+    expect(() => store.load()).toThrow(/cannot read its delegation state/);
+    expect(() => store.save({ received: [], sent: [] })).toThrow(
+      /cannot read its delegation state/,
     );
-    expect(aside).toHaveLength(1);
-    expect(readFileSync(join(directory, "hub", aside[0] ?? ""), "utf8")).toBe(unreadable);
+    expect(readdirSync(join(directory, "hub"))).toEqual(["delegations.json"]);
+    expect(readFileSync(join(directory, "hub", "delegations.json"), "utf8")).toBe(unreadable);
   },
 );
