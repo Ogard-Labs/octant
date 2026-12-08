@@ -48,7 +48,6 @@ import {
   Server,
   type IconComponent,
 } from "../../ui/icons";
-import type { HomeListTone } from "../homeListModel";
 import { homeListMetaLine } from "../homeListModel";
 import { HomeTileSkeletonSlots } from "../HomeTileSkeleton";
 import { HomeTileArrangeEnd, HomeTileGrip, type HomeTileArrange } from "./HomeTileArrange";
