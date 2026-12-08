@@ -1762,7 +1762,9 @@ export class PlaywrightBrowserRuntime implements BrowserRuntimePort {
     const firstFrame = new Promise<void>((resolve) => {
       firstFrameLooked = resolve;
     });
-    // The facts of the last frame kept, read once for each address it showed.
+    // The facts of the last frame kept, read once for each address it showed,
+    // and again while that address has no title yet (a page may set its
+    // title only after its first frame).
     let lastShown: { readonly address: string; readonly facts: RecordedTabFacts } | undefined;
     const endCollection = (
       atMs: number,
@@ -1807,7 +1809,7 @@ export class PlaywrightBrowserRuntime implements BrowserRuntimePort {
           );
           if (
             (offer === "kept" || offer === "replaced" || offer === "unchanged") &&
-            lastShown?.address !== shown
+            (lastShown?.address !== shown || lastShown.facts.title === undefined)
           ) {
             lastShown = {
               address: shown,

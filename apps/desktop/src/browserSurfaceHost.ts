@@ -6329,7 +6329,8 @@ function emulationOf(
  * field changes what it names; a call naming none restores all of them.
  * `beforeSizeChange` runs once nothing can refuse the call any more and only
  * when the page's size changes, or may change: a size set on a page this host
- * has not sized before may be the one it already has, and that is not known.
+ * has not sized since its last main-frame navigation may be the one it
+ * already has, and that is not known.
  */
 async function emulateDevice(
   view: BrowserSurfaceViewPort,

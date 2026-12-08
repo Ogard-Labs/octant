@@ -1059,6 +1059,36 @@ describe("PlaywrightBrowserRuntime", () => {
     expect(stopped.recording).not.toHaveProperty("title");
   });
 
+  it("reads a recorded page's title again while the page has none yet", async () => {
+    const { checks, pages, recorder, runtime } = await recordingHarness();
+    const page = pages[0]!;
+    await runtime.act(
+      firstId,
+      action("navigate", "https://example.com/next"),
+      new AbortController().signal,
+    );
+    // The page sets its title only after its first frame.
+    vi.mocked(page.title).mockImplementationOnce(async () => "");
+    for (const looked of [1, 2]) {
+      recorder.frame();
+      await vi.waitFor(() => expect(checks.pending).toBe(1));
+      checks.settle(false);
+      await vi.waitFor(() => expect(recorder.looked()).toBe(looked));
+    }
+    recorder.frame(2);
+    await vi.waitFor(() => expect(checks.pending).toBe(1));
+    checks.settle(false);
+    await vi.waitFor(() => expect(recorder.looked()).toBe(3));
+
+    const stopped = await runtime.act(firstId, action("record-stop"), new AbortController().signal);
+
+    expect(stopped.recording).toMatchObject({
+      truncated: "viewport-changed",
+      url: "https://example.com/next",
+      title: "first",
+    });
+  });
+
   it("reads a recorded page's title once, not for every frame", async () => {
     const { checks, pages, recorder, runtime } = await recordingHarness();
     recorder.frame();
