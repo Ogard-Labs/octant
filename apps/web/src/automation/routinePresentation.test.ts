@@ -36,6 +36,19 @@ describe("saying what a routine does", () => {
     ).toBe("Every 30 minutes");
   });
 
+  it("summarises a routine that repeats every minute as Every minute", () => {
+    expect(
+      routineScheduleLabel(
+        {
+          kind: "interval",
+          anchorAt: "2026-08-01T09:00:00.000Z",
+          intervalMinutes: 1,
+        } as AutomationTrigger,
+        utc,
+      ),
+    ).toBe("Every minute");
+  });
+
   it("names the day sets people actually mean", () => {
     const weekly = (weekdays: ReadonlyArray<number>) =>
       routineScheduleLabel(

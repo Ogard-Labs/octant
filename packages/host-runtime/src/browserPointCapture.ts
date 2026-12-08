@@ -184,17 +184,27 @@ export async function captureBrowserFeedbackPoint(
       crop.y < viewport.pageY ||
       crop.width < 0 ||
       crop.height < 0 ||
-      crop.x + crop.width > viewport.pageX + viewport.clientWidth ||
-      crop.y + crop.height > viewport.pageY + viewport.clientHeight
+      // A zoomed page's viewport ends inside a pixel; a crop rounded outward
+      // may reach the next whole one.
+      crop.x + crop.width > Math.ceil(viewport.pageX + viewport.clientWidth) ||
+      crop.y + crop.height > Math.ceil(viewport.pageY + viewport.clientHeight)
     )
       throw new Error("Feedback crop is invalid.");
     // Closed descendants can overflow an ordinary host's box. A native presence
     // check therefore withholds the whole optional crop, not only the host bounds.
     const opaqueShadow = !(await hasCompleteShadowCoverage(send));
+    // The record names the viewport in whole pixels, as the host measured it.
     const decoded = decodeProductFeedbackElement({
       kind: "browser-element",
       ...element,
-      context: { ...context, captureId: "0".repeat(64) },
+      context: {
+        ...context,
+        viewport: {
+          width: Math.max(1, Math.round(viewport.clientWidth)),
+          height: Math.max(1, Math.round(viewport.clientHeight)),
+        },
+        captureId: "0".repeat(64),
+      },
     });
     if (decoded.kind !== "browser-element" || decoded.context === undefined) {
       throw new Error("Feedback description is invalid.");
@@ -300,8 +310,12 @@ function record(value: unknown): Record<string, unknown> | undefined {
     : undefined;
 }
 
+/**
+ * A viewport side in CSS pixels. A zoomed page's is fractional: a 1000-point
+ * view at 150% is 666.67 CSS pixels wide.
+ */
 function dimension(value: unknown): value is number {
-  return typeof value === "number" && Number.isInteger(value) && value > 0 && value <= 16_384;
+  return typeof value === "number" && Number.isFinite(value) && value > 0 && value <= 16_384;
 }
 
 function abortable<T>(effect: Promise<T>, signal: AbortSignal): Promise<T> {

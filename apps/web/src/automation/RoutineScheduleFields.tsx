@@ -1,5 +1,7 @@
 import {
   DEFAULT_AUTOMATION_FILE_START_LIMIT,
+  MAX_AUTOMATION_INTERVAL_MINUTES,
+  MIN_AUTOMATION_INTERVAL_MINUTES,
   type AutomationEventSourceChoice,
   type AutomationMissedRunPolicy,
   type AutomationTrigger,
@@ -293,8 +295,8 @@ export function RoutineScheduleFields(props: {
             <OctantInput
               className="input"
               id={ids.interval}
-              min={15}
-              max={43_200}
+              min={MIN_AUTOMATION_INTERVAL_MINUTES}
+              max={MAX_AUTOMATION_INTERVAL_MINUTES}
               onChange={(event) =>
                 setTrigger((previous) => ({ ...previous, intervalMinutes: event.target.value }))
               }

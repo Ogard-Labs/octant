@@ -117,10 +117,10 @@ export interface ProjectOverviewProps {
   readonly onRename: (projectId: ProjectId, name: string) => Promise<boolean>;
   /** Absent when the host cannot accept a colour change; the tile is then only a mark. */
   /**
-   * Whether this page is the active surface. Open in and the Project actions
-   * stand in a thread's header, and a page has none, so the active Project
-   * page offers their places in its own toolbar: the Run in choice stays
-   * reachable outside a thread.
+   * Whether this page is the active surface. The Project actions stand in a
+   * thread's header, and a page has none, so the active Project page offers
+   * their place in its own toolbar: the Run in choice stays reachable outside
+   * a thread.
    */
   readonly offersPaneActions?: boolean;
   readonly onColorChange?: (projectId: ProjectId, color: ProjectColor | null) => Promise<boolean>;

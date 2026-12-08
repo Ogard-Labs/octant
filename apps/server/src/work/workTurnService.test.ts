@@ -2,8 +2,11 @@ import { decodeProjectHookId } from "@octant/contracts";
 import {
   decodeSideTaskReportOwed,
   decodeStartWorkThreadTurnCommand,
+  decodeUtcTimestamp,
   PLAN_APPROVED_TURN_PROMPT,
 } from "@octant/contracts";
+import { UsageLimitDefaults } from "../usage/usageLimitDefaults";
+import { createRestartCutOffTasks } from "../providers/restartCutOffTasks";
 import { SERVER_ATTACHMENT_TRANSFER_REFUSAL } from "../serverProjects/serverAttachments";
 import { continueWorkTurns } from "../wiring/continuation";
 import { RESTART_CONTINUATION_PROMPT } from "../harness/restartContinuation";
@@ -3767,6 +3770,141 @@ describe("WorkTurnService", () => {
     );
   });
 
+  it("lists the tasks a restart cut off in the next Work turn's instructions, once", async () => {
+    const contexts: Array<ReadonlyArray<ProviderContextBlock>> = [];
+    const note =
+      'Octant restarted. These background tasks were running when it stopped and may no longer be running: "bun run dev". This is a report, not a request: start one again only if still needed.';
+    let pending: string | undefined = note;
+    const delivered = vi.fn((threadId: string) => {
+      expect(threadId).toBe(String(ids.thread));
+      pending = undefined;
+    });
+    const fixture = serviceFixture({
+      restartCutOffNotes: { note: () => pending, delivered },
+      turnRuntime: {
+        run: async (input) => {
+          contexts.push(input.context ?? []);
+          return { kind: "completed", response: "Provider reply" };
+        },
+      },
+    });
+    await fixture.service.startFirstTurn(ids.window, startCommand());
+    await fixture.waitForIdle();
+    await fixture.service.startFirstTurn(ids.window, {
+      ...startCommand(),
+      requestId: decodeWorkTurnRequestId("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaac"),
+      turnId: decodeWorkTurnId("bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbc"),
+      prompt: "Revise that",
+    });
+    await fixture.waitForIdle(decodeWorkTurnRequestId("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaac"));
+
+    expect(contexts).toHaveLength(2);
+    const [first = [], second = []] = contexts;
+    expect(first).toContainEqual({ kind: "turn-instructions", text: note });
+    expect(second.some((block) => block.text === note)).toBe(false);
+    expect(delivered).toHaveBeenCalledOnce();
+  });
+
+  it.each([
+    ["an admission refused after the note was read", "refused"],
+    ["the runtime's own turn", "runtime"],
+  ] as const)("keeps the restart note through %s for the next admitted turn", async (_, first) => {
+    const contexts: Array<ReadonlyArray<ProviderContextBlock>> = [];
+    const note =
+      'Octant restarted. These background tasks were running when it stopped and may no longer be running: "bun run dev". This is a report, not a request: start one again only if still needed.';
+    let pending: string | undefined = note;
+    const read = vi.fn((_threadId: string) => pending);
+    const delivered = vi.fn((_threadId: string) => {
+      pending = undefined;
+    });
+    const fixture = serviceFixture({
+      restartCutOffNotes: { note: read, delivered },
+      turnRuntime: {
+        run: async (input) => {
+          contexts.push(input.context ?? []);
+          return { kind: "completed", response: "Provider reply" };
+        },
+      },
+    });
+    await expect(
+      fixture.service.startFirstTurn(
+        ids.window,
+        startCommand(),
+        // The admission goes stale once the turn has read the note.
+        first === "refused"
+          ? { admissionCurrent: () => read.mock.calls.length === 0 }
+          : { runtimeTurn: true },
+      ),
+    ).rejects.toBeDefined();
+    // The runtime's own turn never reads the note; a refused one read it and left it.
+    expect(read).toHaveBeenCalledTimes(first === "refused" ? 1 : 0);
+    expect(delivered).not.toHaveBeenCalled();
+    expect(contexts).toHaveLength(0);
+
+    const next = decodeWorkTurnRequestId("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaad");
+    await fixture.service.startFirstTurn(ids.window, {
+      ...startCommand(),
+      requestId: next,
+      turnId: decodeWorkTurnId("bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbd"),
+    });
+    await fixture.waitForIdle(next);
+    expect(contexts).toHaveLength(1);
+    expect(contexts[0]).toContainEqual({ kind: "turn-instructions", text: note });
+    expect(delivered).toHaveBeenCalledExactlyOnceWith(String(ids.thread));
+  });
+
+  it("repeats the restart note on the thread's next turn when the delivered row cannot be cleared, and still starts both turns", async () => {
+    const directory = await mkdtemp(join(tmpdir(), "octant-work-restart-note-"));
+    attachmentRoots.push(directory);
+    const connection = openSqlite(join(directory, "octant.sqlite3"));
+    try {
+      applyMigrations(connection, MIGRATIONS, () => now);
+      createRestartCutOffTasks(connection, "work", () => now).record(String(ids.thread), {
+        tasks: [{ taskId: "t1", description: "bun run dev" }],
+        turnRunning: false,
+      });
+      const notes = createRestartCutOffTasks(connection, "work", () => now);
+      notes.markCutOffAtStart();
+      connection.exec(
+        `CREATE TRIGGER keep_cut_off_rows BEFORE DELETE ON thread_background_task_store
+         BEGIN SELECT RAISE(ABORT, 'storage unavailable'); END`,
+      );
+      const logged = vi.spyOn(console, "error").mockImplementation(() => undefined);
+      const contexts: Array<ReadonlyArray<ProviderContextBlock>> = [];
+      const fixture = serviceFixture({
+        restartCutOffNotes: notes,
+        turnRuntime: {
+          run: async (input) => {
+            contexts.push(input.context ?? []);
+            return { kind: "completed", response: "Provider reply" };
+          },
+        },
+      });
+      try {
+        await fixture.service.startFirstTurn(ids.window, startCommand());
+        await fixture.waitForIdle();
+        const next = decodeWorkTurnRequestId("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaae");
+        await fixture.service.startFirstTurn(ids.window, {
+          ...startCommand(),
+          requestId: next,
+          turnId: decodeWorkTurnId("bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbe"),
+        });
+        await fixture.waitForIdle(next);
+      } finally {
+        logged.mockRestore();
+      }
+      expect(contexts).toHaveLength(2);
+      for (const context of contexts)
+        expect(
+          context.some(
+            (block) => block.kind === "turn-instructions" && block.text.includes('"bun run dev"'),
+          ),
+        ).toBe(true);
+    } finally {
+      connection.close();
+    }
+  });
+
   it("hands the runtime the Project's extra folders and names them to the agent", async () => {
     const seen: Array<{
       readonly extraFolders: ReadonlyArray<string> | undefined;
@@ -7482,6 +7620,7 @@ function serviceFixture(
     readonly recordAdoptedSession?: WorkTurnServiceDependencies["recordAdoptedSession"];
     readonly readImportedSessionHistory?: WorkTurnServiceDependencies["readImportedSessionHistory"];
     readonly stopKeptSession?: WorkTurnServiceDependencies["stopKeptSession"];
+    readonly restartCutOffNotes?: WorkTurnServiceDependencies["restartCutOffNotes"];
     /** Read on every thread read, so a test can adopt a session between reads. */
     readonly adoptedSession?: () => WorkThreadAdoptedSession | undefined;
   } = {},
@@ -7737,6 +7876,9 @@ function serviceFixture(
       ? {}
       : { readImportedSessionHistory: options.readImportedSessionHistory }),
     ...(options.stopKeptSession === undefined ? {} : { stopKeptSession: options.stopKeptSession }),
+    ...(options.restartCutOffNotes === undefined
+      ? {}
+      : { restartCutOffNotes: options.restartCutOffNotes }),
     ...(options.onTurnCancelled === undefined ? {} : { onTurnCancelled: options.onTurnCancelled }),
     ...(options.onPlanApproved === undefined ? {} : { onPlanApproved: options.onPlanApproved }),
     ...(options.agentRuns === undefined ? {} : { agentRuns: options.agentRuns }),
@@ -8152,6 +8294,70 @@ describe("continuing a Work turn a restart cut off", () => {
     expect(second.cutOff).toEqual([]);
     expect(second.recovery).toEqual({ continued: [], held: [] });
     expect(continuations(second.host)).toHaveLength(1);
+  });
+
+  it("arms the resume for the continuation of a cut-off turn, and once more when that resume stops at the limit", async () => {
+    const connection = await hostStore();
+    const before = await runningTurn();
+    const resetsAt = decodeUtcTimestamp("2026-07-19T13:00:00.000Z");
+    // Both the continuation and the resume the default starts stop at the limit.
+    const run = vi.fn<WorkTurnRuntimePort["run"]>().mockResolvedValue({
+      kind: "waiting",
+      failure: {
+        category: "interrupted",
+        message: "Usage limit reached.",
+        usageLimit: { kind: "temporary", resetsAt },
+      },
+    });
+    const started = await hostStart([before], connection, {
+      fixture: { turnRuntime: { run } },
+    });
+    const [continued] = continuations(started.host);
+    await started.host.waitForIdle(continued?.requestId);
+    const limitedStop = (turnId: string) => {
+      const usageLimit = started.host.projection
+        .listForThread(ids.thread)
+        .find((turn) => String(turn.turnId) === turnId)?.failure?.usageLimit;
+      if (usageLimit === undefined) throw new Error("Expected a stop at the usage limit.");
+      return { mode: "work" as const, threadId: String(ids.thread), turnId, usageLimit };
+    };
+    const resumedTurnIds: string[] = [];
+    const resume = vi.fn(async () => {
+      // What the resume port starts at the reset: a host turn on the stopped
+      // thread, admitted as limit recovery (usageResumePorts.ts). Each resume
+      // is a turn of its own.
+      const nth = resumedTurnIds.length + 1;
+      const resumed = await started.host.service.startFirstTurn(
+        ROUTINE_HOST_SCOPE_ID,
+        {
+          ...startCommand(),
+          requestId: decodeWorkTurnRequestId(`cccccccc-cccc-4ccc-8ccc-ccccccccccc${nth}`),
+          turnId: decodeWorkTurnId(`dddddddd-dddd-4ddd-8ddd-ddddddddddd${nth}`),
+        },
+        { limitRecovery: true },
+      );
+      if (resumed.kind !== "accepted") throw new Error("Expected the resume to be admitted.");
+      await started.host.waitForIdle(resumed.turn.requestId);
+      resumedTurnIds.push(String(resumed.turn.turnId));
+    });
+    const defaults = new UsageLimitDefaults({
+      settings: () => ({ resumeAtReset: true, snoozeUntilReset: false }),
+      providerInstanceOf: () => "provider-1",
+      refusesHostContinuations: () => false,
+      leftToAccountHandoff: () => false,
+      clock: () => new Date("2026-07-19T12:00:00.000Z"),
+      scheduleResume: resume,
+      snoozeAtReset: async () => undefined,
+    });
+    await defaults.arm(limitedStop(String(continued?.turnId)));
+    await defaults.arm(limitedStop(String(continued?.turnId)));
+    expect(resume).toHaveBeenCalledOnce();
+    // The turn the default resume started is covered like any other: its own
+    // stop at the limit arms one more resume, at that stop's reset.
+    const [resumedTurnId] = resumedTurnIds;
+    expect(resumedTurnId).toBeDefined();
+    await defaults.arm(limitedStop(String(resumedTurnId)));
+    expect(resume).toHaveBeenCalledTimes(2);
   });
 
   /**

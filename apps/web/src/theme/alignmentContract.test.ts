@@ -64,10 +64,14 @@ describe("the shell's edges and gaps", () => {
     expect(root).toMatch(/\.workspace-pane__actions > :empty,[^{]*\{[^}]*display:\s*none/);
   });
 
-  it("draws Open in as a ghost button, with no border", () => {
-    const trigger = rule(shell, ".open-in-menu__trigger");
-    expect(trigger).toMatch(/border:\s*0/);
-    expect(trigger).toMatch(/height:\s*28px/);
+  it("draws a split button as one silhouette: one height, one seam, only the outside corners rounded", () => {
+    const split = source("ui/base/OctantSplitButton.tsx");
+    // Both halves are the recipe's 2rem step: the action at its default size,
+    // the chevron as its square icon size.
+    expect(split).toContain('variant="outline"');
+    expect(split).toContain('octantButtonClassName({ variant: "outline", size: "icon" })');
+    expect(split).toContain("rounded-e-none");
+    expect(split).toContain("-ms-px rounded-s-none");
   });
 
   it("keeps the window's controls and a thread header's own controls on one 8px inset, and a tile bar's end on it", () => {

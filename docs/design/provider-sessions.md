@@ -95,14 +95,23 @@ runs the mode's ordinary `schedule-*-usage-resume` or
 version race to another write on the thread is tried once more. It arms each
 stopped turn (in Chat, each attempt) at most once, whatever reset it is
 journaled with later, so a default the person cancels stays cancelled, and
-only a stop that names a reset still ahead on a turn a person sent: the Chat,
-Work and Code routes record a turn when its sender is the person at a window
-or a device they paired (never an outside agent's grant or a device only the
-hub introduced), in the running host's memory, so a turn a routine, wake-up,
-agent, delivery or queued message started, or one sent before a restart, is
-never covered. A Chat retry continues the same turn, so Chat records the
-attempt the person's send or retry admitted: the scheduler's own retry is not
-one, and a default resume that stops again never arms another. The
+only a stop that names a reset still ahead. Both defaults arm on every such
+stop, whoever started the turn: the person, a queued message, a routine, a
+wake-up, an agent, a delivery, or the resume the scheduler itself starts
+(maintainer decision, 2026-12-07). The armed stops live in a host-local table
+(`usage_limit_default_store`: ids only, the newest 2,048, not journaled,
+excluded from an import, removed with a purged thread), so a default the person
+cancelled stays cancelled across a restart. A lost row only means a stop may be
+armed once more. Old stops are not rescanned at start-up. With the resume
+default on, every usage-limited stop may start one billed host turn at its
+reset, and a resumed turn that stops at the limit again arms one more at its
+own reset, so a thread that keeps reaching its limit is resumed at most once
+per reset until the person cancels or turns the default off. The bounds are
+unchanged: once per stopped turn or attempt, only for a reset still ahead,
+through ordinary admission and its spend ceiling, and never for a billing stop,
+an unknown reset, or an account that refuses host continuations. A Chat retry
+continues the same turn, so Chat arms per attempt: the scheduler's own retry is
+a new attempt, and its stop arms again. The
 resume is never armed on a provider account whose sign-in refuses the host's
 continuations. Neither default arms on a stop the thread's usage-limit account
 handoff owns: a move already released the stop, or the handoff would move the

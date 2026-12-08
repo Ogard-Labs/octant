@@ -887,6 +887,7 @@ describe("desktop preload bridge", () => {
       "downloadAppUpdate",
       "downloadThreadVideoArchive",
       "enablePrivateListener",
+      "findInBrowserSurface",
       "forgetPairedComputer",
       "forgetRemoteServerPages",
       "getComputerUseStatus",
@@ -987,6 +988,7 @@ describe("desktop preload bridge", () => {
       "setViewMenuShortcuts",
       "settlePairedComputer",
       "subscribeAppUpdateState",
+      "subscribeBrowserSurfaceFind",
       "subscribeBrowserSurfaceState",
       "subscribeCanvasPrototypeEvents",
       "subscribeCodeDeepLinks",
@@ -1012,6 +1014,7 @@ describe("desktop preload bridge", () => {
       "updateCodeOperationApprovalAnchor",
       "windowChrome",
       "windowId",
+      "zoomBrowserSurface",
     ]);
     expect(bridge).not.toHaveProperty("invoke");
     expect(bridge).not.toHaveProperty("send");
@@ -2104,6 +2107,125 @@ describe("desktop preload bridge", () => {
     expect(
       invoke.mock.calls.filter(([channel]) => channel === IPC_CHANNELS.browserSurfaceTabIcons),
     ).toHaveLength(3);
+  });
+  it("refuses a find request with unknown keys or text past the bound", async () => {
+    const contextId = "60000000-0000-4000-8000-000000000010";
+    const threadId = "60000000-0000-4000-8000-000000000011";
+    const invoke = vi.fn(async (_channel: string): Promise<unknown> => undefined);
+    const ipc: IpcRendererPort = { invoke, on: vi.fn(), removeListener: vi.fn() };
+    const bridge = createHostBridge(ipc, projectWindowCapability);
+    const search = { kind: "search", text: "a".repeat(512), forward: true, next: false } as const;
+    await bridge.findInBrowserSurface({ contextId, threadId, find: search });
+    await bridge.findInBrowserSurface({ contextId, threadId, find: { kind: "stop" } });
+    expect(invoke.mock.calls).toEqual([
+      [IPC_CHANNELS.browserSurfaceFind, { contextId, threadId, find: search }],
+      [IPC_CHANNELS.browserSurfaceFind, { contextId, threadId, find: { kind: "stop" } }],
+    ]);
+    const refused: ReadonlyArray<unknown> = [
+      { contextId, threadId, find: { ...search, text: "a".repeat(513) } },
+      { contextId, threadId, find: { ...search, text: "" } },
+      { contextId, threadId, find: { ...search, matchCase: true } },
+      { contextId, threadId, find: { kind: "stop", text: "a" } },
+      { contextId, threadId, find: search, extra: true },
+      { contextId: "nope", threadId, find: search },
+    ];
+    for (const request of refused) {
+      await expect(
+        bridge.findInBrowserSurface(request as Parameters<typeof bridge.findInBrowserSurface>[0]),
+      ).rejects.toThrow("Invalid Browser find request.");
+    }
+    expect(invoke).toHaveBeenCalledTimes(2);
+  });
+
+  it("sends only a zoom step of in, out or reset for a page the window names", async () => {
+    const contextId = "60000000-0000-4000-8000-000000000010";
+    const threadId = "60000000-0000-4000-8000-000000000011";
+    const invoke = vi.fn(async (_channel: string): Promise<unknown> => undefined);
+    const ipc: IpcRendererPort = { invoke, on: vi.fn(), removeListener: vi.fn() };
+    const bridge = createHostBridge(ipc, projectWindowCapability);
+    await bridge.zoomBrowserSurface({ contextId, threadId, zoom: "in" });
+    expect(invoke).toHaveBeenCalledWith(IPC_CHANNELS.browserSurfaceZoom, {
+      contextId,
+      threadId,
+      zoom: "in",
+    });
+    const refused: ReadonlyArray<unknown> = [
+      { contextId, threadId, zoom: "bigger" },
+      { contextId, threadId, zoom: 1.5 },
+      { contextId, threadId, zoom: "in", factor: 2 },
+      { contextId: "nope", threadId, zoom: "in" },
+    ];
+    for (const request of refused) {
+      await expect(
+        bridge.zoomBrowserSurface(request as Parameters<typeof bridge.zoomBrowserSurface>[0]),
+      ).rejects.toThrow("Invalid Browser zoom request.");
+    }
+    expect(invoke).toHaveBeenCalledTimes(1);
+  });
+
+  it("reads a page's zoom from the host's state only within Chromium's range", () => {
+    const contextId = "60000000-0000-4000-8000-000000000010";
+    let deliver: ((event: unknown, value: unknown) => void) | undefined;
+    const ipc: IpcRendererPort = {
+      invoke: vi.fn(),
+      on: vi.fn((channel: string, listener: (event: unknown, value: unknown) => void) => {
+        if (channel === IPC_CHANNELS.browserSurfaceState) deliver = listener;
+      }),
+      removeListener: vi.fn(),
+    };
+    const listener = vi.fn();
+    createHostBridge(ipc, projectWindowCapability).subscribeBrowserSurfaceState(listener);
+    const state = {
+      contextId,
+      url: "https://example.com/",
+      title: "Example",
+      loading: false,
+      canGoBack: false,
+      canGoForward: false,
+      control: "idle",
+      tabs: [],
+      activeTabId: "tab-1",
+    };
+    deliver?.({}, { ...state, zoomFactor: 1.5 });
+    deliver?.({}, { ...state, zoomFactor: 9 });
+    deliver?.({}, state);
+    // An out-of-range factor drops the field; the rest of the state still arrives.
+    expect(listener.mock.calls.map(([value]) => value.zoomFactor)).toEqual([
+      1.5,
+      undefined,
+      undefined,
+    ]);
+  });
+
+  it("passes only well-formed find counts to the window", () => {
+    const contextId = "60000000-0000-4000-8000-000000000010";
+    let deliver: ((event: unknown, value: unknown) => void) | undefined;
+    const ipc: IpcRendererPort = {
+      invoke: vi.fn(),
+      on: vi.fn((channel: string, listener: (event: unknown, value: unknown) => void) => {
+        if (channel === IPC_CHANNELS.browserSurfaceFindEvent) deliver = listener;
+      }),
+      removeListener: vi.fn(),
+    };
+    const bridge = createHostBridge(ipc, projectWindowCapability);
+    const listener = vi.fn();
+    const unsubscribe = bridge.subscribeBrowserSurfaceFind(listener);
+    deliver?.({}, { contextId, kind: "matches", active: 2, total: 5 });
+    deliver?.({}, { contextId, kind: "open" });
+    deliver?.({}, { contextId, kind: "ended" });
+    deliver?.({}, { contextId, kind: "ended", text: "leak" });
+    deliver?.({}, { contextId, kind: "matches", active: 6, total: 5 });
+    deliver?.({}, { contextId, kind: "matches", active: 1, total: 2, text: "leak" });
+    expect(listener.mock.calls).toEqual([
+      [{ contextId, kind: "matches", active: 2, total: 5 }],
+      [{ contextId, kind: "open" }],
+      [{ contextId, kind: "ended" }],
+    ]);
+    unsubscribe();
+    expect(ipc.removeListener).toHaveBeenCalledWith(
+      IPC_CHANNELS.browserSurfaceFindEvent,
+      expect.any(Function),
+    );
   });
 });
 

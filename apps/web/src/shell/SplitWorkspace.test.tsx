@@ -14,7 +14,6 @@ import { ThreadCoordinatorMenuItems } from "../projects/ThreadRowMenu";
 import { SplitWorkspace } from "./SplitWorkspace";
 import { controlsTheWindowTakes, runsTheWindowMisses } from "./topRowDrag.test-support";
 import { PaneDockToolsContext, type PaneDockTools } from "./PaneDockTools";
-import { OpenInMenu } from "../environment/OpenInMenu";
 import { ProjectActionButtons } from "../projects/ProjectActionButtons";
 import { useWorkspaceSurfaceDrag, type WorkspaceSurfaceDragHandle } from "./useWorkspaceTabDrag";
 import type {
@@ -1324,10 +1323,6 @@ describe("SplitWorkspace", () => {
   });
 
   describe("the active thread's actions", () => {
-    const openInBridge = {
-      listOpenInApplications: async () => [{ id: "finder", label: "Finder", available: true }],
-      openCodeCheckoutInApplication: async () => undefined,
-    } as never;
     const dev = decodeProjectAction({
       id: crypto.randomUUID(),
       name: "Dev",
@@ -1349,33 +1344,17 @@ describe("SplitWorkspace", () => {
         </>,
       );
     }
-    const openIn = (
-      <OpenInMenu
-        applications={["finder"]}
-        hostBridge={openInBridge}
-        threadId="20000000-0000-4000-8000-000000000001"
-      />
-    );
     const projectActions = <ProjectActionButtons actions={[dev]} onRun={vi.fn()} />;
 
-    it("puts Open in and the Project actions in the active thread's header, and in no other pane's", async () => {
-      renderSplit(
-        <>
-          {openIn}
-          {projectActions}
-        </>,
-      );
+    it("puts the Project actions in the active thread's header, and in no other pane's", () => {
+      renderSplit(projectActions);
       const active = screen.getByRole("region", { name: "Workspace pane: Code task" });
       const resting = screen.getByRole("region", { name: "Workspace pane: Chat 0" });
       const header = active.querySelector(".workspace-pane__header")!;
 
-      const trigger = await screen.findByRole("button", {
-        name: "Open checkout in an application. Default Finder",
-      });
       const group = screen.getByRole("group", { name: "Project actions" });
       const actions = header.querySelector(".workspace-pane__actions");
       expect(actions).not.toBeNull();
-      expect(actions).toContainElement(trigger);
       expect(actions).toContainElement(group);
       // After the title and the thread's own controls, before the drag space.
       const title = within(header as HTMLElement).getByText("Code task");
@@ -1389,7 +1368,7 @@ describe("SplitWorkspace", () => {
       expect(resting.querySelector(".workspace-pane__actions")).toBeNull();
     });
 
-    it("draws Open in and the Project actions in the active thread's header and on the Project's own page, and in no other pane's header", () => {
+    it("draws the Project actions in the active thread's header and on the Project's own page, and in no other pane's header", () => {
       const surfaces = [
         {
           kind: "project" as const,
@@ -1422,30 +1401,6 @@ describe("SplitWorkspace", () => {
         expect(screen.queryByRole("group", { name: "Project actions" })).toBeNull();
         unmount();
       }
-    });
-
-    it("keeps Open in before the Project actions whichever mounts first", async () => {
-      const { rerender } = renderSplit(projectActions);
-      rerender(
-        <>
-          <SplitWorkspace
-            {...splitCallbacks()}
-            activePaneId={secondPaneId}
-            layout={restingSplit(codeThreadTab())}
-            mode="code"
-            renderSurface={(surface) => surface.title}
-          />
-          {projectActions}
-          {openIn}
-        </>,
-      );
-      const trigger = await screen.findByRole("button", {
-        name: "Open checkout in an application. Default Finder",
-      });
-      const group = screen.getByRole("group", { name: "Project actions" });
-      expect(
-        trigger.compareDocumentPosition(group) & Node.DOCUMENT_POSITION_FOLLOWING,
-      ).toBeTruthy();
     });
 
     it("hands the places to the pane that becomes active, and takes them from the one that rests", () => {

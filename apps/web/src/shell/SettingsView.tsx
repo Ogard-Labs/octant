@@ -3883,10 +3883,10 @@ function UsageSettingsSection(props: {
             />
           </SettingRow>
           <SettingRow
-            description="When a provider's usage limit stops a turn you sent and says when it resets, schedule the resume at that reset."
+            description="When a provider's usage limit stops any turn and says when it resets, schedule the resume at that reset."
             focused={props.focusedSetting === settingId("usage-limit-resume-by-default")}
             label="Resume at reset by default"
-            more="Never for a billing problem, a turn an automation or an agent started, or a provider that refuses Octant's own continuations."
+            more="Whoever started the turn. Never for a billing problem or a provider that refuses Octant's own continuations."
             scope="host"
             settingId="usage-limit-resume-by-default"
           >
@@ -3899,10 +3899,10 @@ function UsageSettingsSection(props: {
             />
           </SettingRow>
           <SettingRow
-            description="When a provider's usage limit stops a turn you sent and says when it resets, hide the thread until then."
+            description="When a provider's usage limit stops any turn and says when it resets, hide the thread until then."
             focused={props.focusedSetting === settingId("usage-limit-snooze-by-default")}
             label="Snooze until reset by default"
-            more="It starts nothing."
+            more="Whoever started the turn. It starts nothing."
             scope="host"
             settingId="usage-limit-snooze-by-default"
           >

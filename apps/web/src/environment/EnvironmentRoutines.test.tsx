@@ -1,6 +1,6 @@
 import type { AutomationClient } from "@octant/client-runtime";
 import type { AutomationSummary } from "@octant/contracts/automation";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
@@ -348,6 +348,40 @@ describe("EnvironmentRoutines", () => {
 
     expect(screen.getByRole("alert")).toHaveTextContent("Name the automation.");
     expect(fake.createThreadRoutine).not.toHaveBeenCalled();
+  });
+
+  it("refuses a repeat interval of zero minutes and creates one of a minute", async () => {
+    const fake = client([]);
+    renderRoutines(fake);
+    await waitFor(() => expect(fake.list).toHaveBeenCalled());
+    await userEvent.click(screen.getByRole("button", { name: "Automations" }));
+    await choose("New automation");
+    const form = screen.getByRole("form", { name: "New automation" });
+    await userEvent.type(within(form).getByLabelText("Name"), "Heartbeat");
+    await userEvent.type(within(form).getByLabelText("Task for each run"), "Check the build.");
+    await userEvent.click(within(form).getByLabelText("Schedule"));
+    await userEvent.click(await screen.findByRole("option", { name: "Repeat on an interval" }));
+    fireEvent.change(within(form).getByLabelText("Starts at"), {
+      target: { value: "2026-09-01T09:00" },
+    });
+    const interval = within(form).getByLabelText("Repeat every (minutes)");
+    expect(interval).toHaveAttribute("min", "1");
+    fireEvent.change(interval, { target: { value: "0" } });
+    await userEvent.click(within(form).getByRole("button", { name: "Create automation" }));
+
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "Repeat intervals run from 1 minute to 30 days.",
+    );
+    expect(fake.createThreadRoutine).not.toHaveBeenCalled();
+
+    fireEvent.change(interval, { target: { value: "1" } });
+    await userEvent.click(within(form).getByRole("button", { name: "Create automation" }));
+
+    expect(fake.createThreadRoutine).toHaveBeenCalledWith(
+      expect.objectContaining({
+        trigger: expect.objectContaining({ kind: "interval", intervalMinutes: 1 }),
+      }),
+    );
   });
 
   it("sets up a follow-up for tomorrow at 9:00 in this thread with the person's prompt", async () => {

@@ -535,8 +535,8 @@ resize), which mounts the thread again, leaves them on it; a row that is gone
 leaves them at the end.
 
 Find (⌘F, Ctrl+F) opens for the thread in the active pane, including while
-focus is still on the sidebar row that just chose it; the code editor and the
-terminal keep their own Find. Closing the find bar returns focus to what had it
+focus is still on the sidebar row that just chose it; the code editor, the
+terminal and the Browser pane keep their own Find. Closing the find bar returns focus to what had it
 when Find opened, or to the transcript when that is gone.
 
 A jump to a Chat message that is not loaded, such as a search hit, shows the

@@ -1226,8 +1226,9 @@ A drag that carries no files passes over the row.
 top of the transcript. It matches text in every row, including rows the
 transcript has not mounted, shows "n of m" (or "No matches"), highlights the
 matches, and steps with Enter and Shift+Enter or the arrows. Escape or the close
-button dismisses it. The shortcut does nothing while focus is in the code editor
-or a terminal, which have their own find, and it acts only in the thread the
+button dismisses it. The shortcut does nothing while focus is in the code editor,
+a terminal or the Browser pane, which have their own find
+([Browser toolbar](#browser-toolbar)), and it acts only in the thread the
 person is in. This is separate from Thread Search, which looks across threads.
 
 A thread opened from a sidebar search result opens with Find already holding
@@ -3057,7 +3058,7 @@ place; a refused start leaves the card as it was. Authority, lifecycle,
 and the journal record follow the
 [Project terminal rule](#project-and-provider-terminals). A Code
 Project's saved actions (Run, Test, Dev) are buttons in the active thread's header and on
-the Project's own page, after Open in, up to three inline (fewer when the header is
+the Project's own page, up to three inline (fewer when the header is
 narrow) and the rest under More (see [Shell grid and thread header](#shell-grid-and-thread-header)), and entries in the command palette's Actions
 group. More is the one menu for this group: it also holds where the
 actions run ("Run in") and the task's Worktrees setup, which used to be text
@@ -3323,18 +3324,19 @@ Nothing stands at the sheet's top-right corner, so the last header of the row
 runs to the sheet's edge and a thread's title has all the room up to the
 thread's own controls at the end of its header
 ([Window frame](../../DESIGN.md#window-frame);
-[Tool lifecycles](#tool-lifecycles)). Open in and the Project actions stand in
+[Tool lifecycles](#tool-lifecycles)). The Project actions stand in
 the active thread's pane header, after its breadcrumb and the thread's own
-status, in two places the header owns, so Open in always comes first
-(a pane at rest in a split has neither), and the Project's own page holds the same
-two places in its toolbar when it is the active surface. They stand in no split's
+status, in a place the header owns (a pane at rest in a split has none), and the
+Project's own page holds the same place in its toolbar when it is the active
+surface. Open in is not in the header: it stands in Environment's Where group
+([Environment tool](#environment-tool)). The actions stand in no split's
 file, preview, settings or Project pane header, and in no start screen, draft or
 reader page. In a narrow header the free run gives way first; the Project actions
 fold into their More menu one at a time from the last; only when no action is inline
 does the Project's name drop to its mark (the mark stays); then the title truncates.
 Coming back is the reverse: the name returns before any action, and an action
 returns only while the name is shown. A Project with no actions folds its name the
-same way. Open in never folds, and neither does the status chip. The side panel and the
+same way. The status chip never folds. The side panel and the
 bottom panel are shown and hidden from the toggles at the end of the thread's
 header, and their tools open from the side panel's + and the bottom panel's
 Add tool. Every Browser page is a tab of its own in the side panel
@@ -4304,7 +4306,12 @@ content reads top to bottom as **five plain groups in work order**, separated by
 hairlines with no inner card boxes, no card outlines, and no outer folding sections (maintainer
 decision, 2026-12-06). A group with nothing to show is omitted with its heading.
 
-1. **Where** (no heading): names what the thread works in. The **Project row** shows the Project
+1. **Where** (no heading): names what the thread works in. In the desktop app a Code thread's
+   **Open in** follows the computer: one split button across the row, whose label opens the
+   checkout in the application last chosen from its chevron (else the first detected one in
+   Settings' order), and whose chevron lists every detected enabled application; choosing one
+   opens it and makes it the label's (maintainer request, 2026-12-07). With no application
+   detected it is absent. The **Project row** shows the Project
    name and its home-relative folder in the mono face (with the gap after the name as its only
    separator, no "·"; maintainer request, 2026-11-29) and opens the Move to Project dialog
    whenever another active Code Project exists. The **Branch row** shows the branch glyph, the
@@ -4545,7 +4552,8 @@ extensions button (when an extension is on in the page's profile), and the
 of a stored profile. The status icon is not drawn at rest; the availability
 sentence is then part of the profile icon's tooltip. The last button is **More
 Browser actions**, which holds Screenshot, Draw on page (only in a Work or Code
-thread's Browser), Open in default browser (desktop), Login permission, Hand
+thread's Browser), Find on page, Zoom in, Zoom out and Reset zoom (desktop),
+Open in default browser (desktop), Login permission, Hand
 back while a remote owner holds the page, the agent-availability recovery
 action, Dock on the Zen desk and Stop this Browser session, each only when it
 applies; the menu is absent when it would be empty. While a remote owner holds
@@ -4568,6 +4576,55 @@ as the bar's does, with 4px between controls. With no page open the row is the h
 empty field and the profile icon, and the page under it offers **Open page** as
 a secondary button, never the accent fill, which was the loudest mark on an
 empty page.
+
+**Find on page.** **Find on page** in More, or ⌘/Ctrl+F with focus in the
+Browser pane or in the page itself, opens one row between the toolbar and the
+page, at the toolbar's
+height, inset and hairline: the thread's find field ("Find on page", up to 512
+characters), "n of m" or "No matches" as a polite live line, **Previous
+match**, **Next match** and **Close find**. Typing searches the page in front;
+emptying the field ends the search; Enter and Shift+Enter step. Escape or Close
+ends the search, clears its highlight and returns focus to where it was, or to
+More Browser actions when the row was opened from inside the page. The host
+decides when a search ends and tells the window: when the page navigates (a
+reload at the same address included) or another tab comes to the front. The
+row then clears its count; the text stays, and the next step searches again.
+An address change within the page (a fragment or a history entry the page
+adds) does not end the search. Find pressed inside a page a paired device holds
+takes the page back, as any key there does, and the row opens once it has; the
+request is kept for a few seconds only, so a page released later does not open
+the row under the person. The row takes height from the page, since nothing
+can be drawn over a live page. Find is offered only on the desktop window's own
+live page: not on a headless page, the embedded presentation, a page a paired
+device holds or the paired browser and phone. The desktop host searches only for
+the window and thread that own the page and refuses an agent's context. The
+text and the counts are the person's: they cross only that window's own bridge,
+never the server, the journal, an observation, a tool result or a log. A search
+is not input to the page: it leaves who holds the page as it was and does not
+stop the agent's Browser tool, which sees the same page. The highlight is drawn
+in the page, so a screenshot or a paired device's frame taken while it shows
+includes it.
+
+**Page zoom.** Where find is offered, More also holds **Zoom in** and **Zoom
+out**, each disabled at its end, and **Reset zoom (125%)**, which names the
+level and is drawn only off 100%. The levels are 25%, 33%, 50%, 67%, 75%, 80%,
+90%, 100%, 110%, 125%, 150%, 175%, 200%, 250%, 300%, 400% and 500%, Chromium's
+own range. While the page has the keyboard, Octant takes ⌘/Ctrl+F (find),
+⌘/Ctrl+= or + (zoom in), ⌘/Ctrl+- (zoom out) and ⌘/Ctrl+0 (100%) from it, the
+zoom chords with or without Shift for layouts that need it, so a
+page's own use of those chords, such as a web editor's search, never fires;
+everywhere else the View menu zooms Octant's window as before. These chords
+are fixed, not remappable. A page keeps its zoom until its tab closes: nothing
+is stored, and the site's other pages, an agent's included, keep their own.
+The pane's live region names the level, 100% included once the page has left
+it. The page has one zoom: the agent's
+Browser tool sees and acts on the zoomed page, and a zoom waits for an agent
+action already running, so it never lands in the middle of one. The same
+owner rule as find holds: only the window and thread that own the page may
+zoom it, an agent's context is refused, and a zoom is not input to the page.
+The key that asks for find or zoom inside the page is still the person's key,
+like any other key pressed there. Pick element reads the zoomed page in its own
+pixels, so its outline and its pick name the element under the pointer.
 
 **Page tools.** Under a page the Browser pane ends in one band, 44px high, with
 one toolbar centred in it ("Page tools"): a pill, a wash of the ink with no
@@ -5522,7 +5579,9 @@ Keybindings (`Mod+\` by default); the terminal and Environment have none, so
 their items carry none. The menu shows the chord without registering it, so
 only the window's own listener runs it and the action never runs twice: on
 Windows and Linux a registered menu accelerator can fire beside the page's
-listener.
+listener. The View menu's Actual Size, Zoom In and Zoom Out zoom Octant's
+window; while a Browser page has the keyboard, the page takes their chords
+and zooms itself instead ([Browser toolbar](#browser-toolbar)).
 
 ## Desktop context menus
 

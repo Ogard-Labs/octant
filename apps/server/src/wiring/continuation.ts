@@ -1,4 +1,4 @@
-import { UsageLimitDefaults, type PersonSentTurns } from "../usage/usageLimitDefaults";
+import { storedUsageLimitDefaultRecords, UsageLimitDefaults } from "../usage/usageLimitDefaults";
 import { usageLimitDefaultCommands } from "../usage/usageLimitDefaultCommands";
 import { readAggregateVersion } from "../persistence/chatProjection";
 import { randomUUID } from "node:crypto";
@@ -89,10 +89,8 @@ import type { CodeRuntimeWiring } from "./codeRuntime";
 import type { ChatWiring } from "./chat";
 import type { WorkWiring } from "./work";
 
-export type ContinuationDependencies = Pick<ServerStart, "persistence"> & {
-  /** The turns a person sent, which alone the usage-limit defaults cover. */
-  readonly personSentTurns: PersonSentTurns;
-} & Pick<
+export type ContinuationDependencies = Pick<ServerStart, "persistence"> &
+  Pick<
     AuthorityWiring,
     | "agentRunParentAuthority"
     | "agentRunPersistence"
@@ -281,9 +279,10 @@ export function wireContinuation(deps: ContinuationDependencies) {
       }),
     );
     usageResumeService.start();
-    // The person's usage-limit defaults: arm the resume or the snooze on a
-    // stop the person's own send hit, through each mode's ordinary command,
-    // as the host. The resume then fires through the scheduler above.
+    // The person's usage-limit defaults: arm the resume or the snooze on
+    // every usage-limited stop, whoever started the turn, through each mode's
+    // ordinary command, as the host. The resume then fires through the
+    // scheduler above.
     const usageLimitDefaults = new UsageLimitDefaults({
       settings: () => {
         const settings = persistence.readShellSettings()?.settings ?? defaultShellSettings();
@@ -292,7 +291,10 @@ export function wireContinuation(deps: ContinuationDependencies) {
           snoozeUntilReset: settings.usageLimitSnoozeUntilResetByDefault === true,
         };
       },
-      personSent: (mode, key) => deps.personSentTurns.sent(mode, key),
+      // A default the person cancelled stays cancelled across a restart.
+      records: storedUsageLimitDefaultRecords(deps.persistence.connection, () =>
+        new Date().toISOString(),
+      ),
       isStale: (error) =>
         typeof error === "object" &&
         error !== null &&
@@ -809,7 +811,9 @@ export function continueChatTurns(deps: ChatRestartContinuationDependencies) {
               prompt,
               submissionId: decodeChatSubmissionId(continuation),
             },
-            { onTurnAccepted: () => resolve({ kind: "dispatched" }) },
+            {
+              onTurnAccepted: () => resolve({ kind: "dispatched" }),
+            },
           )
           .then(
             () => resolve({ kind: "dispatched" }),
@@ -967,11 +971,12 @@ function continueCutOffWorkTurns(deps: WorkRestartContinuationDependencies) {
       const thread = deps.readThread(decodeWorkThreadId(turn.threadId));
       if (thread?.bindingRevisionId === undefined)
         return { kind: "refused", detail: "The thread has no bound project revision." };
+      const continuedTurnId = decodeWorkTurnId(restartContinuationId(`turn:${continuation}`));
       try {
         const result = await work.startFirstTurn(ROUTINE_HOST_SCOPE_ID, {
           kind: "start-work-thread-turn",
           requestId: decodeWorkTurnRequestId(continuation),
-          turnId: decodeWorkTurnId(restartContinuationId(`turn:${continuation}`)),
+          turnId: continuedTurnId,
           threadId: thread.id,
           prompt,
           authority: {
@@ -1074,9 +1079,36 @@ function continueAgentRuns(deps: ContinuationDependencies, quitByPerson: boolean
   });
 }
 
+export type CodeRestartContinuationDependencies = {
+  readonly persistence: Pick<
+    ContinuationDependencies["persistence"],
+    | "codeTurnsCutOffByRestart"
+    | "readCodeThread"
+    | "readCodeRuntimeWorks"
+    | "readCodeSettings"
+    | "connection"
+  >;
+  readonly codeBoardEventStore: Pick<
+    ContinuationDependencies["codeBoardEventStore"],
+    "providerSessionForThread"
+  >;
+  readonly codeOperationRuntime:
+    | Pick<NonNullable<ContinuationDependencies["codeOperationRuntime"]>, "settleCutOffTurns">
+    | undefined;
+  readonly routeCodeService: Pick<
+    ContinuationDependencies["routeCodeService"],
+    "bootstrap" | "stageEvidence" | "executeOperation"
+  >;
+  readonly threadMessageQueue: Pick<
+    ContinuationDependencies["threadMessageQueue"],
+    "read" | "execute"
+  >;
+  readonly liftRestartRecovery: ContinuationDependencies["liftRestartRecovery"];
+} & Parameters<typeof cutOffToolCallHold>[0];
+
 /** Continues the Code turns this start found cut off (docs/design/journal-and-replay.md, Code restart recovery). */
-function continueCodeTurns(
-  deps: ContinuationDependencies,
+export function continueCodeTurns(
+  deps: CodeRestartContinuationDependencies,
   quitByPerson: boolean,
 ): Promise<HostRestartRecovery | undefined> {
   const {

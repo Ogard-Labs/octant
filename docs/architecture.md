@@ -86,8 +86,8 @@ off:
 - Providers report capabilities honestly and fail closed.
 - The journal records every lowered guardrail, every merge, and every
   force-push, with who allowed it.
-- An agent never merges or force-pushes on its own initiative: only when the
-  person asked for it, or under a standing setting the person turned on.
+- An agent never force-pushes on its own initiative: only when the person asked
+  for it, or under a standing setting the person turned on.
 - An agent never marks a thread Done, and a spend ceiling the person set
   holds at every level.
 - Plan mode is read-only. That is the definition of Plan, not a guardrail:
@@ -602,9 +602,11 @@ documents its authority, privacy, and release boundaries):
   rules in [Modes](#modes-chat-work-and-code). Built: a fast-forward push;
   opening a draft, ready, or stacked pull request and editing its title, body,
   or draft state; a person's merge of one pull request from a local window; a
-  person's approval or request for changes there; an agent's merge on the
-  person's request in the turn, after the person approves that one merge; an
-  agent's merge on a Project setting or routine; the Merge when ready and
+  person's approval or request for changes there; an agent's review, which shows
+  no card outside Strict; an agent's merge or auto-merge with no card while the
+  Project's Agents may merge switch is on, as it is by default, and, with it
+  off, after the person approves that one merge or under a routine's merge
+  choice; the Merge when ready and
   Auto-fix switches the person turns on there; and a thread's watch on its own
   pull request, which needs no approval (maintainer request, 2026-11-12).
   The rest of the allowed
@@ -644,7 +646,7 @@ documents its authority, privacy, and release boundaries):
   operates no share-service instance; each user runs one or points Octant at
   another service they choose.
 
-Out of scope: a merge or force-push an agent starts on its own initiative,
+Out of scope: a force-push an agent starts on its own initiative,
 cloud scheduling, an Octant-operated hosted service, Apple physical devices,
 and App Store Connect upload, submission and release (maintainer decision,
 2026-10-29: Octant drives the iOS Simulator only, and an agent that needs a

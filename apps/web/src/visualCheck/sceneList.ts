@@ -231,13 +231,14 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
   { id: "pull-request-side-panel", narrow: true },
   { id: "pull-request-menu", open: 'button[aria-label="More actions"]' },
   { id: "browser-pane", narrow: true },
+  { id: "browser-find", narrow: true },
   { id: "tooltip-rail", hover: "button[aria-label='Home']", waitFor: ".rail-usage-ring" },
   // The whole window, once in each state its frame takes; see shellScenes.tsx.
   { id: "shell-open", full: true, waitFor: ".rail-usage-ring" },
   { id: "shell-collapsed", waitFor: ".rail-usage-ring" },
   { id: "shell-collapsed-plain", waitFor: ".rail-usage-ring" },
-  { id: "shell-hidden-no-rail", waitFor: ".open-in-menu__trigger" },
-  { id: "shell-open-no-rail", waitFor: ".open-in-menu__trigger" },
+  { id: "shell-hidden-no-rail", waitFor: ".project-action-buttons" },
+  { id: "shell-open-no-rail", waitFor: ".environment-open-in__action" },
   // The Inbox reads its sources after it mounts: wait for both cards' rows.
   { id: "shell-reader", waitFor: READER_READY },
   { id: "shell-navigator", full: true, waitFor: ".rail-usage-ring" },

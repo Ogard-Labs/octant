@@ -5,6 +5,7 @@ import type {
   CodeThread,
   Project,
 } from "@octant/contracts";
+import { codeProjectAgentsMayMerge } from "@octant/domain/project-policy";
 
 /**
  * The stored choices that let an agent merge the pull request this thread owns
@@ -12,7 +13,8 @@ import type {
  * switching a choice off stops the next merge even in a thread that already
  * relied on it.
  *
- * The Project's setting covers every thread in that Project. A routine's choice
+ * The Project's setting covers every thread in that Project, and is on unless
+ * the person turned it off. A routine's choice
  * covers only the thread one of its runs created, and only while the routine
  * still allows it: the run's own copy and the live definition must both say so,
  * and the routine must be enabled and still bound to this Project.
@@ -24,7 +26,7 @@ export function standingMergeAllowanceFor(input: {
   readonly routine: AutomationDefinition | undefined;
 }): ReadonlyArray<CodeMergeStandingSource> {
   const allowances: CodeMergeStandingSource[] = [];
-  if (input.project?.type === "code" && input.project.agentMerge === "enabled") {
+  if (codeProjectAgentsMayMerge(input.project)) {
     allowances.push("project");
   }
   const { run, routine } = input;

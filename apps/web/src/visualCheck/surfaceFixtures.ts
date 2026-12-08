@@ -6,6 +6,7 @@ import type { CodeOperationId, CodeOperationResult } from "@octant/contracts/cod
 import type { WorkspaceTab } from "@octant/contracts/shell";
 import type { CodeDiffProjection } from "../code/CodeDiffPane";
 import type { CodeFilesViewerProps } from "../code/CodeFilesViewer";
+import type { OctantHostBridge } from "../shell/hostBridge";
 import { VISUAL_NOW } from "./fixtures";
 
 /**
@@ -309,6 +310,72 @@ export function browserClient(): BrowserAutomationClient {
     cancel: never,
     stop: never,
   } as unknown as BrowserAutomationClient;
+}
+
+const BROWSER_CONTEXT_ID = "60000000-0000-4000-8000-000000000031";
+
+/** A thread whose Browser holds a live page on this desktop. */
+export function browserLivePageClient(): BrowserAutomationClient {
+  const running = async () => ({
+    status: "running",
+    threadId: SURFACE_IDS.thread,
+    evidence: [],
+    context: {
+      contextId: BROWSER_CONTEXT_ID,
+      threadId: SURFACE_IDS.thread,
+      actionId: "70000000-0000-4000-8000-000000000031",
+      correlationId: "80000000-0000-4000-8000-000000000031",
+      authority: {
+        hostId: "20000000-0000-4000-8000-000000000031",
+        mode: "work",
+        projectId: "30000000-0000-4000-8000-000000000031",
+        rootId: "40000000-0000-4000-8000-000000000031",
+        providerInstanceId: "50000000-0000-4000-8000-000000000031",
+        extension: { kind: "core" },
+      },
+      policy: {
+        profileMode: "isolated",
+        allowedOrigins: ["https://example.com"],
+        credentialFieldProtection: true,
+        maxConcurrentTabs: 1,
+        sessionTimeoutMs: 300_000,
+      },
+      state: "active",
+      createdAt: "2026-08-18T08:50:00.000Z",
+    },
+  });
+  return { ...browserClient(), inspectThread: running } as unknown as BrowserAutomationClient;
+}
+
+/**
+ * The desktop host's Browser bridge for a live page: the page itself is a
+ * native view the picture never shows, and the host asks for the find row as
+ * soon as the pane listens, as it does when Find is pressed inside the page.
+ */
+export function browserFindHostBridge(): OctantHostBridge {
+  const state = {
+    contextId: BROWSER_CONTEXT_ID,
+    url: "https://example.com/",
+    title: "Example Domain",
+    loading: false,
+    canGoBack: false,
+    canGoForward: false,
+    control: "idle",
+    tabs: [{ tabId: "tab-1", url: "https://example.com/", title: "Example Domain" }],
+    activeTabId: "tab-1",
+  } as const;
+  const idle = async () => undefined;
+  return {
+    getHostCapabilities: async () => ({ liveBrowserSupported: true }),
+    attachBrowserSurface: async () => state,
+    updateBrowserSurfaceBounds: idle,
+    detachBrowserSurface: idle,
+    findInBrowserSurface: idle,
+    subscribeBrowserSurfaceFind: (listener: (event: unknown) => void) => {
+      const timer = setTimeout(() => listener({ contextId: BROWSER_CONTEXT_ID, kind: "open" }));
+      return () => clearTimeout(timer);
+    },
+  } as unknown as OctantHostBridge;
 }
 
 export const BROWSER_TAB = {

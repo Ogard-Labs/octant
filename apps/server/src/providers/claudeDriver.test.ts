@@ -4714,6 +4714,57 @@ describe("Claude execution policy", () => {
     await acquired.close();
   });
 
+  it("a turn carries the retry the runtime announces, then the text that ends it", async () => {
+    const f = harness("subscription", "current-session");
+    const acquired = await acquire(f.driver);
+    await Effect.runPromise(
+      acquired.connection.start({ sessionId, modelId, executionPolicy: "approval-gated" }),
+    );
+    const events: ProviderRuntimeEvent[] = [];
+    const subscription = Effect.runFork(
+      Stream.runForEach(Stream.unwrap(acquired.connection.subscribe), (event) =>
+        Effect.sync(() => {
+          events.push(event);
+        }),
+      ),
+    );
+    const settle = () => new Promise((done) => setTimeout(done, 20));
+    const query = f.queries[0]!;
+
+    await Effect.runPromise(
+      acquired.connection.send({ sessionId, prompt: "first", attachments: [], tools: [] }),
+    );
+    await query.emit({
+      kind: "retry",
+      sessionId: "sdk-session-1",
+      retryNumber: 1,
+      maxRetries: 10,
+      delayMs: 4000,
+      rateLimited: true,
+    });
+    await query.emit({
+      kind: "stream-event",
+      sessionId: "sdk-session-1",
+      event: { kind: "text-delta", index: 0, text: "answered" },
+    });
+    await query.emit(completed("sdk-session-1"));
+    await settle();
+
+    expect(
+      events.flatMap((event) =>
+        event.kind === "retrying"
+          ? [`retrying ${event.attempt}/${event.maxAttempts} in ${event.delayMs} (${event.reason})`]
+          : event.kind === "text-delta"
+            ? [`text ${event.text}`]
+            : event.kind === "completed" || event.kind === "failed"
+              ? [event.kind]
+              : [],
+      ),
+    ).toEqual(["retrying 2/11 in 4000 (rate-limited)", "text answered", "completed"]);
+    await Effect.runPromise(Fiber.interrupt(subscription));
+    await acquired.close();
+  });
+
   it("reports the runtime's compaction point, its window, and the window's fill with each turn's usage", async () => {
     const f = harness("subscription", "current-session", { autoCompactThreshold: 167_000 });
     const acquired = await acquire(f.driver);

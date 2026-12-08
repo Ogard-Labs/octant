@@ -148,16 +148,22 @@ export interface NativeHarnessCompositionOptions {
   /**
    * Pushes and pull-request changes a command makes. Every one the shell
    * runs is journaled under the thread. Below Full access recognizable
-   * writes use the structured tools; at Full access a hard line (a merge or a plain
-   * force-push the person did not ask for, a push to another thread's
-   * branch) is refused before it runs and journaled as refused. `record`
+   * writes use the structured tools; at Full access a plain force-push the
+   * person did not ask for, a push to another thread's branch, and a merge
+   * where the person turned the Project's Agents may merge switch off are
+   * refused before they run and journaled as refused. `record`
    * answering `unavailable` withholds the output, as an unmarked result is.
    */
   readonly forgeChanges?: {
-    /** The thread's own delivery branch and the branches other threads of its repository work on. */
+    /**
+     * The thread's own delivery branch, the branches other threads of its
+     * repository work on, and whether its Project lets agents merge (absent
+     * reads as off).
+     */
     readonly branches: (threadId: string) => {
       readonly ownBranch?: string | undefined;
       readonly otherThreadBranches: ReadonlyArray<string>;
+      readonly agentsMayMerge?: boolean | undefined;
     };
     readonly record: (input: {
       readonly threadId: string;

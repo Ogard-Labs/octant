@@ -134,6 +134,11 @@ function nonNegativeInteger(value: unknown): number | undefined {
   return decoded !== undefined && Number.isInteger(decoded) ? decoded : undefined;
 }
 
+function positiveInteger(value: unknown): number | undefined {
+  const decoded = nonNegativeInteger(value);
+  return decoded !== undefined && decoded >= 1 ? decoded : undefined;
+}
+
 function optionalString(value: unknown): string | undefined {
   if (value === undefined) return undefined;
   if (typeof value !== "string") throw protocol("Claude returned an unsupported runtime message.");
@@ -1297,6 +1302,32 @@ function decodeRecognizedMessage(
   if (message.type === "system" && message.subtype === "session_state_changed") {
     return decodeSessionState(message);
   }
+  // The runtime says it is retrying a model request before it waits (SDK
+  // 0.3.211 `api_retry`). The three counters, the HTTP status and the closed
+  // error code are read, and no message text; `error_status` may be null when
+  // no response arrived.
+  if (message.type === "system" && message.subtype === "api_retry") {
+    const retryNumber = positiveInteger(message.attempt);
+    const maxRetries = positiveInteger(message.max_retries);
+    if (
+      typeof message.session_id !== "string" ||
+      retryNumber === undefined ||
+      maxRetries === undefined ||
+      typeof message.retry_delay_ms !== "number" ||
+      !Number.isFinite(message.retry_delay_ms) ||
+      message.retry_delay_ms < 0
+    ) {
+      throw protocol("Claude returned an unsupported runtime message.");
+    }
+    return {
+      kind: "retry",
+      sessionId: message.session_id,
+      retryNumber,
+      maxRetries,
+      delayMs: message.retry_delay_ms,
+      rateLimited: message.error_status === 429 || message.error === "rate_limit",
+    };
+  }
   if (
     message.type === "system" &&
     (message.subtype === "task_started" ||
@@ -1468,8 +1499,8 @@ function decodeRecognizedMessage(
       commands: advertisedSlashCommands(message.commands),
     };
   }
-  // Everything else is the runtime's own bookkeeping (keep-alives, retry and
-  // thinking notes, goals, prompt suggestions) or a message type or system
+  // Everything else is the runtime's own bookkeeping (keep-alives, thinking
+  // notes, goals, prompt suggestions) or a message type or system
   // subtype a newer runtime added. None of it is read, so none of it can
   // change what the session may do.
   return { kind: "ignored" };
