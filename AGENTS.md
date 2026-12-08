@@ -169,6 +169,16 @@ wins.
   lift. (In November 2026 limits the principles had already dropped were still
   applied by default: a helper's turn ended after 256 events, and a provider
   lost the person's `GH_TOKEN`.)
+- A look a specification marks **locked** changes only when a maintainer asks
+  for that change in the current task. A wider request (a polish pass, a
+  redesign, a review finding, matching a reference) does not carry it. When a
+  locked rule or the contract test that holds it stands in the way, stop and
+  ask in chat; do not edit the rule, the test or the lock to get past it. The
+  cards that ask above the composer are locked
+  ([DESIGN.md](DESIGN.md#cards-above-the-composer)). (On 2026-12-07 an
+  app-wide polish pass gave those cards a coloured rail and a tinted badge and
+  rewrote their contract test to match; the maintainer first saw it in a
+  screenshot.)
 
 ## Originality And Architecture
 

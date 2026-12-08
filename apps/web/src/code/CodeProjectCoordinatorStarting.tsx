@@ -19,7 +19,10 @@ type ProjectStartingChoice = CoordinatorStartingChoice | "use-settings";
 export function CodeProjectCoordinatorStarting(props: {
   readonly controller: Pick<CodeController, "bootstrap" | "status" | "updateSettings">;
   readonly projectId: ProjectId;
+  /** Under the Project page's Planner and workers row, a level 4. */
+  readonly headingLevel?: 4;
 }) {
+  const Heading = props.headingLevel === 4 ? "h4" : "h2";
   const [saving, setSaving] = useState(false);
   const [refused, setRefused] = useState(false);
   const settings = props.controller.bootstrap?.settings;
@@ -62,7 +65,7 @@ export function CodeProjectCoordinatorStarting(props: {
   return (
     <section aria-label="Starting workers" className="code-project-planner">
       <header className="code-project-overview__section-header">
-        <h2>Starting workers</h2>
+        <Heading>Starting workers</Heading>
       </header>
       {/* A refusal takes the help line's place, so the card never grows; a
           blank line kept for it sat under the select as a gap. */}

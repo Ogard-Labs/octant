@@ -118,13 +118,12 @@ describe("built-in theme preset catalog", () => {
         }
         // The sidebar's rows are read on the window's ground, which the shell
         // mixes from the theme (shell.css): in light the sidebar colour with
-        // 3% of the strong ink, in dark the sheet's colour with a fifth of the
-        // sidebar's. Measured on the raw sidebar colour, light meta passed at
-        // 4.52:1 while the rows drew it at 4.26:1.
+        // 3% of the strong ink, in dark 35% of the sheet's colour with 65% of
+        // the sidebar's.
         const ground =
           mode === "light"
             ? mixed(tokens.sidebar ?? "", 0.97, tokens["text-strong"] ?? "")
-            : mixed(tokens.workspace ?? "", 0.8, tokens.sidebar ?? "");
+            : mixed(tokens.workspace ?? "", 0.35, tokens.sidebar ?? "");
         for (const [surface, colour] of [
           ["sheet", tokens.workspace ?? ""],
           ["ground", ground],

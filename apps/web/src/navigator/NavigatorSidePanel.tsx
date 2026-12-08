@@ -18,6 +18,11 @@ export interface NavigatorSidePanelProps {
   /** `undefined` when the conversation stops being followed, which says nothing about a reply. */
   readonly onActivity?: (activity: NavigatorConversationActivity | undefined) => void;
   readonly open: boolean;
+  /**
+   * `workspace` mounts Navigator as a full-width primary thread inside the main
+   * workspace stage; `side-panel` preserves the legacy right-edge sheet layout.
+   */
+  readonly presentation?: "workspace" | "side-panel";
   /** The thread the window is showing, offered to Navigator's next message. */
   readonly pageThread?: ChatWorkspacePageThread;
   /** What the window shows above the conversation, such as the work waiting on the person. */
@@ -25,22 +30,20 @@ export interface NavigatorSidePanelProps {
 }
 
 /**
- * Navigator in its own panel at the window's right edge, beside the thread and
- * its dock. Unlike the popover it leaves the window in use: a thread Navigator
- * shows opens beside it, and the sidebar and rail stay as they are.
- *
- * Once opened it stays mounted while closed, only hidden, so its conversation
- * keeps following a reply still on its way (the rail icon says so) and opens
- * again where it was, the draft in its composer included.
+ * Navigator's persistent workspace surface. Once opened it stays mounted while
+ * closed, only hidden, so its conversation keeps following a reply still on its
+ * way (the rail icon says so) and opens again where it was, the draft in its
+ * composer included.
  */
 export function NavigatorSidePanel(props: NavigatorSidePanelProps) {
+  const presentation = props.presentation ?? "workspace";
   const [opened, setOpened] = useState(props.open);
   const frame = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (props.open) setOpened(true);
   }, [props.open]);
-  // Opening the panel is asking to type to Navigator. The composer is already
-  // there when the panel opens again; the first time it is still loading, and
+  // Opening Navigator is asking to type to it. The composer is already
+  // there when it opens again; the first time it is still loading, and
   // the conversation puts the caret in it once it is (`takeFocus`).
   useEffect(() => {
     if (!props.open || !opened) return;
@@ -48,7 +51,13 @@ export function NavigatorSidePanel(props: NavigatorSidePanelProps) {
   }, [opened, props.open]);
   if (!opened) return null;
   return (
-    <div className="navigator-side-panel" hidden={!props.open} ref={frame}>
+    <div
+      className={
+        presentation === "workspace" ? "navigator-workspace-layer" : "navigator-side-panel"
+      }
+      hidden={!props.open}
+      ref={frame}
+    >
       <Suspense fallback={null}>
         <NavigatorPanel
           controller={props.controller}
@@ -59,9 +68,10 @@ export function NavigatorSidePanel(props: NavigatorSidePanelProps) {
           onOpenSettings={props.onOpenSettings}
           {...(props.pageThread === undefined ? {} : { pageThread: props.pageThread })}
           takeFocus
+          variant={presentation === "workspace" ? "workspace" : "default"}
         >
           {/* What is waiting is read while it is on screen, not behind a
-              closed panel. */}
+              closed surface. */}
           {props.open ? props.children : null}
         </NavigatorPanel>
       </Suspense>

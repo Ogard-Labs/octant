@@ -168,25 +168,23 @@ describe("a thread started without a Project", () => {
     ]);
   });
 
-  it("refuses a Code default Project while Code still needs a Git repository", async () => {
+  it("refuses a Code default Project when requireGitRepository is turned on", async () => {
     const ensureDirectory = vi.fn(async () => undefined);
-    for (const codeSettings of [undefined, { requireGitRepository: true }]) {
-      const fixture = fixtureService({
-        defaultFolder: () => "/home/ada/Documents/Octant",
-        ensureDirectory,
-        ...(codeSettings === undefined ? {} : { codeSettings }),
-      });
-      await expect(
-        fixture.service.executeProject(windowId, {
-          kind: "ensure-default-project",
-          projectId: defaultProjectId,
-          expectedVersion: 0,
-          projectType: "code",
-          hostId: "local",
-        }),
-      ).rejects.toMatchObject({ failure: { category: "unsupported" } });
-      expect(fixture.append).not.toHaveBeenCalled();
-    }
+    const fixture = fixtureService({
+      defaultFolder: () => "/home/ada/Documents/Octant",
+      ensureDirectory,
+      codeSettings: { requireGitRepository: true },
+    });
+    await expect(
+      fixture.service.executeProject(windowId, {
+        kind: "ensure-default-project",
+        projectId: defaultProjectId,
+        expectedVersion: 0,
+        projectType: "code",
+        hostId: "local",
+      }),
+    ).rejects.toMatchObject({ failure: { category: "unsupported" } });
+    expect(fixture.append).not.toHaveBeenCalled();
     // Nothing is created on disk for a refused ask.
     expect(ensureDirectory).not.toHaveBeenCalled();
   });

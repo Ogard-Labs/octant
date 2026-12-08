@@ -1744,7 +1744,7 @@ approval-gated` command that undoes it. The terminal shows no one-time
   checks the window or device and the request before anything runs, and a card
   never takes focus when it appears, so a keystroke meant for the composer
   never answers it. Answers stand in a dialog's order: the way out first, a
-  further choice quiet between (Remember for this Project, Allow for this
+  further choice as a secondary button between (Remember for this Project, Allow for this
   session, Always allow), and the answer that proceeds last; for a provider
   approval that can be remembered, Deny, Remember for this Project, Allow once;
   for a provider runtime's ask its runtime can keep for the session, Deny,
@@ -1760,7 +1760,7 @@ approval-gated` command that undoes it. The terminal shows no one-time
   answers in place (Needs you, the Inbox, a board card, the sidebar's hover
   card) offers Deny and the approving answer with the same buttons and never
   remembers. No card adds a key of its own to answer it, and Enter never
-  grants access. A provider runtime's tool-call ask also offers a quiet
+  grants access. A provider runtime's tool-call ask also offers a secondary
   Decline with a reason: it opens one field, as long as an ordinary message
   may be, and hides the approving answers; Deny is then the only submit, empty
   text is a plain denial, Enter adds a line, and Back closes the field and

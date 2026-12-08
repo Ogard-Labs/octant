@@ -93,7 +93,7 @@ describe("who answers a thread's prompts at Auto, as the picker shows it", () =>
     );
     await user.click(trigger);
     expect(
-      await screen.findByRole("menuitemradio", { name: /Auto · Recommended/ }),
+      await screen.findByRole("menuitemradio", { name: /Auto Recommended/ }),
     ).not.toHaveAttribute("aria-disabled", "true");
   });
 

@@ -78,6 +78,7 @@
     "docs:theme": "bun scripts/export-docs-theme.ts",
     "smoke:browser-download-manifest-ui": "bun scripts/smoke-browser-download-manifest-ui.ts",
     "smoke:browser-download-source": "bun scripts/smoke-browser-download-source.ts",
+    "smoke:browser-find-zoom": "bun scripts/smoke-browser-find-zoom.ts",
     "smoke:browser-local-navigation": "bun scripts/smoke-browser-local-navigation.ts"
   },
   "devDependencies": {

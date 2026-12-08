@@ -8,22 +8,47 @@ import { RefreshCw } from "../ui/icons";
 import type { CodeOverviewProps } from "./CodeOverview";
 import type { PlannerProposalReview } from "./plannerProposalCreation";
 import { readPlannerAttempt } from "./plannerProposalAttempt";
-import { PlannerProposalReviewDialog, usePlannerState } from "./plannerProposalReview";
+import {
+  PlannerProposalReviewDialog,
+  usePlannerState,
+  type PlannerState,
+} from "./plannerProposalReview";
 
 const PLANNER_RULE =
   "One Code thread may survey this Project and propose threads. Each proposal waits for your decision; designation grants no right to start work.";
 
 const NO_PROPOSALS_HINT = "Open the designated planner to ask it to survey this Project.";
 
+type PlannerProps = Extract<CodeOverviewProps, { readonly projectId: ProjectId }>;
+
 /** The person reviews one Project's planner; every write retains its server version. */
-export function CodeProjectPlanner(
-  props: Extract<CodeOverviewProps, { readonly projectId: ProjectId }>,
-) {
-  const { client } = props.controller;
-  const plannerState = usePlannerState({
+export function CodeProjectPlanner(props: PlannerProps) {
+  const planner = usePlannerState({
     controller: props.controller,
     projectId: props.projectId,
   });
+  return <CodeProjectPlannerSection {...props} planner={planner} />;
+}
+
+/**
+ * The planner section over state its caller reads. The Project page's Planner
+ * and workers row reads it, because the row says how many proposals wait while
+ * this section is shut. Under that row the section's heading is a level 4.
+ */
+export function CodeProjectPlannerSection({
+  planner: plannerState,
+  headingLevel,
+  ...props
+}: PlannerProps & {
+  readonly planner: PlannerState;
+  readonly headingLevel?: 4;
+}) {
+  const { client } = props.controller;
+  const Heading = headingLevel === 4 ? "h4" : "h2";
+  // A proposal's title stands one level under the part's heading. Left at
+  // level 3 under a level 4 "Planner", it read as a sibling of the row that
+  // holds it.
+  const ProposalHeading = headingLevel === 4 ? "h5" : "h3";
   const { ready, view, current, busy, notice, refresh, mutate } = plannerState;
   const failure = plannerState.failure;
   const [chosen, choose] = useState<string>();
@@ -59,7 +84,7 @@ export function CodeProjectPlanner(
   return (
     <section aria-label="Project planner" className="code-project-planner">
       <header className="code-project-overview__section-header">
-        <h2>Planner</h2>
+        <Heading>Planner</Heading>
         <OctantButton
           aria-label="Refresh planner"
           onClick={refresh}
@@ -152,7 +177,7 @@ export function CodeProjectPlanner(
           const attempt = readPlannerAttempt(entry);
           return (
             <li key={String(entry.proposal.id)}>
-              <h3>{entry.proposal.title}</h3>
+              <ProposalHeading>{entry.proposal.title}</ProposalHeading>
               <p className="oct-meta">
                 {entry.proposal.status === "confirmed"
                   ? "Approved"

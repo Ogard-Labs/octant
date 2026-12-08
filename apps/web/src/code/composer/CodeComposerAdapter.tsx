@@ -31,6 +31,7 @@ import {
   useComposerAtMenu,
   useThreadProviderMentions,
 } from "../../composer/useComposerAtMenu";
+import { StartPlanUsageStrip } from "../../usage/ComposerPlanUsage";
 import { ComposerAttachButton } from "../../composer/ComposerAttachButton";
 import type { CodeCheckoutId, CodeRepositoryId } from "@octant/contracts/code";
 import type { HostId, HostIdentity } from "@octant/contracts/host";
@@ -1756,12 +1757,6 @@ export function CodeComposerAdapter(props: CodeComposerAdapterProps) {
                 : []),
             ]}
             {...(threadDropKey === undefined ? {} : { threadDropKey })}
-            planUsage={{
-              providerInstanceId:
-                props.selectedProviderInstanceId === undefined
-                  ? undefined
-                  : String(props.selectedProviderInstanceId),
-            }}
             startContext={
               <ComposerStartTray
                 project={projectControl}
@@ -2021,6 +2016,13 @@ export function CodeComposerAdapter(props: CodeComposerAdapterProps) {
             ))}
           </div>
         )}
+        <StartPlanUsageStrip
+          providerInstanceId={
+            props.selectedProviderInstanceId === undefined
+              ? undefined
+              : String(props.selectedProviderInstanceId)
+          }
+        />
         {props.beneath}
         {props.foot}
       </div>

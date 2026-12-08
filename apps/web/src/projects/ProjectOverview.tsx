@@ -22,7 +22,7 @@ import type { CanvasDesignBrand } from "@octant/contracts/canvas";
 import type { DesktopRecipe, DesktopRecipeKeyChange } from "@octant/contracts/desktop-lease";
 import type { ProjectColor, ProjectProviderPolicy } from "@octant/contracts/projects";
 import type { ProviderInstance } from "@octant/contracts/providers";
-import { ChevronDown, Ellipsis, SquarePen } from "../ui/icons";
+import { Ellipsis, SquarePen } from "../ui/icons";
 import {
   Children,
   lazy,
@@ -85,6 +85,8 @@ import { ProjectInstructionsSettings } from "../settings/OctantInstructionsSetti
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
 
+import { ProjectOverviewInspector, ProjectSettingRowSlotContext } from "./ProjectOverviewInspector";
+
 export interface ProjectOverviewProps {
   readonly allowRootRelink?: boolean;
   readonly availability?: ProjectAvailability;
@@ -117,10 +119,10 @@ export interface ProjectOverviewProps {
   readonly onRename: (projectId: ProjectId, name: string) => Promise<boolean>;
   /** Absent when the host cannot accept a colour change; the tile is then only a mark. */
   /**
-   * Whether this page is the active surface. Open in and the Project actions
-   * stand in a thread's header, and a page has none, so the active Project
-   * page offers their places in its own toolbar: the Run in choice stays
-   * reachable outside a thread.
+   * Whether this page is the active surface. The Project actions stand in a
+   * thread's header, and a page has none, so the active Project page offers
+   * their place in its own toolbar: the Run in choice stays reachable outside
+   * a thread.
    */
   readonly offersPaneActions?: boolean;
   readonly onColorChange?: (projectId: ProjectId, color: ProjectColor | null) => Promise<boolean>;
@@ -256,6 +258,7 @@ export function ProjectOverview(props: ProjectOverviewProps) {
   const [relinkStatus, setRelinkStatus] = useState("");
   const [relinkFailed, setRelinkFailed] = useState(false);
   const [picking, setPicking] = useState(false);
+  const [modeRows, setModeRows] = useState<HTMLElement | null>(null);
   const archived = props.project.lifecycle === "archived";
   const connectionStale = props.connectionStale === true;
   const allowRootRelink = props.allowRootRelink !== false;
@@ -719,7 +722,9 @@ export function ProjectOverview(props: ProjectOverviewProps) {
           {props.project.type === "chat" && props.chatOverview !== undefined ? (
             props.chatOverview
           ) : props.project.type === "code" && props.codeOverview !== undefined ? (
-            props.codeOverview
+            <ProjectSettingRowSlotContext.Provider value={modeRows}>
+              {props.codeOverview}
+            </ProjectSettingRowSlotContext.Provider>
           ) : props.project.type === "work" && props.workOverview !== undefined ? (
             <div className="project-overview__stack">
               {props.workOverview}
@@ -850,6 +855,11 @@ export function ProjectOverview(props: ProjectOverviewProps) {
             )}
           </ProjectOverviewGroup>
           <ProjectOverviewGroup label="Access and limits">
+            {/* The Code overview draws Planner and workers here: how the
+                Project's work is started stands with what it may reach. */}
+            {props.project.type === "code" && props.codeOverview !== undefined ? (
+              <div className="project-overview__mode-rows" ref={setModeRows} />
+            ) : null}
             {props.project.type !== "chat" && props.onProviderPolicyChange !== undefined ? (
               <ProjectOverviewInspector
                 key={`${String(props.project.id)}-providers`}
@@ -1399,49 +1409,6 @@ function ProjectOverviewGroup(props: { readonly children: ReactNode; readonly la
         {props.label}
       </h2>
       <div className="project-overview__card">{props.children}</div>
-    </section>
-  );
-}
-
-/**
- * A setting row that opens its panel under itself. The whole row is the
- * disclosure, a heading around one button, with a chevron at its end: a
- * "Manage" button on every row said one word fifteen times down the page
- * (December 2026).
- */
-function ProjectOverviewInspector(props: {
-  readonly children: ReactNode;
-  readonly label: string;
-  readonly summary: string;
-}) {
-  const [open, setOpen] = useState(false);
-  const summaryId = useId();
-  return (
-    <section className="project-overview-inspector" data-open={open ? "true" : undefined}>
-      <h3 className="project-overview-inspector__heading">
-        <OctantButton
-          aria-describedby={summaryId}
-          aria-expanded={open}
-          aria-label={`Manage ${props.label}`}
-          className="project-overview-inspector__row project-overview-inspector__toggle"
-          onClick={() => setOpen((current) => !current)}
-          type="button"
-          variant="bare"
-        >
-          <span className="project-overview-inspector__copy">
-            <span className="project-overview-inspector__label">{props.label}</span>
-            <span className="project-overview-inspector__summary" id={summaryId}>
-              {props.summary}
-            </span>
-          </span>
-          <ChevronDown
-            aria-hidden="true"
-            className="project-overview-inspector__chevron"
-            size={16}
-          />
-        </OctantButton>
-      </h3>
-      {open ? <div className="project-overview-inspector__content">{props.children}</div> : null}
     </section>
   );
 }

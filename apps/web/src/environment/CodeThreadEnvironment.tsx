@@ -74,7 +74,7 @@ import {
 import { useCodeEnvironmentController } from "./useCodeEnvironmentController";
 import { useLocalServersController } from "./useLocalServersController";
 import { ChangeWorkingFolder, workingFolderLabel } from "./WorkingDirectoryControl";
-import { OpenInMenu } from "./OpenInMenu";
+import { OpenInMenu, useOpenIn } from "./OpenInMenu";
 import type { OctantHostBridge } from "../shell/hostBridge";
 import { EnvironmentGoal } from "./EnvironmentGoal";
 import { EnvironmentSubagents } from "./EnvironmentSubagents";
@@ -258,6 +258,8 @@ export interface CodeThreadEnvironmentProps {
   readonly workerProviderInstanceId?: import("@octant/contracts").ProviderInstanceId;
   readonly onOpenUsageDashboard?: (filter: UsageQueryFilter) => void;
 }
+
+const NO_OPEN_IN_APPLICATIONS: ReadonlyArray<OpenInApplicationId> = [];
 
 /**
  * Compact Code Environment: a truthful header summary and a transient
@@ -629,16 +631,19 @@ export function CodeThreadEnvironment(props: CodeThreadEnvironmentProps) {
     workingFolderRow.current?.focus();
   }, [controller.status, workingDirectory]);
 
+  const openIn = useOpenIn({
+    ...(props.active === undefined ? {} : { active: props.active }),
+    applications: props.openInApplications ?? NO_OPEN_IN_APPLICATIONS,
+    ...(props.hostBridge === undefined ? {} : { hostBridge: props.hostBridge }),
+    threadId: String(props.tab.threadId),
+  });
+
   return (
     <div className="code-thread-environment">
-      <OpenInMenu
-        {...(props.active === undefined ? {} : { active: props.active })}
-        applications={props.openInApplications ?? []}
-        {...(props.hostBridge === undefined ? {} : { hostBridge: props.hostBridge })}
-        threadId={String(props.tab.threadId)}
-      />
+      {openIn.notice}
       <ThreadEnvironmentPanel
         {...(props.active === undefined ? {} : { active: props.active })}
+        openIn={<OpenInMenu choices={openIn.choices} />}
         {...(props.threadMove === undefined
           ? {}
           : {

@@ -81,11 +81,8 @@ const ROUND_SELECTORS: ReadonlyArray<string> = [
   ".canvas-block__note::before",
   // A notice's tone icon sits on a small round dot of its tone.
   ".callout > svg",
-  // The composer's attach, microphone, send and stop: round marks on the box,
-  // like the send arrow's own disc.
-  '.composer-field__attach :is(button, [role="button"]), .composer-field__actions :is(button, [role="button"])',
   // The page's annotation toolbar under a Browser page: one pill, and the
-  // tools in it are circles for the same reason the composer's are.
+  // tools in it are circles because they sit inside a pill.
   ".browser-annotate__pill",
   ".browser-annotate__tool",
   ".chat-composer__model-options-dot",
@@ -101,6 +98,7 @@ const ROUND_SELECTORS: ReadonlyArray<string> = [
   ".thread-reference-dot",
   ".project-overview[data-project-type] .project-overview__availability-dot",
   ".code-project-thread__status-dot",
+  ".settings-transparency__dots > span",
   '.pull-request-chip[data-checks="failing"]::before, .pull-request-chip[data-checks="pending"]::before',
   '.inbox-view__row[data-unseen="true"] .oct-row-label::after',
   ".inbox-view__unseen::after",
@@ -140,6 +138,8 @@ const ROUND_SELECTORS: ReadonlyArray<string> = [
   ".context-window-popover__meter",
   ".context-window-popover__limit-meter",
   ".rail-usage-card__bar",
+  ".plan-usage-line__meter",
+  ".plan-usage-line__meter-fill",
   ".home-meter__track",
   ".canvas-mockup__progress-track, .canvas-mockup__slider-track",
   ".canvas-mockup__progress-fill",

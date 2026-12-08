@@ -11,6 +11,21 @@
   color: var(--octant-text-secondary);
 }
 
+.composer-context-meter__button--labeled {
+  width: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--oct-space-1);
+  padding-inline: var(--oct-space-2);
+}
+
+.composer-context-meter__percent {
+  font-size: var(--oct-text-xs);
+  font-variant-numeric: tabular-nums;
+  color: inherit;
+  white-space: nowrap;
+}
+
 .composer-context-meter__button:hover,
 .composer-context-meter__button:focus-visible,
 .composer-context-meter__button[aria-expanded="true"] {
@@ -19,24 +34,25 @@
 
 .composer-context-meter__ring {
   display: block;
-  width: 16px;
-  height: 16px;
+  width: 14px;
+  height: 14px;
   overflow: visible;
 }
 
-/* The context ring is the one composer mark that carries colour in every
-   style: a reader checks how full the window is at a glance, and a grey arc
-   beside grey controls had to be read rather than seen. The arc takes the
-   palette's amber and a near-full window turns it red. The track is a faint step
-   of the text ink rather than of the arc's hue: at a low share a tinted track
-   nearly vanished on both grounds and the short arc read as a spinner on a
-   finished thread, where a neutral groove reads as a gauge in light and dark. */
+/* Calm monochrome gauge while healthy; amber at warning alert and danger red
+   from 80% used or exhausted so colour signals real pressure rather than
+   clashing beside quiet composer pills. */
 .composer-context-meter {
-  --composer-context-meter-ink: var(--octant-palette-orange, var(--octant-text-primary));
+  --composer-context-meter-ink: var(--oct-meta);
 }
 
-.composer-context-meter[data-fill="high"] {
-  --composer-context-meter-ink: var(--octant-palette-red, var(--oct-warn-fg));
+.composer-context-meter[data-limit-alert="warning"] {
+  --composer-context-meter-ink: var(--oct-warn-fg);
+}
+
+.composer-context-meter[data-fill="high"],
+.composer-context-meter[data-limit-alert="exhausted"] {
+  --composer-context-meter-ink: var(--oct-danger-fg);
 }
 
 .composer-context-meter__track {

@@ -1,35 +1,44 @@
-/* The stack every card that asks stands in, above the composer. It is as wide
-   as the composer, and its cards stand 8px in from the composer's sides and
-   16px above its box, so each reads as a panel floating over the foot of the
-   conversation and not as a part of the composer (maintainer decision,
-   2026-12-04; the drawing's 10px and 18px, on the 4px scale). The room round
-   the cards is padding inside the scrolling stack, so a card's ring and the
-   near part of its floating shadow are not clipped; the shadow's faint far
-   reach past a card's sides ends at the scroll area's edge. A tall
-   questionnaire scrolls inside the stack rather than pushing its answers and
-   the composer out of a short or split pane, so at least two fifths of the
-   pane stays for the transcript. It draws nothing while nothing asks. */
+/* The stack every card that asks stands in, above the composer. Its cards align
+   flush 1:1 with the composer's sides (maintainer decision, 2026-12-06) and
+   stand 24px above its box (LOCKED, maintainer decision, 2026-12-08: "place
+   them a bit higher over the composer"). The stack widens by 8px on each side
+   (16px total, bounded by the pane's width) and pads 8px horizontally inside
+   the scroll area so a card's edge is never clipped while it stays flush with
+   the composer below. A tall questionnaire scrolls inside the stack rather than
+   pushing its answers and the composer out of a short or split pane, so at
+   least two fifths of the pane stays for the transcript. The stack reserves
+   12px of bottom padding, and a matching bottom mask leaves non-overflowing
+   cards untouched while softly fading any card sliced at the scroll edge
+   (including under reduced motion). It draws nothing while nothing asks. */
 .ask-stack.thread-pending-requests {
   display: grid;
+  grid-auto-rows: max-content;
+  align-content: start;
   flex: 0 1 auto;
   gap: var(--oct-space-3);
-  width: min(100% - var(--oct-thread-gutter), var(--oct-composer-width));
+  width: calc(min(100% - var(--oct-thread-gutter), var(--oct-composer-width)) + var(--oct-space-4));
+  max-width: 100%;
   max-height: 60%;
   min-height: 0;
   margin: 0 auto;
-  padding: var(--oct-space-1) var(--oct-space-2) var(--oct-space-6);
+  padding: var(--oct-space-1) var(--oct-space-2) var(--oct-space-3);
   overflow-y: auto;
   overscroll-behavior: contain;
+  mask-image: linear-gradient(
+    to bottom,
+    var(--oct-fg) calc(100% - var(--oct-space-3)),
+    transparent
+  );
 }
 
-/* The room under the last card is given back only to a composer straight
-   after the stack: that composer's 24px top margin turns it into the 16px gap,
-   and the composer, which stands above the stack, takes the pointer there.
-   Given back unconditionally, the last card overlapped a thread's video clips
-   by 8px, and ran 8px past the pane's foot in a read-only thread, which has no
-   composer. */
+/* Half of a following composer's 24px top margin is taken back, so the stack
+   ends 12px above the composer's box and its own 12px of padding makes the
+   24px gap. The stack's edge used to run 8px under the composer, and a card
+   sliced by a scrolling stack stood 4px from the box. Taken back
+   unconditionally, the room overlapped a thread's video clips and ran past the
+   pane's foot in a read-only thread, which has no composer. */
 .ask-stack.thread-pending-requests:has(+ .composer.thread-composer) {
-  margin-bottom: calc(-1 * var(--oct-space-8));
+  margin-bottom: calc(-1 * var(--oct-space-3));
 }
 
 .ask-stack.thread-pending-requests:empty {

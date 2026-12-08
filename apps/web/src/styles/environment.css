@@ -127,7 +127,7 @@
 .thread-environment-dock__body > * + * {
   margin-top: var(--oct-space-2);
   padding-top: var(--oct-space-2);
-  border-top: 1px solid var(--octant-pane-line, var(--oct-hairline));
+  border-top: 1px solid var(--oct-border-faint);
 }
 
 /* A section whose rows all declined to render (no Project, no client) is gone,
@@ -143,9 +143,9 @@
   gap: var(--oct-space-2);
   margin: 0;
   padding: var(--oct-space-1) var(--environment-row-inset);
-  color: var(--oct-meta);
+  color: var(--oct-muted);
   font-size: var(--oct-text-xs);
-  font-weight: var(--oct-weight-regular);
+  font-weight: var(--oct-weight-medium);
   /* A whole-pixel line: the inherited 1.5 gave 19.5px and a 27.5px caption. */
   line-height: var(--oct-line-meta);
 }
@@ -387,7 +387,7 @@ button.environment-link:active {
 .thread-environment-dock__header > .environment-card ~ .environment-card {
   margin-top: var(--oct-space-2);
   padding-top: var(--oct-space-2);
-  border-top: 1px solid var(--octant-pane-line, var(--oct-hairline));
+  border-top: 1px solid var(--oct-border-faint);
 }
 
 /* A chevron appears only while the pointer is on a row that opens something,
@@ -623,6 +623,24 @@ html[data-octant-increased-contrast="true"]
 
 .thread-environment-dock__computer > .environment-card > .environment-card__caption {
   display: none;
+}
+
+/* Open in: one split button across the row under the computer. Its shape is
+   the shared split-button recipe's; this places it and its content. */
+.environment-open-in {
+  margin: var(--oct-space-1) 0;
+  padding: 0 var(--environment-row-inset);
+}
+
+.environment-open-in__action {
+  gap: var(--oct-space-2);
+  font-size: var(--oct-text-detail);
+}
+
+.environment-open-in__label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .environment-move__bar {

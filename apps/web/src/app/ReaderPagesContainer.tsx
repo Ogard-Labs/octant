@@ -502,14 +502,22 @@ export const ReaderPagesContainer = memo(function ReaderPagesContainer(
       : undefined;
 
   const projectThreadCounts = useMemo(() => {
+    // A Project's conversation is not one of its threads: counted, the list
+    // said 3 beside a Project whose own page listed 2.
+    const conversations = new Set(
+      codeNavigationRows
+        .filter((row) => row.projectConversation === true)
+        .map((row) => String(row.threadId)),
+    );
     const counts = new Map<string, number>();
     for (const thread of [...(workThreads ?? []), ...(codeThreads ?? [])]) {
       if (thread.lifecycle === "archived" || thread.projectId === undefined) continue;
+      if (conversations.has(String(thread.id))) continue;
       const key = String(thread.projectId);
       counts.set(key, (counts.get(key) ?? 0) + 1);
     }
     return counts;
-  }, [codeThreads, workThreads]);
+  }, [codeNavigationRows, codeThreads, workThreads]);
 
   const archiveEntries = useMemo<ReadonlyArray<ArchivedThreadEntry>>(
     () => [

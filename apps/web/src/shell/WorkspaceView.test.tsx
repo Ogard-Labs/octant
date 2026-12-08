@@ -164,6 +164,14 @@ describe("WorkspaceView welcome", () => {
     await act(() => vi.dynamicImportSettled());
     // The button appears only after the lazily loaded planner and its read
     // settle; under CI load that took longer than the default one second.
+    // No proposal waits, so the planner's row is shut until it is pressed.
+    await userEvent.click(
+      await screen.findByRole(
+        "button",
+        { name: "Manage Planner and workers" },
+        { timeout: 10_000 },
+      ),
+    );
     await userEvent.click(
       await screen.findByRole("button", { name: "Open created thread" }, { timeout: 10_000 }),
     );

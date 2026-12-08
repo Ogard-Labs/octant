@@ -1345,6 +1345,7 @@ const AttemptBlock = memo(function AttemptBlock(props: {
         {canRetry && props.onRetryAttempt !== undefined ? (
           <OctantButton
             onClick={() => props.onRetryAttempt?.(props.attempt.turnId, props.attempt.id)}
+            size="sm"
             type="button"
             variant="secondary"
           >
@@ -1503,8 +1504,9 @@ function SupportCorrelationControl({ correlationId }: { readonly correlationId: 
         onClick={() => {
           void navigator.clipboard?.writeText(correlationId);
         }}
+        size="sm"
         type="button"
-        variant="secondary"
+        variant="ghost"
       >
         Copy support ID
       </OctantButton>

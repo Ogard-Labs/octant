@@ -5007,22 +5007,20 @@ describe("CodeOperationService terminal readers", () => {
     expect(outputCursorsFor(events, String(abandoned[3]))).toEqual([1]);
   });
 
-  it("reports a shell that was never started as unavailable rather than journaling a failure", async () => {
+  it("answers that a shell was never started without writing to the thread's journal", async () => {
     const { events, service } = readerFixture();
     const result = await service.execute(ids.window, {
       kind: "attach-terminal",
       operationId: ids.operation,
       ...scope,
     });
-    // First open probes with an attach before starting; the answer is a state
-    // the surface can act on, not an operation-failed row on the journal.
+    // A window asks this when a thread opens and again while it stays in
+    // front, before any shell exists. The answer is a state the surface can
+    // act on. Nothing happened on the thread, so no row moves its activity
+    // sequence: a row here sent a thread the person had just read back to
+    // Ready for review.
     expect(result).toMatchObject({ kind: "terminal-state", state: "unavailable" });
-    expect(events.append).toHaveBeenCalledWith({
-      threadId: ids.thread,
-      operationId: ids.operation,
-      expectedCursor: 0,
-      event: { kind: "operation-result", result },
-    });
+    expect(events.append).not.toHaveBeenCalled();
   });
 
   it("waits for a starting shell to finish launching before attaching to it", async () => {

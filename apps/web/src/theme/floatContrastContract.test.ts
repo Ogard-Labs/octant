@@ -531,16 +531,20 @@ describe.each(["dark", "light"] as const)("meta on a lit row on the page in %s",
  */
 describe.each(["dark", "light"] as const)("text on a card that asks in %s", (scheme) => {
   function card(): Box {
-    // The floats' roles and the card's own material, in the order they are written.
-    return root(scheme).child(declarations(components, ".ask-card:not(.canvas-choice *)"));
+    // The card's semantic tokens, the floats' roles, and the card's own material.
+    return root(scheme).child(
+      declarations(askCards, ".ask-card"),
+      declarations(components, ".ask-card:not(.canvas-choice *)"),
+    );
   }
 
   it("keeps the kind, the question, the reason, the place, where and the call readable", () => {
     const panel = card();
     const page = parseColor(root(scheme).get("--octant-workspace"));
     const head = panel.child(declarations(askCards, ".ask-card__head"));
+    const badge = head.child(declarations(askCards, ".ask-card__badge"));
     const scores = {
-      kind: score(head, [panel], page),
+      kind: score(badge, [badge, panel], page),
       place: score(head.child(declarations(askCards, ".ask-card__place")), [panel], page),
       question: score(panel.child(declarations(askCards, ".ask-card__title")), [panel], page),
       reason: score(panel.child(declarations(askCards, ".ask-card__reason")), [panel], page),
@@ -558,16 +562,16 @@ describe.each(["dark", "light"] as const)("text on a card that asks in %s", (sch
   it("keeps a question's option descriptions, its Other… row, headers and limits readable, lit or not", () => {
     const panel = card();
     const page = parseColor(root(scheme).get("--octant-workspace"));
-    const option = declarations(octant, ".questionnaire__option");
-    const description = declarations(octant, ".questionnaire__option-description");
-    const other = declarations(octant, ".questionnaire__opener .questionnaire__option-text");
+    const option = declarations(askCards, ".questionnaire__option");
+    const description = declarations(askCards, ".questionnaire__option-description");
+    const other = declarations(askCards, ".questionnaire__opener .questionnaire__option-text");
     const resting = panel.child(option);
     // A row under the pointer or chosen is a wash or a step of ink, and the
     // quiet words on it take the row's own ink: in the secondary ink they read
     // 4.4:1 and 3.9:1 on the dark float.
     const lit = (state: string, text: ReadonlyMap<string, string>, quiet: string) => {
-      const row = panel.child(option, declarations(octant, `.questionnaire__option${state}`));
-      return score(row.child(text, declarations(octant, quiet)), [row, panel], page);
+      const row = panel.child(option, declarations(askCards, `.questionnaire__option${state}`));
+      return score(row.child(text, declarations(askCards, quiet)), [row, panel], page);
     };
     const pointed = ":not(.questionnaire__field):hover";
     const scores = {
@@ -594,7 +598,7 @@ describe.each(["dark", "light"] as const)("text on a card that asks in %s", (sch
       limit: score(
         panel.child(
           metaRun(octant, ".provider-question-card__progress"),
-          declarations(octant, ".questionnaire__hint"),
+          declarations(askCards, ".questionnaire__hint"),
         ),
         [panel],
         page,

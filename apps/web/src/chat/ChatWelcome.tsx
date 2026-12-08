@@ -36,6 +36,7 @@ import { ComposerAttachButton } from "../composer/ComposerAttachButton";
 import { ComposerAttachmentIcon } from "../composer/ComposerAttachmentIcon";
 import { ComposerModelPicker } from "../providers/ComposerModelPicker";
 import { ComposerStartTray } from "../composer/ComposerStartTray";
+import { StartPlanUsageStrip } from "../usage/ComposerPlanUsage";
 import { ThreadComposer } from "../composer/ThreadComposer";
 import { WelcomeHeading } from "../composer/WelcomeHeading";
 import { ComposerVoiceButton } from "../voice/ComposerVoiceButton";
@@ -311,12 +312,6 @@ export function ChatWelcome(props: ChatWelcomeProps) {
                     },
                   ]
             }
-            planUsage={{
-              providerInstanceId:
-                props.selectedProviderInstanceId === undefined
-                  ? undefined
-                  : String(props.selectedProviderInstanceId),
-            }}
             startContext={
               <ComposerStartTray
                 kind={<WorkKindSwitch />}
@@ -500,6 +495,13 @@ export function ChatWelcome(props: ChatWelcomeProps) {
             setPrompt(idea);
             textareaRef.current?.focus();
           }}
+        />
+        <StartPlanUsageStrip
+          providerInstanceId={
+            props.selectedProviderInstanceId === undefined
+              ? undefined
+              : String(props.selectedProviderInstanceId)
+          }
         />
         {props.foot === undefined ? null : <NewThreadFoot {...props.foot} />}
       </div>

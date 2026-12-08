@@ -73,7 +73,7 @@ describe("provider approval prompt", () => {
       answers.map((button) => [button.textContent, button.getAttribute("data-variant")]),
     ).toEqual([
       ["Deny", "outline"],
-      ["Remember for this Project", "ghost"],
+      ["Remember for this Project", "secondary"],
       ["Allow once", "solid"],
     ]);
     // Every answer is a full button, never the compact tag size, and none is

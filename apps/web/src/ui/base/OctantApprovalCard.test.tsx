@@ -9,6 +9,7 @@ function Card(props: { readonly label: string; readonly kind?: "question" | "sig
       actions={
         <>
           <AskAnswer tone="way-out">Deny</AskAnswer>
+          <AskAnswer tone="quiet">Remember for this Project</AskAnswer>
           <AskAnswer tone="proceed">Allow once</AskAnswer>
         </>
       }
@@ -41,6 +42,7 @@ describe("the card every ask is drawn on", () => {
     const answers = within(card).getAllByRole("button");
     expect(answers.map((button) => [button.textContent, button.dataset.variant])).toEqual([
       ["Deny", "outline"],
+      ["Remember for this Project", "secondary"],
       ["Allow once", "solid"],
     ]);
   });

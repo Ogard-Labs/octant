@@ -1235,19 +1235,28 @@ describe("SettingsView", () => {
     expect(screen.queryByRole("switch", { name: "Threads without a Project" })).toBeNull();
   });
 
-  it("sets Glass from one control: Off paints the sidebar solid, a level turns glass back on", async () => {
+  it("sets Transparency from one control: Off makes the window solid, Sidebar limits translucency to the sidebar, and Window extends it to the whole window", async () => {
     const user = userEvent.setup();
     const onSettingsChange = vi.fn();
     const { rerender } = renderSettings({ onSettingsChange });
     navigateTo("Appearance");
 
-    const glass = screen.getByRole("group", { name: "Glass" });
-    expect(within(glass).getByRole("button", { name: "Subtle" })).toHaveAttribute(
+    const transparency = screen.getByRole("group", { name: "Transparency" });
+    expect(within(transparency).getByRole("button", { name: "Sidebar" })).toHaveAttribute(
       "aria-pressed",
       "true",
     );
-    await user.click(within(glass).getByRole("button", { name: "Off" }));
-    expect(onSettingsChange).toHaveBeenCalledWith({ sidebarMaterial: "opaque" });
+    await user.click(within(transparency).getByRole("button", { name: "Window" }));
+    expect(onSettingsChange).toHaveBeenCalledWith({
+      sidebarMaterial: "system",
+      workspaceMaterial: "system",
+    });
+
+    await user.click(within(transparency).getByRole("button", { name: "Off" }));
+    expect(onSettingsChange).toHaveBeenCalledWith({
+      sidebarMaterial: "opaque",
+      workspaceMaterial: "opaque",
+    });
 
     rerender(
       <SettingsView
@@ -1257,17 +1266,24 @@ describe("SettingsView", () => {
         onSearchChange={vi.fn()}
         onSettingsChange={onSettingsChange}
         search=""
-        settings={{ ...defaultShellSettings(), sidebarMaterial: "opaque" }}
+        settings={{
+          ...defaultShellSettings(),
+          sidebarMaterial: "opaque",
+          workspaceMaterial: "opaque",
+        }}
         sidebarVibrancySupported={false}
       />,
     );
-    const solid = screen.getByRole("group", { name: "Glass" });
+    const solid = screen.getByRole("group", { name: "Transparency" });
     expect(within(solid).getByRole("button", { name: "Off" })).toHaveAttribute(
       "aria-pressed",
       "true",
     );
-    await user.click(within(solid).getByRole("button", { name: "Subtle" }));
-    expect(onSettingsChange).toHaveBeenLastCalledWith({ sidebarMaterial: "system" });
+    await user.click(within(solid).getByRole("button", { name: "Sidebar" }));
+    expect(onSettingsChange).toHaveBeenLastCalledWith({
+      sidebarMaterial: "system",
+      workspaceMaterial: "opaque",
+    });
   });
   it("toggles the sidebar's More row and says what it holds", async () => {
     const user = userEvent.setup();
@@ -1285,23 +1301,31 @@ describe("SettingsView", () => {
     expect(onSettingsChange).toHaveBeenLastCalledWith({ sidebarMoreEnabled: false });
   });
 
-  it("shows the glass level's own tint until a person sets one, and saves the one they set", () => {
+  it("shows the default opacity until a person drags the slider, and saves the chosen value", () => {
     const applyPatch = vi.fn(async () => true);
     renderSettings({
       themeController: { draft: { ...DEFAULT_THEME_SETTINGS, mode: "dark" }, applyPatch } as never,
     });
     navigateTo("Appearance");
-    const tint = screen.getByRole("slider", { name: "Glass tint" });
-    expect(tint).toHaveValue("74");
-    fireEvent.change(tint, { target: { value: "12" } });
-    expect(applyPatch).toHaveBeenLastCalledWith({ glassTint: 12 });
+    const transparency = screen.getByRole("group", { name: "Transparency" });
+    expect(transparency.style.getPropertyValue("--settings-transparency-opacity")).toBe("74%");
+    const opacity = screen.getByRole("slider", { name: "Opacity" });
+    expect(opacity).toHaveValue("74");
+    fireEvent.change(opacity, { target: { value: "60" } });
+    expect(applyPatch).toHaveBeenLastCalledWith({ glassTint: 60 });
   });
 
-  it("writes the chosen glass level to the theme's vibrancy", async () => {
+  it("enables vibrancy on the theme when turning on Window transparency", async () => {
     const user = userEvent.setup();
     const applyPatch = vi.fn(async () => true);
+    const onSettingsChange = vi.fn();
     renderSettings({
-      settings: { ...defaultShellSettings(), sidebarMaterial: "opaque" },
+      onSettingsChange,
+      settings: {
+        ...defaultShellSettings(),
+        sidebarMaterial: "opaque",
+        workspaceMaterial: "opaque",
+      },
       themeController: {
         draft: {
           ...DEFAULT_THEME_SETTINGS,
@@ -1316,13 +1340,19 @@ describe("SettingsView", () => {
     navigateTo("Appearance");
 
     await user.click(
-      within(screen.getByRole("group", { name: "Glass" })).getByRole("button", { name: "Strong" }),
+      within(screen.getByRole("group", { name: "Transparency" })).getByRole("button", {
+        name: "Window",
+      }),
     );
 
+    expect(onSettingsChange).toHaveBeenCalledWith({
+      sidebarMaterial: "system",
+      workspaceMaterial: "system",
+    });
     expect(applyPatch).toHaveBeenCalledWith({
       sidebarBackground: {
         ...DEFAULT_THEME_SETTINGS.sidebarBackground,
-        vibrancyMode: "strong",
+        vibrancyMode: "subtle",
       },
     });
   });
@@ -1365,15 +1395,17 @@ describe("SettingsView", () => {
     );
   });
 
-  it("keeps a saved glass level while exposing the generic effective opaque fallback note", () => {
+  it("keeps a saved transparency scope while exposing the generic effective opaque fallback note", () => {
     const { rerender } = renderSettings();
     navigateTo("Appearance");
 
     expect(
-      within(screen.getByRole("group", { name: "Glass" })).getByRole("button", { name: "Subtle" }),
+      within(screen.getByRole("group", { name: "Transparency" })).getByRole("button", {
+        name: "Sidebar",
+      }),
     ).toHaveAttribute("aria-pressed", "true");
     const note = screen.getByText(
-      "Glass is off because a browser window has no material to frost.",
+      "Transparency is off because a browser window has no translucent material.",
     );
     expect(note).toHaveClass("settings-view__effective-note");
     expect(note).toHaveAttribute("data-visible-when-material", "opaque");
@@ -2019,6 +2051,9 @@ describe("SettingsView", () => {
     navigateTo("Usage");
 
     const toggle = await screen.findByRole("switch", { name: "Show spend ceiling" });
+    // The Usage preferences group lives inside an open Settings kit section so
+    // it keeps the same rounded card and row inset as every other Settings page.
+    expect(toggle.closest(".settings-card-section--open")).not.toBeNull();
     expect(toggle).not.toBeChecked();
     await user.click(toggle);
 

@@ -351,7 +351,7 @@ export function FirstRunProjectStep(props: FirstRunProjectStepProps) {
 
   const readyGroups = scanState.status === "ready" ? scanState.result.groups : [];
   const requireGitRepository =
-    scanState.status === "ready" ? scanState.result.requireGitRepository : true;
+    scanState.status === "ready" ? scanState.result.requireGitRepository : false;
   const showScanSection =
     scanAllowed &&
     (scanState.status === "scanning" ||

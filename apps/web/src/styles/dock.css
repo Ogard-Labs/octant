@@ -78,10 +78,31 @@
 }
 
 /* The float recipe in components.css loads last and sets the large corner; the
-   card takes the sheet's, so its rule stands one class above it. */
+   card takes the sheet's and steps just one whisper above the thread canvas so
+   it blends quietly instead of reading as a bright slab (maintainer request,
+   2026-12-07). */
 .workspace-pane__environment > .floating-environment,
 .shell-frame__environment > .floating-environment {
+  --octant-float: color-mix(in oklab, var(--octant-workspace) 97%, var(--octant-text-strong));
+  --octant-float-glass: color-mix(in srgb, var(--octant-float) 96%, transparent);
   border-radius: var(--oct-radius-md);
+  box-shadow:
+    0 0 0 1px var(--octant-pane-line, var(--oct-border-soft)),
+    var(--oct-shadow-float);
+}
+
+/* Pinned inside the thread pane's trailing edge on wide windows: flat on the
+   canvas with no floating shadow, radius, or glass tint. */
+@media (min-width: 681px) {
+  .workspace-pane__environment > .floating-environment[data-pinned="true"] {
+    height: 100%;
+    min-height: 0;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
 }
 
 .floating-environment__head {
@@ -91,13 +112,22 @@
   align-items: center;
   justify-content: space-between;
   padding: 0 var(--oct-space-1) 0 var(--oct-space-3);
+  background: color-mix(in oklab, var(--octant-text-strong) 2.5%, transparent);
+  box-shadow: inset 0 -1px 0 var(--oct-border-faint);
+}
+
+.floating-environment__actions {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 2px;
 }
 
 .floating-environment__title {
   margin: 0;
-  color: var(--oct-meta);
+  color: var(--oct-fg-strong);
   font-size: var(--oct-text-xs);
-  font-weight: var(--oct-weight-medium);
+  font-weight: var(--oct-weight-strong);
 }
 
 .floating-environment__body {
@@ -911,11 +941,27 @@
 
 .side-panel-tab {
   flex: 0 1 auto;
+  height: 24px;
+  color: var(--oct-muted);
+  background: transparent;
+}
+
+.side-panel-tab:hover {
+  color: var(--oct-fg);
+  background: var(--oct-wash-hover);
+}
+
+.side-panel-tab:has([role="tab"][aria-selected="true"]) {
+  color: var(--oct-fg-strong);
+  background: var(--oct-fill-3);
 }
 
 .side-panel-tab > .content-tab__select {
   flex: 0 1 auto;
+  height: 24px;
+  min-height: 24px;
   max-width: 10rem;
+  font-size: var(--oct-text-xs);
 }
 
 /* Where a dragged tab lands: a 2px line in the meta ink at the edge it would
@@ -939,12 +985,96 @@
 }
 
 .side-panel-bar__add,
-.side-panel-bar__close {
+.side-panel-bar__close,
+.side-panel-bar__toggles {
   flex: none;
 }
 
-.side-panel-bar__close {
+.side-panel-bar__close,
+.side-panel-bar__toggles {
   margin-left: auto;
+}
+
+.side-panel-bar__toggles {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--oct-space-1);
+}
+
+/* Empty side panel launcher: centred vertically and horizontally so opening an
+   empty panel invites choosing a tool directly without duplicating the floating
+   Environment card. */
+.right-utility-dock__content:has(> .side-panel-empty) {
+  overflow-y: auto;
+}
+
+.side-panel-empty {
+  display: flex;
+  min-height: 100%;
+  align-items: center;
+  justify-content: center;
+  padding: var(--oct-space-6) var(--oct-space-4);
+}
+
+.side-panel-empty__menu {
+  display: flex;
+  width: min(100%, 248px);
+  flex-direction: column;
+  gap: var(--oct-space-2);
+}
+
+.side-panel-empty__title {
+  margin: 0 0 var(--oct-space-1);
+  color: var(--oct-fg-strong);
+  font-size: var(--oct-text-detail);
+  font-weight: var(--oct-weight-medium);
+  text-align: center;
+}
+
+.side-panel-empty__list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.side-panel-empty__item {
+  width: 100%;
+  height: var(--oct-nav-row-h);
+  justify-content: flex-start;
+  gap: var(--oct-space-2);
+  padding: 0 var(--oct-space-2);
+}
+
+.side-panel-empty__item > svg {
+  color: var(--oct-muted);
+}
+
+.side-panel-empty__item:hover:not(:disabled) > svg,
+.side-panel-empty__item:focus-visible:not(:disabled) > svg {
+  color: var(--oct-fg-strong);
+}
+
+.side-panel-empty__label {
+  min-width: 0;
+  flex: 1 1 auto;
+  overflow: hidden;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.side-panel-empty__divider {
+  height: 1px;
+  margin: var(--oct-space-1) var(--oct-space-2);
+  background: var(--oct-hairline);
+}
+
+.side-panel-empty__section-label {
+  margin: 0;
+  padding: 0 var(--oct-space-2);
+  color: var(--oct-meta);
+  font-size: var(--oct-text-xs);
+  font-weight: var(--oct-weight-medium);
 }
 
 /* A tool's name in the + menu takes the row; its letter stands at the end. */

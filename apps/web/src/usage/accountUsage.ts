@@ -14,6 +14,8 @@ export interface AccountUsageWindow extends ComposerLimitWindow {
   readonly standing: string;
   /** "Resets in 2h 52m", when the provider said. */
   readonly reset: string | undefined;
+  /** Fraction of the window's time remaining (0 to 1), when duration and reset are known. */
+  readonly paceRemaining: number | undefined;
 }
 
 /** One provider's plan reading, with the account it belongs to. */
@@ -67,11 +69,22 @@ export function useAccountUsage(): ReadonlyArray<AccountUsageLine> {
     return instances.flatMap((instance): ReadonlyArray<AccountUsageLine> => {
       const reading = readings.find((entry) => entry.providerInstanceId === String(instance.id));
       const windows = (reading?.windows ?? [])
-        .map((window) => ({
-          ...window,
-          standing: window.level === "spent" ? "limit reached" : `${String(window.percent)}% left`,
-          reset: resetPhrase(reading?.resetsAt.get(window.window), now),
-        }))
+        .map((window) => {
+          const resetsAt = reading?.resetsAt.get(window.window);
+          const resetMs = resetsAt === undefined ? Number.NaN : Date.parse(resetsAt);
+          const spanMs = windowHours(window.window) * 60 * 60_000;
+          const paceRemaining =
+            Number.isFinite(resetMs) && spanMs > 0
+              ? Math.min(1, Math.max(0, (resetMs - now) / spanMs))
+              : undefined;
+          return {
+            ...window,
+            standing:
+              window.level === "spent" ? "limit reached" : `${String(window.percent)}% left`,
+            reset: resetPhrase(resetsAt, now),
+            paceRemaining,
+          };
+        })
         .sort((a, b) => windowHours(a.window) - windowHours(b.window));
       const lowest = [...windows].sort(byRoom)[0];
       return reading === undefined || lowest === undefined

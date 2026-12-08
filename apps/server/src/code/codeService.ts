@@ -5912,7 +5912,7 @@ export class CodeService {
     return {
       defaultExecutionPolicy: "approval-gated",
       defaultPermissionPersistence: "current-session",
-      requireGitRepository: true,
+      requireGitRepository: false,
       defaultDiffLayout: "unified",
       version: 0 as AggregateVersion,
       updatedAt: decodeTimestamp(this.#clock()),

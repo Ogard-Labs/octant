@@ -3,7 +3,6 @@ import { act, cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { releasePaneActionsHost, setPaneActionsHost } from "../shell/paneActionsHost";
-import { OpenInMenu } from "../environment/OpenInMenu";
 import { ProjectActionButtons } from "./ProjectActionButtons";
 
 const action = (name: string) =>
@@ -15,12 +14,10 @@ const action = (name: string) =>
   });
 
 const hosts: HTMLElement[] = [];
-const openInHosts: HTMLElement[] = [];
 
 afterEach(() => {
   cleanup();
   for (const host of hosts.splice(0)) releasePaneActionsHost("project-actions", host);
-  for (const host of openInHosts.splice(0)) releasePaneActionsHost("open-in", host);
   document.body.replaceChildren();
 });
 
@@ -191,16 +188,13 @@ describe("Project actions in a narrow header", () => {
     lead.className = "workspace-pane__lead";
     const title = document.createElement("span");
     title.className = "workspace-pane__title";
-    const openIn = document.createElement("span");
     const host = document.createElement("span");
     const space = document.createElement("span");
     space.className = "workspace-pane__window-drag-space";
-    lead.append(title, openIn, host, space);
+    lead.append(title, host, space);
     document.body.append(lead);
-    setPaneActionsHost("open-in", openIn);
     setPaneActionsHost("project-actions", host);
     hosts.push(host);
-    openInHosts.push(openIn);
     return host;
   }
 
@@ -209,36 +203,16 @@ describe("Project actions in a narrow header", () => {
       .getAllByRole("button")
       .map((button) => button.textContent);
 
-  it("folds the Project actions into their menu one by one before the title truncates, and never folds Open in", async () => {
+  it("folds the Project actions into their menu one by one before the title truncates", async () => {
     const host = header();
-    render(
-      <>
-        <OpenInMenu
-          applications={["finder"]}
-          hostBridge={
-            {
-              listOpenInApplications: async () => [
-                { id: "finder", label: "Finder", available: true },
-              ],
-              openCodeCheckoutInApplication: async () => undefined,
-            } as never
-          }
-          threadId="20000000-0000-4000-8000-000000000001"
-        />
-        <ProjectActionButtons actions={["Run", "Test", "Dev"].map(action)} onRun={vi.fn()} />
-      </>,
-    );
+    render(<ProjectActionButtons actions={["Run", "Test", "Dev"].map(action)} onRun={vi.fn()} />);
     expect(inline(host)).toEqual(["Run", "Test", "Dev"]);
-    const openIn = await screen.findByRole("button", {
-      name: "Open checkout in an application. Default Finder",
-    });
 
     truncated = true;
     act(() => observers.forEach((notify) => notify()));
     expect(inline(host)).toEqual(["Run", "Test", "More"]);
     act(() => observers.forEach((notify) => notify()));
     expect(inline(host)).toEqual(["Run", "More"]);
-    expect(openIn).toBeVisible();
 
     await userEvent.click(within(host).getByRole("button", { name: "More Project actions" }));
     expect(await screen.findByRole("menuitem", { name: "Test" })).toBeVisible();

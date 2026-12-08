@@ -5,9 +5,13 @@
    mark, name and folder), its mode, and how many threads it holds. Until
    December 2026 it was a list of full-width rows whose name and count stood
    a window's width apart, with the mode repeated under every name and the
-   folder nowhere (maintainer request). */
+   folder nowhere (maintainer request). The name column stops at 32rem and the
+   room after the count stays empty: taking all the room, it still stood a
+   name and its count 1,700px apart in a wide window (maintainer, 2026-12-07).
+   The page keeps its siblings' width, so its header and right edge are
+   theirs. */
 .projects-table {
-  --surface-table-columns: minmax(0, 1fr) 6rem 5rem;
+  --surface-table-columns: minmax(0, 32rem) 6rem 5rem;
 
   container-type: inline-size;
 }

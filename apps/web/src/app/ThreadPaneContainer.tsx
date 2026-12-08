@@ -1152,7 +1152,7 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
                       ? {}
                       : { defaultFolder: settings.defaultFolder })}
                     codeDefaultFolderThreads={
-                      codeController.bootstrap?.settings.requireGitRepository === false
+                      codeController.bootstrap?.settings.requireGitRepository !== true
                     }
                     onEnsureDefaultProject={(mode) => {
                       const destinationHostId = refuseUnlessCreatableDestination({

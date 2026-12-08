@@ -3387,7 +3387,7 @@ describe("CodeThreadWorkspace", () => {
     expect(mode).toHaveAccessibleName("Mode: Ask first");
     await user.click(mode);
     expect(await screen.findAllByRole("menuitemradio")).toHaveLength(5);
-    await user.click(await screen.findByRole("menuitemradio", { name: "Auto · Recommended" }));
+    await user.click(await screen.findByRole("menuitemradio", { name: "Auto Recommended" }));
     expect(execute).toHaveBeenLastCalledWith({
       kind: "change-code-thread-access",
       threadId,

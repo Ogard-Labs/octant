@@ -511,7 +511,7 @@ export function InboxView(props: InboxViewProps) {
                       return (
                         <li className="surface-row inbox-row" key={rowKey}>
                           <a
-                            className="inbox-view__row"
+                            className="inbox-view__row inbox-view__row--work"
                             data-unseen={seenKeys.has(key) ? undefined : "true"}
                             href={row.url}
                             onClick={() => markSeen(key)}
@@ -519,17 +519,18 @@ export function InboxView(props: InboxViewProps) {
                             target="_blank"
                           >
                             {seenKeys.has(key) ? null : <span className="sr-only">Unseen</span>}
+                            <span aria-hidden="true" className="work-list__state">
+                              <ListTodo aria-hidden="true" size={16} />
+                            </span>
                             <span className="surface-row__copy">
-                              <span className="oct-row-label">
-                                <ListTodo aria-hidden="true" className="icon" size={14} />
-                                {row.title}
-                              </span>
+                              <span className="oct-row-label">{row.title}</span>
                               <span className="oct-meta">
                                 {row.workspaceLabel === undefined
                                   ? `${row.identifier} · ${row.state.name}`
                                   : `${row.workspaceLabel} · ${row.identifier} · ${row.state.name}`}
                               </span>
                             </span>
+                            <span aria-hidden="true" className="inbox-view__unseen" />
                           </a>
                         </li>
                       );
@@ -569,7 +570,7 @@ function InboxCard(props: {
 }) {
   const headingId = useId();
   return (
-    <OctantCard aria-labelledby={headingId} className="inbox-card outline-0">
+    <OctantCard aria-labelledby={headingId} className="inbox-card">
       <div className="inbox-card__head">
         <h2 className="oct-section-label" id={headingId}>
           {props.label}

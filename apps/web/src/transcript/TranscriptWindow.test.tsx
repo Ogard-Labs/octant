@@ -677,6 +677,35 @@ describe("TranscriptWindow", () => {
     expect(screen.queryByRole("textbox", { name: "Find in thread" })).not.toBeInTheDocument();
   });
 
+  it("leaves thread Find closed when Find is pressed inside the Browser pane", async () => {
+    render(
+      <section>
+        <TranscriptWindow
+          itemKey={(item: Row) => item.id}
+          items={rows(10)}
+          listLabel="Transcript"
+          renderItem={(item: Row) => <button type="button">{item.label}</button>}
+          restoreKey="thread-a"
+        />
+        <div className="browser-workspace">
+          <button type="button">Reload</button>
+        </div>
+        <button type="button">Beside the pane</button>
+      </section>,
+    );
+    fireEvent.keyDown(screen.getByRole("button", { name: "Reload" }), {
+      key: "f",
+      metaKey: true,
+    });
+    expect(screen.queryByRole("textbox", { name: "Find in thread" })).not.toBeInTheDocument();
+    // The same thread outside the pane still opens its own Find.
+    fireEvent.keyDown(screen.getByRole("button", { name: "Beside the pane" }), {
+      key: "f",
+      metaKey: true,
+    });
+    expect(await screen.findByRole("textbox", { name: "Find in thread" })).toBeInTheDocument();
+  });
+
   it("places rows of differing heights without overlapping", () => {
     const items: ReadonlyArray<Row> = [
       { id: "short", label: "Short", height: 40 },

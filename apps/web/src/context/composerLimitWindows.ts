@@ -56,10 +56,13 @@ export function composerLimitWindows(input: {
       short: providerLimitWindowShortLabel(limit.window),
       name: scoped.scope === undefined ? scoped.label : `${scoped.label}, ${scoped.scope}`,
       percent: 100 - used,
+      // Only take warning ink once headroom is actually low (<= 20% left).
+      // Providers such as Claude emit an early soft "warning" status far above
+      // 20% remaining (e.g., 66% left), which otherwise reads as a false alarm.
       level:
-        limit.status === "exhausted"
+        limit.status === "exhausted" || used >= 100
           ? "spent"
-          : limit.status === "warning" || used >= NEAR_LIMIT_PERCENT
+          : used >= NEAR_LIMIT_PERCENT
             ? "near"
             : "ok",
     });

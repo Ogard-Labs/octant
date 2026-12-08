@@ -179,6 +179,7 @@ export function SidebarSearchField(props: {
         placeholder={isApplePlatform() ? "Search threads" : "Search"}
         ref={inputRef}
         spellCheck={false}
+        unstyled
         value={search.query}
       />
       {search.query === "" ? (

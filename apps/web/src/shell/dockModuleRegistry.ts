@@ -14,6 +14,7 @@ function inputs<K extends keyof ThreadUtilityDockContentProps>(
 
 const AgentsModule = lazy(() => import("../dockModules/AgentsModule"));
 const SideChatModule = lazy(() => import("../dockModules/SideChatModule"));
+const NavigatorModule = lazy(() => import("../dockModules/NavigatorModule"));
 const BrowserModule = lazy(() => import("../dockModules/BrowserModule"));
 const FilesModule = lazy(() => import("../dockModules/FilesModule"));
 const DocumentModule = lazy(() => import("../dockModules/DocumentModule"));
@@ -61,6 +62,7 @@ export const dockModuleInputs = {
     "subject",
     "windowCapability",
   ],
+  navigator: ["navigator", "subject"],
   browser: [
     "onAgentBrowserRecovery",
     "browserAutomationClient",
@@ -187,6 +189,7 @@ export const dockModules: Readonly<
   agents: (props) => createElement(AgentsModule, inputs(props, dockModuleInputs.agents)),
   "side-chat": (props) =>
     createElement(SideChatModule, inputs(props, dockModuleInputs["side-chat"])),
+  navigator: (props) => createElement(NavigatorModule, inputs(props, dockModuleInputs.navigator)),
   browser: (props) => createElement(BrowserModule, inputs(props, dockModuleInputs.browser)),
   files: (props) => createElement(FilesModule, inputs(props, dockModuleInputs.files)),
   document: (props) => createElement(DocumentModule, inputs(props, dockModuleInputs.document)),

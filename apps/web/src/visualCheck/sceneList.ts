@@ -103,6 +103,7 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
   { id: "agents-table", narrow: true },
   { id: "artifacts-table", narrow: true },
   { id: "automations-table", narrow: true },
+  { id: "projects-table", narrow: true },
   { id: "where-menu", open: "button[aria-label^='Where this thread works']" },
   { id: "project-picker", open: "button[aria-label^='Project:']" },
   { id: "mode-picker", open: "button[aria-haspopup='menu']" },
@@ -235,13 +236,14 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
   { id: "pull-request-side-panel", narrow: true },
   { id: "pull-request-menu", open: 'button[aria-label="More actions"]' },
   { id: "browser-pane", narrow: true },
+  { id: "browser-find", narrow: true },
   { id: "tooltip-rail", hover: "button[aria-label='Home']", waitFor: ".rail-usage-ring" },
   // The whole window, once in each state its frame takes; see shellScenes.tsx.
   { id: "shell-open", full: true, waitFor: ".rail-usage-ring" },
   { id: "shell-collapsed", waitFor: ".rail-usage-ring" },
   { id: "shell-collapsed-plain", waitFor: ".rail-usage-ring" },
-  { id: "shell-hidden-no-rail", waitFor: ".open-in-menu__trigger" },
-  { id: "shell-open-no-rail", waitFor: ".open-in-menu__trigger" },
+  { id: "shell-hidden-no-rail", waitFor: ".project-action-buttons" },
+  { id: "shell-open-no-rail", waitFor: ".environment-open-in__action" },
   // The Inbox reads its sources after it mounts: wait for both cards' rows.
   { id: "shell-reader", waitFor: READER_READY },
   { id: "shell-navigator", full: true, waitFor: ".rail-usage-ring" },
@@ -260,6 +262,7 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
   { id: "shell-panel-split", full: true, waitFor: ".rail-usage-ring" },
   { id: "shell-panel-hidden", waitFor: ".rail-usage-ring" },
   { id: "shell-panel-asked", waitFor: ".rail-usage-ring" },
+  { id: "shell-project-page", waitFor: ".rail-usage-ring" },
 ];
 
 /** The window sizes a scene is drawn at: wide, and narrow or full where it asks. */

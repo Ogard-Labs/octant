@@ -3,6 +3,7 @@ import {
   rememberProjectDestination,
   type CodeProjectDestination,
 } from "../projects/codeProjectDestination";
+import { ProjectViewsSwitch } from "../projects/ProjectViewsSwitch";
 import type { ServiceOfferClient } from "@octant/client-runtime/service-offer-client";
 import type { PreparationTarget } from "../projects/WorktreePreparationDialog";
 import type { SandboxRestrictionsScope } from "@octant/contracts/sandbox-policy";
@@ -1169,6 +1170,7 @@ export function WorkspaceView(props: WorkspaceViewProps) {
                   ? {}
                   : { threadMenuItems: props.threadMenuItems })}
                 {...(props.threadHeader === undefined ? {} : { threadHeader: props.threadHeader })}
+                projectViews={(surface) => projectViewsFor(surface, props)}
                 activePaneId={props.workspace.activePaneIds[props.mode]}
                 {...(props.focusedPaneId === undefined
                   ? {}
@@ -1861,25 +1863,38 @@ function projectDestinations(
   )
     return null;
   return (
-    <nav className="project-destinations" aria-label="Project views">
-      {(["conversation", "overview"] as const).map((destination) => (
-        <OctantButton
-          key={destination}
-          type="button"
-          size="sm"
-          aria-current={destination === current ? "page" : undefined}
-          variant={destination === current ? "secondary" : "ghost"}
-          onClick={() => {
-            rememberProjectDestination(project.id, destination);
-            if (destination !== current)
-              void props.onOpenProjectDestination?.(project, destination);
-          }}
-        >
-          {destination === "conversation" ? "Conversation" : "Overview"}
-        </OctantButton>
-      ))}
-    </nav>
+    <ProjectViewsSwitch
+      current={current}
+      onSelect={(destination) => {
+        rememberProjectDestination(project.id, destination);
+        if (destination !== current) void props.onOpenProjectDestination?.(project, destination);
+      }}
+    />
   );
+}
+
+/**
+ * The Conversation and Overview switch of the Code Project a pane shows, for
+ * the pane's header: its page, or the thread that backs its conversation.
+ */
+function projectViewsFor(surface: WorkspaceTab, props: WorkspaceViewProps) {
+  if (surface.kind === "project") {
+    const project = props.projects.find(
+      (candidate) => String(candidate.id) === String(surface.projectId),
+    );
+    return project === undefined || project.type !== surface.mode
+      ? null
+      : projectDestinations(project, "overview", props);
+  }
+  if (
+    surface.kind !== "code-overview" ||
+    props.codeController.bootstrap?.projectConversationIds?.some(
+      (id) => String(id) === String(surface.threadId),
+    ) !== true
+  )
+    return null;
+  const project = resolveCodeTabProject(surface, props);
+  return project === undefined ? null : projectDestinations(project, "conversation", props);
 }
 
 function renderCodeTab(
@@ -2125,15 +2140,7 @@ function renderCodeTab(
     </Suspense>
   );
   if (projectConversation && project !== undefined) {
-    return (
-      <section className="project-conversation">
-        <header>
-          <h2>{project.name}</h2>
-          {projectDestinations(project, "conversation", props)}
-        </header>
-        {content}
-      </section>
-    );
+    return <section className="project-conversation">{content}</section>;
   }
   // Auxiliary Code surfaces (terminal, file, diff, tests, …) share the
   // thread rail and Browser/Computer Use preview with the thread tab;
@@ -3109,7 +3116,6 @@ function renderNonCodeTab(
     const availability = props.availabilityByProject.get(project.id);
     return (
       <Suspense fallback={<OctantEmpty state="loading" title="Loading workspace" />}>
-        {projectDestinations(project, "overview", props)}
         <ProjectOverview
           offersPaneActions={paneIsActive(props, paneId)}
           {...(props.onOpenSandboxRestrictionsSettings === undefined
@@ -4130,7 +4136,6 @@ function singlePaneSurfaceNeedsHeader(surface: WorkspaceTab | undefined): boolea
     case "welcome":
     case "draft-thread":
     case "settings":
-    case "project":
       return false;
     default:
       return true;

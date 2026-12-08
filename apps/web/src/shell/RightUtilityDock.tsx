@@ -51,6 +51,7 @@ export interface RightUtilityDockProps {
   readonly resolution: RightUtilityDockResolution;
   readonly renderTab?: (tab: RightUtilityDockTabDescriptor) => ReactNode;
   readonly restoreFocus?: RefObject<HTMLElement | null>;
+  readonly navigator?: ReactNode;
   readonly sideChat?: ReactNode;
   readonly tabs: ReadonlyArray<RightUtilityDockSurfaceDescriptor | RightUtilityDockTabDescriptor>;
   readonly terminal?: ReactNode;
@@ -169,6 +170,7 @@ export function RightUtilityDock(props: RightUtilityDockProps) {
       {...(props.plan === undefined ? {} : { plan: props.plan })}
       resolution={props.resolution}
       {...(props.renderTab === undefined ? {} : { renderTab: props.renderTab })}
+      {...(props.navigator === undefined ? {} : { navigator: props.navigator })}
       {...(props.sideChat === undefined ? {} : { sideChat: props.sideChat })}
       tabs={props.tabs}
       {...(props.terminal === undefined ? {} : { terminal: props.terminal })}

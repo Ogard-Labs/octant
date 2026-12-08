@@ -14,19 +14,54 @@
   min-height: 0;
   flex-direction: column;
 }
-.project-conversation > header,
-.project-destinations,
+/* The switch between a Code Project's Conversation and Overview, in the pane's
+   header where a thread's title stands: two 20px segments in a 24px well, so
+   the header keeps the height a thread's has. Its press chooses a view, so it
+   takes the plain pointer inside the header's drag handle. */
+.project-destinations {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border-radius: var(--oct-radius-sm);
+  background: var(--oct-fill-4);
+  cursor: default;
+}
+.project-conversation .code-thread-workspace__conversation:has(.shell-state) {
+  display: flex;
+  flex-direction: column;
+}
+.project-conversation
+  .code-thread-workspace__conversation:has(.shell-state)
+  .transcript-find-anchor {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 100%;
+}
+.project-conversation .code-thread-workspace__transcript:has(> .shell-state) {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 100%;
+}
+.project-conversation .code-thread-workspace__transcript > .shell-state {
+  width: auto;
+  grid-template-columns: auto auto;
+  align-items: center;
+  margin: auto;
+}
 .coordinator-worker-card-actions {
   display: flex;
   align-items: center;
   gap: var(--oct-space-2);
 }
-.project-conversation > header,
-.project-destinations,
 .project-work {
   padding: var(--oct-space-2) var(--oct-space-3);
 }
-.project-conversation > header h2,
 .project-work h3 {
   margin: 0;
   font-size: var(--oct-text-sm);

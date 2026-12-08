@@ -21,7 +21,7 @@ import {
   RefreshCw,
   Trash2,
 } from "../ui/icons";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { SurfaceHeader, SurfaceSection } from "../surface/SurfaceHeader";
 import { OctantConfirmDialog } from "../ui/base/OctantConfirmDialog";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
@@ -39,6 +39,7 @@ export interface UsageDashboardProps {
   readonly client: UsageClient;
   readonly isNarrow?: boolean;
   readonly showHeading?: boolean;
+  readonly sourceControl?: ReactNode;
 }
 
 type DashboardStatus = "loading" | "ready" | "error";
@@ -211,6 +212,9 @@ export function UsageDashboard(props: UsageDashboardProps) {
   if (status === "loading") {
     return (
       <section aria-label="Usage dashboard" aria-busy="true" className="usage-dashboard">
+        {props.sourceControl === undefined ? null : (
+          <div className="surface-toolbar">{props.sourceControl}</div>
+        )}
         <p className="oct-row-detail usage-dashboard__status" role="status">
           Loading usage data…
         </p>
@@ -221,6 +225,9 @@ export function UsageDashboard(props: UsageDashboardProps) {
   if (status === "error") {
     return (
       <section aria-label="Usage dashboard" className="usage-dashboard">
+        {props.sourceControl === undefined ? null : (
+          <div className="surface-toolbar">{props.sourceControl}</div>
+        )}
         <OctantAlert className="usage-dashboard__error" tone="danger">
           <AlertTriangle aria-hidden="true" size={16} />
           <p>{errorMessage}</p>
@@ -246,6 +253,7 @@ export function UsageDashboard(props: UsageDashboardProps) {
       {props.showHeading === false ? null : <SurfaceHeader title="Usage" />}
 
       <div className="surface-toolbar">
+        {props.sourceControl}
         <OctantButton
           aria-controls="usage-dashboard-filters"
           aria-expanded={filtersOpen}

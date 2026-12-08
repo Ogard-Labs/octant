@@ -36,7 +36,7 @@
 .environment-context__meter,
 .environment-context__mini {
   display: flex;
-  height: 4px;
+  height: 5px;
   gap: 1px;
   overflow: hidden;
   background: var(--context-window-track);

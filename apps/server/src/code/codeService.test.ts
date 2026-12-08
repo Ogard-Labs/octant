@@ -291,7 +291,7 @@ describe("CodeService reads", () => {
       settings: {
         defaultExecutionPolicy: "approval-gated",
         defaultPermissionPersistence: "current-session",
-        requireGitRepository: true,
+        requireGitRepository: false,
         defaultDiffLayout: "unified",
         // Always answered, so a window can tell this host from one that predates it.
         worktrees: { cleanup: {} },
