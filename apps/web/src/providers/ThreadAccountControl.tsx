@@ -3,7 +3,11 @@ import type {
   ProviderModelId,
   ThreadUsageLimitHandoff,
 } from "@octant/contracts";
-import { providerAccountMoveTargets, type PickerGroup } from "@octant/domain";
+import {
+  providerAccountMoveTargets,
+  providerCopiesSessionBetweenAccounts,
+  type PickerGroup,
+} from "@octant/domain";
 import { ChevronDown } from "../ui/icons";
 import { useState } from "react";
 import { MoveToAccountDialog } from "../chat/MoveToAccountDialog";
@@ -23,6 +27,12 @@ export interface ThreadAccountControlProps {
   readonly unavailableReason?: string;
   /** Present where the thread offers Move to account here rather than elsewhere. */
   readonly onMove?: (providerInstanceId: ProviderInstanceId) => Promise<string | undefined>;
+  /**
+   * The thread holds no session the host could copy to another account: a
+   * fork that has run no turn of its own, or a thread in a Project on a
+   * server. The move dialog then promises only the text handoff.
+   */
+  readonly noSessionCopy?: boolean;
   /** Sets the opt-in to that account, or off; resolves to the host's refusal. */
   readonly onUsageLimitHandoffChange: (
     providerInstanceId: ProviderInstanceId | undefined,
@@ -132,6 +142,13 @@ export function ThreadAccountControl(props: ThreadAccountControlProps) {
               id: group.instance.id,
               name: group.instance.displayName,
             }))}
+            // Every target is an account of the thread's own provider.
+            copiesSession={
+              props.noSessionCopy !== true &&
+              targets.some((group) =>
+                providerCopiesSessionBetweenAccounts(group.instance.driverKind),
+              )
+            }
             onClose={() => setMoveOpen(false)}
             onMove={async (providerInstanceId) => {
               try {

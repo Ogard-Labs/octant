@@ -49,7 +49,7 @@ import { OctantButton } from "../ui/base/OctantButton";
 import { OctantListbox, OctantListboxOption, useOctantListbox } from "../ui/base/OctantListbox";
 import { OctantPopover } from "../ui/base/OctantPopover";
 import { OctantSelectField } from "../ui/base/OctantSelect";
-import { ThreadComposer } from "../composer/ThreadComposer";
+import { ThreadComposer, type ComposerPendingHandoff } from "../composer/ThreadComposer";
 import { ComposerVoiceButton } from "../voice/ComposerVoiceButton";
 import type { ComposerNoticeItem, ComposerProgress } from "../composer/ComposerNotice";
 import { appendTranscript } from "../voice/appendTranscript";
@@ -161,7 +161,7 @@ export interface ChatComposerProps {
    */
   readonly queue?: ReactNode;
   /** The boundary the next message will cross, drawn at the head of the frame. */
-  readonly pendingHandoff?: ReactNode;
+  readonly pendingHandoff?: ComposerPendingHandoff;
   /** The thread's info panel and its button, in the strip above the box. */
   readonly info?: ReactNode;
   readonly queueing?: boolean;

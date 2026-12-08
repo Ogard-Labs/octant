@@ -289,6 +289,18 @@ export function providerKeepsConversation(driverKind: ProviderDriverKind): boole
   return !(isNativeHarnessDriverKind(driverKind) || isMediaProfileDriverKind(driverKind));
 }
 
+/**
+ * Whether the provider's own session can be copied to another account of the
+ * same provider, so a thread moved between the two may keep it. Mirrors which
+ * drivers offer `nativeSessions.carry`, which the server's driver factory test
+ * pins. Every other provider hands a moved thread over as text, and a window
+ * that told the person their session might come along promised a copy the
+ * host never tries.
+ */
+export function providerCopiesSessionBetweenAccounts(driverKind: ProviderDriverKind): boolean {
+  return driverKind === "claude";
+}
+
 function nextVersion(version: AggregateVersion): AggregateVersion {
   return (version + 1) as AggregateVersion;
 }

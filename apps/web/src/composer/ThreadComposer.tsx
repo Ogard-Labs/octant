@@ -25,7 +25,13 @@ import {
 } from "react";
 import { ArrowUp, Square } from "../ui/icons";
 import { useComposerCompacting } from "../context/composerContextMeterScope";
+import type { PickerGroup } from "@octant/domain";
 import { ComposerPlanUsage } from "../usage/ComposerPlanUsage";
+import {
+  PendingHandoffAnnouncement,
+  TranscriptHandoff,
+  type TranscriptHandoffEntry,
+} from "../transcript/TranscriptHandoff";
 import "./composer-plan-usage.css";
 import { ComposerMenuActionProvider } from "./ComposerMenuActions";
 import { sideWithRoom } from "../ui/base/popupSide";
@@ -138,6 +144,12 @@ export interface ThreadComposerRow {
   readonly actions: ThreadComposerActions;
 }
 
+/** The boundary the thread's next message will cross, and the picker's names for its two ends. */
+export interface ComposerPendingHandoff {
+  readonly entry: TranscriptHandoffEntry;
+  readonly providerGroups: ReadonlyArray<PickerGroup>;
+}
+
 /**
  * The one composer frame Chat, Work, and Code share. It owns the anatomy —
  * the `.composer` frame, and inside it the notice cards, the box (chips, then
@@ -181,9 +193,10 @@ export interface ThreadComposerProps {
    * the head of the frame so it stands at the foot of the conversation, where
    * the recorded boundary will be once the message is sent. As a notice card
    * it read as a warning about a choice the person had just made on purpose
-   * (maintainer request, 2026-12-07).
+   * (maintainer request, 2026-12-07). The status region says it, so the drawn
+   * boundary is hidden from assistive technology and nothing is read twice.
    */
-  readonly pendingHandoff?: ReactNode;
+  readonly pendingHandoff?: ComposerPendingHandoff;
   /**
    * A turn is running or messages are queued on the thread around this
    * composer. The outside-content review cannot clear the thread's mark
@@ -564,6 +577,11 @@ function ComposerSurface(props: ThreadComposerProps & { readonly held: boolean }
               </span>
             )}
             <span className="sr-only">
+              {props.pendingHandoff === undefined ? null : (
+                <>
+                  <PendingHandoffAnnouncement {...props.pendingHandoff} />{" "}
+                </>
+              )}
               {props.description}
               {spoken.map((card) => (
                 <Fragment key={card.key}> {card.text}</Fragment>
@@ -572,7 +590,9 @@ function ComposerSurface(props: ThreadComposerProps & { readonly held: boolean }
           </div>
         )}
         {held || props.pendingHandoff === undefined ? null : (
-          <div className="composer-handoff">{props.pendingHandoff}</div>
+          <div aria-hidden="true" className="composer-handoff">
+            <TranscriptHandoff {...props.pendingHandoff} />
+          </div>
         )}
         {held ? null : props.queue}
         {held ? null : noticeCard}

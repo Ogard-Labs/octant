@@ -1436,6 +1436,9 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
             modelId: sessionReply.modelId,
           },
           to: thread,
+          // A session on a server is not in this computer's account folders,
+          // so the host never copies it to another account.
+          noSessionCopy: serverCheckout,
         })
       : undefined;
   const canvasClient = props.canvasClient;
@@ -3335,13 +3338,9 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
           <ThreadComposer
             readOnly={readOnly}
             stash={readOnly ? undefined : stash}
-            {...(pendingSwitch === undefined || providerChanging
+            {...(pendingSwitch === undefined || providerChanging || busy
               ? {}
-              : {
-                  pendingHandoff: (
-                    <TranscriptHandoff entry={pendingSwitch} providerGroups={providerGroups} />
-                  ),
-                })}
+              : { pendingHandoff: { entry: pendingSwitch, providerGroups } })}
             queue={
               <>
                 <ThreadBackgroundWork
@@ -3490,6 +3489,7 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
                   providerInstanceId={thread.providerInstanceId}
                   modelId={thread.modelId}
                   usageLimitHandoff={thread.usageLimitHandoff}
+                  noSessionCopy={serverCheckout}
                   onMove={async (providerInstanceId) => {
                     const result = await props.controller.execute({
                       kind: "move-code-thread-account",

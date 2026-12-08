@@ -1,8 +1,7 @@
 import type { ProviderInstance } from "@octant/contracts";
-import { providerKeepsConversation, type PickerGroup } from "@octant/domain";
+import { providerCopiesSessionBetweenAccounts, type PickerGroup } from "@octant/domain";
 import { useHostProviderAccounts } from "../providers/hostProviderAccounts";
 import { ProviderGlyph } from "../providers/ProviderGlyph";
-import { modelDisplayName } from "../providers/providerModelLabel";
 import { OctantSeparatorWithLabel } from "../ui/base/OctantSeparator";
 import { ArrowLeftRight, ArrowRight, GitBranch, GitFork, RotateCcw } from "../ui/icons";
 import "./transcript-handoff.css";
@@ -42,12 +41,19 @@ export interface TranscriptHandoffEntry {
   readonly disclosure?: string;
   /**
    * The thread's next message will cross this boundary; nothing has been
-   * handed over yet. The composer draws it, so the note under it is a status
-   * the person hears when it appears, not a record in the transcript. The
-   * boundary writes that note itself: which sentence is true depends on the
-   * accounts at both ends, which it resolves to draw the route.
+   * handed over yet. The composer draws it and says it through its own status
+   * region (`PendingHandoffAnnouncement`). The boundary writes the note under
+   * it itself: which sentence is true depends on the accounts at both ends,
+   * which it resolves to draw the route.
    */
   readonly pending?: true;
+  /**
+   * The host copies no session across this pending boundary whichever
+   * accounts stand at its ends, so the note never says one might come along:
+   * a thread in a Project on a server keeps its session there, out of reach
+   * of the copy between this computer's account folders.
+   */
+  readonly noSessionCopy?: true;
 }
 
 const HEADING_FOR_KIND: Readonly<Record<TranscriptHandoffKind, string>> = {
@@ -137,6 +143,7 @@ const PENDING_NOTE = {
     "Your next message continues on the new account. The provider's own session is copied there when it can be; otherwise recent messages go as text.",
   branch:
     "Your next message starts a new session. The branched conversation goes as text; hidden reasoning and the original session do not carry over.",
+  fork: "Your next message starts a new session. The forked conversation goes as text; hidden reasoning and the source's session do not carry over.",
 } as const;
 
 /**
@@ -147,17 +154,23 @@ const PENDING_NOTE = {
  * says only what goes along and what stays behind.
  */
 export function pendingTranscriptHandoff(input: {
-  readonly kind: "context-handoff" | "branch";
+  readonly kind: "context-handoff" | "branch" | "fork";
   /** Where the conversation so far is held; absent when no turn has run. */
   readonly from: TranscriptProviderSelection | undefined;
   readonly to: TranscriptProviderSelection;
+  readonly noSessionCopy?: boolean;
 }): TranscriptHandoffEntry {
   const { from, to } = input;
   const changed =
     from !== undefined &&
     (String(from.providerInstanceId) !== String(to.providerInstanceId) ||
       String(from.modelId) !== String(to.modelId));
-  return { kind: input.kind, ...(changed ? { from, to } : {}), pending: true };
+  return {
+    kind: input.kind,
+    ...(changed ? { from, to } : {}),
+    pending: true,
+    ...(input.noSessionCopy === true ? { noSessionCopy: true } : {}),
+  };
 }
 
 type HandoffAccount = Pick<ProviderInstance, "id" | "driverKind" | "displayName">;
@@ -180,8 +193,8 @@ function resolveRoute(
   readonly from: ResolvedEndpoint;
   readonly to: ResolvedEndpoint;
   readonly showToGlyph: boolean;
-  /** The host tries to keep the provider's own session across this boundary. */
-  readonly accountMove: boolean;
+  /** The host tries to copy the provider's own session across this boundary. */
+  readonly sessionMayBeCopied: boolean;
 } {
   // The picker lists only accounts that can answer now. One that is signed
   // out or turned off is read from the computer's full account list: the host
@@ -194,10 +207,33 @@ function resolveRoute(
       accounts.find((candidate) => String(candidate.id) === id)
     );
   };
+  // An end the picker leaves out has no model name there. Accounts of one
+  // provider list the same models, so another account of its kind names it:
+  // a move off a signed-out account read "Claude Personal · claude-sonnet-4".
+  // A model nobody names keeps its id, as the turn's own header shows it.
+  const modelNameOf = (
+    selection: TranscriptProviderSelection,
+    account: HandoffAccount | undefined,
+  ): string => {
+    const instanceId = String(selection.providerInstanceId);
+    const modelId = String(selection.modelId);
+    const nameAmong = (candidates: ReadonlyArray<PickerGroup>) =>
+      candidates
+        .flatMap((group) => group.sections)
+        .flatMap((section) => section.models)
+        .find((candidate) => String(candidate.model.id) === modelId)?.model.displayName;
+    return (
+      nameAmong(groups.filter((group) => String(group.instance.id) === instanceId)) ??
+      (account === undefined
+        ? undefined
+        : nameAmong(groups.filter((group) => group.instance.driverKind === account.driverKind))) ??
+      modelId
+    );
+  };
   const fromAccount = accountOf(from);
   const toAccount = accountOf(to);
-  const fromModel = modelDisplayName(groups, from);
-  const toModel = modelDisplayName(groups, to);
+  const fromModel = modelNameOf(from, fromAccount);
+  const toModel = modelNameOf(to, toAccount);
   const differentInstance = String(from.providerInstanceId) !== String(to.providerInstanceId);
   const sharedDriverKind =
     differentInstance &&
@@ -226,9 +262,11 @@ function resolveRoute(
     from: endpoint(fromAccount, from, fromModel),
     to: endpoint(toAccount, to, toModel),
     showToGlyph: differentInstance,
-    // Two endpoints that share a driver but keep no session of their own have
-    // nothing to copy: the host hands those over as text like any switch.
-    accountMove: sharedDriverKind !== undefined && providerKeepsConversation(sharedDriverKind),
+    // Only a provider whose driver can copy a session between accounts keeps
+    // it across a move. Two accounts of any other provider, and two unrelated
+    // agents that merely share a driver, hand over as text like any switch.
+    sessionMayBeCopied:
+      sharedDriverKind !== undefined && providerCopiesSessionBetweenAccounts(sharedDriverKind),
   };
 }
 
@@ -282,6 +320,37 @@ function HandoffEndpoint(props: {
   );
 }
 
+function readHandoff(
+  entry: TranscriptHandoffEntry,
+  providerGroups: ReadonlyArray<PickerGroup>,
+  accounts: ReadonlyArray<HandoffAccount>,
+) {
+  const heading = HEADING_FOR_KIND[entry.kind];
+  const route =
+    entry.from !== undefined && entry.to !== undefined
+      ? resolveRoute(providerGroups, accounts, entry.from, entry.to)
+      : undefined;
+  // A branch or fork that has run no turn of its own has no session to copy,
+  // whichever accounts stand at its two ends.
+  const note =
+    entry.pending !== true
+      ? entry.disclosure
+      : entry.kind === "branch"
+        ? PENDING_NOTE.branch
+        : entry.kind === "fork"
+          ? PENDING_NOTE.fork
+          : route?.sessionMayBeCopied === true && entry.noSessionCopy !== true
+            ? PENDING_NOTE["account-move"]
+            : PENDING_NOTE["provider-switch"];
+  const accessibleLabel =
+    route === undefined
+      ? heading
+      : route.showToGlyph
+        ? `${heading} from ${route.from.fullLabel} to ${route.to.fullLabel}`
+        : `${heading} from ${route.from.label} to ${route.to.label}`;
+  return { heading, route, note, accessibleLabel };
+}
+
 /**
  * Shared inline handoff boundary for Chat, Work, and Code transcripts: a full-width
  * hairline with the transition's icon, label, and source-to-target models with their
@@ -295,25 +364,7 @@ export function TranscriptHandoff(props: {
 }) {
   const { entry, providerGroups } = props;
   const accounts = useHostProviderAccounts();
-  const heading = HEADING_FOR_KIND[entry.kind];
-  const route =
-    entry.from !== undefined && entry.to !== undefined
-      ? resolveRoute(providerGroups, accounts, entry.from, entry.to)
-      : undefined;
-  const note =
-    entry.pending !== true
-      ? entry.disclosure
-      : entry.kind === "branch"
-        ? PENDING_NOTE.branch
-        : route?.accountMove === true
-          ? PENDING_NOTE["account-move"]
-          : PENDING_NOTE["provider-switch"];
-  const accessibleLabel =
-    route === undefined
-      ? heading
-      : route.showToGlyph
-        ? `${heading} from ${route.from.fullLabel} to ${route.to.fullLabel}`
-        : `${heading} from ${route.from.label} to ${route.to.label}`;
+  const { heading, route, note, accessibleLabel } = readHandoff(entry, providerGroups, accounts);
 
   return (
     <div
@@ -337,15 +388,27 @@ export function TranscriptHandoff(props: {
         </span>
       </OctantSeparatorWithLabel>
       {note === undefined ? null : (
-        <p className="transcript-handoff__note" role={entry.pending === true ? "status" : "note"}>
-          {/* The status is what is announced when the boundary appears, and the
-              separator's name is not part of it, so it names both ends itself. */}
-          {entry.pending === true && route !== undefined ? (
-            <span className="sr-only">{`${accessibleLabel}. `}</span>
-          ) : null}
+        <p className="transcript-handoff__note" role="note">
           {note}
         </p>
       )}
     </div>
   );
+}
+
+/**
+ * What assistive technology hears for a boundary the next message will cross:
+ * both ends, then the sentence under the hairline. The composer says it in
+ * its status region, which is in the page before the boundary appears and
+ * describes the prompt. A status mounted together with its text, as the
+ * boundary's own note was, is not announced by every screen reader, and the
+ * prompt no longer said it on focus.
+ */
+export function PendingHandoffAnnouncement(props: {
+  readonly entry: TranscriptHandoffEntry;
+  readonly providerGroups: ReadonlyArray<PickerGroup>;
+}) {
+  const accounts = useHostProviderAccounts();
+  const { note, accessibleLabel } = readHandoff(props.entry, props.providerGroups, accounts);
+  return <>{note === undefined ? accessibleLabel : `${accessibleLabel}. ${note}`}</>;
 }

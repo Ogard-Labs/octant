@@ -23,6 +23,13 @@ export type MobileTranscriptHandoffKind =
 export interface MobileHandoffEndpoint {
   readonly label: string;
   readonly fullLabel: string;
+  /**
+   * The account and the model the label joins, when it names the account.
+   * The divider draws them apart so a long account name gives way before the
+   * model does: cut as one line, a move between accounts on different models
+   * read "Claude Code (Work) · Cl…" at both ends and hid the model change.
+   */
+  readonly named?: { readonly account: string; readonly model: string };
   readonly monogram?: string;
   readonly driverKind?: string;
 }
@@ -332,14 +339,16 @@ export function resolveMobileTranscriptHandoff(input: {
     differentInstance &&
     (fromMeta.modelLabel === toMeta.modelLabel ||
       (fromMeta.driverKind !== undefined && fromMeta.driverKind === toMeta.driverKind));
+  const namedOf = (meta: typeof fromMeta) =>
+    disambiguateAccount && meta.providerName !== undefined
+      ? { account: meta.providerName, model: meta.modelLabel }
+      : undefined;
+  const fromNamed = namedOf(fromMeta);
+  const toNamed = namedOf(toMeta);
   const fromLabel =
-    disambiguateAccount && fromMeta.providerName !== undefined
-      ? `${fromMeta.providerName} · ${fromMeta.modelLabel}`
-      : fromMeta.modelLabel;
+    fromNamed === undefined ? fromMeta.modelLabel : `${fromNamed.account} · ${fromNamed.model}`;
   const toLabel =
-    disambiguateAccount && toMeta.providerName !== undefined
-      ? `${toMeta.providerName} · ${toMeta.modelLabel}`
-      : toMeta.modelLabel;
+    toNamed === undefined ? toMeta.modelLabel : `${toNamed.account} · ${toNamed.model}`;
 
   const accessibleLabel = differentInstance
     ? `${heading} from ${fromMeta.fullLabel} to ${toMeta.fullLabel}`
@@ -353,6 +362,7 @@ export function resolveMobileTranscriptHandoff(input: {
       from: {
         label: fromLabel,
         fullLabel: fromMeta.fullLabel,
+        ...(fromNamed === undefined ? {} : { named: fromNamed }),
         ...(fromMeta.providerName === undefined
           ? {}
           : { monogram: monogram(fromMeta.providerName) }),
@@ -361,6 +371,7 @@ export function resolveMobileTranscriptHandoff(input: {
       to: {
         label: toLabel,
         fullLabel: toMeta.fullLabel,
+        ...(toNamed === undefined ? {} : { named: toNamed }),
         ...(toMeta.providerName === undefined ? {} : { monogram: monogram(toMeta.providerName) }),
         ...(toMeta.driverKind === undefined ? {} : { driverKind: toMeta.driverKind }),
       },

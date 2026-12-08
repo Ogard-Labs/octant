@@ -12,6 +12,12 @@ export interface MoveToAccountChoice {
 export interface MoveToAccountDialogProps {
   /** Other ready accounts of the thread's provider that offer its model. */
   readonly accounts: ReadonlyArray<MoveToAccountChoice>;
+  /**
+   * The provider's own session can be copied between its accounts
+   * (`providerCopiesSessionBetweenAccounts`). Without it the host never tries,
+   * and the move is a text handoff like a provider change.
+   */
+  readonly copiesSession: boolean;
   /** Moves the thread; resolves to the host's refusal, or undefined when it moved. */
   readonly onMove: (providerInstanceId: ProviderInstanceId) => Promise<string | undefined>;
   readonly onClose: () => void;
@@ -19,10 +25,13 @@ export interface MoveToAccountDialogProps {
 
 /**
  * Moves a thread to another account of the same provider. The move is the
- * person's: the next message continues on that account, on the provider's own
- * session when the host can copy it there and with the conversation handed
- * over as text when it cannot, and the copy says both. The host only knows
- * which on that turn, so the dialog promises neither.
+ * person's: the next message continues on that account. Where the provider's
+ * session can be copied, it runs on that session when the host could copy it
+ * and with the conversation handed over as text when it could not; the host
+ * only knows which on that turn, so the dialog promises neither. Every other
+ * provider starts a new session from text, and the dialog says so: told a
+ * session might come along, the person was promised a copy the host never
+ * tries.
  */
 export function MoveToAccountDialog(props: MoveToAccountDialogProps) {
   const titleId = useId();
@@ -63,10 +72,9 @@ export function MoveToAccountDialog(props: MoveToAccountDialogProps) {
         <h1 id={titleId}>Move to account</h1>
       </div>
       <p id={descriptionId}>
-        Your next message continues on the account you pick. The provider's own session is copied
-        there when it can be; otherwise this conversation is handed over as text, and hidden
-        reasoning, tool activity and the current session stay behind. The transcript marks the move
-        either way.
+        {props.copiesSession
+          ? "Your next message continues on the account you pick. The provider's own session is copied there when it can be; otherwise this conversation is handed over as text, and hidden reasoning, tool activity and the current session stay behind. The transcript marks the move either way."
+          : "Your next message starts a new session on the account you pick, with this conversation handed over as text. Hidden reasoning, tool activity and the current session stay behind, and the transcript marks the handoff."}
       </p>
       <ul aria-label="Accounts" className="move-to-project__list">
         {props.accounts.map((account) => (

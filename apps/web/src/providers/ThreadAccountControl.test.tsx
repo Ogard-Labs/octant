@@ -35,6 +35,39 @@ describe("choosing a thread's account from its info panel", () => {
     expect(onUsageLimitHandoffChange).toHaveBeenCalledWith(personal);
   });
 
+  it("promises only a text handoff for a thread that holds no session to copy", async () => {
+    // A fork that has run no turn of its own, or a thread in a Project on a
+    // server: the host hands it over as text also between two Claude accounts.
+    const user = userEvent.setup();
+    const control = (noSessionCopy: boolean) => (
+      <ThreadAccountControl
+        groups={groups}
+        modelId={"model-a" as never}
+        noSessionCopy={noSessionCopy}
+        onMove={vi.fn(async () => undefined)}
+        onUsageLimitHandoffChange={vi.fn(async () => undefined)}
+        providerInstanceId={work}
+        usageLimitHandoff={undefined}
+      />
+    );
+    const held = render(control(true));
+    await user.click(screen.getByRole("button", { name: "This thread's account" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Move to account…" }));
+    const text = await screen.findByText(/handed over as text/);
+    expect(text).toHaveTextContent(
+      "Your next message starts a new session on the account you pick",
+    );
+    expect(text).not.toHaveTextContent("copied");
+    held.unmount();
+
+    render(control(false));
+    await user.click(screen.getByRole("button", { name: "This thread's account" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Move to account…" }));
+    expect(await screen.findByText(/handed over as text/)).toHaveTextContent(
+      "The provider's own session is copied there when it can be",
+    );
+  });
+
   it("offers Move to account and moves the thread to the account picked", async () => {
     const user = userEvent.setup();
     const onMove = vi.fn(async () => undefined);

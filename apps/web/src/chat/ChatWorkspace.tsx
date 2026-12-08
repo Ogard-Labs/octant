@@ -63,6 +63,7 @@ import {
   parkedStopReleased,
   currentUsageLimitStop,
   providerAccountMoveTargets,
+  providerCopiesSessionBetweenAccounts,
   startedConversationPickerGroups,
   type PickerGroup,
 } from "@octant/domain";
@@ -87,7 +88,6 @@ import { attemptCanForceStop } from "./attemptForceStop";
 import { ChatThreadActionsMenu } from "./ChatThreadActionsMenu";
 import { ThreadReplyDetailMenu } from "../transcript/ThreadReplyDetail";
 import { ThreadTranscriptScope } from "../transcript/ThreadTranscriptScope";
-import { TranscriptHandoff } from "../transcript/TranscriptHandoff";
 import { ChatPendingQuestions, ChatTranscript, type ChatTranscriptProps } from "./ChatTranscript";
 import { PendingRequests } from "../transcript/PendingRequests";
 import { canvasCardsForShownRun, madeInShownRun } from "./chatTranscriptWindow";
@@ -330,6 +330,12 @@ export function ChatWorkspace(props: ChatWorkspaceProps) {
   // so far is not in one of its sessions; the person sees that boundary above
   // the composer before sending.
   const latestTurn = view?.turns.at(-1);
+  // A branch whose turns are all copies of its original's has no session of
+  // its own: its first message starts one from text, and no move copies one.
+  const branchWithoutOwnTurn =
+    view?.thread.branchedFrom !== undefined &&
+    latestTurn !== undefined &&
+    latestTurn.sequence <= view.thread.branchedFrom.carriedTurnCount;
   const pendingHandoff =
     view === undefined || props.providerGroups === undefined
       ? undefined
@@ -337,10 +343,8 @@ export function ChatWorkspace(props: ChatWorkspaceProps) {
           groups: props.providerGroups,
           selected: view.thread,
           latest: latestTurn?.attempts.at(-1),
-          branchWithoutSession:
-            view.thread.branchedFrom !== undefined &&
-            latestTurn !== undefined &&
-            latestTurn.sequence <= view.thread.branchedFrom.carriedTurnCount,
+          copyWithoutSession: branchWithoutOwnTurn ? "branch" : undefined,
+          modelPool: view.thread.multiModelPool,
         });
   const [canvasPanelOpen, setCanvasPanelOpen] = useState(false);
   const [browserApprovals, setBrowserApprovals] = useState<ReadonlyArray<BrowserToolApproval>>([]);
@@ -1717,6 +1721,12 @@ export function ChatWorkspace(props: ChatWorkspaceProps) {
                           id: group.instance.id,
                           name: group.instance.displayName,
                         })),
+                        // Every target is an account of the thread's own provider.
+                        copiesSession:
+                          !branchWithoutOwnTurn &&
+                          accountMoveTargets.some((group) =>
+                            providerCopiesSessionBetweenAccounts(group.instance.driverKind),
+                          ),
                         onMove: async (providerInstanceId: ProviderInstanceId) => {
                           const result = await props.controller.execute({
                             kind: "move-chat-thread-account",
@@ -2643,12 +2653,10 @@ export function ChatWorkspace(props: ChatWorkspaceProps) {
             {...(pendingHandoff === undefined || !providerState.selectionReady
               ? {}
               : {
-                  pendingHandoff: (
-                    <TranscriptHandoff
-                      entry={pendingHandoff}
-                      providerGroups={props.providerGroups ?? []}
-                    />
-                  ),
+                  pendingHandoff: {
+                    entry: pendingHandoff,
+                    providerGroups: props.providerGroups ?? [],
+                  },
                 })}
             provider={{
               options: chatStarted

@@ -13,6 +13,7 @@ import { ComposerStartTray } from "./ComposerStartTray";
 import { ComposerAttachButton } from "./ComposerAttachButton";
 import { useRegisterComposerMenuAction } from "./ComposerMenuActions";
 import { ThreadComposer } from "./ThreadComposer";
+import { pendingTranscriptHandoff } from "../transcript/TranscriptHandoff";
 import { ThreadInfo } from "./ThreadInfo";
 
 function ChecklistOffer() {
@@ -450,6 +451,47 @@ describe("ThreadComposer", () => {
     rerender(<ThreadComposer {...base} notices={[fact]} />);
     expect(screen.queryByRole("alert")).toBeNull();
     expect(prompt.getAttribute("aria-describedby")?.split(" ")).toEqual(["own", region.id]);
+  });
+
+  it("says the boundary the next message will cross in the status region that was already there, and hides the drawn one from assistive technology", () => {
+    const base = {
+      input: <textarea aria-label="Message" className="composer-input" />,
+      row: { actions: { kind: "send" as const, send: { ariaLabel: "Send", onSend: vi.fn() } } },
+    };
+    const group = (id: string, displayName: string, model: string) =>
+      ({
+        instance: { id, displayName, driverKind: "codex" },
+        sections: [{ models: [{ model: { id: model, displayName: model } }] }],
+      }) as never;
+    const pendingHandoff = {
+      entry: pendingTranscriptHandoff({
+        kind: "context-handoff",
+        from: { providerInstanceId: "a", modelId: "One" },
+        to: { providerInstanceId: "b", modelId: "Two" },
+      }),
+      providerGroups: [group("a", "First", "One"), group("b", "Second", "Two")],
+    };
+
+    const { container, rerender } = render(<ThreadComposer {...base} />);
+    // A screen reader announces a change to a status that is already in the
+    // page; one mounted together with its text is not announced by all.
+    const region = container.querySelector(".composer-progress") as HTMLElement;
+    expect(region).toHaveAttribute("role", "status");
+    expect(region).toHaveTextContent("");
+
+    rerender(<ThreadComposer {...base} pendingHandoff={pendingHandoff} />);
+    expect(container.querySelector(".composer-progress")).toBe(region);
+    expect(region).toHaveTextContent(
+      "Context handoff from First — One to Second — Two. Your next message starts a new session.",
+    );
+    expect(screen.getByRole("textbox", { name: "Message" })).toHaveAccessibleDescription(
+      /Context handoff from First — One to Second — Two\. Your next message starts a new session\./,
+    );
+    // The drawn boundary repeats it for the eye only.
+    const drawn = container.querySelector(".composer-handoff") as HTMLElement;
+    expect(drawn).toHaveAttribute("aria-hidden", "true");
+    expect(drawn).toHaveTextContent("Your next message starts a new session.");
+    expect(screen.getAllByRole("status")).toEqual([region]);
   });
 
   it("draws a notice's action at the card's trailing edge, after its words, and keeps the box clear", async () => {

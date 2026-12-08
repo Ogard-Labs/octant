@@ -42,7 +42,7 @@ describe("pendingThreadHandoff", () => {
       groups,
       selected: model(native),
       latest: model(native),
-      branchWithoutSession: true,
+      copyWithoutSession: "branch",
     });
     expect(branch?.kind).toBe("branch");
     // The branch stays on the original's provider and model, so no route is drawn.
@@ -52,7 +52,52 @@ describe("pendingThreadHandoff", () => {
         groups,
         selected: model(hosted),
         latest: model(hosted),
-        branchWithoutSession: true,
+        copyWithoutSession: "branch",
+      }),
+    ).toBeUndefined();
+  });
+
+  it("says a fork whose turns all ran in its source starts its session from the source's messages", () => {
+    const fork = pendingThreadHandoff({
+      groups,
+      selected: model(native),
+      latest: model(native),
+      copyWithoutSession: "fork",
+    });
+    // The host records this turn's handoff as a fork, so the boundary reads
+    // the same before the message as after it.
+    expect(fork).toEqual({ kind: "fork", pending: true });
+  });
+
+  it("draws nothing for a thread that routes its turns through a model pool", () => {
+    // The pool picks the provider when the message is sent and leaves the
+    // thread's own unchanged, so the last routed turn says nothing about the next.
+    expect(
+      pendingThreadHandoff({
+        groups,
+        selected: model(native),
+        latest: model(hosted),
+        modelPool: { candidates: [model(native), model(hosted)] },
+      }),
+    ).toBeUndefined();
+  });
+
+  it("still says a pooled branch starts from its original's messages when every model in the pool keeps its own session", () => {
+    const branch = {
+      groups,
+      selected: model(native),
+      latest: model(native),
+      copyWithoutSession: "branch",
+    } as const;
+    // Whichever model the pool picks opens a new session; which one is not known.
+    expect(pendingThreadHandoff({ ...branch, modelPool: { candidates: [model(native)] } })).toEqual(
+      { kind: "branch", pending: true },
+    );
+    // A candidate that replays the history the host holds needs no handoff.
+    expect(
+      pendingThreadHandoff({
+        ...branch,
+        modelPool: { candidates: [model(native), model(hosted)] },
       }),
     ).toBeUndefined();
   });

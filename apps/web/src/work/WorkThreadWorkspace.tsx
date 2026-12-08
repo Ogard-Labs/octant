@@ -1268,15 +1268,17 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
   };
   // The next turn starts a new session with the conversation handed over as
   // text when the selected provider keeps its own session and the latest turn
-  // ran on another provider; the person sees that boundary above the composer
-  // before sending.
+  // ran on another provider, or is a fork's copy of a turn that ran in its
+  // source; the person sees that boundary above the composer before sending.
+  const latestTurn = turns.at(-1);
   const pendingHandoff =
     thread === undefined
       ? undefined
       : pendingThreadHandoff({
           groups: props.providerGroups ?? [],
           selected: thread,
-          latest: turns.at(-1)?.authority,
+          latest: latestTurn?.authority,
+          copyWithoutSession: latestTurn?.carriedFrom === undefined ? undefined : "fork",
         });
   const {
     serverUrl,
@@ -1321,7 +1323,6 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
     windowCapability: props.windowCapability,
     client: props.messageQueueClient,
   });
-  const latestTurn = turns.at(-1);
   const latestStatus = latestTurn?.status;
   // A turn parked on a usage limit stops holding the thread once it has moved
   // off that account: the host records the released stop on the move, and the
@@ -3882,12 +3883,10 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
             {...(pendingHandoff === undefined || completionLocked || turnRunning
               ? {}
               : {
-                  pendingHandoff: (
-                    <TranscriptHandoff
-                      entry={pendingHandoff}
-                      providerGroups={props.providerGroups ?? []}
-                    />
-                  ),
+                  pendingHandoff: {
+                    entry: pendingHandoff,
+                    providerGroups: props.providerGroups ?? [],
+                  },
                 })}
             queue={
               <>
@@ -3981,6 +3980,7 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
                         modelId={thread.modelId}
                         usageLimitHandoff={thread.usageLimitHandoff}
                         disabled={creating || completionLocked}
+                        noSessionCopy={latestTurn?.carriedFrom !== undefined}
                         onMove={async (providerInstanceId) => {
                           const result = await props.threadClient.execute({
                             kind: "move-work-thread-account",

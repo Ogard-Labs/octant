@@ -4128,7 +4128,9 @@ describe("CodeThreadWorkspace", () => {
       />,
     );
 
-    const note = screen.getByText(/Your next message starts a new session/);
+    const note = within(document.querySelector(".composer-handoff") as HTMLElement).getByText(
+      /Your next message starts a new session/,
+    );
     expect(note).toHaveTextContent("hidden reasoning and the previous session do not carry over");
     // It is the transcript's own boundary above the box, not a notice card and
     // not the one-line passing message, which cut it in a narrow pane.
@@ -4138,8 +4140,54 @@ describe("CodeThreadWorkspace", () => {
     expect(note.closest(".composer-notice")).toBeNull();
     expect(note.closest(".composer-progress")).toBeNull();
     expect(
-      within(boundary as HTMLElement).getByRole("separator", { name: /^Context handoff from / }),
+      within(boundary as HTMLElement).getByRole("separator", {
+        hidden: true,
+        name: /^Context handoff from /,
+      }),
     ).toBeInTheDocument();
+    // Said once, by the status region that describes the prompt.
+    expect(document.querySelector(".composer-input")).toHaveAccessibleDescription(
+      /Context handoff from .*\. Your next message starts a new session\./,
+    );
+  });
+
+  it("does not draw the boundary under a message that is already crossing it", () => {
+    // The switching turn is running and its handoff is not journaled yet, so
+    // the last finished reply still names the old provider. The message above
+    // is the one crossing the boundary, not the next one.
+    const base = controller({ turnStatus: "running" });
+    const view = base.activeView!;
+    render(
+      <CodeThreadWorkspace
+        controller={{
+          ...base,
+          activeView: {
+            ...view,
+            thread: {
+              ...view.thread,
+              providerInstanceId: alternateProviderId,
+              modelId: alternateModelId,
+            },
+          },
+          conversation: [
+            {
+              id: "turn:assistant-one",
+              role: "assistant",
+              text: "The first pass is complete.",
+              providerInstanceId: providerId,
+              modelId,
+              status: "completed",
+            },
+            { id: "turn:user-two", role: "user", text: "Take over on provider two." },
+          ],
+        }}
+        providerGroups={[providerGroup(), alternateProviderGroup()]}
+        threadId={threadId}
+      />,
+    );
+
+    expect(document.querySelector(".composer-handoff")).toBeNull();
+    expect(screen.queryByText(/Your next message starts a new session/)).not.toBeInTheDocument();
   });
 
   it("says before sending that a thread moved to another account of its provider may keep its session", () => {
@@ -4178,11 +4226,14 @@ describe("CodeThreadWorkspace", () => {
       />,
     );
 
-    const note = screen.getByText(/Your next message continues on the new account/);
-    expect(note).toHaveTextContent("The provider's own session is copied there when it can be");
-    const boundary = note.closest(".composer-handoff");
+    const boundary = document.querySelector<HTMLElement>(".composer-handoff");
     expect(boundary).not.toBeNull();
+    const note = within(boundary as HTMLElement).getByText(
+      /Your next message continues on the new account/,
+    );
+    expect(note).toHaveTextContent("The provider's own session is copied there when it can be");
     const separator = within(boundary as HTMLElement).getByRole("separator", {
+      hidden: true,
       name: "Context handoff from Claude Personal — Model One to Claude Work — Model Two",
     });
     expect(separator).toHaveTextContent("Claude Personal · Model One");
@@ -4220,7 +4271,9 @@ describe("CodeThreadWorkspace", () => {
       />,
     );
 
-    expect(screen.getByText(/Your next message starts a new session/)).toBeInTheDocument();
+    expect(document.querySelector(".composer-handoff")).toHaveTextContent(
+      /Your next message starts a new session/,
+    );
   });
 
   it("does not warn of a new session when the provider can carry its session on to the new model", () => {

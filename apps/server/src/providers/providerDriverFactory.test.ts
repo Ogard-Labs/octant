@@ -7,7 +7,7 @@ import { bundledProviderDriverPlugins } from "@octant/plugin-host/provider-drive
 import { DISCOVERY_DESCRIPTORS } from "@octant/provider-sdk/discovery";
 import { isAcpHostProfileDriver } from "@octant/provider-sdk/driver-plugins";
 import type { ProviderRuntimeLifecyclePort } from "@octant/provider-sdk/runtime-lifecycle";
-import { providerKeepsConversation } from "@octant/domain";
+import { providerCopiesSessionBetweenAccounts, providerKeepsConversation } from "@octant/domain";
 import { Effect } from "effect";
 import { describe, expect, expectTypeOf, it, vi } from "vitest";
 import { snapshotClaudeHostEnvironment } from "./claudeAccountDirectory";
@@ -715,6 +715,29 @@ describe("makeProviderDriver", () => {
       // driver the host actually builds says.
       const driver = makeProviderDriver(provider(kind), factoryFixture().options);
       expect(driver.conversationOwnership === "provider").toBe(providerKeepsConversation(kind));
+    },
+  );
+
+  it.each(["opencode", "codex", "claude", "pi", "kilo", "devin", "ollama"] as const)(
+    "agrees with the shared rule on whether a %s session can be copied to another account",
+    (kind) => {
+      // The window reads providerCopiesSessionBetweenAccounts to say, before a
+      // thread moved to another account sends, whether its session may come
+      // along; it must say what the driver the host actually builds can do.
+      // The Claude driver offers its sessions only where the SDK can list them.
+      const unused = () =>
+        Effect.fail({ category: "unavailable" as const, message: "Not used here." });
+      const driver = makeProviderDriver(provider(kind), {
+        ...factoryFixture().options,
+        claudeSdk: {
+          openQuery: unused,
+          findSession: unused,
+          listSessions: () => Effect.succeed([]),
+        },
+      });
+      expect(driver.nativeSessions?.carry !== undefined).toBe(
+        providerCopiesSessionBetweenAccounts(kind),
+      );
     },
   );
 

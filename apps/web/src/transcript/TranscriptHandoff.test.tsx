@@ -6,6 +6,7 @@ import { describe, expect, it } from "vitest";
 import { HostProviderAccountsContext } from "../providers/hostProviderAccounts";
 import { PlanUsageProvider } from "../usage/PlanUsageContext";
 import {
+  PendingHandoffAnnouncement,
   TranscriptHandoff,
   pendingTranscriptHandoff,
   resolveTranscriptHandoff,
@@ -14,6 +15,7 @@ import {
 const codexId = "10000000-0000-4000-8000-000000000001";
 const claudeId = "10000000-0000-4000-8000-000000000002";
 const claudeWorkId = "10000000-0000-4000-8000-000000000003";
+const codexWorkId = "10000000-0000-4000-8000-000000000006";
 
 function group(
   id: string,
@@ -66,7 +68,7 @@ describe("TranscriptHandoff", () => {
     );
   });
 
-  it("draws the boundary a next message will cross with both ends and a status the person hears", () => {
+  it("draws the boundary a next message will cross with both ends and the sentence under it", () => {
     const entry = pendingTranscriptHandoff({
       kind: "context-handoff",
       from: { providerInstanceId: codexId, modelId: "gpt-5.3" },
@@ -81,12 +83,57 @@ describe("TranscriptHandoff", () => {
     expect(separator).toHaveTextContent("GPT-5.3");
     expect(separator).toHaveTextContent("Sonnet 4");
     expect(container.querySelectorAll(".provider-glyph")).toHaveLength(2);
-    // Nothing has been handed over yet, so the note is a status, not a record.
-    // The status is what is announced, so it names both ends before the sentence.
-    expect(screen.getByRole("status")).toHaveTextContent(
-      "Context handoff from Codex — GPT-5.3 to Claude Personal — Sonnet 4. Your next message starts a new session. Recent messages go as text; hidden reasoning and the previous session do not carry over.",
+    expect(screen.getByRole("note")).toHaveTextContent(
+      "Your next message starts a new session. Recent messages go as text; hidden reasoning and the previous session do not carry over.",
     );
-    expect(screen.queryByRole("note")).not.toBeInTheDocument();
+    // The composer says it through its own status region; a second status
+    // here, mounted with its text, was not announced and read the ends twice.
+    expect(screen.queryByRole("status")).not.toBeInTheDocument();
+  });
+
+  it("gives the composer both ends and the sentence to say when the boundary appears", () => {
+    const { container } = render(
+      <PendingHandoffAnnouncement
+        entry={pendingTranscriptHandoff({
+          kind: "context-handoff",
+          from: { providerInstanceId: claudeId, modelId: "claude-sonnet-4" },
+          to: { providerInstanceId: claudeWorkId, modelId: "claude-sonnet-4" },
+        })}
+        providerGroups={groups}
+      />,
+    );
+
+    expect(container).toHaveTextContent(
+      "Context handoff from Claude Personal — Sonnet 4 to Claude Work — Sonnet 4. Your next message continues on the new account. The provider's own session is copied there when it can be; otherwise recent messages go as text.",
+    );
+  });
+
+  it("promises no copied session between two accounts of a provider that cannot copy one", () => {
+    // Only Claude Code's driver copies a session between accounts; the host
+    // answers every other move with a new session started from text.
+    const codexAccounts = [
+      ...groups,
+      group(codexWorkId, "codex", "Codex Work", [{ id: "gpt-5.3", displayName: "GPT-5.3" }]),
+    ];
+
+    render(
+      <TranscriptHandoff
+        entry={pendingTranscriptHandoff({
+          kind: "context-handoff",
+          from: { providerInstanceId: codexId, modelId: "gpt-5.3" },
+          to: { providerInstanceId: codexWorkId, modelId: "gpt-5.3" },
+        })}
+        providerGroups={codexAccounts}
+      />,
+    );
+
+    // Both wear one mark, so each account is still named.
+    const separator = screen.getByRole("separator");
+    expect(separator).toHaveTextContent("Codex · GPT-5.3");
+    expect(separator).toHaveTextContent("Codex Work · GPT-5.3");
+    const note = screen.getByRole("note");
+    expect(note).toHaveTextContent("Your next message starts a new session");
+    expect(note).not.toHaveTextContent("copied");
   });
 
   it("says a pending move to another account of the same provider may keep its session, and names both accounts", () => {
@@ -104,13 +151,33 @@ describe("TranscriptHandoff", () => {
     expect(separator).toHaveTextContent("Claude Personal · Sonnet 4");
     expect(separator).toHaveTextContent("Claude Work · Sonnet 4");
     expect(container.querySelectorAll(".provider-glyph")).toHaveLength(2);
-    // The host copies the session on that turn when it can, so the status
+    // The host copies the session on that turn when it can, so the sentence
     // must not promise a text handoff.
-    const status = screen.getByRole("status");
-    expect(status).toHaveTextContent(
+    const note = screen.getByRole("note");
+    expect(note).toHaveTextContent(
       "Your next message continues on the new account. The provider's own session is copied there when it can be; otherwise recent messages go as text.",
     );
-    expect(status).not.toHaveTextContent("starts a new session");
+    expect(note).not.toHaveTextContent("starts a new session");
+  });
+
+  it("promises no copied session where the host copies none, even between two accounts that could", () => {
+    // A thread in a Project on a server keeps its session there, out of reach
+    // of the copy between this computer's account folders.
+    render(
+      <TranscriptHandoff
+        entry={pendingTranscriptHandoff({
+          kind: "context-handoff",
+          from: { providerInstanceId: claudeId, modelId: "claude-sonnet-4" },
+          to: { providerInstanceId: claudeWorkId, modelId: "claude-sonnet-4" },
+          noSessionCopy: true,
+        })}
+        providerGroups={groups}
+      />,
+    );
+
+    const note = screen.getByRole("note");
+    expect(note).toHaveTextContent("Your next message starts a new session");
+    expect(note).not.toHaveTextContent("copied");
   });
 
   it("names both accounts of one provider even when they run different models", () => {
@@ -127,7 +194,7 @@ describe("TranscriptHandoff", () => {
     const pendingSeparator = screen.getByRole("separator");
     expect(pendingSeparator).toHaveTextContent("Claude Personal · Opus 4");
     expect(pendingSeparator).toHaveTextContent("Claude Work · Sonnet 4");
-    expect(screen.getByRole("status")).toHaveTextContent("continues on the new account");
+    expect(screen.getByRole("note")).toHaveTextContent("continues on the new account");
     pending.unmount();
 
     // The recorded boundary names them the same way.
@@ -170,13 +237,15 @@ describe("TranscriptHandoff", () => {
         />
       </PlanUsageProvider>,
     );
+    // The picker no longer names the signed-out account's model; the other
+    // account of the same provider lists the same one, so its name is used.
     const pendingSeparator = screen.getByRole("separator", {
-      name: "Context handoff from Claude Personal — claude-sonnet-4 to Claude Work — Sonnet 4",
+      name: "Context handoff from Claude Personal — Sonnet 4 to Claude Work — Sonnet 4",
     });
-    expect(pendingSeparator).toHaveTextContent("Claude Personal · claude-sonnet-4");
+    expect(pendingSeparator).toHaveTextContent("Claude Personal · Sonnet 4");
     expect(pendingSeparator).toHaveTextContent("Claude Work · Sonnet 4");
     expect(pending.container.querySelectorAll(".provider-glyph")).toHaveLength(2);
-    expect(screen.getByRole("status")).toHaveTextContent("continues on the new account");
+    expect(screen.getByRole("note")).toHaveTextContent("continues on the new account");
     pending.unmount();
 
     // The recorded boundary names the account the same way.
@@ -195,7 +264,7 @@ describe("TranscriptHandoff", () => {
         <TranscriptHandoff entry={recorded!} providerGroups={offered} />
       </PlanUsageProvider>,
     );
-    expect(screen.getByRole("separator")).toHaveTextContent("Claude Personal · claude-sonnet-4");
+    expect(screen.getByRole("separator")).toHaveTextContent("Claude Personal · Sonnet 4");
   });
 
   it("reads a thread on another computer from that computer's accounts, never from this window's own", () => {
@@ -218,8 +287,8 @@ describe("TranscriptHandoff", () => {
         <TranscriptHandoff entry={entry} providerGroups={offered} />
       </HostProviderAccountsContext>,
     );
-    expect(screen.getByRole("separator")).toHaveTextContent("Claude Personal · claude-sonnet-4");
-    expect(screen.getByRole("status")).toHaveTextContent("continues on the new account");
+    expect(screen.getByRole("separator")).toHaveTextContent("Claude Personal · Sonnet 4");
+    expect(screen.getByRole("note")).toHaveTextContent("continues on the new account");
     known.unmount();
 
     // An account only this window has says nothing about the other computer's thread.
@@ -231,7 +300,7 @@ describe("TranscriptHandoff", () => {
       </PlanUsageProvider>,
     );
     expect(screen.getByRole("separator")).not.toHaveTextContent("Claude Personal");
-    expect(screen.getByRole("status")).toHaveTextContent("starts a new session");
+    expect(screen.getByRole("note")).toHaveTextContent("starts a new session");
   });
 
   it("keeps the text handoff sentence when the account the conversation is held on is no longer set up", () => {
@@ -247,9 +316,9 @@ describe("TranscriptHandoff", () => {
       />,
     );
 
-    const status = screen.getByRole("status");
-    expect(status).toHaveTextContent("starts a new session");
-    expect(status).toHaveTextContent("Recent messages go as text");
+    const note = screen.getByRole("note");
+    expect(note).toHaveTextContent("starts a new session");
+    expect(note).toHaveTextContent("Recent messages go as text");
   });
 
   it("promises no kept session between two endpoints that hold none of their own", () => {
@@ -275,7 +344,7 @@ describe("TranscriptHandoff", () => {
     const separator = screen.getByRole("separator");
     expect(separator).toHaveTextContent("Local · GLM");
     expect(separator).toHaveTextContent("Gateway · Kimi");
-    expect(screen.getByRole("status")).toHaveTextContent("Recent messages go as text");
+    expect(screen.getByRole("note")).toHaveTextContent("Recent messages go as text");
   });
 
   it("draws a branch that has not run yet as branched context, with a route only onto another model", () => {
@@ -290,7 +359,7 @@ describe("TranscriptHandoff", () => {
       />,
     );
     expect(screen.getByRole("separator", { name: "Branched context" })).toBeInTheDocument();
-    expect(screen.getByRole("status")).toHaveTextContent(
+    expect(screen.getByRole("note")).toHaveTextContent(
       "Your next message starts a new session. The branched conversation goes as text; hidden reasoning and the original session do not carry over.",
     );
     sameModel.unmount();
@@ -308,6 +377,30 @@ describe("TranscriptHandoff", () => {
     expect(
       screen.getByRole("separator", { name: "Branched context from Sonnet 4 to Opus 4" }),
     ).toBeInTheDocument();
+  });
+
+  it("draws a fork that has not run yet as forked context, and promises no copied session even onto another account", () => {
+    // A fork's turns ran in its source, so the host has no session of the
+    // fork's to copy, whichever account it is moved to before its first message.
+    render(
+      <TranscriptHandoff
+        entry={pendingTranscriptHandoff({
+          kind: "fork",
+          from: { providerInstanceId: claudeId, modelId: "claude-sonnet-4" },
+          to: { providerInstanceId: claudeWorkId, modelId: "claude-sonnet-4" },
+        })}
+        providerGroups={groups}
+      />,
+    );
+
+    expect(
+      screen.getByRole("separator", {
+        name: "Forked context from Claude Personal — Sonnet 4 to Claude Work — Sonnet 4",
+      }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("note")).toHaveTextContent(
+      "Your next message starts a new session. The forked conversation goes as text; hidden reasoning and the source's session do not carry over.",
+    );
   });
 
   it("draws a pending same-provider switch that cannot carry its session as a context handoff", () => {

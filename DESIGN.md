@@ -2340,9 +2340,11 @@ narrowest pane's width.
   is never in the composer either: it stands in the stack above it
   ([Cards above the composer](#cards-above-the-composer)).
 - **The boundary the next message will cross** (a new session on another
-  provider, or a branch's first) is the transcript's hairline boundary, not a
-  card: it leads the frame, above the queue and the notices, 16px clear of what
-  follows ([Thread view: Context handoffs](docs/design/thread-view.md#context-handoffs)).
+  provider, or a branch's or fork's first) is the transcript's hairline
+  boundary, not a card: it leads the frame, above the queue and the notices,
+  16px clear of what follows. The status region says it, so the drawn boundary
+  is hidden from assistive technology
+  ([Thread view: Context handoffs](docs/design/thread-view.md#context-handoffs)).
 - What each control says and does is in
   [Thread view](docs/design/thread-view.md).
 

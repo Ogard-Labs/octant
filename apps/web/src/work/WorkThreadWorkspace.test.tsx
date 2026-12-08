@@ -1462,16 +1462,65 @@ describe("WorkThreadWorkspace", () => {
       />,
     );
 
-    const note = await screen.findByText(/Your next message starts a new session/);
-    const boundary = note.closest(".composer-handoff");
-    expect(boundary).not.toBeNull();
+    await waitFor(() => expect(document.querySelector(".composer-handoff")).not.toBeNull());
+    const boundary = document.querySelector<HTMLElement>(".composer-handoff");
+    const note = within(boundary as HTMLElement).getByText(
+      /Your next message starts a new session/,
+    );
     expect(
       within(boundary as HTMLElement).getByRole("separator", {
+        hidden: true,
         name: /^Context handoff from .* to Remote Provider — Model Two$/,
       }),
     ).toBeInTheDocument();
     // The boundary says it, so no notice card repeats it.
     expect(note.closest(".composer-notice")).toBeNull();
+  });
+
+  it("tells the person before sending that a fork which has run no turn of its own starts from its source's messages", async () => {
+    // Every turn of a new fork is a copy of one that ran in its source, so the
+    // host starts the fork's first turn on a new session from text and records
+    // it as a fork, also when the fork stays on the source's provider.
+    const threadClient = {
+      bootstrap: vi.fn(async () => ({ threads: [workThread()] })),
+      execute: vi.fn(),
+    } as unknown as WorkThreadClient;
+    const turnClient = {
+      transcript: vi.fn(async () => ({
+        threadId,
+        turns: [
+          workTurn({
+            carriedFrom: {
+              threadId: "40000000-0000-4000-8000-000000000109",
+              requestId: "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+            },
+          }),
+        ],
+        liveCursor: 0,
+      })),
+    };
+
+    render(
+      <WorkThreadWorkspace
+        providerGroups={[providerGroup(), alternateProviderGroup()]}
+        threadClient={threadClient}
+        threadId={threadId}
+        title="Draft brief"
+        turnClient={turnClient as never}
+      />,
+    );
+
+    await waitFor(() => expect(document.querySelector(".composer-handoff")).not.toBeNull());
+    const boundary = document.querySelector<HTMLElement>(".composer-handoff");
+    expect(
+      within(boundary as HTMLElement).getByRole("separator", {
+        hidden: true,
+        name: "Forked context",
+      }),
+    ).toBeInTheDocument();
+    expect(boundary).toHaveTextContent(
+      "Your next message starts a new session. The forked conversation goes as text; hidden reasoning and the source's session do not carry over.",
+    );
   });
 
   it("stops the running turn through the host", async () => {
