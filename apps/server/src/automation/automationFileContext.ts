@@ -61,10 +61,15 @@ export function automationFileContext(run: AutomationRun): AutomationFileContext
       });
     // The task and the framed event together stay within the prompt's bound:
     // the event's data loses its end first, marked, and the run still starts.
+    // The 2 is the "\n\n" `automationDispatchPromptText` puts between them, so
+    // a task at its 8,192-character bound leaves 111,806 for the event.
     const room =
       AUTOMATION_DISPATCH_PROMPT_MAX_CHARS - run.definitionSnapshot.taskPrompt.length - 2;
     // Every cut starts from the delivery's own data, so the marker counts all
-    // that was left out, and the last round keeps none of it.
+    // that was left out, and the last round keeps none of it. The first round
+    // already fits: each raw character left out removes at least one framed
+    // one, except a split surrogate pair, which adds at most 5, and the 64
+    // spare characters cover that and the marker's at most 24.
     const original = eventSource.event.data;
     let keep = original.length;
     let content = framed(eventSource.event);
