@@ -1,4 +1,5 @@
 import { lazy, Suspense, useEffect, useState } from "react";
+import { LazyPartBoundary } from "../shell/windowNotice";
 import { useTimestampFormat } from "../theme/ThemeSettingsProvider";
 import {
   formatClockTime,
@@ -248,9 +249,11 @@ export function TurnTime(props: {
         </OctantIconButton>
       )}
       {props.linkMode === undefined || !props.copyValue ? null : (
-        <Suspense fallback={null}>
-          <CopyPromptLinkButton mode={props.linkMode} text={props.copyValue} />
-        </Suspense>
+        <LazyPartBoundary what="Copy prompt link">
+          <Suspense fallback={null}>
+            <CopyPromptLinkButton mode={props.linkMode} text={props.copyValue} />
+          </Suspense>
+        </LazyPartBoundary>
       )}
       {props.onFork === undefined ? null : (
         <OctantIconButton

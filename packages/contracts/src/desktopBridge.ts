@@ -196,7 +196,6 @@ export type CodeDeepLink =
       provider?: string;
       model?: string;
       branch?: string;
-      checkoutId?: string;
     }>
   | Readonly<{
       kind: "pull-request";

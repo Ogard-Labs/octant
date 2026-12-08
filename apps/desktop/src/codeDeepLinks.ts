@@ -27,7 +27,6 @@ export type CodeDeepLink =
       provider?: string;
       model?: string;
       branch?: string;
-      checkoutId?: string;
     }>
   | Readonly<{
       kind: "pull-request";
@@ -122,7 +121,7 @@ function newThread(url: URL, mode: LinkMode): CodeDeepLink {
   const query = readQuery(
     url,
     code
-      ? ["projectId", "repo", "prompt", "provider", "model", "branch", "checkoutId"]
+      ? ["projectId", "repo", "prompt", "provider", "model", "branch"]
       : ["projectId", "prompt", "provider", "model"],
   );
   if (query.projectId !== undefined && query.repo !== undefined) return invalid();
@@ -133,7 +132,6 @@ function newThread(url: URL, mode: LinkMode): CodeDeepLink {
     ...(query.repo === undefined ? {} : { repo: repository(query.repo) }),
     ...promptChoices(query),
     ...(query.branch === undefined ? {} : { branch: query.branch }),
-    ...(query.checkoutId === undefined ? {} : { checkoutId: uuid(query.checkoutId) }),
   };
 }
 

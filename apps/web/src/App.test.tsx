@@ -10957,6 +10957,79 @@ describe("prompt links", () => {
     );
   });
 
+  it("applies the provider and model of a link that launched the app once providers load", async () => {
+    const user = userEvent.setup();
+    const { hostBridge, send } = linkBridge();
+    const providerClient = twoModelProvider();
+    const loaded = vi.mocked(providerClient.bootstrap);
+    const load = loaded.getMockImplementation();
+    let release: () => void = () => undefined;
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    loaded.mockImplementation(async () => {
+      await held;
+      if (load === undefined) throw new Error("Missing provider fixture");
+      return load();
+    });
+    const codeApi = renderWith(hostBridge, { providerClient });
+
+    await send({
+      kind: "new-thread",
+      mode: "code",
+      projectId: String(projectId),
+      prompt: "Use the small model",
+      provider: "openai-compatible",
+      model: "gpt-mini",
+    });
+    await act(() => vi.dynamicImportSettled());
+    expect(screen.queryByRole("textbox", { name: "First message" })).toBeNull();
+    await act(async () => release());
+
+    await waitFor(async () => expect(await firstMessage()).toHaveValue("Use the small model"));
+    expect(screen.queryByText(/isn't set up here/)).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Create thread" }));
+    await waitFor(() =>
+      expect(codeApi.execute).toHaveBeenCalledWith(
+        expect.objectContaining({
+          kind: "create-code-thread",
+          thread: expect.objectContaining({ modelId: "gpt-mini" }),
+        }),
+      ),
+    );
+  });
+
+  it("never says no Project uses a link's repository before Projects have loaded", async () => {
+    const { hostBridge, send } = linkBridge();
+    const projectClient = repositoryProjects();
+    const loaded = vi.mocked(projectClient.bootstrap);
+    const load = loaded.getMockImplementation();
+    let release: () => void = () => undefined;
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    loaded.mockImplementation(async () => {
+      await held;
+      if (load === undefined) throw new Error("Missing Project fixture");
+      return load();
+    });
+    renderWith(hostBridge, { projectClient });
+
+    await send({
+      kind: "new-thread",
+      mode: "code",
+      repo: { host: "github.com", owner: "Ogard-Labs", name: "octant" },
+      prompt: "Fix it",
+    });
+    await act(() => vi.dynamicImportSettled());
+    expect(screen.queryByText(/No Project here uses/)).toBeNull();
+    await act(async () => release());
+
+    await waitFor(async () => expect(await firstMessage()).toHaveValue("Fix it"));
+    expect(screen.getByRole("button", { name: "Project: Octant" })).toBeVisible();
+    expect(screen.queryByText(/No Project here uses/)).toBeNull();
+  });
+
   it("says so when the link's provider or model can't be used here, and keeps a usable model", async () => {
     const { hostBridge, send } = linkBridge();
     renderWith(hostBridge, { providerClient: twoModelProvider() });
@@ -11123,6 +11196,50 @@ describe("prompt links", () => {
     );
   });
 
+  it("keeps a thread composer's staged review findings when a link replaces its words", async () => {
+    const user = userEvent.setup();
+    const { hostBridge, send } = linkBridge();
+    renderWith(hostBridge);
+    await codeThreadReady();
+    // A staged review finding always arrives with its words, so the stored
+    // draft is never findings alone.
+    const references = [
+      {
+        threadId: String(codeThreadId),
+        checkoutId: "00000000-0000-4000-8000-000000000998",
+        findingId: "00000000-0000-4000-8000-000000000999",
+        version: 1,
+        anchorDigest: "a".repeat(64),
+      },
+    ] as unknown as NonNullable<
+      Parameters<typeof composerThreadDrafts.write>[2]["reviewFindingReferences"]
+    >;
+    composerThreadDrafts.write("code", String(codeThreadId), {
+      text: "Selected review finding",
+      caretIndex: 0,
+      stagedDropped: false,
+      reviewFindingReferences: references,
+    });
+
+    await send({
+      kind: "thread",
+      mode: "code",
+      threadId: String(codeThreadId),
+      prompt: "Fix these",
+    });
+    const question = await screen.findByText(
+      "This thread's composer already holds words. Replace them with the linked prompt?",
+    );
+    const card = question.closest(".toast");
+    if (!(card instanceof HTMLElement)) throw new Error("Missing question");
+    await user.click(within(card).getByRole("button", { name: "Replace" }));
+
+    expect(composerThreadDrafts.read("code", String(codeThreadId))).toMatchObject({
+      text: "Fix these",
+      reviewFindingReferences: references,
+    });
+  });
+
   it("puts a linked prompt into a Work thread's composer and sends nothing", async () => {
     const { hostBridge, send } = linkBridge();
     const workThread = decodeWorkThread({
@@ -11246,6 +11363,27 @@ describe("prompt links", () => {
       expect(await firstMessage()).toHaveValue(
         "Review this\n\nhttps://github.com/Ogard-Labs/octant/pull/77",
       ),
+    );
+  });
+
+  it("starts a draft holding the pull request's address when no Project uses its repository and the link has no prompt", async () => {
+    const user = userEvent.setup();
+    const { hostBridge, send } = linkBridge();
+    renderWith(hostBridge);
+    await codeThreadReady();
+
+    await send({
+      kind: "pull-request",
+      repo: { host: "github.com", owner: "someone", name: "elsewhere" },
+      number: 12,
+    });
+    const notice = await screen.findByText(/No Project here uses someone\/elsewhere/);
+    const card = notice.closest(".toast");
+    if (!(card instanceof HTMLElement)) throw new Error("Missing notice");
+    await user.click(within(card).getByRole("button", { name: "Start without a Project" }));
+
+    await waitFor(async () =>
+      expect(await firstMessage()).toHaveValue("https://github.com/someone/elsewhere/pull/12"),
     );
   });
 

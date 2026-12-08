@@ -43,8 +43,8 @@ describe("parseCodeDeepLink", () => {
       { kind: "test", threadId: ids.thread, testRunId: ids.test },
     ],
     [
-      `octant://code/new?projectId=${ids.project}&checkoutId=${ids.checkout}`,
-      { kind: "new-thread", mode: "code", projectId: ids.project, checkoutId: ids.checkout },
+      `octant://code/new?projectId=${ids.project}`,
+      { kind: "new-thread", mode: "code", projectId: ids.project },
     ],
   ])("accepts the strict Code route %s", (url, expected) => {
     expect(parseCodeDeepLink(url)).toEqual(expected);
@@ -144,7 +144,8 @@ describe("parseCodeDeepLink", () => {
     "https://code/thread/20000000-0000-4000-8000-000000000001",
     "octant://chat/project/10000000-0000-4000-8000-000000000001",
     `octant://code/thread/${ids.thread}?model=gpt`,
-    `octant://code/new?projectId=${ids.project}&checkoutId=${ids.checkout}&access=full-access`,
+    `octant://code/new?projectId=${ids.project}&access=full-access`,
+    `octant://code/new?projectId=${ids.project}&checkoutId=${ids.checkout}`,
     `octant://code/file/${ids.thread}/${ids.checkout}/${ids.file}?path=src%2Fapp.ts&line=0&column=1`,
     `octant://code/file/${ids.thread}/${ids.checkout}/${ids.file}?path=src%2Fapp.ts&line=1&line=2&column=1`,
     `octant://code/file/${ids.thread}/${ids.checkout}/${ids.file}?path=..%2Fsecret&line=1&column=1`,

@@ -999,20 +999,22 @@ describe("a prompt link and an open draft", () => {
     const composer = await screen.findByRole("textbox", { name: "First message" });
     await user.type(composer, "My own draft");
     await waitFor(() => expect(deliver).toBeDefined());
-    await act(async () =>
-      deliver?.({
-        kind: "new-thread",
-        mode: "code",
-        projectId: String(projectId),
-        prompt: "Linked prompt",
-      }),
-    );
+    const link = () =>
+      act(async () =>
+        deliver?.({
+          kind: "new-thread",
+          mode: "code",
+          projectId: String(projectId),
+          prompt: "Linked prompt",
+        }),
+      );
+    await link();
     const question = await screen.findByText(
       "A draft is already open. Open the linked prompt in its place? Your draft stays in Drafts.",
     );
     const card = question.closest(".toast");
     if (!(card instanceof HTMLElement)) throw new Error("Missing question");
-    return { composer, card };
+    return { composer, card, link };
   }
 
   it("asks before a link replaces a draft that holds words, and keeps that draft in Drafts when the person agrees", async () => {
@@ -1032,6 +1034,37 @@ describe("a prompt link and an open draft", () => {
         name: "Draft: My own draft, in Octant",
       }),
     ).toBeVisible();
+  });
+
+  it("brings the open draft to the front unchanged, and keeps no second copy, when the same link opens again", async () => {
+    const user = userEvent.setup();
+    const { card, link } = await openDraftThenLink(user);
+    await user.click(within(card).getByRole("button", { name: "Replace draft" }));
+    await waitFor(async () =>
+      expect(await screen.findByRole("textbox", { name: "First message" })).toHaveValue(
+        "Linked prompt",
+      ),
+    );
+
+    await link();
+    await act(() => vi.dynamicImportSettled());
+
+    expect(
+      screen.queryByText(
+        "A draft is already open. Open the linked prompt in its place? Your draft stays in Drafts.",
+      ),
+    ).toBeNull();
+    expect(await screen.findByRole("textbox", { name: "First message" })).toHaveValue(
+      "Linked prompt",
+    );
+    const drafts = await screen.findByRole("region", { name: "Drafts" });
+    expect(
+      await within(drafts).findByRole("button", { name: "Draft: My own draft, in Octant" }),
+    ).toBeVisible();
+    // The open draft is listed once, as any draft with words is.
+    expect(
+      within(drafts).getAllByRole("button", { name: "Draft: Linked prompt, in Octant" }),
+    ).toHaveLength(1);
   });
 
   it("leaves the open draft as it is when the person declines", async () => {

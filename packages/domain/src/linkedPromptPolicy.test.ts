@@ -26,6 +26,38 @@ describe("cleanLinkedPrompt", () => {
     });
   });
 
+  it("removes and counts a selector after a digit unless a keycap follows", () => {
+    expect(cleanLinkedPrompt("12\uFE0F3\u{E0101}4\uFE00")).toEqual({ text: "1234", removed: 3 });
+    expect(cleanLinkedPrompt("#\uFE0F\u20E3 \u2764\uFE0F \u263A\uFE0E")).toEqual({
+      text: "#\uFE0F\u20E3 \u2764\uFE0F \u263A\uFE0E",
+      removed: 0,
+    });
+    expect(cleanLinkedPrompt("\u2764\uFE00\u2764\u{E0100}")).toEqual({
+      text: "\u2764\u2764",
+      removed: 2,
+    });
+  });
+
+  it("keeps the joiner a Persian word or a Devanagari conjunct needs, and counts nothing", () => {
+    const persian = "\u0645\u06CC\u200C\u062E\u0648\u0627\u0647\u0645";
+    const conjunct = "\u0915\u094D\u200D\u0937";
+    expect(cleanLinkedPrompt(`${persian} ${conjunct}`)).toEqual({
+      text: `${persian} ${conjunct}`,
+      removed: 0,
+    });
+  });
+
+  it("removes a run of joiners, joiners between Latin letters, and fillers that draw nothing", () => {
+    expect(cleanLinkedPrompt("a\u200C\u200D\u200Cb c\u200Cd")).toEqual({
+      text: "ab cd",
+      removed: 4,
+    });
+    expect(cleanLinkedPrompt("\u0645\u200C\u200C\u062E e\u034Ff\u115F\u1160\u3164\uFFA0")).toEqual({
+      text: "\u0645\u062E ef",
+      removed: 7,
+    });
+  });
+
   it("keeps tabs and line breaks, and turns line separators into line breaks", () => {
     expect(cleanLinkedPrompt("one\ttwo\r\nthree\u2028four")).toEqual({
       text: "one\ttwo\r\nthree\nfour",

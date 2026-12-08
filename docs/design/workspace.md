@@ -1550,8 +1550,9 @@ and reads are specified in [Start screen](start-screen.md).
   host decides authority at Send as for any draft (maintainer decisions,
   2026-12-07). `octant://<mode>/new?prompt=…` (mode `code`, `work` or `chat`)
   opens New thread holding the prompt; it may add `projectId`, or for Code
-  `repo=owner/name` (or `host/owner/name`), `branch` and `checkoutId`, and
-  `provider`, `model` or both. The provider and model apply to that
+  `repo=owner/name` (or `host/owner/name`) and `branch`, and `provider`,
+  `model` or both; a draft cannot pick an existing checkout, so a link cannot
+  name one. The provider and model apply to that
   draft only and are never remembered; one the window does not offer leaves the
   mode's usual choice and says so. A repository that more than one Project uses
   opens the one with the latest activity and offers Switch Project; one no
@@ -1562,7 +1563,14 @@ and reads are specified in [Start screen](start-screen.md).
   it opens the pull request in the Side panel. Replacing an open
   draft or words in a composer asks first, and the replaced draft stays in
   Drafts. Octant removes hidden characters from a linked prompt and says how
-  many it removed; a link longer than the desktop launch bound (16,384
+  many it removed: what can hide content goes, and what a script needs to be
+  read stays. A presentation selector stays only after an emoji (after a digit,
+  `#` or `*` only when a keycap follows) and every other variation selector
+  goes, since one per digit can carry hidden values; a single joiner or
+  non-joiner stays inside an emoji sequence or between letters of Arabic
+  script or an Indic script, and goes elsewhere or in a run; tag characters
+  all go, so a subdivision flag shows as a plain black flag, because text
+  hidden in tags is the larger risk; and fillers that draw nothing go; a link longer than the desktop launch bound (16,384
   characters), or with an unknown, repeated or empty key, opens nothing. Copy
   prompt link and Copy prompt link with Project and model sit in every
   composer's + menu, and Copy prompt link beside Copy message on a sent message.

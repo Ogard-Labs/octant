@@ -8,7 +8,7 @@ import type { ProjectId, ProjectSummary } from "@octant/contracts/projects";
 import type { ModelPickerSelection, PickerGroup } from "@octant/domain";
 import { isValidBranchName } from "@octant/domain/code-worktree-naming";
 import { cleanLinkedPrompt } from "@octant/domain/linked-prompt-policy";
-import { useContext, useEffect, useRef, useState } from "react";
+import { useContext, useEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
 import { composerThreadDrafts } from "../composer/composerThreadDraftStore";
 import { afterDraftKept } from "../composer/newThreadDrafts";
 import {
@@ -27,6 +27,9 @@ import type { ShellActions } from "./shellActions";
 
 /** The model a link chose, for the draft it opened only. */
 export type LinkedModelPick = ModelPickerSelection & { readonly mode: OctantMode };
+
+/** Each mode's linked model, so a link or a pick in one mode leaves another's alone. */
+export type LinkedModels = Readonly<Partial<Record<OctantMode, LinkedModelPick | undefined>>>;
 
 type PromptLink = Extract<CodeDeepLink, { kind: "new-thread" | "thread" | "pull-request" }>;
 
@@ -53,8 +56,17 @@ export interface PromptLinkHostProps {
   readonly forProject: typeof providerGroupsForProject;
   /** Clone is offered only where GitHub is on. */
   readonly githubOn: boolean;
-  /** The link's model, for that draft only; never saved as a choice or a default. */
-  readonly onLinkedModel: (pick: LinkedModelPick | undefined) => void;
+  /**
+   * The workspace is ready, Projects have loaded and provider loading has
+   * settled. Until then a link waits: resolved earlier, a link that launched
+   * the app lost its provider and model, and a `repo=` link said no Project
+   * used its repository.
+   */
+  readonly ready: boolean;
+  /** The Project each mode's New thread draft names. */
+  readonly draftProjects: Readonly<Partial<Record<OctantMode, ProjectId>>>;
+  /** The link's model, for that mode's draft only; never saved as a choice or a default. */
+  readonly onLinkedModels: Dispatch<SetStateAction<LinkedModels>>;
 }
 
 interface Notice {
@@ -77,16 +89,25 @@ interface Fill {
   readonly model?: string | undefined;
   /** Several Projects use the link's repository: the person may switch. */
   readonly switchAmong?: ReadonlyArray<ProjectId>;
-  /** A pull request link's pull request, opened beside the draft once it is open. */
-  readonly pullRequest?: ThreadBoardPullRequestIdentity | undefined;
+  /** A pull request link's pull request, opened beside the draft in whichever Project it opens in. */
+  readonly pullRequest?: LinkedPullRequest | undefined;
+}
+
+interface LinkedPullRequest {
+  readonly repo: LinkedRepository;
+  readonly number: number;
 }
 
 /** A link whose repository no Project here uses, held until the person chooses. */
 interface Held {
   readonly repo: LinkedRepository;
   readonly fill: Omit<Fill, "projectId">;
-  /** A pull request link's number, so its pull request opens once a Project appears. */
-  readonly pullRequestNumber?: number;
+}
+
+/** Projects the person may switch the link's draft or pull request to, and what the link asked for. */
+interface SwitchOffer {
+  readonly among: ReadonlyArray<ProjectId>;
+  readonly fill: Fill;
 }
 
 const NOTICE_LEAVES_AFTER_MS = 6_000;
@@ -101,7 +122,7 @@ export function PromptLinkHost(props: PromptLinkHostProps) {
   const drafts = useContext(NewTaskDraftsContext);
   const [notices, setNotices] = useState<ReadonlyArray<Notice>>([]);
   const [held, setHeld] = useState<Held>();
-  const [switchAmong, setSwitchAmong] = useState<ReadonlyArray<ProjectId>>();
+  const [switchOffer, setSwitchOffer] = useState<SwitchOffer>();
   const latest = useRef(props);
   latest.current = props;
   const { link, projects, threads, code } = props;
@@ -113,7 +134,7 @@ export function PromptLinkHost(props: PromptLinkHostProps) {
 
   const linkNotices = (
     removed: number,
-    among?: ReadonlyArray<ProjectId>,
+    offer?: SwitchOffer,
     prompt: "prompt" | "no-prompt" = "prompt",
   ) => {
     notify({
@@ -124,9 +145,9 @@ export function PromptLinkHost(props: PromptLinkHostProps) {
           ? "Read it before you send."
           : "More than one Project uses this repository.",
       leavesAfterMs: NOTICE_LEAVES_AFTER_MS,
-      ...(among === undefined
+      ...(offer === undefined
         ? {}
-        : { action: { label: "Switch Project", onSelect: () => setSwitchAmong(among) } }),
+        : { action: { label: "Switch Project", onSelect: () => setSwitchOffer(offer) } }),
     });
     if (removed > 0) {
       notify({
@@ -140,7 +161,7 @@ export function PromptLinkHost(props: PromptLinkHostProps) {
 
   /** Fills the mode's New thread draft, after keeping the open one among Drafts. */
   const fillDraft = (fill: Fill) => {
-    const { actions, onLinkedModel } = latest.current;
+    const { actions } = latest.current;
     void afterDraftKept(actions.resetNewTaskDraft(fill.mode), () => {
       actions.closeWorkspaceReaders();
       actions.setDraftError(undefined);
@@ -167,7 +188,7 @@ export function PromptLinkHost(props: PromptLinkHostProps) {
         return rest;
       });
       const model = linkedModel(fill, projectId);
-      onLinkedModel(model.pick);
+      setLinkedModel(fill.mode, model.pick);
       error = model.error ?? error;
       // A notice, not the draft's error line: opening another mode's draft
       // clears the error line after the draft opens, so a Chat-to-Code link's
@@ -176,16 +197,53 @@ export function PromptLinkHost(props: PromptLinkHostProps) {
         notify({ key: "model", title: "Prompt from a link", detail: error, tone: "warning" });
       }
       void actions.openDraftThread(fill.mode, projectId).then(() => {
-        if (fill.pullRequest !== undefined) {
-          actions.selectProjectPullRequestIdentity(fill.pullRequest);
-        }
+        const identity = identityIn(projectId, fill.pullRequest);
+        if (identity !== undefined) actions.selectProjectPullRequestIdentity(identity);
       });
-      if (fill.prompt !== undefined) linkNotices(fill.removed, fill.switchAmong);
+      const offer = switchOfferFor(fill);
+      if (fill.prompt !== undefined) linkNotices(fill.removed, offer);
       // Without a prompt, a repository more than one Project uses still offers
       // the switch.
-      else if (fill.switchAmong !== undefined) linkNotices(0, fill.switchAmong, "no-prompt");
+      else if (offer !== undefined) linkNotices(0, offer, "no-prompt");
     });
   };
+
+  const switchOfferFor = (fill: Fill): SwitchOffer | undefined =>
+    fill.switchAmong === undefined ? undefined : { among: fill.switchAmong, fill };
+
+  /** Opens a pull request link without a prompt in the Side panel, offering the switch. */
+  const showPullRequest = (fill: Fill) => {
+    const identity = identityIn(fill.projectId, fill.pullRequest);
+    if (identity !== undefined) latest.current.actions.selectProjectPullRequestIdentity(identity);
+    const offer = switchOfferFor(fill);
+    if (offer !== undefined) linkNotices(0, offer, "no-prompt");
+  };
+
+  /** Moves what the link opened to another Project, resolving its model and pull request there. */
+  const switchTo = (offer: SwitchOffer, projectId: ProjectId) => {
+    const { actions } = latest.current;
+    const { switchAmong: _offered, ...asked } = offer.fill;
+    const fill: Fill = { ...asked, projectId };
+    if (fill.prompt === undefined) {
+      showPullRequest(fill);
+      return;
+    }
+    // The draft moves, words and all: they are the mode's, not the Project's.
+    void actions.openDraftThread(fill.mode, projectId).then((accepted) => {
+      if (!accepted) return;
+      actions.setDraftProjectSelection((current) => ({ ...current, [fill.mode]: projectId }));
+      const model = linkedModel(fill, projectId);
+      setLinkedModel(fill.mode, model.pick);
+      if (model.error !== undefined) {
+        notify({ key: "model", title: "Prompt from a link", detail: model.error, tone: "warning" });
+      }
+      const identity = identityIn(projectId, fill.pullRequest);
+      if (identity !== undefined) actions.selectProjectPullRequestIdentity(identity);
+    });
+  };
+
+  const setLinkedModel = (mode: OctantMode, pick: LinkedModelPick | undefined) =>
+    latest.current.onLinkedModels((current) => ({ ...current, [mode]: pick }));
 
   const linkedModel = (
     fill: Fill,
@@ -221,10 +279,17 @@ export function PromptLinkHost(props: PromptLinkHostProps) {
   /** Asks before a link replaces words already in the New thread draft. */
   const openDraft = (fill: Fill) => {
     const scope = newThreadDraftScope(fill.mode);
-    if (
-      newThreadDraftHasContent(drafts, fill.mode) &&
-      (drafts?.read(scope) ?? "") !== (fill.prompt ?? "")
-    ) {
+    const sameWords = (drafts?.read(scope) ?? "") === (fill.prompt ?? "");
+    if (newThreadDraftHasContent(drafts, fill.mode) && sameWords) {
+      const open = latest.current.draftProjects[fill.mode];
+      if (String(open) === String(fill.projectId)) {
+        // The same link opened again: its draft comes to the front unchanged,
+        // instead of a second copy among Drafts.
+        void latest.current.actions.openDraftThread(fill.mode, fill.projectId);
+        return;
+      }
+    }
+    if (newThreadDraftHasContent(drafts, fill.mode) && !sameWords) {
       notify({
         key: "replace",
         title: "Prompt from a link",
@@ -246,10 +311,14 @@ export function PromptLinkHost(props: PromptLinkHostProps) {
   /** Puts a linked prompt in a thread's own composer, asking before it replaces words. */
   const fillThread = (mode: OctantMode, threadId: string, prompt: string, removed: number) => {
     const write = () => {
+      // Only the words change: staged review findings and side-chat returns
+      // in the same stored draft stay.
+      const current = composerThreadDrafts.read(mode, threadId);
       composerThreadDrafts.write(mode, threadId, {
+        ...current,
         text: prompt,
         caretIndex: prompt.length,
-        stagedDropped: false,
+        stagedDropped: current?.stagedDropped ?? false,
       });
       linkNotices(removed);
     };
@@ -321,25 +390,33 @@ export function PromptLinkHost(props: PromptLinkHostProps) {
     return { prompt: cleaned.text, removed: cleaned.removed };
   };
 
+  /** Opens what the link asked for in the Project its repository resolves to. */
+  const openIn = (fill: Omit<Fill, "projectId">, matches: ReadonlyArray<ProjectSummary>) => {
+    const [project] = matches;
+    if (project === undefined) return;
+    const resolved: Fill = {
+      ...fill,
+      projectId: project.id,
+      ...(matches.length > 1 ? { switchAmong: matches.map((item) => item.id) } : {}),
+    };
+    if (resolved.prompt === undefined && resolved.pullRequest !== undefined) {
+      showPullRequest(resolved);
+      return;
+    }
+    openDraft(resolved);
+  };
+
   // A held link opens as soon as a Project with its repository appears.
   useEffect(() => {
     if (held === undefined) return;
-    const [project] = projectsFor(held.repo);
-    if (project === undefined) return;
+    const matches = projectsFor(held.repo);
+    if (matches.length === 0) return;
     setHeld(undefined);
-    const identity =
-      held.pullRequestNumber === undefined
-        ? undefined
-        : pullRequestIdentity(project.id, held.repo, held.pullRequestNumber);
-    if (held.fill.prompt === undefined && identity !== undefined) {
-      latest.current.actions.selectProjectPullRequestIdentity(identity);
-      return;
-    }
-    openDraft({ ...held.fill, projectId: project.id, pullRequest: identity });
+    openIn(held.fill, matches);
   }, [held, projects]);
 
   useEffect(() => {
-    if (!isPromptLink(link)) return;
+    if (!isPromptLink(link) || !props.ready) return;
     const { onTaken } = latest.current;
     if (link.kind === "thread") {
       const thread = threads.find(
@@ -378,42 +455,22 @@ export function PromptLinkHost(props: PromptLinkHostProps) {
         return;
       }
       onTaken();
-      const url =
-        link.repo.host === "github.com"
-          ? `https://github.com/${link.repo.owner}/${link.repo.name}/pull/${String(link.number)}`
-          : undefined;
-      const words =
-        cleaned.prompt === undefined
-          ? undefined
-          : url === undefined
-            ? cleaned.prompt
-            : `${cleaned.prompt}\n\n${url}`;
+      const address = pullRequestAddress(link.repo, link.number);
+      // Nothing is checked out: the pull request opens beside the draft.
       const fill = {
         mode: "code" as const,
-        prompt: words,
+        prompt: cleaned.prompt === undefined ? undefined : `${cleaned.prompt}\n\n${address}`,
         removed: cleaned.removed,
         provider: link.provider,
         model: link.model,
+        pullRequest: { repo: link.repo, number: link.number },
       };
       const matches = projectsFor(link.repo);
-      const [project] = matches;
-      if (project === undefined) {
-        setHeld({ repo: link.repo, fill, pullRequestNumber: link.number });
+      if (matches.length === 0) {
+        setHeld({ repo: link.repo, fill });
         return;
       }
-      // Nothing is checked out: the pull request opens beside the draft.
-      const identity = pullRequestIdentity(project.id, link.repo, link.number);
-      if (words === undefined) {
-        if (identity !== undefined)
-          latest.current.actions.selectProjectPullRequestIdentity(identity);
-        return;
-      }
-      openDraft({
-        ...fill,
-        projectId: project.id,
-        pullRequest: identity,
-        ...(matches.length > 1 ? { switchAmong: matches.map((item) => item.id) } : {}),
-      });
+      openIn(fill, matches);
       return;
     }
     const fill = {
@@ -440,24 +497,20 @@ export function PromptLinkHost(props: PromptLinkHostProps) {
       return;
     }
     const matches = projectsFor(link.repo);
-    const [project] = matches;
-    if (project === undefined) {
+    if (matches.length === 0) {
       setHeld({ repo: link.repo, fill });
       return;
     }
-    openDraft({
-      ...fill,
-      projectId: project.id,
-      ...(matches.length > 1 ? { switchAmong: matches.map((item) => item.id) } : {}),
-    });
-  }, [link, projects, threads, code.bootstrap, code.navigation]);
+    openIn(fill, matches);
+  }, [link, props.ready, projects, threads, code.bootstrap, code.navigation]);
 
   const repoLabel = held === undefined ? "" : `${held.repo.owner}/${held.repo.name}`;
   const switchChoices =
-    switchAmong === undefined
+    switchOffer === undefined
       ? []
       : projects.flatMap((project) =>
-          project.type === "code" && switchAmong.some((id) => String(id) === String(project.id))
+          project.type === "code" &&
+          switchOffer.among.some((id) => String(id) === String(project.id))
             ? [
                 {
                   id: project.id,
@@ -507,7 +560,19 @@ export function PromptLinkHost(props: PromptLinkHostProps) {
                 onClick={() => {
                   const { fill } = held;
                   setHeld(undefined);
-                  openDraft({ ...fill, projectId: undefined });
+                  // Never an empty draft: a pull request link without a
+                  // prompt still holds the pull request's address.
+                  const words =
+                    fill.prompt ??
+                    (fill.pullRequest === undefined
+                      ? undefined
+                      : pullRequestAddress(fill.pullRequest.repo, fill.pullRequest.number));
+                  openDraft({
+                    ...fill,
+                    prompt: words,
+                    pullRequest: undefined,
+                    projectId: undefined,
+                  });
                 }}
                 type="button"
                 variant="link"
@@ -527,20 +592,13 @@ export function PromptLinkHost(props: PromptLinkHostProps) {
           </OctantIconButton>
         </div>
       )}
-      {switchAmong === undefined ? null : (
+      {switchOffer === undefined ? null : (
         <NewThreadProjectList
           offersNoProject={false}
-          onClose={() => setSwitchAmong(undefined)}
+          onClose={() => setSwitchOffer(undefined)}
           onPick={(projectId) => {
-            setSwitchAmong(undefined);
-            if (projectId === undefined) return;
-            // The draft moves, words and all: they are the mode's, not the Project's.
-            const { actions } = latest.current;
-            void actions.openDraftThread("code", projectId).then((accepted) => {
-              if (accepted) {
-                actions.setDraftProjectSelection((current) => ({ ...current, code: projectId }));
-              }
-            });
+            setSwitchOffer(undefined);
+            if (projectId !== undefined) switchTo(switchOffer, projectId);
           }}
           projects={switchChoices}
         />
@@ -574,12 +632,20 @@ function pullRequestThreadOf(
   return row === undefined ? undefined : String(row.threadId);
 }
 
+/** The pull request's web address on github.com, or `host/owner/name#number` elsewhere. */
+function pullRequestAddress(repo: LinkedRepository, number: number): string {
+  return repo.host === "github.com"
+    ? `https://github.com/${repo.owner}/${repo.name}/pull/${String(number)}`
+    : `${repo.host}/${repo.owner}/${repo.name}#${String(number)}`;
+}
+
 /** The pull request's identity in a Project, or nothing for one the contract refuses. */
-function pullRequestIdentity(
-  projectId: ProjectId,
-  repo: LinkedRepository,
-  number: number,
+function identityIn(
+  projectId: ProjectId | undefined,
+  pullRequest: LinkedPullRequest | undefined,
 ): ThreadBoardPullRequestIdentity | undefined {
+  if (projectId === undefined || pullRequest === undefined) return undefined;
+  const { repo, number } = pullRequest;
   try {
     return decodeThreadBoardPullRequestIdentity({
       projectId,

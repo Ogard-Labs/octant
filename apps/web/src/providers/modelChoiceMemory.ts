@@ -66,10 +66,13 @@ export function readRememberedModelOptions(
 
 // The provider and model a link chose hold for its draft only, so an option the
 // person sets on them is not remembered either.
-let linkedSelection: ModelPickerSelection | undefined;
+let linkedSelections: Readonly<Record<string, ModelPickerSelection | undefined>> = {};
 
-export function holdBackLinkedModel(selection: ModelPickerSelection | undefined): void {
-  linkedSelection = selection;
+/** Each mode's linked model, held back from memory while its draft is open. */
+export function holdBackLinkedModel(
+  selections: Readonly<Record<string, ModelPickerSelection | undefined>>,
+): void {
+  linkedSelections = selections;
 }
 
 export function rememberModelChoice(
@@ -78,8 +81,11 @@ export function rememberModelChoice(
 ): void {
   if (
     option !== undefined &&
-    linkedSelection?.providerInstanceId === selection.providerInstanceId &&
-    linkedSelection.modelId === selection.modelId
+    Object.values(linkedSelections).some(
+      (linked) =>
+        linked?.providerInstanceId === selection.providerInstanceId &&
+        linked.modelId === selection.modelId,
+    )
   ) {
     return;
   }

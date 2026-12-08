@@ -534,8 +534,8 @@ describe("ComposerModelPicker", () => {
     const onModelOptionChange = vi.fn();
     const user = userEvent.setup();
     const selection = { providerInstanceId: providerA, modelId: decodeProviderModelId("pair-a") };
-    holdBackLinkedModel(selection);
-    onTestFinished(() => holdBackLinkedModel(undefined));
+    holdBackLinkedModel({ code: selection });
+    onTestFinished(() => holdBackLinkedModel({}));
     render(
       <ComposerModelPicker
         groups={configured}

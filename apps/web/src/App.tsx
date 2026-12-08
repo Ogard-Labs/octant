@@ -139,7 +139,7 @@ import { NewThreadLoading } from "./shell/NewThreadLoading";
 import { DockModuleBoundary } from "./shell/DockModuleBoundary";
 import { couldNotLoad, LazyPartBoundary, WindowNoticeContext } from "./shell/windowNotice";
 import type { ShellActions, ThreadMoveRequest } from "./app/shellActions";
-import type { LinkedModelPick } from "./app/PromptLinkHost";
+import type { LinkedModels } from "./app/PromptLinkHost";
 import { PromptLinkScopeContext } from "./composer/promptLinkProjects";
 import { SidebarContainer } from "./app/SidebarContainer";
 import { threadRestRowActions } from "./app/threadRestRowActions";
@@ -1401,7 +1401,7 @@ function LaunchedShell(
       // while its words were still being kept, and landed under them.
       setPendingSavedDraft(takeIn);
       clearCodeDraftState();
-      setLinkedModel((pick) => (pick?.mode === mode ? undefined : pick));
+      setLinkedModels((current) => ({ ...current, [mode]: undefined }));
     };
     if (outcome === "keep") {
       if (!newThreadDraftHasContent(newTaskDrafts, mode)) {
@@ -1950,11 +1950,12 @@ function LaunchedShell(
   const [previewContextWidth, setPreviewContextWidth] = useState<number>();
   const [dockWidthChosen, setDockWidthChosen] = useState(false);
   const [pendingCodeDeepLink, setPendingCodeDeepLink] = useState<CodeDeepLink>();
-  // The model a link chose lasts for its draft only: never saved as a choice.
-  const [linkedModel, setLinkedModel] = useState<LinkedModelPick>();
+  // The model a link chose lasts for that mode's draft only: never saved as a
+  // choice. Each mode holds its own, so a link or a pick in another mode leaves
+  // it alone.
+  const [linkedModels, setLinkedModels] = useState<LinkedModels>({});
   const [linkHost, setLinkHost] = useState(false);
-  const linkPick = (mode: OctantMode) => (linkedModel?.mode === mode ? linkedModel : undefined);
-  useEffect(() => holdBackLinkedModel(linkedModel), [linkedModel]);
+  useEffect(() => holdBackLinkedModel(linkedModels), [linkedModels]);
   const [computerUseSessionRepresentationCounts, setComputerUseSessionRepresentationCounts] =
     useState<ReadonlyMap<string, ReadonlyMap<string, number>>>(new Map());
   const onComputerUseSessionChange = useCallback(
@@ -5467,7 +5468,7 @@ function LaunchedShell(
       ),
     [chatProviderGroups],
   );
-  const workSelection = linkPick("work") ?? workComposerSelection;
+  const workSelection = linkedModels.work ?? workComposerSelection;
   const workProviderChoice = resolveWorkDraftChoice({
     choices: workProviderChoices,
     settingsStatus: workSettings.status,
@@ -5490,14 +5491,14 @@ function LaunchedShell(
       ? { providerInstanceId: draftProviderInstanceId, modelId: draftModelId }
       : undefined;
   const codeDraftPreferredSelection =
-    linkPick("code") ??
+    linkedModels.code ??
     (codeDraftProviderInstanceId !== undefined && codeDraftModelId !== undefined
       ? { providerInstanceId: codeDraftProviderInstanceId, modelId: codeDraftModelId }
       : codeController.bootstrap?.settings.defaultModel);
   const rawDraftSelection =
     activeMode === "code" ? codeDraftPreferredSelection : sharedDraftSelection;
   const preferredChatSelection =
-    resolveDraftProviderSelection(chatProviderGroups, linkPick("chat") ?? sharedDraftSelection) ??
+    resolveDraftProviderSelection(chatProviderGroups, linkedModels.chat ?? sharedDraftSelection) ??
     resolveDraftProviderSelection(chatProviderGroups, firstRunChatDefault) ??
     firstSelectableProviderSelection(chatProviderGroups);
   const visibleDraftSelection =
@@ -5516,7 +5517,7 @@ function LaunchedShell(
     else setDraftProviderInstanceId(selection);
   };
   const setDraftModelIdForMode: typeof setDraftModelId = (selection) => {
-    setLinkedModel(undefined);
+    setLinkedModels((current) => ({ ...current, [activeMode]: undefined }));
     if (activeMode === "code") setCodeDraftModelId(selection);
     else setDraftModelId(selection);
   };
@@ -12041,24 +12042,32 @@ function LaunchedShell(
     <>
       <div className="toast-stack">
         {linkHost ? (
-          <Suspense fallback={null}>
-            <PromptLinkHost
-              actions={actions}
-              code={codeController}
-              forProject={providerGroupsForProject}
-              githubOn={githubPluginEffective}
-              groups={{
-                chat: chatProviderGroups,
-                work: workProviderGroups,
-                code: codeProviderGroups,
-              }}
-              link={pendingCodeDeepLink}
-              onLinkedModel={setLinkedModel}
-              onTaken={() => setPendingCodeDeepLink(undefined)}
-              projects={projectController.allProjects}
-              threads={restartNoticeThreads}
-            />
-          </Suspense>
+          <LazyPartBoundary what="the link's notices">
+            <Suspense fallback={null}>
+              <PromptLinkHost
+                actions={actions}
+                code={codeController}
+                draftProjects={draftProjectSelection}
+                forProject={providerGroupsForProject}
+                githubOn={githubPluginEffective}
+                groups={{
+                  chat: chatProviderGroups,
+                  work: workProviderGroups,
+                  code: codeProviderGroups,
+                }}
+                link={pendingCodeDeepLink}
+                onLinkedModels={setLinkedModels}
+                onTaken={() => setPendingCodeDeepLink(undefined)}
+                projects={projectController.allProjects}
+                ready={
+                  controller.status === "ready" &&
+                  projectController.status === "ready" &&
+                  providerController.status !== "loading"
+                }
+                threads={restartNoticeThreads}
+              />
+            </Suspense>
+          </LazyPartBoundary>
         ) : null}
         <LazyPartBoundary what="host notices">
           <Suspense fallback={null}>
