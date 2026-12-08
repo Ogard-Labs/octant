@@ -1291,6 +1291,8 @@ async function createThreadRoutine(
   context: PrincipalRouteContext,
   proposal: ThreadRoutineDraftInput,
   remoteFinishTarget?: VerifiedRemoteFinishWaitTarget,
+  /** For a finish wait: whether the arming principal still holds authority, read after the Project check. */
+  armerCurrent?: () => boolean,
 ): Promise<AutomationCommandResult> {
   if (dependencies.historyAvailable?.() === false) {
     return commandFailure(
@@ -1328,6 +1330,7 @@ async function createThreadRoutine(
     },
   );
   if (gate.kind === "refused") return gate.failure;
+  if (armerCurrent?.() === false) return armerChanged();
   const create = {
     kind: "create-automation",
     automationId: decodeAutomationId((dependencies.uuid ?? randomUUID)()),
@@ -1704,6 +1707,7 @@ async function armThreadFinishFollowUp(
   let verifiedRemote: VerifiedRemoteFinishWaitTarget | undefined;
   if (request.targetMemberId === undefined) {
     const accessible = await accessibleProjects(dependencies, context);
+    if (!armerCurrent()) return armerChanged();
     if (accessible.get(String(request.targetProjectId)) !== request.targetMode) {
       return commandFailure(
         "unauthorized",
@@ -1763,6 +1767,7 @@ async function armThreadFinishFollowUp(
       ...(runLevel === undefined ? {} : { runLevel }),
     },
     verifiedRemote,
+    armerCurrent,
   );
 }
 
@@ -1797,6 +1802,7 @@ async function armRoutineFinishWait(
   let verifiedRemote: VerifiedRemoteFinishWaitTarget | undefined;
   if (request.targetMemberId === undefined) {
     const accessible = await accessibleProjects(dependencies, context);
+    if (!armerCurrent()) return armerChanged();
     if (accessible.get(String(request.targetProjectId)) !== request.targetMode) {
       return commandFailure(
         "unauthorized",
@@ -1848,6 +1854,7 @@ async function armRoutineFinishWait(
     wait,
   };
   const accessible = await accessibleProjects(dependencies, context);
+  if (!armerCurrent()) return armerChanged();
   const denial = authorizeCommandProject(dependencies, command, accessible);
   if (denial !== undefined) return denial;
   return dependencies.commands.execute(
@@ -1976,6 +1983,13 @@ function turnPrincipalCurrent(
   );
 }
 
+function armerChanged(): AutomationCommandFailure {
+  return commandFailure(
+    "unauthorized",
+    "The window or paired device authority changed while arming this wait.",
+  );
+}
+
 async function verifyRemoteFinishWaitTarget(
   dependencies: AutomationRouteDependencies,
   context: PrincipalRouteContext,
@@ -2007,15 +2021,7 @@ async function verifyRemoteFinishWaitTarget(
     };
   }
   const remote = await dependencies.readRemoteFinishWaitTarget(target);
-  if (!armerCurrent()) {
-    return {
-      kind: "failed",
-      failure: commandFailure(
-        "unauthorized",
-        "The window or paired device authority changed while arming this wait.",
-      ),
-    };
-  }
+  if (!armerCurrent()) return { kind: "failed", failure: armerChanged() };
   if (remote.kind === "unsupported") {
     return { kind: "failed", failure: commandFailure("unsupported", remote.message) };
   }
