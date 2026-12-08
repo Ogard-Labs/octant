@@ -83,6 +83,7 @@ import { useAppleSimulatorScreen } from "../apple/useAppleSimulatorScreen";
 import { useAppleSimulatorLiveScreen } from "../apple/useAppleSimulatorLiveScreen";
 import { useAppleWorkbench } from "../apple/useAppleWorkbench";
 import { serverCodeProjectFor, useServerCodeProjects } from "../projects/serverProjectEntries";
+import { draftStoreProp, editorDraftsOf } from "../editor/editorDraftStore";
 
 const MonacoEditorPane = lazy(() =>
   import("./MonacoEditorPane").then((module) => ({ default: module.MonacoEditorPane })),
@@ -427,7 +428,7 @@ export function CodeWorkspace(props: CodeWorkspaceProps) {
                 ? "Detached checkout"
                 : "Project folder"
           }
-          draftStore={props.controller.editorDrafts}
+          {...draftStoreProp(editorDraftsOf(props.controller))}
           onAddSelectionToChat={(prompt) =>
             props.controller.setPendingDraft(
               appendToResultQuoteDraft(

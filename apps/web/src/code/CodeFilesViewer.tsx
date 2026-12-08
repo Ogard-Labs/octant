@@ -19,6 +19,7 @@ import type { CodeController } from "./useCodeController";
 import type { CitedFile } from "../markdown/citedFile";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { HostFileView, type HostFileAnswer } from "./HostFileView";
+import { draftStoreProp, editorDraftsOf } from "../editor/editorDraftStore";
 
 const MonacoEditorPane = lazy(() =>
   import("./MonacoEditorPane").then((module) => ({ default: module.MonacoEditorPane })),
@@ -49,7 +50,12 @@ const HOST_TAB_PREFIX = "host:";
 export interface CodeFilesViewerProps {
   readonly controller: Pick<
     CodeController,
-    "client" | "conversation" | "editorDrafts" | "pendingDraft" | "setPendingDraft"
+    | "client"
+    | "conversation"
+    | "editorDrafts"
+    | "editorDraftSlot"
+    | "pendingDraft"
+    | "setPendingDraft"
   >;
   readonly view: CodeThreadView | undefined;
   /**
@@ -490,7 +496,7 @@ function ActiveFile(props: {
         checkoutLabel={checkoutLabel}
         client={controller.client}
         debugProjectId={view.thread.projectId}
-        draftStore={controller.editorDrafts}
+        {...draftStoreProp(editorDraftsOf(controller))}
         file={file}
         onAddSelectionToChat={(prompt) =>
           controller.setPendingDraft(

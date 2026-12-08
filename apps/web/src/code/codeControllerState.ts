@@ -1,4 +1,3 @@
-import { forkMergeBackSummary, handoffSummary } from "./providerSwitchHandoff";
 import type { CodeClient } from "@octant/client-runtime/code-client";
 import type {
   CodeBootstrap,
@@ -177,6 +176,61 @@ export function sessionStartedAfter(
         message.role === "assistant" &&
         (message.status === "completed" || message.handoff !== undefined),
     );
+}
+
+/** The part of a journaled handoff the transcript shows; the text itself stays on the host. */
+function handoffSummary(
+  event: Extract<CodeOperationEvent, { readonly kind: "context-handoff-attached" }>,
+): CodeConversationTurnHandoff {
+  switch (event.reason) {
+    case "provider-switch":
+    case "rewind":
+      return {
+        reason: event.reason,
+        previousProviderInstanceId: event.previousProviderInstanceId,
+        previousModelId: event.previousModelId,
+        messages: event.messages,
+        omissions: event.omissions,
+        externalContentIngested: event.externalContentIngested,
+        ...(event.inputReceipt === undefined ? {} : { inputReceipt: event.inputReceipt }),
+        ...(event.inherited === undefined ? {} : { inherited: event.inherited }),
+        ...(event.accountMoveTextCause === undefined
+          ? {}
+          : { accountMoveTextCause: event.accountMoveTextCause }),
+      };
+    case "fork":
+      return {
+        reason: event.reason,
+        forkedFrom: event.forkedFrom,
+        messages: event.messages,
+        omissions: event.omissions,
+        externalContentIngested: event.externalContentIngested,
+        ...(event.inputReceipt === undefined ? {} : { inputReceipt: event.inputReceipt }),
+      };
+    case "fork-native-session":
+      return { reason: event.reason, forkedFrom: event.forkedFrom };
+    case "rewind-native-session":
+      return {
+        reason: event.reason,
+        previousSessionId: event.previousSessionId,
+        throughOperationId: event.throughOperationId,
+      };
+    case "account-move-native-session":
+      return {
+        reason: event.reason,
+        previousProviderInstanceId: event.previousProviderInstanceId,
+        previousModelId: event.previousModelId,
+        previousSessionId: event.previousSessionId,
+      };
+  }
+}
+
+/** The part of a journaled merge delivery the transcript shows. */
+function forkMergeBackSummary(
+  event: Extract<CodeOperationEvent, { readonly kind: "fork-context-delivered" }>,
+): CodeForkMergeBack {
+  const { kind: _kind, mergeOperationId: _merge, ...mergeBack } = event;
+  return mergeBack;
 }
 
 function providerRequestFromEvent(event: CodeOperationEvent): CodeProviderRequest | undefined {
