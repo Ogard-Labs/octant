@@ -309,11 +309,14 @@ function nestsDeeperThan(text: string, max: number): boolean {
 export function webhookBodyData(request: WebhookRequest): unknown {
   const body = request.body;
   if (body === undefined) return undefined;
-  if (nestsDeeperThan(body, WEBHOOK_BODY_MAX_NESTING)) return undefined;
-  try {
-    return JSON.parse(body);
-  } catch {
-    /* Not JSON; it may still be form fields. */
+  // Only JSON nests: brackets in a form body are text, so a form body is never
+  // refused for them. A JSON body past the bound is not parsed at all.
+  if (!nestsDeeperThan(body, WEBHOOK_BODY_MAX_NESTING)) {
+    try {
+      return JSON.parse(body);
+    } catch {
+      /* Not JSON; it may still be form fields. */
+    }
   }
   const type = request.contentType?.split(";")[0]?.trim().toLowerCase();
   if (type !== "application/x-www-form-urlencoded") return undefined;

@@ -249,4 +249,13 @@ describe("a webhook body nested past the bound", () => {
     };
     expect(matches(["body.id is 5"], atBound)).toBe(true);
   });
+
+  it("does not count brackets in a form body, which is read as fields", () => {
+    const form: WebhookRequest = {
+      ...pullRequest,
+      contentType: "application/x-www-form-urlencoded",
+      body: `note=${"[".repeat(depth)}&action=opened`,
+    };
+    expect(matches(["body.action is opened"], form)).toBe(true);
+  });
 });
