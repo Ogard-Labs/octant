@@ -304,15 +304,30 @@ export class AutomationDispatchService implements AutomationDispatchPort {
       if (created === undefined) return;
       run = this.#projection.getRun(runId);
       if (run === undefined || run.dispatchIntent === undefined) return;
-    } else if (!humanConfirmed) {
-      // A run that already recorded its thread before a restart is never
-      // recovered unattended on a personal sign-in that refuses unattended runs.
-      const facts = this.#resolveFacts({ definition, run });
-      const unattended = this.#personalSignInRefusals(
-        facts.providerInstance,
-      )?.refusesUnattendedRuns;
-      if (unattended !== undefined) {
-        this.#failRun(run, "provider-capability-mismatch", unattended);
+    } else {
+      if (!humanConfirmed) {
+        // A run that already recorded its thread before a restart is never
+        // recovered unattended on a personal sign-in that refuses unattended runs.
+        const facts = this.#resolveFacts({ definition, run });
+        const unattended = this.#personalSignInRefusals(
+          facts.providerInstance,
+        )?.refusesUnattendedRuns;
+        if (unattended !== undefined) {
+          this.#failRun(run, "provider-capability-mismatch", unattended);
+          return;
+        }
+      }
+      // A run that recorded its thread and then waited (for provider
+      // capacity, or across a restart) checks the thread again before it
+      // sends anything: the person may have archived it, moved it to another
+      // Project, or started a turn in it meanwhile. A run that already began
+      // its launch is not checked again; its launch is recovered by its
+      // operation id, and its own turn would read as a busy thread.
+      if (
+        run.definitionSnapshot.targetPolicy === "same-thread" &&
+        run.runtimeLaunchClaim === undefined &&
+        this.#originThreadReady(definition, run, run.dispatchIntent.threadId) === undefined
+      ) {
         return;
       }
     }
@@ -418,18 +433,42 @@ export class AutomationDispatchService implements AutomationDispatchPort {
    * which is journaled, and the scheduler offers it again on every pass and
    * after a restart. Every check here runs again on each offer, so a thread
    * archived, or a follow-up cancelled or paused, during the wait is seen
-   * before anything is sent.
+   * before anything is sent. A thread another routine run has recorded and
+   * not yet started its turn in counts as busy too: the thread facts see a
+   * turn only once it starts, and two runs must not both record one thread.
    */
   #targetOriginThread(
     definition: AutomationDefinition,
     run: AutomationRun,
+  ): AutomationThreadId | undefined {
+    const threadId = this.#originThreadReady(definition, run, definition.originThreadId);
+    if (threadId === undefined) return undefined;
+    if (run.occurrence.kind === "thread-finished" && this.#admitCoordinatorWake !== undefined) {
+      const wake = this.#admitCoordinatorWake(String(threadId), Date.parse(this.#now()));
+      if (!wake.allowed) {
+        this.#failRun(run, "authority-mismatch", wake.message);
+        return undefined;
+      }
+    }
+    return this.#recordIntent(definition, run, threadId);
+  }
+
+  /**
+   * The fire-time checks of a run going back to its thread: the routine's
+   * lifecycle, the thread's state, Project and lateness, and whether another
+   * routine run holds the thread. Returns the thread when the run may go now;
+   * undefined when it waits or was refused, the refusal already recorded.
+   */
+  #originThreadReady(
+    definition: AutomationDefinition,
+    run: AutomationRun,
+    threadId: AutomationThreadId | undefined,
   ): AutomationThreadId | undefined {
     if (definition.lifecycle === "archived") {
       this.#cancelArchivedFollowUp(run);
       return undefined;
     }
     if (definition.lifecycle === "paused") return undefined;
-    const threadId = definition.originThreadId;
     const snapshot = run.definitionSnapshot;
     const latenessLimitHours = this.#followUpLatenessLimitHours?.();
     const inThread = automationRunsInThread(snapshot);
@@ -459,14 +498,34 @@ export class AutomationDispatchService implements AutomationDispatchPort {
       return undefined;
     }
     if (decision.kind === "waiting") return undefined;
-    if (run.occurrence.kind === "thread-finished" && this.#admitCoordinatorWake !== undefined) {
-      const wake = this.#admitCoordinatorWake(String(threadId), Date.parse(this.#now()));
-      if (!wake.allowed) {
-        this.#failRun(run, "authority-mismatch", wake.message);
-        return undefined;
-      }
+    if (this.#heldByAnotherRun(run, threadId)) return undefined;
+    return threadId;
+  }
+
+  /**
+   * True when another routine run has recorded this thread and not yet
+   * started its turn there. A run that recorded the thread itself yields
+   * only to one that recorded it earlier, so two runs that both hold it
+   * (recorded before this check existed) never wait on each other.
+   */
+  #heldByAnotherRun(run: AutomationRun, threadId: AutomationThreadId): boolean {
+    const mine = run.dispatchIntent;
+    for (const definition of this.#projection.listDefinitions()) {
+      const other = this.#projection.activeRun(definition.id);
+      if (other === undefined || String(other.id) === String(run.id)) continue;
+      const intent = other.dispatchIntent;
+      if (intent === undefined || String(intent.threadId) !== String(threadId)) continue;
+      if (other.firstTurnAcceptance !== undefined || other.cancellationTombstone !== undefined)
+        continue;
+      if (
+        mine !== undefined &&
+        (intent.recordedAt > mine.recordedAt ||
+          (intent.recordedAt === mine.recordedAt && String(other.id) > String(run.id)))
+      )
+        continue;
+      return true;
     }
-    return this.#recordIntent(definition, run, threadId);
+    return false;
   }
 
   /**

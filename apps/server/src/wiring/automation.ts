@@ -1234,6 +1234,9 @@ export function wireAutomation(deps: AutomationDependencies) {
       providerInstanceId: String(thread.providerInstanceId),
       modelId: String(thread.modelId),
       executionPolicy: thread.executionPolicy,
+      ...(persistence.readCodeCheckout(thread.checkoutId)?.availability === "unavailable"
+        ? { checkoutUnavailable: true }
+        : {}),
     };
   };
 

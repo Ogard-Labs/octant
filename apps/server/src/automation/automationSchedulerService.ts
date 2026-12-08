@@ -896,6 +896,19 @@ export class AutomationSchedulerService {
         this.#addWake(out, parseUtc(claim.leaseExpiresAt));
         return;
       }
+      if (claim === undefined && current.definitionSnapshot.targetPolicy === "same-thread") {
+        // An in-thread run that recorded its thread but has not begun its
+        // launch waits for that thread or for capacity and journals nothing
+        // while it waits, so it is offered on every pass, as the wait before
+        // its thread is recorded is.
+        try {
+          this.#dispatch.offer({ definition, run: current });
+        } catch {
+          // The waiting run is durable; the next pass offers it again.
+        }
+        this.#addWake(out, out.nowMs + FOLLOW_UP_BUSY_RECHECK_MS);
+        return;
+      }
       this.#offer(definition, current);
     }
   }

@@ -1040,6 +1040,12 @@ export type AutomationFollowUpThreadFacts =
       readonly modelId: string;
       /** Code only: the thread's own posture. */
       readonly executionPolicy?: string;
+      /**
+       * Code only: the thread's checkout was last seen gone from this computer
+       * (its folder removed, or a worktree cleaned up). A checkout not yet
+       * looked at again after a restart is not gone.
+       */
+      readonly checkoutUnavailable?: boolean;
     };
 
 export type AutomationFollowUpDecision =
@@ -1064,8 +1070,8 @@ export type AutomationFollowUpDecision =
  * An in-thread routine (`inThread`) is the person's standing arrangement with
  * a thread they keep working in, so it follows the thread as it is now: the
  * person changed the thread's provider, model, or level themselves, and a
- * run goes on with them. Only a thread that is gone, archived, or done stops
- * it. Its `scheduledAt` is when the run was claimed, so the limit bounds how
+ * run goes on with them. Only a thread that is gone, archived, or done, or
+ * whose folder is gone from this computer, stops it. Its `scheduledAt` is when the run was claimed, so the limit bounds how
  * long a run waits for a busy thread, not how late the host claimed it.
  */
 export function decideAutomationFollowUp(input: {
@@ -1111,6 +1117,14 @@ export function decideAutomationFollowUp(input: {
   }
   if (thread.done) {
     return blocked("thread-done", `The thread was marked done, so ${subject}.`);
+  }
+  // Without it, every run would fail at launch while the routine stayed on;
+  // paused, the person sees why and resumes it once the folder is back.
+  if (thread.checkoutUnavailable === true) {
+    return blocked(
+      "thread-unavailable",
+      `The thread's folder is not on this computer now, so ${subject}.`,
+    );
   }
   if (inThread) return thread.busy ? { kind: "waiting" } : { kind: "ready" };
   if (thread.providerInstanceId !== input.providerInstanceId || thread.modelId !== input.modelId) {

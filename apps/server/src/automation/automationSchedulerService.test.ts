@@ -796,6 +796,41 @@ describe("automation scheduler reconciliation pass", () => {
     session.connection.close();
   });
 
+  it("offers an in-thread run that recorded its thread and is waiting to launch on every pass", () => {
+    const session = openSession();
+    const definition = intervalDefinition({
+      missedRunPolicy: "skip" as never,
+      targetPolicy: "same-thread",
+      originThreadId: "aa000000-0000-4000-8000-0000000000f3" as never,
+    });
+    session.store.appendDefinitionCreated({ automation: definition });
+    const { scheduler, offers, setNow } = createScheduler(session, "2026-08-10T13:00:10.000Z");
+    const run = session.projection.getRun(scheduler.runPass().claimedRunIds[0] as never);
+    if (run === undefined) throw new Error("expected the claimed run");
+    markDispatching(session, run, "2026-08-10T13:00:20.000Z");
+    session.store.appendDispatchIntentRecorded({
+      automationId: definition.id,
+      runId: run.id,
+      intent: {
+        firstTurnRequestId: run.firstTurnRequestId,
+        threadId: "aa000000-0000-4000-8000-0000000000f3" as never,
+        authoritySnapshot: run.authoritySnapshot,
+        promptDigest: "prompt-digest",
+        recordedAt: "2026-08-10T13:00:30.000Z" as never,
+      },
+      expectedVersion: 2,
+    });
+    const before = offers.length;
+    // The run waits for its thread or for provider capacity and records
+    // nothing, so its version does not change between passes.
+    setNow("2026-08-10T13:00:40.000Z");
+    scheduler.runPass();
+    setNow("2026-08-10T13:00:55.000Z");
+    scheduler.runPass();
+    expect(offers.slice(before).map((offer) => offer.run.id)).toEqual([run.id, run.id]);
+    session.connection.close();
+  });
+
   it("simultaneous claim attempts over one journal resolve to exactly one winner", () => {
     const session = openSession();
     const definition = intervalDefinition();

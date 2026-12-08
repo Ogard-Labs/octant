@@ -638,7 +638,10 @@ describe("follow-up fire-time decision", () => {
     modelId: "model-a",
   };
   const decide = (
-    overrides: Partial<typeof thread> & { readonly executionPolicy?: string } = {},
+    overrides: Partial<typeof thread> & {
+      readonly executionPolicy?: string;
+      readonly checkoutUnavailable?: boolean;
+    } = {},
     now = "2026-11-01T09:05:00.000Z",
   ) =>
     decideAutomationFollowUp({
@@ -697,7 +700,10 @@ describe("follow-up fire-time decision", () => {
   });
 
   const decideInThread = (
-    overrides: Partial<typeof thread> & { readonly executionPolicy?: string } = {},
+    overrides: Partial<typeof thread> & {
+      readonly executionPolicy?: string;
+      readonly checkoutUnavailable?: boolean;
+    } = {},
     now = "2026-11-01T09:05:00.000Z",
   ) =>
     decideAutomationFollowUp({
@@ -728,6 +734,17 @@ describe("follow-up fire-time decision", () => {
     expect(decideInThread({ done: true })).toMatchObject({
       reason: "thread-done",
       message: "The thread was marked done, so the run did not start.",
+    });
+  });
+
+  it("pauses an in-thread routine, sending nothing, when its thread's folder is gone from this computer", () => {
+    expect(decideInThread({ checkoutUnavailable: true })).toMatchObject({
+      reason: "thread-unavailable",
+      message: "The thread's folder is not on this computer now, so the run did not start.",
+    });
+    expect(decide({ checkoutUnavailable: true })).toMatchObject({
+      reason: "thread-unavailable",
+      message: "The thread's folder is not on this computer now, so the follow-up did not run.",
     });
   });
 
