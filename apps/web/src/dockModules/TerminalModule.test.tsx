@@ -137,6 +137,37 @@ describe("the dock's Terminal in a Work window", () => {
     expect(knownWorkDockShell(place)).toBe(start?.terminalId);
   });
 
+  it("leaves the shell a moved tab reattached running when the start it began answers late", async () => {
+    let answerStart: (answer: unknown) => void = () => undefined;
+    const execute = vi.fn(
+      (command: { readonly kind: string; readonly terminalId?: string }) =>
+        new Promise((resolve) => {
+          if (command.kind === "start") answerStart = resolve;
+          else if (command.kind === "list-running") {
+            const known = knownWorkDockShell(place);
+            resolve({ kind: "project-shells-running", shells: [{ terminalId: known }] });
+          } else resolve({ kind: "project-terminal-refused", message: "-" });
+        }),
+    );
+    // The tool moves to the bottom panel while its shell is starting: the
+    // tab mounts again there, and the shell it had is listed running.
+    const first = render(opened(workTerminal(execute)));
+    await waitFor(() =>
+      expect(execute).toHaveBeenCalledWith(expect.objectContaining({ kind: "start" })),
+    );
+    const started = knownWorkDockShell(place);
+    first.unmount();
+    render(opened(workTerminal(execute)));
+    await waitFor(() =>
+      expect(execute).toHaveBeenCalledWith(expect.objectContaining({ kind: "list-running" })),
+    );
+
+    answerStart({ kind: "project-terminal", terminal: { terminalId: started, state: "running" } });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(execute.mock.calls.map(([command]) => command.kind)).not.toContain("stop");
+    expect(knownWorkDockShell(place)).toBe(started);
+  });
+
   it("forgets a shell whose start the host refused", async () => {
     const execute = vi.fn(async () => ({
       kind: "project-terminal-refused",

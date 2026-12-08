@@ -215,6 +215,19 @@ describe("XtermTerminalAdapter", () => {
       expect(onData).not.toHaveBeenCalled();
     });
 
+    it("claims the repeats of a chord held down in the terminal it moved focus from", async () => {
+      const { interceptKey, onData, onCommand } = await mountBetweenControls();
+      onCommand.mockImplementation(() => true);
+      screen.getByRole("region", { name: "Repository terminal" }).focus();
+
+      // The split the press opened took focus while the keys were still held.
+      const again = press("D", { ctrlKey: true, shiftKey: true, repeat: true });
+      expect(interceptKey(again)).toBe(true);
+      expect(again.defaultPrevented).toBe(true);
+      expect(onCommand).not.toHaveBeenCalled();
+      expect(onData).not.toHaveBeenCalled();
+    });
+
     it("leaves a chord its pane cannot act on to the shell, with its keyup", async () => {
       const { interceptKey, onCommand } = await mountBetweenControls();
       const terminal = screen.getByRole("region", { name: "Repository terminal" });

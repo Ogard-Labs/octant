@@ -266,11 +266,15 @@ export async function closeTerminalTab(input: {
       })
       .catch(() => undefined);
     // A shell the host no longer owns has already stopped (the person pressed
-    // Stop inside it, or it exited), so nothing is left to strand. Every
-    // other answer keeps the tab, the only thing that can retry.
+    // Stop inside it, or it exited), and one another thread holds was never
+    // this tab's to strand, so the close goes on to the shells the tab did
+    // start. Every other answer keeps the tab, the only thing that can retry.
     const cleaned =
       stopped?.kind === "terminal-state" ||
-      (stopped?.kind === "operation-failed" && stopped.failure.category === "unavailable");
+      (stopped?.kind === "operation-failed" &&
+        (stopped.failure.category === "unavailable" ||
+          (stopped.failure.category === "unauthorized" &&
+            stopped.failure.message === SHELL_HELD_ELSEWHERE)));
     if (!cleaned) return false;
   }
   // Each split ran a shell of its own, which only this tab reached; a shell

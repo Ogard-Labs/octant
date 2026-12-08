@@ -293,6 +293,50 @@ describe("closing a Terminal tab", () => {
     }
   });
 
+  it("goes on to stop the tab's splits when its own shell belongs to another thread", async () => {
+    const saved = new Map<string, string>();
+    vi.stubGlobal("sessionStorage", {
+      getItem: (key: string) => saved.get(key) ?? null,
+      setItem: (key: string, value: string) => void saved.set(key, value),
+      removeItem: (key: string) => void saved.delete(key),
+    });
+    try {
+      const held = terminalId("50000000-0000-4000-8000-0000000000e1");
+      const split = terminalId("50000000-0000-4000-8000-0000000000e2");
+      const tabId = "d0000000-0000-4000-8000-0000000000e3";
+      writeTerminalSplits(tabId, String(held), {
+        kind: "split",
+        direction: "right",
+        first: { kind: "shell", terminalId: String(held) },
+        second: { kind: "shell", terminalId: String(split) },
+      });
+      const { client, sent } = host((command) =>
+        "terminalId" in command && String(command.terminalId) === String(held)
+          ? {
+              kind: "operation-failed",
+              operationId: command.operationId,
+              failure: {
+                category: "unauthorized",
+                message: "Terminal belongs to another code thread.",
+              },
+            }
+          : undefined,
+      );
+
+      // Nothing this window reaches is left running by the close, so it goes.
+      await expect(
+        closeTerminalTab({
+          client,
+          tab: { id: tabId, threadId, terminalId: held },
+          checkoutId: () => threadCheckout,
+        }),
+      ).resolves.toBe(true);
+      expect(stoppedIds(sent)).toEqual([String(held), String(split)]);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("asks about a shell the tab started in its own shell's place before it stops it", async () => {
     const saved = new Map<string, string>();
     vi.stubGlobal("sessionStorage", {

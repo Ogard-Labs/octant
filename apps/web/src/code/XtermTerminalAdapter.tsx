@@ -203,6 +203,8 @@ export function XtermTerminalAdapter(props: XtermTerminalAdapterProps) {
   const latestKeybindings = useRef(keybindings);
   const latestProps = useRef(props);
   const paneChordClaimed = useRef(false);
+  // The pane chord pressed here and not yet let go.
+  const paneChordHeld = useRef<string | undefined>(undefined);
   const latestTypography = useRef(typography);
   const latestColors = useRef(colors);
   const session = useRef<XtermAdapterSession | undefined>(undefined);
@@ -352,14 +354,20 @@ export function XtermTerminalAdapter(props: XtermTerminalAdapterProps) {
               // Held down, the chord repeats: what it creates or closes
               // happens once, and its repeats are claimed with it, doing
               // nothing, so a held chord neither opens a row of splits nor
-              // types into the shell.
+              // types into the shell. Repeats of a press another terminal
+              // took, whose split or close moved focus here, are claimed too:
+              // Control+Shift+D reaching the new shell would end it.
               if (event.type === "keydown" && event.repeat) {
-                if (paneChordClaimed.current) event.preventDefault();
-                return paneChordClaimed.current;
+                const claimed = paneChordHeld.current !== action || paneChordClaimed.current;
+                if (claimed) event.preventDefault();
+                return claimed;
               }
               if (event.type === "keydown") {
+                paneChordHeld.current = action;
                 paneChordClaimed.current = latestProps.current.onCommand?.(action) === true;
                 if (paneChordClaimed.current) event.preventDefault();
+              } else if (event.type === "keyup") {
+                paneChordHeld.current = undefined;
               }
               return paneChordClaimed.current;
             }

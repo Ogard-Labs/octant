@@ -57,6 +57,12 @@ export function WorkProjectTerminal(props: {
         forget();
         void client.execute({ kind: "stop", projectId, terminalId }).catch(() => undefined);
       };
+      // A tool that moved to the other panel mounted again there and
+      // reattached this shell, which is still remembered; one that closed
+      // forgot it, and then nothing reaches the shell, so it stops.
+      const abandon = () => {
+        if (String(knownWorkDockShell(place)) !== String(terminalId)) stop();
+      };
       // Remembered before the start is answered: the host runs the shell for
       // its thread's life whether or not a window claims it, so a window that
       // reloads meanwhile reattaches it rather than starting a second beside
@@ -87,22 +93,23 @@ export function WorkProjectTerminal(props: {
           }
           return;
         }
-        // A tool closed while its shell started leaves no tab to reach it.
         if (!current) {
-          stop();
+          abandon();
           return;
         }
         setShell({ kind: "open", terminalId, startedHere: true });
       } catch {
         // The reply was lost, not necessarily the start: stop whatever began.
-        stop();
-        if (current) {
-          setShell({
-            kind: "refused",
-            message: "The Project terminal could not be started.",
-            retry: true,
-          });
+        if (!current) {
+          abandon();
+          return;
         }
+        stop();
+        setShell({
+          kind: "refused",
+          message: "The Project terminal could not be started.",
+          retry: true,
+        });
       }
     };
     const known = knownWorkDockShell(place);
