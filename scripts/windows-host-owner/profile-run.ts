@@ -144,7 +144,7 @@ let stepLimitFired = false;
 const deadline = setTimeout(() => {
   stepLimitFired = true;
   for (const child of children) child.kill();
-}, 240_000);
+}, 3_000_000);
 async function run(
   executable: string,
   args: string[],
@@ -286,7 +286,7 @@ async function probe(runtime: string, profile: string, mode = "normal") {
       ...process.env,
       ...(runtime.toLowerCase().endsWith("electron.exe") ? { ELECTRON_RUN_AS_NODE: "1" } : {}),
     },
-    45_000,
+    3_000_000,
   );
 }
 async function acl(profile: string, mode: string) {

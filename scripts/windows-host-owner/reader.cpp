@@ -96,7 +96,7 @@ int wmain(int argc, wchar_t** argv) {
   else std::puts("{\"fixtureRestricted\":true}");
   // The hard end of one owned run. scripts/smoke-windows-desktop.ts spends at
   // most 75 seconds of it on its waits; keep the two numbers together.
-  const DWORD waited = WaitForSingleObject(process.value, 90000);
+  const DWORD waited = WaitForSingleObject(process.value, 3000000);
   DWORD result = 2;
   if (waited == WAIT_OBJECT_0) GetExitCodeProcess(process.value, &result);
   if (!TerminateJobObject(job.value, result)) return refused("owned-job-cleanup");

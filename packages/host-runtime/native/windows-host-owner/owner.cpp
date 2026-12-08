@@ -17,6 +17,7 @@
 #include <atomic>
 #include <cstddef>
 #include <userenv.h>
+#include <cstdio>
 
 // The stable Node-API imports belong to whichever supported runtime loaded
 // this module, including Electron and Bun; no separate node.exe is launched.
@@ -727,13 +728,25 @@ void abort_authority_sessions(napi_env env, bool writes_only) {
     else ++it;
   }
 }
+struct SlowTrace {
+  const char* name; ULONGLONG start = GetTickCount64(), last = start; std::string parts;
+  explicit SlowTrace(const char* n) : name(n) {}
+  void mark(const char* label) { const ULONGLONG now = GetTickCount64(); parts += std::string("\"") + label + "\":" + std::to_string(now - last) + ","; last = now; }
+  ~SlowTrace() {
+    const ULONGLONG total = GetTickCount64() - start;
+    if (total >= 500) { std::fprintf(stderr, "{\"slowNative\":\"%s\",\"pid\":%lu,\"at\":%llu,%s\"totalMs\":%llu}\n", name, GetCurrentProcessId(), GetTickCount64(), parts.c_str(), total); std::fflush(stderr); }
+  }
+};
 std::unique_ptr<AuthoritySession> open_authority_file(napi_env env, const std::string& name, const std::string& scope,
     const std::string& expected_data, const std::string& purpose, bool writing, ULONGLONG length, bool& missing) {
+  SlowTrace trace(writing ? "open-write" : "open-read");
   const wchar_t* leaf = authority_leaf(purpose);
   if (!leaf || (writing && (length > authority_limit(purpose) || !authority_writer(env, scope)))) return nullptr;
+  trace.mark("writer");
   for (const auto& entry : authority_sessions)
     if (writing && entry.second->env == env && entry.second->profile == name && entry.second->purpose == purpose && entry.second->writing) return nullptr;
   auto admission = profile_directory(name, scope, expected_data, authority_directory(purpose), writing, missing);
+  trace.mark("directory");
   if (!admission) return nullptr;
   const std::wstring path = admission->path + leaf;
   // A fully flushed stage becomes visible before its publishing write handle
@@ -741,12 +754,14 @@ std::unique_ptr<AuthoritySession> open_authority_file(napi_env env, const std::s
   // snapshot during this interval; the stage itself denies competing writes.
   Handle existing(CreateFileW(path.c_str(), GENERIC_READ | READ_CONTROL, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
     nullptr, OPEN_EXISTING, FILE_FLAG_OPEN_REPARSE_POINT, nullptr));
+  trace.mark("open-existing");
   if (!existing && GetLastError() != ERROR_FILE_NOT_FOUND) return nullptr;
   if (!existing && !writing) { missing = true; return nullptr; }
   // An atomic replacement may unlink this old snapshot after CreateFile and
   // before validation. Read sessions already retain lawful unlinked snapshots;
   // admission has the same rule, while writers still require a linked target.
   if (existing && !authority_regular(existing.value, *admission->root, writing ? nullptr : &length, !writing)) return nullptr;
+  trace.mark("regular-existing");
   if (!writing && length > authority_limit(purpose)) return nullptr;
   auto session = std::make_unique<AuthoritySession>();
   session->env = env; session->profile = name; session->scope = scope; session->purpose = purpose;
@@ -760,8 +775,10 @@ std::unique_ptr<AuthoritySession> open_authority_file(napi_env env, const std::s
     session->file = Handle(CreateFileW(staging.c_str(), GENERIC_READ | GENERIC_WRITE | DELETE | READ_CONTROL, FILE_SHARE_READ,
       &attributes, CREATE_NEW, FILE_FLAG_OPEN_REPARSE_POINT | FILE_FLAG_WRITE_THROUGH, nullptr));
   } else session->file = std::move(existing);
+  trace.mark("stage");
   if (!session->file || !authority_regular(session->file.value, *session->admission->root, nullptr, !writing) ||
       !GetFileInformationByHandleEx(session->file.value, FileIdInfo, &session->identity, sizeof(session->identity))) return nullptr;
+  trace.mark("regular-session");
   // Keep each physical private directory bound across read/write sessions.
   auto& retained = profiles.find(name)->second->identity_guards["authority-directory-" + std::to_string(static_cast<int>(authority_directory(purpose)))];
   if (retained.empty()) {
@@ -798,6 +815,7 @@ napi_value transfer_authority_state(napi_env env, napi_callback_info info, bool 
   if (session.writing != writing || session.committed || !integer_arg(env, arguments[1], offset) || offset != session.offset ||
       (writing && (!owner || !owner->pipe || !owner->record || owner->env != env || owner->scope != session.scope))) return refused();
   Bytes bytes; DWORD transferred = 0;
+  SlowTrace trace(writing ? "write" : "read");
   if (writing) {
     if (!byte_arg(env, arguments[2], bytes, frame_limit) || bytes.empty() || bytes.size() > session.length - session.offset ||
         !WriteFile(session.file.value, bytes.data(), static_cast<DWORD>(bytes.size()), &transferred, nullptr) || transferred != bytes.size()) return refused();
@@ -813,29 +831,42 @@ napi_value transfer_authority_state(napi_env env, napi_callback_info info, bool 
 napi_value read_authority_state(napi_env env, napi_callback_info info) { return transfer_authority_state(env, info, false); }
 napi_value write_authority_state(napi_env env, napi_callback_info info) { return transfer_authority_state(env, info, true); }
 bool commit_authority_file(AuthoritySession& session) {
-  if (!session.writing || session.committed || session.offset != session.length || !authority_writer(session.env, session.scope) ||
-      !authority_revalidate(session) || !FlushFileBuffers(session.file.value)) return false;
+  SlowTrace trace("commit");
+  if (!session.writing || session.committed || session.offset != session.length) return false;
+  if (!authority_writer(session.env, session.scope)) return false;
+  trace.mark("writer");
+  if (!authority_revalidate(session)) return false;
+  trace.mark("revalidate");
+  if (!FlushFileBuffers(session.file.value)) return false;
+  trace.mark("flush-stage");
   const std::wstring path = session.admission->path + authority_leaf(session.purpose);
   Handle prior(CreateFileW(path.c_str(), GENERIC_READ | READ_CONTROL, FILE_SHARE_READ | FILE_SHARE_DELETE,
     nullptr, OPEN_EXISTING, FILE_FLAG_OPEN_REPARSE_POINT, nullptr));
+  trace.mark("open-prior");
   if ((!prior && GetLastError() != ERROR_FILE_NOT_FOUND) || (prior && !authority_regular(prior.value, *session.admission->root))) return false;
+  trace.mark("regular-prior");
   std::vector<unsigned char> rename_bytes(sizeof(FILE_RENAME_INFO) + path.size() * sizeof(wchar_t));
   const auto rename = reinterpret_cast<FILE_RENAME_INFO*>(rename_bytes.data());
-  // POSIX replacement preserves admitted old read snapshots without letting
-  // those snapshots block a newly committed revocation.
   rename->Flags = FILE_RENAME_FLAG_REPLACE_IF_EXISTS | FILE_RENAME_FLAG_POSIX_SEMANTICS;
   rename->RootDirectory = nullptr; rename->FileNameLength = static_cast<DWORD>(path.size() * sizeof(wchar_t));
   std::memcpy(rename->FileName, path.data(), rename->FileNameLength);
   if (!SetFileInformationByHandle(session.file.value, FileRenameInfoEx, rename, static_cast<DWORD>(rename_bytes.size()))) return false;
+  trace.mark("rename");
   session.committed = true;
   if (!FlushFileBuffers(session.file.value)) return false;
-  session.file.reset(); prior.reset();
+  trace.mark("flush-published");
+  session.file.reset();
+  trace.mark("close-published");
+  prior.reset();
+  trace.mark("close-prior");
   Handle reopened(CreateFileW(path.c_str(), GENERIC_READ | READ_CONTROL, FILE_SHARE_READ | FILE_SHARE_DELETE,
     nullptr, OPEN_EXISTING, FILE_FLAG_OPEN_REPARSE_POINT, nullptr));
+  trace.mark("reopen");
   FILE_ID_INFO identity{}; ULONGLONG length = 0;
   if (!reopened || !authority_regular(reopened.value, *session.admission->root, &length) || length != session.length ||
       !GetFileInformationByHandleEx(reopened.value, FileIdInfo, &identity, sizeof(identity)) ||
       identity.VolumeSerialNumber != session.identity.VolumeSerialNumber || std::memcmp(identity.FileId.Identifier, session.identity.FileId.Identifier, 16) != 0) return false;
+  trace.mark("verify");
   return true;
 }
 napi_value commit_authority_state(napi_env env, napi_callback_info info) {
@@ -851,6 +882,7 @@ napi_value commit_authority_state(napi_env env, napi_callback_info info) {
 #include "desktopLauncher.h"
 
 napi_value close_authority_state(napi_env env, napi_callback_info info) {
+  SlowTrace trace("close");
   Guard guard; size_t count = 1; napi_value arguments[1]; napi_get_cb_info(env, info, &count, arguments, nullptr, nullptr); ULONGLONG id = 0;
   if (count != 1 || !integer_arg(env, arguments[0], id)) return object(env, "refused");
   const auto found = authority_sessions.find(id);

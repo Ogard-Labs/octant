@@ -123,6 +123,7 @@ try {
     );
     // A separate process can read during the native rename/flush/close interval;
     // a worker shares the binding's process lock and cannot exercise this race.
+    for (let repeat = 0; repeat < 60; repeat++) {
     const readerSpawned = performance.now();
     const reader = spawn(
       process.execPath,
@@ -194,6 +195,15 @@ try {
         if (receipt === undefined) throw Error("Owned publication record disappeared.");
         await publisher.writeHostInfo({ ...receipt, serverVersion: `fixture-${publication}` });
         const ms = performance.now() - began;
+        if (ms > 400)
+          console.log(
+            JSON.stringify({
+              reproSlowPublication: publication,
+              repeat,
+              ms: Math.ceil(ms),
+              steps: Object.fromEntries([...steps].map(([k, v]) => [k, Math.ceil(v)])),
+            }),
+          );
         if (ms > slowest.ms) {
           const [step, stepMs] = [...steps].reduce<[string, number]>(
             (a, b) => (b[1] > a[1] ? b : a),
@@ -249,6 +259,8 @@ try {
       if (!readerJoined) reader.kill();
       await readerExit.catch(() => undefined);
     }
+    }
+    console.log(JSON.stringify({ reproRepeatsPassed: 60 }));
     await startup.clearProjections({ instanceId: randomUUID() });
     check(
       (await startup.readHostInfo())?.instanceId === ownership.receipt.instanceId,
