@@ -1868,10 +1868,11 @@ describe("extended issue creation and linking for GitHub and Linear", () => {
     expect(agentCreateLinear).toHaveBeenCalledTimes(1);
   });
 
-  it("writes to a linked issue, an unlinked one and a new one with no card when the Project never set its switch, and asks once it is turned off", async () => {
+  it("writes to a linked issue, an unlinked one and a new one with no card outside Strict when the Project never set its switch, asks once it is turned off, and under Strict still asks for the unlinked and the new one", async () => {
     const linked: LinkedIssueRef = { forge: "linear", identifier: "ENG-1", issueId: "lin-1" };
     const other: LinkedIssueRef = { forge: "linear", identifier: "ENG-2", issueId: "lin-2" };
     const project: { agentsMayUpdateIssues?: boolean } = {};
+    let strict = false;
     const ask = vi.fn(async (_summary: string) => "denied" as const);
     const agentComment = vi.fn(async () => ({ status: "applied" as const }));
     const agentCreateLinear = vi.fn(async (_threadId: string, input: { title: string }) => ({
@@ -1884,6 +1885,7 @@ describe("extended issue creation and linking for GitHub and Linear", () => {
       linked: () => [linked],
       projectAllowsUpdates: () => codeProjectAgentsMayUpdateIssues({ type: "code", ...project }),
       readOutsideContent: () => false,
+      readStrict: () => strict,
       ask,
       allowUnlinked: true,
       writes: {
@@ -1921,6 +1923,18 @@ describe("extended issue creation and linking for GitHub and Linear", () => {
     for (const result of await writeAll()) expect(result).toMatchObject({ isError: true });
     expect(ask).toHaveBeenCalledTimes(3);
     expect(agentComment).toHaveBeenCalledTimes(2);
+    expect(agentCreateLinear).toHaveBeenCalledTimes(1);
+
+    // Under Strict the switch still stands in for the linked issue's ask, but
+    // an unlinked issue and a new one ask below Full access as they always have.
+    delete project.agentsMayUpdateIssues;
+    strict = true;
+    const [linkedResult, otherResult, created] = await writeAll();
+    expect(linkedResult).toMatchObject({ isError: false });
+    expect(otherResult).toMatchObject({ isError: true });
+    expect(created).toMatchObject({ isError: true });
+    expect(ask).toHaveBeenCalledTimes(5);
+    expect(agentComment).toHaveBeenCalledTimes(3);
     expect(agentCreateLinear).toHaveBeenCalledTimes(1);
   });
 });

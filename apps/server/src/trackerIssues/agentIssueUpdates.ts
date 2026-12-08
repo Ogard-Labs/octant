@@ -38,6 +38,12 @@ export interface AgentIssueUpdates {
   readonly projectAllowsUpdates: () => boolean;
   /** Whether the thread has read outside content under Strict; absent reads as marked. */
   readonly readOutsideContent: () => boolean;
+  /**
+   * Whether the thread runs under Strict, read at each write. Under Strict an
+   * unlinked or new issue asks below Full access whatever the Project's switch
+   * says. Absent reads as Strict.
+   */
+  readonly readStrict?: () => boolean;
   /** Asks the person in the thread, showing the whole summary. */
   readonly ask: (
     summary: string,
@@ -145,6 +151,7 @@ async function runAgentIssueLink(input: {
     projectAllowsUpdates: input.updates.projectAllowsUpdates(),
     readOutsideContent: input.updates.readOutsideContent(),
     allowUnlinked: true,
+    strict: input.updates.readStrict?.() !== false,
   });
   if (decision.decision === "refuse") {
     return failure("plan-mode-read-only", "Plan does not change linked issues.");
@@ -194,6 +201,7 @@ async function runAgentIssueUnlink(input: {
     projectAllowsUpdates: input.updates.projectAllowsUpdates(),
     readOutsideContent: input.updates.readOutsideContent(),
     allowUnlinked: true,
+    strict: input.updates.readStrict?.() !== false,
   });
   if (decision.decision === "refuse") {
     return failure("plan-mode-read-only", "Plan does not change linked issues.");
@@ -253,15 +261,17 @@ async function runAgentIssueCreate(input: {
   if (body !== undefined && Buffer.byteLength(body) > 16 * 1024) {
     return failure("invalid-issue", "An issue description must be at most 16 KB.");
   }
-  // Gated as a write to an issue is: Full access creates, and below it the
-  // Project's "Agents may update linked issues" stands in for the ask on a
-  // thread that has not read outside content under Strict.
+  // Full access creates. Outside Strict it is gated as a write to an issue
+  // is: the Project's "Agents may update linked issues" stands in for the ask.
+  // Under Strict a new issue asks below Full access, as it always has.
   const asks =
-    decidePullRequestComment({
-      fullAccess: posture === "full-access",
-      projectAllowsComments: input.updates.projectAllowsUpdates(),
-      readOutsideContent: input.updates.readOutsideContent(),
-    }) === "ask";
+    posture !== "full-access" &&
+    (input.updates.readStrict?.() !== false ||
+      decidePullRequestComment({
+        fullAccess: false,
+        projectAllowsComments: input.updates.projectAllowsUpdates(),
+        readOutsideContent: input.updates.readOutsideContent(),
+      }) === "ask");
   if (asks) {
     const scope =
       input.issue.forge === "github"
@@ -373,6 +383,7 @@ export async function runAgentIssueUpdate(input: {
     linked: input.updates.linked(),
     projectAllowsUpdates: input.updates.projectAllowsUpdates(),
     readOutsideContent: input.updates.readOutsideContent(),
+    strict: input.updates.readStrict?.() !== false,
     ...(input.updates.allowUnlinked === undefined
       ? {}
       : { allowUnlinked: input.updates.allowUnlinked }),

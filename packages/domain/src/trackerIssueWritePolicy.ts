@@ -89,9 +89,11 @@ export type AgentIssueUpdateDecision =
  * unlinked ones, Plan refuses it, and otherwise it is gated as a pull-request
  * comment is: Full access writes, and below it the Project's
  * `agentsMayUpdateIssues` choice stands in for the ask only on a thread that
- * has not read outside content under Strict. An unlinked issue is gated the
- * same way: Octant's own tools show no card outside Strict (maintainer
- * decision, 2026-12-07), and the switch is how the person brings the ask back.
+ * has not read outside content under Strict. Outside Strict an unlinked
+ * issue is gated the same way: Octant's own tools show no card outside Strict
+ * (maintainer decision, 2026-12-07), and the switch is how the person brings
+ * the ask back. Under Strict an unlinked issue asks below Full access whatever
+ * the switch says, as it always has.
  */
 export function decideAgentIssueUpdate(input: {
   readonly posture: ProviderExecutionPolicy;
@@ -99,13 +101,16 @@ export function decideAgentIssueUpdate(input: {
   readonly linked: ReadonlyArray<LinkedIssueRef>;
   readonly projectAllowsUpdates: boolean;
   readonly readOutsideContent: boolean;
-  /** When true, allows updating an unlinked issue in the bound repo/team, gated as a linked one is. */
+  /** When true, allows updating an unlinked issue in the bound repo/team. */
   readonly allowUnlinked?: boolean;
+  /** Whether the thread runs under Strict; absent reads as Strict. */
+  readonly strict?: boolean;
 }): AgentIssueUpdateDecision {
   if (input.posture === "plan") return { decision: "refuse", reason: "plan" };
   const isLinked = input.linked.some((linked) => sameLinkedIssue(linked, input.issue));
-  if (!isLinked && input.allowUnlinked !== true) {
-    return { decision: "refuse", reason: "not-linked" };
+  if (!isLinked) {
+    if (input.allowUnlinked !== true) return { decision: "refuse", reason: "not-linked" };
+    if (input.strict !== false && input.posture !== "full-access") return { decision: "ask" };
   }
   const comment = decidePullRequestComment({
     fullAccess: input.posture === "full-access",

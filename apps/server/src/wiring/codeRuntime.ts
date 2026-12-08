@@ -834,6 +834,7 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
             return codeProjectAgentsMayUpdateIssues(project);
           },
           readOutsideContent: input.readOutsideContent,
+          readStrict: () => resolveThreadStrict(threadId),
           ask: input.ask,
           writes: linkedIssues.writes,
           allowUnlinked: true,
