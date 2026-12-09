@@ -41,36 +41,50 @@ interface SharedWorker {
   readonly pdfWorker: PDFWorker;
   /** Set by a fatal worker error or a timeout: the next open starts a new one. */
   broken: boolean;
+  /** The documents opening or open on it. It is ended only once none is. */
+  users: number;
 }
 
 // One worker for every document, passed to each by `worker:` so that no
 // document's loading task owns it. Letting each task make its own from a
 // shared port meant closing one PDF while it loaded tore the worker down under
-// the next, which then read as damaged.
+// the next, which then read as damaged. For the same reason a worker that
+// broke or timed out is ended only once no other document is still on it: a
+// late timeout from a PDF already closed ended the worker a newer one used.
 let shared: SharedWorker | undefined;
 
-function workerForOpen(): PDFWorker {
-  if (shared !== undefined && !shared.broken) return shared.pdfWorker;
-  retireWorker();
-  const port = startPdfWorker();
-  const next: SharedWorker = { port, pdfWorker: PDFWorker.create({ port }), broken: false };
-  port.addEventListener("error", () => {
-    next.broken = true;
-  });
-  shared = next;
-  return next.pdfWorker;
+function acquireWorker(): SharedWorker {
+  if (shared === undefined || shared.broken) {
+    const old = shared;
+    shared = undefined;
+    if (old !== undefined) endIfIdle(old);
+    const port = startPdfWorker();
+    const next: SharedWorker = {
+      port,
+      pdfWorker: PDFWorker.create({ port }),
+      broken: false,
+      users: 0,
+    };
+    port.addEventListener("error", () => {
+      next.broken = true;
+    });
+    shared = next;
+  }
+  shared.users += 1;
+  return shared;
 }
 
-function retireWorker(): void {
-  const old = shared;
-  shared = undefined;
-  if (old === undefined) return;
-  old.pdfWorker.destroy();
-  old.port.terminate();
+function releaseWorker(worker: SharedWorker): void {
+  worker.users -= 1;
+  endIfIdle(worker);
 }
 
-function markBroken(): void {
-  if (shared !== undefined) shared.broken = true;
+/** Ends a worker no document uses that is broken or no longer the shared one. */
+function endIfIdle(worker: SharedWorker): void {
+  if (worker.users > 0 || (worker === shared && !worker.broken)) return;
+  if (worker === shared) shared = undefined;
+  worker.pdfWorker.destroy();
+  worker.port.terminate();
 }
 
 type Bounded<T> = { readonly status: "done"; readonly value: T } | { readonly status: "timed-out" };
@@ -118,11 +132,17 @@ export type PdfOpenOutcome =
   | { readonly status: "unreadable" };
 
 export async function openPdf(bytes: Uint8Array): Promise<PdfOpenOutcome> {
+  let worker: SharedWorker;
+  try {
+    worker = acquireWorker();
+  } catch {
+    return { status: "unreadable" };
+  }
   let task: PDFDocumentLoadingTask;
   try {
     task = getDocument({
       data: bytes,
-      worker: workerForOpen(),
+      worker: worker.pdfWorker,
       enableXfa: false,
       useWasm: false,
       isOffscreenCanvasSupported: true,
@@ -135,7 +155,8 @@ export async function openPdf(bytes: Uint8Array): Promise<PdfOpenOutcome> {
       useWorkerFetch: false,
     });
   } catch {
-    markBroken();
+    worker.broken = true;
+    releaseWorker(worker);
     return { status: "unreadable" };
   }
   let opened: Bounded<PDFDocumentProxy>;
@@ -143,17 +164,20 @@ export async function openPdf(bytes: Uint8Array): Promise<PdfOpenOutcome> {
     opened = await bounded(task.promise);
   } catch (error) {
     void task.destroy().catch(() => undefined);
+    releaseWorker(worker);
     return error instanceof PasswordException ? { status: "password" } : { status: "damaged" };
   }
   if (opened.status === "timed-out") {
     void task.destroy().catch(() => undefined);
-    retireWorker();
+    worker.broken = true;
+    releaseWorker(worker);
     return { status: "unreadable" };
   }
-  return { status: "open", pages: pagesOf(opened.value) };
+  return { status: "open", pages: pagesOf(opened.value, worker) };
 }
 
-function pagesOf(pdf: PDFDocumentProxy): PdfPages {
+function pagesOf(pdf: PDFDocumentProxy, worker: SharedWorker): PdfPages {
+  let closed = false;
   return {
     pageCount: pdf.numPages,
     draw(pageNumber, canvas, cssWidth) {
@@ -177,7 +201,9 @@ function pagesOf(pdf: PDFDocumentProxy): PdfPages {
         (outcome): PdfDrawOutcome => {
           if (outcome.status === "done") return outcome.value;
           rendering?.cancel();
-          markBroken();
+          // A drawing let go of while it waited is no sign the worker is stuck.
+          if (cancelled) return { status: "cancelled" };
+          worker.broken = true;
           return { status: "failed" };
         },
         (): PdfDrawOutcome => (cancelled ? { status: "cancelled" } : { status: "failed" }),
@@ -204,7 +230,10 @@ function pagesOf(pdf: PDFDocumentProxy): PdfPages {
       }
     },
     close() {
+      if (closed) return;
+      closed = true;
       void pdf.loadingTask.destroy().catch(() => undefined);
+      releaseWorker(worker);
     },
   };
 }

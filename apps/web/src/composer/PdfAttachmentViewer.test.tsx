@@ -40,7 +40,7 @@ class FakeObserver {
 
 function fakePages(pageCount: number) {
   const cancels: Array<ReturnType<typeof vi.fn>> = [];
-  const draw = vi.fn((_page: number, canvas: HTMLCanvasElement) => {
+  const draw = vi.fn((_page: number, canvas: HTMLCanvasElement, _width: number) => {
     canvas.width = 600;
     canvas.height = 800;
     const cancel = vi.fn();
@@ -107,20 +107,77 @@ describe("PDF attachment viewer", () => {
     expect(canvas.width).toBe(600);
   });
 
-  it("keeps the pages no taller than the text preview, so Close and Download stay inside the dialog", () => {
-    // The dialog stops at 640px and scrolls past it. At 560px the pages, the
-    // title, the page count and the actions passed that, and an 800px-tall
-    // window drew the dialog with its actions below its edge.
+  it("draws a page at the width it is shown, and again when that width changes", async () => {
+    const sizers: Array<{ callback: ResizeObserverCallback; target?: Element }> = [];
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        readonly entry: { callback: ResizeObserverCallback; target?: Element };
+        constructor(callback: ResizeObserverCallback) {
+          this.entry = { callback };
+          sizers.push(this.entry);
+        }
+        observe(target: Element) {
+          this.entry.target = target;
+        }
+        disconnect() {}
+        unobserve() {}
+      },
+    );
+    const resize = (width: number) =>
+      act(() => {
+        for (const sizer of sizers)
+          sizer.callback(
+            [{ target: sizer.target, contentRect: { width } } as unknown as ResizeObserverEntry],
+            {} as ResizeObserver,
+          );
+      });
+    const { pages, draw, cancels } = fakePages(1);
+    vi.mocked(openPdf).mockResolvedValue({ status: "open", pages });
+    render(
+      <PdfAttachmentViewer bytes={10} name="manual.pdf" read={async () => new Blob(["%PDF"])} />,
+    );
+    await screen.findByRole("region", { name: "manual.pdf, 1 page" });
+    await waitFor(() => expect(sizers).toHaveLength(1));
+    FakeObserver.all[0]?.show(true);
+    // Nothing is drawn until the page's width is known.
+    expect(draw).not.toHaveBeenCalled();
+
+    resize(663.6);
+    await waitFor(() => expect(draw).toHaveBeenCalledOnce());
+    expect(draw.mock.calls[0]?.[2]).toBe(664);
+
+    resize(480);
+    // The old drawing is let go and the page drawn again at the new width.
+    expect(cancels[0]).toHaveBeenCalledOnce();
+    await waitFor(() => expect(draw).toHaveBeenCalledTimes(2));
+    expect(draw.mock.calls[1]?.[2]).toBe(480);
+  });
+
+  it("gives a PDF the reading measure and the window's height, with its pages scrolling inside", () => {
+    // At the text preview's 480px, a PDF at 1280×800 showed less than one page
+    // in a narrow dialog; at 560px the actions fell below the dialog's edge.
     const styles = readFileSync(
       resolve(process.cwd(), "src/composer/attachment-file-dialog.css"),
       "utf8",
     );
-    const capOf = (selector: string) =>
-      new RegExp(`${selector.replace(/[.>]/g, "\\$&")}\\s*\\{[^}]*max-height:\\s*([^;]+);`).exec(
+    const rule = (selector: string) =>
+      new RegExp(`(?:^|\\n)${selector.replace(/[.>()]/g, "\\$&")}\\s*\\{([^}]*)\\}`).exec(
         styles,
-      )?.[1];
-    const text = capOf(".attachment-file-dialog__body > .preview-viewer");
-    expect(text).toBe("min(480px, calc(100dvh - 240px))");
-    expect(capOf(".attachment-file-dialog__body > .pdf-attachment")).toBe(text);
+      )?.[1] ?? "";
+    const dialog = rule(".attachment-file-dialog--pdf");
+    expect(dialog).toMatch(/--octant-dialog-width:\s*var\(--oct-surface-measure\);/);
+    expect(dialog).toMatch(/--octant-dialog-height:\s*100dvh;/);
+    expect(dialog).toMatch(/flex-direction:\s*column;/);
+    expect(rule(".attachment-file-dialog--pdf > .attachment-file-dialog__body")).toMatch(
+      /flex:\s*1 1 auto;/,
+    );
+    // The title, the page count's row and the actions never give way.
+    expect(rule(".attachment-file-dialog--pdf > :not(.attachment-file-dialog__body)")).toMatch(
+      /flex:\s*none;/,
+    );
+    const region = rule(".attachment-file-dialog__body > .pdf-attachment");
+    expect(region).toMatch(/overflow:\s*auto;/);
+    expect(region).not.toMatch(/max-height/);
   });
 });

@@ -136,4 +136,50 @@ describe("opening a PDF attachment", () => {
     });
     expect(await openPdf(new Uint8Array([1]))).toEqual({ status: "unreadable" });
   });
+
+  it("keeps the worker a newer PDF is on when a PDF let go of mid-load times out later", async () => {
+    vi.useFakeTimers();
+    const { openPdf, PDF_WORK_TIMEOUT_MS } = await import("./pdfDocument");
+    const stuck = task(new Promise(() => undefined));
+    pdfjs.getDocument
+      .mockReturnValueOnce(stuck)
+      .mockReturnValueOnce(task(Promise.resolve(document(2))))
+      .mockReturnValueOnce(task(Promise.resolve(document(1))));
+
+    // The first PDF's dialog closed while it loaded; the second opened on the same worker.
+    const first = openPdf(new Uint8Array([1]));
+    const second = await openPdf(new Uint8Array([2]));
+    expect(second.status).toBe("open");
+    await vi.advanceTimersByTimeAsync(PDF_WORK_TIMEOUT_MS);
+    expect(await first).toEqual({ status: "unreadable" });
+    expect(ports.started[0]?.terminate).not.toHaveBeenCalled();
+    expect(pdfjs.workers[0]?.destroy).not.toHaveBeenCalled();
+
+    // The next PDF is not sent to the worker that timed out, and that worker
+    // ends once the PDF still on it closes.
+    expect(await openPdf(new Uint8Array([3]))).toMatchObject({ status: "open" });
+    expect(ports.startPdfWorker).toHaveBeenCalledTimes(2);
+    if (second.status === "open") second.pages.close();
+    expect(ports.started[0]?.terminate).toHaveBeenCalledOnce();
+    expect(ports.started[1]?.terminate).not.toHaveBeenCalled();
+  });
+
+  it("keeps the worker when a drawing let go of while it waited for its page times out", async () => {
+    vi.useFakeTimers();
+    const { openPdf, PDF_WORK_TIMEOUT_MS } = await import("./pdfDocument");
+    const waiting = { ...document(3), getPage: vi.fn(() => new Promise(() => undefined)) };
+    pdfjs.getDocument
+      .mockReturnValueOnce(task(Promise.resolve(waiting)))
+      .mockReturnValueOnce(task(Promise.resolve(document(1))));
+    const opened = await openPdf(new Uint8Array([1]));
+    if (opened.status !== "open") throw new Error("The PDF did not open.");
+
+    const drawing = opened.pages.draw(1, {} as HTMLCanvasElement, 600);
+    drawing.cancel();
+    await vi.advanceTimersByTimeAsync(PDF_WORK_TIMEOUT_MS);
+    expect(await drawing.done).toEqual({ status: "cancelled" });
+
+    expect(await openPdf(new Uint8Array([2]))).toMatchObject({ status: "open" });
+    expect(ports.startPdfWorker).toHaveBeenCalledOnce();
+  });
 });

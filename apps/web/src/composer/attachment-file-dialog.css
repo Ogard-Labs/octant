@@ -40,16 +40,37 @@
   font-size: var(--oct-text-xs);
 }
 
-/* A PDF's pages, one under another at the text measure, scrolling inside the
-   dialog. A page keeps a page's room until it is drawn, so the scroll does not
-   jump as pages arrive. The pages stop where the text does: at 560px, with the
-   title, the page count and the actions, they passed the dialog's own 640px
-   and the dialog scrolled, with Close and Download below its edge in an
-   800px-tall window (attachment-pdf, 2026-12-09). */
+/* A PDF reads at a page's size: the dialog takes the surface's reading
+   measure and the window's height, inside the viewport's 24px margin every
+   dialog keeps. The title, the page count and the actions stay; the pages take
+   the height left and scroll inside it, so the dialog itself never scrolls.
+   At the text preview's 480px a page at 1280×800 showed less than a page. */
+.attachment-file-dialog--pdf {
+  --octant-dialog-width: var(--oct-surface-measure);
+  --octant-dialog-height: 100dvh;
+
+  display: flex;
+  flex-direction: column;
+}
+
+.attachment-file-dialog--pdf > .attachment-file-dialog__body {
+  flex: 1 1 auto;
+  grid-template-rows: minmax(0, 1fr) auto;
+}
+
+/* Only the pages give way. The title clips its own overflow, so as a flex
+   item it could shrink to nothing, and it did: the first capture at this size
+   drew the dialog with no title. */
+.attachment-file-dialog--pdf > :not(.attachment-file-dialog__body) {
+  flex: none;
+}
+
+/* A page keeps a page's room until it is drawn, so the scroll does not jump
+   as pages arrive. */
 .attachment-file-dialog__body > .pdf-attachment {
   display: grid;
   gap: var(--oct-space-3);
-  max-height: min(480px, calc(100dvh - 240px));
+  min-height: 0;
   overflow: auto;
   padding: var(--oct-space-3);
   border-radius: var(--oct-radius-md);

@@ -1285,7 +1285,13 @@ sandbox`, `Content-Disposition: attachment`, and `Cache-Control: private,
 no-store`, so a file is never rendered as a page with the app's origin and is
 not kept in the HTTP cache. It serves the sent file's original bytes, a
 picture's metadata included, unlike the picture read, whose pictures carry
-none. A sent picture's chip is drawn from the host's small picture in Chat and
+none. The Chat and Code attachment reads never answer with a type the
+caller names: Code serves an allow-listed picture or video type, PDF or plain
+text as itself and anything else as `application/octet-stream` with
+`Content-Disposition: attachment`; Chat serves the types its models take
+natively (plain text, PNG, JPEG, WebP, GIF and PDF) as themselves and anything
+else as `application/octet-stream`. Each sends `nosniff` and
+`Content-Security-Policy: default-src 'none'; sandbox`. A sent picture's chip is drawn from the host's small picture in Chat and
 Work, and from the file in Code, read once for each file and not again when
 the thread refreshes; the viewer reads the file (in Work the host's large
 picture) when a chip opens, together with the strip's other pictures so it can
@@ -1295,11 +1301,16 @@ first 200 KB and always drawn as text, never as HTML. One recorded as larger
 than the file preview's limit (`MAX_PREVIEW_EDITOR_BYTES`, 5 MiB) is not read:
 it says "This file is too large to preview." and offers **Download**. A PDF
 opens its pages in the same dialog, with **Download** beside them (maintainer
-decision, 2026-12-09: real pages must show). Its bytes come through the same
+decision, 2026-12-09: real pages must show). For a PDF the dialog takes a
+reading size: the surface reading measure (`--oct-surface-measure`, 880px)
+wide and the window's height, each inside the 24px margin every dialog keeps.
+The title, page count, **Close** and **Download** always show; the pages take
+the height left and scroll inside it, so the dialog itself never scrolls. Its bytes come through the same
 authorized read as any other file of its mode, and the pages are drawn in this
 window by PDF.js (`pdfjs-dist` 6.5.438, Apache-2.0, pinned exactly), each into
-a canvas while it is in or near the scrolling region's view and let go when
-it leaves, keeping its room so the scroll does not jump (holding every page
+a canvas at the width it is shown, times the screen's pixel ratio, and
+drawn again when that width changes, while it is in or near the scrolling
+region's view and let go when it leaves, keeping its room so the scroll does not jump (holding every page
 once seen cost up to 64 MB a page), named "Page N of M", with the page's words
 beside it for a screen reader. The pages scroll in one focusable region named
 for the file and its page count. A PDF past 8 MiB (the host's file preview
@@ -1308,7 +1319,9 @@ so and keep **Download**; past 10,000 pages (the host's PDF preview limit) the
 rest are not drawn. One worker serves every PDF. An open that takes longer
 than 20 seconds reads as unreadable, with **Download**, and a page that takes
 as long says it couldn't be drawn; either way the next PDF gets a new worker,
-so a file that never finishes cannot hold the next one. Any other kind opens a
+so a file that never finishes cannot hold the next one, and the old worker
+ends once no PDF still open is on it. A drawing let go of while it waited is
+not counted against its worker. Any other kind opens a
 dialog that says Octant can't show it here and offers **Download** when the
 bytes can be read.
 

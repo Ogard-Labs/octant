@@ -11,8 +11,12 @@ const MAX_PDF_ATTACHMENT_BYTES = 8 * 1024 * 1024;
 /** Pages past this are not drawn: the host's PDF preview reads no more. */
 const MAX_PDF_ATTACHMENT_PAGES = 10_000;
 
-/** The width a page is drawn at, in CSS pixels: the text dialog's measure. */
-const PAGE_WIDTH = 672;
+/**
+ * The width a page is drawn at, in CSS pixels, where the document cannot
+ * measure the page (a test's). Everywhere else a page is drawn at the width it
+ * is shown: drawn at a fixed 672px it was shown at 664px, scaled down and soft.
+ */
+const UNMEASURED_PAGE_WIDTH = 672;
 
 /** How far outside the scrolling region a page is drawn ahead of being seen. */
 const DRAW_AHEAD = "600px 0px";
@@ -147,6 +151,8 @@ function PdfPage(props: {
   const frame = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const [near, setNear] = useState(false);
+  // The page's shown width in whole CSS pixels; a change redraws it.
+  const [width, setWidth] = useState<number>();
   const [state, setState] = useState<PageState>("waiting");
   // The page's width over its height once drawn, so a released page keeps its
   // room and the scroll does not jump.
@@ -173,9 +179,24 @@ function PdfPage(props: {
   }, [region]);
 
   useEffect(() => {
+    const element = frame.current;
+    if (element === null) return;
+    if (typeof ResizeObserver === "undefined") {
+      setWidth(UNMEASURED_PAGE_WIDTH);
+      return;
+    }
+    const observer = new ResizeObserver((entries) => {
+      const shown = Math.round(entries.at(-1)?.contentRect.width ?? 0);
+      if (shown > 0) setWidth(shown);
+    });
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, []);
+
+  useEffect(() => {
     const target = canvas.current;
-    if (!near || target === null) return;
-    const drawing = pages.draw(pageNumber, target, PAGE_WIDTH);
+    if (!near || width === undefined || target === null) return;
+    const drawing = pages.draw(pageNumber, target, width);
     let current = true;
     void drawing.done.then((outcome) => {
       if (!current || outcome.status === "cancelled") return;
@@ -190,7 +211,7 @@ function PdfPage(props: {
       target.height = 0;
       setState("waiting");
     };
-  }, [near, pages, pageNumber]);
+  }, [near, pages, pageNumber, width]);
 
   useEffect(() => {
     if (!near || words !== "") return;

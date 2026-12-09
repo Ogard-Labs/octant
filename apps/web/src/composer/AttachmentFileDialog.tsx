@@ -123,9 +123,11 @@ export default function AttachmentFileDialog(props: AttachmentFileDialogProps) {
   return (
     <OctantDialog
       className={
-        shows || showsPdf
-          ? "attachment-file-dialog attachment-file-dialog--text"
-          : "attachment-file-dialog"
+        showsPdf
+          ? "attachment-file-dialog attachment-file-dialog--pdf"
+          : shows
+            ? "attachment-file-dialog attachment-file-dialog--text"
+            : "attachment-file-dialog"
       }
       initialFocus={close}
       label={props.name}
