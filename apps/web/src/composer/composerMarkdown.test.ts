@@ -79,13 +79,23 @@ describe("the prompt's Markdown layout", () => {
     expect(groups.size).toBe(1);
   });
 
-  it("three markers on each side read as bold and italic together", () => {
-    expect(words("***both***", "bold")).toEqual(["both"]);
-    expect(words("***both***", "italic")).toEqual(["both"]);
+  it("a run of three markers closes what is open, from the inside out", () => {
+    expect(words("***foo***", "bold")).toEqual(["foo"]);
+    expect(words("***foo***", "italic")).toEqual(["foo"]);
     expect(words("say ***both*** now", "italic")).toEqual(["both"]);
-    // An italic run inside a bold one still closes in its own order.
-    expect(words("**bold *both***", "italic")).toEqual(["both"]);
-    expect(words("**bold *both***", "bold")).toEqual(["bold ", "both"]);
+    // Bold, then italic inside it closing first.
+    expect(words("**foo *bar***", "bold")).toEqual(["foo ", "bar"]);
+    expect(words("**foo *bar***", "italic")).toEqual(["bar"]);
+    // Opened together, italic closing first.
+    expect(words("***foo* bar**", "italic")).toEqual(["foo"]);
+    expect(words("***foo* bar**", "bold")).toEqual(["foo", " bar"]);
+    // Opened together, bold closing first.
+    expect(words("***foo** bar*", "bold")).toEqual(["foo"]);
+    expect(words("***foo** bar*", "italic")).toEqual(["foo", " bar"]);
+    // Italic, then bold inside it closing first.
+    expect(words("*foo **bar***", "italic")).toEqual(["foo ", "bar"]);
+    expect(words("*foo **bar***", "bold")).toEqual(["bar"]);
+    expect(runsOf("***foo** bar*").join(" ")).not.toContain("*foo");
   });
 
   it("an underscore pair stays text and a link stays plain", () => {

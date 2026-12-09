@@ -258,8 +258,9 @@ export function markdownLayout(value: string, chips: ReadonlyArray<MarkdownRange
   return { lines, runs };
 }
 
-type Delimiter = "**" | "*" | "~~";
+type Delimiter = "*" | "~~";
 
+/** A run of `*` is one token of any length; `~~` and a backtick are fixed. */
 type Token =
   | { readonly type: Delimiter; readonly at: number; readonly length: number }
   | { readonly type: "`"; readonly at: number; readonly length: number };
@@ -284,28 +285,11 @@ function tokensOf(value: string, start: number, end: number): ReadonlyArray<Toke
     if (char === "`") {
       tokens.push({ type: "`", at, length: 1 });
       at += 1;
-    } else if (
-      char === "*" &&
-      value[at + 1] === "*" &&
-      value[at + 2] === "*" &&
-      value[at + 3] !== "*" &&
-      at + 2 < end &&
-      at > start &&
-      !SPACE.test(value[at - 1] ?? " ") &&
-      (at + 3 >= end || SPACE.test(value[at + 3] ?? " "))
-    ) {
-      // A run of three that can only close shuts the inner italic before the
-      // outer bold, so "***both***" (⌘I over a bold run) reads as both
-      // rather than bold around a literal "*both*".
-      tokens.push({ type: "*", at, length: 1 });
-      tokens.push({ type: "**", at: at + 1, length: 2 });
-      at += 3;
-    } else if (char === "*" && value[at + 1] === "*" && at + 1 < end) {
-      tokens.push({ type: "**", at, length: 2 });
-      at += 2;
     } else if (char === "*") {
-      tokens.push({ type: "*", at, length: 1 });
-      at += 1;
+      let length = 1;
+      while (at + length < end && value[at + length] === "*") length += 1;
+      tokens.push({ type: "*", at, length });
+      at += length;
     } else if (char === "~" && value[at + 1] === "~" && at + 1 < end) {
       tokens.push({ type: "~~", at, length: 2 });
       at += 2;
@@ -315,12 +299,6 @@ function tokensOf(value: string, start: number, end: number): ReadonlyArray<Toke
   }
   return tokens;
 }
-
-const MARK_OF: Readonly<Record<Delimiter, MarkdownMark>> = {
-  "**": "bold",
-  "*": "italic",
-  "~~": "strike",
-};
 
 function inlineRuns(
   value: string,
@@ -355,11 +333,13 @@ function inlineRuns(
   }
   // Emphasis: an opener has a word after it, a closer a word before it; the
   // nearest open marker of the same kind closes, dropping unclosed ones above
-  // it. Each kind keeps its own stack of places in the shared one, so finding
-  // the nearest opener never walks the others.
-  const stack: Array<Token> = [];
+  // it. A run of stars closes as many as it can, two at a time while both
+  // sides have two (bold) and one otherwise (italic), from the inside out, so
+  // "***a** b*" and "*a **b***" nest as written. Each kind keeps its own stack
+  // of places in the shared one, so finding the nearest opener never walks
+  // the others.
+  const stack: Array<{ type: Delimiter; at: number; left: number }> = [];
   const byType = new Map<Delimiter, Array<number>>([
-    ["**", []],
     ["*", []],
     ["~~", []],
   ]);
@@ -377,18 +357,27 @@ function inlineRuns(
     const after = value[token.at + token.length];
     const canClose = token.at > start && before !== undefined && !SPACE.test(before);
     const canOpen = token.at + token.length < end && after !== undefined && !SPACE.test(after);
-    const match = canClose ? (places.at(-1) ?? -1) : -1;
-    const opener = match === -1 ? undefined : stack[match];
-    if (opener !== undefined && token.at > opener.at + opener.length) {
-      truncate(match);
+    let at = token.at;
+    let left = token.length;
+    while (canClose && left > 0) {
+      const match = places.at(-1) ?? -1;
+      const opener = match === -1 ? undefined : stack[match];
+      if (opener === undefined || at <= opener.at + opener.left) break;
+      truncate(match + 1);
+      const used = type === "~~" ? 2 : left >= 2 && opener.left >= 2 ? 2 : 1;
+      opener.left -= used;
       pairs.push({
-        mark: MARK_OF[type],
-        open: { start: opener.at, end: opener.at + opener.length },
-        close: { start: token.at, end: token.at + token.length },
+        mark: type === "~~" ? "strike" : used === 2 ? "bold" : "italic",
+        open: { start: opener.at + opener.left, end: opener.at + opener.left + used },
+        close: { start: at, end: at + used },
       });
-    } else if (canOpen) {
+      at += used;
+      left -= used;
+      if (opener.left === 0) truncate(match);
+    }
+    if (left > 0 && canOpen && (left === token.length || type === "*")) {
       places.push(stack.length);
-      stack.push(token);
+      stack.push({ type, at, left });
     }
   }
   if (pairs.length === 0) return;

@@ -527,9 +527,11 @@ const TEXT_EDITING_CHORDS: ReadonlyMap<string, string> = new Map([
 ]);
 
 /**
- * The composer's formatting keys and its task box key with Markdown as you type. The composer acts
- * on them first, so a window action bound to one would never run from the
- * prompt, where these keys are most often pressed.
+ * The composer's formatting keys and its task box key. They are refused for
+ * every action whether or not Markdown as you type is on: while it is on the
+ * composer acts on them first, so an action bound to one would never run from
+ * the prompt, and an action that worked only while the switch was off would
+ * stop working the moment it was turned on.
  */
 const COMPOSER_FORMATTING_CHORDS: ReadonlyMap<string, string> = new Map([
   ["Mod+B", "Bold"],
