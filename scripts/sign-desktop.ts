@@ -325,9 +325,20 @@ function passkeyKeychainGroup(app: { readonly teamId: string; readonly bundleId:
 
 const TEAM_ID = /^[A-Z0-9]{10}$/;
 
+/** True when a profile entry names the value exactly or by a prefix ending in `*`. */
+function profileEntryCovers(entry: unknown, value: string): boolean {
+  return (
+    typeof entry === "string" &&
+    (entry === value || (entry.endsWith("*") && value.startsWith(entry.slice(0, -1))))
+  );
+}
+
 /**
  * The Keychain group passkeys are kept in, when the profile authorizes it,
  * or undefined. A profile lists groups exactly or by a prefix ending in `*`.
+ * The profile must also be issued to this team and this App ID: macOS refuses
+ * to launch an app whose embedded profile names another one, so a profile
+ * for a different App ID would turn a signed release into one that never opens.
  */
 export function passkeyKeychainGroupFromProfile(
   entitlements: unknown,
@@ -335,17 +346,23 @@ export function passkeyKeychainGroupFromProfile(
 ): string | undefined {
   if (!TEAM_ID.test(app.teamId) || typeof entitlements !== "object" || entitlements === null)
     return undefined;
-  const listed = (entitlements as { readonly "keychain-access-groups"?: unknown })[
-    "keychain-access-groups"
-  ];
+  const profile = entitlements as {
+    readonly "keychain-access-groups"?: unknown;
+    readonly "com.apple.application-identifier"?: unknown;
+    readonly "com.apple.developer.team-identifier"?: unknown;
+  };
+  if (profile["com.apple.developer.team-identifier"] !== app.teamId) return undefined;
+  if (
+    !profileEntryCovers(
+      profile["com.apple.application-identifier"],
+      `${app.teamId}.${app.bundleId}`,
+    )
+  )
+    return undefined;
+  const listed = profile["keychain-access-groups"];
   if (!Array.isArray(listed)) return undefined;
   const group = passkeyKeychainGroup(app);
-  const authorizes = listed.some(
-    (entry: unknown) =>
-      typeof entry === "string" &&
-      (entry === group || (entry.endsWith("*") && group.startsWith(entry.slice(0, -1)))),
-  );
-  return authorizes ? group : undefined;
+  return listed.some((entry: unknown) => profileEntryCovers(entry, group)) ? group : undefined;
 }
 
 /** Apple's entitlement for a browser that asks for passkeys on a site's behalf. */

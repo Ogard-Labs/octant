@@ -559,6 +559,13 @@ describe("passkey signing", () => {
   const group = `${teamId}.app.octant.desktop.webauthn`;
   const appPath = "/repo/out/Octant.app";
 
+  /** A profile's entitlements as Apple issues them for Stable's App ID. */
+  const issued = (entitlements: Record<string, unknown>) => ({
+    "com.apple.application-identifier": `${teamId}.app.octant.desktop`,
+    "com.apple.developer.team-identifier": teamId,
+    ...entitlements,
+  });
+
   /** Signs Stable through the packaging entry point and records every command. */
   async function sign(input: {
     readonly profile?: string;
@@ -621,7 +628,7 @@ describe("passkey signing", () => {
   it("embeds the profile before signing the app and gives the Keychain group to the app alone", async () => {
     const { argv, entitlementsFor, base } = await sign({
       profile: "/secrets/octant.provisionprofile",
-      profileEntitlements: { "keychain-access-groups": [`${teamId}.*`] },
+      profileEntitlements: issued({ "keychain-access-groups": [`${teamId}.*`] }),
     });
 
     const copy = argv.findIndex(
@@ -653,10 +660,10 @@ describe("passkey signing", () => {
     const entitlement = "<key>com.apple.developer.web-browser.public-key-credential</key>";
     const granted = await sign({
       profile: "/secrets/octant.provisionprofile",
-      profileEntitlements: {
+      profileEntitlements: issued({
         "keychain-access-groups": [group],
         "com.apple.developer.web-browser.public-key-credential": true,
-      },
+      }),
     });
     expect(granted.entitlementsFor.get(appPath)).toContain(entitlement);
     for (const [target, text] of granted.entitlementsFor)
@@ -665,10 +672,10 @@ describe("passkey signing", () => {
     for (const value of [false, "true", undefined]) {
       const withheld = await sign({
         profile: "/secrets/octant.provisionprofile",
-        profileEntitlements: {
+        profileEntitlements: issued({
           "keychain-access-groups": [group],
           "com.apple.developer.web-browser.public-key-credential": value,
-        },
+        }),
       });
       expect(withheld.entitlementsFor.get(appPath)).toContain("keychain-access-groups");
       expect(withheld.entitlementsFor.get(appPath)).not.toContain(entitlement);
@@ -678,8 +685,20 @@ describe("passkey signing", () => {
   it("signs as before and names no Keychain group when the profile does not authorize it", async () => {
     for (const profileEntitlements of [
       {},
-      { "keychain-access-groups": ["OTHERTEAM1.*"] },
-      { "keychain-access-groups": [`${teamId}.app.octant.desktop.other`] },
+      issued({ "keychain-access-groups": ["OTHERTEAM1.*"] }),
+      issued({ "keychain-access-groups": [`${teamId}.app.octant.desktop.other`] }),
+      // A profile for another App ID would stop the signed app from launching.
+      {
+        "com.apple.application-identifier": `${teamId}.app.octant.desktop.nightly`,
+        "com.apple.developer.team-identifier": teamId,
+        "keychain-access-groups": [group],
+      },
+      {
+        "com.apple.application-identifier": `${teamId}.app.octant.desktop`,
+        "com.apple.developer.team-identifier": "OTHERTEAM1",
+        "keychain-access-groups": [group],
+      },
+      { "keychain-access-groups": [group] },
     ]) {
       const { argv, entitlementsFor, base } = await sign({
         profile: "/secrets/octant.provisionprofile",
@@ -690,15 +709,29 @@ describe("passkey signing", () => {
     }
 
     const app = { teamId, bundleId: "app.octant.desktop" };
-    expect(passkeyKeychainGroupFromProfile({ "keychain-access-groups": [group] }, app)).toBe(group);
-    expect(passkeyKeychainGroupFromProfile({ "keychain-access-groups": ["*"] }, app)).toBe(group);
+    expect(
+      passkeyKeychainGroupFromProfile(issued({ "keychain-access-groups": [group] }), app),
+    ).toBe(group);
+    expect(passkeyKeychainGroupFromProfile(issued({ "keychain-access-groups": ["*"] }), app)).toBe(
+      group,
+    );
     expect(
       passkeyKeychainGroupFromProfile(
-        { "keychain-access-groups": [group] },
-        { ...app, teamId: "team" },
+        {
+          "com.apple.application-identifier": `${teamId}.*`,
+          "com.apple.developer.team-identifier": teamId,
+          "keychain-access-groups": [group],
+        },
+        app,
       ),
+    ).toBe(group);
+    expect(
+      passkeyKeychainGroupFromProfile(issued({ "keychain-access-groups": [group] }), {
+        ...app,
+        teamId: "team",
+      }),
     ).toBe(undefined);
-    expect(passkeyKeychainGroupFromProfile({ "keychain-access-groups": group }, app)).toBe(
+    expect(passkeyKeychainGroupFromProfile(issued({ "keychain-access-groups": group }), app)).toBe(
       undefined,
     );
     expect(passkeyKeychainGroupFromProfile(null, app)).toBe(undefined);

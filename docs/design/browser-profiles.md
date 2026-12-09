@@ -873,7 +873,8 @@ or shown to an agent, so the
 a provider only through the credential broker is unchanged.
 
 - **Octant's Keychain group.** A signed Stable build whose provisioning
-  profile authorizes Octant's Keychain group serves passkeys with Touch ID,
+  profile is issued to Stable's App ID and team and authorizes Octant's
+  Keychain group serves passkeys with Touch ID,
   kept in that group on this Mac and not synced. Each Browser profile's
   session, and each Private page's, gets the account choice: one matching
   passkey is used at once and the macOS prompt follows; several show a native
@@ -891,8 +892,11 @@ a provider only through the credential broker is unchanged.
   refused, a sign-in must use a credential the page allowed, and a result is
   discarded if the page navigated meanwhile. The wait ends at the page's own
   timeout, at most one hour (ten minutes when it names none), plus five
-  seconds. Conditional (autofill) requests stay with Chromium, so a page
-  cannot open the sheet unprompted.
+  seconds. Conditional (autofill) requests and conditional registrations stay
+  with Chromium, so a page cannot open the sheet unprompted. When the page
+  aborts a request, the page's promise rejects at once but the system sheet
+  stays until the person closes it, and a new request from that page is
+  refused meanwhile; the bridge has only the two calls, register and sign in.
 - **Limits.** Octant's own window and other contents outside a Browser page,
   such as Canvas frames and extension popups, get no account choice, so a
   discoverable sign-in there is cancelled. Cross-origin frames and

@@ -65,7 +65,9 @@ describe("passkey bridge preload", () => {
     expect(browserGet).toHaveBeenCalledWith(conditional);
     expect(await credentials.get({ password: true } as never)).toEqual({ browser: "get" });
     expect(await credentials.create({ password: {} } as never)).toEqual({ browser: "create" });
-    expect(browserCreate).toHaveBeenCalledTimes(1);
+    expect(await credentials.create(conditional as never)).toEqual({ browser: "create" });
+    expect(browserCreate).toHaveBeenLastCalledWith(conditional);
+    expect(browserCreate).toHaveBeenCalledTimes(2);
     expect(electron.invoke).not.toHaveBeenCalled();
 
     // A passkey sign-in goes to the main process as plain data and comes back

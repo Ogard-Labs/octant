@@ -195,7 +195,9 @@ export function installPasskeyBridge(calls: PasskeyBridgeCalls): void {
     });
 
   const create = (options?: CredentialCreationOptions): Promise<Credential | null> =>
-    isObject(options) && isObject(options.publicKey)
+    // A conditional create (an upgrade offered after a password sign-in) has
+    // no system sheet to show, so it stays with the browser.
+    isObject(options) && isObject(options.publicKey) && options.mediation !== "conditional"
       ? ceremony(calls.register, options.publicKey, options.signal).then(
           (credential) => credential as Credential,
         )
