@@ -1,5 +1,7 @@
+import { Schema } from "effect";
 import { validateQuestionnaireAnswer } from "@octant/domain";
 import {
+  QuestionnaireAnswerText,
   type EventActor,
   decodeNativeHarnessQuestion,
   decodeNativeHarnessQuestionId,
@@ -14,6 +16,8 @@ import {
 } from "@octant/contracts";
 import { whileAwaitingToolApproval } from "../toolEffects/toolEffectLedger";
 import type { NativeHarnessSessionStore } from "./nativeHarnessSessionStore";
+
+const isAnswerText = Schema.is(QuestionnaireAnswerText);
 
 /**
  * Under Strict, at most this many harness questions wait for a person at once
@@ -41,6 +45,12 @@ interface Waiter {
   /** The question asks for a secret; only a secret answer settles it. */
   readonly secret?: true;
   readonly resolve: (outcome: SettledQuestionOutcome, actor?: EventActor) => void;
+  /**
+   * Settles the question as cancelled whatever the journal does: for an asker
+   * nothing else will release, because its call was aborted or its thread
+   * withdrawn.
+   */
+  readonly release: () => void;
   readonly onAbort: () => void;
   readonly signal: AbortSignal | undefined;
 }
@@ -153,19 +163,35 @@ export class NativeHarnessQuestionStore {
     questionId: NativeHarnessQuestionId,
   ): Promise<SettledQuestionOutcome & { readonly questionId: NativeHarnessQuestionId }> {
     return new Promise((resolve) => {
-      const settle = (outcome: SettledQuestionOutcome, actor?: EventActor) => {
+      let settling = false;
+      const settle = (outcome: SettledQuestionOutcome, actor?: EventActor, aborted = false) => {
         const waiter = this.#waiters.get(String(questionId));
-        if (waiter === undefined) return;
+        if (waiter === undefined || settling) return;
+        settling = true;
+        // Journaled while the waiter still stands: a settlement that throws
+        // leaves the question waiting and answerable, never an asker that
+        // nothing can release. A secret answer goes back to the asker alone;
+        // the journal keeps only that the question was answered.
+        try {
+          this.#options.sessions.settleQuestion(
+            input.threadId,
+            questionId,
+            input.secret === true && outcome.status === "answered"
+              ? { status: "answered" }
+              : outcome,
+            actor,
+          );
+        } catch (error) {
+          // The call that asked is gone, and its abort fires once: kept
+          // waiting, the asker would never be released. The journal still
+          // shows the question pending, as after a restart, and an answer
+          // can settle it there.
+          if (!aborted) throw error;
+        } finally {
+          settling = false;
+        }
         this.#waiters.delete(String(questionId));
         waiter.signal?.removeEventListener("abort", waiter.onAbort);
-        // A secret answer goes back to the asker alone; the journal keeps
-        // only that the question was answered.
-        this.#options.sessions.settleQuestion(
-          input.threadId,
-          questionId,
-          input.secret === true && outcome.status === "answered" ? { status: "answered" } : outcome,
-          actor,
-        );
         try {
           this.#options.onSettled?.({ threadId: input.threadId, questionId: String(questionId) });
         } catch {
@@ -178,7 +204,8 @@ export class NativeHarnessQuestionStore {
         ...(input.questionnaire === undefined ? {} : { questionnaire: input.questionnaire }),
         ...(input.secret === true ? { secret: true } : {}),
         resolve: settle,
-        onAbort: () => settle({ status: "cancelled" }),
+        release: () => settle({ status: "cancelled" }, undefined, true),
+        onAbort: () => settle({ status: "cancelled" }, undefined, true),
         signal: input.signal,
       };
       this.#waiters.set(String(questionId), waiter);
@@ -219,6 +246,9 @@ export class NativeHarnessQuestionStore {
      */
     secret?: true,
   ): "answered" | "question-not-found" | "already-settled" | "invalid-answer" {
+    // Decoded as the journal will decode it, before anything settles; a
+    // secret is a plain string the asker checks.
+    if (secret !== true && !isAnswerText(answer)) return "invalid-answer";
     const waiter = this.#waiters.get(questionId);
     if (waiter === undefined || waiter.threadId !== threadId) {
       const stored = this.#options.sessions
@@ -263,8 +293,10 @@ export class NativeHarnessQuestionStore {
    * nothing else would ever release the slot.
    */
   withdrawThread(threadId: string): void {
+    // Released as an abort is: a journal that refuses one cancellation neither
+    // leaves that asker waiting nor skips the thread's other waiters.
     for (const waiter of Array.from(this.#waiters.values())) {
-      if (waiter.threadId === threadId) waiter.resolve({ status: "cancelled" });
+      if (waiter.threadId === threadId) waiter.release();
     }
   }
 }

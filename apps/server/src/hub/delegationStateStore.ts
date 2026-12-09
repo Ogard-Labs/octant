@@ -4,8 +4,9 @@ import { nativeAuthorityState } from "./nativeAuthorityState";
 // (which thread each became here) and the ones it sent (where each child runs
 // and whether its result is recorded). The journal records every change with
 // its principal; this file is what a restart reads. It sits beside the hub
-// state in the Octant data folder where only the person's account reads it, and
-// a file that cannot be read back exactly is treated as no state.
+// state in the Octant data folder where only the person's account reads it. Only
+// a missing file reads as no state; one that cannot be read back exactly fails
+// the call and is left as it is.
 
 import { chmodSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -78,6 +79,13 @@ export const SentDelegation = Schema.Struct({
   task: Schema.optional(
     Schema.Trimmed.check(Schema.isNonEmpty()).pipe(Schema.check(Schema.isMaxLength(32_768))),
   ),
+  /**
+   * For a follow-up still awaiting acceptance, the request it follows up.
+   * Kept with the request so a follow-up resent after a restart reuses its id
+   * and the member applies it once, and so it is never taken for a start
+   * with the same words. Dropped once the target answers, as the task is.
+   */
+  followUpOf: Schema.optional(DelegationRequestId),
   /** Set once the result was recorded on the parent thread; a result is recorded once. */
   resultRecorded: Schema.optional(Schema.Literal(true)),
   /**
@@ -189,6 +197,12 @@ export function delegationAcceptingSwitch(state: DelegationStatePort): {
   };
 }
 
+function unreadableState(path: string): Error {
+  return new Error(
+    `Octant cannot read its delegation state at ${path}, so it left the file as it is. Repair or restore that file, or move it aside to forget the remote helpers it records, then try again.`,
+  );
+}
+
 export function createDelegationStateStore(
   dataDirectory: string,
   nativeFile?: WindowsAuthorityStateFile,
@@ -203,15 +217,29 @@ export function createDelegationStateStore(
   if (native !== undefined) return native;
   const directory = join(dataDirectory, SUBDIR);
   const path = join(directory, FILE);
-  return {
-    load: () => {
-      try {
-        return decodeState(JSON.parse(readFileSync(path, "utf8")));
-      } catch {
+  // As the Windows store above (nativeAuthorityState): only a file that is not
+  // there reads as no state. One this build cannot read or decode may name
+  // children still running elsewhere and cancels still owed, so the call fails
+  // and a save never replaces it.
+  const load = (): DelegationState => {
+    let text: string;
+    try {
+      text = readFileSync(path, "utf8");
+    } catch (error) {
+      if (error instanceof Error && "code" in error && error.code === "ENOENT")
         return EMPTY_DELEGATION_STATE;
-      }
-    },
+      throw unreadableState(path);
+    }
+    try {
+      return decodeState(JSON.parse(text));
+    } catch {
+      throw unreadableState(path);
+    }
+  };
+  return {
+    load,
     save: (state) => {
+      load();
       mkdirSync(directory, { recursive: true, mode: 0o700 });
       chmodSync(directory, 0o700);
       const staging = `${path}.${process.pid}.tmp`;

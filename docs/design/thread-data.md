@@ -263,6 +263,11 @@
   was not otherwise shown. Host settings says these files may still be
   there, that the purge did not delete through the link, and that a file
   there may be the person's own, so they check before deleting anything.
+  A step that cannot finish (an unreadable delegation state file, queued
+  attachments that would not go) stops the purge before that thread's
+  removal, and Host settings shows the step's own words: what stopped it,
+  naming the file, and what to do. A paired device is told to run the purge
+  on that computer to see why, without the path, for the reason above.
   The effective window is the most specific one set
   (thread, then Project, then host, else forever). A thread-scoped purge
   erases the named thread; a Project- or host-scoped purge erases only threads

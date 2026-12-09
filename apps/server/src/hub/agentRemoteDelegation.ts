@@ -6,16 +6,24 @@
 // supplies a posture. This host's Project id only identifies the parent's Project
 // here: Projects have their own ids on each host, so it is never sent on.
 
+import { validateQuestionnaireAnswer } from "@octant/domain";
+import { Schema } from "effect";
 import {
   decodeDelegationStartCommand,
+  DelegationQuestionAnswer,
+  MAX_DELEGATION_ANSWER_BODY_BYTES,
+  MAX_QUESTIONNAIRE_ANSWER_LENGTH,
   type DelegationResult,
   type Project,
 } from "@octant/contracts";
-import type {
-  AgentRunDelegationResult,
-  RemoteDelegationPort,
-  RemoteHelperRead,
-  RemoteResultPiece,
+import {
+  HELPER_QUESTION_WORDS_BYTES,
+  QUESTION_WORDS_WITHHELD_MESSAGE,
+  type AgentRunDelegationResult,
+  type RemoteDelegationPort,
+  type RemoteHelperRead,
+  type RemoteResultPiece,
+  type RemoteHelperWait,
 } from "../agentRun/agentRunDelegation";
 import {
   framedDelegationResultPiece,
@@ -23,10 +31,17 @@ import {
   type DelegationProgress,
 } from "./delegatingSpokeService";
 
+const isQuestionId = Schema.is(DelegationQuestionAnswer.fields.questionId);
+
 export interface AgentRemoteDelegationOptions {
   readonly delegation: Pick<
     DelegatingSpokeService,
+    | "answer"
+    | "cancel"
     | "delegate"
+    | "followUp"
+    | "markParentForQuestion"
+    | "pendingFor"
     | "listTargets"
     | "listForParent"
     | "parentThreadOf"
@@ -40,6 +55,9 @@ export interface AgentRemoteDelegationOptions {
 const WORK_ONLY_MESSAGE =
   "Only a Work thread in a Work Project, or a Code thread in a Code Project, can start a helper on another member.";
 
+/** The longest answer a member built before answers took a local answer's length accepts. */
+const EARLIER_MEMBER_ANSWER_CHARACTERS = 4_096;
+
 function refusal(reason: string, message?: string): AgentRunDelegationResult {
   return { status: "refused", reason, ...(message === undefined ? {} : { message }) };
 }
@@ -47,15 +65,72 @@ function refusal(reason: string, message?: string): AgentRunDelegationResult {
 export function createAgentRemoteDelegation(
   options: AgentRemoteDelegationOptions,
 ): RemoteDelegationPort {
+  /** This thread's own request, or undefined for another thread's. */
+  const ownSent = (parentThreadId: string, requestId: string) =>
+    options.delegation.parentThreadOf(requestId) === parentThreadId
+      ? options.delegation
+          .listForParent(parentThreadId)
+          .find((entry) => String(entry.requestId) === requestId)
+      : undefined;
+  /**
+   * What the helper waits on its person for, as its member last reported it.
+   * A helper that ended waits on nothing, whatever was last reported. A
+   * question's words are the member's: with `reveal` they come for the
+   * caller to size, unmarked, and the caller marks the parent with
+   * `markQuestionRead` only for words it in fact hands on.
+   */
+  const waitOf = (
+    requestId: string,
+    state: string,
+    reveal: boolean,
+  ): RemoteHelperWait | undefined => {
+    if (state !== "running" && state !== "waiting-for-approval") return undefined;
+    const pending = options.delegation.pendingFor(requestId);
+    if (pending === undefined)
+      return state === "waiting-for-approval" ? { kind: "person-at-member" } : undefined;
+    const id = String(pending.requestId);
+    if (pending.kind === "approval") return { kind: "approval", requestId: id };
+    if ("secret" in pending) return { kind: "question", requestId: id, secret: true };
+    if (!reveal) return { kind: "question", requestId: id };
+    const told = {
+      kind: "question" as const,
+      requestId: id,
+      prompt: pending.prompt,
+      options: pending.options,
+      ...(pending.questionnaire === undefined ? {} : { questionnaire: pending.questionnaire }),
+      ...(pending.questionSetWithheld === true ? { questionSetWithheld: true as const } : {}),
+    };
+    // Words past a local question's bound are named without them, and mark nothing.
+    if (Buffer.byteLength(JSON.stringify(told), "utf8") > HELPER_QUESTION_WORDS_BYTES)
+      return {
+        kind: "question",
+        requestId: id,
+        wordsWithheld: true,
+        message: QUESTION_WORDS_WITHHELD_MESSAGE,
+      };
+    return told;
+  };
+  /** The words of an open helper's question, for this host only (see the port). */
+  const questionOf = (parentThreadId: string, requestId: string) => {
+    const sent = ownSent(parentThreadId, requestId);
+    if (sent === undefined || (sent.state !== "running" && sent.state !== "waiting-for-approval"))
+      return undefined;
+    const pending = options.delegation.pendingFor(requestId);
+    return pending?.kind === "question" && !("secret" in pending) ? pending : undefined;
+  };
   return {
     listTargets: () => options.delegation.listTargets(),
     list: (parentThreadId) =>
-      options.delegation.listForParent(parentThreadId).map((entry) => ({
-        requestId: String(entry.requestId),
-        memberId: String(entry.targetMemberId),
-        state: entry.state,
-        resultAvailable: entry.resultRecorded === true && entry.result !== undefined,
-      })),
+      options.delegation.listForParent(parentThreadId).map((entry) => {
+        const waitingOn = waitOf(String(entry.requestId), entry.state, false);
+        return {
+          requestId: String(entry.requestId),
+          memberId: String(entry.targetMemberId),
+          state: entry.state,
+          resultAvailable: entry.resultRecorded === true && entry.result !== undefined,
+          ...(waitingOn === undefined ? {} : { waitingOn }),
+        };
+      }),
     read: async (parentThreadId, requestId, piece) => {
       // Only the thread that sent a request may read it; another thread's id
       // reads as unknown before anything is sent to the member.
@@ -66,15 +141,182 @@ export function createAgentRemoteDelegation(
         .listForParent(parentThreadId)
         .find((entry) => String(entry.requestId) === requestId);
       if (sent === undefined) return { status: "not-found" };
-      return helperRead(
+      const read = helperRead(
         await options.delegation.refresh(requestId),
         String(sent.targetMemberId),
         piece,
       );
+      if (read.status !== "in-progress") return read;
+      const waitingOn = waitOf(requestId, read.state, true);
+      return waitingOn === undefined ? read : { ...read, waitingOn };
+    },
+    questionOf: (parentThreadId, requestId) => {
+      const pending = questionOf(parentThreadId, requestId);
+      return pending === undefined
+        ? undefined
+        : {
+            prompt: pending.prompt,
+            options: pending.options,
+            ...(pending.questionnaire === undefined
+              ? {}
+              : { questionnaire: pending.questionnaire }),
+            ...(pending.questionSetWithheld === true ? { questionSetWithheld: true as const } : {}),
+          };
+    },
+    markQuestionRead: (parentThreadId, requestId) =>
+      questionOf(parentThreadId, requestId) !== undefined &&
+      options.delegation.markParentForQuestion(requestId),
+    followUp: async (parentThreadId, requestId, message, windowId) => {
+      const sent = ownSent(parentThreadId, requestId);
+      if (sent === undefined) return { status: "not-found" };
+      // A follow-up may start a turn there, as a delegation does, so it meets
+      // the same gates: Work turned off here refuses it as it refuses a start.
+      if (sent.parent.mode === "work" && !options.isWorkEnabled())
+        return {
+          status: "refused",
+          reason: "work-disabled",
+          message: "Work is turned off on this host.",
+        };
+      const memberId = String(sent.targetMemberId);
+      const outcome = await options.delegation.followUp(requestId, message, { windowId });
+      switch (outcome.status) {
+        case "unknown-request":
+          return { status: "not-found" };
+        case "target-unreachable":
+          return { status: "unreachable", memberId };
+        case "refused-by-target":
+          return outcome.reason === "too-many-open-delegations"
+            ? { status: "too-many-open-delegations", memberId }
+            : { status: outcome.status, memberId };
+        case "remote-unsupported":
+        case "not-started":
+        case "steered":
+          return { status: outcome.status, memberId };
+        case "too-many-open-delegations":
+          return { status: outcome.status };
+        case "refused":
+          return { status: "refused", reason: outcome.kind };
+        case "started":
+          return { status: "started", memberId, requestId: String(outcome.requestId) };
+      }
+    },
+    answer: async (parentThreadId, requestId, questionId, answer, confirm) => {
+      const sent = ownSent(parentThreadId, requestId);
+      if (sent === undefined) return { status: "not-found" };
+      const memberId = String(sent.targetMemberId);
+      // The member decodes the question id with this schema and refuses the
+      // whole body otherwise, which would come back as a refusal of the helper.
+      if (!isQuestionId(questionId)) return { status: "invalid-question-id" };
+      // One bound for an answer, local or remote, checked before anyone is asked.
+      if (answer.trim().length === 0 || answer.trim().length > MAX_QUESTIONNAIRE_ANSWER_LENGTH)
+        return { status: "invalid-answer" };
+      // The body as it goes on the wire, so an answer the member's route
+      // cannot read is refused here, before the person is asked under Strict.
+      if (
+        Buffer.byteLength(JSON.stringify({ requestId, questionId, answer }), "utf8") >
+        MAX_DELEGATION_ANSWER_BODY_BYTES
+      )
+        return {
+          status: "answer-too-long",
+          memberId,
+          maxCharacters: MAX_QUESTIONNAIRE_ANSWER_LENGTH,
+        };
+      // Under Strict the person is asked only for an answer that can be sent,
+      // so what the helper waits on is read from its member first when this
+      // host does not hold it.
+      const cached = options.delegation.pendingFor(requestId);
+      if (confirm !== undefined && String(cached?.requestId) !== questionId) {
+        const read = await options.delegation.refresh(requestId);
+        if (read.status === "unknown-request") return { status: "not-found" };
+        if (read.status === "target-unreachable") return { status: "unreachable", memberId };
+        if (read.status === "refused-by-target") return { status: "refused-by-target", memberId };
+      }
+      // What the member last reported settles the plain cases before anything
+      // is sent: an approval is never answered here, nor a secret question.
+      const pending = options.delegation.pendingFor(requestId);
+      if (confirm !== undefined && String(pending?.requestId) !== questionId)
+        return { status: "request-not-found" };
+      if (pending !== undefined && String(pending.requestId) === questionId) {
+        if (pending.kind === "approval") return { status: "request-not-found" };
+        if ("secret" in pending) return { status: "secret-question-forbidden" };
+        // A question set is answered as a local helper's is: never one its
+        // member withheld, and only in its own JSON shape, before anyone is asked.
+        if (pending.questionSetWithheld === true) return { status: "question-set-withheld" };
+        if (
+          pending.questionnaire !== undefined &&
+          validateQuestionnaireAnswer(pending.questionnaire, answer).status === "invalid"
+        )
+          return { status: "invalid-answer", questionSet: true };
+      }
+      if (confirm !== undefined && !(await confirm())) return { status: "declined" };
+      const outcome = await options.delegation.answer(requestId, questionId, answer);
+      switch (outcome.status) {
+        case "unknown-request":
+          return { status: "not-found" };
+        case "target-unreachable":
+          return { status: "unreachable", memberId };
+        case "remote-unsupported":
+          return { status: outcome.status, memberId };
+        case "refused-by-target":
+          // Too large for the member's route is all a 413 says: no character limit.
+          if (outcome.httpStatus === 413) return { status: "answer-too-long", memberId };
+          // A member on an earlier build reads a longer answer as a malformed request.
+          if (
+            outcome.httpStatus === 400 &&
+            outcome.reason === "invalid" &&
+            answer.trim().length > EARLIER_MEMBER_ANSWER_CHARACTERS
+          )
+            return {
+              status: "answer-too-long",
+              memberId,
+              maxCharacters: EARLIER_MEMBER_ANSWER_CHARACTERS,
+            };
+          if (outcome.reason === "invalid-answer") {
+            const known = options.delegation.pendingFor(requestId);
+            return String(known?.requestId) === questionId &&
+              known !== undefined &&
+              "questionnaire" in known &&
+              known.questionnaire !== undefined
+              ? { status: "invalid-answer", questionSet: true }
+              : { status: "invalid-answer" };
+          }
+          return outcome.reason === "request-not-found" ||
+            outcome.reason === "secret-question-forbidden" ||
+            outcome.reason === "question-set-withheld"
+            ? { status: outcome.reason }
+            : { status: "refused-by-target", memberId };
+        case "answered":
+          return { status: "answered", memberId };
+      }
     },
     collect: (parentThreadId, requestId) => {
       if (options.delegation.parentThreadOf(requestId) !== parentThreadId) return;
       options.delegation.settleResultDelivery(requestId, "collected");
+    },
+    cancel: async (parentThreadId, requestId) => {
+      // Only the thread that sent a request may stop it; another thread's id
+      // reads as unknown before anything is sent to the member.
+      if (options.delegation.parentThreadOf(requestId) !== parentThreadId) {
+        return { status: "not-found" };
+      }
+      const sent = options.delegation
+        .listForParent(parentThreadId)
+        .find((entry) => String(entry.requestId) === requestId);
+      if (sent === undefined) return { status: "not-found" };
+      const memberId = String(sent.targetMemberId);
+      const cancelled = await options.delegation.cancel(requestId);
+      switch (cancelled.status) {
+        case "unknown-request":
+          return { status: "not-found" };
+        case "target-unreachable":
+        case "cancel-owed":
+          return { status: "cancel-pending", memberId };
+        case "refused-by-target":
+          return { status: "refused-by-target", memberId };
+        case "cancelled":
+        case "already-finished":
+          return { status: cancelled.status, memberId };
+      }
     },
     start: async (input) => {
       // A Work thread in a Work Project sends Work; a Code thread in a Code

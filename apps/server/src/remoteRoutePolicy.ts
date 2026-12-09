@@ -10,6 +10,8 @@ import {
   CHAT_ATTACHMENT_MEDIA_TYPES,
   CODE_ATTACHMENT_MEDIA_TYPES,
   HUB_WAKE_MAX_SPOKES,
+  MAX_DELEGATION_ANSWER_BODY_BYTES,
+  MAX_DELEGATION_FOLLOW_UP_BODY_BYTES,
   HUB_WAKE_MAX_TIMES_PER_SPOKE,
   HUB_WINDOW_NOTE_HEADER,
   MAX_CODE_ATTACHMENT_BYTES,
@@ -261,6 +263,9 @@ export const REMOTE_HUB_LINK_ROUTE_IDS = {
   delegate: "hub-link-delegate",
   delegationStatus: "hub-link-delegation-status",
   delegationCancel: "hub-link-delegation-cancel",
+  delegationRead: "hub-link-delegation-read",
+  delegationFollowUp: "hub-link-delegation-follow-up",
+  delegationAnswer: "hub-link-delegation-answer",
   delegationProjects: "hub-link-delegation-projects",
   credentialTransfer: "hub-link-credential-transfer",
   threadMoveOffer: "hub-link-thread-move-offer",
@@ -849,6 +854,44 @@ const DEFAULT_PRE_AUTH_ROUTES: readonly RemoteRouteDefinition[] = [
     allowedRequestHeaders: ["content-type", HUB_LINK_HEADER, HUB_PEER_KEY_HEADER],
     allowedContentTypes: ["application/json"],
     maxBodyBytes: 4_096,
+    maxResponseBytes: 4_096,
+  },
+  // The status above plus the request the thread waits on, for a sender that reads it.
+  {
+    id: REMOTE_HUB_LINK_ROUTE_IDS.delegationRead,
+    match: { kind: "exact", path: "/api/hub/peer/delegations/read" },
+    surface: "pre-auth",
+    methods: ["POST"],
+    allowQuery: false,
+    allowedRequestHeaders: ["content-type", HUB_LINK_HEADER, HUB_PEER_KEY_HEADER],
+    allowedContentTypes: ["application/json"],
+    maxBodyBytes: 4_096,
+    maxResponseBytes: 131_072,
+  },
+  // The sender's follow-up to a thread it started here: a message of at most
+  // 4,096 characters, which JSON can escape to 24 KiB, plus the ids.
+  {
+    id: REMOTE_HUB_LINK_ROUTE_IDS.delegationFollowUp,
+    match: { kind: "exact", path: "/api/hub/peer/delegations/follow-up" },
+    surface: "pre-auth",
+    methods: ["POST"],
+    allowQuery: false,
+    allowedRequestHeaders: ["content-type", HUB_LINK_HEADER, HUB_PEER_KEY_HEADER],
+    allowedContentTypes: ["application/json"],
+    maxBodyBytes: MAX_DELEGATION_FOLLOW_UP_BODY_BYTES,
+    maxResponseBytes: 4_096,
+  },
+  // Its answer to that thread's question: at most 16,384 characters, held to
+  // the bound a sender checks, so no answer it takes meets a 413 here.
+  {
+    id: REMOTE_HUB_LINK_ROUTE_IDS.delegationAnswer,
+    match: { kind: "exact", path: "/api/hub/peer/delegations/answer" },
+    surface: "pre-auth",
+    methods: ["POST"],
+    allowQuery: false,
+    allowedRequestHeaders: ["content-type", HUB_LINK_HEADER, HUB_PEER_KEY_HEADER],
+    allowedContentTypes: ["application/json"],
+    maxBodyBytes: MAX_DELEGATION_ANSWER_BODY_BYTES,
     maxResponseBytes: 4_096,
   },
   // The Projects a member may delegate to here, by name: read-only, signed by

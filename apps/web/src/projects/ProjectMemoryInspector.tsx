@@ -385,7 +385,13 @@ function agentRetractionLabel(origin: AgentAuthoredMemoryProvenance): string {
 
 function formatActor(actor: {
   readonly actorId: string;
-  readonly kind: "local-user" | "system" | "remote-device" | "owner-unlock" | "agent";
+  readonly kind:
+    | "local-user"
+    | "system"
+    | "remote-device"
+    | "owner-unlock"
+    | "agent"
+    | "peer-agent";
 }) {
   const label =
     actor.kind === "local-user"
@@ -396,6 +402,8 @@ function formatActor(actor: {
           ? "Owner device"
           : actor.kind === "agent"
             ? "Agent"
-            : "System";
+            : actor.kind === "peer-agent"
+              ? "Agent on another member"
+              : "System";
   return `${label} · ${actor.actorId}`;
 }

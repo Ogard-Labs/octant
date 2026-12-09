@@ -131,6 +131,7 @@ import type {
 } from "@octant/provider-sdk/driver";
 import type { Journal } from "../persistence/journal";
 import type { SideTaskReportAdmission } from "../sideTasks/sideTaskReports";
+import type { HelperQuestionAdmission } from "../agentRun/hostOnlyDelivery";
 import type { DelegationResultAdmission } from "../hub/delegationResultAdmission";
 import type { OutlivingSessions } from "../providers/outlivingSessions";
 import { createGhPullRequestPort } from "./ghPullRequestActionPort";
@@ -675,6 +676,8 @@ export interface CodeOperationRuntimeOptions {
   readonly sideTaskReports?: SideTaskReportAdmission;
   /** Checks a turn that claims to carry the results of helpers on other members. */
   readonly delegationResults?: DelegationResultAdmission;
+  /** Checks a turn that claims to wake the thread for its helpers' questions. */
+  readonly helperQuestions?: HelperQuestionAdmission;
   readonly probeProvider?: (
     instanceId: CodeThread["providerInstanceId"],
   ) => Promise<Pick<ProviderProbeResult, "readiness" | "models">>;
@@ -1884,6 +1887,7 @@ export function createCodeOperationRuntime(
     ...(options.delegationResults === undefined
       ? {}
       : { delegationResults: options.delegationResults }),
+    ...(options.helperQuestions === undefined ? {} : { helperQuestions: options.helperQuestions }),
     ...(options.onSideTaskReportAdmitted === undefined
       ? {}
       : { onSideTaskReportAdmitted: options.onSideTaskReportAdmitted }),
@@ -1898,14 +1902,15 @@ export function createCodeOperationRuntime(
       // The host's own limit-recovery dispatch is not the person re-engaging,
       // so it must not wake a snooze or reopen a completion the way their
       // turn would; the spent limit-owned snooze goes in the settle instead.
-      // A side task's report or a remote helper's result is not the person
-      // either, and one the thread cannot take yet is retried, so it changes
-      // the rest only once admitted.
+      // A side task's report, a remote helper's result or a helper's question
+      // is not the person either, and one the thread cannot take yet is
+      // retried, so it changes the rest only once admitted.
       if (
         command.kind === "start-provider-turn" &&
         executeOptions?.limitRecovery !== true &&
         command.delivery?.kind !== "side-task-report" &&
-        command.delivery?.kind !== "delegation-result"
+        command.delivery?.kind !== "delegation-result" &&
+        command.delivery?.kind !== "helper-question"
       ) {
         options.onProviderTurnRequested?.(command.threadId);
         if (!isRoutineHostScope(windowId)) options.onPersonTurnRequested?.(command.threadId);

@@ -72,6 +72,7 @@ export function journalThreadMessageSteered(
     body: input.body,
     steeredAt: input.steeredAt,
     ...recordedTrackerMentions(input.body),
+    ...(input.actor.kind === "peer-agent" ? { sentBy: "peer-agent" } : {}),
   });
   journal.append({
     aggregate: {
@@ -152,10 +153,16 @@ export function withThreadMessageSteered(
   const current = existing ?? [];
   if (current.some((entry) => entry.messageId === record.messageId)) return current;
   if (current.length >= MAX_THREAD_MESSAGES_STEERED_PER_TURN) return current;
-  const { messageId, body, steeredAt, trackerMentions } = record;
+  const { messageId, body, steeredAt, trackerMentions, sentBy } = record;
   return [
     ...current,
-    { messageId, body, steeredAt, ...(trackerMentions === undefined ? {} : { trackerMentions }) },
+    {
+      messageId,
+      body,
+      steeredAt,
+      ...(trackerMentions === undefined ? {} : { trackerMentions }),
+      ...(sentBy === undefined ? {} : { sentBy }),
+    },
   ];
 }
 

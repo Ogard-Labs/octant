@@ -94,7 +94,11 @@ import { OwnerApprovalAnswerUnlock } from "./ownerApprovalAnswerUnlock";
 import { createHubStateStore, type HubStatePort } from "./hubStateStore";
 import { HubService, type HubHostIdentity, type HubPairingPort } from "./hubService";
 import { createPeerDelegationRouteHandler } from "./peerDelegationRoutes";
-import { PeerDelegationService, type PeerDelegationHost } from "./peerDelegationService";
+import {
+  PeerDelegationService,
+  type DelegatedThreadRequests,
+  type PeerDelegationHost,
+} from "./peerDelegationService";
 import { createHubMemberSenders } from "./memberSenders";
 import { createPeerThreadsJournal } from "./peerThreadsJournal";
 import { createPeerThreadsRouteHandler } from "./peerThreadsRoutes";
@@ -315,6 +319,8 @@ export interface HubTestHost {
   readonly delegationRecords: HubDelegationRecordedPayload[];
   /** The delegating side of this host: what its agents' remote child runs go through. */
   readonly delegating: DelegatingSpokeService;
+  /** A new sending service over the same saved state, as after this host restarts. */
+  readonly restartDelegating: () => DelegatingSpokeService;
   /** The cross-computer thread status/read/state client of this host. */
   readonly remoteThreads: RemoteThreadsPort;
   readonly startPersonMemory: () => {
@@ -365,6 +371,10 @@ export async function startHubTestHost(input: {
   readonly relayAddress?: () => RelayAddress | undefined;
   /** What a delegation to this host becomes; absent, this host has no Project open for delegated work. */
   readonly delegationHost?: PeerDelegationHost;
+  /** What a delegated thread here waits on its person for, and the answer to its question. */
+  readonly delegationRequests?: DelegatedThreadRequests;
+  /** The clock the received-delegation service reads, so a test can let its memory lapse. */
+  readonly delegationNow?: () => number;
   /** This host's active Projects, for the list a member asks for. */
   readonly delegationProjects?: () => ReadonlyArray<{
     readonly projectId: ProjectId;
@@ -1125,28 +1135,31 @@ export async function startHubTestHost(input: {
       currentPeer: (memberId) => spoke.currentPeer(memberId),
       host: input.delegationHost ?? NO_DELEGATION_HOST,
       ...(input.delegationProjects === undefined ? {} : { projects: input.delegationProjects }),
+      ...(input.delegationRequests === undefined ? {} : { requests: input.delegationRequests }),
       load: () => "busy",
       state: delegationState,
       record: (change) => delegationRecords.push(change),
-      now: Date.now,
+      now: input.delegationNow ?? Date.now,
     }),
   });
-  const delegating = new DelegatingSpokeService({
-    state: delegationState,
-    identity: () => identity,
-    target: (memberId) => spoke.memberTarget(memberId),
-    members: () => {
-      const status = spoke.status();
-      return status.membership === "member" ? status.acceptedMemberIds : [];
-    },
-    transport: input.delegatingTransport?.(transport) ?? transport,
-    parent: input.parent ?? NO_PARENT,
-    record: (change) => delegationRecords.push(change),
-    ...(input.onDelegationResultOwed === undefined
-      ? {}
-      : { onResultOwed: input.onDelegationResultOwed }),
-    now: Date.now,
-  });
+  const startDelegating = () =>
+    new DelegatingSpokeService({
+      state: delegationState,
+      identity: () => identity,
+      target: (memberId) => spoke.memberTarget(memberId),
+      members: () => {
+        const status = spoke.status();
+        return status.membership === "member" ? status.acceptedMemberIds : [];
+      },
+      transport: input.delegatingTransport?.(transport) ?? transport,
+      parent: input.parent ?? NO_PARENT,
+      record: (change) => delegationRecords.push(change),
+      ...(input.onDelegationResultOwed === undefined
+        ? {}
+        : { onResultOwed: input.onDelegationResultOwed }),
+      now: Date.now,
+    });
+  const delegating = startDelegating();
   const memberSenders = createHubMemberSenders({ spoke, hub, now: Date.now });
   const peerThreadsJournal = createPeerThreadsJournal({
     journal,
@@ -1369,6 +1382,7 @@ export async function startHubTestHost(input: {
     delegationState,
     delegationRecords,
     delegating,
+    restartDelegating: startDelegating,
     remoteThreads,
     startPersonMemory,
     journal,

@@ -15,6 +15,7 @@ import {
   decodeWorkTurnId,
   decodeWorkTurnRequestId,
   type BindingRevisionId,
+  type EventActor,
   type Project,
   type ProjectId,
   type WindowId,
@@ -24,7 +25,12 @@ import {
 import { LOCAL_HOST_ID } from "@octant/contracts/host";
 import type { DelegationProjectAuthority } from "@octant/domain";
 import { Schema } from "effect";
-import type { ChildReading, PeerDelegationHost, StartedThread } from "./peerDelegationService";
+import type {
+  ChildReading,
+  ContinuedThread,
+  PeerDelegationHost,
+  StartedThread,
+} from "./peerDelegationService";
 
 const MAX_TITLE = 80;
 const decodeWorkThreadId = Schema.decodeUnknownSync(WorkThreadId);
@@ -89,6 +95,27 @@ export interface WorkDelegationServices {
    * child run it spawns.
    */
   readonly onDelegatedThreadCreated?: (threadId: string) => void;
+  /** The thread a delegation runs as, as a new turn on it is started. */
+  readonly readThread?: (threadId: string) =>
+    | {
+        readonly projectId: ProjectId;
+        readonly bindingRevisionId?: BindingRevisionId | undefined;
+        readonly workingDirectory?: string | undefined;
+        readonly providerInstanceId: string;
+        readonly modelId: string;
+        /** Marked Done by the person here. */
+        readonly done?: boolean;
+        readonly archived?: boolean;
+      }
+    | undefined;
+  /** Steers the sender's follow-up into the thread's running turn. */
+  readonly steer?: (
+    threadId: string,
+    /** The delegated turn; a turn a person started since takes nothing. */
+    turnId: string,
+    message: string,
+    sender: EventActor,
+  ) => Promise<"steered" | "not-steered">;
   readonly uuid?: () => string;
 }
 
@@ -207,6 +234,78 @@ export function createWorkDelegationHost(services: WorkDelegationServices): Peer
       };
     },
 
+    continueThread: async (input): Promise<ContinuedThread> => {
+      // A steer acts in the thread as a new turn does, so Work turned off here
+      // refuses both.
+      if (!services.isWorkEnabled()) return { status: "refused", kind: "thread-unavailable" };
+      let turns: ReadonlyArray<DelegationTurnFacts>;
+      try {
+        turns = await services.turns.turns(services.scope, decodeWorkThreadId(input.threadId));
+      } catch {
+        return { status: "refused", kind: "thread-unavailable" };
+      }
+      if (!turns.some((turn) => String(turn.turnId) === input.turnId))
+        return { status: "refused", kind: "thread-unavailable" };
+      const active = turns.find((turn) => isActive(childStateOf(turn)));
+      if (active !== undefined) {
+        // A turn a person here started is theirs; the follow-up does not join it.
+        if (String(active.turnId) !== input.turnId)
+          return { status: "refused", kind: "thread-busy" };
+        const steered =
+          (await services.steer?.(input.threadId, input.turnId, input.message, input.sender)) ??
+          "not-steered";
+        return steered === "steered"
+          ? { status: "steered" }
+          : { status: "refused", kind: "thread-busy" };
+      }
+      const thread = services.readThread?.(input.threadId);
+      if (thread?.bindingRevisionId === undefined)
+        return { status: "refused", kind: "thread-unavailable" };
+      // A thread the person here closed stays closed: a peer's follow-up does
+      // not reopen it, as the sender's own words would not either.
+      if (thread.done === true || thread.archived === true)
+        return { status: "refused", kind: "thread-closed" };
+      // As at the start: a person's own sign-in here never runs a peer's turn.
+      if (services.helperRunRefusal(thread.providerInstanceId) !== undefined)
+        return { status: "refused", kind: "provider-unavailable" };
+      if (!(await input.roomForTurn()))
+        return { status: "refused", kind: "too-many-open-delegations" };
+      if (!input.admissionCurrent()) return { status: "refused", kind: "delegation-not-granted" };
+      const turnId = uuid();
+      try {
+        const started = await services.turns.startFirstTurn(
+          services.scope,
+          {
+            kind: "start-work-thread-turn",
+            requestId: decodeWorkTurnRequestId(uuid()),
+            threadId: input.threadId,
+            turnId: decodeWorkTurnId(turnId),
+            prompt: input.message,
+            authority: {
+              hostId: LOCAL_HOST_ID,
+              projectId: thread.projectId,
+              bindingRevisionId: thread.bindingRevisionId,
+              workingDirectory: thread.workingDirectory ?? ".",
+              confinementPosture: "project-root-confined",
+              providerInstanceId: thread.providerInstanceId,
+              modelId: thread.modelId,
+            },
+          },
+          // As the delegated turn: nobody here asked for it, so it asks before
+          // every edit whatever the thread's own level is now.
+          { accessCeiling: "ask-first", admissionCurrent: input.admissionCurrent },
+        );
+        return started.kind === "accepted"
+          ? { status: "started", turnId }
+          : { status: "refused", kind: "start-failed" };
+      } catch {
+        return {
+          status: "refused",
+          kind: input.admissionCurrent() ? "start-failed" : "delegation-not-granted",
+        };
+      }
+    },
+
     interrupt: async (threadId, turnId) => {
       const turn = await delegatedTurn(services, threadId, turnId);
       if (turn === undefined) return "unavailable";
@@ -262,6 +361,9 @@ function titleFor(senderName: string, task: string): string {
   const title = `${senderName}: ${firstLine}`;
   return title.length <= MAX_TITLE ? title : `${title.slice(0, MAX_TITLE - 1).trimEnd()}…`;
 }
+
+const isActive = (state: ChildReading["state"]): boolean =>
+  state === "running" || state === "waiting-for-approval";
 
 /** Narrows a state a Work turn reports to the one a delegating spoke is told. */
 function childStateOf(turn: DelegationTurnFacts): ChildReading["state"] {

@@ -148,6 +148,7 @@ export interface CodeConversationMessage {
   readonly forkMergeBacks?: ReadonlyArray<CodeForkMergeBack>;
   /** On a reply: finished subagents' results the host steered into its turn while it ran. */
   readonly steeredResults?: CodeConversationTurn["steeredResults"];
+  readonly steeredQuestions?: CodeConversationTurn["steeredQuestions"];
   /** On a reply: the person's messages the runtime took into its turn while it ran. */
   readonly steeredMessages?: CodeConversationTurn["steeredMessages"];
 }
@@ -693,6 +694,7 @@ async function projectConversationTurns(
       ...(turn.stallNotice === undefined ? {} : { stallNotice: turn.stallNotice }),
       ...(turn.forkMergeBacks === undefined ? {} : { forkMergeBacks: turn.forkMergeBacks }),
       ...(turn.steeredResults === undefined ? {} : { steeredResults: turn.steeredResults }),
+      ...(turn.steeredQuestions === undefined ? {} : { steeredQuestions: turn.steeredQuestions }),
       ...(turn.steeredMessages === undefined ? {} : { steeredMessages: turn.steeredMessages }),
     });
     const steps = turn.steps ?? [];

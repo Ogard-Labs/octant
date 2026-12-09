@@ -603,6 +603,100 @@ describe("HostSettingsSection", () => {
     expect(screen.getByLabelText("Backup label").tagName).toBe("INPUT");
   });
 
+  it("shows the host's words when a purge stops, naming the file to repair", async () => {
+    const user = userEvent.setup();
+    const said =
+      "Octant cannot read its delegation state at /Users/ada/Octant/hub/delegations.json, so it left the file as it is. Repair or restore that file, or move it aside to forget the remote helpers it records, then try again.";
+    render(
+      <HostDataSettingsSection
+        client={makeClient({
+          purgeThreads: async () => {
+            throw new Error(said);
+          },
+        })}
+      />,
+    );
+    await screen.findByText("Thread retention");
+    await user.click(screen.getByRole("checkbox", { name: /permanently erases/i }));
+    await user.click(screen.getByRole("button", { name: "Purge" }));
+    expect(await screen.findByText(said)).toBeVisible();
+    expect(screen.queryByText(/Purged \d+ thread/)).toBeNull();
+  });
+
+  it("removes this client's drafts for the threads a stopped purge already erased, and no other's", async () => {
+    const user = userEvent.setup();
+    const erased = "00000000-0000-4000-8000-000000000911";
+    // Purged here once, then moved away and back: live again under its id.
+    const returned = "00000000-0000-4000-8000-000000000912";
+    const returnedTombstone = {
+      mode: "chat" as const,
+      threadId: returned as never,
+      purgedAt: "2026-08-01T12:00:00.000Z" as never,
+    };
+    for (const threadId of [erased, returned]) {
+      composerThreadDrafts.write("chat", threadId, {
+        text: "draft",
+        caretIndex: 0,
+        stagedDropped: false,
+      });
+    }
+    let stopped = false;
+    render(
+      <HostDataSettingsSection
+        client={{
+          ...makeClient({
+            purgeThreads: async () => {
+              stopped = true;
+              throw new Error("The purge stopped before it finished.");
+            },
+          }),
+          readThreadRetention: async () => ({
+            windows: [],
+            tombstones: stopped
+              ? [
+                  returnedTombstone,
+                  {
+                    mode: "chat",
+                    threadId: erased as never,
+                    purgedAt: "2026-08-19T12:00:00.000Z" as never,
+                  },
+                ]
+              : [returnedTombstone],
+          }),
+        }}
+      />,
+    );
+    await screen.findByText("Thread retention");
+    await user.click(screen.getByRole("checkbox", { name: /permanently erases/i }));
+    await user.click(screen.getByRole("button", { name: "Purge" }));
+    expect(await screen.findByText("The purge stopped before it finished.")).toBeVisible();
+    await waitFor(() => expect(composerThreadDrafts.read("chat", erased)).toBeUndefined());
+    expect(composerThreadDrafts.read("chat", returned)).toBeDefined();
+  });
+
+  it("keeps a finished purge's report when the reload after it fails", async () => {
+    const user = userEvent.setup();
+    let reads = 0;
+    render(
+      <HostDataSettingsSection
+        client={{
+          ...makeClient(),
+          readThreadRetention: async () => {
+            reads += 1;
+            if (reads > 1) throw new Error("The host control service is unreachable.");
+            return { windows: [], tombstones: [] };
+          },
+        }}
+      />,
+    );
+    await screen.findByText("Thread retention");
+    await user.click(screen.getByRole("checkbox", { name: /permanently erases/i }));
+    await user.click(screen.getByRole("button", { name: "Purge" }));
+    expect(await screen.findByText(/Purged 0 threads/)).toBeVisible();
+    await waitFor(() => expect(reads).toBe(2));
+    expect(screen.queryByText("The host control service is unreachable.")).toBeNull();
+  });
+
   it.each([
     ["chat", false],
     ["code", false],

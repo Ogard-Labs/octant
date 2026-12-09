@@ -11,6 +11,7 @@ import {
   decodeCodeThreadId,
   decodeProviderSessionId,
   personalSignInRefusals,
+  type EventActor,
   type Project,
   type ProjectId,
   type ProviderCatalogSnapshot,
@@ -40,6 +41,14 @@ export function createCodeDelegationServices(input: {
     CodeRouteService,
     "execute" | "read" | "stageEvidence" | "executeOperation" | "conversationWindow"
   >;
+  /** Steers the sender's follow-up into the delegated thread's running turn. */
+  readonly steer?: (
+    threadId: string,
+    /** The delegated turn; a turn a person started since takes nothing. */
+    turnId: string,
+    message: string,
+    sender: EventActor,
+  ) => Promise<"steered" | "not-steered">;
 }): CodeDelegationServices {
   const { scope, code } = input;
   return {
@@ -151,6 +160,37 @@ export function createCodeDelegationServices(input: {
         return undefined;
       }
     },
+    readThread: async (threadId) => {
+      try {
+        const id = decodeCodeThreadId(threadId);
+        const view = await code.read(scope, id);
+        const window =
+          code.conversationWindow === undefined
+            ? undefined
+            : await code.conversationWindow(
+                scope,
+                id,
+                decodeCodeConversationWindowRequest({ limit: 1 }),
+              );
+        // A conversation that cannot be read could hide a running turn.
+        if (window?.status !== "ok") return undefined;
+        const latest = window.window.turns.at(-1);
+        return {
+          checkoutId: String(view.thread.checkoutId),
+          asksFirst: view.thread.executionPolicy === "approval-gated",
+          latestOperationId: latest === undefined ? undefined : String(latest.operationId),
+          latestActive: latest?.status === "incomplete" || latest?.status === "waiting",
+          providerInstanceId: latest === undefined ? undefined : String(latest.providerInstanceId),
+          closed:
+            view.thread.lifecycle !== "active" ||
+            view.thread.markedDoneAt !== undefined ||
+            view.thread.completedAt !== undefined,
+        };
+      } catch {
+        return undefined;
+      }
+    },
+    ...(input.steer === undefined ? {} : { steer: input.steer }),
     cancelTurn: async (threadId, operationId) => {
       if (code.executeOperation === undefined) return "unavailable";
       try {

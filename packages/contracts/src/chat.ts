@@ -20,11 +20,16 @@ import { AnyAttachmentMediaType } from "./attachmentMediaType";
 import { DescribedImageName, ImageDescribedBy } from "./imageDescription";
 import {
   AgentResultsSteeredIntoTurn,
+  HelperQuestionsSteeredIntoTurn,
   AgentRunId,
   AgentRunResultDeliveryRunIds,
   AgentRunResultDeliveryGenerations,
 } from "./agentRun";
-import { MAX_SIDE_TASK_REPORT_DELIVERY_BATCH_SIZE, ThreadDeliveryMark } from "./sideTasks";
+import {
+  HelperQuestionRequests,
+  MAX_SIDE_TASK_REPORT_DELIVERY_BATCH_SIZE,
+  ThreadDeliveryMark,
+} from "./sideTasks";
 import { ContextCompactionSettledRecord, ContextManifestId } from "./context";
 import {
   ContextHandoffMessages,
@@ -515,6 +520,8 @@ export const ChatTurn = Schema.Struct({
    * the source; this is its projection onto the turn.
    */
   steeredResults: Schema.optional(AgentResultsSteeredIntoTurn),
+  /** Helpers' questions the host steered into this turn while it ran, in arrival order. */
+  steeredQuestions: Schema.optional(HelperQuestionsSteeredIntoTurn),
   createdAt: UtcTimestamp,
 })
 
@@ -1000,6 +1007,18 @@ export const DeliverChatSideTaskReportCommand = Schema.Struct({
   ),
 });
 
+/**
+ * Host-owned: wakes the thread with a turn that tells its agent which of its
+ * helpers wait on a question. The server composes the turn's input from the
+ * pending questions on the thread's session, never from caller text, and
+ * marks the turn so no question wakes the thread twice.
+ */
+export const DeliverChatHelperQuestionCommand = Schema.Struct({
+  kind: Schema.Literal("deliver-chat-helper-question"),
+  ...ChatThreadCommandFields,
+  requests: HelperQuestionRequests,
+});
+
 export const UpdateChatSettingsCommand = Schema.Struct({
   kind: Schema.Literal("update-chat-settings"),
   expectedVersion: AggregateVersion,
@@ -1135,6 +1154,7 @@ export const ChatCommand = Schema.Union([
   AnswerChatTurnQuestionCommand,
   DeliverChatAgentResultCommand,
   DeliverChatSideTaskReportCommand,
+  DeliverChatHelperQuestionCommand,
   DeleteChatThreadCommand,
   UpdateChatSettingsCommand,
   ThreadWorkCommand,

@@ -99,8 +99,22 @@ export function createHostControlClient(options: HostControlClientOptions): Host
     }
 
     if (!response.ok && !(input.decodableStatuses ?? []).includes(response.status)) {
+      // The host's failure body names what went wrong in words the person can
+      // act on (a purge that an unreadable state file stopped names the file).
+      const said = await response
+        .json()
+        .then((body: unknown) =>
+          typeof body === "object" &&
+          body !== null &&
+          "error" in body &&
+          typeof body.error === "string" &&
+          body.error.length > 0
+            ? body.error
+            : undefined,
+        )
+        .catch(() => undefined);
       throw new HostControlClientError(
-        `Host control request failed with status ${response.status}.`,
+        said ?? `Host control request failed with status ${response.status}.`,
       );
     }
 

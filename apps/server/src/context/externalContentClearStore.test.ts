@@ -19,6 +19,8 @@ import {
 import { ExternalContentIngestionStore } from "./externalContentIngestionStore";
 import { judgeShieldCallByRules, type ShieldCall } from "@octant/domain/shield-judge-policy";
 import { readThreadExternalContentTaint } from "./externalContentTaintProjection";
+import type { AgentRun } from "@octant/contracts";
+import { markHelperQuestionWords } from "../agentRun/childPendingRequests";
 
 const decodeActor = Schema.decodeUnknownSync(EventActor);
 const directories: Array<string> = [];
@@ -192,6 +194,51 @@ describe("clearing a thread's outside-content mark", () => {
       kind: "recorded",
       taint: { externalContentIngested: true, ingestedSources: ["linear-issue"] },
     });
+    host.connection.close();
+  });
+
+  it("marks the parent again for a helper's question handed on after the person cleared the mark", () => {
+    const host = openHost();
+    const questionId = "12121212-1212-4121-8121-121212121212";
+    const run = {
+      id: ids.childRun,
+      parentThreadId: ids.thread,
+      routingReceipt: { mode: "code" },
+    } as Partial<AgentRun> as AgentRun;
+    const sources = {
+      questions: { waiting: () => [{ threadId: ids.thread, questionId }] },
+      readSession: () =>
+        ({
+          questions: [
+            {
+              id: questionId,
+              prompt: "Which fixture should I use?",
+              options: [],
+              status: "pending",
+              source: { runId: ids.childRun },
+              askedAt: "2026-10-12T10:00:00.000Z",
+            },
+          ],
+        }) as never,
+    };
+    // As the host marks before a steered note or a wake: the child's reply
+    // reference, recorded through the ingestion store each time.
+    const handOn = () =>
+      markHelperQuestionWords(sources as never, run, questionId, {
+        record: (child) =>
+          host.ingest(`agent-run-result-${String(child.id)}-1`, "subagent-result").kind !==
+          "refused",
+      });
+
+    expect(handOn()).toBe(true);
+    expect(host.tainted()).toBe(true);
+    expect(host.clear()).toMatchObject({ kind: "cleared" });
+    expect(host.tainted()).toBe(false);
+
+    // The question is still pending when the turn that saw it ends: its wake
+    // hands the same words on again, and the parent is marked again.
+    expect(handOn()).toBe(true);
+    expect(host.tainted()).toBe(true);
     host.connection.close();
   });
 

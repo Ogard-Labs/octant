@@ -34,6 +34,7 @@ import {
   decodeProjectId,
   decodeThreadMessageQueueScope,
   decodeWorkThreadId,
+  type EventActor,
   LOCAL_HOST_ID,
   HubMemberId,
   ThreadRetentionThreadId,
@@ -42,7 +43,7 @@ import {
   type HostRestartRecovery,
   type MovedThreadReference,
 } from "@octant/contracts";
-import { Schema } from "effect";
+import { Effect, Schema } from "effect";
 import { StableHostId } from "@octant/contracts/remote-access";
 import {
   decodeBrowserCaptureId,
@@ -143,12 +144,15 @@ import {
   createCodeDelegationResultDeliveryPort,
   createWorkDelegationResultDeliveryPort,
 } from "../hub/delegationResultDeliveryService";
-import { PeerDelegationService } from "../hub/peerDelegationService";
+import { PeerDelegationService, peerFollowUpNote } from "../hub/peerDelegationService";
 import { createPeerDelegationRouteHandler } from "../hub/peerDelegationRoutes";
 import { createWorkDelegationHost } from "../hub/workDelegationHost";
 import { MemberLoad } from "../hub/memberLoad";
 import { createCodeDelegationHost, delegationHostByProjectType } from "../hub/codeDelegationHost";
 import { createCodeDelegationServices } from "../hub/codeDelegationServices";
+import { createDelegatedThreadRequests } from "../hub/delegatedThreadRequests";
+import { turnTakesHelperQuestion } from "../agentRun/helperQuestionDeliveryService";
+import { journalThreadMessageSteered } from "../messageQueue/threadMessageSteeredRecord";
 import type { CodeRouteService } from "../codeRoutes";
 import { createHubAdministrationRouteHandler } from "../hub/hubAdministrationRoutes";
 import { createHubLinkRouteHandler } from "../hub/hubLinkRoutes";
@@ -371,7 +375,11 @@ export type RemoteDependencies = {
   > &
   Pick<
     HarnessStateWiring,
-    "nativeHarnessSessions" | "serverAttachmentCleanup" | "serverConnection"
+    | "nativeHarnessApprovals"
+    | "nativeHarnessQuestions"
+    | "nativeHarnessSessions"
+    | "serverAttachmentCleanup"
+    | "serverConnection"
   > &
   Pick<IntegrationsWiring, "agentMessageService" | "toolEgressRules"> &
   Pick<ComputerUseWiring, "webAssets"> &
@@ -1865,6 +1873,74 @@ export function wireRemote(deps: RemoteDependencies) {
     uuid: randomUUID,
     clock: () => new Date().toISOString(),
   });
+  /**
+   * A delegated thread's newest turn: its id, and the key its transcript
+   * records steered words under (the Work turn's request, the Code turn).
+   */
+  const newestDelegatedTurn = (
+    mode: "work" | "code",
+    threadId: string,
+  ): { readonly turnId: string; readonly turnKey: string } | undefined => {
+    if (mode === "work") {
+      const turn = deps.workTurnProjection.latestForThread(decodeWorkThreadId(threadId));
+      return turn === undefined
+        ? undefined
+        : { turnId: String(turn.turnId), turnKey: String(turn.requestId) };
+    }
+    const started = persistence.journal.latestThreadEvents({
+      aggregateType: "code-operation",
+      threadId,
+      kind: "conversation-turn-started",
+      limit: 1,
+    })[0];
+    return started === undefined
+      ? undefined
+      : { turnId: String(started.aggregateId), turnKey: String(started.aggregateId) };
+  };
+  /**
+   * Steers the sender's follow-up into a delegated thread's running turn,
+   * framed as host-relayed words apart from the person's, and records it as
+   * the sender's agent. A turn under the provider's own reviewer takes none.
+   */
+  const steerDelegatedTurn =
+    (mode: "work" | "code") =>
+    async (threadId: string, turnId: string, message: string, sender: EventActor) => {
+      // The live turn must still be the delegated one: a person may have
+      // started their own since the host checked. The transcript key comes
+      // from the same read, so the line lands on the turn that was checked.
+      const newest = newestDelegatedTurn(mode, threadId);
+      if (newest === undefined || newest.turnId !== turnId) return "not-steered" as const;
+      const live = deps.liveTurns.connection(threadId);
+      const steer = live?.connection.steer;
+      if (live === undefined || steer === undefined || !turnTakesHelperQuestion(live))
+        return "not-steered" as const;
+      const outcome = await Effect.runPromise(
+        steer({
+          sessionId: live.sessionId,
+          message: peerFollowUpNote(message),
+          source: "agent-result",
+        }).pipe(Effect.catch(() => Effect.succeed("unsupported" as const))),
+      );
+      if (outcome !== "steered") return "not-steered" as const;
+      try {
+        const record = journalThreadMessageSteered(persistence.journal, {
+          mode,
+          threadId,
+          turnKey: newest.turnKey,
+          messageId: randomUUID(),
+          body: message,
+          steeredAt: new Date().toISOString(),
+          uuid: randomUUID,
+          actor: sender,
+        });
+        // Work keeps its turns in memory; the journal rebuilds them at start.
+        if (mode === "work") workTurnService.showSteeredMessage(record);
+      } catch (error) {
+        // The runtime already took the message; only the transcript line is lost.
+        console.error("[peer-delegation] The steered follow-up was not recorded.", error);
+      }
+      return "steered" as const;
+    };
   const peerDelegationRoutes = createPeerDelegationRouteHandler({
     delegation: new PeerDelegationService({
       authenticate: (input) => spokeLinkService.authenticatePeer(input),
@@ -1895,6 +1971,26 @@ export function wireRemote(deps: RemoteDependencies) {
           helperRunRefusal: (providerInstanceId) =>
             personalSignInRefusals(providerInstanceNamed(providerInstanceId))?.refusesHelperRuns,
           onDelegatedThreadCreated: withholdThreadFromPersonMemory,
+          readThread: (threadId) => {
+            let thread;
+            try {
+              thread = deps.workThreadProjection.read(decodeWorkThreadId(threadId));
+            } catch {
+              return undefined;
+            }
+            return thread === undefined
+              ? undefined
+              : {
+                  projectId: thread.projectId,
+                  bindingRevisionId: thread.bindingRevisionId,
+                  workingDirectory: thread.workingDirectory,
+                  providerInstanceId: String(thread.providerInstanceId),
+                  modelId: String(thread.modelId),
+                  done: thread.completionConfirmed === true || thread.completedAt !== undefined,
+                  archived: thread.lifecycle !== "active",
+                };
+          },
+          steer: steerDelegatedTurn("work"),
         }),
         code: createCodeDelegationHost(
           createCodeDelegationServices({
@@ -1905,6 +2001,7 @@ export function wireRemote(deps: RemoteDependencies) {
             readProviderCatalogs: () => persistence.readProviderCatalogs?.() ?? [],
             remoteUrl: remoteFetchUrl,
             code: deps.routeCodeService,
+            steer: steerDelegatedTurn("code"),
           }),
         ),
         // A delegated thread's reads and stops go back to the host that made it.
@@ -1927,6 +2024,18 @@ export function wireRemote(deps: RemoteDependencies) {
       load: () => memberLoad.level(),
       record: recordDelegation,
       now: Date.now,
+      requests: createDelegatedThreadRequests({
+        approvals: deps.nativeHarnessApprovals,
+        questions: deps.nativeHarnessQuestions,
+        readSession: (threadId) => nativeHarnessSessions.read(threadId),
+        newestTurn: (threadId) => {
+          const view = nativeHarnessSessions.read(threadId);
+          if (view === undefined) return undefined;
+          return newestDelegatedTurn(view.session.mode === "work" ? "work" : "code", threadId)
+            ?.turnId;
+        },
+      }),
+      uuid: randomUUID,
     }),
   });
   const delegatingSpoke = new DelegatingSpokeService({

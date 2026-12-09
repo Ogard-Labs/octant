@@ -1,4 +1,4 @@
-import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -235,3 +235,24 @@ it("round-trips native revocations and erases each owned encoded transfer", () =
   expect(store.load()).toEqual(state);
   expect(transfers.every((bytes) => bytes.every((byte) => byte === 0))).toBe(true);
 });
+
+it.skipIf(process.platform === "win32")(
+  "fails a call on a delegation state file it cannot decode, and leaves the file as it is",
+  () => {
+    const directory = mkdtempSync(join(tmpdir(), "octant-delegations-"));
+    directories.push(directory);
+    mkdirSync(join(directory, "hub"));
+    // A file this build cannot decode, such as one a newer build wrote. It may
+    // name children still running elsewhere and cancels still owed.
+    const unreadable = '{"received":[],"sent":[],"fromANewerBuild":true}';
+    writeFileSync(join(directory, "hub", "delegations.json"), unreadable);
+    const store = createDelegationStateStore(directory);
+
+    expect(() => store.load()).toThrow(/cannot read its delegation state/);
+    expect(() => store.save({ received: [], sent: [] })).toThrow(
+      /cannot read its delegation state/,
+    );
+    expect(readdirSync(join(directory, "hub"))).toEqual(["delegations.json"]);
+    expect(readFileSync(join(directory, "hub", "delegations.json"), "utf8")).toBe(unreadable);
+  },
+);

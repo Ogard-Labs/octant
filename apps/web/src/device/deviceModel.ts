@@ -383,6 +383,8 @@ export function deviceActorWord(actor: EventActor): string {
   switch (actor.kind) {
     case "agent":
       return "Agent";
+    case "peer-agent":
+      return "Agent on another member";
     case "local-user":
       return "You";
     case "remote-device":

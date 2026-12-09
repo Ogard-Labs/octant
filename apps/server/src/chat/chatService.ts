@@ -107,6 +107,7 @@ import {
   type ChatThreadWindowRequest,
   type ChatTranscriptSearch,
   type ChatTurn,
+  type HelperQuestionRequest,
   type ChatTurnRouteDecision,
   type AgentRun,
   type AgentRunId,
@@ -249,6 +250,10 @@ import {
 } from "../agentRun/agentResultDeliveryBatch";
 import { sideTaskReportDeliveryPrompt } from "../sideTasks/sideTaskReportDeliveryPrompt";
 import type { SideTaskReportEntry } from "../sideTasks/sideTaskReportStore";
+import {
+  HELPER_QUESTION_MARK_REFUSAL,
+  type HelperQuestionAdmission,
+} from "../agentRun/hostOnlyDelivery";
 import {
   SIDE_TASK_REPORT_MARK_REFUSAL,
   type SideTaskReportAdmission,
@@ -1051,6 +1056,15 @@ export interface ChatServiceOptions {
    * supplied. Absent means this host delivers no side-task reports into Chat.
    */
   readonly sideTaskReports?: SideTaskReportAdmission;
+  /**
+   * Helpers' waiting questions. A `deliver-chat-helper-question` command is
+   * admitted only while each named question waits on the thread, and its
+   * note is composed here. Absent means this host wakes no Chat thread for
+   * a helper's question.
+   */
+  readonly helperQuestions?: HelperQuestionAdmission & {
+    readonly note: (threadId: string, requests: ReadonlyArray<HelperQuestionRequest>) => string;
+  };
 }
 
 /**
@@ -1359,6 +1373,7 @@ export class ChatService {
   readonly #reviewedModelManifest?: ReviewedModelManifest;
   readonly #agentRuns?: ChatServiceOptions["agentRuns"];
   readonly #sideTaskReports?: ChatServiceOptions["sideTaskReports"];
+  readonly #helperQuestions?: ChatServiceOptions["helperQuestions"];
   readonly #activeAttempts = new Map<string, AbortController>();
   readonly #activeThreadExecutions = new Set<string>();
   readonly #threadAdmissions = new Map<string, Promise<void>>();
@@ -1417,6 +1432,9 @@ export class ChatService {
     }
     if (options.sideTaskReports !== undefined) {
       this.#sideTaskReports = options.sideTaskReports;
+    }
+    if (options.helperQuestions !== undefined) {
+      this.#helperQuestions = options.helperQuestions;
     }
     if (options.resolveAppManagedTools !== undefined) {
       this.#resolveAppManagedTools = options.resolveAppManagedTools;
@@ -1985,7 +2003,8 @@ export class ChatService {
         command.kind === "retry-chat-turn" ||
         command.kind === "resume-chat-turn" ||
         command.kind === "deliver-chat-agent-result" ||
-        command.kind === "deliver-chat-side-task-report"
+        command.kind === "deliver-chat-side-task-report" ||
+        command.kind === "deliver-chat-helper-question"
       )
         this.#refuseUnattendedTurn(command.threadId, executionContext);
       switch (command.kind) {
@@ -2022,6 +2041,8 @@ export class ChatService {
           return await this.#deliverAgentResult(command, executionContext);
         case "deliver-chat-side-task-report":
           return await this.#deliverSideTaskReport(command, executionContext);
+        case "deliver-chat-helper-question":
+          return await this.#deliverHelperQuestion(command, executionContext);
         case "rewind-chat-thread":
           return await this.#withThreadAdmission(command.threadId, () =>
             this.#rewindThread(command),
@@ -3745,43 +3766,134 @@ export class ChatService {
     >,
     executionContext?: ChatServiceExecutionContext,
   ): Promise<ChatCommandResult> {
+    return this.#deliverHostTurn(command, executionContext, {
+      unauthorized: "Only the host can deliver a side-task report.",
+      mark: { kind: "side-task-report", reportIds: command.reportIds },
+      carries: (delivery) =>
+        delivery?.kind === "side-task-report" &&
+        command.reportIds.every((reportId) =>
+          delivery.reportIds.some((id) => String(id) === String(reportId)),
+        ),
+      admit: () => {
+        if (this.#sideTaskReports === undefined) {
+          throw new ChatServiceError(
+            decodeChatFailure({
+              category: "unsupported",
+              message: "This host does not deliver side-task reports into Chat.",
+            }),
+          );
+        }
+        const entries = this.#owedReportsFor(command.threadId, command.reportIds);
+        return sideTaskReportDeliveryPrompt(entries.map((entry) => entry.report));
+      },
+      // The last step before the turn is journaled: nothing else can start on
+      // this thread meanwhile, and the provider has seen none of the report.
+      beforeJournal: (thread) => {
+        const admitted = this.#owedReportsFor(command.threadId, command.reportIds);
+        if (this.#sideTaskReports?.recordIngestion(String(thread.id), admitted) !== true)
+          throw new ChatServiceError(
+            decodeChatFailure({ category: "unavailable", message: SIDE_TASK_REPORT_MARK_REFUSAL }),
+          );
+      },
+    });
+  }
+
+  /**
+   * Begin the turn that wakes this thread because its helpers wait on
+   * questions. Each named question must still wait on this thread's session,
+   * asked by the named run; the note is composed from that session, never
+   * from caller text, and the mark keeps any question from waking it twice.
+   */
+  async #deliverHelperQuestion(
+    command: Extract<
+      ReturnType<typeof decodeChatCommand>,
+      { kind: "deliver-chat-helper-question" }
+    >,
+    executionContext?: ChatServiceExecutionContext,
+  ): Promise<ChatCommandResult> {
+    const questions = this.#helperQuestions;
+    return this.#deliverHostTurn(command, executionContext, {
+      unauthorized: "Only the host can wake a thread for its helpers' questions.",
+      mark: { kind: "helper-question", requests: command.requests },
+      carries: (delivery) =>
+        delivery?.kind === "helper-question" &&
+        command.requests.every((request) =>
+          delivery.requests.some((told) => String(told.requestId) === String(request.requestId)),
+        ),
+      admit: (thread) => {
+        // A thread the person marked Done stays Done: the question waits on
+        // its card, and the wake is offered again once the thread reopens.
+        if (thread.completedAt !== undefined)
+          throw new ChatServiceError(
+            decodeChatFailure({
+              category: "waiting",
+              message:
+                "The Chat thread is marked Done; a helper's question waits until it is reopened.",
+            }),
+          );
+        if (questions?.pending(String(command.threadId), command.requests) !== true)
+          throw new ChatServiceError(
+            decodeChatFailure({
+              category: "invalid",
+              message: "A named helper's question is not waiting on this thread.",
+            }),
+          );
+        return questions.note(String(command.threadId), command.requests);
+      },
+      // The parent is marked as reading the helper's words here, the last
+      // step before the turn journals, so a wake refused earlier marks nothing.
+      beforeJournal: () => {
+        if (questions?.pending(String(command.threadId), command.requests) !== true)
+          throw new ChatServiceError(
+            decodeChatFailure({
+              category: "invalid",
+              message: "A named helper's question settled while the turn was prepared.",
+            }),
+          );
+        if (!questions.markRead(String(command.threadId), command.requests))
+          throw new ChatServiceError(
+            decodeChatFailure({ category: "unavailable", message: HELPER_QUESTION_MARK_REFUSAL }),
+          );
+      },
+    });
+  }
+
+  /**
+   * The turn the host starts to deliver something owed to this thread. Only
+   * the host may; a turn already carrying the mark answers a retry; `admit`
+   * checks what is owed and composes the prompt, and `beforeJournal` is the
+   * last check before the turn is journaled.
+   */
+  async #deliverHostTurn(
+    command: { readonly threadId: ChatThreadId; readonly expectedVersion: AggregateVersion },
+    executionContext: ChatServiceExecutionContext | undefined,
+    delivery: {
+      readonly unauthorized: string;
+      readonly mark: NonNullable<ChatTurn["delivery"]>;
+      readonly carries: (journaled: ChatTurn["delivery"]) => boolean;
+      readonly admit: (thread: ChatThread) => string;
+      readonly beforeJournal: (thread: ChatThread) => void;
+    },
+  ): Promise<ChatCommandResult> {
     if (executionContext?.windowId !== undefined) {
       throw new ChatServiceError({
         category: "unauthorized",
-        message: "Only the host can deliver a side-task report.",
+        message: delivery.unauthorized,
       });
     }
     const accepted = await this.#withTurnAdmission(command.threadId, async () => {
       const thread = this.#requireActiveThread(command.threadId);
-      const reports = this.#sideTaskReports;
-      if (reports === undefined) {
-        throw new ChatServiceError(
-          decodeChatFailure({
-            category: "unsupported",
-            message: "This host does not deliver side-task reports into Chat.",
-          }),
-        );
-      }
       const view = this.#persistence.readChatThreadView(thread.id);
-      const existing = view?.turns.find(
-        (turn) =>
-          turn.delivery?.kind === "side-task-report" &&
-          command.reportIds.every(
-            (reportId) =>
-              turn.delivery?.kind === "side-task-report" &&
-              turn.delivery.reportIds.some((id) => String(id) === String(reportId)),
-          ),
-      );
+      const existing = view?.turns.find((turn) => delivery.carries(turn.delivery));
       if (existing !== undefined) return { kind: "existing" as const, turn: existing };
-      const entries = this.#owedReportsFor(command.threadId, command.reportIds);
       this.#admitHarnessTurn(thread);
       this.#assertExpectedThreadVersion(thread, command.expectedVersion);
-      const timestamp = decodeTimestamp(this.#clock());
-      const prompt = sideTaskReportDeliveryPrompt(entries.map((entry) => entry.report));
-      const userMessage = this.#prepareContent(thread.id, "user", prompt);
-      const userMessageRef = userMessage.reference;
       this.#assertNoActiveTurn(view, thread.id);
       this.#assertNotCompacting(thread.id);
+      const prompt = delivery.admit(thread);
+      const timestamp = decodeTimestamp(this.#clock());
+      const userMessage = this.#prepareContent(thread.id, "user", prompt);
+      const userMessageRef = userMessage.reference;
       const sequence = (view?.turns.length ?? 0) + 1;
       const turnId = this.#uuid() as ChatTurn["id"];
       const routing = await this.#computeTurnRouting(thread, turnId);
@@ -3808,7 +3920,6 @@ export class ChatService {
         { ...executionContext, turnId },
         undefined,
       );
-      const admitted = this.#owedReportsFor(command.threadId, command.reportIds);
       const turn = beginChatTurn(prepared.executionThread, {
         turnId,
         attemptId: this.#uuid() as ChatAttempt["id"],
@@ -3827,10 +3938,7 @@ export class ChatService {
           ? {}
           : { sideChatSourceReceipt: prepared.sideChatSourceReceipt }),
         userMessageRef,
-        delivery: {
-          kind: "side-task-report",
-          reportIds: command.reportIds,
-        },
+        delivery: delivery.mark,
         sequence,
         expectedVersion: command.expectedVersion,
         createdAt: timestamp,
@@ -3841,13 +3949,11 @@ export class ChatService {
         updatedAt: timestamp,
       };
       const releaseDrain = await this.#acceptHarnessTurn(thread, prepared);
-      // The last step before the turn is journaled: nothing else can start on
-      // this thread meanwhile, and the provider has seen none of the report.
-      if (!reports.recordIngestion(String(thread.id), admitted)) {
+      try {
+        delivery.beforeJournal(thread);
+      } catch (error) {
         releaseDrain();
-        throw new ChatServiceError(
-          decodeChatFailure({ category: "unavailable", message: SIDE_TASK_REPORT_MARK_REFUSAL }),
-        );
+        throw error;
       }
       try {
         this.#persistence.journal.append(

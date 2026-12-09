@@ -14,7 +14,7 @@ import { LOCAL_HOST_ID } from "@octant/contracts/host";
 import { defaultWindowWorkspace } from "@octant/domain";
 import { describe, expect, it } from "vitest";
 import type { RemoteDelegationPort } from "../agentRun/agentRunDelegation";
-import { createAgentRunRouteAuthority, forwardRemoteDelegation } from "./agentRuns";
+import { agentsHostAsks, createAgentRunRouteAuthority, forwardRemoteDelegation } from "./agentRuns";
 
 const ids = {
   window: decodeWindowId("00000000-0000-4000-8000-00000000b001"),
@@ -168,19 +168,54 @@ describe("the running server's port to helpers on other members", () => {
    * this test fails until the server forwards it.
    */
   function recordingPort(calls: Array<readonly [string, ReadonlyArray<unknown>]>) {
-    const record =
-      (name: string, answer: unknown) =>
-      (...args: ReadonlyArray<unknown>) => {
-        calls.push([name, args]);
-        return answer;
-      };
+    const note = (name: string, args: ReadonlyArray<unknown>) => {
+      calls.push([name, args]);
+    };
     const port: Required<RemoteDelegationPort> = {
-      start: record("start", Promise.resolve({ status: "refused", reason: "recorded" })),
-      listTargets: record("listTargets", Promise.resolve([])),
-      list: record("list", []),
-      read: record("read", Promise.resolve({ status: "not-found" })),
-      collect: record("collect", undefined),
-    } as Required<RemoteDelegationPort>;
+      start: async (...args) => {
+        note("start", args);
+        return {
+          status: "refused",
+          reason: "remote-delegation-unavailable",
+          message: "recorded",
+        };
+      },
+      listTargets: async (...args) => {
+        note("listTargets", args);
+        return [];
+      },
+      list: (...args) => {
+        note("list", args);
+        return [];
+      },
+      read: async (...args) => {
+        note("read", args);
+        return { status: "not-found" };
+      },
+      collect: (...args) => {
+        note("collect", args);
+      },
+      cancel: async (...args) => {
+        note("cancel", args);
+        return { status: "not-found" };
+      },
+      followUp: async (...args) => {
+        note("followUp", args);
+        return { status: "not-found" };
+      },
+      answer: async (...args) => {
+        note("answer", args);
+        return { status: "not-found" };
+      },
+      questionOf: (...args) => {
+        note("questionOf", args);
+        return undefined;
+      },
+      markQuestionRead: (...args) => {
+        note("markQuestionRead", args);
+        return false;
+      },
+    };
     return port;
   }
 
@@ -192,7 +227,7 @@ describe("the running server's port to helpers on other members", () => {
     expect(Object.keys(forwarded).sort()).toEqual(Object.keys(full).sort());
 
     holder.port = full;
-    const sentinels = (name: string) => [`${name}-1`, `${name}-2`, `${name}-3`, `${name}-4`];
+    const sentinels = (name: string) => [1, 2, 3, 4, 5].map((index) => `${name}-${String(index)}`);
     for (const name of Object.keys(full)) {
       const method: unknown = Reflect.get(forwarded, name);
       if (typeof method === "function") await method(...sentinels(name));
@@ -205,5 +240,39 @@ describe("the running server's port to helpers on other members", () => {
     await expect(forwarded.start({} as never)).resolves.toMatchObject({ status: "refused" });
     await expect(forwarded.read?.("thread", "request")).resolves.toEqual({ status: "not-found" });
     expect(forwarded.list?.("thread")).toEqual([]);
+  });
+});
+
+describe("a Chat or Work turn asking its person through the host's card", () => {
+  it("files an agent's answer to a helper's question as an answer card and a helper start as a delegation card, each for one use", async () => {
+    const filed: Array<{ readonly approvalClass: string; readonly singleUse?: boolean }> = [];
+    const asks = agentsHostAsks(
+      {
+        ask: async (input) => {
+          filed.push({
+            approvalClass: input.approvalClass,
+            ...(input.singleUse === undefined ? {} : { singleUse: input.singleUse }),
+          });
+          return "approved";
+        },
+      },
+      {
+        threadId: String(ids.chat),
+        mode: "chat",
+        lead: {
+          hostId: "00000000-0000-4000-8000-0000000000aa",
+          providerInstanceId: "00000000-0000-4000-8000-000000000001",
+          modelId: "lead-model",
+        } as never,
+      },
+    );
+
+    await expect(asks.answer("Let this thread's agent answer?")).resolves.toBe("approved");
+    await expect(asks.delegate("Let this thread start a helper?")).resolves.toBe("approved");
+
+    expect(filed).toEqual([
+      { approvalClass: "agents.answer", singleUse: true },
+      { approvalClass: "agents.delegate", singleUse: true },
+    ]);
   });
 });

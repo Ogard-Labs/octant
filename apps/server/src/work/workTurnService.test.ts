@@ -6998,6 +6998,45 @@ describe("WorkTurnService", () => {
     expect(owed).not.toHaveBeenCalled();
   });
 
+  it("refuses a window's turn that claims a helper question", async () => {
+    const ownQuestion = crypto.randomUUID();
+    const pending = vi.fn(
+      (parentThreadId: string, requests: ReadonlyArray<{ readonly requestId: string }>) =>
+        parentThreadId === String(ids.thread) &&
+        requests.every((request) => String(request.requestId) === ownQuestion),
+    );
+    const fixture = serviceFixture({ helperQuestions: { pending, markRead: () => true } });
+    const mark = (requestId: string) => ({
+      kind: "helper-question" as const,
+      requests: [{ runId: crypto.randomUUID(), requestId }],
+    });
+    await expect(
+      fixture.service.startFirstTurn(ids.window, {
+        ...startCommand(),
+        delivery: mark(ownQuestion),
+      }),
+    ).rejects.toMatchObject({ failure: { category: "unauthorized" } });
+    expect(pending).not.toHaveBeenCalled();
+
+    // The host may wake the thread only for a question still waiting on it.
+    await expect(
+      fixture.service.startFirstTurn(ROUTINE_HOST_SCOPE_ID, {
+        ...startCommand(),
+        delivery: mark(crypto.randomUUID()),
+      }),
+    ).rejects.toMatchObject({ failure: { category: "invalid" } });
+    expect(fixture.projection.listForThread(ids.thread)).toHaveLength(0);
+    await expect(
+      fixture.service.startFirstTurn(ROUTINE_HOST_SCOPE_ID, {
+        ...startCommand(),
+        delivery: mark(ownQuestion),
+      }),
+    ).resolves.toMatchObject({
+      kind: "accepted",
+      turn: { delivery: { kind: "helper-question" } },
+    });
+  });
+
   it("refuses a mark naming another thread's request", async () => {
     const ownRequest = crypto.randomUUID();
     const otherThreadsRequest = crypto.randomUUID();
@@ -7071,6 +7110,55 @@ describe("WorkTurnService", () => {
     // Not the person asking: the rest changes only as an admitted report's does.
     expect(onTurnRequested).not.toHaveBeenCalled();
     expect(onReportAdmitted).toHaveBeenCalledTimes(1);
+    await fixture.waitForIdle();
+  });
+
+  it("keeps a person's snooze when the host wakes the thread for a helper's question", async () => {
+    const onTurnRequested = vi.fn();
+    const onReportAdmitted = vi.fn();
+    const fixture = serviceFixture({
+      onTurnRequested,
+      onReportAdmitted,
+      helperQuestions: { pending: () => true, markRead: () => true },
+    });
+
+    const delivered = await fixture.service.startFirstTurn(ROUTINE_HOST_SCOPE_ID, {
+      ...startCommand(),
+      delivery: {
+        kind: "helper-question",
+        requests: [{ runId: crypto.randomUUID(), requestId: crypto.randomUUID() }],
+      },
+    });
+
+    expect(delivered.kind).toBe("accepted");
+    expect(onTurnRequested).not.toHaveBeenCalled();
+    expect(onReportAdmitted).toHaveBeenCalledTimes(1);
+    await fixture.waitForIdle();
+  });
+
+  it("marks the thread for a helper's question just before the wake is journaled, and refuses the wake when it cannot", async () => {
+    const requests = [{ runId: crypto.randomUUID(), requestId: crypto.randomUUID() }];
+    let marks = true;
+    const markRead = vi.fn(() => marks);
+    const fixture = serviceFixture({ helperQuestions: { pending: () => true, markRead } });
+    const wake = (requestId: string) =>
+      fixture.service.startFirstTurn(ROUTINE_HOST_SCOPE_ID, {
+        ...startCommand(),
+        requestId: decodeWorkTurnRequestId(requestId),
+        turnId: decodeWorkTurnId(crypto.randomUUID()),
+        delivery: { kind: "helper-question", requests },
+      });
+
+    marks = false;
+    await expect(wake(crypto.randomUUID())).rejects.toMatchObject({
+      failure: { category: "unavailable" },
+    });
+    expect(fixture.projection.listForThread(ids.thread)).toHaveLength(0);
+
+    marks = true;
+    await expect(wake(crypto.randomUUID())).resolves.toMatchObject({ kind: "accepted" });
+    expect(markRead).toHaveBeenLastCalledWith(String(ids.thread), requests);
+    expect(markRead).toHaveBeenCalledTimes(2);
     await fixture.waitForIdle();
   });
 
@@ -7802,6 +7890,7 @@ function serviceFixture(
     readonly agentRuns?: WorkTurnServiceDependencies["agentRuns"];
     readonly sideTaskReports?: WorkTurnServiceDependencies["sideTaskReports"];
     readonly delegationResults?: WorkTurnServiceDependencies["delegationResults"];
+    readonly helperQuestions?: WorkTurnServiceDependencies["helperQuestions"];
     readonly runningAccess?: RunningWorkTurnAccess;
     readonly toolStepSettings?: WorkTurnServiceDependencies["toolStepSettings"];
     /** Read on every thread read, so a test can mark and reactivate between turns. */
@@ -8084,6 +8173,7 @@ function serviceFixture(
     ...(options.delegationResults === undefined
       ? {}
       : { delegationResults: options.delegationResults }),
+    ...(options.helperQuestions === undefined ? {} : { helperQuestions: options.helperQuestions }),
     ...(options.runningAccess === undefined ? {} : { runningAccess: options.runningAccess }),
     ...(options.toolStepSettings === undefined
       ? {}

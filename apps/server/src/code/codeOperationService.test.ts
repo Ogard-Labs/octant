@@ -3865,6 +3865,47 @@ describe("CodeOperationService", () => {
     expect(fixture.turns.start).not.toHaveBeenCalled();
   });
 
+  it("refuses a window's turn that claims a helper question", async () => {
+    const ownQuestion = "d6a1b000-0000-4000-8000-0000000000e1";
+    const pending = vi.fn(
+      (parentThreadId: string, requests: ReadonlyArray<{ readonly requestId: string }>) =>
+        parentThreadId === String(ids.thread) &&
+        requests.every((request) => String(request.requestId) === ownQuestion),
+    );
+    const fixture = providerTurnFixture({
+      recordEvents: true,
+      helperQuestions: { pending, markRead: () => true },
+    });
+    const mark = (requestId: string) => ({
+      kind: "helper-question" as const,
+      requests: [{ runId: "d6a1b000-0000-4000-8000-0000000000e9", requestId }],
+    });
+    await expect(
+      fixture.service.execute(ids.window, { ...startProviderTurn, delivery: mark(ownQuestion) }),
+    ).resolves.toMatchObject({ kind: "operation-failed", failure: { category: "unauthorized" } });
+    expect(pending).not.toHaveBeenCalled();
+
+    // The host may wake the thread only for a question still waiting on it.
+    await expect(
+      fixture.service.execute(ROUTINE_HOST_SCOPE_ID, {
+        ...startProviderTurn,
+        operationId: decodeCodeOperationId("74747474-7474-4474-8474-7474747474e1"),
+        delivery: mark("d6a1b000-0000-4000-8000-0000000000e2"),
+      }),
+    ).resolves.toMatchObject({ kind: "operation-failed", failure: { category: "invalid" } });
+    expect(fixture.turns.start).not.toHaveBeenCalled();
+    await expect(
+      fixture.service.execute(ROUTINE_HOST_SCOPE_ID, {
+        ...startProviderTurn,
+        operationId: decodeCodeOperationId("74747474-7474-4474-8474-7474747474e2"),
+        delivery: mark(ownQuestion),
+      }),
+    ).resolves.toMatchObject({
+      kind: "provider-turn-state",
+      delivery: { kind: "helper-question" },
+    });
+  });
+
   it("refuses a mark naming another thread's request", async () => {
     const ownRequest = "d6a1b000-0000-4000-8000-0000000000d1";
     const otherThreadsRequest = "d6a1b000-0000-4000-8000-0000000000d2";
@@ -4602,6 +4643,7 @@ function providerTurnFixture(
       | "onSideTaskReportAdmitted"
       | "sideTaskReports"
       | "delegationResults"
+      | "helperQuestions"
       | "consumeIssueContextFramed"
       | "carryAgentMessages"
       | "confirmAgentMessagesDelivered"

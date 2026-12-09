@@ -15,7 +15,7 @@ import { boundedToolResultJson } from "../providers/toolResultJson";
 import { HOST_DRAINING_REFUSAL } from "../hostDrain";
 import type { RemoteDelegationPort, RemoteHelperRead } from "./agentRunDelegation";
 import { createAgentsManagedTools, type AgentsToolTarget } from "./agentRunManagedTools";
-import { childWaitsOnPerson } from "./childPendingRequests";
+import { answerChildQuestionAsAgent, childWaitsOnPerson } from "./childPendingRequests";
 import { ChildQuestionReports } from "./childQuestionReports";
 import { StructuredOutputStore } from "../structuredOutput/structuredOutputService";
 import type { AgentRunControlAdmissionDependencies } from "./agentRunControlAdmission";
@@ -118,6 +118,10 @@ function tool(
     shieldReviewsHelpers?:
       | boolean
       | ((target: { readonly providerInstanceId: string; readonly modelId: string }) => boolean);
+    answerChildQuestion?: Parameters<typeof createAgentsManagedTools>[0]["answerChildQuestion"];
+    paused?: boolean;
+    askMarkedDelegation?: () => Promise<boolean>;
+    ask?: Parameters<typeof createAgentsManagedTools>[0]["askToAnswer"];
   } = {},
 ) {
   const calls: string[] = [];
@@ -219,6 +223,10 @@ function tool(
       listTargets: (executionPolicy) =>
         options.listTargetsAt?.(executionPolicy) ?? options.targets ?? TARGETS,
       isTainted: () => options.tainted ?? false,
+      ...(options.paused === undefined ? {} : { isPaused: () => options.paused === true }),
+      ...(options.askMarkedDelegation === undefined
+        ? {}
+        : { askMarkedDelegation: options.askMarkedDelegation }),
       ...(options.strict === undefined ? {} : { strict: () => options.strict === true }),
       ...(options.childMarked === undefined
         ? {}
@@ -273,6 +281,10 @@ function tool(
         ? {}
         : { childQuestionReports: options.questionReports }),
       ...(options.parentTurnId === undefined ? {} : { parentTurnId: options.parentTurnId }),
+      ...(options.ask === undefined ? {} : { askToAnswer: options.ask }),
+      ...(options.answerChildQuestion === undefined
+        ? {}
+        : { answerChildQuestion: options.answerChildQuestion }),
     }),
   };
 }
@@ -1712,6 +1724,33 @@ describe("helpers on another member", () => {
     expect(JSON.stringify([alone.result, together.result])).not.toContain("three questions");
   });
 
+  it("answers a several-run wait at once when only the member's named request says its helper waits on a person", async () => {
+    const { set } = tool({
+      runs: [queuedRun({ lifecycleStatus: "running" })],
+      remote: remotePort({
+        [remoteRequest]: {
+          status: "in-progress",
+          memberId: ids.member,
+          state: "running",
+          waitingOn: { kind: "approval", requestId: "00000000-0000-4000-8000-0000000000c1" },
+        },
+      }),
+      mode: "work",
+    });
+
+    const outcome = await call(set, {
+      operation: "wait",
+      runIds: [ids.run, remoteRequest],
+      timeoutMs: 0,
+    });
+
+    expect(outcome.result).toMatchObject({
+      status: "waiting-on-person",
+      settled: [{ runId: remoteRequest, status: "waiting-on-person" }],
+      pending: [ids.run],
+    });
+  });
+
   it("waits on a local child and a remote helper together, and reports a failed remote helper's state", async () => {
     const { set } = tool({
       runs: [queuedRun({ lifecycleStatus: "completed", result: { text: "x" } as never })],
@@ -1858,7 +1897,9 @@ describe("a helper waiting on its person", () => {
   ];
   /** A parent session holding one pending item the helper asked, with its live waiter. */
   function waiting(
-    item: { readonly kind: "question"; readonly secret?: true } | { readonly kind: "approval" },
+    item:
+      | { readonly kind: "question"; readonly secret?: true; readonly questionnaire?: unknown }
+      | { readonly kind: "approval" },
   ): Parameters<typeof childWaitsOnPerson>[0] {
     const view =
       item.kind === "question"
@@ -1872,6 +1913,7 @@ describe("a helper waiting on its person", () => {
                 source,
                 askedAt: "2026-10-17T10:00:00.000Z",
                 ...(item.secret === true ? { secret: true } : {}),
+                ...(item.questionnaire === undefined ? {} : { questionnaire: item.questionnaire }),
               },
             ],
           }
@@ -2109,6 +2151,7 @@ describe("a helper waiting on its person", () => {
         status: "in-progress",
         memberId: "member-1",
         state: "waiting-for-approval",
+        waitingOn: { kind: "person-at-member" },
       }),
     };
     const mixed = tool({ runs: [sibling], summary, remote, sleep });
@@ -2368,6 +2411,114 @@ describe("a helper waiting on its person", () => {
     }
   });
 
+  it("holds a remote helper's question words to a local one's bound and budget, and keeps every waiting helper's request id", async () => {
+    // Five helpers on another member, each waiting on about 14 KiB of words,
+    // and one whose words pass a question's 16 KiB bound.
+    const words = (index: number) => ({
+      prompt: `Question ${String(index)}`,
+      options: Array.from({ length: 4 }, (_, option) =>
+        `Option ${String(option)} `.padEnd(index === 5 ? 4_500 : 3_600, "x"),
+      ),
+    });
+    const remoteIds = Array.from({ length: 6 }, (_, index) => `remote-${String(index)}`);
+    const questionIds = remoteIds.map((_, index) => `question-${String(index)}`);
+    const marked: string[] = [];
+    const remote: RemoteDelegationPort = {
+      start: async () => ({ status: "refused", reason: "unused", message: "unused" }) as never,
+      list: () =>
+        remoteIds.map((requestId, index) => ({
+          requestId,
+          memberId: "member-1",
+          state: "running",
+          resultAvailable: false,
+          waitingOn: { kind: "question", requestId: questionIds[index] ?? "" },
+        })),
+      read: async () => ({ status: "in-progress", memberId: "member-1", state: "running" }),
+      questionOf: (_parent, requestId) => words(remoteIds.indexOf(requestId)),
+      markQuestionRead: (_parent, requestId) => {
+        marked.push(requestId);
+        return true;
+      },
+    };
+    const { set } = tool({ remote });
+
+    const listed = await call(set, { operation: "status" });
+    const wire = listed.result as {
+      remoteChildren: ReadonlyArray<{
+        requestId: string;
+        waitingOn?: { requestId?: string; prompt?: string; wordsWithheld?: true };
+      }>;
+    };
+
+    expect(Buffer.byteLength(JSON.stringify(listed.result), "utf8")).toBeLessThan(65_536);
+    expect(wire.remoteChildren.map((entry) => entry.waitingOn?.requestId)).toEqual(questionIds);
+    expect(wire.remoteChildren[0]?.waitingOn?.prompt).toBe("Question 0");
+    // Over a question's bound: named without its words, and the parent not marked for them.
+    expect(wire.remoteChildren[5]?.waitingOn).toMatchObject({ wordsWithheld: true });
+    expect(marked).not.toContain("remote-5");
+    expect(
+      wire.remoteChildren.some(
+        (entry, index) => index < 5 && entry.waitingOn?.wordsWithheld === true,
+      ),
+    ).toBe(true);
+    // Only the helpers whose words this answer carries were marked.
+    expect(marked).toEqual(
+      wire.remoteChildren
+        .filter((entry) => entry.waitingOn?.prompt !== undefined)
+        .map((entry) => entry.requestId),
+    );
+  });
+
+  it("keeps a waiting remote helper's request id when local children fill the status answer", async () => {
+    const remote: RemoteDelegationPort = {
+      start: async () => ({ status: "refused", reason: "unused", message: "unused" }) as never,
+      list: () => [
+        {
+          requestId: "remote-1",
+          memberId: "member-1",
+          state: "running",
+          resultAvailable: false,
+          waitingOn: { kind: "approval", requestId: "approval-1" },
+        },
+      ],
+      read: async () => ({ status: "in-progress", memberId: "member-1", state: "running" }),
+    };
+    const helpers = Array.from({ length: 40 }, (_, index) =>
+      queuedRun({
+        id: `00000000-0000-4000-8000-0000000003${String(index).padStart(2, "0")}`,
+        lifecycleStatus: "running",
+      } as Partial<AgentRun>),
+    );
+    const { set } = tool({
+      remote,
+      runs: helpers,
+      summary: helpers.map((helper) => ({
+        runId: helper.id,
+        parentThreadId: helper.parentThreadId,
+        role: "research",
+        // Long enough that the local rows alone pass the answer's bound.
+        task: "Look ".repeat(400),
+        lifecycleStatus: "running",
+        executionKind: "octant-managed",
+        route: {},
+        resultAcknowledgement: { required: false, acknowledged: false },
+        version: helper.version,
+        updatedAt: "2026-10-17T10:00:00.000Z",
+      })) as never,
+    });
+
+    const listed = await call(set, { operation: "status" });
+    const wire = listed.result as {
+      remoteChildren?: ReadonlyArray<{ requestId: string }>;
+      bounds: { truncated: boolean; omittedChildren: number };
+    };
+
+    expect(Buffer.byteLength(JSON.stringify(listed.result), "utf8")).toBeLessThan(65_536);
+    expect(wire.bounds.truncated).toBe(true);
+    expect(wire.bounds.omittedChildren).toBeGreaterThan(0);
+    expect(wire.remoteChildren?.map((entry) => entry.requestId)).toEqual(["remote-1"]);
+  });
+
   it("keeps a helper on another member waiting on a person there in status beside four local helpers' long questions", async () => {
     const helpers = Array.from({ length: 4 }, (_, index) =>
       queuedRun({
@@ -2399,6 +2550,7 @@ describe("a helper waiting on its person", () => {
           requestId: "remote-1",
           memberId: "member-1",
           state: "waiting-for-approval",
+          waitingOn: { kind: "person-at-member" },
           resultAvailable: false,
         },
       ],
@@ -2486,6 +2638,7 @@ describe("a helper waiting on its person", () => {
           requestId,
           memberId: "00000000-0000-4000-8000-000000000999",
           state: "waiting-for-approval",
+          waitingOn: { kind: "person-at-member" },
           resultAvailable: false,
         })),
     };
@@ -2537,7 +2690,65 @@ describe("a helper waiting on its person", () => {
     }
   });
 
-  it("answers wait at once while a helper on another member waits on a person there", async () => {
+  it("marks the parent for a remote helper's question only when wait hands its words on", async () => {
+    const marked: string[] = [];
+    let markable = true;
+    let optionLength = 6_000;
+    const remote: RemoteDelegationPort = {
+      start: async () => ({ status: "refused", reason: "unused", message: "unused" }) as never,
+      list: () => [
+        { requestId: "remote-1", memberId: "member-1", state: "running", resultAvailable: false },
+      ],
+      read: async () => ({
+        status: "in-progress",
+        memberId: "member-1",
+        state: "running",
+        waitingOn: {
+          kind: "question",
+          requestId: "question-1",
+          prompt: "Which quarter?",
+          options: ["Q1", "Q2".padEnd(optionLength, "x")],
+        },
+      }),
+      markQuestionRead: (_parentThreadId, requestId) => {
+        marked.push(requestId);
+        return markable;
+      },
+    };
+    const finished = queuedRun({
+      lifecycleStatus: "completed",
+      result: { text: "done" } as never,
+    });
+    const { set } = tool({
+      remote,
+      runs: [finished],
+      resultTexts: { [String(finished.id)]: "r".repeat(60_000) },
+    });
+
+    // A question past the words' bound is named without them and marks nothing.
+    optionLength = 17_000;
+    const tooLong = await call(set, { operation: "wait", runId: "remote-1", timeoutMs: 0 });
+    expect(JSON.stringify(tooLong.result)).not.toContain("Which quarter?");
+    expect(marked).toEqual([]);
+
+    // A waiting helper's words come first, ahead of a finished helper's long reply.
+    optionLength = 6_000;
+    const beside = await call(set, {
+      operation: "wait",
+      runIds: [String(finished.id), "remote-1"],
+      timeoutMs: 0,
+    });
+    expect(JSON.stringify(beside.result)).toContain("Which quarter?");
+    expect(marked).toEqual(["remote-1"]);
+
+    // A mark that cannot be recorded keeps the words out.
+    markable = false;
+    const unmarked = await call(set, { operation: "wait", runId: "remote-1", timeoutMs: 0 });
+    expect(JSON.stringify(unmarked.result)).not.toContain("Which quarter?");
+    expect(unmarked.result).toMatchObject({ waitingOn: { requestId: "question-1" } });
+  });
+
+  it("answers wait at once while a helper on another member waits on a person there, named by runId or by its requestId", async () => {
     const remote: RemoteDelegationPort = {
       start: async () => ({ status: "refused", reason: "unused", message: "unused" }) as never,
       list: () => [
@@ -2545,6 +2756,7 @@ describe("a helper waiting on its person", () => {
           requestId: "remote-1",
           memberId: "member-1",
           state: "waiting-for-approval",
+          waitingOn: { kind: "person-at-member" },
           resultAvailable: false,
         },
       ],
@@ -2552,18 +2764,27 @@ describe("a helper waiting on its person", () => {
         status: "in-progress",
         memberId: "member-1",
         state: "waiting-for-approval",
+        waitingOn: { kind: "person-at-member" },
       }),
     };
     const { set } = tool({ remote });
 
     const waited = await call(set, { operation: "wait", runId: "remote-1", timeoutMs: 120_000 });
+    // An earlier wording named the helper by its requestId, and a resumed
+    // session may still do so.
+    const waitedByRequestId = await call(set, {
+      operation: "wait",
+      requestId: "remote-1",
+      timeoutMs: 120_000,
+    });
     const listed = await call(set, { operation: "status" });
 
-    expect(waited.result).toMatchObject({
-      status: "waiting-on-person",
-      runId: "remote-1",
-      waitingOn: { kind: "person-at-member" },
-    });
+    for (const result of [waited.result, waitedByRequestId.result])
+      expect(result).toMatchObject({
+        status: "waiting-on-person",
+        runId: "remote-1",
+        waitingOn: { kind: "person-at-member" },
+      });
     expect(listed.result).toMatchObject({
       remoteChildren: [{ requestId: "remote-1", waitingOn: { kind: "person-at-member" } }],
     });
@@ -2988,5 +3209,715 @@ describe("a helper started at a chosen level", () => {
     expect(followedUp.result).toMatchObject({ status: "refused" });
     expect(judgedAt).toContain("auto-accept-edits");
     expect(resumed).toEqual([]);
+  });
+});
+
+describe("a parent agent answering its helper's question", () => {
+  const QUESTION = "00000000-0000-4000-8000-0000000000a2";
+  const APPROVAL = "00000000-0000-4000-8000-0000000000b2";
+  const source = { runId: ids.run, providerInstanceId: ids.provider, modelId: "gpt-4o" };
+  const running = queuedRun({
+    lifecycleStatus: "running",
+    routingReceipt: { mode: "code" },
+  } as Partial<AgentRun>);
+
+  /** A parent session whose helper waits on one question (or approval), and who answered it. */
+  function parentSession(
+    item:
+      | { readonly kind: "question"; readonly secret?: true; readonly questionnaire?: unknown }
+      | { readonly kind: "approval" },
+    options: {
+      readonly strict?: boolean;
+      readonly asked?: "approved" | "denied";
+      /** The parent thread cannot be read, so no provider names the answer. */
+      readonly unreadableParent?: boolean;
+    } = {},
+  ) {
+    const answers: Array<{ readonly answer: string; readonly actor: unknown }> = [];
+    const asks: string[] = [];
+    const view = {
+      questions:
+        item.kind === "question"
+          ? [
+              {
+                id: QUESTION,
+                prompt: "Which branch should I rebase onto?",
+                options: ["main", "release"],
+                status: "pending",
+                source,
+                askedAt: "2026-10-17T10:00:00.000Z",
+                ...(item.secret === true ? { secret: true } : {}),
+                ...(item.questionnaire === undefined ? {} : { questionnaire: item.questionnaire }),
+              },
+            ]
+          : [],
+      approvals:
+        item.kind === "approval"
+          ? [
+              {
+                id: APPROVAL,
+                summary: "Push to the shared remote",
+                status: "pending",
+                source,
+                askedAt: "2026-10-17T10:00:00.000Z",
+              },
+            ]
+          : [],
+    };
+    const answerChildQuestion: Parameters<
+      typeof createAgentsManagedTools
+    >[0]["answerChildQuestion"] = (question, signal) =>
+      answerChildQuestionAsAgent(
+        {
+          questions: {
+            waiting: () =>
+              item.kind === "question"
+                ? [{ threadId: String(ids.thread), questionId: QUESTION }]
+                : [],
+            answer: (_threadId, _questionId, answer, actor) => {
+              answers.push({ answer, actor });
+              return "answered";
+            },
+          },
+          readSession: (threadId) =>
+            threadId === String(ids.thread) ? (view as never) : undefined,
+          strict: () => options.strict === true,
+          ask: async (summary) => {
+            asks.push(summary);
+            return options.asked ?? "denied";
+          },
+          providerInstanceId: () =>
+            options.unreadableParent === true ? undefined : String(ids.provider),
+          uuid: () => "00000000-0000-4000-8000-0000000000d2",
+        },
+        question,
+        signal,
+      );
+    return { answers, asks, answerChildQuestion };
+  }
+
+  it("answers its helper's question with no ask, recorded as the agent with no space around it", async () => {
+    const session = parentSession({ kind: "question" });
+    const { set } = tool({ runs: [running], answerChildQuestion: session.answerChildQuestion });
+
+    const answered = await call(set, {
+      operation: "answer",
+      runId: String(running.id),
+      requestId: QUESTION,
+      answer: " main\n",
+    });
+
+    expect(answered.result).toMatchObject({ status: "answered", requestId: QUESTION });
+    expect(session.asks).toEqual([]);
+    expect(session.answers).toEqual([
+      {
+        answer: "main",
+        actor: expect.objectContaining({
+          kind: "agent",
+          providerInstanceId: String(ids.provider),
+          threadId: String(ids.thread),
+        }),
+      },
+    ]);
+  });
+
+  it("refuses an answer where a follow-up would be refused or would ask the person, leaving the question for the person's card", async () => {
+    const asked: string[] = [];
+    const gates = [
+      { gate: { posture: "off" as const }, reason: "creation-posture-off" },
+      { gate: { paused: true }, reason: "session-paused" },
+      {
+        gate: {
+          tainted: true,
+          askMarkedDelegation: async () => {
+            asked.push("ask");
+            return true;
+          },
+        },
+        reason: "delegate-tainted",
+      },
+    ];
+    for (const { gate, reason } of gates) {
+      const session = parentSession({ kind: "question" });
+      const { set } = tool({
+        runs: [running],
+        answerChildQuestion: session.answerChildQuestion,
+        ...gate,
+      });
+
+      const refused = await call(set, {
+        operation: "answer",
+        runId: String(running.id),
+        requestId: QUESTION,
+        answer: "main",
+      });
+
+      expect(refused.result).toMatchObject({ status: "refused", reason, requestId: QUESTION });
+      expect((refused.result as { message: string }).message).toContain(
+        "the person answers it on its card",
+      );
+      expect(session.answers).toEqual([]);
+    }
+    expect(asked).toEqual([]);
+  });
+
+  it("answers a helper's question while the host drains, since the answer ends a running turn rather than starting one", async () => {
+    const session = parentSession({ kind: "question" });
+    const { set } = tool({
+      runs: [running],
+      answerChildQuestion: session.answerChildQuestion,
+      drainRefusal: () => HOST_DRAINING_REFUSAL,
+    });
+
+    const answered = await call(set, {
+      operation: "answer",
+      runId: String(running.id),
+      requestId: QUESTION,
+      answer: "main",
+    });
+
+    expect(answered.result).toMatchObject({ status: "answered", requestId: QUESTION });
+  });
+
+  it("refuses to answer a secret question", async () => {
+    const session = parentSession({ kind: "question", secret: true });
+    const { set } = tool({ runs: [running], answerChildQuestion: session.answerChildQuestion });
+
+    const refused = await call(set, {
+      operation: "answer",
+      runId: String(running.id),
+      requestId: QUESTION,
+      answer: "hunter2",
+    });
+
+    expect(refused.result).toMatchObject({ error: "secret-question-forbidden" });
+    expect(session.answers).toEqual([]);
+  });
+
+  it("finds no approval to answer", async () => {
+    const session = parentSession({ kind: "approval" });
+    const { set } = tool({ runs: [running], answerChildQuestion: session.answerChildQuestion });
+
+    const refused = await call(set, {
+      operation: "answer",
+      runId: String(running.id),
+      requestId: APPROVAL,
+      answer: "approve",
+    });
+
+    expect(refused.result).toMatchObject({ error: "request-not-found" });
+    expect(session.answers).toEqual([]);
+  });
+
+  it("answers run-not-found for another thread's helper", async () => {
+    const session = parentSession({ kind: "question" });
+    const elsewhere = queuedRun({
+      parentThreadId: "00000000-0000-4000-8000-0000000000f9",
+    } as Partial<AgentRun>);
+    const { set } = tool({ runs: [elsewhere], answerChildQuestion: session.answerChildQuestion });
+
+    const refused = await call(set, {
+      operation: "answer",
+      runId: String(elsewhere.id),
+      requestId: QUESTION,
+      answer: "main",
+    });
+
+    expect(refused.result).toMatchObject({ error: "run-not-found" });
+    expect(session.answers).toEqual([]);
+  });
+
+  it("refuses an answer that does not fit a question set before asking anyone, and names its shape", async () => {
+    const questionnaire = {
+      questions: [
+        {
+          id: "branch",
+          prompt: "Which branch?",
+          selection: "single",
+          options: [
+            { id: "main", label: "main" },
+            { id: "release", label: "release" },
+          ],
+          allowCustom: true,
+        },
+      ],
+    };
+    const session = parentSession(
+      { kind: "question", questionnaire },
+      { strict: true, asked: "approved" },
+    );
+    const { set } = tool({ runs: [running], answerChildQuestion: session.answerChildQuestion });
+
+    const refused = await call(set, {
+      operation: "answer",
+      runId: String(running.id),
+      requestId: QUESTION,
+      answer: "main",
+    });
+    expect(refused.result).toMatchObject({
+      error: "invalid-answer",
+      message: expect.stringContaining('"selectedOptionIds"'),
+    });
+    expect(session.asks).toEqual([]);
+    expect(session.answers).toEqual([]);
+
+    // A written answer may run past 4,096 characters within the set's own bound.
+    const written = JSON.stringify({
+      version: 1,
+      answers: [{ questionId: "branch", selectedOptionIds: [], customAnswer: "a".repeat(2_000) }],
+      comment: "b".repeat(2_000),
+    });
+    expect(written.length).toBeGreaterThan(4_096);
+    const answered = await call(set, {
+      operation: "answer",
+      runId: String(running.id),
+      requestId: QUESTION,
+      answer: written,
+    });
+    expect(answered.result).toMatchObject({ status: "answered" });
+    expect(session.asks).toHaveLength(1);
+    expect(session.answers.map((entry) => entry.answer)).toEqual([written]);
+  });
+
+  it("leaves a Work helper's question set whose ids Work cannot show to the person, before asking anyone", async () => {
+    const workHelper = queuedRun({
+      lifecycleStatus: "running",
+      routingReceipt: { mode: "work" },
+    } as Partial<AgentRun>);
+    const session = parentSession(
+      {
+        kind: "question",
+        questionnaire: {
+          questions: [
+            {
+              id: "layout.choice",
+              prompt: "Which layout?",
+              selection: "single",
+              options: [
+                { id: "grid", label: "Grid" },
+                { id: "list", label: "List" },
+              ],
+            },
+          ],
+        },
+      },
+      { strict: true, asked: "approved" },
+    );
+    const { set } = tool({ runs: [workHelper], answerChildQuestion: session.answerChildQuestion });
+
+    const refused = await call(set, {
+      operation: "answer",
+      runId: String(workHelper.id),
+      requestId: QUESTION,
+      answer: JSON.stringify({
+        version: 1,
+        answers: [{ questionId: "layout.choice", selectedOptionIds: ["grid"] }],
+      }),
+    });
+    expect(refused.result).toMatchObject({
+      error: "question-set-withheld",
+      message: expect.stringContaining("card"),
+    });
+    expect(session.asks).toEqual([]);
+    expect(session.answers).toEqual([]);
+  });
+
+  it("asks the person before answering under Strict", async () => {
+    const declined = parentSession({ kind: "question" }, { strict: true, asked: "denied" });
+    const first = tool({ runs: [running], answerChildQuestion: declined.answerChildQuestion });
+    const refused = await call(first.set, {
+      operation: "answer",
+      runId: String(running.id),
+      requestId: QUESTION,
+      answer: "main",
+    });
+    expect(refused.result).toMatchObject({ error: "answer-declined" });
+    expect(declined.asks).toHaveLength(1);
+    expect(declined.answers).toEqual([]);
+
+    const allowed = parentSession({ kind: "question" }, { strict: true, asked: "approved" });
+    const second = tool({ runs: [running], answerChildQuestion: allowed.answerChildQuestion });
+    const answered = await call(second.set, {
+      operation: "answer",
+      runId: String(running.id),
+      requestId: QUESTION,
+      answer: "main",
+    });
+    expect(answered.result).toMatchObject({ status: "answered" });
+    expect(allowed.answers).toHaveLength(1);
+  });
+
+  it("asks nobody under Strict for an answer it could not send, as when the parent cannot be read", async () => {
+    const session = parentSession(
+      { kind: "question" },
+      { strict: true, asked: "approved", unreadableParent: true },
+    );
+    const { set } = tool({ runs: [running], answerChildQuestion: session.answerChildQuestion });
+    const outcome = await call(set, {
+      operation: "answer",
+      runId: String(running.id),
+      requestId: QUESTION,
+      answer: "main",
+    });
+    // The question still waits: the agent is told that, not that none exists.
+    expect(outcome.result).toMatchObject({
+      error: "answer-unavailable",
+      message: expect.stringContaining("still waits"),
+    });
+    expect(session.asks).toEqual([]);
+    expect(session.answers).toEqual([]);
+  });
+});
+
+describe("cancelling a helper on another member", () => {
+  const REQUEST = "00000000-0000-4000-8000-0000000000e1";
+  function remoteCancelling(
+    answer: Awaited<ReturnType<NonNullable<RemoteDelegationPort["cancel"]>>>,
+  ) {
+    const asked: Array<{ readonly parentThreadId: string; readonly requestId: string }> = [];
+    const remote: RemoteDelegationPort = {
+      start: async () => ({ status: "refused", reason: "unused", message: "unused" }) as never,
+      cancel: async (parentThreadId, requestId) => {
+        asked.push({ parentThreadId, requestId });
+        return answer;
+      },
+    };
+    return { remote, asked };
+  }
+
+  it("cancels a helper on another member from the thread that started it", async () => {
+    const { remote, asked } = remoteCancelling({ status: "cancelled", memberId: ids.member });
+    const { set, calls } = tool({ remote });
+
+    const result = await call(set, { operation: "cancel", runId: REQUEST });
+
+    expect(result.result).toEqual({ status: "cancelled", runId: REQUEST, memberId: ids.member });
+    expect(asked).toEqual([{ parentThreadId: String(ids.thread), requestId: REQUEST }]);
+    // No local child by that id, so no local cancel ran.
+    expect(calls).not.toContain("cancel");
+  });
+
+  it("answers run-not-found when cancel names another thread's remote request", async () => {
+    const { remote } = remoteCancelling({ status: "not-found" });
+    const { set } = tool({ remote });
+
+    const result = await call(set, { operation: "cancel", runId: REQUEST });
+
+    expect(result).toMatchObject({ isError: true, result: { error: "run-not-found" } });
+  });
+
+  it("says the helper will be cancelled, and may start first, when its member cannot be reached", async () => {
+    const { remote } = remoteCancelling({ status: "cancel-pending", memberId: ids.member });
+    const { set } = tool({ remote });
+
+    const result = await call(set, { operation: "cancel", runId: REQUEST });
+
+    expect(result.result).toMatchObject({
+      status: "cancel-pending",
+      runId: REQUEST,
+      memberId: ids.member,
+      message: expect.stringMatching(/will be cancelled.*may start/),
+    });
+  });
+
+  it("cancels a local child by its run id without asking any member", async () => {
+    const { remote, asked } = remoteCancelling({ status: "not-found" });
+    const { set, calls } = tool({ remote, runs: [queuedRun({ lifecycleStatus: "running" })] });
+
+    const result = await call(set, { operation: "cancel", runId: ids.run });
+
+    expect(result.result).toEqual({ status: "cancelled", runId: ids.run });
+    expect(calls).toContain("cancel");
+    expect(asked).toEqual([]);
+  });
+});
+
+describe("following up and answering a helper on another member", () => {
+  const REQUEST = "00000000-0000-4000-8000-0000000000f1";
+  const QUESTION_ID = "00000000-0000-4000-8000-0000000000f2";
+  function remoteControls(
+    followUp: Awaited<ReturnType<NonNullable<RemoteDelegationPort["followUp"]>>>,
+    answered: Awaited<ReturnType<NonNullable<RemoteDelegationPort["answer"]>>> = {
+      status: "answered",
+      memberId: ids.member,
+    },
+  ) {
+    const sent: unknown[] = [];
+    const remote: RemoteDelegationPort = {
+      start: async () => ({ status: "refused", reason: "unused", message: "unused" }) as never,
+      followUp: async (...input) => {
+        sent.push(["follow-up", ...input]);
+        return followUp;
+      },
+      // As the real port does: what it can settle here comes back before the
+      // person is asked, and nothing is sent once they decline.
+      answer: async (parentThreadId, requestId, questionId, text, confirm) => {
+        if (answered.status !== "answered") return answered;
+        if (confirm !== undefined && !(await confirm())) return { status: "declined" };
+        sent.push(["answer", parentThreadId, requestId, questionId, text]);
+        return answered;
+      },
+    };
+    return { remote, sent };
+  }
+
+  it("sends a follow-up and an answer without the whitespace around them", async () => {
+    const { remote, sent } = remoteControls({ status: "steered", memberId: ids.member });
+    const { set } = tool({ remote, mode: "work" });
+
+    await call(set, { operation: "follow-up", runId: REQUEST, message: "Also run the linter\n" });
+    await call(set, {
+      operation: "answer",
+      runId: REQUEST,
+      requestId: QUESTION_ID,
+      answer: "  Q2\n",
+    });
+
+    expect(sent).toEqual([
+      ["follow-up", String(ids.thread), REQUEST, "Also run the linter", String(ids.window)],
+      ["answer", String(ids.thread), REQUEST, QUESTION_ID, "Q2"],
+    ]);
+  });
+
+  it("refuses an answer to a helper on another member where a follow-up would be refused or would ask, sending nothing", async () => {
+    const asked: string[] = [];
+    for (const gate of [
+      { posture: "off" as const },
+      { paused: true },
+      {
+        tainted: true,
+        askMarkedDelegation: async () => {
+          asked.push("ask");
+          return true;
+        },
+      },
+    ]) {
+      const { remote, sent } = remoteControls({ status: "steered", memberId: ids.member });
+      const { set } = tool({ remote, mode: "work", ...gate });
+
+      const refused = await call(set, {
+        operation: "answer",
+        runId: REQUEST,
+        requestId: QUESTION_ID,
+        answer: "Q2",
+      });
+
+      expect(refused.result).toMatchObject({ status: "refused", runId: REQUEST });
+      expect((refused.result as { message: string }).message).toContain(
+        "the person answers it on its card",
+      );
+      expect(sent).toEqual([]);
+    }
+    expect(asked).toEqual([]);
+  });
+
+  it("names a question id the member could never take as invalid", async () => {
+    const { remote } = remoteControls(
+      { status: "steered", memberId: ids.member },
+      { status: "invalid-question-id" },
+    );
+    const { set } = tool({ remote, mode: "work" });
+
+    const result = await call(set, {
+      operation: "answer",
+      runId: REQUEST,
+      requestId: "quarter",
+      answer: "Q2",
+    });
+
+    expect(result).toMatchObject({
+      isError: true,
+      result: { error: "invalid-agents-input", message: expect.stringContaining("question id") },
+    });
+  });
+
+  it("says what was wrong with a remote answer for the kind of question it was", async () => {
+    const refusedWith = async (
+      outcome: Awaited<ReturnType<NonNullable<RemoteDelegationPort["answer"]>>>,
+      text: string,
+    ) => {
+      const { remote } = remoteControls({ status: "steered", memberId: ids.member }, outcome);
+      const { set } = tool({ remote, mode: "work" });
+      const result = await call(set, {
+        operation: "answer",
+        runId: REQUEST,
+        requestId: QUESTION_ID,
+        answer: text,
+      });
+      return (result.result as { readonly message?: string }).message ?? "";
+    };
+
+    const set = await refusedWith({ status: "invalid-answer", questionSet: true }, "Q2");
+    const plain = await refusedWith({ status: "invalid-answer" }, "Q2");
+
+    expect(set).toContain('"selectedOptionIds"');
+    expect(plain).not.toContain("This question is a question set");
+    expect(plain).toContain("status");
+  });
+
+  it("asks the person nothing under Strict for an answer the helper cannot take", async () => {
+    for (const status of ["not-found", "request-not-found", "secret-question-forbidden"] as const) {
+      const { remote } = remoteControls({ status: "steered", memberId: ids.member }, { status });
+      const asks: string[] = [];
+      const { set } = tool({
+        remote,
+        mode: "work",
+        strict: true,
+        ask: async (summary) => {
+          asks.push(summary);
+          return "approved";
+        },
+      });
+
+      const result = await call(set, {
+        operation: "answer",
+        runId: REQUEST,
+        requestId: QUESTION_ID,
+        answer: "Q2",
+      });
+
+      expect(result).toMatchObject({ isError: true });
+      expect(asks).toEqual([]);
+    }
+  });
+
+  it("sends a follow-up to a helper on another member with no version, and names the new request", async () => {
+    const { remote, sent } = remoteControls({
+      status: "started",
+      memberId: ids.member,
+      requestId: "00000000-0000-4000-8000-0000000000f3",
+    });
+    const { set } = tool({ remote, mode: "work" });
+
+    const result = await call(set, {
+      operation: "follow-up",
+      runId: REQUEST,
+      message: "Now the April notes.",
+    });
+
+    expect(result.result).toEqual({
+      status: "delegated-remote",
+      runId: "00000000-0000-4000-8000-0000000000f3",
+      followUpOf: REQUEST,
+      memberId: ids.member,
+    });
+    expect(sent).toEqual([
+      ["follow-up", String(ids.thread), REQUEST, "Now the April notes.", String(ids.window)],
+    ]);
+  });
+
+  it("sends no follow-up to another member from a thread that may not delegate", async () => {
+    const { remote, sent } = remoteControls({ status: "steered", memberId: ids.member });
+    const off = tool({ remote, mode: "work", posture: "off" });
+    const tainted = tool({ remote, mode: "work", tainted: true });
+
+    for (const { set } of [off, tainted]) {
+      const result = await call(set, { operation: "follow-up", runId: REQUEST, message: "Go on." });
+      expect(result.result).toMatchObject({ status: "refused" });
+    }
+    expect(sent).toEqual([]);
+  });
+
+  it("answers a remote helper's question as the agent, and asks the person first under Strict", async () => {
+    const { remote, sent } = remoteControls({ status: "steered", memberId: ids.member });
+    const plain = tool({ remote, mode: "work" });
+    const answered = await call(plain.set, {
+      operation: "answer",
+      runId: REQUEST,
+      requestId: QUESTION_ID,
+      answer: "Q2",
+    });
+    expect(answered.result).toEqual({
+      status: "answered",
+      runId: REQUEST,
+      requestId: QUESTION_ID,
+      memberId: ids.member,
+    });
+
+    const asks: string[] = [];
+    const declined = tool({
+      remote,
+      mode: "work",
+      strict: true,
+      ask: async (summary) => {
+        asks.push(summary);
+        return "denied";
+      },
+    });
+    const refused = await call(declined.set, {
+      operation: "answer",
+      runId: REQUEST,
+      requestId: QUESTION_ID,
+      answer: "Q2",
+    });
+    expect(refused).toMatchObject({ isError: true, result: { error: "answer-declined" } });
+    expect(asks).toHaveLength(1);
+    expect(sent).toEqual([["answer", String(ids.thread), REQUEST, QUESTION_ID, "Q2"]]);
+  });
+
+  it("refuses to answer a remote approval or a secret question", async () => {
+    for (const status of ["request-not-found", "secret-question-forbidden"] as const) {
+      const { remote } = remoteControls({ status: "steered", memberId: ids.member }, { status });
+      const { set } = tool({ remote, mode: "work" });
+
+      const result = await call(set, {
+        operation: "answer",
+        runId: REQUEST,
+        requestId: QUESTION_ID,
+        answer: "yes",
+      });
+
+      expect(result).toMatchObject({ isError: true, result: { error: status } });
+    }
+  });
+
+  it("hands on only the asked-for helper's question, and marks the thread only for words it returns", async () => {
+    const OTHER = "00000000-0000-4000-8000-0000000000f4";
+    const OTHER_QUESTION = "00000000-0000-4000-8000-0000000000f5";
+    const marked: string[] = [];
+    let markable = true;
+    const remote: RemoteDelegationPort = {
+      start: async () => ({ status: "refused", reason: "unused", message: "unused" }) as never,
+      list: () => [
+        {
+          requestId: REQUEST,
+          memberId: ids.member,
+          state: "running",
+          resultAvailable: false,
+          waitingOn: { kind: "question", requestId: QUESTION_ID },
+        },
+        {
+          requestId: OTHER,
+          memberId: ids.member,
+          state: "running",
+          resultAvailable: false,
+          waitingOn: { kind: "question", requestId: OTHER_QUESTION },
+        },
+      ],
+      questionOf: (_parentThreadId, requestId) => ({
+        prompt: requestId === REQUEST ? "Which quarter?" : "Which region?",
+        options: ["A", "B"],
+      }),
+      markQuestionRead: (_parentThreadId, requestId) => {
+        marked.push(requestId);
+        return markable;
+      },
+    };
+    const { set } = tool({ remote, mode: "work" });
+
+    const one = await call(set, { operation: "status", runId: REQUEST });
+
+    expect(JSON.stringify(one.result)).toContain("Which quarter?");
+    expect(JSON.stringify(one.result)).not.toContain("Which region?");
+    expect(marked).toEqual([REQUEST]);
+
+    markable = false;
+    const unmarked = await call(set, { operation: "status", runId: OTHER });
+    expect(JSON.stringify(unmarked.result)).not.toContain("Which region?");
+    expect(unmarked.result).toMatchObject({
+      remoteChildren: [
+        { requestId: OTHER, waitingOn: { kind: "question", requestId: OTHER_QUESTION } },
+      ],
+    });
   });
 });

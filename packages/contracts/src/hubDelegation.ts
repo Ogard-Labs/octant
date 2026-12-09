@@ -10,6 +10,7 @@ import {
   PeerDelegationMode,
 } from "./hubAndSpokes";
 import { ProjectId } from "./projects";
+import { MAX_QUESTIONNAIRE_ANSWER_LENGTH, Questionnaire } from "./questionnaire";
 
 const bounded = (maxLength: number) =>
   Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(maxLength));
@@ -31,6 +32,10 @@ export const HubDelegationChange = Schema.Literals([
   "result-delivered",
   /** The parent's agent took a recorded result through `wait`, so no turn carries it. */
   "result-collected",
+  /** The parent's agent sent its remote helper a follow-up. */
+  "follow-up-sent",
+  /** The parent's agent answered its remote helper's question; the answer text stays out. */
+  "answer-sent",
 ]);
 export type HubDelegationChange = typeof HubDelegationChange.Type;
 
@@ -65,6 +70,31 @@ export const DelegationReference = Schema.Struct({
 });
 export type DelegationReference = typeof DelegationReference.Type;
 
+/**
+ * What a delegated thread waits on its person for, as the member that sent it
+ * may learn it. An approval and a secret question carry no text: an agent
+ * never sees an approval's request or a secret question's prompt.
+ */
+export const DelegationPendingRequest = Schema.Union([
+  Schema.Struct({ kind: Schema.Literal("approval"), requestId: GuidString }),
+  Schema.Struct({
+    kind: Schema.Literal("question"),
+    requestId: GuidString,
+    secret: Schema.Literal(true),
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("question"),
+    requestId: GuidString,
+    prompt: bounded(8_192),
+    options: Schema.Array(bounded(256)).check(Schema.isMaxLength(20)),
+    /** A question set, as the delegated thread's mode shows it, answered only in its JSON shape. */
+    questionnaire: Schema.optional(Questionnaire),
+    /** A question set the member could not show; only its person answers it. */
+    questionSetWithheld: Schema.optional(Schema.Literal(true)),
+  }),
+]);
+export type DelegationPendingRequest = typeof DelegationPendingRequest.Type;
+
 export const DelegationChildState = Schema.Literals([
   "running",
   "waiting-for-approval",
@@ -84,8 +114,68 @@ export const DelegationStatus = Schema.Struct({
   requestId: DelegationRequestId,
   state: Schema.Union([DelegationChildState, Schema.Literal("starting")]),
   result: Schema.optional(DelegationResult),
+  /** Present while the delegated thread waits on its person. */
+  pending: Schema.optional(DelegationPendingRequest),
 });
 export type DelegationStatus = typeof DelegationStatus.Type;
+
+/** The most a follow-up may say, as for a local helper's. */
+export const MAX_DELEGATION_FOLLOW_UP_CHARACTERS = 4_096;
+
+/**
+ * A follow-up the sender's agent sends the thread a delegation started. A
+ * running thread takes it into its turn; a finished one starts a new turn,
+ * which the member answers for under `followUpRequestId`.
+ */
+export const DelegationFollowUp = Schema.Struct({
+  requestId: DelegationRequestId,
+  followUpRequestId: DelegationRequestId,
+  message: bounded(MAX_DELEGATION_FOLLOW_UP_CHARACTERS),
+});
+export type DelegationFollowUp = typeof DelegationFollowUp.Type;
+
+export const DelegationFollowUpAnswer = Schema.Union([
+  Schema.Struct({ status: Schema.Literal("steered"), requestId: DelegationRequestId }),
+  /** A new turn started; its result is read under the follow-up's own request id. */
+  Schema.Struct({ status: Schema.Literal("started"), requestId: DelegationRequestId }),
+]);
+export type DelegationFollowUpAnswer = typeof DelegationFollowUpAnswer.Type;
+
+/**
+ * The sender's agent answers the delegated thread's pending question that is
+ * not a secret, bounded as an answer to a helper on the sender's own host is.
+ */
+export const DelegationQuestionAnswer = Schema.Struct({
+  requestId: DelegationRequestId,
+  questionId: GuidString,
+  answer: bounded(MAX_QUESTIONNAIRE_ANSWER_LENGTH),
+});
+export type DelegationQuestionAnswer = typeof DelegationQuestionAnswer.Type;
+
+/**
+ * The largest answer body a member reads: every answer a sender takes fits,
+ * however its characters encode. JSON escapes a control character to six
+ * bytes, the most any one UTF-16 unit takes, and the ids and field names fit
+ * in the rest.
+ */
+export const MAX_DELEGATION_ANSWER_BODY_BYTES = MAX_QUESTIONNAIRE_ANSWER_LENGTH * 6 + 4_096;
+
+/**
+ * The most a member's description of what its delegated thread waits on may
+ * take once encoded. A question set within its own limits can pass 200 KB in
+ * three-byte characters, past the read route's 131,072-byte response; half of
+ * that response leaves room for the state and ids beside it.
+ */
+export const MAX_DELEGATION_PENDING_REQUEST_BYTES = 65_536;
+
+/** The largest follow-up body a member reads, by the same measure as an answer's. */
+export const MAX_DELEGATION_FOLLOW_UP_BODY_BYTES = MAX_DELEGATION_FOLLOW_UP_CHARACTERS * 6 + 4_096;
+
+export const DelegationQuestionAnswered = Schema.Struct({
+  status: Schema.Literal("answered"),
+  requestId: DelegationRequestId,
+});
+export type DelegationQuestionAnswered = typeof DelegationQuestionAnswered.Type;
 
 export const DelegationCancelAnswer = Schema.Struct({
   status: Schema.Literals(["cancelled", "already-finished"]),
@@ -120,6 +210,23 @@ export const decodeDelegationStatus = Schema.decodeUnknownSync(
 );
 export const decodeDelegationCancelAnswer = Schema.decodeUnknownSync(
   DelegationCancelAnswer,
+  STRICT_DECODE_OPTIONS,
+);
+export const decodeDelegationPendingRequest = Schema.decodeUnknownSync(DelegationPendingRequest);
+export const decodeDelegationFollowUp = Schema.decodeUnknownSync(
+  DelegationFollowUp,
+  STRICT_DECODE_OPTIONS,
+);
+export const decodeDelegationFollowUpAnswer = Schema.decodeUnknownSync(
+  DelegationFollowUpAnswer,
+  STRICT_DECODE_OPTIONS,
+);
+export const decodeDelegationQuestionAnswer = Schema.decodeUnknownSync(
+  DelegationQuestionAnswer,
+  STRICT_DECODE_OPTIONS,
+);
+export const decodeDelegationQuestionAnswered = Schema.decodeUnknownSync(
+  DelegationQuestionAnswered,
   STRICT_DECODE_OPTIONS,
 );
 export const decodeDelegationStartCommand = Schema.decodeUnknownSync(

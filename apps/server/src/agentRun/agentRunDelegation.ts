@@ -22,6 +22,7 @@ import {
   type ProviderExecutionPolicy,
   type ProviderInstance,
   type ProviderModel,
+  type Questionnaire,
 } from "@octant/contracts";
 import {
   AgentRunPolicyRejected,
@@ -162,8 +163,27 @@ export interface RemoteDelegationPort {
       readonly load?: "light" | "busy" | "heavy";
     }>
   >;
-  /** The helpers this thread started on other members, from this host's own records. */
+  /**
+   * The helpers this thread started on other members, from this host's own
+   * records. A question one waits on is named without its words: listing
+   * reads nothing from outside, so it marks nothing.
+   */
   readonly list?: (parentThreadId: string) => ReadonlyArray<RemoteHelperEntry>;
+  /**
+   * The words of the question a helper this thread started waits on, as its
+   * member last reported them. For this host to size an answer with; they
+   * reach the model only after `markQuestionRead` marked the thread.
+   */
+  readonly questionOf?: (
+    parentThreadId: string,
+    requestId: string,
+  ) => RemoteHelperQuestionWords | undefined;
+  /**
+   * Marks the thread as reading that question, once per question however
+   * often it is handed on. False when the mark cannot be recorded, so the
+   * words stay out.
+   */
+  readonly markQuestionRead?: (parentThreadId: string, requestId: string) => boolean;
   /**
    * Reads one helper this thread started on another member. Another thread's
    * request answers `not-found`. A completed helper's text is framed as outside
@@ -182,7 +202,120 @@ export interface RemoteDelegationPort {
    * carries it again. A result a delivery turn already carried stays as it is.
    */
   readonly collect?: (parentThreadId: string, requestId: string) => void;
+  /**
+   * Asks the member to stop a helper this thread started there. Another
+   * thread's request answers `not-found` before anything is sent.
+   */
+  readonly cancel?: (parentThreadId: string, requestId: string) => Promise<RemoteHelperCancel>;
+  /**
+   * Sends a helper this thread started on another member a follow-up.
+   * Another thread's request answers `not-found` before anything is sent.
+   */
+  readonly followUp?: (
+    parentThreadId: string,
+    requestId: string,
+    message: string,
+    /** The window the parent's turn runs for, judged as a new delegation's is. */
+    windowId: string,
+  ) => Promise<RemoteHelperFollowUp>;
+  /**
+   * Answers the pending question, not a secret, of a helper this thread
+   * started on another member. Another thread's request answers `not-found`,
+   * and an approval or a secret question is refused, before anything is sent.
+   * `confirm` (the person's ask under Strict) runs only after those checks,
+   * so nobody is asked for an answer that could never be sent.
+   */
+  readonly answer?: (
+    parentThreadId: string,
+    requestId: string,
+    questionId: string,
+    answer: string,
+    confirm?: () => Promise<boolean>,
+  ) => Promise<RemoteHelperAnswer>;
 }
+
+/** Why a follow-up or an answer did not reach a helper on another member. */
+type RemoteHelperControlRefusal =
+  | { readonly status: "not-found" }
+  | {
+      readonly status: "unreachable" | "remote-unsupported" | "refused-by-target";
+      readonly memberId: string;
+    };
+
+export type RemoteHelperFollowUp =
+  | RemoteHelperControlRefusal
+  | { readonly status: "not-started"; readonly memberId: string }
+  /** This host's count, or with `memberId` the member's, holds no room for a new turn. */
+  | { readonly status: "too-many-open-delegations"; readonly memberId?: string }
+  /** Refused here, before anything is sent, by the rules a new delegation meets. */
+  | { readonly status: "refused"; readonly reason: string; readonly message?: string }
+  | { readonly status: "steered"; readonly memberId: string }
+  /** A new turn there; its result reports back under `requestId`, like any helper's. */
+  | { readonly status: "started"; readonly memberId: string; readonly requestId: string };
+
+export type RemoteHelperAnswer =
+  | RemoteHelperControlRefusal
+  | {
+      readonly status:
+        | "request-not-found"
+        | "secret-question-forbidden"
+        | "question-set-withheld"
+        | "declined"
+        /** The question id is not one the member's route could take. */
+        | "invalid-question-id";
+    }
+  /** Set when the question is known to be a question set, which takes only its JSON shape. */
+  | { readonly status: "invalid-answer"; readonly questionSet?: true }
+  /** The member runs a build that takes shorter answers than this host does. */
+  | {
+      readonly status: "answer-too-long";
+      readonly memberId: string;
+      /** Absent when the member said only that the answer is too large to read. */
+      readonly maxCharacters?: number;
+    }
+  | { readonly status: "answered"; readonly memberId: string };
+
+/** A remote helper's question words as its member reported them, and its set if any. */
+export interface RemoteHelperQuestionWords {
+  readonly prompt: string;
+  readonly options: ReadonlyArray<string>;
+  /** A question set, answered only in its own JSON shape. */
+  readonly questionnaire?: Questionnaire;
+  /** A question set the member could not show; only its person answers it. */
+  readonly questionSetWithheld?: true;
+}
+
+/**
+ * What a helper on another member waits on its person for. Its member names
+ * the request; a question's words are there only once the parent was marked
+ * as reading them, and never for an approval or a secret question.
+ */
+export type RemoteHelperWait =
+  | { readonly kind: "person-at-member" }
+  | { readonly kind: "approval"; readonly requestId: string }
+  | { readonly kind: "question"; readonly requestId: string; readonly secret: true }
+  | {
+      readonly kind: "question";
+      readonly requestId: string;
+      readonly prompt?: string;
+      readonly options?: ReadonlyArray<string>;
+      readonly questionnaire?: Questionnaire;
+      readonly questionSetWithheld?: true;
+      /** Its words pass a question's bound or this answer's room; the person answers on its card. */
+      readonly wordsWithheld?: true;
+      readonly message?: string;
+    };
+
+/**
+ * What cancelling a helper on another member came to. `cancel-pending`: the
+ * member could not be reached, so the cancel stays owed and the host's poll
+ * sends it. A member's refusal carries none of its words.
+ */
+export type RemoteHelperCancel =
+  | { readonly status: "not-found" }
+  | { readonly status: "cancelled" | "already-finished"; readonly memberId: string }
+  | { readonly status: "cancel-pending"; readonly memberId: string }
+  | { readonly status: "refused-by-target"; readonly memberId: string };
 
 /** A helper this thread started on another member, as `status` lists it. */
 export interface RemoteHelperEntry {
@@ -191,16 +324,18 @@ export interface RemoteHelperEntry {
   /** The state the member last reported, or `awaiting-acceptance` while its answer is lost. */
   readonly state: string;
   readonly resultAvailable: boolean;
-  /**
-   * Set while the member reports its helper waiting on a person there. The
-   * member says no more than that, so it names no request and carries no text.
-   */
-  readonly waitingOn?: { readonly kind: "person-at-member" };
+  /** Set while the member reports its helper waiting on a person there. */
+  readonly waitingOn?: RemoteHelperWait;
 }
 
 export type RemoteHelperRead =
   | { readonly status: "not-found" }
-  | { readonly status: "in-progress"; readonly memberId: string; readonly state: string }
+  | {
+      readonly status: "in-progress";
+      readonly memberId: string;
+      readonly state: string;
+      readonly waitingOn?: RemoteHelperWait;
+    }
   | {
       readonly status: "ended";
       readonly memberId: string;
@@ -874,6 +1009,33 @@ export function isAgentRunTargetEligible(
   );
 }
 
+/**
+ * A follow-up to a helper this thread started on another member. It passes
+ * every gate a new delegation to a member passes, since a follow-up to a
+ * finished helper starts a turn there as a delegation does: these here, then
+ * the parent's own rules in the delegating service (mode, Subagents, the
+ * personal sign-in refusal, a paused or `recovery-required` session, outside
+ * content, and the parent's level as the ceiling). The member checks its own
+ * grant and that the helper is this host's.
+ */
+export async function followUpRemoteHelper(
+  options: AgentRunDelegationOptions,
+  input: { readonly requestId: string; readonly message: string },
+  signal?: AbortSignal,
+): Promise<RemoteHelperFollowUp> {
+  const followUp = options.remote?.followUp;
+  if (followUp === undefined || (options.mode !== "work" && options.mode !== "code"))
+    return { status: "not-found" };
+  // The turn it starts or joins runs on the member, which holds its own drain.
+  const refusal = await helperSteerRefusal(
+    options,
+    { startsTurnHere: false, mayAsk: true },
+    signal,
+  );
+  if (refusal !== undefined) return { status: "refused", ...refusal };
+  return followUp(options.parentThreadId, input.requestId, input.message, options.windowId);
+}
+
 /** A follow-up keeps the admitted route and workspace; it cannot create a new child. */
 export const REVIEWER_UNAVAILABLE_MESSAGE =
   "No reviewer can answer this helper's prompts at Auto on the runtime it would run on: Octant Shield reviews a Code helper in its own worktree only, and only where Shield can run on that runtime.";
@@ -894,6 +1056,59 @@ export function agentRunReviewerUnavailable(
   );
 }
 
+/**
+ * Marks the parent before it reads a helper's words, a reply or a question
+ * alike. A child that read nothing from outside relays only what its
+ * parent's own brief gave it, so under Strict its words leave the parent
+ * unmarked and do not cost the parent its next helper. A child whose mark
+ * cannot be read is treated as marked.
+ */
+export function recordHelperWordsIngestion(
+  gate: {
+    readonly strict?: () => boolean;
+    readonly childMarked?: (run: AgentRun) => boolean;
+    readonly record: (run: AgentRun) => boolean;
+  },
+  run: AgentRun,
+): boolean {
+  if (gate.strict?.() === true && gate.childMarked?.(run) === false) return true;
+  return gate.record(run);
+}
+
+/**
+ * What stops a parent's agent from steering its helper, here or on another
+ * member: a follow-up and an answer alike. Only a follow-up that starts a turn
+ * on this host waits out its draining before an update (a draining host lets
+ * running turns end, and an answer ends one). Only a follow-up may ask the
+ * person about outside content the thread read; an answer is refused where a
+ * follow-up would ask, so the person answers on the question's own card
+ * rather than on a second one.
+ */
+export async function helperSteerRefusal(
+  options: Pick<
+    AgentRunDelegationOptions,
+    "admission" | "isPaused" | "isTainted" | "askMarkedDelegation"
+  >,
+  steer: { readonly startsTurnHere: boolean; readonly mayAsk: boolean },
+  signal?: AbortSignal,
+): Promise<{ readonly reason: string; readonly message?: string } | undefined> {
+  if (options.admission.settings.current().creationPosture !== "automatic")
+    return { reason: "creation-posture-off" };
+  if (options.isPaused?.()) return { reason: "session-paused" };
+  if (steer.startsTurnHere) {
+    const drainRefusal = options.admission.drainRefusal?.();
+    if (drainRefusal !== undefined) return { reason: "unavailable", message: drainRefusal };
+  }
+  if (options.isTainted?.() === true) {
+    const allowed =
+      steer.mayAsk &&
+      options.askMarkedDelegation !== undefined &&
+      (await options.askMarkedDelegation(signal));
+    if (!allowed) return { reason: "delegate-tainted", message: TAINTED_DELEGATION_MESSAGE };
+  }
+  return undefined;
+}
+
 export async function followUpAgentRunDelegation(
   options: AgentRunDelegationOptions,
   input: AgentRunFollowUpInput,
@@ -910,14 +1125,8 @@ export async function followUpAgentRunDelegation(
     return { status: "refused", reason: "invalid-follow-up" };
   }
   if (request.message === undefined) return { status: "refused", reason: "invalid-follow-up" };
-  if (options.admission.settings.current().creationPosture !== "automatic")
-    return { status: "refused", reason: "creation-posture-off" };
-  if (options.isPaused?.()) return { status: "refused", reason: "session-paused" };
-  const drainRefusal = options.admission.drainRefusal?.();
-  if (drainRefusal !== undefined)
-    return { status: "refused", reason: "unavailable", message: drainRefusal };
-  if (await markedDelegationRefused(options, signal))
-    return { status: "refused", reason: "delegate-tainted", message: TAINTED_DELEGATION_MESSAGE };
+  const refusal = await helperSteerRefusal(options, { startsTurnHere: true, mayAsk: true }, signal);
+  if (refusal !== undefined) return { status: "refused", ...refusal };
   const run = options.persistence.getById(request.runId);
   if (run === undefined || String(run.parentThreadId) !== options.parentThreadId)
     return { status: "refused", reason: "run-not-found" };
@@ -1072,6 +1281,19 @@ export function recordAgentRunResultConsumption(
     return { status: "settled", run: current };
   return { status: "refused" };
 }
+
+/**
+ * At most this many bytes of one helper question's words (prompt, options and
+ * question set) go into a tool answer, local or remote. A questionnaire within
+ * its own limits can pass 64 KiB, which would turn the whole answer into a cut
+ * preview and lose the other helpers' request ids; past this bound the
+ * question is named without its words. A quarter of the provider's
+ * tool-result limit, so it bounds one answer, not the helper: the person's
+ * card shows every word.
+ */
+export const HELPER_QUESTION_WORDS_BYTES = MAX_PROVIDER_TOOL_RESULT_BYTES / 4;
+export const QUESTION_WORDS_WITHHELD_MESSAGE =
+  "This question is too long to hand on in a tool answer. The person answers it on its card.";
 
 /** One `status` row in two forms: with a waiting question's words, and without. */
 export interface AgentRunStatusRow<T> {
