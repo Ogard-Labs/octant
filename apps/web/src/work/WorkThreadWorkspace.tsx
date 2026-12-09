@@ -708,6 +708,16 @@ function WorkToolGroup(props: {
         ? { workedFor }
         : {})}
       {...(toolCallRecords === undefined ? {} : { toolCallRecords })}
+      connectorApps={
+        canvasClient === undefined
+          ? undefined
+          : {
+              client: canvasClient,
+              mode: "work",
+              threadId,
+              turnId: String(props.turn.requestId),
+            }
+      }
       subagents={subagents}
       {...(canvasClient === undefined
         ? {}

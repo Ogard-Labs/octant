@@ -3067,6 +3067,16 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
                                   message.status === "interrupted"
                                 }
                                 {...subagentWindowProp(subagentWindows.get(message.id))}
+                                connectorApps={
+                                  canvasClient === undefined || message.operationId === undefined
+                                    ? undefined
+                                    : {
+                                        client: canvasClient,
+                                        mode: "code",
+                                        threadId: String(thread.id),
+                                        turnId: String(message.operationId),
+                                      }
+                                }
                                 {...(canvasClient === undefined
                                   ? {}
                                   : {

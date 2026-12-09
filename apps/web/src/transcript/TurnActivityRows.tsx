@@ -26,6 +26,9 @@ import {
 } from "../ui/icons";
 import type { IconComponent } from "../ui/icons";
 import {
+  Fragment,
+  lazy,
+  Suspense,
   useCallback,
   useContext,
   useEffect,
@@ -55,6 +58,7 @@ import { PublishedPageCard } from "./PublishedPageCard";
 import { RoutineReceiptCard } from "./RoutineReceiptCard";
 import { PublishedSnapshot } from "./PublishedSnapshot";
 import type { DesignRunRuntime } from "../canvas/blocks/designRunningFrame";
+import type { ConnectorAppTurn } from "./ConnectorAppView";
 import {
   alwaysVisibleActivityRows,
   groupActivityRows,
@@ -100,7 +104,21 @@ export interface TurnActivityRowsProps {
    * summary alone.
    */
   readonly canvasPreview?: (preview: ThreadCanvasPreviewReceipt) => ReactNode;
+  /**
+   * Asks the host for the app a tool call kept, drawn under that call's row.
+   * Absent where the surface cannot reach a host that serves connector apps;
+   * the row then shows its summary alone.
+   */
+  readonly connectorApps?: ConnectorAppTurn | undefined;
 }
+
+/**
+ * Loaded only when a turn holds a connector app, so the frame and its bridge
+ * stay out of the window's initial load.
+ */
+const ConnectorAppView = lazy(() =>
+  import("./ConnectorAppView").then((module) => ({ default: module.ConnectorAppView })),
+);
 
 /** Rejects when the records cannot be read from this window. */
 export type ToolCallRecordsReader = () => Promise<ReadonlyArray<ThreadToolCallRecord>>;
@@ -407,21 +425,36 @@ export function TurnActivityRows(props: TurnActivityRowsProps) {
   function renderDisclosure(row: TurnActivityRow) {
     const id = rowKey(row);
     if (row.kind === "review") return <ShieldReviewLine key={id} row={row} />;
+    const connectorApps = props.connectorApps;
+    // A fragment for every row, app or not, so a call that gains its app as
+    // it finishes keeps its disclosure mounted.
     return (
-      <ActivityDisclosure
-        key={id}
-        onKeyDown={onSummaryKeyDown(id)}
-        onToggle={onToggle(id)}
-        open={isOpen(id)}
-        revealed={revealedSummaryIds.has(id)}
-        {...(readRecords === undefined || row.kind !== "tool"
-          ? {}
-          : { records: toolCallRecords, onLoadRecords: loadToolCallRecords })}
-        row={row}
-        settled={settled && !running}
-        onReveal={() => setRevealedSummaryIds((current) => setHas(current, id, true))}
-        {...(props.canvasPreview === undefined ? {} : { canvasPreview: props.canvasPreview })}
-      />
+      <Fragment key={id}>
+        <ActivityDisclosure
+          onKeyDown={onSummaryKeyDown(id)}
+          onToggle={onToggle(id)}
+          open={isOpen(id)}
+          revealed={revealedSummaryIds.has(id)}
+          {...(readRecords === undefined || row.kind !== "tool"
+            ? {}
+            : { records: toolCallRecords, onLoadRecords: loadToolCallRecords })}
+          row={row}
+          settled={settled && !running}
+          onReveal={() => setRevealedSummaryIds((current) => setHas(current, id, true))}
+          {...(props.canvasPreview === undefined ? {} : { canvasPreview: props.canvasPreview })}
+        />
+        {row.kind !== "tool" ||
+        row.connectorApp === undefined ||
+        connectorApps === undefined ? null : (
+          <Suspense fallback={null}>
+            <ConnectorAppView
+              key={row.connectorApp.pageDigest}
+              turn={connectorApps}
+              toolCallId={row.id}
+            />
+          </Suspense>
+        )}
+      </Fragment>
     );
   }
 

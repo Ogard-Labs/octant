@@ -61,6 +61,7 @@ import {
   toolStepsActivity,
 } from "../transcript/turnActivity";
 import { useToolCallRecordsReader } from "../transcript/toolCallRecordsReader";
+import type { CanvasClient } from "@octant/client-runtime/canvas-client";
 import { TranscriptWindow } from "../transcript/TranscriptWindow";
 import { AssistantMessageBody } from "../transcript/AssistantMessageBody";
 import { SentMessageText } from "../transcript/SentMessageText";
@@ -97,6 +98,12 @@ export interface ChatTranscriptProps {
    * Keep it stable across renders: every attempt row receives it.
    */
   readonly canvasPreview?: (preview: ThreadCanvasPreviewReceipt) => ReactNode;
+  /**
+   * Reaches the host for the connector apps a tool call kept, drawn under the
+   * call. Absent leaves the rows without their apps. Keep it stable across
+   * renders: every memoized attempt row receives it.
+   */
+  readonly connectorAppClient?: Pick<CanvasClient, "runConnectorApp">;
   /**
    * Runs an attempt again: a failed or interrupted attempt retries, and a
    * completed one regenerates. The server decides what the attempt allows.
@@ -804,6 +811,7 @@ export function ChatTranscript(props: ChatTranscriptProps) {
                     index === turn.attempts.length - 1 ? props.beforeReply?.(turn) : undefined
                   }
                   canvasPreview={props.canvasPreview}
+                  connectorAppClient={props.connectorAppClient}
                 />
               ))}
             </TurnActionMenu>
@@ -1132,6 +1140,7 @@ const AttemptBlock = memo(function AttemptBlock(props: {
   /** Drawn between the attempt's steps and its reply text: the turn's Canvases. */
   readonly beforeReply?: ReactNode;
   readonly canvasPreview: ChatTranscriptProps["canvasPreview"];
+  readonly connectorAppClient: ChatTranscriptProps["connectorAppClient"];
 }) {
   const providerGroups = props.providerGroups ?? [];
   const hostAccounts = useHostProviderAccounts();
@@ -1286,6 +1295,16 @@ const AttemptBlock = memo(function AttemptBlock(props: {
           }
           {...(toolCallRecords === undefined ? {} : { toolCallRecords })}
           {...(props.canvasPreview === undefined ? {} : { canvasPreview: props.canvasPreview })}
+          connectorApps={
+            props.connectorAppClient === undefined
+              ? undefined
+              : {
+                  client: props.connectorAppClient,
+                  mode: "chat",
+                  threadId: String(props.attempt.threadId),
+                  turnId: String(props.attempt.id),
+                }
+          }
           subagents={{
             from: props.subagentsFrom,
             ...(props.subagentsUntil === undefined ? {} : { until: props.subagentsUntil }),

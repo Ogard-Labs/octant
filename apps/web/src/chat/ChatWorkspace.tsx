@@ -1927,6 +1927,7 @@ export function ChatWorkspace(props: ChatWorkspaceProps) {
                 ? {}
                 : { sideChatReturnPending: props.sideChatReturnPending })}
               {...(canvasClient === undefined ? {} : { canvasPreview: drawCanvasPreview })}
+              {...(canvasClient === undefined ? {} : { connectorAppClient: canvasClient })}
               {...(canvasClient === undefined
                 ? {}
                 : {
