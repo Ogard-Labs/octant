@@ -1685,10 +1685,12 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
           }
         },
         archiveThread: async (windowId, thread) => {
+          // A failed adoption may have moved the thread on since it was made
+          // (its outside-content mark), so archive the version it is at now.
           await codeService.execute(windowId, {
             kind: "change-code-thread-lifecycle",
             threadId: thread.id,
-            expectedVersion: thread.version,
+            expectedVersion: persistence.readCodeThread(thread.id)?.version ?? thread.version,
             lifecycle: "archived",
           });
         },

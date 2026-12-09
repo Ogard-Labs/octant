@@ -2122,6 +2122,7 @@ const DEFAULT_AUTHENTICATED_ROUTE_MATCHES = [
     "/api/code-thread-waits/stop",
     "/api/thread-waits/commands",
     "/api/code-native-sessions/adopt",
+    "/api/code-native-sessions/import",
     "/api/work-live-tasks/stop",
     "/api/work-native-sessions/adopt",
   ].map((path) => ({
