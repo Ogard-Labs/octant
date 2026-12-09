@@ -15,7 +15,7 @@ import {
   type AutomationRunLevel,
 } from "@octant/contracts";
 import { whileAwaitingToolApproval } from "../toolEffects/toolEffectLedger";
-import type { GithubOpenedItemRequest } from "../extensions/githubRoutineEventSources";
+import type { AgentEventTrigger, AgentEventTriggerRequest } from "./agentEventTriggers";
 import type { RoutineManagementOperations, RoutineManagementPort } from "./routineTools";
 
 /**
@@ -156,16 +156,16 @@ export type WebhookSecretSetter = (
   | { readonly status: "refused"; readonly kind: string }
 >;
 
-/** An agent's routine on newly opened GitHub issues or pull requests. */
-export interface GithubOpenedRoutineCreateInput {
+/** An agent's routine on an event source a provider marks agent-settable. */
+export interface EventRoutineCreateInput {
   readonly windowId: WindowId;
   readonly threadId: string;
   readonly mode: "work" | "code";
   readonly projectId: string;
   readonly name: string;
   readonly prompt: string;
-  /** The trigger fields as the agent gave them; the host builds the filters. */
-  readonly request: GithubOpenedItemRequest;
+  /** The source and filters, resolved against the agent-settable choices. */
+  readonly trigger: Extract<AgentEventTrigger, { readonly status: "ok" }>;
   readonly pollMinutes: number;
   /** Absent: no allowance. */
   readonly automaticStartLimit?: number;
@@ -175,7 +175,7 @@ export interface GithubOpenedRoutineCreateInput {
   readonly signal?: AbortSignal;
 }
 
-export type GithubOpenedRoutineCreateOutcome =
+export type EventRoutineCreateOutcome =
   | {
       readonly status: "created";
       readonly routineId: string;
@@ -184,9 +184,11 @@ export type GithubOpenedRoutineCreateOutcome =
     }
   | { readonly status: "refused"; readonly reason: string; readonly message: string };
 
-export type GithubOpenedRoutineCreator = (
-  input: GithubOpenedRoutineCreateInput,
-) => Promise<GithubOpenedRoutineCreateOutcome>;
+/** The host's generic agent path for event routines: resolve what the agent names, then create. */
+export interface EventRoutineCreator {
+  readonly resolve: (request: AgentEventTriggerRequest) => Promise<AgentEventTrigger>;
+  readonly create: (input: EventRoutineCreateInput) => Promise<EventRoutineCreateOutcome>;
+}
 
 interface PendingProposal {
   readonly view: RoutineAgentRequest;
@@ -220,7 +222,7 @@ export class RoutineProposalService {
   #createWebhook: WebhookRoutineCreator | undefined;
   #setWebhookSecret: WebhookSecretSetter | undefined;
   #countEndpointRoutines: ((endpointId: string) => number) | undefined;
-  #createGithubOpened: GithubOpenedRoutineCreator | undefined;
+  #eventRoutines: EventRoutineCreator | undefined;
   #armFinishWait: FinishWaitArmer | undefined;
   #armsForTurn: (turn: FinishWaitTurn) => boolean = () => false;
   #management: RoutineManagementOperations | undefined;
@@ -274,22 +276,26 @@ export class RoutineProposalService {
       : this.#setWebhookSecret(endpointId, secret, asked);
   }
 
-  /** Bind the host's creator for routines on newly opened GitHub issues or pull requests. */
-  bindGithubOpenedCreator(create: GithubOpenedRoutineCreator): void {
-    this.#createGithubOpened = create;
+  /** Bind the host's resolver and creator for agents' event routines. */
+  bindEventRoutineCreator(creator: EventRoutineCreator): void {
+    this.#eventRoutines = creator;
   }
 
-  async createGithubOpened(
-    input: GithubOpenedRoutineCreateInput,
-  ): Promise<GithubOpenedRoutineCreateOutcome> {
-    if (this.#createGithubOpened === undefined) {
+  async resolveEventTrigger(request: AgentEventTriggerRequest): Promise<AgentEventTrigger> {
+    return this.#eventRoutines === undefined
+      ? { status: "refused", message: "Event routines are unavailable on this host." }
+      : this.#eventRoutines.resolve(request);
+  }
+
+  async createEventRoutine(input: EventRoutineCreateInput): Promise<EventRoutineCreateOutcome> {
+    if (this.#eventRoutines === undefined) {
       return {
         status: "refused",
         reason: "unsupported",
-        message: "Routines on newly opened GitHub items are unavailable on this host.",
+        message: "Event routines are unavailable on this host.",
       };
     }
-    return this.#createGithubOpened(input);
+    return this.#eventRoutines.create(input);
   }
 
   async createWebhook(input: WebhookRoutineCreateInput): Promise<WebhookRoutineCreateOutcome> {

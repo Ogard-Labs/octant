@@ -20,17 +20,16 @@ import { platformToolResultTaintsThread } from "@octant/plugin-host/platform-too
 import { taintAppManagedToolResults } from "../providers/appManagedToolTaint";
 import {
   RoutineProposalService,
-  type GithubOpenedRoutineCreateInput,
+  type EventRoutineCreateInput,
+  type EventRoutineCreateOutcome,
 } from "../automation/routineProposalService";
+import { resolveAgentEventTrigger } from "../automation/agentEventTriggers";
 import { createRoutineProposalTools } from "../automation/routineProposalTools";
 import { createRoutineManagementOperations, createRoutineTools } from "../automation/routineTools";
 import { prepareAutomationEventDefinition } from "../automation/automationEventSources";
 import { reconcileAutomationEventObservation } from "../automation/automationEventSourceState";
 import { automationDefinitionFixture } from "../automation/automationTestFixtures";
-import {
-  githubOpenedItemTriggers,
-  githubRoutineEventSources,
-} from "../extensions/githubRoutineEventSources";
+import { githubRoutineEventSources } from "../extensions/githubRoutineEventSources";
 import type { GithubOpenedItem } from "@octant/host-runtime";
 import type { GithubActionsSource } from "../extensions/mcpServerSignIn";
 import { createProjectAgentTools, PROJECTS_TOOL_NAME } from "./projectAgentTools";
@@ -1023,11 +1022,20 @@ function githubHost(items: () => ReadonlyArray<GithubOpenedItem>) {
           }
         : undefined,
   };
-  return {
-    sources: githubRoutineEventSources(() => signIns),
-    triggers: githubOpenedItemTriggers(() => signIns),
-  };
+  return { sources: githubRoutineEventSources(() => signIns) };
 }
+/** The host's seam: resolve against every agent-settable choice, then create. */
+function bindEvents(
+  proposals: RoutineProposalService,
+  sources: ReturnType<typeof githubRoutineEventSources>,
+  create: (input: EventRoutineCreateInput) => Promise<EventRoutineCreateOutcome>,
+) {
+  proposals.bindEventRoutineCreator({
+    resolve: async (request) => resolveAgentEventTrigger(await sources.choices(), request),
+    create,
+  });
+}
+const OPENED_SOURCE = "repo-connector/repository.opened";
 const openedIssue = (number: number): GithubOpenedItem => ({
   number,
   pullRequest: false,
@@ -1043,10 +1051,9 @@ const openedIssue = (number: number): GithubOpenedItem => ({
 const openedInput = {
   name: "Triage new issues",
   prompt: "Label and summarise the new issue.",
-  trigger: "github-opened",
-  repository: "example/project",
-  items: "issues",
-  labels: ["bug"],
+  trigger: "integration-event",
+  source: OPENED_SOURCE,
+  filters: { owner: "example", repository: "project", kind: "issues", labels: "bug" },
 };
 const proposalToolsAt = (
   proposals: RoutineProposalService,
@@ -1077,21 +1084,20 @@ const proposalToolsAt = (
     now: () => Date.parse("2026-12-07T16:00:00.000Z"),
   });
 
-describe("an agent's routine on newly opened GitHub issues or pull requests", () => {
+describe("an agent's routine on an agent-settable event source", () => {
   it("creates an opened-issues routine from an agent's call with no card, and its first check starts nothing", async () => {
     const proposals = new RoutineProposalService({
       uuid: () => "60000000-0000-4000-8000-000000000011",
       now: () => Date.parse("2026-12-07T16:00:00.000Z"),
     });
     const github = githubHost(() => [openedIssue(2), openedIssue(1)]);
-    const created: GithubOpenedRoutineCreateInput[] = [];
+    const created: EventRoutineCreateInput[] = [];
     let firstCheck: unknown;
-    // The host's own path, short of the journal: build the trigger, bind it
-    // through the broker, then observe the source once as the scheduler would.
-    proposals.bindGithubOpenedCreator(async (input) => {
+    // The host's own path, short of the journal: resolve the trigger, bind it
+    // through the provider, then observe the source once as the scheduler would.
+    bindEvents(proposals, github.sources, async (input) => {
       created.push(input);
-      const trigger = await github.triggers.build(input.request);
-      if (trigger.status !== "ok") return { status: "refused", reason: "x", message: "x" };
+      const trigger = input.trigger;
       const selection = {
         kind: "integration-event" as const,
         integrationId: trigger.integrationId,
@@ -1149,7 +1155,11 @@ describe("an agent's routine on newly opened GitHub issues or pull requests", ()
     expect(ask).not.toHaveBeenCalled();
     expect(created[0]).toMatchObject({
       mode: "work",
-      request: { repository: "example/project", items: "issues", labels: ["bug"] },
+      trigger: {
+        integrationId: "repo-connector",
+        sourceId: "repository.opened",
+        filters: { owner: "example", repository: "project", kind: "issues", labels: "bug" },
+      },
       pollMinutes: 1,
       active: true,
     });
@@ -1171,7 +1181,7 @@ describe("an agent's routine on newly opened GitHub issues or pull requests", ()
       sourceLabel: "Newly opened issues in example/project",
       paused: false,
     }));
-    proposals.bindGithubOpenedCreator(create);
+    bindEvents(proposals, githubHost(() => []).sources, create);
     const ask = vi.fn(async (_summary: string) => "denied" as const);
     for (const posture of ["approval-gated", "full-access"] as const) {
       expect(
@@ -1181,14 +1191,17 @@ describe("an agent's routine on newly opened GitHub issues or pull requests", ()
           ask,
         }).execute({
           name: ROUTINE_PROPOSAL_TOOL_NAME,
-          inputJson: JSON.stringify({ ...openedInput, openedBy: ["alice"] }),
+          inputJson: JSON.stringify({
+            ...openedInput,
+            filters: { ...openedInput.filters, "opened-by": "alice" },
+          }),
         }),
       ).toMatchObject({ result: { status: "declined" } });
     }
     expect(ask).toHaveBeenCalledTimes(2);
-    expect(ask.mock.calls[0]?.[0]).toContain("Each issue newly opened in example/project");
-    expect(ask.mock.calls[0]?.[0]).toContain("Only with every label: bug");
-    expect(ask.mock.calls[0]?.[0]).toContain("Opened by: alice");
+    expect(ask.mock.calls[0]?.[0]).toContain("starts a new thread");
+    expect(ask.mock.calls[0]?.[0]).toContain("labels: bug");
+    expect(ask.mock.calls[0]?.[0]).toContain("opened-by: alice");
     expect(ask.mock.calls[0]?.[0]).toContain(openedInput.prompt);
     expect(create).not.toHaveBeenCalled();
   });
@@ -1199,7 +1212,7 @@ describe("an agent's routine on newly opened GitHub issues or pull requests", ()
       now: () => Date.parse("2026-12-07T16:00:00.000Z"),
     });
     const create = vi.fn();
-    proposals.bindGithubOpenedCreator(create);
+    bindEvents(proposals, githubHost(() => []).sources, create);
     const call = (options: Parameters<typeof proposalToolsAt>[1]) =>
       proposalToolsAt(proposals, options).execute({
         name: ROUTINE_PROPOSAL_TOOL_NAME,
@@ -1220,7 +1233,7 @@ describe("an agent's routine on newly opened GitHub issues or pull requests", ()
     expect(create).not.toHaveBeenCalled();
   });
 
-  it("re-arms an opened-item routine when an agent changes its repository, labels or opened-by list, and refuses while a run is active", async () => {
+  it("re-arms an event routine when an agent changes its filters, and refuses while a run is active", async () => {
     const github = githubHost(() => []);
     const routine = automationDefinitionFixture({
       trigger: {
@@ -1262,7 +1275,7 @@ describe("an agent's routine on newly opened GitHub issues or pull requests", ()
           signal,
           now: () => "2026-12-07T16:00:00.000Z" as UtcTimestamp,
         }),
-      githubOpenedItemTriggers: github.triggers,
+      eventSourceChoices: github.sources.choices,
       offerRun: vi.fn(),
       pokeScheduler: vi.fn(),
       uuid: () => "60000000-0000-4000-8000-000000000014",
@@ -1301,9 +1314,13 @@ describe("an agent's routine on newly opened GitHub issues or pull requests", ()
     const edit = {
       operation: "update",
       routineId: String(routine.id),
-      repository: "example/project",
-      labels: ["bug", "ui"],
-      openedBy: ["Alice"],
+      filters: {
+        owner: "example",
+        repository: "project",
+        kind: "issues",
+        labels: "bug, ui",
+        "opened-by": "Alice",
+      },
     };
     expect(
       await tools.execute({ name: ROUTINES_TOOL_NAME, inputJson: JSON.stringify(edit) }),
@@ -1336,11 +1353,11 @@ describe("an agent's routine on newly opened GitHub issues or pull requests", ()
         historyAvailable: () => true,
         getDefinition: () => interval,
         execute: vi.fn(),
-        githubOpenedItemTriggers: github.triggers,
+        eventSourceChoices: github.sources.choices,
         offerRun: vi.fn(),
         pokeScheduler: vi.fn(),
         uuid: () => "60000000-0000-4000-8000-000000000016",
-      }).update({ windowId, routine: interval, openedItems: { labels: ["bug"] } }),
+      }).update({ windowId, routine: interval, eventTrigger: { filters: { labels: "bug" } } }),
     ).toMatchObject({ status: "refused" });
     // A schedule and filters in one edit would save one and show both.
     activeRun = false;
@@ -1350,7 +1367,7 @@ describe("an agent's routine on newly opened GitHub issues or pull requests", ()
         windowId,
         routine,
         everyMinutes: 5,
-        openedItems: { labels: ["bug"] },
+        eventTrigger: { filters: { labels: "bug" } },
       }),
     ).toMatchObject({ status: "refused" });
     // A save made while the edit was prepared is not overwritten.
@@ -1365,29 +1382,29 @@ describe("an agent's routine on newly opened GitHub issues or pull requests", ()
         commands.push(command);
         return { kind: "automation-updated", automation: routine } as never;
       },
-      githubOpenedItemTriggers: github.triggers,
+      eventSourceChoices: github.sources.choices,
       offerRun: vi.fn(),
       pokeScheduler: vi.fn(),
       uuid: () => "60000000-0000-4000-8000-000000000018",
     });
     expect(
-      await moving.update({ windowId, routine, openedItems: { labels: ["bug"] } }),
+      await moving.update({ windowId, routine, eventTrigger: { filters: edit.filters } }),
     ).toMatchObject({ status: "refused", message: expect.stringContaining("changed") });
     expect(commands).toEqual([]);
   });
 
-  it("stores the creating turn's level on an agent-created opened-item routine and never a higher one", async () => {
+  it("stores the creating turn's level on an agent-created event routine and never a higher one", async () => {
     const proposals = new RoutineProposalService({
       uuid: () => "60000000-0000-4000-8000-000000000017",
       now: () => Date.parse("2026-12-07T16:00:00.000Z"),
     });
-    const create = vi.fn(async (_input: GithubOpenedRoutineCreateInput) => ({
+    const create = vi.fn(async (_input: EventRoutineCreateInput) => ({
       status: "created" as const,
       routineId,
       sourceLabel: "Newly opened issues in example/project",
       paused: false,
     }));
-    proposals.bindGithubOpenedCreator(create);
+    bindEvents(proposals, githubHost(() => []).sources, create);
     const levels = [
       ["approval-gated", undefined, "ask-first"],
       ["approval-gated", "auto", "auto"],
@@ -1411,6 +1428,43 @@ describe("an agent's routine on newly opened GitHub issues or pull requests", ()
       expect(create.mock.calls[0]?.[0].runLevel).toBe(stored);
       expect(create.mock.calls[0]?.[0]).not.toHaveProperty("projectLevel");
     }
+  });
+  it("lists and accepts only the sources a provider marks agent-settable, by their own field ids", async () => {
+    const github = githubHost(() => []);
+    const management = createRoutineManagementOperations({
+      historyAvailable: () => true,
+      getDefinition: () => undefined,
+      execute: vi.fn(),
+      eventSourceChoices: github.sources.choices,
+      offerRun: vi.fn(),
+      pokeScheduler: vi.fn(),
+      uuid: () => "60000000-0000-4000-8000-000000000019",
+    });
+    const listed = (await management.eventSources?.()) ?? [];
+    expect(listed.map((entry) => entry.source)).toEqual([OPENED_SOURCE]);
+    expect(listed[0]?.fields.find((field) => field.id === "kind")?.values).toEqual([
+      "issues",
+      "pull-requests",
+    ]);
+    const choices = await github.sources.choices();
+    const resolve = (source: string, filters: Record<string, string>) =>
+      resolveAgentEventTrigger(choices, { source, filters });
+    // The workflow-runs source on the same account is the person's to set.
+    expect(resolve("repo-connector/repository", openedInput.filters)).toMatchObject({
+      status: "refused",
+    });
+    expect(resolve(OPENED_SOURCE, { ...openedInput.filters, workflow: "7" })).toMatchObject({
+      status: "refused",
+      message: expect.stringContaining("no field workflow"),
+    });
+    expect(resolve(OPENED_SOURCE, { owner: "example", kind: "issues" })).toMatchObject({
+      status: "refused",
+      message: expect.stringContaining("needs repository"),
+    });
+    expect(resolve(OPENED_SOURCE, { ...openedInput.filters, title: "  " })).toMatchObject({
+      status: "ok",
+      filters: openedInput.filters,
+    });
   });
 });
 

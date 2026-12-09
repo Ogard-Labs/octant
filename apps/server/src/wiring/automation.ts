@@ -4,7 +4,6 @@ import {
   integrationEventSources as combineIntegrationEventSources,
   lateIntegrationEventSources,
 } from "../integration/integrationEventSources";
-import type { githubOpenedItemTriggers } from "../extensions/githubRoutineEventSources";
 import { joinWorkPath } from "../work/workPathConfinement";
 import {
   isPermanentAutomationAuthorityFailure,
@@ -185,11 +184,10 @@ import {
 import { serverCodeCheckout, serverProjectOf } from "../serverProjects/serverProjectThreads";
 import { serverWorkBindingRevisionId } from "../serverProjects/serverWorkThreads";
 import type { AutomationSourceBranch } from "../automation/automationCodeDispatchPort";
+import { resolveAgentEventTrigger } from "../automation/agentEventTriggers";
 
 export type AutomationDependencies = {
   readonly integrationEventSources: IntegrationEventSourceProvider;
-  /** Builds and edits the GitHub opened-item trigger an agent sets up, in the adapter's own words. */
-  readonly githubOpenedItemTriggers?: ReturnType<typeof githubOpenedItemTriggers>;
   /** Running turns a paired device has answered or steered; such a turn keeps the finish-wait card. */
   readonly turnsAnsweredElsewhere: Pick<TurnsAnsweredElsewhere, "answeredElsewhere">;
   readonly workRequestService?: Pick<WorkRequestService, "listForThread">;
@@ -1612,9 +1610,7 @@ export function wireAutomation(deps: AutomationDependencies) {
       ),
     prepareEventSource,
     prepareFileSource,
-    ...(deps.githubOpenedItemTriggers === undefined
-      ? {}
-      : { githubOpenedItemTriggers: deps.githubOpenedItemTriggers }),
+    eventSourceChoices: integrationEventSources.choices,
     offerRun: (input) => automationDispatch.offer(input),
     pokeScheduler: () => automationScheduler.poke(),
     uuid: randomUUID,
@@ -2244,13 +2240,15 @@ export function wireAutomation(deps: AutomationDependencies) {
       paused: input.active !== true,
     };
   });
-  // An agent's routine on newly opened GitHub issues or pull requests: the
-  // adapter builds the trigger, binding it through the broker proves the
-  // account can read the repository before anything is created, and the
-  // routine is created as the turn's window with the thread as its origin.
-  const githubOpened = deps.githubOpenedItemTriggers;
-  if (githubOpened !== undefined)
-    routineProposalService.bindGithubOpenedCreator(async (input) => {
+  // An agent's routine on an event source a provider marks agent-settable:
+  // the host checks the filter keys against the choice's own fields, the
+  // provider's bind proves the values and the connection before anything is
+  // created, and the routine is created as the turn's window with the thread
+  // as its origin. A disabled plugin offers no choices, so no agent path.
+  routineProposalService.bindEventRoutineCreator({
+    resolve: async (request) =>
+      resolveAgentEventTrigger(await integrationEventSources.choices(), request),
+    create: async (input) => {
       if (!automationHistoryAvailable) {
         return {
           status: "refused",
@@ -2258,9 +2256,7 @@ export function wireAutomation(deps: AutomationDependencies) {
           message: "Automation history could not be loaded, so Automations cannot change.",
         };
       }
-      const trigger = await githubOpened.build(input.request);
-      if (trigger.status === "refused")
-        return { status: "refused", reason: "invalid-routine-input", message: trigger.message };
+      const trigger = input.trigger;
       const built = draftThreadRoutine({
         threadId: decodeAutomationThreadId(input.threadId),
         mode: input.mode,
@@ -2301,7 +2297,7 @@ export function wireAutomation(deps: AutomationDependencies) {
           status: "refused",
           reason: "source-unavailable",
           message:
-            "The connected GitHub account cannot read that repository now, or its connection is not ready. Check the owner and name, and the account in Settings.",
+            "The source refused these filters, or its connection cannot read them now. Check the values against octant_routines sources, and the connection in Settings.",
         };
       const created = automationCommandService.execute(
         decodeAutomationCommand({
@@ -2338,10 +2334,11 @@ export function wireAutomation(deps: AutomationDependencies) {
         sourceLabel:
           prepared.kind === "integration-event" && prepared.sourceLabel !== undefined
             ? prepared.sourceLabel
-            : "GitHub newly opened items",
+            : trigger.label,
         paused: !input.active,
       };
-    });
+    },
+  });
   return {
     automationCommandService,
     automationNotificationRoutes,

@@ -272,128 +272,6 @@ async function bindOpenedItems(
   };
 }
 
-/** What an agent asks of an opened-item trigger; on an edit, absent fields keep their value. */
-export interface GithubOpenedItemRequest {
-  /** `owner/name`. */
-  readonly repository?: string;
-  readonly items?: GithubOpenedItemKind;
-  readonly labels?: ReadonlyArray<string>;
-  readonly titleText?: string;
-  readonly holdOwnPullRequests?: boolean;
-  readonly openedBy?: ReadonlyArray<string>;
-  /** The numeric account id; needed only when more than one GitHub account is connected. */
-  readonly githubAccount?: string;
-}
-
-export type GithubOpenedItemTrigger =
-  | {
-      readonly status: "ok";
-      readonly integrationId: string;
-      readonly sourceId: string;
-      readonly filters: Readonly<Record<string, string>>;
-    }
-  | { readonly status: "refused"; readonly message: string };
-
-/** The routine trigger's own filter limit, which a joined list must fit. */
-const FILTER_VALUE_MAX = 256;
-
-/**
- * Builds an opened-item trigger for an agent, or edits one, in this adapter's
- * own filter vocabulary, so no other server code learns it. The account is
- * one of the person's connected GitHub accounts; binding the repository
- * through the broker, which proves the account can read it, is the caller's
- * next step.
- */
-export function githubOpenedItemTriggers(signIns: () => GithubSignIns | undefined): {
-  readonly owns: (trigger: AutomationIntegrationEventTrigger) => boolean;
-  readonly build: (
-    request: GithubOpenedItemRequest,
-    current?: AutomationIntegrationEventTrigger,
-  ) => Promise<GithubOpenedItemTrigger>;
-} {
-  const owns = (trigger: AutomationIntegrationEventTrigger) =>
-    trigger.sourceId.endsWith(OPENED_SOURCE_SUFFIX);
-  const refused = (message: string) => ({ status: "refused", message }) as const;
-  return {
-    owns,
-    build: async (request, current) => {
-      const previous = current === undefined ? undefined : openedSelection(current.filters);
-      if (current !== undefined && (!owns(current) || previous === undefined))
-        return refused(
-          "Only a routine on newly opened GitHub issues or pull requests takes these fields.",
-        );
-      let owner = previous?.owner;
-      let name = previous?.name;
-      if (request.repository !== undefined) {
-        const parts = request.repository.trim().split("/");
-        if (parts.length !== 2 || parts.some((part) => part.trim() === ""))
-          return refused("repository is the GitHub owner and name, as owner/name.");
-        [owner, name] = parts.map((part) => part.trim());
-      }
-      const kind = request.items ?? previous?.kind;
-      if (owner === undefined || name === undefined || kind === undefined)
-        return refused(
-          'A GitHub opened-item routine needs repository (owner/name) and items ("issues" or "pull-requests").',
-        );
-      const labels =
-        request.labels === undefined
-          ? (previous?.labels ?? [])
-          : [...new Set(request.labels.map((label) => label.trim()).filter(Boolean))];
-      if (labels.some((label) => label.includes(",")))
-        return refused("A label name cannot contain a comma.");
-      const openedBy =
-        request.openedBy === undefined
-          ? (previous?.openedBy ?? [])
-          : [...new Set(request.openedBy.map((login) => login.trim()).filter(Boolean))];
-      if (openedBy.some((login) => !LOGIN.test(login)))
-        return refused("openedBy lists GitHub logins, such as octocat or dependabot[bot].");
-      const title = request.titleText?.trim() ?? previous?.title ?? "";
-      const filters: Record<string, string> = { owner, repository: name, kind };
-      if (labels.length > 0) filters.labels = labels.join(", ");
-      if (title !== "") filters.title = title;
-      if (openedBy.length > 0) filters["opened-by"] = openedBy.join(", ");
-      if (request.holdOwnPullRequests ?? previous?.holdOwnPullRequests ?? false)
-        filters["hold-own-pull-requests"] = "yes";
-      if (Object.values(filters).some((value) => value.length > FILTER_VALUE_MAX))
-        return refused(
-          `Each of repository, labels, titleText and openedBy fits in ${FILTER_VALUE_MAX} characters.`,
-        );
-      if (current !== undefined && request.githubAccount === undefined)
-        return {
-          status: "ok",
-          integrationId: current.integrationId,
-          sourceId: current.sourceId,
-          filters,
-        };
-      const connections = ((await signIns()?.githubActionsConnections()) ?? []).slice(
-        0,
-        MAX_CONNECTIONS,
-      );
-      const chosen =
-        request.githubAccount === undefined
-          ? connections
-          : connections.filter((connection) => connection.account === request.githubAccount);
-      const only = chosen[0];
-      if (only === undefined)
-        return refused(
-          request.githubAccount === undefined
-            ? "No GitHub account is connected on this computer. The person connects one in Settings first."
-            : `No connected GitHub account has the id ${request.githubAccount}.`,
-        );
-      if (chosen.length > 1)
-        return refused(
-          `More than one GitHub account is connected; pass githubAccount, one of ${chosen.map((connection) => connection.account).join(", ")}.`,
-        );
-      return {
-        status: "ok",
-        integrationId: only.extensionId,
-        sourceId: `${only.componentId}${OPENED_SOURCE_SUFFIX}`,
-        filters,
-      };
-    },
-  };
-}
-
 /** The integration adapter alone knows the broker's repository/run metadata vocabulary. */
 export function githubRoutineEventSources(
   signIns: () => GithubSignIns | undefined,
@@ -425,6 +303,7 @@ export function githubRoutineEventSources(
             sourceId: `${connection.componentId}${OPENED_SOURCE_SUFFIX}`,
             label: `GitHub newly opened issues and pull requests (account ${connection.account})`,
             readsBack: true as const,
+            agentSettable: true as const,
             fields: [
               { id: "owner", label: "Repository owner", required: true },
               { id: "repository", label: "Repository name", required: true },
