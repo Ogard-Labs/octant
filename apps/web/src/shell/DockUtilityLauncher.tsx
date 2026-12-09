@@ -77,7 +77,7 @@ export function DockUtilityLauncher(props: DockUtilityLauncherProps) {
                           reference.onOpen();
                         }}
                       >
-                        <GitPullRequest aria-hidden="true" size={14} />
+                        <GitPullRequest aria-hidden="true" size={16} />
                         <span className="dock-utility-launcher__reference">
                           <span>{reference.label}</span>
                           {reference.detail === undefined ? null : (

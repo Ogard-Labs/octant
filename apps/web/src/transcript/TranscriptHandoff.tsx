@@ -310,13 +310,13 @@ function LeadIcon(props: { readonly kind: TranscriptHandoffKind }) {
   switch (props.kind) {
     case "context-handoff":
     case "model-switch":
-      return <ArrowLeftRight aria-hidden="true" className="transcript-handoff__icon" size={12} />;
+      return <ArrowLeftRight aria-hidden="true" className="transcript-handoff__icon" size={16} />;
     case "fork":
-      return <GitFork aria-hidden="true" className="transcript-handoff__icon" size={12} />;
+      return <GitFork aria-hidden="true" className="transcript-handoff__icon" size={16} />;
     case "branch":
-      return <GitBranch aria-hidden="true" className="transcript-handoff__icon" size={12} />;
+      return <GitBranch aria-hidden="true" className="transcript-handoff__icon" size={16} />;
     case "rewind":
-      return <RotateCcw aria-hidden="true" className="transcript-handoff__icon" size={12} />;
+      return <RotateCcw aria-hidden="true" className="transcript-handoff__icon" size={16} />;
   }
 }
 

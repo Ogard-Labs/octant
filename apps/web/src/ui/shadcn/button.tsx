@@ -18,7 +18,7 @@ import { cn } from "./utils";
  * glass of an OLED preset.
  */
 const buttonVariants = cva(
-  "group/button inline-flex shrink-0 cursor-default items-center justify-center rounded-lg border border-transparent bg-clip-padding text-sm font-medium whitespace-nowrap outline-none select-none disabled:pointer-events-none disabled:cursor-default disabled:opacity-(--oct-disabled-opacity) aria-invalid:border-destructive [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-(--oct-icon-md)",
+  "group/button inline-flex shrink-0 cursor-default items-center justify-center rounded-lg border border-transparent bg-clip-padding text-sm font-medium whitespace-nowrap outline-none select-none disabled:pointer-events-none disabled:cursor-default disabled:opacity-(--oct-disabled-opacity) aria-invalid:border-destructive [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([width]):not([class*='size-'])]:size-(--oct-icon-md)",
   {
     variants: {
       variant: {
@@ -70,14 +70,14 @@ const buttonVariants = cva(
       size: {
         default:
           "h-[round(2rem,2px)] gap-1 px-2 has-data-[icon=inline-end]:pr-1 has-data-[icon=inline-start]:pl-1",
-        xs: "h-[round(1.429rem,2px)] gap-1 rounded-md px-2 text-xs has-data-[icon=inline-end]:pr-1 has-data-[icon=inline-start]:pl-1 [&_svg:not([class*='size-'])]:size-(--oct-icon-xs)",
-        sm: "h-[round(1.714rem,2px)] gap-1 rounded-md px-2 text-xs has-data-[icon=inline-end]:pr-1 has-data-[icon=inline-start]:pl-1 [&_svg:not([class*='size-'])]:size-(--oct-icon-sm)",
+        xs: "h-[round(1.429rem,2px)] gap-1 rounded-md px-2 text-xs has-data-[icon=inline-end]:pr-1 has-data-[icon=inline-start]:pl-1 [&_svg:not([width]):not([class*='size-'])]:size-(--oct-icon-xs)",
+        sm: "h-[round(1.714rem,2px)] gap-1 rounded-md px-2 text-xs has-data-[icon=inline-end]:pr-1 has-data-[icon=inline-start]:pl-1 [&_svg:not([width]):not([class*='size-'])]:size-(--oct-icon-md)",
         lg: "h-[round(2.286rem,2px)] gap-1 px-2 has-data-[icon=inline-end]:pr-1 has-data-[icon=inline-start]:pl-1",
         icon: "size-[round(2rem,2px)]",
         "icon-xs":
-          "size-[round(1.429rem,2px)] rounded-md [&_svg:not([class*='size-'])]:size-(--oct-icon-xs)",
+          "size-[round(1.429rem,2px)] rounded-md [&_svg:not([width]):not([class*='size-'])]:size-(--oct-icon-xs)",
         "icon-sm":
-          "size-[round(1.714rem,2px)] rounded-md [&_svg:not([class*='size-'])]:size-(--oct-icon-sm)",
+          "size-[round(1.714rem,2px)] rounded-md [&_svg:not([width]):not([class*='size-'])]:size-(--oct-icon-md)",
       },
     },
     // A chip is one line, 28px at the default size, borderless on a resting

@@ -8,7 +8,7 @@ import type {
 } from "@octant/contracts/zen";
 import { ZEN_FILL_SEED_FROM, ZEN_FILL_SEED_TO } from "../theme/zenFillSeeds";
 import { DEFAULT_ZEN_GROUND_EFFECT, ZEN_BUILTIN_BACKGROUNDS } from "@octant/contracts/zen";
-import { ImagePlus, Monitor } from "../ui/icons";
+import { AppWindow, ImagePlus } from "../ui/icons";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantInput } from "../ui/base/OctantInput";
 import { OctantSelectField } from "../ui/base/OctantSelect";
@@ -243,7 +243,7 @@ export function ZenAppearancePanel(props: ZenAppearancePanelProps) {
             variant="ghost"
           >
             <span aria-hidden="true" className="zen-appearance__thumb zen-appearance__thumb--app">
-              <Monitor size={16} />
+              <AppWindow size={20} />
             </span>
             <span className="zen-appearance__preset-name">App background</span>
           </OctantButton>
@@ -255,7 +255,7 @@ export function ZenAppearancePanel(props: ZenAppearancePanelProps) {
               aria-hidden="true"
               className="zen-appearance__thumb zen-appearance__thumb--upload"
             >
-              <ImagePlus size={16} />
+              <ImagePlus size={20} />
             </span>
             <span className="zen-appearance__preset-name">Your picture</span>
             {/* ui-boundary-exception: native-file-input */}

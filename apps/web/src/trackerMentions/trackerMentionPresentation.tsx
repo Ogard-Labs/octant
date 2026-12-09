@@ -1,5 +1,5 @@
 import type { TrackerMention } from "@octant/contracts";
-import { CircleDot, GitPullRequest, SquareKanban } from "../ui/icons";
+import { GitPullRequest, Ticket } from "../ui/icons";
 
 export const TRACKER_MENTION_KIND_LABEL: Readonly<Record<TrackerMention["kind"], string>> = {
   "pull-request": "Pull request",
@@ -8,13 +8,10 @@ export const TRACKER_MENTION_KIND_LABEL: Readonly<Record<TrackerMention["kind"],
 };
 
 export function TrackerMentionIcon(props: { readonly kind: TrackerMention["kind"] }) {
-  const Icon =
-    props.kind === "pull-request"
-      ? GitPullRequest
-      : props.kind === "linear-issue"
-        ? SquareKanban
-        : CircleDot;
-  return <Icon aria-hidden="true" size={12} />;
+  // An issue is one kind of thing whichever tracker holds it; the kind's word
+  // beside the glyph names the tracker.
+  const Icon = props.kind === "pull-request" ? GitPullRequest : Ticket;
+  return <Icon aria-hidden="true" size={16} />;
 }
 
 const GITHUB_STATES: Readonly<Record<string, string>> = {

@@ -214,7 +214,7 @@ function PendingNote(props: {
           type="button"
           variant="ghost"
         >
-          <X aria-hidden="true" size={12} /> Remove note
+          <X aria-hidden="true" size={16} /> Remove note
         </OctantButton>
       </div>
       <OctantCollapsible summary="Inspect captured evidence">

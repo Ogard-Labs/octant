@@ -16,7 +16,7 @@ import {
   Check,
   ChevronRight,
   Circle,
-  Clock3,
+  Clock,
   Search,
   ShieldAlert,
   ShieldCheck,
@@ -46,7 +46,6 @@ import {
   toolDisplayName,
   toolKind,
   toolPreview,
-  type ToolKind,
 } from "./toolKinds";
 import { TOOL_KIND_ICONS } from "./toolKindIcons";
 import { OctantButton } from "../ui/base/OctantButton";
@@ -161,7 +160,7 @@ function outcomeIcon(row: DisclosureRow, settled: boolean): IconComponent | "run
     case "pending":
       return Circle;
     case "waiting":
-      return Clock3;
+      return Clock;
     case "completed":
       return Check;
     case "failed":
@@ -172,10 +171,10 @@ function outcomeIcon(row: DisclosureRow, settled: boolean): IconComponent | "run
 /** The status slot's mark: the one spinner while running, else the outcome's glyph. */
 function StatusMark(props: { readonly icon: IconComponent | "running" }) {
   if (props.icon === "running") {
-    return <OctantSpinner className="turn-activity__status-icon" size={14} />;
+    return <OctantSpinner className="turn-activity__status-icon" size={16} />;
   }
   const Icon = props.icon;
-  return <Icon aria-hidden="true" className="turn-activity__status-icon" size={14} />;
+  return <Icon aria-hidden="true" className="turn-activity__status-icon" size={16} />;
 }
 
 /** The kinds a collapsed group names before it says "+n" for the rest. */
@@ -441,8 +440,8 @@ export function TurnActivityRows(props: TurnActivityRowsProps) {
         onKeyDown={onSummaryKeyDown(THINKING_ID)}
         role="button"
       >
-        <ChevronRight aria-hidden="true" className="turn-activity__chevron" size={14} />
-        <Brain aria-hidden="true" className="turn-activity__kind-icon" size={14} />
+        <ChevronRight aria-hidden="true" className="turn-activity__chevron" size={16} />
+        <Brain aria-hidden="true" className="turn-activity__kind-icon" size={16} />
         <span className="turn-activity__name">{thinkingLabel}</span>
         {/* Hidden from assistive technology: the button's name stays
             "Thinking", and the same words are read from the body once it
@@ -465,7 +464,7 @@ export function TurnActivityRows(props: TurnActivityRowsProps) {
     // the person could open onto nothing.
     <div className="turn-activity__disclosure turn-activity__disclosure--thinking">
       <div className="turn-activity__thinking-timing">
-        <Brain aria-hidden="true" className="turn-activity__kind-icon" size={14} />
+        <Brain aria-hidden="true" className="turn-activity__kind-icon" size={16} />
         <span className="turn-activity__name">{thinkingLabel}</span>
       </div>
     </div>
@@ -586,8 +585,8 @@ export function TurnActivityRows(props: TurnActivityRowsProps) {
               onKeyDown={onSummaryKeyDown(TOOL_CALLS_ID)}
               role="button"
             >
-              <ChevronRight aria-hidden="true" className="turn-activity__chevron" size={14} />
-              <Wrench aria-hidden="true" className="turn-activity__kind-icon" size={14} />
+              <ChevronRight aria-hidden="true" className="turn-activity__chevron" size={16} />
+              <Wrench aria-hidden="true" className="turn-activity__kind-icon" size={16} />
               {kindCounts.length === 0 ? (
                 <span className="turn-activity__name">{summary}</span>
               ) : props.workedFor === undefined ? null : (
@@ -601,7 +600,7 @@ export function TurnActivityRows(props: TurnActivityRowsProps) {
                     const Icon = TOOL_KIND_ICONS[kind];
                     return (
                       <span className="turn-activity__kind-count" key={kind}>
-                        <Icon className="turn-activity__kind-icon" size={14} />
+                        <Icon className="turn-activity__kind-icon" size={16} />
                         {count}
                       </span>
                     );
@@ -674,8 +673,8 @@ function ExploreGroup(props: {
         onKeyDown={props.onKeyDown}
         role="button"
       >
-        <ChevronRight aria-hidden="true" className="turn-activity__chevron" size={14} />
-        <Search aria-hidden="true" className="turn-activity__kind-icon" size={14} />
+        <ChevronRight aria-hidden="true" className="turn-activity__chevron" size={16} />
+        <Search aria-hidden="true" className="turn-activity__kind-icon" size={16} />
         <span className="turn-activity__name">{item.label}</span>
         <span className="turn-activity__status">
           <span className="visually-hidden turn-activity__outcome">{outcome}</span>
@@ -720,7 +719,7 @@ function ShieldReviewLine(props: { readonly row: ReviewRow }) {
         data-verdict={decision.verdict}
         role="note"
       >
-        <Icon aria-hidden="true" className="turn-activity__review-icon" size={14} />
+        <Icon aria-hidden="true" className="turn-activity__review-icon" size={16} />
         <span className="turn-activity__review-verdict">{word}</span>
         <span className="turn-activity__review-call" title={summary}>
           {summary}
@@ -745,7 +744,7 @@ function ShieldReviewLine(props: { readonly row: ReviewRow }) {
       data-verdict={decision.verdict}
       role="note"
     >
-      <Icon aria-hidden="true" className="turn-activity__review-icon" size={14} />
+      <Icon aria-hidden="true" className="turn-activity__review-icon" size={16} />
       <span className="turn-activity__review-verdict">
         {SHIELD_VERDICT_WORDS[decision.verdict]}
       </span>
@@ -799,8 +798,8 @@ function ActivityDisclosure(props: {
         onKeyDown={props.onKeyDown}
         role="button"
       >
-        <ChevronRight aria-hidden="true" className="turn-activity__chevron" size={14} />
-        <KindIcon aria-hidden="true" className="turn-activity__kind-icon" size={14} />
+        <ChevronRight aria-hidden="true" className="turn-activity__chevron" size={16} />
+        <KindIcon aria-hidden="true" className="turn-activity__kind-icon" size={16} />
         <span className="turn-activity__name">{collapsedName(row)}</span>
         {row.kind !== "tool" ? null : (
           // The words are drawn from the attribute, so the row's text stays its
@@ -859,7 +858,7 @@ function OutsideContentTag(props: { readonly mark: ToolOutsideContentMark }) {
       data-quiet={recordedOnly === true || labels.length === 0 ? "true" : "false"}
       title={recordedOnly === true ? `${text}. Recorded only at Full access.` : text}
     >
-      {labels.length === 0 ? null : <ShieldAlert aria-hidden="true" size={12} />}
+      {labels.length === 0 ? null : <ShieldAlert aria-hidden="true" size={16} />}
       <span className="turn-activity__outside-text">{text}</span>
     </span>
   );

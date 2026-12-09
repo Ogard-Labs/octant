@@ -11,6 +11,7 @@ import type {
 } from "@octant/contracts/projects";
 import { useEffect, useRef, useState } from "react";
 import { OctantButton } from "../ui/base/OctantButton";
+import { X } from "../ui/icons";
 import { OctantSelectField } from "../ui/base/OctantSelect";
 import { MemoryEntryDialog } from "./MemoryEntryDialog";
 import { MemoryTransferDialog } from "./MemoryTransferDialog";
@@ -119,7 +120,7 @@ export function ProjectMemoryInspector(props: ProjectMemoryInspectorProps) {
             type="button"
             variant="ghost"
           >
-            ×
+            <X aria-hidden="true" size={20} />
           </OctantButton>
         )}
       </header>

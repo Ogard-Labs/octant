@@ -164,7 +164,7 @@ export function SidebarSearchField(props: {
 
   return (
     <div className="sidebar-search" role="search">
-      <Search aria-hidden="true" className="sidebar-search__icon" size={14} />
+      <Search aria-hidden="true" className="sidebar-search__icon" size={16} />
       <OctantListboxInput
         activeDescendantId={activeKey === undefined ? undefined : optionId(activeKey)}
         aria-label="Search threads"

@@ -201,7 +201,7 @@ function SingleQuestionCard(props: ProviderQuestionCardProps) {
                     onClick={() => setRevealed(!revealed)}
                     type="button"
                   >
-                    {revealed ? <EyeOff size={14} /> : <Eye size={14} />}
+                    {revealed ? <EyeOff size={16} /> : <Eye size={16} />}
                   </OctantIconButton>
                 </>
               ) : (

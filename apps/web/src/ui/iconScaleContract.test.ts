@@ -3,30 +3,31 @@ import { extname, resolve } from "node:path";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import {
-  ICON_STROKE_WIDTH,
-  IconDefaults,
-  MARK_TICK_STROKE_WIDTH,
-  SELECTED_GLYPH_STROKE_WIDTH,
-} from "./IconDefaults";
-import { Search } from "./icons";
+import * as icons from "./icons";
+import { Check, House, Search, Terminal, type IconComponent } from "./icons";
+import * as fittedDrawings from "./icons/fittedDrawings";
 
 const sourceRoot = resolve(process.cwd(), "src");
 
 /**
- * The steps an interface icon may be drawn at. Neighbouring steps are far
- * enough apart to read as a deliberate difference; anything between them reads
- * as an accident, because at one pixel apart nobody can tell which was meant.
- *
- * 18 is the icon rail's alone: a glyph that stands by itself in a 28px face,
- * with no text to size it, is a step larger than the 16px one beside a label.
+ * The sizes the icon family draws each glyph at. A drawing is never scaled: a
+ * 16px drawing shown at 14px gets a 0.875px line and reads soft, and before
+ * this family the app asked for icons at 14px in about 500 places.
  */
-const ICON_SCALE = new Set([12, 14, 16, 18, 20]);
+const ICON_SCALE = new Set([12, 16, 20, 24]);
 
-/** The files that draw the rail's faces, and so the only ones at its step. */
-const RAIL_GLYPH_FILES: ReadonlySet<string> = new Set([
-  "shell/SidebarRail.tsx",
-  "shell/SidebarMore.tsx",
+/**
+ * The files that may ask for an icon at 24, and why. The rail's faces are
+ * the only interface icons at that size.
+ */
+const AT_24: ReadonlyMap<string, string> = new Map([
+  ["shell/SidebarRail.tsx", "the rail's destinations"],
+  ["shell/SidebarMore.tsx", "the rail's More destination"],
+  ["gallery/foundations.tsx", "the gallery's specimen of the icon steps, which shows the rail's"],
+  [
+    "ui/base/OctantEmpty.tsx",
+    "the whole-window state's dotted mark: a mask cut from the 24px drawing, not an icon",
+  ],
 ]);
 
 /**
@@ -36,22 +37,10 @@ const RAIL_GLYPH_FILES: ReadonlySet<string> = new Set([
 const SIZED_BY_SOMETHING_ELSE = new Set(["UserAvatar", "ProviderMark", "ProviderGlyph"]);
 
 /**
- * What a call site may name as a stroke: the one stroke, or the named heavier
- * stroke for a tick inside a small filled mark. Names are compared as written,
- * so a number that happens to equal the constant is still refused.
+ * The files that may give a drawing its own stroke or fill, and why. Each is a
+ * drawing, not an interface icon taken from the icon module.
  */
-const ALLOWED_STROKES: ReadonlySet<string> = new Set([
-  String(ICON_STROKE_WIDTH),
-  "MARK_TICK_STROKE_WIDTH",
-]);
-
-/**
- * The files that may draw a stroke other than the icon stroke, and why. Each is
- * a drawing, not an interface icon: the stroke is data or a diagram's own
- * weight, and the app's icons stay at the one stroke without it.
- */
-const STROKE_EXCEPTIONS: ReadonlyMap<string, string> = new Map([
-  ["ui/icons/makeIcon.tsx", "the module that applies the one stroke to every icon"],
+const DRAWN_HERE: ReadonlyMap<string, string> = new Map([
   [
     "canvas/blocks/ComparisonMatrixBlock.tsx",
     "hand-drawn 14px cell marks on their own grid, not interface icons",
@@ -59,11 +48,24 @@ const STROKE_EXCEPTIONS: ReadonlyMap<string, string> = new Map([
   ["agents/AgentRunDependencyGraph.tsx", "diagram edges, a hairline weight of their own"],
   ["agents/AgentsCenterGraph.tsx", "diagram edges, a hairline weight of their own"],
   ["browser/BrowserMarkupStage.tsx", "marks a person draws on a page; the width is their choice"],
-  ["ui/base/OctantEmpty.tsx", "a glyph cut into a dither mask, where it must be heavy to survive"],
 ]);
 
+/**
+ * The family's drawings shown at a size it does not draw them at. Each one's
+ * line is off its neighbours' weight, so adding one is a design decision: name
+ * it here and in DESIGN.md Icons.
+ */
+const FITTED_DRAWINGS = [
+  "Key12Fitted",
+  "Power16Fitted",
+  "PullRequest24Fitted",
+  "PullRequest24FittedFilled",
+  "Terminal12Fitted",
+  "Terminal16Fitted",
+];
+
 describe("icon scale contract", () => {
-  it("asks for every interface icon at one of the scale's steps", () => {
+  it("asks for every interface icon at a size the family draws", () => {
     const offenders: Array<string> = [];
     for (const file of collectSourceFiles(sourceRoot)) {
       const relative = file.slice(sourceRoot.length + 1);
@@ -77,89 +79,96 @@ describe("icon scale contract", () => {
       }
     }
 
-    // Before this contract the app asked for icons at twelve sizes between 10
-    // and 24, with 13, 14 and 15 accounting for 215 of them — three sizes
-    // inside a 2px band, often inside one component, where no two of them
-    // could be told apart on purpose.
-    //
-    // This governs what the call site asks for, which decides 309 of the 326
-    // icons. The other 17 carry a `className="icon"`, and that rule sets a
-    // width in CSS, which beats an SVG's own size attribute — so those render
-    // at 19px whatever they ask for. That is a separate defect: `.icon`
-    // belongs to a sprite system this app never adopted, and resolving it is
-    // a design-system decision rather than a sweep.
     expect(offenders).toEqual([]);
   });
 
-  it("keeps the rail's 18px glyph to the rail", () => {
+  it("keeps the 24px drawings to the rail", () => {
     const drawn = collectSourceFiles(sourceRoot)
       .filter((file) => {
         const source = readFileSync(file, "utf8");
         return (
           sizedElements(source).some(
-            ({ element, size }) => size === 18 && !SIZED_BY_SOMETHING_ELSE.has(element),
-          ) || objectSizes(source).includes(18)
+            ({ element, size }) => size === 24 && !SIZED_BY_SOMETHING_ELSE.has(element),
+          ) || objectSizes(source).includes(24)
         );
       })
       .map((file) => file.slice(sourceRoot.length + 1));
-    expect(new Set(drawn)).toEqual(RAIL_GLYPH_FILES);
+    expect(new Set(drawn)).toEqual(new Set(AT_24.keys()));
   });
 
-  it("draws every interface icon at the one stroke", () => {
+  it("gives no icon a stroke or a fill of its own", () => {
     const offenders: Array<string> = [];
     for (const file of collectSourceFiles(sourceRoot)) {
       const relative = file.slice(sourceRoot.length + 1);
-      if (STROKE_EXCEPTIONS.has(relative)) continue;
-      for (const width of strokeWidths(readFileSync(file, "utf8"))) {
-        if (!ALLOWED_STROKES.has(width)) offenders.push(`${relative}: strokeWidth ${width}`);
-      }
+      if (DRAWN_HERE.has(relative)) continue;
+      const source = readFileSync(file, "utf8");
+      if (!importsIcons(source)) continue;
+      for (const found of strokeOrFillOnComponents(source)) offenders.push(`${relative}: ${found}`);
     }
 
-    // Icons took their own stroke at each call site: ten values between 1.25
-    // and 3, and nothing noticed. The stroke now comes from the icon module, so
-    // a call site that names one is either restating it or departing from it.
+    // The family is drawn in filled shapes, so a stroke does nothing and a
+    // fill of "none" hides the glyph. A solid shape is `weight="fill"`.
     expect(offenders).toEqual([]);
   });
 
-  it("draws an icon at the size it asks for, at the one stroke", () => {
-    const markup = renderToStaticMarkup(
-      createElement(IconDefaults, null, createElement(Search, { size: 14 })),
-    );
-
-    expect(markup).toContain('width="14"');
-    expect(markup).toContain("octant-icon-search");
-    expect(markup).toContain(`stroke-width="${String(ICON_STROKE_WIDTH)}"`);
+  it("sees a stroke or a fill handed to a component, and not one on a plain shape", () => {
+    expect(
+      strokeOrFillOnComponents(
+        [
+          '<Star fill="currentColor" size={16} />',
+          "<Check size={12} strokeWidth={2.5} />",
+          "createElement(Slash, { 'aria-hidden': true, strokeWidth: 1.8 });",
+          '<path d="M0 0" fill="currentColor" strokeWidth="1.5" />',
+        ].join("\n"),
+      ),
+    ).toEqual(["<Star fill=", "<Check strokeWidth=", "{ strokeWidth: }"]);
   });
 
-  it("sees a stroke or size given in a props object and not only in JSX", () => {
-    const source = [
-      'import { Slash } from "../ui/icons";',
-      "createElement(Slash, { 'aria-hidden': true, size: 13, strokeWidth: 1.8 });",
-      "const spread = <Slash {...{ size: 24 }} />;",
-      "const tick = <Check strokeWidth={MARK_TICK_STROKE_WIDTH} />;",
-    ].join("\n");
+  it("loads the icon family only inside the icon module, through its unstyled per-glyph modules", () => {
+    const offenders: Array<string> = [];
+    for (const file of collectSourceFiles(sourceRoot, { tests: true })) {
+      const relative = file.slice(sourceRoot.length + 1);
+      const source = readFileSync(file, "utf8");
+      for (const match of source.matchAll(/from\s+"(@fluentui\/react-icons[^"]*)"/g)) {
+        const specifier = match[1] ?? "";
+        const allowed =
+          relative.startsWith("ui/icons/") &&
+          /^@fluentui\/react-icons\/headless\/svg\/[a-z0-9-]+$/.test(specifier);
+        if (!allowed) offenders.push(`${relative}: ${specifier}`);
+      }
+    }
 
-    expect(strokeWidths(source)).toEqual(["MARK_TICK_STROKE_WIDTH", "1.8"]);
-    expect(objectSizes(source)).toEqual([13, 24]);
-    expect(strokeWidths(source).filter((width) => !ALLOWED_STROKES.has(width))).toEqual(["1.8"]);
-    expect(strokeWidths("const edge = { strokeWidth: 1.25 };")).toEqual([]);
+    // The package root brings a styling runtime, and its headless stylesheet
+    // is unlayered, so its `display: inline` would beat the app's layered
+    // `svg { display: block }` on every icon.
+    expect(offenders).toEqual([]);
+  });
+
+  it("draws each meaning once: no two icons register the same drawing", () => {
+    const owners = new Map<unknown, string>();
+    const shared: Array<string> = [];
+    for (const [name, value] of Object.entries(icons)) {
+      const registration = typeof value === "object" ? icons.iconRegistration(value) : undefined;
+      if (registration === undefined) continue;
+      for (const drawing of [...registration.regular.values(), ...registration.filled.values()]) {
+        const owner = owners.get(drawing);
+        if (owner !== undefined && owner !== name) shared.push(`${owner} and ${name}`);
+        owners.set(drawing, name);
+      }
+    }
+    expect(shared).toEqual([]);
+    expect(owners.size).toBeGreaterThan(400);
+  });
+
+  it("fits a family drawing to another size only for the sizes the family lacks", () => {
+    expect(Object.keys(fittedDrawings).sort()).toEqual(FITTED_DRAWINGS);
   });
 
   it("sees the icons the composer menus build without JSX", () => {
     // The `/` menu's rows carry no icon: their group label names them.
     expect(
       objectSizes(readFileSync(resolve(sourceRoot, "composer/useComposerAtMenu.ts"), "utf8")),
-    ).toEqual([12]);
-  });
-
-  it("draws a tick inside a small filled mark heavier than the one stroke", () => {
-    expect(MARK_TICK_STROKE_WIDTH).toBeGreaterThan(ICON_STROKE_WIDTH);
-  });
-
-  it("sees a stroke named as a literal or an expression", () => {
-    expect(
-      strokeWidths('<A strokeWidth={1.8} />\n<B strokeWidth="1.5" />\n<C strokeWidth={w.x} />'),
-    ).toEqual(["1.8", "1.5", "w.x"]);
+    ).toEqual([16]);
   });
 
   it("sees a size asked for through a namespaced component", () => {
@@ -174,36 +183,117 @@ describe("icon scale contract", () => {
     ]);
     expect(found.filter((one) => !ICON_SCALE.has(one.size))).toEqual([
       { element: "Icons.ChevronDown", size: 13 },
+      { element: "Check", size: 14 },
     ]);
+  });
+
+  it("sees a size given in a props object and not only in JSX", () => {
+    const source = [
+      'import { Slash } from "../ui/icons";',
+      "createElement(Slash, { 'aria-hidden': true, size: 13 });",
+      "const spread = <Slash {...{ size: 24 }} />;",
+    ].join("\n");
+
+    expect(objectSizes(source)).toEqual([13, 24]);
   });
 });
 
-/**
- * Every stroke an icon is given, as written: a JSX `strokeWidth=` attribute, or
- * a `strokeWidth:` key in a props object. The object form is only read in a file
- * that imports from the icon library, so a chart's or a drawing's own
- * `strokeWidth` data key is not mistaken for an icon's.
- */
-function strokeWidths(source: string): ReadonlyArray<string> {
-  const found = [...source.matchAll(/\bstrokeWidth=(?:\{([^}]*)\}|"([^"]*)")/g)].map((match) =>
-    (match[1] ?? match[2] ?? "").trim(),
-  );
-  if (importsIcons(source)) {
-    for (const match of source.matchAll(/\bstrokeWidth:\s*([^,}\n]+)/g)) {
-      found.push((match[1] ?? "").trim());
-    }
-  }
-  return found;
-}
+describe("an icon", () => {
+  const markup = (element: ReturnType<typeof createElement>) => renderToStaticMarkup(element);
+  const paths = (html: string) => [...html.matchAll(/ d="([^"]+)"/g)].map((match) => match[1]);
+
+  it("draws at the size asked for, 16 when none is, with its class", () => {
+    const asked = markup(createElement(Search, { size: 20 }));
+    expect(asked).toContain('width="20"');
+    expect(asked).toContain('height="20"');
+    expect(asked).toContain('viewBox="0 0 20 20"');
+    expect(asked).toContain("octant-icon-search");
+
+    const plain = markup(createElement(Search));
+    expect(plain).toContain('width="16"');
+    expect(plain).toContain('aria-hidden="true"');
+  });
+
+  it("draws a different drawing at each size rather than scaling one", () => {
+    expect(paths(markup(createElement(Search, { size: 16 })))).not.toEqual(
+      paths(markup(createElement(Search, { size: 20 }))),
+    );
+  });
+
+  it("draws its Filled drawing for weight fill, and Regular where it has no Filled one", () => {
+    const regular = paths(markup(createElement(House, { size: 24 })));
+    const filled = paths(markup(createElement(House, { size: 24, weight: "fill" })));
+    expect(filled).not.toEqual(regular);
+
+    expect(paths(markup(createElement(House, { size: 16, weight: "fill" })))).toEqual(
+      paths(markup(createElement(House, { size: 16 }))),
+    );
+    expect(paths(markup(createElement(Check, { size: 12, weight: "fill" })))).not.toEqual(
+      paths(markup(createElement(Check, { size: 12 }))),
+    );
+  });
+
+  it("is named when it carries a label, and hidden otherwise", () => {
+    const named = markup(createElement(Search, { "aria-label": "Search" }));
+    expect(named).toContain('aria-label="Search"');
+    expect(named).not.toContain("aria-hidden");
+  });
+
+  it("draws a fitted drawing in the box asked for, with the same props as any other", () => {
+    const fittedTerminal = markup(createElement(Terminal, { size: 16, className: "x" }));
+    // The family's 20px drawing keeps its own view box; the style sets the box.
+    expect(fittedTerminal).toContain('viewBox="0 0 20 20"');
+    expect(fittedTerminal).toContain('style="width:16px;height:16px"');
+    expect(fittedTerminal).toContain("octant-icon-terminal x");
+    expect(fittedTerminal).toContain('aria-hidden="true"');
+    // The size the family does draw is shown as drawn.
+    expect(markup(createElement(Terminal, { size: 20 }))).not.toContain("style=");
+  });
+
+  it("refuses, at compile time, a size the icon is not drawn at", () => {
+    // Each line below must stay a type error; typecheck fails if one compiles.
+    // @ts-expect-error Search is not drawn at 24.
+    const railSearch: IconComponent<24> = Search;
+    // @ts-expect-error 14 is not a size the family draws.
+    createElement(Search, { size: 14 });
+    // @ts-expect-error The family is not stroked.
+    createElement(Search, { strokeWidth: 1.5 });
+    // An icon drawn at more sizes fits wherever fewer are asked for.
+    const row: IconComponent = House;
+    const rail: IconComponent<24> = House;
+    const mark: IconComponent<12> = Check;
+    expect([railSearch, row, rail, mark]).toHaveLength(4);
+  });
+});
 
 function importsIcons(source: string): boolean {
   return /from\s+"(?:\.{1,2}\/)+(?:ui\/)?icons"/.test(source);
 }
 
 /**
+ * Every stroke or fill handed to a component rather than drawn on a shape: a
+ * `strokeWidth=`, `stroke=` or `fill=` attribute on a capitalised JSX element,
+ * or a `strokeWidth:` / `fill:` key in an object handed to `createElement`.
+ */
+function strokeOrFillOnComponents(source: string): ReadonlyArray<string> {
+  const found: Array<string> = [];
+  for (const match of source.matchAll(/<([A-Z][\w.]*)\b([^<>]*?)\/?>/g)) {
+    for (const attribute of (match[2] ?? "").matchAll(/\b(strokeWidth|stroke|fill)=/g)) {
+      found.push(`<${match[1] ?? ""} ${attribute[1] ?? ""}=`);
+    }
+  }
+  for (const match of source.matchAll(/createElement\([^,()]+,\s*\{([^{}]*)\}/g)) {
+    for (const key of (match[1] ?? "").matchAll(/\b(strokeWidth|stroke|fill):/g)) {
+      found.push(`{ ${key[1] ?? ""}: }`);
+    }
+  }
+  return found;
+}
+
+/**
  * Sizes given in a props object rather than a JSX attribute: the object handed
  * to `createElement(Icon, { size: 13 })`, or spread into an element with
- * `{...{ size: 13 }}`. Only read in a file that imports from the icon library.
+ * `{...{ size: 13 }}`. Only read in a file that imports from the icon module.
  */
 function objectSizes(source: string): ReadonlyArray<number> {
   if (!importsIcons(source)) return [];
@@ -244,45 +334,20 @@ function sizedElements(source: string): ReadonlyArray<{ element: string; size: n
   return found;
 }
 
-function collectSourceFiles(root: string): ReadonlyArray<string> {
+function collectSourceFiles(
+  root: string,
+  options: { readonly tests?: boolean } = {},
+): ReadonlyArray<string> {
   const files: Array<string> = [];
   for (const entry of readdirSync(root, { withFileTypes: true })) {
     const path = resolve(root, entry.name);
     if (entry.isDirectory()) {
-      files.push(...collectSourceFiles(path));
+      files.push(...collectSourceFiles(path, options));
       continue;
     }
-    if (entry.name.includes(".test.")) continue;
+    if (options.tests !== true && entry.name.includes(".test.")) continue;
     if (extname(entry.name) !== ".tsx" && extname(entry.name) !== ".ts") continue;
     files.push(path);
   }
   return files;
 }
-
-describe("icon weight", () => {
-  const stroke = (props: Record<string, unknown>) =>
-    /stroke-width="([^"]*)"/.exec(renderToStaticMarkup(createElement(Search, props)))?.[1];
-
-  it("draws every size at the one stroke unless a heavier weight is asked for", () => {
-    for (const size of [12, 14, 16, 20, 24]) {
-      expect(stroke({ size })).toBe(String(ICON_STROKE_WIDTH));
-    }
-    expect(stroke({})).toBe(String(ICON_STROKE_WIDTH));
-    expect(stroke({ weight: "regular" })).toBe(String(ICON_STROKE_WIDTH));
-  });
-
-  it("draws a selected or pressed glyph a step heavier, and a tick in a filled mark heavier still", () => {
-    expect(stroke({ weight: "fill" })).toBe(String(SELECTED_GLYPH_STROKE_WIDTH));
-    expect(SELECTED_GLYPH_STROKE_WIDTH).toBeGreaterThan(ICON_STROKE_WIDTH);
-    expect(stroke({ weight: "bold" })).toBe(String(MARK_TICK_STROKE_WIDTH));
-    expect(stroke({ strokeWidth: MARK_TICK_STROKE_WIDTH })).toBe(String(MARK_TICK_STROKE_WIDTH));
-  });
-
-  it("passes fill through instead of filling an outline on its own", () => {
-    const filled = renderToStaticMarkup(createElement(Search, { fill: "currentColor" }));
-    expect(filled).toContain('fill="currentColor"');
-    expect(renderToStaticMarkup(createElement(Search, { weight: "fill" }))).toContain(
-      'fill="none"',
-    );
-  });
-});

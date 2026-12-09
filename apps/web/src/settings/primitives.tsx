@@ -626,7 +626,7 @@ export function SettingsDisclosure(props: {
       data-setting-id={props.settingId}
       summaryProps={{ ref: summary }}
       chevron={variant === "inline" ? "start" : "end"}
-      chevronSize={variant === "inline" ? 12 : 14}
+      chevronSize={variant === "inline" ? 12 : 16}
       className={[
         "settings-disclosure",
         variant === "section" ? "settings-disclosure--section" : "settings-disclosure--inline",

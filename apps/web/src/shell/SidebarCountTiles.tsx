@@ -24,7 +24,7 @@ const TILE_LABELS: Readonly<Record<SidebarTileId, string>> = {
  * other glyphs (a spinner arc for Running, a clipboard, a double tick), so the
  * same place had two symbols depending on the window's width.
  */
-export const TILE_ICONS: Readonly<Record<SidebarTileId, IconComponent>> = {
+export const TILE_ICONS: Readonly<Record<SidebarTileId, IconComponent<16 | 20 | 24>>> = {
   inbox: Inbox,
   running: CirclePlay,
   review: Eye,

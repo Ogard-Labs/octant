@@ -332,14 +332,14 @@ function AddMcpServerForm(props: Omit<AddMcpServerDialogProps, "open">) {
                   type="button"
                   variant="ghost"
                 >
-                  <X size={14} />
+                  <X size={16} />
                 </OctantIconButton>
               </li>
             ))}
           </ul>
         )}
         <OctantButton onClick={addRow} size="sm" type="button" variant="outline">
-          <Plus aria-hidden="true" size={14} />
+          <Plus aria-hidden="true" size={16} />
           {kind === "stdio" ? "Add variable" : "Add header"}
         </OctantButton>
         <span className="endpoint-flow__hint">

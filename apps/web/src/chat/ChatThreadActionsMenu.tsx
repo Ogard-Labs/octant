@@ -210,12 +210,12 @@ export function ChatThreadActionsMenu(props: ChatThreadActionsMenuProps) {
 
   const items: ReadonlyArray<OctantMenuItem> = [
     {
-      icon: <Copy aria-hidden="true" size={14} />,
+      icon: <Copy aria-hidden="true" size={16} />,
       label: "Copy conversation",
       value: "copy-conversation",
     },
     {
-      icon: <Download aria-hidden="true" size={14} />,
+      icon: <Download aria-hidden="true" size={16} />,
       label: "Save as Markdown",
       value: "save-markdown",
     },
@@ -223,7 +223,7 @@ export function ChatThreadActionsMenu(props: ChatThreadActionsMenuProps) {
       ? []
       : [
           {
-            icon: <FileDown aria-hidden="true" size={14} />,
+            icon: <FileDown aria-hidden="true" size={16} />,
             label: exporting ? "Exporting…" : "Export…",
             value: "export-thread",
           },
@@ -232,7 +232,7 @@ export function ChatThreadActionsMenu(props: ChatThreadActionsMenuProps) {
       ? []
       : [
           {
-            icon: <Handshake aria-hidden="true" size={14} />,
+            icon: <Handshake aria-hidden="true" size={16} />,
             label: handingOff ? "Handing off…" : "Hand off…",
             value: "hand-off",
           },
@@ -241,7 +241,7 @@ export function ChatThreadActionsMenu(props: ChatThreadActionsMenuProps) {
       ? []
       : [
           {
-            icon: <FolderInput aria-hidden="true" size={14} />,
+            icon: <FolderInput aria-hidden="true" size={16} />,
             label: "Move to Project…",
             value: "move-to-project",
           },
@@ -250,7 +250,7 @@ export function ChatThreadActionsMenu(props: ChatThreadActionsMenuProps) {
       ? []
       : [
           {
-            icon: <UserRoundCog aria-hidden="true" size={14} />,
+            icon: <UserRoundCog aria-hidden="true" size={16} />,
             label: "Move to account…",
             value: "move-to-account",
             ...(props.moveToAccount.unavailableReason === undefined
@@ -262,7 +262,7 @@ export function ChatThreadActionsMenu(props: ChatThreadActionsMenuProps) {
       ? []
       : [
           {
-            icon: <PanelsTopLeft aria-hidden="true" size={14} />,
+            icon: <PanelsTopLeft aria-hidden="true" size={16} />,
             // The label carries the panel's state because a menu item cannot
             // wear the disclosure's aria-expanded the standalone button had.
             label: props.canvas.open ? "Hide canvas" : "Show canvas",

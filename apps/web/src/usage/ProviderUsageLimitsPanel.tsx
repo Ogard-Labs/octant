@@ -588,7 +588,7 @@ export function ProviderUsageLimitsPanel(props: {
             type="button"
             variant="ghost"
           >
-            <RefreshCw aria-hidden="true" size={14} />
+            <RefreshCw aria-hidden="true" size={16} />
             Refresh
           </OctantButton>
         </>
@@ -717,9 +717,9 @@ function PooledWindowBar(props: {
             {leadForecast?.trend === undefined || leadForecast.trend === "even" ? null : (
               <span className="provider-limits__trend" data-trend={leadForecast.trend}>
                 {leadForecast.trend === "faster" ? (
-                  <ArrowDownRight aria-hidden="true" size={14} />
+                  <ArrowDownRight aria-hidden="true" size={16} />
                 ) : (
-                  <ArrowUpRight aria-hidden="true" size={14} />
+                  <ArrowUpRight aria-hidden="true" size={16} />
                 )}
               </span>
             )}
@@ -1135,9 +1135,9 @@ function QuotaWindow(props: {
           {forecast.trend === undefined || forecast.trend === "even" ? null : (
             <span className="provider-limits__trend" data-trend={forecast.trend}>
               {forecast.trend === "faster" ? (
-                <ArrowDownRight aria-hidden="true" size={14} />
+                <ArrowDownRight aria-hidden="true" size={16} />
               ) : (
-                <ArrowUpRight aria-hidden="true" size={14} />
+                <ArrowUpRight aria-hidden="true" size={16} />
               )}
             </span>
           )}
@@ -1290,9 +1290,9 @@ function LimitHeadline(props: {
         {forecast.trend === undefined || forecast.trend === "even" ? null : (
           <span className="provider-limits__trend" data-trend={forecast.trend}>
             {forecast.trend === "faster" ? (
-              <ArrowDownRight aria-hidden="true" size={20} />
+              <ArrowDownRight aria-hidden="true" size={16} />
             ) : (
-              <ArrowUpRight aria-hidden="true" size={20} />
+              <ArrowUpRight aria-hidden="true" size={16} />
             )}
             <span className="sr-only">Spending {forecast.trend} than an even pace</span>
           </span>

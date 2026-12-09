@@ -77,7 +77,9 @@
   color: var(--oct-meta);
 }
 
-.inline-reference__glyph > :is(svg, .project-mark, .project-icon) {
+/* A family glyph carries its own size and is never scaled; only a project's
+   own mark, which is not a drawing of the family, follows the text. */
+.inline-reference__glyph > :is(.project-mark, .project-icon) {
   width: 1em;
   height: 1em;
 }

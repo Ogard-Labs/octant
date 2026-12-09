@@ -358,7 +358,7 @@ export function FlowBoard(props: FlowBoardProps) {
           type="button"
           variant="secondary"
         >
-          <Play aria-hidden="true" size={12} />
+          <Play aria-hidden="true" size={16} />
           Play
         </OctantButton>
       </div>
@@ -725,7 +725,7 @@ function FlowPlayer(props: {
               type="button"
               variant="ghost"
             >
-              <RotateCcw aria-hidden="true" size={12} />
+              <RotateCcw aria-hidden="true" size={16} />
               Restart
             </OctantButton>
             <FullscreenButton fullscreen={fullscreen} />

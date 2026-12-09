@@ -349,6 +349,7 @@ export function RightUtilityDockSurface(props: RightUtilityDockSurfaceProps) {
             <IconButton
               className="side-panel-bar__close window-no-drag"
               icon={X}
+              iconSize={20}
               label="Close side panel"
               onClick={props.onClose}
               ref={props.closeButtonRef}

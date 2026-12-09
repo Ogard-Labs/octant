@@ -4,7 +4,7 @@ import type { CodeNewThreadWorkspace } from "@octant/contracts/projects";
 import { NewTaskDraftScopeContext, NewTaskDraftsContext } from "../composer/useNewTaskPrompt";
 import { EnvironmentCard, EnvironmentRow } from "../environment/EnvironmentGroup";
 import { homeRelativePath } from "../lib/homeRelativePath";
-import { Folder, GitBranch, Laptop } from "../ui/icons";
+import { Folder, GitBranch, HostTower } from "../ui/icons";
 import { EnvironmentToolButton } from "./DockToolButtons";
 import type { DockToolButton } from "./dockToolButtonsModel";
 import { DraftHeaderToolsContext } from "./draftHeaderTools";
@@ -105,7 +105,7 @@ export function DraftEnvironment(props: DraftEnvironmentProps) {
           >
             <EnvironmentCard>
               <EnvironmentRow
-                icon={Laptop}
+                icon={HostTower}
                 label={props.computer.name}
                 {...(props.computer.thisComputer && props.computer.name !== "This computer"
                   ? { detail: "This computer" }

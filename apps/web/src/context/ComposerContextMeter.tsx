@@ -1010,7 +1010,7 @@ function PopoverFooter(props: {
           variant="ghost"
         >
           <span>{props.action.label}</span>
-          <ChevronRight aria-hidden="true" size={14} />
+          <ChevronRight aria-hidden="true" size={16} />
         </OctantButton>
       )}
       {props.secondary}

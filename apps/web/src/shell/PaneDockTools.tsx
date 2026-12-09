@@ -132,6 +132,7 @@ function PanelToggleButtons(props: {
             className="window-chrome__button"
             data-panel-toggle="bottom"
             icon={props.bottomShown ? PanelBottomClose : PanelBottomOpen}
+            iconSize={20}
             label={bottomLabel}
             onClick={(event) => props.onToggle("bottom", event.currentTarget)}
             title=""
@@ -147,6 +148,7 @@ function PanelToggleButtons(props: {
           data-dock-opener="true"
           data-panel-toggle="side"
           icon={props.sideShown ? PanelRightClose : PanelRightOpen}
+          iconSize={20}
           label={sideLabel}
           onClick={(event) => props.onToggle("side", event.currentTarget)}
           // The tooltip names the button; a native title would say it twice.

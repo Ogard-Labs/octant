@@ -2,7 +2,7 @@ import "../styles/environment-details.css";
 import { useContext, useMemo, useState } from "react";
 import type { AgentRunClient } from "@octant/client-runtime/agent-run-client";
 import { decodeAgentRunParentThreadId } from "@octant/contracts/agent-run";
-import { Bot, MoreHorizontal } from "../ui/icons";
+import { Bot, Ellipsis } from "../ui/icons";
 import { useChildRunStatus, type ChildRunStatusController } from "../agents/useChildRunStatus";
 import { subagentNeedsReview } from "../agents/buildAgentHierarchyModel";
 import { SubagentStatusIcon, subagentStatusWord } from "../agents/subagentStatus";
@@ -201,7 +201,7 @@ function AgentRow(props: {
           className="environment-subagents__mark"
           driverKind={row.driverKind}
           providerName={row.providerName}
-          size={14}
+          size={16}
         />
       ) : (
         <SubagentStatusIcon lifecycleStatus={row.lifecycleStatus} />
@@ -246,7 +246,7 @@ function AgentRow(props: {
               else if (value === "stop") props.onStop?.();
             }}
             selectionMode="action"
-            trigger={<MoreHorizontal aria-hidden="true" size={14} />}
+            trigger={<Ellipsis aria-hidden="true" size={16} />}
             triggerClassName="environment-menu-trigger"
             triggerLabel={`More for ${row.task}`}
             value=""

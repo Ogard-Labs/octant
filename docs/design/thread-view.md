@@ -256,7 +256,7 @@ action row, `TurnActions` in `apps/web/src/transcript/`, the same in Chat, Work
 and Code: Copy, Fork from here (where the thread can fork), Read aloud (only
 where speech is available), Regenerate (where the host supports it), and the
 time at the right of the buttons, a clock time today and the date and time
-older, with the full date in its title. The buttons are 14px ghost icons in
+older, with the full date in its title. The buttons are 16px ghost icons in
 the meta ink on a 28px row. The row always holds its height, so showing it
 moves nothing: the thread's last reply keeps it visible at rest, an older reply
 shows it on hover or keyboard focus, and touch and increased contrast always
@@ -466,7 +466,7 @@ and nothing hidden is lost.
 
 ### Turn activity rows
 
-Every row of a turn's work leads with a 14px icon for its kind in the muted ink,
+Every row of a turn's work leads with a 16px icon for its kind in the muted ink,
 in one column so the names line up: Thinking a brain, a tool call the mark of
 what it did (command, file read, edit, search, web, connector or subagent) and
 a generic wrench for a kind the transcript cannot read. The chevron stays at the

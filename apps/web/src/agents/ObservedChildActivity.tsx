@@ -273,7 +273,7 @@ export function ObservedChildDetail(props: {
     <section aria-label="Observed child" className="agent-run-detail">
       <div className="agent-run-detail__nav">
         <OctantButton onClick={props.onBack} size="xs" variant="ghost">
-          <ArrowLeft aria-hidden="true" size={12} />
+          <ArrowLeft aria-hidden="true" size={16} />
           Agents
         </OctantButton>
       </div>

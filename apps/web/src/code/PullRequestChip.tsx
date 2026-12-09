@@ -57,7 +57,7 @@ export function PullRequestChip(props: PullRequestChipProps) {
       data-pr-state={props.state}
       title={`Pull request #${props.number} · ${label}`}
     >
-      <GitPullRequest aria-hidden="true" size={12} />#{props.number}
+      <GitPullRequest aria-hidden="true" size={16} />#{props.number}
       {props.showState === true ? ` ${label}` : null}
       {note === undefined ? null : <span className="pull-request-chip__checks">{note}</span>}
     </span>

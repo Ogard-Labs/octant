@@ -702,7 +702,7 @@ export function ComposerModelPicker(props: ComposerModelPickerProps) {
           {/* The chosen model carries a check just before its ⌘ digit so both
               keep the row's trailing edge. */}
           {selected && !unavailable ? (
-            <Check aria-hidden="true" className="composer-model-picker__model-check" size={14} />
+            <Check aria-hidden="true" className="composer-model-picker__model-check" size={16} />
           ) : null}
           {/* A Chat-only model that can be verified says so once, in the
               "Chat only · Verify tools" line under it. */}
@@ -764,7 +764,7 @@ export function ComposerModelPicker(props: ComposerModelPickerProps) {
           type="button"
           variant="bare"
         >
-          <Star aria-hidden="true" fill={favorited ? "currentColor" : "none"} size={14} />
+          <Star aria-hidden="true" weight={favorited ? "fill" : "regular"} size={16} />
         </OctantButton>
       </div>
     );
@@ -920,7 +920,7 @@ export function ComposerModelPicker(props: ComposerModelPickerProps) {
           />
         )}
         <label className="composer-model-picker__search">
-          <Search aria-hidden="true" size={14} />
+          <Search aria-hidden="true" size={16} />
           <OctantInput
             autoFocus
             aria-label="Search models"
@@ -963,7 +963,7 @@ export function ComposerModelPicker(props: ComposerModelPickerProps) {
               }}
               selected={favoritesActive}
             >
-              <Star aria-hidden="true" fill={favoritesActive ? "currentColor" : "none"} size={14} />
+              <Star aria-hidden="true" weight={favoritesActive ? "fill" : "regular"} size={16} />
               <span className="composer-model-picker__rail-label">Favorites</span>
             </OctantListboxOption>
           </OctantTooltip>
@@ -978,7 +978,7 @@ export function ComposerModelPicker(props: ComposerModelPickerProps) {
               }}
               selected={recentActive}
             >
-              <Clock aria-hidden="true" size={14} />
+              <Clock aria-hidden="true" size={16} />
               <span className="composer-model-picker__rail-label">Recent</span>
             </OctantListboxOption>
           </OctantTooltip>
@@ -1005,7 +1005,7 @@ export function ComposerModelPicker(props: ComposerModelPickerProps) {
                 variant="bare"
                 type="button"
               >
-                <Plus aria-hidden="true" size={14} />
+                <Plus aria-hidden="true" size={16} />
               </OctantButton>
             </OctantTooltip>
           )}
@@ -1415,7 +1415,7 @@ function SegmentedChoice(props: {
             type="button"
             variant="bare"
           >
-            {segment.fast === true ? <Lightning aria-hidden="true" size={14} /> : null}
+            {segment.fast === true ? <Lightning aria-hidden="true" size={16} /> : null}
             {segment.label}
           </OctantButton>
         ))}
@@ -1453,7 +1453,7 @@ function TierSwitchRow(props: {
     <div aria-label={props.ariaLabel} className="composer-model-picker__tier-row" role="group">
       <div className="composer-model-picker__tier-copy">
         <span className="composer-model-picker__tier-title">
-          <Lightning aria-hidden="true" className="composer-model-picker__tier-icon" size={14} />
+          <Lightning aria-hidden="true" className="composer-model-picker__tier-icon" size={16} />
           <span>{title}</span>
         </span>
         <span className="composer-model-picker__tier-meta">Faster tokens when available</span>

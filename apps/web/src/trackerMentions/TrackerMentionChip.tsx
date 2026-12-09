@@ -123,7 +123,7 @@ export function TrackerMentionChip(props: TrackerMentionChipProps) {
               pullRequestMark === undefined ? (
                 <TrackerMentionIcon kind={mention.kind} />
               ) : (
-                <pullRequestMark.Icon aria-hidden="true" size={12} />
+                <pullRequestMark.Icon aria-hidden="true" size={16} />
               )
             }
             label={`${label} ${props.title}`}

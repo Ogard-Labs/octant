@@ -22,12 +22,14 @@ import {
   Check,
   Clock,
   GitBranch,
+  GitFork,
   GitPullRequest,
-  MoreHorizontal,
+  Ellipsis,
   Pin,
   PinOff,
   RotateCcw,
   Undo2,
+  Worktree,
 } from "../ui/icons";
 import { resolveSnoozePresets } from "@octant/domain";
 import { answerThreadRowAsk, ThreadRowAskContext } from "./threadRowAsk";
@@ -284,20 +286,20 @@ export function ThreadRowActionsGutter(props: {
       ? []
       : [
           {
-            icon: <Check aria-hidden="true" size={14} />,
+            icon: <Check aria-hidden="true" size={16} />,
             label: "Allow once",
             value: "allow-once",
           },
-          { icon: <Ban aria-hidden="true" size={14} />, label: "Deny", value: "deny" },
+          { icon: <Ban aria-hidden="true" size={16} />, label: "Deny", value: "deny" },
         ]),
     ...(props.actions.onPinThread === undefined
       ? []
       : [
           {
             icon: pinned ? (
-              <PinOff aria-hidden="true" size={14} />
+              <PinOff aria-hidden="true" size={16} />
             ) : (
-              <Pin aria-hidden="true" size={14} />
+              <Pin aria-hidden="true" size={16} />
             ),
             label: pinLabel,
             value: "pin",
@@ -308,7 +310,7 @@ export function ThreadRowActionsGutter(props: {
       : [
           {
             destructive: true,
-            icon: <Archive aria-hidden="true" size={14} />,
+            icon: <Archive aria-hidden="true" size={16} />,
             label: "Archive thread",
             value: "archive",
           } as const,
@@ -317,7 +319,7 @@ export function ThreadRowActionsGutter(props: {
       ? []
       : [
           {
-            icon: <CircleCheck aria-hidden="true" size={14} />,
+            icon: <CircleCheck aria-hidden="true" size={16} />,
             label: "Mark thread done",
             value: "mark-done",
           } as const,
@@ -327,7 +329,7 @@ export function ThreadRowActionsGutter(props: {
         ? []
         : [
             {
-              icon: <RotateCcw aria-hidden="true" size={14} />,
+              icon: <RotateCcw aria-hidden="true" size={16} />,
               label: "Un-settle thread",
               value: "reopen",
             } as const,
@@ -336,7 +338,7 @@ export function ThreadRowActionsGutter(props: {
         ? []
         : [
             {
-              icon: <Check aria-hidden="true" size={14} />,
+              icon: <Check aria-hidden="true" size={16} />,
               label: "Settle thread",
               value: "complete",
             } as const,
@@ -346,7 +348,7 @@ export function ThreadRowActionsGutter(props: {
         ? []
         : [
             {
-              icon: <BellRing aria-hidden="true" size={14} />,
+              icon: <BellRing aria-hidden="true" size={16} />,
               label: "Wake thread",
               value: "wake",
             } as const,
@@ -355,12 +357,12 @@ export function ThreadRowActionsGutter(props: {
         ? []
         : snoozePresets.map((preset) => ({
             description: preset.whenLabel,
-            icon: <Clock aria-hidden="true" size={14} />,
+            icon: <Clock aria-hidden="true" size={16} />,
             label: `Snooze · ${preset.label}`,
             value: `snooze:${preset.id}`,
           }))),
     ...pullRequestDestinations.map((destination) => ({
-      icon: <GitPullRequest aria-hidden="true" size={14} />,
+      icon: <GitPullRequest aria-hidden="true" size={16} />,
       label: destination.label,
       value: destination.key,
     })),
@@ -376,7 +378,7 @@ export function ThreadRowActionsGutter(props: {
           type="button"
           variant="bare"
         >
-          {pinned ? <PinOff aria-hidden="true" size={14} /> : <Pin aria-hidden="true" size={14} />}
+          {pinned ? <PinOff aria-hidden="true" size={16} /> : <Pin aria-hidden="true" size={16} />}
         </OctantIconButton>
       )}
       {settled && props.actions.onReopenThread !== undefined ? (
@@ -388,7 +390,7 @@ export function ThreadRowActionsGutter(props: {
           type="button"
           variant="bare"
         >
-          <Undo2 aria-hidden="true" size={14} />
+          <Undo2 aria-hidden="true" size={16} />
         </OctantIconButton>
       ) : !settled && props.actions.onCompleteThread !== undefined ? (
         <OctantIconButton
@@ -399,7 +401,7 @@ export function ThreadRowActionsGutter(props: {
           type="button"
           variant="bare"
         >
-          <Check aria-hidden="true" size={14} />
+          <Check aria-hidden="true" size={16} />
         </OctantIconButton>
       ) : props.actions.onArchiveThread === undefined ? null : (
         <OctantIconButton
@@ -410,7 +412,7 @@ export function ThreadRowActionsGutter(props: {
           type="button"
           variant="bare"
         >
-          <Archive aria-hidden="true" size={14} />
+          <Archive aria-hidden="true" size={16} />
         </OctantIconButton>
       )}
       {overflowItems.length === 0 ? null : (
@@ -431,7 +433,7 @@ export function ThreadRowActionsGutter(props: {
             pullRequestDestinations.find((destination) => destination.key === value)?.run();
           }}
           selectionMode="action"
-          trigger={<MoreHorizontal aria-hidden="true" size={14} />}
+          trigger={<Ellipsis aria-hidden="true" size={16} />}
           triggerClassName="sidebar-navigation__thread-action sidebar-navigation__thread-action--overflow"
           triggerLabel="Thread actions"
           value=""
@@ -490,7 +492,7 @@ function ThreadLineagePopover(props: {
       open={open}
       side="bottom"
       title="Fork lineage"
-      trigger={<GitBranch aria-hidden="true" size={12} />}
+      trigger={<GitFork aria-hidden="true" size={16} />}
       triggerClassName="sidebar-navigation__thread-lineage"
       triggerLabel="Fork lineage"
       triggerVariant="ghost-icon"
@@ -1419,9 +1421,7 @@ export function CoordinatorWorkerCounts(props: {
               className="sidebar-navigation__thread-status"
               data-activity={status}
             >
-              {Icon === undefined ? null : (
-                <Icon aria-hidden="true" className="size-(--oct-icon-xs)" size={12} />
-              )}
+              {Icon === undefined ? null : <Icon aria-hidden="true" size={16} />}
             </span>
             <span aria-hidden="true">{counts[status]}</span>
           </span>
@@ -1453,7 +1453,11 @@ function ProjectCheckoutGroup(props: {
     >
       <div aria-hidden="true" className="project-checkout__row">
         <span className="project-checkout__glyph">
-          <GitBranch aria-hidden="true" size={12} />
+          {props.group.kind === "primary" ? (
+            <GitBranch aria-hidden="true" size={16} />
+          ) : (
+            <Worktree aria-hidden="true" size={16} />
+          )}
         </span>
         {props.group.branch === undefined ? null : (
           <span className="project-checkout__branch" title={props.group.branch}>

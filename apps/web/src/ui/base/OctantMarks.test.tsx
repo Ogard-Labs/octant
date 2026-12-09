@@ -8,12 +8,12 @@ describe("OctantSpinner", () => {
   it("is decoration beside a word that already says what is running", () => {
     const { container } = render(
       <p>
-        <OctantSpinner size={14} /> Loading issues
+        <OctantSpinner size={16} /> Loading issues
       </p>,
     );
     const glyph = container.querySelector("svg.octant-spinner");
     expect(glyph).toHaveAttribute("aria-hidden", "true");
-    expect(glyph).toHaveAttribute("width", "14");
+    expect(glyph).toHaveAttribute("width", "16");
     expect(screen.queryByRole("img")).toBeNull();
   });
 

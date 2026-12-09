@@ -201,6 +201,57 @@ describe("SidebarRail", () => {
     expect(work.querySelector("svg.octant-icon-folder-open")).toBeNull();
   });
 
+  it("draws the selected destination Filled at 24 and the others Regular at 24", () => {
+    const props = {
+      activeMode: "code" as const,
+      modes: ["code" as const],
+      onOpenSettings: vi.fn(),
+      onSelectMode: vi.fn(),
+      projects: [],
+      tiles: [],
+    };
+    const glyph = (name: string) => {
+      const svg = screen.getByRole("button", { name }).querySelector("svg");
+      // A fitted drawing (the pull request, which the family draws at 16 and
+      // 20 only) states its box as a style; every other glyph is its own size.
+      const box = (side: "width" | "height") =>
+        svg?.style[side] ? svg.style[side].replace("px", "") : svg?.getAttribute(side);
+      return {
+        size: [box("width"), box("height")],
+        paths: [...(svg?.querySelectorAll("path") ?? [])].map((path) => path.getAttribute("d")),
+      };
+    };
+    const destinations = (boardActive: boolean) => [
+      { id: "thread-board" as const, label: "Board", onSelect: vi.fn(), active: boardActive },
+      { id: "pull-requests" as const, label: "Pull requests", onSelect: vi.fn(), active: false },
+    ];
+
+    const { rerender } = render(
+      <SidebarRail
+        {...props}
+        destinations={destinations(false)}
+        home={{ onOpen: vi.fn(), active: true }}
+      />,
+    );
+    const homeSelected = glyph("Home");
+    const boardAtRest = glyph("Board");
+    expect(homeSelected.size).toEqual(["24", "24"]);
+    expect(boardAtRest.size).toEqual(["24", "24"]);
+    expect(glyph("Pull requests").size).toEqual(["24", "24"]);
+
+    rerender(
+      <SidebarRail
+        {...props}
+        destinations={destinations(true)}
+        home={{ onOpen: vi.fn(), active: false }}
+      />,
+    );
+    // Selecting swaps the drawing (Regular for Filled), never its size.
+    expect(glyph("Home").paths).not.toEqual(homeSelected.paths);
+    expect(glyph("Board").paths).not.toEqual(boardAtRest.paths);
+    expect(glyph("Board").size).toEqual(["24", "24"]);
+  });
+
   describe("pinned Projects", () => {
     const project = (id: string, name: string, onOpen = vi.fn()) => ({
       id,

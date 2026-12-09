@@ -144,9 +144,9 @@ html[data-octant-increased-contrast="true"] .home-tile[data-drop-target="true"] 
   transform: translateY(-50%);
 }
 
-/* Past the 14px glyph at the field's 8px inset. */
+/* Past the 16px glyph at the field's 8px inset, with an 8px gap. */
 .home-gallery__search-field {
-  padding-inline-start: 28px;
+  padding-inline-start: var(--oct-space-8);
 }
 
 .home-gallery__body {

@@ -352,7 +352,7 @@ export function RunDebugPanel(props: RunDebugPanelProps) {
               }}
               type="button"
             >
-              <RotateCw aria-hidden="true" size={14} />
+              <RotateCw aria-hidden="true" size={20} />
             </OctantIconButton>
           ) : null}
         </header>
@@ -413,7 +413,7 @@ export function RunDebugPanel(props: RunDebugPanelProps) {
                 type="button"
                 variant="outline"
               >
-                <RotateCw aria-hidden="true" size={14} />
+                <RotateCw aria-hidden="true" size={16} />
                 Restart {restartConfiguration.name}
               </OctantButton>
             )}
@@ -557,7 +557,7 @@ function Configurations(props: {
             type="button"
             variant="ghost"
           >
-            <Plus aria-hidden="true" size={14} />
+            <Plus aria-hidden="true" size={16} />
             New
           </OctantButton>
         </div>
@@ -590,7 +590,7 @@ function Configurations(props: {
                   type="button"
                   variant="secondary"
                 >
-                  <Play aria-hidden="true" size={14} />
+                  <Play aria-hidden="true" size={16} />
                   {props.pending === "start" ? "Starting…" : "Start"}
                 </OctantButton>
               </li>
@@ -638,7 +638,7 @@ function Configurations(props: {
                           type="button"
                           variant="secondary"
                         >
-                          <Play aria-hidden="true" size={14} />
+                          <Play aria-hidden="true" size={16} />
                           {props.pending === "start" ? "Starting…" : "Start"}
                         </OctantButton>
                       ) : null}
@@ -900,7 +900,7 @@ function ConfirmationCard(props: {
             size="sm"
             type="button"
           >
-            <Play aria-hidden="true" size={14} />
+            <Play aria-hidden="true" size={16} />
             {props.pending === "start" ? "Starting…" : "Start"}
           </OctantButton>
         )}

@@ -304,7 +304,7 @@ function AgentsCenterToolbar(props: {
     >
       <label className="surface-toolbar__search agents-center__search">
         <span className="sr-only">Search agent runs</span>
-        <Search aria-hidden="true" size={14} />
+        <Search aria-hidden="true" size={16} />
         <OctantInput
           onChange={(event) => controller.setSearch(event.target.value)}
           placeholder="Search tasks, roles, threads"

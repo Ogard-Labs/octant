@@ -1,5 +1,5 @@
 import "../styles/code-thread.css";
-import { FolderOpen, GitBranch, GitPullRequest, Network } from "../ui/icons";
+import { FolderOpen, GitBranch, GitPullRequest, HostTower } from "../ui/icons";
 import { useCodeCheckout } from "../environment/CodeCheckoutContext";
 import { OctantButton } from "../ui/base/OctantButton";
 
@@ -30,7 +30,7 @@ export function CodeCheckoutBar(props: {
       <div aria-label="Checkout" className="code-checkout-bar">
         <span className="code-checkout-bar__identity">
           <span className="composer-place__icon">
-            <Network aria-hidden="true" size={16} />
+            <HostTower aria-hidden="true" size={16} />
           </span>
           <span
             className="code-checkout-bar__project"
@@ -48,7 +48,7 @@ export function CodeCheckoutBar(props: {
             type="button"
             variant="ghost"
           >
-            <GitBranch aria-hidden="true" size={14} />
+            <GitBranch aria-hidden="true" size={16} />
             <span>Git</span>
           </OctantButton>
         )}
@@ -107,7 +107,7 @@ export function CodeCheckoutBar(props: {
         >
           {repositoryName}
         </span>
-        <GitBranch aria-hidden="true" size={12} />
+        <GitBranch aria-hidden="true" size={16} />
         <span className="code-checkout-bar__branch" title={branch}>
           {branch}
         </span>
@@ -157,7 +157,7 @@ function CreatePullRequestAction(props: { readonly onCreatePullRequest: () => vo
       type="button"
       variant="ghost"
     >
-      <GitPullRequest aria-hidden="true" size={14} />
+      <GitPullRequest aria-hidden="true" size={16} />
       <span>Create pull request</span>
     </OctantButton>
   );

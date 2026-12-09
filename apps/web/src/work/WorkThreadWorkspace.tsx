@@ -101,7 +101,7 @@ import type {
   ThreadMentionClient,
 } from "@octant/client-runtime";
 import { announceShellSettingsWritten } from "../shell/shellSettingsNotifications";
-import { Check, FileText, FolderOpen } from "../ui/icons";
+import { Check, FileText, Folder, X } from "../ui/icons";
 import {
   Fragment,
   useCallback,
@@ -3199,7 +3199,7 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
   const placeControl = (
     <>
       <span className="composer-place__icon">
-        <FolderOpen aria-hidden="true" size={16} />
+        <Folder aria-hidden="true" size={16} />
       </span>
       {projectLabel === undefined ? null : (
         <span className="composer-place__name" title={folderRepeatsProject ? path : projectLabel}>
@@ -3289,7 +3289,7 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
       ? [
           {
             label: "Mark done",
-            icon: <Check aria-hidden="true" size={14} />,
+            icon: <Check aria-hidden="true" size={16} />,
             disabled: completing || providerChanging || creating,
             onSelect: () => void confirmCompletion(),
           },
@@ -3852,7 +3852,7 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
                       <ul className="work-thread-workspace__file-list">
                         {row.wrote.paths.map((path) => (
                           <li className="work-thread-workspace__file" key={path}>
-                            <FileText aria-hidden="true" size={14} />
+                            <FileText aria-hidden="true" size={16} />
                             <span>{path}</span>
                           </li>
                         ))}
@@ -4342,7 +4342,7 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
                           type="button"
                           variant="bare"
                         >
-                          ×
+                          <X aria-hidden="true" size={12} />
                         </OctantButton>
                       </li>
                     ))}

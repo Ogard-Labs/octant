@@ -31,18 +31,17 @@ import {
   Bug,
   ChevronDown,
   ChevronRight,
-  Clock3,
+  Clock,
   Code,
   Flag,
   Folder,
-  FolderGit,
   FolderTree,
   History,
   ListChecks,
   Layers,
-  ListFilter,
+  Filter,
   ListTree,
-  MoreHorizontal,
+  Ellipsis,
   Plus,
   Rocket,
   Sparkles,
@@ -238,7 +237,6 @@ type ProjectSort = "manual" | "updated" | "name";
 
 const CODE_PROJECT_VIEW_ICON_COMPONENTS: Readonly<Record<CodeProjectViewIcon, IconComponent>> = {
   folder: Folder,
-  "folder-git": FolderGit,
   code: Code,
   terminal: Terminal,
   box: Box,
@@ -253,7 +251,6 @@ const CODE_PROJECT_VIEW_ICON_COMPONENTS: Readonly<Record<CodeProjectViewIcon, Ic
 
 const CODE_PROJECT_VIEW_ICON_LABELS: Readonly<Record<CodeProjectViewIcon, string>> = {
   folder: "Folder",
-  "folder-git": "Folder with Git",
   code: "Code",
   terminal: "Terminal",
   box: "Box",
@@ -281,12 +278,11 @@ const CODE_PROJECT_VIEW_COLOR_LABELS: Readonly<Record<CodeProjectViewColor, stri
 function CodeProjectViewGlyph(props: {
   readonly color: CodeProjectViewColor;
   readonly icon: CodeProjectViewIcon;
-  readonly size?: number;
 }) {
   const Icon = CODE_PROJECT_VIEW_ICON_COMPONENTS[props.icon];
   return (
     <span className="code-project-views__glyph" data-view-color={props.color}>
-      <Icon aria-hidden="true" size={props.size ?? 14} />
+      <Icon aria-hidden="true" size={16} />
     </span>
   );
 }
@@ -304,19 +300,19 @@ const RAIL_FULL_REASON = `The rail holds ${RAIL_PROJECT_LIMIT} Projects`;
 const PROJECT_SORT_ITEMS: ReadonlyArray<OctantMenuItem> = [
   {
     description: "Keep your saved Project order",
-    icon: <ListTree aria-hidden="true" size={14} />,
+    icon: <ListTree aria-hidden="true" size={16} />,
     label: "Manual order",
     value: "manual",
   },
   {
     description: "Most recently changed first",
-    icon: <Clock3 aria-hidden="true" size={14} />,
+    icon: <Clock aria-hidden="true" size={16} />,
     label: "Last updated",
     value: "updated",
   },
   {
     description: "Project name",
-    icon: <Folder aria-hidden="true" size={14} />,
+    icon: <Folder aria-hidden="true" size={16} />,
     label: "Alphabetical",
     value: "name",
   },
@@ -913,6 +909,7 @@ export function ProjectSidebarSection(props: ProjectSidebarSectionProps) {
     const inFoot = showLiveDock && shelf.key === "completed";
     return shelf.threads.length === 0 ? null : (
       <OctantCollapsible
+        chevronSize={12}
         className="project-archive project-shelf"
         data-shelf={shelf.key}
         data-sidebar-row-drop={shelf.key}
@@ -1343,7 +1340,7 @@ function ProjectGroup(props: {
                 type="button"
                 variant="ghost"
               >
-                <Plus aria-hidden="true" size={14} />
+                <Plus aria-hidden="true" size={16} />
               </OctantButton>
             )}
             {props.onSortChange === undefined || props.sort === undefined ? null : (
@@ -1354,7 +1351,7 @@ function ProjectGroup(props: {
                     props.onSortChange?.(value);
                   }
                 }}
-                trigger={<MoreHorizontal aria-hidden="true" size={16} />}
+                trigger={<Ellipsis aria-hidden="true" size={16} />}
                 triggerLabel="Project organization"
                 value={props.sort}
               />
@@ -1515,7 +1512,7 @@ function ProjectGroup(props: {
                   type="button"
                   variant="ghost"
                 >
-                  <SquarePen aria-hidden="true" size={14} />
+                  <SquarePen aria-hidden="true" size={16} />
                 </OctantButton>
               )}
             </div>
@@ -1583,9 +1580,7 @@ function ProjectStatusRollup(props: {
         className="sidebar-navigation__thread-status"
         data-activity={rollup.status}
       >
-        {Icon === undefined ? null : (
-          <Icon aria-hidden="true" className="size-(--oct-icon-xs)" size={12} />
-        )}
+        {Icon === undefined ? null : <Icon aria-hidden="true" size={16} />}
       </span>
       {rollup.count > 1 ? (
         <span aria-hidden="true" className="project-row__rollup-count">
@@ -1616,7 +1611,7 @@ function ProjectActionsMenu(props: ProjectActionsMenuProps) {
         className="project-row__action project-row__action--icon inline-flex items-center justify-center window-no-drag"
         render={<OctantButton size="icon-sm" variant="ghost" />}
       >
-        <MoreHorizontal aria-hidden="true" size={14} />
+        <Ellipsis aria-hidden="true" size={16} />
       </OctantMenuTrigger>
       {/* The items load when the menu first opens, not with the sidebar. */}
       {wanted ? (
@@ -1682,7 +1677,7 @@ function ThreadListViewGroup(props: {
       >
         {THREAD_ARRANGEMENT_OPTIONS.map((option) => (
           <OctantMenuRadioItem closeOnClick key={option.id} label={option.label} value={option.id}>
-            <option.Icon aria-hidden="true" size={14} />
+            <option.Icon aria-hidden="true" size={16} />
             {option.label}
           </OctantMenuRadioItem>
         ))}
@@ -2166,7 +2161,7 @@ function CodeProjectViewSwitcher(props: {
       type="button"
       variant="bare"
     >
-      <Plus aria-hidden="true" size={14} />
+      <Plus aria-hidden="true" size={16} />
     </OctantButton>
   );
   const contextItemsFor = (
@@ -2215,7 +2210,7 @@ function CodeProjectViewSwitcher(props: {
             <OctantMenu
               actions={[
                 {
-                  icon: <Plus aria-hidden="true" size={14} />,
+                  icon: <Plus aria-hidden="true" size={16} />,
                   label: "New view",
                   onSelect: props.onCreate,
                 },
@@ -2246,7 +2241,7 @@ function CodeProjectViewSwitcher(props: {
                   <ChevronDown
                     aria-hidden="true"
                     className="code-project-views__chevron"
-                    size={14}
+                    size={16}
                   />
                 </span>
               }
@@ -2383,7 +2378,7 @@ function ProjectViewFilterMenu(props: {
           className="code-project-views__filter window-no-drag"
           title={triggerLabel}
         >
-          <ListFilter aria-hidden="true" size={16} />
+          <Filter aria-hidden="true" size={16} />
         </OctantMenuTrigger>
         {/* The items load when the menu first opens, not with the sidebar. */}
         {wanted ? (
@@ -2550,7 +2545,7 @@ function CodeProjectViewEditorDialog(props: {
           type="button"
           variant="ghost"
         >
-          <X aria-hidden="true" size={16} />
+          <X aria-hidden="true" size={20} />
         </OctantButton>
       </div>
       <p id={descriptionId}>
@@ -2582,7 +2577,7 @@ function CodeProjectViewEditorDialog(props: {
                 type="button"
                 variant="bare"
               >
-                <CodeProjectViewGlyph color={color} icon={candidate} size={16} />
+                <CodeProjectViewGlyph color={color} icon={candidate} />
               </OctantButton>
             ))}
           </div>

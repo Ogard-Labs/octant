@@ -23,7 +23,7 @@ import {
   lazy,
   Suspense,
 } from "react";
-import { ArrowUp, Square } from "../ui/icons";
+import { ArrowUp, Stop } from "../ui/icons";
 import { useComposerCompacting } from "../context/composerContextMeterScope";
 import type { PickerGroup } from "@octant/domain";
 import { ComposerPlanUsage } from "../usage/ComposerPlanUsage";
@@ -670,7 +670,7 @@ function ComposerSendCell(props: {
           type="button"
           variant="secondary"
         >
-          <Square aria-hidden="true" fill="currentColor" size={12} />
+          <Stop aria-hidden="true" size={16} weight="fill" />
         </OctantButton>
       ) : null}
       <OctantButton

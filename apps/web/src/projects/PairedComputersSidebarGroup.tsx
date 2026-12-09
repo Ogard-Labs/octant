@@ -4,7 +4,7 @@ import {
   type EnvironmentSelection,
 } from "@octant/client-runtime/environment-selection";
 import type { PairedComputerThreadPayload } from "@octant/client-runtime/paired-computer-reads";
-import { Monitor } from "../ui/icons";
+import { HostTower } from "../ui/icons";
 import { OctantButton } from "../ui/base/OctantButton";
 
 const STATE_LABEL: Readonly<Record<PairedComputerThreadPayload["state"], string | undefined>> = {
@@ -46,7 +46,7 @@ export function PairedComputersSidebarGroup(props: {
           <div className="project-block" key={hostId}>
             <div className="project-row" data-folder-state="open">
               <span className="project-row__select justify-start">
-                <Monitor aria-hidden="true" size={16} />
+                <HostTower aria-hidden="true" size={16} />
                 <span className="project-row__copy">
                   <span>
                     {computer}

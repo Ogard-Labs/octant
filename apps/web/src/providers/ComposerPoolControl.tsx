@@ -172,7 +172,7 @@ export function ComposerPoolControl(props: ComposerPoolControlProps) {
         title="Multi-model pool editor"
         trigger={
           <>
-            <Layers aria-hidden="true" size={14} />
+            <Layers aria-hidden="true" size={16} />
             <span>
               {pool === undefined ? "Use multiple models" : `Pool · ${pool.candidates.length}`}
             </span>

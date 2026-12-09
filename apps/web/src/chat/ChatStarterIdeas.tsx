@@ -1,11 +1,11 @@
 import { StartSuggestionChip } from "../composer/StartSuggestionChip";
-import { Compass, GraduationCap, ListChecks, PenLine } from "../ui/icons";
+import { Compass, GraduationCap, ListChecks, Pencil } from "../ui/icons";
 
 const starterIdeas = [
   {
     label: "Write",
     prompt: "Draft something clear and concise, then help me refine it.",
-    icon: PenLine,
+    icon: Pencil,
   },
   {
     label: "Learn",
@@ -44,7 +44,7 @@ export function ChatStarterIdeas(props: {
             key={idea.label}
             onClick={() => props.onChoose(idea.prompt)}
           >
-            <Icon aria-hidden="true" size={14} />
+            <Icon aria-hidden="true" size={16} />
             {idea.label}
           </StartSuggestionChip>
         );

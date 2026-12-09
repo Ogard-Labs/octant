@@ -405,7 +405,7 @@ export function PermissionModePicker(props: PermissionModePickerProps) {
               : `Mode: ${triggerLabel}. ${triggerDetail}`
           }
         >
-          <ModeIcon aria-hidden="true" size={14} />
+          <ModeIcon aria-hidden="true" size={16} />
           <span
             className="code-composer-choice__word"
             data-sandboxed={sandboxed ? "true" : undefined}
@@ -511,11 +511,12 @@ export function PermissionModePicker(props: PermissionModePickerProps) {
                 <>
                   <OctantMenuSeparator />
                   <OctantMenuItem onClick={taskAccess.onOpenSandboxRestrictions}>
-                    <SlidersHorizontal aria-hidden="true" size={14} />
+                    <SlidersHorizontal aria-hidden="true" size={16} />
                     <span>Configure protections…</span>
                     <ChevronRight
                       aria-hidden="true"
-                      className="ml-auto size-(--oct-icon-xs) text-muted-foreground"
+                      className="ml-auto text-muted-foreground"
+                      size={12}
                     />
                   </OctantMenuItem>
                 </>

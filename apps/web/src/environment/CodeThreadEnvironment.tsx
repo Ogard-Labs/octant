@@ -36,16 +36,17 @@ import {
   Eye,
   FolderOpen,
   GitBranch,
-  GitCommitHorizontal,
-  GitFork,
   GitPullRequest,
-  Link2,
-  MoreHorizontal,
+  Link,
+  Download,
+  Ellipsis,
   Paperclip,
   Plus,
   RefreshCw,
-  Server,
+  HostTower,
   Target,
+  Upload,
+  Worktree,
 } from "../ui/icons";
 import { CodeAttachmentGallery, type CodeAttachmentReader } from "../code/CodeAttachmentGallery";
 import type { CodeAttachmentReference, CodeProjectPullRequestView } from "@octant/contracts";
@@ -489,7 +490,7 @@ export function CodeThreadEnvironment(props: CodeThreadEnvironmentProps) {
           {
             value: "switch-branch",
             label: "Switch branch…",
-            icon: <GitFork aria-hidden="true" size={16} />,
+            icon: <GitBranch aria-hidden="true" size={16} />,
             // A switch while a turn runs would move the ground under the
             // provider; the host refuses too, and the greyed row says why.
             // Under Plan the checkout is read-only, so the row stays off.
@@ -516,7 +517,7 @@ export function CodeThreadEnvironment(props: CodeThreadEnvironmentProps) {
           {
             value: "move-to-worktree",
             label: "Move to a new worktree…",
-            icon: <GitFork aria-hidden="true" size={16} />,
+            icon: <Worktree aria-hidden="true" size={16} />,
             ...(props.threadBusy === true || props.threadPolicy === "plan"
               ? {
                   disabled: true,
@@ -545,7 +546,7 @@ export function CodeThreadEnvironment(props: CodeThreadEnvironmentProps) {
           {
             value: "worktrees",
             label: "Worktrees",
-            icon: <GitFork aria-hidden="true" size={16} />,
+            icon: <Worktree aria-hidden="true" size={16} />,
             run: props.onOpenWorktrees,
           },
         ]),
@@ -576,7 +577,7 @@ export function CodeThreadEnvironment(props: CodeThreadEnvironmentProps) {
           {
             value: "link-issue",
             label: "Link an issue…",
-            icon: <Link2 aria-hidden="true" size={16} />,
+            icon: <Link aria-hidden="true" size={16} />,
             run: () => setLinkedIssuesOpen(true),
           },
         ]),
@@ -735,7 +736,7 @@ export function CodeThreadEnvironment(props: CodeThreadEnvironmentProps) {
                       <ChevronRight
                         aria-hidden="true"
                         className="environment-row__trailing"
-                        size={14}
+                        size={16}
                       />
                     </>
                   }
@@ -822,7 +823,7 @@ export function CodeThreadEnvironment(props: CodeThreadEnvironmentProps) {
                         changesMenu.find((entry) => entry.value === value)?.run()
                       }
                       selectionMode="action"
-                      trigger={<MoreHorizontal aria-hidden="true" size={16} />}
+                      trigger={<Ellipsis aria-hidden="true" size={16} />}
                       triggerClassName="environment-menu-trigger"
                       triggerLabel="More for changes"
                       value=""
@@ -844,7 +845,7 @@ export function CodeThreadEnvironment(props: CodeThreadEnvironmentProps) {
             />
             {commitsAhead !== undefined && props.onOpenGit !== undefined ? (
               <div className="environment-row environment-row--with-action">
-                <EnvironmentTile icon={GitCommitHorizontal} />
+                <EnvironmentTile icon={Upload} />
                 <span className="environment-row__title">
                   {`${String(commitsAhead)} ${commitsAhead === 1 ? "commit" : "commits"} to push`}
                 </span>
@@ -859,15 +860,11 @@ export function CodeThreadEnvironment(props: CodeThreadEnvironmentProps) {
                 </OctantButton>
               </div>
             ) : offersCommitOrPush ? (
-              <EnvironmentRow
-                icon={GitCommitHorizontal}
-                label="Commit or push"
-                onClick={props.onOpenGit}
-              />
+              <EnvironmentRow icon={Upload} label="Commit or push" onClick={props.onOpenGit} />
             ) : null}
             {commitsBehind !== undefined ? (
               <div className="environment-row environment-row--with-action">
-                <EnvironmentTile icon={GitCommitHorizontal} />
+                <EnvironmentTile icon={Download} />
                 <span className="environment-row__title">
                   {`${String(commitsBehind)} ${commitsBehind === 1 ? "commit" : "commits"} behind`}
                 </span>
@@ -904,7 +901,7 @@ export function CodeThreadEnvironment(props: CodeThreadEnvironmentProps) {
             <EnvironmentThreadIssues issues={props.threadIssues} onOpen={props.onOpenThreadPage} />
             {(props.linkedIssues?.length ?? 0) > 0 && props.onLinkIssue !== undefined ? (
               <EnvironmentRow
-                icon={Link2}
+                icon={Link}
                 label={`Linked issues (${String(props.linkedIssues?.length ?? 0)})`}
                 onClick={() => setLinkedIssuesOpen(true)}
               />
@@ -928,7 +925,7 @@ export function CodeThreadEnvironment(props: CodeThreadEnvironmentProps) {
                   value: option.id,
                   label: option.label,
                   description: option.detail,
-                  icon: <option.icon aria-hidden="true" size={14} />,
+                  icon: <option.icon aria-hidden="true" size={16} />,
                 }))}
                 onValueChange={(value) => {
                   const outcomeKind = CODE_DELIVERY_OUTCOME_OPTIONS.find(
@@ -952,7 +949,7 @@ export function CodeThreadEnvironment(props: CodeThreadEnvironmentProps) {
                     <ChevronRight
                       aria-hidden="true"
                       className="environment-row__trailing"
-                      size={14}
+                      size={16}
                     />
                   </>
                 }
@@ -990,7 +987,7 @@ export function CodeThreadEnvironment(props: CodeThreadEnvironmentProps) {
                       type="button"
                       variant="bare"
                     >
-                      <RefreshCw aria-hidden="true" size={14} />
+                      <RefreshCw aria-hidden="true" size={16} />
                     </OctantButton>
                   ) : null}
                   {pullRequestsMenu.length === 0 ? null : (
@@ -1004,7 +1001,7 @@ export function CodeThreadEnvironment(props: CodeThreadEnvironmentProps) {
                         pullRequestsMenu.find((entry) => entry.value === value)?.run()
                       }
                       selectionMode="action"
-                      trigger={<MoreHorizontal aria-hidden="true" size={16} />}
+                      trigger={<Ellipsis aria-hidden="true" size={16} />}
                       triggerClassName="environment-menu-trigger"
                       triggerLabel="More for pull requests"
                       value=""
@@ -1056,7 +1053,7 @@ export function CodeThreadEnvironment(props: CodeThreadEnvironmentProps) {
             )}
             {serversShown ? (
               <EnvironmentGroup
-                icon={Server}
+                icon={HostTower}
                 onOpenChange={setServersOpen}
                 open={
                   serversOpen ?? (serversFailed || (runningServerCounts?.currentCheckout ?? 0) > 0)

@@ -23,12 +23,12 @@ import {
   Eye,
   GitPullRequestDraft,
   Layers,
-  Link2,
-  ListFilter,
-  MoreHorizontal,
+  Link,
+  Filter,
+  Ellipsis,
   RefreshCw,
   Search,
-  Settings2,
+  SlidersHorizontal,
   X,
   type IconComponent,
 } from "../ui/icons";
@@ -428,7 +428,7 @@ export function CodeProjectPullRequests(props: CodeProjectPullRequestsProps) {
               label={`Babysit ${row.repositoryOwner}/${row.repositoryName}#${row.number}`}
               onClick={() => setWatchKey(projectPullRequestKey(row))}
             >
-              <Eye aria-hidden="true" size={14} />
+              <Eye aria-hidden="true" size={16} />
             </OctantIconButton>
           </div>
         )
@@ -493,7 +493,7 @@ export function CodeProjectPullRequests(props: CodeProjectPullRequestsProps) {
 
   const searchField = (
     <label className="surface-toolbar__search code-project-pull-requests__search">
-      <Search aria-hidden="true" size={14} />
+      <Search aria-hidden="true" size={16} />
       <span className="sr-only">Search pull requests</span>
       <OctantInput
         aria-label="Search pull requests"
@@ -514,7 +514,7 @@ export function CodeProjectPullRequests(props: CodeProjectPullRequestsProps) {
           type="button"
           variant="ghost"
         >
-          <X aria-hidden="true" size={14} />
+          <X aria-hidden="true" size={16} />
         </OctantButton>
       )}
     </label>
@@ -986,7 +986,7 @@ export function CodeProjectPullRequests(props: CodeProjectPullRequestsProps) {
             type="button"
             variant="ghost"
           >
-            <RefreshCw aria-hidden="true" size={16} />
+            <RefreshCw aria-hidden="true" size={20} />
           </OctantButton>
         </OctantTooltip>
       </>
@@ -1013,7 +1013,7 @@ export function CodeProjectPullRequests(props: CodeProjectPullRequestsProps) {
                 type="button"
                 variant="ghost"
               >
-                <ArrowLeft aria-hidden="true" size={16} />
+                <ArrowLeft aria-hidden="true" size={20} />
               </OctantButton>
             )}
             <h1 className="pr-page__list-title">Pull requests</h1>
@@ -1054,7 +1054,7 @@ export function CodeProjectPullRequests(props: CodeProjectPullRequestsProps) {
                     type="button"
                     variant="ghost"
                   >
-                    <ArrowLeft aria-hidden="true" size={14} />
+                    <ArrowLeft aria-hidden="true" size={16} />
                     Pull requests
                   </OctantButton>
                 </div>
@@ -1095,7 +1095,7 @@ function FilterMenu(props: {
         }
         tooltip="Filter"
       >
-        <ListFilter aria-hidden="true" size={16} />
+        <Filter aria-hidden="true" size={20} />
       </WorkListMenuTrigger>
       <OctantMenuPortal>
         <OctantMenuPositioner align="end" className="outline-none window-no-drag">
@@ -1178,7 +1178,7 @@ function FilterGroup<T extends string>(props: {
           >
             {(() => {
               const Icon = props.icons?.[option.value];
-              return Icon === undefined ? null : <Icon aria-hidden="true" size={14} />;
+              return Icon === undefined ? null : <Icon aria-hidden="true" size={16} />;
             })()}
             {option.label}
           </OctantMenuRadioItem>
@@ -1345,7 +1345,7 @@ function RepositorySettingsMenu(props: {
             : `Repository settings. Agents may merge in ${mergeRepositories.join(", ")}`
         }
       >
-        <Settings2 aria-hidden="true" size={16} />
+        <SlidersHorizontal aria-hidden="true" size={20} />
       </WorkListMenuTrigger>
       <OctantMenuPortal>
         <OctantMenuPositioner align="end" className="outline-none window-no-drag">
@@ -1409,7 +1409,7 @@ function RepositoryGroup(props: {
         props.project === undefined ? undefined : (
           <OctantMenuRoot>
             <WorkListMenuTrigger label={`${props.title} settings`} tooltip="Repository settings">
-              <MoreHorizontal aria-hidden="true" size={14} />
+              <Ellipsis aria-hidden="true" size={20} />
             </WorkListMenuTrigger>
             <OctantMenuPortal>
               <OctantMenuPositioner align="end" className="outline-none window-no-drag">
@@ -1585,13 +1585,13 @@ const PullRequestRow = memo(function PullRequestRow(props: {
           {stack === undefined ? null : (
             // The description says the place in words.
             <span aria-hidden="true" className="work-list__stack">
-              <Layers size={12} />
+              <Layers size={16} />
               {stackPlaceWords(stack)}
             </span>
           )}
           {row.linkedThreads.length === 0 ? null : (
             <span className="work-list__linked" title={`Linked: ${linked}`}>
-              <Link2 aria-hidden="true" size={12} />
+              <Link aria-hidden="true" size={16} />
               <span className="sr-only">Linked: {linked}</span>
             </span>
           )}
@@ -1623,7 +1623,7 @@ const PullRequestRow = memo(function PullRequestRow(props: {
               <StatusChip label={attention.label} status={attention.tone} />
             </span>
           )}
-          {resolved ? <Check aria-hidden="true" className="work-list__ok" size={14} /> : null}
+          {resolved ? <Check aria-hidden="true" className="work-list__ok" size={16} /> : null}
         </>
       }
       updatedAt={row.updatedAt}

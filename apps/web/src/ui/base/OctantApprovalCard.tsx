@@ -31,7 +31,7 @@ export { AskAnswer } from "./AskAnswer";
 export type AskKind = "permission" | "question" | "input" | "sign-in" | "proposal";
 
 const ASK_KIND: Readonly<
-  Record<AskKind, { readonly label: string; readonly icon: IconComponent }>
+  Record<AskKind, { readonly label: string; readonly icon: IconComponent<12> }>
 > = {
   permission: { label: "Permission", icon: Shield },
   question: { label: "Question", icon: CircleHelp },

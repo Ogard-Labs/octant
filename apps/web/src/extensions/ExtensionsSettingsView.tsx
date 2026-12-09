@@ -1528,7 +1528,7 @@ export function ExtensionsSettingsView(props: ExtensionsSettingsViewProps) {
               ) : (
                 <>
                   <div className="extensions-settings__installed-filter">
-                    <Search aria-hidden="true" size={14} />
+                    <Search aria-hidden="true" size={16} />
                     <OctantInput
                       aria-label="Filter installed skills"
                       onChange={(event) => {
@@ -1551,7 +1551,7 @@ export function ExtensionsSettingsView(props: ExtensionsSettingsViewProps) {
                         }}
                         type="button"
                       >
-                        <X aria-hidden="true" size={14} />
+                        <X aria-hidden="true" size={16} />
                       </OctantIconButton>
                     )}
                   </div>
@@ -2452,9 +2452,9 @@ function StandaloneSkillCard(props: StandaloneSkillCardProps) {
           type="button"
         >
           {detailsOpen ? (
-            <ChevronUp aria-hidden="true" size={14} />
+            <ChevronUp aria-hidden="true" size={16} />
           ) : (
-            <ChevronDown aria-hidden="true" size={14} />
+            <ChevronDown aria-hidden="true" size={16} />
           )}
         </OctantIconButton>
       </span>

@@ -46,7 +46,7 @@ export function SidebarWhatsNew(props: SidebarWhatsNewProps) {
         )}
         <OctantButton onClick={leave(props.onOpenNotes)} size="sm" type="button" variant="ghost">
           Find out what's new
-          <ArrowRight aria-hidden="true" size={12} />
+          <ArrowRight aria-hidden="true" size={16} />
         </OctantButton>
       </div>
     </section>

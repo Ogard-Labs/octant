@@ -1,5 +1,5 @@
 import type { OpenInApplicationId } from "@octant/contracts/shell";
-import { Code2, Folder, Hammer, SquareTerminal, type IconComponent } from "../ui/icons";
+import { Code, Folder, Wrench, Terminal, type IconComponent } from "../ui/icons";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import type { OctantHostBridge, OpenInApplicationDescriptor } from "../shell/hostBridge";
@@ -22,13 +22,13 @@ export interface OpenInChoices {
 }
 
 const APPLICATION_ICONS: Readonly<Record<OpenInApplicationId, IconComponent>> = {
-  vscode: Code2,
-  cursor: Code2,
-  zed: Code2,
+  vscode: Code,
+  cursor: Code,
+  zed: Code,
   finder: Folder,
-  terminal: SquareTerminal,
-  ghostty: SquareTerminal,
-  xcode: Hammer,
+  terminal: Terminal,
+  ghostty: Terminal,
+  xcode: Wrench,
 };
 
 const PREFERRED_STORAGE_KEY = "octant.openIn.preferred.v1";

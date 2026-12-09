@@ -4,14 +4,14 @@ import {
   FileText,
   Globe,
   LayoutGrid,
-  Link2,
+  Link,
   ListChecks,
   Maximize2,
   MessageCircle,
   Minus,
   NotebookPen,
   Sparkles,
-  SquareTerminal,
+  Terminal,
   Timer,
   X,
 } from "../ui/icons";
@@ -1024,9 +1024,9 @@ export function ZenSurface(props: ZenSurfaceProps) {
                     type="button"
                   >
                     {element.minimized ? (
-                      <Maximize2 aria-hidden="true" size={12} />
+                      <Maximize2 aria-hidden="true" size={16} />
                     ) : (
-                      <Minus aria-hidden="true" size={14} />
+                      <Minus aria-hidden="true" size={16} />
                     )}
                   </OctantIconButton>
                   <OctantIconButton
@@ -1038,7 +1038,7 @@ export function ZenSurface(props: ZenSurfaceProps) {
                     }}
                     type="button"
                   >
-                    <X aria-hidden="true" size={14} />
+                    <X aria-hidden="true" size={16} />
                   </OctantIconButton>
                 </span>
               </header>
@@ -1143,7 +1143,7 @@ export function ZenSurface(props: ZenSurfaceProps) {
             type="button"
             variant="ghost"
           >
-            <LayoutGrid aria-hidden="true" size={14} />
+            <LayoutGrid aria-hidden="true" size={16} />
             Tidy
           </OctantButton>
         </div>
@@ -1241,7 +1241,7 @@ export function ZenSurface(props: ZenSurfaceProps) {
                   <AddTile
                     disabled={props.onAddTerminal === undefined && projectTerminal === undefined}
                     expanded={toolTarget === "terminal"}
-                    icon={SquareTerminal}
+                    icon={Terminal}
                     label="Add terminal"
                     onClick={() => setToolTarget(toolTarget === "terminal" ? null : "terminal")}
                     text="Terminal"
@@ -1425,7 +1425,7 @@ export function ZenSurface(props: ZenSurfaceProps) {
                   </OctantButton>
                 </div>
                 <div className="zen-add__row zen-add__row--link">
-                  <Link2 aria-hidden="true" className="zen-add__row-icon" size={16} />
+                  <Link aria-hidden="true" className="zen-add__row-icon" size={16} />
                   <OctantInput
                     aria-label="Reference URL"
                     onChange={(event) => setReferenceUrl(event.currentTarget.value)}
@@ -1893,7 +1893,7 @@ export function ZenElementIcon(props: {
     props.kind === "thread"
       ? MessageCircle
       : props.kind === "terminal" || props.kind === "project-terminal"
-        ? SquareTerminal
+        ? Terminal
         : props.kind === "browser" || props.kind === "project-browser"
           ? Globe
           : props.kind === "notes"
@@ -1903,9 +1903,9 @@ export function ZenElementIcon(props: {
               : props.kind === "timer"
                 ? Timer
                 : props.kind === "reference"
-                  ? Link2
+                  ? Link
                   : props.kind === "canvas"
                     ? FileText
                     : Sparkles;
-  return <Icon aria-hidden="true" className="zen-el-icon" size={14} />;
+  return <Icon aria-hidden="true" className="zen-el-icon" size={16} />;
 }

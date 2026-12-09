@@ -282,7 +282,7 @@ export function BenchmarkRunBuilder(props: BenchmarkRunBuilderProps) {
           onClick={() => void start()}
           type="button"
         >
-          <Play aria-hidden="true" size={14} />
+          <Play aria-hidden="true" size={16} />
           Start run
         </OctantButton>
       </div>

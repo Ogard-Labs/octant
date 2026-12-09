@@ -1,5 +1,5 @@
 import type { ThreadMoveThreadStatus } from "@octant/contracts";
-import { ArrowRight, Laptop } from "../../ui/icons";
+import { ArrowRight, HostTower } from "../../ui/icons";
 import { useId, useRef, useState } from "react";
 import { OctantAlert } from "../../ui/base/OctantAlert";
 import { OctantButton } from "../../ui/base/OctantButton";
@@ -89,12 +89,12 @@ export function ThreadMoveTombstone(props: {
       <div className="thread-move-tombstone__card">
         <p className="thread-move-tombstone__route">
           <span className="thread-move-tombstone__host">
-            <EnvironmentTile icon={Laptop} />
+            <EnvironmentTile icon={HostTower} />
             {props.hostName}
           </span>
-          <ArrowRight aria-label="to" size={14} />
+          <ArrowRight aria-label="to" size={16} />
           <span className="thread-move-tombstone__host">
-            <EnvironmentTile icon={Laptop} />
+            <EnvironmentTile icon={HostTower} />
             {departed.destinationName}
           </span>
         </p>

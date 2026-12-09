@@ -52,7 +52,7 @@ import type {
   CanvasShareSnapshotRevokeRequest,
 } from "@octant/contracts/canvas-share-snapshot";
 import type { WorkspaceTab } from "@octant/contracts/shell";
-import { ChevronDown, Globe, MessageSquare, MoreHorizontal, X } from "../ui/icons";
+import { ChevronDown, Globe, MessageSquare, Ellipsis, X } from "../ui/icons";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantDialog } from "../ui/base/OctantDialog";
 import { OctantMenu } from "../ui/base/OctantMenu";
@@ -2141,7 +2141,7 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
       ) : null}
       {network.allowed === true ? (
         <OctantButton onClick={() => setDialog("network")} size="sm" type="button" variant="ghost">
-          <Globe aria-hidden="true" size={14} />
+          <Globe aria-hidden="true" size={16} />
           Network on
         </OctantButton>
       ) : null}
@@ -2219,7 +2219,7 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
           type="button"
           variant={commentsOpen ? "secondary" : "ghost"}
         >
-          <MessageSquare aria-hidden="true" size={14} />
+          <MessageSquare aria-hidden="true" size={16} />
           Comments
           {openThreads.length === 0 ? null : (
             <span className="canvas-workspace-tab__count">{openThreads.length}</span>
@@ -2259,7 +2259,7 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
             setDialog(chosen);
           }}
           selectionMode="action"
-          trigger={<MoreHorizontal aria-hidden="true" size={16} />}
+          trigger={<Ellipsis aria-hidden="true" size={16} />}
           triggerClassName="canvas-workspace-tab__overflow"
           triggerLabel="More Canvas actions"
           value=""
@@ -2728,7 +2728,7 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
                 type="button"
                 variant="ghost"
               >
-                <X aria-hidden="true" size={14} />
+                <X aria-hidden="true" size={20} />
               </OctantButton>
             </div>
             <CanvasCommentsPanel

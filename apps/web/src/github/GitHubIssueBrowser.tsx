@@ -17,7 +17,7 @@ import {
   CircleCheck,
   CircleDot,
   CircleSlash,
-  FolderGit2,
+  Folder,
   Search,
   SquarePen,
 } from "../ui/icons";
@@ -466,7 +466,7 @@ export function GitHubIssueBrowser(props: GitHubIssueBrowserProps) {
       trigger={
         <>
           <span className="work-list__repository-words">{repositoryLabel}</span>
-          <ChevronDown aria-hidden="true" size={14} />
+          <ChevronDown aria-hidden="true" size={16} />
         </>
       }
       triggerClassName="github-issue-browser__repository work-list__repository-trigger"
@@ -588,7 +588,7 @@ export function GitHubIssueBrowser(props: GitHubIssueBrowserProps) {
       // Nothing to list until a repository is chosen; the page says so in
       // one panel rather than opening on the whole catalogue.
       <div className="github-issue-browser__empty">
-        <FolderGit2 aria-hidden="true" size={20} />
+        <Folder aria-hidden="true" size={20} />
         <p className="github-issue-browser__empty-title">Choose a repository</p>
         <p className="github-issue-browser__note">
           Issues are read from any repository this computer can reach. Repositories a Code thread
@@ -692,7 +692,7 @@ export function GitHubIssueBrowser(props: GitHubIssueBrowserProps) {
                 type="button"
                 variant="ghost"
               >
-                <ArrowLeft aria-hidden="true" size={16} />
+                <ArrowLeft aria-hidden="true" size={20} />
               </OctantButton>
             )}
             <h1 className="pr-page__list-title oct-page-title">Issues</h1>
@@ -726,7 +726,7 @@ export function GitHubIssueBrowser(props: GitHubIssueBrowserProps) {
             <>
               <div aria-label="Issue controls" className="surface-toolbar" role="group">
                 <label className="surface-toolbar__search code-project-pull-requests__search github-issue-browser__search">
-                  <Search aria-hidden="true" size={14} />
+                  <Search aria-hidden="true" size={16} />
                   <span className="sr-only">Search GitHub issues</span>
                   <OctantInput
                     aria-label="Search GitHub issues"
@@ -747,7 +747,7 @@ export function GitHubIssueBrowser(props: GitHubIssueBrowserProps) {
           {selected === undefined ? null : (
             <div className="pr-page__detail-back">
               <OctantButton onClick={clearSelection} size="sm" type="button" variant="ghost">
-                <ArrowLeft aria-hidden="true" size={14} />
+                <ArrowLeft aria-hidden="true" size={16} />
                 Issues
               </OctantButton>
             </div>
@@ -923,7 +923,7 @@ function IssueDetailPane(props: {
               type="button"
               variant="secondary"
             >
-              <SquarePen aria-hidden="true" size={14} />
+              <SquarePen aria-hidden="true" size={16} />
               Start a Code thread
             </OctantButton>
           )}

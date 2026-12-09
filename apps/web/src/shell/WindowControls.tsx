@@ -43,6 +43,7 @@ export function WindowControls(props: WindowControlsProps) {
       <IconButton
         className="window-chrome__button"
         icon={props.sidebarHidden ? PanelLeftOpen : PanelLeftClose}
+        iconSize={20}
         label={props.sidebarHidden ? "Show sidebar" : "Hide sidebar"}
         onClick={props.onToggleSidebar}
       />
@@ -53,6 +54,7 @@ export function WindowControls(props: WindowControlsProps) {
             <IconButton
               className="window-chrome__button"
               icon={Search}
+              iconSize={20}
               label="Search"
               onClick={props.onOpenSearch}
               title=""
@@ -62,6 +64,7 @@ export function WindowControls(props: WindowControlsProps) {
             <IconButton
               className="window-chrome__button"
               icon={SquarePen}
+              iconSize={20}
               label={props.newThreadLabel}
               onClick={props.onNewThread}
               // The tooltip names the button; a native title would say it twice.
@@ -76,6 +79,7 @@ export function WindowControls(props: WindowControlsProps) {
           <IconButton
             className="window-chrome__button"
             icon={TriangleAlert}
+            iconSize={20}
             label="Recover Zen"
             onClick={props.onRecoverZen}
             // The glyph alone says only that something is wrong.

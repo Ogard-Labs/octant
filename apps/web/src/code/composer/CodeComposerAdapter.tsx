@@ -79,7 +79,7 @@ import {
 } from "@octant/domain/code-worktree-source-policy";
 import { suggestCodeDeliveryOutcome } from "@octant/domain/delivery-target-policy";
 import type { CodeDeliveryOutcomeKind } from "@octant/contracts/code";
-import { FolderOpen, Network } from "../../ui/icons";
+import { FolderOpen, HostTower, X } from "../../ui/icons";
 import {
   readSeenPlacementNotices,
   rememberPlacementNotice,
@@ -1455,7 +1455,7 @@ export function CodeComposerAdapter(props: CodeComposerAdapterProps) {
     props.folderControl ??
     (props.projectName === undefined ? null : (
       <span className="composer-tray__item" title={props.projectRoot}>
-        <FolderOpen aria-hidden="true" size={12} />
+        <FolderOpen aria-hidden="true" size={16} />
         <span>{props.projectName}</span>
       </span>
     ));
@@ -1467,7 +1467,7 @@ export function CodeComposerAdapter(props: CodeComposerAdapterProps) {
   const serverLocation =
     hasProject && server !== undefined ? (
       <span className="composer-tray__item" title={`On a server: ${server.location}`}>
-        <Network aria-hidden="true" size={12} />
+        <HostTower aria-hidden="true" size={16} />
         <span>{server.location}</span>
       </span>
     ) : null;
@@ -1783,7 +1783,7 @@ export function CodeComposerAdapter(props: CodeComposerAdapterProps) {
                           type="button"
                           variant="bare"
                         >
-                          ×
+                          <X aria-hidden="true" size={12} />
                         </OctantButton>
                       </li>
                     ))}

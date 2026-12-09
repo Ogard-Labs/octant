@@ -101,7 +101,7 @@ export function AgentRunDetail(props: {
           type="button"
           variant="ghost"
         >
-          <ArrowLeft aria-hidden="true" size={12} />
+          <ArrowLeft aria-hidden="true" size={16} />
           Agents
         </OctantButton>
       </div>

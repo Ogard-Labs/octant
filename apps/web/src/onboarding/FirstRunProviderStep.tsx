@@ -1,4 +1,4 @@
-import { CircleAlert, CircleCheck, CircleDashed, Loader, Unplug } from "../ui/icons";
+import { CircleCheck, CircleDashed, LoaderCircle, TriangleAlert, Unplug } from "../ui/icons";
 import type { ProviderInstanceId } from "@octant/contracts";
 import { forwardRef, useState } from "react";
 import { ProviderGlyph } from "../providers/ProviderGlyph";
@@ -48,10 +48,10 @@ const PROVIDERS_SHOWN = 5;
 
 const SUMMARY_ICONS = {
   ready: CircleCheck,
-  checking: Loader,
+  checking: LoaderCircle,
   "authority-unavailable": Unplug,
   "none-configured": CircleDashed,
-  "action-required": CircleAlert,
+  "action-required": TriangleAlert,
 } as const;
 
 /**

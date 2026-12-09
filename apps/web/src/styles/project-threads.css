@@ -596,8 +596,6 @@
 
 .project-shelf > summary > svg {
   order: 2;
-  width: var(--oct-icon-xs);
-  height: var(--oct-icon-xs);
   opacity: 0.65;
 }
 

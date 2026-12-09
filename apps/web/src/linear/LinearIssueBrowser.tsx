@@ -12,7 +12,7 @@ import type {
   LinearIssueRow,
 } from "@octant/contracts/linear-issues";
 import { decodeLinearIssueListInput } from "@octant/contracts/linear-issues";
-import { ArrowLeft, CircleDot, Search, X } from "../ui/icons";
+import { ArrowLeft, Search, Ticket, X } from "../ui/icons";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useDebouncedValue } from "../lib/useDebouncedValue";
 import { failureMessage } from "../lib/failureMessage";
@@ -246,7 +246,7 @@ export function LinearIssueBrowser(props: LinearIssueBrowserProps) {
       <div className="linear-issues__body">
         <div className="linear-issues__toolbar">
           <label className="linear-issues__search">
-            <Search aria-hidden="true" size={14} />
+            <Search aria-hidden="true" size={16} />
             <span className="sr-only">Search Linear issues</span>
             <OctantInput
               aria-label="Search Linear issues"
@@ -264,7 +264,7 @@ export function LinearIssueBrowser(props: LinearIssueBrowserProps) {
                 type="button"
                 variant="ghost"
               >
-                <X aria-hidden="true" size={14} />
+                <X aria-hidden="true" size={16} />
               </OctantButton>
             )}
           </label>
@@ -394,7 +394,7 @@ export function LinearIssueBrowser(props: LinearIssueBrowserProps) {
                           type="button"
                           variant="bare"
                         >
-                          <CircleDot aria-hidden="true" className="linear-issues__icon" size={16} />
+                          <Ticket aria-hidden="true" className="linear-issues__icon" size={16} />
                           <div className="linear-issues__row-content">
                             <div className="linear-issues__title-line">
                               <span className="linear-issues__identifier">{row.identifier}</span>
@@ -438,7 +438,7 @@ export function LinearIssueBrowser(props: LinearIssueBrowserProps) {
                     type="button"
                     variant="ghost"
                   >
-                    <ArrowLeft aria-hidden="true" size={14} />
+                    <ArrowLeft aria-hidden="true" size={16} />
                     Back to issues
                   </OctantButton>
                 ) : null}

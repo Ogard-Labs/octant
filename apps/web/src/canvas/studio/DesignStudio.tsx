@@ -1096,7 +1096,7 @@ export function DesignStudio({
               type="button"
               variant={layersOpen ? "secondary" : "ghost"}
             >
-              <PanelLeft aria-hidden="true" size={14} />
+              <PanelLeft aria-hidden="true" size={16} />
             </OctantButton>
           </OctantTooltip>
           <span className="design-studio__title">{block.title}</span>
@@ -1137,7 +1137,7 @@ export function DesignStudio({
               type="button"
               variant="ghost"
             >
-              <Minus aria-hidden="true" size={14} />
+              <Minus aria-hidden="true" size={16} />
             </OctantButton>
           </OctantTooltip>
           <OctantTooltip label="Fit frame to view (0)" side="bottom">
@@ -1159,7 +1159,7 @@ export function DesignStudio({
               type="button"
               variant="ghost"
             >
-              <Plus aria-hidden="true" size={14} />
+              <Plus aria-hidden="true" size={16} />
             </OctantButton>
           </OctantTooltip>
           {onPlay === undefined ? null : (
@@ -1174,7 +1174,7 @@ export function DesignStudio({
                 type="button"
                 variant="ghost"
               >
-                <Play aria-hidden="true" size={14} />
+                <Play aria-hidden="true" size={16} />
               </OctantButton>
             </OctantTooltip>
           )}
@@ -1191,7 +1191,7 @@ export function DesignStudio({
                 type="button"
                 variant={inspectorOpen ? "secondary" : "ghost"}
               >
-                <PanelRight aria-hidden="true" size={14} />
+                <PanelRight aria-hidden="true" size={16} />
               </OctantButton>
             </OctantTooltip>
           )}
@@ -1205,7 +1205,7 @@ export function DesignStudio({
                 type="button"
                 variant="ghost"
               >
-                <Maximize2 aria-hidden="true" size={14} />
+                <Maximize2 aria-hidden="true" size={16} />
               </OctantButton>
             </OctantTooltip>
           ) : null}
@@ -1218,7 +1218,7 @@ export function DesignStudio({
               type="button"
               variant="secondary"
             >
-              <X aria-hidden="true" size={14} />
+              <X aria-hidden="true" size={16} />
               Done
             </OctantButton>
           ) : null}
@@ -1323,7 +1323,7 @@ export function DesignStudio({
                 type="button"
                 variant={tool === "select" ? "secondary" : "ghost"}
               >
-                <MousePointer2 aria-hidden="true" size={14} />
+                <MousePointer2 aria-hidden="true" size={16} />
               </OctantButton>
             </OctantTooltip>
             <OctantTooltip label="Hand pan (H)" side="top">
@@ -1335,7 +1335,7 @@ export function DesignStudio({
                 type="button"
                 variant={tool === "hand" ? "secondary" : "ghost"}
               >
-                <Hand aria-hidden="true" size={14} />
+                <Hand aria-hidden="true" size={16} />
               </OctantButton>
             </OctantTooltip>
             {readOnly ? null : (
@@ -1347,7 +1347,7 @@ export function DesignStudio({
                     if (preset !== undefined) handleAddFrame(preset);
                   }}
                   selectionMode="action"
-                  trigger={<SquareDashed aria-hidden="true" size={14} />}
+                  trigger={<SquareDashed aria-hidden="true" size={16} />}
                   triggerLabel="Add frame preset (F)"
                   value=""
                 />
@@ -1361,7 +1361,7 @@ export function DesignStudio({
                     type="button"
                     variant={tool === "box" ? "secondary" : "ghost"}
                   >
-                    <Square aria-hidden="true" size={14} />
+                    <Square aria-hidden="true" size={16} />
                   </OctantButton>
                 </OctantTooltip>
                 <OctantTooltip label="Insert text (T)" side="top">
@@ -1374,7 +1374,7 @@ export function DesignStudio({
                     type="button"
                     variant={tool === "text" ? "secondary" : "ghost"}
                   >
-                    <Type aria-hidden="true" size={14} />
+                    <Type aria-hidden="true" size={16} />
                   </OctantButton>
                 </OctantTooltip>
               </>
@@ -1389,7 +1389,7 @@ export function DesignStudio({
                   type="button"
                   variant={tool === "comment" ? "secondary" : "ghost"}
                 >
-                  <MessageSquare aria-hidden="true" size={14} />
+                  <MessageSquare aria-hidden="true" size={16} />
                 </OctantButton>
               </OctantTooltip>
             )}
@@ -1405,7 +1405,7 @@ export function DesignStudio({
                     type="button"
                     variant="ghost"
                   >
-                    <Undo2 aria-hidden="true" size={14} />
+                    <Undo2 aria-hidden="true" size={16} />
                   </OctantButton>
                 </OctantTooltip>
                 <OctantTooltip label="Redo" side="top">
@@ -1417,7 +1417,7 @@ export function DesignStudio({
                     type="button"
                     variant="ghost"
                   >
-                    <Redo2 aria-hidden="true" size={14} />
+                    <Redo2 aria-hidden="true" size={16} />
                   </OctantButton>
                 </OctantTooltip>
               </>

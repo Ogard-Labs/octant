@@ -2,8 +2,11 @@ import { LoaderCircle } from "../icons";
 import { cn } from "../shadcn/utils";
 
 export interface OctantSpinnerProps {
-  /** 12 in a chip or a 20px button, 14 in a 24px control or beside 13px text, 16 elsewhere, 20 in an empty state. */
-  readonly size?: 12 | 14 | 16 | 20;
+  /**
+   * 16 in rows, chips and buttons, 20 in a header or an empty state. The open
+   * ring is drawn at those two sizes only, and a drawing is never scaled.
+   */
+  readonly size?: 16 | 20;
   /**
    * Names the wait for a screen reader. Leave it out where a word beside the
    * spinner already says what is running: the spinner is then decoration.

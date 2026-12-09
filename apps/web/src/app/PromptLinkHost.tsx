@@ -588,7 +588,7 @@ export function PromptLinkHost(props: PromptLinkHostProps) {
             size="icon-sm"
             variant="ghost"
           >
-            <X aria-hidden="true" size={14} />
+            <X aria-hidden="true" size={16} />
           </OctantIconButton>
         </div>
       )}

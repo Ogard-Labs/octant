@@ -65,7 +65,7 @@ export function EnvironmentRow(props: {
       variant="bare"
     >
       {content}
-      <ChevronRight aria-hidden="true" className="environment-row__trailing" size={14} />
+      <ChevronRight aria-hidden="true" className="environment-row__trailing" size={16} />
     </OctantButton>
   );
 }
@@ -209,7 +209,7 @@ export function EnvironmentGroup(props: EnvironmentGroupProps) {
           )}
           {/* Trailing, where the eye ends the row: a leading chevron pushed
               every title a step right of the rows that have none. */}
-          <ChevronRight aria-hidden="true" className="environment-group__chevron" size={14} />
+          <ChevronRight aria-hidden="true" className="environment-group__chevron" size={16} />
         </OctantButton>
         {props.action === undefined ? null : (
           <span className="environment-group__head-action">{props.action}</span>

@@ -84,7 +84,7 @@ export function OpenInApplicationSettings(props: OpenInApplicationSettingsProps)
                     type="button"
                     variant="ghost"
                   >
-                    <ArrowUp aria-hidden="true" size={14} />
+                    <ArrowUp aria-hidden="true" size={16} />
                   </OctantButton>
                   <OctantButton
                     aria-label={`Move ${entry.label} down`}
@@ -94,7 +94,7 @@ export function OpenInApplicationSettings(props: OpenInApplicationSettingsProps)
                     type="button"
                     variant="ghost"
                   >
-                    <ArrowDown aria-hidden="true" size={14} />
+                    <ArrowDown aria-hidden="true" size={16} />
                   </OctantButton>
                   <OctantSwitch
                     checked={enabled}

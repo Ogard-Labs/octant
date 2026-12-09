@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   ALL_CODE_PROJECTS_VIEW_ID,
+  CODE_PROJECT_VIEW_ICONS,
   CODE_PROJECT_VIEWS_STORAGE_KEY,
   WORK_PROJECT_VIEWS_STORAGE_KEY,
   createCodeProjectView,
@@ -141,6 +142,32 @@ describe("codeProjectViewModel", () => {
       icon: "folder",
       color: "neutral",
     });
+  });
+
+  it("reads a view saved with the retired Git folder icon as a plain folder", () => {
+    const storage = memoryStorage();
+    storage.setItem(
+      CODE_PROJECT_VIEWS_STORAGE_KEY,
+      JSON.stringify({
+        activeViewId: "view-main",
+        views: [
+          {
+            id: "view-main",
+            name: "Main",
+            projectIds: [alpha.id],
+            icon: "folder-git",
+            color: "teal",
+          },
+        ],
+      }),
+    );
+
+    expect(readCodeProjectViewState(storage).views[0]).toMatchObject({
+      name: "Main",
+      icon: "folder",
+      color: "teal",
+    });
+    expect(CODE_PROJECT_VIEW_ICONS).not.toContain("folder-git");
   });
 
   it("rejects the reserved All Projects label", () => {

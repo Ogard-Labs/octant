@@ -5,7 +5,7 @@ import type { HostId } from "@octant/contracts/host";
 import type { ProjectId } from "@octant/contracts/projects";
 import type { RunningProjectShell } from "@octant/contracts/project-terminals";
 import { MIN_ZEN_RESEARCH_DOCK_WIDTH } from "@octant/contracts/zen";
-import { ArrowLeft, Globe, SquareTerminal, type IconComponent } from "../ui/icons";
+import { ArrowLeft, Globe, Terminal, type IconComponent } from "../ui/icons";
 import {
   createContext,
   Suspense,
@@ -306,14 +306,14 @@ export function StartQuickTools(props: {
         <div className="start-quick-tools__list" role="group" aria-label="Open for this Project">
           <QuickToolRow
             disabled={starting}
-            icon={SquareTerminal}
+            icon={Terminal}
             label={starting ? "Starting terminal…" : "Terminal"}
             onSelect={() => void openTerminal()}
           />
           {(onServer ? [] : (services.extraFolders?.(props.projectId) ?? [])).map((folder) => (
             <QuickToolRow
               disabled={starting}
-              icon={SquareTerminal}
+              icon={Terminal}
               key={folder}
               label={`Terminal in ${folder.split("/").filter(Boolean).at(-1) ?? folder}`}
               onSelect={() => void openTerminal(folder)}
@@ -322,7 +322,7 @@ export function StartQuickTools(props: {
           {runningShells.map((shell) => (
             <QuickToolRow
               disabled={starting}
-              icon={SquareTerminal}
+              icon={Terminal}
               key={String(shell.terminalId)}
               label={`Terminal opened ${projectShellOpenedWhere(shell.openedFrom, services.shownOn ?? "window")}`}
               onSelect={() => {
@@ -364,7 +364,7 @@ export function StartQuickTools(props: {
       <header className="start-quick-tools__head">
         <OctantButton onClick={close} size="sm" type="button" variant="ghost">
           <span className="start-quick-tools__back">
-            <ArrowLeft aria-hidden="true" size={14} />
+            <ArrowLeft aria-hidden="true" size={16} />
             Quick tools
           </span>
         </OctantButton>

@@ -625,7 +625,7 @@ function AvailableDiff(
     <div className="code-diff-pane__controls">
       {props.onRefresh === undefined ? null : (
         <OctantIconButton label="Refresh review" onClick={props.onRefresh} size="icon-sm">
-          <RefreshCw aria-hidden="true" size={14} />
+          <RefreshCw aria-hidden="true" size={16} />
         </OctantIconButton>
       )}
       <OctantMenuRoot>
@@ -634,7 +634,7 @@ function AvailableDiff(
           {...(viewActive === "" ? {} : { "aria-description": viewActive, "data-active": "true" })}
           className="octant-menu__trigger window-no-drag"
         >
-          <Ellipsis aria-hidden="true" size={14} />
+          <Ellipsis aria-hidden="true" size={16} />
         </OctantMenuTrigger>
         <OctantMenuPortal>
           <OctantMenuPositioner>
@@ -688,7 +688,7 @@ function AvailableDiff(
           {props.statusTrail}
           {props.info === undefined ? null : (
             <OctantIconButton className="code-diff-pane__info" label={props.info} size="icon-sm">
-              <Info aria-hidden="true" size={14} />
+              <Info aria-hidden="true" size={16} />
             </OctantIconButton>
           )}
           {toolbarSlot === undefined && !barHosted ? controls : null}

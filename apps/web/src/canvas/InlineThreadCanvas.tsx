@@ -10,7 +10,7 @@ import {
   FileStack,
   Maximize2,
   Minimize2,
-  PanelRightOpen,
+  PanelRight,
   RotateCcw,
 } from "../ui/icons";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -586,7 +586,7 @@ export function InlineThreadCanvas(props: InlineThreadCanvasProps) {
                 type="button"
                 variant="ghost"
               >
-                <ChevronsDownUp aria-hidden="true" size={14} />
+                <ChevronsDownUp aria-hidden="true" size={16} />
               </OctantButton>
             </OctantTooltip>
             {restore.onRestore === undefined ? null : (
@@ -601,7 +601,7 @@ export function InlineThreadCanvas(props: InlineThreadCanvasProps) {
                   type="button"
                   variant="ghost"
                 >
-                  <RotateCcw aria-hidden="true" size={14} />
+                  <RotateCcw aria-hidden="true" size={16} />
                 </OctantButton>
               </OctantTooltip>
             )}
@@ -615,7 +615,7 @@ export function InlineThreadCanvas(props: InlineThreadCanvasProps) {
                   type="button"
                   variant="ghost"
                 >
-                  <PanelRightOpen aria-hidden="true" size={14} />
+                  <PanelRight aria-hidden="true" size={16} />
                 </OctantButton>
               </OctantTooltip>
             )}
@@ -642,7 +642,7 @@ export function InlineThreadCanvas(props: InlineThreadCanvasProps) {
       data-testid="thread-canvas"
     >
       <header className="thread-canvas__header">
-        <FileStack aria-hidden="true" className="thread-canvas__icon" size={14} />
+        <FileStack aria-hidden="true" className="thread-canvas__icon" size={16} />
         <h3 className="thread-canvas__title">{card.title}</h3>
         <div className="thread-canvas__actions">
           <OctantTooltip label={toggle.label} side="top">
@@ -655,7 +655,7 @@ export function InlineThreadCanvas(props: InlineThreadCanvasProps) {
               type="button"
               variant="ghost"
             >
-              <ToggleIcon aria-hidden="true" size={14} />
+              <ToggleIcon aria-hidden="true" size={16} />
             </OctantButton>
           </OctantTooltip>
           {inline ? (
@@ -670,9 +670,9 @@ export function InlineThreadCanvas(props: InlineThreadCanvasProps) {
                 variant="ghost"
               >
                 {view === "card" ? (
-                  <ChevronsUpDown aria-hidden="true" size={14} />
+                  <ChevronsUpDown aria-hidden="true" size={16} />
                 ) : (
-                  <ChevronsDownUp aria-hidden="true" size={14} />
+                  <ChevronsDownUp aria-hidden="true" size={16} />
                 )}
               </OctantButton>
             </OctantTooltip>
@@ -689,7 +689,7 @@ export function InlineThreadCanvas(props: InlineThreadCanvasProps) {
                 type="button"
                 variant="ghost"
               >
-                <RotateCcw aria-hidden="true" size={14} />
+                <RotateCcw aria-hidden="true" size={16} />
               </OctantButton>
             </OctantTooltip>
           )}
@@ -703,7 +703,7 @@ export function InlineThreadCanvas(props: InlineThreadCanvasProps) {
                 type="button"
                 variant="ghost"
               >
-                <PanelRightOpen aria-hidden="true" size={14} />
+                <PanelRight aria-hidden="true" size={16} />
               </OctantButton>
             </OctantTooltip>
           )}
@@ -748,7 +748,7 @@ export function InlineThreadCanvas(props: InlineThreadCanvasProps) {
       ) : null}
       {view === "card" ? null : loaded.kind === "loading" ? (
         <p className="thread-canvas__status" role="status">
-          <OctantSpinner size={14} />
+          <OctantSpinner size={16} />
           Loading Canvas
         </p>
       ) : loaded.kind === "unavailable" ? (

@@ -31,6 +31,7 @@ import {
   type PickerGroup,
 } from "@octant/domain";
 import { OctantButton } from "../ui/base/OctantButton";
+import { X } from "../ui/icons";
 import { ChatStarterIdeas } from "./ChatStarterIdeas";
 import { ComposerAttachButton } from "../composer/ComposerAttachButton";
 import { ComposerAttachmentIcon } from "../composer/ComposerAttachmentIcon";
@@ -397,7 +398,7 @@ export function ChatWelcome(props: ChatWelcomeProps) {
                               type="button"
                               variant="bare"
                             >
-                              ×
+                              <X aria-hidden="true" size={12} />
                             </OctantButton>
                           </li>
                         );
@@ -419,7 +420,7 @@ export function ChatWelcome(props: ChatWelcomeProps) {
                             type="button"
                             variant="bare"
                           >
-                            ×
+                            <X aria-hidden="true" size={12} />
                           </OctantButton>
                         </li>
                       ))}

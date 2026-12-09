@@ -7,7 +7,7 @@ import type {
   AutomationSummary,
   AutomationThreadRoutineRequest,
 } from "@octant/contracts/automation";
-import { CalendarClock, MoreHorizontal, Plus } from "../ui/icons";
+import { CalendarClock, Ellipsis, Plus } from "../ui/icons";
 import { lazy, Suspense, useCallback, useState } from "react";
 import { automationLifecycleLabel } from "../automation/automationCenterModel";
 import {
@@ -527,7 +527,7 @@ export function EnvironmentRoutines(props: {
                     }
                   }}
                   selectionMode="action"
-                  trigger={<MoreHorizontal aria-hidden="true" size={16} />}
+                  trigger={<Ellipsis aria-hidden="true" size={16} />}
                   triggerClassName="environment-menu-trigger"
                   triggerLabel={`Actions for ${summary.displayName}`}
                   value=""

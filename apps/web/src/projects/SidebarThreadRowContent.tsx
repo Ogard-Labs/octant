@@ -17,7 +17,8 @@ import {
 } from "@octant/theme/status-presentation";
 import { pullRequestStateMark } from "../code/pullRequestState";
 import { stackPlaceSentence } from "../code/stackPlace";
-import { Bot, CircleDot, GitBranch, Laptop, Layers, Network, Server, Terminal } from "../ui/icons";
+import { Bot, Layers, Network, HostTower, Terminal, Ticket } from "../ui/icons";
+import { CheckoutGlyph } from "./CheckoutGlyph";
 import { ProjectMark } from "./ProjectMark";
 import { CoordinatorMark, WorkerMark } from "./coordinatorMarks";
 import { Fragment, type ReactNode } from "react";
@@ -234,7 +235,7 @@ export function SidebarThreadRowContent(props: {
   const pullRequestMark =
     props.pullRequest === undefined ? undefined : pullRequestStateMark(props.pullRequest.state);
   const stateGlyph =
-    props.state === undefined ? null : <StatusGlyph glyph={props.state.glyph} size={12} />;
+    props.state === undefined ? null : <StatusGlyph glyph={props.state.glyph} size={16} />;
 
   // A layout's time-and-status field can name the state itself, with its mark.
   // Otherwise the state is a word at the end of the second line, and the field
@@ -335,7 +336,7 @@ export function SidebarThreadRowContent(props: {
             role="img"
             title={`Pull request #${String(props.pullRequest.identity.number)} · ${PULL_REQUEST_STATE_WORD[props.pullRequest.state]}${pullRequestChecksNote(props.pullRequest.checks)}${morePullRequestsWords(props.morePullRequests)}`}
           >
-            <pullRequestMark.Icon aria-hidden="true" size={12} />
+            <pullRequestMark.Icon aria-hidden="true" size={16} />
             {display === "icon-only" ? null : (
               <>
                 <span aria-hidden="true">{`#${String(props.pullRequest.identity.number)}`}</span>
@@ -357,7 +358,7 @@ export function SidebarThreadRowContent(props: {
                 data-glyph={CHECK_PRESENTATION[props.pullRequest.checks].glyph}
                 data-tone={CHECK_PRESENTATION[props.pullRequest.checks].tone}
               >
-                <StatusGlyph glyph={CHECK_PRESENTATION[props.pullRequest.checks].glyph} size={12} />
+                <StatusGlyph glyph={CHECK_PRESENTATION[props.pullRequest.checks].glyph} size={16} />
               </span>
             ) : null}
           </span>
@@ -370,7 +371,7 @@ export function SidebarThreadRowContent(props: {
             role="img"
             title={stackPlaceSentence(props.stack)}
           >
-            <Layers aria-hidden="true" size={12} />
+            <Layers aria-hidden="true" size={16} />
             <span aria-hidden="true">{String(props.stack.size)}</span>
           </span>
         )}
@@ -390,7 +391,7 @@ export function SidebarThreadRowContent(props: {
             role="img"
             title={props.issueKey.name}
           >
-            <CircleDot aria-hidden="true" size={12} />
+            <Ticket aria-hidden="true" size={16} />
             <span aria-hidden="true">{props.issueKey.reference}</span>
           </span>
         )}
@@ -402,7 +403,7 @@ export function SidebarThreadRowContent(props: {
             role="img"
             title={`Wrote to ${issueCountWords(issueCount)}${props.issueKey === undefined ? "" : ` besides ${props.issueKey.reference}`}`}
           >
-            <CircleDot aria-hidden="true" size={12} />
+            <Ticket aria-hidden="true" size={16} />
             <span aria-hidden="true">{String(issueCount)}</span>
           </span>
         )}
@@ -469,7 +470,7 @@ export function SidebarThreadRowContent(props: {
       )}
       {props.host === undefined ? null : (
         <span className="sidebar-navigation__thread-host" title={`On ${props.host}`}>
-          <Server aria-hidden="true" size={12} />
+          <HostTower aria-hidden="true" size={12} />
           <span className="sidebar-navigation__thread-host-label">{props.host}</span>
         </span>
       )}
@@ -569,7 +570,6 @@ export function SidebarThreadRowContent(props: {
           );
         case "environment": {
           if (props.environment === undefined) return null;
-          const EnvironmentIcon = props.environment.kind === "remote" ? Server : Laptop;
           return (
             <span
               aria-label={item.display === "icon-only" ? props.environment.label : undefined}
@@ -579,9 +579,7 @@ export function SidebarThreadRowContent(props: {
               role={item.display === "icon-only" ? "img" : undefined}
               title={props.environment.label}
             >
-              {item.display === "name-only" ? null : (
-                <EnvironmentIcon aria-hidden="true" size={12} />
-              )}
+              {item.display === "name-only" ? null : <HostTower aria-hidden="true" size={12} />}
               {item.display === "icon-only" ? null : (
                 <span className="sidebar-navigation__thread-environment-label">
                   {props.environment.label}
@@ -600,7 +598,7 @@ export function SidebarThreadRowContent(props: {
               role={item.display === "icon-only" ? "img" : undefined}
               title={props.checkout.label}
             >
-              {item.display === "name-only" ? null : <GitBranch aria-hidden="true" size={12} />}
+              {item.display === "name-only" ? null : <CheckoutGlyph checkout={props.checkout} />}
               {item.display === "icon-only" ? null : (
                 <span className="sidebar-navigation__thread-checkout-label">
                   {middleTruncate(props.checkout.label)}
@@ -654,7 +652,7 @@ export function SidebarThreadRowContent(props: {
               )}
               {!showsEnvironment && props.host !== undefined ? (
                 <span className="sidebar-navigation__thread-host" title={`On ${props.host}`}>
-                  <Server aria-hidden="true" size={12} />
+                  <HostTower aria-hidden="true" size={12} />
                   <span className="sidebar-navigation__thread-host-label">{props.host}</span>
                 </span>
               ) : null}
@@ -785,11 +783,7 @@ export function SidebarThreadRowContent(props: {
               className="sidebar-navigation__thread-environment"
               title={props.environment.label}
             >
-              {props.environment.kind === "remote" ? (
-                <Server aria-hidden="true" size={12} />
-              ) : (
-                <Laptop aria-hidden="true" size={12} />
-              )}
+              <HostTower aria-hidden="true" size={12} />
               <span className="sidebar-navigation__thread-environment-label">
                 {props.environment.label}
               </span>
@@ -797,7 +791,7 @@ export function SidebarThreadRowContent(props: {
           )}
           {props.checkout === undefined ? null : (
             <span className="sidebar-navigation__thread-checkout" title={props.checkout.label}>
-              <GitBranch aria-hidden="true" size={12} />
+              <CheckoutGlyph checkout={props.checkout} />
               <span className="sidebar-navigation__thread-checkout-label">
                 {middleTruncate(props.checkout.label)}
               </span>

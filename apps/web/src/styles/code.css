@@ -1523,7 +1523,7 @@ html[data-octant-increased-contrast="true"] .code-editor-pane__warning {
   white-space: nowrap;
 }
 
-/* The 12px glyph keeps its size when the pane is narrow: left to shrink it
+/* The 16px glyph keeps its size when the pane is narrow: left to shrink it
    measured 9.5px wide. */
 .review-status-chip > svg {
   flex: none;

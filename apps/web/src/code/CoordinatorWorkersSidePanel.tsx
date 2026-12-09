@@ -149,7 +149,7 @@ export default function CoordinatorWorkersPanel(props: {
       <header className="coordinator-workers-panel__header">
         <h2>Workers</h2>
         <OctantIconButton label="Close Workers" onClick={() => setOpen(false)}>
-          <X aria-hidden="true" size={14} />
+          <X aria-hidden="true" size={16} />
         </OctantIconButton>
       </header>
       {props.source.rows.length === 0 ? (

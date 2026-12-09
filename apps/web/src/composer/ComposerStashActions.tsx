@@ -93,7 +93,7 @@ function BoundComposerStashActions(
   });
   const save = {
     label: newThread === undefined ? "Stash draft" : "Save draft",
-    icon: <Archive size={14} />,
+    icon: <Archive size={16} />,
     disabled: !hasContent || stash.busy || binding.unavailable !== undefined,
     onSelect: () => void stash.move(),
   };
@@ -111,14 +111,14 @@ function BoundComposerStashActions(
       ? undefined
       : {
           label: "Discard draft",
-          icon: <Trash2 size={14} />,
+          icon: <Trash2 size={16} />,
           disabled: stash.busy,
           onSelect: () => (hasContent ? setConfirmingDiscard(true) : newThread.onDiscard()),
         };
   useRegisterComposerMenuAction("composer-discard-draft", discard);
   const browse = {
     label: "Saved drafts",
-    icon: <Archive size={14} />,
+    icon: <Archive size={16} />,
     disabled: stash.busy,
     onSelect: () => void stash.open(false),
   };
@@ -237,7 +237,7 @@ function BoundComposerStashActions(
                       disabled={stash.busy}
                       onClick={() => void stash.remove(entry)}
                     >
-                      <Trash2 size={14} />
+                      <Trash2 size={16} />
                     </OctantButton>
                   </li>
                 );
