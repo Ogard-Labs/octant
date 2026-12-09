@@ -1054,9 +1054,7 @@ export class ThreadSecretService {
         secret.purpose !== input.purpose ||
         secret.targetOrigin !== targetOrigin ||
         // Below Full access (and under Strict), new outside content since grant opens a card.
-        ((authority.strict || authority.fullAccess !== true) &&
-          authority.externalContentIngested === true &&
-          (authority.externalContentVersion ?? 0) > secret.grantedTaintVersion) ||
+        this.#taintedSinceGrant(authority, secret) ||
         // One command's secret is spent on that command, and one turn's on that turn.
         secret.lifetime === "this-command" ||
         (secret.lifetime === "this-turn" && secret.turnId !== caller.turnId) ||
@@ -1326,7 +1324,9 @@ export class ThreadSecretService {
           purpose: input.purpose,
           targetOrigin: card.targetOrigin,
           grantedTaintVersion: authority.externalContentVersion ?? 0,
-          secret: shown.secret,
+          // Stored or multi-line values are always treated as secrets even if the
+          // agent asked for `secret: false`, matching the redaction `plain` rule.
+          secret: !plain,
           reference: value.reference,
           value: value.eachUse ? undefined : value.value,
           path: undefined,
@@ -1525,6 +1525,15 @@ export class ThreadSecretService {
     this.#swept ||= this.#attempt(() => this.#options.files?.sweep());
   }
 
+  /** Below Full access (and under Strict), new outside content since grant requires a fresh card. */
+  #taintedSinceGrant(authority: ThreadSecretAuthority, secret: ActiveSecret): boolean {
+    return (
+      (authority.strict || authority.fullAccess !== true) &&
+      authority.externalContentIngested === true &&
+      (authority.externalContentVersion ?? 0) > secret.grantedTaintVersion
+    );
+  }
+
   /** Why this thread may not use a secret it holds, read as it uses it. */
   #refusesUse(
     caller: ThreadSecretCaller,
@@ -1535,6 +1544,7 @@ export class ThreadSecretService {
     if (secret.lifetime === "this-turn" && secret.turnId !== caller.turnId) return "expired";
     const authority = this.#authority(caller);
     if (authority === undefined) return "unavailable";
+    if (this.#taintedSinceGrant(authority, secret)) return "expired";
     const decision = decideThreadSecretLifetime(
       { ...authority, kind: secret.kind },
       secret.lifetime,

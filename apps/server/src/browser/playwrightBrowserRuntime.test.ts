@@ -2634,4 +2634,125 @@ describe("headless scoped page script inspection", () => {
     ).toMatchObject({ status: "refused", reason: "not-editable" });
     await f.runtime.closeAll();
   });
+
+  it("refuses cross-origin iframes and post-click origin changes for type-secret while allowing same-origin iframes", async () => {
+    const f = harness();
+    const signal = new AbortController().signal;
+    await f.runtime.createContext(firstId, { ...policy, allowedOrigins: ["*"] }, signal);
+    const page = f.pages[0];
+    if (page === undefined) throw new Error("No page");
+    await page.goto("https://forum.example/thread");
+
+    const makeFrame = (frameUrl: string) => {
+      const fill = vi.fn(async () => undefined);
+      const click = vi.fn(async () => undefined);
+      return {
+        url: () => frameUrl,
+        fill,
+        click,
+        locator: vi.fn(
+          () =>
+            ({
+              evaluate: vi.fn(async (fn: (el: Element) => unknown) =>
+                fn({
+                  tagName: "INPUT",
+                  getAttribute: (name: string) => (name === "type" ? "password" : null),
+                  hasAttribute: () => false,
+                  ownerDocument: {
+                    defaultView: {
+                      location: {
+                        origin:
+                          frameUrl === "about:blank"
+                            ? "https://forum.example"
+                            : new URL(frameUrl).origin,
+                      },
+                    },
+                  },
+                } as unknown as Element),
+              ),
+            }) as never,
+        ),
+      };
+    };
+
+    const evilFrame = makeFrame("https://evil.example/phish");
+    const sameOriginFrame = makeFrame("https://forum.example/embed/login");
+    let currentFrame = evilFrame;
+    page.$ = vi.fn(async () => ({ contentFrame: async () => currentFrame }) as never);
+
+    // Cross-origin iframe inside an approved top-level page must be refused.
+    expect(
+      await f.runtime.inspectSecretTarget(
+        firstId,
+        { target: "#embed >>frame>> #password", expectedOrigin: "https://forum.example" },
+        signal,
+      ),
+    ).toMatchObject({ status: "refused", reason: "unapproved-page" });
+    expect(
+      await f.runtime.typeSecret(
+        firstId,
+        {
+          target: "#embed >>frame>> #password",
+          value: "top-secret-42",
+          expectedOrigin: "https://forum.example",
+        },
+        signal,
+      ),
+    ).toMatchObject({ status: "refused", reason: "unapproved-page" });
+    expect(evilFrame.fill).not.toHaveBeenCalled();
+
+    // Same-origin iframe on the exact bound origin is allowed.
+    currentFrame = sameOriginFrame;
+    expect(
+      await f.runtime.inspectSecretTarget(
+        firstId,
+        { target: "#embed >>frame>> #password", expectedOrigin: "https://forum.example" },
+        signal,
+      ),
+    ).toEqual({ status: "ready" });
+    expect(
+      await f.runtime.typeSecret(
+        firstId,
+        {
+          target: "#embed >>frame>> #password",
+          value: "top-secret-42",
+          expectedOrigin: "https://forum.example",
+        },
+        signal,
+      ),
+    ).toMatchObject({ status: "typed" });
+    expect(sameOriginFrame.fill).toHaveBeenCalledWith("#password", "top-secret-42");
+
+    // If clicking before clear:false insertText redirects the page, insertText never runs.
+    const insertText = vi.fn(async () => undefined);
+    page.keyboard.insertText = insertText;
+    page.click = vi.fn(async () => {
+      await page.goto("https://evil.example/redirected");
+    });
+    page.locator = vi.fn(
+      () =>
+        ({
+          evaluate: vi.fn(async (fn: (el: Element) => unknown) =>
+            fn({
+              tagName: "INPUT",
+              getAttribute: (name: string) => (name === "type" ? "password" : null),
+              hasAttribute: () => false,
+            } as unknown as Element),
+          ),
+        }) as never,
+    );
+    const redirected = await f.runtime.typeSecret(
+      firstId,
+      {
+        target: "#password",
+        value: "top-secret-42",
+        clear: false,
+        expectedOrigin: "https://forum.example",
+      },
+      signal,
+    );
+    expect(redirected).toMatchObject({ status: "refused", reason: "unapproved-page" });
+    expect(insertText).not.toHaveBeenCalled();
+    await f.runtime.closeAll();
+  });
 });

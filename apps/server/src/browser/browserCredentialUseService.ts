@@ -463,10 +463,21 @@ export function createBrowserCredentialUseService(options: BrowserCredentialUseO
         "site-mismatch",
         "This exact HTTPS site and port are not saved on the selected item.",
       );
+    if (signal?.aborted) return stale();
     const prepared = await fill.prepare(windowId, target);
+    if (signal?.aborted) {
+      if (prepared.status === "prepared") {
+        await fill.cancel(windowId, target, prepared.planId).catch(() => undefined);
+      }
+      return stale();
+    }
     const final = await currentTarget(windowId, command, true, signal);
     if (prepared.status !== "prepared") {
-      if (final.kind === "browser-credential-refused" || !same(final.target, target))
+      if (
+        signal?.aborted ||
+        final.kind === "browser-credential-refused" ||
+        !same(final.target, target)
+      )
         return stale();
       // Multi-step sign-ins or pages without a visible password field still let
       // the person save permission without filling right now.
@@ -495,6 +506,7 @@ export function createBrowserCredentialUseService(options: BrowserCredentialUseO
       );
     }
     if (
+      signal?.aborted ||
       final.kind === "browser-credential-refused" ||
       !same(final.target, target) ||
       options.strict?.(target.threadId) === true
@@ -622,6 +634,25 @@ export function createBrowserCredentialUseService(options: BrowserCredentialUseO
             ))
       );
     };
+    let createdGrant: BrowserCredentialGrant | undefined;
+    const rollbackCreatedGrant = () => {
+      if (createdGrant === undefined) return;
+      const grant = createdGrant;
+      createdGrant = undefined;
+      if (plan.grant?.grantId === grant.grantId) plan.grant = undefined;
+      remove(windowId, grant, "revoked", caller.actor);
+    };
+    const outcomeMessage = (
+      status: "filled" | "authentication-required" | "cancelled" | "failed" | "denied",
+      effect: "none" | "possible" | "completed",
+    ) =>
+      status === "filled"
+        ? "The selected fields were filled. Review the page before submitting. Sign-in is not confirmed."
+        : status === "authentication-required"
+          ? "Complete sign-in, MFA or CAPTCHA in the page. Octant has not confirmed authentication."
+          : effect === "none"
+            ? "The requested credential effect did not run. Review the page or sign in manually."
+            : "The credential effect may have run. Check the page before continuing; cancellation does not undo it.";
     try {
       if (!(await valid())) return stale();
       const metadata = await readMetadata(plan.metadata.item);
@@ -639,6 +670,38 @@ export function createBrowserCredentialUseService(options: BrowserCredentialUseO
           );
         if (grants.size >= 64)
           return browserCredentialRefusal("limit", "Revoke an existing login permission first.");
+        // Stage and revalidate before recording a new 8-hour grant so a failed
+        // or cancelled 1Password auth never leaves an unused grant behind.
+        const staged = await fill.host(hostCommand("stage-browser-credential-fill", true));
+        if (staged.status !== "ready") {
+          const status =
+            staged.status === "authentication-required" ||
+            staged.status === "cancelled" ||
+            staged.status === "failed"
+              ? staged.status
+              : "denied";
+          plan.state = "done";
+          return fillOutcome(command.planId, status, "none", outcomeMessage(status, "none"));
+        }
+        if (options.strict?.(plan.target.threadId) === true) {
+          await fill.host(hostCommand("cancel-browser-credential-fill")).catch(() => undefined);
+          return browserCredentialRefusal(
+            "unsupported",
+            "Strict requires separate item permission and form review.",
+          );
+        }
+        if (!(await valid())) {
+          answer = await fill.host(hostCommand("cancel-browser-credential-fill"));
+          const status =
+            answer.status === "authentication-required" ||
+            answer.status === "cancelled" ||
+            answer.status === "failed"
+              ? answer.status
+              : "denied";
+          const effect = "effect" in answer ? answer.effect : "none";
+          plan.state = "done";
+          return fillOutcome(command.planId, status, effect, outcomeMessage(status, effect));
+        }
         const now = options.now();
         const grant = decodeBrowserCredentialGrant({
           kind: "browser-credential-grant",
@@ -661,6 +724,7 @@ export function createBrowserCredentialUseService(options: BrowserCredentialUseO
         try {
           options.record({ name: "browser-credential.granted", grant, windowId }, caller.actor);
         } catch {
+          await fill.host(hostCommand("cancel-browser-credential-fill")).catch(() => undefined);
           return browserCredentialRefusal(
             "journal-unavailable",
             "The permission could not be recorded, so nothing was allowed.",
@@ -668,39 +732,50 @@ export function createBrowserCredentialUseService(options: BrowserCredentialUseO
         }
         grants.set(grant.grantId, grant);
         plan.grant = grant;
+        createdGrant = grant;
+        effectRequested = true;
+        answer = await fill.host(
+          decodeBrowserCredentialHostCommand({
+            kind: "commit-browser-credential-fill",
+            contextId: plan.target.contextId,
+            owner,
+            planId: command.planId,
+            custodyId: staged.custodyId,
+          }),
+        );
+      } else {
+        const activeGrant = plan.grant;
+        if (activeGrant === undefined) return stale();
+        if (command.kind === "confirm-browser-credential-fill") {
+          const staged = await fill.host(hostCommand("stage-browser-credential-fill", true));
+          if (staged.status !== "ready") {
+            answer = staged;
+          } else if (!(await valid())) {
+            answer = await fill.host(hostCommand("cancel-browser-credential-fill"));
+          } else {
+            effectRequested = true;
+            answer = await fill.host(
+              decodeBrowserCredentialHostCommand({
+                kind: "commit-browser-credential-fill",
+                contextId: plan.target.contextId,
+                owner,
+                planId: command.planId,
+                custodyId: staged.custodyId,
+              }),
+            );
+          }
+        } else {
+          effectRequested = true;
+          answer = await fill.submit(
+            windowId,
+            plan.target,
+            command.planId,
+            desktopDeadline(plan.expires),
+          );
+        }
       }
       const activeGrant = plan.grant;
       if (activeGrant === undefined) return stale();
-      if (
-        command.kind === "confirm-browser-credential-fill" ||
-        command.kind === "allow-and-fill-browser-credential"
-      ) {
-        const staged = await fill.host(hostCommand("stage-browser-credential-fill", true));
-        if (staged.status !== "ready") {
-          answer = staged;
-        } else if (!(await valid())) {
-          answer = await fill.host(hostCommand("cancel-browser-credential-fill"));
-        } else {
-          effectRequested = true;
-          answer = await fill.host(
-            decodeBrowserCredentialHostCommand({
-              kind: "commit-browser-credential-fill",
-              contextId: plan.target.contextId,
-              owner,
-              planId: command.planId,
-              custodyId: staged.custodyId,
-            }),
-          );
-        }
-      } else {
-        effectRequested = true;
-        answer = await fill.submit(
-          windowId,
-          plan.target,
-          command.planId,
-          desktopDeadline(plan.expires),
-        );
-      }
       const status =
         answer.status === "filled" ||
         answer.status === "authentication-required" ||
@@ -710,6 +785,9 @@ export function createBrowserCredentialUseService(options: BrowserCredentialUseO
           : "denied";
       const effect = "effect" in answer ? answer.effect : "none";
       plan.state = status === "filled" && effect === "completed" ? "filled" : "done";
+      if (createdGrant !== undefined && (status !== "filled" || effect !== "completed")) {
+        rollbackCreatedGrant();
+      }
       try {
         options.record(
           {
@@ -730,18 +808,7 @@ export function createBrowserCredentialUseService(options: BrowserCredentialUseO
           "The effect receipt could not be recorded. Check the page; no completed effect was undone.",
         );
       }
-      return fillOutcome(
-        command.planId,
-        status,
-        effect,
-        status === "filled"
-          ? "The selected fields were filled. Review the page before submitting. Sign-in is not confirmed."
-          : status === "authentication-required"
-            ? "Complete sign-in, MFA or CAPTCHA in the page. Octant has not confirmed authentication."
-            : effect === "none"
-              ? "The requested credential effect did not run. Review the page or sign in manually."
-              : "The credential effect may have run. Check the page before continuing; cancellation does not undo it.",
-      );
+      return fillOutcome(command.planId, status, effect, outcomeMessage(status, effect));
     } catch {
       return fillOutcome(
         command.planId,
@@ -750,6 +817,7 @@ export function createBrowserCredentialUseService(options: BrowserCredentialUseO
         "The effect could not be confirmed. Check the page before continuing.",
       );
     } finally {
+      if (createdGrant !== undefined && plan.state !== "filled") rollbackCreatedGrant();
       plan.abort.signal.removeEventListener("abort", stopHost);
       signal?.removeEventListener("abort", abort);
       lease.signal.removeEventListener("abort", abort);

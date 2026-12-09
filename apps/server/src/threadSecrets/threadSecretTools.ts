@@ -85,11 +85,26 @@ export function threadSecretOperations(options: {
       // Nobody is asked for what nothing could use. A purpose makes it a handle.
       const { delivery } = decoded.success;
       let { purpose } = decoded.success;
+      const effectiveDelivery = delivery ?? (purpose === undefined ? "environment" : "handle");
       const canUseHandle = (candidate: ThreadSecretPurpose | undefined): boolean =>
         options.hasHandleConsumer === undefined
           ? service.hasConsumer(candidate)
           : options.hasHandleConsumer(candidate);
-      if ((delivery ?? (purpose === undefined ? "environment" : "handle")) === "handle") {
+      if (effectiveDelivery === "environment") {
+        if (options.onServer) {
+          return replyRefused(
+            "server-project",
+            "This Project's folder is on a server, where a secret would show in the server's process list.",
+          );
+        }
+        if (options.commands?.shell === undefined) {
+          return replyRefused(
+            "no-shell",
+            'Octant runs no commands for this thread here. Use delivery "handle" if a Browser or desktop prompt is available.',
+          );
+        }
+      }
+      if (effectiveDelivery === "handle") {
         if (purpose === undefined && !canUseHandle(undefined)) {
           const browserAvailable = canUseHandle("browser-type-secret");
           const computerAvailable = canUseHandle("computer-type-secret");

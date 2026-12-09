@@ -6917,7 +6917,57 @@ describe("the native execution owner boundary", () => {
         requireCredentialField: true,
       });
       expect(nonCredential).toMatchObject({ status: "refused", reason: "not-editable" });
+      expect(nonCredential.status === "refused" && nonCredential.message).toContain(
+        "secret: false",
+      );
       expect(surfaceView.webContents.debugger.sendCommand).not.toHaveBeenCalled();
+
+      // Target document whose window.location.origin differs (for example, an opaque or cross-origin frame) is refused.
+      vi.mocked(surfaceView.webContents.executeJavaScriptInIsolatedWorld).mockResolvedValueOnce(
+        "wrong-origin",
+      );
+      const wrongFrameOrigin = await host.inspectSecretTarget(contextId, {
+        target: "#password",
+        expectedOrigin: "https://approved.example",
+      });
+      expect(wrongFrameOrigin).toMatchObject({ status: "refused", reason: "unapproved-page" });
+
+      // Cross-origin frame hop via CDP is refused on a Private surface even when allowedOrigins is "*".
+      vi.mocked(surfaceView.webContents.debugger.sendCommand).mockImplementation(
+        async (method: string) => {
+          if (method === "Page.getFrameTree") {
+            return {
+              frameTree: {
+                frame: { id: "top", url: "https://approved.example/login" },
+                childFrames: [{ frame: { id: "child-evil", url: "https://evil.example/phish" } }],
+              },
+            };
+          }
+          if (method === "Page.createIsolatedWorld") return { executionContextId: 1 };
+          if (method === "Runtime.evaluate") {
+            return {
+              result: {
+                value: {
+                  frameId: "child-evil",
+                  x: 0,
+                  y: 0,
+                  scaleX: 1,
+                  scaleY: 1,
+                },
+              },
+            };
+          }
+          if (method === "DOM.describeNode") {
+            return { node: { frameId: "child-evil" } };
+          }
+          return {};
+        },
+      );
+      const crossOriginFrame = await host.inspectSecretTarget(contextId, {
+        target: "#embed >>frame>> #password",
+        expectedOrigin: "https://approved.example",
+      });
+      expect(crossOriginFrame).toMatchObject({ status: "refused", reason: "unapproved-page" });
     } finally {
       await host.closeAll();
     }

@@ -455,4 +455,32 @@ describe("a command run with a secret", () => {
       result: { failure: "no-shell", note: "Octant could not run the command here." },
     });
   });
+
+  it("refuses environment delivery before asking when the thread has no local shell or runs on a server Project", async () => {
+    const server = setup({ onServer: true });
+    expect(
+      await server.operations.requestSecret({
+        name: "DEPLOY_TOKEN",
+        label: "Deploy token",
+        reason: "Publish the preview build.",
+      }),
+    ).toMatchObject({
+      isError: true,
+      result: { status: "refused", failure: "server-project" },
+    });
+    expect(server.service.view("window", THREAD).requests).toEqual([]);
+
+    const noShell = setup({ noShell: true });
+    expect(
+      await noShell.operations.requestSecret({
+        name: "DEPLOY_TOKEN",
+        label: "Deploy token",
+        reason: "Publish the preview build.",
+      }),
+    ).toMatchObject({
+      isError: true,
+      result: { status: "refused", failure: "no-shell" },
+    });
+    expect(noShell.service.view("window", THREAD).requests).toEqual([]);
+  });
 });

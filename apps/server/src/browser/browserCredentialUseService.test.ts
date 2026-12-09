@@ -1016,5 +1016,110 @@ describe("Login permission from a device that acts as the person", () => {
     if (strictList.kind === "browser-credential-candidates") {
       expect(strictList.streamlinedFill).toBeUndefined();
     }
+
+    // Stage failure or failed commit leaves no lingering 8-hour grant.
+    strictMode = false;
+    f.record.mockClear();
+    const stageFailReview = await f.run(
+      { kind: "review-browser-credential-fill", item },
+      device("s1"),
+    );
+    if (stageFailReview.kind !== "browser-credential-fill-review")
+      throw new Error("Expected fill review");
+    host.mockImplementationOnce(async () => ({ status: "cancelled", effect: "none" }));
+    expect(
+      await f.run(
+        {
+          kind: "allow-and-fill-browser-credential",
+          planId: stageFailReview.planId,
+          scope: "task",
+        },
+        device("s1"),
+      ),
+    ).toMatchObject({ kind: "browser-credential-fill-outcome", status: "cancelled" });
+    expect(f.record).not.toHaveBeenCalled();
+
+    const commitFailReview = await f.run(
+      { kind: "review-browser-credential-fill", item },
+      device("s1"),
+    );
+    if (commitFailReview.kind !== "browser-credential-fill-review")
+      throw new Error("Expected fill review");
+    host
+      .mockImplementationOnce(async () =>
+        decodeBrowserCredentialHostResult({ status: "ready", custodyId: id(92) }),
+      )
+      .mockImplementationOnce(async () =>
+        decodeBrowserCredentialHostResult({ status: "failed", effect: "none" }),
+      );
+    expect(
+      await f.run(
+        {
+          kind: "allow-and-fill-browser-credential",
+          planId: commitFailReview.planId,
+          scope: "task",
+        },
+        device("s1"),
+      ),
+    ).toMatchObject({ kind: "browser-credential-fill-outcome", status: "failed" });
+    expect(f.record.mock.calls.map(([record]) => record.name)).toContain(
+      "browser-credential.revoked",
+    );
+    const grantsAfterFail = await f.run({ kind: "list-browser-credential-grants" }, device("s1"));
+    expect(grantsAfterFail.kind).toBe("browser-credential-grants");
+    if (grantsAfterFail.kind === "browser-credential-grants") {
+      // Only the earlier succeeded fill's grant remains; neither failed fill left a grant.
+      expect(grantsAfterFail.grants).toHaveLength(1);
+    }
+
+    // Aborting a review while fill.prepare is in flight cancels the prepared plan instead of storing an orphan.
+    const abortController = new AbortController();
+    cancel.mockClear();
+    const abortedService = createBrowserCredentialUseService({
+      currentTarget: async () => ({ kind: "browser-credential-target", target: page }),
+      metadata: async () => ({ status: "described", metadata: saved }),
+      record: vi.fn(),
+      strict: () => false,
+      now: () => Date.parse("2026-11-03T10:00:00.000Z"),
+      uuid: () => id(99),
+      fill: {
+        prepare: async () => {
+          abortController.abort();
+          const prepared = decodeBrowserCredentialNativeResult({
+            status: "prepared",
+            planId: id(98),
+            usernameLabel: "Email",
+            passwordLabel: "Password",
+            submissionOrigin: page.topOrigin,
+            expiresAt: "2026-11-03T10:03:00.000Z",
+          });
+          if (prepared.status !== "prepared") throw new Error("Expected form");
+          return prepared;
+        },
+        hold: () => ({
+          kind: "held",
+          current: async () => ({ kind: "browser-credential-target", target: page }),
+          signal: new AbortController().signal,
+          release: () => undefined,
+        }),
+        host,
+        cancel,
+        submit,
+      },
+    });
+    expect(
+      await abortedService.execute(
+        windowId,
+        decodeBrowserCredentialCommand({
+          kind: "review-browser-credential-fill",
+          contextId: page.contextId,
+          threadId: page.threadId,
+          mode: page.mode,
+          item,
+        }),
+        abortController.signal,
+      ),
+    ).toMatchObject({ kind: "browser-credential-refused", reason: "stale" });
+    expect(cancel).toHaveBeenCalledWith(windowId, page, id(98));
   });
 });

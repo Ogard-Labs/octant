@@ -81,6 +81,25 @@ type StreamedDeltaEvent = Extract<
   { readonly kind: "text-delta" | "reasoning-delta" }
 >;
 
+/**
+ * Housekeeping and telemetry events can arrive between two streamed deltas of
+ * the same text/reasoning block (for example, `liveness` on provider pings or
+ * `usage` updates). Flushing the held prefix on them would emit the first half
+ * of a split secret unredacted.
+ */
+const NON_FLUSHING_STREAM_EVENT_KINDS: ReadonlySet<ProviderRuntimeEvent["kind"]> = new Set([
+  "liveness",
+  "usage",
+  "rate-limit-window",
+  "rate-limit-bucket",
+  "retrying",
+  "context-compacted",
+  "runtime-turn-started",
+  "task-progress",
+  "task-list",
+  "review-verdict",
+]);
+
 interface HeldDelta {
   readonly text: string;
   readonly template: StreamedDeltaEvent;
@@ -107,12 +126,13 @@ function processStreamedDelta(
   event: StreamedDeltaEvent,
 ): ReadonlyArray<ProviderRuntimeEvent> {
   const sessionKey = String(event.sessionId);
-  const previous = held.get(sessionKey);
+  let previous = held.get(sessionKey);
   const flushed: ProviderRuntimeEvent[] = [];
   let carried = "";
   if (previous !== undefined) {
     if (previous.template.kind !== event.kind) {
       flushed.push(...flushHeldDelta(held, sessionKey));
+      previous = undefined;
     } else {
       carried = previous.text;
       held.delete(sessionKey);
@@ -137,14 +157,23 @@ function processStreamedDelta(
   }
   const safeLength = redacted.length - withheld;
   const tailText = redacted.slice(safeLength);
+  // Never emit two output events with the same `sequence`: only emit a safe
+  // prefix immediately when an earlier unemitted delta template provides a
+  // distinct sequence; otherwise hold the whole combined text under `event`.
+  if (safeLength > 0 && previous !== undefined && previous.template.sequence !== event.sequence) {
+    held.set(sessionKey, {
+      text: tailText,
+      template: event,
+      untouchedOriginal: false,
+    });
+    return [...flushed, { ...previous.template, text: redacted.slice(0, safeLength) }];
+  }
   held.set(sessionKey, {
-    text: tailText,
+    text: redacted,
     template: event,
-    untouchedOriginal: carried.length === 0 && safeLength === 0 && tailText === event.text,
+    untouchedOriginal: carried.length === 0 && redacted === event.text,
   });
-  if (safeLength === 0) return flushed;
-  const safeText = redacted.slice(0, safeLength);
-  return [...flushed, { ...event, text: safeText }];
+  return flushed;
 }
 
 function sliceToCodeUnits(text: string, maxLength: number): string {
@@ -563,6 +592,9 @@ export function redactProviderRuntimeSecrets(driver: ProviderDriver): ProviderDr
                   Stream.map((event): ReadonlyArray<ProviderRuntimeEvent> => {
                     if (event.kind === "text-delta" || event.kind === "reasoning-delta") {
                       return processStreamedDelta(held, event);
+                    }
+                    if (NON_FLUSHING_STREAM_EVENT_KINDS.has(event.kind)) {
+                      return [observeEvent(event)];
                     }
                     const flushed = flushHeldDelta(held, String(event.sessionId));
                     const observed = observeEvent(event);

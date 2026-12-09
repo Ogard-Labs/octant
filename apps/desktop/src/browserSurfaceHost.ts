@@ -4315,13 +4315,21 @@ export function createBrowserSurfaceHost(options: BrowserSurfaceHostOptions) {
           owned.policy,
           request.target,
           requireCredentialField,
+          request.expectedOrigin,
         );
+        if (editable === "wrong-origin") {
+          return {
+            status: "refused",
+            reason: "unapproved-page",
+            message: "The target frame does not match the secret's approved site.",
+          };
+        }
         if (editable === "not-editable") {
           return {
             status: "refused",
             reason: "not-editable",
             message: requireCredentialField
-              ? "The target is not a password or credential input field."
+              ? "The target is not a password or credential input field. Masked Browser handles only fill password or credential-autocomplete inputs; request a visible non-secret field with fields: [{ ..., secret: false }], or ask the person to take over the page."
               : "The target is not an editable input field.",
           };
         }
@@ -4415,13 +4423,21 @@ export function createBrowserSurfaceHost(options: BrowserSurfaceHostOptions) {
             owned.policy,
             request.target,
             requireCredentialField,
+            request.expectedOrigin,
           );
+          if (editable === "wrong-origin") {
+            return {
+              status: "refused",
+              reason: "unapproved-page",
+              message: "The target frame does not match the secret's approved site.",
+            };
+          }
           if (editable === "not-editable") {
             return {
               status: "refused",
               reason: "not-editable",
               message: requireCredentialField
-                ? "The target is not a password or credential input field."
+                ? "The target is not a password or credential input field. Masked Browser handles only fill password or credential-autocomplete inputs; request a visible non-secret field with fields: [{ ..., secret: false }], or ask the person to take over the page."
                 : "The target is not an editable input field.",
             };
           }
@@ -4452,11 +4468,14 @@ export function createBrowserSurfaceHost(options: BrowserSurfaceHostOptions) {
             );
           } catch (error) {
             const detail = error instanceof Error ? error.message : "";
-            if (detail.includes("origin changed")) {
+            if (error instanceof BrowserSecretOriginError || detail.includes("origin changed")) {
               return {
                 status: "refused",
                 reason: "unapproved-page",
-                message: "The page moved to another site before typing the secret.",
+                message:
+                  error instanceof BrowserSecretOriginError
+                    ? error.message
+                    : "The page moved to another site before typing the secret.",
               };
             }
             if (detail.includes("not editable")) {
@@ -5273,6 +5292,12 @@ function originOf(target: string): string | undefined {
   }
 }
 
+class BrowserSecretOriginError extends Error {}
+
+function isSameOriginSecretFrame(url: string, expectedOrigin: string): boolean {
+  return url === "about:blank" || url === "about:srcdoc" || exactHttpOrigin(url) === expectedOrigin;
+}
+
 function exactHttpOrigin(target: string): string | undefined {
   try {
     const parsed = new URL(target);
@@ -5664,6 +5689,7 @@ async function inTargetDocument<T>(
   policy: BrowserContextPolicy,
   target: string,
   use: (document: TargetDocument) => Promise<T>,
+  expectedOrigin?: string,
 ): Promise<T> {
   const { frames: hops, element } = splitBrowserFrameTarget(target);
   if (hops.length === 0) {
@@ -5673,31 +5699,50 @@ async function inTargetDocument<T>(
       offset: { x: 0, y: 0, scaleX: 1, scaleY: 1 },
     });
   }
-  return withFrames(view, policy, async (frames) => {
-    let frame = await frames.top();
-    for (const hop of hops) {
-      const child = await frames.child(frame, hop);
-      if (child.status === "excluded") {
-        throw new Error(
-          "That frame is gone, or its site is outside the sites approved for this page.",
-        );
+  return withFrames(
+    view,
+    policy,
+    async (frames) => {
+      let frame = await frames.top();
+      for (const hop of hops) {
+        const child = await frames.child(frame, hop);
+        if (child.status === "excluded") {
+          if (expectedOrigin !== undefined) {
+            throw new BrowserSecretOriginError(
+              "The target frame does not match the secret's approved site.",
+            );
+          }
+          throw new Error(
+            "That frame is gone, or its site is outside the sites approved for this page.",
+          );
+        }
+        if (
+          expectedOrigin !== undefined &&
+          !isSameOriginSecretFrame(child.frame.url, expectedOrigin)
+        ) {
+          throw new BrowserSecretOriginError(
+            "The target frame does not match the secret's approved site.",
+          );
+        }
+        frame = child.frame;
       }
-      frame = child.frame;
-    }
-    const reached = frame;
-    return use({
-      run: (code) => frames.evaluate(reached, code),
-      element,
-      offset: reached.offset,
-      frame: { frames, frame: reached },
-    });
-  });
+      const reached = frame;
+      return use({
+        run: (code) => frames.evaluate(reached, code),
+        element,
+        offset: reached.offset,
+        frame: { frames, frame: reached },
+      });
+    },
+    expectedOrigin,
+  );
 }
 
 function withFrames<T>(
   view: BrowserSurfaceViewPort,
   policy: BrowserContextPolicy,
   use: (frames: SurfaceFrames) => Promise<T>,
+  expectedOrigin?: string,
 ): Promise<T> {
   const client = view.webContents.debugger;
   return withDebugger(view, (send) =>
@@ -5709,7 +5754,8 @@ function withFrames<T>(
           browserFrameAdmitted(url, {
             allowedOrigins: policy.allowedOrigins,
             signedIn: (policy.profile?.kind ?? "private") !== "private",
-          }),
+          }) &&
+          (expectedOrigin === undefined || isSameOriginSecretFrame(url, expectedOrigin)),
       }),
     ),
   );
@@ -5722,6 +5768,7 @@ async function targetGeometry(
   point: { readonly x: number; readonly y: number } | undefined,
   editable: boolean,
   protectCredentials: boolean,
+  expectedOrigin?: string,
 ): Promise<{ readonly x: number; readonly y: number }> {
   const nonTextTypes = JSON.stringify(BROWSER_NON_TEXT_INPUT_TYPES);
   const hintPattern = JSON.stringify(BROWSER_CREDENTIAL_HINT_SOURCE);
@@ -5748,9 +5795,18 @@ async function targetGeometry(
   if (selector === undefined) throw new Error("Browser action requires a selector or point.");
   // The point is found in the target's own frame, credential check included,
   // and moved by where that frame sits in the page.
-  return inTargetDocument(view, policy, selector, async (target) => {
-    const point = validPoint(
-      await target.run(`(() => {
+  return inTargetDocument(
+    view,
+    policy,
+    selector,
+    async (target) => {
+      const expected = expectedOrigin === undefined ? "undefined" : JSON.stringify(expectedOrigin);
+      const point = validPoint(
+        await target.run(`(() => {
+    const expectedOrigin = ${expected};
+    if (expectedOrigin !== undefined && typeof window !== "undefined" && window.location && window.location.origin !== expectedOrigin) {
+      throw new Error("Browser secret page origin changed.");
+    }
     const element = ${elementExpression(target.element)};
     if (!(element instanceof Element)) throw new Error("Browser target was not found.");
     const tag = element.tagName.toLowerCase();
@@ -5767,12 +5823,14 @@ async function targetGeometry(
     if (rect.width < 1 || rect.height < 1) throw new Error("Browser target is not visible.");
     return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
   })()`),
-    );
-    return {
-      x: target.offset.x + target.offset.scaleX * point.x,
-      y: target.offset.y + target.offset.scaleY * point.y,
-    };
-  });
+      );
+      return {
+        x: target.offset.x + target.offset.scaleX * point.x,
+        y: target.offset.y + target.offset.scaleY * point.y,
+      };
+    },
+    expectedOrigin,
+  );
 }
 
 async function clickTarget(
@@ -5820,7 +5878,8 @@ async function inspectSecretField(
   policy: BrowserContextPolicy,
   selector: string,
   requireCredentialField = true,
-): Promise<"editable" | "not-editable" | "not-found"> {
+  expectedOrigin?: string,
+): Promise<"editable" | "not-editable" | "not-found" | "wrong-origin"> {
   const nonTextTypes = JSON.stringify(BROWSER_NON_TEXT_INPUT_TYPES);
   const credentialAutocomplete = JSON.stringify([
     "current-password",
@@ -5830,9 +5889,16 @@ async function inspectSecretField(
     "cc-csc",
   ]);
   const credentialOnly = requireCredentialField ? "true" : "false";
+  const expected = expectedOrigin === undefined ? "undefined" : JSON.stringify(expectedOrigin);
   try {
-    const verdict = await inTargetDocument(view, policy, selector, (target) =>
-      target.run(`(() => {
+    const verdict = await inTargetDocument(
+      view,
+      policy,
+      selector,
+      (target) =>
+        target.run(`(() => {
+        const expectedOrigin = ${expected};
+        if (expectedOrigin !== undefined && typeof window !== "undefined" && window.location && window.location.origin !== expectedOrigin) return "wrong-origin";
         const element = ${elementExpression(target.element)};
         if (!(element instanceof Element)) return "not-found";
         const tag = element.tagName.toLowerCase();
@@ -5853,9 +5919,13 @@ async function inspectSecretField(
         if (rect.width < 1 || rect.height < 1) return "not-found";
         return "editable";
       })()`),
+      expectedOrigin,
     );
-    return verdict === "editable" || verdict === "not-editable" ? verdict : "not-found";
-  } catch {
+    return verdict === "editable" || verdict === "not-editable" || verdict === "wrong-origin"
+      ? verdict
+      : "not-found";
+  } catch (error) {
+    if (error instanceof BrowserSecretOriginError) return "wrong-origin";
     return "not-found";
   }
 }
@@ -5870,7 +5940,15 @@ async function typeIntoTarget(
   expectedOrigin?: string,
 ): Promise<void> {
   if (value === undefined) throw new Error("Type requires a selector and value.");
-  const point = await targetGeometry(view, policy, selector, undefined, true, protectCredentials);
+  const point = await targetGeometry(
+    view,
+    policy,
+    selector,
+    undefined,
+    true,
+    protectCredentials,
+    expectedOrigin,
+  );
   if (
     expectedOrigin !== undefined &&
     exactHttpOrigin(view.webContents.getURL()) !== expectedOrigin

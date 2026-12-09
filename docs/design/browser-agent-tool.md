@@ -432,19 +432,22 @@ the page, the workspace, or the person is reached.
   2026-12-04 and 2026-12-09). Available in attended Work and Code turns outside
   Plan; Chat, Plan, routines, child runs, and terminal grants refuse it, and
   `steps` batches refuse it. Each Browser handle is bound to the exact HTTP(S)
-  origin shown on the secret card; `type-secret` refuses any other origin
-  (`origin-mismatch`) and refuses handles issued for another consumer
-  (`other-purpose`). For masked fields (`secret: true`), both desktop and
-  headless runtimes admit only visible, enabled, non-readonly
-  `<input type="password">` or `<input type="text"|"tel"|"number">` carrying an
-  explicit credential `autocomplete` token (`current-password`, `new-password`,
-  `one-time-code`, `cc-number`, `cc-csc`) and refuse `<textarea>`,
-  `contenteditable`, `<input type="search">`, and plain `<input type="text">`
-  (re-checking immediately before typing on desktop as well as during
-  inspection). For explicitly non-secret fields (`secret: false`, such as an
-  email field in a multi-field card), visible enabled non-button `<input>`
-  controls are admitted while `<textarea>` and `contenteditable` remain
-  refused. Under Strict each `type-secret` asks the person once naming the site
+  origin shown on the secret card; `type-secret` refuses any other top-level
+  origin (`origin-mismatch`), refuses cross-origin or opaque/sandboxed `<iframe>`
+  targets even when the top-level page matches (`unapproved-page`), and refuses
+  handles issued for another consumer (`other-purpose`). For masked fields
+  (`secret: true`, including any stored, remembered, multi-line, or
+  `account-password` value), both desktop and headless runtimes admit only
+  visible, enabled, non-readonly `<input type="password">` or
+  `<input type="text"|"tel"|"number">` carrying an explicit credential
+  `autocomplete` token (`current-password`, `new-password`, `one-time-code`,
+  `cc-number`, `cc-csc`) and refuse `<textarea>`, `contenteditable`,
+  `<input type="search">`, and plain `<input type="text">` with an actionable
+  note (re-checking origin and target immediately before typing on both desktop
+  and headless runtimes). For explicitly non-secret pasted single-line token
+  fields (`secret: false`, such as an email field in a multi-field card),
+  visible enabled non-button `<input>` controls are admitted while `<textarea>`
+  and `contenteditable` remain refused. Under Strict each `type-secret` asks the person once naming the site
   origin and secret label (never remembered); outside Strict, at every level but
   Plan (maintainer decision, 2026-12-07), no second typing prompt is required
   beyond the person's secret-card answer and any profile site approval. The
@@ -1192,10 +1195,13 @@ needed.
   picking a matching login (or opening the dialog when one matches and no grant
   exists yet) inspects the active top-frame form immediately and offers one
   reviewed **Fill login** action (naming the exact HTTPS origin and port, top
-  frame, profile, scope, selected fields, and submission/return sites) that
-  atomically saves the eight-hour permission and fills under observation
-  exclusion, followed by **Submit sign-in form** (or **Allow without filling**
-  when no password form is visible yet). Under Strict, the separate item review
+  frame, profile, scope defaulting to this thread and page, selected fields,
+  and submission/return sites) that stages and revalidates before saving the
+  eight-hour permission and filling under observation exclusion (revoking the
+  grant if commit does not complete), followed by **Submit sign-in form** (or
+  **Allow without filling** when no password form is visible yet). Under
+  Strict, the streamlined shortcut is refused (`unsupported`, dropping cleanly
+  to multi-step controls if toggled mid-flow) and the separate item review
   (**Allow selected item**), form review (**Review login form**), **Fill
   selected fields**, and **Submit sign-in form** actions remain unchanged.
   **Revoke permission** removes any saved grant. Saving permission records no

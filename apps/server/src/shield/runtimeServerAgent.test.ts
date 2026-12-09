@@ -325,7 +325,7 @@ describe.skipIf(!canRunThrowawaySshd)(
         const includeIndex = config.indexOf("Include ~/.ssh/config");
         expect(includeIndex).toBeGreaterThan(config.indexOf(`Host ${sshd.alias}`));
         expect(config).toContain(
-          `Host * !${sshd.alias} !${sshd.changedHostAlias}\n  Include ~/.ssh/config`,
+          `Host * !${sshd.alias} !${sshd.changedHostAlias}\n  Include ~/.ssh/config\n  Include /etc/ssh/ssh_config`,
         );
 
         // withServerAccess keeps the person's SSH_AUTH_SOCK intact at Full access.

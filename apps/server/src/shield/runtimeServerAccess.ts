@@ -81,23 +81,21 @@ export async function openRuntimeServerAccess(
   if (now.length === 0) return undefined;
   const resolve = options.resolve ?? resolveWithPersonConfig;
   const knownHostLines = options.knownHostLines ?? readKnownHostLines;
-  const prepared: Array<{
-    readonly server: AccessServer;
-    readonly resolved: ResolvedServer;
-    readonly lines: ReadonlyArray<string>;
-  }> = [];
-  for (const server of now) {
-    const resolved = await resolve(server.alias).catch(() => undefined);
-    // A jump host or proxy program would run a program the runtime chose;
-    // that server gets no entry, as it gets no relay for a harness command.
-    if (resolved === undefined || resolved.proxied || !PLAIN_HOSTNAME.test(resolved.hostname)) {
-      continue;
-    }
-    const lines = await knownHostLines(resolved.hostKeyName, resolved.knownHostsFiles).catch(
-      () => [],
-    );
-    prepared.push({ server, resolved, lines });
-  }
+  const preparedEntries = await Promise.all(
+    now.map(async (server) => {
+      const resolved = await resolve(server.alias).catch(() => undefined);
+      // A jump host or proxy program would run a program the runtime chose;
+      // that server gets no entry, as it gets no relay for a harness command.
+      if (resolved === undefined || resolved.proxied || !PLAIN_HOSTNAME.test(resolved.hostname)) {
+        return undefined;
+      }
+      const lines = await knownHostLines(resolved.hostKeyName, resolved.knownHostsFiles).catch(
+        () => [],
+      );
+      return { server, resolved, lines };
+    }),
+  );
+  const prepared = preparedEntries.filter((entry) => entry !== undefined);
   if (prepared.length === 0) return undefined;
   const octantKeys = new Map<string, Buffer>();
   for (const { server } of prepared) {
@@ -169,10 +167,12 @@ export async function openRuntimeServerAccess(
     );
     if (mode === "full-access") {
       // Unregistered hosts and `git` over SSH fall through to the person's own
-      // config; negating registered aliases keeps `~/.ssh/config` directives
-      // (such as `IdentityFile`) from leaking into registered server entries.
+      // config and the system SSH config (`ssh -F` skips `/etc/ssh/ssh_config`
+      // unless included explicitly); negating registered aliases keeps user and
+      // system directives (such as `IdentityFile`) from leaking into registered
+      // server entries.
       const exclusions = prepared.map(({ server }) => `!${server.alias}`).join(" ");
-      entries.push(`Host * ${exclusions}\n  Include ~/.ssh/config`);
+      entries.push(`Host * ${exclusions}\n  Include ~/.ssh/config\n  Include /etc/ssh/ssh_config`);
     }
     await writeFile(join(folder, "config"), `${entries.join("\n")}\n`, { mode: 0o600 });
     await writeSshWrappers(binDirectory, join(folder, "config"));

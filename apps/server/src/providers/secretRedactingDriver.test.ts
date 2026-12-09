@@ -712,12 +712,34 @@ describe("secret redaction at the driver boundary", () => {
       );
       expect(JSON.stringify(charByChar)).not.toContain(secret);
       expect(JSON.stringify(charByChar)).not.toContain(hexLower);
+      const charSequences = charByChar.map((item) => item.sequence);
+      expect(new Set(charSequences).size).toBe(charSequences.length);
+
+      // Mid-stream housekeeping events (liveness, usage) do not flush the held tail early.
+      const acrossHousekeeping = await collect(
+        redactProviderRuntimeSecrets(
+          fixture([
+            event({ kind: "text-delta", sequence: 1, text: "Token is s3cret-Spl" }),
+            event({ kind: "liveness", sequence: 2 }),
+            event({ kind: "usage", sequence: 3, inputTokens: 10, outputTokens: 5 }),
+            event({ kind: "text-delta", sequence: 4, text: "it-Value!" }),
+          ]),
+        ),
+      );
+      expect(
+        acrossHousekeeping
+          .filter((item) => item.kind === "text-delta")
+          .map((item) => item.text)
+          .join(""),
+      ).toBe(`Token is ${SECRET_REDACTION}!`);
+      expect(JSON.stringify(acrossHousekeeping)).not.toContain(secret);
+      expect(acrossHousekeeping.map((item) => item.sequence)).toEqual([2, 3, 4]);
     } finally {
       release();
     }
   });
 
-  it("streams unrelated chunks immediately and flushes partial prefix tails on kind changes and terminal events", async () => {
+  it("streams unrelated chunks immediately and flushes partial prefix tails on kind changes and terminal events without duplicating sequences", async () => {
     const secret = "z9secret-Hold-Tail";
     const release = holdSecretValue(secret);
     try {
@@ -755,7 +777,8 @@ describe("secret redaction at the driver boundary", () => {
         ),
       );
 
-      // Partial prefix tails flush intact before kind transitions and terminal events.
+      // Partial prefix tails flush intact before kind transitions and terminal events,
+      // and every emitted event keeps a unique sequence number.
       const transitioned = await collect(
         redactProviderRuntimeSecrets(
           fixture([
@@ -769,14 +792,12 @@ describe("secret redaction at the driver boundary", () => {
       );
       expect(transitioned.map((item) => item.kind)).toEqual([
         "text-delta",
-        "text-delta",
         "tool-start",
         "text-delta",
-        "text-delta",
-        "reasoning-delta",
         "reasoning-delta",
         "completed",
       ]);
+      expect(transitioned.map((item) => item.sequence)).toEqual([1, 2, 3, 4, 5]);
       const joinedText = transitioned
         .filter((item) => item.kind === "text-delta")
         .map((item) => item.text)
@@ -787,6 +808,24 @@ describe("secret redaction at the driver boundary", () => {
         .map((item) => item.text)
         .join("");
       expect(joinedReasoning).toBe("think z9s");
+
+      // Consecutive partial-prefix deltas emit safe text under the earlier unemitted sequence
+      // and never duplicate any sequence number.
+      const consecutive = await collect(
+        redactProviderRuntimeSecrets(
+          fixture([
+            event({ kind: "text-delta", sequence: 1, text: "alpha z" }),
+            event({ kind: "text-delta", sequence: 2, text: "ebra z" }),
+            event({ kind: "text-delta", sequence: 3, text: "oo." }),
+          ]),
+        ),
+      );
+      expect(
+        consecutive.map((item) => (item.kind === "text-delta" ? item.text : "")).join(""),
+      ).toBe("alpha zebra zoo.");
+      const consecutiveSequences = consecutive.map((item) => item.sequence);
+      expect(new Set(consecutiveSequences).size).toBe(consecutiveSequences.length);
+      expect(consecutiveSequences).toEqual([...consecutiveSequences].sort((a, b) => a - b));
 
       for (const terminal of [
         event({ kind: "interrupted", sequence: 2, message: "stopped" }),

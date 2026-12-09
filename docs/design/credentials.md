@@ -385,9 +385,11 @@
     again at every redemption. The value stays redacted until the consumer says
     it is done or the turn ends. `environment` (default) returns
     `OCTANT_SECRET_<NAME>` for `octant_credential run-with-secret` and writes no
-    file on disk; `account-password` also stays off disk whenever
-    `run-with-secret` is available (using `printf '%s\n' "$OCTANT_SECRET_<NAME>" | sudo -S -p '' <cmd>`
-    through `run-with-secret`). Explicit `file` delivery also writes an
+    file on disk (refused before opening a card when the thread has no local
+    shell or runs on a server Project); `account-password` also stays off disk
+    whenever `run-with-secret` is available (using
+    `printf '%s\n' "$OCTANT_SECRET_<NAME>" | sudo -S -p '' <cmd>` through
+    `run-with-secret`). Explicit `file` delivery also writes an
     owner-only file where the thread's own commands run outside an Octant
     sandbox for ordinary tokens; under Strict, in a sandbox, or for one command,
     nothing is written. Asking again for an active secret returns a new handle
@@ -396,10 +398,11 @@
     opens a card before reaching a command), never crosses origins or purposes,
     and never reuses another turn's secret when it was given for one turn. Below
     Full access and under Strict, if the thread ingested new outside content
-    after the secret was granted, silent reuse is refused and the card opens
-    again (at Full access outside Strict, outside content is recorded only and
-    reuse stays uninterrupted). The same retry key returns the same answer while
-    it is still true.
+    after the secret was granted, silent reuse, `run-with-secret` loans, and
+    handle inspection/redemption are refused until confirmed on a fresh card
+    (at Full access outside Strict, outside content is recorded only and
+    use/reuse stay uninterrupted). The same retry key returns the same answer
+    while it is still true.
   - **Run with a secret.** `run-with-secret` runs one command with the secrets it
     names as `OCTANT_SECRET_<NAME>` variables, for any provider in Code and Work.
     It is asked for as the thread's other commands are: the running turn's level,
@@ -457,10 +460,15 @@
     provider `text-delta` and `reasoning-delta` chunks use a per-session sliding
     prefix-holdback buffer (sharing `longestWithheldPrefix` with PTY streaming)
     so active secrets split across chunks are redacted before emission without
-    delaying unrelated chunks, flushing held tails cleanly on kind transitions,
-    terminal events, and stream close. An agent cannot switch this off: a field
-    it calls not secret is spared only when the person typed it for a token, on
-    one line. Matches are found in the original text and overlapping ones
+    delaying unrelated chunks or duplicating event `sequence` numbers, letting
+    housekeeping events (`liveness`, `usage`, `rate-limit-*`, `retrying`, etc.)
+    pass without flushing held tails and flushing cleanly on item boundaries,
+    kind transitions, terminal events, and stream close. An agent cannot switch
+    this off: a field it calls not secret is spared (for both redaction and
+    Browser non-credential field allowance) only when the person typed or pasted
+    it for a token, on one line; stored (1Password or remembered), multi-line,
+    and `account-password` values always stay secret. Matches are found in the
+    original text and overlapping ones
     replaced as one. An ended value stays redacted, and is kept for nothing
     else, until the host stops (maintainer decision, 2026-11-24): the token
     usually still works and may still be in the agent's context. At most 128
@@ -469,10 +477,12 @@
     access, and most providers below it outside Strict) can read any thread's
     explicit `file` secret, print it, encode it or send it, and may keep a hard
     link. Redaction misses other encodings (letter case, HTML, shell quoting,
-    wrapped base64, hex of keys longer than 256 bytes), pattern-shaped secrets
-    not held by the host if split across streamed chunks, short lines of a
-    multi-line value, values under six characters and plain ones under eight,
-    and tool or approval requests; a value the host no longer keeps; and it is
+    wrapped base64, hex of keys longer than 256 bytes), secrets split across
+    `tool-progress` or `tool-call-content` chunks (those events are redacted
+    per event rather than held back), pattern-shaped secrets not held by the
+    host if split across streamed chunks, short lines of a multi-line value,
+    values under six characters and plain ones under eight, and tool or
+    approval requests; a value the host no longer keeps; and it is
     host-wide, so a value that is an ordinary word is hidden everywhere.
     Anything a runtime shows its model directly is outside it. Consent is to the
     thread, the name, the purpose/origin, and the lifetime, so a repeat request
@@ -613,12 +623,17 @@
     Login item (or opening **Login permission** when one exact-site item
     matches and no permission exists yet) runs `review-browser-credential-fill`
     immediately to inspect the active top-frame form and presents one reviewed
-    **Fill login** action (`allow-and-fill-browser-credential`) that atomically
-    records the eight-hour `browser-credential-grant` and fills the verified
-    username/password fields under the native observation-exclusion reservation
-    epoch; when no unambiguous password form is visible yet (such as a
-    multi-step sign-in), it falls back to **Allow without filling**. Under
-    Strict, the host refuses the streamlined shortcut (`unsupported`) and keeps
+    **Fill login** action (`allow-and-fill-browser-credential`, defaulting to
+    this thread and page scope with an option to widen to the Project on
+    non-Private profiles) that stages and revalidates first, records the
+    eight-hour `browser-credential-grant`, fills the verified username/password
+    fields under the native observation-exclusion reservation epoch, and revokes
+    that grant if commit does not complete; when no unambiguous password form is
+    visible yet (such as a multi-step sign-in), it falls back to **Allow without
+    filling**. Under
+    Strict, the host refuses the streamlined shortcut (`unsupported`, dropping
+    the dialog cleanly back to multi-step controls if Strict turned on mid-flow)
+    and keeps
     the separate item review (**Allow selected item**), form review (**Review
     login form**), and fill (**Fill selected fields**) steps unchanged. In both
     paths, both exact submission and return origins, including ports, must

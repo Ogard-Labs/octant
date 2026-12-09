@@ -76,6 +76,7 @@ export function BrowserCredentialBindingControl(props: BrowserCredentialBindingC
   const [candidates, setCandidates] = useState<CandidateList>();
   const [chosen, setChosen] = useState("");
   const [typing, setTyping] = useState(false);
+  const [streamlinedDisabled, setStreamlinedDisabled] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
   const request = useRef<AbortController | undefined>(undefined);
   const candidateRequest = useRef<AbortController | undefined>(undefined);
@@ -115,7 +116,7 @@ export function BrowserCredentialBindingControl(props: BrowserCredentialBindingC
   }, [openRequest]);
 
   const listed = candidates?.status === "listed" ? candidates.list : undefined;
-  const streamlined = listed?.streamlinedFill === true;
+  const streamlined = listed?.streamlinedFill === true && !streamlinedDisabled;
   // Outside Strict, when one exact-site login matches and no permission is
   // saved yet, inspect the top-frame login form right away so the person can
   // review and fill in a single click.
@@ -211,6 +212,8 @@ export function BrowserCredentialBindingControl(props: BrowserCredentialBindingC
           return;
         }
         setCandidates({ status: "listed", list: result });
+        setStreamlinedDisabled(false);
+        if (result.streamlinedFill === true) setScope("task");
         if (result.candidates.length === 1) setChosen("0");
       })
       .catch(() => {
@@ -378,9 +381,28 @@ export function BrowserCredentialBindingControl(props: BrowserCredentialBindingC
           );
         if (kind === "revoke") setMessage("Login permission revoked.");
       } else if (result.kind === "browser-credential-refused") {
-        setGrants([]);
-        setMessage(result.message);
-        setReview(undefined);
+        if (
+          result.reason === "unsupported" &&
+          (kind === "review-fill" || kind === "allow-and-fill")
+        ) {
+          // Strict turned on mid-flow: drop streamlined state so the person sees
+          // the separate Strict Allow -> Review -> Fill controls immediately.
+          fillPlan.current = undefined;
+          setFillReview(undefined);
+          setFillState("review");
+          setStreamlinedDisabled(true);
+          setReview(undefined);
+          setMessage(result.message);
+        } else {
+          if (kind === "review-fill" || kind === "allow-and-fill") {
+            fillPlan.current = undefined;
+            setFillReview(undefined);
+            setFillState("review");
+          }
+          setGrants([]);
+          setMessage(result.message);
+          setReview(undefined);
+        }
       }
     } catch {
       if (!controller.signal.aborted) {
@@ -588,8 +610,9 @@ export function BrowserCredentialBindingControl(props: BrowserCredentialBindingC
                           className="flex flex-col gap-1"
                           value={chosen}
                           onValueChange={(value) => {
+                            if (pending || loading) return;
                             setChosen(value);
-                            if (streamlined && props.held && !pending && !loading) {
+                            if (streamlined && props.held) {
                               const selected = listed.candidates[Number(value)];
                               if (selected !== undefined) {
                                 autoReviewed.current = true;
@@ -603,7 +626,7 @@ export function BrowserCredentialBindingControl(props: BrowserCredentialBindingC
                               key={`${candidate.item.accountId}/${candidate.item.vaultId}/${candidate.item.itemId}`}
                               className="h-auto justify-start text-left whitespace-normal"
                               value={String(index)}
-                              disabled={pending}
+                              disabled={pending || loading}
                               variant={chosen === String(index) ? "secondary" : "ghost"}
                             >
                               {candidate.title} · {candidate.vaultName} · {candidate.accountName}

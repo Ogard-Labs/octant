@@ -2261,4 +2261,210 @@ describe("browser and computer handle binding", () => {
     context.stop.abort();
     expect(await underStrict).toMatchObject({ status: "cancelled" });
   });
+
+  it("refuses run-with-secret loans and handle redemption after new outside content arrives below Full access or under Strict", async () => {
+    const context = host();
+    context.service.registerConsumer({
+      id: "browser",
+      label: "Browser",
+      purpose: "browser-type-secret",
+    });
+    context.state.authority = {
+      mode: "code",
+      strict: false,
+      commandsConfined: false,
+      fullAccess: false,
+      externalContentIngested: false,
+      externalContentVersion: 0,
+    };
+    const envRequest = request({ delivery: "environment" });
+    await grant(context, envRequest, { lifetime: "1-hour" });
+
+    const browserCaller = {
+      ...context.caller,
+      browserOrigin: () => "https://staging.example.com",
+    };
+    const askedHandle = context.service.request(
+      browserCaller,
+      request({
+        name: "LOGIN_PASSWORD",
+        delivery: "handle",
+        purpose: "browser-type-secret",
+      }),
+    );
+    expect(await save(context.service, { lifetime: "this-turn" })).toEqual({ status: "accepted" });
+    const savedHandle = decodeResult(await askedHandle);
+    expect(savedHandle.status).toBe("saved");
+    const handle =
+      savedHandle.status === "saved" && "handle" in savedHandle ? savedHandle.handle : "";
+
+    // Before new outside content, both loan and handle inspection succeed.
+    expect(
+      context.service.refusesLoan(context.caller, ["DEPLOY_TOKEN"], context.stop.signal),
+    ).toBeUndefined();
+    expect(
+      context.service.inspectHandle({
+        consumerId: "browser",
+        caller: browserCaller,
+        handle,
+        origin: "https://staging.example.com",
+        signal: context.stop.signal,
+      }),
+    ).toMatchObject({ status: "available" });
+
+    // Outside content arrives after grant -> below Full access refuses lend, inspect, and redeem.
+    context.state.authority = {
+      ...context.state.authority,
+      externalContentIngested: true,
+      externalContentVersion: 1,
+    };
+    expect(context.service.refusesLoan(context.caller, ["DEPLOY_TOKEN"], context.stop.signal)).toBe(
+      "expired",
+    );
+    expect(
+      await context.service.lend({
+        caller: context.caller,
+        names: ["DEPLOY_TOKEN"],
+        signal: context.stop.signal,
+      }),
+    ).toEqual({ status: "refused", failure: "expired" });
+    expect(
+      context.service.inspectHandle({
+        consumerId: "browser",
+        caller: browserCaller,
+        handle,
+        origin: "https://staging.example.com",
+        signal: context.stop.signal,
+      }),
+    ).toEqual({ status: "refused", failure: "expired" });
+    expect(
+      await context.service.redeem({
+        consumerId: "browser",
+        caller: browserCaller,
+        handle,
+        origin: "https://staging.example.com",
+        signal: context.stop.signal,
+      }),
+    ).toEqual({ status: "refused", failure: "expired" });
+
+    // Full access outside Strict still permits use after outside content.
+    context.state.authority = {
+      ...context.state.authority,
+      fullAccess: true,
+      strict: false,
+    };
+    const fullLoan = await context.service.lend({
+      caller: context.caller,
+      names: ["DEPLOY_TOKEN"],
+      signal: context.stop.signal,
+    });
+    expect(fullLoan.status).toBe("lent");
+    if (fullLoan.status === "lent") fullLoan.done();
+
+    // Under Strict, even Full access refuses pre-taint loans.
+    context.state.authority = {
+      ...context.state.authority,
+      fullAccess: true,
+      strict: true,
+    };
+    expect(
+      await context.service.lend({
+        caller: context.caller,
+        names: ["DEPLOY_TOKEN"],
+        signal: context.stop.signal,
+      }),
+    ).toEqual({ status: "refused", failure: "expired" });
+
+    // Confirming on a fresh card advances grantedTaintVersion and permits lending again.
+    const refreshed = context.service.request(context.caller, envRequest);
+    expect(await save(context.service, { lifetime: "this-turn" })).toEqual({ status: "accepted" });
+    expect(await refreshed).toMatchObject({ status: "saved" });
+    const afterRefresh = await context.service.lend({
+      caller: context.caller,
+      names: ["DEPLOY_TOKEN"],
+      signal: context.stop.signal,
+    });
+    expect(afterRefresh.status).toBe("lent");
+    if (afterRefresh.status === "lent") afterRefresh.done();
+  });
+
+  it("treats a stored or remembered value in a non-secret handle field as secret when inspecting and redeeming", async () => {
+    const context = host({
+      read: async () => ({ status: "read", value: "stored-secret-value" }),
+    });
+    context.service.registerConsumer({
+      id: "browser",
+      label: "Browser",
+      purpose: "browser-type-secret",
+    });
+    const browserCaller = {
+      ...context.caller,
+      browserOrigin: () => "https://staging.example.com",
+    };
+    const asked = context.service.request(
+      browserCaller,
+      request({
+        name: "LOGIN_FIELDS",
+        delivery: "handle",
+        purpose: "browser-type-secret",
+        fields: [
+          { name: "EMAIL", label: "Email", secret: false },
+          { name: "CODE", label: "Code", secret: false },
+        ],
+      }),
+    );
+    const id = card(context.service).id;
+    expect(
+      await context.service.answer(
+        "window",
+        THREAD,
+        {
+          id,
+          action: "save",
+          lifetime: "this-turn",
+          fields: [
+            { name: "EMAIL", source: "pasted", value: "person@example.com" },
+            {
+              name: "CODE",
+              source: "onepassword",
+              store: "onepassword",
+              reference: "op://Private/Login/code",
+              freshEachUse: false,
+            },
+          ],
+        },
+        { paired: false },
+      ),
+    ).toEqual({ status: "accepted" });
+    const saved = decodeResult(await asked);
+    expect(saved.status).toBe("saved");
+    const handles = saved.status === "saved" && "handles" in saved ? saved.handles : {};
+    expect(
+      context.service.inspectHandle({
+        consumerId: "browser",
+        caller: browserCaller,
+        handle: handles["EMAIL"] ?? "",
+        origin: "https://staging.example.com",
+        signal: context.stop.signal,
+      }),
+    ).toMatchObject({ status: "available", secret: false });
+    expect(
+      context.service.inspectHandle({
+        consumerId: "browser",
+        caller: browserCaller,
+        handle: handles["CODE"] ?? "",
+        origin: "https://staging.example.com",
+        signal: context.stop.signal,
+      }),
+    ).toMatchObject({ status: "available", secret: true });
+    const redeemedCode = await context.service.redeem({
+      consumerId: "browser",
+      caller: browserCaller,
+      handle: handles["CODE"] ?? "",
+      origin: "https://staging.example.com",
+      signal: context.stop.signal,
+    });
+    expect(redeemedCode).toMatchObject({ status: "redeemed", secret: true });
+    if (redeemedCode.status === "redeemed") redeemedCode.done();
+  });
 });
