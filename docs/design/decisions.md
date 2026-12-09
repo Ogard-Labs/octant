@@ -3857,10 +3857,10 @@ Status: Built. Since: 2026-11-21. Detail: [Search queries on a tainted thread](s
 
 ### Browser profiles with cookie import
 
-The person may import cookies from another browser into a Project or Personal profile.
+The person may import cookies from another browser (Safari, Chromium-family, or Firefox-family on macOS) into a Project, Personal, or named account profile, from Settings or a stored profile's Browser toolbar menu.
 
-- Octant never opens another browser's profile in place; only the person's explicit pick brings its cookies in.
-- Import stays at a local window, since the Keychain prompt appears on the Mac (maintainer decision, 2026-11-19). Cookies are never logged, journaled, returned to a window or sent off the Mac.
+- Octant never opens another browser's profile in place; only the person's explicit pick brings its cookies in. Safari uses optional macOS Full Disk Access inside the desktop app with guided System Settings setup; other browsers need no Full Disk Access.
+- Import stays at a local window, since macOS Keychain and Full Disk Access apply on the Mac (maintainer decision, 2026-11-19). Cookies are never logged, journaled, returned to a window or sent off the Mac.
 - The person selects a named account profile at a window or a Full device; other devices and unattended callers are refused. Stores are never exported or synced.
 
 Status: Built. Since: 2026-10-31. Detail: [Browser profiles and extensions: Cookie import](browser-profiles.md#cookie-import).

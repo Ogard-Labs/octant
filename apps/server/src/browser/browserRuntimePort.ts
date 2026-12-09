@@ -313,6 +313,24 @@ export interface BrowserProfileStorePort {
     profile: StoredBrowserProfile,
     cookies: ReadonlyArray<ImportedCookie>,
   ) => Promise<{ readonly imported: number; readonly skipped: number }>;
+  /** Reports whether the desktop app can read Safari's cookie container or needs Full Disk Access. */
+  readonly safariCookieAccess?: () => Promise<
+    "available" | "full-disk-access-required" | "unavailable"
+  >;
+  /**
+   * Reads Safari's cookie container inside the desktop app and writes cookies
+   * directly into the target profile session.
+   */
+  readonly importSafariCookies?: (
+    profile: StoredBrowserProfile,
+    site?: string,
+  ) => Promise<
+    | { readonly status: "imported"; readonly imported: number; readonly skipped: number }
+    | {
+        readonly status: "refused";
+        readonly reason: "full-disk-access-required" | "source-not-found" | "source-unreadable";
+      }
+  >;
 }
 
 /**

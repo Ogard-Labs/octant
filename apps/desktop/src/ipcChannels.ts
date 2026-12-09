@@ -120,6 +120,8 @@ export const DESKTOP_IPC_CHANNELS = {
   windowCaptureList: "octant:window-capture:list",
   windowCapturePermission: "octant:window-capture:permission",
   windowCaptureTake: "octant:window-capture:take",
+  openFullDiskAccessSettings: "octant:system-settings:full-disk-access",
+  revealAppInFinder: "octant:app:reveal-in-finder",
   setProviderCredential: "octant:provider-credential:set",
   listProviderApiKeys: "octant:provider-api-key:list",
   addProviderApiKey: "octant:provider-api-key:add",

@@ -94,6 +94,8 @@ const ROUTES = new Set([
   "/v1/profiles/clear",
   "/v1/extensions/sync",
   "/v1/profiles/import-cookies",
+  "/v1/profiles/safari-access",
+  "/v1/profiles/import-safari-cookies",
 ]);
 /** A batch of cookies is larger than any other request, and is bounded by count too. */
 const IMPORT_BODY_LIMIT = 2 * 1_024 * 1_024;
@@ -461,6 +463,26 @@ async function handleBrokerRequest(
       const cookies = importedCookiesOf(body.cookies);
       if (target === undefined || cookies === undefined) return failure("invalid-request", 400);
       return Response.json(await profiles.importCookies(target, cookies));
+    }
+    if (url.pathname === "/v1/profiles/safari-access") {
+      if (profiles === undefined) return failure("profiles-unavailable", 409);
+      if (Object.keys(body).length > 0) return failure("invalid-request", 400);
+      return Response.json({ status: await profiles.safariCookieAccess() });
+    }
+    if (url.pathname === "/v1/profiles/import-safari-cookies") {
+      if (profiles === undefined) return failure("profiles-unavailable", 409);
+      if (Object.keys(body).some((key) => key !== "profile" && key !== "site")) {
+        return failure("invalid-request", 400);
+      }
+      const target = storedProfileOf(body.profile);
+      const site =
+        body.site === undefined
+          ? undefined
+          : typeof body.site === "string" && body.site.trim().length > 0 && body.site.length <= 512
+            ? body.site.trim()
+            : null;
+      if (target === undefined || site === null) return failure("invalid-request", 400);
+      return Response.json(await profiles.importSafariCookies(target, site));
     }
     if (url.pathname === "/v1/contexts/paired-control") {
       const command = (() => {

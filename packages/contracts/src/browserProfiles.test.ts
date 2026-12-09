@@ -160,7 +160,13 @@ describe("Browser profiles contract", () => {
     expect(decodeBrowserProfilesCommand({ kind: "import-sources" })).toEqual({
       kind: "import-sources",
     });
-    expect(() => decodeBrowserProfilesCommand({ ...command, browser: "safari" })).toThrow();
+    for (const browser of ["safari", "opera", "dia", "zen", "librewolf"] as const) {
+      expect(decodeBrowserProfilesCommand({ ...command, browser })).toEqual({
+        ...command,
+        browser,
+      });
+    }
+    expect(() => decodeBrowserProfilesCommand({ ...command, browser: "unknown" })).toThrow();
     expect(() =>
       decodeBrowserProfilesCommand({ ...command, profile: { kind: "private" } }),
     ).toThrow();
@@ -179,6 +185,26 @@ describe("Browser profiles contract", () => {
         skipped: 1,
       }).kind,
     ).toBe("browser-cookies-imported");
+    expect(
+      decodeBrowserProfilesResult({
+        kind: "browser-cookie-sources",
+        sources: [
+          {
+            browser: "safari",
+            label: "Safari",
+            profiles: [{ id: "default", label: "Default" }],
+            access: "full-disk-access-required",
+          },
+        ],
+      }).kind,
+    ).toBe("browser-cookie-sources");
+    expect(
+      decodeBrowserProfilesResult({
+        kind: "browser-profiles-refused",
+        reason: "full-disk-access-required",
+        message: "Allow Full Disk Access in System Settings.",
+      }).kind,
+    ).toBe("browser-profiles-refused");
     expect(
       decodeBrowserProfilesResult({
         kind: "browser-profiles-refused",

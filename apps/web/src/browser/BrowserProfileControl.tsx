@@ -1,7 +1,7 @@
 import type { BrowserProfileSummary } from "@octant/contracts/browser-profiles";
 import { decodeBrowserProfileChoice } from "@octant/contracts/project-browser";
 import type { BrowserProfileChoice } from "@octant/contracts/project-browser";
-import { EyeOff, FolderOpen, LogOut, UserRound } from "../ui/icons";
+import { EyeOff, FolderOpen, KeyRound, LogOut, UserRound } from "../ui/icons";
 import { useEffect, useRef, useState } from "react";
 import { OctantConfirmDialog } from "../ui/base/OctantConfirmDialog";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
@@ -37,6 +37,8 @@ export interface BrowserProfileControlProps {
   /** A new number asks for the sign-out confirmation, which the folded menu cannot draw itself. */
   readonly signOutRequest?: number;
   readonly onChange: (choice: BrowserProfileChoice) => void;
+  /** Absent where cookie import is unavailable; the menu then omits the action. */
+  readonly onImportCookies?: () => void;
   /** Absent where the host cannot clear a profile; the menu then omits the action. */
   readonly onSignOut?: () => Promise<void> | void;
 }
@@ -115,13 +117,26 @@ export function BrowserProfileControl(props: BrowserProfileControlProps) {
       {props.folded === true ? null : (
         <OctantMenu
           actions={
-            stored && props.onSignOut !== undefined
+            stored
               ? [
-                  {
-                    icon: <LogOut aria-hidden="true" size={14} />,
-                    label: "Sign out of this profile…",
-                    onSelect: () => setConfirmingSignOut(true),
-                  },
+                  ...(props.onImportCookies === undefined
+                    ? []
+                    : [
+                        {
+                          icon: <KeyRound aria-hidden="true" size={14} />,
+                          label: "Import cookies…",
+                          onSelect: () => props.onImportCookies?.(),
+                        },
+                      ]),
+                  ...(props.onSignOut === undefined
+                    ? []
+                    : [
+                        {
+                          icon: <LogOut aria-hidden="true" size={14} />,
+                          label: "Sign out of this profile…",
+                          onSelect: () => setConfirmingSignOut(true),
+                        },
+                      ]),
                 ]
               : []
           }

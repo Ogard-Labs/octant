@@ -35,6 +35,7 @@ import { centeredNativeWindowState } from "./nativeWindowState";
 import { detectOpenInApplications } from "./openInApplications";
 import { createQuitShortcutGuard } from "./quitShortcutGuard";
 import { createWindowCapture } from "./windowCapture";
+import { MACOS_FULL_DISK_ACCESS_SETTINGS_URL, macAppBundlePath } from "./safariCookieImport";
 import { grabWindowFrame } from "./windowFrameGrab";
 import { applyWindowMaterial, windowGlass } from "./windowGlass";
 import {
@@ -311,6 +312,14 @@ export function installNightlyClientSurfaces(options: {
     if (typeof windowId !== "string" || windowId.length === 0 || windowId.length > 256)
       throw new Error("Octant rejected an invalid window to capture.");
     return await windowCapture.capture(windowId);
+  });
+  register(DESKTOP_IPC_CHANNELS.openFullDiskAccessSettings, async () => {
+    if (platform !== "darwin") return;
+    await shell.openExternal(MACOS_FULL_DISK_ACCESS_SETTINGS_URL);
+  });
+  register(DESKTOP_IPC_CHANNELS.revealAppInFinder, async () => {
+    if (platform !== "darwin") return;
+    shell.showItemInFolder(macAppBundlePath(process.execPath));
   });
 
   const saveProof = createBrowserProofSaver<BrowserWindow>({

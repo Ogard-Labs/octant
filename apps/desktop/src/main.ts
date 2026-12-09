@@ -236,6 +236,11 @@ import {
 import { startBrowserRuntimeBroker, type BrowserRuntimeBroker } from "./browserRuntimeBroker";
 import { createBrowserProfileStore } from "./browserProfileStore";
 import {
+  createSafariCookieSource,
+  MACOS_FULL_DISK_ACCESS_SETTINGS_URL,
+  macAppBundlePath,
+} from "./safariCookieImport";
+import {
   createExtensionPopupHost,
   type ExtensionPopupShellWindow,
   type ExtensionPopupView,
@@ -2375,6 +2380,7 @@ async function startDesktopOwnedHost(): Promise<LocalHostDescriptor> {
       sessionFor: (partition) => session.fromPartition(partition),
       closeProfilePages: (profile) => surfaceHost.closeProfileContexts(profile),
       onExtensionSession: (profile) => browserExtensionBridge?.attachProfile(profile),
+      safariCookies: createSafariCookieSource({ home: homedir() }),
     }));
     const extensionPreloadPath = resolve(
       dirname(fileURLToPath(import.meta.url)),
@@ -5028,6 +5034,16 @@ function installIpcHandlers(): void {
     if (typeof windowId !== "string" || windowId.length === 0 || windowId.length > 256)
       throw new Error("Octant rejected an invalid window to capture.");
     return await windowCapture.capture(windowId);
+  });
+  ipcMain.handle(IPC_CHANNELS.openFullDiskAccessSettings, async (event) => {
+    ownedTopLevelWindowContext(event);
+    if (process.platform !== "darwin") return;
+    await shell.openExternal(MACOS_FULL_DISK_ACCESS_SETTINGS_URL);
+  });
+  ipcMain.handle(IPC_CHANNELS.revealAppInFinder, async (event) => {
+    ownedTopLevelWindowContext(event);
+    if (process.platform !== "darwin") return;
+    shell.showItemInFolder(macAppBundlePath(process.execPath));
   });
   ipcMain.handle(IPC_CHANNELS.selectRuntimeBinary, async (event) => {
     return await ownedWindowContext(event).runtimeBinaryPicker(event);

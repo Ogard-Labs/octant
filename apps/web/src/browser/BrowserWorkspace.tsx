@@ -114,6 +114,7 @@ import { useLocalServersController } from "../environment/useLocalServersControl
 import { readRecentBrowserPages, recordRecentBrowserPage } from "./recentBrowserPages";
 import { recallPageFavicon, rememberPageFavicon } from "./pageFavicons";
 import { PageFavicon } from "../shell/PageFavicon";
+import { BrowserCookieImportDialog } from "./BrowserCookieImportDialog";
 import { BrowserProfileControl, browserProfileMenuItems } from "./BrowserProfileControl";
 import {
   BrowserExtensionsButton,
@@ -131,6 +132,7 @@ import {
 import {
   profileChoiceOf,
   readRememberedProfileChoice,
+  webHostnameOf,
   writeRememberedProfileChoice,
 } from "./browserProfileCopy";
 import { makeBrowserToolAction, normalizeBrowserUrl } from "./browserNavigation";
@@ -275,6 +277,7 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
   // The page whose zoom has left 100%, so the return to 100% is announced.
   const [zoomLeftDefault, setZoomLeftDefault] = useState<string>();
   const [signOutRequest, setSignOutRequest] = useState(0);
+  const [importingCookies, setImportingCookies] = useState(false);
   const focusDrawButton = useRef(false);
   const [starting, setStarting] = useState(false);
   const [ownedContextId, setOwnedContextId] = useState<BrowserContextId | undefined>(
@@ -2304,6 +2307,13 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
   };
   const canSignOut =
     !taskProfileApplies && props.client.manageProfiles !== undefined && shownProfile !== "private";
+  const importTargetProfile =
+    storedProfile ?? storedProfileFor(shownProfile, scope?.authority.projectId ?? props.projectId);
+  const canImportCookies =
+    props.client.manageProfiles !== undefined &&
+    nativeSupported &&
+    importTargetProfile !== undefined;
+  const activePageHost = webHostnameOf(committedAddress);
   const moreItems: ReadonlyArray<OctantMenuItem> = [
     ...(folded.has("status")
       ? [
@@ -2328,6 +2338,16 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
             label: `Profile: ${item.label}${item.value === shownProfile ? " (current)" : ""}`,
             value: `profile:${item.value}`,
           })),
+          ...(canImportCookies
+            ? [
+                {
+                  disabled: profileDisabled,
+                  icon: <KeyRound aria-hidden="true" size={16} />,
+                  label: "Import cookies…",
+                  value: "profile-import-cookies",
+                },
+              ]
+            : []),
           ...(canSignOut
             ? [
                 {
@@ -2372,6 +2392,10 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
       return;
     }
     switch (value) {
+      case "profile-import-cookies":
+        if (profileDisabled || !canImportCookies) return;
+        setImportingCookies(true);
+        return;
       case "profile-sign-out":
         if (profileDisabled) return;
         setSignOutRequest((count) => count + 1);
@@ -2454,6 +2478,30 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
         openFind(document.activeElement instanceof HTMLElement ? document.activeElement : null);
       }}
     >
+      <OctantDialogPresence>
+        {importingCookies && importTargetProfile !== undefined ? (
+          <BrowserCookieImportDialog
+            client={props.client}
+            {...(props.hostBridge === undefined ? {} : { hostBridge: props.hostBridge })}
+            initialSite={activePageHost}
+            onClose={(outcome) => {
+              setImportingCookies(false);
+              if (outcome !== undefined) {
+                setMessage(
+                  activeContext && outcome.startsWith("Imported ")
+                    ? `${outcome} Reload the page to use them.`
+                    : outcome,
+                );
+              }
+            }}
+            profile={{
+              profile: importTargetProfile,
+              label: browserProfileLabel(profileChoiceOf(importTargetProfile), accounts),
+              sizeBytes: 0,
+            }}
+          />
+        ) : null}
+      </OctantDialogPresence>
       <OctantDialogPresence>
         {pendingTaskProfile === undefined ? null : (
           <OctantConfirmDialog
@@ -2632,6 +2680,7 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
           projectProfileAvailable
           signOutRequest={signOutRequest}
           signedInPagesAvailable={nativeSupported}
+          {...(canImportCookies ? { onImportCookies: () => setImportingCookies(true) } : {})}
           {...(taskProfileApplies || props.client.manageProfiles === undefined
             ? {}
             : { onSignOut: () => signOutOfProfile() })}

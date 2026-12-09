@@ -97,6 +97,16 @@ function chromiumProfiles(directory: string): ReadonlyArray<InstalledCookieSourc
     ].find((candidate) => existsSync(candidate));
     if (cookiePath !== undefined) profiles.push({ id, label, cookiePath });
   }
+  if (profiles.length === 0) {
+    // Older Opera versions store the primary cookie database directly inside
+    // the data directory instead of a `Default/` subfolder.
+    const rootCookiePath = [join(directory, "Network", "Cookies"), join(directory, "Cookies")].find(
+      (candidate) => existsSync(candidate),
+    );
+    if (rootCookiePath !== undefined) {
+      profiles.push({ id: "Default", label: "Default", cookiePath: rootCookiePath });
+    }
+  }
   return profiles;
 }
 
