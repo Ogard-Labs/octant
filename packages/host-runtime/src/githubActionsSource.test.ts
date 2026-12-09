@@ -298,7 +298,12 @@ describe("recently opened issues and pull requests through the broker", () => {
         issueRow(5, {
           title: `  \u001b[31mred\u0007 ${"t".repeat(400)}`,
           user: { login: "bad\nlogin" },
-          labels: [{ name: "needs\ttriage" }, "plain", { name: "\u0000" }],
+          labels: [
+            { name: "needs\ttriage" },
+            "plain",
+            { name: "\u0000" },
+            { name: "a\u202edc\u200bb\u0085\u2066x\u061c\ufeff" },
+          ],
           body: "first\r\nsecond\tcolumn\u0000end",
         }),
         issueRow(4, { body: long, title: null, user: null }),
@@ -310,7 +315,8 @@ describe("recently opened issues and pull requests through the broker", () => {
     expect(odd?.title.startsWith(" [31mred  t".trim())).toBe(true);
     expect(odd?.title.length).toBeLessThanOrEqual(256);
     expect(odd?.author).toBe("bad login");
-    expect(odd?.labels).toEqual(["needs triage", "plain"]);
+    // Bidi overrides and zero-width characters go; a C1 control becomes a space.
+    expect(odd?.labels).toEqual(["needs triage", "plain", "adcb x"]);
     expect(odd?.body).toBe("first\nsecond\tcolumn end");
     expect(odd?.bodyTruncated).toBe(false);
     expect(huge).toMatchObject({ title: "", author: "", bodyTruncated: true });

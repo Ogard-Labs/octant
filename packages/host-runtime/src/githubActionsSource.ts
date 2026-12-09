@@ -138,6 +138,19 @@ const OPENED_TITLE_MAX = 256;
 const OPENED_LOGIN_MAX = 64;
 const OPENED_LABEL_MAX = 64;
 const controlCharacter = (code: number) => code < 32 || code === 127;
+/** C1 controls, which some terminals and renderers still act on. */
+const lineControlCharacter = (code: number) =>
+  controlCharacter(code) || (code >= 0x80 && code <= 0x9f);
+/**
+ * Bidi overrides and zero-width characters let a stranger's title read one
+ * way on the card and another to the model, or hide a word inside a label.
+ */
+const invisibleCharacter = (code: number) =>
+  code === 0x061c ||
+  (code >= 0x200b && code <= 0x200f) ||
+  (code >= 0x202a && code <= 0x202e) ||
+  (code >= 0x2060 && code <= 0x2069) ||
+  code === 0xfeff;
 /** Cut to `limit` UTF-16 units without leaving half of a surrogate pair behind. */
 function cut(value: string, limit: number): string {
   if (value.length <= limit) return value;
@@ -149,7 +162,8 @@ function cut(value: string, limit: number): string {
 function cleanLine(value: unknown, limit: number): string {
   if (typeof value !== "string") return "";
   const spaced = [...value]
-    .map((character) => (controlCharacter(character.charCodeAt(0)) ? " " : character))
+    .filter((character) => !invisibleCharacter(character.charCodeAt(0)))
+    .map((character) => (lineControlCharacter(character.charCodeAt(0)) ? " " : character))
     .join("");
   return cut(spaced.trim(), limit).trim();
 }
@@ -170,7 +184,10 @@ const cleanLineValid = (value: unknown, limit: number): value is string =>
   typeof value === "string" &&
   value.length <= limit &&
   value === value.trim() &&
-  ![...value].some((character) => controlCharacter(character.charCodeAt(0)));
+  ![...value].some((character) => {
+    const code = character.charCodeAt(0);
+    return lineControlCharacter(code) || invisibleCharacter(code);
+  });
 const cleanBodyValid = (value: unknown): value is string =>
   typeof value === "string" &&
   value.length <= GITHUB_OPENED_ITEM_BODY_MAX_CHARS &&
