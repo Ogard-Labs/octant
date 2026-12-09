@@ -5600,7 +5600,10 @@ and window-authority registration remain required before renderer navigation.
 
 The renderer defers code and styles used only by workspaces such as Browser
 and Canvas until they open, and the sidebar's search results until the first
-search. Shared shell controls keep their styles in the initial load. The command palette uses the Settings page labels from the shell.
+search. The embedded Browser page (its picture, accessibility mirror and text
+input) loads when a page is first shown, and the paired-device control client
+on its first call; a page that cannot load says so in its own slot, with
+Retry. Shared shell controls keep their styles in the initial load. The command palette uses the Settings page labels from the shell.
 Settings loads the full registry of controls and search terms when it opens.
 
 The renderer's first load has a byte budget, recorded in

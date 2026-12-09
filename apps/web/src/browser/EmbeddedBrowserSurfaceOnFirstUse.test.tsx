@@ -1,0 +1,40 @@
+import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+const chunk = vi.hoisted(() => ({ available: false }));
+
+vi.mock("./EmbeddedBrowserSurface", () => ({
+  EmbeddedBrowserSurface: () => {
+    if (!chunk.available) throw new Error("chunk unavailable");
+    return <div>Embedded page</div>;
+  },
+}));
+
+import { EmbeddedBrowserSurfaceOnFirstUse } from "./EmbeddedBrowserSurfaceOnFirstUse";
+
+describe("EmbeddedBrowserSurfaceOnFirstUse", () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it("says in its own slot that the Browser page could not load, and loads it on Retry", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    render(
+      <div>
+        <p>Pane toolbar</p>
+        <EmbeddedBrowserSurfaceOnFirstUse
+          bridge={{}}
+          contextId="context"
+          onState={vi.fn()}
+          overlaySelector=".overlay"
+          threadId="thread"
+        />
+      </div>,
+    );
+    expect(await screen.findByText("The Browser page could not load.")).toBeVisible();
+    expect(screen.getByText("Pane toolbar")).toBeVisible();
+    chunk.available = true;
+    await userEvent.click(screen.getByRole("button", { name: "Retry" }));
+    expect(await screen.findByText("Embedded page")).toBeVisible();
+    expect(screen.queryByText("The Browser page could not load.")).toBeNull();
+  });
+});
