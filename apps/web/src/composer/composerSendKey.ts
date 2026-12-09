@@ -123,13 +123,6 @@ export interface ComposerKeyEvent {
 }
 
 /**
- * What an Enter press asks the composer to do with this prompt.
- *
- * An Enter that commits an input method's text never sends. While Enter
- * sends, Shift+Enter breaks the line; while ⌘↩ sends, Enter and Shift+Enter
- * both do.
- */
-/**
  * Whether a key press is a composer chord. On a Mac, Ctrl+Enter has always
  * done what ⌘↩ does in the composer; it still does for the default ⌘↩ and ⌘⇧↩,
  * while a recorded chord is used as recorded.
@@ -145,6 +138,13 @@ export function pressesComposerChord(
   return sameChord(chordFromEvent({ ...event, ctrlKey: false, metaKey: true }, apple), target);
 }
 
+/**
+ * What an Enter press asks the composer to do with this prompt.
+ *
+ * An Enter that commits an input method's text never sends. While Enter
+ * sends, Shift+Enter breaks the line; while ⌘↩ sends, Enter and Shift+Enter
+ * both do.
+ */
 export function composerEnterIntent(
   event: ComposerKeyEvent,
   sendKey: ComposerSendKey,
