@@ -273,7 +273,9 @@ import {
   HUB_MEMBERSHIP_CHANGED,
   HUB_THREADS_READ,
   HUB_THREAD_ACTION,
+  HUB_THREAD_ACTIONS_GRANT_CHANGED,
   HubThreadActionPayload,
+  HubThreadActionsGrantChangedPayload,
   THREAD_MEMBER_ACTION_SENT,
   ThreadMemberActionSentPayload,
   HubDelegationRecordedPayload,
@@ -1097,6 +1099,7 @@ export function createPhase1RuntimeRegistries(): Phase1RuntimeRegistries {
     .register(HUB_DELEGATION_RECORDED, 1, HubDelegationRecordedPayload)
     .register(HUB_THREADS_READ, 1, HubThreadsReadPayload)
     .register(HUB_THREAD_ACTION, 1, HubThreadActionPayload)
+    .register(HUB_THREAD_ACTIONS_GRANT_CHANGED, 1, HubThreadActionsGrantChangedPayload)
     .register(THREAD_MEMBER_ACTION_SENT, 1, ThreadMemberActionSentPayload)
     .register(AGENT_ACCESS_EVENT_NAMES.grantCreated, 1, AgentGrantCreatedV1)
     .register(AGENT_ACCESS_EVENT_NAMES.grantChanged, 1, AgentGrantChangedV1)

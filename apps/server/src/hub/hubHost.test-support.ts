@@ -29,6 +29,7 @@ import type {
   AppReleaseRing,
   HubDelegationRecordedPayload,
   HubMembershipChangedPayload,
+  HubThreadActionsGrantChangedPayload,
   HubSignInKind,
   PublicForwardAnswer,
   PublicForwardEnvelope,
@@ -323,6 +324,8 @@ export interface HubTestHost {
   readonly schedulerPokes: { count: number };
   readonly state: HubStatePort;
   readonly records: HubMembershipChangedPayload[];
+  /** Changes to what members' agents may do here, kept apart from membership changes. */
+  readonly grantRecords: HubThreadActionsGrantChangedPayload[];
   /** This host's delegations, sent and received, as the delegation routes keep them. */
   readonly delegationState: DelegationStatePort;
   readonly delegationRecords: HubDelegationRecordedPayload[];
@@ -366,6 +369,16 @@ export interface HubTestHost {
   readonly forwardPublicRequest: (
     envelope: PublicForwardEnvelope,
   ) => Promise<PublicForwardAnswer | undefined>;
+}
+
+function isThreadActionsGrantChange(
+  change: HubMembershipChangedPayload | HubThreadActionsGrantChangedPayload,
+): change is HubThreadActionsGrantChangedPayload {
+  return (
+    change.change === "accept-thread-actions-changed" ||
+    change.change === "peer-thread-actions-changed" ||
+    change.change === "peer-grant-level-changed"
+  );
 }
 
 export async function startHubTestHost(input: {
@@ -560,6 +573,14 @@ export async function startHubTestHost(input: {
 
   const state = createHubStateStore(directory);
   const records: HubMembershipChangedPayload[] = [];
+  const grantRecords: HubThreadActionsGrantChangedPayload[] = [];
+  const keep = (change: HubMembershipChangedPayload | HubThreadActionsGrantChangedPayload) => {
+    if (isThreadActionsGrantChange(change)) {
+      grantRecords.push(change);
+    } else {
+      records.push(change);
+    }
+  };
   const transport = createPinnedHubTransport(input.network.networkFor(input.address));
   let gateway: RemoteGateway | undefined;
   const hubPairing = (): HubPairingPort | undefined => {
@@ -607,9 +628,7 @@ export async function startHubTestHost(input: {
     listener: () => listener,
     pairing: hubPairing,
     transport: input.hubTransport?.(transport) ?? transport,
-    record: (change) => {
-      records.push(change);
-    },
+    record: keep,
     onWindowAdmitted: (device) => {
       pairedDeviceAlerts.raise(device);
     },
@@ -643,9 +662,7 @@ export async function startHubTestHost(input: {
         },
       };
     },
-    record: (change) => {
-      records.push(change);
-    },
+    record: keep,
     serverBuildVersion: "0.1.0",
     now: input.now ?? input.wakeClock ?? Date.now,
   });
@@ -1411,6 +1428,7 @@ export async function startHubTestHost(input: {
     schedulerPokes,
     state,
     records,
+    grantRecords,
     delegationState,
     delegationRecords,
     delegating,

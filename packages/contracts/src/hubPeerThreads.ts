@@ -216,3 +216,29 @@ export const decodeThreadMemberActionSentPayload = Schema.decodeUnknownSync(
   ThreadMemberActionSentPayload,
   STRICT_DECODE_OPTIONS,
 );
+
+/**
+ * A change to what members' agents may do on this computer: the hub's own
+ * switch for its members, or one member's Start and steer threads Projects or
+ * level here. It is kept with the hub membership changes, under its own name.
+ */
+export const HUB_THREAD_ACTIONS_GRANT_CHANGED =
+  "hub-and-spokes.thread-actions-grant-changed@1" as const;
+
+export const HubThreadActionsGrantChange = Schema.Literals([
+  "accept-thread-actions-changed",
+  "peer-thread-actions-changed",
+  "peer-grant-level-changed",
+]);
+export type HubThreadActionsGrantChange = typeof HubThreadActionsGrantChange.Type;
+
+export const HubThreadActionsGrantChangedPayload = Schema.Struct({
+  change: HubThreadActionsGrantChange,
+  actingPrincipal: AuditActingPrincipal,
+  memberId: Schema.optional(HubMemberId),
+});
+export type HubThreadActionsGrantChangedPayload = typeof HubThreadActionsGrantChangedPayload.Type;
+export const decodeHubThreadActionsGrantChangedPayload = Schema.decodeUnknownSync(
+  HubThreadActionsGrantChangedPayload,
+  STRICT_DECODE_OPTIONS,
+);

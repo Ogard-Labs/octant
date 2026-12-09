@@ -15,6 +15,7 @@ import {
   type HubJoinResponse,
   type HubGuestAdmissionRequest,
   type HubMembershipChangedPayload,
+  type HubThreadActionsGrantChangedPayload,
   type HubReadThreadsScope,
   type HubStandInHandback,
   type OwnerCandidate,
@@ -109,7 +110,9 @@ export interface HubServiceOptions {
   readonly listener: () => PrivateListenerHostStatus;
   readonly pairing: () => HubPairingPort | undefined;
   readonly transport: HubTransport;
-  readonly record: (change: HubMembershipChangedPayload) => void;
+  readonly record: (
+    change: HubMembershipChangedPayload | HubThreadActionsGrantChangedPayload,
+  ) => void;
   /**
    * A member's window was given its first device here. No person approved it
    * on the hub, so every device connected to the hub is told, by the roster's
