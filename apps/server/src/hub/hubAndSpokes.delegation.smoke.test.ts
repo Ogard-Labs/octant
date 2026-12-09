@@ -1935,7 +1935,12 @@ describe("delegation memory limits", () => {
 describe("an agent's helper request that names another member", () => {
   function agentPort(
     a: HubTestHost,
-    options: { readonly workEnabled?: boolean; readonly projectType?: "work" | "code" } = {},
+    options: {
+      readonly workEnabled?: boolean;
+      readonly projectType?: "work" | "code";
+      /** The parent's clone's remotes; one plain GitHub URL when absent. */
+      readonly remotes?: ReadonlyArray<string>;
+    } = {},
   ) {
     return createAgentRemoteDelegation({
       delegation: a.delegating,
@@ -1943,7 +1948,7 @@ describe("an agent's helper request that names another member", () => {
       isWorkEnabled: () => options.workEnabled ?? true,
       providerKindOf: (providerInstanceId) =>
         providerInstanceId === "claude-here" ? "claude" : undefined,
-      repositoryRemotes: async () => ["https://github.com/acme/widget.git"],
+      repositoryRemotes: async () => options.remotes ?? ["https://github.com/acme/widget.git"],
       // What B's grant lets A's agents do, read over the real grant route.
       grantOf: async (memberId) => {
         const answer = await a.remoteThreads.grant(memberId as HubMemberId);
@@ -2248,6 +2253,40 @@ describe("an agent's helper request that names another member", () => {
     expect(started).toMatchObject({ status: "delegated-remote" });
     expect(String(child.started[0]?.projectId)).toBe(String(sameRepository));
     expect(asked[0]).toEqual(["https://github.com/acme/widget.git"]);
+  });
+
+  it("asks the member which Project shares the clone without the token the clone's URL holds", async () => {
+    const sameRepository = decodeProjectId(randomUUID());
+    const asked: Array<ReadonlyArray<string>> = [];
+    const child = fakeChildHost();
+    const { a, b } = await threeHosts({
+      child: {
+        ...child,
+        host: {
+          ...child.host,
+          projectAuthority: (projectId) =>
+            String(projectId) === String(sameRepository)
+              ? { projectId, modes: ["code"], ceiling: "approval-gated" }
+              : undefined,
+        },
+      },
+      parent: parentRules({ status: "allowed", ceiling: "approval-gated" }),
+      bProjects: () => [{ projectId: sameRepository, name: "Widget" }],
+      bSharesRepository: async (_projectId, remotes) => {
+        asked.push(remotes);
+        return true;
+      },
+    });
+
+    const { targetProjectId: _named, ...unnamed } = request(b, { mode: "code" });
+    const started = await agentPort(a, {
+      projectType: "code",
+      remotes: ["https://x-access-token:s3cr3t@github.com/acme/widget.git?ref=main#top"],
+    }).start(unnamed);
+
+    expect(started).toMatchObject({ status: "delegated-remote" });
+    expect(asked[0]).toEqual(["https://github.com/acme/widget.git"]);
+    expect(JSON.stringify(asked)).not.toContain("s3cr3t");
   });
 
   it("refuses a Project the member does not have, including this host's own id for the parent's Project", async () => {

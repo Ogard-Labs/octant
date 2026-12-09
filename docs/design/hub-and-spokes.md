@@ -1858,7 +1858,8 @@ with the Project list request, B marks each Code Project whose checkout shares
 one (`sameRepository`), and A sends the helper to the one marked Project,
 refusing when there are none or several, with only the Projects' ids, since
 their names are B's text and reach the agent only through `capabilities`. The remotes
-go only to the member named. Waiting on siblings, structured output and the
+go only to the member named, each without the user name, password, query and
+fragment a clone made with a token names in its URL. Waiting on siblings, structured output and the
 parent's conversation stay refused for a helper on another member. A B on an
 earlier build refuses a model or a new level as invalid, which A tells the
 agent as "That computer does not answer this yet". No new event records this;

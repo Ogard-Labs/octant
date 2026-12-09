@@ -33,7 +33,7 @@ import {
   PeerDelegationPosture,
   type RosterMember,
 } from "@octant/contracts";
-import { delegationPostureWithin } from "@octant/domain";
+import { delegationPostureWithin, remoteWithoutCredentials } from "@octant/domain";
 import { Schema } from "effect";
 import { frameExternalContentForModel } from "../context/externalContentFraming";
 import {
@@ -1028,7 +1028,8 @@ export class DelegatingSpokeService {
 
   /**
    * One member's Projects, each Code Project marked when its checkout shares
-   * one of `repositoryRemotes`. The remotes go to that member alone.
+   * one of `repositoryRemotes`. The remotes go to that member alone, and
+   * without the user name, password, query or fragment a URL holds.
    */
   async listTargetFor(
     memberId: string,
@@ -1037,7 +1038,10 @@ export class DelegatingSpokeService {
     if (!(this.#options.members?.() ?? []).includes(memberId)) return undefined;
     return (
       await this.#listOf(memberId, {
+        // A clone made with a token names it in its URL; the member needs
+        // only where the repository lives to match it.
         repositoryRemotes: repositoryRemotes
+          .flatMap((remote) => remoteWithoutCredentials(remote) ?? [])
           .filter((remote) => remote.length <= 2_048)
           .slice(0, 16),
       })
