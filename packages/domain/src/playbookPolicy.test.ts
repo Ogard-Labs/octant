@@ -1,12 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { DEFAULT_PLAYBOOK_LIMITS, type UtcTimestamp } from "@octant/contracts";
-import type {
-  Playbook,
-  PlaybookId,
-  PlaybookRevisionId,
-  PlaybookRun,
-  PlaybookRunId,
-  PlaybookStep,
+import {
+  decodePlaybookStep,
+  type Playbook,
+  type PlaybookId,
+  type PlaybookRevisionId,
+  type PlaybookRun,
+  type PlaybookRunId,
+  type PlaybookStep,
 } from "@octant/contracts/playbook";
 import {
   applyPlaybookCommand,
@@ -148,6 +149,17 @@ describe("playbooks", () => {
       reason: "unsupported-schema-keywords",
       keywords: ["pattern"],
     });
+  });
+
+  it("refuses an ask timeout past a hundred years, whose deadline the journal could not hold", () => {
+    expect(() =>
+      decodePlaybookStep({
+        title: "Ask",
+        instructions: "Ask it.",
+        kind: "ask",
+        question: { choices: ["Yes"], timeoutSeconds: 1e13 },
+      }),
+    ).toThrow();
   });
 
   it("refuses a step that waits for itself or a later step, and an ask step with no question", () => {

@@ -40,6 +40,11 @@ export const MAX_PLAYBOOK_RESULT_SCHEMA_BYTES = 8 * 1_024;
 export const MAX_PLAYBOOK_CHOICE_LENGTH = 256;
 export const MAX_PLAYBOOK_ANSWER_REASON_LENGTH = 1_000;
 export const MAX_PLAYBOOK_FAILURE_DETAIL_LENGTH = 240;
+/**
+ * A hundred years. Not a limit on the author: it keeps a journaled deadline a
+ * four-digit-year timestamp, which a larger timeout would overflow.
+ */
+export const MAX_PLAYBOOK_TIMEOUT_SECONDS = 100 * 365 * 24 * 60 * 60;
 /** Field errors kept with a failed step; the schema check stops at sixteen. */
 export const MAX_PLAYBOOK_FAILURE_ERRORS = 16;
 export const MAX_PLAYBOOK_FAILURE_ERROR_LENGTH = 512;
@@ -69,7 +74,9 @@ export const PlaybookQuestion = Schema.Struct({
   /** Whether an answer may carry a reason. Absent is true. */
   reasonAllowed: Schema.optional(Schema.Boolean),
   /** Seconds the question waits before it is recorded unanswered. Absent waits for ever. */
-  timeoutSeconds: Schema.optional(PositiveInt),
+  timeoutSeconds: Schema.optional(
+    Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: MAX_PLAYBOOK_TIMEOUT_SECONDS })),
+  ),
   /** Whether an agent at Full access may answer or withdraw it. Absent is false. */
   agentsMayAnswer: Schema.optional(Schema.Boolean),
 });
