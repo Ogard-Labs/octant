@@ -158,6 +158,7 @@ export function wireIntegrations(deps: IntegrationsDependencies) {
       port: githubCataloguePort,
       snapshot: (signal) => githubCapabilityService.snapshot(signal),
       resolveProfile: (ref, signal) => githubCapabilityService.resolveReadyProfile(ref, signal),
+      hostProfile: (host, signal) => githubCapabilityService.activeProfileOn(host, signal),
       cacheStats,
     });
     // Harness tool egress rules, proposals, and launch records. Recovery runs

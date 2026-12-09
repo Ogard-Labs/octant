@@ -148,6 +148,30 @@ export class GithubCapabilityService {
       target: { host: matched.host, login: matched.login, active: matched.active },
     };
   }
+  /**
+   * The active signed-in profile on one GitHub host, which `gh` itself uses
+   * for that host. A profile whose git protocol is SSH or whose token sits in
+   * plain-text storage still reads, as it does for `gh` on its own.
+   */
+  async activeProfileOn(
+    host: string,
+    signal: AbortSignal,
+  ): Promise<ResolvedGithubProfileTarget | undefined> {
+    const listed = await this.profiles(signal);
+    if (listed.status !== "ready") return undefined;
+    const matched = listed.profiles.find(
+      (profile) =>
+        profile.active &&
+        profile.host.toLowerCase() === host.toLowerCase() &&
+        (profile.state === "ready" ||
+          profile.state === "non-https" ||
+          profile.state === "insecure-storage"),
+    );
+    return matched === undefined
+      ? undefined
+      : { host: matched.host, login: matched.login, active: true };
+  }
+
   async execute(
     command: GithubAuthenticationCommand,
     signal: AbortSignal,

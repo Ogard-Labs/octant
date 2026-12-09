@@ -59,6 +59,20 @@ describe("GitHub repository read policy", () => {
     });
   });
 
+  it("leaves an Enterprise repository's read to its own host when github.com is signed out", () => {
+    const signedOut = { state: "unauthorized" as const, capabilities: [] };
+    expect(
+      decideGithubAgentRead({
+        ...agentRead,
+        snapshot: signedOut,
+        repositoryHost: "github.acme.example",
+      }),
+    ).toEqual({ decision: "allow", repository: boundRepository, capability: "issues-read" });
+    expect(
+      decideGithubAgentRead({ ...agentRead, snapshot: signedOut, repositoryHost: "github.com" }),
+    ).toMatchObject({ decision: "deny", code: "capability-unavailable" });
+  });
+
   it("denies when no Project repository is bound", () => {
     expect(decideGithubAgentRead({ ...agentRead, projectRepository: undefined })).toEqual({
       decision: "deny",

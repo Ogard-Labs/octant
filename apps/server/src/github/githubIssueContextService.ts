@@ -66,6 +66,7 @@ export interface GithubIssueContextCatalogue {
       readonly number: number;
     },
     signal: AbortSignal,
+    options?: { readonly host?: string },
   ): Promise<GithubCatalogueReadResponse>;
 }
 
@@ -88,6 +89,7 @@ export class GithubIssueContextService {
   readonly #uuid: () => string;
   readonly #isEffective: (() => boolean) | undefined;
   readonly #pendingFramed = new Map<string, FramedExternalContent>();
+  #projectHost: ((projectId: string) => Promise<string>) | undefined;
 
   constructor(options: GithubIssueContextServiceOptions) {
     this.#catalogue = options.catalogue;
@@ -97,17 +99,38 @@ export class GithubIssueContextService {
     this.#isEffective = options.isEffective;
   }
 
+  /**
+   * The GitHub host of a Project's repository, bound once the Project pull
+   * request service exists. A thread started without a Project, or before the
+   * binding, reads its issue on github.com.
+   */
+  bindProjectHost(resolve: (projectId: string) => Promise<string>): void {
+    this.#projectHost = resolve;
+  }
+
+  /**
+   * `projectId` is the Project the new thread starts in. An issue picked for
+   * an Enterprise Project is read on that Project's host, with that host's
+   * own profile; github.com's sign-in gates only github.com.
+   */
   async prepare(
     request: GithubIssueContextRequest,
     signal: AbortSignal,
+    options: { readonly projectId?: string | undefined } = {},
   ): Promise<GithubIssueContextResult> {
     if (this.#isEffective?.() === false) {
       return refused("unavailable");
     }
-    const snapshot = await this.#snapshot(signal);
-    const gate = decideGithubCatalogueRead({ capability: "issues-read", snapshot });
-    if (gate.decision === "deny") {
-      return refused(gate.reason);
+    const host =
+      options.projectId === undefined
+        ? "github.com"
+        : ((await this.#projectHost?.(options.projectId)) ?? "github.com");
+    if (host === "github.com") {
+      const snapshot = await this.#snapshot(signal);
+      const gate = decideGithubCatalogueRead({ capability: "issues-read", snapshot });
+      if (gate.decision === "deny") {
+        return refused(gate.reason);
+      }
     }
     const response = await this.#catalogue.read(
       {
@@ -117,6 +140,7 @@ export class GithubIssueContextService {
         number: request.number,
       },
       signal,
+      { host },
     );
     if (response.kind === "unavailable") {
       return refused(response.reason);
@@ -288,10 +312,11 @@ export async function prepareOptionalIssueContext(
   service: Pick<GithubIssueContextService, "prepare"> | undefined,
   request: GithubIssueContextRequest | undefined,
   signal: AbortSignal,
+  projectId?: string,
 ): Promise<GithubIssueContextResult | { readonly status: "absent" }> {
   if (request === undefined) return { status: "absent" };
   if (service === undefined) return refused("unavailable");
-  return service.prepare(request, signal);
+  return service.prepare(request, signal, { projectId });
 }
 
 export function issueContextFailureCategory(

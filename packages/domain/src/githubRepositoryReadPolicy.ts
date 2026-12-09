@@ -32,6 +32,12 @@ export interface GithubAgentReadInput {
   readonly snapshot: GithubReadCapabilitySnapshot;
   readonly snapshotFreshness: "fresh" | "stale";
   readonly providerToolPolicy: "allowed" | "denied";
+  /**
+   * The GitHub host of the Project's repository; github.com when absent.
+   * `snapshot` describes github.com's sign-in only, so it gates nothing on
+   * another host: that host's own active profile answers the read or refuses.
+   */
+  readonly repositoryHost?: string;
 }
 
 export type GithubAgentReadDecision =
@@ -85,6 +91,9 @@ export function decideGithubAgentRead(input: GithubAgentReadInput): GithubAgentR
     return { decision: "deny", code: "repository-mismatch" };
   }
   if (input.snapshotFreshness !== "fresh") return { decision: "deny", code: "stale-capability" };
+  if (input.repositoryHost !== undefined && input.repositoryHost.toLowerCase() !== "github.com") {
+    return { decision: "allow", repository, capability: input.operation };
+  }
   const gate = decideGithubCatalogueRead({ capability: input.operation, snapshot: input.snapshot });
   if (gate.decision === "deny") {
     return {

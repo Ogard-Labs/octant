@@ -1077,6 +1077,14 @@ export function startOctantServer(
       projectService,
       windowAuthorityStore,
     });
+    // An Enterprise Project's issues and pull requests are read on its own
+    // host; github.com's sign-in never stands in for that host's.
+    githubReadToolService.bindProjectHost((projectId) =>
+      projectPullRequestService.resolveRepositoryHost(projectId),
+    );
+    githubIssueContextService.bindProjectHost((projectId) =>
+      projectPullRequestService.resolveRepositoryHost(decodeProjectId(projectId)),
+    );
     let issueVideoClipTicketSlot:
       | import("./video/videoRoutes").VideoRouteHandler["issueClipTicket"]
       | undefined;

@@ -2805,7 +2805,10 @@ export class CodeService {
             command.modelOptionValues,
           );
         }
-        const preparedIssueContexts = await this.#requireCreateIssueContexts(command);
+        const preparedIssueContexts = await this.#requireCreateIssueContexts(
+          command,
+          command.projectId,
+        );
         const terminalSession = await this.#requireTerminalSession(
           command.terminalSession,
           command.projectId,
@@ -3493,7 +3496,10 @@ export class CodeService {
             command.thread.modelOptionValues,
           );
         }
-        const preparedIssueContexts = await this.#requireCreateIssueContexts(command);
+        const preparedIssueContexts = await this.#requireCreateIssueContexts(
+          command,
+          command.thread.projectId,
+        );
         const terminalSession = await this.#requireTerminalSession(
           command.terminalSession,
           command.thread.projectId,
@@ -7436,11 +7442,14 @@ export class CodeService {
     });
   }
 
-  async #requireCreateIssueContexts(command: {
-    readonly issueContext?: GithubIssueContextRequest | undefined;
-    readonly linearIssueContext?: LinearIssueContextRequest | undefined;
-    readonly terminalSession?: TerminalSessionImportRequest | undefined;
-  }): Promise<{
+  async #requireCreateIssueContexts(
+    command: {
+      readonly issueContext?: GithubIssueContextRequest | undefined;
+      readonly linearIssueContext?: LinearIssueContextRequest | undefined;
+      readonly terminalSession?: TerminalSessionImportRequest | undefined;
+    },
+    projectId: ProjectId,
+  ): Promise<{
     readonly github: GithubIssueContextResult | { readonly status: "absent" };
     readonly linear: LinearIssueContextResult | { readonly status: "absent" };
   }> {
@@ -7462,6 +7471,7 @@ export class CodeService {
       this.#issueContext,
       command.issueContext,
       new AbortController().signal,
+      String(projectId),
     );
     if (github.status === "refused") {
       throw this.#failure(issueContextFailureCategory(github.reason), github.message);
