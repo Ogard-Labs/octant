@@ -822,33 +822,54 @@ function readStoredDelivery(data: string): {
   };
 }
 
-/** A path's segments with array positions dropped: `body.items[2].id` is `body`, `items`, `id`. */
-function pathSegments(path: string): ReadonlyArray<string> {
-  return path.split(".").map((segment) => segment.replace(/\[[^\]]*\]/g, ""));
+/** A cut path's segments, each array position its own: `body.items[2].id` is `body`, `items`, `2`, `id`. */
+function cutPathSegments(path: string): ReadonlyArray<string> {
+  return path.split(".").flatMap((segment) => {
+    const [name = "", ...positions] = segment.split("[");
+    return [name, ...positions.map((position) => position.replace(/\]$/, ""))];
+  });
 }
 
-/** The delivery path a placeholder reads, as the data's `cut` list spells paths. */
-function placeholderPath(name: string): string | undefined {
+/** Stands for every position of a list a placeholder's `[]` segment reads. */
+const ANY_POSITION = "[]";
+
+/**
+ * The segments of the delivery path a placeholder reads, spelled as the data's
+ * `cut` list spells them; `{{request}}` reads every part, so it has none.
+ */
+function placeholderSegments(name: string): ReadonlyArray<string> | undefined {
   if ((WHOLE_PLACEHOLDERS as ReadonlyArray<string>).includes(name))
-    return name === "request" ? undefined : name;
+    return name === "request" ? undefined : [name];
   const expression = readWebhookExpression(name);
   if (expression === undefined) return undefined;
-  if (expression.kind !== "body") return `${expression.kind}.${expression.name}`;
-  return ["body", ...expression.path.map((segment) => segment.name)].join(".");
+  if (expression.kind !== "body") return [expression.kind, expression.name];
+  return [
+    "body",
+    ...expression.path.flatMap((segment) =>
+      segment.each ? [segment.name, ANY_POSITION] : [segment.name],
+    ),
+  ];
 }
 
 /**
  * Whether a placeholder reads anything a cut or loss touched: one path holds
- * the other. `{{request}}` reads every part.
+ * the other. A cut path near its length bound may have lost its end, so its
+ * last segment is matched as the start of a name.
  */
 function placeholderTouchesCut(name: string, cut: ReadonlyArray<string>): boolean {
-  const path = placeholderPath(name);
-  if (path === undefined) return cut.length > 0;
-  const own = pathSegments(path);
+  const own = placeholderSegments(name);
+  if (own === undefined) return cut.length > 0;
   return cut.some((entry) => {
-    const other = pathSegments(entry);
+    const other = cutPathSegments(entry);
+    const shortened = serializedLength(entry) > CUT_PATH_MAX - 4;
     const shared = Math.min(own.length, other.length);
-    return own.slice(0, shared).every((segment, index) => segment === other[index]);
+    return own.slice(0, shared).every((segment, index) => {
+      const theirs = other[index] ?? "";
+      if (segment === theirs) return true;
+      if (segment === ANY_POSITION && /^[0-9]+$/.test(theirs)) return true;
+      if (!shortened || index !== other.length - 1) return false;
+      return segment === ANY_POSITION ? /^[0-9]*$/.test(theirs) : segment.startsWith(theirs);
+    });
   });
 }
 
@@ -942,7 +963,7 @@ export function fillWebhookPlaceholders(
   // The data's cut paths hold the sender's names, so the run is told only
   // which parts lost something, in the host's words.
   const partsCut = DELIVERY_PARTS.filter((part) =>
-    cut.some((path) => pathSegments(path)[0] === part),
+    cut.some((path) => cutPathSegments(path)[0] === part),
   );
   const named = (filled: boolean, touched: boolean) =>
     [

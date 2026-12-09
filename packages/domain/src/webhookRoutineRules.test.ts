@@ -506,6 +506,36 @@ describe("a webhook routine's placeholders", () => {
       expect(text).not.toContain(missingLine);
     });
 
+    it("a placeholder that reads one element of a list the shrink cut", () => {
+      const tags = Array.from({ length: 2_000 }, (_, index) => `t${index}`);
+      const listed = { ...delivery, body: JSON.stringify({ items: [{ tags }] }) };
+      const data = webhookEventData(listed, undefined, 15_000);
+      expect((JSON.parse(data) as { cut: ReadonlyArray<string> }).cut).toContain(
+        "body.items[0].tags",
+      );
+      const text = fillWebhookPlaceholders(
+        "{{body.items.0.tags.1500}} {{body.items[].tags[]}}",
+        data,
+        frame,
+      );
+      expect(text).toContain(maybeCut("{{body.items.0.tags.1500}}"));
+      expect(text).not.toContain(missingLine);
+    });
+
+    it("a placeholder whose value the shrink cut inside a list's element", () => {
+      const listed = {
+        ...delivery,
+        body: JSON.stringify({ items: [{ id: "x".repeat(30_000) }] }),
+      };
+      const data = webhookEventData(listed, undefined, 20_000);
+      expect((JSON.parse(data) as { cut: ReadonlyArray<string> }).cut).toContain(
+        "body.items[0].id",
+      );
+      expect(fillWebhookPlaceholders("{{body.items.0.id}}", data, frame)).toContain(
+        "These placeholders read a part that was cut or lost, so their values may be incomplete: {{body.items.0.id}}.",
+      );
+    });
+
     it("a placeholder outside every cut part still reads as absent", () => {
       const data = webhookEventData({ ...delivery, cut: ["headers"] }, undefined);
       expect(fillWebhookPlaceholders("{{body.missing}}", data, frame)).toContain(
