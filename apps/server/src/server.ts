@@ -2952,6 +2952,7 @@ export function startOctantServer(
       { results: "host-answers" },
     );
     const { settleChildDevices } = wireChildTools({
+      agentRunLiveConversations,
       androidToolchainService,
       appleToolchainService,
       browserCaptures,
@@ -2979,6 +2980,7 @@ export function startOctantServer(
       providerRuntimeRegistry,
       recordAppleEvidence,
       resolveThreadStrict,
+      threadSecretFacts,
       windowAuthorityStore,
       workThreadProjection,
       workThreadsToolsFor,

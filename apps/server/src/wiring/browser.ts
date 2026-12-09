@@ -800,7 +800,19 @@ export function wireBrowser(deps: BrowserDependencies) {
         },
       ),
       recordExternalContentIngestion: (input) => externalContentIngestionStore.record(input),
-      isUnattendedScope: isRoutineHostScope,
+      isUnattendedScope: (windowId, threadId) => {
+        if (!isRoutineHostScope(windowId)) return false;
+        if (threadId === undefined) return true;
+        try {
+          const thread = persistence.readCodeThread(decodeCodeThreadId(String(threadId)));
+          return !(
+            thread !== undefined &&
+            (thread.coordinator === true || thread.coordinatorThreadId !== undefined)
+          );
+        } catch {
+          return true;
+        }
+      },
       // The person's "Let agents download files" switch, read each time: it
       // lives in shell settings, which only a local window writes.
       agentDownloadsEnabled: () =>

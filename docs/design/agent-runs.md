@@ -7,7 +7,10 @@
 A child AgentRun starts only when the thread's agent delegates through
 `octant_agents`, the one child-run tool, offered to an Octant Harness lead and
 to a provider runtime's agent alike. Its operations are `capabilities`,
-`delegate`, `status`, `wait`, `cancel`, and `follow-up`; `wait` with a zero
+`delegate`, `status`, `wait`, `steer`, `cancel`, and `follow-up`; `steer`
+delivers a lead-framed message (`[From parent lead]`) mid-turn to a running
+child (rendered as **From parent** in the child tab, and forwarded to
+`follow-up` for a remote helper), `wait` with a zero
 timeout reads a finished reply without blocking, and `wait` over several
 `runIds` answers when the first settles (`any`) or every one has (`all`, the
 default), collecting each reply once as its child settles. `delegate` may give
@@ -195,9 +198,11 @@ request is a Needs you row naming the parent thread and the child (see
 pending requests across modes); the row has one action, which opens the parent's
 Agents tab on that child, and no way to answer.
 
-Live child steering is optional on a provider connection. Codex uses its
-current-turn steering command; Octant's harness inserts a note after a complete
-tool-results step or response and persists it before acknowledging delivery.
+Live child steering is optional on a provider connection. Claude Code delivers
+a mid-turn user message into its active SDK session while preserving offered
+app tools; Codex uses its current-turn steering command; Octant's harness
+inserts a note after a complete tool-results step or response and persists it
+before acknowledging delivery.
 An ACP agent whose profile steers (Google Antigravity) takes the note as a
 second `session/prompt` on the running turn
 ([Provider runtimes](provider-runtimes.md#approvals-kept-for-the-session-and-steering)).
@@ -235,8 +240,8 @@ call that asked; a Work routine run, which nobody can answer, still refuses.
 The reviewer at Auto does not answer in the person's place.
 
 A finished child's result reaches its parent as a queued delivery turn, or,
-while the parent's turn is running on a runtime that steers (Codex, the Octant
-Harness, an ACP agent whose profile steers) and the result fits the runtime's note limit, as a note steered into
+while the parent's turn is running on a runtime that steers (Claude Code,
+Codex, the Octant Harness, an ACP agent whose profile steers) and the result fits the runtime's note limit, as a note steered into
 that turn (`steer` with `source: "agent-result"`). The parent is marked as
 having read outside content before either, and its approval gates read the
 mark live, so later tools in the same turn act marked; a Code turn reviewed by

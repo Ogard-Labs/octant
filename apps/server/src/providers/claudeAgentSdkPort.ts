@@ -745,6 +745,17 @@ export interface ClaudeUserMessage {
     signal: AbortSignal,
     toolUseId?: string,
   ) => Promise<ManagedToolAnswer>;
+  /**
+   * Keeps the currently offered app-managed tool list and callback intact
+   * instead of replacing them, used when steering an active or held turn.
+   */
+  readonly keepAppTools?: boolean;
+  /**
+   * Mid-turn steering message injected into an active turn. Claude folds it
+   * into the running turn's single result, so cost tracking keeps the active
+   * turn's baseline and pending-input count.
+   */
+  readonly midTurnSteer?: boolean;
 }
 
 export interface ClaudeQueryPort {
@@ -2268,9 +2279,11 @@ export function makeClaudeAgentSdkPort(options: ClaudeAgentSdkPortOptions): Clau
                 onContextDelivered,
                 appManagedTools = [],
                 onAppToolCall,
+                keepAppTools = false,
+                midTurnSteer = false,
               }) =>
                 request(async () => {
-                  if (appManagedTools.length > 0) {
+                  if (!keepAppTools && appManagedTools.length > 0) {
                     if (query?.setMcpServers === undefined || onAppToolCall === undefined) {
                       throw protocol("App tool transport is unavailable.");
                     }
@@ -2318,28 +2331,32 @@ export function makeClaudeAgentSdkPort(options: ClaudeAgentSdkPortOptions): Clau
                       }
                     }
                   }
-                  offeredToolNames = appManagedTools.map((tool) => managedName(tool.name));
-                  answerToolCall = onAppToolCall;
-                  // Read at each prompt, not from the last successful result:
-                  // a resumed session also contains interrupted/failed usage.
-                  // Overlapping inputs have no separable session-cost window.
-                  const separateCostWindow = pendingCostInputs === 0;
-                  pendingCostInputs += 1;
-                  costBaseline = undefined;
-                  const snapshot =
-                    query === undefined || costSnapshotUnavailable
-                      ? undefined
-                      : await askPlanUsage(query);
-                  if (snapshot === undefined) costSnapshotUnavailable = true;
-                  const total = object(object(snapshot)?.session)?.total_cost_usd;
-                  if (
-                    separateCostWindow &&
-                    pendingCostInputs === 1 &&
-                    typeof total === "number" &&
-                    Number.isFinite(total) &&
-                    total >= 0
-                  ) {
-                    costBaseline = total;
+                  if (!keepAppTools) {
+                    offeredToolNames = appManagedTools.map((tool) => managedName(tool.name));
+                    answerToolCall = onAppToolCall;
+                  }
+                  if (!midTurnSteer) {
+                    // Read at each prompt, not from the last successful result:
+                    // a resumed session also contains interrupted/failed usage.
+                    // Overlapping inputs have no separable session-cost window.
+                    const separateCostWindow = pendingCostInputs === 0;
+                    pendingCostInputs += 1;
+                    costBaseline = undefined;
+                    const snapshot =
+                      query === undefined || costSnapshotUnavailable
+                        ? undefined
+                        : await askPlanUsage(query);
+                    if (snapshot === undefined) costSnapshotUnavailable = true;
+                    const total = object(object(snapshot)?.session)?.total_cost_usd;
+                    if (
+                      separateCostWindow &&
+                      pendingCostInputs === 1 &&
+                      typeof total === "number" &&
+                      Number.isFinite(total) &&
+                      total >= 0
+                    ) {
+                      costBaseline = total;
+                    }
                   }
                   const messageId = crypto.randomUUID();
                   issuedMessageIds.add(messageId);

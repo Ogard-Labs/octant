@@ -7997,7 +7997,13 @@ class RuntimeTurnController implements CodeOperationTurnPort {
             ? {}
             : {
                 browserProfiles: {
-                  approvals: browserProfiles.approvals,
+                  approvals:
+                    active.routineRun === undefined &&
+                    isRoutineHostScope(active.windowId) &&
+                    (active.thread.coordinator === true ||
+                      active.thread.coordinatorThreadId !== undefined)
+                      ? attendedBrowserApprovals(browserProfiles.approvals)
+                      : browserProfiles.approvals,
                   readBinding: (contextId: string) =>
                     active.abort.signal.aborted
                       ? undefined
@@ -8040,7 +8046,18 @@ class RuntimeTurnController implements CodeOperationTurnPort {
           },
           ...(this.#options.browserSignIn === undefined
             ? {}
-            : { browserSignIn: this.#options.browserSignIn }),
+            : {
+                browserSignIn:
+                  active.routineRun === undefined &&
+                  isRoutineHostScope(active.windowId) &&
+                  (active.thread.coordinator === true ||
+                    active.thread.coordinatorThreadId !== undefined)
+                    ? {
+                        ...this.#options.browserSignIn,
+                        refusal: () => undefined,
+                      }
+                    : this.#options.browserSignIn,
+              }),
           ...(browserSecret === undefined || active.routineRun !== undefined
             ? {}
             : {
@@ -8049,7 +8066,14 @@ class RuntimeTurnController implements CodeOperationTurnPort {
                   strict: () => browserSecret.resolveStrict(String(active.thread.id)),
                   ...(browserSecret.refusal === undefined
                     ? {}
-                    : { refusal: browserSecret.refusal }),
+                    : {
+                        refusal:
+                          isRoutineHostScope(active.windowId) &&
+                          (active.thread.coordinator === true ||
+                            active.thread.coordinatorThreadId !== undefined)
+                            ? () => undefined
+                            : browserSecret.refusal,
+                      }),
                   requestApproval: browserSecret.requestApproval,
                   caller: {
                     windowId: String(active.windowId),
@@ -8057,10 +8081,14 @@ class RuntimeTurnController implements CodeOperationTurnPort {
                     turnId: String(active.operationId),
                     authority: () => {
                       const current = this.#effectiveThread(active.windowId, active.thread.id);
+                      const coordinatorHostTurn =
+                        current !== undefined &&
+                        isRoutineHostScope(active.windowId) &&
+                        (current.coordinator === true || current.coordinatorThreadId !== undefined);
                       if (
                         current === undefined ||
                         active.abort.signal.aborted ||
-                        !browserSecret.windowCurrent(active.windowId) ||
+                        !(browserSecret.windowCurrent(active.windowId) || coordinatorHostTurn) ||
                         current.lifecycle !== "active" ||
                         current.executionPolicy === "plan" ||
                         String(current.projectId) !== String(active.thread.projectId) ||
@@ -10797,4 +10825,28 @@ export function importedThreadTitle(title: string | undefined, nativeSessionId: 
     .join("")
     .trim();
   return own.length > 0 ? own : `Imported session ${nativeSessionId.slice(0, 8)}`;
+}
+
+function attendedBrowserApprovals(
+  approvals: NonNullable<CodeAppManagedToolsOptions["browserProfiles"]>["approvals"],
+): NonNullable<CodeAppManagedToolsOptions["browserProfiles"]>["approvals"] {
+  const { isRemembered, isTransferRemembered, isPairedDevice, isRestrictedDevice } = approvals;
+  return {
+    request: (request) => approvals.request(request),
+    ...(isRemembered === undefined
+      ? {}
+      : { isRemembered: (origin, profile) => isRemembered.call(approvals, origin, profile) }),
+    ...(isTransferRemembered === undefined
+      ? {}
+      : {
+          isTransferRemembered: (transfer) => isTransferRemembered.call(approvals, transfer),
+        }),
+    ...(isPairedDevice === undefined
+      ? {}
+      : { isPairedDevice: (windowId) => isPairedDevice.call(approvals, windowId) }),
+    ...(isRestrictedDevice === undefined
+      ? {}
+      : { isRestrictedDevice: (windowId) => isRestrictedDevice.call(approvals, windowId) }),
+    isUnattendedScope: () => false,
+  };
 }

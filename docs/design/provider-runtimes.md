@@ -1405,12 +1405,13 @@ opened and counted as background work, so a later background start is never
 labelled as the person's. A steered message goes in as text, the turn's
 context inline as on a runtime without the prompt hook; one that carries
 images is refused with a reason (send them once the turn ends) rather than
-sent without them. `steer` answers `unsupported`
-when no turn is held, and the thread's message queue keeps the message for
-the next turn as it does for any running turn whose runtime does not steer.
-A Work or Code person's turn is never held (it completes with its reply), so
-a message sent into a running Claude Code turn there always waits for the
-next turn. A `Monitor` call that asks for a WebSocket (opened by the
+sent without them. On an active turn (`pendingTurns > 0`, not compacting),
+`steer` delivers the message live into the running Claude Code session while
+preserving its offered app-managed tools and active-turn cost accounting, and
+returns `steered` (maintainer request, 2026-12-09). `steer` answers
+`unsupported` only when no turn is active or held, or while compacting, and
+the thread's message queue keeps the message for the next turn when `steer` is
+not accepted. A `Monitor` call that asks for a WebSocket (opened by the
 runtime process, outside the command sandbox and its network rules) or a
 watch for the whole session is refused before the gate. Plan keeps its
 read-only commands in the foreground: `run_in_background` is refused there.

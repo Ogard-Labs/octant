@@ -15,7 +15,6 @@ import {
 } from "@octant/contracts";
 import {
   OCTANT_CREDENTIAL_TOOL,
-  OCTANT_CREDENTIAL_TOOL_WITHOUT_SECRETS,
   OCTANT_REQUEST_SECRET_TOOL,
 } from "@octant/contracts/credential-request";
 import {
@@ -388,15 +387,18 @@ function octantTools(context: AgentPromptContext): ReadonlyArray<ProviderToolDef
         REPORT_FINISHED_TOOL_DEFINITION,
       ];
     case "chat-child":
-      return [PAST_THREADS_TOOL_DEFINITION, projectMemoryDefinition];
+      return [PAST_THREADS_TOOL_DEFINITION, projectMemoryDefinition, SEND_TO_USER_TOOL_DEFINITION];
     case "work-child":
       return [
         PAST_THREADS_TOOL_DEFINITION,
+        SEND_TO_USER_TOOL_DEFINITION,
         canvasTool("work", "run"),
         delegatedBrowserToolDefinition({ uploads: false, downloads: false }),
         MAC_TOOL,
         projectMemoryDefinition,
         ...mediaTools("work", CHILD_MEDIA),
+        OCTANT_REQUEST_SECRET_TOOL,
+        OCTANT_CREDENTIAL_TOOL,
         // A helper acts as its parent thread at its own level: no board, no
         // start and no move to a worktree, which belong to the thread's own turn.
         threadsToolDefinition([
@@ -422,6 +424,7 @@ function octantTools(context: AgentPromptContext): ReadonlyArray<ProviderToolDef
     case "code-child":
       return [
         PAST_THREADS_TOOL_DEFINITION,
+        SEND_TO_USER_TOOL_DEFINITION,
         canvasTool("code", "run"),
         delegatedBrowserToolDefinition({ uploads: false, downloads: false }),
         MAC_TOOL,
@@ -434,7 +437,8 @@ function octantTools(context: AgentPromptContext): ReadonlyArray<ProviderToolDef
         CODE_DEBUG_TOOL_DEFINITION,
         appleDefinition,
         androidDefinition,
-        OCTANT_CREDENTIAL_TOOL_WITHOUT_SECRETS,
+        OCTANT_REQUEST_SECRET_TOOL,
+        OCTANT_CREDENTIAL_TOOL,
         // As in Work, and with the worktree reads of the Project's checkouts.
         threadsToolDefinition([
           "list",

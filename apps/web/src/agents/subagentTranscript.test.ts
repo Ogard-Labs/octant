@@ -44,15 +44,17 @@ describe("subagentTranscript", () => {
     });
   });
 
-  it("shows what the person sent as their own messages, and a plain resume as a status line", () => {
+  it("shows what the person sent as their own messages, lead steering as from parent, and a plain resume as a status line", () => {
     const items = subagentTranscript([
       entry({ kind: "status", text: "steering: Skip the docs" }),
+      entry({ kind: "status", text: "lead-steering: Ask the lead for email codes instead" }),
       entry({ kind: "status", text: "resume: Continue the work you were doing." }),
       entry({ kind: "status", text: "follow-up: Now fix it" }),
       entry({ kind: "status", text: "Working-time limit: 30 minutes for this attempt." }),
     ]);
     expect(items).toMatchObject([
       { kind: "message", label: "Your steering note", text: "Skip the docs" },
+      { kind: "message", label: "From parent", text: "Ask the lead for email codes instead" },
       { kind: "status", text: "Resumed." },
       { kind: "message", label: "Your follow-up", text: "Now fix it" },
       { kind: "status", text: "Working-time limit: 30 minutes for this attempt." },
@@ -75,5 +77,18 @@ describe("subagentTranscript", () => {
     expect(items[0]).toMatchObject({
       rows: [{ id: "c", state: "completed", summary: "bun run lint" }],
     });
+  });
+
+  it("renders mid-turn notices as standalone replies separate from adjacent assistant deltas", () => {
+    const items = subagentTranscript([
+      entry({ kind: "assistant", text: "Checking staging." }),
+      entry({ kind: "status", text: "notice: 1Password prompt coming up now." }),
+      entry({ kind: "assistant", text: "Continuing after approval." }),
+    ]);
+    expect(items).toMatchObject([
+      { kind: "reply", text: "Checking staging." },
+      { kind: "reply", text: "1Password prompt coming up now." },
+      { kind: "reply", text: "Continuing after approval." },
+    ]);
   });
 });

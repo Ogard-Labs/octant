@@ -320,8 +320,14 @@
     item), including a decline reason the agent's runtime took. That message is never read for a value; the agent is told one was
     sent, and where the runtime does not steer it, it is the next turn. The agent asks with `octant_request_secret` in a Code
     or Work turn started at a window here or at a device this host's person
-    paired at Full; a routine's turn has nobody to answer and is offered none of
-    it, and Plan refuses each use. Its host line and description tell it to open
+    paired at Full, in an interactive coordinator or coordinator-worker turn
+    (never a routine run), and in an attended Code or Work child run outside
+    Plan (where the card appears on the parent thread and Needs you labelled
+    for the subagent, granted secrets stay isolated to the child's run id and
+    revoke when the child settles or loses authority, journal records stay on
+    the parent thread's aggregate for purge, and a message sent to the parent
+    thread closes only the parent's own cards); a routine's turn has nobody to
+    answer and is offered none of it, and Plan refuses each use. Its host line and description tell it to open
     the card directly instead of asking in chat or handing live testing off to
     the person, never to ask for access it already has, and to ask this way for a
     password manager's value (`op read`, `op run`) and run the command with
@@ -333,7 +339,8 @@
     Sign-in card in the stack of cards that ask above the thread's composer,
     submits to `/api/thread-secrets`, which the private listener never forwards
     and which takes a local window alone: the window that raised it, or, for a
-    paired device's card, a window that could drive its thread. A device that
+    paired device's or host-started coordinator/worker turn's card, a window
+    that could drive its thread. A device that
     acts as this host's person (the phone app, a paired browser, or the desktop
     app viewing another computer) reads a thread's cards and answers one on
     `/api/thread-secrets/paired` (maintainer decision, 2026-12-01). That is a
@@ -357,8 +364,10 @@
     address from its output and drops the rest, so nothing a field holds and no
     user name leaves it. It lists at most 1,000 names and says when more were
     there, only while the store is linked and the card waits, and an unlink
-    meanwhile shows nothing. One-time codes, files and empty fields are left
-    out. The address is by id, so a renamed item still answers. The default
+    meanwhile shows nothing. One-time password (`OTP`) fields are listed using
+    the `?attribute=otp` address suffix so `op read` fetches the current code
+    rather than the `otpauth://` seed (and arbitrary query parameters stay
+    refused); files and empty fields are left out. The address is by id, so a renamed item still answers. The default
     account is listed.
   - **Seeing and ending them.** The thread's info panel lists its active
     secrets and Settings › Secret stores lists every thread's, each with its
@@ -424,9 +433,11 @@
     thread with no sandbox, since a sandbox lets nothing raise its privileges; and at
     Full access the `reads-secrets-then-egress` tag reads the command's text, so a
     use is recorded and not tagged.
-  - **Fresh each use.** A 1Password item the person chose to have read at each use is
-    read by the broker as each command starts being prepared or each handle is
-    redeemed. It is written nowhere, and kept nowhere but in what redacts it.
+  - **Fresh each use.** A 1Password item the person chose to have read at each use —
+    and every 1Password `?attribute=otp` one-time code reference, including when
+    remembered — is read by the broker as each command starts being prepared or
+    each handle is redeemed. It is written nowhere, and kept nowhere but in what
+    redacts it.
   - **Remembered secrets.** A secret a person chose to have Octant remember is kept
     for the host, not the thread, so a thread's purge leaves it. A typed value lives
     only in the credential broker's `/v1/thread-secret-credentials/*` namespace

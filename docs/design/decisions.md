@@ -1208,6 +1208,7 @@ A child run starts only when the thread's agent delegates through `octant_agents
 - A helper takes its parent's Strict value, and its grant and answers follow [Subagent authority](#subagent-authority) (maintainer decision, 2026-11-25).
 - A Full access thread's children have no time limit by default; under Strict the limit stays unless lifted (maintainer decision, 2026-11-25).
 - Cancelling never reports completed until each process is confirmed stopped.
+- Leads may steer a running child mid-turn with `octant_agents steer` (framed as `[From parent lead]` and labelled **From parent** in the child tab; Claude Code steers active turns live while preserving offered app tools), and attended children outside Plan may use `octant_request_secret` / `run-with-secret` (secrets isolated to the child's run id, cards on the parent thread, revoked on settlement) and `octant_send_to_user` for mid-turn notices (maintainer request, 2026-12-09).
 
 Status: Built. Detail: [Architecture: Modes: Chat, Work, and Code](agent-runs.md#delegation-and-managed-child-runs).
 
@@ -1284,7 +1285,7 @@ A person may make a Code thread a coordinator: a long-lived thread that starts w
 - `start` is offered only to a current coordinator outside Plan; workers are never coordinators. Starting may be set to Propose for approval by a person.
 - A worker's level is at most the coordinator's unless the person fixed it at creation; a marked coordinator's worker starts marked and takes Full access only outside Strict (maintainer decisions, 2026-11-12, 2026-11-13 and 2026-11-25).
 - Bounds are journaled and set only by a person; hub-introduced or restricted devices are refused.
-- A worker's approvals are answered only by the person through the worker's own path. The coordinator reads workers' child runs as facts only, and its agent gets none of them (maintainer request, 2026-11-11).
+- A worker's approvals are answered only by the person through the worker's own path. Interactive coordinator and worker host turns (never routines) may open `octant_request_secret` cards (answered from any local window for that Project, Needs you, Worker requests, or a paired Full device) and use signed-in `octant_browser` (`sign-in`, `type-secret`, stored profiles). The coordinator reads workers' child runs as facts only, and its agent gets none of them (maintainer requests, 2026-11-11 and 2026-12-09).
 - Fallback moves a stopped worker to its role's next model at most once, with disclosure, and never moves person-started threads or a person's model choice (maintainer decision, 2026-11-15).
 - Coordinators have not run on a real provider or the desktop app; those live checks are on the maintainer live-smoke list.
 
@@ -2897,6 +2898,7 @@ An agent in a Code or Work thread can ask the person for a secret in a private c
 - Every confined launch is denied the secrets folder by a rule the person cannot remove. Nothing is usable before its journal record, which holds no value.
 - A device that acts as the person (the phone app, a paired browser, or the desktop app viewing another computer) answers a card with a typed, pasted or remembered typed value. A linked store stays at the computer, so a 1Password value is copied in the device's own 1Password and pasted, and the agent is told to ask this way rather than run a password manager's command line, as guidance only (maintainer decision, 2026-12-01).
 - Outside Strict, native Browser 1Password fill collapses item selection, top-frame form review, and grant+fill into one reviewed **Fill login** action (falling back to **Allow without filling** when no password form is visible yet); Strict keeps separate review, allow, form review, fill, and submit steps (maintainer decision, 2026-12-09).
+- 1Password browse exposes OTP fields with `?attribute=otp` (fetching live codes rather than the `otpauth://` seed, refusing arbitrary query parameters) and every `?attribute=otp` answer (including remembered) forces fresh-each-use with no file on disk; interactive coordinator/worker turns and attended Code/Work children outside Plan may request thread secrets with child secrets strictly isolated to the child run id (maintainer request, 2026-12-09).
 
 Status: Built. Since: 2026-11-24. Detail: [Architecture: Thread secrets](credentials.md#thread-secrets), [Thread view: Secret cards](thread-view.md#secret-cards) and [Settings: Secret stores](settings.md#secret-stores).
 

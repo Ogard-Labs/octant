@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { join } from "node:path";
 import {
   decodeCodeThreadId,
+  decodeUtcTimestamp,
   decodeWorkThreadId,
   type CodeThread,
   type WorkThread,
@@ -20,7 +21,9 @@ import {
   childCredentialTools,
   childImageTools,
   childMemoryTools,
+  childSendToUserTools,
 } from "../agentRun/agentRunChildAskTools";
+import type { AgentRunLiveConversationStore } from "../agentRun/agentRunLiveConversationStore";
 import {
   childDebugTools,
   childLanguageTools,
@@ -55,6 +58,7 @@ import { modelLabelOf } from "./imageDescriber";
 import type { IntegrationsWiring } from "./integrations";
 import type { ProvidersWiring } from "./providers";
 import type { ServerStart } from "./serverShape";
+import { childThreadSecrets, type ThreadSecretTurnFacts } from "./threadSecrets";
 import type { WorkspaceWiring } from "./workspace";
 import type { WorkWiring } from "./work";
 
@@ -85,6 +89,8 @@ export type ChildToolsDependencies = Pick<ServerStart, "persistence"> &
   Pick<WorkspaceWiring, "keptImageChoices" | "projectMemoryAccess"> & {
     readonly credentialRequests: CredentialRequests;
     readonly structuredOutputs?: StructuredOutputStore;
+    readonly threadSecretFacts?: ThreadSecretTurnFacts;
+    readonly agentRunLiveConversations?: Pick<AgentRunLiveConversationStore, "appendStatus">;
   };
 
 /**
@@ -227,15 +233,45 @@ export function wireChildTools(deps: ChildToolsDependencies): {
         saveGeneratedImageUnder({ root, relativePath, bytes }),
     }),
   );
-  contribute("octant_credential", (host) =>
-    childCredentialTools({
+  contributeChildTools((input: AgentRunChildToolsInput) => {
+    const credentialHost = deps.childToolHost(input, "octant_credential");
+    const secretHost = deps.childToolHost(input, "octant_request_secret");
+    const host = credentialHost ?? secretHost;
+    if (host === undefined) return undefined;
+    const secrets =
+      secretHost === undefined || deps.threadSecretFacts === undefined
+        ? undefined
+        : childThreadSecrets(deps.threadSecretFacts, {
+            host: secretHost,
+            hasHandleConsumer: (purpose) =>
+              purpose === "computer-type-secret" &&
+              deps.threadSecretFacts?.service.hasConsumer(purpose) === true &&
+              deps.childToolHost(input, "octant_computer") !== undefined,
+          });
+    return childCredentialTools({
       host,
       service: deps.credentialRequests,
       operations: deps.credentialOperations,
       readParent: () => parentThread(host),
       windowCurrent: (windowId) =>
         deps.windowAuthorityStore.listWindowIds().some((id) => String(id) === String(windowId)),
-    }),
+      ...(secrets === undefined ? {} : { secrets, resources: childResources }),
+      ...(credentialHost === undefined ? { allowCredentialTool: false } : {}),
+    });
+  });
+  contribute("octant_send_to_user", (host) =>
+    deps.agentRunLiveConversations === undefined
+      ? undefined
+      : childSendToUserTools({
+          host,
+          deliver: (message) => {
+            deps.agentRunLiveConversations?.appendStatus(
+              host.run.id,
+              `notice: ${message}`,
+              decodeUtcTimestamp(new Date().toISOString()),
+            );
+          },
+        }),
   );
   contribute("octant_debug", (host) =>
     childDebugTools({ ...codeInput(host), debug: deps.debugService }),

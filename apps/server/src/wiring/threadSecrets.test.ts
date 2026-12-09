@@ -12,8 +12,11 @@ import {
   type SandboxRestrictionsAuthority,
 } from "../process/sandboxRuntimePolicy";
 import { holdSecretValue } from "../process/secretRedaction";
+import { ROUTINE_HOST_SCOPE_ID } from "../routineHostScope";
+import { childHost } from "../agentRun/agentRunChildTools.test-support";
 import { ThreadSecretService, type ThreadSecretCaller } from "../threadSecrets/threadSecretService";
 import {
+  childThreadSecrets,
   closeSecretCardsOnMessage,
   recordDeclineReasonAsMessageSent,
   codeThreadSecrets,
@@ -337,6 +340,116 @@ describe("where a secret's card may be answered", () => {
     expect(reach().mayAnswer(at(window, false), raised(phone))).toBe(true);
     expect(reach(false).mayAnswer(at(window, false), raised(phone))).toBe(false);
     expect(reach().mayAnswer(at(window, false), raised(otherWindow))).toBe(false);
+  });
+
+  it("lets a local window and a paired Full device answer a coordinator host turn's card", () => {
+    expect(reach().mayAnswer(at(window, false), raised(ROUTINE_HOST_SCOPE_ID))).toBe(true);
+    expect(reach(false).mayAnswer(at(window, false), raised(ROUTINE_HOST_SCOPE_ID))).toBe(false);
+    expect(reach().mayAnswer(at(phone, true), raised(ROUTINE_HOST_SCOPE_ID))).toBe(true);
+    expect(reach().mayAnswer(at(narrowed, true), raised(ROUTINE_HOST_SCOPE_ID))).toBe(false);
+    expect(reach().mayAnswer(at(restricted, true), raised(ROUTINE_HOST_SCOPE_ID))).toBe(false);
+  });
+});
+
+describe("coordinator workers and attended children", () => {
+  it("admits a coordinator worker on the host scope while refusing routine runs and plain host turns", () => {
+    const coordinatorId = "92000000-0000-4000-8000-000000000099";
+    const service = new ThreadSecretService({
+      uuid: () => crypto.randomUUID(),
+      now: () => 0,
+      journal: { record: () => undefined, history: () => ({ open: [], lastLifetimes: new Map() }) },
+      hold: holdSecretValue,
+    });
+    services.push(service);
+    const facts: ThreadSecretTurnFacts = {
+      service,
+      composition: undefined,
+      resolveStrict: () => false,
+      keepsSandbox: () => false,
+      isHarnessProvider: () => false,
+      windowCurrent: (id) => id === windowId,
+      platform: "darwin",
+    };
+    const worker = codeThread({ coordinatorThreadId: coordinatorId });
+    const workerOps = codeThreadSecrets(facts, {
+      windowId: ROUTINE_HOST_SCOPE_ID,
+      thread: worker,
+      readThread: () => worker,
+      folders: ["/project"],
+      routineRun: false,
+    });
+    expect(workerOps).toBeDefined();
+    workerOps?.close();
+
+    // A routine run on a coordinator worker is still refused.
+    expect(
+      codeThreadSecrets(facts, {
+        windowId: ROUTINE_HOST_SCOPE_ID,
+        thread: worker,
+        readThread: () => worker,
+        folders: ["/project"],
+        routineRun: true,
+      }),
+    ).toBeUndefined();
+
+    // A non-coordinator thread on ROUTINE_HOST_SCOPE_ID is still refused.
+    const ordinary = codeThread();
+    expect(
+      codeThreadSecrets(facts, {
+        windowId: ROUTINE_HOST_SCOPE_ID,
+        thread: ordinary,
+        readThread: () => ordinary,
+        folders: ["/project"],
+        routineRun: false,
+      }),
+    ).toBeUndefined();
+  });
+
+  it("wires attended child thread secrets to the child run id with cards on the parent thread and withdraws on close", async () => {
+    const service = new ThreadSecretService({
+      uuid: () => crypto.randomUUID(),
+      now: () => 0,
+      journal: { record: () => undefined, history: () => ({ open: [], lastLifetimes: new Map() }) },
+      hold: holdSecretValue,
+    });
+    services.push(service);
+    const withdrawSpy = vi.spyOn(service, "withdrawThread");
+    const requestSpy = vi
+      .spyOn(service, "request")
+      .mockResolvedValue({ status: "refused", failure: "unavailable", note: "" });
+    const facts: ThreadSecretTurnFacts = {
+      service,
+      composition: undefined,
+      resolveStrict: () => false,
+      keepsSandbox: () => false,
+      isHarnessProvider: () => false,
+      windowCurrent: () => true,
+      platform: "darwin",
+    };
+    expect(childThreadSecrets(facts, { host: childHost({ mode: "chat" }) })).toBeUndefined();
+    expect(childThreadSecrets(facts, { host: childHost({ attended: false }) })).toBeUndefined();
+    expect(childThreadSecrets(facts, { host: childHost({ policy: "plan" }) })).toBeUndefined();
+
+    const host = childHost({ mode: "code", policy: "approval-gated" });
+    const ops = childThreadSecrets(facts, { host });
+    expect(ops).toBeDefined();
+    await ops?.requestSecret({
+      operation: "request-secret",
+      name: "API_KEY",
+      label: "API key",
+      kind: "token",
+      reason: "Verify staging",
+      delivery: "file",
+    });
+    const caller = requestSpy.mock.calls.at(-1)?.[0];
+    expect(caller).toMatchObject({
+      threadId: host.runId,
+      cardThreadId: host.parentThreadId,
+    });
+    expect(caller?.authority()).toMatchObject({ mode: "code", strict: false });
+
+    ops?.close();
+    expect(withdrawSpy).toHaveBeenCalledWith(host.runId);
   });
 });
 

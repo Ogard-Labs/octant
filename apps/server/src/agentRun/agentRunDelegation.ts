@@ -5,6 +5,7 @@ import {
   decodeAgentRunControlRequest,
   decodeAgentRunParentThreadId,
   decodeAgentRunResumeRequest,
+  decodeAgentRunSteerRequest,
   decodeProjectId,
   decodeProviderInstanceId,
   decodeProviderModelId,
@@ -384,7 +385,7 @@ export interface AgentRunDelegationRouting {
 export interface AgentRunDelegationOptions {
   readonly admission: AgentRunControlAdmissionDependencies;
   readonly orchestration: Pick<AgentRunOrchestrationService, "start"> &
-    Partial<Pick<AgentRunOrchestrationService, "resume" | "waitsForProviderSlot">>;
+    Partial<Pick<AgentRunOrchestrationService, "resume" | "steer" | "waitsForProviderSlot">>;
   readonly persistence: Pick<AgentRunPersistenceService, "getById">;
   readonly mode: OctantMode;
   readonly parentThreadId: string;
@@ -1284,6 +1285,104 @@ export async function followUpAgentRunDelegation(
       return { status: "refused", reason: error.reason, message: error.message };
     throw error;
   }
+}
+
+export interface AgentRunSteerInput {
+  readonly runId: string;
+  readonly message: string;
+}
+
+export type AgentRunSteerResult =
+  | {
+      readonly status: "steered";
+      readonly runId: string;
+      readonly version: number;
+    }
+  | { readonly status: "refused"; readonly reason: string; readonly message?: string };
+
+/**
+ * Sends a live mid-turn steering update from a parent thread's agent to a
+ * currently running managed child, so the child can adjust after new input
+ * from the person without waiting to finish or restarting.
+ */
+export async function steerAgentRunDelegation(
+  options: AgentRunDelegationOptions,
+  input: AgentRunSteerInput,
+  signal?: AbortSignal,
+): Promise<AgentRunSteerResult> {
+  const refusal = await helperSteerRefusal(
+    options,
+    { startsTurnHere: false, mayAsk: true },
+    signal,
+  );
+  if (refusal !== undefined) return { status: "refused", ...refusal };
+  let decoded: ReturnType<typeof decodeAgentRunSteerRequest>;
+  try {
+    decoded = decodeAgentRunSteerRequest({
+      runId: input.runId,
+      expectedVersion: 1,
+      message: input.message,
+    });
+  } catch {
+    return { status: "refused", reason: "invalid-steer" };
+  }
+  const run = options.persistence.getById(decoded.runId);
+  if (run === undefined || String(run.parentThreadId) !== options.parentThreadId) {
+    return { status: "refused", reason: "run-not-found" };
+  }
+  const parent = options.admission.authorizeCreation({
+    parentThreadId: run.parentThreadId,
+    windowId: options.windowId,
+  });
+  if (
+    parent === undefined ||
+    parent.parentMode !== options.mode ||
+    parent.parentMode !== run.routingReceipt.mode ||
+    String(parent.workspaceParent.threadId) !== options.parentThreadId ||
+    parent.parentRoute.projectId !== run.routingReceipt.projectId ||
+    !parent.parentAuthority.subagents ||
+    !parent.liveAuthority.subagents
+  ) {
+    return { status: "refused", reason: "unauthorized" };
+  }
+  if (run.executionKind !== "octant-managed") {
+    return {
+      status: "refused",
+      reason: "unsupported-transition",
+      message: "Only an Octant-managed running child can be steered.",
+    };
+  }
+  if (run.lifecycleStatus === "completed") {
+    return {
+      status: "refused",
+      reason: "unsupported-transition",
+      message: "This child has already completed; use follow-up to continue it.",
+    };
+  }
+  if (run.lifecycleStatus !== "running") {
+    return {
+      status: "refused",
+      reason: "unsupported-transition",
+      message: `Cannot steer a child while its status is ${run.lifecycleStatus}.`,
+    };
+  }
+  if (options.orchestration.steer === undefined) {
+    return {
+      status: "refused",
+      reason: "steer-unavailable",
+      message: "This host cannot steer live child runs.",
+    };
+  }
+  const result = await options.orchestration.steer({
+    runId: run.id,
+    expectedVersion: run.version,
+    message: decoded.message,
+    source: "lead",
+  });
+  if (result.kind === "run-command-failed") {
+    return { status: "refused", reason: result.reason, message: result.message };
+  }
+  return { status: "steered", runId: String(run.id), version: result.run.version };
 }
 
 /** Record exactly the reply generation returned by a parent tool, before disclosing it. */

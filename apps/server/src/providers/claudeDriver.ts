@@ -3661,7 +3661,7 @@ function makeConnection(
     const steerHeldTurn = (state: SessionState, held: ClaudeHeldTurn, text: string) => {
       if (!held.runtimeTurnOpen) held.steered = true;
       held.idle = false;
-      return state.query.send({ text }).pipe(
+      return state.query.send({ text, keepAppTools: true }).pipe(
         Effect.as("steered" as const),
         Effect.tapError(() =>
           Effect.sync(() => {
@@ -5764,12 +5764,20 @@ function makeConnection(
         if (state === undefined || state.terminal || state.released) {
           return Effect.fail(failure("protocol", "Claude session is not active."));
         }
-        // Only a held turn takes a message without starting another turn of
-        // the person's; anything else is queued by the caller.
-        if (state.heldTurn === undefined || state.compaction !== undefined) {
+        if (state.compaction !== undefined) {
           return Effect.succeed("unsupported" as const);
         }
-        return steerHeldTurn(state, state.heldTurn, message);
+        if (state.heldTurn !== undefined) {
+          return steerHeldTurn(state, state.heldTurn, message);
+        }
+        // Only an active turn accepts a mid-turn steer; an idle session starts
+        // a normal turn through `send` instead.
+        if (state.pendingTurns === 0) {
+          return Effect.succeed("unsupported" as const);
+        }
+        return state.query
+          .send({ text: message, keepAppTools: true, midTurnSteer: true })
+          .pipe(Effect.as("steered" as const));
       },
       send: (input) => {
         const state = sessions.get(input.sessionId);

@@ -1,13 +1,19 @@
 import type { CodeThread, ImageJob, WindowId } from "@octant/contracts";
 import { decodeImageGenerationScopeId } from "@octant/contracts";
+import { OCTANT_REQUEST_SECRET_TOOL } from "@octant/contracts/credential-request";
 import type { CredentialOperation } from "@octant/plugin-api/credential-request";
 import type { CredentialRequests } from "../credentials/credentialRequests";
 import { registeredCredentialOperations } from "../credentials/credentialRequestTools";
 import { createCredentialTool } from "../credentials/credentialTool";
 import { createThreadImageAgentTools } from "../image/imageAgentTools";
+import {
+  createSendToUserTools,
+  type MidTurnMessageDeliveryResult,
+} from "../midTurnMessage/sendToUserTools";
 import type { ProjectMemoryAccess } from "../projectMemory/projectMemoryAccess";
 import type { AppManagedToolSet } from "../providers/appManagedToolSet";
-import { ROUTINE_HOST_SCOPE_ID } from "../routineHostScope";
+import { isRoutineHostScope, ROUTINE_HOST_SCOPE_ID } from "../routineHostScope";
+import type { ThreadSecretOperations } from "../threadSecrets/threadSecretTools";
 import {
   whileChildHolds,
   whileChildRuns,
@@ -108,10 +114,16 @@ export function childImageTools(
 }
 
 /**
- * `octant_credential` for an attended Code child outside Plan: registered
- * operations only, each on its own one-use card in the parent's conversation.
- * A saved command runs in a thread's checkout under that thread's own command
- * policy, so a child is offered none, and no secret of a thread's reaches it.
+ * `octant_credential` and `octant_request_secret` for an attended Code or Work
+ * child outside Plan.
+ *
+ * Registered operations stay Code-only and open a one-use card on the parent's
+ * conversation; saved commands stay withheld from children. When `secrets` is
+ * supplied, the child may request its own isolated secrets via
+ * `octant_request_secret` (and run commands with them via `run-with-secret` in
+ * Code): the card appears on the parent thread where the person answers it,
+ * the granted values stay strictly keyed to the child's run id, and everything
+ * it held is revoked when the child settles or loses authority.
  */
 export function childCredentialTools(input: {
   readonly host: AgentRunChildToolHost;
@@ -119,34 +131,98 @@ export function childCredentialTools(input: {
   readonly operations: () => ReadonlyArray<CredentialOperation>;
   readonly readParent: () => CodeThread | undefined;
   readonly windowCurrent: (windowId: WindowId) => boolean;
+  readonly secrets?: ThreadSecretOperations | undefined;
+  readonly resources?: AgentRunChildResources | undefined;
+  /** False when the parent's allowlist permits `octant_request_secret` only. */
+  readonly allowCredentialTool?: boolean | undefined;
+}): AppManagedToolSet | undefined {
+  const { host, secrets } = input;
+  const windowId = host.window();
+  if (!host.attended() || windowId === undefined) return undefined;
+  const parent = host.mode === "code" ? input.readParent() : undefined;
+  const registered =
+    host.mode === "code" && parent !== undefined && input.allowCredentialTool !== false
+      ? registeredCredentialOperations({
+          service: input.service,
+          windowId: String(windowId),
+          thread: parent,
+          // The card waits on the parent's thread at the child's own level.
+          readThread: () => {
+            const thread = input.readParent();
+            return thread === undefined || !host.current()
+              ? undefined
+              : { ...thread, executionPolicy: host.executionPolicy };
+          },
+          operations: input.operations,
+          windowCurrent: () => {
+            const owner = host.window();
+            return (
+              owner !== undefined &&
+              String(owner) === String(windowId) &&
+              input.windowCurrent(owner)
+            );
+          },
+        })
+      : undefined;
+  if (registered === undefined && secrets === undefined) return undefined;
+  const composed = createCredentialTool({
+    ...(registered === undefined ? {} : { registered }),
+    ...(secrets === undefined ? {} : { secrets }),
+  });
+  const tools: AppManagedToolSet =
+    input.allowCredentialTool === false && secrets !== undefined
+      ? {
+          ...composed,
+          definitions: composed.definitions.filter(
+            (definition) => definition.name === OCTANT_REQUEST_SECRET_TOOL.name,
+          ),
+          execute: (call) =>
+            call.name === OCTANT_REQUEST_SECRET_TOOL.name
+              ? composed.execute(call)
+              : Promise.resolve({
+                  result: {
+                    error: "tool-not-allowed",
+                    message: "octant_credential is not allowed.",
+                  },
+                  isError: true,
+                }),
+        }
+      : composed;
+  if (tools.definitions.length === 0) return undefined;
+  if (secrets !== undefined && input.resources !== undefined) {
+    return whileChildRuns({
+      host,
+      resources: input.resources,
+      tools,
+      acquire: () => async () => {
+        secrets.close();
+      },
+    });
+  }
+  return whileChildHolds(host, tools);
+}
+
+/**
+ * `octant_send_to_user` for a child run with a live person-facing window.
+ * Plan-safe: writes a sanitized notice to the child's live conversation so the
+ * person gets immediate heads-ups (for example, before a 1Password prompt or
+ * long staging step) without waiting for the child to finish.
+ */
+export function childSendToUserTools(input: {
+  readonly host: AgentRunChildToolHost;
+  readonly deliver: (
+    message: string,
+  ) => Promise<MidTurnMessageDeliveryResult> | MidTurnMessageDeliveryResult;
 }): AppManagedToolSet | undefined {
   const { host } = input;
   const windowId = host.window();
-  const parent = input.readParent();
-  if (host.mode !== "code" || !host.attended() || windowId === undefined || parent === undefined)
-    return undefined;
-  const tools = createCredentialTool({
-    registered: registeredCredentialOperations({
-      service: input.service,
-      windowId: String(windowId),
-      thread: parent,
-      // The card waits on the parent's thread at the child's own level.
-      readThread: () => {
-        const thread = input.readParent();
-        return thread === undefined || !host.current()
-          ? undefined
-          : { ...thread, executionPolicy: host.executionPolicy };
-      },
-      operations: input.operations,
-      windowCurrent: () => {
-        const owner = host.window();
-        return (
-          owner !== undefined && String(owner) === String(windowId) && input.windowCurrent(owner)
-        );
-      },
+  if (windowId === undefined || isRoutineHostScope(windowId)) return undefined;
+  return whileChildHolds(
+    host,
+    createSendToUserTools({
+      deliver: input.deliver,
     }),
-  });
-  return tools.definitions.length === 0 ? undefined : whileChildHolds(host, tools);
+  );
 }
 
 /**

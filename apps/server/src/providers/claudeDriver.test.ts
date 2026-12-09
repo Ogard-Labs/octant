@@ -9956,10 +9956,19 @@ describe("Claude background work", () => {
     await acquired.close();
   });
 
-  it("refuses to steer when no turn is held, so the message queue keeps it", async () => {
-    const { acquired } = await startTurn();
+  it("steers a message directly into an active turn while keeping its app tools, and refuses once the session is idle", async () => {
+    const { acquired, query, collected } = await startTurn();
     expect(
-      await Effect.runPromise(acquired.connection.steer!({ sessionId, message: "later" })),
+      await Effect.runPromise(
+        acquired.connection.steer!({ sessionId, message: "handle QA emails from the lead" }),
+      ),
+    ).toBe("steered");
+    expect(query.sent).toEqual(["run the tests", "handle QA emails from the lead"]);
+    await query.emit(text("Noted."));
+    await query.emit(completed(sdk));
+    await collected;
+    expect(
+      await Effect.runPromise(acquired.connection.steer!({ sessionId, message: "too late" })),
     ).toBe("unsupported");
     await acquired.close();
   });

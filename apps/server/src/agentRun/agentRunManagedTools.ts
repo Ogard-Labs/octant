@@ -27,6 +27,7 @@ import {
   collectAgentRunResult,
   recordAgentRunResultConsumption,
   startAgentRunDelegation,
+  steerAgentRunDelegation,
   type AgentRunDelegationOptions,
   type AgentRunDelegationRouting,
   type AgentsToolTarget,
@@ -53,7 +54,7 @@ export type { AgentsToolTarget } from "./agentRunDelegation";
 export interface AgentsManagedToolsOptions {
   readonly admission: AgentRunControlAdmissionDependencies;
   readonly orchestration: Pick<AgentRunOrchestrationService, "start" | "cancelLeafFirst"> &
-    Partial<Pick<AgentRunOrchestrationService, "resume" | "waitsForProviderSlot">>;
+    Partial<Pick<AgentRunOrchestrationService, "resume" | "steer" | "waitsForProviderSlot">>;
   readonly persistence: Pick<
     AgentRunPersistenceService,
     "parentSummary" | "getById" | "resultText"
@@ -200,13 +201,22 @@ const REMOTE_CANCEL_PENDING_MESSAGE =
 export const AGENTS_TOOL_DEFINITION = {
   name: AGENTS_TOOL_NAME,
   description:
-    "Delegate parts of this task to child agent runs the host owns and supervises; each appears in the Agents surface, where the person can watch and stop it. capabilities lists the provider models you may target, the enabled providers you may not with why (unavailableTargets), and whether delegation is open; pick a target from it rather than naming one you have not seen. delegate starts one child with a bounded, standalone task (objective, expected output, boundaries) and returns its runId; independent children run in parallel, and after names existing siblings whose results a child needs, so it starts once they all completed and receives their replies. compareGroup gives sibling children the same short label when a person should compare their results side by side; the host only groups them and ranks nothing. status lists this thread's children without consuming their replies. wait blocks up to timeoutMs for one child (runId) and returns its reply once it completed, or for several (runIds) until the first settles (waitFor any) or all have (waitFor all), returning each settled reply and the ids still pending (timeoutMs 0 reads finished replies without waiting); status lists helpers on other members as remoteChildren; wait, cancel, answer and follow-up (no expectedVersion) take their requestId as runId. A child's reply can count as outside content, so under Strict below Full access this thread may need its person's approval to delegate again after one. cancel stops one child of this thread. answer replies to a child's non-secret question; approvals stay with the person. follow-up continues a completed child in its saved session using runId, expectedVersion from status or wait, and an explicit message (at most 4096 characters); unsupported continuity is refused. Omit providerInstanceId and modelId to use the configured role slot. A @model(<providerInstanceId>/<modelId>, reasoning=<value>) tag in the person's message names the exact route for the subagent that part of the message asks for: delegate it with exactly that providerInstanceId and modelId, and that reasoning or none when the tag has none (the provider's default). If that route is refused, do not choose another; tell the person which choice is unavailable so they can change it. Delegation is refused when subagents are off in Settings, the thread has read outside content under Strict below Full access and its person did not allow it, or it is paused.",
+    "Delegate parts of this task to child agent runs the host owns and supervises; each appears in the Agents surface, where the person can watch and stop it. capabilities lists the provider models you may target, the enabled providers you may not with why (unavailableTargets), and whether delegation is open; pick a target from it rather than naming one you have not seen. delegate starts one child with a bounded, standalone task (objective, expected output, boundaries) and returns its runId; independent children run in parallel, and after names existing siblings whose results a child needs, so it starts once they all completed and receives their replies. compareGroup gives sibling children the same short label when a person should compare their results side by side; the host only groups them and ranks nothing. status lists this thread's children without consuming their replies. wait blocks up to timeoutMs for one child (runId) and returns its reply once it completed, or for several (runIds) until the first settles (waitFor any) or all have (waitFor all), returning each settled reply and the ids still pending (timeoutMs 0 reads finished replies without waiting); status lists helpers on other members as remoteChildren; wait, cancel, steer, answer and follow-up (no expectedVersion) take their requestId as runId. A child's reply can count as outside content, so under Strict below Full access this thread may need its person's approval to delegate again after one. cancel stops one child of this thread. steer delivers an update mid-turn to a running child (runId, message up to 4096 chars) without waiting for it to finish or restarting it, such as when the person changes direction or grants new access. answer replies to a child's non-secret question; approvals stay with the person. follow-up continues a completed child in its saved session using runId, expectedVersion from status or wait, and an explicit message (at most 4096 characters); unsupported continuity is refused. Omit providerInstanceId and modelId to use the configured role slot. A @model(<providerInstanceId>/<modelId>, reasoning=<value>) tag in the person's message names the exact route for the subagent that part of the message asks for: delegate it with exactly that providerInstanceId and modelId, and that reasoning or none when the tag has none (the provider's default). If that route is refused, do not choose another; tell the person which choice is unavailable so they can change it. Delegation is refused when subagents are off in Settings, the thread has read outside content under Strict below Full access and its person did not allow it, or it is paused.",
   inputSchema: {
     type: "object",
     properties: {
       operation: {
         type: "string",
-        enum: ["capabilities", "delegate", "status", "wait", "cancel", "follow-up", "answer"],
+        enum: [
+          "capabilities",
+          "delegate",
+          "status",
+          "wait",
+          "cancel",
+          "steer",
+          "follow-up",
+          "answer",
+        ],
       },
       task: {
         type: "string",
@@ -316,7 +326,7 @@ export const AGENTS_TOOL_DEFINITION = {
         type: "string",
         minLength: 1,
         maxLength: 4096,
-        description: "Explicit message for the child; required for follow-up.",
+        description: "Explicit message for the child; required for steer and follow-up.",
       },
       timeoutMs: {
         type: "integer",
@@ -367,6 +377,7 @@ interface AgentsToolInput {
     | "status"
     | "wait"
     | "cancel"
+    | "steer"
     | "follow-up"
     | "answer";
   readonly requestId?: string;
@@ -434,6 +445,7 @@ function parseInput(inputJson: string): AgentsToolInput | undefined {
     operation !== "status" &&
     operation !== "wait" &&
     operation !== "cancel" &&
+    operation !== "steer" &&
     operation !== "follow-up" &&
     operation !== "answer"
   )
@@ -525,10 +537,11 @@ function parseInput(inputJson: string): AgentsToolInput | undefined {
   const expectedVersion = record.expectedVersion;
   const message = record.message;
   if (
-    operation === "follow-up" &&
+    (operation === "follow-up" || operation === "steer") &&
     (typeof runId !== "string" ||
       (expectedVersion !== undefined &&
-        (typeof expectedVersion !== "number" ||
+        (operation === "steer" ||
+          typeof expectedVersion !== "number" ||
           !Number.isSafeInteger(expectedVersion) ||
           expectedVersion < 1)) ||
       typeof message !== "string" ||
@@ -1416,6 +1429,28 @@ export function createAgentsManagedTools(options: AgentsManagedToolsOptions): Ap
         )
           return failure(result.reason, result.message);
         return answer(result);
+      }
+
+      if (input.operation === "steer") {
+        if (input.runId === undefined || input.message === undefined)
+          return failure("invalid-agents-input");
+        if (childRun(input.runId) === undefined && options.remote?.followUp !== undefined) {
+          return remoteFollowUpAnswer(
+            input.runId,
+            await followUpRemoteHelper(
+              options,
+              { requestId: input.runId, message: input.message },
+              signal,
+            ),
+          );
+        }
+        return answer(
+          await steerAgentRunDelegation(
+            options,
+            { runId: input.runId, message: input.message },
+            signal,
+          ),
+        );
       }
 
       if (input.operation === "follow-up") {
