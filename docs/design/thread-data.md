@@ -808,3 +808,36 @@ an agent ran and got back (maintainer request, 2026-11-12).
   so the row opens the record like any other (maintainer decision,
   2026-11-13). A runtime that announces its own calls gets no second row for
   a tool Octant ran for it.
+
+### Connector apps
+
+The interactive app a connector's tool named
+([Connector apps](connectors.md#connector-apps)) is kept beside the call
+under the same setting, because it holds the call's input and result.
+
+- **Where.** In the host database, never the journal. The tool step carries
+  only `connectorApp: { pageDigest }`, the page's SHA-256, on Chat, Work and
+  Code steps alike; older journals decode unchanged and no event is added.
+  `thread_connector_app_store` holds one row per call, keyed by mode, thread,
+  turn (a Chat attempt id, a Work turn's request id, or a Code operation id)
+  and tool call id, with the input and result, which parts were left out, the
+  extension, component, version, server and tool names, the `ui://` address,
+  and the declared domains and permissions.
+  `thread_connector_app_page_store` keeps each page once per thread by its
+  digest, however many calls draw it. A rebuild touches neither.
+- **When kept.** The call succeeded, its tool names an app, the page was read
+  inside the call's timeout, its ingestion was recorded, and
+  `keepToolCallRecords` is on, read at each write. Input and result are
+  redacted as records are.
+- **Bounds.** A page over 5 MiB keeps no app and the step no receipt. An input
+  over 512 KiB or a result over 2 MiB keeps the app and leaves out only that
+  part, stored empty and marked left out (decision 11, settled 2026-12-07). So
+  page, adapter, input and result fit the page size the remote gateway carries
+  to a paired device. There is no per-thread total: a page is kept once.
+- **Data rights.** Deleting a Chat thread and purging any thread remove its
+  apps and the pages they use. Host import copies them with the thread. A
+  Chat branch carries each carried attempt's app rows under the branch's new
+  attempt ids, with the tool rows that draw an app; a Code fork carries the
+  rows of the source's turns through the fork point under the same operation
+  ids (decision 13, settled 2026-12-07). Export carries the step's receipt
+  only.

@@ -386,6 +386,41 @@
   or no Cua daemon running) is listed as needing setup and refuses every start
   ([Disposable desktops: offering E2B and Cua](disposable-desktops.md#built-offering-e2b-and-cua)).
 
+### Connector apps
+
+A connector's tool may name an interactive app: a page of the MCP Apps
+extension the same server serves at a `ui://` address. Octant keeps the app
+with the call and draws it under the tool row
+([Tool-call records](thread-data.md#tool-call-records) holds the store).
+
+- **Address and audience.** The MCP client keeps, for each listed tool, the
+  app address its `_meta.ui.resourceUri` names when that is a `ui://` address
+  of at most 4,096 bytes, and the audience its `_meta.ui.visibility` lists
+  (`model`, `app`, or both; a tool that names none is offered to both). A tool
+  is read-only only when it marks itself `annotations.readOnlyHint: true`.
+- **Page read.** After a call of such a tool succeeds, the host reads the page
+  with one `resources/read` on the same session, inside the call's timeout,
+  and never connects or signs in for it. Only an address a listed tool named
+  is read. The page must be content of type `text/html;profile=mcp-app` and
+  at most 5 MiB of UTF-8, checked on the text's length or the base64 blob's
+  length before it is decoded. A page over the bound, of another type, or that
+  cannot be read keeps no app; the call's result stands either way.
+- **Page kind.** An app page is its own page kind. It is never passed through
+  the HTML import (`importCanvasHtmlPage`) or held to the import bounds
+  (maintainer decision, 2026-12-07).
+- **Declared domains and permissions.** The client keeps the connect,
+  resource and frame domains the page's `_meta.ui.csp` declares, at most 32
+  of at most 256 characters each, and the subset of `camera`, `microphone`,
+  `geolocation` and `clipboardWrite` its `_meta.ui.permissions` names.
+- **Outside content.** Reading the page records an ingestion
+  (`sourceLabel: "mcp-app"`, `contentReference: "mcp-app-<digest>"`) and so
+  marks the thread, although the model never reads the page. A refused
+  ingestion keeps no app.
+
+Not built yet: the app is not drawn yet, and the client does not yet declare
+the MCP Apps capability, so a server that offers its app only to a client that
+declares it keeps none.
+
 ## Connectors and user-added MCP servers
 
 **Connectors and user-added MCP servers.** A person connects an MCP server

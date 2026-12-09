@@ -2630,7 +2630,9 @@ describe("Agent Plugin MCP session manager", () => {
     }) as typeof fetch;
     const threadId = "17000000-0000-4000-8000-000000000099";
     const record = vi.fn(
-      (): ExternalContentIngestionResult => ({
+      (_input: {
+        readonly provenance: { readonly sourceLabel: string };
+      }): ExternalContentIngestionResult => ({
         kind: "recorded",
         taint: { externalContentIngested: true, ingestedSources: ["mcp-tool"] },
       }),
@@ -2683,7 +2685,7 @@ describe("Agent Plugin MCP session manager", () => {
 
     // A refused ingestion of the page keeps no app, and the call's result stands.
     record.mockImplementation((input) =>
-      (input as { provenance: { sourceLabel: string } }).provenance.sourceLabel === "mcp-app"
+      input.provenance.sourceLabel === "mcp-app"
         ? { kind: "refused" as const, reason: "malformed" as const }
         : {
             kind: "recorded" as const,
