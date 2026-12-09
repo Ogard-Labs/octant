@@ -703,7 +703,7 @@ The desktop main process owns native windows, menus, the system keychain and all
 - A paired browser mounts the remote shell; the window-bound sidebar, dock and Settings are not served remotely.
 - Process-local approvals and grants expire on the process authority clock, so a clock change cannot extend one and a restart discards them; no persisted clock value may block startup.
 - Shared product state is host-owned; window layout and unsaved drafts stay client-context state.
-- The renderer's first load stays within an exact byte budget that CI enforces.
+- The renderer's first load stays within an exact byte budget that CI enforces. The budget is a fixed ceiling: bytes a change frees stay as shared headroom, and only a maintainer raises or lowers it (maintainer decision, 2026-12-09).
 - A window with no saved size, or one whose size is reset, opens centred over 80% of the display's work area in width and 85% in height, never under 1440 by 900 where the display holds it; a saved size and place are restored (maintainer request, 2026-12-03: the first window covered a sixth of a 3840 by 2160 display).
 - Crash recovery is bounded and an explicit quit wins.
 
