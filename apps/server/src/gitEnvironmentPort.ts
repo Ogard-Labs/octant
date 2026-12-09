@@ -162,6 +162,9 @@ export function runHostGit(
       env: environment,
       shell: false,
       detached: true,
+      // A detached child on Windows gets its own console; the background
+      // fetch runs every few seconds and must not open a window each time.
+      windowsHide: true,
       stdio: ["ignore", "pipe", "pipe"],
     });
     const stopGroup = () => {
