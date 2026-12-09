@@ -75,6 +75,7 @@ import { TrackerReferenceComposerHints } from "../../tracker/TrackerReferenceCom
 import type { MentionableThreadId } from "@octant/contracts";
 import { WorkKindSwitch } from "../../shell/WorkKindSwitch";
 import { ComposerInput, type ComposerInputElement } from "../../composer/ComposerInput";
+import { useComposerSendKeys } from "../../composer/composerSendKey";
 
 export interface WorkComposerAdapterProps {
   readonly stashSource?: ComposerStashSource;
@@ -224,6 +225,7 @@ export function WorkComposerAdapter(props: WorkComposerAdapterProps) {
     attachDroppedThread: threadMentions.attachDroppedThread,
   });
   const trimmed = prompt.trim();
+  const sendKeys = useComposerSendKeys();
   const hasFolder = props.projectId !== undefined;
   const [projectRequired, setProjectRequired] = useState(false);
   // A model that cannot read images may still take one when Sees images can
@@ -384,7 +386,7 @@ export function WorkComposerAdapter(props: WorkComposerAdapterProps) {
     if (atMenu.handleKeyDown(event)) return;
     if (slash.handleKeyDown(event)) return;
     if (mention.handleKeyDown(event)) return;
-    if (event.key === "Enter" && !event.shiftKey) {
+    if (sendKeys.intentOf(event, prompt) !== undefined) {
       event.preventDefault();
       submit();
     }

@@ -53,6 +53,7 @@ import {
   attachmentTotalRefusal,
   fitAttachmentImage,
 } from "../composer/attachmentImageFit";
+import { useComposerSendKeys } from "../composer/composerSendKey";
 
 export interface ChatWelcomeProps {
   /**
@@ -191,6 +192,7 @@ export function ChatWelcome(props: ChatWelcomeProps) {
     },
   });
   const trimmed = prompt.trim();
+  const sendKeys = useComposerSendKeys();
   const canSubmit = trimmed.length > 0 && ready && !props.creating && !atMenu.resolving;
   const statusMessage =
     props.errorMessage ??
@@ -261,7 +263,7 @@ export function ChatWelcome(props: ChatWelcomeProps) {
   function handleKeyDown(event: KeyboardEvent<ComposerInputElement>) {
     if (atMenu.handleKeyDown(event)) return;
     if (slash.handleKeyDown(event)) return;
-    if (event.key === "Enter" && !event.shiftKey) {
+    if (sendKeys.intentOf(event, prompt) !== undefined) {
       event.preventDefault();
       submit();
     }

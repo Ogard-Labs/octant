@@ -9,8 +9,9 @@ import { decodeChatAttachmentId, decodeProviderInstanceId } from "@octant/contra
 import type { PickerGroup } from "@octant/domain";
 import { useState, type ReactNode } from "react";
 import { CompactingThread } from "../context/compactionTestSupport";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ChatComposer, type ChatComposerProps } from "./ChatComposer";
+import { writeComposerSendKey } from "../composer/composerSendKey";
 import { OctantCommandProvider } from "../palette/CommandRegistry";
 import type { OctantCommand } from "../palette/commandModel";
 import { SpeechCapabilityProvider } from "../voice/SpeechCapabilityContext";
@@ -58,6 +59,8 @@ function renderComposer(
 }
 
 describe("ChatComposer", () => {
+  afterEach(() => writeComposerSendKey("enter"));
+
   it("shows distinct glyphs beside staged filenames and keeps them removable", async () => {
     const user = userEvent.setup();
     const files = [
@@ -266,6 +269,37 @@ describe("ChatComposer", () => {
     expect(onSend).not.toHaveBeenCalled();
     await user.keyboard("{Enter}");
     expect(onSend).toHaveBeenCalledWith("Reply");
+  });
+
+  it("with ⌘↩ always, Enter sends nothing and ⌘↩ sends", async () => {
+    writeComposerSendKey("mod-enter");
+    const user = userEvent.setup();
+    const onSend = vi.fn(async () => true);
+    renderComposer({ draft: "Reply", onSend });
+    await user.click(screen.getByLabelText("Message"));
+    await user.keyboard("{Enter}");
+    await user.keyboard("{Shift>}{Enter}{/Shift}");
+    expect(onSend).not.toHaveBeenCalled();
+    await user.keyboard("{Meta>}{Enter}{/Meta}");
+    expect(onSend).toHaveBeenCalledExactlyOnceWith("Reply");
+  });
+
+  it("with ⌘↩ for multi-line prompts, Enter sends a one-line prompt and ⌘↩ sends a two-line one", async () => {
+    writeComposerSendKey("mod-enter-multiline");
+    const user = userEvent.setup();
+    const onSend = vi.fn(async () => true);
+    const { props, rerender } = renderComposer({ draft: "One line", onSend });
+    await user.click(screen.getByLabelText("Message"));
+    await user.keyboard("{Enter}");
+    expect(onSend).toHaveBeenCalledExactlyOnceWith("One line");
+
+    onSend.mockClear();
+    rerender(<ChatComposer {...props} draft={"First\nSecond"} onSend={onSend} />);
+    await user.click(screen.getByLabelText("Message"));
+    await user.keyboard("{Enter}");
+    expect(onSend).not.toHaveBeenCalled();
+    await user.keyboard("{Meta>}{Enter}{/Meta}");
+    expect(onSend).toHaveBeenCalledExactlyOnceWith("First\nSecond");
   });
 
   it("offers Force stop beside Stop only when the workspace says Stop did not end the response", async () => {

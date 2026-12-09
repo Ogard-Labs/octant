@@ -905,7 +905,7 @@ modelId }`, and the model picker is provider-first. Each Claude instance is
   browser storage, falling back to the system default when it is not
   connected); the
   microphone button or the remappable Dictate chord on the focused composer
-  (`dictate`, Mod+Shift+M by default: a tap starts and the next tap stops; a
+  (`dictate`, Mod+Shift+D by default: a tap starts and the next tap stops; a
   hold of 300 ms or more records until release, even when only the
   modifier's release is reported; it does nothing while transcription is not
   ready, and one composer records at a time) starts it, the transcript is

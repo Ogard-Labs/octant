@@ -532,7 +532,7 @@ finished tool calls folded", "Thinking's first line, tool calls listed",
 level shows no menu (a paired browser the host's own person paired changes it
 as a local window does; any other paired browser shows none).
 
-**Change reply detail in this thread** (`reply-detail-cycle`, Mod+Shift+D by
+**Change reply detail in this thread** (`reply-detail-cycle`, Mod+Alt+R by
 default, remappable in Settings › Keyboard shortcuts) steps the thread in front
 through Answers only, Failures only, Low, Medium, High and back to Answers
 only, setting its own level, and says so
@@ -540,9 +540,9 @@ in a status toast ("Reply detail: Medium" over "This thread:" and the level's
 sentence). A thread is in front only while it is on screen: behind Settings,
 Usage, Review, Zen, or any other page that covers the workspace, the chord does
 nothing and is left to the browser, and the palette offers only the default's
-commands. Mod+Shift+D is held by no other default, no desktop menu item, and no
-macOS or Windows system chord; in a browser it is Bookmark all tabs (Safari:
-Add to Reading List), which the page takes only when it changes a thread. The
+commands. Mod+Alt+R is held by no other default, no desktop menu item, and no
+browser or system chord; its first default, Mod+Shift+D, now dictates
+([Reserved keybindings](workspace.md#reserved-keybindings)). The
 command palette offers the same cycle (showing the chord), each level not in
 effect for this thread, **Use the default reply detail in this thread** when the
 thread has its own, and **Set the default reply detail to …** for the default.
@@ -1144,6 +1144,22 @@ keeps its ordinary meaning. Settings › General › Composer turns this off
 everywhere or per mode ([Settings](settings.md)); off, the composer says
 "Reply…" and Tab offers nothing, while the suggestion cards stay.
 
+Settings › Keybindings › Composer › **Send with** chooses, for this client only,
+which key sends: **Enter** (the default; Shift+Enter starts a new line), **⌘↩
+for multi-line prompts** (Enter sends a one-line prompt; once the prompt holds a
+line break, Enter and Shift+Enter start a new line and ⌘↩ sends), or **⌘↩
+always** (Ctrl+Enter off macOS; Enter and Shift+Enter start a new line). It
+applies in every composer of Chat, Work and Code, the start screens and an
+agent's own composer, and to no other field. An Enter that commits an input
+method's text never sends, and an open typeahead menu takes Enter first, under
+every value. Whenever ⌘↩ is what sends, the other send moves to ⌘⇧↩
+(Ctrl+Shift+Enter): the Code start composer starts and stays on it, and Work
+and Code threads send one message the opposite way to While a turn runs
+(maintainer decisions, 2026-12-07). The other send is **Send the other way** in
+Settings › Keybindings; a chord the person records there is used as recorded
+under every value. Hints that name a chord follow the setting: the Work
+composer's "Enter saves a Markdown artifact" line, and While a turn runs.
+
 A start-screen composer in a window that reaches more than one computer shows
 a computer picker. The thread is made on the computer it names, in one of that
 computer's Projects, with its providers, models and defaults, and never on
@@ -1272,7 +1288,8 @@ title is made from them.
 
 ### Start and stay, and one prompt on several models
 
-On the Code start composer, ⌘↩ (Ctrl+↩) starts the thread and stays: the
+On the Code start composer, the other send (⌘↩, or ⌘⇧↩ whenever ⌘↩ sends;
+[Composer behavior](#composer-behavior)) starts the thread and stays: the
 thread is created and its first turn started in the background, the window does
 not open it, and the composer is the next draft at once, keeping its Project,
 workspace and base branch, with a fresh branch name (maintainer decision,
@@ -1376,7 +1393,17 @@ the repeated provider icon so model names scan cleanly. The chosen model carries
 a subtle selected row wash and a check mark just before its right-aligned ⌘
 digit hint; a row's star shows on hover, on focus, or once it is on. The first
 nine choosable rows show "⌘1" to "⌘9", and while the picker is open that chord
-chooses the row; nothing is bound while it is closed. Typing a letter anywhere
+chooses the row; nothing is bound while it is closed. While it is open,
+**Show the next provider** and **Show the previous provider**
+(`Mod+Shift+ArrowDown` and `Mod+Shift+ArrowUp` by default) move the rail to the
+next or previous provider, Octant included and Favorites and Recent left out,
+wrapping at either end, and clear the search. `Mod+Shift+M` opens the picker from
+anywhere in the window, and `Mod+Shift+E` opens it with the keyboard on the
+Reasoning row (on the list when the model declares no levels;
+[Reserved keybindings](workspace.md#reserved-keybindings)). **Raise the effort
+level** and **Lower the effort level** move the Reasoning row one segment
+without opening the picker, through the command a pick sends, and do nothing at
+either end or for a model without levels; they ship with no chord. Typing a letter anywhere
 in the picker goes to the search field, the arrows walk the rows (Up from the
 first returns to the search field), and Enter chooses. A provider with more
 than five models shows the first five and a quiet "Show more" line (a search
@@ -1419,6 +1446,12 @@ Model choices and settings wait for an asynchronous model change to finish befor
 accepting another edit, so the next configuration choice uses the confirmed pairing.
 
 ## Mode menu
+
+`Mod+Shift+A` opens this menu from anywhere in the window, on the composer in
+front; on a Code start composer `Mod+Shift+X` opens Where and `Mod+Shift+G`
+opens Where on its Start from list (Where alone while This checkout is chosen;
+[Reserved keybindings](workspace.md#reserved-keybindings)). The person still
+picks.
 
 The mode control in the composer bar always pairs its semantic icon with the
 current mode's label and a subtle chevron (`Auto`, `Ask first`, `Accept edits`,
@@ -1637,8 +1670,15 @@ nothing.
 Settings › General › Composer › **While a turn runs** chooses, for this client
 only, what a Work or Code message sent during a turn does: **Steer** (the
 default) offers it to the running turn where its runtime steers, **Queue**
-keeps it for the next turn (maintainer decision D1, 2026-11-26). ⌘↩ (Ctrl+↩)
-does the other for one message. The host never learns the setting; each
+keeps it for the next turn (maintainer decision D1, 2026-11-26). The other
+send (⌘↩, or ⌘⇧↩ whenever ⌘↩ sends) does the other for one message. In a Work
+or Code thread's composer, **Send the first queued message now**
+(`Mod+Shift+Enter` by default) sends the first message **Send now** could send,
+through the same command; with none, the chord is the other send. **Edit the
+last queued message** (`Alt+ArrowUp`, with the caret at the start of the prompt)
+opens Edit on the last message that can be edited, with the keyboard in it;
+otherwise the key moves the caret as before. Both are remappable in Settings ›
+Keybindings. The host never learns the setting; each
 message it holds says only whether it waits ("Waits for the next turn" in the
 queue). A message sent to steer while an earlier one waits goes into the
 running turn ahead of it; the waiting ones keep their order for the next turn.

@@ -560,7 +560,7 @@ interaction.
 
 ### Reply detail in the thread in front
 
-The `reply-detail-cycle` keybinding (Mod+Shift+D by default) and the palette's
+The `reply-detail-cycle` keybinding (Mod+Alt+R by default) and the palette's
 Reply detail commands act on the thread in the active pane, setting that
 thread's own level, and only while that thread is on screen: a page or Settings
 covering the workspace leaves no thread in front. The palette also sets the
@@ -2262,7 +2262,7 @@ the terminal's start in the journal records `program: "provider"`.
 Not built yet: the other ACP agents (offered once a CLI's interactive mode is
 confirmed), an added ACP agent, and the other providers with a command-line
 program.
-A terminal never traps the keyboard: it sends Tab, Escape and function keys to its shell, so `Mod+Escape` (next control) and `Mod+Shift+Escape` (previous) move focus out without sending anything (moving between a thread's terminals is a separate pair, under [Cycling between terminals](#cycling-between-terminals)), the pane names the chord while it has focus, and the rule is recorded in [DESIGN.md](../../DESIGN.md#accessibility). A focused Browser page does not trap the window's shortcuts either: at their default chords the command palette (`Mod+K`), sidebar (`Mod+\`), next waiting thread (`Mod+Shift+J`), side panel (`Mod+Shift+B`) and focus composer (`Ctrl+Escape`) are held back from the page and handed to the window, and Settings (`Mod+,`) stays a menu accelerator; Zen's `Mod+Shift+E` stays with the page, as the renderer leaves it to a focused text field, and so does thread search's `Mod+Shift+K`.
+A terminal never traps the keyboard: it sends Tab, Escape and function keys to its shell, so `Mod+Escape` (next control) and `Mod+Shift+Escape` (previous) move focus out without sending anything (moving between a thread's terminals is a separate pair, under [Cycling between terminals](#cycling-between-terminals)), the pane names the chord while it has focus, and the rule is recorded in [DESIGN.md](../../DESIGN.md#accessibility). A focused Browser page does not trap the window's shortcuts either: at their default chords the command palette (`Mod+K`), sidebar (`Mod+\`), next waiting thread (`Mod+Shift+J`), side panel (`Mod+Shift+B`) and focus composer (`Ctrl+Escape`) are held back from the page and handed to the window, and Settings (`Mod+,`) stays a menu accelerator; Zen's `Mod+Alt+E` stays with the page, as the renderer leaves it to a focused text field, and so does thread search's `Mod+Shift+K`.
 
 **An agent's Browser session.** While an agent's Browser session is live, the
 host announces it and the side panel opens the thread's shared Browser page as
@@ -5351,16 +5351,51 @@ key press, in a browser and in the desktop app alike. Bound to `Mod+Z`, Dictate
 undid the text and started recording; bound to `Mod+C`, it recorded instead of
 copying.
 
-Zen's default is `Mod+Shift+E`, because its first default, `Mod+Shift+Z`, is
-Redo. It is listed last among the actions, so a chord a person had already saved
-on another action keeps working. The other way round, a chord saved for Zen that
-another action also holds now stays with that action, and Settings marks Zen as
+Zen's default is `Mod+Alt+E`. Its first default, `Mod+Shift+Z`, is Redo, and
+its second, `Mod+Shift+E`, now opens the effort picker. A chord saved for Zen
+that another action also holds stays with that action, and Settings marks Zen as
 the one that will not run.
 
-Navigator's default is `Mod+Shift+A`, held by no other default and no desktop
-menu item. It answers in a text field, because the composer is where a question
-usually occurs to a person and the chord types nothing there. It is listed after
-every earlier action, so a chord already saved on one of them stays with it.
+Navigator's default is `Mod+Alt+A`, held by no other default and no desktop
+menu item; its first default, `Mod+Shift+A`, now opens the access picker. It
+answers in a text field, because the composer is where a question usually
+occurs to a person and the chord types nothing there. Reply detail's cycle moved
+the same way, from `Mod+Shift+D` to `Mod+Alt+R`, and Dictate from `Mod+Shift+M`
+to `Mod+Shift+D` (maintainer decision, 2026-12-07). On Apple hardware Option
+turns a letter into another character (Option+R types ®), so with Command and
+Option held the chord is read from the physical key, by its place on a US
+layout, so on AZERTY or Dvorak the chord sits where that letter is on QWERTY.
+Elsewhere the typed key counts, because Control+Alt is AltGr on many European
+layouts (Control+Alt+E types € on a German or Polish keyboard): there the three
+`Mod+Alt` chords type their character and run nothing, and the person records
+another chord in Settings › Keybindings. They keep their defaults on Windows
+and Linux because no plain `Control+Shift` letter is free there: the browser
+holds T, N, W, Q, O and P, the desktop menu R (force reload) and I (developer
+tools), a terminal C and V, and text editing Z and Y; reading AltGr's key by
+its place instead would run Zen whenever someone types €.
+
+The composer's five pickers open from the window: `Mod+Shift+M` the model
+picker, `Mod+Shift+E` the effort picker (the model picker on its Reasoning row),
+`Mod+Shift+A` access, `Mod+Shift+X` the worktree picker (Where) and
+`Mod+Shift+G` the branch picker (Where on its Start from list), following the
+reference product (maintainer decision, 2026-12-07). They answer anywhere in the
+window except the code editor, a terminal, a Browser page, a dialog or another
+text field, and act on the composer that holds focus; else, unless a page covers
+the workspace, the one that held focus last; else the only one shown. A pane's
+composer kept mounted but hidden behind a capture or an image never counts. A chord only opens its picker, and the
+person picks; a composer without that picker, or with it disabled, opens
+nothing and leaves the key alone. **Raise the effort level** and **Lower the
+effort level** step the same composer's reasoning level one step through the
+command a pick sends, and ship with no chord. The composer answers its own:
+**Send the other way** (`Mod+Enter`, `Mod+Shift+Enter` while `Mod+Enter`
+sends), **Send the first queued message now** (`Mod+Shift+Enter`, Work and
+Code) and **Edit the last queued message** (`Alt+ArrowUp`, with the caret at the
+start of the prompt). The open model picker answers **Show the previous
+provider** and **Show the next provider** (`Mod+Shift+ArrowUp` and
+`Mod+Shift+ArrowDown`), which share their chords with the terminal cycle
+without competing for them. All are listed under Composer in Settings ›
+Keybindings, after every earlier action, so a chord a person already saved on
+one keeps it ([Thread view](thread-view.md#composer-behavior)).
 
 Thread search's default is `Mod+Shift+K`, beside the command palette's `Mod+K`:
 one key finds a command, the other a thread (maintainer, 2026-12-04, who kept
@@ -5528,12 +5563,15 @@ press before the window's listeners see it, so the two never both run. This is
 what lets the terminal's own commands sit on chords global actions hold, such
 as find on `Mod+Shift+F` off Apple hardware, where repository search keeps it
 outside the terminal. A composer's command still yields to a global action
-listed ahead of it.
+listed ahead of it. A composer's chords may name Enter with Mod or Alt, because
+the composer decides what each send key does; plain Enter stays reserved
+everywhere. The open model picker's commands compete only with each other.
 
 An action may have a second default for Windows and Linux, used there in place
 of its Apple default; without one, the Apple default applies everywhere, and a
-chord the person saved wins over either. Every action has a default on every
-platform. The terminal's commands need it: on Windows and Linux `Mod` is
+chord the person saved wins over either. Every action but the two effort steps
+has a default on every platform; those ship unbound, as in the reference
+product, and Settings shows them as "Not set" until the person records a chord. The terminal's commands need it: on Windows and Linux `Mod` is
 Control, and Control with a letter is a key the shell reads. No terminal
 default takes such a key: find, the splits, New terminal and Close hold Shift
 there ([Terminal actions](#terminal-actions)), and `Mod+J` is claimed from the

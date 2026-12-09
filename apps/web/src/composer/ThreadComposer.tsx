@@ -34,6 +34,7 @@ import {
 } from "../transcript/TranscriptHandoff";
 import "./composer-plan-usage.css";
 import { ComposerMenuActionProvider } from "./ComposerMenuActions";
+import { ComposerControlProvider, useComposerControlRegistry } from "./composerControlShortcuts";
 import { sideWithRoom } from "../ui/base/popupSide";
 import { OctantButton } from "../ui/base/OctantButton";
 import { ComposerStashControls } from "./ComposerStashControls";
@@ -282,6 +283,8 @@ function ComposerSurface(props: ThreadComposerProps & { readonly held: boolean }
   const handoffPending = props.pendingHandoff !== undefined;
   const noticeIdPrefix = useId();
   const surfaceRef = useRef<HTMLDivElement>(null);
+  // The pickers in this box join it, so a window chord opens them here.
+  const controlRegistry = useComposerControlRegistry(surfaceRef);
   const activeDropKey = useActiveComposerThreadDropKey();
   const dropKey = props.threadDropKey;
   const dropActive = dropKey !== undefined && activeDropKey === dropKey;
@@ -589,7 +592,7 @@ function ComposerSurface(props: ThreadComposerProps & { readonly held: boolean }
   return (
     <ComposerNoticeSinkProvider set={publish}>
       <ComposerMenuActionProvider offered={!props.held && props.row.attach !== undefined}>
-        {frame}
+        <ComposerControlProvider value={controlRegistry}>{frame}</ComposerControlProvider>
       </ComposerMenuActionProvider>
     </ComposerNoticeSinkProvider>
   );

@@ -6,6 +6,7 @@ import {
   decodeThreadMessageQueueSnapshot,
 } from "@octant/contracts";
 import { ThreadMessageQueue } from "./ThreadMessageQueue";
+import { useQueueComposerKeys } from "./useQueueComposerKeys";
 import { useThreadMessageQueue } from "./useThreadMessageQueue";
 import { queueTestHost } from "./queueTestHost.test-fixture";
 
@@ -425,7 +426,6 @@ describe("message queue controls", () => {
   });
 
   it("offers no Send now in Chat, which never steers", async () => {
-    const user = userEvent.setup();
     const host = queueTestHost();
     host.apply(
       decodeThreadMessageQueueCommand({
@@ -447,5 +447,56 @@ describe("message queue controls", () => {
     render(<Harness />);
     expect(await screen.findByRole("button", { name: "Edit queued message 1" })).toBeVisible();
     expect(screen.queryByRole("button", { name: "Send queued message 1 now" })).toBeNull();
+  });
+
+  it("Alt+Up with the caret at the start of the prompt edits the last queued message", async () => {
+    const user = userEvent.setup();
+    const host = queueTestHost();
+    for (const [index, prompt] of ["First", "Second"].entries())
+      host.apply(
+        decodeThreadMessageQueueCommand({
+          kind: "enqueue",
+          scope: { mode: "work", threadId },
+          requestId: crypto.randomUUID(),
+          messageId: crypto.randomUUID(),
+          expectedVersion: index,
+          payload: { mode: "work", prompt },
+        }),
+      );
+    function Harness() {
+      const queue = useThreadMessageQueue({ mode: "work", threadId, client: host });
+      const keys = useQueueComposerKeys(queue);
+      return (
+        <>
+          <textarea
+            aria-label="Follow-up message"
+            defaultValue="Draft"
+            onKeyDown={(event) =>
+              void keys.takeKey(event, { connectionLost: false, sendNow: async () => undefined })
+            }
+          />
+          <ThreadMessageQueue queue={queue} onRegisterEditLast={keys.registerEditLast} />
+        </>
+      );
+    }
+    render(<Harness />);
+    await screen.findByText("Second");
+    const composer = screen.getByRole<HTMLTextAreaElement>("textbox", {
+      name: "Follow-up message",
+    });
+
+    // With the caret inside the draft, Alt+Up keeps moving the caret.
+    await user.click(composer);
+    composer.setSelectionRange(3, 3);
+    await user.keyboard("{Alt>}{ArrowUp}{/Alt}");
+    expect(screen.queryByRole("textbox", { name: /^Edit queued message/ })).toBeNull();
+
+    composer.setSelectionRange(0, 0);
+    await user.keyboard("{Alt>}{ArrowUp}{/Alt}");
+    const editor = await screen.findByRole("textbox", { name: "Edit queued message 2" });
+    expect(editor).toHaveValue("Second");
+    expect(screen.queryByRole("textbox", { name: "Edit queued message 1" })).toBeNull();
+    // The keyboard follows into the editor.
+    expect(editor).toHaveFocus();
   });
 });

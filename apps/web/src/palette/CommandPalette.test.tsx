@@ -248,7 +248,7 @@ describe("CommandPalette", () => {
 
     await openPalette(user);
 
-    expect(screen.getByRole("option", { name: /Toggle Zen desk/ })).toHaveTextContent("⌘⇧E");
+    expect(screen.getByRole("option", { name: /Toggle Zen desk/ })).toHaveTextContent("⌘⌥E");
   });
 
   it("names where commands come from and the close key in a quiet footer, without mechanism words", async () => {

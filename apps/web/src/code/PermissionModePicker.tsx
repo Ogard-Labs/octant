@@ -26,6 +26,7 @@ import {
 import type { SandboxRestrictionsSnapshot } from "@octant/contracts/sandbox-policy";
 import { useCallback, useContext, useEffect, useRef, useState } from "react";
 import { useReportOutsideContentFullAccess } from "../composer/OutsideContentNotice";
+import { useComposerControl } from "../composer/composerControl";
 import { TaskAccessContext } from "./TaskAccessContext";
 import { useSandboxRestrictionsSnapshot } from "./useSandboxRestrictionsSnapshot";
 import { useHostPlatform } from "../platform";
@@ -290,6 +291,11 @@ export function PermissionModePicker(props: PermissionModePickerProps) {
     settleMenu(true);
     setMenuOpen(true);
   }, [popupTrigger, settleMenu]);
+  useComposerControl("access", () => {
+    if (disabledRef.current || popupTrigger.current === null) return false;
+    openMenu();
+    return true;
+  });
   const registerOpener = props.onRegisterOpener;
   useEffect(() => {
     if (registerOpener === undefined) return;

@@ -232,7 +232,7 @@ export interface BrowserSurfaceShellWindowPort {
  * page stands in the side panel, so without the side panel's chord a person
  * reading a page could not hide the panel from the keyboard. ⌘ is Ctrl off macOS. Settings (⌘,) is an
  * application-menu accelerator, which already fires while a page has focus.
- * Zen's ⌘⇧E stays with the page, as the renderer leaves it to a focused text
+ * Zen's ⌘⌥E stays with the page, as the renderer leaves it to a focused text
  * field.
  */
 export function appShortcutOf(

@@ -62,6 +62,55 @@ describe("KeybindingSettings", () => {
     ).toHaveTextContent(/J/);
   });
 
+  it("records a chord for a picker shortcut under Composer", async () => {
+    const user = userEvent.setup();
+    const { hook, rerender } = renderSettings(memoryStore());
+
+    const heading = screen.getByRole("heading", { level: 3, name: "Composer" });
+    const group = heading.parentElement;
+    if (group === null) throw new Error("Missing Composer group");
+    const picker = within(group).getByRole("button", {
+      name: "Change the chord for Open the model picker",
+    });
+    expect(picker).toHaveTextContent(/M/);
+    await user.click(picker);
+    fireEvent.keyDown(picker, { key: "k", metaKey: true, altKey: true });
+
+    expect(JSON.parse(hook.result.current.document)).toEqual({
+      "composer-model-picker": "Mod+Alt+K",
+    });
+    rerender();
+    expect(
+      screen.getByRole("button", { name: "Change the chord for Open the model picker" }),
+    ).toHaveTextContent(/K/);
+  });
+
+  it("an unbound effort step shows Not set and records a chord", async () => {
+    const user = userEvent.setup();
+    const { hook, rerender } = renderSettings(memoryStore());
+
+    const raise = screen.getByRole("button", {
+      name: "Change the chord for Raise the effort level",
+    });
+    expect(raise).toHaveTextContent("Not set");
+    expect(raise).not.toHaveTextContent("Unbound");
+    await user.click(raise);
+    fireEvent.keyDown(raise, { key: "ArrowUp", metaKey: true, altKey: true });
+
+    expect(JSON.parse(hook.result.current.document)).toEqual({
+      "composer-effort-up": "Mod+Alt+ArrowUp",
+    });
+    rerender();
+    const recorded = screen.getByRole("button", {
+      name: "Change the chord for Raise the effort level",
+    });
+    expect(recorded).not.toHaveTextContent("Not set");
+    // Its neighbour stays unbound.
+    expect(
+      screen.getByRole("button", { name: "Change the chord for Lower the effort level" }),
+    ).toHaveTextContent("Not set");
+  });
+
   it("starts up where reading the storage property itself throws", () => {
     const original = Object.getOwnPropertyDescriptor(globalThis, "localStorage");
     Object.defineProperty(globalThis, "localStorage", {

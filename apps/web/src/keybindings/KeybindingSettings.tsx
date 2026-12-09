@@ -137,7 +137,7 @@ export function KeybindingSettings(props: KeybindingSettingsProps) {
             <ul className="keybinding-settings__list">
               {group.actions.map((action) => {
                 const chord = controller.keybindings.bindings.get(action.id);
-                const bound = chord === undefined ? "Unbound" : describeChord(chord, apple);
+                const bound = chord === undefined ? "Not set" : describeChord(chord, apple);
                 const custom =
                   chord !== undefined && formatChord(chord) !== defaultChordFor(action, apple);
                 const shadowed = isShadowedKeybinding(controller.keybindings, action.id);

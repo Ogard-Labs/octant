@@ -68,6 +68,7 @@ import {
   type SlashCommandToken,
 } from "../palette/commandModel";
 import { ComposerInput, type ComposerInputElement } from "../composer/ComposerInput";
+import { useComposerSendKeys } from "../composer/composerSendKey";
 
 export type ChatComposerResearchRouting = "automatic" | "searxng" | "provider-native";
 
@@ -318,6 +319,7 @@ export function ChatComposer(props: ChatComposerProps) {
   const commandOpen = offeredCommands.length > 0 && commandToken !== undefined;
   const activeCommand = commandOpen ? commandMatches[activeCommandIndex] : undefined;
   const trimmedDraft = props.draft.trim();
+  const sendKeys = useComposerSendKeys();
   const baseSendDisabledReason =
     props.sendDisabledReason ??
     (trimmedDraft.length === 0 ? "Enter a message before sending." : undefined);
@@ -518,11 +520,12 @@ export function ChatComposer(props: ChatComposerProps) {
     if (atMenu.handleKeyDown(event)) return;
     if (commandListbox.handleKeyDown(event)) return;
     if (mention.handleKeyDown(event)) return;
+    const intent = sendKeys.intentOf(event, props.draft);
     if (extensionResolving) {
-      if (event.key === "Enter" && !event.shiftKey) event.preventDefault();
+      if (intent !== undefined) event.preventDefault();
       return;
     }
-    if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing) return;
+    if (intent === undefined) return;
     event.preventDefault();
     if (await resolveExtensionReference(props.draft)) return;
     send();

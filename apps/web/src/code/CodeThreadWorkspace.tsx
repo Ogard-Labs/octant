@@ -305,6 +305,8 @@ import {
 } from "../composer/useComposerAtMenu";
 import { useComposerSuggestionInput } from "../composer/useComposerSuggestionInput";
 import { ComposerInput, type ComposerInputElement } from "../composer/ComposerInput";
+import { useComposerSendKeys } from "../composer/composerSendKey";
+import { useQueueComposerKeys } from "../messageQueue/useQueueComposerKeys";
 
 export type CodeAttachmentClient = Pick<
   CodeClient,
@@ -904,6 +906,7 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
         : undefined),
     [givenUnifiedWaitsClient, codeSessionClient, threadWaitClient, serverUrl, windowCapability],
   );
+  const sendKeys = useComposerSendKeys();
   const messageQueue = useThreadMessageQueue({
     mode: "code",
     hostId: props.hostId,
@@ -928,6 +931,7 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
     windowCapability: props.windowCapability,
     client: props.messageQueueClient,
   });
+  const queueKeys = useQueueComposerKeys(messageQueue);
   const declineWithReason = async (approvalId: CodeApprovalId, reason: string) => {
     const decline = props.controller.declineProviderApproval;
     if (decline === undefined) return false;
@@ -1997,9 +2001,11 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
     if (slash.handleKeyDown(event)) return;
     if (mention.handleKeyDown(event)) return;
     if (pathMentions.handleKeyDown(event)) return;
-    if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing) return;
+    if (queueKeys.takeKey(event, { connectionLost, sendNow: sendQueuedNow })) return;
+    const intent = sendKeys.intentOf(event, draft);
+    if (intent === undefined) return;
     event.preventDefault();
-    void submitFollowUp(false, event.metaKey || event.ctrlKey);
+    void submitFollowUp(false, intent === "send-other");
   }
 
   /**
@@ -3606,6 +3612,7 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
                 />
                 <ThreadMessageQueue
                   connectionLost={connectionLost}
+                  onRegisterEditLast={queueKeys.registerEditLast}
                   queue={messageQueue}
                   sendNow={sendQueuedNow}
                   showUnavailable={queueFollowUp}

@@ -502,6 +502,7 @@ import { useTodoListHost } from "./todos/useTodoListHost";
 import { decodeStableHostId } from "@octant/contracts/remote-access";
 import { TodoListHostSettingsContext } from "./todos/todoListHostSettingsContext";
 import { useNewTodoShortcut } from "./todos/useNewTodoShortcut";
+import { noteWorkspaceCovered } from "./composer/composerControl";
 
 const TodoQuickAddDialog = lazy(() =>
   import("./todos/TodoQuickAddDialog").then((module) => ({
@@ -3632,6 +3633,10 @@ function LaunchedShell(
     if (replyDetailThread === undefined) return;
     replyDetailSource.setThreadLevel?.(replyDetailThread, level);
   };
+  // The composer pickers' chords reach a composer on screen, never one a
+  // covering page hides, unless that composer itself holds focus.
+  const composersCovered = workspaceHidden || controller.settingsOpen || usageOpen || zen.active;
+  useEffect(() => noteWorkspaceCovered(composersCovered), [composersCovered]);
   useReplyDetailShortcut(() => {
     const setThreadLevel = replyDetailSource.setThreadLevel;
     if (replyDetailThread === undefined || setThreadLevel === undefined) return false;

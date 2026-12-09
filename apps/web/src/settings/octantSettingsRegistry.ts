@@ -573,13 +573,21 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
     },
     {
       ...octantSettingsNavigation.keybindings,
-      keywords: "keybindings keyboard shortcuts chord palette zen search rebind json",
+      keywords:
+        "keybindings keyboard shortcuts chord palette zen search rebind json composer send enter",
       settings: [
         {
           id: settingId("keybindings"),
           label: "Keyboard shortcuts",
           scope: "app",
           keywords: "keybindings keyboard shortcut chord palette zen search rebind json",
+        },
+        // A key choice, on the page of keys: General is at the thirty-setting cap.
+        {
+          id: settingId("send-key"),
+          label: "Send with",
+          scope: "app",
+          keywords: "composer send key enter cmd ctrl return multi-line new line submit",
         },
       ],
     },
