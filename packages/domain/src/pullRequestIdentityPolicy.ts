@@ -289,6 +289,20 @@ function forgeIdCompatible(
  * Never matches a link whose recorded forge node ID or base repository node ID
  * differs from a supplied one.
  */
+/** The host every active link of a Project shares, or undefined when they share none. */
+export function projectLinkHost(
+  state: PullRequestLinkRegistryState,
+  projectKey: string,
+): string | undefined {
+  let host: string | undefined;
+  for (const link of state.byId.values()) {
+    if (link.status !== "active" || String(link.projectId) !== projectKey) continue;
+    if (host !== undefined && host !== link.host) return undefined;
+    host = link.host;
+  }
+  return host;
+}
+
 export function resolvePullRequestLink(
   state: PullRequestLinkRegistryState,
   query: {
@@ -298,12 +312,16 @@ export function resolvePullRequestLink(
     readonly number?: number;
     readonly pullRequestNodeId?: string;
     readonly baseRepositoryNodeId?: string;
-    /** The Project's host; absent means github.com. A link on another host never matches. */
+    /**
+     * The Project's host. A link on another host never matches. Absent, it is
+     * the host the Project's links share (one Project has one repository
+     * host), or github.com when they share none.
+     */
     readonly host?: string;
   },
 ): PullRequestLinkRecord | undefined {
   const projectKey = String(query.projectId);
-  const host = query.host ?? "github.com";
+  const host = query.host ?? projectLinkHost(state, projectKey) ?? "github.com";
   if (query.pullRequestNodeId !== undefined) {
     for (const link of state.byId.values()) {
       if (

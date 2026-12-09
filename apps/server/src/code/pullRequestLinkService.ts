@@ -43,6 +43,7 @@ import {
   listPullRequestDisplayAliases,
   missingPullRequestForgeIds,
   pullRequestDisplayFieldsChanged,
+  projectLinkHost,
   pullRequestDisplayLookupKey,
   resolveCanonicalPullRequestLink,
   resolvePullRequestLink,
@@ -383,7 +384,10 @@ export class PullRequestLinkService implements PullRequestLinkOwner {
     input: T,
   ): T {
     if (input.host !== undefined) return input;
-    const host = this.#projectHost?.(input.projectId);
+    // Unknown before a read resolves the Project (just after a restart): the
+    // host the Project's links already share, else github.com.
+    const host =
+      this.#projectHost?.(input.projectId) ?? projectLinkHost(this.#state, String(input.projectId));
     return host === undefined ? input : { ...input, host };
   }
 

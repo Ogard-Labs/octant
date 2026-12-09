@@ -56,6 +56,13 @@ export class GithubAdmittedHosts {
     return this.#hosts;
   }
 
+  /** Settles once the hosts have been read at least once, starting that read if needed. */
+  async firstRead(): Promise<void> {
+    if (this.#readAt !== undefined) return;
+    this.current();
+    await this.#reading;
+  }
+
   /** Settles once a background read in flight has finished. */
   async idle(): Promise<void> {
     await this.#reading;

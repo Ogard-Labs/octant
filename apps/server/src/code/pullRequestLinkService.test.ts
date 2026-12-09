@@ -265,6 +265,38 @@ describe("pull request link identity and backfill", () => {
     ).toBeUndefined();
   });
 
+  it("finds a Project's Enterprise link after a restart, before anything has read the Project's host", async () => {
+    const journal = openJournal();
+    const before = new PullRequestLinkService({
+      journal,
+      uuid: randomUUID,
+      clock: () => "2026-11-19T10:00:00.000Z",
+    });
+    await before.recordObservation({
+      projectId,
+      host: "code.example.com",
+      repositoryOwner: "acme",
+      repositoryName: "app",
+      number: 7,
+      threadIds: [threadA],
+    });
+
+    const restarted = new PullRequestLinkService({
+      journal,
+      uuid: randomUUID,
+      clock: () => "2026-11-19T11:00:00.000Z",
+      projectHost: () => undefined,
+    });
+    expect(
+      restarted.resolveLink({
+        projectId,
+        repositoryOwner: "acme",
+        repositoryName: "app",
+        number: 7,
+      })?.host,
+    ).toBe("code.example.com");
+  });
+
   it("keeps a pull request on an Enterprise host apart from the same-named one on github.com", async () => {
     const journal = openJournal();
     const service = new PullRequestLinkService({

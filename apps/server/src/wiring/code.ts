@@ -1822,7 +1822,7 @@ export function wireCode(deps: CodeDependencies) {
     };
     // Bound once the Project pull-request service below exists; it reads hosts
     // only after the services are built.
-    let projectRepositoryHost: ((projectId: ProjectId) => string) | undefined;
+    let projectRepositoryHost: ((projectId: ProjectId) => string | undefined) | undefined;
     const pullRequestLinkService = new PullRequestLinkService({
       projectHost: (projectId) => projectRepositoryHost?.(projectId),
       journal: persistence.journal,
@@ -1862,6 +1862,7 @@ export function wireCode(deps: CodeDependencies) {
       // tick one to five seconds per memo miss on a large checkout.
       remotes: { remotes: (root) => gitObservationPort.observeRemotes(root) },
       admittedHosts: () => githubAdmittedHosts.current(),
+      admittedHostsRead: () => githubAdmittedHosts.firstRead(),
       list: projectPullRequestPorts.list,
       detail: projectPullRequestPorts.detail,
       merge: projectPullRequestPorts.merge,
@@ -1919,7 +1920,7 @@ export function wireCode(deps: CodeDependencies) {
         list: () => listProjectPullRequestThreadFacts(),
       },
     });
-    projectRepositoryHost = (projectId) => projectPullRequestService.repositoryHost(projectId);
+    projectRepositoryHost = (projectId) => projectPullRequestService.knownRepositoryHost(projectId);
     const projectPullRequestActionService = new CodeProjectPullRequestActionService({
       authority: projectPullRequestService,
       forge: projectPullRequestPorts.actions,
@@ -1933,7 +1934,7 @@ export function wireCode(deps: CodeDependencies) {
         }),
     });
     // gh's auth check reads github.com alone, so only github.com's Projects are quieted.
-    onGithubPullRequestsUnreadable(() => projectPullRequestService.revokeGithubDotCom());
+    onGithubPullRequestsUnreadable(() => void projectPullRequestService.revokeGithubDotCom());
     bindPullRequestMergedPredicate(async ({ threadId, branch, head, isCommitIncludedIn }) => {
       const thread = persistence.readCodeThread(decodeCodeThreadId(threadId));
       if (thread === undefined) return false;

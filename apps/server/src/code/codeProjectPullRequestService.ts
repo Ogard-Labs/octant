@@ -297,6 +297,7 @@ export type CodeProjectPullRequestCadenceObservation =
 export class CodeProjectPullRequestService {
   readonly #projects: CodeProjectPullRequestProjectSource;
   readonly #admittedHosts: () => ReadonlySet<string>;
+  readonly #admittedHostsRead: (() => Promise<void>) | undefined;
   readonly #remotes: CodeProjectPullRequestRemoteSource;
   readonly #list: CodeProjectPullRequestListPort;
   readonly #detail: CodeProjectPullRequestDetailPort;
@@ -376,6 +377,8 @@ export class CodeProjectPullRequestService {
     readonly projects: CodeProjectPullRequestProjectSource;
     /** The Enterprise hosts the person's `gh` is signed in to; see `GithubAdmittedHosts`. */
     readonly admittedHosts?: () => ReadonlySet<string>;
+    /** Settles once the admitted hosts have been read at least once. */
+    readonly admittedHostsRead?: () => Promise<void>;
     readonly remotes: CodeProjectPullRequestRemoteSource;
     readonly list: CodeProjectPullRequestListPort;
     readonly detail: CodeProjectPullRequestDetailPort;
@@ -445,6 +448,7 @@ export class CodeProjectPullRequestService {
     this.#pullRequestLinks = options.pullRequestLinks;
     this.#onSnapshotRefreshed = options.onSnapshotRefreshed;
     this.#admittedHosts = options.admittedHosts ?? (() => new Set());
+    this.#admittedHostsRead = options.admittedHostsRead;
     const restored = this.#snapshotStore?.load();
     if (restored !== undefined) this.#restoreSnapshot(restored);
   }
@@ -457,6 +461,11 @@ export class CodeProjectPullRequestService {
     return this.#hostByProject.get(String(projectId)) ?? "github.com";
   }
 
+  /** The host a read has resolved for this Project, or undefined before one has. */
+  knownRepositoryHost(projectId: ProjectId): string | undefined {
+    return this.#hostByProject.get(String(projectId));
+  }
+
   /**
    * The host of a Project's repository for a forge call made outside a
    * window's read: a restart empties the remembered hosts, and an agent's or
@@ -467,6 +476,9 @@ export class CodeProjectPullRequestService {
   async resolveRepositoryHost(projectId: ProjectId): Promise<string> {
     const known = this.#hostByProject.get(String(projectId));
     if (known !== undefined) return known;
+    // After a restart the Enterprise hosts gh is signed in to are not read
+    // yet; until they are, an Enterprise remote would not resolve at all.
+    await this.#admittedHostsRead?.();
     await this.#resolveProjects(this.#hostReadWindowId, { projectId });
     return this.repositoryHost(projectId);
   }
@@ -479,18 +491,33 @@ export class CodeProjectPullRequestService {
     return this.#githubRevoked || (host !== undefined && this.#revokedHosts.has(host));
   }
 
+  /** Whether this Project's pull requests are quieted: everywhere, or on its host. */
+  #revokedFor(projectId: ProjectId): boolean {
+    return this.connectionRevoked(this.repositoryHost(projectId));
+  }
+
   /**
    * github.com's login was found signed out outside a refresh. Projects on
-   * other hosts keep their pull requests; with none, access is revoked.
+   * other hosts keep their pull requests; with none, access is revoked. The
+   * Projects' hosts are read first, since a restart leaves none remembered.
    */
-  revokeGithubDotCom(): void {
+  async revokeGithubDotCom(): Promise<void> {
+    if (this.#hostByProject.size === 0) {
+      await this.#resolveProjects(this.#hostReadWindowId).catch(() => undefined);
+    }
     const hosts = new Set(this.#hostByProject.values());
-    if (Array.from(hosts).some((host) => host !== "github.com")) {
-      this.#revokedHosts.add("github.com");
-      this.#revocationGeneration += 1;
+    if (!Array.from(hosts).some((host) => host !== "github.com")) {
+      this.revokeGithub();
       return;
     }
-    this.revokeGithub();
+    this.#revokedHosts.add("github.com");
+    this.#revocationGeneration += 1;
+    // Nothing read while github.com's login was valid is shown once it is
+    // signed out; the next refresh restores the other hosts' pull requests.
+    this.#detailCache.clear();
+    this.#detailFreshness.clear();
+    this.#navigationSnapshots.clear();
+    this.#snapshotStore?.clear();
   }
 
   revokeGithub(): void {
@@ -595,7 +622,9 @@ export class CodeProjectPullRequestService {
           }
         : freshness;
     return {
-      rows: this.#githubRevoked ? [] : rows,
+      rows: this.#githubRevoked
+        ? []
+        : rows.filter((row) => !this.#revokedHosts.has(this.repositoryHost(row.projectId))),
       freshness: boardFreshness,
       githubRevoked: this.#githubRevoked,
     };
@@ -717,7 +746,7 @@ export class CodeProjectPullRequestService {
         linkedThreads: [],
       });
     }
-    if (this.#githubRevoked) {
+    if (this.#revokedFor(query.projectId)) {
       return this.#detailView({
         query,
         detail: { state: "unavailable" },
@@ -1031,7 +1060,7 @@ export class CodeProjectPullRequestService {
     // already shows them and its Confirm step is the person's choice.
     const confirmedRefusal =
       authorized !== undefined &&
-      !this.#githubRevoked &&
+      !this.#revokedFor(command.projectId) &&
       (caller === "remote-device" || command.confirmed === true)
         ? await this.#confirmedMergeRefusal(
             caller,
@@ -1051,7 +1080,7 @@ export class CodeProjectPullRequestService {
         };
     if (authorized === undefined) {
       result = { status: "refused", reason: "not-authorized" };
-    } else if (this.#githubRevoked) {
+    } else if (this.#revokedFor(command.projectId)) {
       result = { status: "unavailable", reason: "disconnected" };
     } else if (confirmedRefusal !== undefined) {
       result = confirmedRefusal;
@@ -2265,7 +2294,8 @@ export class CodeProjectPullRequestService {
       version: 1,
       query: input.query,
       projects: input.projects,
-      rows: input.rows,
+      // A host whose login was found signed out shows none of its pull requests.
+      rows: input.rows.filter((row) => !this.#revokedHosts.has(this.repositoryHost(row.projectId))),
       repositoriesTruncated: input.repositoriesTruncated,
       pullRequestsTruncated: input.pullRequestsTruncated,
       freshness: input.freshness,

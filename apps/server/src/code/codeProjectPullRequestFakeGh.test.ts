@@ -172,6 +172,10 @@ describe("fake-gh project pull-request port", () => {
   function enterpriseBoard(
     enterpriseList: (repo: string) => GhCommandResult,
     githubList: () => GhCommandResult = () => ({ exitCode: 0, stdout: activeListJson(1) }),
+    admitted: {
+      readonly hosts: () => ReadonlySet<string>;
+      readonly read?: () => Promise<void>;
+    } = { hosts: () => new Set(["code.example.com"]) },
   ) {
     const calls: string[][] = [];
     const command: GhCommandPort = {
@@ -208,7 +212,8 @@ describe("fake-gh project pull-request port", () => {
         ],
       },
       // The person's gh is signed in to this Enterprise host.
-      admittedHosts: () => new Set(["code.example.com"]),
+      admittedHosts: admitted.hosts,
+      ...(admitted.read === undefined ? {} : { admittedHostsRead: admitted.read }),
       list: port,
       detail: port,
       threads: { list: async () => [] },
@@ -306,6 +311,35 @@ describe("fake-gh project pull-request port", () => {
     ).toMatchObject({ status: "authorized", host: "code.example.com" });
   });
 
+  it("hides github.com's pull requests once its gh login is found signed out, keeping the Enterprise host's", async () => {
+    const { service } = enterpriseBoard(() => ({
+      exitCode: 0,
+      stdout: activeListJson(2, "code.example.com"),
+    }));
+    await service.refresh(windowId, { kind: "refresh-all" }, new AbortController().signal);
+
+    await service.revokeGithubDotCom();
+
+    const view = await service.query(windowId, { version: 1 });
+    expect(view.rows.map((row) => String(row.projectId))).toEqual([String(projectB)]);
+    expect(
+      await service.authorizePullRequest(windowId, {
+        projectId: projectA,
+        repositoryOwner: "octant",
+        repositoryName: "r1",
+        number: 1,
+      }),
+    ).toEqual({ status: "disconnected" });
+    expect(
+      await service.authorizePullRequest(windowId, {
+        projectId: projectB,
+        repositoryOwner: "octant",
+        repositoryName: "r2",
+        number: 2,
+      }),
+    ).toMatchObject({ status: "authorized" });
+  });
+
   it("finds an Enterprise Project's host for a forge call made before any window read the Project", async () => {
     const { calls, service } = enterpriseBoard(() => ({
       exitCode: 0,
@@ -316,6 +350,23 @@ describe("fake-gh project pull-request port", () => {
     await expect(service.resolveRepositoryHost(projectB)).resolves.toBe("code.example.com");
     expect(service.repositoryHost(projectB)).toBe("code.example.com");
     expect(calls).toEqual([]);
+  });
+
+  it("waits for gh's first profile read before naming an Enterprise Project's host after a restart", async () => {
+    let hosts: ReadonlySet<string> = new Set();
+    const { service } = enterpriseBoard(
+      () => ({ exitCode: 0, stdout: activeListJson(2, "code.example.com") }),
+      undefined,
+      {
+        hosts: () => hosts,
+        read: async () => {
+          await Promise.resolve();
+          hosts = new Set(["code.example.com"]);
+        },
+      },
+    );
+
+    await expect(service.resolveRepositoryHost(projectB)).resolves.toBe("code.example.com");
   });
 
   it("executes zero gh commands on detail query and only gh pr view plus gh pr diff on detail refresh", async () => {
