@@ -1028,12 +1028,6 @@ describe("the public-block visual language", () => {
     expect(rule).not.toMatch(/background|box-shadow|border-radius/);
     expect(withoutComments).not.toMatch(/:focus-visible[^{]*\{[^}]*text-decoration:\s*underline/);
 
-    // A time field's clock button is a Tab stop the field does not count as
-    // keyboard focus, so the field takes the same edge while any part has focus.
-    expect(withoutComments).toMatch(
-      /html:not\(\[data-octant-input="pointer"\]\) input\[type="time"\]:focus-within \{\s*outline: 2px solid var\(--oct-focus-edge\);\s*outline-offset: -2px;/,
-    );
-
     // Mixed from the foreground, never from the accent or the focus-ring theme
     // role, so it holds contrast on any surface without a coloured halo.
     const edge = bridge.match(/--oct-focus-edge:[^;]+;/)?.[0] ?? "";

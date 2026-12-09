@@ -610,14 +610,6 @@ p {
   outline: 2px solid var(--oct-focus-edge);
   outline-offset: -2px;
 }
-/* A time field's clock button sits in the browser's own part of the field.
-   When Tab reaches it the field counts as focused but not as keyboard
-   focused, so that stop alone showed no edge. The whole field takes the edge
-   while any of its parts has focus, unless the person is using the pointer. */
-html:not([data-octant-input="pointer"]) input[type="time"]:focus-within {
-  outline: 2px solid var(--oct-focus-edge);
-  outline-offset: -2px;
-}
 
 /* A filled accent control inverts the edge so it stays visible on its own
    fill: the primary button, a checked switch, a checked checkbox. Declared
