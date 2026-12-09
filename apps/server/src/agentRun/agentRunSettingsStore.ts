@@ -7,7 +7,6 @@ import {
   DEFAULT_AGENT_RUN_CREATION_POSTURE,
   decodeAgentRunPolicySettings,
   type AgentRunConcurrency,
-  type PlaybookLimits,
   type HostResourcePolicy,
   type AgentRunPolicySettings,
   type AgentRunSelectableCreationPosture,
@@ -60,8 +59,6 @@ export interface UpdateAgentRunSettingsInput {
   /** Absent keeps the current limits. */
   readonly concurrency?: AgentRunConcurrency | undefined;
   readonly resourcePolicy?: HostResourcePolicy | undefined;
-  /** Absent keeps the current limits. */
-  readonly playbookLimits?: PlaybookLimits | undefined;
   readonly expectedVersion: number;
 }
 
@@ -128,7 +125,6 @@ export class AgentRunSettingsStore {
             ? input.resourcePolicy
             : { ...input.resourcePolicy, keepAwake: this.#current.resourcePolicy.keepAwake };
       const concurrency = input.concurrency ?? this.#current.concurrency;
-      const playbookLimits = input.playbookLimits ?? this.#current.playbookLimits;
       const noLimitAtFullAccess =
         input.noWorkingTimeLimitAtFullAccess ?? this.#current.noWorkingTimeLimitAtFullAccess;
       const providerSlotWaitMinutes =
@@ -147,7 +143,6 @@ export class AgentRunSettingsStore {
         ...(providerSlotWaitMinutes === undefined ? {} : { providerSlotWaitMinutes }),
         ...(resourcePolicy === undefined ? {} : { resourcePolicy }),
         ...(concurrency === undefined ? {} : { concurrency }),
-        ...(playbookLimits === undefined ? {} : { playbookLimits }),
         version: decodeAggregateVersion(this.#current.version + 1),
         updatedAt,
       });

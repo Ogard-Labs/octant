@@ -2,13 +2,14 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { DEFAULT_PLAYBOOK_LIMITS, type UtcTimestamp } from "@octant/contracts";
-import type {
-  Playbook,
-  PlaybookId,
-  PlaybookRevisionId,
-  PlaybookRunId,
-  PlaybookStep,
+import type { UtcTimestamp } from "@octant/contracts";
+import {
+  type Playbook,
+  type PlaybookId,
+  type PlaybookRevisionId,
+  type PlaybookRunId,
+  type PlaybookStep,
+  DEFAULT_PLAYBOOK_LIMITS,
 } from "@octant/contracts/playbook";
 import { applyPlaybookCommand, applyPlaybookRunCommand } from "@octant/domain/playbook-policy";
 import type { ThreadRetentionThreadId } from "@octant/contracts";
@@ -199,5 +200,22 @@ describe("JournalPlaybookStore", () => {
 
     const reopened = new JournalPlaybookStore({ journal: openJournal(path).journal });
     expect(reopened.playbooks(ids.project)).toEqual([]);
+  });
+});
+
+describe("playbook limits", () => {
+  it("read as the defaults until the person sets them, and a raised limit with no ceiling survives a restart", () => {
+    const path = storePath();
+    const first = openJournal(path);
+    const store = new JournalPlaybookStore({ journal: first.journal });
+    expect(store.limits()).toEqual({ limits: DEFAULT_PLAYBOOK_LIMITS, version: 0 });
+
+    const raised = { stepsPerPlaybook: 500, playbooksPerProject: 10_000, resultBytes: 1_000_000 };
+    expect(store.writeLimits(raised, now, 0)).toEqual({ status: "stored" });
+    expect(store.writeLimits(DEFAULT_PLAYBOOK_LIMITS, now, 0).status).toBe("conflict");
+    first.connection.close();
+
+    const restarted = new JournalPlaybookStore({ journal: openJournal(path).journal });
+    expect(restarted.limits()).toEqual({ limits: raised, version: 1 });
   });
 });

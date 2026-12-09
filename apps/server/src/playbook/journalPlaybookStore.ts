@@ -1,16 +1,21 @@
 import { randomUUID } from "node:crypto";
 import type { EventEnvelope, UtcTimestamp } from "@octant/contracts";
 import {
+  DEFAULT_PLAYBOOK_LIMITS,
   decodePlaybookDeleted,
+  decodePlaybookLimitsSet,
   decodePlaybookRunSettled,
   decodePlaybookRunStarted,
   decodePlaybookRunStepChanged,
   decodePlaybookSaved,
   PLAYBOOK_EVENT_NAMES,
+  PLAYBOOK_LIMITS_AGGREGATE_ID,
+  PLAYBOOK_LIMITS_AGGREGATE_TYPE,
   PLAYBOOK_RUN_AGGREGATE_TYPE,
   PROJECT_PLAYBOOKS_AGGREGATE_TYPE,
   type Playbook,
   type PlaybookId,
+  type PlaybookLimits,
   type PlaybookRun,
 } from "@octant/contracts/playbook";
 import {
@@ -48,6 +53,12 @@ interface ProjectPlaybooks {
   readonly byId: ReadonlyMap<string, Playbook>;
 }
 
+export interface PlaybookLimitsState {
+  readonly limits: PlaybookLimits;
+  /** The journal version a write must name; 0 until the person first sets them. */
+  readonly version: number;
+}
+
 interface RunRecord {
   readonly version: number;
   readonly run: PlaybookRun;
@@ -64,6 +75,7 @@ export class JournalPlaybookStore {
   readonly #uuid: () => string;
   readonly #projects = new Map<string, ProjectPlaybooks>();
   readonly #runs = new Map<string, RunRecord>();
+  #limits: PlaybookLimitsState = { limits: DEFAULT_PLAYBOOK_LIMITS, version: 0 };
 
   constructor(options: { readonly journal: JournalPort; readonly uuid?: () => string }) {
     this.#journal = options.journal;
@@ -77,6 +89,25 @@ export class JournalPlaybookStore {
 
   run(playbookRunId: string): PlaybookRun | undefined {
     return this.#runs.get(playbookRunId)?.run;
+  }
+
+  limits(): PlaybookLimitsState {
+    return this.#limits;
+  }
+
+  writeLimits(
+    limits: PlaybookLimits,
+    at: UtcTimestamp,
+    expectedVersion: number,
+  ): PlaybookStoreWrite {
+    const written = this.#append(
+      PLAYBOOK_LIMITS_AGGREGATE_TYPE,
+      PLAYBOOK_LIMITS_AGGREGATE_ID,
+      expectedVersion,
+      [{ eventName: PLAYBOOK_EVENT_NAMES.limitsSet, payload: { limits, at }, occurredAt: at }],
+    );
+    if (written.status === "stored") this.#limits = { limits, version: expectedVersion + 1 };
+    return written;
   }
 
   runsOfThread(threadId: string): ReadonlyArray<PlaybookRun> {
@@ -171,6 +202,11 @@ export class JournalPlaybookStore {
   }
 
   #rebuild(): void {
+    this.#replay(PLAYBOOK_LIMITS_AGGREGATE_TYPE, (envelope) => {
+      if (envelope.eventName !== PLAYBOOK_EVENT_NAMES.limitsSet) return;
+      const { limits } = decodePlaybookLimitsSet(envelope.payload);
+      this.#limits = { limits, version: envelope.aggregateVersion };
+    });
     this.#replay(PROJECT_PLAYBOOKS_AGGREGATE_TYPE, (envelope) => {
       const projectId = String(envelope.aggregateId);
       if (envelope.eventName === PLAYBOOK_EVENT_NAMES.saved) {

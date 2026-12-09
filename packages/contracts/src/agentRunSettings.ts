@@ -54,26 +54,6 @@ const AgentRunProviderSlotWaitLimit = Schema.Int.check(
   Schema.isBetween({ minimum: 1, maximum: MAX_AGENT_RUN_PROVIDER_SLOT_WAIT_MINUTES }),
 );
 
-/**
- * The person's limits on coordinator playbooks. Each has a default and no
- * ceiling; lowering one keeps what is stored and refuses only new saves or
- * results over it.
- */
-const PlaybookLimit = Schema.Int.check(Schema.isGreaterThanOrEqualTo(1));
-export const PlaybookLimits = Schema.Struct({
-  stepsPerPlaybook: PlaybookLimit,
-  playbooksPerProject: PlaybookLimit,
-  /** Bytes of one step's result as JSON. */
-  resultBytes: PlaybookLimit,
-});
-export type PlaybookLimits = typeof PlaybookLimits.Type;
-
-export const DEFAULT_PLAYBOOK_LIMITS: PlaybookLimits = {
-  stepsPerPlaybook: 16,
-  playbooksPerProject: 32,
-  resultBytes: 32_768,
-};
-
 export const AgentRunPolicySettings = Schema.Struct({
   workingTimeLimitMinutes: Schema.optional(AgentRunWorkingTimeLimit),
   /**
@@ -90,8 +70,6 @@ export const AgentRunPolicySettings = Schema.Struct({
   /** Optional so settings journaled before it existed replay as the defaults. */
   concurrency: Schema.optional(AgentRunConcurrency),
   resourcePolicy: Schema.optional(HostResourcePolicy),
-  /** Optional so settings journaled before it existed replay as the defaults. */
-  playbookLimits: Schema.optional(PlaybookLimits),
   /**
    * The prior keep-awake policy when an update changed it, so the journaled
    * event carries both the old and new values with its actor and timestamp.
@@ -121,8 +99,6 @@ export const UpdateAgentRunPolicySettings = Schema.Struct({
   /** Absent keeps the current limits. */
   concurrency: Schema.optional(AgentRunConcurrency),
   resourcePolicy: Schema.optional(HostResourcePolicy),
-  /** Absent keeps the current limits. */
-  playbookLimits: Schema.optional(PlaybookLimits),
   expectedVersion: AggregateVersion,
 });
 export type UpdateAgentRunPolicySettings = typeof UpdateAgentRunPolicySettings.Type;
@@ -132,13 +108,6 @@ export function effectiveAgentRunConcurrency(
   settings: Pick<AgentRunPolicySettings, "concurrency">,
 ): AgentRunConcurrency {
   return settings.concurrency ?? DEFAULT_AGENT_RUN_CONCURRENCY;
-}
-
-/** The playbook limits in force: the stored ones, or the defaults for settings that predate them. */
-export function effectivePlaybookLimits(
-  settings: Pick<AgentRunPolicySettings, "playbookLimits">,
-): PlaybookLimits {
-  return settings.playbookLimits ?? DEFAULT_PLAYBOOK_LIMITS;
 }
 
 /**

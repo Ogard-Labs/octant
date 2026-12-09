@@ -191,10 +191,39 @@ export const PlaybookRunSettled = Schema.Struct({
 });
 export type PlaybookRunSettled = typeof PlaybookRunSettled.Type;
 
+/**
+ * The person's limits on coordinator playbooks: each has a default and no
+ * ceiling. They are a settings document of their own rather than a field of
+ * the agent run settings, because the window decodes those when it starts and
+ * nothing there needs these; the server reads them on every save and result.
+ */
+const PlaybookLimit = Schema.Int.check(Schema.isGreaterThanOrEqualTo(1));
+export const PlaybookLimits = Schema.Struct({
+  stepsPerPlaybook: PlaybookLimit,
+  playbooksPerProject: PlaybookLimit,
+  /** Bytes of one step's result as JSON. */
+  resultBytes: PlaybookLimit,
+});
+export type PlaybookLimits = typeof PlaybookLimits.Type;
+
+/** What the limits read as until the person sets them. */
+export const DEFAULT_PLAYBOOK_LIMITS: PlaybookLimits = {
+  stepsPerPlaybook: 16,
+  playbooksPerProject: 32,
+  resultBytes: 32_768,
+};
+
+/** The person set the limits; the newest event wins. Lowering one keeps what is stored. */
+export const PlaybookLimitsSet = Schema.Struct({ limits: PlaybookLimits, at: UtcTimestamp });
+export type PlaybookLimitsSet = typeof PlaybookLimitsSet.Type;
+
 /** One aggregate per Project, keyed by the Project id; a Project erase takes it. */
 export const PROJECT_PLAYBOOKS_AGGREGATE_TYPE = "project-playbooks";
 /** One aggregate per run. Its events name the thread, so a thread purge takes them. */
 export const PLAYBOOK_RUN_AGGREGATE_TYPE = "playbook-run";
+/** One aggregate for the host, keyed by `PLAYBOOK_LIMITS_AGGREGATE_ID`. */
+export const PLAYBOOK_LIMITS_AGGREGATE_TYPE = "playbook-limits";
+export const PLAYBOOK_LIMITS_AGGREGATE_ID = "00000000-0000-4000-8000-000000000881";
 
 export const PLAYBOOK_EVENT_NAMES = {
   saved: "playbook.saved@1",
@@ -202,6 +231,7 @@ export const PLAYBOOK_EVENT_NAMES = {
   runStarted: "playbook.run-started@1",
   runStepChanged: "playbook.run-step-changed@1",
   runSettled: "playbook.run-settled@1",
+  limitsSet: "playbook.limits-set@1",
 } as const;
 
 /** A step of a run as replay builds it. `pending` is a step nothing has touched yet. */
@@ -248,5 +278,10 @@ export const decodePlaybookRunStepChanged = Schema.decodeUnknownSync(
 );
 export const decodePlaybookRunSettled = Schema.decodeUnknownSync(
   PlaybookRunSettled,
+  STRICT_DECODE_OPTIONS,
+);
+export const decodePlaybookLimits = Schema.decodeUnknownSync(PlaybookLimits, STRICT_DECODE_OPTIONS);
+export const decodePlaybookLimitsSet = Schema.decodeUnknownSync(
+  PlaybookLimitsSet,
   STRICT_DECODE_OPTIONS,
 );

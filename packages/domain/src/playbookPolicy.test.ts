@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_PLAYBOOK_LIMITS, type UtcTimestamp } from "@octant/contracts";
+import type { UtcTimestamp } from "@octant/contracts";
 import {
   decodePlaybookStep,
   type Playbook,
@@ -8,6 +8,7 @@ import {
   type PlaybookRun,
   type PlaybookRunId,
   type PlaybookStep,
+  DEFAULT_PLAYBOOK_LIMITS,
 } from "@octant/contracts/playbook";
 import {
   applyPlaybookCommand,

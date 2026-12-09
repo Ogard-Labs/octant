@@ -1,4 +1,4 @@
-import type { PlaybookLimits, UtcTimestamp } from "@octant/contracts";
+import type { UtcTimestamp } from "@octant/contracts";
 import {
   MAX_PLAYBOOK_ANSWER_REASON_LENGTH,
   MAX_PLAYBOOK_FAILURE_ERROR_LENGTH,
@@ -16,6 +16,7 @@ import {
   type PlaybookSavedBy,
   type PlaybookStep,
   type PlaybookStepFailure,
+  type PlaybookLimits,
 } from "@octant/contracts/playbook";
 import { unsupportedSchemaKeywords, validateJsonAgainstSchema } from "./jsonSchemaValidation";
 

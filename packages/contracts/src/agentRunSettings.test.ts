@@ -4,8 +4,6 @@ import {
   DEFAULT_AGENT_RUN_CREATION_POSTURE,
   decodeAgentRunPolicySettings,
   decodeUpdateAgentRunPolicySettings,
-  DEFAULT_PLAYBOOK_LIMITS,
-  effectivePlaybookLimits,
 } from "./agentRunSettings";
 import {
   DEFAULT_HOST_RESOURCE_POLICY,
@@ -230,42 +228,6 @@ describe("DesktopAgentWorkSnapshot", () => {
         nextRoutineDueAt: null,
         observedAt: "2026-11-19T20:27:00.000Z",
         threadTitles: ["Secret title"],
-      }),
-    ).toThrow();
-  });
-});
-
-describe("playbook limits", () => {
-  it("settings saved before playbook limits existed read as the defaults", () => {
-    const stored = decodeAgentRunPolicySettings({
-      creationPosture: "automatic",
-      version: 2,
-      updatedAt: "2026-08-01T10:00:00.000Z",
-    });
-    expect(effectivePlaybookLimits(stored)).toEqual(DEFAULT_PLAYBOOK_LIMITS);
-    expect(DEFAULT_PLAYBOOK_LIMITS).toEqual({
-      stepsPerPlaybook: 16,
-      playbooksPerProject: 32,
-      resultBytes: 32_768,
-    });
-  });
-
-  it("keeps a raised limit with no ceiling, and refuses one below one", () => {
-    const raised = decodeUpdateAgentRunPolicySettings({
-      creationPosture: "automatic",
-      playbookLimits: {
-        stepsPerPlaybook: 500,
-        playbooksPerProject: 10_000,
-        resultBytes: 1_000_000,
-      },
-      expectedVersion: 2,
-    });
-    expect(raised.playbookLimits?.stepsPerPlaybook).toBe(500);
-    expect(() =>
-      decodeUpdateAgentRunPolicySettings({
-        creationPosture: "automatic",
-        playbookLimits: { stepsPerPlaybook: 0, playbooksPerProject: 1, resultBytes: 1 },
-        expectedVersion: 2,
       }),
     ).toThrow();
   });
