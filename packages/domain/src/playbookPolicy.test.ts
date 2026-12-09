@@ -191,12 +191,20 @@ describe("playbook runs", () => {
     expect(errors.some((error) => error.includes("$.risk"))).toBe(true);
   });
 
-  it("lets a failed step be begun again or completed, so its run can still finish", () => {
+  it("lets a failed step be begun again, completed or failed anew, so its run can still finish", () => {
     let run = startedRun();
     run = apply(run, { kind: "begin", step: 1, at: at(2) }).run ?? run;
     const failed = { reason: "reported" as const, detail: "The survey crashed." };
     run = apply(run, { kind: "fail", step: 1, failure: failed, at: at(3) }).run ?? run;
     expect(run.stepStates[0]?.status).toBe("failed");
+    // Failing it again replaces the failure rather than keeping a stale one.
+    const refailed = apply(run, {
+      kind: "fail",
+      step: 1,
+      failure: { reason: "reported", detail: "The survey crashed twice." },
+      at: at(3),
+    });
+    expect(refailed.run?.stepStates[0]?.failure?.detail).toBe("The survey crashed twice.");
 
     const again = apply(run, { kind: "begin", step: 1, at: at(4) });
     expect(again.outcome.status).toBe("accepted");

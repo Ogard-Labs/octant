@@ -462,7 +462,9 @@ function decideStepChange(
       if (step.kind !== "work") {
         return runRefused("wrong-kind", `Step ${number} is an ask step; withdraw it instead.`);
       }
-      if (state.status !== "pending" && state.status !== "running") {
+      // A failed step may be failed again: a helper's second misfit replaces the
+      // first one's field errors, so the coordinator never corrects stale ones.
+      if (state.status !== "pending" && state.status !== "running" && state.status !== "failed") {
         return runRefused("step-not-ready", `Step ${number} is ${state.status}.`);
       }
       return {
