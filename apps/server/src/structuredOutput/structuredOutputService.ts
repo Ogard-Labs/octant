@@ -51,6 +51,11 @@ export function framedStructuredOutputWaitBytes(value: unknown): number {
 export interface StoredStructuredOutput {
   readonly schema: Readonly<Record<string, unknown>>;
   readonly generation?: number;
+  /**
+   * Which delegation or follow-up this entry belongs to, counted up by the
+   * store. An output always belongs to the latest one, since each clears it.
+   */
+  readonly delegation?: number;
   readonly output?: unknown;
   readonly submittedAt?: string;
 }
@@ -62,16 +67,29 @@ export interface StoredStructuredOutput {
 export class StructuredOutputStore {
   readonly #entries = new Map<string, StoredStructuredOutput>();
   readonly #waiters = new Map<string, Set<() => void>>();
+  readonly #acceptListeners = new Set<(targetId: string, output: unknown) => void>();
   readonly #clock: () => string;
+  #delegations = 0;
 
   constructor(options?: { readonly clock?: () => string }) {
     this.#clock = options?.clock ?? (() => new Date().toISOString());
+  }
+
+  /**
+   * Calls `listener` with each output this store accepts. The store itself
+   * stays process-local; a listener that must keep an output past a restart
+   * journals it (a coordinator playbook records its helper's step result).
+   */
+  onAccepted(listener: (targetId: string, output: unknown) => void): () => void {
+    this.#acceptListeners.add(listener);
+    return () => this.#acceptListeners.delete(listener);
   }
 
   expect(targetId: string, schema: Readonly<Record<string, unknown>>, generation?: number): void {
     this.#entries.set(targetId, {
       schema,
       ...(generation === undefined ? {} : { generation }),
+      delegation: (this.#delegations += 1),
     });
   }
 
@@ -102,6 +120,7 @@ export class StructuredOutputStore {
     this.#entries.set(targetId, {
       schema: entry.schema,
       generation: nextGeneration,
+      delegation: (this.#delegations += 1),
     });
   }
 
@@ -162,6 +181,7 @@ export class StructuredOutputStore {
     this.#entries.set(targetId, {
       schema: entry.schema,
       ...(entry.generation === undefined ? {} : { generation: entry.generation }),
+      ...(entry.delegation === undefined ? {} : { delegation: entry.delegation }),
       output: parsed,
       submittedAt: this.#clock(),
     });
@@ -169,6 +189,14 @@ export class StructuredOutputStore {
     if (waiters !== undefined) {
       this.#waiters.delete(targetId);
       for (const wake of waiters) wake();
+    }
+    for (const listener of this.#acceptListeners) {
+      // The output is accepted either way; a listener's failure is its own.
+      try {
+        listener(targetId, parsed);
+      } catch {
+        // Nothing to undo: the submit already succeeded.
+      }
     }
     return { status: "accepted", output: parsed };
   }

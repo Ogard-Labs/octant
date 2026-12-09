@@ -302,6 +302,12 @@ export function decideMessageWake(input: {
   readonly bounds?: CoordinatorBounds | undefined;
   /** The bounds from Settings for a thread no coordinator bounded. */
   readonly defaults?: MessageWakeDefaults | undefined;
+  /**
+   * False for a wake that no agent's answer caused, such as a playbook run's
+   * own change: the rounds stop agents waking each other without end, and a
+   * run is already finite, so only the hourly bound and the switch apply.
+   */
+  readonly countsRounds?: boolean;
 }): MessageWakeDecision {
   const fromOwnCoordinator =
     input.recipient.coordinatorThreadId !== undefined &&
@@ -311,7 +317,9 @@ export function decideMessageWake(input: {
     return { status: "carry", reason: "switch-off" };
   }
   const { rounds, wakesPerHour } = coordinatorBoundsFor(input.bounds, input.defaults);
-  if (input.hop >= rounds) return { status: "carry", reason: "hops" };
+  if (input.countsRounds !== false && input.hop >= rounds) {
+    return { status: "carry", reason: "hops" };
+  }
   if (input.wakeTurnRunning) return { status: "carry", reason: "running" };
   if (input.wakeTurnsInLastHour >= wakesPerHour) {
     return { status: "carry", reason: "hourly" };

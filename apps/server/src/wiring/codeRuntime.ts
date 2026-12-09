@@ -553,6 +553,7 @@ export type CodeRuntimeDependencies = Pick<ServerStart, "options" | "persistence
     | "goalService"
     | "keptImageChoices"
     | "keptVideoChoices"
+    | "playbookService"
     | "projectService"
   > &
   Pick<WorkRequestStateWiring, "workRequestRuntime" | "declineReasonHolder"> &
@@ -3630,6 +3631,12 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
           }),
       markProviderDown: (providerInstanceId) =>
         deps.providerAvailabilityMarks.markDown(providerInstanceId),
+      playbooks: {
+        liveRunsOf: (threadId) => deps.playbookService.liveRunsOf(threadId),
+        playbookCount: (projectId) => deps.playbookService.playbooksOf(projectId).length,
+        changedThreads: () => deps.playbookService.changedThreads(),
+        settleChanged: (threadId) => deps.playbookService.settleChanged(threadId),
+      },
       // The host moves a worker whose first request failed before any work as
       // the host, like the usage-limit hand-off, never as the person.
       moveWorkerToModel: async (worker, model, choice) => {

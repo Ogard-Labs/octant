@@ -14,6 +14,7 @@ import {
   HTML_VISUAL_TOOL_NAME,
   offerPlatformToolPlugin,
   platformToolResultTaintsThread,
+  PLAYBOOKS_TOOL_NAME,
   PROJECTS_TOOL_NAME,
   registerContributedPlatformTools,
   SEND_TO_USER_TOOL_NAME,
@@ -588,5 +589,132 @@ describe("public platform tool host bridge and built-in plugins", () => {
     // Pathological inputs from polynomial-regex attacks finish linearly with no match.
     expect(detectHtmlInlineLayoutIssues(`\thtml{{${"\tbody{{".repeat(10_000)}`)).toEqual([]);
     expect(detectHtmlInlineLayoutIssues("0".repeat(50_000))).toEqual([]);
+  });
+});
+
+describe("coordinator playbooks tool", () => {
+  function playbooksPort(calls: Array<string>): NonNullable<PlatformToolHostPort["playbooks"]> {
+    const answer = (operation: string) => async () => {
+      calls.push(operation);
+      return { status: "ok" as const, result: { operation } };
+    };
+    return {
+      list: answer("list"),
+      read: answer("read"),
+      save: answer("save"),
+      delete: answer("delete"),
+      run: answer("run"),
+      begin: answer("begin"),
+      complete: answer("complete"),
+      fail: answer("fail"),
+      stop: answer("stop"),
+      ask: answer("ask"),
+      answer: answer("answer"),
+      withdraw: answer("withdraw"),
+    };
+  }
+
+  function turn(overrides: Partial<PlatformToolHostPort["turn"]>): PlatformToolHostPort["turn"] {
+    return {
+      mode: "code",
+      inPlan: () => false,
+      fullAccess: () => false,
+      strict: () => false,
+      allowed: () => true,
+      ...overrides,
+    };
+  }
+
+  const save = JSON.stringify({
+    operation: "save",
+    name: "Release",
+    steps: [{ title: "Build", instructions: "Build it.", kind: "work" }],
+  });
+
+  it("offers playbooks only with the host's playbook port, in Code only", () => {
+    const names = (port: PlatformToolHostPort) =>
+      composeBuiltinPlatformToolSet({ port }).definitions.map((definition) => definition.name);
+    expect(names(basePort())).not.toContain(PLAYBOOKS_TOOL_NAME);
+    expect(names(basePort({ playbooks: playbooksPort([]) }))).toContain(PLAYBOOKS_TOOL_NAME);
+    for (const mode of ["chat", "work"] as const) {
+      expect(names(basePort({ turn: turn({ mode }), playbooks: playbooksPort([]) }))).not.toContain(
+        PLAYBOOKS_TOOL_NAME,
+      );
+    }
+  });
+
+  it("refuses a playbook save in Plan, asks under Strict below Full access, and shows no card at any other level, Strict at Full access included", async () => {
+    const calls: Array<string> = [];
+    const confirm = vi.fn(async (_summary: string) => "approved" as const);
+    const run = (turnContext: PlatformToolHostPort["turn"]) =>
+      composeBuiltinPlatformToolSet({
+        port: { turn: turnContext, confirm, playbooks: playbooksPort(calls) },
+      }).execute({ name: PLAYBOOKS_TOOL_NAME, inputJson: save });
+
+    const planned = await run(turn({ inPlan: () => true }));
+    expect(planned.result).toMatchObject({ error: "plan-mode-read-only" });
+    expect(calls).toEqual([]);
+
+    await run(turn({ strict: () => true }));
+    expect(confirm).toHaveBeenCalledTimes(1);
+    expect(confirm.mock.calls[0]?.[0]).toContain('Save playbook "Release"');
+    expect(confirm.mock.calls[0]?.[0]).toContain("1. Build");
+
+    confirm.mockClear();
+    await run(turn({}));
+    await run(turn({ fullAccess: () => true }));
+    await run(turn({ fullAccess: () => true, strict: () => true }));
+    expect(confirm).not.toHaveBeenCalled();
+    expect(calls).toEqual(["save", "save", "save", "save"]);
+  });
+
+  it("refuses every playbook write in Plan, the question operations included", async () => {
+    const calls: Array<string> = [];
+    const ids = { playbookRunId: "7d000000-0000-4000-8000-000000000001", step: 2 };
+    for (const input of [
+      { operation: "ask", ...ids },
+      { operation: "answer", ...ids, choice: "Yes" },
+      { operation: "withdraw", ...ids },
+    ]) {
+      const planned = await composeBuiltinPlatformToolSet({
+        port: {
+          turn: turn({ inPlan: () => true, fullAccess: () => true }),
+          playbooks: playbooksPort(calls),
+        },
+      }).execute({ name: PLAYBOOKS_TOOL_NAME, inputJson: JSON.stringify(input) });
+      expect(planned.result).toMatchObject({ error: "plan-mode-read-only" });
+    }
+    expect(calls).toEqual([]);
+  });
+
+  it("records an ask step's question with no card, and lets an agent answer one only at Full access", async () => {
+    const calls: Array<string> = [];
+    const confirm = vi.fn(async () => "approved" as const);
+    const execute = (turnContext: PlatformToolHostPort["turn"], input: object) =>
+      composeBuiltinPlatformToolSet({
+        port: { turn: turnContext, confirm, playbooks: playbooksPort(calls) },
+      }).execute({ name: PLAYBOOKS_TOOL_NAME, inputJson: JSON.stringify(input) });
+    const ids = { playbookRunId: "7d000000-0000-4000-8000-000000000001", step: 2 };
+
+    await execute(turn({ strict: () => true }), { operation: "ask", ...ids });
+    expect(confirm).not.toHaveBeenCalled();
+
+    const belowFull = await execute(turn({}), { operation: "answer", ...ids, choice: "Yes" });
+    expect(belowFull.result).toMatchObject({ error: "person-only-step" });
+    await execute(turn({ fullAccess: () => true }), { operation: "answer", ...ids, choice: "Yes" });
+    await execute(turn({ fullAccess: () => true }), { operation: "withdraw", ...ids });
+    expect(calls).toEqual(["ask", "answer", "withdraw"]);
+  });
+
+  it("marks the thread for what a playbook read returns, and not for a write's receipt", () => {
+    const call = (operation: string) => ({
+      name: PLAYBOOKS_TOOL_NAME,
+      inputJson: JSON.stringify({ operation }),
+    });
+    expect(platformToolResultTaintsThread(call("list"))).toBe(true);
+    expect(platformToolResultTaintsThread(call("read"))).toBe(true);
+    expect(platformToolResultTaintsThread(call("save"))).toBe(false);
+    expect(platformToolResultTaintsThread(call("complete"))).toBe(false);
+    expect(platformToolResultTaintsThread(call("help"))).toBe(false);
   });
 });

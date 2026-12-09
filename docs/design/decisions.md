@@ -43,7 +43,7 @@ The former decision archive is history in `docs/legacy/` and has no authority.
 | [Canvas authority](#canvas-authority)                                                 | 2         | 1       | 1            | 0                   |
 | [Device transport](#device-transport)                                                 | 3         | 2       | 1            | 0                   |
 | [Modes, Projects and authority](#modes-projects-and-authority)                        | 18        | 14      | 4            | 0                   |
-| [Agents and delegation](#agents-and-delegation)                                       | 6         | 4       | 2            | 0                   |
+| [Agents and delegation](#agents-and-delegation)                                       | 7         | 4       | 3            | 0                   |
 | [Boards, pull requests and delivery](#boards-pull-requests-and-delivery)              | 8         | 6       | 2            | 0                   |
 | [Routines and timed turns](#routines-and-timed-turns)                                 | 7         | 5       | 2            | 0                   |
 | [Transcript records](#transcript-records)                                             | 1         | 0       | 1            | 0                   |
@@ -73,7 +73,7 @@ The former decision archive is history in `docs/legacy/` and has no authority.
 | [Disposable desktops](#disposable-desktops)                                           | 4         | 1       | 3            | 0                   |
 | [Bots](#bots)                                                                         | 1         | 0       | 1            | 0                   |
 | [To-dos](#to-dos)                                                                     | 1         | 1       | 0            | 0                   |
-| **All areas**                                                                         | **335**   | **234** | **98**       | **3**               |
+| **All areas**                                                                         | **336**   | **234** | **99**       | **3**               |
 
 ## Principles and hard lines
 
@@ -119,6 +119,7 @@ At Full access, in Work and Code, nothing prompts, nothing expires into a refusa
 - Full access is refused to a device known only through the hub's roster (maintainer decision, 2026-11-13), to one whose approval the journal does not prove, and to one paired below Full device access (maintainer decision, 2026-11-22).
 - At every level a wait is the safe state: an unanswered approval or question waits in Needs you and never times out into a refusal (maintainer decision, 2026-11-13). Expiry stays only where a live secret or the host's own authority is at stake.
 - A time, count or size limit is a setting unless it protects a hard line or stored data; a fixed constant states its reason.
+- A playbook's ask step is its author's own question to the person, not a host ask, and is not on the list (maintainer decision, 2026-12-07; [Coordinator threads: Playbooks](coordinator-threads.md#playbooks)).
 
 Not built yet:
 
@@ -1268,6 +1269,23 @@ Not built yet:
 - Work coordinators: a Work thread can message a sibling and be woken by one (maintainer decision, 2026-11-13), but the coordinator role, `start` and state notices are Code's.
 
 Status: Partly built. Since: 2026-11-10. Detail: [Coordinator threads](coordinator-threads.md); [Workspace: Coordinators](workspace.md#coordinators).
+
+### Coordinator playbooks
+
+A person may ask a coordinator to save a multi-step plan as a playbook, journaled per Project, that the coordinator later runs with helpers and typed results (maintainer decisions, 2026-12-07).
+
+- The coordinator's agent runs it through `octant_playbooks`, starting each helper with `octant_agents`; there is no host-run engine, and a run starts no thread and takes no level.
+- Saving, deleting, starting and driving a run are refused in Plan, ask under Strict, and show no card otherwise. Only a current coordinator gets the tool; a profile with an allowlist must name it.
+- A step's result must match its schema; a keyword the host cannot check, or cannot apply as written, is refused at save. A helper's accepted output is journaled as its step's result at once, one delegation's output fills one step, and a failed step may be begun again or completed.
+- An ask step asks at every level; the person answers or withdraws it, or an agent at Full access where its author allowed it. A timeout or withdrawal records it unanswered.
+- A coordinator may have several live runs. After a restart, and when a step changes, the host wakes an idle coordinator under its hourly wake bound and switch, not the rounds (a run is finite; the rounds stop agents waking each other), keeping a held-back change queued; each turn carries the runs' states as host facts only.
+- Steps per playbook, playbooks per Project and bytes per result are settings with defaults and no ceiling, kept in a host-wide settings document of their own (not the agent run settings the window reads at start) that the server reads on every save and result.
+
+Not built yet:
+
+- The person's Playbooks panel and routes, the three limits in Settings, step timeouts and retries, and an automation that starts a run.
+
+Status: Partly built. Since: 2026-12-07. Detail: [Coordinator threads: Playbooks](coordinator-threads.md#playbooks).
 
 ## Boards, pull requests and delivery
 

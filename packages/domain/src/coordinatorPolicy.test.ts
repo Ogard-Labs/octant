@@ -264,6 +264,18 @@ describe("waking for a message", () => {
     );
   });
 
+  it("lets a wake no agent's answer caused pass the rounds, but not the hourly bound or the switch", () => {
+    const own = { ...wake, countsRounds: false };
+    expect(decideMessageWake({ ...own, hop: 40 }).status).toBe("wake");
+    expect(decideMessageWake({ ...own, hop: 40, wakeTurnsInLastHour: 30 })).toEqual({
+      status: "carry",
+      reason: "hourly",
+    });
+    expect(
+      decideMessageWake({ ...own, hop: 40, recipient: { ...idle, messageWake: false } }),
+    ).toEqual({ status: "carry", reason: "switch-off" });
+  });
+
   it("stops two agents waking each other after ten rounds and thirty turns an hour by default", () => {
     expect(decideMessageWake({ ...wake, hop: 9 }).status).toBe("wake");
     expect(decideMessageWake({ ...wake, hop: 10 })).toEqual({

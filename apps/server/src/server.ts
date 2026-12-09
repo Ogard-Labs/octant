@@ -661,6 +661,7 @@ export function startOctantServer(
       managedCloneProcessPort,
       managedCloneService,
       planRoutes,
+      playbookService,
       projectBindingRoutes,
       projectMemoryAccess,
       projectRootPort,
@@ -675,6 +676,8 @@ export function startOctantServer(
       workProjectStatusFiles,
       workProjectStatusReader,
     } = yield* wireWorkspace({
+      agentRunPersistence,
+      structuredOutputs,
       imageGenerationOffers,
       videoOffers,
       isPairedDeviceScope,
@@ -1286,6 +1289,7 @@ export function startOctantServer(
       terminalProcessPort,
       codeThreadsToolsFor,
     } = yield* wireCodeRuntime({
+      playbookService,
       projectHooks,
       connectorHistory,
       threadFollowUpSuggestions,
@@ -2569,6 +2573,13 @@ export function startOctantServer(
     }) => {
       const allowlist = input.toolConstraints ?? [];
       const structuredOutput = createStructuredOutputHostPort(input.threadId, structuredOutputs);
+      // Only a Code thread that coordinates now gets its playbooks.
+      const playbooks = playbookService.portForTurn({
+        mode: input.mode,
+        threadId: input.threadId,
+        projectId: input.projectId,
+        isCoordinator: (threadId) => coordinatorService.isCoordinator(threadId),
+      });
       const port: PlatformToolHostPort = {
         turn: {
           mode: input.mode,
@@ -2713,6 +2724,7 @@ export function startOctantServer(
             effectiveContributedThemes(extensionApiService.snapshot().packages),
         }),
         html: buildInlineHtmlHostPort(input),
+        ...(playbooks === undefined ? {} : { playbooks }),
       };
       const set = composeBuiltinPlatformToolSet({
         port,
@@ -3323,6 +3335,7 @@ export function startOctantServer(
       browserDownloadPermissions,
       browserAutomationService,
       codeService,
+      playbookService,
       projectService,
       browserExtensionService,
       browserFlowService,
