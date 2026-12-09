@@ -7,15 +7,15 @@
  *
  * A provider whose own mark is black or white (an ink mark with no colour of
  * its own) is left out on purpose: it draws in the text ink, which is its
- * colour. The renderer drops every colour under the Mono style, where a logo
- * is an ink mark like any other glyph.
+ * colour. OpenAI's is one: Codex and its image model had a green here, and the
+ * mark drew green in the model picker beside its white original (maintainer
+ * request, 2026-12-09). The renderer drops every colour under the Mono style,
+ * where a logo is an ink mark like any other glyph.
  */
 
 export const PROVIDER_GLYPH_COLOR_FALLBACKS: Readonly<Record<string, string>> = {
   claude: "#d9885a",
   "anthropic-compatible": "#d9885a",
-  codex: "#10a37f",
-  "openai-image": "#10a37f",
   copilot: "#8957e5",
   gemini: "#5b8def",
   antigravity: "#4285f4",

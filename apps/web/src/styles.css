@@ -2928,6 +2928,13 @@ html[data-octant-increased-contrast="true"] .environment-checkout {
   flex: none;
 }
 
+/* A black-or-white logo takes the rail's own ink, as the star and the clock
+   do. In the secondary ink it measured rgb(161 161 166) beside their
+   rgb(222 222 226) on the dark ground, and read as a provider that cannot run. */
+.composer-model-picker__rail-item > .provider-glyph[data-ink-mark] {
+  color: inherit;
+}
+
 /* A provider that cannot run a turn now (not ready, at its usage limit, not
    available in this thread) keeps its place with its logo dimmed; its name and
    tooltip say why in words. */

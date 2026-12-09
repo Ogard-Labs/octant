@@ -1409,7 +1409,9 @@ down its leading edge, its hairline the frame's full height; beside it, from
 the top: a borderless search header (`Search models…`), the model rows, and a
 recessed settings footer. The rail holds Favorites (star) and Recent (clock),
 then one item per provider: its logo at 16px on a 28px face, the ghost hover
-fill, and the neutral selected fill on the open provider. An item shows no
+fill, and the neutral selected fill on the open provider. A logo that is black
+or white by its owner's design (OpenAI's, Ollama's) draws in the rail's own
+ink, as the star and the clock do, never in a hue. An item shows no
 words; its name and tooltip name the account, so two accounts of one provider
 differ by name, and an account's chosen colour is a short bar under its logo,
 an identity mark and never a state. A provider that is not ready says its state
