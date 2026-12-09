@@ -1010,6 +1010,7 @@ export function startOctantServer(
       repositoryBootstrapService,
       isCodeProviderModelAllowed,
       listActivityRepositories,
+      activityRepositoryHost,
       onPullRequestSnapshotRefreshed,
       bindPullRequestSwitchReconciler,
       pullRequestLinkService,
@@ -1082,8 +1083,8 @@ export function startOctantServer(
     githubReadToolService.bindProjectHost((projectId) =>
       projectPullRequestService.resolveRepositoryHost(projectId),
     );
-    githubIssueContextService.bindProjectHost((projectId) =>
-      projectPullRequestService.resolveRepositoryHost(decodeProjectId(projectId)),
+    githubIssueContextService.bindProjectRepository((projectId) =>
+      projectPullRequestService.resolveRepository(decodeProjectId(projectId)),
     );
     let issueVideoClipTicketSlot:
       | import("./video/videoRoutes").VideoRouteHandler["issueClipTicket"]
@@ -1536,6 +1537,7 @@ export function startOctantServer(
       extensionPackageStore,
       repositoryActivitySource,
       listActivityRepositories,
+      activityRepositoryHost,
       managedWorktreeReceipts,
       managedWorktreeSetReceipts,
       externalContentIngestionStore,

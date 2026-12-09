@@ -87,6 +87,11 @@ export interface CodeHomeActivityServicePorts {
   /** The derived projection is held after a failed apply: its rows lag. */
   readonly projectionHeld: () => boolean;
   /**
+   * The GitHub host a Project's repository is on, when a read has resolved
+   * it. A delivery fact records no host; it is its Project's repository's.
+   */
+  readonly repositoryHost?: (projectId: string) => string | undefined;
+  /**
    * The window's currently connected and admitted `projectId|owner/name`
    * pairs. GitHub selections are authorized against this live set — never
    * against the broader active-Project roster — and pages recheck it.
@@ -732,6 +737,8 @@ export class CodeHomeActivityService {
         const label =
           metadata.title ??
           `${metadata.repositoryOwner}/${metadata.repositoryName}#${metadata.number}`;
+        const host = projectId === undefined ? undefined : this.#ports.repositoryHost?.(projectId);
+        const onHost = host === undefined || host === "github.com" ? {} : { host };
         if ("mergedBy" in metadata) {
           return {
             kind: "prs-merged",
@@ -742,6 +749,7 @@ export class CodeHomeActivityService {
             repositoryName: metadata.repositoryName,
             number: metadata.number,
             mergedBy: metadata.mergedBy,
+            ...onHost,
             threadId,
             ...(projectId === undefined ? {} : { projectId }),
           };
@@ -755,6 +763,7 @@ export class CodeHomeActivityService {
           repositoryName: metadata.repositoryName,
           number: metadata.number,
           closingPullRequest: metadata.closingPullRequest,
+          ...onHost,
           threadId,
           ...(projectId === undefined ? {} : { projectId }),
         };

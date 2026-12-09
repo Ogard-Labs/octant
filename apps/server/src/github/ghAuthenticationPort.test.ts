@@ -855,6 +855,46 @@ describe("GhAuthenticationPort", () => {
     });
   });
 
+  it("keeps a profile signed in to an Enterprise server on its own port", async () => {
+    const command = {
+      run: vi.fn(async () => ({
+        exitCode: 0,
+        stdout: JSON.stringify({
+          hosts: {
+            "ghe.acme.internal:8443": [
+              {
+                login: "corp_dev",
+                active: true,
+                scopes: "repo",
+                tokenSource: "keyring",
+                gitProtocol: "https",
+              },
+            ],
+            "ghe.acme.internal:0": [
+              { login: "nobody", active: true, scopes: "repo", tokenSource: "keyring" },
+            ],
+          },
+        }),
+      })),
+    };
+    const port = new GhAuthenticationPort({ command, inheritedEnvironment: {} });
+    const observation = await port.observeProfiles(new AbortController().signal);
+    expect(observation).toEqual({
+      kind: "observed",
+      profiles: [
+        {
+          host: "ghe.acme.internal:8443",
+          login: "corp_dev",
+          active: true,
+          kind: "healthy",
+          source: "keyring",
+          scopes: ["repo"],
+          gitProtocol: "https",
+        },
+      ],
+    });
+  });
+
   it("lists gh's profiles while an ambient token is set and reads no token", async () => {
     const command = {
       run: vi.fn(async (_arguments: readonly string[], _options: unknown) => ({

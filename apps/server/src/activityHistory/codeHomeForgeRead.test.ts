@@ -319,6 +319,25 @@ describe("createCodeHomeForgeRead", () => {
     ]);
   });
 
+  it("keeps github.com activity when an Enterprise repository's host has no sign-in", async () => {
+    const { forgeRead, observe } = fixture({
+      repositories: [
+        repository,
+        { ...repository, repositoryName: "Widgets", host: "github.acme.example" },
+      ],
+      hostProfile: async () => undefined,
+    });
+
+    const result = await read(forgeRead);
+
+    expect(observe).toHaveBeenCalledTimes(1);
+    expect(result).toMatchObject({ status: "partial" });
+    if (result.status !== "partial") return;
+    expect(result.records.map((entry) => entry.record.id)).toEqual([
+      expect.stringMatching(/^octant-dev\/octant#/),
+    ]);
+  });
+
   it("counts only the signed-in person's own closures and releases", async () => {
     const { forgeRead } = fixture({
       results: [

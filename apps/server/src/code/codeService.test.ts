@@ -2865,7 +2865,7 @@ describe("CodeService commands", () => {
       threads: [],
       project: rememberedFullAccessProject,
       issueContext: {
-        prepare: vi.fn(async () => ({ status: "ready", framed: {} }) as never),
+        prepare: vi.fn(async () => ({ status: "ready", framed: {}, host: "github.com" }) as never),
         bindCreatedThread: vi.fn(() => ({ kind: "recorded" }) as never),
         peekFramedForFirstTurn: vi.fn(),
         consumeFramedForFirstTurn: vi.fn(),
@@ -2890,6 +2890,79 @@ describe("CodeService commands", () => {
       { forge: "github", owner: "octant", repository: "octant", number: 7 },
       "created-from",
     );
+  });
+
+  it("links a thread made from an Enterprise issue on the host the issue was read on", async () => {
+    const link = vi.fn(() => ({ status: "linked" as const, linkedIssues: [] }));
+    const fixture = serviceFixture({
+      threads: [],
+      project: rememberedFullAccessProject,
+      issueContext: {
+        prepare: vi.fn(
+          async () => ({ status: "ready", framed: {}, host: "github.example.com" }) as never,
+        ),
+        bindCreatedThread: vi.fn(() => ({ kind: "recorded" }) as never),
+        peekFramedForFirstTurn: vi.fn(),
+        consumeFramedForFirstTurn: vi.fn(),
+        takeFramedForFirstTurn: vi.fn(),
+      },
+      linkedIssues: { list: () => [], link, unlink: vi.fn(), resolveLinear: vi.fn() },
+    });
+
+    await fixture.service.execute(ids.window, {
+      kind: "create-code-thread",
+      thread: thread({ executionPolicy: "approval-gated" }),
+      issueContext: { owner: "octant", name: "octant", number: 7 },
+    } as never);
+
+    expect(link).toHaveBeenCalledWith(
+      String(ids.thread),
+      {
+        forge: "github",
+        owner: "octant",
+        repository: "octant",
+        number: 7,
+        host: "github.example.com",
+      },
+      "created-from",
+    );
+  });
+
+  it("links a person's GitHub reference on the thread's Project host, and unlinks a link as listed", async () => {
+    const link = vi.fn(() => ({ status: "linked" as const, linkedIssues: [] }));
+    const unlink = vi.fn(() => ({ status: "unlinked" as const, linkedIssues: [] }));
+    const githubHost = vi.fn(async () => "github.example.com");
+    const fixture = serviceFixture({
+      threads: [thread()],
+      linkedIssues: { list: () => [], link, unlink, githubHost, resolveLinear: vi.fn() },
+    });
+
+    await fixture.service.execute(ids.window, {
+      kind: "link-code-thread-issue",
+      threadId: ids.thread,
+      reference: "acme/widgets#12",
+    } as never);
+    const listed = { forge: "github", owner: "acme", repository: "widgets", number: 3 } as const;
+    await fixture.service.execute(ids.window, {
+      kind: "unlink-code-thread-issue",
+      threadId: ids.thread,
+      issue: listed,
+    } as never);
+
+    expect(githubHost).toHaveBeenCalledWith(String(ids.thread));
+    expect(link).toHaveBeenCalledWith(
+      String(ids.thread),
+      {
+        forge: "github",
+        owner: "acme",
+        repository: "widgets",
+        number: 12,
+        host: "github.example.com",
+      },
+      "person",
+      undefined,
+    );
+    expect(unlink).toHaveBeenCalledWith(String(ids.thread), listed, undefined);
   });
 
   it("refuses a thread that starts from both an issue and a terminal session", async () => {

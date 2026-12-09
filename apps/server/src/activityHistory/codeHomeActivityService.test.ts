@@ -63,6 +63,7 @@ function fixture(
     readonly forgeAccount?: () => Promise<string | undefined>;
     readonly forgeRepositoryEpoch?: (account: string, repositoryKey: string) => number;
     readonly clock?: () => UtcTimestamp;
+    readonly repositoryHost?: (projectId: string) => string | undefined;
   } = {},
 ) {
   const projects = options.projects ?? [project];
@@ -76,6 +77,7 @@ function fixture(
           (input.from === null || fact.occurredAt >= input.from) && fact.occurredAt < input.until,
       ),
     projectionHeld: () => options.held === true,
+    ...(options.repositoryHost === undefined ? {} : { repositoryHost: options.repositoryHost }),
     listForgeScope: async () =>
       typeof options.forgeScope === "function"
         ? options.forgeScope()
@@ -110,6 +112,14 @@ describe("CodeHomeActivityService", () => {
     expect(view.status).toBe("ready");
     expect(view.count).toBe(1);
     expect(view.records).toHaveLength(1);
+  });
+
+  it("links a recorded merge on its Project's Enterprise host", async () => {
+    const { read } = fixture([mergeFact()], {
+      repositoryHost: (asked) => (asked === project ? "github.acme.example" : undefined),
+    });
+    const view = await read(readQuery("prs-merged"));
+    expect(view.records).toEqual([expect.objectContaining({ host: "github.acme.example" })]);
   });
 
   it("counts runs and pages the successful subset while allFinished keeps every finish", async () => {

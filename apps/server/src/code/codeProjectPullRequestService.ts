@@ -517,6 +517,24 @@ export class CodeProjectPullRequestService {
   }
 
   /**
+   * A Project's connected repository as its remotes resolve now, or undefined
+   * when the Project resolves to no GitHub repository on an admitted host.
+   */
+  async resolveRepository(
+    projectId: ProjectId,
+  ): Promise<{ readonly host: string; readonly owner: string; readonly name: string } | undefined> {
+    await this.#admittedHostsRead?.();
+    const [connection] = await this.#resolveProjects(this.#hostReadWindowId, { projectId });
+    return connection?.kind === "connected"
+      ? {
+          host: connection.host ?? "github.com",
+          owner: String(connection.repositoryOwner),
+          name: String(connection.repositoryName),
+        }
+      : undefined;
+  }
+
+  /**
    * Whether GitHub access is revoked, from local state alone: everywhere, or
    * on the given host when its login alone was signed out.
    */

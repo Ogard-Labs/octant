@@ -272,6 +272,27 @@ describe("GitHub issue context", () => {
     });
   });
 
+  it("reads an issue of the Project's own Enterprise repository on its host, and any other issue on github.com", async () => {
+    const { service: context, catalogue } = service({});
+    context.bindProjectRepository(async () => ({
+      host: "github.example.com",
+      owner: "Acme",
+      name: "Widgets",
+    }));
+    const own = await context.prepare({ owner: "acme", name: "widgets", number: 7 }, signal(), {
+      projectId: "project-1",
+    });
+    const other = await context.prepare({ owner: "acme", name: "gadgets", number: 7 }, signal(), {
+      projectId: "project-1",
+    });
+    expect(own).toMatchObject({ status: "ready", host: "github.example.com" });
+    expect(other).toMatchObject({ status: "ready", host: "github.com" });
+    expect(catalogue.read.mock.calls.map((call) => (call as ReadonlyArray<unknown>)[2])).toEqual([
+      { host: "github.example.com" },
+      { host: "github.com" },
+    ]);
+  });
+
   it("appends the external-content taint event when a thread is bound", () => {
     const { connection, store } = openIngestion();
     const { service: context } = service({ ingestion: store });

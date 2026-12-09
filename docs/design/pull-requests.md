@@ -113,11 +113,18 @@ hold for every action in it:
   reached. A host whose `gh` login is signed out quiets that host's Projects
   alone. A recognised host where `gh` holds no usable profile is connected and
   signed out, not unconnected: `gh` is not asked, its reads answer
-  `unauthenticated`, and the view names `gh auth login --hostname HOST`. The
-  Project's GitHub issues, the agent's issue writes and `octant_github` reads,
-  `#` mentions, the issue a thread starts from, and Home's GitHub activity
-  follow the same host, through that host's active `gh` profile. The repository
-  catalogue, Gist export and automations stay on `github.com`.
+  `unauthenticated`, and the view names `gh auth login --hostname HOST`. A
+  `gh` profile keeps the port it was signed in with, so a `host:port` remote
+  matches it. The Project's GitHub issues, the agent's issue writes and
+  `octant_github` reads, `#` mentions, the issues a person links, and Home's
+  GitHub activity follow the same host, through that host's active `gh`
+  profile. A thread started from an issue reads it on the Project's host only
+  when it is the Project's own repository; the picker lists `github.com`, so
+  any other issue is read and linked there. Home reads each repository on its
+  own host: one whose host has no sign-in is left out and the view says it is
+  partial. Home's GitHub view still needs a `github.com` sign-in, since that
+  account names the person it counts for. The repository catalogue, Gist
+  export and automations stay on `github.com`.
 - **Forge identity.** A linked pull request's stable identity is
   its GitHub GraphQL node ID (`pullRequestNodeId`) together with the **base**
   repository's node ID (`baseRepositoryNodeId`; for a fork pull request, the

@@ -46,9 +46,12 @@ export const GithubProfileLogin = safeText(128).check(
 );
 export type GithubProfileLogin = typeof GithubProfileLogin.Type;
 
-/** Identifies one signed-in `gh` profile on this host. */
+/**
+ * Identifies one signed-in `gh` profile on this host. Its host carries the
+ * port `gh auth login --hostname` was given, like a repository host.
+ */
 export const GithubProfileRef = Schema.Struct({
-  host: GithubHostname,
+  host: GithubRepositoryHost,
   login: GithubProfileLogin,
 });
 export type GithubProfileRef = typeof GithubProfileRef.Type;
@@ -64,7 +67,7 @@ export type GithubProfileState = typeof GithubProfileState.Type;
 
 /** One signed-in `gh` account observed on this host, across github.com and Enterprise hosts. */
 export const GithubConnectedProfile = Schema.Struct({
-  host: GithubHostname,
+  host: GithubRepositoryHost,
   login: GithubProfileLogin,
   active: Schema.Boolean,
   gitProtocol: Schema.Literals(["https", "ssh", "unknown"]),

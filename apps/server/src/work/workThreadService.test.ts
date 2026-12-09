@@ -1240,6 +1240,7 @@ describe("WorkThreadService", () => {
       issueContext: {
         prepare: vi.fn(async () => ({
           status: "ready" as const,
+          host: "github.com",
           framed: {
             section: "workspace-context" as const,
             text: "framed",

@@ -50,7 +50,12 @@ export interface GithubIssueContextFields {
 }
 
 export type GithubIssueContextResult =
-  | { readonly status: "ready"; readonly framed: FramedExternalContent }
+  | {
+      readonly status: "ready";
+      readonly framed: FramedExternalContent;
+      /** The GitHub host the issue was read on; a link to it names this host. */
+      readonly host: string;
+    }
   | {
       readonly status: "refused";
       readonly reason: GithubIssueContextRefusedReason;
@@ -89,7 +94,7 @@ export class GithubIssueContextService {
   readonly #uuid: () => string;
   readonly #isEffective: (() => boolean) | undefined;
   readonly #pendingFramed = new Map<string, FramedExternalContent>();
-  #projectHost: ((projectId: string) => Promise<string>) | undefined;
+  #projectRepository: ((projectId: string) => Promise<ProjectRepository | undefined>) | undefined;
 
   constructor(options: GithubIssueContextServiceOptions) {
     this.#catalogue = options.catalogue;
@@ -100,18 +105,22 @@ export class GithubIssueContextService {
   }
 
   /**
-   * The GitHub host of a Project's repository, bound once the Project pull
-   * request service exists. A thread started without a Project, or before the
+   * A Project's connected repository, bound once the Project pull request
+   * service exists. A thread started without a Project, or before the
    * binding, reads its issue on github.com.
    */
-  bindProjectHost(resolve: (projectId: string) => Promise<string>): void {
-    this.#projectHost = resolve;
+  bindProjectRepository(
+    resolve: (projectId: string) => Promise<ProjectRepository | undefined>,
+  ): void {
+    this.#projectRepository = resolve;
   }
 
   /**
-   * `projectId` is the Project the new thread starts in. An issue picked for
-   * an Enterprise Project is read on that Project's host, with that host's
-   * own profile; github.com's sign-in gates only github.com.
+   * `projectId` is the Project the new thread starts in. An issue of that
+   * Project's own Enterprise repository is read on its host, with that host's
+   * own profile. Any other issue was picked from github.com's catalogue, so it
+   * is read there: the same owner and name on two hosts are two repositories.
+   * github.com's sign-in gates only github.com.
    */
   async prepare(
     request: GithubIssueContextRequest,
@@ -121,10 +130,14 @@ export class GithubIssueContextService {
     if (this.#isEffective?.() === false) {
       return refused("unavailable");
     }
-    const host =
+    const repository =
       options.projectId === undefined
-        ? "github.com"
-        : ((await this.#projectHost?.(options.projectId)) ?? "github.com");
+        ? undefined
+        : await this.#projectRepository?.(options.projectId);
+    const host =
+      repository !== undefined && isSameRepository(repository, request)
+        ? repository.host
+        : "github.com";
     if (host === "github.com") {
       const snapshot = await this.#snapshot(signal);
       const gate = decideGithubCatalogueRead({ capability: "issues-read", snapshot });
@@ -171,6 +184,7 @@ export class GithubIssueContextService {
         body: composed,
         section: "workspace-context",
       }),
+      host,
     };
   }
 
@@ -298,6 +312,24 @@ function clampChars(value: string, maxChars: number): string {
 
 function issueContentReference(request: GithubIssueContextRequest): string {
   return `github-issue-${request.owner}-${request.name}-${String(request.number)}`;
+}
+
+/** A Project's connected GitHub repository: its host, owner and name. */
+export interface ProjectRepository {
+  readonly host: string;
+  readonly owner: string;
+  readonly name: string;
+}
+
+// GitHub owner and repository names are case-insensitive.
+function isSameRepository(
+  repository: ProjectRepository,
+  request: Pick<GithubIssueContextRequest, "owner" | "name">,
+): boolean {
+  return (
+    repository.owner.toLowerCase() === request.owner.toLowerCase() &&
+    repository.name.toLowerCase() === request.name.toLowerCase()
+  );
 }
 
 function refused(reason: GithubIssueContextRefusedReason): GithubIssueContextResult {

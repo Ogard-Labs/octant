@@ -1177,6 +1177,12 @@ export interface CodeLinkedIssuesPort {
     actor?: EventActor,
   ): LinkIssueOutcome;
   unlink(threadId: string, issue: LinkedIssueRef, actor?: EventActor): UnlinkIssueOutcome;
+  /**
+   * The GitHub host a person's reference names: the thread's Project's
+   * repository host, resolved even before any window has read the Project.
+   * github.com when absent.
+   */
+  githubHost?(threadId: string): Promise<string>;
   /** A Linear identifier's node id, read through the Linear plugin. */
   resolveLinear(
     identifier: string,
@@ -2249,7 +2255,8 @@ export class CodeService {
       }
       issue = { forge: "linear", identifier: parsed.identifier, issueId: resolved.issueId };
     } else {
-      issue = parsed;
+      const host = (await links.githubHost?.(threadId)) ?? "github.com";
+      issue = host === "github.com" ? parsed : { ...parsed, host };
     }
     const outcome = links.link(threadId, issue, "person", actor);
     return outcome.status === "refused"
@@ -7562,6 +7569,7 @@ export class CodeService {
             owner: command.issueContext.owner,
             repository: command.issueContext.name,
             number: command.issueContext.number,
+            ...(prepared.github.host === "github.com" ? {} : { host: prepared.github.host }),
           },
           "created-from",
         );

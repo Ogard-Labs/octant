@@ -99,7 +99,9 @@ export function contributeGithubActivity(
       } catch {
         profile = undefined;
       }
-      if (profile === undefined) return { status: "unavailable", reason: "not-connected" };
+      // One Enterprise host without a sign-in is one repository Home cannot
+      // read, not a lost GitHub connection: the read goes on for the others.
+      if (profile === undefined) return { status: "unavailable", reason: "read-failed" };
       if (!ports.effective() || input.signal.aborted) {
         return { status: "unavailable", reason: "read-failed" };
       }
