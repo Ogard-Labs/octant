@@ -121,7 +121,12 @@ import { MAX_CODE_FILE_BODY_SIZE } from "./codeRoutes";
 import { existsSync, statSync } from "node:fs";
 import { homedir, hostname } from "node:os";
 import { resolveScratchRoot } from "@octant/host-runtime/paths";
-import { ScratchFolderCleanup } from "./scratchFolders";
+import {
+  routineTargetsScratchProject,
+  ScratchFolderCleanup,
+  scratchThreadHasWork,
+  type ScratchThreadWorkPorts,
+} from "./scratchFolders";
 import { OCTANT_LOCAL_ACTOR_ID } from "./shellService";
 import { join } from "node:path";
 import { CANVAS_PREVIEW_ASSET_FOLDER, CANVAS_PREVIEW_PAGE } from "./canvas/canvasPreviewRenderer";
@@ -2006,52 +2011,6 @@ export function startOctantServer(
         threadWaitsService?.threadsWaitingSince("work", threadIds) ?? new Map(),
     });
     workThreadReadsSlot.current = workThreadReads;
-    // Removes scratch folders nobody uses any more under the person's worktree
-    // cleanup choices for inactivity and settled threads; off by default.
-    const scratchFolderCleanup = new ScratchFolderCleanup({
-      readProjects: () => persistence.readProjects(),
-      threadsOf: (projectId) =>
-        workThreadProjection.listByProject(projectId).map((thread) => ({
-          lifecycle: thread.lifecycle,
-          hasWork:
-            workTurnService.isTurnActive(thread.id) || workTurnService.isTurnStarting(thread.id),
-          lastActivityAt: Date.parse(thread.updatedAt),
-          ...(thread.completionConfirmed === true
-            ? { settledAt: Date.parse(thread.updatedAt) }
-            : {}),
-        })),
-      choices: () => persistence.readCodeSettings()?.settings.worktrees?.cleanup,
-      enabledRoutineTargets: (projectId) =>
-        persistence.automationProjection
-          .listDefinitions()
-          .some(
-            (definition) =>
-              definition.lifecycle === "enabled" &&
-              String(definition.projectId) === String(projectId),
-          ),
-      scratchRoot: () => {
-        const resolved = resolveScratchRoot({
-          platform: process.platform,
-          home: homedir(),
-          env: process.env,
-          dataDirectory: persistence.dataDirectory,
-        });
-        return resolved.status === "available" ? resolved.root : undefined;
-      },
-      uid: process.getuid?.() ?? 0,
-      archive: async (project) => {
-        await projectService.executeProject(
-          ROUTINE_HOST_SCOPE_ID,
-          {
-            kind: "change-project-lifecycle",
-            projectId: project.id,
-            expectedVersion: project.version,
-            lifecycle: "archived",
-          },
-          { kind: "system", actorId: OCTANT_LOCAL_ACTOR_ID },
-        );
-      },
-    });
     threadQueueSlot.current = {
       read: (targetWindowId, scope) => threadMessageQueue.read(targetWindowId, scope),
       execute: (targetWindowId, command) => threadMessageQueue.execute(targetWindowId, command),
@@ -3556,6 +3515,99 @@ export function startOctantServer(
         options,
       ),
     );
+    // Removes scratch folders nobody uses any more under the person's worktree
+    // cleanup choices for inactivity and settled threads; off by default. A
+    // thread counts as working on the same facts the worktree cleanup's idle
+    // check reads, plus an ask waiting on the person.
+    const scratchThreadWork: ScratchThreadWorkPorts = {
+      turn: (threadId) =>
+        workTurnService.isTurnActive(decodeWorkThreadId(threadId)) ||
+        workTurnService.isTurnStarting(decodeWorkThreadId(threadId)),
+      liveTurn: (threadId) => liveTurns.read(threadId) !== undefined,
+      waitingAsk: (threadId) => {
+        const thread = workThreadProjection.read(decodeWorkThreadId(threadId));
+        return (
+          thread !== undefined &&
+          workRequestService
+            .listForThread(thread.projectId, thread.id)
+            .some((request) => request.status === "pending")
+        );
+      },
+      childWork: (threadId) => childWorkGoing(threadId),
+      debugSession: (threadId) => debugService.hasSession(decodeCodeThreadId(threadId)),
+      threadTerminal: (threadId) => {
+        const terminals = codeOperationRuntime?.terminals;
+        if (terminals === undefined) return false;
+        try {
+          return terminals.attach(workAgentTerminalId(threadId)).status === "running";
+        } catch {
+          // The shell exited or was never attached on this host.
+          return false;
+        }
+      },
+      projectTerminal: (projectId) => projectTerminals?.hasRunning(projectId) === true,
+      queuedMessage: (threadId) =>
+        threadMessageQueue.hasQueued(decodeThreadMessageQueueScope({ mode: "work", threadId })),
+      pendingWakeups: (threadId) => threadWakeups.service?.list("work", threadId).length,
+    };
+    const scratchFolderCleanup = new ScratchFolderCleanup({
+      readProjects: () => persistence.readProjects(),
+      threadsOf: (projectId) =>
+        workThreadProjection.listByProject(projectId).map((thread) => ({
+          lifecycle: thread.lifecycle,
+          hasWork: scratchThreadHasWork(scratchThreadWork, projectId, String(thread.id)),
+          lastActivityAt: Date.parse(thread.updatedAt),
+          ...(thread.completionConfirmed === true
+            ? { settledAt: Date.parse(thread.updatedAt) }
+            : {}),
+        })),
+      choices: () => persistence.readCodeSettings()?.settings.worktrees?.cleanup,
+      enabledRoutineTargets: (projectId) =>
+        routineTargetsScratchProject(
+          persistence.automationProjection.listDefinitions(),
+          projectId,
+          workThreadProjection.listByProject(projectId).map((thread) => String(thread.id)),
+        ),
+      scratchRoot: () => {
+        const resolved = resolveScratchRoot({
+          platform: process.platform,
+          home: homedir(),
+          env: process.env,
+          dataDirectory: persistence.dataDirectory,
+        });
+        return resolved.status === "available" ? resolved.root : undefined;
+      },
+      uid: process.getuid?.() ?? 0,
+      archive: async (project) => {
+        try {
+          await projectService.executeProject(
+            ROUTINE_HOST_SCOPE_ID,
+            {
+              kind: "change-project-lifecycle",
+              projectId: project.id,
+              expectedVersion: project.version,
+              lifecycle: "archived",
+            },
+            { kind: "system", actorId: OCTANT_LOCAL_ACTOR_ID },
+          );
+          return "archived";
+        } catch {
+          return "refused";
+        }
+      },
+      restore: async (project) => {
+        await projectService.executeProject(
+          ROUTINE_HOST_SCOPE_ID,
+          {
+            kind: "change-project-lifecycle",
+            projectId: project.id,
+            expectedVersion: project.version,
+            lifecycle: "active",
+          },
+          { kind: "system", actorId: OCTANT_LOCAL_ACTOR_ID },
+        );
+      },
+    });
     benchmarkThreadPurge.purge = async (threadId, mode) => {
       const outcome = await threadRetention.purge(
         {

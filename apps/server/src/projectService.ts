@@ -739,12 +739,13 @@ export class ProjectService implements ProjectServiceApi {
 
       if (
         (command.kind === "create-scratch-project" || command.kind === "promote-scratch-project") &&
-        (isRoutineHostScope(authenticatedWindowId) ||
-          (eventActor !== undefined && eventActor.kind !== "local-user"))
+        (isRoutineHostScope(authenticatedWindowId) || eventActor?.kind !== "local-user")
       ) {
         // A scratch folder is a new place on this computer that a thread gets
         // file and shell tools in, so only the person at a window makes or
         // promotes one; whether a paired device may is decided separately.
+        // Agent tools call this service with no actor, so an absent actor is
+        // refused too: the routes always name the person.
         throw new ProjectServiceError({
           category: "unauthorized",
           message: "A thread's own folder is made at a window on this computer.",

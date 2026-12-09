@@ -512,6 +512,7 @@ export function wireWorkspace(deps: WorkspaceDependencies) {
             env: process.env,
             dataDirectory: persistence.dataDirectory,
           }),
+        home: () => homedir(),
         uid: process.getuid?.() ?? 0,
         today: () => localCalendarDate(),
       }),
