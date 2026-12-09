@@ -1,5 +1,6 @@
 import { isAbsolute, join } from "node:path";
 import { homedir } from "node:os";
+import { openCodeDataDirectory } from "./openCodeUsageHistory";
 import {
   type PermissionPersistence,
   type ProviderFailure,
@@ -268,10 +269,7 @@ export function makeProviderDriver(
         // not from the runtime.
         contextFacts: makeOpenCodeGoUsageFacts({
           instanceId: instance.id,
-          dataDirectory: join(
-            process.env.XDG_DATA_HOME ?? join(homedir(), ".local", "share"),
-            "opencode",
-          ),
+          dataDirectory: openCodeDataDirectory(),
         }),
       };
     case "codex": {

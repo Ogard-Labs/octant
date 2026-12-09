@@ -24,6 +24,17 @@ usage files under the adapter's documented roots, keeping accounting facts
 only; malformed input makes coverage partial, never a false zero. The
 accounting checkpoint is a versioned, bounded, rebuildable cache apart from
 the journal and ledger, and opaque identities prevent double counting. History
+readers exist for Claude Code, Codex, Pi and OpenCode. Pi's reader reads the
+person's own Pi sessions and every Octant Pi home together, and OpenCode's
+opens OpenCode's databases (`opencode.db` and each channel's
+`opencode-<channel>.db` in its data folder) read-only with a short busy wait,
+reading only the message tables (and the older per-message files), so a running
+OpenCode is never blocked. Both take the cost the runtime itself recorded and
+change no pricing table. Adopting a session, a fork and a rewind copy entries
+into a new session, so a Pi or OpenCode entry's identity is its own id or
+creation time, model and counts, never a file or session, and a copied entry
+counts once. A response that ended before any tokens is skipped; usage the
+reader cannot parse makes coverage partial. History
 reaches Usage only through a local authenticated endpoint returning bounded
 aggregates, never model tools or remote clients. A quota reset is never
 assumed to refill. An earlier stored reading answers only when asked, saying

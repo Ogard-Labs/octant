@@ -310,6 +310,23 @@ describe("Local provider usage history", () => {
     expect(within(list).getAllByRole("listitem")[0]).toHaveTextContent("100% of tokens · $0.79");
   });
 
+  for (const [providerKey, name] of [
+    ["pi", "Pi"],
+    ["opencode", "OpenCode"],
+  ] as const) {
+    it(`names ${name} in Spending`, async () => {
+      const base = history();
+      const provider = base.providers[0];
+      if (provider === undefined) throw new Error("Expected a fixture provider");
+      const providers = [{ ...provider, key: providerKey, label: providerKey, providerKey }];
+      render(
+        <ProviderUsageHistoryWorkspace client={{ load: async () => ({ ...base, providers }) }} />,
+      );
+      const list = await screen.findByRole("list", { name: "Usage by provider" });
+      await waitFor(() => expect(within(list).getAllByRole("listitem")[0]).toHaveTextContent(name));
+    });
+  }
+
   it("splits tokens into one bar and names what no source broke down", async () => {
     render(<ProviderUsageHistoryWorkspace client={{ load: async () => history() }} />);
     const bar = await screen.findByRole("img", {

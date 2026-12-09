@@ -1891,6 +1891,7 @@ Status: Built. Detail: [Architecture: Stop reasons](provider-usage.md#spend-ceil
 Local provider history is a read capability of the provider SDK; quota windows are a separate provider-reported snapshot.
 
 - History never reaches model tools or remote clients, and malformed input makes coverage partial, never a false zero.
+- Spending reads Claude Code, Codex, Pi and OpenCode. Pi's reader covers the person's sessions and Octant's Pi homes; OpenCode's opens its databases read-only with a short busy wait and reads only message tables. Each uses the cost the runtime recorded, and an entry a fork, rewind or adoption copied counts once (maintainer decisions, 2026-12-07).
 
 Status: Built. Detail: [Architecture: Context and usage accounting](provider-usage.md#context-and-usage-accounting).
 
