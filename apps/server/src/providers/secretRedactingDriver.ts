@@ -556,7 +556,7 @@ export function redactProviderRuntimeSecrets(driver: ProviderDriver): ProviderDr
                 const held = new Map<string, HeldDelta>();
                 const flushAll = (): ReadonlyArray<ProviderRuntimeEvent> => {
                   const pending: ProviderRuntimeEvent[] = [];
-                  for (const key of [...held.keys()]) pending.push(...flushHeldDelta(held, key));
+                  for (const key of held.keys()) pending.push(...flushHeldDelta(held, key));
                   return pending;
                 };
                 return events.pipe(

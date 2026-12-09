@@ -716,7 +716,7 @@ export class RepositoryTestProcessPort {
     validated: { readonly executable: string; readonly args: readonly string[] },
     signal: AbortSignal | undefined,
     proxied?: {
-      readonly networkEgress: OsNetworkEgress;
+      readonly networkEgress?: OsNetworkEgress;
       readonly environment: Readonly<Record<string, string>>;
       /** Seatbelt rules a harness command's server access adds. */
       readonly extraRules?: ReadonlyArray<string>;

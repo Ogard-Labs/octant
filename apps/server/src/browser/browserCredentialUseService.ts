@@ -531,15 +531,7 @@ export function createBrowserCredentialUseService(options: BrowserCredentialUseO
   };
   const useFill = async (
     windowId: WindowId,
-    command: Extract<
-      BrowserCredentialCommand,
-      {
-        readonly kind:
-          | "confirm-browser-credential-fill"
-          | "allow-and-fill-browser-credential"
-          | "submit-browser-credential-fill";
-      }
-    >,
+    command: Extract<BrowserCredentialCommand, { readonly planId: unknown }>,
     caller: BrowserCredentialCaller,
     signal?: AbortSignal,
   ): Promise<BrowserCredentialResult> => {
