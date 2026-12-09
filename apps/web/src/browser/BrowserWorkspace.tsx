@@ -53,7 +53,6 @@ import {
   ArrowLeft,
   ArrowRight,
   Camera,
-  CircleStop,
   Globe2,
   History,
   ExternalLink,
@@ -246,6 +245,10 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
   const markupRequest = useRef(0);
   const chrome = useRef<HTMLElement>(null);
   const moreAnchor = useRef<HTMLSpanElement>(null);
+  // Whether Shift was held as a More item was chosen: Shift on Screenshot
+  // records instead. Read here, where the menu's events pass through, so the
+  // shared menu needs no Browser-only argument.
+  const moreShift = useRef(false);
   // The more menu's trigger button, found when focus returns to it.
   const moreTrigger = useMemo(
     () => ({
@@ -2100,7 +2103,7 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
           personRecording
             ? {
                 disabled: capturing,
-                icon: <CircleStop aria-hidden="true" size={16} />,
+                icon: <Square aria-hidden="true" size={16} />,
                 label: "Stop recording",
                 value: "record-stop",
               }
@@ -2546,7 +2549,7 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
             }
             type="button"
           >
-            <CircleStop aria-hidden="true" size={16} />
+            <Square aria-hidden="true" size={16} />
           </OctantIconButton>
         )}
         {!showsTrailing("status") ? null : (
@@ -2608,11 +2611,24 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
             : { onSignOut: () => signOutOfProfile() })}
         />
         {moreItems.length === 0 ? null : (
-          <span className="browser-workspace__more" ref={moreAnchor}>
+          <span
+            className="browser-workspace__more"
+            onClickCapture={(event) => {
+              // A click the keyboard made carries no modifier (detail 0), so
+              // it keeps the Shift its Enter key reported.
+              if (event.detail !== 0) moreShift.current = event.shiftKey;
+            }}
+            onKeyDownCapture={(event) => {
+              if (event.key === "Enter" || event.key === " ") moreShift.current = event.shiftKey;
+            }}
+            ref={moreAnchor}
+          >
             <OctantMenu
               items={moreItems}
-              onActionChosen={(value, modifiers) => runMoreItem(value, modifiers)}
-              onValueChange={(value) => runMoreItem(value)}
+              onValueChange={(value) => {
+                runMoreItem(value, { shiftKey: moreShift.current });
+                moreShift.current = false;
+              }}
               selectionMode="action"
               trigger={<Ellipsis aria-hidden="true" size={14} />}
               triggerClassName={`${octantButtonClassName({ variant: "ghost", size: "icon-sm" })} shell-icon-button`}

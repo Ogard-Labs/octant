@@ -1613,11 +1613,53 @@ describe("BrowserWorkspace", () => {
       await openMore();
       const screenshot = await screen.findByRole("menuitem", { name: "Screenshot" });
       expect(screenshot).toHaveAccessibleDescription("Shift-click to record");
-      fireEvent.click(screenshot, { shiftKey: true });
+      // A pointer click reports its click count; a click the keyboard makes does not.
+      fireEvent.click(screenshot, { shiftKey: true, detail: 1 });
       await waitFor(() => expect(takeCapture).toHaveBeenCalledTimes(2));
       expect(takeCapture).toHaveBeenLastCalledWith({
         threadId,
         request: expect.objectContaining({ kind: "record-start" }),
+      });
+    });
+
+    it("records from the keyboard alone, through More > Record and Shift+Enter on Screenshot", async () => {
+      const takeCapture = vi.fn(
+        async () =>
+          ({
+            status: "running",
+            threadId,
+            context,
+            observation: observation(),
+            evidence: [],
+          }) as any,
+      );
+      render(<BrowserWorkspace client={withContext(takeCapture)} tab={tab} />);
+      const trigger = await screen.findByRole("button", { name: "More Browser actions" });
+      const chooseByKeyboard = async (name: string, keys: string) => {
+        trigger.focus();
+        await userEvent.keyboard("{Enter}");
+        const item = await screen.findByRole("menuitem", { name });
+        while (document.activeElement !== item) await userEvent.keyboard("{ArrowDown}");
+        await userEvent.keyboard(keys);
+      };
+      await chooseByKeyboard("Record", "{Enter}");
+      await waitFor(() =>
+        expect(takeCapture).toHaveBeenLastCalledWith({
+          threadId,
+          request: expect.objectContaining({ kind: "record-start" }),
+        }),
+      );
+      await chooseByKeyboard("Screenshot", "{Shift>}{Enter}{/Shift}");
+      await waitFor(() => expect(takeCapture).toHaveBeenCalledTimes(2));
+      expect(takeCapture).toHaveBeenLastCalledWith({
+        threadId,
+        request: expect.objectContaining({ kind: "record-start" }),
+      });
+      await chooseByKeyboard("Screenshot", "{Enter}");
+      await waitFor(() => expect(takeCapture).toHaveBeenCalledTimes(3));
+      expect(takeCapture).toHaveBeenLastCalledWith({
+        threadId,
+        request: expect.objectContaining({ kind: "screenshot" }),
       });
     });
 
