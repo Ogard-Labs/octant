@@ -32,7 +32,7 @@ export interface CoordinatorThreadDoneEvidencePorts {
   readonly readCheckout: (checkoutId: CodeThread["checkoutId"]) => CodeCheckoutIdentity | undefined;
   readonly projectExists: (projectId: CodeThread["projectId"]) => boolean;
   /** The GitHub host the Project's repository lives on; github.com when absent. */
-  readonly repositoryHost?: (projectId: CodeThread["projectId"]) => string;
+  readonly repositoryHost?: (projectId: CodeThread["projectId"]) => Promise<string>;
   readonly resolveCheckoutRoot: (
     thread: CodeThread,
     checkout: CodeCheckoutIdentity,
@@ -154,7 +154,7 @@ export function createCoordinatorThreadDoneEvaluator(
         const host =
           thread === undefined
             ? "github.com"
-            : (ports.repositoryHost?.(thread.projectId) ?? "github.com");
+            : ((await ports.repositoryHost?.(thread.projectId)) ?? "github.com");
         const candidates: Array<{
           readonly owner: string;
           readonly name: string;

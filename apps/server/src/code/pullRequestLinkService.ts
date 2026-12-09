@@ -269,6 +269,7 @@ export class PullRequestLinkService implements PullRequestLinkOwner {
   readonly #uuid: () => string;
   readonly #clock: () => string;
   readonly #switchReconciler: PullRequestLinkSwitchReconciler | undefined;
+  readonly #projectHost: ((projectId: ProjectId) => string | undefined) | undefined;
   readonly #legacyLinks:
     | ((projectId: ProjectId) => ReadonlyArray<LegacyPullRequestLinkSeed>)
     | undefined;
@@ -305,12 +306,19 @@ export class PullRequestLinkService implements PullRequestLinkOwner {
     readonly clock?: () => string;
     readonly switchReconciler?: PullRequestLinkSwitchReconciler;
     readonly legacyLinks?: (projectId: ProjectId) => ReadonlyArray<LegacyPullRequestLinkSeed>;
+    /**
+     * The host of a Project's repository, for a caller that names none. One
+     * Project has one repository host, so a link made or looked up without a
+     * host is on the Project's, never github.com by default.
+     */
+    readonly projectHost?: (projectId: ProjectId) => string | undefined;
   }) {
     this.#journal = options.journal;
     this.#uuid = options.uuid;
     this.#clock = options.clock ?? (() => new Date().toISOString());
     this.#switchReconciler = options.switchReconciler;
     this.#legacyLinks = options.legacyLinks;
+    this.#projectHost = options.projectHost;
     this.#replay();
   }
 
@@ -371,7 +379,16 @@ export class PullRequestLinkService implements PullRequestLinkOwner {
     return undefined;
   }
 
-  resolveLink(query: PullRequestLinkLookupQuery): PullRequestLinkRecord | undefined {
+  #withProjectHost<T extends { readonly projectId: ProjectId; readonly host?: string }>(
+    input: T,
+  ): T {
+    if (input.host !== undefined) return input;
+    const host = this.#projectHost?.(input.projectId);
+    return host === undefined ? input : { ...input, host };
+  }
+
+  resolveLink(lookup: PullRequestLinkLookupQuery): PullRequestLinkRecord | undefined {
+    const query = this.#withProjectHost(lookup);
     const direct = resolvePullRequestLink(this.#state, query);
     if (direct !== undefined) return direct;
     if (
@@ -609,7 +626,7 @@ export class PullRequestLinkService implements PullRequestLinkOwner {
     input: PullRequestLinkObservationInput,
     signal?: AbortSignal,
   ): Promise<PullRequestLinkObservationResult> {
-    const normalized = normalizeObservation(input);
+    const normalized = normalizeObservation(this.#withProjectHost(input));
     if (normalized === undefined) return { status: "ignored" };
     const actor = input.actor ?? systemActor();
 

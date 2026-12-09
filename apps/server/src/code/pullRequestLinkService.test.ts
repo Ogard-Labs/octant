@@ -233,6 +233,38 @@ describe("pull request link identity and backfill", () => {
     ).toBe("github.com");
   });
 
+  it("journals and finds a link on the Project's Enterprise host when the caller names no host", async () => {
+    const journal = openJournal();
+    const service = new PullRequestLinkService({
+      journal,
+      uuid: randomUUID,
+      clock: () => "2026-11-19T10:00:00.000Z",
+      projectHost: () => "code.example.com:8443",
+    });
+    await service.recordObservation({
+      projectId,
+      repositoryOwner: "acme",
+      repositoryName: "app",
+      number: 7,
+      threadIds: [threadA],
+    });
+
+    expect(linkEventsOf(journal)[0]?.payload).toMatchObject({ host: "code.example.com:8443" });
+    expect(
+      service.resolveLink({ projectId, repositoryOwner: "acme", repositoryName: "app", number: 7 })
+        ?.host,
+    ).toBe("code.example.com:8443");
+    expect(
+      service.resolveLink({
+        projectId,
+        host: "github.com",
+        repositoryOwner: "acme",
+        repositoryName: "app",
+        number: 7,
+      }),
+    ).toBeUndefined();
+  });
+
   it("keeps a pull request on an Enterprise host apart from the same-named one on github.com", async () => {
     const journal = openJournal();
     const service = new PullRequestLinkService({

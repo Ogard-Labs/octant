@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import type { EventActor } from "@octant/contracts";
 import {
   decodeActivityDeliveryObserved,
@@ -39,6 +39,7 @@ import {
   CODE_PROJECT_PULL_REQUEST_MERGE_RECORDED,
   decodeCodeProjectPullRequestDetailView,
   decodeCodeProjectPullRequestView,
+  decodeWindowId,
   GithubRepositoryName,
   GithubRepositoryOwner,
   MAX_CODE_PROJECT_PULL_REQUEST_DETAIL_DIFF_BYTES,
@@ -345,6 +346,9 @@ export class CodeProjectPullRequestService {
    * it. Every forge request names it; a caller never does.
    */
   readonly #hostByProject = new Map<string, string>();
+  // The server reads a Project's host for itself, not for any renderer window;
+  // `bootstrap` does not branch on the window, so no window's authority is borrowed.
+  readonly #hostReadWindowId = decodeWindowId(randomUUID());
   /**
    * The last board join handed to a navigation read, by window, with the
    * time it was computed. See `NAVIGATION_SNAPSHOT_MAX_AGE_MS`.
@@ -454,11 +458,39 @@ export class CodeProjectPullRequestService {
   }
 
   /**
+   * The host of a Project's repository for a forge call made outside a
+   * window's read: a restart empties the remembered hosts, and an agent's or
+   * watch's call that ran before any window read the Project would otherwise
+   * name github.com for an Enterprise repository. github.com only when the
+   * Project's remotes resolve to no admitted host at all.
+   */
+  async resolveRepositoryHost(projectId: ProjectId): Promise<string> {
+    const known = this.#hostByProject.get(String(projectId));
+    if (known !== undefined) return known;
+    await this.#resolveProjects(this.#hostReadWindowId, { projectId });
+    return this.repositoryHost(projectId);
+  }
+
+  /**
    * Whether GitHub access is revoked, from local state alone: everywhere, or
    * on the given host when its login alone was signed out.
    */
   connectionRevoked(host?: string): boolean {
     return this.#githubRevoked || (host !== undefined && this.#revokedHosts.has(host));
+  }
+
+  /**
+   * github.com's login was found signed out outside a refresh. Projects on
+   * other hosts keep their pull requests; with none, access is revoked.
+   */
+  revokeGithubDotCom(): void {
+    const hosts = new Set(this.#hostByProject.values());
+    if (Array.from(hosts).some((host) => host !== "github.com")) {
+      this.#revokedHosts.add("github.com");
+      this.#revocationGeneration += 1;
+      return;
+    }
+    this.revokeGithub();
   }
 
   revokeGithub(): void {
@@ -1303,11 +1335,16 @@ export class CodeProjectPullRequestService {
     // refresh has the same deterministic first-error semantics as the old
     // sequential refresh.
     const signedOutProjects = new Set<string>();
+    // With Projects on more than one host, each host's login is its own: a
+    // signed-out login, github.com's included, quiets that host's Projects
+    // alone. With one host, a signed-out login revokes access as it always has.
+    const listedHosts = new Set(
+      listedResults.map(({ repository }) => this.repositoryHost(repository.projectId)),
+    );
     for (const { repository, listed } of listedResults) {
       const host = this.repositoryHost(repository.projectId);
-      if (listed.status === "unauthorized" && host !== "github.com") {
-        // A signed-out Enterprise login quiets that host's Projects alone; the
-        // board keeps the other hosts' pull requests.
+      if (listed.status === "unauthorized" && (host !== "github.com" || listedHosts.size > 1)) {
+        // The board keeps the other hosts' pull requests.
         this.#cacheStats?.recordRefreshFailed("pull-request-list");
         this.#revokedHosts.add(host);
         signedOutProjects.add(String(repository.projectId));
@@ -2466,6 +2503,7 @@ export class CodeProjectPullRequestService {
       .recordObservation(
         {
           projectId: repository.projectId,
+          host: this.repositoryHost(repository.projectId),
           repositoryOwner,
           repositoryName,
           ...(lookupRepo === undefined
@@ -2518,6 +2556,7 @@ export class CodeProjectPullRequestService {
       .recordObservation(
         {
           projectId: repository.projectId,
+          host: this.repositoryHost(repository.projectId),
           repositoryOwner,
           repositoryName,
           ...(lookupRepo === undefined
@@ -2862,7 +2901,11 @@ export class CodeProjectPullRequestService {
     readonly number: number;
     readonly pullRequestNodeId?: string;
   }): PullRequestLinkRecord | undefined {
-    return this.#pullRequestLinks?.resolveLink?.(query);
+    // A link on another host is another repository's, however its owner and name read.
+    return this.#pullRequestLinks?.resolveLink?.({
+      ...query,
+      host: this.repositoryHost(query.projectId),
+    });
   }
 
   /** A person's unlink of a pull request, matched across a repository rename. */

@@ -169,7 +169,10 @@ describe("fake-gh project pull-request port", () => {
     ).toBe(false);
   });
 
-  function enterpriseBoard(enterpriseList: (repo: string) => GhCommandResult) {
+  function enterpriseBoard(
+    enterpriseList: (repo: string) => GhCommandResult,
+    githubList: () => GhCommandResult = () => ({ exitCode: 0, stdout: activeListJson(1) }),
+  ) {
     const calls: string[][] = [];
     const command: GhCommandPort = {
       run: vi.fn(async (arguments_) => {
@@ -182,7 +185,7 @@ describe("fake-gh project pull-request port", () => {
         }
         const repo = arguments_[3] ?? "";
         if (repo.startsWith("code.example.com/")) return enterpriseList(repo);
-        return { exitCode: 0, stdout: activeListJson(1) } satisfies GhCommandResult;
+        return githubList();
       }),
     };
     const port = new GhPullRequestPort({ command, resolveTarget: async () => undefined });
@@ -276,6 +279,43 @@ describe("fake-gh project pull-request port", () => {
         number: 2,
       }),
     ).toEqual({ status: "disconnected" });
+  });
+
+  it("keeps the Enterprise host's Projects when only github.com's gh login is signed out", async () => {
+    const { service } = enterpriseBoard(
+      () => ({ exitCode: 0, stdout: activeListJson(2, "code.example.com") }),
+      () => ({ exitCode: 1, stdout: "", stderr: "HTTP 401: Bad credentials" }),
+    );
+
+    const refreshed = await service.refresh(
+      windowId,
+      { kind: "refresh-all" },
+      new AbortController().signal,
+    );
+
+    expect(refreshed.rows.map((row) => String(row.projectId))).toEqual([String(projectB)]);
+    expect(service.connectionRevoked("github.com")).toBe(true);
+    expect(service.connectionRevoked("code.example.com")).toBe(false);
+    expect(
+      await service.authorizePullRequest(windowId, {
+        projectId: projectB,
+        repositoryOwner: "octant",
+        repositoryName: "r2",
+        number: 2,
+      }),
+    ).toMatchObject({ status: "authorized", host: "code.example.com" });
+  });
+
+  it("finds an Enterprise Project's host for a forge call made before any window read the Project", async () => {
+    const { calls, service } = enterpriseBoard(() => ({
+      exitCode: 0,
+      stdout: activeListJson(2, "code.example.com"),
+    }));
+
+    expect(service.repositoryHost(projectB)).toBe("github.com");
+    await expect(service.resolveRepositoryHost(projectB)).resolves.toBe("code.example.com");
+    expect(service.repositoryHost(projectB)).toBe("code.example.com");
+    expect(calls).toEqual([]);
   });
 
   it("executes zero gh commands on detail query and only gh pr view plus gh pr diff on detail refresh", async () => {

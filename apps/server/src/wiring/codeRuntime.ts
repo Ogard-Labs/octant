@@ -1631,7 +1631,7 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
             })
           : undefined;
       codeOperationRuntime = createCodeOperationRuntime({
-        repositoryHost: (projectId) => projectPullRequestService.repositoryHost(projectId),
+        repositoryHost: (projectId) => projectPullRequestService.resolveRepositoryHost(projectId),
         admittedGithubHosts: () => githubAdmittedHosts.current(),
         restartCutOffNotes: restartCutOffCodeTasks,
         recordDeclineReason: (input) =>
@@ -3028,7 +3028,9 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
           if (owner === undefined || owner.length === 0) return undefined;
           return {
             authorization: "confirmed-delivery-target",
-            host: matchingLink?.host ?? projectPullRequestService.repositoryHost(thread.projectId),
+            host:
+              matchingLink?.host ??
+              (await projectPullRequestService.resolveRepositoryHost(thread.projectId)),
             baseRepository,
             baseBranch: thread.deliveryTarget.proposedBaseBranch,
             head: `${owner}:${thread.deliveryTarget.branchIntent}`,
@@ -3378,7 +3380,7 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
                 ? undefined
                 : {
                     state: "merged",
-                    url: `https://${projectPullRequestService.repositoryHost(thread.projectId)}/${merged.baseRepository}/pull/${String(merged.number)}`,
+                    url: `https://${await projectPullRequestService.resolveRepositoryHost(thread.projectId)}/${merged.baseRepository}/pull/${String(merged.number)}`,
                     number: merged.number,
                     baseRepository: merged.baseRepository,
                   };
@@ -3534,7 +3536,7 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
       readThread: (threadId) => persistence.readCodeThread(threadId),
       readCheckout: (checkoutId) => persistence.readCodeCheckout(checkoutId),
       projectExists: (projectId) => persistence.readProject(projectId) !== undefined,
-      repositoryHost: (projectId) => projectPullRequestService.repositoryHost(projectId),
+      repositoryHost: (projectId) => projectPullRequestService.resolveRepositoryHost(projectId),
       resolveCheckoutRoot: async (thread, checkout, signal) => {
         const resolved = await roots.resolve(
           ROUTINE_HOST_SCOPE_ID,
@@ -3754,7 +3756,7 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
         if (pullRequestSwitchForge === undefined) return { status: "unavailable" };
         return await pullRequestSwitchForge.observePullRequestCondition(
           {
-            host: projectPullRequestService.repositoryHost(target.projectId),
+            host: await projectPullRequestService.resolveRepositoryHost(target.projectId),
             owner: target.repositoryOwner,
             name: target.repositoryName,
             number: target.number,
@@ -4444,7 +4446,11 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
         );
         const [owner, name] = repo.split("/");
         return owner !== undefined && name !== undefined && owner !== "local"
-          ? { host: projectPullRequestService.repositoryHost(thread.projectId), owner, name }
+          ? {
+              host: await projectPullRequestService.resolveRepositoryHost(thread.projectId),
+              owner,
+              name,
+            }
           : undefined;
       },
       refreshBoard: (windowId, projectId, signal) =>
@@ -4698,7 +4704,7 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
     });
     const pullRequestReviewHost = createPullRequestReviewHostRuntime({
       ghExecutable: options.ghExecutable,
-      repositoryHost: (projectId) => projectPullRequestService.repositoryHost(projectId),
+      repositoryHost: (projectId) => projectPullRequestService.resolveRepositoryHost(projectId),
       providerDataDirectory,
       connection: persistence.connection,
       journal: persistence.journal,

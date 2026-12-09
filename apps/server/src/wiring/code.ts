@@ -1820,7 +1820,11 @@ export function wireCode(deps: CodeDependencies) {
     const bindPullRequestSwitchReconciler = (reconciler: PullRequestLinkSwitchReconciler): void => {
       pullRequestSwitchReconciler = reconciler;
     };
+    // Bound once the Project pull-request service below exists; it reads hosts
+    // only after the services are built.
+    let projectRepositoryHost: ((projectId: ProjectId) => string) | undefined;
     const pullRequestLinkService = new PullRequestLinkService({
+      projectHost: (projectId) => projectRepositoryHost?.(projectId),
       journal: persistence.journal,
       uuid: randomUUID,
       clock: () => new Date().toISOString(),
@@ -1915,6 +1919,7 @@ export function wireCode(deps: CodeDependencies) {
         list: () => listProjectPullRequestThreadFacts(),
       },
     });
+    projectRepositoryHost = (projectId) => projectPullRequestService.repositoryHost(projectId);
     const projectPullRequestActionService = new CodeProjectPullRequestActionService({
       authority: projectPullRequestService,
       forge: projectPullRequestPorts.actions,
@@ -1927,7 +1932,8 @@ export function wireCode(deps: CodeDependencies) {
           ...(actor === undefined ? {} : { actor }),
         }),
     });
-    onGithubPullRequestsUnreadable(() => projectPullRequestService.revokeGithub());
+    // gh's auth check reads github.com alone, so only github.com's Projects are quieted.
+    onGithubPullRequestsUnreadable(() => projectPullRequestService.revokeGithubDotCom());
     bindPullRequestMergedPredicate(async ({ threadId, branch, head, isCommitIncludedIn }) => {
       const thread = persistence.readCodeThread(decodeCodeThreadId(threadId));
       if (thread === undefined) return false;

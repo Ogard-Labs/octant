@@ -148,6 +148,10 @@ export interface PullRequestSwitchAuthority {
    * when the Project has not been resolved yet.
    */
   repositoryHost?(projectId: CodeProjectPullRequestSwitchTarget["projectId"]): string;
+  /** The same host, read from the Project's remotes when no window has read it since a restart. */
+  resolveRepositoryHost?(
+    projectId: CodeProjectPullRequestSwitchTarget["projectId"],
+  ): Promise<string>;
   authorizePullRequest(
     windowId: WindowId,
     target: CodeProjectPullRequestSwitchTarget,
@@ -311,9 +315,21 @@ export class CodeProjectPullRequestSwitchService
   #ticking = false;
   readonly #limits: () => PullRequestSwitchLimits;
 
-  #forgeRequest(target: CodeProjectPullRequestSwitchTarget): ForgePullRequestSwitchRequest {
+  async #repositoryHost(
+    projectId: CodeProjectPullRequestSwitchTarget["projectId"],
+  ): Promise<string> {
+    return (
+      (await this.#authority.resolveRepositoryHost?.(projectId)) ??
+      this.#authority.repositoryHost?.(projectId) ??
+      "github.com"
+    );
+  }
+
+  async #forgeRequest(
+    target: CodeProjectPullRequestSwitchTarget,
+  ): Promise<ForgePullRequestSwitchRequest> {
     return {
-      host: this.#authority.repositoryHost?.(target.projectId) ?? "github.com",
+      host: await this.#repositoryHost(target.projectId),
       owner: target.repositoryOwner,
       name: target.repositoryName,
       number: target.number,
@@ -461,7 +477,7 @@ export class CodeProjectPullRequestSwitchService
     const resolved = this.#resolveIdentity(authority.canonicalTarget ?? command.target);
     const canonicalTarget = resolved.target;
     const expectedPullRequestNodeId = resolved.pullRequestNodeId ?? authority.pullRequestNodeId;
-    const request = this.#forgeRequest(canonicalTarget);
+    const request = await this.#forgeRequest(canonicalTarget);
     if (command.kind === "disable") {
       const result = await this.#forge.disableAutoMerge(request, signal);
       if (result.status !== "disabled") return switchFailure(result);
@@ -634,7 +650,7 @@ export class CodeProjectPullRequestSwitchService
       return this.#watchingOutcome(canonicalTarget, true);
     }
     const observation = await this.#forge.observe(
-      this.#forgeRequest(canonicalTarget),
+      await this.#forgeRequest(canonicalTarget),
       input.signal,
       {
         failures: false,
@@ -720,7 +736,7 @@ export class CodeProjectPullRequestSwitchService
     const own = await this.#threadPullRequest(input.windowId, input.threadId);
     if (own.status !== "resolved") return own;
     const result = await this.#forge.readCiLogs(
-      this.#forgeRequest(own.target),
+      await this.#forgeRequest(own.target),
       {
         ...(input.check === undefined ? {} : { check: input.check }),
         ...(own.pullRequestNodeId === undefined
@@ -752,7 +768,7 @@ export class CodeProjectPullRequestSwitchService
   ): Promise<PullRequestCiRerunOutcome> {
     const own = await this.#threadPullRequest(input.windowId, input.threadId);
     if (own.status !== "resolved") return own;
-    const request = this.#forgeRequest(own.target);
+    const request = await this.#forgeRequest(own.target);
     const plan = await this.#forge.planCiRerun(
       request,
       {
@@ -1068,7 +1084,7 @@ export class CodeProjectPullRequestSwitchService
       let forgeDisabled = false;
       try {
         const result = await this.#forge.disableAutoMerge(
-          this.#forgeRequest(activeTarget),
+          await this.#forgeRequest(activeTarget),
           input.signal ?? new AbortController().signal,
         );
         forgeDisabled = result.status === "disabled";
@@ -1295,6 +1311,17 @@ export class CodeProjectPullRequestSwitchService
     this.#ticking = true;
     try {
       this.#forgetOldTyping();
+      // Learn each Project's host first, so a pass after a restart matches
+      // an Enterprise pull request's link before it reads the forge.
+      const projectIds = new Map(
+        Array.from(this.#folds.values(), (fold) => [
+          String(fold.target.projectId),
+          fold.target.projectId,
+        ]),
+      );
+      for (const projectId of projectIds.values()) {
+        await this.#repositoryHost(projectId).catch(() => undefined);
+      }
       this.#canonicalizeFolds();
       for (const fold of Array.from(this.#folds.values())) {
         if (signal.aborted) return;
@@ -1327,13 +1354,17 @@ export class CodeProjectPullRequestSwitchService
         if (!failures && !mayAct.watch) continue;
         const queryTarget = mayAct.canonicalTarget ?? resolved.target;
         const expectedPullRequestNodeId = resolved.pullRequestNodeId ?? mayAct.pullRequestNodeId;
-        const observation = await this.#forge.observe(this.#forgeRequest(queryTarget), signal, {
-          failures,
-          activity: mayAct.watch,
-          ...(mayAct.autoFix && current.autoFix.status === "on" && current.autoFix.babysit
-            ? { babysit: current.autoFix.babysit }
-            : {}),
-        });
+        const observation = await this.#forge.observe(
+          await this.#forgeRequest(queryTarget),
+          signal,
+          {
+            failures,
+            activity: mayAct.watch,
+            ...(mayAct.autoFix && current.autoFix.status === "on" && current.autoFix.babysit
+              ? { babysit: current.autoFix.babysit }
+              : {}),
+          },
+        );
         if (observation.status !== "observed") {
           if (
             current.autoFix.status === "on" &&
@@ -1820,6 +1851,7 @@ export class CodeProjectPullRequestSwitchService
       .recordObservation(
         {
           projectId: target.projectId,
+          host: await this.#repositoryHost(target.projectId),
           repositoryOwner,
           repositoryName,
           ...(renamed
@@ -1847,8 +1879,12 @@ export class CodeProjectPullRequestSwitchService
     readonly target: CodeProjectPullRequestSwitchTarget;
     readonly pullRequestNodeId?: string;
   } {
+    // The host as a window last read it: a fold keyed before that read is
+    // re-keyed by the next canonicalisation, never sent to another host.
+    const host = this.#authority.repositoryHost?.(target.projectId);
     const link = this.#pullRequestLinks?.resolveLink({
       projectId: target.projectId,
+      ...(host === undefined ? {} : { host }),
       repositoryOwner: target.repositoryOwner,
       repositoryName: target.repositoryName,
       number: target.number,
@@ -2041,8 +2077,10 @@ export class CodeProjectPullRequestSwitchService
     const resolveReplayIdentity = (
       target: CodeProjectPullRequestSwitchTarget,
     ): { readonly key: string; readonly target: CodeProjectPullRequestSwitchTarget } => {
+      const host = this.#authority.repositoryHost?.(target.projectId);
       const link = resolvePullRequestLink(linkState, {
         projectId: target.projectId,
+        ...(host === undefined ? {} : { host }),
         repositoryOwner: target.repositoryOwner,
         repositoryName: target.repositoryName,
         number: target.number,
