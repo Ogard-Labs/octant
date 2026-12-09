@@ -1,6 +1,8 @@
+import { decodeProject, type Project } from "@octant/contracts/projects";
 import { describe, expect, it } from "vitest";
 import {
   scratchFolderCleanupDecision,
+  scratchFolderHeldElsewhere,
   type ScratchFolderCleanupInput,
 } from "./scratchFolderCleanupPolicy";
 
@@ -109,5 +111,86 @@ describe("scratch folder cleanup", () => {
         input({ threads: [], project: { origin: "scratch", lifecycle: "active", updatedAt: now } }),
       ),
     ).toEqual({ status: "keep", reason: "recent" });
+  });
+});
+
+describe("whether a scratch folder is still the host's own to remove", () => {
+  const changedAt = "2026-11-01T00:00:00.000Z";
+  const actor = { kind: "local-user", actorId: "00000000-0000-4000-8000-000000000902" } as const;
+  function project(
+    id: string,
+    root: string,
+    fields: {
+      readonly origin?: "scratch";
+      readonly lifecycle?: "active" | "archived";
+      readonly extraFolders?: ReadonlyArray<string>;
+      readonly history?: ReadonlyArray<string>;
+    } = {},
+  ): Project {
+    const roots = fields.history ?? [root];
+    const bindingHistory = roots.map((canonicalRoot, index) => ({
+      revisionId: `00000000-0000-4000-8000-00000000090${index}`,
+      revision: index + 1,
+      ...(index === 0 ? {} : { previousBinding: { canonicalRoot: roots[index - 1] } }),
+      currentBinding: { canonicalRoot },
+      actor,
+      changedAt,
+    }));
+    return decodeProject({
+      id,
+      type: "work",
+      name: "Plan",
+      lifecycle: fields.lifecycle ?? "active",
+      pinned: false,
+      rank: "0/1",
+      version: 1,
+      createdAt: changedAt,
+      updatedAt: changedAt,
+      binding: { canonicalRoot: root },
+      bindingHistory,
+      ...(fields.origin === undefined ? {} : { origin: fields.origin }),
+      ...(fields.extraFolders === undefined
+        ? {}
+        : {
+            extraFolders: fields.extraFolders.map((canonicalRoot) => ({
+              canonicalRoot,
+              addedBy: actor,
+              addedAt: changedAt,
+            })),
+          }),
+    });
+  }
+  const folder = "/Users/example/.octant/scratch/2026-11-01-plan-1a2b3c4d";
+  const scratchId = "1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d";
+  const otherId = "2b3c4d5e-6f70-4a8b-9c0d-1e2f3a4b5c6d";
+  const scratch = project(scratchId, folder, { origin: "scratch" });
+
+  it("leaves a folder bound only to its own scratch Project, as made", () => {
+    expect(scratchFolderHeldElsewhere(scratch, [scratch])).toBeUndefined();
+  });
+
+  it("keeps a folder whose binding moved away from the one made, even back to it", () => {
+    const relinkedBack = project(scratchId, folder, {
+      origin: "scratch",
+      history: [folder, "/Users/example/Elsewhere", folder],
+    });
+    expect(scratchFolderHeldElsewhere(relinkedBack, [relinkedBack])).toBe("relinked");
+  });
+
+  it("keeps a folder another Project binds, holds inside, or adds as an extra folder", () => {
+    for (const other of [
+      project(otherId, folder),
+      project(otherId, `${folder}/site`),
+      project(otherId, "/Users/example/.octant"),
+      project(otherId, "/Users/example/Docs", { extraFolders: [folder] }),
+    ]) {
+      expect(scratchFolderHeldElsewhere(scratch, [scratch, other])).toBe("shared-folder");
+    }
+  });
+
+  it("ignores an archived Project and a sibling scratch folder", () => {
+    const archived = project(otherId, folder, { lifecycle: "archived" });
+    const sibling = project(otherId, `${folder}-2`, { origin: "scratch" });
+    expect(scratchFolderHeldElsewhere(scratch, [scratch, archived, sibling])).toBeUndefined();
   });
 });

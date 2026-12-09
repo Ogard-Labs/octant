@@ -1054,6 +1054,23 @@ describe("Project binding relink", () => {
     expect(original.bindingHistory).toHaveLength(1);
   });
 
+  it("drops the scratch mark, since a folder the person chose is never the host's to remove", () => {
+    const scratch = decodeProject({
+      ...makeProject(ids.work, "0/1", { type: "work" }),
+      origin: "scratch",
+    });
+    const relinked = relinkProject(scratch, {
+      previousBindingRevision: 1,
+      binding: { canonicalRoot: "/Users/example/Chosen" },
+      revisionId: ids.revision2,
+      actor,
+      changedAt: updatedAt,
+    });
+    expect(relinked.type).toBe("work");
+    if (relinked.type !== "work") throw new Error("expected Work Project");
+    expect(relinked.origin).toBeUndefined();
+  });
+
   it("rejects Chat relinks, stale binding revisions, and unchanged roots", () => {
     const work = makeProject(ids.work, "0/1", { type: "work" });
     const input = {

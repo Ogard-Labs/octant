@@ -1269,7 +1269,7 @@ export function folderContainsPath(outer: string, inner: string): boolean {
   return false;
 }
 
-function foldersOverlap(left: string, right: string): boolean {
+export function foldersOverlap(left: string, right: string): boolean {
   return folderContainsPath(left, right) || folderContainsPath(right, left);
 }
 
@@ -1664,8 +1664,12 @@ export function relinkProject(project: Project, input: RelinkProjectInput): Boun
     actor: input.actor,
     changedAt: input.changedAt,
   };
+  // A scratch folder relinked elsewhere is bound to a folder the person chose,
+  // which the host must never remove, so the scratch mark goes as on promotion.
+  const { origin, ...rest } = project;
   return {
-    ...project,
+    ...rest,
+    ...(origin === undefined || origin === "scratch" ? {} : { origin }),
     binding: input.binding,
     bindingHistory: [...project.bindingHistory, revision],
     version: nextVersion(project),

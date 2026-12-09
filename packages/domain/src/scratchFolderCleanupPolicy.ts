@@ -4,17 +4,25 @@
  * cleanup choices for inactivity and settled threads (off by default), so a
  * default install removes nothing. Removal is permanent, since a scratch
  * folder has no branch to restore from, so the rule never removes one that
- * holds a Git repository, one an enabled routine targets, or one still in use.
- * The host checks the folder itself (no link, owned by the person, inside the
- * scratch root) before it removes anything; nothing here touches a folder.
+ * holds a Git repository, one an enabled routine targets, one still in use, or
+ * one another Project binds. The host checks the folder itself (no link, owned
+ * by the person, inside the scratch root, on the root's volume) before it
+ * removes anything; nothing here touches a folder.
  */
 
-import type { ProjectLifecycle, ProjectOrigin } from "@octant/contracts/projects";
+import type { Project, ProjectLifecycle, ProjectOrigin } from "@octant/contracts/projects";
 import { worktreeReclaimTriggers, type WorktreeCleanupChoices } from "./codeWorktreeCleanupPolicy";
+import { foldersOverlap, projectExtraFolderRoots } from "./projectPolicy";
 
 export interface ScratchFolderThreadFacts {
   readonly lifecycle: "active" | "archived" | "deleting" | "deleted";
-  /** A turn, an ask waiting on the person, a queued message or a wake-up. */
+  /**
+   * Anything the host tracks that may still work in the folder: a turn
+   * starting, running or waiting on the person; an ask waiting on the person;
+   * a child or subagent run; a debug session; a terminal of the thread or of
+   * its Project; a queued message; or a pending wake-up. Keep this list the
+   * same as the Retention rule in the workspace specification.
+   */
   readonly hasWork: boolean;
   /** Epoch milliseconds of the thread's latest activity. */
   readonly lastActivityAt: number;
@@ -31,7 +39,11 @@ export interface ScratchFolderCleanupInput {
   };
   readonly threads: ReadonlyArray<ScratchFolderThreadFacts>;
   readonly choices: WorktreeCleanupChoices | undefined;
-  /** A `.git` at the folder's top or within a few levels below it. */
+  /**
+   * A `.git` anywhere in the folder, or a folder too large to look through.
+   * The host first decides with `false`, so a folder it keeps for any other
+   * reason is never walked, and walks only a folder that decision would remove.
+   */
   readonly holdsGitRepository: boolean;
   /** An enabled routine targets the Project or one of its threads. */
   readonly enabledRoutineTargets: boolean;
@@ -88,4 +100,31 @@ export function scratchFolderCleanupDecision(
       thread.lifecycle === "deleted" || qualifies(thread.lastActivityAt, thread.settledAt),
   );
   return allDone ? { status: "remove" } : keep("recent");
+}
+
+export type ScratchFolderHeldReason = "relinked" | "shared-folder";
+
+/**
+ * Why a scratch Project's folder is no longer the host's alone to remove:
+ * its binding is not the one journaled when the folder was made (a relink,
+ * even one back to the same path), or another Project that is not archived
+ * binds it, holds it, sits inside it, or has it as an extra folder.
+ */
+export function scratchFolderHeldElsewhere(
+  project: Project,
+  projects: ReadonlyArray<Project>,
+): ScratchFolderHeldReason | undefined {
+  if (project.type === "chat") return "relinked";
+  const folder = project.binding.canonicalRoot;
+  const made = project.bindingHistory[0];
+  if (project.bindingHistory.length !== 1 || made?.currentBinding.canonicalRoot !== folder) {
+    return "relinked";
+  }
+  const shared = projects.some((other) => {
+    if (String(other.id) === String(project.id) || other.lifecycle === "archived") return false;
+    const roots =
+      other.type === "chat" ? [] : [other.binding.canonicalRoot, ...projectExtraFolderRoots(other)];
+    return roots.some((root) => foldersOverlap(root, folder));
+  });
+  return shared ? "shared-folder" : undefined;
 }
