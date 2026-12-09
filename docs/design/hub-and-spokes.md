@@ -1825,11 +1825,12 @@ child run on B. A's host checks A's own rules first (the parent thread's mode
 and authority, and that subagents are allowed), then sends B a signed request
 naming the target Project, the task, and a narrowed authority. A thread that
 has read outside content meets the same rule as a helper on its own host
-(maintainer decision, 2026-11-13): at Full access it hands work on unasked;
-below Full access it needs its person's one answer for the thread, the same
+(maintainer decision, 2026-11-13): at Full access, and outside Strict at any
+level but Plan, it hands work on unasked; under Strict below Full access it
+needs its person's one answer for the thread, the same
 journaled `delegation` answer (`thread.standing-answer-recorded@1`) a helper on
 A asks for, so one answer covers both kinds of helper; Plan stays refused
-(`parent-tainted`). A Work thread below Full access asks through the host's
+(`parent-tainted`). A Work thread under Strict below Full access asks through the host's
 approval card, as for a helper on A; a Work routine run, which nobody can
 answer, is still refused. B then:
 
@@ -1914,7 +1915,7 @@ person started is theirs. A's agent may answer such a question with `answer`
 (at most 16,384 characters, as for a local helper; a set only in its own JSON
 shape, checked on A before anyone is asked), over a signed answer route. A
 holds the answer to the gates a follow-up meets (subagents on, the thread not
-paused, and below Full access a thread that read outside content), refusing
+paused, and under Strict below Full access a thread that read outside content), refusing
 rather than asking, since B's person has the question's card; and a question
 id the wire does not take answers `invalid-question-id` before anything is
 sent. The
