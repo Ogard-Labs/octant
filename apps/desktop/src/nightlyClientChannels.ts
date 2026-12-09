@@ -125,6 +125,7 @@ export const NIGHTLY_CLIENT_CHANNELS = {
   saveSupportBundle: "local",
   downloadThreadVideoArchive: "local",
   saveBrowserProofScreenshots: "local",
+  writeBrowserProofScreenshot: "local",
   windowCaptureList: "local",
   windowCapturePermission: "local",
   windowCaptureTake: "local",

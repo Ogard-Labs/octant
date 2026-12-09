@@ -5035,8 +5035,11 @@ function installIpcHandlers(): void {
   ipcMain.handle(IPC_CHANNELS.saveSupportBundle, async (event) => {
     return await ownedWindowContext(event).supportBundleSaver(event);
   });
-  ipcMain.handle(IPC_CHANNELS.saveBrowserProofScreenshots, async (event, pictures: unknown) => {
-    return await ownedWindowContext(event).browserProofSaver(event, pictures);
+  ipcMain.handle(IPC_CHANNELS.saveBrowserProofScreenshots, async (event, files: unknown) => {
+    return await ownedWindowContext(event).browserProofSaver.choose(event, files);
+  });
+  ipcMain.handle(IPC_CHANNELS.writeBrowserProofScreenshot, async (event, picture: unknown) => {
+    return await ownedWindowContext(event).browserProofSaver.write(event, picture);
   });
   ipcMain.handle(IPC_CHANNELS.sidebarMaterialPreference, (event, preference: unknown) => {
     const context = ownedWindowContext(event);

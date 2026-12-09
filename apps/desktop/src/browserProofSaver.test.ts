@@ -5,19 +5,40 @@ import { BrowserProofSaverError, createBrowserProofSaver } from "./browserProofS
 const PNG = "data:image/png;base64,iVBORw0KGgo=";
 
 function saver(overrides: Record<string, unknown> = {}) {
+  const window = { isDestroyed: () => false };
   const write = vi.fn(async (_path: string, _bytes: Uint8Array) => undefined);
   const showOpenDialog = vi
     .fn()
     .mockResolvedValue({ canceled: false, filePaths: ["/Users/demo/Pictures/pr-12"] });
-  const save = createBrowserProofSaver({
+  const saver = createBrowserProofSaver({
     dialog: { showOpenDialog },
     defaultDirectory: "/Users/demo/Downloads",
-    resolveOwnedWindow: () => ({ isDestroyed: () => false }),
+    resolveOwnedWindow: () => window,
     exists: async () => false,
     write,
     ...overrides,
   });
-  return { save, write, showOpenDialog };
+  // Chooses the folder for the files' places and types, then writes each in a
+  // call of its own, as the preload does.
+  const save = async (event: { readonly sender: unknown }, pictures: unknown): Promise<unknown> => {
+    const files = Array.isArray(pictures)
+      ? pictures.map((picture: unknown) => {
+          if (typeof picture !== "object" || picture === null) return picture;
+          const { dataUrl, ...rest } = picture as Record<string, unknown>;
+          return {
+            ...rest,
+            mime: typeof dataUrl === "string" ? (/^data:([^;,]*)/.exec(dataUrl)?.[1] ?? "") : "",
+          };
+        })
+      : pictures;
+    const chosen = await saver.choose(event, files);
+    if (chosen.kind !== "chosen" || !Array.isArray(pictures)) return chosen;
+    let answer: unknown;
+    for (const picture of pictures as ReadonlyArray<Record<string, unknown>>)
+      answer = await saver.write(event, { saveId: chosen.saveId, ...picture });
+    return answer;
+  };
+  return { save, saver, write, showOpenDialog };
 }
 
 describe("createBrowserProofSaver", () => {
@@ -111,5 +132,31 @@ describe("createBrowserProofSaver", () => {
       await expect(save({ sender: {} }, bad)).rejects.toBeInstanceOf(BrowserProofSaverError);
     }
     expect(showOpenDialog).not.toHaveBeenCalled();
+  });
+
+  it("writes only the files the person chose a folder for, of the type named, from the window that chose", async () => {
+    const owner = { isDestroyed: () => false };
+    const other = { isDestroyed: () => false };
+    const { saver: proof, write } = saver({
+      resolveOwnedWindow: (sender: unknown) => (sender === "owner" ? owner : other),
+    });
+    const chosen = await proof.choose({ sender: "owner" }, [{ fileNumber: 1, mime: "image/png" }]);
+    if (chosen.kind !== "chosen") throw new Error(chosen.kind);
+    for (const [sender, picture] of [
+      ["owner", { saveId: chosen.saveId, fileNumber: 2, dataUrl: PNG }],
+      ["owner", { saveId: chosen.saveId, fileNumber: 1, dataUrl: "data:image/gif;base64,R0lG" }],
+      ["owner", { saveId: "another", fileNumber: 1, dataUrl: PNG }],
+      ["other", { saveId: chosen.saveId, fileNumber: 1, dataUrl: PNG }],
+    ] as const) {
+      await expect(proof.write({ sender }, picture)).rejects.toBeInstanceOf(BrowserProofSaverError);
+    }
+    expect(write).not.toHaveBeenCalled();
+    await expect(
+      proof.write({ sender: "owner" }, { saveId: chosen.saveId, fileNumber: 1, dataUrl: PNG }),
+    ).resolves.toEqual({ kind: "saved", count: 1, folderName: "pr-12" });
+    // Written once: the same file again is refused.
+    await expect(
+      proof.write({ sender: "owner" }, { saveId: chosen.saveId, fileNumber: 1, dataUrl: PNG }),
+    ).rejects.toBeInstanceOf(BrowserProofSaverError);
   });
 });
