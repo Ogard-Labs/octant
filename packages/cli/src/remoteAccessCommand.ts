@@ -740,6 +740,20 @@ async function runListenerCommand(
         : "The new key is active. Apps that missed the signed window must be explicitly re-paired; unknown pins are never accepted.\n",
     );
   }
+  if (status.addresses.length > 0) {
+    input.stdout.write(
+      [
+        status.state === "ready" ? "Addresses" : "Addresses it would serve",
+        ...status.addresses.map(
+          (each) =>
+            `  ${each.address} ${each.addressClass}${each.primary ? " primary" : ""} ${
+              SERVING_WORDS[each.serving] ?? each.serving
+            }`,
+        ),
+        "",
+      ].join("\n"),
+    );
+  }
   if (status.errorCode !== undefined) input.stdout.write(`Error ${status.errorCode}\n`);
   return 0;
 }
@@ -834,7 +848,38 @@ interface ListenerStatusOutput {
   readonly tlsPin: string | null;
   readonly errorCode?: string;
   readonly keyTransition?: ListenerKeyTransition;
+  readonly addresses: ReadonlyArray<ListenerAddressOutput>;
 }
+
+interface ListenerAddressOutput {
+  readonly address: string;
+  readonly addressClass: string;
+  readonly primary: boolean;
+  readonly serving: string;
+}
+
+/** The addresses a status lists; an entry that does not read is left out. */
+function listenerAddressesOf(value: unknown): ReadonlyArray<ListenerAddressOutput> {
+  if (!Array.isArray(value)) return [];
+  return value.flatMap((entry: unknown) => {
+    const address = fieldOf(entry, "address");
+    const addressClass = fieldOf(entry, "addressClass");
+    const primary = fieldOf(entry, "primary");
+    const serving = fieldOf(entry, "serving");
+    return typeof address === "string" &&
+      typeof addressClass === "string" &&
+      typeof primary === "boolean" &&
+      typeof serving === "string"
+      ? [{ address, addressClass, primary, serving }]
+      : [];
+  });
+}
+
+const SERVING_WORDS: Readonly<Record<string, string>> = {
+  served: "served",
+  "not-named": "not served: the certificate does not name it",
+  "not-served": "not served yet",
+};
 
 function listenerStatusOf(body: unknown): ListenerStatusOutput | undefined {
   const status = fieldOf(body, "status");
@@ -881,6 +926,7 @@ function listenerStatusOf(body: unknown): ListenerStatusOutput | undefined {
     tlsPin,
     ...(keyTransition === undefined ? {} : { keyTransition }),
     ...(typeof errorCode === "string" ? { errorCode } : {}),
+    addresses: listenerAddressesOf(fieldOf(status, "addresses")),
   };
 }
 

@@ -99,6 +99,22 @@ export const HostHelloV1 = Schema.Struct({
 });
 export type HostHelloV1 = typeof HostHelloV1.Type;
 
+/**
+ * Where a paired device asks which origins its host serves: the primary first,
+ * then every other private address the host has on the same key and pin. The
+ * device keeps the list as its routes to that host.
+ */
+export const REMOTE_ROUTES_PATH = "/api/remote/routes";
+
+export const RemoteRoutesAnswer = Schema.Struct({
+  origins: Schema.NonEmptyArray(origin),
+});
+export type RemoteRoutesAnswer = typeof RemoteRoutesAnswer.Type;
+export const decodeRemoteRoutesAnswer = Schema.decodeUnknownSync(
+  RemoteRoutesAnswer,
+  STRICT_DECODE_OPTIONS,
+);
+
 export const PairingRequestV1 = Schema.Struct({
   ticketId: PairingTicketId,
   ticketProof: base64Url,

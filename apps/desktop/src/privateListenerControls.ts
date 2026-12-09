@@ -1,5 +1,7 @@
 import { createHash, X509Certificate } from "node:crypto";
 import { classifyRemoteListenerAddress } from "@octant/domain";
+import type { PrivateListenerAddressStatus } from "@octant/contracts/desktop-bridge";
+import { decodePrivateListenerAddresses } from "./privateListenerAddresses";
 
 export type PrivateListenerExposureClass = "lan-private" | "tailscale";
 
@@ -88,6 +90,8 @@ export interface PrivateListenerPublicStatus {
   /** The self-made certificate's key pin; null for a pasted certificate. */
   readonly tlsPin: string | null;
   readonly errorCode?: PrivateListenerControlFailureCode;
+  /** Every private address this computer has, and whether each is served. */
+  readonly addresses?: ReadonlyArray<PrivateListenerAddressStatus>;
 }
 
 export interface PrivateListenerRuntimeStartResult {
@@ -317,6 +321,7 @@ function normalizeStatus(status: PrivateListenerPublicStatus): PrivateListenerPu
       certificateReady: status.certificateReady,
       certificateSource: status.certificateSource,
       tlsPin: status.tlsPin,
+      ...addressesOf(status),
     };
   }
   if (status.state === "failed") {
@@ -324,9 +329,16 @@ function normalizeStatus(status: PrivateListenerPublicStatus): PrivateListenerPu
       ...disabledStatus(),
       state: "failed",
       ...(status.errorCode === undefined ? {} : { errorCode: status.errorCode }),
+      ...addressesOf(status),
     };
   }
-  return disabledStatus();
+  return { ...disabledStatus(), ...addressesOf(status) };
+}
+
+function addressesOf(status: PrivateListenerPublicStatus): {
+  readonly addresses?: ReadonlyArray<PrivateListenerAddressStatus>;
+} {
+  return status.addresses === undefined ? {} : { addresses: status.addresses };
 }
 
 function disabledStatus(): PrivateListenerPublicStatus {
@@ -542,7 +554,11 @@ function decodeStatus(value: unknown): PrivateListenerPublicStatus {
     throw new PrivateListenerControlFailure("unavailable");
   }
   const record = value as Record<string, unknown>;
+  // A host from before it served several addresses lists none.
+  const addresses =
+    record.addresses === undefined ? undefined : decodePrivateListenerAddresses(record.addresses);
   if (
+    (record.addresses !== undefined && addresses === undefined) ||
     typeof record.enabled !== "boolean" ||
     (record.state !== "disabled" && record.state !== "ready" && record.state !== "failed") ||
     !nullableString(record.hostname) ||
@@ -574,6 +590,7 @@ function decodeStatus(value: unknown): PrivateListenerPublicStatus {
     ...(record.errorCode === undefined
       ? {}
       : { errorCode: record.errorCode as PrivateListenerControlFailureCode }),
+    ...(addresses === undefined ? {} : { addresses }),
   };
 }
 

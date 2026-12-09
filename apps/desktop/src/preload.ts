@@ -15,6 +15,7 @@ import {
   type BackgroundHostState,
 } from "./backgroundHost";
 import { decodeKeepAwakeStatus, type KeepAwakeStatus } from "./keepAwakeStatus";
+import { decodePrivateListenerAddresses } from "./privateListenerAddresses";
 import {
   validateExtensionPopupRequest,
   type ExtensionPopupRequest,
@@ -3653,6 +3654,7 @@ function decodePrivateListenerStatus(value: unknown): PrivateListenerPublicStatu
   if (!isRecord(value)) throw new TypeError("Invalid private listener status.");
   const keys = Object.keys(value).sort();
   const allowed = new Set([
+    "addresses",
     "certificateFingerprint",
     "certificateReady",
     "certificateSource",
@@ -3666,6 +3668,11 @@ function decodePrivateListenerStatus(value: unknown): PrivateListenerPublicStatu
     "tlsPin",
   ]);
   if (keys.some((key) => !allowed.has(key))) {
+    throw new TypeError("Invalid private listener status.");
+  }
+  const addresses =
+    value.addresses === undefined ? undefined : decodePrivateListenerAddresses(value.addresses);
+  if (value.addresses !== undefined && addresses === undefined) {
     throw new TypeError("Invalid private listener status.");
   }
   if (
@@ -3728,6 +3735,7 @@ function decodePrivateListenerStatus(value: unknown): PrivateListenerPublicStatu
     ...(value.errorCode === undefined
       ? {}
       : { errorCode: value.errorCode as PrivateListenerControlFailureCode }),
+    ...(addresses === undefined ? {} : { addresses }),
   });
 }
 

@@ -25,12 +25,28 @@
   sign-in rate limits hold, secrets are redacted and never journaled or
   logged, credentials are stored only in the credential broker, and authority
   is checked on the host.
-  - **Listener and request hard lines.** The listener serves HTTPS only on one
-    person-selected private address and an explicit port; wildcard, public
-    and ambiguous binds are rejected, and certificate validation is never
-    bypassed. Enabling or retargeting it needs the person's confirmation,
-    which shows the address, port, origin, certificate identity and exposure
-    class. Every state-changing remote request carries a device-key proof, a
+  - **Listener and request hard lines.** The listener serves HTTPS only on
+    every private LAN and Tailscale address the host has, on one explicit
+    port, all on one TLS key and pin; the person selects the primary
+    address. Wildcard, public, link-local and ambiguous binds are rejected,
+    and certificate validation is never bypassed. While enabled, the host
+    rereads its addresses every 30 seconds and on each routes request,
+    serves an address that appears and stops serving one that goes, with no
+    cap and no confirmation per address (maintainer decision, 2026-12-07).
+    The self-made certificate names every served address on the same key,
+    so the pin does not change; with a pasted certificate the host serves
+    only the addresses it names, and status lists the rest as not named.
+    The pairing code, device registration and a key transition's signature
+    stay on the primary. Each address answers only for its own origin, the
+    hello signs the origin a request arrived on, and a session answers only
+    on the origin it was made on (an agent grant's session is made on no
+    address, so it is not bound to one); all addresses share one set of
+    admission and rate limits. A key transition, signed for the primary,
+    is announced on every address's hello and staged from any of them. Enabling or retargeting it needs the person's
+    confirmation, which shows the address, port, origin, certificate
+    identity and exposure class, lists the other private addresses found at
+    that moment, and says that private addresses found later are served
+    too. Every state-changing remote request carries a device-key proof, a
     replay nonce, a CSRF value and an exact-origin check; a cookie alone
     authorizes nothing. Revoking a device drops its sessions and streams
     before the response completes. Approvals are remote-approvable or
