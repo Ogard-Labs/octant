@@ -712,15 +712,13 @@ describe("GitService", () => {
     const observe = vi.fn(async () => observation);
     const mutation = {
       ...mutationPort(),
-      fastForward: vi.fn(
-        async (input: { readonly stillCurrent?: () => Promise<boolean> }) => {
-          // The person stages a file while the fetch is on the network.
-          observe.mockResolvedValue({ ...observation, stateToken: "after-staging" });
-          return (await input.stillCurrent?.()) === false
-            ? ({ status: "rejected", reason: "stale-state" } as const)
-            : ({ status: "applied", oid: "b".repeat(40) } as const);
-        },
-      ),
+      fastForward: vi.fn(async (input: { readonly stillCurrent?: () => Promise<boolean> }) => {
+        // The person stages a file while the fetch is on the network.
+        observe.mockResolvedValue({ ...observation, stateToken: "after-staging" });
+        return (await input.stillCurrent?.()) === false
+          ? ({ status: "rejected", reason: "stale-state" } as const)
+          : ({ status: "applied", oid: "b".repeat(40) } as const);
+      }),
     };
     const service = new GitService({ observe }, mutation);
     await expect(
