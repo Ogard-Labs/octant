@@ -50,6 +50,8 @@ export interface FirstRunProviderReadiness {
   readonly label: string;
   /** Enabled and able to answer a message now. */
   readonly usable: boolean;
+  /** Whether the scan found its runtime; "not-installed" may offer Install. */
+  readonly installation: FirstRunProviderInstallation;
 }
 
 export type FirstRunReadinessOverall =
@@ -157,6 +159,7 @@ function describeProviderReadiness(
     usable:
       state === "ready" ||
       (state === "degraded" && observed !== undefined && providerCanServeAnyModel(observed)),
+    installation,
   };
 }
 

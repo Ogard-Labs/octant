@@ -132,7 +132,7 @@ Status: Partly built. Since: 2026-11-12. Detail: [Architecture: Security and aut
 Everything a person cares about stays on the host. Octant makes only a short, switchable list of host-initiated calls.
 
 - No Octant account, relay or telemetry is required; there is no Octant relay (maintainer decision, 2026-11-14). The person's own hub may act as their relay through its [public entrance](#hub-public-entrance), which takes inbound requests through a front the person controls and adds no outbound call (maintainer decision, 2026-11-26; partly built: server side plus desktop and phone apps, run only on loopback; WebSocket routes inside a relay and relay through a standby are not built yet).
-- The outside calls (signed update checks, managed device-tool update checks, marketplace fetches the person starts, public Canvas link calls, opt-in host-proxied OpenStreetMap map tiles toggled on by the person on a Canvas `map` block, a hub's push delivery, and the background Git fetch of a Code Project's own remotes) each have an off switch (map tiles default off; the background fetch is on by default and reaches only the remotes the repository already names, with the person's own Git credentials, [Background fetch and pull](code-worktrees.md#background-fetch-and-pull)). Optional [thread titles](model-endpoints.md#thread-titles) go only to the endpoint the person selects.
+- The outside calls (signed update checks, managed device-tool update checks, marketplace fetches the person starts (among them the Claude Code or Codex installer script on the person's Install click), public Canvas link calls, opt-in host-proxied OpenStreetMap map tiles toggled on by the person on a Canvas `map` block, a hub's push delivery, and the background Git fetch of a Code Project's own remotes) each have an off switch (map tiles default off; the background fetch is on by default and reaches only the remotes the repository already names, with the person's own Git credentials, [Background fetch and pull](code-worktrees.md#background-fetch-and-pull)). Optional [thread titles](model-endpoints.md#thread-titles) go only to the endpoint the person selects.
 - Traffic among a person's own devices is not a third-party call, and is always authenticated and encrypted.
 - A new outside call, credential exposure or cloud dependency needs an explicit request and a documented boundary in the owner.
 
@@ -1765,7 +1765,7 @@ Status: Built. Since: 2026-10-26. Detail: [Architecture: Providers](provider-reg
 The provider catalog lists only bundled driver manifests under a closed schema. Discovery registers runtimes without installing or changing anything. Outside drivers enter only through their own quarantined lifecycle.
 
 - A catalog entry claims no install, trust, enablement, credential or capability; opening it starts nothing.
-- Discovery never installs, updates or toggles an existing instance; an update runs only on the person's click.
+- Discovery never installs, updates or toggles an existing instance; an update, or the install of a missing Claude Code or Codex from its setup step, runs only on the person's click ([Runtime updates](#runtime-updates)).
 - Outside drivers are installed held from a local folder and trusted at a digest, with the publisher key pinned at first trust ([Linux parity for provider tools](#linux-parity-for-provider-tools)).
 - A bundled driver can be withheld (maintainer decision, 2026-10-29); none is (maintainer decision, 2026-10-31). Legacy "Codex CLI" and "OpenCode CLI" names are renamed once (maintainer decision, 2026-11-14).
 
@@ -3555,6 +3555,7 @@ First run is one calm dialog: it asks for providers, a Project folder, a model a
 - The Providers step opens with one sentence, with what first run enables behind **More**; its summary names the providers that work.
 - Providers that can answer lead, then installed ones that are off, then the rest; past five rows they fold behind **Show N more**. Rows hold their places once the person has used a switch.
 - A row is the provider's mark and name, one state line and its switch, whose accessible name states both. Not installed is said only when the scan searched for the provider and did not find it.
+- A Not installed Claude Code or Codex row offers **Install** with what runs and from where, and **Stop** while it runs; once installed, first run looks again, so the scan points the provider at the new runtime, then switches the row on ([Runtime updates](#runtime-updates)).
 - The dialog scrolls as a whole when a step outgrows it; nothing inside the card has its own scroller.
 - A rail check means the person moved forward from the step and its answer is held; any other step shows its number.
 
@@ -4021,8 +4022,9 @@ Octant tells the person when a newer runtime release exists, and runs the runtim
 
 - The lookup is anonymous, follows the Marketplace fetches switch, and is never made at discovery.
 - The updater runs only on the owning host when no session uses it; the renderer never receives an updater command, and a failure reaches a client only as a bounded diagnostic.
+- A missing Claude Code or Codex is installed only on the host person's **Install** click (maintainer request, recorded on the issue 2026-12-09): the host fetches its maker's installer script over HTTPS, at most 1 MiB, and runs that file with no shell command string, unconfined as the person for at most 15 minutes, with **Stop**. A client names only the runtime. Octant says before the click that it cannot check the script; each script checks its release's SHA-256. Done only when a scan finds the runtime; nothing is journaled. It answers within two minutes, "installing" while it runs; a waiting ask joins it or reads the outcome kept five minutes, a plain ask never does. Host close stops it; an unconfirmed stop blocks a new install until restart. The maintainer kept the 15-minute run, 60-second download and 1 MiB script limits and that lock (ruling, 2026-12-09).
 
-Status: Built. Detail: [Provider runtimes: Runtime updates](provider-runtimes.md#runtime-updates).
+Status: Built. Detail: [Provider runtimes: Runtime updates](provider-runtimes.md#runtime-updates) and [Installing a missing runtime](provider-runtimes.md#installing-a-missing-runtime).
 
 ## Model endpoints and organization sign-in
 

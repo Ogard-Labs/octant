@@ -26,7 +26,9 @@
   host), managed
   device-tool update checks against the npm registry, server marketplace
   fetches when the person searches, inspects, previews, or installs from the
-  catalog, calls to the public Canvas share service when the person
+  catalog (including the maker's installer script for Claude Code or Codex
+  when the person clicks Install, from claude.ai or chatgpt.com, which then
+  downloads its release from its maker), calls to the public Canvas share service when the person
   publishes, updates, or revokes a public link (and the host retries a revoke
   it could not complete). Each has a Settings off switch. The switches: Public links starts
   off and off means no share-service request except finishing a revoke; marketplace off means no catalog

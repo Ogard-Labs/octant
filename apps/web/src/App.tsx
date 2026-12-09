@@ -11863,9 +11863,9 @@ function LaunchedShell(
                 ? {}
                 : { discoveryNotice: firstRunDiscoveryNotice }),
               onOpenProviderSettings: () => void controller.openSettings({ section: "providers" }),
-              onRescan: () => void discoveryController.scan(),
-              onSetProviderEnabled: (instanceId, enabled) =>
-                providerController.setEnabled(instanceId, enabled),
+              onRescan: discoveryController.scan,
+              onSetProviderEnabled: providerController.setEnabled,
+              providerClient: providerController.client,
               scanning: discoveryController.scanning,
             }}
             announcement={controller.announcement}

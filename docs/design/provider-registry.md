@@ -499,7 +499,9 @@ modelId }`, and the model picker is provider-first. Each Claude instance is
   Discovery can find
   installed runtimes and auto-register them. On first run, a detected Claude
   Code or Codex instance is created enabled; every other detected runtime
-  is created disabled. Discovery never installs or updates runtimes, never
+  is created disabled. Discovery never installs or updates runtimes (only the
+  person's click installs a missing Claude Code or Codex,
+  [Provider runtimes: Installing a missing runtime](provider-runtimes.md#installing-a-missing-runtime)), never
   toggles an existing instance, and never treats enablement as readiness. A
   runtime created from a scan saves the launcher the scan examined, not the
   versioned file it resolves to, and a scan points an existing runtime whose
