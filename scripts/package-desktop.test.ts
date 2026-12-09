@@ -348,6 +348,22 @@ describe("desktop packaging boundary", () => {
     },
   );
 
+  it("names the Keychain group in a Stable manifest only when the profile authorizes it", () => {
+    const keychainGroup = "TEAMID1234.app.octant.desktop.webauthn";
+    expect(createDesktopRuntimeManifest("0.1.0")).not.toHaveProperty("octantPasskeyKeychainGroup");
+    expect(
+      createDesktopRuntimeManifest("0.1.0", desktopIdentity("stable"), { keychainGroup }),
+    ).toMatchObject({
+      octantDesktopFlavor: "stable",
+      octantPasskeyKeychainGroup: keychainGroup,
+    });
+    expect(() =>
+      createDesktopRuntimeManifest("0.1.0-preview.20261103.1", desktopIdentity("nightly"), {
+        keychainGroup,
+      }),
+    ).toThrow(/Only Stable/);
+  });
+
   it("packages Nightly under its own bundle, executable and link scheme and stamps its flavor", () => {
     const identity = desktopIdentity("nightly");
     const version = "0.1.0-preview.20261103.1";

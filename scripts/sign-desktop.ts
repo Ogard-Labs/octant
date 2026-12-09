@@ -19,7 +19,8 @@ import {
   DESKTOP_NODE_RUNTIME_NAME,
 } from "../apps/desktop/src/runtimePaths";
 import { packagedNativePath } from "./desktop-client-runtime";
-import { open, readdir } from "node:fs/promises";
+import { mkdtemp, open, readFile, readdir, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
 export const ENTITLEMENTS_PATH = "apps/desktop/resources/entitlements.plist";
@@ -151,6 +152,12 @@ export interface SigningCredentials {
   /** A `notarytool` keychain profile the maintainer stored ahead of time. */
   readonly notaryProfile: string;
   readonly teamId: string;
+  /**
+   * The Developer ID provisioning profile that authorizes Octant's passkey
+   * Keychain group, as a file path. Optional: without it Stable signs exactly
+   * as before and serves no passkeys.
+   */
+  readonly passkeyProfile?: string;
 }
 
 export type SigningCredentialsResolution =
@@ -162,6 +169,9 @@ export const SIGNING_ENVIRONMENT_VARIABLES = [
   "OCTANT_NOTARY_PROFILE",
   "OCTANT_SIGNING_TEAM_ID",
 ] as const;
+
+/** Optional; see `SigningCredentials.passkeyProfile`. */
+export const PASSKEY_PROFILE_ENVIRONMENT_VARIABLE = "OCTANT_PASSKEY_PROVISIONING_PROFILE";
 
 /**
  * Read signing credentials from the environment, reporting exactly what is
@@ -178,12 +188,14 @@ export function resolveSigningCredentials(
   const read = (name: string): string => (environment[name] ?? "").trim();
   const missing = SIGNING_ENVIRONMENT_VARIABLES.filter((name) => read(name) === "");
   if (missing.length > 0) return { kind: "absent", missing };
+  const passkeyProfile = read(PASSKEY_PROFILE_ENVIRONMENT_VARIABLE);
   return {
     kind: "available",
     credentials: {
       identity: read("OCTANT_SIGNING_IDENTITY"),
       notaryProfile: read("OCTANT_NOTARY_PROFILE"),
       teamId: read("OCTANT_SIGNING_TEAM_ID"),
+      ...(passkeyProfile === "" ? {} : { passkeyProfile }),
     },
   };
 }
@@ -278,6 +290,151 @@ export function createArchiveArgv(input: {
   ];
 }
 
+/**
+ * Where macOS looks for the profile that authorizes a provisioning-backed
+ * entitlement. Without it macOS ignores `keychain-access-groups`, or refuses
+ * to launch an app that claims the group.
+ */
+export const EMBEDDED_PROVISIONING_PROFILE_PATH = "Contents/embedded.provisionprofile";
+
+/** Decode a provisioning profile's signed envelope into its plist. */
+export function createProvisioningProfileDecodeArgv(input: {
+  readonly profilePath: string;
+  readonly outputPath: string;
+}): ReadonlyArray<string> {
+  return ["/usr/bin/security", "cms", "-D", "-i", input.profilePath, "-o", input.outputPath];
+}
+
+/** The entitlements a decoded profile authorizes, as JSON on standard output. */
+export function createProfileEntitlementsArgv(plistPath: string): ReadonlyArray<string> {
+  return ["/usr/bin/plutil", "-extract", "Entitlements", "json", "-o", "-", plistPath];
+}
+
+export function createCopyArgv(input: {
+  readonly from: string;
+  readonly to: string;
+}): ReadonlyArray<string> {
+  return ["/bin/cp", input.from, input.to];
+}
+
+/** Octant's own passkey Keychain group for a team and bundle. */
+function passkeyKeychainGroup(app: { readonly teamId: string; readonly bundleId: string }) {
+  return `${app.teamId}.${app.bundleId}.webauthn`;
+}
+
+const TEAM_ID = /^[A-Z0-9]{10}$/;
+
+/**
+ * The Keychain group passkeys are kept in, when the profile authorizes it,
+ * or undefined. A profile lists groups exactly or by a prefix ending in `*`.
+ */
+export function passkeyKeychainGroupFromProfile(
+  entitlements: unknown,
+  app: { readonly teamId: string; readonly bundleId: string },
+): string | undefined {
+  if (!TEAM_ID.test(app.teamId) || typeof entitlements !== "object" || entitlements === null)
+    return undefined;
+  const listed = (entitlements as { readonly "keychain-access-groups"?: unknown })[
+    "keychain-access-groups"
+  ];
+  if (!Array.isArray(listed)) return undefined;
+  const group = passkeyKeychainGroup(app);
+  const authorizes = listed.some(
+    (entry: unknown) =>
+      typeof entry === "string" &&
+      (entry === group || (entry.endsWith("*") && group.startsWith(entry.slice(0, -1)))),
+  );
+  return authorizes ? group : undefined;
+}
+
+/**
+ * The app bundle's own entitlements when it keeps passkeys: the shared file's
+ * keys plus the application and team identifiers and the one Keychain group.
+ * Nested payloads keep the shared file; only the app reads the Keychain.
+ */
+export function createPasskeyEntitlements(
+  baseText: string,
+  app: { readonly teamId: string; readonly bundleId: string; readonly keychainGroup: string },
+): string {
+  const close = baseText.lastIndexOf("</dict>");
+  if (close === -1) throw new Error("The entitlements file has no top-level dict.");
+  const keys = [
+    "    <!-- Passkeys: added for the app bundle alone, from the provisioning profile. -->",
+    "    <key>com.apple.application-identifier</key>",
+    `    <string>${app.teamId}.${app.bundleId}</string>`,
+    "    <key>com.apple.developer.team-identifier</key>",
+    `    <string>${app.teamId}</string>`,
+    "    <key>keychain-access-groups</key>",
+    "    <array>",
+    `      <string>${app.keychainGroup}</string>`,
+    "    </array>",
+  ];
+  const line = baseText.lastIndexOf("\n", close) + 1;
+  return `${baseText.slice(0, line)}${keys.join("\n")}\n${baseText.slice(line)}`;
+}
+
+/** What a Stable build signed for passkeys carries. */
+export interface PasskeySigning {
+  readonly profilePath: string;
+  readonly keychainGroup: string;
+}
+
+export type PasskeySigningResolution =
+  | { readonly kind: "on"; readonly signing: PasskeySigning }
+  | {
+      readonly kind: "off";
+      readonly reason: "no-profile" | "not-stable" | "profile-unreadable" | "not-authorized";
+    };
+
+/**
+ * Read the passkey profile with macOS's own tools and decide whether this
+ * Stable build keeps passkeys. Off is the answer for every doubt: the build
+ * then signs as before and its manifest names no group.
+ */
+export async function resolvePasskeySigning(input: {
+  readonly credentials: SigningCredentials;
+  readonly identity: DesktopIdentity;
+  readonly run: CommandRunner;
+  readonly runForOutput: CommandOutputRunner;
+}): Promise<PasskeySigningResolution> {
+  const profilePath = input.credentials.passkeyProfile;
+  if (profilePath === undefined) return { kind: "off", reason: "no-profile" };
+  if (input.identity.flavor !== "stable") return { kind: "off", reason: "not-stable" };
+  const directory = await mkdtemp(join(tmpdir(), "octant-passkey-profile-"));
+  try {
+    const decoded = join(directory, "profile.plist");
+    let entitlements: unknown;
+    try {
+      await input.run(createProvisioningProfileDecodeArgv({ profilePath, outputPath: decoded }));
+      const read = await input.runForOutput(createProfileEntitlementsArgv(decoded));
+      if (read.exitCode !== 0) return { kind: "off", reason: "profile-unreadable" };
+      entitlements = JSON.parse(read.stdout);
+    } catch {
+      return { kind: "off", reason: "profile-unreadable" };
+    }
+    const keychainGroup = passkeyKeychainGroupFromProfile(entitlements, {
+      teamId: input.credentials.teamId,
+      bundleId: input.identity.bundleId,
+    });
+    return keychainGroup === undefined
+      ? { kind: "off", reason: "not-authorized" }
+      : { kind: "on", signing: { profilePath, keychainGroup } };
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+}
+
+/** The one line a build prints when a passkey profile was given but is not used. */
+export function passkeysOffMessage(resolution: PasskeySigningResolution): string | undefined {
+  if (resolution.kind === "on" || resolution.reason === "no-profile") return undefined;
+  const why = {
+    "not-stable": "only Stable keeps passkeys",
+    "profile-unreadable": "the provisioning profile could not be read",
+    "not-authorized": "the provisioning profile does not authorize Octant's Keychain group",
+  }[resolution.reason];
+  return `Passkeys are off in this build: ${why}.`;
+}
+
 export type CommandRunner = (argv: ReadonlyArray<string>) => Promise<void>;
 export interface CommandOutput {
   readonly exitCode: number;
@@ -327,11 +484,52 @@ export async function signAndNotarizeDesktop(input: {
   readonly archivePath: string;
   readonly credentials: SigningCredentials;
   readonly identity?: DesktopIdentity;
+  /** Stable only; absent, the app is signed exactly as before. */
+  readonly passkeys?: PasskeySigning;
   readonly run: CommandRunner;
   readonly runForOutput: CommandOutputRunner;
 }): Promise<void> {
-  const entitlements = resolve(input.repositoryRoot, ENTITLEMENTS_PATH);
   const identity = input.identity ?? desktopIdentity("stable");
+  if (input.passkeys !== undefined && identity.flavor !== "stable")
+    throw new Error("Only Stable keeps passkeys.");
+  const temporary =
+    input.passkeys === undefined
+      ? undefined
+      : await mkdtemp(join(tmpdir(), "octant-passkey-entitlements-"));
+  try {
+    await signAndNotarizeBundle(input, identity, temporary);
+  } finally {
+    if (temporary !== undefined) await rm(temporary, { recursive: true, force: true });
+  }
+}
+
+async function signAndNotarizeBundle(
+  input: Parameters<typeof signAndNotarizeDesktop>[0],
+  identity: DesktopIdentity,
+  temporary: string | undefined,
+): Promise<void> {
+  const entitlements = resolve(input.repositoryRoot, ENTITLEMENTS_PATH);
+  // The app bundle alone gets the passkey keys; the profile that authorizes
+  // them is in place before anything is sealed.
+  let appEntitlements = entitlements;
+  if (input.passkeys !== undefined && temporary !== undefined) {
+    await input.run(
+      createCopyArgv({
+        from: input.passkeys.profilePath,
+        to: `${input.appPath}/${EMBEDDED_PROVISIONING_PROFILE_PATH}`,
+      }),
+    );
+    appEntitlements = join(temporary, "entitlements.plist");
+    await writeFile(
+      appEntitlements,
+      createPasskeyEntitlements(await readFile(entitlements, "utf8"), {
+        teamId: input.credentials.teamId,
+        bundleId: identity.bundleId,
+        keychainGroup: input.passkeys.keychainGroup,
+      }),
+      "utf8",
+    );
+  }
   // Both apps carry the worker runtime; it is signed before the app that seals it.
   {
     const runtime = `${input.appPath}/${DESKTOP_NODE_RUNTIME_APP}`;
@@ -394,7 +592,7 @@ export async function signAndNotarizeDesktop(input: {
     createCodesignArgv({
       identity: input.credentials.identity,
       target: input.appPath,
-      entitlements,
+      entitlements: appEntitlements,
     }),
   );
   await input.run(createVerifyArgv(input.appPath));

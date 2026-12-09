@@ -68,10 +68,13 @@ import { buildDesktopDiskImage, diskImageFileName } from "./desktop-disk-image";
 import { prepareComputerUseDriver } from "./prepare-computer-use-driver";
 import { prepareManagedTools } from "./prepare-managed-tools";
 import {
+  passkeysOffMessage,
   requireSigned,
+  resolvePasskeySigning,
   resolveSigningCredentials,
   signAndNotarizeDesktop,
   SIGNING_ENVIRONMENT_VARIABLES,
+  type PasskeySigning,
 } from "./sign-desktop";
 
 import {
@@ -1248,8 +1251,12 @@ export function validateSandboxedPreloads(entries: ReadonlyArray<PackagedPayload
 export function createDesktopRuntimeManifest(
   version: string,
   identity: DesktopIdentity = desktopIdentity("stable"),
+  /** Present only when a Stable build is signed with a profile that authorizes the group. */
+  passkeys?: Pick<PasskeySigning, "keychainGroup">,
 ) {
   resolveDesktopPackageFlavor({ OCTANT_PACKAGE_FLAVOR: identity.flavor }, version);
+  if (passkeys !== undefined && identity.flavor !== "stable")
+    throw new Error("Only Stable keeps passkeys.");
   return {
     name: "@octant/desktop-runtime",
     private: true,
@@ -1257,6 +1264,9 @@ export function createDesktopRuntimeManifest(
     version,
     productName: identity.productName,
     octantDesktopFlavor: identity.flavor,
+    // The desktop main process configures Touch ID with this group, and
+    // serves no passkey without it.
+    ...(passkeys === undefined ? {} : { octantPasskeyKeychainGroup: passkeys.keychainGroup }),
     main: "apps/desktop/dist/entry.mjs",
   };
 }
@@ -1267,6 +1277,7 @@ export async function stageDesktopRuntime(
   target: DesktopPackageTarget = DESKTOP_PACKAGE_TARGETS["darwin-arm64"],
   version: string = resolveReleaseVersion(process.env),
   identity: DesktopIdentity = desktopIdentity(resolveDesktopPackageFlavor(process.env, version)),
+  passkeys?: PasskeySigning,
 ): Promise<void> {
   await rm(stageRoot, { recursive: true, force: true });
   await mkdir(stageRoot, { recursive: true });
@@ -1296,7 +1307,10 @@ export async function stageDesktopRuntime(
   await copyBuiltDirectory(repositoryRoot, stageRoot, "apps/server/dist");
   await copyBuiltDirectory(repositoryRoot, stageRoot, "apps/web/dist");
 
-  await writeJson(join(stageRoot, "package.json"), createDesktopRuntimeManifest(version, identity));
+  await writeJson(
+    join(stageRoot, "package.json"),
+    createDesktopRuntimeManifest(version, identity, passkeys),
+  );
   await writeJson(join(stageRoot, "apps/server/package.json"), createServerRuntimeManifest());
   if (target.platform === "win32") {
     await cp(join(repositoryRoot, "LICENSE"), join(stageRoot, "LICENSE"));
@@ -1536,9 +1550,12 @@ async function packageDarwinDesktop(
   const stageRoot = join(outRoot, STAGE_DIRECTORY);
   const packagerRoot = join(outRoot, PACKAGER_DIRECTORY);
   const finalApp = join(outRoot, `${identity.productName}.app`);
+  // Decided before staging: the manifest names the Keychain group only when
+  // the signing step will give the app that group.
+  const passkeys = await packagePasskeySigning(process.env, identity);
 
   await mkdir(outRoot, { recursive: true });
-  await stageDesktopRuntime(repositoryRoot, stageRoot, target, version, identity);
+  await stageDesktopRuntime(repositoryRoot, stageRoot, target, version, identity, passkeys);
   await rm(packagerRoot, { recursive: true, force: true });
   await rm(finalApp, { recursive: true, force: true });
 
@@ -2090,18 +2107,47 @@ export async function signPackagedDesktop(input: {
     return { kind: "unsigned", missing: resolution.missing };
   }
   const archivePath = `${input.appPath.replace(/\.app$/, "")}-${resolveReleaseVersion(input.environment)}-darwin-arm64.zip`;
+  const identity = desktopIdentity(
+    resolveDesktopPackageFlavor(input.environment, resolveReleaseVersion(input.environment)),
+  );
+  const passkeys = await resolvePasskeySigning({
+    credentials: resolution.credentials,
+    identity,
+    run: input.run,
+    runForOutput: input.runForOutput,
+  });
   await signAndNotarizeDesktop({
     repositoryRoot: input.repositoryRoot,
     appPath: input.appPath,
     archivePath,
     credentials: resolution.credentials,
-    identity: desktopIdentity(
-      resolveDesktopPackageFlavor(input.environment, resolveReleaseVersion(input.environment)),
-    ),
+    identity,
+    ...(passkeys.kind === "on" ? { passkeys: passkeys.signing } : {}),
     run: input.run,
     runForOutput: input.runForOutput,
   });
   return { kind: "signed", archivePath };
+}
+
+/**
+ * The passkey signing a macOS package will get, read with the same tools the
+ * signing step uses, so the staged manifest and the signature agree.
+ */
+async function packagePasskeySigning(
+  environment: Record<string, string | undefined>,
+  identity: DesktopIdentity,
+): Promise<PasskeySigning | undefined> {
+  const resolution = resolveSigningCredentials(environment);
+  if (resolution.kind === "absent") return undefined;
+  const passkeys = await resolvePasskeySigning({
+    credentials: resolution.credentials,
+    identity,
+    run: (argv) => runCommand(argv),
+    runForOutput: (argv) => runCommandForOutput(argv),
+  });
+  const off = passkeysOffMessage(passkeys);
+  if (off !== undefined) console.log(off);
+  return passkeys.kind === "on" ? passkeys.signing : undefined;
 }
 
 async function validatePackagedArm64(path: string): Promise<void> {
