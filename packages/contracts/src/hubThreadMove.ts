@@ -255,7 +255,6 @@ export type ShutdownChoice = typeof ShutdownChoice.Type;
 export const THREAD_MOVE_EVENT_NAMES = {
   moveStarted: "thread.move-started@1",
   movedIn: "thread.moved-in@1",
-  movedInLimited: "thread.moved-in@2",
   moveRequested: "thread.move-requested@1",
   arrivalAdopted: "thread.move-arrival-adopted@1",
   moveCommitted: "thread.move-committed@1",

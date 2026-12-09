@@ -38,12 +38,14 @@ import type { ThreadMoveRequestRecorder } from "./threadMoveRequests";
 import type { ThreadMoveRecorder } from "./threadMoveService";
 
 export const THREAD_MOVE_AGGREGATE = "thread-move";
+/** The version of `thread.moved-in` that says how the move arrived and, when limited, at what level. */
+const MOVED_IN_WITH_ARRIVAL = 2;
 
 export function registerThreadMoveEvents(registry: EventRegistry): EventRegistry {
   return registry
     .register(THREAD_MOVE_EVENT_NAMES.moveStarted, 1, ThreadMoveStarted)
     .register(THREAD_MOVE_EVENT_NAMES.movedIn, 1, ThreadMovedIn)
-    .register(THREAD_MOVE_EVENT_NAMES.movedInLimited, 1, ThreadMovedInV2)
+    .register(THREAD_MOVE_EVENT_NAMES.movedIn, MOVED_IN_WITH_ARRIVAL, ThreadMovedInV2)
     .register(THREAD_MOVE_EVENT_NAMES.arrivalAdopted, 1, ThreadMoveArrivalAdopted)
     .register(THREAD_MOVE_EVENT_NAMES.moveRequested, 1, ThreadMoveRequested)
     .register(THREAD_MOVE_EVENT_NAMES.moveCommitted, 1, ThreadMoveCommittedEvent)
@@ -106,14 +108,20 @@ export function createThreadMoveJournal(
   // The newest limited arrival or adoption of one thread. A moved thread gets
   // a new id here, so its own arrival and any adoption are all there is.
   const selectArrival = options.connection.prepare(
-    `SELECT event_name, payload_json FROM event_journal
+    `SELECT event_name, event_version, payload_json FROM event_journal
      WHERE aggregate_type = ? AND event_name IN (?, ?)
        AND json_extract(payload_json, '$.thread.threadId') = ?
      ORDER BY global_sequence DESC LIMIT 1`,
   );
   // A limited arrival's record is its fence, so it is never left unrecorded:
   // its failure stops the arrival, and the source asks again.
-  const append = (moveId: string, eventName: string, payload: unknown, required = false) => {
+  const append = (
+    moveId: string,
+    eventName: string,
+    payload: unknown,
+    required = false,
+    eventVersion = 1,
+  ) => {
     const head = selectHead.get(THREAD_MOVE_AGGREGATE, moveId) as
       | { readonly aggregate_version: number }
       | undefined;
@@ -125,7 +133,7 @@ export function createThreadMoveJournal(
           {
             eventId: decodeEventId(options.uuid()),
             eventName: decodeEventName(eventName),
-            eventVersion: 1,
+            eventVersion,
             correlationId: decodeCorrelationId(options.uuid()),
             actor: { kind: "system", actorId: decodeActorId(options.localActorId) },
             occurredAt: decodeTimestamp(options.clock()),
@@ -146,30 +154,36 @@ export function createThreadMoveJournal(
         startedAt: now(),
       }),
     movedIn: ({ limitedTo, ...input }) =>
-      input.ownerMemberId !== undefined
-        ? append(String(input.moveId), THREAD_MOVE_EVENT_NAMES.movedIn, {
-            ...input,
-            arrivedAt: now(),
-          })
-        : append(
-            String(input.moveId),
-            THREAD_MOVE_EVENT_NAMES.movedInLimited,
-            {
-              ...input,
-              arrival: "member",
-              ...(limitedTo === undefined ? {} : { level: limitedTo }),
-              arrivedAt: now(),
-            },
-            limitedTo !== undefined,
-          ),
+      append(
+        String(input.moveId),
+        THREAD_MOVE_EVENT_NAMES.movedIn,
+        {
+          ...input,
+          arrival: input.ownerMemberId === undefined ? "member" : "own",
+          ...(limitedTo === undefined ? {} : { level: limitedTo }),
+          arrivedAt: now(),
+        },
+        limitedTo !== undefined,
+        MOVED_IN_WITH_ARRIVAL,
+      ),
     limitedArrival: (threadId) => {
       const row = selectArrival.get(
         THREAD_MOVE_AGGREGATE,
-        THREAD_MOVE_EVENT_NAMES.movedInLimited,
+        THREAD_MOVE_EVENT_NAMES.movedIn,
         THREAD_MOVE_EVENT_NAMES.arrivalAdopted,
         threadId,
-      ) as { readonly event_name: string; readonly payload_json: string } | undefined;
-      if (row === undefined || row.event_name !== THREAD_MOVE_EVENT_NAMES.movedInLimited) {
+      ) as
+        | {
+            readonly event_name: string;
+            readonly event_version: number;
+            readonly payload_json: string;
+          }
+        | undefined;
+      if (
+        row === undefined ||
+        row.event_name !== THREAD_MOVE_EVENT_NAMES.movedIn ||
+        row.event_version !== MOVED_IN_WITH_ARRIVAL
+      ) {
         return undefined;
       }
       try {

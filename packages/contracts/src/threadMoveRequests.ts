@@ -31,7 +31,7 @@ const bounded = (maxLength: number) =>
 export const ThreadMoveArrival = Schema.Literals(["own", "member"]);
 export type ThreadMoveArrival = typeof ThreadMoveArrival.Type;
 
-/** `thread.moved-in@2`: as the first version, with how the move arrived. */
+/** `thread.moved-in` version 2: as the first version, with how the move arrived. */
 export const ThreadMovedInV2 = Schema.Struct({
   moveId: ThreadMoveId,
   thread: MovedThreadReference,
