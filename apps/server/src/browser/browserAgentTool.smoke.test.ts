@@ -2050,7 +2050,11 @@ describe.skipIf(!available)("the agent's Browser tool on a real page", () => {
     const { height } = inspected.nativeTarget.viewport;
     const frame = async () => {
       const answered = await host.frame(inspected.target, leaseId);
-      if (answered.status !== "frame") throw new Error(`Expected a frame, got ${answered.status}`);
+      if (answered.status !== "frame") {
+        throw new Error(
+          `Expected a frame, got ${answered.status}${"reason" in answered ? ` (${answered.reason})` : ""}`,
+        );
+      }
       return answered.frame;
     };
     const first = await frame();
@@ -2082,13 +2086,17 @@ describe.skipIf(!available)("the agent's Browser tool on a real page", () => {
         {
           kind: "drag",
           frameId: first.frameId,
+          // Up the page, not across it: a sideways touch drag on a page that
+          // cannot scroll sideways can be taken as the Browser's swipe back,
+          // to the blank page before this one, outside the held document.
           points: [
-            { x: 0.2, y: 600 / height },
-            { x: 0.4, y: 600 / height },
+            { x: 0.5, y: 600 / height },
+            { x: 0.5, y: 500 / height },
           ],
         },
       ]),
     ).toMatchObject({ status: "input", effect: "completed" });
+    expect(await title()).toBe("typed:hellx");
 
     const second = await frame();
     expect(
