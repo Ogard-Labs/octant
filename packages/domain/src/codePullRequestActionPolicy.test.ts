@@ -38,7 +38,11 @@ describe("push branch policy", () => {
   });
 
   it("pushes a verified named head as its own branch, never forced and never onto the base", () => {
-    const named = { ...branches, verifiedNamedHead: "feature/b", approvedForThisAct: false };
+    const named = {
+      ...branches,
+      verifiedNamedHead: { branch: "feature/b", isDefaultBranch: false },
+      approvedForThisAct: false,
+    };
     expect(decidePushBranch({ ...named, remoteBranch: "feature/b" })).toEqual({
       decision: "allow",
     });
@@ -56,11 +60,44 @@ describe("push branch policy", () => {
     expect(
       decidePushBranch({
         ...branches,
-        verifiedNamedHead: "main",
+        verifiedNamedHead: { branch: "main", isDefaultBranch: false },
         remoteBranch: "main",
         approvedForThisAct: false,
       }),
     ).toEqual({ decision: "refuse", reason: "needs-the-persons-request" });
+  });
+
+  it("pushes a named head that is the default branch under the default-branch rule", () => {
+    const trunk = {
+      ...branches,
+      remoteBranch: "trunk",
+      verifiedNamedHead: { branch: "trunk", isDefaultBranch: true },
+    };
+    // Switch off: the person's answer for this one act, at every level.
+    expect(decidePushBranch({ ...trunk, approvedForThisAct: false })).toEqual({
+      decision: "refuse",
+      reason: "needs-the-persons-request",
+    });
+    expect(decidePushBranch({ ...trunk, approvedForThisAct: true })).toEqual({
+      decision: "allow",
+    });
+    // Switch on: the thread's usual push rule, which the host's gate applies.
+    expect(
+      decidePushBranch({
+        ...trunk,
+        approvedForThisAct: false,
+        defaultBranchAllowedByProject: true,
+      }),
+    ).toEqual({ decision: "allow" });
+    // Never forced, whatever was approved.
+    expect(
+      decidePushBranch({
+        ...trunk,
+        approvedForThisAct: true,
+        defaultBranchAllowedByProject: true,
+        force: { mode: "plain" },
+      }),
+    ).toEqual({ decision: "refuse", reason: "not-own-branch" });
   });
 
   it("refuses any push to a branch the thread does not own, however it was approved", () => {

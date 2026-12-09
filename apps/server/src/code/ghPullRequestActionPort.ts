@@ -1412,6 +1412,17 @@ export function createGhPullRequestPort(options: {
     locate: (threadId, state, signal, checkoutId) =>
       port.locate(threadId, state, signal, checkoutId),
     actions: {
+      defaultBranch: async (input, signal) => {
+        const target = await options.resolveTarget(input.threadId, input.checkoutId);
+        const parts = target?.baseRepository.split("/") ?? [];
+        const [owner, name] = parts;
+        return target === undefined ||
+          parts.length !== 2 ||
+          owner === undefined ||
+          name === undefined
+          ? undefined
+          : actions.defaultBranch({ host: target.host, owner, name }, signal);
+      },
       editLabels: (input, signal) => actions.editLabels(input, signal),
       comment: (input, signal) => actions.comment(input, signal),
       replyToReviewThread: (input, signal) => actions.replyToReviewThread(input, signal),

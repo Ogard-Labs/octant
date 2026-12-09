@@ -617,15 +617,21 @@ export interface CodeAppManagedToolsOptions {
   >;
   /**
    * Where a local branch of the thread's repository is checked out, for a
-   * `create` from a named head. Absent on a host that cannot read it, where
-   * a named head is refused.
+   * `create` from a named head, and whether it is the repository's default
+   * branch (true too when the host could not tell). Absent on a host that
+   * cannot read it, where a named head is not built and fails closed.
    */
   readonly branchWorktree?: (
     branch: string,
     signal?: AbortSignal,
   ) => Promise<
-    | { readonly status: "checked-out"; readonly oid: string; readonly worktreeRoot: string }
-    | { readonly status: "absent" | "not-checked-out" | "default-branch" | "unavailable" }
+    | {
+        readonly status: "checked-out";
+        readonly oid: string;
+        readonly worktreeRoot: string;
+        readonly defaultBranch: boolean;
+      }
+    | { readonly status: "absent" | "not-checked-out" | "unavailable" }
   >;
   /**
    * The stored choice, if any, that lets this thread merge without asking for
@@ -1495,7 +1501,12 @@ async function pullRequestCreateTool(
         readonly labels?: CodeApprovalId;
       }
     | undefined;
-  if (decidesCodeEffectsByApproval(posture)) {
+  // A push to the default branch asks as the default-branch rule says, at
+  // Full access too; the host decides whether a card shows.
+  if (
+    decidesCodeEffectsByApproval(posture) ||
+    (planned.kind === "push" && "defaultBranch" in planned && planned.defaultBranch)
+  ) {
     const requestCreate = options.pullRequestApproval?.requestCreate;
     if (requestCreate === undefined) return failure("pull-request-approval-unavailable");
     const outcome = await requestCreate(
@@ -1573,13 +1584,17 @@ async function pullRequestCreateTool(
     );
   }
   if (result.state === "created") options.onPullRequestCreated?.();
+  // The thread's own update finds the pull request from the thread's branch,
+  // so a pull request opened from a named head is labelled by its number.
   const labelOutcome =
     labels === undefined
       ? undefined
-      : await addCreatedPullRequestLabels(options, {
-          ...labels,
-          authorization: authorized(approvals?.labels),
-        });
+      : named === undefined
+        ? await addCreatedPullRequestLabels(options, {
+            ...labels,
+            authorization: authorized(approvals?.labels),
+          })
+        : await addNamedHeadPullRequestLabels(options, result.number, labels.addLabels ?? []);
   const notes = [
     ...(result.state === "created"
       ? []
@@ -1681,15 +1696,21 @@ async function plannedNamedHeadPush(
   base: string | undefined,
   signal?: AbortSignal,
 ): Promise<
-  | { readonly kind: "push"; readonly command: NonNullable<PullRequestCreateCommands["push"]> }
+  | {
+      readonly kind: "push";
+      readonly command: NonNullable<PullRequestCreateCommands["push"]>;
+      readonly defaultBranch: boolean;
+    }
   | { readonly kind: "up-to-date" }
   | { readonly kind: "refused"; readonly reason: string }
 > {
   const target = options.thread.deliveryTarget;
+  // A pull request merges its head into a different base, so the base is
+  // never its head: this is what a pull request is, not a refusal.
   if (branch === target.proposedBaseBranch || branch === base) {
     return {
       kind: "refused",
-      reason: `${branch} is the base branch; create never pushes to it or opens from it. Nothing was pushed.`,
+      reason: `${branch} is the base branch, and a pull request merges another branch into its base. Nothing was pushed.`,
     };
   }
   const held = await options.branchWorktree?.(branch, signal);
@@ -1699,11 +1720,9 @@ async function plannedNamedHeadPush(
       reason:
         held?.status === "absent"
           ? `This repository has no local branch ${branch}. Nothing was pushed.`
-          : held?.status === "default-branch"
-            ? `${branch} is the repository's default branch; create never pushes to it or opens from it. Nothing was pushed.`
-            : held?.status === "not-checked-out"
-              ? `${branch} is not checked out in a worktree of this repository, so create does not push or open it. Nothing was pushed.`
-              : `Where ${branch} is checked out could not be read. Nothing was pushed.`,
+          : held?.status === "not-checked-out"
+            ? `${branch} is not checked out in a worktree of this repository; create opens only from a branch a worktree holds. Nothing was pushed.`
+            : `Where ${branch} is checked out could not be read. Nothing was pushed.`,
     };
   }
   // The push runs from this thread's checkout, which shares the repository's
@@ -1744,6 +1763,46 @@ async function plannedNamedHeadPush(
       confirmation: { remote: target.remoteName, refspec: `${ref}:${ref}` },
       authorization: { kind: "full-access" },
     } as NonNullable<PullRequestCreateCommands["push"]>,
+    defaultBranch: held.defaultBranch,
+  };
+}
+
+/**
+ * Labels for a pull request opened from a named head, added by the number
+ * `create` answered with. Under Strict the one card before the push named
+ * them, so nothing asks again here.
+ */
+async function addNamedHeadPullRequestLabels(
+  options: CodeAppManagedToolsOptions,
+  number: number,
+  addLabels: ReadonlyArray<string>,
+): Promise<
+  | { readonly status: "added"; readonly labels: ReadonlyArray<string> }
+  | { readonly status: "failed"; readonly error: string; readonly message: string }
+> {
+  const port = options.pullRequestExtended;
+  if (port === undefined)
+    return {
+      status: "failed",
+      error: "pull-request-unavailable",
+      message: pullRequestRefusal(undefined),
+    };
+  const outcome = await port.updateExtended({
+    windowId: options.windowId,
+    threadId: options.thread.id,
+    number,
+    addLabels,
+  });
+  if (!outcome.isError) return { status: "added", labels: addLabels };
+  const result =
+    typeof outcome.result === "object" && outcome.result !== null ? outcome.result : {};
+  const error = "error" in result && typeof result.error === "string" ? result.error : undefined;
+  const message =
+    "message" in result && typeof result.message === "string" ? result.message : undefined;
+  return {
+    status: "failed",
+    error: error ?? "pull-request-unavailable",
+    message: message ?? pullRequestRefusal(undefined),
   };
 }
 

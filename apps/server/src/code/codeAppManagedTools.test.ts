@@ -4588,8 +4588,14 @@ describe("the pull request as an agent tool", () => {
       readonly pushFailed?: string;
       readonly labels?: "added" | "label-not-found";
       readonly strict?: boolean;
+      /** A named head this repository holds in another worktree. */
+      readonly namedHead?: { readonly defaultBranch: boolean };
     } = {},
   ) {
+    const updateExtended = vi.fn(async () => ({
+      result: { status: "updated", number: 42, updated: ["labels"] },
+      isError: false,
+    }));
     const request = vi.fn(async () =>
       answer === "approved"
         ? ({ status: "approved", approvalId } as never)
@@ -4671,13 +4677,24 @@ describe("the pull request as an agent tool", () => {
       terminal: { read: async () => ({}) as never },
       pullRequestApproval: { request, requestCreate },
       remoteBranchHead,
+      ...(git.namedHead === undefined
+        ? {}
+        : {
+            branchWorktree: async () => ({
+              status: "checked-out" as const,
+              oid: headOid,
+              worktreeRoot: "/worktrees/other",
+              defaultBranch: git.namedHead?.defaultBranch === true,
+            }),
+            pullRequestExtended: { updateExtended } as never,
+          }),
       ...(git.strict === undefined ? {} : { strict: () => git.strict === true }),
       ...(standingMerge === undefined ? {} : { standingMerge }),
       ...(projectAllowsComments === undefined ? {} : { projectAllowsComments }),
       ...(threadReadOutsideContent === undefined ? {} : { threadReadOutsideContent }),
       ...(linkedIssues === undefined ? {} : { linkedIssues }),
     });
-    return { tools, request, requestCreate, remoteBranchHead, executeOperation };
+    return { tools, request, requestCreate, remoteBranchHead, executeOperation, updateExtended };
   }
 
   const headOid = "a".repeat(40);
@@ -5348,6 +5365,66 @@ describe("the pull request as an agent tool", () => {
     expect(executeOperation).not.toHaveBeenCalled();
     expect(result).toMatchObject({
       result: { error: "named-head-refused" },
+      isError: true,
+    });
+  });
+
+  it("labels the pull request a named head opened by its number, never the thread's own", async () => {
+    const { tools, executeOperation, updateExtended } = pullRequestTools(
+      { ...delivery, executionPolicy: "full-access" },
+      "approved",
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      { remote: "absent", namedHead: { defaultBranch: false } },
+    );
+
+    const result = await tools.execute({
+      name: CODE_PULL_REQUEST_TOOL_NAME,
+      inputJson: JSON.stringify({
+        operation: "create",
+        title: "Other",
+        head: "feature/other",
+        addLabels: ["ready"],
+      }),
+    });
+
+    expect(sent(executeOperation)).toEqual(["observe-git", "push-git", "create-pull-request"]);
+    expect(updateExtended).toHaveBeenCalledWith(
+      expect.objectContaining({ number: 42, addLabels: ["ready"] }),
+    );
+    expect(result).toMatchObject({
+      result: { status: "created", number: 42, labels: { status: "added" } },
+      isError: false,
+    });
+  });
+
+  it("asks before pushing a named head that is the default branch, at Full access too", async () => {
+    const { tools, requestCreate, executeOperation } = pullRequestTools(
+      { ...delivery, executionPolicy: "full-access" },
+      "denied",
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      { remote: "absent", namedHead: { defaultBranch: true } },
+    );
+
+    const result = await tools.execute({
+      name: CODE_PULL_REQUEST_TOOL_NAME,
+      inputJson: JSON.stringify({ operation: "create", title: "Trunk", head: "trunk" }),
+    });
+
+    expect(requestCreate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        push: expect.objectContaining({ remoteRef: "refs/heads/trunk" }),
+      }),
+      undefined,
+    );
+    expect(sent(executeOperation)).toEqual(["observe-git"]);
+    expect(result).toMatchObject({
+      result: { error: "pull-request-approval-denied" },
       isError: true,
     });
   });

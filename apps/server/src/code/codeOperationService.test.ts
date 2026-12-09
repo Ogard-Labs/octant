@@ -3659,13 +3659,16 @@ describe("CodeOperationService", () => {
       },
     ];
     const branchWorktree = vi.fn(async ({ branch }: { readonly branch: string }) =>
-      branch === "stack-two"
-        ? { status: "checked-out" as const, oid: "c".repeat(40), worktreeRoot: "/worktrees/two" }
+      branch === "stack-two" || branch === "trunk"
+        ? {
+            status: "checked-out" as const,
+            oid: "c".repeat(40),
+            worktreeRoot: "/worktrees/two",
+            defaultBranch: branch === "trunk" ? ("yes" as const) : ("no" as const),
+          }
         : branch === "parked"
           ? { status: "not-checked-out" as const }
-          : branch === "trunk"
-            ? { status: "default-branch" as const }
-            : { status: "absent" as const },
+          : { status: "absent" as const },
     );
     const ensure = vi.fn(async () => ({
       status: "created" as const,
@@ -3713,7 +3716,6 @@ describe("CodeOperationService", () => {
       ["development", 2],
       ["parked", 3],
       ["missing", 4],
-      ["trunk", 5],
     ] as const) {
       expect(await fixture.service.execute(ids.window, create(head, id))).toMatchObject({
         kind: "operation-failed",
@@ -3721,6 +3723,76 @@ describe("CodeOperationService", () => {
       });
     }
     expect(ensure).toHaveBeenCalledOnce();
+    // The default branch may be a head when it is not the base; its push is
+    // where the default-branch rule applies.
+    await fixture.service.execute(ids.window, create("trunk", 5));
+    expect(ensure).toHaveBeenLastCalledWith(
+      expect.objectContaining({ headBranch: "trunk" }),
+      expect.anything(),
+    );
+  });
+
+  it("pushes a named head that is the default branch only as the default-branch rule allows", async () => {
+    const forgeDefault = vi.fn<() => Promise<string | undefined>>(async () => undefined);
+    const run = async (options: {
+      readonly remoteHead: "yes" | "no" | "unknown";
+      readonly switchOn: boolean;
+      readonly approved: boolean;
+    }) => {
+      const push = vi.fn(async () => ({ status: "applied" as const }));
+      const fixture = providerTurnFixture({
+        git: {
+          branchWorktree: async () => ({
+            status: "checked-out" as const,
+            oid: "c".repeat(40),
+            worktreeRoot: "/worktrees/trunk",
+            defaultBranch: options.remoteHead,
+          }),
+          push,
+        } as never,
+        pullRequests: {
+          ensure: vi.fn(),
+          observeReview: vi.fn(),
+          actions: { defaultBranch: forgeDefault },
+        } as never,
+        projectForgeChoices: () =>
+          ({ defaultBranchPush: options.switchOn, comments: true }) as never,
+        thread: decodeCodeThread({ ...thread(), executionPolicy: "full-access" }),
+      });
+      await fixture.service.execute(
+        ids.window,
+        {
+          kind: "push-git",
+          operationId: decodeCodeOperationId("64646464-6464-4646-8646-646464646464"),
+          threadId: ids.thread,
+          checkoutId: ids.checkout,
+          gitOperationId: "65656565-6565-4656-8656-656565656565" as never,
+          remote: "origin",
+          localRef: "refs/heads/trunk",
+          remoteRef: "refs/heads/trunk",
+          expectedHeadOid: "c".repeat(40),
+          expectedStateToken: "b".repeat(64),
+          confirmation: { remote: "origin", refspec: "refs/heads/trunk:refs/heads/trunk" },
+          authorization: options.approved
+            ? { kind: "approved", approvalId: "approval" as never }
+            : { kind: "full-access" },
+        },
+        { pushesNamedHead: true },
+      );
+      return push.mock.calls.length > 0;
+    };
+    // Switch off: Full access alone does not push to the default branch.
+    expect(await run({ remoteHead: "yes", switchOn: false, approved: false })).toBe(false);
+    // Switch on: the thread's usual rule, which Full access satisfies.
+    expect(await run({ remoteHead: "yes", switchOn: true, approved: false })).toBe(true);
+    // No remote names a default: GitHub's answer decides.
+    forgeDefault.mockResolvedValue("main");
+    expect(await run({ remoteHead: "unknown", switchOn: false, approved: false })).toBe(true);
+    forgeDefault.mockResolvedValue("trunk");
+    expect(await run({ remoteHead: "unknown", switchOn: false, approved: false })).toBe(false);
+    // Neither can tell: the push is treated as one to the default branch.
+    forgeDefault.mockResolvedValue(undefined);
+    expect(await run({ remoteHead: "unknown", switchOn: false, approved: false })).toBe(false);
   });
 
   it("pushes another worktree's branch only for a create from a named head, never forced", async () => {
@@ -3728,6 +3800,7 @@ describe("CodeOperationService", () => {
       status: "checked-out" as const,
       oid: "c".repeat(40),
       worktreeRoot: "/worktrees/two",
+      defaultBranch: "no" as const,
     }));
     const push = vi.fn(async () => ({ status: "applied" as const }));
     const fixture = providerTurnFixture({
@@ -4973,6 +5046,7 @@ function providerTurnFixture(
       | "evidence"
       | "pullRequests"
       | "pullRequestLinks"
+      | "projectForgeChoices"
       | "recordReviewContent"
       | "resolvePullRequestLineNotesAuthorship"
     >

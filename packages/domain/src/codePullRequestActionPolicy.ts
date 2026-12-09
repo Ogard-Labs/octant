@@ -13,8 +13,11 @@ export type PushBranchDecision =
   | { readonly decision: "refuse"; readonly reason: PushBranchRefusal };
 
 /**
- * A push names one remote branch. A thread pushes only its own delivery
- * branch. A plain force-push is the person's call, made for this one act: a
+ * A push names one remote branch. A thread pushes its own delivery branch,
+ * and only a `create` from a named head pushes another (`verifiedNamedHead`).
+ * Any other branch is refused: the host has no rule that tells another
+ * thread's branch, or a shared one, from a branch the agent may update. A
+ * plain force-push is the person's call, made for this one act: a
  * standing Full access grant does not stand in for it, so
  * `approvedForThisAct` is the only thing that opens it. The default (base)
  * branch is the same call unless the Project's stored choice
@@ -34,24 +37,23 @@ export function decidePushBranch(input: {
   /**
    * A local branch the host verified for a `create` from a named head: it
    * exists, is checked out in a worktree of the same repository, and is not
-   * the base. It is pushed as the thread's own branch is, and never forced.
+   * the base. It is pushed as the thread's own branch is, and never forced;
+   * when it is the repository's default branch (`isDefaultBranch`, true too
+   * when the host could not tell), its push follows the default-branch rule.
    */
-  readonly verifiedNamedHead?: string;
+  readonly verifiedNamedHead?: { readonly branch: string; readonly isDefaultBranch: boolean };
 }): PushBranchDecision {
-  const toBase = input.remoteBranch === input.baseBranch;
   const toNamedHead =
-    !toBase &&
+    input.remoteBranch !== input.baseBranch &&
     input.verifiedNamedHead !== undefined &&
-    input.remoteBranch === input.verifiedNamedHead;
-  if (toNamedHead) {
-    return input.force === undefined
-      ? { decision: "allow" }
-      : { decision: "refuse", reason: "not-own-branch" };
-  }
-  const toOwn = input.remoteBranch === input.ownBranch;
+    input.remoteBranch === input.verifiedNamedHead.branch;
+  if (toNamedHead && input.force !== undefined)
+    return { decision: "refuse", reason: "not-own-branch" };
+  const toBase =
+    input.remoteBranch === input.baseBranch ||
+    (toNamedHead && input.verifiedNamedHead?.isDefaultBranch === true);
+  const toOwn = input.remoteBranch === input.ownBranch || toNamedHead;
   if (!toBase && !toOwn) {
-    // Another thread's branch, a shared or protected branch: no approval
-    // reaches them, because the host cannot tell which they are.
     return { decision: "refuse", reason: "not-own-branch" };
   }
   if (input.force?.mode === "with-lease" && input.force.expectedRemoteOid === undefined) {

@@ -15638,8 +15638,13 @@ function runtimeFixture(options: {
     root: string,
     branch: string,
   ) => Promise<
-    | { readonly status: "checked-out"; readonly oid: string; readonly worktreeRoot: string }
-    | { readonly status: "absent" | "not-checked-out" | "default-branch" | "unavailable" }
+    | {
+        readonly status: "checked-out";
+        readonly oid: string;
+        readonly worktreeRoot: string;
+        readonly defaultBranch: "yes" | "no" | "unknown";
+      }
+    | { readonly status: "absent" | "not-checked-out" | "unavailable" }
   >;
   checkoutIdentity?: ReturnType<typeof decodeCodeCheckoutIdentity>;
   resolveCheckoutRoot?: Parameters<typeof createCodeOperationRuntime>[0]["resolveCheckoutRoot"];
@@ -18046,18 +18051,24 @@ describe("the threads tool on Code turns", () => {
       remoteHead: async () => ({ status: "absent" as const }),
       pullRequestPort: { ensure, observeReview: async () => ({ status: "unavailable" }) },
       // `stack-two` is checked out in a second worktree of the repository.
+      // `trunk`, the repository's default branch, is checked out in a third.
       gitBranchWorktree: async (_root, branch) =>
-        branch === "stack-two"
-          ? { status: "checked-out", oid: "c".repeat(40), worktreeRoot: "/private/stack-two" }
+        branch === "stack-two" || branch === "trunk"
+          ? {
+              status: "checked-out",
+              oid: "c".repeat(40),
+              worktreeRoot: `/private/${branch}`,
+              defaultBranch: branch === "trunk" ? "yes" : "no",
+            }
           : { status: "not-checked-out" },
       gitObservationAt: (root) => {
-        if (root !== "/private/stack-two") return undefined;
+        if (root !== "/private/stack-two" && root !== "/private/trunk") return undefined;
         const observation = readyGitObservation(remotes);
         return observation.status === "ready"
           ? {
               ...observation,
               checkoutRoot: root,
-              head: { kind: "branch", name: "stack-two", oid: "c".repeat(40) },
+              head: { kind: "branch", name: root.slice("/private/".length), oid: "c".repeat(40) },
             }
           : observation;
       },
@@ -18196,6 +18207,27 @@ describe("the threads tool on Code turns", () => {
       await vi.waitFor(() => expect(turn.ensure).toHaveBeenCalledOnce());
       expect(turn.gitPush).toHaveBeenCalledOnce();
       expect(await turn.cards()).toBe(1);
+    } finally {
+      await turn.fixture.runtime.close();
+      turn.fixture.close();
+    }
+  });
+
+  it("outside Strict, create from the default branch asks for that one push, and a decline pushes nothing", async () => {
+    const turn = await createTurn({ strict: () => false, operation: 1_455, head: "trunk" });
+    try {
+      const card = await turn.card();
+      expect(card.summary).toContain(
+        "Branch trunk, checked out at /private/trunk, is the repository's default branch",
+      );
+      await turn.answer(card.approvalId, "denied");
+      await vi.waitFor(() =>
+        expect(turn.connection.answerTool).toHaveBeenCalledWith(
+          expect.objectContaining({ requestId: "create-1", isError: true }),
+        ),
+      );
+      expect(turn.gitPush).not.toHaveBeenCalled();
+      expect(turn.ensure).not.toHaveBeenCalled();
     } finally {
       await turn.fixture.runtime.close();
       turn.fixture.close();

@@ -2762,8 +2762,10 @@ With grouping on, each repository has a slim header: its name, the count and a
 and **Agents may merge**, with the same labels and the same setters as before,
 then **Agents may comment on pull requests**, which is on until turned off (maintainer decision, 2026-12-07), closes
 the menu on one activation as Agents may merge does, and shows no chip, and
-Refresh. **Agents may push to the default branch** is not in the menu until an
-agent push path to the default branch exists (maintainer decision, 2026-11-12). With grouping off those switches are in the page's **Repository
+Refresh. **Agents may push to the default branch** sits before Agents may
+comment, off until turned on, and closes the menu on one activation: an
+agent's `create` from a named head can push to the default branch (maintainer
+decision, 2026-11-12). With grouping off those switches are in the page's **Repository
 settings** menu, one group per connected repository, because they act on a
 Project and must stay one step from the list; they are never in Filter, which
 only narrows what is shown. The permission is readable without opening a menu: where Agents may merge is
@@ -4956,7 +4958,7 @@ quiet chip for what needs the person (Review pending, Conflicts) or a success
 check at the trailing edge of the title line instead of three chips; no hairline between rows. Rows carry no avatar or folder mark and
 the filter has no Labels submenu or Closed and Merged status, because the
 snapshot holds no avatar, label or closed pull request. Grouping by repository gives each group a slim header with a "..." menu holding
-Auto-refresh, Agents may merge, Agents may comment on pull requests and Refresh. A Project that is not on GitHub is
+Auto-refresh, Agents may merge, Agents may push to the default branch, Agents may comment on pull requests and Refresh. A Project that is not on GitHub is
 one notice at the foot, never an empty block. Where agents may merge is on, the
 group shows a quiet chip and the Repository settings button a dot. The Issues
 place uses the same row, group head and Sort menu. The dock packs its search,

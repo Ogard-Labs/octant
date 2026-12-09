@@ -633,17 +633,24 @@ export class GitObservationPort {
 
   /**
    * Where a local branch of this repository is checked out, read without the
-   * network: the branch's commit and the worktree that holds it. A `create`
-   * from a named head may push and open only a branch that is checked out in
-   * one of the repository's worktrees.
+   * network: the branch's commit, the worktree that holds it, and whether a
+   * remote names it as the repository's default branch (`unknown` when no
+   * remote has a `HEAD`, as after `git init` and `git remote add`). A
+   * `create` from a named head may push and open only a branch that is
+   * checked out in one of the repository's worktrees.
    */
   async branchWorktree(
     root: string,
     branch: string,
     signal?: AbortSignal,
   ): Promise<
-    | { readonly status: "checked-out"; readonly oid: string; readonly worktreeRoot: string }
-    | { readonly status: "absent" | "not-checked-out" | "default-branch" | "unavailable" }
+    | {
+        readonly status: "checked-out";
+        readonly oid: string;
+        readonly worktreeRoot: string;
+        readonly defaultBranch: "yes" | "no" | "unknown";
+      }
+    | { readonly status: "absent" | "not-checked-out" | "unavailable" }
   > {
     let checkoutRoot: string;
     try {
@@ -677,20 +684,22 @@ export class GitObservationPort {
       if (worktreeRoot === undefined || !isAbsolute(worktreeRoot))
         return { status: "not-checked-out" };
       // A thread may start from another branch than the repository's default,
-      // so its base alone does not keep a named head off the default branch:
-      // any remote whose HEAD names this branch marks it as the default.
+      // so its base alone does not tell a named head from the default branch:
+      // a remote whose HEAD names this branch marks it as the default.
       const heads = await this.#run(
         ["-C", checkoutRoot, "for-each-ref", "--format=%(refname)%00%(symref)", "refs/remotes"],
         signal,
       );
       if (heads.exitCode !== 0) return { status: "unavailable" };
-      const isDefault = heads.stdout.split("\n").some((entry) => {
+      const named = heads.stdout.split("\n").flatMap((entry) => {
         const [refname, symref] = entry.split("\0");
         const remote = refname?.match(/^refs\/remotes\/([^/]+)\/HEAD$/)?.[1];
-        return remote !== undefined && symref === `refs/remotes/${remote}/${branch}`;
+        return remote === undefined || symref === undefined || symref === ""
+          ? []
+          : [symref === `refs/remotes/${remote}/${branch}`];
       });
-      if (isDefault) return { status: "default-branch" };
-      return { status: "checked-out", oid, worktreeRoot };
+      const defaultBranch = named.includes(true) ? "yes" : named.length > 0 ? "no" : "unknown";
+      return { status: "checked-out", oid, worktreeRoot, defaultBranch };
     } catch {
       return { status: "unavailable" };
     }
