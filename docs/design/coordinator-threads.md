@@ -532,7 +532,8 @@ capped ([Starting workers](#starting-workers)).
   to its own wakes and to its workers' while it holds the role; every other
   thread, a worker whose coordinator stopped included, takes the defaults. A
   playbook run's own wakes take the hourly count and the switch but not the
-  rounds ([Playbooks](#playbooks)). A
+  rounds, and the turn one starts counts rounds from zero, as a person's turn
+  does ([Playbooks](#playbooks)). A
   state notice
   takes the hop count of the worker turn that caused it, so a coordinator and a
   worker answering each other stop waking each other after the round bound and

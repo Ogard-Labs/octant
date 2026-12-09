@@ -1088,13 +1088,12 @@ export class CoordinatorService {
       // Settled when a wake is decided, before its turn starts: a change a bound
       // holds back stays queued and wakes the coordinator when the bound allows
       // it again, and a change that arrives while the turn starts stays queued
-      // for the next wake.
-      await this.#maybeWake(
-        threadId,
-        threadId,
-        this.#hopFrom(threadId),
-        { kind: "notice", playbook: true },
-        () => port.settleChanged(threadId),
+      // for the next wake. A run's change starts its turn at hop zero, as a
+      // person's turn does: counted from the coordinator's last wake, a late
+      // step's turn would start past the rounds, and the worker it asks could
+      // never wake it back.
+      await this.#maybeWake(threadId, threadId, 0, { kind: "notice", playbook: true }, () =>
+        port.settleChanged(threadId),
       ).catch((error: unknown) => this.#ports.onError?.("A wake turn failed to start.", error));
     }
   }

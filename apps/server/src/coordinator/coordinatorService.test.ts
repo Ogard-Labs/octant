@@ -1424,6 +1424,27 @@ describe("coordinator playbook runs", () => {
     }
   });
 
+  it("lets a late playbook turn and its worker still wake each other for the rounds", async () => {
+    const changed = new Set<string>();
+    const h = harness(false, playbookPort(changed));
+    h.threads.set(COORDINATOR, coordinatorWithBounds({ rounds: 3, wakesPerHour: 30 }));
+    h.threads.set(WORKER, codeThread(WORKER, { coordinatorThreadId: COORDINATOR }));
+    for (let step = 1; step <= 5; step += 1) {
+      changed.add(COORDINATOR);
+      await h.service.sweep();
+    }
+    // The fifth playbook turn asks its worker, and the worker answers.
+    h.service.onCommittedEvents([sent(COORDINATOR, WORKER)]);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    h.service.onCommittedEvents([sent(WORKER, COORDINATOR)]);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(h.hostTurns.map((turn) => turn.threadId)).toEqual([
+      ...Array.from({ length: 5 }, () => COORDINATOR),
+      WORKER,
+      COORDINATOR,
+    ]);
+  });
+
   it("keeps a playbook change that arrives while a wake turn starts for the next wake", async () => {
     const changed = new Set<string>([COORDINATOR]);
     const turns: Array<string> = [];
