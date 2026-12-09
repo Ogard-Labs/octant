@@ -533,15 +533,18 @@ ES_SYSTEM_REQUIRED)` (never `ES_DISPLAY_REQUIRED`), says it holds, and reads
   Electron's `powerMonitor.isOnBatteryPower()` and watches `on-ac` and
   `on-battery` events. The host's own hold reads battery state only under
   `While on power` while work runs, at most every 30 seconds, so a switch to
-  battery releases it within 30 seconds: `pmset -g batt` on macOS, any
-  `/sys/class/power_supply/*/status` reading `Discharging` on Linux and WSL, and
+  battery releases it within 30 seconds: `pmset -g batt` on macOS; on Linux
+  and WSL, a `/sys/class/power_supply` battery of the computer itself (type
+  `Battery`, scope not `Device`, so a wireless mouse's does not count)
+  reading `Discharging` while no mains supply is online; and
   `GetSystemPowerStatus` on Windows (`ACLineStatus` 0 is battery). When battery
   state cannot be read, the computer counts as on power. A hold that does not
   start (on the desktop, `powerSaveBlocker.isStarted(id)` is `false` after
   `start`, or `start` throws; on the host, the inhibitor does not start, or
   ends while held) reports `unavailable`, never `active`, and is tried again
   while work continues: after 5 seconds, then with a doubling wait of at most 10
-  minutes; a hold that starts resets the wait. Live status lines in Settings are
+  minutes. A hold that lasts 30 seconds resets the wait; one that ends sooner,
+  as `systemd-inhibit` does when logind refuses the lock, keeps it growing. Live status lines in Settings are
   built strictly from work counts (for example, `Kept awake: 2 turns running` or
   `Kept awake: routine due soon`) and never include thread titles. A window
   with no desktop bridge shows the host's own status from the resource snapshot

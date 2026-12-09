@@ -24,6 +24,13 @@ export const HOST_KEEP_AWAKE_CHECK_INTERVAL_MS = 5_000;
  * `While on power` releases the hold within 30 s without a read every check.
  */
 export const HOST_KEEP_AWAKE_BATTERY_READ_INTERVAL_MS = 30_000;
+/**
+ * How long a hold must last before it counts as kept and resets the retry
+ * wait. A Linux lock logind refuses starts `systemd-inhibit`, which exits
+ * moments later; resetting on every start would retry every 5 s for as long
+ * as work runs instead of backing off.
+ */
+export const HOST_KEEP_AWAKE_SETTLED_HOLD_MS = 30_000;
 /** How long a Windows hold may take to say it holds before it counts as failed. */
 const READY_LINE_TIMEOUT_MS = 15_000;
 /** How long a released Windows hold may take to exit before it is killed. */
@@ -338,14 +345,26 @@ export function createHostBatteryReader(
       return (await runForText("/usr/bin/pmset", ["-g", "batt"])).includes("'Battery Power'");
     }
     if (platform === "linux") {
-      const supplies = await readdir("/sys/class/power_supply");
-      for (const supply of supplies) {
-        const status = await readFile(`/sys/class/power_supply/${supply}/status`, "utf8").catch(
+      // A wireless mouse or keyboard registers a supply that always reads
+      // Discharging (scope Device), so only the computer's own battery counts,
+      // and mains power that is online wins over any battery.
+      const field = (supply: string, name: string) =>
+        readFile(`/sys/class/power_supply/${supply}/${name}`, "utf8").then(
+          (text) => text.trim(),
           () => "",
         );
-        if (status.trim() === "Discharging") return true;
+      let discharging = false;
+      for (const supply of await readdir("/sys/class/power_supply")) {
+        const type = await field(supply, "type");
+        if (type === "Mains" && (await field(supply, "online")) === "1") return false;
+        if (
+          type === "Battery" &&
+          (await field(supply, "scope")) !== "Device" &&
+          (await field(supply, "status")) === "Discharging"
+        )
+          discharging = true;
       }
-      return false;
+      return discharging;
     }
     if (platform === "win32") {
       const powershell = windowsPowerShell(environment);
@@ -403,6 +422,7 @@ export class HostKeepAwake {
   #disposed = false;
   #hold: KeepAwakeHold | undefined;
   #holdToken: object | undefined;
+  #heldSinceMs = 0;
   #hadWork = false;
   #retryNotBeforeMs = 0;
   #retryDelayMs: number | undefined;
@@ -526,7 +546,7 @@ export class HostKeepAwake {
     }
     this.#hold = hold;
     this.#holdToken = token;
-    this.#resetRetry();
+    this.#heldSinceMs = this.#now();
     this.#setStatus({ state: "active", summary: formatKeepAwakeSummary(demand) });
   }
 
@@ -539,6 +559,9 @@ export class HostKeepAwake {
       this.#setStatus({ state: "idle", reason: "no-work" });
       return;
     }
+    // Only a hold that lasted counts as working; one that ended at once keeps
+    // the wait growing.
+    if (this.#now() - this.#heldSinceMs >= HOST_KEEP_AWAKE_SETTLED_HOLD_MS) this.#resetRetry();
     this.#retryLater();
     this.#setStatus({ state: "unavailable" });
   }

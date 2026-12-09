@@ -7,6 +7,7 @@ import {
 import {
   createProcessKeepAwakeInhibitor,
   HOST_KEEP_AWAKE_CHECK_INTERVAL_MS,
+  HOST_KEEP_AWAKE_SETTLED_HOLD_MS,
   HostKeepAwake,
   isWslKernelRelease,
   keepAwakeInhibitorCommand,
@@ -219,8 +220,9 @@ describe("the host's own keep-awake hold", () => {
     expect(inhibitor.held.size).toBe(1);
     expect(holder.status()).toMatchObject({ state: "active" });
 
-    // A hold that ends on its own while work continues reads unavailable and
-    // is tried again after 5 s: the started hold reset the wait.
+    // A hold that lasted, then ended on its own while work continues, reads
+    // unavailable and is tried again after 5 s: the kept hold reset the wait.
+    await vi.advanceTimersByTimeAsync(HOST_KEEP_AWAKE_SETTLED_HOLD_MS);
     const [id] = [...inhibitor.held];
     inhibitor.endOnItsOwn(id ?? 0);
     expect(holder.status()).toEqual({ state: "unavailable" });
@@ -228,6 +230,26 @@ describe("the host's own keep-awake hold", () => {
     await vi.advanceTimersByTimeAsync(5_000);
     expect(inhibitor.acquires()).toBe(before + 1);
     expect(inhibitor.held.size).toBe(1);
+    holder.dispose();
+  });
+
+  it("keeps backing off when each hold ends as soon as it starts", async () => {
+    // logind refusing the lock: systemd-inhibit starts, then exits at once.
+    const inhibitor = fakeInhibitor();
+    const holder = new HostKeepAwake({
+      inhibitor: inhibitor.port,
+      readOnBattery: async () => false,
+    });
+    holder.start(() => work({ code: 1 }));
+    const tries: number[] = [];
+    for (let second = 0; second <= 40; second += 5) {
+      await vi.advanceTimersByTimeAsync(second === 0 ? 0 : 5_000);
+      for (const id of inhibitor.held) inhibitor.endOnItsOwn(id);
+      tries.push(inhibitor.acquires());
+    }
+    // Tries at 0, 5, 15 and 35 s: the wait doubles instead of resetting.
+    expect(tries).toEqual([1, 2, 2, 3, 3, 3, 3, 4, 4]);
+    expect(holder.status()).toEqual({ state: "unavailable" });
     holder.dispose();
   });
 
