@@ -778,13 +778,17 @@ describe("desktop preload bridge", () => {
       expect(bridge).not.toHaveProperty("listCaptureWindows");
       expect(bridge).not.toHaveProperty("captureWindow");
       expect(bridge).not.toHaveProperty("requestCaptureWindowPermission");
+      expect(bridge).not.toHaveProperty("openFullDiskAccessSettings");
+      expect(bridge).not.toHaveProperty("revealAppInFinder");
     }
     const bytes = new Uint8Array([137, 80, 78, 71]);
     const invoke = vi
       .fn()
       .mockResolvedValueOnce({ kind: "windows", windows: [{ id: "window:1:0", name: "Notes" }] })
       .mockResolvedValueOnce({ kind: "granted" })
-      .mockResolvedValueOnce({ kind: "captured", name: "Notes", mimeType: "image/png", bytes });
+      .mockResolvedValueOnce({ kind: "captured", name: "Notes", mimeType: "image/png", bytes })
+      .mockResolvedValueOnce(undefined)
+      .mockResolvedValueOnce(undefined);
     const bridge = createHostBridge(
       { invoke, on: vi.fn(), removeListener: vi.fn() },
       projectWindowCapability,
@@ -802,10 +806,14 @@ describe("desktop preload bridge", () => {
       mimeType: "image/png",
       bytes,
     });
+    await bridge.openFullDiskAccessSettings?.();
+    await bridge.revealAppInFinder?.();
     expect(invoke.mock.calls).toEqual([
       [IPC_CHANNELS.windowCaptureList],
       [IPC_CHANNELS.windowCapturePermission],
       [IPC_CHANNELS.windowCaptureTake, "window:1:0"],
+      [IPC_CHANNELS.openFullDiskAccessSettings],
+      [IPC_CHANNELS.revealAppInFinder],
     ]);
   });
 
@@ -939,6 +947,7 @@ describe("desktop preload bridge", () => {
       "openCodeCheckoutInApplication",
       "openCodeExternalEditor",
       "openComputerUsePermissionSettings",
+      "openFullDiskAccessSettings",
       "openInNewWindow",
       "openMovedThreadThere",
       "openNightly",
@@ -979,6 +988,7 @@ describe("desktop preload bridge", () => {
       "resetBounds",
       "resizeCanvasPrototype",
       "restartPrivateListener",
+      "revealAppInFinder",
       "revokeAllRemoteDevices",
       "revokeRemoteDevice",
       "rotateRemoteHostIdentity",

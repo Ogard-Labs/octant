@@ -130,6 +130,8 @@ export const NIGHTLY_CLIENT_CHANNELS = {
   windowCaptureList: "local",
   windowCapturePermission: "local",
   windowCaptureTake: "local",
+  openFullDiskAccessSettings: "local",
+  revealAppInFinder: "local",
   setProviderCredential: "local",
   listProviderApiKeys: "local",
   addProviderApiKey: "local",
