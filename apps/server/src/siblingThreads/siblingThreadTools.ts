@@ -33,6 +33,7 @@ import {
   decodeSiblingThreadsToolInput,
   decodeSiblingThreadsToolResult,
   type HubMemberId,
+  MAX_CODE_OPERATION_SUMMARY_BYTES,
   type PeerThreadActOperation,
   type ProjectId,
   type ProviderExecutionPolicy,
@@ -1358,6 +1359,15 @@ export function createThreadsTools(input: {
   readonly uuid?: () => string;
   /** Whether Strict is on for the caller thread now; absent reads as Strict. */
   readonly strict?: () => boolean;
+  /**
+   * Asks the person in the caller's thread: a write on another member's
+   * computer asks here under Strict, as the same write on this computer
+   * does. Absent, such a write under Strict is refused as not approved.
+   */
+  readonly askApproval?: (
+    summary: string,
+    signal?: AbortSignal,
+  ) => Promise<"approved" | "denied" | "cancelled" | "expired" | "unavailable">;
   /** Per-turn `read` limit under Strict, from Settings; absent uses the default (8). */
   readonly readsPerTurn?: () => number;
   /** Per-turn `wait` limit under Strict, from Settings; absent uses the default (4). */
@@ -1645,6 +1655,41 @@ export function createThreadsTools(input: {
         // The receiving computer names its own thread and Project; the rest
         // of the call is the action's own fields.
         const { operation: _operation, reference: _reference, member: _member, ...rest } = fields;
+        // Strict on this thread holds here, as for the same action on this
+        // computer: a content read counts against the turn's read cap, and
+        // every write asks the person first, in the local action's words.
+        if (input.strict?.() ?? true) {
+          if (remoteContentRead(operation, rest)) {
+            const readLimit = input.readsPerTurn?.();
+            const bound = decideSiblingThreadCall({
+              action: "read",
+              readsThisTurn,
+              waitsThisTurn,
+              strict: true,
+              ...(readLimit === undefined ? {} : { readLimit }),
+            });
+            if (bound.status === "refused") return answered(refused(bound.reason, bound.message));
+            readsThisTurn += 1;
+          } else if (!remoteMetadataRead(operation, rest)) {
+            const summary = remoteActionSummary(operation, rest, target);
+            if (new TextEncoder().encode(summary).byteLength > MAX_CODE_OPERATION_SUMMARY_BYTES) {
+              return policy(
+                "This action's details are too long to show whole in the approval, and an approval never covers text the person cannot read. Shorten the text (about 1.5 KB together) and ask again.",
+              );
+            }
+            const answer =
+              input.askApproval === undefined
+                ? ("unavailable" as const)
+                : await input.askApproval(summary, signal);
+            if (answer !== "approved") {
+              return policy(
+                answer === "denied"
+                  ? "The person declined this action."
+                  : "The action was not approved.",
+              );
+            }
+          }
+        }
         return await actRemote.call(input.service, {
           callerThreadId,
           source: input.source,
@@ -2561,6 +2606,88 @@ export function parseLaunchSpecs(
     });
   }
   return { status: "parsed", specs };
+}
+
+/** A `queue` or `pending-requests` list or read: it returns the thread's text. */
+function remoteContentRead(
+  operation: PeerThreadActOperation,
+  fields: Readonly<Record<string, unknown>>,
+): boolean {
+  return (
+    (operation === "queue" || operation === "pending-requests") &&
+    (fields.action === "list" || fields.action === "read")
+  );
+}
+
+/** A `configure` that changes nothing, which reads the thread's settings. */
+function remoteMetadataRead(
+  operation: PeerThreadActOperation,
+  fields: Readonly<Record<string, unknown>>,
+): boolean {
+  return operation === "configure" && fields.modelSelection === undefined;
+}
+
+/**
+ * The card a write on another computer shows under Strict: the words the
+ * same write asks with on this computer, naming the thread by its reference
+ * there, since its title lives on that computer.
+ */
+function remoteActionSummary(
+  operation: PeerThreadActOperation,
+  fields: Readonly<Record<string, unknown>>,
+  target: {
+    readonly memberId: HubMemberId;
+    readonly projectId: ProjectId;
+    readonly threadId?: SiblingThreadId;
+  },
+): string {
+  const text = (value: unknown) => (typeof value === "string" ? value : "");
+  const thread = `"${
+    target.threadId === undefined
+      ? ""
+      : remoteSiblingThreadReference({
+          threadId: target.threadId,
+          projectId: target.projectId,
+          memberId: target.memberId,
+        })
+  }" on another computer`;
+  switch (operation) {
+    case "launch": {
+      const threads = Array.isArray(fields.threads) ? fields.threads : [fields];
+      return [
+        `Start ${String(threads.length)} thread(s) in Project ${String(target.projectId)} on another computer?`,
+        ...threads.map((spec: unknown) => {
+          const entry =
+            typeof spec === "object" && spec !== null ? (spec as Record<string, unknown>) : {};
+          const message = text(entry.message);
+          return `- "${text(entry.title)}"${message === "" ? "" : `: ${message}`}`;
+        }),
+      ].join("\n");
+    }
+    case "send":
+      return `Send message (${text(fields.mode) || "auto"}) to thread ${thread}?\n\n${text(fields.message)}`;
+    case "interrupt":
+      return `Interrupt active turn on thread ${thread}?`;
+    case "organize":
+      return `Run "${text(fields.action)}" on thread ${thread}?`;
+    case "update":
+      return fields.action === "regenerate-title"
+        ? `Regenerate title for thread ${thread}?`
+        : `Rename thread ${thread} to "${text(fields.title)}"?`;
+    case "configure": {
+      const selection =
+        typeof fields.modelSelection === "object" && fields.modelSelection !== null
+          ? (fields.modelSelection as Record<string, unknown>)
+          : {};
+      return `Change model on thread ${thread} to ${text(selection.modelId)}?`;
+    }
+    case "queue":
+      return fields.action === "edit"
+        ? `Edit queued message ${text(fields.queuedId)} in ${thread}?\n\n${text(fields.text)}`
+        : `Queue action "${text(fields.action)}" on queued message ${text(fields.queuedId)} in ${thread}?`;
+    case "pending-requests":
+      return `Respond to pending question ${text(fields.requestId)} on thread ${thread}?\nAnswers: ${JSON.stringify(fields.answers ?? null)}`;
+  }
 }
 
 /** The member a thread here is held to: one its agent started below Full access. */

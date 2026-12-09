@@ -136,6 +136,7 @@ function fakeRemoteHost(mutable: MutableRemoteThreadState): PeerThreadsHostPort 
         occurredAt: decodeTs("2026-11-29T12:00:00.000Z"),
       },
     ],
+    mayShareText: () => true,
     readThreadState: (projectId, threadId) => {
       if (
         mutable.deleted ||

@@ -53,7 +53,10 @@ const unknownThreadId = decodeSiblingThreadId("30000000-0000-4000-8000-000000000
 const allowedProviderId = decodeProviderInstanceId("40000000-0000-4000-8000-000000000001");
 const completedTurnId = "50000000-0000-4000-8000-000000000001";
 
-function fakeAskedHost(stateRef: { current: PeerThreadsStateSummary }): PeerThreadsHostPort {
+function fakeAskedHost(
+  stateRef: { current: PeerThreadsStateSummary },
+  connectorHistory: ReadonlySet<string> = new Set(),
+): PeerThreadsHostPort {
   const projects = new Map<
     string,
     {
@@ -147,6 +150,14 @@ function fakeAskedHost(stateRef: { current: PeerThreadsStateSummary }): PeerThre
       const info = threads.get(String(threadId));
       if (info === undefined || String(info.projectId) !== String(projectId)) return undefined;
       return stateRef.current;
+    },
+    mayShareText: (projectId, threadId) => {
+      const info = threads.get(String(threadId));
+      return (
+        info !== undefined &&
+        String(info.projectId) === String(projectId) &&
+        !connectorHistory.has(String(threadId))
+      );
     },
   };
 }
@@ -925,6 +936,19 @@ describe("another computer's agents starting and steering threads here", () => {
     ]);
     const received = rows(spokeB.connection, HUB_THREAD_ACTION_AGGREGATE);
     expect(received.length).toBe(9);
+    // A refusal goes on the asking member's own stream, never on a stream
+    // for the thread id it named, which need not exist.
+    const refusedStreams = spokeB.connection
+      .prepare(
+        `SELECT aggregate_id, payload_json FROM event_journal WHERE aggregate_type = ? ORDER BY global_sequence ASC`,
+      )
+      .all(HUB_THREAD_ACTION_AGGREGATE) as Array<{
+      readonly aggregate_id: string;
+      readonly payload_json: string;
+    }>;
+    const refusedRows = refusedStreams.filter((row) => row.payload_json.includes('"refused"'));
+    expect(refusedRows.length).toBeGreaterThan(0);
+    for (const row of refusedRows) expect(row.aggregate_id).toBe(spokeA.hostId);
     for (const row of [...received, ...rows(spokeA.connection, THREAD_MEMBER_ACTIONS_AGGREGATE)]) {
       expect(row.payload_json).not.toContain("Run the tests.");
       expect(row.payload_json).not.toContain("Also check lint.");
@@ -966,6 +990,72 @@ describe("another computer's agents starting and steering threads here", () => {
       .load()
       .link?.peerGrants.find((grant) => String(grant.memberId) === hub.hostId);
     expect(hubGrant?.delegation).toBeUndefined();
+  });
+
+  it("lets another computer read a thread's queue and questions under Read threads with text, unfenced, and never a thread with managed connector history", async () => {
+    const network = new HubTestNetwork();
+    const hub = await startHubTestHost({ name: "Hub", address: "100.64.0.1", network, cleanups });
+    hub.hub.enable({ kind: "local-window" });
+    const spokeA = await startHubTestHost({
+      name: "Laptop",
+      address: "100.64.0.2",
+      network,
+      cleanups,
+    });
+    const actions = fakeActionsHost();
+    const connectorHistory = new Set<string>();
+    const spokeB = await startHubTestHost({
+      name: "Workstation",
+      address: "100.64.0.3",
+      network,
+      cleanups,
+      peerThreadsHost: fakeAskedHost({ current: { state: "idle" } }, connectorHistory),
+      peerThreadActionsHost: actions.host,
+    });
+    await joinSpoke(hub, spokeA);
+    await joinSpoke(hub, spokeB);
+    await vi.waitFor(() => {
+      const held = spokeA.spoke.status();
+      if (held.membership !== "member") throw new Error("not yet joined");
+      expect(held.acceptedMemberIds).toContain(spokeB.hostId);
+      expect(spokeB.spoke.status().membership).toBe("member");
+    });
+    const asker = makeAskerService(spokeA);
+    const read = (operation: "queue" | "pending-requests", callerLevel: WorkAccess = "plan") =>
+      asker.service.actRemote({
+        callerThreadId,
+        source: asker.source,
+        memberId: spokeB.hostId as never,
+        projectId: grantedProjectId,
+        threadId: remoteThreadId,
+        operation,
+        fields: { action: "list" },
+        callerLevel,
+      });
+
+    // The person's own thread there is outside the fence, and the caller
+    // is at Plan, below the thread's level: reads are neither fenced nor
+    // held to a level.
+    expect((await read("queue")).isError).toBe(false);
+    expect((await read("pending-requests")).isError).toBe(false);
+    expect(actions.runs.map((run) => run.operation)).toEqual(["queue", "pending-requests"]);
+
+    // A thread with managed connector history gives no text.
+    connectorHistory.add(String(remoteThreadId));
+    const withheld = await read("queue");
+    expect(withheld.isError).toBe(true);
+    expect(JSON.stringify(withheld.result)).toContain(SIBLING_THREAD_UNREACHABLE);
+    connectorHistory.clear();
+
+    // Read threads at status alone gives none either.
+    expect(
+      spokeB.spoke.setPeerReadThreads(
+        { memberId: spokeA.hostId, projects: "all", depth: "status" },
+        { kind: "local-window" },
+      ).status,
+    ).toBe("changed");
+    expect((await read("pending-requests")).isError).toBe(true);
+    expect(actions.runs).toHaveLength(2);
   });
 
   it("holds every thread a member's agents started to a lowered grant, a running turn and a queued send included", async () => {

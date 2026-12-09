@@ -122,6 +122,7 @@ interface HarnessOptions {
   readonly planner?: CodePlannerToolPort;
   readonly coordinator?: CoordinatorToolPort;
   readonly strict?: () => boolean;
+  readonly askApproval?: Parameters<typeof createThreadsTools>[0]["askApproval"];
   readonly readsPerTurn?: () => number;
   readonly waitsPerTurn?: () => number;
   readonly worktreeMove?: Parameters<typeof createThreadsTools>[0]["worktreeMove"];
@@ -255,6 +256,7 @@ function harness(options: HarnessOptions = {}) {
       recordExternalContentIngestion: (input) => ingestion.record(input),
       uuid: randomUUID,
       ...(options.strict === undefined ? {} : { strict: options.strict }),
+      ...(options.askApproval === undefined ? {} : { askApproval: options.askApproval }),
       ...(options.readsPerTurn === undefined ? {} : { readsPerTurn: options.readsPerTurn }),
       ...(options.waitsPerTurn === undefined ? {} : { waitsPerTurn: options.waitsPerTurn }),
       ...(options.worktreeMove === undefined ? {} : { worktreeMove: options.worktreeMove }),
@@ -1351,10 +1353,21 @@ describe("acting on another computer's threads", () => {
   function remoteHarness(
     answer: Awaited<ReturnType<NonNullable<SiblingThreadSource["remoteActions"]>["act"]>>,
     fencedTo?: string,
+    strict?: {
+      readonly askApproval: NonNullable<HarnessOptions["askApproval"]>;
+      readonly readsPerTurn: number;
+    },
   ) {
     const asked: Array<{ readonly memberId: string; readonly request: unknown }> = [];
     const sent: Array<{ readonly outcome: string; readonly action: string }> = [];
     const h = harness({
+      ...(strict === undefined
+        ? { strict: () => false }
+        : {
+            strict: () => true,
+            askApproval: strict.askApproval,
+            readsPerTurn: () => strict.readsPerTurn,
+          }),
       // A send or launch needs the caller's own thread actions to be on offer.
       lifecycle: {} as never,
       callerAccess: () => "auto",
@@ -1409,6 +1422,45 @@ describe("acting on another computer's threads", () => {
     ]);
     expect(h.sent).toEqual([{ action: "send", outcome: "done" }]);
     expect(h.marks()).toHaveLength(1);
+  });
+
+  it("under Strict on this thread asks before any write on another computer, in the words the same write asks with here, and counts its reads against the read cap", async () => {
+    const summaries: string[] = [];
+    let answer: "approved" | "denied" = "denied";
+    const h = remoteHarness(
+      { status: "acted", response: { result: { status: "sent" }, isError: false } },
+      undefined,
+      {
+        askApproval: async (summary) => {
+          summaries.push(summary);
+          return answer;
+        },
+        readsPerTurn: 1,
+      },
+    );
+
+    const declined = await h.call({ operation: "send", reference, message: "Ship it." });
+    expect(declined.isError).toBe(true);
+    expect(JSON.stringify(declined.result)).toContain("The person declined this action.");
+    expect(summaries[0]).toBe(
+      `Send message (auto) to thread "${reference}" on another computer?\n\nShip it.`,
+    );
+    expect(h.asked).toHaveLength(0);
+
+    answer = "approved";
+    expect((await h.call({ operation: "interrupt", reference })).isError).toBe(false);
+    expect(summaries[1]).toBe(
+      `Interrupt active turn on thread "${reference}" on another computer?`,
+    );
+    expect(h.asked).toHaveLength(1);
+
+    // Reading its queue asks nothing, and the second read passes the cap.
+    const asks = summaries.length;
+    expect((await h.call({ operation: "queue", action: "list", reference })).isError).toBe(false);
+    const capped = await h.call({ operation: "queue", action: "list", reference });
+    expect(capped.isError).toBe(true);
+    expect(summaries).toHaveLength(asks);
+    expect(h.asked).toHaveLength(2);
   });
 
   it("starts threads on the computer a launch names, and fails at once when it does not answer", async () => {

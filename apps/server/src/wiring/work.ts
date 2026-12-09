@@ -3160,6 +3160,7 @@ export function wireWork(deps: WorkDependencies) {
         readPosture: caller.readPosture,
         ...(caller.callerAccess === undefined ? {} : { callerAccess: caller.callerAccess }),
         strict: () => resolveThreadStrict(String(thread.id)),
+        askApproval,
         readsPerTurn: () =>
           (persistence.readShellSettings()?.settings ?? defaultShellSettings())
             .siblingThreadReadsPerTurn,

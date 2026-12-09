@@ -2096,12 +2096,19 @@ remote client never exceeds what the person allowed).
 computer's `projectId` starts top-level threads there. `transfer` and
 `attach` name the caller's own files or thread and stay on one computer. The
 body limit is 512 KiB, enough for a message of 120,000 characters in any
-script. A's host checks its own caller first (mode, Plan, the profile), and
-B checks the grant, the Project, the ceiling and the fence before any side
-effect, then runs the action through the same Work and Code thread actions a
+script. A's host checks its own caller first (mode, Plan, the profile, and
+Strict: under Strict on the calling thread every write asks the person there
+first, with the card the same write shows on one computer, and a `queue` or
+`pending-requests` read counts against the turn's read cap), and B checks the
+grant, the Project, the ceiling and the fence before any side effect, then runs the action through the same Work and Code thread actions a
 Work turn uses on a thread in another Project, as B's host scope. Strict on
 the target thread, or on the Project a launch starts in, or any other ask, is
-refused as not approved. A Project
+refused as not approved. Listing or reading a thread's queued messages or
+pending questions (`queue` and `pending-requests` with `list` or `read`)
+returns its text, so B admits it as a read, exactly as `/threads/read`: Read
+threads at `status-and-text` for the Project, an open thread, and no managed
+connector history (hard line: nothing leaves unless the person sent it or
+chose where it goes). Such a read is not fenced and not held to the level. A Project
 with a provider rule takes no action, as it answers no read: B cannot verify
 which model A's thread runs, and what the action returns would leave for a
 provider the Project's rule does not name (hard line: nothing leaves unless
@@ -2125,7 +2132,9 @@ yet."`.
 
 **Records.** B journals each action it was asked for as
 `hub-and-spokes.thread-action@1`: the member, the action, the Project and
-thread, and done, refused or failed. A journals each one its thread sent as
+thread, and done, refused or failed. A refusal goes on the asking member's
+own stream, never on the stream of the thread it names, which need not
+exist. A journals each one its thread sent as
 `thread.member-action-sent@1` on that thread: the member, the action, and
 done, refused, unreachable, unsupported or failed. Neither carries a message,
 title or any other text. A grant change is

@@ -2710,6 +2710,10 @@ export function wireRemote(deps: RemoteDependencies) {
           ? undefined
           : await createPeerThreadsHostPort(host).readTranscript(projectId, threadId);
       },
+      mayShareText: (projectId, threadId) => {
+        const host = deps.hostSiblingThreadsSlot?.currentHost();
+        return host !== undefined && createPeerThreadsHostPort(host).mayShareText(projectId, threadId);
+      },
       readThreadState: (projectId, threadId) => {
         const host = deps.hostSiblingThreadsSlot?.currentHost();
         return host === undefined

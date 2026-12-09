@@ -127,9 +127,16 @@ export function createPeerThreadActionsJournal(
   return {
     recordReceived: (entry) => {
       const payload = decodeHubThreadActionPayload({ ...entry, occurredAt: options.clock() });
+      // A refusal changes no thread, and the thread it names may not exist:
+      // it goes on the asking member's own stream, so a caller cannot make
+      // a stream for any id it chooses.
       append(
         HUB_THREAD_ACTION_AGGREGATE,
-        payload.targetThreadId === undefined ? options.hostId() : String(payload.targetThreadId),
+        payload.outcome === "refused"
+          ? String(payload.memberId)
+          : payload.targetThreadId === undefined
+            ? options.hostId()
+            : String(payload.targetThreadId),
         HUB_THREAD_ACTION,
         payload,
       );

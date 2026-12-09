@@ -90,6 +90,11 @@ export interface PeerThreadsHostPort {
     projectId: ProjectId,
     threadId: SiblingThreadId,
   ) => PeerThreadsStateSummary | undefined;
+  /**
+   * Whether a thread's text may leave this computer: false where it holds
+   * managed connector history, the same check a transcript read makes.
+   */
+  readonly mayShareText: (projectId: ProjectId, threadId: SiblingThreadId) => boolean;
 }
 
 /**
@@ -345,6 +350,13 @@ export class PeerThreadsService {
         ? undefined
         : actions.thread(request.projectId, request.threadId);
     if (request.threadId !== undefined && target === undefined) return refuse();
+    // Listing or reading a thread's queued messages or pending questions
+    // returns its text: a read, admitted exactly as `/threads/read` admits
+    // one (Read threads with text for the Project, an open thread, no
+    // managed connector history), and neither fenced nor held to a level.
+    if (contentRead(request.operation, request.fields)) {
+      return await this.#actRead(sender, request, actions, target, entry, refuse);
+    }
     const decision = sender.threadActions({
       projectId: request.projectId,
       callerLevel: request.callerLevel,
@@ -410,6 +422,51 @@ export class PeerThreadsService {
     };
   }
 
+  async #actRead(
+    sender: Extract<AuthenticatedMemberSender, { readonly status: "member" }>,
+    request: ReturnType<typeof decodePeerThreadActRequest>,
+    actions: PeerThreadActionsHostPort,
+    target: { readonly mode: "work" | "code"; readonly level: WorkAccess } | undefined,
+    entry: Omit<HubThreadActionPayload, "occurredAt" | "outcome">,
+    refuse: () => PeerThreadsActOutcome,
+  ): Promise<PeerThreadsActOutcome> {
+    const threadId = request.threadId;
+    const admitted = () =>
+      threadId !== undefined &&
+      readThreadsScopeAllowsProject(sender.readThreads, request.projectId, "status-and-text") &&
+      this.#projectAdmitted(request.projectId) &&
+      this.#options.host.readOpenThread(request.projectId, threadId) !== undefined &&
+      this.#options.host.mayShareText(request.projectId, threadId);
+    if (target === undefined || threadId === undefined || !admitted()) return refuse();
+    let outcome: { readonly result: unknown; readonly isError: boolean };
+    try {
+      outcome = await actions.run({
+        operation: request.operation,
+        projectId: request.projectId,
+        mode: target.mode,
+        threadId,
+        fields: request.fields,
+        ceiling: target.level,
+        from: {
+          memberId: String(sender.member.memberId),
+          computer: sender.member.name,
+          callerThreadId: String(request.callerThreadId),
+        },
+      });
+    } catch {
+      outcome = {
+        result: { status: "refused", error: "failed", message: "The action failed there." },
+        isError: true,
+      };
+    }
+    // The thread or the grant may have changed while it was read.
+    if (!admitted()) return refuse();
+    if (!this.#recordAction(actions, { ...entry, outcome: outcome.isError ? "failed" : "done" })) {
+      return { status: "refused", kind: "unavailable" };
+    }
+    return { status: "acted", response: { result: outcome.result, isError: outcome.isError } };
+  }
+
   #recordAction(
     actions: PeerThreadActionsHostPort,
     entry: Omit<HubThreadActionPayload, "occurredAt">,
@@ -468,6 +525,17 @@ export class PeerThreadsService {
       return false;
     }
   }
+}
+
+/** A `queue` or `pending-requests` list or read: it returns a thread's text. */
+function contentRead(
+  operation: PeerThreadActOperation,
+  fields: Readonly<Record<string, unknown>>,
+): boolean {
+  return (
+    (operation === "queue" || operation === "pending-requests") &&
+    (fields.action === "list" || fields.action === "read")
+  );
 }
 
 /** The threads a launch answer says it created here. */

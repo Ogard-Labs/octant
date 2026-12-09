@@ -395,6 +395,15 @@ export function createPeerThreadsHostPort(
       );
       return deps.canSharePeerTranscript(threadId) ? entries : undefined;
     },
+    mayShareText: (projectId, threadId) => {
+      const code = deps.code.thread(decodeCodeThreadId(String(threadId)));
+      const thread = code ?? deps.work.thread(decodeWorkThreadId(String(threadId)));
+      return (
+        thread !== undefined &&
+        String(thread.projectId) === String(projectId) &&
+        deps.canSharePeerTranscript(threadId)
+      );
+    },
     readThreadState: (projectId, threadId): PeerThreadsStateSummary | undefined => {
       const code = deps.code.thread(decodeCodeThreadId(String(threadId)));
       if (code !== undefined) {

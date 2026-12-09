@@ -4067,6 +4067,7 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
         recordExternalContentIngestion: (input) => externalContentIngestionStore.record(input),
         uuid: randomUUID,
         strict: () => resolveThreadStrict(String(thread.id)),
+        ...(askApproval === undefined ? {} : { askApproval }),
         readsPerTurn: () =>
           (persistence.readShellSettings()?.settings ?? defaultShellSettings())
             .siblingThreadReadsPerTurn,
