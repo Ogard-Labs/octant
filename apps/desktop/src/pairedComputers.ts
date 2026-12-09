@@ -134,10 +134,35 @@ export class PairedComputerPins {
    * ticket can be claimed.
    */
   reachPinFor(origin: string, pairing: boolean): string | undefined {
-    const recorded = this.pinFor(origin);
-    if (recorded !== undefined || !pairing) return recorded;
+    const paired = this.pairedPinFor(origin);
+    if (paired !== undefined) return paired;
+    const staged = pairing ? this.#stagedFor(origin) : undefined;
+    return staged?.pin ?? this.pinFor(origin);
+  }
+
+  /**
+   * The pin of the computer paired at this very origin, not one that only
+   * names it as a route. Pairing and Forget read this: a private address
+   * moves between machines when the network hands it out again, so another
+   * computer's stale route never blocks pairing the one there now.
+   */
+  pairedPinFor(origin: string): string | undefined {
+    return this.#records.find((record) => record.origin === origin)?.pin;
+  }
+
+  /**
+   * Whether a pairing is open at an origin no computer is paired at, which
+   * another computer may still name as a route. Its requests go out as a
+   * computer not yet recorded: no recorded host id, primary or trust.
+   */
+  pairingOpenAt(origin: string): boolean {
+    return this.pairedPinFor(origin) === undefined && this.#stagedFor(origin) !== undefined;
+  }
+
+  /** An open, unexpired pairing at this origin. */
+  #stagedFor(origin: string): PinRecord | undefined {
     const staged = this.#staged.get(origin);
-    return staged !== undefined && staged.expiresAt > this.#now() ? staged.record.pin : undefined;
+    return staged !== undefined && staged.expiresAt > this.#now() ? staged.record : undefined;
   }
 
   /** Drops a staged pairing without touching what is recorded. Returns whether one was open. */
@@ -326,12 +351,19 @@ export class PairedComputerPins {
             !direct.some((record) => record.origin === member.origin),
         )
         .map((member) => {
-          // A member named again keeps this app's own relay choice for it.
-          const relay = this.#records.find((record) => record.origin === member.origin)?.relay;
+          // A member named again keeps this app's own relay choice for it,
+          // and the routes it named itself while its key and host stay the same.
+          const previous = this.#records.find((record) => record.origin === member.origin);
+          const relay = previous?.relay;
+          const routes =
+            previous?.pin === member.pin && previous.hostId === member.hostId
+              ? previous.routes
+              : undefined;
           return {
             ...member,
             throughHub: true as const,
             ...(relay === undefined ? {} : { relay }),
+            ...(routes === undefined ? {} : { routes }),
           };
         }),
     ];
@@ -349,11 +381,14 @@ export class PairedComputerPins {
   }
 
   trustFor(origin: string, pairing: boolean): ListenerOriginTrust | undefined {
-    const record = this.#recordFor(origin);
-    if (record !== undefined)
-      return record.listenerTrust ?? { current: { kind: "pinned", pin: record.pin } };
-    const pin = this.reachPinFor(origin, pairing);
-    return pin === undefined ? undefined : { current: { kind: "pinned", pin } };
+    // The computer paired at this origin first, then an open pairing here,
+    // then a computer that names the origin as one of its routes.
+    const paired = this.#records.find((each) => each.origin === origin);
+    const staged = paired === undefined && pairing ? this.#stagedFor(origin) : undefined;
+    if (staged !== undefined) return { current: { kind: "pinned", pin: staged.pin } };
+    const record = paired ?? this.#recordFor(origin);
+    if (record === undefined) return undefined;
+    return record.listenerTrust ?? { current: { kind: "pinned", pin: record.pin } };
   }
 
   /** Only the main-process pinned transport calls this; no renderer-supplied pin reaches it. */
@@ -388,8 +423,17 @@ export class PairedComputerPins {
     if (!isPrivateListenerOrigin(input.origin)) {
       throw new Error("Octant pins only a private network or Tailscale address.");
     }
+    // The origin now belongs to this computer, so it leaves any other
+    // computer's routes.
     const next = [
-      ...this.#records.filter((record) => record.origin !== input.origin),
+      ...this.#records
+        .filter((record) => record.origin !== input.origin)
+        .map((record) => {
+          if (record.routes?.includes(input.origin) !== true) return record;
+          const { routes, ...rest } = record;
+          const kept = routes.filter((route) => route !== input.origin);
+          return kept.length > 1 ? { ...rest, routes: kept } : rest;
+        }),
       {
         origin: input.origin,
         displayName: input.displayName,
@@ -468,7 +512,7 @@ export async function forgetPairedComputer(input: {
   // A pairing still open for this origin goes first, so a later approval
   // cannot record what was forgotten.
   const pairing = input.pins.unstage(origin);
-  if (input.pins.pinFor(origin) === undefined) {
+  if (input.pins.pairedPinFor(origin) === undefined) {
     return pairing
       ? { status: "forgotten" }
       : { status: "refused", message: "Octant isn't paired with that computer." };
@@ -518,7 +562,7 @@ export async function pairFromPairingCode(input: {
     return { status: "refused", message: "This pairing code carries no certificate pin." };
   }
   const computer = { origin: opened.origin, displayName: opened.hostHello.displayName };
-  const recorded = input.pins.pinFor(opened.origin);
+  const recorded = input.pins.pairedPinFor(opened.origin);
   if (recorded !== undefined && recorded !== opened.listenerTrust.pin) {
     // Its recorded pin keeps holding every request, so a different key could
     // not be claimed through it; the person starts over from Forget.

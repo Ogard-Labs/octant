@@ -761,7 +761,10 @@
       sign-in and every later request stay on the route the hello came from,
       and any other request to the primary origin goes to the primary or the
       relay. A route two paired hosts both name belongs to neither; the host
-      that last named it keeps it. When every route fails, the report lists
+      that last named it keeps it. Pairing and forgetting read only the host
+      paired at an address, so another host's stale route never blocks
+      pairing the one there now, and a hub roster refresh keeps a member's
+      routes while its key and host id stay the same. When every route fails, the report lists
       each route's kind, address class and stop.
     - **Certificate.** A pinned origin passes only when the served leaf
       certificate's SubjectPublicKeyInfo hashes to the pin. That check

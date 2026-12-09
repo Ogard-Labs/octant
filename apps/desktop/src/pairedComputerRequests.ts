@@ -300,11 +300,14 @@ export async function requestPairedComputer(input: {
   if (pin === undefined) return { status: "refused", message: NOT_PAIRED };
 
   const trust = input.pins.trustFor(origin, pairing);
-  const hostId = input.pins.hostIdFor(origin);
+  // A pairing open at an address another computer still names as a route is
+  // a new computer's, so it carries nothing recorded for that other one.
+  const recorded = !(pairing && input.pins.pairingOpenAt(origin));
+  const hostId = recorded ? input.pins.hostIdFor(origin) : undefined;
   if (trust === undefined) return { status: "refused", message: NOT_PAIRED };
   // The computer's pairing, trust and key transitions are kept under the
   // origin it was paired on, whichever of its routes a request goes to.
-  const primary = input.pins.primaryFor(origin);
+  const primary = recorded ? input.pins.primaryFor(origin) : undefined;
   const fetchFor =
     input.fetchFor ??
     ((o, t) =>
@@ -313,7 +316,7 @@ export async function requestPairedComputer(input: {
         ...(primary === undefined || o === primary ? {} : { pairedOrigin: primary }),
         trust: t,
         ...(hostId === undefined ? {} : { hostId }),
-        ...(input.pins.pinFor(o) === undefined
+        ...(!recorded || input.pins.pinFor(o) === undefined
           ? {}
           : {
               onTrust: (previous: ListenerOriginTrust, next: ListenerOriginTrust) =>
@@ -321,7 +324,7 @@ export async function requestPairedComputer(input: {
             }),
       }));
   const onTrust =
-    input.pins.pinFor(origin) === undefined
+    !recorded || input.pins.pinFor(origin) === undefined
       ? undefined
       : (previous: ListenerOriginTrust, next: ListenerOriginTrust) =>
           input.pins.rememberTrust(origin, previous, next);
@@ -345,6 +348,7 @@ export async function requestPairedComputer(input: {
   // the computer's origins goes to that route alone. A request to the primary
   // tries each route, then the relay.
   const neverRelayed =
+    !recorded ||
     input.pins.pinFor(origin) === undefined ||
     primary !== origin ||
     pathname === "/api/remote/pairing" ||

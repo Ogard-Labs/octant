@@ -391,6 +391,32 @@ describe("settling a pairing", () => {
     expect(pins.pinFor(ORIGIN)).toBe(pinOf(listenerCert));
   });
 
+  it("pairs the computer now at an address another computer still names as a route, and the route leaves that one", async () => {
+    const pins = freshPins();
+    const office = "https://192.168.1.30:8443";
+    pins.record({ origin: office, displayName: "Office Mac", pin: "sha256-office" });
+    pins.rememberRoutes(office, [office, ORIGIN]);
+    // Forgetting an address that is only another computer's route forgets nothing.
+    await expect(forgetPairedComputer({ origin: ORIGIN, pins })).resolves.toMatchObject({
+      status: "refused",
+    });
+    expect(pins.routesFor(office)).toEqual([office, ORIGIN]);
+
+    await expect(pairing(pins, listenerCert)).resolves.toMatchObject({ status: "verified" });
+    expect(pins.reachPinFor(ORIGIN, true)).toBe(pinOf(listenerCert));
+    expect(pins.pairingOpenAt(ORIGIN)).toBe(true);
+    expect(pins.trustFor(ORIGIN, true)).toEqual({
+      current: { kind: "pinned", pin: pinOf(listenerCert) },
+    });
+    expect(settlePairedComputer({ origin: ORIGIN, outcome: "approved", pins }).status).toBe(
+      "settled",
+    );
+
+    expect(pins.pinFor(ORIGIN)).toBe(pinOf(listenerCert));
+    expect(pins.routesFor(office)).toEqual([office]);
+    expect(pins.pinFor(office)).toBe("sha256-office");
+  });
+
   it("keeps a computer already recorded on its recorded pin, so a live session's hello is never redirected", () => {
     const pins = freshPins();
     pins.record({ origin: ORIGIN, displayName: "Studio Mac", pin: "sha256-recorded" });
@@ -598,6 +624,30 @@ describe("a window's introduction to its hub", () => {
     });
     expect(pins.pinFor(hubMember)).toBeUndefined();
     expect(pins.pinFor(ORIGIN)).toBe("sha256-direct");
+  });
+
+  it("a member named again keeps the routes it named while its key and host stay the same", () => {
+    const path = join(mkdtempSync(join(directory, "pins-")), "pins.json");
+    const pins = new PairedComputerPins(path);
+    const hubMember = "https://100.101.102.104:8443";
+    const lan = "https://192.168.1.40:8443";
+    const named = {
+      origin: hubMember,
+      displayName: "Mini PC",
+      pin: "sha256-member",
+      hostId: HOST_ID,
+    };
+    pins.replaceHubMembers([named]);
+    pins.rememberRoutes(hubMember, [hubMember, lan]);
+
+    pins.replaceHubMembers([named]);
+    expect(pins.routesFor(lan)).toEqual([hubMember, lan]);
+    expect(new PairedComputerPins(path).pinFor(lan)).toBe("sha256-member");
+
+    // A new key at that origin is another pairing: the old routes do not carry over.
+    pins.replaceHubMembers([{ ...named, pin: "sha256-replaced" }]);
+    expect(pins.routesFor(hubMember)).toEqual([hubMember]);
+    expect(pins.pinFor(lan)).toBeUndefined();
   });
 
   it("keeps the pins it holds when the host cannot be asked or answers something unreadable", async () => {
