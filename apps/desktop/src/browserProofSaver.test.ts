@@ -180,4 +180,20 @@ describe("createBrowserProofSaver", () => {
     ).rejects.toBeInstanceOf(BrowserProofSaverError);
     expect(write).toHaveBeenCalledTimes(1);
   });
+
+  it("keeps no save for a window that closed while its folder was being picked", async () => {
+    let destroyed = false;
+    const once = vi.fn();
+    const owner = { isDestroyed: () => destroyed, once };
+    const showOpenDialog = vi.fn(async () => {
+      // The window closes while the picker is open.
+      destroyed = true;
+      return { canceled: false, filePaths: ["/Users/demo/Pictures/pr-12"] };
+    });
+    const { saver: proof } = saver({ resolveOwnedWindow: () => owner, dialog: { showOpenDialog } });
+    expect(await proof.choose({ sender: "owner" }, [{ fileNumber: 1, mime: "image/png" }])).toEqual(
+      { kind: "cancelled" },
+    );
+    expect(once).not.toHaveBeenCalled();
+  });
 });

@@ -154,6 +154,9 @@ export function createBrowserProofSaver<TWindow extends OwnedWindowPort>(
         );
       }
     }
+    // Closed while the picker or the checks were answered: a closed window
+    // says so only once, before a listener added now, so its save would stay.
+    if (window.isDestroyed()) return Object.freeze({ kind: "cancelled" });
     const saveId = randomUUID();
     saves.set(saveId, { window, folder, count: named.size, pending: named });
     if (!watchedWindows.has(window)) {
