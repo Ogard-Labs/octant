@@ -2071,8 +2071,13 @@ such thread above the grant's new level for its Project is set to that level
 at once, as the person's own change on the thread applies, and then any turn
 running on it is stopped, because a turn keeps the level it started with. The
 level changes first, so a send A queued runs at the new level when that turn
-ends. A thread whose Project the grant no longer names is held by the check
-every action takes, as when the grant is turned off.
+ends. A thread whose level cannot be changed (tried twice, the second time on
+the thread as it then stands), and every thread whose Project the grant no
+longer names, as when the grant is turned off, also has its queue paused, the
+person's own Pause and theirs to lift, so nothing queued runs with no grant
+behind it. B reads the grant again as each thread a launch starts is recorded:
+a thread started above a grant lowered while the launch ran takes no first
+message and is held the same way.
 
 **The fence.** Below Full access, A's agents change only threads A's agents
 started on B. B records each start as `hub-and-spokes.thread-action@1` on the

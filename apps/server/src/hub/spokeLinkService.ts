@@ -1051,7 +1051,7 @@ export class SpokeLinkService {
         if (holdsOnlyStatusGrant(withoutReadThreads)) return [];
         return [
           {
-            ...grant,
+            ...withoutReadThreads,
             readThreads: {
               projects: [],
               depth: input.depth,

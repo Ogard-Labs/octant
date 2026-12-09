@@ -461,6 +461,8 @@ export async function startHubTestHost(input: {
   readonly peerThreadsHost?: PeerThreadsHostPort;
   /** What this host does when another member's agent acts on a thread here. */
   readonly peerThreadActionsHost?: Pick<PeerThreadActionsHostPort, "thread" | "run">;
+  /** What this host does to hold a member's threads when a launch outruns a lowered grant. */
+  readonly peerThreadsHoldMember?: (memberId: string) => Promise<void>;
   /** How long this host's agents wait for an action on another computer to answer. */
   readonly remoteThreadsActTimeoutMs?: number;
   /** When true, omits `/api/hub/peer/threads*` so the host behaves like an older build (404). */
@@ -1230,6 +1232,10 @@ export async function startHubTestHost(input: {
             record: peerThreadsJournal,
             now: input.now ?? Date.now,
             clock: isoNow,
+            liveThreadActionLevel: memberSenders.threadActionsLevel,
+            ...(input.peerThreadsHoldMember === undefined
+              ? {}
+              : { holdMemberThreads: input.peerThreadsHoldMember }),
             ...(input.peerThreadsMaxPerMinute === undefined
               ? {}
               : { maxRequestsPerMinute: input.peerThreadsMaxPerMinute }),

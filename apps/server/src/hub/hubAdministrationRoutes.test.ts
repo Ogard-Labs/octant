@@ -34,6 +34,7 @@ async function setup(
     Parameters<typeof createHubAdministrationRouteHandler>[0],
     "visitors" | "spokeVisitors"
   > = {},
+  peerGrantChanged?: (memberId: string) => Promise<void>,
 ) {
   const host = await startHubTestHost({
     name: "Mac mini",
@@ -51,6 +52,7 @@ async function setup(
     spoke: host.spoke,
     ...(delegationAccepting === undefined ? {} : { delegationAccepting }),
     ...visitorServices,
+    ...(peerGrantChanged === undefined ? {} : { peerGrantChanged }),
     pairedMergeUnlock: host.pairedMergeUnlock,
     ownerApprovalAnswerUnlock: host.ownerApprovalAnswerUnlock,
     failover: host.failover,
@@ -472,6 +474,63 @@ describe("hub administration over the loopback channel", () => {
       }),
     );
     expect(malformed?.status).toBe(400);
+  });
+
+  it("holds a member's threads to its grant after each change the person makes to it, and only after a change", async () => {
+    const network = new HubTestNetwork();
+    const held: string[] = [];
+    const { host, handle } = await setup(undefined, network, undefined, {}, async (memberId) => {
+      held.push(memberId);
+    });
+    const hub = await startHubTestHost({
+      name: "Hub",
+      address: "100.101.102.1",
+      network,
+      cleanups,
+    });
+    hub.hub.enable({ kind: "local-window" });
+    const laptop = await startHubTestHost({
+      name: "Laptop",
+      address: "100.101.102.2",
+      network,
+      cleanups,
+    });
+    for (const spoke of [host, laptop]) {
+      const minted = hub.hub.mintJoinCode({ owner: false });
+      if (minted.status !== "minted") throw new Error(minted.status);
+      const started = await spoke.spoke.startJoin({ code: minted.code });
+      if (started.status !== "awaiting-approval") throw new Error(started.status);
+      const [pending] = hub.administration.listPendingPairings();
+      if (pending === undefined) throw new Error("expected pending pairing");
+      hub.administration.approvePairing({ ticketId: pending.ticketId });
+      const finished = await spoke.spoke.finishJoin({ kind: "local-window" });
+      if (finished.status !== "joined") throw new Error(finished.status);
+    }
+    await vi.waitFor(() => {
+      const joined = host.spoke.status();
+      if (joined.membership !== "member") throw new Error("not yet joined");
+      expect(joined.acceptedMemberIds).toContain(laptop.hostId);
+    });
+
+    const lowered = await handle(
+      post(HUB_ADMINISTRATION_ROUTES.peerGrantLevel, { memberId: laptop.hostId, level: "plan" }),
+    );
+    expect(lowered?.status).toBe(200);
+    expect(held).toEqual([laptop.hostId]);
+    const off = await handle(
+      post(HUB_ADMINISTRATION_ROUTES.peerThreadActions, { memberId: laptop.hostId, projects: [] }),
+    );
+    expect(off?.status).toBe(200);
+    expect(held).toEqual([laptop.hostId, laptop.hostId]);
+    // A change refused changes no grant, and holds nothing.
+    const stranger = await handle(
+      post(HUB_ADMINISTRATION_ROUTES.peerGrantLevel, {
+        memberId: "44444444-4444-4444-8444-444444444444",
+        level: "plan",
+      }),
+    );
+    expect(stranger?.status).not.toBe(200);
+    expect(held).toHaveLength(2);
   });
 
   it("refuses to turn the hub role on while the listener has a public address", async () => {

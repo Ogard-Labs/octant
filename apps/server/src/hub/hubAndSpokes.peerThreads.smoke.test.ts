@@ -1209,27 +1209,34 @@ describe("another computer's agents starting and steering threads here", () => {
       ).status,
     ).toBe("changed");
     const steps: string[] = [];
-    const lowered = await holdMemberThreadsToGrant(
-      {
-        startedThreads: spokeB.peerThreadActions.startedThreads,
-        thread: (threadId) => {
-          const level = actions.levels.get(threadId);
-          return level === undefined
-            ? undefined
-            : { threadId, mode: "code", projectId: grantedProjectId, level };
+    const stuck = new Set<string>();
+    const hold = async () =>
+      await holdMemberThreadsToGrant(
+        {
+          startedThreads: spokeB.peerThreadActions.startedThreads,
+          thread: (threadId) => {
+            const level = actions.levels.get(threadId);
+            return level === undefined
+              ? undefined
+              : { threadId, mode: "code", projectId: grantedProjectId, level };
+          },
+          grantLevel: (memberId, projectId) =>
+            spokeB.spoke.peerThreadActionLevel(memberId, projectId),
+          setLevel: async (thread, level) => {
+            steps.push(`level ${thread.threadId} ${level}`);
+            if (stuck.has(thread.threadId)) throw new Error("The thread's version moved.");
+            actions.levels.set(thread.threadId, level);
+          },
+          stop: async (thread) => {
+            steps.push(`stop ${thread.threadId}`);
+          },
+          pauseQueue: async (thread) => {
+            steps.push(`pause ${thread.threadId}`);
+          },
         },
-        grantLevel: (memberId, projectId) =>
-          spokeB.spoke.peerThreadActionLevel(memberId, projectId),
-        setLevel: async (thread, level) => {
-          steps.push(`level ${thread.threadId} ${level}`);
-          actions.levels.set(thread.threadId, level);
-        },
-        stop: async (thread) => {
-          steps.push(`stop ${thread.threadId}`);
-        },
-      },
-      spokeA.hostId,
-    );
+        spokeA.hostId,
+      );
+    const lowered = await hold();
     expect([...lowered].sort()).toEqual([...startedIds].sort());
     for (const id of startedIds) {
       expect(steps.indexOf(`level ${id} plan`)).toBeLessThan(steps.indexOf(`stop ${id}`));
@@ -1240,6 +1247,193 @@ describe("another computer's agents starting and steering threads here", () => {
     expect((await act("send", startedIds[0])).isError).toBe(false);
     expect(actions.runs.at(-1)).toMatchObject({ operation: "send", ceiling: "plan" });
     expect(actions.runs.at(-1)?.fields["mode"]).toBe("queue");
+    // Nothing queued on it pauses: it runs at the new level.
+    expect(steps.filter((step) => step.startsWith("pause"))).toEqual([]);
+
+    // A thread whose level cannot be changed, even on a second try, has its
+    // queue paused as well as its turn stopped, so nothing queued on it runs
+    // above the grant.
+    const [first = "", second = ""] = startedIds;
+    actions.levels.set(second, "auto");
+    stuck.add(second);
+    steps.length = 0;
+    expect(await hold()).toEqual([second]);
+    expect(steps).toEqual([
+      `level ${second} plan`,
+      `level ${second} plan`,
+      `pause ${second}`,
+      `stop ${second}`,
+    ]);
+
+    // Narrowing the grant to no Projects holds every thread it started:
+    // stopped, with its queue paused, since no grant stands behind it.
+    stuck.clear();
+    expect(
+      spokeB.spoke.setPeerThreadActions(
+        { memberId: spokeA.hostId, projects: [] },
+        { kind: "local-window" },
+      ).status,
+    ).toBe("changed");
+    steps.length = 0;
+    expect([...(await hold())].sort()).toEqual([first, second].sort());
+    for (const id of [first, second]) {
+      expect(steps.indexOf(`pause ${id}`)).toBeLessThan(steps.indexOf(`stop ${id}`));
+      expect(steps).not.toContain(`level ${id} plan`);
+    }
+  });
+
+  it("turning Read threads off on a grant stored before these items keeps Start and steer threads, bound to that computer's key", async () => {
+    const network = new HubTestNetwork();
+    const hub = await startHubTestHost({ name: "Hub", address: "100.64.0.1", network, cleanups });
+    hub.hub.enable({ kind: "local-window" });
+    const spokeA = await startHubTestHost({
+      name: "Laptop",
+      address: "100.64.0.2",
+      network,
+      cleanups,
+    });
+    const spokeB = await startHubTestHost({
+      name: "Workstation",
+      address: "100.64.0.3",
+      network,
+      cleanups,
+      peerThreadsHost: fakeAskedHost({ current: { state: "idle" } }),
+      peerThreadActionsHost: fakeActionsHost().host,
+    });
+    await joinSpoke(hub, spokeA);
+    await joinSpoke(hub, spokeB);
+    await vi.waitFor(() => {
+      const joined = spokeB.spoke.status();
+      if (joined.membership !== "member") throw new Error("not yet joined");
+      expect(joined.acceptedMemberIds).toContain(spokeA.hostId);
+    });
+    // The grant as a build before Read threads and Start and steer threads stored it.
+    const state = spokeB.state.load();
+    const link = state.link;
+    if (link === undefined) throw new Error("B is not a spoke.");
+    spokeB.state.save({
+      ...state,
+      link: {
+        ...link,
+        peerGrants: link.peerGrants.map((grant) => {
+          if (String(grant.memberId) !== spokeA.hostId) return grant;
+          const { readThreads: _read, threadActions: _act, ...earlier } = grant;
+          return earlier;
+        }),
+      },
+    });
+
+    expect(
+      spokeB.spoke.setPeerReadThreads(
+        { memberId: spokeA.hostId, projects: [], depth: "status" },
+        { kind: "local-window" },
+      ).status,
+    ).toBe("changed");
+
+    const stored = spokeB.state
+      .load()
+      .link?.peerGrants.find((grant) => String(grant.memberId) === spokeA.hostId);
+    const member = spokeB.state
+      .load()
+      .link?.roster.roster.members.find((entry) => String(entry.memberId) === spokeA.hostId);
+    expect(stored?.readThreads?.projects).toEqual([]);
+    expect(stored?.threadActions).toMatchObject({
+      projects: "all",
+      identityKeyFingerprint: member?.identityKeyFingerprint,
+    });
+    expect(spokeB.spoke.peerThreadActionLevel(spokeA.hostId, grantedProjectId)).toBe("ask-first");
+  });
+
+  it("holds a thread a launch starts after the grant was lowered, sending it no message", async () => {
+    const network = new HubTestNetwork();
+    const hub = await startHubTestHost({ name: "Hub", address: "100.64.0.1", network, cleanups });
+    hub.hub.enable({ kind: "local-window" });
+    const spokeA = await startHubTestHost({
+      name: "Laptop",
+      address: "100.64.0.2",
+      network,
+      cleanups,
+    });
+    const actions = fakeActionsHost();
+    const held: string[] = [];
+    const sentFirst: string[] = [];
+    let lowerBeforeStart: () => void = () => undefined;
+    // B's launch starts each thread at the ceiling it was given, after the
+    // person lowered the grant on B, and records the start before its first
+    // message, as the real launch does.
+    const racing: typeof actions.host = {
+      ...actions.host,
+      run: async (input) => {
+        if (input.operation !== "launch") return await actions.host.run(input);
+        lowerBeforeStart();
+        const threadId = randomUUID();
+        actions.levels.set(threadId, input.ceiling);
+        if (input.onStarted?.(threadId) === "recorded") sentFirst.push(threadId);
+        return {
+          result: {
+            status: "launched",
+            threads: [
+              {
+                title: "Remote helper",
+                status: "created",
+                reference: `${threadId}@${String(input.projectId)}`,
+              },
+            ],
+          },
+          isError: false,
+        };
+      },
+    };
+    const spokeB = await startHubTestHost({
+      name: "Workstation",
+      address: "100.64.0.3",
+      network,
+      cleanups,
+      peerThreadsHost: fakeAskedHost({ current: { state: "idle" } }),
+      peerThreadActionsHost: racing,
+      peerThreadsHoldMember: async (memberId) => {
+        held.push(memberId);
+      },
+    });
+    await joinSpoke(hub, spokeA);
+    await joinSpoke(hub, spokeB);
+    await vi.waitFor(() => {
+      const joined = spokeA.spoke.status();
+      if (joined.membership !== "member") throw new Error("not yet joined");
+      expect(joined.acceptedMemberIds).toContain(spokeB.hostId);
+      expect(spokeB.spoke.status().membership).toBe("member");
+    });
+    expect(
+      spokeB.spoke.setPeerGrantLevel(
+        { memberId: spokeA.hostId, level: "auto" },
+        { kind: "local-window" },
+      ).status,
+    ).toBe("changed");
+    lowerBeforeStart = () => {
+      spokeB.spoke.setPeerGrantLevel(
+        { memberId: spokeA.hostId, level: "plan" },
+        { kind: "local-window" },
+      );
+    };
+    const asker = makeAskerService(spokeA);
+
+    const launched = await asker.service.actRemote({
+      callerThreadId,
+      source: asker.source,
+      memberId: spokeB.hostId as never,
+      projectId: grantedProjectId,
+      operation: "launch",
+      fields: { title: "Remote helper", message: "Run the tests." },
+      callerLevel: "auto",
+    });
+
+    expect(launched.isError).toBe(false);
+    // It started at Auto, the grant's level when the launch was judged; the
+    // grant is Plan now, so it took no first message and its start, fenced,
+    // is on record for the hold that this member's threads are given to.
+    expect(sentFirst).toEqual([]);
+    expect(spokeB.peerThreadActions.startedThreads()).toHaveLength(1);
+    expect(held).toEqual([spokeA.hostId]);
   });
 });
 

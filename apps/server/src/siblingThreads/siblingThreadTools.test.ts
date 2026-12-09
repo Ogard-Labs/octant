@@ -1473,6 +1473,38 @@ describe("acting on another computer's threads", () => {
       `Interrupt active turn on thread "${reference}" on another computer?`,
     );
     expect(h.asked).toHaveLength(1);
+    // Every detail the same write's card shows here is on this one too.
+    await h.call({
+      operation: "send",
+      reference,
+      message: "Report back.",
+      freshContext: true,
+      outputSchema: { type: "object" },
+    });
+    expect(summaries.at(-1)).toBe(
+      `Send message (auto, fresh context, structured output) to thread "${reference}" on another computer?\n\nReport back.`,
+    );
+    await h.call({
+      operation: "configure",
+      reference,
+      modelSelection: { modelId: "model-b", reasoning: "high" },
+    });
+    expect(summaries.at(-1)).toBe(
+      `Change model on thread "${reference}" on another computer to model-b (reasoning: high)?`,
+    );
+    await h.call({
+      operation: "launch",
+      member: memberX,
+      projectId: String(projectA),
+      title: "Helper",
+      message: "Run it.",
+      level: "auto-accept-edits",
+      workspaceStrategy: { type: "worktree", branch: "feat/helper" },
+    });
+    expect(summaries.at(-1)).toBe(
+      `Start 1 thread(s) in Project ${String(projectA)} on another computer?\n- "Helper" at auto-accept-edits or lower [workspace: worktree:feat/helper]: Run it.`,
+    );
+    h.asked.splice(1);
 
     // Reading its queue asks nothing, and the second read passes the cap.
     const asks = summaries.length;

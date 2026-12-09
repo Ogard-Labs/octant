@@ -32,6 +32,7 @@ import {
   decodeCanvasVersionId,
   decodeWindowId,
   decodeProjectId,
+  decodeThreadMessageQueueCommand,
   decodeThreadMessageQueueScope,
   decodeWorkThreadId,
   type EventActor,
@@ -2744,6 +2745,8 @@ export function wireRemote(deps: RemoteDependencies) {
     record: peerThreadsJournal,
     now: Date.now,
     clock: () => new Date().toISOString(),
+    liveThreadActionLevel: hubMemberSenders.threadActionsLevel,
+    holdMemberThreads: async (memberId) => await holdMemberThreadsToGrant?.(memberId),
   });
   const peerThreadsRoutes = createPeerThreadsRouteHandler({ peerThreads: peerThreadsService });
   const remoteThreadsClient = createRemoteThreadsClient({
@@ -2875,6 +2878,23 @@ export function wireRemote(deps: RemoteDependencies) {
         },
         stop: async (thread) => {
           await stopThreadWork({ mode: thread.mode, threadId: thread.threadId });
+        },
+        pauseQueue: async (thread) => {
+          const scope = decodeThreadMessageQueueScope({
+            mode: thread.mode,
+            threadId: thread.threadId,
+          });
+          const queue = await threadMessageQueue.read(ROUTINE_HOST_SCOPE_ID, scope);
+          if (queue.status !== "ready" || queue.snapshot.paused) return;
+          await threadMessageQueue.execute(
+            ROUTINE_HOST_SCOPE_ID,
+            decodeThreadMessageQueueCommand({
+              kind: "pause",
+              scope,
+              requestId: randomUUID(),
+              expectedVersion: queue.snapshot.version,
+            }),
+          );
         },
       },
       memberId,

@@ -78,6 +78,7 @@ import {
 } from "@octant/domain";
 import { Schema } from "effect";
 import type { MemberActionSent } from "../hub/peerThreadActionsJournal";
+import { launchDetails, workAccessOf } from "./crossProjectLaunch";
 import type { RemoteThreadsPort } from "../hub/remoteThreadsClient";
 import { frameExternalContentForModel } from "../context/externalContentFraming";
 import type {
@@ -1686,7 +1687,12 @@ export function createThreadsTools(input: {
             if (bound.status === "refused") return answered(refused(bound.reason, bound.message));
             readsThisTurn += 1;
           } else if (!remoteMetadataRead(operation, rest)) {
-            const summary = remoteActionSummary(operation, rest, target);
+            const summary = remoteActionSummary(
+              operation,
+              rest,
+              target,
+              input.callerAccess?.() ?? workAccessOfPosture(currentPosture()),
+            );
             if (new TextEncoder().encode(summary).byteLength > MAX_CODE_OPERATION_SUMMARY_BYTES) {
               return policy(
                 "This action's details are too long to show whole in the approval, and an approval never covers text the person cannot read. Shorten the text (about 1.5 KB together) and ask again.",
@@ -2655,6 +2661,7 @@ function remoteActionSummary(
     readonly projectId: ProjectId;
     readonly threadId?: SiblingThreadId;
   },
+  callerLevel: WorkAccess,
 ): string {
   const text = (value: unknown) => (typeof value === "string" ? value : "");
   const thread = `"${
@@ -2668,19 +2675,36 @@ function remoteActionSummary(
   }" on another computer`;
   switch (operation) {
     case "launch": {
-      const threads = Array.isArray(fields.threads) ? fields.threads : [fields];
+      // Each entry as the same launch here lists it: its level (at most the
+      // caller's, lower where that computer's grant is lower), workspace and
+      // structured result. That computer's Project may be Code or Work; an
+      // entry neither reads shows as sent, and that computer refuses it.
+      const parsed = [parseLaunchSpecs(fields, "code"), parseLaunchSpecs(fields, "work")].find(
+        (candidate) => candidate.status === "parsed",
+      );
+      if (parsed?.status !== "parsed") {
+        return `Start threads in Project ${String(target.projectId)} on another computer?\n${JSON.stringify(fields)}`;
+      }
+      const specs = parsed.specs;
       return [
-        `Start ${String(threads.length)} thread(s) in Project ${String(target.projectId)} on another computer?`,
-        ...threads.map((spec: unknown) => {
-          const entry =
-            typeof spec === "object" && spec !== null ? (spec as Record<string, unknown>) : {};
-          const message = text(entry.message);
-          return `- "${text(entry.title)}"${message === "" ? "" : `: ${message}`}`;
-        }),
+        `Start ${String(specs.length)} thread(s) in Project ${String(target.projectId)} on another computer?`,
+        ...specs.map(
+          (spec) =>
+            `- "${spec.title}" at ${spec.level === undefined ? callerLevel : workAccessOf(spec.level)} or lower${launchDetails(spec)}${spec.message === undefined ? "" : `: ${spec.message}`}`,
+        ),
       ].join("\n");
     }
-    case "send":
-      return `Send message (${text(fields.mode) || "auto"}) to thread ${thread}?\n\n${text(fields.message)}`;
+    case "send": {
+      const freshContext = fields.freshContext === true;
+      const modeParts = [
+        text(fields.mode) || "auto",
+        ...(freshContext ? ["fresh context"] : []),
+        ...(fields.outputSchema === undefined
+          ? []
+          : [freshContext ? "structured output" : "structured output; may hand off session tools"]),
+      ];
+      return `Send message (${modeParts.join(", ")}) to thread ${thread}?\n\n${text(fields.message)}`;
+    }
     case "interrupt":
       return `Interrupt active turn on thread ${thread}?`;
     case "organize":
@@ -2694,7 +2718,8 @@ function remoteActionSummary(
         typeof fields.modelSelection === "object" && fields.modelSelection !== null
           ? (fields.modelSelection as Record<string, unknown>)
           : {};
-      return `Change model on thread ${thread} to ${text(selection.modelId)}?`;
+      const reasoning = text(selection.reasoning);
+      return `Change model on thread ${thread} to ${text(selection.modelId)}${reasoning === "" ? "" : ` (reasoning: ${reasoning})`}?`;
     }
     case "queue":
       return fields.action === "edit"

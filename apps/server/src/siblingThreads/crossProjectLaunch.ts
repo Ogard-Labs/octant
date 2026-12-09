@@ -134,8 +134,14 @@ export interface CrossProjectLaunchDeps {
    * that message back. Another member's launch records its start, and the
    * fence with it, here, so the new thread's first turn is already held.
    */
-  readonly onStarted?: (threadId: string) => boolean;
+  readonly onStarted?: (threadId: string) => LaunchStartRecord;
 }
+
+/**
+ * Whether a launched thread's start is on record, and may take its first
+ * message: `unrecorded` and `above-grant` hold that message back.
+ */
+export type LaunchStartRecord = "recorded" | "unrecorded" | "above-grant";
 
 /**
  * Starts threads an agent launches in another Project of this host. Every
@@ -245,13 +251,17 @@ export function createCrossProjectLaunch(deps: CrossProjectLaunchDeps): CrossPro
         continue;
       }
       const reference = `${started.threadId}@${input.projectId}`;
-      if (deps.onStarted !== undefined && !deps.onStarted(started.threadId)) {
+      const record = deps.onStarted?.(started.threadId) ?? "recorded";
+      if (record !== "recorded") {
         launched.push({
           title: spec.title,
           status: "created",
           reference,
           level,
-          error: "Created the thread, but could not record who started it, so no message was sent.",
+          error:
+            record === "unrecorded"
+              ? "Created the thread, but could not record who started it, so no message was sent."
+              : "Created the thread, but the grant here was lowered meanwhile, so it is held to the grant and no message was sent.",
         });
         continue;
       }
@@ -478,7 +488,8 @@ export function createCrossProjectLaunchHost(
 }
 
 /** What the card names beside a thread's level: its worktree and a structured result. */
-function launchDetails(spec: {
+/** A launch entry's workspace and structured result, as its approval names them. */
+export function launchDetails(spec: {
   readonly workspaceStrategy?: ThreadWorkspaceStrategy;
   readonly outputSchema?: Readonly<Record<string, unknown>>;
 }): string {
@@ -501,7 +512,7 @@ function launchDetails(spec: {
 }
 
 /** A launch level in the Work vocabulary: Code's levels read as their Work equivalents. */
-function workAccessOf(level: ThreadLaunchLevel): WorkAccess {
+export function workAccessOf(level: ThreadLaunchLevel): WorkAccess {
   return level === "approval-gated" ? workAccessOfPosture(level) : level;
 }
 

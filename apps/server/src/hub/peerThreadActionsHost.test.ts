@@ -45,7 +45,7 @@ function host(options: { readonly recordStart?: boolean; readonly computer?: str
       from: { memberId: "m-1", computer: options.computer ?? "Laptop", callerThreadId: "c-1" },
       onStarted: (threadId) => {
         order.push(`record ${threadId}`);
-        return options.recordStart ?? true;
+        return (options.recordStart ?? true) ? "recorded" : "unrecorded";
       },
     });
   return { launch, started, prompts, order };

@@ -14,6 +14,7 @@ import {
   decodePeerThreadStateRequest,
   decodePeerThreadStateResponse,
   decodePeerThreadActRequest,
+  decodeSiblingThreadId,
   decodePeerThreadsGrantResponse,
   decodePeerThreadsListRequest,
   decodePeerThreadsListResponse,
@@ -39,7 +40,9 @@ import {
   parseSiblingThreadReference,
   readThreadsScopeAllowsProject,
   remoteSiblingThreadReference,
+  workAccessWithin,
 } from "@octant/domain";
+import type { LaunchStartRecord } from "../siblingThreads/crossProjectLaunch";
 import { Schema } from "effect";
 import type { AuthenticatedMemberSender, MemberSignedRequest } from "./memberSenders";
 import type { PeerThreadStart } from "./peerThreadActionsJournal";
@@ -124,8 +127,8 @@ export interface PeerThreadActionsHostPort {
       readonly computer: string;
       readonly callerThreadId: string;
     };
-    /** For a launch: records each thread's start before its first message; false holds that message back. */
-    readonly onStarted?: (threadId: string) => boolean;
+    /** For a launch: records each thread's start before its first message, and says whether that message may go. */
+    readonly onStarted?: (threadId: string) => LaunchStartRecord;
   }) => Promise<{ readonly result: unknown; readonly isError: boolean }>;
   readonly record: (entry: Omit<HubThreadActionPayload, "occurredAt">) => void;
 }
@@ -138,6 +141,17 @@ export interface PeerThreadsServiceOptions {
   readonly now: () => number;
   readonly clock: () => string;
   readonly maxRequestsPerMinute?: number;
+  /**
+   * The member's grant level for a Project here as it stands now, read as
+   * each launched thread starts: a grant lowered while a launch runs holds
+   * the threads it starts after that, which the hold already run missed.
+   */
+  readonly liveThreadActionLevel?: (
+    memberId: string,
+    projectId: ProjectId,
+  ) => WorkAccess | undefined;
+  /** Holds every thread the member's agents started here to the grant as it now stands. */
+  readonly holdMemberThreads?: (memberId: string) => Promise<void>;
 }
 
 export type PeerThreadsRefusal = {
@@ -322,17 +336,24 @@ export class PeerThreadsService {
   grant(signed: MemberSignedRequest): PeerThreadsGrantOutcome {
     const sender = this.#authenticateAndRateLimit(signed);
     if (sender.status === "refused") return sender;
-    const response = decodePeerThreadsGrantResponse({
-      ...(sender.readThreads === undefined
-        ? {}
-        : {
-            readThreads: {
-              projects: sender.readThreads.projects,
-              depth: sender.readThreads.depth,
-            },
-          }),
-      ...sender.mayDo,
-    });
+    // A grant naming more Projects than the answer carries is not answered:
+    // the asking computer lists the member without it.
+    let response: PeerThreadsGrantResponse;
+    try {
+      response = decodePeerThreadsGrantResponse({
+        ...(sender.readThreads === undefined
+          ? {}
+          : {
+              readThreads: {
+                projects: sender.readThreads.projects,
+                depth: sender.readThreads.depth,
+              },
+            }),
+        ...sender.mayDo,
+      });
+    } catch {
+      return { status: "refused", kind: "unavailable" };
+    }
     return { status: "granted", response };
   }
 
@@ -403,15 +424,34 @@ export class PeerThreadsService {
     // A launched thread's start, and the fence with it, is recorded before its
     // first message, so its first turn is already held to this member.
     const startsRecorded = new Set<string>();
-    const recordStart = (threadId: string): boolean => {
+    const startsAboveGrant = new Set<string>();
+    const recordStart = (threadId: string): LaunchStartRecord => {
       const recorded = this.#recordAction(actions, {
         ...entry,
         targetThreadId: decodeAggregateId(threadId),
         outcome: "done",
         fenced: decision.fenced,
       });
-      if (recorded) startsRecorded.add(threadId);
-      return recorded;
+      if (!recorded) return "unrecorded";
+      startsRecorded.add(threadId);
+      const liveLevel = this.#options.liveThreadActionLevel;
+      if (liveLevel === undefined) return "recorded";
+      const grantNow = liveLevel(String(sender.member.memberId), request.projectId);
+      let started: ReturnType<PeerThreadActionsHostPort["thread"]>;
+      try {
+        started = actions.thread(request.projectId, decodeSiblingThreadId(threadId));
+      } catch {
+        started = undefined;
+      }
+      if (
+        grantNow === undefined ||
+        started === undefined ||
+        !workAccessWithin(started.level, grantNow)
+      ) {
+        startsAboveGrant.add(threadId);
+        return "above-grant";
+      }
+      return "recorded";
     };
     let outcome: { readonly result: unknown; readonly isError: boolean };
     try {
@@ -438,8 +478,15 @@ export class PeerThreadsService {
     const started = launch ? startedThreadIds(outcome.result) : [];
     const recorded =
       started.length > 0
-        ? started.every((threadId) => startsRecorded.has(threadId) || recordStart(threadId))
+        ? started.every(
+            (threadId) => startsRecorded.has(threadId) || recordStart(threadId) !== "unrecorded",
+          )
         : this.#recordAction(actions, { ...entry, outcome: outcome.isError ? "failed" : "done" });
+    if (startsAboveGrant.size > 0) {
+      await this.#options
+        .holdMemberThreads?.(String(sender.member.memberId))
+        .catch(() => undefined);
+    }
     if (!recorded) return { status: "refused", kind: "unavailable" };
     return {
       status: "acted",
