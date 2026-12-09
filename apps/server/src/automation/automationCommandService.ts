@@ -181,7 +181,7 @@ export class AutomationCommandService {
       (command.kind === "create-automation" || command.kind === "update-automation") &&
       (command.targetThreadId === undefined) !== (threadTarget === undefined)
     )
-      return failure("invalid", "The host did not check the thread this routine would run in.", {
+      return failure("invalid", "The host did not check the thread this automation would run in.", {
         automationId: command.automationId,
       });
     if (
@@ -189,7 +189,7 @@ export class AutomationCommandService {
       threadTarget !== undefined &&
       String(threadTarget.threadId) !== String(command.targetThreadId)
     )
-      return failure("invalid", "The host did not check the thread this routine would run in.", {
+      return failure("invalid", "The host did not check the thread this automation would run in.", {
         automationId: command.automationId,
       });
     if (!isAutomationMutationAllowed(command.origin)) {
@@ -282,7 +282,7 @@ export class AutomationCommandService {
     const gate = this.#gateDefinitionMutation(definition, command);
     if (gate !== undefined) return gate;
     if (definition === undefined || definition.trigger.kind !== "file-arrival")
-      return failure("unsupported", "Only local Work file routines can be re-armed here.");
+      return failure("unsupported", "Only local Work file automations can be re-armed here.");
     const previous = this.#projection.getFileSource(command.automationId);
     if (
       (command.principal.kind === "remote-device" &&
@@ -308,7 +308,7 @@ export class AutomationCommandService {
     if (this.#projection.activeRun(command.automationId) !== undefined)
       return failure(
         "active-occurrence",
-        "Finish the current routine and its known activity before re-arming.",
+        "Finish the current automation and its known activity before re-arming.",
       );
     const now = this.#now();
     const {
@@ -388,7 +388,7 @@ export class AutomationCommandService {
     const current = definition as AutomationDefinition;
     const previous = this.#projection.getFileSource(current.id);
     if (current.trigger.kind !== "file-arrival" || previous === undefined)
-      return failure("unsupported", "Only a file routine has an activity window.", {
+      return failure("unsupported", "Only a file automation has an activity window.", {
         automationId: current.id,
       });
     const now = this.#now();
@@ -418,7 +418,7 @@ export class AutomationCommandService {
       if (stillRunning)
         return failure(
           "active-occurrence",
-          "Finish or cancel this routine's runs before clearing its activity history.",
+          "Finish or cancel this automation's runs before clearing its activity history.",
           { automationId: current.id },
         );
       const { reason: _reason, ...unreasoned } = base;
@@ -482,10 +482,10 @@ export class AutomationCommandService {
     )
       return failure(
         "blocked",
-        "Choose an available local Work input folder before saving this file routine.",
+        "Choose an available local Work input folder before saving this file automation.",
       );
     if (command.definition.targetPolicy === "same-thread" && originThreadIdOf === undefined)
-      return failure("invalid", "Pick the thread this routine runs in.", {
+      return failure("invalid", "Pick the thread this automation runs in.", {
         automationId: command.automationId,
       });
     let initialFinishWait: AutomationFinishWaitRecord | undefined;
@@ -607,7 +607,7 @@ export class AutomationCommandService {
     )
       return failure(
         "blocked",
-        "Choose an available local Work input folder before saving this file routine.",
+        "Choose an available local Work input folder before saving this file automation.",
       );
     if (String(command.definition.hostId) !== this.#hostId) {
       return failure("unauthorized", "Automation definitions cannot move between hosts.", {
@@ -622,7 +622,7 @@ export class AutomationCommandService {
       current.targetPolicy !== "same-thread" &&
       threadTarget === undefined
     ) {
-      return failure("invalid", "Pick the thread this routine runs in.", {
+      return failure("invalid", "Pick the thread this automation runs in.", {
         automationId: command.automationId,
       });
     }
@@ -652,7 +652,7 @@ export class AutomationCommandService {
     ) {
       return failure(
         "invalid",
-        "A follow-up runs once. Set up a routine in the thread to repeat it.",
+        "A follow-up runs once. Set up an automation in the thread to repeat it.",
         { automationId: command.automationId },
       );
     }
@@ -666,7 +666,7 @@ export class AutomationCommandService {
       if (!actsAsHostPerson(command.principal)) {
         return failure(
           "unauthorized",
-          "A thread-finished routine can only be updated from a local window or a device you paired at Full access.",
+          "A thread-finished automation can only be updated from a local window or a device you paired at Full access.",
           { automationId: command.automationId },
         );
       }
@@ -676,7 +676,7 @@ export class AutomationCommandService {
       ) {
         return failure(
           "invalid",
-          "A routine's thread-finished trigger cannot be added or removed after it is created.",
+          "An automation's thread-finished trigger cannot be added or removed after it is created.",
           { automationId: command.automationId },
         );
       }
@@ -772,7 +772,7 @@ export class AutomationCommandService {
     )
       return failure(
         "blocked",
-        "Review this file routine and explicitly re-arm its input before resuming.",
+        "Review this file automation and explicitly re-arm its input before resuming.",
       );
     if (current.lifecycle === lifecycle) {
       return { kind: resultKind, automation: current };
@@ -877,7 +877,7 @@ export class AutomationCommandService {
     )
       return failure(
         "blocked",
-        "Retry requires a stopped run of this unchanged routine. Review its history or use Run now.",
+        "Retry requires a stopped run of this unchanged automation. Review its history or use Run now.",
         { automationId: current.id },
       );
 
@@ -1081,13 +1081,13 @@ export class AutomationCommandService {
     if (current.targetPolicy === "same-thread" || current.trigger.kind === "thread-finished") {
       return failure(
         "unsupported",
-        "Attach a one-shot finish wait to an existing scheduled, file, or event routine.",
+        "Attach a one-shot finish wait to an existing scheduled, file, or event automation.",
         { automationId: current.id },
       );
     }
     const existingWait = this.#projection.getFinishWait(current.id);
     if (existingWait !== undefined && existingWait.state === "armed") {
-      return failure("active-occurrence", "This routine already has an armed finish wait.", {
+      return failure("active-occurrence", "This automation already has an armed finish wait.", {
         automationId: current.id,
       });
     }
@@ -1197,7 +1197,7 @@ export class AutomationCommandService {
     const current = definition as AutomationDefinition;
     const wait = this.#projection.getFinishWait(current.id);
     if (wait === undefined || String(wait.waitId) !== String(command.waitId)) {
-      return failure("not-found", "That finish wait does not exist on this routine.", {
+      return failure("not-found", "That finish wait does not exist on this automation.", {
         automationId: current.id,
       });
     }

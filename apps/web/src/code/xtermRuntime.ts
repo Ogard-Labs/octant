@@ -113,6 +113,7 @@ export const mount: XtermAdapterRuntime["mount"] = (element, options) => {
     provideLinks: (bufferLine, callback) =>
       callback(printedLinks(terminal, bufferLine, activateLink)),
   });
+  const linksOnReturn = askForLinksOnReturn(terminal);
   // The engine would otherwise turn a claimed key into bytes for the shell;
   // returning false from its handler is how it is told to send nothing. A
   // program that asked for disambiguated keys gets them in place of the
@@ -194,6 +195,7 @@ export const mount: XtermAdapterRuntime["mount"] = (element, options) => {
       resize.dispose();
       findResults.dispose();
       links.dispose();
+      linksOnReturn.dispose();
       keyboard.dispose();
       queries.dispose();
       answering.dispose();
@@ -322,6 +324,48 @@ function silenceQueriesUnless(terminal: Terminal, answers: () => boolean): IDisp
     terminal.parser.registerOscHandler(12, colourQuery),
   ];
   return { dispose: () => handlers.forEach((handler) => handler.dispose()) };
+}
+
+/**
+ * The engine asks for the link under the pointer only when the pointer moves
+ * to another cell, and when the pointer leaves the terminal it drops the
+ * hovered link but keeps that cell. A pointer that came back to the cell it
+ * left from therefore found no link: a printed link opened once, and after the
+ * pointer went away and returned to it there was no pointer cursor and clicks
+ * opened nothing until the pointer crossed another cell. On the first move
+ * after a leave, the engine first sees a move to the far end of the same row,
+ * a different cell, so the real move that follows asks for the link again.
+ */
+function askForLinksOnReturn(terminal: Terminal): { readonly dispose: () => void } {
+  const screen = terminal.element?.querySelector<HTMLElement>(".xterm-screen");
+  if (screen === null || screen === undefined) return { dispose: () => {} };
+  let left = false;
+  const leave = () => {
+    left = true;
+  };
+  // Capture runs before the engine's own listener on this element.
+  const move = (event: MouseEvent) => {
+    if (!left) return;
+    left = false;
+    const bounds = screen.getBoundingClientRect();
+    const nearStart = event.clientX - bounds.left < bounds.width / 2;
+    // Not bubbling: only the screen's own listeners see it, never a program
+    // that reads the mouse.
+    screen.dispatchEvent(
+      new MouseEvent("mousemove", {
+        clientX: nearStart ? bounds.right + 1 : bounds.left - 1,
+        clientY: event.clientY,
+      }),
+    );
+  };
+  screen.addEventListener("mouseleave", leave);
+  screen.addEventListener("mousemove", move, { capture: true });
+  return {
+    dispose: () => {
+      screen.removeEventListener("mouseleave", leave);
+      screen.removeEventListener("mousemove", move, { capture: true });
+    },
+  };
 }
 
 /** How far on each side of a hovered row its link search reads, in characters. */

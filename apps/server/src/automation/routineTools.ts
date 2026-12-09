@@ -1024,7 +1024,7 @@ export function createRoutineTools(input: {
             }
             let summary: string;
             if (op === "update" && updateFields !== undefined) {
-              const lines: string[] = [`Update routine "${routine.displayName}"?`];
+              const lines: string[] = [`Update automation "${routine.displayName}"?`];
               if (updateFields.name !== undefined) lines.push(`Name: ${updateFields.name}`);
               if (updateFields.enabled !== undefined) {
                 lines.push(`Enabled: ${updateFields.enabled ? "yes" : "no"}`);
@@ -1044,7 +1044,7 @@ export function createRoutineTools(input: {
               }
               summary = lines.join("\n");
             } else {
-              summary = `Run "${op}" on routine "${routine.displayName}"?`;
+              summary = `Run "${op}" on automation "${routine.displayName}"?`;
             }
             if (aboveCaller) {
               const named = [...new Set([...levelsNow, ...levelsAfter])]
