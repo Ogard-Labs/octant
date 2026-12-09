@@ -178,6 +178,18 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
   { id: "sign-in-card-fields", narrow: true },
   { id: "token-card", narrow: true },
   { id: "harness-approval", narrow: true },
+  // A helper opened as its own thread, waiting on its question: the card above
+  // its composer, then the same thread once the question was answered.
+  {
+    id: "helper-question-thread",
+    narrow: true,
+    waitFor: ".subagent-thread__footer .child-requests .ask-card",
+  },
+  {
+    id: "helper-question-thread-answered",
+    narrow: true,
+    waitFor: ".subagent-thread [aria-label='Your answer']",
+  },
   // The surfaces a Code thread works in; see surfaceScenes.tsx.
   {
     id: "code-transcript",

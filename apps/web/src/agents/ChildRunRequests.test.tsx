@@ -175,7 +175,9 @@ describe("answering a child beside its parent", () => {
     const card = await screen.findByRole("group", { name: "Approval requested" });
     expect(card).toHaveTextContent(/^Permission/);
     expect(within(card).getByText("Inspect parser · Worker · large")).toBeVisible();
-    expect(within(card).getByText("Connection: worker-account · /checkout/child")).toBeVisible();
+    // The connection is named as its account reads in Settings; its id is a UUID on a real host.
+    expect(within(card).getByText("Connection: Worker · /checkout/child")).toBeVisible();
+    expect(within(card).queryByText(/worker-account/)).toBeNull();
     expect(
       within(card)
         .getAllByRole("button")
@@ -188,7 +190,7 @@ describe("answering a child beside its parent", () => {
     const ui = render(
       <ChildRunRequests client={api} threadId={threadId} entries={entries} disconnected={false} />,
     );
-    expect(await screen.findByText("Connection: worker-account · /checkout/child")).toBeVisible();
+    expect(await screen.findByText("Connection: Worker · /checkout/child")).toBeVisible();
     ui.rerender(
       <ChildRunRequests client={api} threadId={threadId} entries={entries} disconnected />,
     );
