@@ -1315,8 +1315,8 @@ describe("coordinator playbook runs", () => {
     });
     return {
       playbookRunId: RUN as PlaybookRun["playbookRunId"],
-      threadId: COORDINATOR,
-      projectId: PROJECT,
+      threadId: COORDINATOR as PlaybookRun["threadId"],
+      projectId: PROJECT as PlaybookRun["projectId"],
       playbookId: "7f000000-0000-4000-8000-000000000004" as PlaybookRun["playbookId"],
       revisionId: "7f000000-0000-4000-8000-000000000005" as PlaybookRun["revisionId"],
       name: "Playbook name an agent wrote",
@@ -1327,11 +1327,16 @@ describe("coordinator playbook runs", () => {
           step: 1,
           status: "done",
           attempt: 1,
-          helperRunId: HELPER_ONE,
+          helperRunId: HELPER_ONE as PlaybookRun["stepStates"][number]["helperRunId"],
           result: { secret: "Result text a helper wrote" },
           resultSource: "helper",
         },
-        { step: 2, status: "running", attempt: 1, helperRunId: HELPER_TWO },
+        {
+          step: 2,
+          status: "running",
+          attempt: 1,
+          helperRunId: HELPER_TWO as PlaybookRun["stepStates"][number]["helperRunId"],
+        },
         { step: 3, status: "pending", attempt: 0 },
       ],
     };
@@ -1367,7 +1372,7 @@ describe("coordinator playbook runs", () => {
     }
   });
 
-  it("wakes an idle coordinator with a live run after a restart and when a step changes, within its wake bound, and not when its wake switch is off", async () => {
+  it("wakes an idle coordinator with a live run after a restart and when a step changes, holds a change its wake bound refuses until the bound allows it, and not when its wake switch is off", async () => {
     // The playbook service queues every coordinator with a live run at start-up.
     const changed = new Set<string>([COORDINATOR]);
     const h = harness(false, playbookPort(changed));
@@ -1388,10 +1393,16 @@ describe("coordinator playbook runs", () => {
     await h.service.sweep();
     expect(h.hostTurns).toHaveLength(2);
 
-    // The hourly bound holds: a third change in the hour wakes nothing.
+    // The hourly bound holds: a third change in the hour wakes nothing, and
+    // stays queued until the bound allows a wake again.
     changed.add(COORDINATOR);
     await h.service.sweep();
     expect(h.hostTurns).toHaveLength(2);
+    expect(changed.has(COORDINATOR)).toBe(true);
+    h.clock += 60 * 60_000;
+    await h.service.sweep();
+    expect(h.hostTurns).toHaveLength(3);
+    expect(changed.size).toBe(0);
 
     // With its wake switch off the coordinator is never woken.
     const off = new Set<string>([COORDINATOR]);

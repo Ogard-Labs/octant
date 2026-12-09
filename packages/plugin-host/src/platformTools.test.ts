@@ -643,7 +643,7 @@ describe("coordinator playbooks tool", () => {
     }
   });
 
-  it("refuses a playbook save in Plan, asks under Strict, and shows no card at any other level, Full access included", async () => {
+  it("refuses a playbook save in Plan, asks under Strict below Full access, and shows no card at any other level, Strict at Full access included", async () => {
     const calls: Array<string> = [];
     const confirm = vi.fn(async (_summary: string) => "approved" as const);
     const run = (turnContext: PlatformToolHostPort["turn"]) =>
@@ -663,8 +663,28 @@ describe("coordinator playbooks tool", () => {
     confirm.mockClear();
     await run(turn({}));
     await run(turn({ fullAccess: () => true }));
+    await run(turn({ fullAccess: () => true, strict: () => true }));
     expect(confirm).not.toHaveBeenCalled();
-    expect(calls).toEqual(["save", "save", "save"]);
+    expect(calls).toEqual(["save", "save", "save", "save"]);
+  });
+
+  it("refuses every playbook write in Plan, the question operations included", async () => {
+    const calls: Array<string> = [];
+    const ids = { playbookRunId: "7d000000-0000-4000-8000-000000000001", step: 2 };
+    for (const input of [
+      { operation: "ask", ...ids },
+      { operation: "answer", ...ids, choice: "Yes" },
+      { operation: "withdraw", ...ids },
+    ]) {
+      const planned = await composeBuiltinPlatformToolSet({
+        port: {
+          turn: turn({ inPlan: () => true, fullAccess: () => true }),
+          playbooks: playbooksPort(calls),
+        },
+      }).execute({ name: PLAYBOOKS_TOOL_NAME, inputJson: JSON.stringify(input) });
+      expect(planned.result).toMatchObject({ error: "plan-mode-read-only" });
+    }
+    expect(calls).toEqual([]);
   });
 
   it("records an ask step's question with no card, and lets an agent answer one only at Full access", async () => {

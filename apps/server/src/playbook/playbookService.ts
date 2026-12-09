@@ -1,4 +1,5 @@
 import type { UtcTimestamp } from "@octant/contracts";
+import { decodeAgentRunId, decodeCodeThreadId, decodeProjectId } from "@octant/contracts";
 import {
   decodePlaybookStep,
   MAX_PLAYBOOK_FAILURE_DETAIL_LENGTH,
@@ -9,6 +10,7 @@ import {
   type PlaybookRevisionId,
   type PlaybookRun,
   type PlaybookRunId,
+  type PlaybookRunStepState,
   type PlaybookStep,
 } from "@octant/contracts/playbook";
 import {
@@ -32,10 +34,16 @@ export interface PlaybookServiceOptions {
   readonly limits: () => PlaybookLimits;
   /** Whether `helperRunId` is a helper run this thread started. */
   readonly isOwnHelper: (helperRunId: string, threadId: string) => boolean;
-  /** A helper's output the host accepted before `begin` bound it, if any. */
-  readonly acceptedOutput?: (
-    helperRunId: string,
-  ) => { readonly output: unknown; readonly submittedAt: string } | undefined;
+  /**
+   * The helper's current delegation or follow-up, and the output the host
+   * accepted for it, if any. Absent when nothing is expected of the helper.
+   */
+  readonly helperOutput?: (helperRunId: string) =>
+    | {
+        readonly delegation: number;
+        readonly accepted?: { readonly output: unknown };
+      }
+    | undefined;
   /** Removes secrets and private keys from text before it is journaled. */
   readonly redact: (text: string) => string;
   readonly now: () => number;
@@ -58,6 +66,11 @@ export class PlaybookService {
   readonly #options: PlaybookServiceOptions;
   /** Coordinators with a run change they did not make, waiting for the wake sweep. */
   readonly #changed = new Set<string>();
+  /**
+   * The delegation each helper was last bound to a step under. Process-local,
+   * as the outputs it guards are: a restart loses both together.
+   */
+  readonly #boundDelegations = new Map<string, number>();
   #deadlineTimer: ReturnType<typeof setInterval> | undefined;
 
   constructor(options: PlaybookServiceOptions) {
@@ -154,7 +167,10 @@ export class PlaybookService {
           status: "ok",
           result: {
             playbooks: this.playbooksOf(projectId).map(playbookSummary),
-            runs: this.runsOf(threadId).map(runView),
+            // A settled run is one line; read it by id for its steps and results.
+            runs: this.runsOf(threadId).map((run) =>
+              run.settled === undefined ? runView(run) : settledRunLine(run),
+            ),
           },
         })),
       read: (request) =>
@@ -195,21 +211,29 @@ export class PlaybookService {
           const begun = this.#apply(threadId, request.playbookRunId, {
             kind: "begin",
             step: request.step,
-            ...(request.helperRunId === undefined ? {} : { helperRunId: request.helperRunId }),
+            // A helper this thread started is an agent run, so its id is one.
+            ...(request.helperRunId === undefined
+              ? {}
+              : { helperRunId: decodeAgentRunId(request.helperRunId) }),
             at: this.#at(),
           });
           if (begun.status === "ok" && request.helperRunId !== undefined) {
-            // A helper that answered before it was bound keeps its answer.
-            const accepted = this.#options.acceptedOutput?.(request.helperRunId);
-            if (
-              accepted !== undefined &&
-              !this.#outputAlreadyRecorded(threadId, request.helperRunId, accepted.submittedAt)
-            ) {
+            // A helper that answered before it was bound keeps its answer, but
+            // one delegation's answer fills one step: once a step was bound to
+            // it, only the helper's next delegation or follow-up counts.
+            const current = this.#options.helperOutput?.(request.helperRunId);
+            const firstBind =
+              current !== undefined &&
+              this.#boundDelegations.get(request.helperRunId) !== current.delegation;
+            if (current !== undefined) {
+              this.#boundDelegations.set(request.helperRunId, current.delegation);
+            }
+            if (firstBind && current?.accepted !== undefined) {
               this.#recordHelperOutput(
                 threadId,
                 request.playbookRunId,
                 request.step,
-                accepted.output,
+                current.accepted.output,
               );
               const run = this.#ownRun(threadId, request.playbookRunId);
               return {
@@ -323,12 +347,26 @@ export class PlaybookService {
       }
       steps.push(this.#redactStep(step));
     }
+    // Redaction may lengthen text, so the sizes are checked on what is stored.
     const name = this.#options.redact(input.name).trim();
+    if (name.length === 0 || name.length > MAX_PLAYBOOK_NAME_LENGTH) {
+      return refused(
+        "invalid-name",
+        `A playbook name is 1 to ${MAX_PLAYBOOK_NAME_LENGTH} characters once secrets are removed.`,
+      );
+    }
+    const overlong = steps.findIndex((step) => !fitsPlaybookStep(step));
+    if (overlong !== -1) {
+      return refused(
+        "invalid-step",
+        `Step ${overlong + 1} is over a size limit once secrets are removed from it.`,
+      );
+    }
     const outcome = applyPlaybookCommand(
       this.#options.store.playbooks(input.projectId),
       {
         kind: "save",
-        projectId: input.projectId,
+        projectId: decodeProjectId(input.projectId),
         newPlaybookId: this.#options.uuid() as PlaybookId,
         revisionId: this.#options.uuid() as PlaybookRevisionId,
         name,
@@ -416,7 +454,7 @@ export class PlaybookService {
   onHelperOutputAccepted(helperRunId: string, output: unknown): void {
     for (const run of this.#options.store.liveRuns()) {
       const state = run.stepStates.find(
-        (entry) => entry.status === "running" && entry.helperRunId === helperRunId,
+        (entry) => entry.helperRunId === helperRunId && takesHelperOutput(entry),
       );
       if (state === undefined) continue;
       this.#recordHelperOutput(run.threadId, run.playbookRunId, state.step, output);
@@ -457,6 +495,15 @@ export class PlaybookService {
       at: this.#at(),
     });
     if (completed.status === "ok") return;
+    if (completed.error !== "result-mismatch" && completed.error !== "result-too-large") {
+      // Not the output's fault (a journal conflict, a run that settled): the
+      // step stays as it is rather than blaming the helper.
+      this.#options.onError?.(
+        `A helper's output for playbook run ${playbookRunId} step ${step} was not recorded: ${completed.error}.`,
+        completed.message,
+      );
+      return;
+    }
     // A misfit is recorded, so the coordinator sees why the step did not finish.
     this.#apply(threadId, playbookRunId, {
       kind: "fail",
@@ -479,7 +526,13 @@ export class PlaybookService {
     const playbookRunId = this.#options.uuid() as PlaybookRunId;
     const outcome = applyPlaybookRunCommand(
       undefined,
-      { kind: "start", playbookRunId, threadId, playbook, at: this.#at() },
+      {
+        kind: "start",
+        playbookRunId,
+        threadId: decodeCodeThreadId(threadId),
+        playbook,
+        at: this.#at(),
+      },
       this.#options.limits(),
     );
     if (outcome.status === "refused") return refused(outcome.reason, outcome.message);
@@ -512,33 +565,13 @@ export class PlaybookService {
     return { status: "ok", result: { run: after === undefined ? undefined : runReceipt(after) } };
   }
 
-  /** Whether a live step is running with this helper bound to it. */
+  /** Whether a live step still takes this helper's output. */
   #helperIsBusy(helperRunId: string): boolean {
     return this.#options.store
       .liveRuns()
       .some((run) =>
         run.stepStates.some(
-          (state) => state.status === "running" && state.helperRunId === helperRunId,
-        ),
-      );
-  }
-
-  /**
-   * Whether a step of this thread already settled on this helper's output, so
-   * an output it submitted before that step settled is not used twice. A
-   * follow-up clears the helper's stored output, so a newer one is its next answer.
-   */
-  #outputAlreadyRecorded(threadId: string, helperRunId: string, submittedAt: string): boolean {
-    const submitted = Date.parse(submittedAt);
-    return this.#options.store
-      .runsOfThread(threadId)
-      .some((run) =>
-        run.stepStates.some(
-          (state) =>
-            state.helperRunId === helperRunId &&
-            (state.status === "done" || state.status === "failed") &&
-            state.at !== undefined &&
-            Date.parse(state.at) >= submitted,
+          (state) => state.helperRunId === helperRunId && takesHelperOutput(state),
         ),
       );
   }
@@ -650,4 +683,37 @@ function runView(run: PlaybookRun): Readonly<Record<string, unknown>> {
       kind: run.steps[state.step - 1]?.kind,
     })),
   };
+}
+
+function settledRunLine(run: PlaybookRun): Readonly<Record<string, unknown>> {
+  return {
+    playbookRunId: run.playbookRunId,
+    name: run.name,
+    live: false,
+    status: run.settled?.status,
+    reason: run.settled?.reason,
+    settledAt: run.settled?.at,
+  };
+}
+
+/**
+ * A running step takes its helper's output, and so does one failed only
+ * because the helper's last output did not fit: the helper's corrected output
+ * settles it. A step the coordinator failed takes no more output from its helper.
+ */
+function takesHelperOutput(state: PlaybookRunStepState): boolean {
+  return (
+    state.status === "running" ||
+    (state.status === "failed" && state.failure?.reason === "result-mismatch")
+  );
+}
+
+/** Whether a step, as it will be stored, still fits every size the contract sets. */
+function fitsPlaybookStep(step: PlaybookStep): boolean {
+  try {
+    decodePlaybookStep(step);
+    return true;
+  } catch {
+    return false;
+  }
 }

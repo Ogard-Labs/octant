@@ -297,7 +297,6 @@ export interface PlatformPlaybooksHostPort {
   readonly withdraw: (input: {
     readonly playbookRunId: string;
     readonly step: number;
-    readonly reason?: string;
   }) => Promise<PlatformPlaybookOutcome>;
 }
 

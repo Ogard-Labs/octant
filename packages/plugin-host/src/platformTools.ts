@@ -1198,7 +1198,7 @@ export const PLAYBOOKS_TOOL_DEFINITION: ProviderToolDefinition = {
       json: { type: "string", description: "complete: the step's result as JSON text." },
       reason: {
         type: "string",
-        description: "fail: why (1-240 characters). answer: optional reason.",
+        description: "fail: why; past 240 characters it is cut. answer: optional reason.",
       },
       choice: { type: "string", description: "answer: one of the step's choices." },
     },
@@ -1208,9 +1208,10 @@ export const PLAYBOOKS_TOOL_DEFINITION: ProviderToolDefinition = {
 export const PLAYBOOKS_TOOL_HELP = [
   "list: this Project's playbooks and this thread's runs. read { name } or { playbookRunId }.",
   "save { name, steps, replace? }; delete { name }. run { name } returns a playbookRunId and starts nothing.",
-  "begin { playbookRunId, step, helperRunId? }: a step whose after steps are settled. Bind the helper you delegated it to; its accepted octant_submit_output becomes the result.",
-  "complete { playbookRunId, step, json } records a result you produced; fail { playbookRunId, step, reason }; stop { playbookRunId }.",
-  "ask { playbookRunId, step } puts an ask step's question to the person and returns at once; the run waits for their choice. answer/withdraw { playbookRunId, step, choice?, reason? } only at Full access on a step whose author allowed agents.",
+  "Delegate a work step with octant_agents outputSchema set to the step's resultSchema, so the helper's output is checked against the step.",
+  "begin { playbookRunId, step, helperRunId? }: a pending or failed step whose after steps are settled. Bind the helper you delegated it to; its accepted octant_submit_output becomes the result. One delegation's output fills one step: follow up the helper before binding it to another step. A step that failed because the output did not fit takes the helper's corrected output.",
+  "complete { playbookRunId, step, json } records a result you produced, also for a failed step; fail { playbookRunId, step, reason } (a reason past 240 characters is cut); stop { playbookRunId }.",
+  "ask { playbookRunId, step } puts an ask step's question to the person and returns at once; the run waits for their choice. answer { playbookRunId, step, choice, reason? } and withdraw { playbookRunId, step } only at Full access on a step whose author allowed agents.",
 ].join(" ");
 
 function playbookText(value: unknown): string | undefined {
@@ -1361,16 +1362,10 @@ export const builtinPlaybooksToolPlugin: PlatformToolPluginDefinition = {
               "Only the person answers this question; an agent may answer only at Full access, where the playbook's author allowed it.",
             );
           }
-          const reason = playbookText(fields.reason);
           if (operation === "withdraw") {
-            return playbookAnswer(
-              await playbooks.withdraw({
-                playbookRunId,
-                step,
-                ...(reason === undefined ? {} : { reason }),
-              }),
-            );
+            return playbookAnswer(await playbooks.withdraw({ playbookRunId, step }));
           }
+          const reason = playbookText(fields.reason);
           const choice = playbookText(fields.choice);
           if (choice === undefined) return fail("invalid-input", "choice is required.");
           return playbookAnswer(

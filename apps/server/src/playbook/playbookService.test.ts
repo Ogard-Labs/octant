@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import { DEFAULT_PLAYBOOK_LIMITS } from "@octant/contracts/playbook";
 import type {
   PlatformPlaybookOutcome,
@@ -14,6 +14,7 @@ import {
   PLAYBOOKS_TOOL_NAME,
 } from "@octant/plugin-host/platform-tools";
 import { Journal } from "../persistence/journal";
+import { erasePurgedProjectData } from "../persistence/threadPurge";
 import { applyMigrations, MIGRATIONS } from "../persistence/migrations";
 import { createPhase1RuntimeRegistries } from "../persistence/runtimeRegistry";
 import { openSqlite, type SqliteConnection } from "../persistence/sqlitePort";
@@ -68,7 +69,11 @@ function openJournal(path: string) {
 
 const uuid = randomUUID;
 
-function harness(path = storePath(), clock = { now: Date.parse("2026-12-09T10:00:00.000Z") }) {
+function harness(
+  path = storePath(),
+  clock = { now: Date.parse("2026-12-09T10:00:00.000Z") },
+  redact: (text: string) => string = (text) => text.replaceAll("sk-live-SECRET", "[redacted]"),
+) {
   const opened = openJournal(path);
   const outputs = new StructuredOutputStore({
     clock: () => new Date(clock.now).toISOString(),
@@ -81,13 +86,15 @@ function harness(path = storePath(), clock = { now: Date.parse("2026-12-09T10:00
     store: new JournalPlaybookStore({ journal: opened.journal, uuid }),
     limits: () => DEFAULT_PLAYBOOK_LIMITS,
     isOwnHelper: (helperRunId, threadId) => helpers.get(helperRunId) === threadId,
-    acceptedOutput: (helperRunId) => {
+    helperOutput: (helperRunId) => {
       const entry = outputs.read(helperRunId);
-      return entry?.submittedAt === undefined
-        ? undefined
-        : { output: entry.output, submittedAt: entry.submittedAt };
+      if (entry?.delegation === undefined) return undefined;
+      return {
+        delegation: entry.delegation,
+        ...(entry.submittedAt === undefined ? {} : { accepted: { output: entry.output } }),
+      };
     },
-    redact: (text) => text.replaceAll("sk-live-SECRET", "[redacted]"),
+    redact,
     now: () => clock.now,
     uuid,
   });
@@ -320,31 +327,25 @@ describe("PlaybookService", () => {
     expect(stepOf(service, ids.coordinator, 1)?.status).toBe("pending");
   });
 
-  it("starting a run starts no helper or turn and takes no level", async () => {
-    const isOwnHelper = vi.fn(() => true);
-    const opened = openJournal(storePath());
-    const service = new PlaybookService({
-      store: new JournalPlaybookStore({ journal: opened.journal, uuid }),
-      limits: () => DEFAULT_PLAYBOOK_LIMITS,
-      isOwnHelper,
-      redact: (text) => text,
-      now: () => Date.now(),
-      uuid,
-    });
-    const port = service.portFor({
-      threadId: ids.coordinator,
-      projectId: ids.project,
-      stillCoordinator: () => true,
-    });
-    const runId = await startRun(port);
-    expect(service.runsOf(ids.coordinator).map((run) => run.playbookRunId)).toEqual([runId]);
+  it("starting a run records only the playbook and its run, and the tool takes no level", async () => {
+    const { port, service, connection } = harness();
+    const runId = await startRun(port());
     expect(service.runsOf(ids.coordinator)[0]?.stepStates.map((state) => state.status)).toEqual([
       "pending",
       "pending",
     ]);
-    // The service has no port that starts a thread or a turn, and the tool
-    // takes no level, model or authority.
-    expect(isOwnHelper).not.toHaveBeenCalled();
+    // Nothing else reaches the journal: no thread, turn or agent run starts.
+    const recorded = connection
+      .prepare("SELECT aggregate_type AS type, event_name AS name FROM event_journal")
+      .all() as ReadonlyArray<{ type: string; name: string }>;
+    expect(recorded.map((event) => event.name)).toEqual([
+      "playbook.saved@1",
+      "playbook.run-started@1",
+    ]);
+    expect(recorded.find((event) => event.name === "playbook.run-started@1")?.type).toBe(
+      "playbook-run",
+    );
+    expect(runId).not.toBe("");
     const properties = Object.keys(
       (PLAYBOOKS_TOOL_DEFINITION.inputSchema as { properties: Record<string, unknown> }).properties,
     );
@@ -357,6 +358,106 @@ describe("PlaybookService", () => {
     ]) {
       expect(properties).not.toContain(forbidden);
     }
+  });
+
+  it("takes a helper's output for a new step only from a delegation no earlier step was bound to", async () => {
+    const steps = [
+      { title: "One", instructions: "One.", kind: "work" },
+      { title: "Two", instructions: "Two.", kind: "work" },
+    ];
+    // An output the helper gave an unrelated delegation is not the step's once
+    // the coordinator delegates the step to it with a follow-up.
+    const first = harness();
+    first.outputs.expect(ids.helper, { type: "object" });
+    first.outputs.submit(ids.helper, '{"survey":"unrelated"}');
+    const surveyRun = await startRun(first.port(), steps);
+    first.outputs.resetForGeneration(ids.helper, 2);
+    ok(await first.port().begin({ playbookRunId: surveyRun, step: 1, helperRunId: ids.helper }));
+    expect(stepOf(first.service, ids.coordinator, 1)?.status).toBe("running");
+    first.outputs.submit(ids.helper, '{"n":1}');
+    expect(stepOf(first.service, ids.coordinator, 1)).toMatchObject({
+      status: "done",
+      result: { n: 1 },
+    });
+
+    // A step the coordinator failed while its helper still worked keeps the
+    // late output away from the next step bound to the same delegation.
+    const second = harness();
+    const runId = await startRun(second.port(), steps);
+    second.outputs.expect(ids.helper, { type: "object" });
+    ok(await second.port().begin({ playbookRunId: runId, step: 1, helperRunId: ids.helper }));
+    ok(await second.port().fail({ playbookRunId: runId, step: 1, reason: "Gave up." }));
+    second.outputs.submit(ids.helper, '{"late":true}');
+    expect(stepOf(second.service, ids.coordinator, 1)).toMatchObject({
+      status: "failed",
+      failure: { reason: "reported" },
+    });
+    ok(await second.port().begin({ playbookRunId: runId, step: 2, helperRunId: ids.helper }));
+    expect(stepOf(second.service, ids.coordinator, 2)?.status).toBe("running");
+  });
+
+  it("lets a failed step finish: a helper's corrected output settles a misfit, and the coordinator may complete it", async () => {
+    const { port, outputs, service } = harness();
+    const runId = await startRun(port());
+    outputs.expect(ids.helper, { type: "object" });
+    ok(await port().begin({ playbookRunId: runId, step: 1, helperRunId: ids.helper }));
+    outputs.submit(ids.helper, '{"verdict":"maybe"}');
+    expect(stepOf(service, ids.coordinator, 1)?.status).toBe("failed");
+    outputs.resetForGeneration(ids.helper, 2);
+    outputs.submit(ids.helper, '{"verdict":"ship"}');
+    expect(stepOf(service, ids.coordinator, 1)).toMatchObject({
+      status: "done",
+      result: { verdict: "ship" },
+    });
+
+    const other = await startRun(port());
+    ok(await port().begin({ playbookRunId: other, step: 1 }));
+    ok(await port().fail({ playbookRunId: other, step: 1, reason: "Tests failed." }));
+    ok(await port().complete({ playbookRunId: other, step: 1, json: '{"verdict":"hold"}' }));
+    const run = service.runsOf(ids.coordinator).find((entry) => entry.playbookRunId === other);
+    expect(run?.stepStates[0]).toMatchObject({ status: "done", result: { verdict: "hold" } });
+  });
+
+  it("lists a settled run as one line and a live run with its steps", async () => {
+    const { port } = harness();
+    const settled = await startRun(port());
+    ok(await port().stop({ playbookRunId: settled }));
+    const live = String(ok(await port().run({ name: "Review and ship" })).playbookRunId);
+    const runs = ok(await port().list()).runs as ReadonlyArray<Record<string, unknown>>;
+    const byId = (id: string) => runs.find((run) => run.playbookRunId === id);
+    expect(Object.keys(byId(settled) ?? {}).toSorted()).toEqual([
+      "live",
+      "name",
+      "playbookRunId",
+      "reason",
+      "settledAt",
+      "status",
+    ]);
+    expect(byId(live)).toMatchObject({ live: true, steps: expect.any(Array) });
+    // Read by id still returns a settled run's steps.
+    expect(ok(await port().read({ playbookRunId: settled })).run).toMatchObject({
+      steps: expect.any(Array),
+    });
+  });
+
+  it("a Project erase removes its playbooks, and a restarted host does not bring them back", async () => {
+    const { port, service, connection, path } = harness();
+    await startRun(port());
+    erasePurgedProjectData({ connection, projectId: ids.project, canvasIds: [] });
+    service.forgetProject(ids.project);
+    expect(service.playbooksOf(ids.project)).toEqual([]);
+    expect(harness(path).service.playbooksOf(ids.project)).toEqual([]);
+  });
+
+  it("refuses a name that redaction makes longer than its limit", async () => {
+    const { port } = harness(undefined, undefined, (text) =>
+      text.replaceAll("sk-live-SECRET", "[a secret was removed here]"),
+    );
+    const name = `${"n".repeat(50)}sk-live-SECRET`;
+    expect(await port().save({ name, steps: reviewSteps, replace: false })).toMatchObject({
+      status: "refused",
+      error: "invalid-name",
+    });
   });
 
   it("each run operation acts only on the run it names", async () => {

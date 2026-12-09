@@ -404,11 +404,13 @@ export function wireWorkspace(deps: WorkspaceDependencies) {
           return false;
         }
       },
-      acceptedOutput: (helperRunId) => {
+      helperOutput: (helperRunId) => {
         const entry = deps.structuredOutputs.read(helperRunId);
-        return entry?.submittedAt === undefined
-          ? undefined
-          : { output: entry.output, submittedAt: entry.submittedAt };
+        if (entry?.delegation === undefined) return undefined;
+        return {
+          delegation: entry.delegation,
+          ...(entry.submittedAt === undefined ? {} : { accepted: { output: entry.output } }),
+        };
       },
       redact: (text) => redactSecretsAndPrivateKeys(redactHostSecrets(text)),
       now: () => Date.now(),

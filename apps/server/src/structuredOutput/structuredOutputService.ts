@@ -51,6 +51,11 @@ export function framedStructuredOutputWaitBytes(value: unknown): number {
 export interface StoredStructuredOutput {
   readonly schema: Readonly<Record<string, unknown>>;
   readonly generation?: number;
+  /**
+   * Which delegation or follow-up this entry belongs to, counted up by the
+   * store. An output always belongs to the latest one, since each clears it.
+   */
+  readonly delegation?: number;
   readonly output?: unknown;
   readonly submittedAt?: string;
 }
@@ -64,6 +69,7 @@ export class StructuredOutputStore {
   readonly #waiters = new Map<string, Set<() => void>>();
   readonly #acceptListeners = new Set<(targetId: string, output: unknown) => void>();
   readonly #clock: () => string;
+  #delegations = 0;
 
   constructor(options?: { readonly clock?: () => string }) {
     this.#clock = options?.clock ?? (() => new Date().toISOString());
@@ -83,6 +89,7 @@ export class StructuredOutputStore {
     this.#entries.set(targetId, {
       schema,
       ...(generation === undefined ? {} : { generation }),
+      delegation: (this.#delegations += 1),
     });
   }
 
@@ -113,6 +120,7 @@ export class StructuredOutputStore {
     this.#entries.set(targetId, {
       schema: entry.schema,
       generation: nextGeneration,
+      delegation: (this.#delegations += 1),
     });
   }
 
@@ -173,6 +181,7 @@ export class StructuredOutputStore {
     this.#entries.set(targetId, {
       schema: entry.schema,
       ...(entry.generation === undefined ? {} : { generation: entry.generation }),
+      ...(entry.delegation === undefined ? {} : { delegation: entry.delegation }),
       output: parsed,
       submittedAt: this.#clock(),
     });

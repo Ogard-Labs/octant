@@ -1276,9 +1276,9 @@ A person may ask a coordinator to save a multi-step plan as a playbook, journale
 
 - The coordinator's agent runs it through `octant_playbooks`, starting each helper with `octant_agents`; there is no host-run engine, and a run starts no thread and takes no level.
 - Saving, deleting, starting and driving a run are refused in Plan, ask under Strict, and show no card otherwise. Only a current coordinator gets the tool; a profile with an allowlist must name it.
-- A step's result must match its schema; a keyword the host cannot check is refused at save. A helper's accepted output is journaled as its step's result at once.
+- A step's result must match its schema; a keyword the host cannot check, or cannot apply as written, is refused at save. A helper's accepted output is journaled as its step's result at once, one delegation's output fills one step, and a failed step may be begun again or completed.
 - An ask step asks at every level; the person answers or withdraws it, or an agent at Full access where its author allowed it. A timeout or withdrawal records it unanswered.
-- A coordinator may have several live runs. After a restart, and when a step changes, the host wakes an idle coordinator under its wake bounds and switch; each turn carries the runs' states as host facts only.
+- A coordinator may have several live runs. After a restart, and when a step changes, the host wakes an idle coordinator under its wake bounds and switch, keeping a held-back change queued; each turn carries the runs' states as host facts only.
 - Steps per playbook, playbooks per Project and bytes per result are settings with defaults and no ceiling, kept in a host-wide settings document of their own (not the agent run settings the window reads at start) that the server reads on every save and result.
 
 Not built yet:

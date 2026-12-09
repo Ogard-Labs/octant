@@ -616,22 +616,35 @@ each step's helper through `octant_agents` and drives the run with
 - **Who may do what.** Only a Code thread that is a coordinator at that call
   gets `octant_playbooks`, and it re-reads the role on every call; helpers and
   workers never get it. A profile with a tool allowlist must name the tool;
-  every other profile gets it. `list` and `read` mark the thread; a write answers with host facts only (run id, step numbers, states, attempts and helper run ids), never a result, failure text or title, so it marks nothing. `save`,
-  `delete`, `run`, `begin`, `complete`, `fail` and `stop` are refused in Plan
-  (hard line: Plan is read-only), ask under Strict below Full access, and show
-  no card otherwise, as Octant's other tool writes do. `ask` records the
-  question and shows no card.
+  every other profile gets it. `list` and `read` mark the thread; a write answers with host facts only (run id, step numbers, states, attempts and helper run ids), never a result, failure text or title, so it marks nothing. `list`
+  gives a settled run as one line (id, name, state, reason and when); `read` by
+  run id gives any run's steps and results. Every write is refused in Plan
+  (hard line: Plan is read-only). `save`, `delete`, `run`, `begin`,
+  `complete`, `fail` and `stop` ask under Strict below Full access, and show
+  no card otherwise, Strict at Full access included, as Octant's other tool
+  writes do. `ask` records the question and shows no card.
 - **No higher level.** A run starts no thread and no turn, and the tool takes no
   level, model or authority. Each helper starts through `octant_agents`, clamped
   to the coordinator's live grant. `begin` binds a step only to a helper that is
-  this thread's own child run, and to one step at a time; an output an earlier step already recorded is never used again.
+  this thread's own child run, and to one step at a time. One delegation's
+  output fills at most one step: `begin` takes an output the helper already
+  gave only when no step was bound to that delegation before, so an output an
+  earlier step already recorded, or one that arrived after the coordinator
+  failed its step, is never used again. To reuse a helper, the coordinator
+  follows it up for the new step; its tool help says to delegate with the
+  step's result schema as the helper's output schema.
 - **Typed results, journaled at once.** A step's result must match its schema
   and fit the person's result-size setting. A schema keyword the host cannot
-  check is refused by name when the playbook is saved. A helper bound to a step
+  check, or a keyword whose value the check would not apply as written (a
+  `required` that is not a list of names, a `minimum` that is not a number),
+  is refused by name when the playbook is saved. A helper bound to a step
   completes it itself: the moment the host accepts the helper's output, the step
   is journaled `done` with it, so a restart loses no accepted output. An output
-  that does not fit records the step `failed` with its field errors. The
-  coordinator may also `complete` or `fail` a step itself. A step may start only
+  that does not fit records the step `failed` with its field errors, and the
+  helper's corrected output, after a follow-up, still completes it. The
+  coordinator may also `complete` or `fail` a step itself; a failed step may be
+  begun again or completed, so a run is never stuck on one. A `fail` reason
+  past 240 characters is cut, and the tool help says so. A step may start only
   once every step it comes `after` is settled (done or unanswered).
 - **An ask step.** A step written as an ask pauses the run until it is answered
   with one of its choices and, where the author allows, a reason. It asks at
@@ -655,7 +668,12 @@ each step's helper through `octant_agents` and drives the run with
   while the coordinator is idle, the host wakes the coordinator through its
   ordinary wake path, under its round and hourly bounds and the thread's wake
   switch; each wake is journaled as other coordinator wakes are. A change while
-  the coordinator works waits until it is idle.
+  the coordinator works waits until it is idle, and a change a bound holds back
+  stays queued and wakes the coordinator once the bound allows it. A run's
+  wakes count against the rounds like any wake: under the default 10 rounds a
+  run moves about ten wakes past the person's last turn, so a longer run waits
+  for the person to run a turn or raise the rounds (up to 100). The rounds are
+  that setting the person can lift, so the bound names no hard line.
 - **Bounds are settings.** Steps per playbook (16), playbooks per Project (32)
   and bytes per step result (32,768) are settings with those defaults and no
   ceiling. They are a host-wide settings document of their own, journaled as
