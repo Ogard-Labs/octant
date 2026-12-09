@@ -10361,6 +10361,20 @@ describe("Claude background work", () => {
           acquired.connection.steer!({ sessionId, message: "during settle" }),
         ),
       ).toBe("unsupported");
+      const refusedSend = await Effect.runPromise(
+        Effect.flip(
+          acquired.connection.send({
+            sessionId,
+            prompt: "send during settle",
+            attachments: [],
+            tools: [],
+          }),
+        ),
+      );
+      expect(refusedSend).toMatchObject({
+        category: "unavailable",
+        message: "Claude is finishing the current turn. Retry once it ends.",
+      });
       query.settlingResult = false;
       await query.emit(completed(sdk));
       await collected;

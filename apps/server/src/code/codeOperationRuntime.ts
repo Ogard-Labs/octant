@@ -919,6 +919,8 @@ export interface CodeOperationRuntimeOptions {
     /** The level of the turn that scheduled the move; its follow-up runs no higher. */
     readonly continuationLevel?: CodeThread["executionPolicy"];
     readonly continuationWithheld?: ContinuationWithheld;
+    /** True when the scheduling turn was an admitted local coordinator host turn. */
+    readonly coordinatorHostTurn?: true;
     /** False when the turn stopped, was interrupted or failed: then nothing moves. */
     readonly turnCompleted: boolean;
   }) => Promise<void>;
@@ -8963,6 +8965,9 @@ class RuntimeTurnController implements CodeOperationTurnPort {
               ...(move.continuationWithheld === undefined
                 ? {}
                 : { continuationWithheld: move.continuationWithheld }),
+              ...(active.coordinatorHostTurn === true && active.routineRun === undefined
+                ? { coordinatorHostTurn: true as const }
+                : {}),
               turnCompleted: active.state === "completed",
             })
             .catch(() => undefined);

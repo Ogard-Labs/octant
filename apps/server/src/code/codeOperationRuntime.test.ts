@@ -24131,8 +24131,10 @@ describe("pull request line notes runtime admission", () => {
       host.close();
     }
   });
+});
 
-  it("gates coordinator host-turn browser profiles, sign-in, contributed tools, and hasUnattendedHostTurn on the explicit coordinatorHostTurn opt-in", async () => {
+describe("coordinator host-turn admission", () => {
+  it("admits coordinator host-turn browser profiles, sign-in, and contributed secret tools only for explicitly opted-in non-routine turns", async () => {
     const coordinator = decodeCodeThread({
       ...thread(),
       executionPolicy: "full-access",
@@ -24157,6 +24159,7 @@ describe("pull request line notes runtime admission", () => {
         actionId: "90000000-0000-4000-8000-000000000012",
         correlationId: "90000000-0000-4000-8000-000000000013",
         authority,
+        presentation: "native-live",
         policy: {
           profileMode: "isolated",
           profile: { kind: "personal" },
@@ -24182,13 +24185,18 @@ describe("pull request line notes runtime admission", () => {
     ) => {
       const queue = Effect.runSync(Queue.unbounded<ProviderRuntimeEvent>());
       const provider = providerConnection(queue);
-      const create = vi.fn(async () => page);
+      let opened = false;
+      const create = vi.fn(async () => {
+        opened = true;
+        return page;
+      });
       const fixture = runtimeFixture({
         provider: providerDriver(provider),
         approvalValidator: false,
         browserAutomation: {
           resolveAuthority: () => authority,
-          inspectThread: () => ({ status: "ready", threadId: threadId as never, evidence: [] }),
+          inspectThread: () =>
+            opened ? page : { status: "ready", threadId: threadId as never, evidence: [] },
           create,
           act: vi.fn(async () => page),
           releaseThread: vi.fn(async () => page),
@@ -24259,7 +24267,31 @@ describe("pull request line notes runtime admission", () => {
           { timeout: 5000 },
         );
         await Effect.runPromise(
-          Queue.offer(queue, providerEvent({ kind: "completed", sequence: 2 })),
+          Queue.offer(
+            queue,
+            providerEvent({
+              kind: "tool-request",
+              requestId: `sign-in-${String(opNumber)}`,
+              toolName: "octant_browser",
+              inputJson: JSON.stringify({
+                operation: "sign-in",
+                reason: "Sign in to staging",
+              }),
+            }),
+          ),
+        );
+        await vi.waitFor(
+          () =>
+            expect(provider.answerTool).toHaveBeenCalledWith(
+              expect.objectContaining({
+                requestId: `sign-in-${String(opNumber)}`,
+                isError: expectError,
+              }),
+            ),
+          { timeout: 5000 },
+        );
+        await Effect.runPromise(
+          Queue.offer(queue, providerEvent({ kind: "completed", sequence: 3 })),
         );
         await vi.waitFor(
           () => expect(fixture.runtime.turnInProgress?.(String(threadId))).toBe(false),
@@ -24276,12 +24308,14 @@ describe("pull request line notes runtime admission", () => {
     const unflagged = await runOne(81, true);
     expect(unflagged.unattendedDuringTurn).toBe(true);
     expect(unflagged.created).toBe(0);
+    expect(openSignIn).not.toHaveBeenCalled();
     expect(contributed.at(-1)).toEqual({ routineRun: false });
 
     // 2. Explicitly flagged local coordinator host turn: admitted.
     const flagged = await runOne(82, false, { coordinatorHostTurn: true });
     expect(flagged.unattendedDuringTurn).toBe(false);
     expect(flagged.created).toBe(1);
+    expect(openSignIn).toHaveBeenCalledTimes(1);
     expect(contributed.at(-1)).toEqual({ coordinatorHostTurn: true, routineRun: false });
 
     // 3. Routine run on the coordinator thread stays refused even if flagged.
@@ -24294,6 +24328,7 @@ describe("pull request line notes runtime admission", () => {
     });
     expect(routine.unattendedDuringTurn).toBe(true);
     expect(routine.created).toBe(0);
+    expect(openSignIn).toHaveBeenCalledTimes(1);
     expect(contributed.at(-1)).toEqual({ routineRun: true });
   });
 });

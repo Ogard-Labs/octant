@@ -2343,7 +2343,7 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
                   // thread's grant, so it can only narrow.
                   executionPolicy,
                 },
-                isRoutineHostScope(windowId) ? { coordinatorHostTurn: true } : undefined,
+                input.coordinatorHostTurn === true ? { coordinatorHostTurn: true } : undefined,
               );
               if (result.kind === "operation-failed") {
                 return { status: "refused", reason: result.failure.message };

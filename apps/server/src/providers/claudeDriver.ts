@@ -6010,7 +6010,6 @@ function makeConnection(
           state.appToolsEnabled = input.tools.length > 0;
           state.pendingTurns += 1;
           state.turnGeneration += 1;
-          state.startedSteerTurns = 0;
           state.hookDeliveries.push(delivery);
           reportBackgroundWork(state);
         }).pipe(
