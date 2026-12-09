@@ -74,6 +74,7 @@ function harness(
   path = storePath(),
   clock = { now: Date.parse("2026-12-09T10:00:00.000Z") },
   redact: (text: string) => string = (text) => text.replaceAll("sk-live-SECRET", "[redacted]"),
+  limits = DEFAULT_PLAYBOOK_LIMITS,
 ) {
   const opened = openJournal(path);
   const outputs = new StructuredOutputStore({
@@ -85,7 +86,7 @@ function harness(
   ]);
   const service = new PlaybookService({
     store: new JournalPlaybookStore({ journal: opened.journal, uuid }),
-    limits: () => DEFAULT_PLAYBOOK_LIMITS,
+    limits: () => limits,
     isOwnHelper: (helperRunId, threadId) => helpers.get(helperRunId) === threadId,
     helperOutput: (helperRunId) => {
       const entry = outputs.read(helperRunId);
@@ -276,6 +277,32 @@ describe("PlaybookService", () => {
       readonly definition?: unknown;
     };
     expect(one.definition).toEqual(large[15]);
+  });
+
+  it("reads a step's definition even when its result alone nearly fills a tool result", async () => {
+    const { port } = harness(undefined, undefined, undefined, {
+      ...DEFAULT_PLAYBOOK_LIMITS,
+      resultBytes: 100_000,
+    });
+    const steps = [
+      {
+        title: "Gather",
+        instructions: "i".repeat(4_000),
+        kind: "work",
+        resultSchema: { type: "object", description: "d".repeat(8_000) },
+      },
+    ];
+    const runId = await startRun(port(), steps);
+    ok(
+      await port().complete({
+        playbookRunId: runId,
+        step: 1,
+        json: JSON.stringify({ notes: "n".repeat(60_000) }),
+      }),
+    );
+    const read = ok(await port().read({ playbookRunId: runId, step: 1 }));
+    expect(JSON.stringify(read).length).toBeLessThanOrEqual(MAX_PROVIDER_TOOL_RESULT_BYTES);
+    expect((read.step as { readonly definition?: unknown }).definition).toEqual(steps[0]);
   });
 
   it("refuses a result that misfits its step without quoting the step's schema", async () => {

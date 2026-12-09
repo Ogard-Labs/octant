@@ -606,7 +606,7 @@ export class PlaybookService {
     const count = outcome.details?.length ?? 0;
     return refused(
       "result-mismatch",
-      `${outcome.message} ${count === 1 ? "1 field does" : `${String(count)} fields do`} not fit. Read { playbookRunId, step } for the schema the result must fit.`,
+      `${outcome.message} The schema check found ${count === 1 ? "1 error" : `${String(count)} errors`}. Read { playbookRunId, step } for the schema the result must fit.`,
     );
   }
 
@@ -781,8 +781,22 @@ function runStepRead(
 ): Readonly<Record<string, unknown>> | undefined {
   const definition = run.steps[step - 1];
   if (definition === undefined) return undefined;
-  const state = run.stepStates.find((entry) => entry.step === step);
-  return { ...(state ?? { step, status: "pending", attempt: 0 }), definition };
+  const state = run.stepStates.find((entry) => entry.step === step) ?? {
+    step,
+    status: "pending",
+    attempt: 0,
+  };
+  // The definition goes first, and a result too large to fit beside it is left
+  // out: the result setting has no ceiling, and a cut-off answer must not lose
+  // the step the run started with.
+  const whole = { definition, ...state };
+  if (JSON.stringify(whole).length <= MAX_RUN_READ_CHARACTERS) return whole;
+  const { result: _result, ...withoutResult } = state;
+  return {
+    definition,
+    ...withoutResult,
+    note: "The step's result is too large to show beside its definition.",
+  };
 }
 
 /** Room left in one tool result for a run read, below the provider's limit. */
