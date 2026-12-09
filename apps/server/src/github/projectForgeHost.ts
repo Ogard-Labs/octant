@@ -12,6 +12,6 @@ export type ProjectForgeHost =
 /** The line a person or agent reads when a Project's host is signed out. */
 export function signedOutRemediation(host: string | undefined): string {
   return host === undefined
-    ? "This Project's GitHub host is not signed in. Run gh auth login --hostname HOST for the host its remote names."
+    ? "Not signed in to GitHub for this Project. Run gh auth login --hostname with the address its remote names."
     : `Not signed in to ${host}. Run gh auth login --hostname ${host}.`;
 }

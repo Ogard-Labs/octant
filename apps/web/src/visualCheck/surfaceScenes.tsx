@@ -1281,30 +1281,29 @@ function PullRequestMenuScene() {
 const ENTERPRISE_HOST = "github.acme.example";
 
 /**
- * The pull-request menu for a pull request on the Project's Enterprise host.
- * The scene settles only once its Open on GitHub link points at that host, so
+ * A pull request on the Project's Enterprise host, as its page shows it where
+ * no window actions are bound: the header's Open on GitHub is a plain link.
+ * The scene settles only once that link points at the Enterprise host, so
  * the picture stands for a link that opens there.
  */
-function EnterprisePullRequestMenuScene() {
+function EnterprisePullRequestScene() {
   const detail = SCENE_PULL_REQUEST_DETAIL_VIEW.detail;
   if (detail.state !== "observed") return null;
   return (
-    <PullRequestActionsContext.Provider value={SCENE_PULL_REQUEST_ACTIONS}>
-      <div className="visual-check__pane">
-        <ProjectPullRequestReviewPane
-          detail={{ ...detail, url: `https://${ENTERPRISE_HOST}/Ogard-Labs/octant/pull/42` }}
-          freshness={SCENE_PULL_REQUEST_DETAIL_VIEW.freshness}
-          layout="page"
-          linkedThreads={SCENE_PULL_REQUEST_DETAIL_VIEW.linkedThreads}
-          onMerge={async () => ({ status: "refused", reason: "not-open" })}
-          onOpenLinkedThread={noop}
-          onRefresh={noop}
-          onUnlinkFromThread={async () => ({ status: "ok" })}
-          pullRequestTarget={SCENE_PULL_REQUEST_DETAIL_VIEW.query}
-          updatedAt="2026-08-18T08:52:00.000Z"
-        />
-      </div>
-    </PullRequestActionsContext.Provider>
+    <div className="visual-check__pane">
+      <ProjectPullRequestReviewPane
+        detail={{ ...detail, url: `https://${ENTERPRISE_HOST}/Ogard-Labs/octant/pull/42` }}
+        freshness={SCENE_PULL_REQUEST_DETAIL_VIEW.freshness}
+        layout="page"
+        linkedThreads={SCENE_PULL_REQUEST_DETAIL_VIEW.linkedThreads}
+        onMerge={async () => ({ status: "refused", reason: "not-open" })}
+        onOpenLinkedThread={noop}
+        onRefresh={noop}
+        onUnlinkFromThread={async () => ({ status: "ok" })}
+        pullRequestTarget={SCENE_PULL_REQUEST_DETAIL_VIEW.query}
+        updatedAt="2026-08-18T08:52:00.000Z"
+      />
+    </div>
   );
 }
 
@@ -1448,9 +1447,9 @@ export const SURFACE_RENDERERS: ReadonlyArray<SurfaceRenderer> = [
     settled: drawn(".pr-detail__prose table"),
   },
   {
-    id: "pull-request-menu-enterprise",
-    render: () => <EnterprisePullRequestMenuScene />,
-    settled: drawn(`a.code-pr-review__github-link[href^="https://${ENTERPRISE_HOST}/"]`),
+    id: "pull-request-enterprise",
+    render: () => <EnterprisePullRequestScene />,
+    settled: drawn(`a[aria-label="Open on GitHub"][href^="https://${ENTERPRISE_HOST}/"]`),
   },
   {
     id: "pull-requests-signed-out-host",
