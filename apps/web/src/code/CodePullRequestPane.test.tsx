@@ -201,6 +201,41 @@ describe("CodePullRequestPane", () => {
     });
   });
 
+  it("commits nothing when what is staged changed after the form named it", async () => {
+    const moreStaged: typeof gitObservation = {
+      ...gitObservation,
+      status: [...gitObservation.status, { path: "src/agent.ts", index: "A", worktree: " " }],
+    } as never;
+    const client = codeClient();
+    client.executeOperation = vi.fn(async () => moreStaged) as never;
+    render(
+      <CodePullRequestPane
+        client={client}
+        createOperationId={() => ids.operation as never}
+        executionPolicy="full-access"
+        git={{
+          observation: gitObservation,
+          deliveryBranch: "feature/delivery",
+          baseBranch: "development",
+          remote: "origin",
+          createGitOperationId: () => ids.git as never,
+        }}
+        scope={scope}
+      />,
+    );
+    fireEvent.change(screen.getByLabelText("Pull request title"), {
+      target: { value: "Deliver Code panes" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Commit, push and create pull request" }));
+    expect(
+      await screen.findByText(/What is staged changed since this form was shown/),
+    ).toBeVisible();
+    const kinds = (client.executeOperation as ReturnType<typeof vi.fn>).mock.calls.map(
+      ([command]) => (command as { readonly kind: string }).kind,
+    );
+    expect(kinds).toEqual(["observe-git"]);
+  });
+
   it("says approval is unavailable, and sends nothing, when a gated thread has no way to ask", async () => {
     const client = codeClient();
     client.executeOperation = vi.fn(async () => gitObservation) as never;

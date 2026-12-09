@@ -1676,15 +1676,22 @@ function pushFailureText(result: CodeOperationResult): string {
   if (result.kind !== "git-mutation-state") return "The push did not complete.";
   const inShell = "Run the push in the shell to read Git's and the remote's own words.";
   if (result.state === "failed") {
-    const detail = result.detail ?? "";
+    // Lines the remote wrote (`remote: …`) never choose the category.
+    const detail = (result.detail ?? "")
+      .split("\n")
+      .filter((line) => !/^remote:/i.test(line))
+      .join("\n");
     if (result.unconfirmed === true) {
       return NETWORK_FAILURE.test(detail)
         ? `The push may not have reached the remote: the network failed before Git confirmed it. ${inShell}`
         : `The push may have reached the remote: the connection ended or the time limit ran out before Git confirmed it. ${inShell}`;
     }
-    const why = /\(non-fast-forward\)|\(fetch first\)|non-fast-forward/i.test(detail)
+    // The first line is the host's own category when Git reported a ref
+    // status (see `failedPush`); the rest is Git's stderr, which carries the
+    // remote's words, so only Git's own transport messages are read from it.
+    const why = /^push status: not a fast-forward$/m.test(detail.split("\n")[0] ?? "")
       ? "the remote branch has commits this checkout does not, so it is not a fast-forward"
-      : /\[remote rejected\]|pre-receive hook declined|protected branch/i.test(detail)
+      : /^push status: (?:refused by the remote|rejected)$/.test(detail.split("\n")[0] ?? "")
         ? "the remote refused it"
         : /Authentication failed|Permission denied|could not read (?:Username|Password)|returned error: 40[13]/i.test(
               detail,

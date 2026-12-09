@@ -613,6 +613,18 @@ function CreatePullRequest(
       return "The checkout's Git state could not be read, so nothing was committed or pushed.";
     }
     const nowStaged = current.status.filter((entry) => entry.index !== " " && entry.index !== "?");
+    // The commit is the one the form named: if what is staged changed since
+    // it was shown (an agent staged another file), nothing is committed.
+    const named = (entries: ReadonlyArray<{ readonly path: string; readonly index: string }>) =>
+      entries
+        .map((entry) => `${entry.index}\0${entry.path}`)
+        .sort()
+        .join("\n");
+    if (nowStaged.length > 0 && named(nowStaged) !== named(staged)) {
+      return stopped(
+        "What is staged changed since this form was shown, so nothing more was committed or pushed. Check the Git pane and try again.",
+      );
+    }
     if (nowStaged.length > 0) {
       const commit = {
         kind: "commit-git",

@@ -1864,9 +1864,26 @@ function stashedFailure(stderr: string, saved: string): GitMutationResult {
  * remote never confirmed, a timeout, no output at all) may have landed, so it
  * is reported unconfirmed and settled later by reading the remote branch.
  */
+/**
+ * Git's `--porcelain` push writes each ref's status to stdout, not stderr:
+ * `!` then `[rejected] (fetch first)` or `(non-fast-forward)` when the remote
+ * branch moved, `[remote rejected] (<the remote's reason>)` when the remote
+ * refused it. The host names the category on the detail's first line in its
+ * own words, so a caller never has to read the remote's.
+ */
+function pushRefusalCategory(stdout: string): string | undefined {
+  const status = /^!\t[^\t]*\t\[(rejected|remote rejected)\](?: \(([^)\n]*)\))?/m.exec(stdout);
+  if (status === null) return undefined;
+  if (status[1] === "remote rejected") return "push status: refused by the remote";
+  return /^(?:fetch first|non-fast-forward)$/.test(status[2] ?? "")
+    ? "push status: not a fast-forward"
+    : "push status: rejected";
+}
+
 function failedPush(result: CommandResult): GitMutationResult {
+  const category = pushRefusalCategory(result.stdout);
+  if (category !== undefined) return failedMutation(`${category}\n${result.stderr}`);
   const refused =
-    /^!\t[^\t]*\t\[(?:rejected|remote rejected)\]/m.test(result.stdout) ||
     /Authentication failed|Permission denied|could not read (?:Username|Password)|The requested URL returned error: 40[134]|Repository not found|does not appear to be a git repository/i.test(
       result.stderr,
     );
