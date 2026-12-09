@@ -284,6 +284,22 @@ async function nestedRepositoriesBelow(
   return found;
 }
 
+/**
+ * Settings for Git that runs with nobody watching (the background fetch and
+ * the automatic pull): no hook, file monitor or askpass program the
+ * repository or the person's configuration names runs from it. An empty
+ * `core.askPass` makes Git skip a configured one, and with prompts off it
+ * then fails instead of asking.
+ */
+const UNATTENDED_GIT_CONFIG: ReadonlyArray<string> = [
+  "-c",
+  "core.hooksPath=/dev/null",
+  "-c",
+  "core.fsmonitor=false",
+  "-c",
+  "core.askPass=",
+];
+
 export class GitMutationPort {
   readonly #dependencies: GitMutationDependencies;
   readonly #commandTimeoutMs: number;
@@ -611,8 +627,9 @@ export class GitMutationPort {
       readonly git: RemoteGit;
       readonly timeoutMs: number;
       /**
-       * The host's own fetch, which nobody asked for: no hook, file monitor
-       * or automatic maintenance the repository names runs from it. The
+       * The host's own fetch, which nobody asked for: no hook, file monitor,
+       * askpass program or automatic maintenance the repository or the
+       * person's configuration names runs from it. The
        * credential helpers, `core.sshCommand` and URL rewrites stay, because
        * the fetch cannot reach the remote without them.
        */
@@ -633,9 +650,7 @@ export class GitMutationPort {
       [
         "-C",
         input.checkoutRoot,
-        ...(input.background === true
-          ? ["-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false"]
-          : []),
+        ...(input.background === true ? UNATTENDED_GIT_CONFIG : []),
         "fetch",
         ...(input.background === true ? ["--no-auto-maintenance"] : []),
         "--quiet",
@@ -745,9 +760,20 @@ export class GitMutationPort {
     );
     if (ancestor.exitCode === 1) return { status: "rejected", reason: "not-fast-forward" };
     if (ancestor.exitCode !== 0) return failedMutation(ancestor.stderr);
+    // The automatic pull (it reuses the background fetch) runs with nobody
+    // watching, so it runs no `post-merge` hook or file monitor the
+    // repository names; the person's own Pull keeps their hooks.
     const merged = await this.#runRemote(
       input,
-      ["-C", input.checkoutRoot, "merge", "--ff-only", "--quiet", tracking],
+      [
+        "-C",
+        input.checkoutRoot,
+        ...(input.fetched === true ? UNATTENDED_GIT_CONFIG : []),
+        "merge",
+        "--ff-only",
+        "--quiet",
+        tracking,
+      ],
       signal,
     );
     if (merged.exitCode !== 0) return failedMutation(merged.stderr);

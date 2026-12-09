@@ -240,9 +240,76 @@ describe("GitMutationPort", () => {
           timeoutMs: 60_000,
         }),
       ).resolves.toEqual({ status: "failed", reason: "auth-failed" });
+
+      // A background fetch never runs an askpass program the person's
+      // configuration names, so it cannot open a sign-in prompt.
+      const marker = join(root, "askpass-ran");
+      const askPass = join(root, "askpass.sh");
+      writeFileSync(askPass, `#!/bin/sh\ntouch '${marker}'\necho secret\n`);
+      chmodSync(askPass, 0o755);
+      git(repository, "config", "core.askPass", askPass);
+      await expect(
+        port.fetchRemote({
+          checkoutRoot: repository,
+          remote: "guarded",
+          git: "host",
+          timeoutMs: 60_000,
+          background: true,
+        }),
+      ).resolves.toEqual({ status: "failed", reason: "auth-failed" });
+      expect(existsSync(marker)).toBe(false);
     } finally {
       await new Promise((resolve) => server.close(resolve));
     }
+  });
+
+  it("runs no post-merge hook on the automatic pull, and the person's own Pull keeps it", async () => {
+    const root = temporaryDirectory();
+    const repository = createRepository(root);
+    const remote = join(root, "remote.git");
+    execFileSync("git", ["init", "--bare", "--initial-branch=main", remote], { stdio: "ignore" });
+    git(repository, "remote", "add", "origin", remote);
+    git(repository, "push", "--quiet", "origin", "main");
+    const other = join(root, "other");
+    execFileSync("git", ["clone", "--quiet", "--branch", "main", remote, other], {
+      stdio: "ignore",
+    });
+    git(other, "config", "user.name", "Octant Test");
+    git(other, "config", "user.email", "test@octant.local");
+    const publish = (message: string) => {
+      git(other, "commit", "--allow-empty", "--message", message);
+      git(other, "push", "--quiet", "origin", "main");
+    };
+    const marker = join(root, "post-merge-ran");
+    const hook = join(repository, ".git", "hooks", "post-merge");
+    writeFileSync(hook, `#!/bin/sh\ntouch '${marker}'\n`);
+    chmodSync(hook, 0o755);
+    const port = new GitMutationPort(undefined, confinedOptions());
+    const pull = (fetched: boolean) =>
+      port.fastForward({
+        checkoutRoot: repository,
+        remote: "origin",
+        branch: "main",
+        expectedHeadOid: gitOutput(repository, "rev-parse", "HEAD").trim(),
+        git: "host",
+        timeoutMs: 60_000,
+        ...(fetched ? { fetched: true as const } : {}),
+      });
+
+    publish("For the automatic pull");
+    await port.fetchRemote({
+      checkoutRoot: repository,
+      remote: "origin",
+      git: "host",
+      timeoutMs: 60_000,
+      background: true,
+    });
+    await expect(pull(true)).resolves.toMatchObject({ status: "applied" });
+    expect(existsSync(marker)).toBe(false);
+
+    publish("For the person's Pull");
+    await expect(pull(false)).resolves.toMatchObject({ status: "applied" });
+    expect(existsSync(marker)).toBe(true);
   });
 
   it("moves nothing when the checkout changed branch while the pull was fetching", async () => {

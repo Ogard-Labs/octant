@@ -576,7 +576,10 @@ network read of its own (maintainer decision, 2026-12-07).
   so it runs no code the repository names beyond what reaching the remote
   needs: `-c core.hooksPath=/dev/null -c core.fsmonitor=false` and
   `--no-auto-maintenance` keep hooks (`reference-transaction` among them), the
-  file monitor and automatic `gc` or maintenance from running. Credential
+  file monitor and automatic `gc` or maintenance from running, and
+  `-c core.askPass=` keeps an askpass program the person's configuration names
+  from opening a prompt. The automatic pull's fast-forward runs with the same
+  `-c` settings, so no `post-merge` hook runs with nobody watching. Credential
   helpers, `core.sshCommand` and URL rewrites stay, because the fetch cannot
   reach the remote without them; a provider outside Strict that can write
   `.git/config` can therefore name a command the fetch runs, as it can for the
