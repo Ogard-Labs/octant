@@ -236,6 +236,7 @@ export class AgentRunSessionSupervisor implements AgentRunProcessSupervisorPort 
   async steer(input: {
     readonly runId: AgentRunId;
     readonly message: string;
+    readonly source?: "person" | "lead";
   }): Promise<"steered" | "unsupported"> {
     const owned = this.#sessions.get(input.runId);
     if (owned === undefined || owned.stopping || owned.settled) return "unsupported";

@@ -233,6 +233,7 @@ import type { ThreadTitleRequest } from "../automaticModels/threadTitle";
 import { WorkTurnFileObserver, type WorkTurnObservation } from "../work/workTurnFileObserver";
 import { threadWorkingDirectoryCurrent } from "../threadWorkingDirectoryAuthority";
 import { isRoutineHostScope } from "../routineHostScope";
+import { isCoordinatorHostTurn } from "../wiring/threadSecrets";
 import type { AutomaticCompactionSighting } from "../context/automaticCompaction";
 import type { RuntimeOutsideContentMarking } from "../context/runtimeOutsideContentMark";
 import type { RuntimeForgeChangeObserver } from "../shield/runtimeForgeChanges";
@@ -918,6 +919,8 @@ export interface CodeOperationRuntimeOptions {
     /** The level of the turn that scheduled the move; its follow-up runs no higher. */
     readonly continuationLevel?: CodeThread["executionPolicy"];
     readonly continuationWithheld?: ContinuationWithheld;
+    /** True when the scheduling turn was an admitted local coordinator host turn. */
+    readonly coordinatorHostTurn?: true;
     /** False when the turn stopped, was interrupted or failed: then nothing moves. */
     readonly turnCompleted: boolean;
   }) => Promise<void>;
@@ -954,6 +957,11 @@ export interface CodeOperationRuntimeOptions {
     /** The routine run this turn was started for, from the dispatcher only. */
     readonly routineRun?: AutomationRunReference;
     /**
+     * True when a local host-owned coordinator/worker start, wake, or
+     * continuation started this turn (never routines or peer-member actions).
+     */
+    readonly coordinatorHostTurn?: true;
+    /**
      * Asks the person, in the thread, to allow what `summary` names, as the
      * built-in tools ask. A set decides when to ask and what an answer covers.
      */
@@ -982,6 +990,11 @@ export interface CodeOperationRuntimeOptions {
     readonly readThread: () => CodeThread | undefined;
     /** The routine run this turn was started for, from the dispatcher only. */
     readonly routineRun?: AutomationRunReference;
+    /**
+     * True when a local host-owned coordinator/worker start, wake, or
+     * continuation started this turn (never routines or peer-member actions).
+     */
+    readonly coordinatorHostTurn?: true;
     readonly askPerson?: (
       summary: string,
       signal?: AbortSignal,
@@ -1510,6 +1523,12 @@ export interface CodeOperationRuntime {
    * person. A compaction is refused meanwhile.
    */
   turnInProgress?(threadId: string): boolean;
+  /**
+   * True when the thread currently runs a host-scope turn that is NOT an
+   * admitted local coordinator/worker turn (e.g. a routine, peer-member action,
+   * or benchmark), so Browser's service layer keeps it unattended.
+   */
+  hasUnattendedHostTurn?(threadId: string): boolean;
   /**
    * Whether a terminal of the thread is starting or running: a shell can hold
    * the thread's folder with no turn going.
@@ -2991,6 +3010,7 @@ export function createCodeOperationRuntime(
     threadWithActiveTurnPosture: (thread) => turns.threadWithActiveTurnPosture(thread),
     turnInProgress: (threadId) =>
       startingTurns.has(threadId) || turns.holdsTurn(threadId) || fileReviewLeases.has(threadId),
+    hasUnattendedHostTurn: (threadId) => turns.hasUnattendedHostTurn(threadId),
     terminalRunning: (threadId) => service.threadTerminalRunning(threadId),
     runningTerminalCounts: () => service.runningTerminalCounts(),
     endThreadTerminalsIn: (left) => service.endThreadTerminalsIn(left),
@@ -4050,6 +4070,12 @@ interface ActiveTurn {
   /** The routine run this turn was started for, from the dispatcher only. */
   readonly routineRun?: AutomationRunReference;
   /**
+   * True only for local host-owned coordinator/worker turn starts, wakes, and
+   * continuations (never routines, peer-member actions, PR review wakes, or
+   * benchmarks).
+   */
+  readonly coordinatorHostTurn?: true;
+  /**
    * Set when the dispatcher started this turn at the level its routine was
    * given; the thread's level does not narrow it (see {@link activeTurnLevel}).
    */
@@ -4413,6 +4439,15 @@ class RuntimeTurnController implements CodeOperationTurnPort {
     for (const command of this.#pending.values())
       if (String(command.threadId) === threadId) return true;
     return false;
+  }
+
+  hasUnattendedHostTurn(threadId: string): boolean {
+    const active = this.#active.get(threadId);
+    if (active === undefined) return false;
+    return (
+      isRoutineHostScope(active.windowId) &&
+      !(active.coordinatorHostTurn === true && active.routineRun === undefined)
+    );
   }
 
   noteStart(command: Extract<CodeOperationCommand, { kind: "start-provider-turn" }>): void {
@@ -5378,6 +5413,9 @@ class RuntimeTurnController implements CodeOperationTurnPort {
       windowId: input.windowId,
       thread: input.thread,
       ...(input.routineRun === undefined ? {} : { routineRun: input.routineRun }),
+      ...(input.coordinatorHostTurn === true && input.routineRun === undefined
+        ? { coordinatorHostTurn: true as const }
+        : {}),
       ...(input.routineRun !== undefined && command.executionPolicy !== undefined
         ? { routineLevel: true as const }
         : {}),
@@ -7748,6 +7786,10 @@ class RuntimeTurnController implements CodeOperationTurnPort {
     ) {
       return undefined;
     }
+    const isAdmittedCoordinatorHostTurn = (thread: CodeThread = active.thread) =>
+      active.coordinatorHostTurn === true &&
+      active.routineRun === undefined &&
+      isCoordinatorHostTurn(active.windowId, thread);
     if (active.serverTools !== undefined || active.serverPlacement !== undefined) {
       // The server tools and the few sets that touch only this host's
       // records: every other set reads or acts on a folder or a device of
@@ -7760,6 +7802,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
           thread: active.thread,
           readThread: () => this.#effectiveThread(active.windowId, active.thread.id),
           ...(active.routineRun === undefined ? {} : { routineRun: active.routineRun }),
+          ...(isAdmittedCoordinatorHostTurn() ? { coordinatorHostTurn: true as const } : {}),
           askPerson: (summary, signal, options) => {
             const bounded = boundProviderSummary(summary);
             return bounded === undefined
@@ -7998,6 +8041,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
             : {
                 browserProfiles: {
                   approvals: browserProfiles.approvals,
+                  ...(isAdmittedCoordinatorHostTurn() ? { allowUnattendedProfiles: true } : {}),
                   readBinding: (contextId: string) =>
                     active.abort.signal.aborted
                       ? undefined
@@ -8040,7 +8084,14 @@ class RuntimeTurnController implements CodeOperationTurnPort {
           },
           ...(this.#options.browserSignIn === undefined
             ? {}
-            : { browserSignIn: this.#options.browserSignIn }),
+            : {
+                browserSignIn: isAdmittedCoordinatorHostTurn()
+                  ? {
+                      ...this.#options.browserSignIn,
+                      refusal: () => undefined,
+                    }
+                  : this.#options.browserSignIn,
+              }),
           ...(browserSecret === undefined || active.routineRun !== undefined
             ? {}
             : {
@@ -8049,7 +8100,11 @@ class RuntimeTurnController implements CodeOperationTurnPort {
                   strict: () => browserSecret.resolveStrict(String(active.thread.id)),
                   ...(browserSecret.refusal === undefined
                     ? {}
-                    : { refusal: browserSecret.refusal }),
+                    : {
+                        refusal: isAdmittedCoordinatorHostTurn()
+                          ? () => undefined
+                          : browserSecret.refusal,
+                      }),
                   requestApproval: browserSecret.requestApproval,
                   caller: {
                     windowId: String(active.windowId),
@@ -8057,10 +8112,12 @@ class RuntimeTurnController implements CodeOperationTurnPort {
                     turnId: String(active.operationId),
                     authority: () => {
                       const current = this.#effectiveThread(active.windowId, active.thread.id);
+                      const coordinatorHostTurn =
+                        current !== undefined && isAdmittedCoordinatorHostTurn(current);
                       if (
                         current === undefined ||
                         active.abort.signal.aborted ||
-                        !browserSecret.windowCurrent(active.windowId) ||
+                        !(browserSecret.windowCurrent(active.windowId) || coordinatorHostTurn) ||
                         current.lifecycle !== "active" ||
                         current.executionPolicy === "plan" ||
                         String(current.projectId) !== String(active.thread.projectId) ||
@@ -8149,6 +8206,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
           folders: [active.providerRoot, ...active.extraFolders],
           operationId: String(active.operationId),
           ...(active.routineRun === undefined ? {} : { routineRun: active.routineRun }),
+          ...(isAdmittedCoordinatorHostTurn() ? { coordinatorHostTurn: true as const } : {}),
           askPerson: (summary, signal, options) => {
             const bounded = boundProviderSummary(summary);
             return bounded === undefined
@@ -8907,6 +8965,9 @@ class RuntimeTurnController implements CodeOperationTurnPort {
               ...(move.continuationWithheld === undefined
                 ? {}
                 : { continuationWithheld: move.continuationWithheld }),
+              ...(active.coordinatorHostTurn === true && active.routineRun === undefined
+                ? { coordinatorHostTurn: true as const }
+                : {}),
               turnCompleted: active.state === "completed",
             })
             .catch(() => undefined);

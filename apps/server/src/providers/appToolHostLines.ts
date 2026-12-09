@@ -31,7 +31,7 @@ export interface OfferedAppTool {
  */
 const GUIDE_LINES: Readonly<Record<string, string>> = {
   octant_agents:
-    "Delegate part of the task to a child run with octant_agents, on another provider or model when that suits it better; its capabilities operation lists the targets.",
+    "Delegate part of the task with octant_agents, on another provider or model when that suits it; steer running children with steer, and list targets with capabilities.",
   octant_android:
     "Boot and drive Android emulators with octant_android, which shows them in Octant's pane; never start an emulator window yourself.",
   octant_apple:
@@ -81,11 +81,11 @@ const GUIDE_LINES: Readonly<Record<string, string>> = {
   octant_playbooks:
     "As a coordinator, save a multi-step plan as a playbook and run it step by step with octant_playbooks; start each step's helper with octant_agents.",
   octant_request_secret:
-    "For a login, token, PIN, pairing code, or sudo password only the person can give (including to sign in and test for them), open octant_request_secret instead of asking in chat or handing off; not for access you have.",
+    "For a login, token, OTP, PIN, pairing code, or sudo password only the person can give (including to sign in and test for them), open octant_request_secret instead of asking in chat or handing off; not for access you have.",
   octant_routines:
     "Use octant_routines to manage Project routines and runs, or in Work to resume after a PR merges.",
   octant_send_to_user:
-    "Show a verbatim Markdown message mid-turn (draft, code, or question context) with octant_send_to_user; do not repeat it later.",
+    "Show a verbatim Markdown message mid-turn (draft, code, question context, or heads-up before an external prompt) with octant_send_to_user; do not repeat it later.",
   octant_side_chat_list_files:
     "List the files of the thread this side chat is about with octant_side_chat_list_files.",
   octant_side_chat_read_file:

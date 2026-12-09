@@ -15878,6 +15878,7 @@ function runtimeFixture(options: {
   provider?: ProviderDriver | undefined;
   browserAutomation?: Parameters<typeof createCodeOperationRuntime>[0]["browserAutomation"];
   browserProfiles?: Parameters<typeof createCodeOperationRuntime>[0]["browserProfiles"];
+  browserSignIn?: Parameters<typeof createCodeOperationRuntime>[0]["browserSignIn"];
   resolveSideChatReturns?: Parameters<
     typeof createCodeOperationRuntime
   >[0]["resolveSideChatReturns"];
@@ -16480,6 +16481,7 @@ function runtimeFixture(options: {
               }),
         }),
     ...(options.browserProfiles === undefined ? {} : { browserProfiles: options.browserProfiles }),
+    ...(options.browserSignIn === undefined ? {} : { browserSignIn: options.browserSignIn }),
     ...(options.appleToolchain === undefined ? {} : { appleToolchain: options.appleToolchain }),
     ...(options.planner === undefined ? {} : { planner: options.planner }),
     ...(options.supportsModelSwitch === undefined
@@ -24128,6 +24130,206 @@ describe("pull request line notes runtime admission", () => {
       await host.runtime.close();
       host.close();
     }
+  });
+});
+
+describe("coordinator host-turn admission", () => {
+  it("admits coordinator host-turn browser profiles, sign-in, and contributed secret tools only for explicitly opted-in non-routine turns", async () => {
+    const coordinator = decodeCodeThread({
+      ...thread(),
+      executionPolicy: "full-access",
+      coordinator: true,
+    });
+    const authority = decodeToolActionAuthority({
+      hostId: "90000000-0000-4000-8000-000000000001",
+      mode: "code",
+      projectId: coordinator.projectId,
+      rootId: "90000000-0000-4000-8000-000000000009",
+      worktreeId: checkoutId,
+      providerInstanceId: coordinator.providerInstanceId,
+      extension: { kind: "core" },
+    });
+    const page = decodeBrowserAutomationSnapshot({
+      status: "running",
+      threadId,
+      evidence: [],
+      context: {
+        contextId: "90000000-0000-4000-8000-000000000011",
+        threadId,
+        actionId: "90000000-0000-4000-8000-000000000012",
+        correlationId: "90000000-0000-4000-8000-000000000013",
+        authority,
+        presentation: "native-live",
+        policy: {
+          profileMode: "isolated",
+          profile: { kind: "personal" },
+          allowedOrigins: ["https://staging.example.com"],
+          credentialFieldProtection: true,
+          maxConcurrentTabs: 1,
+          sessionTimeoutMs: 600000,
+        },
+        state: "active",
+        createdAt: now,
+      },
+    });
+    const contributed: Array<{
+      readonly coordinatorHostTurn?: true;
+      readonly routineRun: boolean;
+    }> = [];
+    const openSignIn = vi.fn(async () => "approved" as const);
+    const approveProfile = vi.fn(async () => "approved" as const);
+    const runOne = async (
+      opNumber: number,
+      expectError: boolean,
+      executeOptions?: Parameters<ReturnType<typeof runtimeFixture>["runtime"]["execute"]>[2],
+    ) => {
+      const queue = Effect.runSync(Queue.unbounded<ProviderRuntimeEvent>());
+      const provider = providerConnection(queue);
+      let opened = false;
+      const create = vi.fn(async () => {
+        opened = true;
+        return page;
+      });
+      const fixture = runtimeFixture({
+        provider: providerDriver(provider),
+        approvalValidator: false,
+        browserAutomation: {
+          resolveAuthority: () => authority,
+          inspectThread: () =>
+            opened ? page : { status: "ready", threadId: threadId as never, evidence: [] },
+          create,
+          act: vi.fn(async () => page),
+          releaseThread: vi.fn(async () => page),
+        },
+        browserProfiles: {
+          approvals: {
+            request: approveProfile,
+            isRemembered: () => false,
+            isUnattendedScope: () => true,
+          },
+          readBinding: () => undefined,
+          rememberBinding: () => undefined,
+          forgetBinding: () => undefined,
+        },
+        browserSignIn: {
+          refusal: () => "Sign-in needs a live window.",
+          request: openSignIn,
+        },
+        contributedTools: (input) => {
+          contributed.push({
+            ...(input.coordinatorHostTurn === undefined
+              ? {}
+              : { coordinatorHostTurn: input.coordinatorHostTurn }),
+            routineRun: input.routineRun !== undefined,
+          });
+          return undefined;
+        },
+      });
+      fixture.setThread(coordinator);
+      try {
+        await fixture.runtime.execute(
+          ROUTINE_HOST_SCOPE_ID,
+          {
+            kind: "start-provider-turn",
+            operationId: operationId(opNumber),
+            threadId,
+            checkoutId,
+            sessionId,
+            prompt: fixture.prompt,
+          },
+          executeOptions,
+        );
+        await vi.waitFor(() => expect(provider.send).toHaveBeenCalledOnce(), { timeout: 5000 });
+        const unattendedDuringTurn = fixture.runtime.hasUnattendedHostTurn?.(String(threadId));
+        await Effect.runPromise(
+          Queue.offer(
+            queue,
+            providerEvent({
+              kind: "tool-request",
+              requestId: `open-profile-${String(opNumber)}`,
+              toolName: "octant_browser",
+              inputJson: JSON.stringify({
+                operation: "navigate",
+                url: "https://staging.example.com/login",
+                profile: "personal",
+              }),
+            }),
+          ),
+        );
+        await vi.waitFor(
+          () =>
+            expect(provider.answerTool).toHaveBeenCalledWith(
+              expect.objectContaining({
+                requestId: `open-profile-${String(opNumber)}`,
+                isError: expectError,
+              }),
+            ),
+          { timeout: 5000 },
+        );
+        await Effect.runPromise(
+          Queue.offer(
+            queue,
+            providerEvent({
+              kind: "tool-request",
+              requestId: `sign-in-${String(opNumber)}`,
+              toolName: "octant_browser",
+              inputJson: JSON.stringify({
+                operation: "sign-in",
+                reason: "Sign in to staging",
+              }),
+            }),
+          ),
+        );
+        await vi.waitFor(
+          () =>
+            expect(provider.answerTool).toHaveBeenCalledWith(
+              expect.objectContaining({
+                requestId: `sign-in-${String(opNumber)}`,
+                isError: expectError,
+              }),
+            ),
+          { timeout: 5000 },
+        );
+        await Effect.runPromise(
+          Queue.offer(queue, providerEvent({ kind: "completed", sequence: 3 })),
+        );
+        await vi.waitFor(
+          () => expect(fixture.runtime.turnInProgress?.(String(threadId))).toBe(false),
+          { timeout: 5000 },
+        );
+        return { unattendedDuringTurn, created: create.mock.calls.length };
+      } finally {
+        await fixture.runtime.close();
+        fixture.close();
+      }
+    };
+
+    // 1. Unflagged host-scope turn (e.g. peer-member thread action): refused at both layers.
+    const unflagged = await runOne(81, true);
+    expect(unflagged.unattendedDuringTurn).toBe(true);
+    expect(unflagged.created).toBe(0);
+    expect(openSignIn).not.toHaveBeenCalled();
+    expect(contributed.at(-1)).toEqual({ routineRun: false });
+
+    // 2. Explicitly flagged local coordinator host turn: admitted.
+    const flagged = await runOne(82, false, { coordinatorHostTurn: true });
+    expect(flagged.unattendedDuringTurn).toBe(false);
+    expect(flagged.created).toBe(1);
+    expect(openSignIn).toHaveBeenCalledTimes(1);
+    expect(contributed.at(-1)).toEqual({ coordinatorHostTurn: true, routineRun: false });
+
+    // 3. Routine run on the coordinator thread stays refused even if flagged.
+    const routine = await runOne(83, true, {
+      coordinatorHostTurn: true,
+      routineRun: {
+        automationId: "90000000-0000-4000-8000-0000000000c1" as never,
+        runId: "90000000-0000-4000-8000-0000000000c2" as never,
+      },
+    });
+    expect(routine.unattendedDuringTurn).toBe(true);
+    expect(routine.created).toBe(0);
+    expect(openSignIn).toHaveBeenCalledTimes(1);
+    expect(contributed.at(-1)).toEqual({ routineRun: true });
   });
 });
 

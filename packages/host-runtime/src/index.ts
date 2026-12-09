@@ -94,6 +94,7 @@ export {
   encodeLinkedSecretPointer,
   isLinkedSecretMaterial,
   isLinkedSecretStoreKind,
+  isOnePasswordOtpReference,
   LINKED_SECRET_STORE_KINDS,
   linkedSecretStoresStatePath,
   makeLinkedSecretStores,

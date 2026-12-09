@@ -222,11 +222,13 @@ export interface BrowserAutomationServiceOptions {
     readonly recordStep?: (input: RecordBrowserStepInput) => void;
   };
   /**
-   * Whether a scope is the host acting for a routine, a goal loop, or a
-   * subagent's delivered result. Nobody sits there, so such a scope never opens
-   * a signed-in page.
+   * Whether a scope is the host acting for a routine, a goal loop, or another
+   * unattended host turn. Nobody sits there, so such a scope never opens a
+   * signed-in page. Coordinator threads and their workers are interactive
+   * host-started turns whose cards appear in the worker, Needs you, and the
+   * coordinator's Worker requests stack, so `threadId` lets the host admit them.
    */
-  readonly isUnattendedScope?: (windowId: WindowId) => boolean;
+  readonly isUnattendedScope?: (windowId: WindowId, threadId?: BrowserThreadId) => boolean;
   /**
    * Whether the person's "Let agents download files" switch is on. Absent, off:
    * no download is ever held.
@@ -551,7 +553,7 @@ export class BrowserAutomationService {
     | ((input: RecordExternalContentIngestionInput) => ExternalContentIngestionResult)
     | undefined;
   readonly #captures: BrowserAutomationServiceOptions["captures"];
-  readonly #isUnattendedScope: (windowId: WindowId) => boolean;
+  readonly #isUnattendedScope: (windowId: WindowId, threadId?: BrowserThreadId) => boolean;
   readonly #agentDownloadsEnabled: () => boolean;
   readonly #transferLimits: () => BrowserTransferLimits;
   readonly #waitLimitMs: () => number;
@@ -4204,7 +4206,7 @@ export class BrowserAutomationService {
     >;
   }): Promise<BrowserAutomationFailure | undefined> {
     if (storedBrowserProfile(input.policy.profile) === undefined) return undefined;
-    const caller: BrowserProfileCaller = this.#isUnattendedScope(input.windowId)
+    const caller: BrowserProfileCaller = this.#isUnattendedScope(input.windowId, input.threadId)
       ? "unattended"
       : (input.profileCaller ?? "person");
     const profile = storedBrowserProfile(input.policy.profile);
@@ -4582,7 +4584,7 @@ export class BrowserAutomationService {
       owned.record.presentation !== "native-live" &&
       owned.record.authority.mode !== "chat" &&
       !owned.abort.signal.aborted &&
-      !this.#isUnattendedScope(owned.windowId) &&
+      !this.#isUnattendedScope(owned.windowId, owned.threadId) &&
       this.#authorityIsActive(owned);
     let found: OwnedContext | undefined;
     for (const owned of this.#contexts.values()) {
@@ -4688,7 +4690,7 @@ export class BrowserAutomationService {
       !owned.dedicated &&
       owned.record.authority.mode !== "chat" &&
       !owned.abort.signal.aborted &&
-      !this.#isUnattendedScope(owned.windowId) &&
+      !this.#isUnattendedScope(owned.windowId, owned.threadId) &&
       this.#authorityIsActive(owned) &&
       this.#runtime.pairedControl !== undefined;
     const findThreadContext = (threadId: BrowserThreadId): OwnedContext | undefined => {
@@ -5069,7 +5071,7 @@ export class BrowserAutomationService {
     const profile = storedBrowserProfile(owned.record.policy.profile);
     if (
       profile !== undefined &&
-      this.#isUnattendedScope(owned.windowId) &&
+      this.#isUnattendedScope(owned.windowId, owned.threadId) &&
       this.#delegatedProfileIsCurrent?.({
         windowId: owned.windowId,
         threadId: owned.threadId,

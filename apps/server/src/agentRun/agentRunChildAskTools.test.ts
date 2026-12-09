@@ -7,7 +7,9 @@ import {
   childCredentialTools,
   childImageTools,
   childMemoryTools,
+  childSendToUserTools,
 } from "./agentRunChildAskTools";
+import { ROUTINE_HOST_SCOPE_ID } from "../routineHostScope";
 import { AgentRunChildResources } from "./agentRunChildTools";
 import {
   CHILD_PARENT,
@@ -241,11 +243,91 @@ describe("a child's credentials", () => {
     );
   });
 
-  it("are withheld in Plan, outside Code, under a routine, and with nothing registered", () => {
+  it("are withheld in Plan, outside Code without secrets, under a routine, and with nothing registered", () => {
     expect(childCredentialTools(input({ policy: "plan" }))).toBeUndefined();
     expect(childCredentialTools(input({ mode: "work" }))).toBeUndefined();
     expect(childCredentialTools(input({ attended: false }))).toBeUndefined();
     expect(childCredentialTools({ ...input(), operations: () => [] })).toBeUndefined();
+  });
+
+  it("offers octant_request_secret and run-with-secret when child secrets are wired, and revokes on child resource settle", async () => {
+    const requestSecret = vi.fn(async () => ({
+      result: { status: "saved", name: "OTP", delivery: "each-use", env: "OCTANT_SECRET_OTP" },
+      isError: false,
+    }));
+    const runWithSecret = vi.fn(async () => ({
+      result: { status: "ran", exitCode: 0, output: "ok", truncated: false },
+      isError: false,
+    }));
+    const close = vi.fn();
+    let current = true;
+    const resources = new AgentRunChildResources();
+    const tools = childCredentialTools({
+      ...input({ mode: "work", current: () => current }),
+      operations: () => [],
+      secrets: { requestSecret, runWithSecret, close },
+      resources,
+    });
+    expect(tools?.definitions.map((definition) => definition.name)).toEqual([
+      "octant_request_secret",
+      "octant_credential",
+    ]);
+    await tools?.execute(call("octant_request_secret", { name: "OTP" }));
+    expect(requestSecret).toHaveBeenCalledTimes(1);
+    await tools?.execute(
+      call("octant_credential", {
+        operation: "run-with-secret",
+        command: "echo ok",
+        secrets: ["OTP"],
+      }),
+    );
+    expect(runWithSecret).toHaveBeenCalledTimes(1);
+    current = false;
+    await resources.settle();
+    expect(close).toHaveBeenCalledTimes(1);
+  });
+
+  it("exposes only octant_request_secret when the parent allowlist excludes octant_credential", async () => {
+    const requestSecret = vi.fn(async () => ({ result: { status: "saved" }, isError: false }));
+    const tools = childCredentialTools({
+      ...input(),
+      allowCredentialTool: false,
+      secrets: {
+        requestSecret,
+        runWithSecret: vi.fn(async () => ({ result: {}, isError: false })),
+        close: vi.fn(),
+      },
+    });
+    expect(tools?.definitions.map((definition) => definition.name)).toEqual([
+      "octant_request_secret",
+    ]);
+    expect(await tools?.execute(call("octant_credential", { operation: "list" }))).toMatchObject({
+      isError: true,
+    });
+  });
+});
+
+describe("a child's mid-turn notices", () => {
+  it("delivers sanitized notices on attended windows (including Plan) and withholds them on the host scope", async () => {
+    const delivered: string[] = [];
+    expect(
+      childSendToUserTools({
+        host: { ...childHost(), window: () => ROUTINE_HOST_SCOPE_ID },
+        deliver: (message) => void delivered.push(message),
+      }),
+    ).toBeUndefined();
+    const planTools = childSendToUserTools({
+      host: childHost({ policy: "plan" }),
+      deliver: (message) => void delivered.push(message),
+    });
+    expect(planTools?.definitions.map((definition) => definition.name)).toEqual([
+      "octant_send_to_user",
+    ]);
+    const outcome = await planTools?.execute(
+      call("octant_send_to_user", { message: "1Password prompt coming up now." }),
+    );
+    expect(outcome).toMatchObject({ isError: false });
+    expect(delivered).toEqual(["1Password prompt coming up now."]);
   });
 });
 
