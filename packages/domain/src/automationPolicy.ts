@@ -1351,6 +1351,30 @@ export function decideRoutineFromAgent(input: {
   return startsActive ? "create-active" : "create-paused";
 }
 
+/**
+ * How an agent's call creates or edits an event trigger (maintainer decision,
+ * 2026-12-07: no card at any level but Plan, which is refused, and Strict,
+ * which asks). Whether the person asked, and whether the thread read outside
+ * content, change nothing here. A turn whose level cannot be read asks, as
+ * the routine tools do, because Plan cannot then be ruled out. A new routine
+ * is created active, except at Full access when the person's Settings keep a
+ * routine an agent creates there paused.
+ */
+export function decideEventTriggerFromAgent(input: {
+  /** The posture the turn runs at when the call is made. */
+  readonly posture: "full-access" | "auto-accept-edits" | "approval-gated" | "plan" | undefined;
+  /** Strict as the host resolves it for the thread; a caller that cannot tell passes true. */
+  readonly strict: boolean;
+  /** Settings' "Start agent-created routines active at Full access"; absent is off. */
+  readonly startActiveAtFullAccess?: boolean;
+}): "create-active" | "create-paused" | "ask-on-card" | "refused-in-plan" {
+  if (input.posture === "plan") return "refused-in-plan";
+  if (input.strict || input.posture === undefined) return "ask-on-card";
+  return input.posture === "full-access" && input.startActiveAtFullAccess !== true
+    ? "create-paused"
+    : "create-active";
+}
+
 /** Whether this principal is the one that reviewed the held batch. */
 export function automationFileSourceReviewedBy(
   review: AutomationFileSourceReview,

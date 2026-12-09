@@ -4,6 +4,7 @@ import {
   integrationEventSources as combineIntegrationEventSources,
   lateIntegrationEventSources,
 } from "../integration/integrationEventSources";
+import type { githubOpenedItemTriggers } from "../extensions/githubRoutineEventSources";
 import { joinWorkPath } from "../work/workPathConfinement";
 import {
   isPermanentAutomationAuthorityFailure,
@@ -187,6 +188,8 @@ import type { AutomationSourceBranch } from "../automation/automationCodeDispatc
 
 export type AutomationDependencies = {
   readonly integrationEventSources: IntegrationEventSourceProvider;
+  /** Builds and edits the GitHub opened-item trigger an agent sets up, in the adapter's own words. */
+  readonly githubOpenedItemTriggers?: ReturnType<typeof githubOpenedItemTriggers>;
   /** Running turns a paired device has answered or steered; such a turn keeps the finish-wait card. */
   readonly turnsAnsweredElsewhere: Pick<TurnsAnsweredElsewhere, "answeredElsewhere">;
   readonly workRequestService?: Pick<WorkRequestService, "listForThread">;
@@ -1609,6 +1612,9 @@ export function wireAutomation(deps: AutomationDependencies) {
       ),
     prepareEventSource,
     prepareFileSource,
+    ...(deps.githubOpenedItemTriggers === undefined
+      ? {}
+      : { githubOpenedItemTriggers: deps.githubOpenedItemTriggers }),
     offerRun: (input) => automationDispatch.offer(input),
     pokeScheduler: () => automationScheduler.poke(),
     uuid: randomUUID,
@@ -2238,6 +2244,102 @@ export function wireAutomation(deps: AutomationDependencies) {
       paused: input.active !== true,
     };
   });
+  // An agent's routine on newly opened GitHub issues or pull requests: the
+  // adapter builds the trigger, binding it through the broker proves the
+  // account can read the repository before anything is created, and the
+  // routine is created as the turn's window with the thread as its origin.
+  const githubOpened = deps.githubOpenedItemTriggers;
+  if (githubOpened !== undefined)
+    routineProposalService.bindGithubOpenedCreator(async (input) => {
+      if (!automationHistoryAvailable) {
+        return {
+          status: "refused",
+          reason: "history-unavailable",
+          message: "Automation history could not be loaded, so Automations cannot change.",
+        };
+      }
+      const trigger = await githubOpened.build(input.request);
+      if (trigger.status === "refused")
+        return { status: "refused", reason: "invalid-routine-input", message: trigger.message };
+      const built = draftThreadRoutine({
+        threadId: decodeAutomationThreadId(input.threadId),
+        mode: input.mode,
+        projectId: decodeProjectId(input.projectId),
+        displayName: input.name,
+        taskPrompt: input.prompt,
+        trigger: {
+          kind: "integration-event",
+          integrationId: trigger.integrationId,
+          sourceId: trigger.sourceId,
+          filters: trigger.filters,
+          pollMinutes: input.pollMinutes,
+          automaticStartLimit: input.automaticStartLimit,
+        },
+        missedRunPolicy: "skip",
+        targetPolicy: "new-thread",
+        ...(input.runLevel === undefined ? {} : { runLevel: input.runLevel }),
+      });
+      if (built.status === "refused")
+        return { status: "refused", reason: "not-created", message: built.message };
+      let preparation;
+      try {
+        preparation = await prepareAutomationEventDefinition({
+          definition: built.draft,
+          sources: integrationEventSources,
+          rearm: false,
+          current: () => !input.signal?.aborted,
+          signal: input.signal ?? new AbortController().signal,
+          now: () => new Date().toISOString() as UtcTimestamp,
+        });
+      } catch {
+        preparation = undefined;
+      }
+      if (preparation === undefined)
+        return {
+          status: "refused",
+          reason: "source-unavailable",
+          message:
+            "The connected GitHub account cannot read that repository now, or its connection is not ready. Check the owner and name, and the account in Settings.",
+        };
+      const created = automationCommandService.execute(
+        decodeAutomationCommand({
+          kind: "create-automation",
+          automationId: decodeAutomationId(randomUUID()),
+          expectedVersion: 0,
+          principal: {
+            kind: "local-window",
+            windowId: String(input.windowId),
+            capabilityGeneration: 0,
+          },
+          origin: { kind: "interactive" },
+          definition: preparation.definition,
+          ...(input.active ? {} : { initialLifecycle: "paused" }),
+        }),
+        { originThreadId: decodeAutomationThreadId(input.threadId) },
+        undefined,
+        preparation,
+      );
+      if (created.kind !== "automation-created")
+        return {
+          status: "refused",
+          reason: "not-created",
+          message:
+            created.kind === "automation-command-failed"
+              ? created.message
+              : "The routine was not created.",
+        };
+      automationScheduler.poke();
+      const prepared = preparation.definition.trigger;
+      return {
+        status: "created",
+        routineId: String(created.automation.id),
+        sourceLabel:
+          prepared.kind === "integration-event" && prepared.sourceLabel !== undefined
+            ? prepared.sourceLabel
+            : "GitHub newly opened items",
+        paused: !input.active,
+      };
+    });
   return {
     automationCommandService,
     automationNotificationRoutes,

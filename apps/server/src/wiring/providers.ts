@@ -266,7 +266,10 @@ import {
   createThreadMcpSignInReader,
   createThreadMcpSignInThreads,
 } from "../extensions/threadMcpSignIn";
-import { githubRoutineEventSources } from "../extensions/githubRoutineEventSources";
+import {
+  githubOpenedItemTriggers,
+  githubRoutineEventSources,
+} from "../extensions/githubRoutineEventSources";
 import { ExtensionProjectPinStore } from "../extensions/extensionProjectPinStore";
 import { BundledPluginSwitchStore } from "../extensions/bundledPluginSwitchStore";
 import type {
@@ -3072,6 +3075,7 @@ export function wireProviders(deps: ProvidersDependencies) {
       agentPluginMcpSessionManager,
       connectorHistory,
       githubRoutineEventSources: githubRoutineEventSources(() => mcpServerSignInHolder.current),
+      githubOpenedItemTriggers: githubOpenedItemTriggers(() => mcpServerSignInHolder.current),
       chatAttachmentStore,
       chatDataDirectory,
       claudeResumeIdentityStore,

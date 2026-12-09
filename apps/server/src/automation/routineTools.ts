@@ -17,6 +17,7 @@ import {
   type AutomationCommandResult,
   type AutomationDefinition,
   type AutomationId,
+  type AutomationIntegrationEventTrigger,
   type AutomationRun,
   type AutomationRunReference,
   type AutomationRunReportedResult,
@@ -29,6 +30,7 @@ import {
   type WorkAccess,
 } from "@octant/contracts";
 import {
+  decideEventTriggerFromAgent,
   decideRoutineChangeRequest,
   decideRoutineRunResultReport,
   isRoutineVisibleToTurn,
@@ -51,6 +53,10 @@ import { AutomationEventStoreError, type AutomationEventStore } from "./automati
 import type { AutomationFileSourcePreparation } from "./automationFileSourceAuthority";
 import type { AutomationProjection } from "./automationProjection";
 import type { SchedulePullRequestMerge } from "../wakeups/pullRequestMergeTool";
+import type {
+  GithubOpenedItemRequest,
+  GithubOpenedItemTrigger,
+} from "../extensions/githubRoutineEventSources";
 import type { RoutineProposalService } from "./routineProposalService";
 import {
   readWebhookRoutineInputs,
@@ -92,16 +98,19 @@ function routineToolDefinition(work: boolean): ProviderToolDefinition {
             ...(work ? ["watch-merge"] : []),
           ],
         },
+        repository: { type: "string", description: "GitHub owner/name." },
         ...(work
           ? {
-              repository: {
-                type: "string",
-                description: "GitHub owner/name.",
-              },
               number: { type: "integer", minimum: 1 },
               base: { type: "string", description: "Required merge branch." },
             }
           : {}),
+        items: { type: "string", enum: ["issues", "pull-requests"] },
+        githubAccount: { type: "string" },
+        labels: { type: "array", items: { type: "string" } },
+        titleText: { type: "string" },
+        openedBy: { type: "array", items: { type: "string" } },
+        holdOwnPullRequests: { type: "boolean" },
         routineId: { type: "string" },
         name: { type: "string" },
         prompt: { type: "string" },
@@ -130,6 +139,7 @@ const HELP = [
   "pause / archive { routineId, reason? }: pause or archive this thread's own routine (one proposed here or whose run started this thread). Refused in Plan and in host-started routine runs; no card outside Strict; under Strict it waits for the person's card at every level.",
   "resume / delete { routineId, reason? }: resume or archive any routine of this Project and thread kind. Refused in Plan and in host-started routine runs; no card outside Strict; under Strict asks below Full access.",
   "update { routineId, name?, prompt?, enabled?, everyMinutes?, inThread?, webhookConditions?, webhookFoldSeconds?, webhookFoldBy?, webhookMaxAgeMinutes?, webhookReplayKey? }: update only the given fields of a routine. inThread true makes each run a turn in this thread (a one-time routine becomes a follow-up here); false gives it a new thread per run. The webhook fields apply to a webhook routine: webhookConditions replaces every condition ([] clears them), null clears another, and the change needs no re-arm. Refused in Plan and host-started runs; no card outside Strict; under Strict asks below Full access.",
+  "update { routineId, repository?, items?, githubAccount?, labels?, titleText?, openedBy?, holdOwnPullRequests? }: change a GitHub opened-item routine's trigger; it re-arms (refused while a run is active): held items are skipped, its allowance restored, and the next check is a quiet baseline. No card outside Plan and Strict; Strict asks at every level.",
   "run-now { routineId }: trigger a routine to run immediately, returning its started run/thread info. Refused in Plan and host-started runs; no card outside Strict; under Strict asks below Full access.",
   `report-result { outcome, summary }: only in a turn a routine's run started. Records how the run went (succeeded, nothing-to-do, needs-attention, failed) with a summary of at most ${MAX_AUTOMATION_RUN_RESULT_SUMMARY_BYTES} bytes.`,
 ].join("\n");
@@ -158,6 +168,13 @@ export interface RoutineManagementServiceDeps {
     readonly current: () => boolean;
     readonly signal: AbortSignal;
   }) => Promise<AutomationFileSourcePreparation>;
+  /** Edits a GitHub opened-item trigger in the adapter's own words; absent, such edits are refused. */
+  readonly githubOpenedItemTriggers?: {
+    readonly build: (
+      request: GithubOpenedItemRequest,
+      current?: AutomationIntegrationEventTrigger,
+    ) => Promise<GithubOpenedItemTrigger>;
+  };
   readonly offerRun: (input: {
     readonly definition: AutomationDefinition;
     readonly run: AutomationRun;
@@ -197,16 +214,45 @@ export function createRoutineManagementOperations(
       everyMinutes,
       inThread,
       filters,
+      openedItems,
     }) => {
       if (!deps.historyAvailable()) return unavailable;
       const principal = principalOf(windowId);
       let current = deps.getDefinition(routine.id) ?? routine;
+      // An edited trigger saves as the person's Review and Re-arm does: a
+      // fresh quiet baseline, held items skipped, the allowance restored.
+      let editedTrigger: AutomationIntegrationEventTrigger | undefined;
+      if (openedItems !== undefined) {
+        if (
+          current.trigger.kind !== "integration-event" ||
+          deps.githubOpenedItemTriggers === undefined
+        )
+          return {
+            status: "refused",
+            message:
+              "Only a routine on newly opened GitHub issues or pull requests takes these fields.",
+          };
+        const built = await deps.githubOpenedItemTriggers.build(openedItems, current.trigger);
+        if (built.status === "refused") return built;
+        // The stored identity and label belong to the old selection; binding
+        // the edited one sets both again.
+        editedTrigger = {
+          kind: "integration-event",
+          integrationId: built.integrationId,
+          sourceId: built.sourceId,
+          filters: built.filters,
+          pollMinutes: current.trigger.pollMinutes,
+          automaticStartLimit: current.trigger.automaticStartLimit,
+        };
+        current = deps.getDefinition(routine.id) ?? current;
+      }
       const hasDefinitionChange =
         name !== undefined ||
         prompt !== undefined ||
         everyMinutes !== undefined ||
         inThread !== undefined ||
-        filters !== undefined;
+        filters !== undefined ||
+        editedTrigger !== undefined;
       // Only a move into the calling thread names a thread, and only that one:
       // the agent never picks another thread for a routine (maintainer
       // decision, 2026-12-07).
@@ -234,9 +280,10 @@ export function createRoutineManagementOperations(
                 anchorAt: new Date(now() + everyMinutes * 60_000).toISOString(),
                 intervalMinutes: everyMinutes,
               }
-            : filters !== undefined && current.trigger.kind === "integration-event"
-              ? { ...current.trigger, filters }
-              : current.trigger;
+            : (editedTrigger ??
+              (filters !== undefined && current.trigger.kind === "integration-event"
+                ? { ...current.trigger, filters }
+                : current.trigger));
         try {
           updateCommand = decodeAutomationCommand({
             kind: "update-automation",
@@ -279,6 +326,7 @@ export function createRoutineManagementOperations(
                 : { playbookName: current.playbookName }),
             },
             ...(threadTarget === undefined ? {} : { targetThreadId: threadTarget.threadId }),
+            ...(editedTrigger === undefined ? {} : { rearmEvents: true }),
           });
         } catch (error) {
           return {
@@ -477,6 +525,8 @@ export interface RoutineManagementPort {
     readonly inThread?: boolean;
     /** An integration-event routine's whole set of trigger keys; saved with no re-arm. */
     readonly filters?: Readonly<Record<string, string>>;
+    /** A GitHub opened-item routine's changed trigger fields; saved with a re-arm. */
+    readonly openedItems?: GithubOpenedItemRequest;
     readonly signal?: AbortSignal;
   }) => Promise<
     { readonly status: "updated" } | { readonly status: "refused"; readonly message: string }
@@ -574,6 +624,54 @@ export function readRoutineRunLevels(
       projectId: String(routine.projectId),
     }),
   });
+}
+
+/**
+ * The opened-item trigger fields of an update: undefined when none is given,
+ * null when one is malformed. The adapter checks the values themselves.
+ */
+function parseOpenedItemEdit(
+  fields: ReadonlyMap<string, unknown>,
+): GithubOpenedItemRequest | undefined | null {
+  const keys = [
+    "repository",
+    "items",
+    "githubAccount",
+    "labels",
+    "titleText",
+    "openedBy",
+    "holdOwnPullRequests",
+  ];
+  if (keys.every((key) => fields.get(key) === undefined)) return undefined;
+  const repository = fields.get("repository");
+  const items = fields.get("items");
+  const account = fields.get("githubAccount");
+  const titleText = fields.get("titleText");
+  const hold = fields.get("holdOwnPullRequests");
+  const list = (value: unknown) =>
+    value === undefined ||
+    (Array.isArray(value) && value.every((entry) => typeof entry === "string"));
+  const labels = fields.get("labels");
+  const openedBy = fields.get("openedBy");
+  if (
+    (repository !== undefined && typeof repository !== "string") ||
+    (items !== undefined && items !== "issues" && items !== "pull-requests") ||
+    (account !== undefined && (typeof account !== "string" || account.trim() === "")) ||
+    (titleText !== undefined && typeof titleText !== "string") ||
+    (hold !== undefined && typeof hold !== "boolean") ||
+    !list(labels) ||
+    !list(openedBy)
+  )
+    return null;
+  return {
+    ...(typeof repository === "string" ? { repository } : {}),
+    ...(items === "issues" || items === "pull-requests" ? { items } : {}),
+    ...(typeof account === "string" ? { githubAccount: account.trim() } : {}),
+    ...(Array.isArray(labels) ? { labels: labels as ReadonlyArray<string> } : {}),
+    ...(typeof titleText === "string" ? { titleText } : {}),
+    ...(Array.isArray(openedBy) ? { openedBy: openedBy as ReadonlyArray<string> } : {}),
+    ...(typeof hold === "boolean" ? { holdOwnPullRequests: hold } : {}),
+  };
 }
 
 function refused(reason: string, message: string): ToolOutcome {
@@ -949,6 +1047,7 @@ export function createRoutineTools(input: {
                 readonly everyMinutes?: number;
                 readonly inThread?: boolean;
                 readonly filters?: Readonly<Record<string, string>>;
+                readonly openedItems?: GithubOpenedItemRequest;
               }
             | undefined;
           if (op === "update") {
@@ -1007,17 +1106,24 @@ export function createRoutineTools(input: {
                 return refused(keysRefusal.reason, keysRefusal.message);
               }
             }
+            const openedItems = parseOpenedItemEdit(fields);
+            if (openedItems === null)
+              return refused(
+                "invalid-input",
+                'repository is owner/name, items is "issues" or "pull-requests", labels and openedBy are lists of strings, titleText and githubAccount are text, and holdOwnPullRequests is true or false.',
+              );
             if (
               rawName === undefined &&
               rawPrompt === undefined &&
               rawEnabled === undefined &&
               rawEvery === undefined &&
               rawInThread === undefined &&
-              filters === undefined
+              filters === undefined &&
+              openedItems === undefined
             ) {
               return refused(
                 "invalid-input",
-                "update requires at least one of name, prompt, enabled, everyMinutes, inThread, or a webhook field.",
+                "update requires at least one of name, prompt, enabled, everyMinutes, inThread, a webhook field, or a GitHub opened-item trigger field.",
               );
             }
             updateFields = {
@@ -1027,6 +1133,7 @@ export function createRoutineTools(input: {
               ...(typeof rawEvery === "number" ? { everyMinutes: rawEvery } : {}),
               ...(typeof rawInThread === "boolean" ? { inThread: rawInThread } : {}),
               ...(filters === undefined ? {} : { filters }),
+              ...(openedItems === undefined ? {} : { openedItems }),
             };
           }
           // A change to what a run does, when or where it runs, sets work
@@ -1042,6 +1149,7 @@ export function createRoutineTools(input: {
                 updateFields.everyMinutes !== undefined ||
                 updateFields.inThread !== undefined ||
                 updateFields.filters !== undefined ||
+                updateFields.openedItems !== undefined ||
                 updateFields.enabled === true));
           const caller = callerLevel();
           const levelsNow = runLevels(routine);
@@ -1062,7 +1170,16 @@ export function createRoutineTools(input: {
               (level) => level === "full-access" || level === "unknown",
             );
           const posture = input.readPosture?.();
-          if ((waitsForThePerson(posture) && posture !== "full-access") || aboveCaller) {
+          // An event trigger is set with no card outside Strict at every
+          // level, and asks under Strict at every level, Full access included.
+          const triggerAsks =
+            updateFields?.openedItems !== undefined &&
+            decideEventTriggerFromAgent({ posture, strict: strict() }) === "ask-on-card";
+          if (
+            (waitsForThePerson(posture) && posture !== "full-access") ||
+            aboveCaller ||
+            triggerAsks
+          ) {
             if (management.askConfirm === undefined) {
               return refused(
                 "approval-unavailable",
@@ -1085,6 +1202,24 @@ export function createRoutineTools(input: {
                     ? "Each run: a new turn in this thread"
                     : "Each run: a new thread",
                 );
+              }
+              const edit = updateFields.openedItems;
+              if (edit !== undefined) {
+                lines.push("Trigger changes, and the routine re-arms with a quiet first check:");
+                if (edit.repository !== undefined) lines.push(`Repository: ${edit.repository}`);
+                if (edit.items !== undefined) lines.push(`Watches: ${edit.items}`);
+                if (edit.githubAccount !== undefined)
+                  lines.push(`GitHub account: ${edit.githubAccount}`);
+                if (edit.labels !== undefined)
+                  lines.push(`Every label: ${edit.labels.join(", ") || "(any)"}`);
+                if (edit.titleText !== undefined)
+                  lines.push(`Title contains: ${edit.titleText || "(anything)"}`);
+                if (edit.openedBy !== undefined)
+                  lines.push(`Opened by: ${edit.openedBy.join(", ") || "(anyone)"}`);
+                if (edit.holdOwnPullRequests !== undefined)
+                  lines.push(
+                    `Hold its own pull requests: ${edit.holdOwnPullRequests ? "yes" : "no"}`,
+                  );
               }
               if (updateFields.prompt !== undefined) {
                 lines.push("Prompt:", updateFields.prompt);

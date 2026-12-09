@@ -135,7 +135,8 @@ Chat still take no app-managed tools.
   fresh source read or copy. These are ordinary checkout files: review them
   before committing or pushing. The copy changes neither the main checkout nor
   ignore rules and grants no authority beyond the selected batch and child checkout.
-- **Integration events.** A person at a local window or a paired device selects a connected source,
+- **Integration events.** A person at a local window or a paired device selects a connected source
+  (an agent sets only the GitHub opened-item source, under **Proposed from a thread**),
   its filters, fixed task, profile, effective authority and new-thread delivery
   before enabling a Work or Code routine. The host binds an immutable account
   and repository/workspace identity through a read-only contribution in
@@ -536,7 +537,8 @@ Chat still take no app-managed tools.
   same ceiling. Automation-origin execution cannot create, edit, run, pause, or
   archive a routine (`automation-recursion`). No agent or provider tool reaches
   the routes. An agent takes part only through the proposal and the routine
-  tools below: it may read routines, propose one, pause or archive one that is
+  tools below: it may read routines, propose one, create a routine on newly
+  opened GitHub issues or pull requests and change its trigger, pause or archive one that is
   its thread's own, resume, edit, delete or run now any routine of its thread's
   Project and mode, and report its own run's result. Outside Strict none of
   these shows a card at any level, so an edit that sets the routine disabled
@@ -552,7 +554,8 @@ Chat still take no app-managed tools.
 - **Proposed from a thread.** A Work or Code thread's agent may propose a
   routine with the app-managed `octant_propose_routine` tool: a name, a task
   prompt, a trigger (once at an explicit instant, every N minutes within the
-  bounds above, or weekly at a local time in an IANA zone), and a missed-run
+  bounds above, weekly at a local time in an IANA zone, or each newly opened
+  GitHub issue or pull request), and a missed-run
   policy. A webhook routine may also take `webhookConditions` (up to 16),
   `webhookFoldSeconds`, `webhookFoldBy`, `webhookMaxAgeMinutes` and
   `webhookReplayKey`, which become the Webhook source's keys above; keys the
@@ -577,6 +580,26 @@ Chat still take no app-managed tools.
   thread follows **In its own thread** below. The routine's execution profile
   is approval-gated at every level; its stored level, not the profile, sets
   each run's level.
+  **Newly opened GitHub items.** `trigger: "github-opened"` creates a Work or
+  Code routine on the GitHub source under **Integration events**: `repository`
+  (owner/name), `items`, optional `labels`, `titleText`, `openedBy` and
+  `holdOwnPullRequests`, `githubAccount` when more than one account is
+  connected, `pollMinutes` (default 1) and `automaticStartLimit`. Plan refuses
+  it. Under Strict, or where the turn's level cannot be read, it asks at every
+  level, Full access included, showing the repository, filters, level and
+  whole prompt; otherwise it is created with no card, active, or paused at Full
+  access when the person's Settings keep agent routines paused there
+  (maintainer decision, 2026-12-07). Whether the person asked, and whether the
+  thread read outside content, change nothing. The host builds the filters,
+  binds the repository through the broker, so one the account cannot read is
+  refused before anything is created, and creates the routine as the turn's
+  window principal with the thread as its origin. It stores the creating
+  turn's level, never the Project opt-in or the merge choice. `octant_routines`
+  `update` may change that routine's repository, kind, account and filters
+  under the same rule; each such change re-arms the source as the person's
+  Review and Re-arm does: refused while a run is active, held items skipped,
+  the allowance restored, and a fresh quiet baseline. No other event source
+  has an agent path.
   **Asked for by the person.** When the person's own message asked for the
   routine (for example "create a daily summary automation"), the agent sets
   `requestedByPerson` and the host creates it at once, with no card, as the

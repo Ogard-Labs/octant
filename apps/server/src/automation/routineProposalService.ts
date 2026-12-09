@@ -15,6 +15,7 @@ import {
   type AutomationRunLevel,
 } from "@octant/contracts";
 import { whileAwaitingToolApproval } from "../toolEffects/toolEffectLedger";
+import type { GithubOpenedItemRequest } from "../extensions/githubRoutineEventSources";
 import type { RoutineManagementOperations, RoutineManagementPort } from "./routineTools";
 
 /**
@@ -155,6 +156,37 @@ export type WebhookSecretSetter = (
   | { readonly status: "refused"; readonly kind: string }
 >;
 
+/** An agent's routine on newly opened GitHub issues or pull requests. */
+export interface GithubOpenedRoutineCreateInput {
+  readonly windowId: WindowId;
+  readonly threadId: string;
+  readonly mode: "work" | "code";
+  readonly projectId: string;
+  readonly name: string;
+  readonly prompt: string;
+  /** The trigger fields as the agent gave them; the host builds the filters. */
+  readonly request: GithubOpenedItemRequest;
+  readonly pollMinutes: number;
+  readonly automaticStartLimit: number;
+  /** The level of the agent's turn that set it up, read by the host, never the agent's input. */
+  readonly runLevel?: AutomationRunLevel;
+  readonly active: boolean;
+  readonly signal?: AbortSignal;
+}
+
+export type GithubOpenedRoutineCreateOutcome =
+  | {
+      readonly status: "created";
+      readonly routineId: string;
+      readonly sourceLabel: string;
+      readonly paused: boolean;
+    }
+  | { readonly status: "refused"; readonly reason: string; readonly message: string };
+
+export type GithubOpenedRoutineCreator = (
+  input: GithubOpenedRoutineCreateInput,
+) => Promise<GithubOpenedRoutineCreateOutcome>;
+
 interface PendingProposal {
   readonly view: RoutineAgentRequest;
   readonly windowId: WindowId;
@@ -187,6 +219,7 @@ export class RoutineProposalService {
   #createWebhook: WebhookRoutineCreator | undefined;
   #setWebhookSecret: WebhookSecretSetter | undefined;
   #countEndpointRoutines: ((endpointId: string) => number) | undefined;
+  #createGithubOpened: GithubOpenedRoutineCreator | undefined;
   #armFinishWait: FinishWaitArmer | undefined;
   #armsForTurn: (turn: FinishWaitTurn) => boolean = () => false;
   #management: RoutineManagementOperations | undefined;
@@ -238,6 +271,24 @@ export class RoutineProposalService {
     return this.#setWebhookSecret === undefined
       ? { status: "refused", kind: "unsupported" }
       : this.#setWebhookSecret(endpointId, secret, asked);
+  }
+
+  /** Bind the host's creator for routines on newly opened GitHub issues or pull requests. */
+  bindGithubOpenedCreator(create: GithubOpenedRoutineCreator): void {
+    this.#createGithubOpened = create;
+  }
+
+  async createGithubOpened(
+    input: GithubOpenedRoutineCreateInput,
+  ): Promise<GithubOpenedRoutineCreateOutcome> {
+    if (this.#createGithubOpened === undefined) {
+      return {
+        status: "refused",
+        reason: "unsupported",
+        message: "Routines on newly opened GitHub items are unavailable on this host.",
+      };
+    }
+    return this.#createGithubOpened(input);
   }
 
   async createWebhook(input: WebhookRoutineCreateInput): Promise<WebhookRoutineCreateOutcome> {
