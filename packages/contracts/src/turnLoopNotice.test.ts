@@ -3,13 +3,13 @@ import {
   decodeChatTurnLoopNoticed,
   decodeChatTurnLoopStopped,
   decodeChatTurnStallNoticed,
-  decodeCodeOperationEventFrame,
   decodeTurnLoopNotice,
   decodeTurnStallNotice,
   decodeWorkTurnLoopNoticed,
   decodeWorkTurnLoopStopped,
   decodeWorkTurnStallNoticed,
 } from "./index";
+import { decodeCodeOperationEventFrame } from "./codeOperationEvents";
 
 const occurredAt = "2026-11-19T12:00:00.000Z";
 const uuid = "11111111-1111-4111-8111-111111111111";

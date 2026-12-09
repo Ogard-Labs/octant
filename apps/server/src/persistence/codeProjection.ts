@@ -18,7 +18,6 @@ import {
   decodeCodeReviewFindingUpdated,
   decodeCodeThreadFollowUp,
   decodePersistedCodeThreadFollowUpUpdated,
-  decodeCodeOperationEventFrame,
   decodeCodePlannerDesignation,
   decodeCodePlannerDesignationUpdated,
   decodeCodePlannerProposalUpdated,
@@ -44,6 +43,7 @@ import {
   type EventEnvelope,
   type ProjectId,
 } from "@octant/contracts";
+import { decodeCodeOperationEventFrame } from "@octant/contracts/code-operation-events";
 import { Schema } from "effect";
 import type { Projection } from "./projection";
 import type { Journal } from "./journal";

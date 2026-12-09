@@ -10,7 +10,6 @@ import {
   decodeChatThreadRewound,
   decodeChatThreadUpdated,
   decodeChatTurnCreated,
-  decodeCodeOperationEventFrame,
   decodePersistedCodeThreadCreated,
   decodePersistedCodeThreadUpdated,
   decodeNativeSessionHistoryImported,
@@ -24,6 +23,7 @@ import {
   type EventEnvelope,
   type ThreadToolStep,
 } from "@octant/contracts";
+import { decodeCodeOperationEventFrame } from "@octant/contracts/code-operation-events";
 import { WorkThreadCreated, WorkThreadUpdated } from "@octant/contracts/work-threads";
 import { Schema } from "effect";
 import { THREAD_MESSAGE_STEERED } from "../messageQueue/threadMessageSteeredRecord";

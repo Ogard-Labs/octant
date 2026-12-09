@@ -14,7 +14,6 @@ import {
   decodeChatThread,
   decodeChatThreadId,
   decodeChatTurnId,
-  decodeCodeOperationEventFrame,
   decodeCodeOperationId,
   decodeCodeThread,
   decodeCodeThreadId,
@@ -48,6 +47,7 @@ import {
   type WorkTurnLookupResult,
   type WorkTurnState,
 } from "@octant/contracts";
+import { decodeCodeOperationEventFrame } from "@octant/contracts/code-operation-events";
 import { effectiveAgentRunExecutionTarget } from "@octant/domain";
 import { LOCAL_HOST_ID } from "@octant/contracts/host";
 import type { ChatServiceExecutionContext } from "../chat/chatService";

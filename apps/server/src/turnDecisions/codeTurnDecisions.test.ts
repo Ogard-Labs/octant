@@ -1,6 +1,5 @@
 import {
   decodeCodeEvidenceReference,
-  decodeCodeOperationEventFrame,
   decodeCodeRuntimeWork,
   decodeCodeThread,
   decodeWindowId,
@@ -8,6 +7,7 @@ import {
   type CodeOperationEventFrame,
   type CodeThread,
 } from "@octant/contracts";
+import { decodeCodeOperationEventFrame } from "@octant/contracts/code-operation-events";
 import { describe, expect, it, vi } from "vitest";
 import type { ProjectedCodeRuntimeWork } from "../persistence/codeProjection";
 import { CodeTurnDecisions } from "./codeTurnDecisions";

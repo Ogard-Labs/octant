@@ -5,7 +5,6 @@ import {
   decodeChatAttemptUpdated,
   decodeChatThreadCreated,
   decodeChatThreadUpdated,
-  decodeCodeOperationEventFrame,
   decodeCodeThreadCreated,
   decodeCodeThreadUpdated,
   decodeWorkTurnUpdated,
@@ -17,6 +16,7 @@ import {
   type OctantMode,
   type UtcTimestamp,
 } from "@octant/contracts";
+import { decodeCodeOperationEventFrame } from "@octant/contracts/code-operation-events";
 import {
   CODE_HOME_DELIVERY_OBSERVED,
   decodeActivityDeliveryObserved,

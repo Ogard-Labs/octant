@@ -12,7 +12,6 @@
  */
 import {
   CONTEXT_COMPACTION_EVENT_NAMES,
-  decodeCodeOperationEventFrame,
   decodeContextCompactionCompleted,
   decodeContextCompactionFailed,
   decodeSideTaskReportOwed,
@@ -25,6 +24,7 @@ import {
   type EventEnvelope,
   type SideTaskReportOwed,
 } from "@octant/contracts";
+import { decodeCodeOperationEventFrame } from "@octant/contracts/code-operation-events";
 import type { Journal } from "../persistence/journal";
 import type { SideTaskReportStore } from "./sideTaskReportStore";
 import type { SideTaskReportDeliveryModePort } from "./sideTaskReportDeliveryPorts";

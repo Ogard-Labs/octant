@@ -3,10 +3,10 @@ import { decodeCodeDeliveryTarget, MAX_CODE_OPERATION_TEXT_BYTES } from "@octant
 import {
   MobileCodeCreationFailure,
   createMobileCodeFromPrompt,
-  decodeOperationEvidenceLine,
   fetchMobileCodeProjects,
   listMobileCodeProjects,
 } from "./mobileCodeCreateClient";
+import { decodeOperationEvidenceLine } from "./operationEvidenceLine";
 import type { MobileRemoteTransport } from "./mobileInboxClient";
 
 const hostId = "11111111-1111-4111-8111-111111111111";

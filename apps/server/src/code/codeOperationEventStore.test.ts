@@ -4,11 +4,9 @@ import { join } from "node:path";
 import {
   ActorId,
   CodeCheckpoint,
-  CodeOperationEventFrame,
   MAX_CODE_CONVERSATION_TURN_STEPS,
   ReplayCursor,
   decodeCodeEvidenceReference,
-  decodeCodeOperationEvent,
   decodeProviderSessionId,
   decodeProviderRuntimeEvent,
   decodeCodeOperationId,
@@ -21,6 +19,10 @@ import {
   type CodeOperationEvent,
   type CodeOperationId,
 } from "@octant/contracts";
+import {
+  CodeOperationEventFrame,
+  decodeCodeOperationEvent,
+} from "@octant/contracts/code-operation-events";
 import { foldCodeTurnUsage } from "@octant/domain";
 import { Schema } from "effect";
 import { afterEach, describe, expect, it, vi } from "vitest";

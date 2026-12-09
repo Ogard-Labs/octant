@@ -8,9 +8,7 @@ import {
   MAX_CODE_CONVERSATION_PAGE_SIZE,
   MAX_CODE_TURN_CHANGED_PATHS,
   decodeCodeOperationCommand,
-  decodeCodeOperationEventFrame,
   decodeCodeEvidenceBatchRequest,
-  decodeCodeOperationStreamFrame,
   decodeCodeOperationApprovalReceipt,
   decodeCodeOperationApprovalRequest,
   decodeCodeOperationResult,
@@ -39,6 +37,10 @@ import {
   MAX_CODE_EVIDENCE_BATCH_ITEMS,
   MAX_CODE_TERMINAL_LIVE_FRAME_BYTES,
 } from "./codeOperations";
+import {
+  decodeCodeOperationEventFrame,
+  decodeCodeOperationStreamFrame,
+} from "./codeOperationEvents";
 import { MAX_THREAD_MENTIONS_PER_TURN } from "./threadMentionIdentity";
 import { MAX_THREAD_MESSAGE_QUEUE_PROMPT_CHARACTERS } from "./threadMessageQueue";
 

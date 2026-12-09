@@ -3,11 +3,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
   decodeCodeCheckoutId,
-  decodeCodeOperationEventFrame,
   decodeCodeFileId,
   decodeCodeRuntimeWorkId,
   decodeCodeThreadId,
 } from "@octant/contracts";
+import { decodeCodeOperationEventFrame } from "@octant/contracts/code-operation-events";
 import { afterEach, describe, expect, it } from "vitest";
 import {
   CODE_SETTINGS_AGGREGATE_ID,

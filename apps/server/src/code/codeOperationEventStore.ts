@@ -2,7 +2,6 @@ import {
   ActorId,
   AggregateId,
   AggregateVersion,
-  CodeOperationEventFrame,
   MAX_CODE_CONVERSATION_PAGE_SIZE,
   MAX_CODE_CONVERSATION_ASSISTANT_PARTS,
   MAX_CODE_CONVERSATION_TURN_STEPS,
@@ -11,7 +10,6 @@ import {
   EventActor,
   EventId,
   UtcTimestamp,
-  decodeCodeOperationEventFrame,
   decodeCodeConversationPage,
   decodeCodeConversationWindow,
   decodeCodeConversationWindowRequest,
@@ -40,6 +38,10 @@ import {
   type ProviderResumeCursor,
   type ProviderSessionId,
 } from "@octant/contracts";
+import {
+  CodeOperationEventFrame,
+  decodeCodeOperationEventFrame,
+} from "@octant/contracts/code-operation-events";
 import type {
   AgentResultSteered,
   HelperQuestionSteered,

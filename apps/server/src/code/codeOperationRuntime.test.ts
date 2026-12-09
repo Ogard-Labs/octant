@@ -47,7 +47,6 @@ import {
   CODE_LANGUAGE_TOOL_NAME,
   decodeCodeFileId,
   decodeCodeRelativePath,
-  CodeOperationEventFrame,
   CodeRuntimeWorkUpdated,
   CodeReviewFindingUpdated,
   ProductFeedbackCaptured,
@@ -59,7 +58,6 @@ import {
   decodeCodeRepositoryTestDefinition,
   decodeCodeCheckoutIdentity,
   decodeCodeEvidenceReference,
-  decodeCodeOperationEvent,
   decodeCodeOperationId,
   decodeCodeOperationApprovalRequest,
   decodeCodeOperationCommand,
@@ -92,6 +90,10 @@ import {
   NATIVE_SESSION_HISTORY_IMPORTED_EVENT,
   NativeSessionHistoryImported,
 } from "@octant/contracts";
+import {
+  CodeOperationEventFrame,
+  decodeCodeOperationEvent,
+} from "@octant/contracts/code-operation-events";
 import { Deferred, Effect, Queue, Schema, Stream } from "effect";
 import type {
   ProviderConnection,

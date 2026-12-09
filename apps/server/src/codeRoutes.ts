@@ -92,8 +92,6 @@ import {
   decodeCodeEventFrame,
   decodeCodeFailure,
   decodeCodeOperationCommand,
-  decodeCodeOperationEventFrame,
-  decodeCodeOperationStreamFrame,
   decodeCodeOperationId,
   decodeCodeOperationResult,
   decodeCodeTerminalInspection,
@@ -201,6 +199,10 @@ import {
   type CodeThread,
   type CodeTranscriptSearch,
 } from "@octant/contracts";
+import {
+  decodeCodeOperationEventFrame,
+  decodeCodeOperationStreamFrame,
+} from "@octant/contracts/code-operation-events";
 import {
   decodeCodeLanguageApprovalRequest,
   decodeCodeLanguageApprovalResult,
