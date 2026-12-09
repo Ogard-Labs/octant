@@ -101,6 +101,10 @@ import {
 } from "../pullRequestGuides/pullRequestGuideRoutes";
 import { PullRequestGuideService } from "../pullRequestGuides/pullRequestGuideService";
 import { GhPullRequestViewedPort } from "../code/ghPullRequestViewedPort";
+import type {
+  ForgePullRequestSwitchPort,
+  ForgePullRequestViewedPort,
+} from "../code/forgePullRequestPorts";
 import {
   SECOND_MODEL_PULL_REQUEST_REVIEWER_DISPLAY_NAME,
   SECOND_MODEL_PULL_REQUEST_REVIEWER_ID,
@@ -3470,7 +3474,7 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
     // Merge when ready, Auto-fix, and coordinator done-when checks. The forge
     // calls run through the host's own `gh`; with none installed every check
     // answers unavailable.
-    const pullRequestSwitchForge = (() => {
+    const pullRequestSwitchForge = ((): ForgePullRequestSwitchPort | undefined => {
       if (options.ghExecutable === undefined) return undefined;
       try {
         return new GhPullRequestSwitchPort({
@@ -4848,7 +4852,7 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
     });
     pullRequestGuideService = guideService;
     yield* Effect.addFinalizer(() => Effect.sync(() => guideService.dispose()));
-    const viewedForge = (() => {
+    const viewedForge = ((): ForgePullRequestViewedPort | undefined => {
       if (options.ghExecutable === undefined) return undefined;
       try {
         return new GhPullRequestViewedPort({

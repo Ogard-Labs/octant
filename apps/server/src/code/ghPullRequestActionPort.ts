@@ -15,9 +15,19 @@ import {
   validRepository,
   type GhCommandPort,
   type GhCommandResult,
-  type GhDeliveryTarget,
-  type GhPullRequestMergeResult,
 } from "./ghPullRequestPort";
+import type {
+  ForgePullRequestActionPort,
+  ForgeDeliveryTarget,
+  ForgePullRequestActionContextResult,
+  ForgePullRequestActionResult,
+  ForgePullRequestIdentityRequest,
+  ForgePullRequestListResult,
+  ForgePullRequestListRow,
+  ForgePullRequestMergeResult,
+  ForgePullRequestOwnCommentsResult,
+  ForgePullRequestSummaryResult,
+} from "./forgePullRequestPorts";
 
 const MAX_COMMENT_BYTES = 65_536;
 const MAX_TITLE_BYTES = 1_024;
@@ -38,96 +48,8 @@ const VALID_REACTION_CONTENTS: ReadonlySet<string> = new Set([
   "EYES",
 ]);
 
-export interface GhPullRequestIdentityRequest {
-  readonly owner: string;
-  readonly name: string;
-  readonly number: number;
-}
-
-export type GhPullRequestActionResult =
-  | Readonly<{ status: "done" }>
-  | Readonly<{
-      status: "refused";
-      reason:
-        | "invalid"
-        | "not-open"
-        | "not-closed"
-        | "merged"
-        | "label-not-found"
-        | "reviewer-not-found"
-        | "stale"
-        | "own-pull-request"
-        | "failed";
-    }>
-  | Readonly<{
-      status: "unavailable";
-      reason: "disconnected" | "unauthenticated" | "unavailable";
-    }>;
-
-export type GhPullRequestSummaryResult =
-  | Readonly<{
-      status: "read";
-      pullRequestNodeId?: string;
-      title?: string;
-      url?: string;
-      state: "open" | "closed" | "merged";
-      headBranch: string;
-      baseBranch: string;
-      headSha: string;
-      baseSha?: string;
-      headOwner?: string;
-      crossRepository?: boolean;
-      bodySha256?: string;
-      updatedAt?: string;
-      /** "unknown" while GitHub is still working it out, as after a base change. */
-      mergeability?: "mergeable" | "conflicting" | "unknown";
-    }>
-  | Readonly<{ status: "unavailable" }>;
-
 const CONTEXT_THREADS_QUERY =
   "query($owner:String!,$name:String!,$number:Int!){repository(owner:$owner,name:$name){assignableUsers(first:100){nodes{login}} pullRequest(number:$number){author{login} reviewRequests(first:32){nodes{requestedReviewer{... on User{login}}}} reviewThreads(first:50){nodes{id isResolved isOutdated path comments(first:1){nodes{author{login} body}}}}}}}";
-
-export type GhPullRequestActionContextResult =
-  | Readonly<{
-      status: "read";
-      labels: ReadonlyArray<string>;
-      repositoryLabels: ReadonlyArray<string>;
-      reviewThreads: ReadonlyArray<
-        Readonly<{
-          id: string;
-          resolved: boolean;
-          outdated: boolean;
-          path: string;
-          author: string;
-          excerpt: string;
-        }>
-      >;
-      requestedReviewers?: ReadonlyArray<string>;
-      candidateReviewers?: ReadonlyArray<string>;
-    }>
-  | Readonly<{ status: "unavailable"; reason: "disconnected" | "unauthenticated" | "unavailable" }>;
-
-export type GhPullRequestOwnCommentsResult =
-  | Readonly<{ status: "read"; bodies: ReadonlyArray<string> }>
-  | Readonly<{ status: "unavailable" }>;
-
-export interface GhPullRequestListRow {
-  readonly number: number;
-  readonly title: string;
-  readonly url: string;
-  readonly draft: boolean;
-  readonly state: "open" | "closed" | "merged";
-  readonly author: string;
-  readonly headBranch: string;
-  readonly baseBranch: string;
-  readonly headSha?: string;
-  readonly reviewRequestedFrom?: ReadonlyArray<string>;
-  readonly updatedAt: string;
-}
-
-export type GhPullRequestListResult =
-  | Readonly<{ status: "listed"; rows: ReadonlyArray<GhPullRequestListRow> }>
-  | Readonly<{ status: "unavailable" }>;
 
 const OWN_COMMENTS_QUERY =
   "query($owner:String!,$name:String!,$number:Int!){viewer{login} repository(owner:$owner,name:$name){pullRequest(number:$number){comments(last:100){nodes{author{login} body}}}}}";
@@ -164,7 +86,7 @@ const REMOVE_REACTION_MUTATION =
  * names a pull request by repository and number; nothing here creates a
  * repository-wide label, deletes a branch, or approves a pull request.
  */
-export class GhPullRequestActionPort {
+export class GhPullRequestActionPort implements ForgePullRequestActionPort {
   readonly #command: GhCommandPort;
   readonly #environment: NodeJS.ProcessEnv;
 
@@ -204,7 +126,7 @@ export class GhPullRequestActionPort {
       readonly limit?: number;
     },
     signal: AbortSignal,
-  ): Promise<GhPullRequestListResult> {
+  ): Promise<ForgePullRequestListResult> {
     const repository = repositoryOf({ owner: request.owner, name: request.name, number: 1 });
     if (repository === undefined) return { status: "unavailable" };
     const limit = Math.min(100, Math.max(1, Math.trunc(request.limit ?? 50)));
@@ -227,7 +149,7 @@ export class GhPullRequestActionPort {
     if (result === undefined || result.exitCode !== 0) return { status: "unavailable" };
     const parsed = parseJson(result.stdout);
     if (!Array.isArray(parsed)) return { status: "unavailable" };
-    const rows: GhPullRequestListRow[] = [];
+    const rows: ForgePullRequestListRow[] = [];
     for (const item of parsed) {
       if (!isRecord(item)) continue;
       const number = item.number;
@@ -285,9 +207,9 @@ export class GhPullRequestActionPort {
   }
 
   async summary(
-    request: GhPullRequestIdentityRequest,
+    request: ForgePullRequestIdentityRequest,
     signal: AbortSignal,
-  ): Promise<GhPullRequestSummaryResult> {
+  ): Promise<ForgePullRequestSummaryResult> {
     const repository = repositoryOf(request);
     if (repository === undefined) return { status: "unavailable" };
     const result = await this.#run(
@@ -377,9 +299,9 @@ export class GhPullRequestActionPort {
    * repository already has, and its review threads. Nothing here writes.
    */
   async readContext(
-    request: GhPullRequestIdentityRequest,
+    request: ForgePullRequestIdentityRequest,
     signal: AbortSignal,
-  ): Promise<GhPullRequestActionContextResult> {
+  ): Promise<ForgePullRequestActionContextResult> {
     const repository = repositoryOf(request);
     if (repository === undefined) return { status: "unavailable", reason: "unavailable" };
     const [view, labels, threads] = await Promise.all([
@@ -506,7 +428,7 @@ export class GhPullRequestActionPort {
    * nothing; only the buckets do.
    */
   async requiredChecks(
-    request: GhPullRequestIdentityRequest,
+    request: ForgePullRequestIdentityRequest,
     signal: AbortSignal,
   ): Promise<RequiredChecksState> {
     const repository = repositoryOf(request);
@@ -551,12 +473,12 @@ export class GhPullRequestActionPort {
    * and neither does Octant.
    */
   async editLabels(
-    request: GhPullRequestIdentityRequest & {
+    request: ForgePullRequestIdentityRequest & {
       readonly add: ReadonlyArray<string>;
       readonly remove: ReadonlyArray<string>;
     },
     signal: AbortSignal,
-  ): Promise<GhPullRequestActionResult> {
+  ): Promise<ForgePullRequestActionResult> {
     const repository = repositoryOf(request);
     const labels = [...request.add, ...request.remove];
     if (
@@ -583,9 +505,9 @@ export class GhPullRequestActionPort {
   }
 
   async comment(
-    request: GhPullRequestIdentityRequest & { readonly body: string },
+    request: ForgePullRequestIdentityRequest & { readonly body: string },
     signal: AbortSignal,
-  ): Promise<GhPullRequestActionResult> {
+  ): Promise<ForgePullRequestActionResult> {
     const repository = repositoryOf(request);
     if (repository === undefined || !validComment(request.body)) {
       return { status: "refused", reason: "invalid" };
@@ -604,14 +526,14 @@ export class GhPullRequestActionPort {
    * since moved. The review is posted under the person's name.
    */
   async review(
-    request: GhPullRequestIdentityRequest & {
+    request: ForgePullRequestIdentityRequest & {
       readonly event: "comment" | "approve" | "request-changes";
       readonly headSha: string;
       readonly body?: string;
       readonly comments?: ReadonlyArray<CodeProjectPullRequestReviewLineComment>;
     },
     signal: AbortSignal,
-  ): Promise<GhPullRequestActionResult> {
+  ): Promise<ForgePullRequestActionResult> {
     const repository = repositoryOf(request);
     const comments = request.comments ?? [];
     if (
@@ -667,12 +589,12 @@ export class GhPullRequestActionPort {
    * Requests or removes reviewers by GitHub login.
    */
   async requestReviewers(
-    request: GhPullRequestIdentityRequest & {
+    request: ForgePullRequestIdentityRequest & {
       readonly add: ReadonlyArray<string>;
       readonly remove: ReadonlyArray<string>;
     },
     signal: AbortSignal,
-  ): Promise<GhPullRequestActionResult> {
+  ): Promise<ForgePullRequestActionResult> {
     const repository = repositoryOf(request);
     const logins = [...request.add, ...request.remove];
     if (
@@ -704,12 +626,12 @@ export class GhPullRequestActionPort {
    * action service before this call runs.
    */
   async edit(
-    request: GhPullRequestIdentityRequest & {
+    request: ForgePullRequestIdentityRequest & {
       readonly title?: string;
       readonly body?: string;
     },
     signal: AbortSignal,
-  ): Promise<GhPullRequestActionResult> {
+  ): Promise<ForgePullRequestActionResult> {
     const repository = repositoryOf(request);
     if (repository === undefined || (request.title === undefined && request.body === undefined)) {
       return { status: "refused", reason: "invalid" };
@@ -750,13 +672,13 @@ export class GhPullRequestActionPort {
    * first because GraphQL node IDs are global.
    */
   async react(
-    request: GhPullRequestIdentityRequest & {
+    request: ForgePullRequestIdentityRequest & {
       readonly subjectId: string;
       readonly content: CodePullRequestReactionContent;
       readonly remove?: boolean;
     },
     signal: AbortSignal,
-  ): Promise<GhPullRequestActionResult> {
+  ): Promise<ForgePullRequestActionResult> {
     if (
       repositoryOf(request) === undefined ||
       !NODE_ID_PATTERN.test(request.subjectId) ||
@@ -805,12 +727,12 @@ export class GhPullRequestActionPort {
    * the person's name outside the scope they approved.
    */
   async replyToReviewThread(
-    request: GhPullRequestIdentityRequest & {
+    request: ForgePullRequestIdentityRequest & {
       readonly threadNodeId: string;
       readonly body: string;
     },
     signal: AbortSignal,
-  ): Promise<GhPullRequestActionResult> {
+  ): Promise<ForgePullRequestActionResult> {
     if (
       repositoryOf(request) === undefined ||
       !NODE_ID_PATTERN.test(request.threadNodeId) ||
@@ -857,12 +779,12 @@ export class GhPullRequestActionPort {
    * to the named pull request.
    */
   async resolveReviewThread(
-    request: GhPullRequestIdentityRequest & {
+    request: ForgePullRequestIdentityRequest & {
       readonly threadNodeId: string;
       readonly resolved: boolean;
     },
     signal: AbortSignal,
-  ): Promise<GhPullRequestActionResult> {
+  ): Promise<ForgePullRequestActionResult> {
     if (repositoryOf(request) === undefined || !NODE_ID_PATTERN.test(request.threadNodeId)) {
       return { status: "refused", reason: "invalid" };
     }
@@ -904,12 +826,12 @@ export class GhPullRequestActionPort {
    * is no longer open or its head moved.
    */
   async fastForwardMerge(
-    request: GhPullRequestIdentityRequest & {
+    request: ForgePullRequestIdentityRequest & {
       readonly headSha: string;
       readonly baseBranch?: string;
     },
     signal: AbortSignal,
-  ): Promise<GhPullRequestActionResult> {
+  ): Promise<ForgePullRequestActionResult> {
     const repository = repositoryOf(request);
     if (repository === undefined || !/^[0-9a-f]{40}$/i.test(request.headSha)) {
       return { status: "refused", reason: "invalid" };
@@ -946,16 +868,16 @@ export class GhPullRequestActionPort {
 
   /**
    * Executes a fast-forward merge and normalizes the outcome to
-   * `GhPullRequestMergeResult` so `CodeProjectPullRequestService.merge` can
+   * `ForgePullRequestMergeResult` so `CodeProjectPullRequestService.merge` can
    * authorize, journal, and re-observe it through the authoritative merge path.
    */
   async fastForwardMergeByIdentity(
-    request: GhPullRequestIdentityRequest & {
+    request: ForgePullRequestIdentityRequest & {
       readonly headSha: string;
       readonly expectedBaseBranch?: string;
     },
     signal: AbortSignal,
-  ): Promise<GhPullRequestMergeResult> {
+  ): Promise<ForgePullRequestMergeResult> {
     const res = await this.fastForwardMerge(
       {
         owner: request.owner,
@@ -985,9 +907,9 @@ export class GhPullRequestActionPort {
    * read, so a comment buried under more than that is reported absent.
    */
   async ownComments(
-    request: GhPullRequestIdentityRequest & { readonly threadNodeId?: string },
+    request: ForgePullRequestIdentityRequest & { readonly threadNodeId?: string },
     signal: AbortSignal,
-  ): Promise<GhPullRequestOwnCommentsResult> {
+  ): Promise<ForgePullRequestOwnCommentsResult> {
     if (repositoryOf(request) === undefined) return { status: "unavailable" };
     const thread = request.threadNodeId;
     if (thread !== undefined && !NODE_ID_PATTERN.test(thread)) return { status: "unavailable" };
@@ -1037,9 +959,9 @@ export class GhPullRequestActionPort {
    * its parent first does not strand it on the parent's branch.
    */
   async retarget(
-    request: GhPullRequestIdentityRequest & { readonly baseBranch: string },
+    request: ForgePullRequestIdentityRequest & { readonly baseBranch: string },
     signal: AbortSignal,
-  ): Promise<GhPullRequestActionResult> {
+  ): Promise<ForgePullRequestActionResult> {
     const repository = repositoryOf(request);
     if (repository === undefined || !validBranch(request.baseBranch)) {
       return { status: "refused", reason: "invalid" };
@@ -1057,9 +979,9 @@ export class GhPullRequestActionPort {
    * the branch is never deleted.
    */
   async setState(
-    request: GhPullRequestIdentityRequest & { readonly state: "closed" | "open" },
+    request: ForgePullRequestIdentityRequest & { readonly state: "closed" | "open" },
     signal: AbortSignal,
-  ): Promise<GhPullRequestActionResult> {
+  ): Promise<ForgePullRequestActionResult> {
     const repository = repositoryOf(request);
     if (repository === undefined) return { status: "refused", reason: "invalid" };
     const current = await this.summary(request, signal);
@@ -1089,9 +1011,9 @@ export class GhPullRequestActionPort {
    * an open pull request back into a draft (`draft: true`).
    */
   async setDraft(
-    request: GhPullRequestIdentityRequest & { readonly draft: boolean },
+    request: ForgePullRequestIdentityRequest & { readonly draft: boolean },
     signal: AbortSignal,
-  ): Promise<GhPullRequestActionResult> {
+  ): Promise<ForgePullRequestActionResult> {
     const repository = repositoryOf(request);
     if (repository === undefined) return { status: "refused", reason: "invalid" };
     return this.#act(
@@ -1112,7 +1034,7 @@ export class GhPullRequestActionPort {
     arguments_: readonly string[],
     stdin: string | undefined,
     signal: AbortSignal,
-  ): Promise<GhPullRequestActionResult> {
+  ): Promise<ForgePullRequestActionResult> {
     let result: GhCommandResult;
     try {
       result = await this.#command.run(
@@ -1180,7 +1102,7 @@ export class GhPullRequestActionPort {
   }
 }
 
-function repositoryOf(request: GhPullRequestIdentityRequest): string | undefined {
+function repositoryOf(request: ForgePullRequestIdentityRequest): string | undefined {
   const repository = `${request.owner}/${request.name}`;
   return validRepository(repository) && Number.isSafeInteger(request.number) && request.number > 0
     ? repository
@@ -1191,13 +1113,13 @@ function validBranch(branch: string): boolean {
   return /^[A-Za-z0-9_][A-Za-z0-9._/-]{0,199}$/.test(branch) && !branch.includes("..");
 }
 
-function threadBelongsTo(value: unknown, request: GhPullRequestIdentityRequest): boolean {
+function threadBelongsTo(value: unknown, request: ForgePullRequestIdentityRequest): boolean {
   if (!isRecord(value) || !isRecord(value.data) || !isRecord(value.data.node)) return false;
   const pullRequest = value.data.node.pullRequest;
   return pullRequestRecordMatches(pullRequest, request);
 }
 
-function subjectBelongsTo(value: unknown, request: GhPullRequestIdentityRequest): boolean {
+function subjectBelongsTo(value: unknown, request: ForgePullRequestIdentityRequest): boolean {
   if (!isRecord(value) || !isRecord(value.data) || !isRecord(value.data.node)) return false;
   const node = value.data.node;
   if (pullRequestRecordMatches(node, request)) return true;
@@ -1208,7 +1130,7 @@ function subjectBelongsTo(value: unknown, request: GhPullRequestIdentityRequest)
 
 function pullRequestRecordMatches(
   candidate: unknown,
-  request: GhPullRequestIdentityRequest,
+  request: ForgePullRequestIdentityRequest,
 ): boolean {
   if (!isRecord(candidate) || !isRecord(candidate.repository)) return false;
   const owner = candidate.repository.owner;
@@ -1322,7 +1244,7 @@ export function createGhPullRequestPort(options: {
   readonly resolveTarget: (
     threadId: CodeThreadId,
     checkoutId?: CodeCheckoutId,
-  ) => Promise<GhDeliveryTarget | undefined>;
+  ) => Promise<ForgeDeliveryTarget | undefined>;
   readonly inheritedEnvironment?: NodeJS.ProcessEnv;
 }): CodeOperationPullRequestPort {
   const inherited =

@@ -168,14 +168,7 @@ import {
   type PushBranchRefusal,
   type RequiredChecksState,
 } from "@octant/domain/code-pull-request-action-policy";
-import type {
-  GhPullRequestActionResult,
-  GhPullRequestIdentityRequest,
-  GhPullRequestOwnCommentsResult,
-  GhPullRequestSummaryResult,
-} from "./ghPullRequestActionPort";
 import { pullRequestCommentDigest } from "./codeRuntimeWorkRecorder";
-import type { GhPullRequestMergeResult } from "./ghPullRequestPort";
 import {
   splitRepositoryName,
   type PullRequestLinkReader,
@@ -200,6 +193,13 @@ import {
   importedThreadContinuationMessage,
   type ImportedThreadContinuation,
 } from "./importedCodeWorktree";
+import type {
+  ForgePullRequestActionResult,
+  ForgePullRequestIdentityRequest,
+  ForgePullRequestMergeResult,
+  ForgePullRequestOwnCommentsResult,
+  ForgePullRequestSummaryResult,
+} from "./forgePullRequestPorts";
 
 type Awaitable<T> = T | Promise<T>;
 
@@ -304,8 +304,8 @@ const REMOTE_STEP_OPERATIONS: ReadonlySet<CodeOperationCommand["kind"]> = new Se
   "merge-pull-request",
 ]);
 function samePullRequest(
-  left: GhPullRequestIdentityRequest,
-  right: GhPullRequestIdentityRequest,
+  left: ForgePullRequestIdentityRequest,
+  right: ForgePullRequestIdentityRequest,
 ): boolean {
   return left.owner === right.owner && left.name === right.name && left.number === right.number;
 }
@@ -313,7 +313,7 @@ function samePullRequest(
 /** The repository and number a forge call names a located pull request by. */
 function pullRequestTargetOf(
   pullRequest: CodeOperationPullRequestIdentity,
-): GhPullRequestIdentityRequest | undefined {
+): ForgePullRequestIdentityRequest | undefined {
   const [owner, name] = pullRequest.baseRepository.split("/");
   return owner === undefined || name === undefined
     ? undefined
@@ -1045,52 +1045,55 @@ export interface CodeOperationPullRequestPort {
 
 export interface CodeOperationPullRequestActions {
   readonly editLabels: (
-    input: GhPullRequestIdentityRequest & {
+    input: ForgePullRequestIdentityRequest & {
       readonly add: ReadonlyArray<string>;
       readonly remove: ReadonlyArray<string>;
     },
     signal: AbortSignal,
-  ) => Promise<GhPullRequestActionResult>;
+  ) => Promise<ForgePullRequestActionResult>;
   readonly comment: (
-    input: GhPullRequestIdentityRequest & { readonly body: string },
+    input: ForgePullRequestIdentityRequest & { readonly body: string },
     signal: AbortSignal,
-  ) => Promise<GhPullRequestActionResult>;
+  ) => Promise<ForgePullRequestActionResult>;
   readonly replyToReviewThread: (
-    input: GhPullRequestIdentityRequest & { readonly threadNodeId: string; readonly body: string },
+    input: ForgePullRequestIdentityRequest & {
+      readonly threadNodeId: string;
+      readonly body: string;
+    },
     signal: AbortSignal,
-  ) => Promise<GhPullRequestActionResult>;
+  ) => Promise<ForgePullRequestActionResult>;
   /**
    * The signed-in person's own comments, read before a comment whose earlier
    * posting was never confirmed is posted again. Optional: without it such a
    * comment stays unconfirmed and a retry is refused rather than doubled.
    */
   readonly ownComments?: (
-    input: GhPullRequestIdentityRequest & { readonly threadNodeId?: string },
+    input: ForgePullRequestIdentityRequest & { readonly threadNodeId?: string },
     signal: AbortSignal,
-  ) => Promise<GhPullRequestOwnCommentsResult>;
+  ) => Promise<ForgePullRequestOwnCommentsResult>;
   readonly retarget: (
-    input: GhPullRequestIdentityRequest & { readonly baseBranch: string },
+    input: ForgePullRequestIdentityRequest & { readonly baseBranch: string },
     signal: AbortSignal,
-  ) => Promise<GhPullRequestActionResult>;
+  ) => Promise<ForgePullRequestActionResult>;
   readonly setState: (
-    input: GhPullRequestIdentityRequest & { readonly state: "closed" | "open" },
+    input: ForgePullRequestIdentityRequest & { readonly state: "closed" | "open" },
     signal: AbortSignal,
-  ) => Promise<GhPullRequestActionResult>;
+  ) => Promise<ForgePullRequestActionResult>;
   readonly summary: (
-    input: GhPullRequestIdentityRequest,
+    input: ForgePullRequestIdentityRequest,
     signal: AbortSignal,
-  ) => Promise<GhPullRequestSummaryResult>;
+  ) => Promise<ForgePullRequestSummaryResult>;
   readonly requiredChecks: (
-    input: GhPullRequestIdentityRequest,
+    input: ForgePullRequestIdentityRequest,
     signal: AbortSignal,
   ) => Promise<RequiredChecksState>;
   readonly merge: (
-    input: GhPullRequestIdentityRequest & {
+    input: ForgePullRequestIdentityRequest & {
       readonly method: "merge" | "squash" | "rebase";
       readonly headSha: string;
     },
     signal: AbortSignal,
-  ) => Promise<GhPullRequestMergeResult>;
+  ) => Promise<ForgePullRequestMergeResult>;
 }
 
 export type CodeOperationPullRequestReview =
@@ -6302,7 +6305,7 @@ export class CodeOperationService {
    * posted the same short text before, and only a rise shows a new post.
    */
   async #ownMatchingComments(
-    target: GhPullRequestIdentityRequest,
+    target: ForgePullRequestIdentityRequest,
     commentDigest: string,
     reviewThreadId: string | undefined,
     signal: AbortSignal = new AbortController().signal,
@@ -7204,7 +7207,7 @@ export class CodeOperationService {
   async #settleEarlierComment(
     command: Extract<CodeOperationCommand, { readonly kind: "comment-pull-request" }>,
     thread: CodeThread,
-    target: GhPullRequestIdentityRequest,
+    target: ForgePullRequestIdentityRequest,
   ): Promise<
     | { readonly status: "posted" }
     | { readonly status: "unknown" }
@@ -7374,7 +7377,7 @@ export class CodeOperationService {
     | {
         readonly status: "found";
         readonly pullRequest: CodeOperationPullRequestIdentity;
-        readonly target: GhPullRequestIdentityRequest;
+        readonly target: ForgePullRequestIdentityRequest;
       }
     | {
         readonly status: "missing";
@@ -7405,7 +7408,7 @@ export class CodeOperationService {
 
   #actionResult(
     operationId: CodeOperationCommand["operationId"],
-    done: GhPullRequestActionResult,
+    done: ForgePullRequestActionResult,
     pullRequest: CodeOperationPullRequestIdentity,
     draft: boolean | undefined,
   ): CodeOperationResult {
@@ -7525,8 +7528,8 @@ export class CodeOperationService {
 
   #samePullRequest(
     projectId: CodeThread["projectId"],
-    left: GhPullRequestIdentityRequest,
-    right: GhPullRequestIdentityRequest,
+    left: ForgePullRequestIdentityRequest,
+    right: ForgePullRequestIdentityRequest,
   ): boolean {
     if (samePullRequest(left, right)) return true;
     const links = this.#options.pullRequestLinks;

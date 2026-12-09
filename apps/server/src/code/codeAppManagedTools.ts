@@ -145,7 +145,7 @@ import type {
   PullRequestReviewVerdict,
   PullRequestWatchUntil,
 } from "./pullRequestExtendedPort";
-import type { GhCiMissingLogReason } from "./ghPullRequestSwitchPort";
+import type { ForgeCiMissingLogReason } from "./forgePullRequestPorts";
 
 const MAX_TOOL_INPUT_BYTES = 16 * 1024;
 // A pull-request body is often longer than any other tool input.
@@ -2030,7 +2030,7 @@ function pullRequestCiUnavailable() {
   );
 }
 
-function missingCiLogReason(reason: GhCiMissingLogReason): string {
+function missingCiLogReason(reason: ForgeCiMissingLogReason): string {
   switch (reason) {
     case "running":
       return "This check is still running. Read again after it finishes, or watch the pull request.";

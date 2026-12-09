@@ -61,12 +61,6 @@ import type { CacheStatsRecorder } from "../cacheStatsProjection";
 import type { Journal } from "../persistence/journal";
 import { OCTANT_LOCAL_ACTOR_ID } from "../shellService";
 import { parseConnectedGitHubRemotes } from "./connectedRepository";
-import type {
-  GhActivePullRequestListResult,
-  GhActivePullRequestRow,
-  GhPullRequestMergeResult,
-  GhPullRequestReviewResult,
-} from "./ghPullRequestPort";
 import { mapConcurrentOrdered } from "./boundedReads";
 import type {
   CodeProjectPullRequestSnapshotStore,
@@ -77,6 +71,12 @@ import {
   type PullRequestLinkReader,
   type PullRequestLinkRecorder,
 } from "./pullRequestLinkService";
+import type {
+  ForgeActivePullRequestListResult,
+  ForgeActivePullRequestRow,
+  ForgePullRequestMergeResult,
+  ForgePullRequestReviewResult,
+} from "./forgePullRequestPorts";
 
 const decodeUtcTimestamp = Schema.decodeUnknownSync(UtcTimestampSchema);
 const decodeRepositoryOwner = Schema.decodeUnknownSync(GithubRepositoryOwner);
@@ -134,7 +134,7 @@ export interface CodeProjectPullRequestListPort {
   listActive(
     request: { readonly owner: string; readonly name: string; readonly limit: number },
     signal: AbortSignal,
-  ): Promise<GhActivePullRequestListResult>;
+  ): Promise<ForgeActivePullRequestListResult>;
   observeBaseRepository?(
     request: { readonly owner: string; readonly name: string },
     signal: AbortSignal,
@@ -150,7 +150,7 @@ export interface CodeProjectPullRequestDetailPort {
       readonly maxDiffBytes: number;
     },
     signal: AbortSignal,
-  ): Promise<GhPullRequestReviewResult>;
+  ): Promise<ForgePullRequestReviewResult>;
   /**
    * Confirms an issue's `ClosedEvent` closer is this exact pull request, when
    * the port supports the read; absent, closure candidates stay unrecorded.
@@ -180,7 +180,7 @@ export interface CodeProjectPullRequestMergePort {
       readonly expectedPullRequestNodeId?: string;
     },
     signal: AbortSignal,
-  ): Promise<GhPullRequestMergeResult>;
+  ): Promise<ForgePullRequestMergeResult>;
   fastForwardMergeByIdentity?(
     request: {
       readonly owner: string;
@@ -190,7 +190,7 @@ export interface CodeProjectPullRequestMergePort {
       readonly expectedBaseBranch?: string;
     },
     signal: AbortSignal,
-  ): Promise<GhPullRequestMergeResult>;
+  ): Promise<ForgePullRequestMergeResult>;
 }
 
 /**
@@ -960,7 +960,7 @@ export class CodeProjectPullRequestService {
           )
         : undefined;
     let result:
-      | GhPullRequestMergeResult
+      | ForgePullRequestMergeResult
       | {
           status: "refused";
           reason: "not-authorized" | "not-confirmed" | "checks-not-passing" | "checks-unknown";
@@ -1407,7 +1407,7 @@ export class CodeProjectPullRequestService {
             readonly kind: "observed";
             readonly repository: (typeof knownCandidates)[number]["repository"];
             readonly knownRow: CodeProjectPullRequestRow;
-            readonly observed: GhPullRequestReviewResult;
+            readonly observed: ForgePullRequestReviewResult;
           }
       > => {
         if (options.skipSettledKnownIdentities) {
@@ -1867,7 +1867,7 @@ export class CodeProjectPullRequestService {
 
   #row(
     project: Extract<CodeProjectPullRequestConnection, { kind: "connected" }>,
-    row: GhActivePullRequestRow,
+    row: ForgeActivePullRequestRow,
     threads: ReadonlyArray<CodeProjectLinkedThreadFact>,
     resolved?: {
       readonly owner: string;
@@ -2064,7 +2064,7 @@ export class CodeProjectPullRequestService {
 
   #rowFromObserved(
     project: Extract<CodeProjectPullRequestConnection, { kind: "connected" }>,
-    observed: Extract<GhPullRequestReviewResult, { readonly status: "observed" }>,
+    observed: Extract<ForgePullRequestReviewResult, { readonly status: "observed" }>,
     threads: ReadonlyArray<CodeProjectLinkedThreadFact>,
     knownObservedAt: string,
     recordedLink?: PullRequestLinkRecord,
@@ -2297,7 +2297,7 @@ export class CodeProjectPullRequestService {
   }
 
   #observedDetail(
-    observed: Extract<GhPullRequestReviewResult, { readonly status: "observed" }>,
+    observed: Extract<ForgePullRequestReviewResult, { readonly status: "observed" }>,
   ): CodeProjectPullRequestDetailObserved {
     const bodySha256 = createHash("sha256").update(observed.description, "utf8").digest("hex");
     return {
@@ -2359,7 +2359,7 @@ export class CodeProjectPullRequestService {
    */
   async #recordActiveRowLink(
     repository: Extract<CodeProjectPullRequestConnection, { kind: "connected" }>,
-    row: GhActivePullRequestRow,
+    row: ForgeActivePullRequestRow,
     linkedThreads: ReadonlyArray<{ readonly threadId: CodeThreadId; readonly title: string }>,
     allThreads: ReadonlyArray<CodeProjectLinkedThreadFact>,
     signal: AbortSignal,
@@ -2409,7 +2409,7 @@ export class CodeProjectPullRequestService {
 
   async #recordObservedLink(
     repository: Extract<CodeProjectPullRequestConnection, { kind: "connected" }>,
-    observed: Extract<GhPullRequestReviewResult, { status: "observed" }>,
+    observed: Extract<ForgePullRequestReviewResult, { status: "observed" }>,
     linkedThreads: ReadonlyArray<{ readonly threadId: CodeThreadId; readonly title: string }>,
     allThreads: ReadonlyArray<CodeProjectLinkedThreadFact>,
     signal: AbortSignal,
@@ -2462,7 +2462,7 @@ export class CodeProjectPullRequestService {
 
   async #recordObservedDelivery(
     repository: Extract<CodeProjectPullRequestConnection, { kind: "connected" }>,
-    observed: Extract<GhPullRequestReviewResult, { status: "observed" }>,
+    observed: Extract<ForgePullRequestReviewResult, { status: "observed" }>,
     linkedThreads: ReadonlyArray<{ readonly threadId: CodeThreadId; readonly title: string }>,
     signal: AbortSignal,
   ): Promise<void> {
@@ -3032,7 +3032,7 @@ function detailKey(identity: {
 }
 
 function retryAfterTimestamp(
-  result: Extract<GhActivePullRequestListResult, { status: "rate-limited" }>,
+  result: Extract<ForgeActivePullRequestListResult, { status: "rate-limited" }>,
   clock: () => string,
 ): UtcTimestamp | undefined {
   if (result.retryAfterSeconds === undefined) return undefined;
@@ -3046,7 +3046,7 @@ function retryAfterTimestamp(
 }
 
 function summarizeObservedChecks(
-  checks: Extract<GhPullRequestReviewResult, { status: "observed" }>["checks"],
+  checks: Extract<ForgePullRequestReviewResult, { status: "observed" }>["checks"],
 ): CodeProjectPullRequestRow["checks"] {
   if (checks.some((check) => check.state === "failure")) return "failing";
   if (checks.some((check) => check.state === "pending")) return "pending";
@@ -3060,7 +3060,7 @@ function summarizeObservedChecks(
 }
 
 function summarizeObservedReviews(
-  reviews: Extract<GhPullRequestReviewResult, { status: "observed" }>["reviews"],
+  reviews: Extract<ForgePullRequestReviewResult, { status: "observed" }>["reviews"],
 ): CodeProjectPullRequestRow["review"] {
   if (reviews.some((review) => review.state === "changes-requested")) {
     return "changes-requested";

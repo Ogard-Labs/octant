@@ -36,12 +36,12 @@ import {
   cachedGithubObservationFromHistory,
   pullRequestIdentitiesFromHistory,
 } from "./codeThreadMetadataService";
-import type { GhPullRequestSwitchObservation } from "./ghPullRequestSwitchPort";
 import {
   PullRequestLinkService,
   collectLegacyPullRequestLinks,
   deriveLegacyPullRequestLinkId,
 } from "./pullRequestLinkService";
+import type { ForgePullRequestSwitchObservation } from "./forgePullRequestPorts";
 
 const windowId = decodeWindowId("00000000-0000-4000-8000-000000000901");
 const projectId = decodeProjectId("10000000-0000-4000-8000-000000000001");
@@ -90,7 +90,7 @@ function switchFixture(input: {
     ReadonlyArray<ReturnType<typeof decodeCodeProjectPullRequestSwitchTarget>>
   >;
 }) {
-  const observed: GhPullRequestSwitchObservation = {
+  const observed: ForgePullRequestSwitchObservation = {
     status: "observed",
     state: "open",
     headSha: "a".repeat(40),

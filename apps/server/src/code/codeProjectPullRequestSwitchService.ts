@@ -83,18 +83,6 @@ const decodeRepositoryName = Schema.decodeUnknownSync(GithubRepositoryName);
 import type { CodeRouteService, PullRequestPairedSession } from "../codeRoutes";
 import type { Journal } from "../persistence/journal";
 import { OCTANT_LOCAL_ACTOR_ID } from "../shellService";
-import type {
-  GhCiLogsResult,
-  GhCiRerunPlan,
-  GhCiRerunResult,
-  GhAutoFixFailureDetail,
-  GhAutoMergeResult,
-  GhAutoMergeSettings,
-  GhPullRequestActivity,
-  GhPullRequestSwitchObservation,
-  GhPullRequestSwitchReads,
-  GhPullRequestSwitchRequest,
-} from "./ghPullRequestSwitchPort";
 import type { PullRequestWatchOutcome, PullRequestWatchPort } from "./pullRequestWatchPort";
 import {
   MAX_PULL_REQUEST_CI_RERUNS,
@@ -102,6 +90,18 @@ import {
   type PullRequestCiPort,
   type PullRequestCiRerunOutcome,
 } from "./pullRequestCiPort";
+import type {
+  ForgeAutoFixFailureDetail,
+  ForgeAutoMergeResult,
+  ForgeAutoMergeSettings,
+  ForgeCiLogsResult,
+  ForgeCiRerunPlan,
+  ForgeCiRerunResult,
+  ForgePullRequestActivity,
+  ForgePullRequestSwitchObservation,
+  ForgePullRequestSwitchReads,
+  ForgePullRequestSwitchRequest,
+} from "./forgePullRequestPorts";
 
 /** The most a CI log read returns to the agent, across every log in it. */
 const MAX_CI_LOG_BYTES = 32 * 1024;
@@ -168,41 +168,41 @@ export interface PullRequestSwitchAuthority {
 
 export interface PullRequestSwitchForge {
   readAutoMergeSettings(
-    request: Pick<GhPullRequestSwitchRequest, "owner" | "name">,
+    request: Pick<ForgePullRequestSwitchRequest, "owner" | "name">,
     signal: AbortSignal,
-  ): Promise<GhAutoMergeSettings>;
+  ): Promise<ForgeAutoMergeSettings>;
   enableAutoMerge(
-    request: GhPullRequestSwitchRequest & {
+    request: ForgePullRequestSwitchRequest & {
       readonly method: CodeProjectPullRequestMergeMethod;
       readonly headSha: string;
       readonly expectedPullRequestNodeId?: string;
     },
     signal: AbortSignal,
-  ): Promise<GhAutoMergeResult>;
+  ): Promise<ForgeAutoMergeResult>;
   disableAutoMerge(
-    request: GhPullRequestSwitchRequest,
+    request: ForgePullRequestSwitchRequest,
     signal: AbortSignal,
-  ): Promise<GhAutoMergeResult>;
+  ): Promise<ForgeAutoMergeResult>;
   observe(
-    request: GhPullRequestSwitchRequest,
+    request: ForgePullRequestSwitchRequest,
     signal: AbortSignal,
-    reads: GhPullRequestSwitchReads,
-  ): Promise<GhPullRequestSwitchObservation>;
+    reads: ForgePullRequestSwitchReads,
+  ): Promise<ForgePullRequestSwitchObservation>;
   readCiLogs(
-    request: GhPullRequestSwitchRequest,
+    request: ForgePullRequestSwitchRequest,
     input: { readonly check?: string; readonly tailLines: number; readonly maxBytes: number },
     signal: AbortSignal,
-  ): Promise<GhCiLogsResult>;
+  ): Promise<ForgeCiLogsResult>;
   planCiRerun(
-    request: GhPullRequestSwitchRequest,
+    request: ForgePullRequestSwitchRequest,
     input: { readonly check?: string; readonly headSha?: string; readonly maxReruns: number },
     signal: AbortSignal,
-  ): Promise<GhCiRerunPlan>;
+  ): Promise<ForgeCiRerunPlan>;
   rerunCi(
-    request: GhPullRequestSwitchRequest,
-    plan: Extract<GhCiRerunPlan, { status: "planned" }>,
+    request: ForgePullRequestSwitchRequest,
+    plan: Extract<ForgeCiRerunPlan, { status: "planned" }>,
     signal: AbortSignal,
-  ): Promise<GhCiRerunResult>;
+  ): Promise<ForgeCiRerunResult>;
 }
 
 /**
@@ -1442,7 +1442,7 @@ export class CodeProjectPullRequestSwitchService
 
   #observeMergeWhenReady(
     target: CodeProjectPullRequestSwitchTarget,
-    observation: Extract<GhPullRequestSwitchObservation, { status: "observed" }>,
+    observation: Extract<ForgePullRequestSwitchObservation, { status: "observed" }>,
   ): void {
     const { key, target: canonicalTarget } = this.#resolveIdentity(target);
     if (this.#fold(canonicalTarget).mergeWhenReady.status !== "on") return;
@@ -1465,7 +1465,7 @@ export class CodeProjectPullRequestSwitchService
 
   async #observeAutoFix(
     target: CodeProjectPullRequestSwitchTarget,
-    observation: Extract<GhPullRequestSwitchObservation, { status: "observed" }>,
+    observation: Extract<ForgePullRequestSwitchObservation, { status: "observed" }>,
     priorStall?: string,
   ): Promise<void> {
     const { key, target: canonicalTarget } = this.#resolveIdentity(target);
@@ -1639,7 +1639,7 @@ export class CodeProjectPullRequestSwitchService
 
   async #observeWatch(
     target: CodeProjectPullRequestSwitchTarget,
-    observation: Extract<GhPullRequestSwitchObservation, { status: "observed" }>,
+    observation: Extract<ForgePullRequestSwitchObservation, { status: "observed" }>,
   ): Promise<void> {
     const fold = this.#fold(target).watch;
     if (fold.status !== "on" || observation.activity === undefined) return;
@@ -1776,7 +1776,7 @@ export class CodeProjectPullRequestSwitchService
 
   async #recordSwitchObservation(
     target: CodeProjectPullRequestSwitchTarget,
-    observation: Extract<GhPullRequestSwitchObservation, { status: "observed" }>,
+    observation: Extract<ForgePullRequestSwitchObservation, { status: "observed" }>,
     threadIds: ReadonlyArray<CodeThreadId>,
     signal: AbortSignal,
   ): Promise<void> {
@@ -2362,7 +2362,7 @@ function wakeSignature(
     .join("\n");
 }
 
-function forgeRequest(target: CodeProjectPullRequestSwitchTarget): GhPullRequestSwitchRequest {
+function forgeRequest(target: CodeProjectPullRequestSwitchTarget): ForgePullRequestSwitchRequest {
   return { owner: target.repositoryOwner, name: target.repositoryName, number: target.number };
 }
 
@@ -2389,8 +2389,8 @@ function agentActor(
 }
 
 function watchObservation(
-  observation: Extract<GhPullRequestSwitchObservation, { status: "observed" }>,
-  activity: GhPullRequestActivity,
+  observation: Extract<ForgePullRequestSwitchObservation, { status: "observed" }>,
+  activity: ForgePullRequestActivity,
 ): PullRequestWatchObservation {
   return {
     state: observation.state,
@@ -2429,8 +2429,8 @@ function signalSignature(signals: ReadonlyArray<CodeProjectPullRequestWatchSigna
  */
 export function watchTurnText(
   target: CodeProjectPullRequestSwitchTarget,
-  observation: Extract<GhPullRequestSwitchObservation, { status: "observed" }>,
-  activity: GhPullRequestActivity,
+  observation: Extract<ForgePullRequestSwitchObservation, { status: "observed" }>,
+  activity: ForgePullRequestActivity,
   signals: ReadonlyArray<CodeProjectPullRequestWatchSignal>,
   wake: number,
   maxWakes: number,
@@ -2499,7 +2499,7 @@ export function watchTurnText(
   ].join("\n");
 }
 
-function switchFailure(result: GhAutoMergeResult): CodeProjectPullRequestSwitchOutcome {
+function switchFailure(result: ForgeAutoMergeResult): CodeProjectPullRequestSwitchOutcome {
   // An answer that moved the switch the other way is not what was asked for.
   if (result.status === "enabled" || result.status === "disabled") {
     return { status: "refused", reason: "failed" };
@@ -2543,8 +2543,8 @@ function quoteForgedMarkers(text: string): string {
  */
 export function autoFixTurnText(
   target: CodeProjectPullRequestSwitchTarget,
-  observation: Extract<GhPullRequestSwitchObservation, { status: "observed" }>,
-  failures: ReadonlyArray<GhAutoFixFailureDetail>,
+  observation: Extract<ForgePullRequestSwitchObservation, { status: "observed" }>,
+  failures: ReadonlyArray<ForgeAutoFixFailureDetail>,
   attempt: number,
   maxAttempts: number,
 ): string {

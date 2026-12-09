@@ -25,10 +25,10 @@ import {
 } from "./codeProjectPullRequestSwitchService";
 import { PullRequestLinkService, type PullRequestLinkOwner } from "./pullRequestLinkService";
 import type {
-  GhAutoFixFailureDetail,
-  GhPullRequestActivity,
-  GhPullRequestSwitchObservation,
-} from "./ghPullRequestSwitchPort";
+  ForgeAutoFixFailureDetail,
+  ForgePullRequestActivity,
+  ForgePullRequestSwitchObservation,
+} from "./forgePullRequestPorts";
 
 const windowId = decodeWindowId("00000000-0000-4000-8000-000000000901");
 const threadId = decodeCodeThreadId("20000000-0000-4000-8000-000000000001");
@@ -40,7 +40,7 @@ const target = decodeCodeProjectPullRequestSwitchTarget({
   number: 12,
 });
 const signal = new AbortController().signal;
-const lint: GhAutoFixFailureDetail = {
+const lint: ForgeAutoFixFailureDetail = {
   failure: { kind: "check", key: "lint" },
   detail: "error: unused variable `x`",
 };
@@ -99,8 +99,8 @@ function openJournal() {
 }
 
 function observed(
-  overrides: Partial<Extract<GhPullRequestSwitchObservation, { status: "observed" }>> = {},
-): GhPullRequestSwitchObservation {
+  overrides: Partial<Extract<ForgePullRequestSwitchObservation, { status: "observed" }>> = {},
+): ForgePullRequestSwitchObservation {
   return {
     status: "observed",
     state: "open",
@@ -131,7 +131,7 @@ function fixture(
   let authority: "authorized" | "not-authorized" | "disconnected" = "authorized";
   const journal = options.journal ?? openJournal();
   let now = Date.parse("2026-10-31T10:00:00.000Z");
-  let observation: GhPullRequestSwitchObservation = observed();
+  let observation: ForgePullRequestSwitchObservation = observed();
   let turnActive = false;
   const forge = {
     readAutoMergeSettings: vi.fn<PullRequestSwitchForge["readAutoMergeSettings"]>(async () => ({
@@ -210,7 +210,7 @@ function fixture(
     order,
     service: create(),
     restart: create,
-    observe: (next: GhPullRequestSwitchObservation) => {
+    observe: (next: ForgePullRequestSwitchObservation) => {
       observation = next;
     },
     setAuthority: (value: "authorized" | "not-authorized" | "disconnected") => {
@@ -643,7 +643,7 @@ describe("Babysit from a Code thread", () => {
       { kind: "enable", threadId, target, babysit: { checks: "required" } },
       "user",
     );
-    const activity: GhPullRequestActivity = {
+    const activity: ForgePullRequestActivity = {
       checks: "passed",
       failedChecks: [],
       conflicting: false,
@@ -1105,9 +1105,9 @@ describe("a thread watching its own pull request", () => {
   const providerInstanceId = "60000000-0000-4000-8000-000000000001";
 
   function activity(
-    overrides: Partial<GhPullRequestActivity> = {},
-    observation: Partial<Extract<GhPullRequestSwitchObservation, { status: "observed" }>> = {},
-  ): GhPullRequestSwitchObservation {
+    overrides: Partial<ForgePullRequestActivity> = {},
+    observation: Partial<Extract<ForgePullRequestSwitchObservation, { status: "observed" }>> = {},
+  ): ForgePullRequestSwitchObservation {
     return observed({
       autoMergeEnabled: false,
       ...observation,
@@ -1739,9 +1739,9 @@ describe("a thread watching its own pull request", () => {
   it("keeps the first of two linked threads asking at once as the watcher, and refuses the second", async () => {
     const otherThreadId = decodeCodeThreadId("20000000-0000-4000-8000-000000000002");
     const f = fixture({ linked: [String(threadId), String(otherThreadId)] });
-    const reads: Array<(observation: GhPullRequestSwitchObservation) => void> = [];
+    const reads: Array<(observation: ForgePullRequestSwitchObservation) => void> = [];
     f.forge.observe.mockImplementation(
-      () => new Promise<GhPullRequestSwitchObservation>((resolve) => reads.push(resolve)),
+      () => new Promise<ForgePullRequestSwitchObservation>((resolve) => reads.push(resolve)),
     );
     const first = f.service.watch({ windowId, threadId, providerInstanceId, signal });
     const second = f.service.watch({

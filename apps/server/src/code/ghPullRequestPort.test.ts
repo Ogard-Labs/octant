@@ -8,8 +8,8 @@ import {
   createGhCommandPort,
   type GhCommandPort,
   type GhCommandResult,
-  type GhDeliveryTarget,
 } from "./ghPullRequestPort";
+import type { ForgeDeliveryTarget } from "./forgePullRequestPorts";
 
 const temporaryDirectories: string[] = [];
 
@@ -42,7 +42,7 @@ const pullRequest = {
 
 function fixture(
   results: readonly GhCommandResult[],
-  resolvedTarget: GhDeliveryTarget | undefined | null = target,
+  resolvedTarget: ForgeDeliveryTarget | undefined | null = target,
 ) {
   const queue = [...results];
   const command: GhCommandPort = {
