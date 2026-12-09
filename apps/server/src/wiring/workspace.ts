@@ -18,6 +18,7 @@ import { createShipRouteHandler } from "../ship/shipRoutes";
 import { ShipEventStore } from "../ship/shipEventStore";
 import { ShipService } from "../ship/shipService";
 import { createPlanRouteHandler } from "../plan/planRoutes";
+import { createPlaybookRouteHandler } from "../playbook/playbookRoutes";
 import { PlanService } from "../plan/planService";
 import { JournalPlanStore } from "../plan/journalPlanStore";
 import { JournalPlaybookStore } from "../playbook/journalPlaybookStore";
@@ -431,6 +432,21 @@ export function wireWorkspace(deps: WorkspaceDependencies) {
       windowAuthorityStore,
       authorizeThread: authorizeCodeThreadForWindow,
     });
+    // A coordinator is a Code thread, so its playbooks are reached by the same
+    // rule as its plan: a window in Code on the Project that owns the thread.
+    const playbookRoutes = createPlaybookRouteHandler({
+      service: playbookService,
+      windowAuthorityStore,
+      authorizeThread: authorizeCodeThreadForWindow,
+      projectOfThread: (threadId) => {
+        try {
+          const thread = persistence.readCodeThread(threadId as never);
+          return thread === undefined ? undefined : String(thread.projectId);
+        } catch {
+          return undefined;
+        }
+      },
+    });
     const projectBindingRoutes = createProjectBindingRouteHandler({
       desktopBridgeSecret: options.desktopBridgeSecret,
       windowAuthorityStore,
@@ -534,6 +550,7 @@ export function wireWorkspace(deps: WorkspaceDependencies) {
       managedCloneProcessPort,
       managedCloneService,
       planRoutes,
+      playbookRoutes,
       playbookService,
       projectBindingRoutes,
       projectMemoryAccess,

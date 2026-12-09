@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   MAX_AGENT_RUN_CONCURRENCY,
   DEFAULT_AGENT_RUN_PROVIDER_SLOT_WAIT_MINUTES,
@@ -14,6 +14,8 @@ import {
   AgentRunSettingsClientFailure,
   type AgentRunSettingsClient,
 } from "@octant/client-runtime/agent-run-settings-client";
+import { createPlaybookClient, type PlaybookClient } from "@octant/client-runtime/playbook-client";
+import type { PlaybookLimits, PlaybookLimitsView } from "@octant/contracts/playbook";
 import { SettingRow, SettingsSection } from "../settings/primitives";
 import { OctantNumberStepper } from "../ui/base/OctantNumberStepper";
 import { OctantSwitch } from "../ui/base/OctantSwitch";
@@ -40,7 +42,15 @@ export function AgentRunSettingsPanel(props: {
   readonly client: AgentRunSettingsClient;
   /** A search result or link named this setting: land on its control. */
   readonly focused?: boolean;
+  /** Stands in for this host's playbook limits client. */
+  readonly playbooks?: Pick<PlaybookClient, "limits" | "execute"> | undefined;
 }) {
+  const playbookHost = props.client.playbookHost;
+  const hostPlaybooks = useMemo(
+    () => (playbookHost === undefined ? undefined : createPlaybookClient(playbookHost)),
+    [playbookHost],
+  );
+  const playbooks = props.playbooks ?? hostPlaybooks;
   const [status, setStatus] = useState<"loading" | "ready" | "error">("loading");
   const [settings, setSettings] = useState<AgentRunPolicySettings>();
   const [message, setMessage] = useState<string>();
@@ -252,6 +262,136 @@ export function AgentRunSettingsPanel(props: {
           </p>
         )}
       </SettingsSection>
+      {playbooks === undefined ? null : <PlaybookLimitRows client={playbooks} />}
     </section>
+  );
+}
+
+const PLAYBOOK_LIMIT_ROWS: ReadonlyArray<{
+  readonly key: keyof PlaybookLimits;
+  readonly label: string;
+  readonly description: string;
+  readonly settingId: string;
+}> = [
+  {
+    key: "stepsPerPlaybook",
+    label: "Steps per playbook",
+    description: "How many steps a coordinator's saved playbook may have.",
+    settingId: "playbook-steps",
+  },
+  {
+    key: "playbooksPerProject",
+    label: "Playbooks per Project",
+    description: "How many playbooks one Project may keep.",
+    settingId: "playbook-count",
+  },
+  {
+    key: "resultBytes",
+    label: "Bytes per step result",
+    description: "How large one step's result may be.",
+    settingId: "playbook-result-bytes",
+  },
+];
+
+/**
+ * The three coordinator playbook limits. They have defaults and no ceiling;
+ * the host reads the stored value on every save and result, so lowering one
+ * keeps what is already stored. Changes are saved one at a time, each naming
+ * the version it read, so typing a number saves its last value.
+ */
+function PlaybookLimitRows(props: { readonly client: Pick<PlaybookClient, "limits" | "execute"> }) {
+  const [view, setView] = useState<PlaybookLimitsView>();
+  const [message, setMessage] = useState<string>();
+  const latest = useRef<PlaybookLimitsView | undefined>(undefined);
+  const pending = useRef<PlaybookLimits | undefined>(undefined);
+  const saving = useRef(false);
+  const { client } = props;
+
+  useEffect(() => {
+    let live = true;
+    client.limits().then(
+      (read) => {
+        if (!live) return;
+        latest.current = read;
+        setView(read);
+      },
+      () => {
+        if (live) setMessage("Playbook limits are unavailable.");
+      },
+    );
+    return () => {
+      live = false;
+    };
+  }, [client]);
+
+  const flush = useCallback(async () => {
+    if (saving.current) return;
+    saving.current = true;
+    try {
+      for (let next = pending.current; next !== undefined; next = pending.current) {
+        pending.current = undefined;
+        const read = latest.current;
+        if (read === undefined) return;
+        const result = await client.execute({
+          kind: "set-playbook-limits",
+          limits: next,
+          expectedVersion: read.version,
+        });
+        setMessage(result.status === "ok" ? undefined : result.message);
+        const fresh = await client.limits();
+        latest.current = fresh;
+        if (pending.current === undefined) setView(fresh);
+      }
+    } catch {
+      setMessage("Saving the playbook limits failed.");
+    } finally {
+      saving.current = false;
+    }
+  }, [client]);
+
+  const change = (key: keyof PlaybookLimits, value: number) => {
+    const base = pending.current ?? latest.current?.limits;
+    if (base === undefined || base[key] === value) return;
+    const next = { ...base, [key]: value };
+    pending.current = next;
+    setView((current) => (current === undefined ? current : { ...current, limits: next }));
+    void flush();
+  };
+
+  if (view === undefined) {
+    return message === undefined ? null : (
+      <OctantAlert className="agent-run-settings-panel__error" tone="danger">
+        {message}
+      </OctantAlert>
+    );
+  }
+  return (
+    <SettingsSection title="Coordinator playbooks">
+      <div className="setgroup">
+        {PLAYBOOK_LIMIT_ROWS.map((row) => (
+          <SettingRow
+            description={row.description}
+            key={row.key}
+            label={row.label}
+            scope="app"
+            settingId={row.settingId}
+          >
+            <OctantNumberStepper
+              field
+              label={row.label}
+              max={Number.MAX_SAFE_INTEGER}
+              min={1}
+              onChange={(value) => change(row.key, value)}
+              value={view.limits[row.key]}
+            />
+          </SettingRow>
+        ))}
+      </div>
+      {message === undefined ? null : (
+        <p className="agent-run-settings-panel__message" role="status">
+          {message}
+        </p>
+      )}
+    </SettingsSection>
   );
 }

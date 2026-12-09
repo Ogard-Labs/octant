@@ -711,10 +711,17 @@ a way to keep a plan and see it resume. Journaling the plan and its results, and
 leaving the running to the coordinator, keeps authority where it was: the host
 never starts work the coordinator's agent did not start.
 
+- **The person's side.** The **Playbooks** button in the coordinator's pane
+  header ([Workspace: Coordinators](workspace.md#coordinators)) shows each live
+  run and the Project's playbooks, and the person stops a run, answers or
+  withdraws a waiting step, and deletes a playbook there; the three limits sit
+  in Settings › Octant Harness. Its routes (`/api/playbooks`) take only a
+  window's session acting as the person: an agent's grant session and a
+  session that does not act as the person are refused, and a window reads
+  only the runs of a thread it holds.
+
 Not built yet:
 
-- The person's Playbooks panel beside **Workers**, its routes, and the three
-  limits in Settings.
 - A step timeout and retry count on work steps, and an automation that starts a
   run.
 

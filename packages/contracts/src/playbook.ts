@@ -298,3 +298,74 @@ export const decodePlaybookLimitsSet = Schema.decodeUnknownSync(
   PlaybookLimitsSet,
   STRICT_DECODE_OPTIONS,
 );
+
+/** The person's commands from the coordinator's Playbooks panel and Settings. */
+export const PlaybookPersonCommand = Schema.Union([
+  Schema.Struct({
+    kind: Schema.Literal("delete-playbook"),
+    threadId: GuidString,
+    name: Schema.String,
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("stop-playbook-run"),
+    threadId: GuidString,
+    playbookRunId: PlaybookRunId,
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("answer-step"),
+    threadId: GuidString,
+    playbookRunId: PlaybookRunId,
+    step: PositiveInt,
+    choice: Schema.String,
+    reason: Schema.optional(Schema.String),
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("withdraw-step"),
+    threadId: GuidString,
+    playbookRunId: PlaybookRunId,
+    step: PositiveInt,
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("set-playbook-limits"),
+    limits: PlaybookLimits,
+    expectedVersion: NonNegativeInt,
+  }),
+]);
+export type PlaybookPersonCommand = typeof PlaybookPersonCommand.Type;
+export const decodePlaybookPersonCommand = Schema.decodeUnknownSync(
+  PlaybookPersonCommand,
+  STRICT_DECODE_OPTIONS,
+);
+
+/** A coordinator's runs and its Project's playbooks, as the panel reads them. */
+export const PlaybooksView = Schema.Struct({
+  runs: Schema.Array(PlaybookRun),
+  playbooks: Schema.Array(Playbook),
+});
+export type PlaybooksView = typeof PlaybooksView.Type;
+export const decodePlaybooksView = Schema.decodeUnknownSync(PlaybooksView, STRICT_DECODE_OPTIONS);
+
+export const PlaybookLimitsView = Schema.Struct({
+  limits: PlaybookLimits,
+  version: NonNegativeInt,
+});
+export type PlaybookLimitsView = typeof PlaybookLimitsView.Type;
+export const decodePlaybookLimitsView = Schema.decodeUnknownSync(
+  PlaybookLimitsView,
+  STRICT_DECODE_OPTIONS,
+);
+
+/** What a person's command answers: done, or refused with a reason to show. */
+export const PlaybookCommandResult = Schema.Union([
+  Schema.Struct({ status: Schema.Literal("ok") }),
+  Schema.Struct({
+    status: Schema.Literal("refused"),
+    error: Schema.String,
+    message: Schema.String,
+  }),
+]);
+export type PlaybookCommandResult = typeof PlaybookCommandResult.Type;
+export const decodePlaybookCommandResult = Schema.decodeUnknownSync(
+  PlaybookCommandResult,
+  STRICT_DECODE_OPTIONS,
+);

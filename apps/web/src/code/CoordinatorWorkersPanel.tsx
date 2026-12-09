@@ -1,5 +1,5 @@
-import { ListChecks, Network, X } from "../ui/icons";
-import { useState } from "react";
+import { BookOpen, ListChecks, Network, X } from "../ui/icons";
+import { lazy, Suspense, useRef, useState } from "react";
 import { relativeTimeLabel } from "../lib/relativeTime";
 import { WorkerMark } from "../projects/coordinatorMarks";
 import { OctantButton, OctantIconButton } from "../ui/base/OctantButton";
@@ -43,6 +43,49 @@ export function CoordinatorDoneWhenButton(props: {
         <span className="coordinator-workers-toggle__count">{props.count}</span>
       )}
     </OctantButton>
+  );
+}
+
+const CoordinatorPlaybooksPanel = lazy(() => import("./CoordinatorPlaybooksPanel"));
+
+/**
+ * The Playbooks button in a coordinator's pane header beside Workers. The
+ * panel it opens, and the client and schemas behind it, load on first press.
+ */
+export function CoordinatorPlaybooksButton(props: {
+  readonly coordinatorThreadId: string;
+  readonly serverUrl: string;
+  readonly windowCapability: string;
+}) {
+  const [open, setOpen] = useState(false);
+  const button = useRef<HTMLButtonElement>(null);
+  return (
+    <>
+      <OctantButton
+        aria-expanded={open}
+        className="coordinator-workers-toggle window-no-drag"
+        onClick={() => setOpen(true)}
+        onPointerDown={(event) => event.stopPropagation()}
+        ref={button}
+        size="sm"
+        type="button"
+        variant="ghost"
+      >
+        <BookOpen aria-hidden="true" size={14} />
+        Playbooks
+      </OctantButton>
+      {open ? (
+        <Suspense fallback={null}>
+          <CoordinatorPlaybooksPanel
+            coordinatorThreadId={props.coordinatorThreadId}
+            onClose={() => setOpen(false)}
+            restoreFocus={button}
+            serverUrl={props.serverUrl}
+            windowCapability={props.windowCapability}
+          />
+        </Suspense>
+      ) : null}
+    </>
   );
 }
 

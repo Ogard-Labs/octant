@@ -28,7 +28,7 @@ import type {
   PlatformPlaybookOutcome,
   PlatformPlaybooksHostPort,
 } from "@octant/plugin-api/platform-tools";
-import type { JournalPlaybookStore } from "./journalPlaybookStore";
+import type { JournalPlaybookStore, PlaybookLimitsState } from "./journalPlaybookStore";
 
 /** How often waiting questions are checked against their journaled deadlines. */
 const DEADLINE_CHECK_MS = 5_000;
@@ -107,6 +107,18 @@ export class PlaybookService {
   /** A Project erase took its playbooks from the journal. */
   forgetProject(projectId: string): void {
     this.#options.store.forgetProject(projectId);
+  }
+
+  /** The person's limits as stored, with the version a change must name. */
+  limits(): PlaybookLimitsState {
+    return this.#options.store.limits();
+  }
+
+  /** Only the person's route calls this; the server reads the stored value on every save and result. */
+  setLimits(limits: PlaybookLimits, expectedVersion: number): PlatformPlaybookOutcome {
+    const written = this.#options.store.writeLimits(limits, this.#at(), expectedVersion);
+    if (written.status !== "stored") return refused(written.status, written.message);
+    return { status: "ok", result: { limits, version: expectedVersion + 1 } };
   }
 
   playbooksOf(projectId: string): ReadonlyArray<Playbook> {

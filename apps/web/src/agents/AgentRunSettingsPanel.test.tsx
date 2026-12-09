@@ -1,3 +1,4 @@
+import type { PlaybookPersonCommand } from "@octant/contracts/playbook";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
@@ -193,6 +194,43 @@ describe("AgentRunSettingsPanel", () => {
     render(<AgentRunSettingsPanel client={client} />);
     await waitFor(() =>
       expect(screen.getByRole("alert")).toHaveTextContent("Agents settings are down."),
+    );
+  });
+});
+
+describe("playbook limits", () => {
+  it("saves a raised playbook step limit", async () => {
+    const user = userEvent.setup();
+    const defaults = { stepsPerPlaybook: 16, playbooksPerProject: 32, resultBytes: 32_768 };
+    let stored = { limits: defaults, version: 0 };
+    const execute = vi.fn(async (command: PlaybookPersonCommand) => {
+      if (command.kind === "set-playbook-limits") {
+        stored = { limits: command.limits, version: stored.version + 1 };
+      }
+      return { status: "ok" as const };
+    });
+    const playbooks = { limits: vi.fn(async () => stored), execute };
+    const client = {
+      current: vi.fn(async () => baseSettings({ creationPosture: "automatic", version: 1 })),
+      update: vi.fn(),
+    };
+    render(<AgentRunSettingsPanel client={client} playbooks={playbooks} />);
+    const steps = await screen.findByRole("spinbutton", { name: "Steps per playbook" });
+    expect(steps).toHaveValue(16);
+
+    await user.clear(steps);
+    await user.type(steps, "40");
+    fireEvent.blur(steps);
+
+    await waitFor(() =>
+      expect(execute).toHaveBeenLastCalledWith({
+        kind: "set-playbook-limits",
+        limits: { ...defaults, stepsPerPlaybook: 40 },
+        expectedVersion: expect.any(Number),
+      }),
+    );
+    await waitFor(() =>
+      expect(screen.getByRole("spinbutton", { name: "Steps per playbook" })).toHaveValue(40),
     );
   });
 });
