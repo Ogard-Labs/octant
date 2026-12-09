@@ -373,6 +373,8 @@ export type BrowserRuntimeAction = Pick<BrowserActionRequest, "kind"> &
       readonly checksFrames: boolean;
       /** The person's size limit in bytes; absent reads as the default. */
       readonly maxBytes?: number;
+      /** Names this recording in the report that it stopped on its own. */
+      readonly id?: string;
     };
     /**
      * Set only on a `navigate` a person started from the address bar of a
@@ -561,13 +563,19 @@ export interface BrowserRuntimePort {
   readonly onPersonInput?: (listener: (contextId: BrowserContextId) => void) => () => void;
   /**
    * A recording stopped taking frames on its own (its size bound, a resize, or
-   * another tab in front) while it waits for its stop.
+   * another tab in front) while it waits for its stop. The report names the
+   * recording by the id its start carried, because it can arrive after that
+   * recording was stopped and the next one started.
    */
-  readonly onRecordingEnded?: (
-    listener: (contextId: BrowserContextId, reason: BrowserRecordingTruncation) => void,
-  ) => () => void;
+  readonly onRecordingEnded?: (listener: BrowserRecordingEndedListener) => () => void;
   /** Local input at the computer reclaimed a paired-device lease on this context. */
   readonly onPairedControlReclaimed?: (
     listener: (contextId: BrowserContextId) => void,
   ) => () => void;
 }
+
+export type BrowserRecordingEndedListener = (
+  contextId: BrowserContextId,
+  reason: BrowserRecordingTruncation,
+  recordingId: string | undefined,
+) => void;

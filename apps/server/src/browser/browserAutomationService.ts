@@ -304,6 +304,8 @@ interface OwnedContext {
    * kept unchecked. Stopped once the thread is under Strict, it keeps nothing.
    */
   recordingFramesUnchecked: boolean;
+  /** The id the latest recording start carried, so a late report of an older one is ignored. */
+  recordingId: string | undefined;
   /**
    * The page's one running recording. The person's recording wins: an agent's
    * recording asked for while the person records runs nothing, and the
@@ -629,11 +631,16 @@ export class BrowserAutomationService {
     });
     // A recording that stopped on its own says so until its stop keeps it, so
     // the pane stops counting a length the recording no longer has.
-    this.#removeRecordingEndedListener = this.#runtime.onRecordingEnded?.((contextId, reason) => {
-      const owned = this.#contexts.get(contextId);
-      if (owned?.recording === undefined || owned.recording.ended !== undefined) return;
-      owned.recording = { ...owned.recording, ended: { at: this.#clock(), reason } };
-    });
+    this.#removeRecordingEndedListener = this.#runtime.onRecordingEnded?.(
+      (contextId, reason, recordingId) => {
+        const owned = this.#contexts.get(contextId);
+        if (owned?.recording === undefined || owned.recording.ended !== undefined) return;
+        // The desktop report is polled, so it can name a recording that was
+        // stopped since and replaced; it never marks the newer one.
+        if (recordingId !== owned.recordingId) return;
+        owned.recording = { ...owned.recording, ended: { at: this.#clock(), reason } };
+      },
+    );
     this.#removePairedReclaimedListener = this.#runtime.onPairedControlReclaimed?.((contextId) => {
       this.#reclaimPairedLease(contextId);
     });
@@ -824,6 +831,7 @@ export class BrowserAutomationService {
       threadId: input.threadId,
       agentRecording: undefined,
       recordingFramesUnchecked: false,
+      recordingId: undefined,
       recording: undefined,
       agentRecordingNotKept: undefined,
       pageRecorded: false,
@@ -3085,10 +3093,13 @@ export class BrowserAutomationService {
   #recordingStart(owned: OwnedContext): NonNullable<BrowserRuntimeAction["recording"]> {
     const checksFrames = this.#strict(String(owned.threadId));
     owned.recordingFramesUnchecked = !checksFrames;
+    const id = this.#uuid();
+    owned.recordingId = id;
     return {
       frameRate: this.#recordingFrameRate(),
       checksFrames,
       maxBytes: this.#recordingSizeLimitMegabytes() * 1024 * 1024,
+      id,
     };
   }
 

@@ -8,7 +8,11 @@ import type {
   BrowserRecordingTruncation,
 } from "@octant/contracts/browser-automation";
 import type { PersistentBrowserLeaseId } from "@octant/contracts/persistent-browser-owner";
-import { BrowserProfileUnavailableError, type BrowserRuntimePort } from "./browserRuntimePort";
+import {
+  BrowserProfileUnavailableError,
+  type BrowserRecordingEndedListener,
+  type BrowserRuntimePort,
+} from "./browserRuntimePort";
 import { DesktopBrowserOwnerUnavailable } from "./desktopBrowserRuntime";
 
 export class RoutingBrowserRuntime implements BrowserRuntimePort {
@@ -266,9 +270,7 @@ export class RoutingBrowserRuntime implements BrowserRuntimePort {
     return this.#native.onPersonInput?.(listener) ?? (() => undefined);
   }
 
-  onRecordingEnded(
-    listener: (contextId: BrowserContextId, reason: BrowserRecordingTruncation) => void,
-  ): () => void {
+  onRecordingEnded(listener: BrowserRecordingEndedListener): () => void {
     const removeNative = this.#native.onRecordingEnded?.(listener);
     const removeHeadless = this.#headless.onRecordingEnded?.(listener);
     return () => {

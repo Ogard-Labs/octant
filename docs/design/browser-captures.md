@@ -806,7 +806,9 @@ attached the same way.
   hears that it ended and why. The host learns of the stop as it happens
   (`recording.ended` on the Browser state, with when and why) rather than at
   the stop, and the recording is still kept when the person saves it, under
-  the page it showed then. The person's
+  the page it showed then. Each start carries an id the stop report names,
+  because the desktop report is polled and can arrive after that recording
+  was stopped and the next started; it never marks the newer one. The person's
   recording obeys the bounds above and is kept as the agent's is, under the
   person's name.
 - **One recording a page; the person's wins** (maintainer decision,

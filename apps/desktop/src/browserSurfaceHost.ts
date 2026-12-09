@@ -940,6 +940,8 @@ export type BrowserSurfaceAction = Pick<BrowserActionRequest, "kind"> &
       readonly frameRate: BrowserRecordingFrameRate;
       readonly maxBytes?: number;
       readonly checksFrames: boolean;
+      /** Names this recording in the report that it stopped on its own. */
+      readonly id?: string;
     };
   };
 
@@ -1060,12 +1062,16 @@ export function createBrowserSurfaceHost(options: BrowserSurfaceHostOptions) {
   const personInputListeners = new Set<(contextId: string) => void>();
   const pairedControlReclaimedListeners = new Set<(contextId: string) => void>();
   const recordingEndedListeners = new Set<
-    (contextId: string, reason: BrowserRecordingTruncation) => void
+    (contextId: string, reason: BrowserRecordingTruncation, recordingId: string | undefined) => void
   >();
-  const recordingEnded = (contextId: string, reason: BrowserRecordingTruncation) => {
+  const recordingEnded = (
+    contextId: string,
+    reason: BrowserRecordingTruncation,
+    recordingId: string | undefined,
+  ) => {
     for (const listener of recordingEndedListeners) {
       try {
-        listener(contextId, reason);
+        listener(contextId, reason, recordingId);
       } catch {
         /* The recording stays ended if one observer fails. */
       }
@@ -3067,7 +3073,11 @@ export function createBrowserSurfaceHost(options: BrowserSurfaceHostOptions) {
     },
     /** A recording stopped taking frames on its own: a bound, a resize or another tab. */
     onRecordingEnded: (
-      listener: (contextId: string, reason: BrowserRecordingTruncation) => void,
+      listener: (
+        contextId: string,
+        reason: BrowserRecordingTruncation,
+        recordingId: string | undefined,
+      ) => void,
     ): (() => void) => {
       recordingEndedListeners.add(listener);
       return () => recordingEndedListeners.delete(listener);
@@ -4072,7 +4082,7 @@ export function createBrowserSurfaceHost(options: BrowserSurfaceHostOptions) {
                   request,
                   options.openRecordingEncoder,
                   signal,
-                  (reason) => recordingEnded(String(contextId), reason),
+                  (reason) => recordingEnded(String(contextId), reason, request.recording?.id),
                 );
                 break;
               case "record-stop":

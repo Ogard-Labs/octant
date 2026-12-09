@@ -19,7 +19,9 @@ const contextId = "10000000-0000-4000-8000-000000000001";
 
 function host() {
   const personInput: Array<(contextId: string) => void> = [];
-  const recordingEnded: Array<(contextId: string, reason: string) => void> = [];
+  const recordingEnded: Array<
+    (contextId: string, reason: string, recordingId: string | undefined) => void
+  > = [];
   return {
     personInput,
     recordingEnded,
@@ -50,7 +52,9 @@ function host() {
       return () => undefined;
     }),
     onPairedControlReclaimed: vi.fn(() => () => undefined),
-    onRecordingEnded: (listener: (contextId: string, reason: string) => void) => {
+    onRecordingEnded: (
+      listener: (contextId: string, reason: string, recordingId: string | undefined) => void,
+    ) => {
       recordingEnded.push(listener);
       return () => undefined;
     },
@@ -499,14 +503,16 @@ describe("BrowserRuntimeBroker", () => {
     const surface = host();
     const broker = await startBrowserRuntimeBroker(surface as never);
     try {
-      surface.recordingEnded[0]?.(contextId, "size-limit");
+      surface.recordingEnded[0]?.(contextId, "size-limit", "recording-1");
       const ask = async () =>
         (
           await broker.fetchForTest(
             request(broker.url, broker.token, {}, "v1/contexts/recording-ended"),
           )
         ).json();
-      expect(await ask()).toEqual({ ended: [{ contextId, reason: "size-limit" }] });
+      expect(await ask()).toEqual({
+        ended: [{ contextId, reason: "size-limit", recordingId: "recording-1" }],
+      });
       expect(await ask()).toEqual({ ended: [] });
     } finally {
       await broker.close();

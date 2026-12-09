@@ -108,7 +108,10 @@ interface BrokerEvents {
   readonly personInput: Set<string>;
   readonly pairedControlReclaimed: Set<string>;
   /** Recordings that stopped on their own, by context, with why. */
-  readonly recordingEnded: Map<string, BrowserRecordingTruncation>;
+  readonly recordingEnded: Map<
+    string,
+    { readonly reason: BrowserRecordingTruncation; readonly recordingId: string | undefined }
+  >;
 }
 
 export interface BrowserRuntimeBroker {
@@ -129,7 +132,7 @@ export async function startBrowserRuntimeBroker(
     gone: new Set<string>(),
     personInput: new Set<string>(),
     pairedControlReclaimed: new Set<string>(),
-    recordingEnded: new Map<string, BrowserRecordingTruncation>(),
+    recordingEnded: new Map(),
   };
   // Once the app is quitting, its windows closing take their pages with them;
   // that is not the Browser runtime being lost, and the host must not record
@@ -143,8 +146,8 @@ export async function startBrowserRuntimeBroker(
   const removePairedReclaimedListener = host.onPairedControlReclaimed((contextId) =>
     events.pairedControlReclaimed.add(contextId),
   );
-  const removeRecordingEndedListener = host.onRecordingEnded((contextId, reason) =>
-    events.recordingEnded.set(contextId, reason),
+  const removeRecordingEndedListener = host.onRecordingEnded((contextId, reason, recordingId) =>
+    events.recordingEnded.set(contextId, { reason, recordingId }),
   );
   let brokerUrl: string | undefined;
   const server = createServer((incoming, outgoing) => {
@@ -349,7 +352,11 @@ async function handleBrokerRequest(
   }
   // The recordings that stopped on their own since the last ask, once each.
   if (url.pathname === "/v1/contexts/recording-ended") {
-    const ended = [...events.recordingEnded].map(([contextId, reason]) => ({ contextId, reason }));
+    const ended = [...events.recordingEnded].map(([contextId, { reason, recordingId }]) => ({
+      contextId,
+      reason,
+      ...(recordingId === undefined ? {} : { recordingId }),
+    }));
     events.recordingEnded.clear();
     return Response.json({ ended });
   }
@@ -1088,12 +1095,16 @@ function failure(error: string, status: number): Response {
  * A recording's frame rate, whether it checks each frame, and its size limit,
  * as the server sends them; the limit stays inside what any reader admits.
  */
+const RECORDING_ID_PATTERN = /^[A-Za-z0-9-]{1,64}$/;
+
 function isRecordingSettings(value: unknown): boolean {
   return (
     isRecord(value) &&
     Object.keys(value).every(
-      (key) => key === "frameRate" || key === "checksFrames" || key === "maxBytes",
+      (key) => key === "frameRate" || key === "checksFrames" || key === "maxBytes" || key === "id",
     ) &&
+    (value.id === undefined ||
+      (typeof value.id === "string" && RECORDING_ID_PATTERN.test(value.id))) &&
     (BrowserRecordingFrameRate.literals as ReadonlyArray<unknown>).includes(value.frameRate) &&
     typeof value.checksFrames === "boolean" &&
     (value.maxBytes === undefined ||

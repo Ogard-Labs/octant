@@ -47,6 +47,7 @@ import type { KeepBrowserCaptureInput, RecordBrowserStepInput } from "./browserC
 import {
   BrowserNavigationBlockedError,
   BrowserRecordingUnavailableError,
+  type BrowserRecordingEndedListener,
   type BrowserRuntimePort,
   type BrowserRuntimeRecording,
 } from "./browserRuntimePort";
@@ -3246,7 +3247,7 @@ describe("BrowserAutomationService", () => {
       });
 
       it("says when and why a recording stopped on its own, and keeps it at its stop as before", async () => {
-        let ended: ((contextId: BrowserContextId, reason: "size-limit") => void) | undefined;
+        let ended: BrowserRecordingEndedListener | undefined;
         const captures = { keep: keep() };
         const { runtime, service } = harness({
           captures,
@@ -3266,7 +3267,12 @@ describe("BrowserAutomationService", () => {
           request: request({ kind: "record-start" }),
           capturedBy: "person",
         });
-        ended?.(contextOne, "size-limit");
+        const recordingId = vi.mocked(runtime.act).mock.calls.at(-1)?.[1].recording?.id;
+        expect(recordingId).toEqual(expect.any(String));
+        // A late report of an earlier recording on this page leaves this one running.
+        ended?.(contextOne, "tab-changed", "an-earlier-recording");
+        expect(service.inspect(windowId, threadOne, contextOne).recording?.ended).toBeUndefined();
+        ended?.(contextOne, "size-limit", recordingId);
         expect(service.inspect(windowId, threadOne, contextOne).recording).toEqual({
           by: "person",
           startedAt: expect.any(String),

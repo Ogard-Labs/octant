@@ -115,6 +115,7 @@ import {
   type BrowserSecretTypeRequest,
   type BrowserSecretTypeResult,
   type BrowserTargetInspection,
+  type BrowserRecordingEndedListener,
 } from "./browserRuntimePort";
 import {
   persistProcessReceipt,
@@ -592,9 +593,7 @@ export class PlaywrightBrowserRuntime implements BrowserRuntimePort {
   readonly #downloadWatch: DownloadFolderWatch;
   readonly #emulation = new WeakMap<PlaywrightPagePort, PageEmulation>();
   readonly #processExitListeners = new Set<() => void>();
-  readonly #recordingEndedListeners = new Set<
-    (contextId: BrowserContextId, reason: BrowserRecordingTruncation) => void
-  >();
+  readonly #recordingEndedListeners = new Set<BrowserRecordingEndedListener>();
   /** A paired device's hold on a headless page; see `pairedControl`. */
   readonly #paired = new BrowserPairedControl({ page: (command) => this.#pairedPage(command) });
   readonly #pairedSessions = new WeakMap<
@@ -1805,7 +1804,8 @@ export class PlaywrightBrowserRuntime implements BrowserRuntimePort {
           page,
           request,
           (reason) => {
-            for (const listener of this.#recordingEndedListeners) listener(contextId, reason);
+            for (const listener of this.#recordingEndedListeners)
+              listener(contextId, reason, request.recording?.id);
           },
         );
         break;
@@ -2665,9 +2665,7 @@ export class PlaywrightBrowserRuntime implements BrowserRuntimePort {
     });
   }
 
-  onRecordingEnded(
-    listener: (contextId: BrowserContextId, reason: BrowserRecordingTruncation) => void,
-  ): () => void {
+  onRecordingEnded(listener: BrowserRecordingEndedListener): () => void {
     this.#recordingEndedListeners.add(listener);
     return () => this.#recordingEndedListeners.delete(listener);
   }
