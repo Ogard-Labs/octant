@@ -100,7 +100,20 @@ const pages: Record<string, string> = {
     <a id="open" href="/held" target="_blank" style="position:absolute;left:0;top:0;width:100%;height:200px;display:block">Open</a>`,
   "/held-next": `<!doctype html><title>Held next</title>
     <style>body{margin:0;height:5000px}</style>
-    <script>addEventListener("scroll", () => { document.title = "scrolled:" + (scrollY > 0); });</script>
+    <script>
+      // The title carries what reached the page, so a failed scroll's message
+      // says which events arrived and from which browser.
+      const seen = { touchstart: 0, touchmove: 0, wheel: 0, scroll: 0 };
+      const browser = (navigator.userAgent.match(/(Headless)?Chrome\\/[\\d.]+/) ?? ["unknown"])[0];
+      const report = () =>
+        JSON.stringify({ ...seen, scrollY, browser, maxTouchPoints: navigator.maxTouchPoints });
+      document.title = "Held next " + report();
+      for (const kind of Object.keys(seen))
+        addEventListener(kind, () => {
+          seen[kind] += 1;
+          document.title = seen.scroll > 0 ? "scrolled:" + (scrollY > 0) : "Held next " + report();
+        }, { passive: true });
+    </script>
     <p>Next page</p>`,
   "/form": `<!doctype html><title>Form</title>
     <h1>Order</h1>
@@ -2104,7 +2117,7 @@ describe.skipIf(!available)("the agent's Browser tool on a real page", () => {
         { kind: "tap", frameId: second.frameId, x: 0.5, y: 350 / height },
       ]),
     ).toMatchObject({ status: "input" });
-    await vi.waitFor(async () => expect(await title()).toBe("Held next"));
+    await vi.waitFor(async () => expect(await title()).toMatch(/^Held next /));
 
     // The tap's own frame showed the page before it moved on.
     expect(
@@ -2114,12 +2127,23 @@ describe.skipIf(!available)("the agent's Browser tool on a real page", () => {
     ).toMatchObject({ status: "refused", reason: "stale-frame" });
 
     const third = await frame();
-    expect(
-      await host.input(inspected.target, leaseId, [
-        { kind: "scroll", frameId: third.frameId, x: 0.5, y: 0.5, deltaX: 0, deltaY: 600 },
-      ]),
-    ).toMatchObject({ status: "input" });
-    await vi.waitFor(async () => expect(await title()).toBe("scrolled:true"));
+    const scrolled = await host.input(inspected.target, leaseId, [
+      { kind: "scroll", frameId: third.frameId, x: 0.5, y: 0.5, deltaX: 0, deltaY: 600 },
+    ]);
+    expect(scrolled).toMatchObject({ status: "input" });
+    // The gesture is answered once it has run, and a page that scrolls fires
+    // its scroll events while it runs, so the page has scrolled by now or
+    // never will; 5 s covers one frame of a heavily loaded runner. Should it
+    // not, the message says what reached the page and from which browser.
+    const answered = JSON.stringify(scrolled);
+    await vi.waitFor(
+      async () =>
+        expect(
+          await title(),
+          `The device's scroll (answered ${answered}) did not scroll the page, launched under Playwright's --headless (new headless); the page saw`,
+        ).toBe("scrolled:true"),
+      { timeout: 5_000 },
+    );
 
     expect(await host.release(inspected.target, leaseId, "hand-back")).toEqual({
       status: "released",

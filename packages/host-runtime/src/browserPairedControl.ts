@@ -597,6 +597,13 @@ function pairedKeyModifierMask(modifiers: PairedBrowserKeyModifiers | undefined)
  * key, text, and IME debugger commands — never `Input.dispatchMouseEvent`, which
  * Electron reports through `before-mouse-event` and would reclaim the lease.
  * `insertText` is the page's own text insertion where it has one.
+ *
+ * `scrollSource` is the scroll gesture's pointer. The desktop app's page
+ * scrolls by touch. The headless Browser scrolls by wheel: on Linux its touch
+ * gesture completed without scrolling the page or firing one scroll event
+ * (hosted CI, Chrome stable under Playwright's `--headless`), where on macOS
+ * the same gesture scrolled; a wheel gesture scrolls on both, and the headless
+ * Browser has no `before-mouse-event` to reclaim the hold.
  */
 export async function dispatchPairedInputEvent(
   send: (method: string, params?: Record<string, unknown>) => Promise<unknown>,
@@ -604,6 +611,7 @@ export async function dispatchPairedInputEvent(
   event: PairedBrowserInput,
   toPoint: (nx: number, ny: number) => { readonly x: number; readonly y: number },
   canContinue: () => boolean,
+  scrollSource: "touch" | "mouse" = "touch",
 ): Promise<void> {
   if (event.kind === "text") {
     if (insertText !== undefined) {
@@ -657,7 +665,7 @@ export async function dispatchPairedInputEvent(
       y: pt.y,
       xDistance: -event.deltaX,
       yDistance: -event.deltaY,
-      gestureSourceType: "touch",
+      gestureSourceType: scrollSource,
       speed: 800,
     });
     if (!canContinue()) throw new Error("Paired Browser hold changed during scroll.");

@@ -1164,7 +1164,7 @@ export class PlaywrightBrowserRuntime implements BrowserRuntimePort {
         try {
           for (const event of events) {
             if (!canContinue()) throw new Error("Paired Browser hold changed during input.");
-            await dispatchPairedInputEvent(send, undefined, event, toPoint, canContinue);
+            await dispatchPairedInputEvent(send, undefined, event, toPoint, canContinue, "mouse");
           }
           // A picture taken before the input may already be labelled with the
           // document the input led to; the next frame is taken afresh.
