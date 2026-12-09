@@ -6,6 +6,7 @@ import { Linking, Platform, Share, StyleSheet, View } from "react-native";
 import { WebView } from "react-native-webview";
 import {
   appResultScript,
+  appTouches,
   phoneConnectorAppAnswers,
   readWebViewMessage,
 } from "./connectorAppBridge";
@@ -33,7 +34,7 @@ export function ConnectorAppPage(props: ConnectorAppPageProps) {
   // The library's component is generic over extra props; this page adds none.
   const view = useRef<WebView<unknown> | null>(null);
   const relay = useRef<ReturnType<typeof relayConnectorAppCalls> | undefined>(undefined);
-  const touchedAt = useRef(0);
+  const touches = useRef(appTouches()).current;
   // Stopping the page or closing the view withdraws every call still waiting.
   useEffect(() => {
     const relayed = relayConnectorAppCalls({
@@ -41,14 +42,14 @@ export function ConnectorAppPage(props: ConnectorAppPageProps) {
         tool: ask,
         host: askHost,
         save: shareFiles,
-        touchedAt: () => touchedAt.current,
+        touchedAt: touches.touchedAt,
         openURL: (url) => Linking.openURL(url),
       }),
       post: (id, payload) => view.current?.injectJavaScript(appResultScript(id, payload)),
     });
     relay.current = relayed;
     return () => relayed.close();
-  }, [ask, askHost]);
+  }, [ask, askHost, touches]);
   const grants = connectorAppWebViewGrants(props.permissions);
   const style = useMemo(
     () =>
@@ -110,9 +111,8 @@ export function ConnectorAppPage(props: ConnectorAppPageProps) {
   // A touch in the page reaches this view first, which is how a link knows the person asked.
   return (
     <View
-      onTouchStart={() => {
-        touchedAt.current = Date.now();
-      }}
+      onTouchMove={(event) => touches.move(event.nativeEvent.pageX, event.nativeEvent.pageY)}
+      onTouchStart={(event) => touches.start(event.nativeEvent.pageX, event.nativeEvent.pageY)}
     >
       {page}
     </View>

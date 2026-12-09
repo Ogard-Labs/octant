@@ -193,6 +193,13 @@ async function askForAppRequest(
 
 /** How long after a click in the app it may open a link or go full screen. */
 const CLICK_CURRENT_MS = 5_000;
+
+/**
+ * Whether the person just clicked in the app. A link spends the click; the
+ * browser's own `window.open` already uses up its activation.
+ */
+type ClickedInApp = (use?: { readonly spend: boolean }) => boolean;
+
 /** The app that holds full screen; only one at a time. */
 let fullScreenApp: object | undefined;
 
@@ -327,7 +334,7 @@ export default function ConnectorAppView(props: {
   }, [start, toolCallId]);
 
   // The surface the page runs on says whether a click in the app is current.
-  const clicked = useRef<() => boolean>(() => false);
+  const clicked = useRef<ClickedInApp>(() => false);
   const [fullScreen, setFullScreen] = useState(false);
   const fullScreenNow = useRef(false);
   fullScreenNow.current = fullScreen;
@@ -369,7 +376,7 @@ export default function ConnectorAppView(props: {
         tool: (call, signal) => askForAppCall(turn.current, toolCallId, call, signal),
         host: (request, signal) => askForAppRequest(turn.current, toolCallId, request, signal),
         openLink: (url) => {
-          if (!clicked.current()) return false;
+          if (!clicked.current({ spend: true })) return false;
           if (runsInDesktopApp()) {
             const open = getInjectedHostBridge()?.openBrowserExternal;
             if (open === undefined) return false;
@@ -583,7 +590,7 @@ function ConnectorAppSurface(props: {
     call: ConnectorAppCall,
     signal: AbortSignal,
   ) => Promise<ConnectorAppToolCallOutcome>;
-  readonly clicked: RefObject<() => boolean>;
+  readonly clicked: RefObject<ClickedInApp>;
   readonly fullScreen: boolean;
   readonly src: string;
   readonly title: string;
@@ -637,9 +644,15 @@ function ConnectorAppSurface(props: {
   // The window forwards the person's input to the page, so it sees each click.
   const wrapper = useRef<HTMLDivElement | null>(null);
   const lastClick = useRef(0);
-  props.clicked.current = () =>
-    Date.now() - lastClick.current < CLICK_CURRENT_MS &&
-    wrapper.current?.contains(document.activeElement) === true;
+  props.clicked.current = (use) => {
+    const current =
+      Date.now() - lastClick.current < CLICK_CURRENT_MS &&
+      wrapper.current?.contains(document.activeElement) === true;
+    // A page could otherwise open a burst of links from one click while the
+    // click is still recent, so a granted link uses the click up.
+    if (current && use?.spend === true) lastClick.current = 0;
+    return current;
+  };
   const shown = props.fullScreen ? fullScreenHeight() : height;
 
   return (
@@ -684,7 +697,7 @@ function ConnectorAppFrame(props: {
     call: ConnectorAppCall,
     signal: AbortSignal,
   ) => Promise<ConnectorAppToolCallOutcome>;
-  readonly clicked: RefObject<() => boolean>;
+  readonly clicked: RefObject<ClickedInApp>;
   readonly fullScreen: boolean;
   readonly src: string;
   readonly title: string;

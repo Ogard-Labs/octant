@@ -52,12 +52,41 @@ export function appResultScript(id: number, payload: string): string {
 /** How long after a touch in the app it may open a link. */
 const TOUCH_CURRENT_MS = 5_000;
 
+/** How far a finger may travel and still be a tap rather than a scroll, in points. */
+const TAP_SLOP = 10;
+
+/**
+ * The person's touches in the app's page. A touch counts once it has not
+ * moved past a tap's slop, so scrolling through the page does not let it open
+ * a link. A scroll the system takes over before the view sees the finger move
+ * still counts; the touch then opens at most one link, as a tap does.
+ */
+export function appTouches(now: () => number = Date.now) {
+  let touchedAt = 0;
+  let start: { readonly x: number; readonly y: number } | undefined;
+  return {
+    start(x: number, y: number) {
+      start = { x, y };
+      touchedAt = now();
+    },
+    move(x: number, y: number) {
+      if (start === undefined) return;
+      if (Math.hypot(x - start.x, y - start.y) > TAP_SLOP) {
+        start = undefined;
+        touchedAt = 0;
+      }
+    },
+    touchedAt: () => touchedAt,
+  };
+}
+
 /**
  * The phone's answers to an app's calls. A tool call, a read, a note, a
  * message and a save go to the computer, which checks and asks as it does for
  * its own windows; a saved file reaches the system's share sheet only after
  * the person allowed it there. A link opens in the system browser only while
- * a touch in the app is current. The phone draws an app inline only.
+ * a touch in the app is current, and one touch opens at most one link. The
+ * phone draws an app inline only.
  */
 export function phoneConnectorAppAnswers(options: {
   readonly tool: ConnectorAppSurface["tool"];
@@ -69,12 +98,17 @@ export function phoneConnectorAppAnswers(options: {
   readonly now?: () => number;
 }) {
   const now = options.now ?? Date.now;
+  // The touch a link already used: the page could otherwise open a burst of
+  // links from one touch while it is current.
+  let spent = Number.NEGATIVE_INFINITY;
   return answerConnectorAppCalls({
     tool: options.tool,
     host: options.host,
     save: options.save,
     openLink: (url) => {
-      if (now() - options.touchedAt() >= TOUCH_CURRENT_MS) return false;
+      const touchedAt = options.touchedAt();
+      if (now() - touchedAt >= TOUCH_CURRENT_MS || touchedAt <= spent) return false;
+      spent = touchedAt;
       void options.openURL(url).catch(() => undefined);
       return true;
     },

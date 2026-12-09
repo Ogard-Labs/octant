@@ -311,6 +311,93 @@ describe("a connector call's app in the thread", () => {
     }
   });
 
+  it("one click in the app opens at most one link", async () => {
+    desktop.on = true;
+    const opened: Array<Record<string, unknown>> = [];
+    const links: Array<string> = [];
+    const answers = new Map<number, unknown>();
+    let deliver: ((event: unknown) => void) | undefined;
+    (window as { octantHost?: unknown }).octantHost = {
+      setProviderCredential: () => undefined,
+      providerCredentialStatus: () => undefined,
+      clearProviderCredential: () => undefined,
+      listProviderApiKeys: () => undefined,
+      addProviderApiKey: () => undefined,
+      prepareCanvasPrototypeSurface: async () => ({ status: "ready" }),
+      openCanvasPrototype: async (request: Record<string, unknown>) => {
+        opened.push(request);
+        return { status: "open" };
+      },
+      subscribeCanvasPrototypeEvents: (listener: (event: unknown) => void) => {
+        deliver = listener;
+        return () => undefined;
+      },
+      resizeCanvasPrototype: async () => undefined,
+      closeCanvasPrototype: async () => undefined,
+      answerCanvasPrototypeAppCall: async (_surfaceId: string, id: number, payload: string) => {
+        answers.set(id, JSON.parse(payload));
+      },
+      openBrowserExternal: async (url: string) => {
+        links.push(url);
+      },
+    };
+    try {
+      const run = host(kept());
+      render(
+        <TurnActivityRows
+          activity={activity}
+          connectorApps={{
+            ...turn(run),
+            client: {
+              runConnectorApp: run,
+              askConnectorApp: async () => ({ kind: "refused", reason: "failed" }),
+            },
+          }}
+          running={false}
+        />,
+      );
+      const region = await screen.findByRole("region", { name: "App from Weather" });
+      await vi.waitFor(() => expect(opened).toHaveLength(1));
+      const surface = region.querySelector("canvas");
+      if (surface === null) throw new Error("No surface");
+      const surfaceId = opened[0]?.surfaceId;
+      const send = (id: number, url: string) =>
+        act(() => {
+          deliver?.({
+            surfaceId,
+            kind: "bridge",
+            payload: {
+              channel: CANVAS_DESIGN_BRIDGE_CHANNEL,
+              type: "app-call",
+              id,
+              payload: JSON.stringify({ request: { kind: "open-link", url } }),
+            },
+          });
+        });
+      const answered = async (id: number) =>
+        await vi.waitFor(() => {
+          if (!answers.has(id)) throw new Error("Not answered yet");
+          return answers.get(id);
+        });
+
+      await userEvent.click(surface);
+      send(1, "https://example.test/a");
+      expect(await answered(1)).toEqual({ result: {}, isError: false });
+      send(2, "https://example.test/b");
+      expect(await answered(2)).toEqual({ refused: "not-now" });
+      expect(links).toEqual(["https://example.test/a"]);
+
+      // A new click grants one more.
+      await userEvent.click(surface);
+      send(3, "https://example.test/c");
+      expect(await answered(3)).toEqual({ result: {}, isError: false });
+      expect(links).toEqual(["https://example.test/a", "https://example.test/c"]);
+    } finally {
+      desktop.on = false;
+      delete (window as { octantHost?: unknown }).octantHost;
+    }
+  });
+
   it("on desktop does not ask for the page when the prototype host cannot be made ready", async () => {
     desktop.on = true;
     (window as { octantHost?: unknown }).octantHost = {

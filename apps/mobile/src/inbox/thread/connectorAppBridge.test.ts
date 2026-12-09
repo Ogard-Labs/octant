@@ -8,6 +8,7 @@ import { describe, expect, it, vi } from "vitest";
 import { askForConnectorAppRequest, type ConnectorAppTurn } from "./connectorApp";
 import {
   appResultScript,
+  appTouches,
   phoneConnectorAppAnswers,
   readWebViewMessage,
 } from "./connectorAppBridge";
@@ -145,9 +146,49 @@ describe("a connector app page's calls on the phone", () => {
     touchedAt = 9_000;
     expect(await answers(link, signal)).toMatchObject({ kind: "result" });
     expect(opened).toEqual(["https://example.test/"]);
+    // The same touch opens no second link.
+    expect(
+      await answers(
+        { ...link, request: { kind: "open-link", url: "https://example.test/b" } },
+        signal,
+      ),
+    ).toEqual({ kind: "refused", reason: "not-now" });
+    expect(opened).toEqual(["https://example.test/"]);
     // The phone draws an app inline only.
     expect(
       await answers({ id: 5, request: { kind: "display-mode", mode: "fullscreen" } }, signal),
     ).toEqual({ kind: "result", resultJson: '{"mode":"inline"}', isError: false });
+  });
+
+  it("one touch in the app opens at most one link, and a scroll is not a touch", async () => {
+    let clock = 10_000;
+    const touches = appTouches(() => clock);
+    const opened: Array<string> = [];
+    const answers = phoneConnectorAppAnswers({
+      tool: async () => ({ kind: "refused", reason: "declined" }),
+      host: async () => ({ kind: "refused", reason: "failed" }),
+      save: async () => true,
+      touchedAt: touches.touchedAt,
+      openURL: async (url) => opened.push(url),
+      now: () => clock,
+    });
+    const signal = new AbortController().signal;
+    const link = (id: number) =>
+      answers({ id, request: { kind: "open-link", url: `https://example.test/${id}` } }, signal);
+
+    touches.start(100, 100);
+    touches.move(104, 103);
+    expect(await link(1)).toMatchObject({ kind: "result" });
+    expect(await link(2)).toEqual({ kind: "refused", reason: "not-now" });
+
+    clock += 1_000;
+    touches.start(100, 100);
+    touches.move(100, 160);
+    expect(await link(3)).toEqual({ kind: "refused", reason: "not-now" });
+
+    clock += 1_000;
+    touches.start(100, 100);
+    expect(await link(4)).toMatchObject({ kind: "result" });
+    expect(opened).toEqual(["https://example.test/1", "https://example.test/4"]);
   });
 });

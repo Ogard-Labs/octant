@@ -594,6 +594,12 @@ with the call and draws it under the tool row
     (within 5 seconds, with the frame focused in a browser; a touch within 5
     seconds on the phone), else `not-now`, under "nothing leaves unless the
     person sent it": the app cannot send the person to an address on its own.
+    One click or touch opens at most one link: the browser's `window.open`
+    uses up the click's activation, and the desktop and the phone spend the
+    click or touch when they grant a link. On the phone a touch that moves
+    more than a tap's 10 points is a scroll and opens nothing; a scroll the
+    system takes over before the view sees the finger move still counts as
+    one touch.
     The desktop opens it in the default browser, the browser in a new tab with
     `noopener,noreferrer`, the phone with the system's link handling. It never
     asks.
