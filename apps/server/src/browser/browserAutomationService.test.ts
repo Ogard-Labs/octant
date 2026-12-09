@@ -3312,6 +3312,32 @@ describe("BrowserAutomationService", () => {
         expect(captures.keep).not.toHaveBeenCalled();
       });
 
+      it("keeps the agent's later recording after one it started while the person recorded", async () => {
+        const { runtime, service } = harness({ captures: { keep: keep() } });
+        await service.create({ windowId, threadId: threadOne, action: action(), policy });
+        await service.act({ windowId, request: request(), capturedBy: "agent" });
+        const recordAs = (kind: "record-start" | "record-stop", by: "agent" | "person") =>
+          service.act({ windowId, request: request({ kind }), capturedBy: by });
+        await recordAs("record-start", "person");
+        await recordAs("record-start", "agent");
+        await recordAs("record-stop", "person");
+        vi.mocked(runtime.act).mockClear();
+        const agentStart = await recordAs("record-start", "agent");
+        expect(agentStart.recording).toMatchObject({ by: "agent" });
+        const agentStop = await recordAs("record-stop", "agent");
+        expect(vi.mocked(runtime.act).mock.calls.map(([, action]) => action.kind)).toEqual([
+          "record-start",
+          "record-stop",
+        ]);
+        expect(agentStop.recording).toBeUndefined();
+        // The stop reached the Browser, whose fake recorded no frame; it is
+        // not answered with a person's reason left over from before.
+        expect(agentStop.observation?.capture).toEqual({
+          status: "not-kept",
+          reason: "no-picture",
+        });
+      });
+
       it("says in words when the Browser cannot record", async () => {
         const { runtime, service } = harness();
         await service.create({ windowId, threadId: threadOne, action: action(), policy });

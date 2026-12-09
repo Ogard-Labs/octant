@@ -792,7 +792,10 @@ attached the same way.
   recording** button sits in the toolbar before the status icon, folding into
   More like the other trailing buttons, More's item reads Stop recording, and
   the pane's control label starts with "Recording" and the elapsed length, so
-  the state is shown in a word and a shape, never colour alone. The person's
+  the state is shown in a word and a shape, never colour alone. A screen
+  reader hears "Recording" when it starts, not the length, which changes
+  every second. The agent's recording is stopped only once nothing can refuse
+  the person's start, so a refused Record leaves the agent's running. The person's
   recording obeys the bounds above and is kept as the agent's is, under the
   person's name.
 - **One recording a page; the person's wins** (maintainer decision,

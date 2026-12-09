@@ -2097,7 +2097,7 @@ export class BrowserAutomationService {
       );
     }
     if (RECORDING_ACTIONS.has(input.request.kind)) {
-      const settled = await this.#arbitrateRecording(owned, input.request, input.capturedBy);
+      const settled = this.#arbitrateRecording(owned, input.request, input.capturedBy);
       if (settled !== undefined) return settled;
     }
     if (PAGE_TOOL_ACTIONS.has(input.request.kind) && input.capturedBy !== "agent") {
@@ -2231,6 +2231,24 @@ export class BrowserAutomationService {
       if (typedSitePolicy !== undefined) {
         sitesBeforeTyping = owned.record.policy;
         owned.record = { ...owned.record, policy: typedSitePolicy };
+      }
+      if (
+        input.request.kind === "record-start" &&
+        input.capturedBy === "person" &&
+        owned.recording?.by === "agent"
+      ) {
+        // No second screencast on a page: the agent's recording ends here,
+        // once nothing can refuse the person's start, and nothing of it is kept.
+        owned.agentRecordingNotKept = "person-started-recording";
+        owned.recording = undefined;
+        owned.recordingFramesUnchecked = false;
+        await this.#runtime
+          .act(
+            owned.record.contextId,
+            { ...input.request, kind: "record-stop" },
+            owned.abort.signal,
+          )
+          .catch(() => undefined);
       }
       const { files: _named, ...action } = resolved.request;
       // Known as running before the runtime is asked, so a hand-off while it
@@ -2998,25 +3016,34 @@ export class BrowserAutomationService {
    * - The agent's start while the person records runs nothing, and its stop
    *   says the recording was not kept because the person is recording.
    * - The person's start while the agent records stops the agent's
-   *   recording without keeping it; the agent's stop then says why.
+   *   recording without keeping it, just before the person's start reaches
+   *   the runtime; the agent's stop then says why.
    * - The person stops only their own recording.
    */
-  async #arbitrateRecording(
+  #arbitrateRecording(
     owned: OwnedContext,
     request: BrowserActionRequest,
     by: BrowserCaptureTaker | undefined,
-  ): Promise<BrowserAutomationSnapshot | undefined> {
+  ): BrowserAutomationSnapshot | undefined {
     const running = owned.recording?.by;
     if (by === "agent" && request.kind === "record-start") {
-      if (running !== "person") return undefined;
+      if (running !== "person") {
+        // A reason left by a start the agent never stopped belongs to that
+        // start, not to the recording this one begins.
+        owned.agentRecordingNotKept = undefined;
+        return undefined;
+      }
       owned.agentRecordingNotKept = "person-recording";
       return snapshot(owned);
     }
     if (by === "agent" && request.kind === "record-stop") {
       const reason =
-        owned.agentRecordingNotKept ?? (running === "person" ? "person-recording" : undefined);
-      if (reason === undefined) return undefined;
+        running === "agent"
+          ? undefined
+          : (owned.agentRecordingNotKept ??
+            (running === "person" ? "person-recording" : undefined));
       owned.agentRecordingNotKept = undefined;
+      if (reason === undefined) return undefined;
       return {
         ...snapshot(owned),
         ...(owned.observation === undefined
@@ -3024,20 +3051,8 @@ export class BrowserAutomationService {
           : { observation: { ...owned.observation, capture: { status: "not-kept", reason } } }),
       };
     }
-    if (by === "person" && request.kind === "record-start") {
-      if (running === "person") return snapshot(owned);
-      if (running === "agent") {
-        // No second screencast on a page: the agent's recording ends here and
-        // nothing of it is kept.
-        owned.agentRecordingNotKept = "person-started-recording";
-        owned.recording = undefined;
-        owned.recordingFramesUnchecked = false;
-        await this.#runtime
-          .act(owned.record.contextId, { ...request, kind: "record-stop" }, owned.abort.signal)
-          .catch(() => undefined);
-      }
-      return undefined;
-    }
+    if (by === "person" && request.kind === "record-start" && running === "person")
+      return snapshot(owned);
     if (by === "person" && request.kind === "record-stop" && running !== "person") {
       return this.#failure(
         owned,

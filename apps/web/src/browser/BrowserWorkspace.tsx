@@ -882,14 +882,15 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
   // While the agent drives a signed-in page the indicator names the profile, so
   // it is plain whose account the agent is acting as.
   const drivenProfile = storedProfileOf(snapshot?.context?.policy.profile);
-  const controlLabel = [
-    recordingElapsed === undefined ? undefined : `Recording ${recordingElapsed}`,
+  const drivenLabel =
     drivenProfile !== undefined && nativeState?.control === "agent"
       ? `${driverLabel} · ${browserProfileLabel(profileChoiceOf(drivenProfile), accounts)}`
-      : driverLabel,
-  ]
-    .filter((part) => part !== undefined)
-    .join(" · ");
+      : driverLabel;
+  const controlLabel =
+    recordingElapsed === undefined ? drivenLabel : `Recording ${recordingElapsed} · ${drivenLabel}`;
+  // The polite live region hears that a recording runs, not its length: the
+  // length changes every second and would be read out again each time.
+  const announcedControlLabel = personRecording ? `Recording · ${drivenLabel}` : drivenLabel;
 
   useEffect(() => {
     let active = true;
@@ -1999,12 +2000,14 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
   // for how long; the words are its name and tooltip, not a row of text. At
   // rest (no page, nothing loading, the agent not blocked) it is not drawn, and
   // the availability sentence is part of the profile icon's tooltip instead.
-  const statusText = [
-    agentDriving ? undefined : agentNote.message,
-    [controlLabel, idleNote].filter((part) => part !== undefined).join(" · "),
-  ]
-    .filter((part) => part !== undefined)
-    .join(" ");
+  const statusTextOf = (label: string) =>
+    [
+      agentDriving ? undefined : agentNote.message,
+      [label, idleNote].filter((part) => part !== undefined).join(" · "),
+    ]
+      .filter((part) => part !== undefined)
+      .join(" ");
+  const statusText = statusTextOf(controlLabel);
   // Take over and Hand back hold the thread's shared page, the one the agent
   // uses. A tab that shows a page of its own, which no agent reaches, offers
   // neither: asked from there, the host would hold the shared page and answer
@@ -2638,7 +2641,7 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
           {snapshot?.observation?.title === undefined ? null : (
             <span>{snapshot.observation.title}</span>
           )}
-          {showStatus ? <span>{statusText}</span> : null}
+          {showStatus ? <span>{statusTextOf(announcedControlLabel)}</span> : null}
           {zoomAnnounced ? <span>Page zoom {zoomPercent}%</span> : null}
         </span>
       </header>
