@@ -39,4 +39,27 @@ describe("EmbeddedBrowserSurfaceOnFirstUse", () => {
     expect(await screen.findByText("Embedded page")).toBeVisible();
     expect(screen.queryByText("The Browser page could not load.")).toBeNull();
   });
+
+  it("asks for a reload once Retry failed too, since the Browser may keep the failed load", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    chunk.available = false;
+    vi.resetModules();
+    const { EmbeddedBrowserSurfaceOnFirstUse: Fresh } =
+      await import("./EmbeddedBrowserSurfaceOnFirstUse");
+    render(
+      <Fresh
+        bridge={{}}
+        contextId="context"
+        onState={vi.fn()}
+        overlaySelector=".overlay"
+        threadId="thread"
+      />,
+    );
+    await userEvent.click(await screen.findByRole("button", { name: "Retry" }));
+    expect(
+      await screen.findByText("The Browser page could not load. Reload Octant to try again."),
+    ).toBeVisible();
+    expect(screen.getByRole("button", { name: "Reload Octant" })).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Retry" })).toBeNull();
+  });
 });

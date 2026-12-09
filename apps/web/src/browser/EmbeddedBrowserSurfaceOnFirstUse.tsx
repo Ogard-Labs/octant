@@ -18,7 +18,7 @@ const loadSurface = () =>
 let Surface = loadSurface();
 
 class SurfaceLoadBoundary extends Component<
-  { readonly children: ReactNode; readonly onRetry: () => void },
+  { readonly children: ReactNode; readonly onRetry: () => void; readonly retried: boolean },
   { readonly failed: boolean }
 > {
   override state = { failed: false };
@@ -27,6 +27,28 @@ class SurfaceLoadBoundary extends Component<
   }
   override render() {
     if (!this.state.failed) return this.props.children;
+    // Chromium may keep a failed module load and answer every later import of
+    // it with the same failure (a browser that fetches it again follows the
+    // HTML change whatwg/html#10327, which Chromium ships behind a flag), so a
+    // Retry that failed too asks for a reload, as a workspace surface's
+    // failed load does.
+    if (this.props.retried)
+      return (
+        <OctantAlert
+          action={
+            <OctantButton
+              onClick={() => window.location.reload()}
+              type="button"
+              variant="secondary"
+            >
+              Reload Octant
+            </OctantButton>
+          }
+          tone="warning"
+        >
+          The Browser page could not load. Reload Octant to try again.
+        </OctantAlert>
+      );
     return (
       <OctantAlert
         action={
@@ -52,6 +74,7 @@ export function EmbeddedBrowserSurfaceOnFirstUse(props: EmbeddedBrowserSurfacePr
   return (
     <SurfaceLoadBoundary
       key={attempt}
+      retried={attempt > 0}
       onRetry={() => {
         Surface = loadSurface();
         setAttempt((last) => last + 1);
