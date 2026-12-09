@@ -494,7 +494,21 @@ describe("octantSettingsRegistry", () => {
       label: "Keybindings",
       scope: "app",
     });
-    expect(keybindings?.settings.map((setting) => setting.id)).toEqual(["keybindings"]);
+    expect(keybindings?.settings.map((setting) => setting.id)).toEqual(["keybindings", "send-key"]);
+  });
+
+  it("search finds Send with beside the composer's shortcuts", () => {
+    const keybindings = octantSettingsRegistry.sections.find((s) => s.id === "keybindings");
+    expect(keybindings?.settings.find((setting) => setting.id === "send-key")).toMatchObject({
+      label: "Send with",
+      scope: "app",
+    });
+    expect(
+      octantSettingsRegistry.sections
+        .filter((section) => section.id !== "keybindings")
+        .flatMap((section) => section.settings)
+        .some((setting) => setting.id === "send-key"),
+    ).toBe(false);
   });
 
   it("registers the Skills & Extensions section with marketplace/installed keywords", () => {

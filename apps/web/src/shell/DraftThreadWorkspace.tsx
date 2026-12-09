@@ -136,6 +136,7 @@ import { ComposerInput, type ComposerInputElement } from "../composer/ComposerIn
 import { NewThreadFoot, type NewThreadFootProps } from "./NewThreadFoot";
 import { DraftEnvironment } from "./DraftEnvironment";
 import type { NewThreadProjectChoice } from "./NewThreadProjectList";
+import { useComposerSendKeys } from "../composer/composerSendKey";
 
 const NewThreadProjectList = lazy(() =>
   import("./NewThreadProjectList").then((module) => ({
@@ -1284,6 +1285,7 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
     textareaRef.current?.focus();
   }, [promptRequest]);
   const trimmed = prompt.trim();
+  const sendKeys = useComposerSendKeys();
   const canSubmit = trimmed.length > 0 && !props.creating && !atMenu.resolving;
   const stash = useNewTaskComposerStash({
     mode: "chat",
@@ -1379,7 +1381,7 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
   function handleKeyDown(event: KeyboardEvent<ComposerInputElement>) {
     if (atMenu.handleKeyDown(event)) return;
     if (slash.handleKeyDown(event)) return;
-    if (event.key === "Enter" && !event.shiftKey) {
+    if (sendKeys.intentOf(event, prompt) !== undefined) {
       event.preventDefault();
       submit();
     }

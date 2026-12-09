@@ -24,6 +24,7 @@ import { subagentTranscript } from "./subagentTranscript";
 import { useAgentRunControlCommands } from "./useAgentRunControlCommands";
 import { useAgentRunConversation } from "./useAgentRunConversation";
 import "./subagent-thread.css";
+import { useComposerSendKeys } from "../composer/composerSendKey";
 
 const ACTIVE_REFRESH_MS = 2_000;
 const IDLE_REFRESH_MS = 30_000;
@@ -64,6 +65,7 @@ export function SubagentThread(props: {
   const [status, setStatus] = useState<"loading" | "ready" | "error">("loading");
   const [errorMessage, setErrorMessage] = useState<string>();
   const [draft, setDraft] = useState("");
+  const sendKeys = useComposerSendKeys();
   const [sending, setSending] = useState(false);
   const [notice, setNotice] = useState<string>();
   const issuedRead = useRef(0);
@@ -419,11 +421,7 @@ export function SubagentThread(props: {
                     disabled={sending || disabledReason !== undefined}
                     onChange={(event) => setDraft(event.target.value)}
                     onKeyDown={(event) => {
-                      if (
-                        event.key === "Enter" &&
-                        !event.shiftKey &&
-                        !event.nativeEvent.isComposing
-                      ) {
+                      if (sendKeys.intentOf(event, draft) !== undefined) {
                         event.preventDefault();
                         void send();
                       }

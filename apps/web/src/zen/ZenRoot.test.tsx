@@ -41,7 +41,7 @@ describe("ZenRoot", () => {
       </ZenRoot>,
     );
 
-    fireEvent.keyDown(window, { key: "e", metaKey: true, shiftKey: true });
+    fireEvent.keyDown(window, { key: "e", metaKey: true, altKey: true });
     expect(onToggle).toHaveBeenCalledOnce();
   });
 
@@ -59,7 +59,7 @@ describe("ZenRoot", () => {
       </ZenRoot>,
     );
 
-    const notHandled = fireEvent.keyDown(window, { key: "e", metaKey: true, shiftKey: true });
+    const notHandled = fireEvent.keyDown(window, { key: "e", metaKey: true, altKey: true });
 
     expect(onToggle).not.toHaveBeenCalled();
     expect(notHandled).toBe(true);
@@ -106,7 +106,7 @@ describe("ZenRoot", () => {
       fireEvent.keyDown(screen.getByRole("button", { name: "Finished thread" }), {
         key: "e",
         metaKey: true,
-        shiftKey: true,
+        altKey: true,
       });
     } finally {
       document.removeEventListener("keydown", takeKey);
@@ -136,7 +136,7 @@ describe("ZenRoot", () => {
     const card = screen.getByRole("button", { name: "Card" });
 
     fireEvent.keyDown(card, { key: "]", metaKey: true, altKey: true });
-    fireEvent.keyDown(card, { key: "e", metaKey: true, shiftKey: true });
+    fireEvent.keyDown(card, { key: "e", metaKey: true, altKey: true });
 
     expect(onCycleSpace).toHaveBeenCalledExactlyOnceWith(1);
     expect(onToggle).toHaveBeenCalledOnce();
@@ -155,7 +155,7 @@ describe("ZenRoot", () => {
     const pressed = fireEvent.keyDown(screen.getByLabelText("Message"), {
       key: "e",
       metaKey: true,
-      shiftKey: true,
+      altKey: true,
     });
 
     expect(onToggle).not.toHaveBeenCalled();

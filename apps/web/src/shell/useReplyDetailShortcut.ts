@@ -4,7 +4,7 @@ import { useKeybindings } from "../keybindings/useKeybindings";
 import { isApplePlatform } from "../platform";
 
 /**
- * Runs `onCycle` on the reply detail chord (Mod+Shift+D by default). It answers
+ * Runs `onCycle` on the reply detail chord (Mod+Alt+R by default). It answers
  * in a text field too, like the jump chord: it types nothing, and the composer
  * is where a person reading a thread usually is. `onCycle` says whether there
  * was a thread to change; only then is the browser's own use of the chord

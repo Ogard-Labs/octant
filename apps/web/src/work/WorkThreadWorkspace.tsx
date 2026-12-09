@@ -315,6 +315,8 @@ import {
 } from "../composer/useComposerAtMenu";
 import { useComposerSuggestionInput } from "../composer/useComposerSuggestionInput";
 import { ComposerInput, type ComposerInputElement } from "../composer/ComposerInput";
+import { useComposerSendKeys } from "../composer/composerSendKey";
+import { useQueueComposerKeys } from "../messageQueue/useQueueComposerKeys";
 
 /** Only the person's messages carry a time here; the rows after one share it. */
 function workRowKey(row: WorkTranscriptRow): string {
@@ -1417,6 +1419,7 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
         : undefined),
     [givenUnifiedWaitsClient, givenSessionClient, serverUrl, windowCapability],
   );
+  const sendKeys = useComposerSendKeys();
   const messageQueue = useThreadMessageQueue({
     mode: "work",
     hostId: props.hostId,
@@ -1438,6 +1441,7 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
     windowCapability: props.windowCapability,
     client: props.messageQueueClient,
   });
+  const queueKeys = useQueueComposerKeys(messageQueue);
   // A rewind or fork acts on settled turns only, so either waits while any
   // turn of the thread is still going.
   const anyTurnActive = turns.some(
@@ -3140,9 +3144,11 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
     if (slash.handleKeyDown(event)) return;
     if (mention.handleKeyDown(event)) return;
     if (fileMentions.handleKeyDown(event)) return;
-    if (event.key === "Enter" && !event.shiftKey) {
+    if (queueKeys.takeKey(event, { connectionLost, sendNow: sendQueuedNow })) return;
+    const intent = sendKeys.intentOf(event, prompt);
+    if (intent !== undefined) {
       event.preventDefault();
-      void submit(event.metaKey || event.ctrlKey);
+      void submit(intent === "send-other");
     }
   }
 
@@ -4212,6 +4218,7 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
                 />
                 <ThreadMessageQueue
                   connectionLost={connectionLost}
+                  onRegisterEditLast={queueKeys.registerEditLast}
                   queue={messageQueue}
                   sendNow={sendQueuedNow}
                   showUnavailable={queueFollowUp}
@@ -4651,7 +4658,9 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
                 : turnRunning
                   ? { text: "Submit adds this message to the queue" }
                   : props.turnClient === undefined
-                    ? { text: "Enter saves a Markdown artifact · Shift+Enter for a new line" }
+                    ? {
+                        text: `${sendKeys.hintsFor(prompt).send} saves a Markdown artifact · ${sendKeys.hintsFor(prompt).newLine} for a new line`,
+                      }
                     : undefined
             }
             notices={[

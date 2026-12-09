@@ -1,11 +1,18 @@
 import { useThreadControlNavigation } from "../composer/threadControlNavigation";
+import { useComposerControl } from "../composer/composerControlShortcuts";
+import { useKeybindings } from "../keybindings/useKeybindings";
 import type {
   ProviderInstanceId,
   ProviderModelId,
   ProviderModelOptionValues,
 } from "@octant/contracts";
 import type { ModelPickerSelection, PickerGroup, PickerModel } from "@octant/domain";
-import { findPickerModel, pickerCatalogs, providerAccountAccent } from "@octant/domain";
+import {
+  eventRunsKeybinding,
+  findPickerModel,
+  pickerCatalogs,
+  providerAccountAccent,
+} from "@octant/domain";
 import { Check, ChevronDown, Clock, Lightning, Plus, Search, Star } from "../ui/icons";
 import "./composer-model-picker.css";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -199,6 +206,15 @@ export function ComposerModelPicker(props: ComposerModelPickerProps) {
     [props.groups, props.selectedProviderInstanceId],
   );
   const [activeRailId, setActiveRailId] = useState<RailId | undefined>(railIdFor(selectedGroup));
+  // The effort chord opens the menu with the keyboard on the Reasoning row.
+  const [focusReasoning, setFocusReasoning] = useState(false);
+  const reasoningElement = useRef<HTMLElement>(null);
+  const { keybindings } = useKeybindings();
+  const keybindingsNow = useRef(keybindings);
+  keybindingsNow.current = keybindings;
+  // What the composer's chords reach once the model's options are known; the
+  // empty picker answers none of them.
+  const chordTarget = useRef<ChordTarget>(NO_CHORD_TARGET);
   const harnessGroups = useMemo(
     () => props.groups.filter((group) => group.runtime === "octant-harness"),
     [props.groups],
@@ -246,6 +262,27 @@ export function ComposerModelPicker(props: ComposerModelPickerProps) {
     if (!open) return;
     function onKeyDown(event: KeyboardEvent) {
       const apple = isApplePlatform();
+      const providerStep = eventRunsKeybinding(
+        keybindingsNow.current,
+        "model-picker-next-provider",
+        event,
+        apple,
+      )
+        ? 1
+        : eventRunsKeybinding(
+              keybindingsNow.current,
+              "model-picker-previous-provider",
+              event,
+              apple,
+            )
+          ? -1
+          : 0;
+      if (providerStep !== 0) {
+        event.preventDefault();
+        event.stopPropagation();
+        chordTarget.current.stepProvider(providerStep);
+        return;
+      }
       const modPressed = apple
         ? event.metaKey && !event.ctrlKey
         : (event.ctrlKey && !event.metaKey) || (event.metaKey && !event.ctrlKey);
@@ -307,6 +344,38 @@ export function ComposerModelPicker(props: ComposerModelPickerProps) {
     setActiveRailId(railIdFor(selectedGroup) ?? railIdFor(props.groups[0]));
     setOpen(true);
   });
+
+  // The model and effort chords open this picker; the person still picks.
+  function openFromChord(onReasoning: boolean): boolean {
+    if (controlsDisabled || !chordTarget.current.listed) return false;
+    setQuery("");
+    setCatalogFilter(undefined);
+    setExpandedKey(undefined);
+    setFavorites(readModelFavorites());
+    setRecentModels(readRecentModels());
+    setActiveRailId(railIdFor(selectedGroup) ?? railIdFor(props.groups[0]));
+    setFocusReasoning(onReasoning && chordTarget.current.hasLevels);
+    setOpen(true);
+    return true;
+  }
+  useComposerControl("model", () => openFromChord(false));
+  useComposerControl("effort", () => openFromChord(true));
+  useComposerControl("effort-up", () => !controlsDisabled && chordTarget.current.stepEffort(1));
+  useComposerControl("effort-down", () => !controlsDisabled && chordTarget.current.stepEffort(-1));
+  useEffect(() => {
+    if (!open || !focusReasoning) return;
+    const frame = requestAnimationFrame(() => {
+      const segments = reasoningElement.current;
+      const target =
+        segments?.querySelector<HTMLElement>('[aria-pressed="true"]') ??
+        segments?.querySelector<HTMLElement>("button");
+      target?.focus();
+      setFocusReasoning(false);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [open, focusReasoning]);
+
+  chordTarget.current = NO_CHORD_TARGET;
 
   if (!pickerHasListedModel(props.groups) && !pickerHasBoundCurrent(props.groups)) {
     const offerSetup =
@@ -458,6 +527,46 @@ export function ComposerModelPicker(props: ComposerModelPickerProps) {
     levelOption === undefined || levelValue === DEFAULT_LEVEL_ID
       ? 0
       : levelOption.values.indexOf(levelValue) + 1;
+  // The providers in the rail's order, Octant where it is drawn: the provider
+  // chords step through these, never Favorites or Recent.
+  const providerRailIds: Array<RailId> = [];
+  railGroups.forEach((group, index) => {
+    if (harnessGroups.length > 0 && index === Math.min(octantRailIndex, railGroups.length)) {
+      providerRailIds.push(OCTANT_RAIL_ID);
+    }
+    providerRailIds.push(group.instance.id);
+  });
+  if (harnessGroups.length > 0 && octantRailIndex >= railGroups.length) {
+    providerRailIds.push(OCTANT_RAIL_ID);
+  }
+  const levelStops: ReadonlyArray<string | undefined> =
+    levelOption === undefined ? [] : [undefined, ...orderedLevels(levelOption.values)];
+  chordTarget.current = {
+    listed: true,
+    hasLevels: levelOption !== undefined && props.onModelOptionChange !== undefined,
+    // One step along the Reasoning row, through the command a pick sends.
+    stepEffort: (step) => {
+      if (levelOption === undefined || props.onModelOptionChange === undefined) return false;
+      const current = levelStops.indexOf(levelValue === DEFAULT_LEVEL_ID ? undefined : levelValue);
+      const next = current + step;
+      if (current < 0 || next < 0 || next >= levelStops.length) return false;
+      changeModelOption(levelOption.id, levelStops[next]);
+      return true;
+    },
+    stepProvider: (step) => {
+      if (providerRailIds.length === 0) return;
+      const current = activeRailId === undefined ? -1 : providerRailIds.indexOf(activeRailId);
+      const next =
+        current < 0
+          ? step > 0
+            ? 0
+            : providerRailIds.length - 1
+          : (current + step + providerRailIds.length) % providerRailIds.length;
+      setQuery("");
+      setCatalogFilter(undefined);
+      setActiveRailId(providerRailIds[next]);
+    },
+  };
   const recentActive = !searching && activeRailId === RECENT_RAIL_ID;
   const favoritesActive = !searching && activeRailId === FAVORITES_RAIL_ID;
   const mixedList = searching || favoritesActive || recentActive || octantActive;
@@ -862,6 +971,7 @@ export function ComposerModelPicker(props: ComposerModelPickerProps) {
         collisionAvoidance={{ side: "flip", align: "shift", fallbackAxisSide: "none" }}
         onOpenChange={(next) => {
           if (next) {
+            setFocusReasoning(false);
             setQuery("");
             setCatalogFilter(undefined);
             setExpandedKey(undefined);
@@ -1229,7 +1339,7 @@ export function ComposerModelPicker(props: ComposerModelPickerProps) {
               <>
                 {/* Both rows are always here, so a model without reasoning levels
                     or a faster tier leaves the frame as it was and says why. */}
-                <section className="composer-model-picker__reasoning">
+                <section className="composer-model-picker__reasoning" ref={reasoningElement}>
                   <SegmentedChoice
                     ariaLabel={`${levelOption?.displayName ?? "Reasoning"} level`}
                     clearable
@@ -1306,6 +1416,20 @@ export function ComposerModelPicker(props: ComposerModelPickerProps) {
  * provider's “xhigh” capitalised as “Xhigh”, which reads as a typo, so it is
  * spelled out.
  */
+interface ChordTarget {
+  readonly listed: boolean;
+  readonly hasLevels: boolean;
+  readonly stepEffort: (step: 1 | -1) => boolean;
+  readonly stepProvider: (step: 1 | -1) => void;
+}
+
+const NO_CHORD_TARGET: ChordTarget = {
+  listed: false,
+  hasLevels: false,
+  stepEffort: () => false,
+  stepProvider: () => undefined,
+};
+
 function levelLabel(value: string): string {
   if (value === "xhigh") return "Extra high";
   return value.length === 0 ? value : `${value[0]?.toUpperCase() ?? ""}${value.slice(1)}`;

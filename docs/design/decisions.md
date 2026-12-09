@@ -1687,8 +1687,9 @@ Unsent drafts stay on the client that typed them. Messages sent while a turn run
 - A message carries at most twenty attachments in Chat, Work and Code and 50 MiB of them together; a file past either is refused where it is attached, with a hint to send the rest in a follow-up message. A PNG, JPEG or WebP is scaled in the window to a 2000 px longest edge before it is uploaded (maintainer decision, 2026-11-30).
 - A large paste attaches as a text file where the composer takes files, and ⌘⇧V pastes it inline (maintainer decision, 2026-11-26). The Chat start screen keeps it as text, since a first Chat message needs words for its title.
 - ArrowUp in an empty thread composer recalls the person's own sent prompts in that thread, newest first.
-- A per-client While a turn runs setting, Steer by default, decides whether a Work or Code message sent during a turn steers it or waits; ⌘↩ does the opposite for one message. A waiting message's Send now moves it to the front of what can still move and lets it steer under the ordinary checks; a device another person paired moves only its own (maintainer decision, 2026-11-26).
+- A per-client While a turn runs setting, Steer by default, decides whether a Work or Code message sent during a turn steers it or waits; the other send (⌘↩, or ⌘⇧↩ whenever ⌘↩ sends) does the opposite for one message. A waiting message's Send now moves it to the front of what can still move and lets it steer under the ordinary checks; a device another person paired moves only its own (maintainer decision, 2026-11-26).
 - On the Code start composer, ⌘↩ starts the thread in the background and keeps a fresh draft, and one prompt may start on up to four models, each an ordinary create in its own worktree (maintainer decision, 2026-11-26).
+- Whenever ⌘↩ is the send key, the other send moves to ⌘⇧↩; in a Work or Code thread ⌘⇧↩ first sends the first queued message Send now could send, and Alt+Up with the caret at the start of the prompt edits the last queued message (maintainer decision, 2026-12-07).
 
 Not built yet:
 
@@ -3029,6 +3030,7 @@ A composer is one two-row box, on a start screen and under a thread alike: the p
 - Anything about steering, sending or the queue stands on the page above the box and above any notice card, never inside the box: each waiting message is a dashed bubble where it will be sent, with Send now, Edit and Remove under it, and the thread's waiting line and saved-session row stand above them (maintainer request, 2026-11-30).
 - The box is a calm rounded rectangle at the large radius (16px) at every height, not a pill (maintainer decision, 2026-11-28).
 - The box rests flat, with the standard hairline and no shadow, and a card that asks above it is drawn the same way (maintainer decisions, 2026-12-04 and 2026-12-08).
+- A per-client Send with setting, in Settings › Keybindings, chooses Enter (the default), ⌘↩ for multi-line prompts, or ⌘↩ always as the key that sends, in every composer; an Enter that commits an input method's text never sends (maintainer decision, 2026-12-07).
 
 Status: Built. Detail: [DESIGN.md: Composer row](../../DESIGN.md#composer-row) and [Thread view: Draft continuity and composer notices](thread-view.md#draft-continuity-and-composer-notices).
 
@@ -3429,8 +3431,10 @@ Status: Built. Since: 2026-11-14. Detail: [Thread view: Thread recap and notes](
 A remapped shortcut never runs alongside, or instead of, undo, redo, the clipboard or Select All.
 
 - Settings › Keybindings refuses a global action on those chords; a saved override on one is reported and the default applies.
-- Zen's default chord is Mod+Shift+E (maintainer decision, 2026-11-24).
-- Navigator's default chord is Mod+Shift+A, and it answers in a text field (maintainer decision, 2026-11-30).
+- Zen's default chord is Mod+Alt+E, and reply detail's cycle is Mod+Alt+R (maintainer decision, 2026-12-07; Zen was Mod+Shift+E from 2026-11-24). On Apple hardware Command+Option with a letter is read from the physical key.
+- Navigator's default chord is Mod+Alt+A, and it answers in a text field (maintainer decisions, 2026-11-30 and 2026-12-07).
+- The composer's pickers open from the window on Mod+Shift+M (model), Mod+Shift+E (effort), Mod+Shift+A (access), Mod+Shift+X (worktree) and Mod+Shift+G (branch), on the composer in front, except from the code editor, a terminal or a Browser page; the person still picks. Dictate moves to Mod+Shift+D (maintainer decision, 2026-12-07).
+- Settings › Keybindings also lists, under Composer, the other send, send the first queued message now, edit the last queued message, the two effort steps (unbound by default) and the open model picker's provider steps. Composer chords may hold Enter with Mod or Alt; plain Enter is never remappable. When-clauses and a keybindings file on the host are not built (maintainer decision, 2026-12-07).
 - Thread search's default chord is Mod+Shift+K, listed last; the command palette keeps Mod+K (maintainer decision, 2026-12-04). It answers in a text field but not in the code editor, which deletes a line with it.
 
 Status: Built. Since: 2026-11-24. Detail: [Workspace: Reserved keybindings](workspace.md#reserved-keybindings).

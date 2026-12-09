@@ -10,6 +10,7 @@ import {
   parseChord,
   parseKeybindingOverrides,
   defaultChordFor,
+  eventRunsKeybinding,
   resolveKeybindings,
   type OctantKeybindings,
 } from "./keybindings";
@@ -23,14 +24,30 @@ const resolveElsewhere = (overrides: Readonly<Record<string, string>> = {}) =>
 
 const keyEvent = (
   key: string,
-  modifiers: { meta?: boolean; ctrl?: boolean; shift?: boolean; alt?: boolean } = {},
+  modifiers: { meta?: boolean; ctrl?: boolean; shift?: boolean; alt?: boolean; code?: string } = {},
 ) => ({
   key,
+  ...(modifiers.code === undefined ? {} : { code: modifiers.code }),
   metaKey: modifiers.meta === true,
   ctrlKey: modifiers.ctrl === true,
   shiftKey: modifiers.shift === true,
   altKey: modifiers.alt === true,
 });
+
+const COMPOSER_ACTION_IDS = [
+  "composer-model-picker",
+  "composer-effort-picker",
+  "composer-access-picker",
+  "composer-where-picker",
+  "composer-branch-picker",
+  "composer-send-other",
+  "composer-send-queued-now",
+  "composer-edit-queued",
+  "composer-effort-up",
+  "composer-effort-down",
+  "model-picker-previous-provider",
+  "model-picker-next-provider",
+] as const;
 
 const shadowedActions = (keybindings: OctantKeybindings) =>
   OCTANT_KEYBINDING_ACTIONS.map((action) => action.id).filter((actionId) =>
@@ -94,10 +111,10 @@ describe("the text editing chords", () => {
       },
     ]);
     expect(matchKeybinding(resolved, keyEvent("z", { meta: true }), true)).toBeUndefined();
-    expect(matchKeybinding(resolved, keyEvent("m", { meta: true, shift: true }), true)).toBe(
+    expect(matchKeybinding(resolved, keyEvent("d", { meta: true, shift: true }), true)).toBe(
       "dictate",
     );
-    expect(matchKeybinding(resolved, keyEvent("e", { meta: true, shift: true }), true)).toBe(
+    expect(matchKeybinding(resolved, keyEvent("e", { meta: true, alt: true }), true)).toBe(
       "zen-mode",
     );
   });
@@ -111,23 +128,26 @@ describe("the text editing chords", () => {
     expect(resolved.rejected).toEqual([]);
   });
 
-  it("binds every action by default, none of them on an editor chord", () => {
+  it("binds every action that has a default, none of them on an editor chord", () => {
     for (const apple of [true, false]) {
       const resolved = resolveKeybindings({}, apple);
+      const withDefault = OCTANT_KEYBINDING_ACTIONS.filter(
+        (action) => defaultChordFor(action, apple) !== undefined,
+      );
 
-      expect(resolved.bindings.size).toBe(OCTANT_KEYBINDING_ACTIONS.length);
+      expect(resolved.bindings.size).toBe(withDefault.length);
       expect(
         OCTANT_KEYBINDING_ACTIONS.filter((action) => isShadowedKeybinding(resolved, action.id)),
       ).toEqual([]);
-      for (const action of OCTANT_KEYBINDING_ACTIONS) {
-        expect(parseChord(defaultChordFor(action, apple), chordRulesFor(action))).toMatchObject({
-          status: "ok",
-        });
+      for (const action of withDefault) {
+        expect(
+          parseChord(defaultChordFor(action, apple) ?? "", chordRulesFor(action)),
+        ).toMatchObject({ status: "ok" });
       }
     }
   });
 
-  it("keeps a chord saved on another action before Zen's default moved onto it", () => {
+  it("keeps a chord saved on another action before the effort picker's default moved onto it", () => {
     const resolved = resolveOnApple({ home: "Mod+Shift+E" });
 
     expect(matchKeybinding(resolved, keyEvent("e", { meta: true, shift: true }), true)).toBe(
@@ -167,7 +187,7 @@ describe("resolveKeybindings", () => {
 
     expect(shadowedActions(resolved)).toEqual([]);
     const pressed = keyEvent("M", { meta: true, shift: true });
-    expect(matchKeybinding(resolved, pressed, true)).toBe("dictate");
+    expect(matchKeybinding(resolved, pressed, true)).toBe("composer-model-picker");
     expect(matchPageKeybinding(resolved, "review", pressed, true)).toBe("review-next");
   });
 
@@ -224,6 +244,7 @@ describe("resolveKeybindings", () => {
       "terminal-close",
       "terminal-split-right",
       "terminal-split-down",
+      ...COMPOSER_ACTION_IDS,
     ]);
     // A chord a person saved on an earlier action keeps it.
     expect(shadowedActions(resolveOnApple({ "new-todo": "Mod+Shift+B" }))).toEqual([
@@ -246,10 +267,10 @@ describe("resolveKeybindings", () => {
     }
   });
 
-  it("keeps a chord saved before Dictate existed on the action it was saved for", () => {
+  it("a chord saved on an earlier action keeps it and the picker action is marked shadowed", () => {
     const resolved = resolveOnApple({ "code-file-search": "Mod+Shift+M" });
 
-    expect(shadowedActions(resolved)).toEqual(["dictate"]);
+    expect(shadowedActions(resolved)).toEqual(["composer-model-picker"]);
     expect(matchKeybinding(resolved, keyEvent("M", { meta: true, shift: true }), true)).toBe(
       "code-file-search",
     );
@@ -286,11 +307,11 @@ describe("matchKeybinding", () => {
     );
   });
 
-  it("changes the thread's reply detail on Mod+Shift+D, a chord no other default holds", () => {
-    expect(matchKeybinding(bindings, keyEvent("D", { meta: true, shift: true }), true)).toBe(
+  it("changes the thread's reply detail on Mod+Alt+R, a chord no other default holds", () => {
+    expect(matchKeybinding(bindings, keyEvent("r", { meta: true, alt: true }), true)).toBe(
       "reply-detail-cycle",
     );
-    expect(matchKeybinding(bindings, keyEvent("D", { ctrl: true, shift: true }), false)).toBe(
+    expect(matchKeybinding(bindings, keyEvent("r", { ctrl: true, alt: true }), false)).toBe(
       "reply-detail-cycle",
     );
     expect(shadowedActions(bindings)).toEqual([]);
@@ -315,7 +336,7 @@ describe("matchKeybinding", () => {
     };
     expect(resolved.rejected).toEqual([]);
     expect(chordOf("command-palette")).toBe("Mod+J");
-    expect(chordOf("reply-detail-cycle")).toBe("Mod+Shift+D");
+    expect(chordOf("reply-detail-cycle")).toBe("Mod+Alt+R");
   });
 
   it("runs the override rather than the default once one is set", () => {
@@ -413,11 +434,11 @@ describe("the terminal's way out", () => {
   it("reports no conflict where both the terminal action and the global one run", () => {
     // The terminal keeps a chord it holds ahead of a later global action, and
     // that action still runs everywhere else.
-    const shared = resolveOnApple({ "terminal-focus-next": "Mod+Shift+M" });
+    const shared = resolveOnApple({ "terminal-focus-next": "Mod+Shift+G" });
     expect(shadowedActions(shared)).toEqual([]);
-    const pressed = keyEvent("M", { meta: true, shift: true });
+    const pressed = keyEvent("G", { meta: true, shift: true });
     expect(matchTerminalKeybinding(shared, pressed, true)).toBe("terminal-focus-next");
-    expect(matchKeybinding(shared, pressed, true)).toBe("dictate");
+    expect(matchKeybinding(shared, pressed, true)).toBe("composer-branch-picker");
   });
 
   it("runs a terminal command that shares its chord only with a page's command", () => {
@@ -465,6 +486,122 @@ describe("the terminal's way out", () => {
     );
     // A saved chord wins over either platform's default.
     expect(chordOf(resolveElsewhere({ "terminal-find": "Alt+F" }), "terminal-find")).toBe("Alt+F");
+  });
+});
+
+describe("the composer's pickers and the moved defaults", () => {
+  const bindings = resolveOnApple();
+
+  it("lists the five picker actions after every earlier action, on Mod+Shift+M, E, A, X and G", () => {
+    const pickers = [
+      ["composer-model-picker", "M"],
+      ["composer-effort-picker", "E"],
+      ["composer-access-picker", "A"],
+      ["composer-where-picker", "X"],
+      ["composer-branch-picker", "G"],
+    ] as const;
+    const firstPicker = OCTANT_KEYBINDING_ACTIONS.findIndex(
+      (action) => action.id === "composer-model-picker",
+    );
+    expect(
+      OCTANT_KEYBINDING_ACTIONS.slice(firstPicker, firstPicker + 5).map((action) => action.id),
+    ).toEqual(pickers.map(([id]) => id));
+    expect(
+      OCTANT_KEYBINDING_ACTIONS.findIndex((action) => action.id === "terminal-split-down"),
+    ).toBe(firstPicker - 1);
+    for (const [id, letter] of pickers) {
+      const action = OCTANT_KEYBINDING_ACTIONS.find((entry) => entry.id === id);
+      expect(action).toMatchObject({ area: "Composer" });
+      expect(action?.scope).toBeUndefined();
+      expect(matchKeybinding(bindings, keyEvent(letter, { meta: true, shift: true }), true)).toBe(
+        id,
+      );
+      expect(matchKeybinding(bindings, keyEvent(letter, { ctrl: true, shift: true }), false)).toBe(
+        id,
+      );
+    }
+  });
+
+  it("Dictate, Zen, Navigator and reply detail answer on Mod+Shift+D, Mod+Alt+E, Mod+Alt+A and Mod+Alt+R", () => {
+    expect(matchKeybinding(bindings, keyEvent("D", { meta: true, shift: true }), true)).toBe(
+      "dictate",
+    );
+    for (const [letter, id] of [
+      ["e", "zen-mode"],
+      ["a", "open-navigator"],
+      ["r", "reply-detail-cycle"],
+    ] as const) {
+      expect(matchKeybinding(bindings, keyEvent(letter, { meta: true, alt: true }), true)).toBe(id);
+      expect(matchKeybinding(bindings, keyEvent(letter, { ctrl: true, alt: true }), false)).toBe(
+        id,
+      );
+    }
+  });
+
+  it("on Apple hardware Command+Option with a letter matches although Option changed the key", () => {
+    // Option+R types ®, and Option+E is a dead key.
+    expect(
+      matchKeybinding(bindings, keyEvent("®", { meta: true, alt: true, code: "KeyR" }), true),
+    ).toBe("reply-detail-cycle");
+    expect(
+      matchKeybinding(bindings, keyEvent("Dead", { meta: true, alt: true, code: "KeyE" }), true),
+    ).toBe("zen-mode");
+    // Control+Alt is AltGr off Apple hardware: the typed letter is what counts.
+    expect(
+      matchKeybinding(bindings, keyEvent("€", { ctrl: true, alt: true, code: "KeyE" }), false),
+    ).toBeUndefined();
+    // Without Option the physical key is never read.
+    expect(
+      matchKeybinding(bindings, keyEvent("®", { meta: true, code: "KeyR" }), true),
+    ).toBeUndefined();
+  });
+});
+
+describe("the composer's own actions", () => {
+  it("lists the seven composer actions last, with the effort steps unbound", () => {
+    expect(OCTANT_KEYBINDING_ACTIONS.slice(-7).map((action) => action.id)).toEqual(
+      COMPOSER_ACTION_IDS.slice(5),
+    );
+    for (const action of OCTANT_KEYBINDING_ACTIONS.slice(-7)) {
+      expect(action.area).toBe("Composer");
+    }
+    const resolved = resolveOnApple();
+    expect(resolved.bindings.has("composer-effort-up")).toBe(false);
+    expect(resolved.bindings.has("composer-effort-down")).toBe(false);
+    const recorded = resolveOnApple({ "composer-effort-up": "Mod+Alt+ArrowUp" });
+    expect(recorded.rejected).toEqual([]);
+    expect(matchKeybinding(recorded, keyEvent("ArrowUp", { meta: true, alt: true }), true)).toBe(
+      "composer-effort-up",
+    );
+  });
+
+  it("a composer chord may hold Enter with Mod and plain Enter is refused", () => {
+    const composer = { composer: true } as const;
+    expect(parseChord("Mod+Enter", composer)).toMatchObject({ status: "ok" });
+    expect(parseChord("Alt+Shift+Enter", composer)).toMatchObject({ status: "ok" });
+    expect(parseChord("Enter", composer)).toMatchObject({ status: "invalid" });
+    expect(parseChord("Shift+Enter", composer)).toMatchObject({ status: "invalid" });
+    // Everywhere else Enter stays reserved, modifier or not.
+    expect(parseChord("Mod+Enter")).toMatchObject({ status: "invalid" });
+    expect(resolveOnApple({ "toggle-sidebar": "Mod+Enter" }).rejected).toHaveLength(1);
+    expect(resolveOnApple({ "composer-send-other": "Alt+Enter" }).rejected).toEqual([]);
+    expect(
+      eventRunsKeybinding(
+        resolveOnApple(),
+        "composer-send-queued-now",
+        keyEvent("Enter", { meta: true, shift: true }),
+        true,
+      ),
+    ).toBe(true);
+  });
+
+  it("the provider steps do not compete with the terminal cycle on the same chord", () => {
+    const resolved = resolveOnApple();
+    const down = keyEvent("ArrowDown", { meta: true, shift: true });
+    expect(shadowedActions(resolved)).toEqual([]);
+    expect(eventRunsKeybinding(resolved, "model-picker-next-provider", down, true)).toBe(true);
+    expect(matchTerminalKeybinding(resolved, down, true)).toBe("terminal-cycle-next");
+    expect(matchKeybinding(resolved, down, true)).toBeUndefined();
   });
 });
 
@@ -517,13 +654,18 @@ describe("cycling between open terminals", () => {
     }
   });
 
-  it("no two actions that answer in the same place share a default chord, on either platform", () => {
-    const place = (action: (typeof OCTANT_KEYBINDING_ACTIONS)[number]) =>
-      action.page ?? action.scope ?? "global";
+  it("shares a default chord with no other action that competes for it, on either platform", () => {
     for (const apple of [true, false]) {
-      const chords = OCTANT_KEYBINDING_ACTIONS.map(
-        (action) => `${place(action)} ${defaultChordFor(action, apple)}`,
-      );
+      const resolved = resolveKeybindings({}, apple);
+      // Two actions compete only where isShadowedKeybinding would report one;
+      // unbound actions hold no chord at all.
+      expect(shadowedActions(resolved)).toEqual([]);
+      const place = (action: (typeof OCTANT_KEYBINDING_ACTIONS)[number]) =>
+        action.page ?? action.scope ?? "global";
+      const chords = OCTANT_KEYBINDING_ACTIONS.flatMap((action) => {
+        const chord = defaultChordFor(action, apple);
+        return chord === undefined ? [] : [`${place(action)} ${chord}`];
+      });
       expect(new Set(chords).size).toBe(chords.length);
     }
   });

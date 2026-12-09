@@ -37,6 +37,18 @@ export type OctantKeybindingActionId =
   | "thread-search"
   | "toggle-side-panel"
   | "terminal-toggle"
+  | "composer-model-picker"
+  | "composer-effort-picker"
+  | "composer-access-picker"
+  | "composer-where-picker"
+  | "composer-branch-picker"
+  | "composer-send-other"
+  | "composer-send-queued-now"
+  | "composer-edit-queued"
+  | "composer-effort-up"
+  | "composer-effort-down"
+  | "model-picker-previous-provider"
+  | "model-picker-next-provider"
   | OctantTerminalActionId;
 
 /** The actions a terminal itself answers, so its handler can cover every one. */
@@ -71,9 +83,13 @@ export interface OctantKeybindingAction {
   readonly id: OctantKeybindingActionId;
   readonly label: string;
   /** Where the action lives, so the settings list can group it. */
-  readonly area: "Shell" | "Code" | "Review" | "Terminal";
-  /** The default on Apple hardware, and everywhere when no other is given. */
-  readonly defaultChord: string;
+  readonly area: "Shell" | "Composer" | "Code" | "Review" | "Terminal";
+  /**
+   * The default on Apple hardware, and everywhere when no other is given. An
+   * action without one ships unbound and answers only once the person records
+   * a chord for it.
+   */
+  readonly defaultChord?: string;
   /**
    * The default on Windows and Linux, where it differs. There `Mod` is
    * Control, and Control with a letter is a key the shell reads, so a
@@ -88,11 +104,13 @@ export interface OctantKeybindingAction {
    */
   readonly page?: "review";
   /**
-   * An action that answers only while a terminal or composer holds focus.
-   * A terminal chord must hold Mod or Alt, and may name Escape with a modifier
-   * so ordinary Escape can still reach the shell.
+   * An action that answers only while a terminal or composer holds focus, or
+   * while the model picker is open. A terminal chord must hold Mod or Alt, and
+   * may name Escape with a modifier so ordinary Escape can still reach the
+   * shell. A composer chord may name Enter with Mod or Alt, because the
+   * composer decides what each send key does; plain Enter stays reserved.
    */
-  readonly scope?: "terminal" | "composer";
+  readonly scope?: "terminal" | "composer" | "model-picker";
 }
 
 /**
@@ -135,11 +153,12 @@ export const OCTANT_KEYBINDING_ACTIONS: ReadonlyArray<OctantKeybindingAction> = 
     id: "reply-detail-cycle",
     label: "Change reply detail in this thread",
     area: "Shell",
-    // Mod+Shift+D is held by no default here, no desktop menu item, and no
-    // macOS or Windows system chord. In a browser it is Bookmark all tabs
-    // (Safari: Add to Reading List), which a page may take; the window
-    // listener prevents the default only when the chord runs this action.
-    defaultChord: "Mod+Shift+D",
+    // R for reply. Its first default, Mod+Shift+D, now dictates, as the
+    // composer pickers' chords follow the reference product (maintainer
+    // decision, 2026-12-07). Held by no other default, no desktop menu item,
+    // and no browser or system chord; on Apple hardware chordFromEvent reads
+    // the letter through Option.
+    defaultChord: "Mod+Alt+R",
   },
   {
     id: "zen-next-space",
@@ -227,20 +246,22 @@ export const OCTANT_KEYBINDING_ACTIONS: ReadonlyArray<OctantKeybindingAction> = 
     id: "dictate",
     label: "Dictate into the focused message (tap to toggle, hold to talk)",
     area: "Shell",
-    // M for microphone. The desktop menu holds Mod+M (Minimize) but not this,
-    // and no other default does. It answers in a text field, which is where
-    // dictation goes. Earlier actions keep priority for a shared chord, so a
-    // person who already saved that chord for another action keeps it.
-    defaultChord: "Mod+Shift+M",
+    // D for dictate. Its first default, Mod+Shift+M, now opens the model
+    // picker (maintainer decision, 2026-12-07). A terminal's split takes the
+    // chord while a terminal has focus; dictation starts only from a focused
+    // composer, so the two never answer in the same place. It answers in a
+    // text field, which is where dictation goes.
+    defaultChord: "Mod+Shift+D",
   },
   {
     id: "zen-mode",
     label: "Toggle Zen desk",
     area: "Shell",
-    // E for enter. Held by no other default and no desktop menu item. Its first
-    // default, Mod+Shift+Z, is Redo in a text field. It follows existing
-    // actions so their saved chords keep priority.
-    defaultChord: "Mod+Shift+E",
+    // E for enter. Mod+Shift+E now opens the effort picker (maintainer
+    // decision, 2026-12-07), and its first default, Mod+Shift+Z, is Redo in a
+    // text field. Held by no other default and no desktop menu item; on Apple
+    // hardware chordFromEvent reads the letter through Option.
+    defaultChord: "Mod+Alt+E",
   },
   {
     id: "composer-stash",
@@ -272,10 +293,11 @@ export const OCTANT_KEYBINDING_ACTIONS: ReadonlyArray<OctantKeybindingAction> = 
     id: "open-navigator",
     label: "Open Navigator",
     area: "Shell",
-    // A for ask. Held by no other default and no desktop menu item, and it
-    // types nothing in a text field, where it also answers. Listed after every
-    // earlier action, so a chord a person already saved on one stays with it.
-    defaultChord: "Mod+Shift+A",
+    // A for ask. Mod+Shift+A now opens the access picker (maintainer decision,
+    // 2026-12-07). Held by no other default and no desktop menu item, and it
+    // types nothing in a text field, where it also answers; on Apple hardware
+    // chordFromEvent reads the letter through Option.
+    defaultChord: "Mod+Alt+A",
   },
   {
     id: "thread-search",
@@ -358,10 +380,98 @@ export const OCTANT_KEYBINDING_ACTIONS: ReadonlyArray<OctantKeybindingAction> = 
     windowsLinuxDefaultChord: "Mod+Alt+Shift+D",
     scope: "terminal",
   },
+  // The composer's pickers. Their chords follow the reference product
+  // (maintainer decision, 2026-12-07). They answer anywhere in the window except
+  // the code editor, a terminal or a Browser page, and open the picker of the
+  // composer in front; the person still picks. Listed last, so a chord a person
+  // saved on an earlier action stays with that action.
+  {
+    id: "composer-model-picker",
+    label: "Open the model picker",
+    area: "Composer",
+    defaultChord: "Mod+Shift+M",
+  },
+  {
+    id: "composer-effort-picker",
+    label: "Open the effort picker",
+    area: "Composer",
+    defaultChord: "Mod+Shift+E",
+  },
+  {
+    id: "composer-access-picker",
+    label: "Open the access picker",
+    area: "Composer",
+    defaultChord: "Mod+Shift+A",
+  },
+  {
+    id: "composer-where-picker",
+    label: "Open the worktree picker",
+    area: "Composer",
+    defaultChord: "Mod+Shift+X",
+  },
+  {
+    id: "composer-branch-picker",
+    label: "Open the branch picker",
+    area: "Composer",
+    defaultChord: "Mod+Shift+G",
+  },
+  // More composer actions, as the reference product offers them (maintainer
+  // decision, 2026-12-07). The composer answers its own: the other send and the
+  // queue chords only while a composer has focus.
+  {
+    id: "composer-send-other",
+    label: "Send the other way",
+    area: "Composer",
+    // Whenever Mod+Enter is what sends, the composer answers this default on
+    // Mod+Shift+Enter instead; a recorded chord is used as recorded.
+    defaultChord: "Mod+Enter",
+    scope: "composer",
+  },
+  {
+    id: "composer-send-queued-now",
+    label: "Send the first queued message now",
+    area: "Composer",
+    // Shared with the other send while Mod+Enter sends: this one answers first
+    // when a queued message can be sent now, as in the reference product.
+    defaultChord: "Mod+Shift+Enter",
+    scope: "composer",
+  },
+  {
+    id: "composer-edit-queued",
+    label: "Edit the last queued message",
+    area: "Composer",
+    // Answers only with the caret at the start of the prompt, where Alt+Up
+    // would otherwise move nowhere.
+    defaultChord: "Alt+ArrowUp",
+    scope: "composer",
+  },
+  // Unbound, as in the reference product: one level each way is easy to press
+  // by accident, so the person chooses a chord before it can change anything.
+  { id: "composer-effort-up", label: "Raise the effort level", area: "Composer" },
+  { id: "composer-effort-down", label: "Lower the effort level", area: "Composer" },
+  // Only while the model picker is open, so they share their chords with the
+  // terminal cycle without competing for them.
+  {
+    id: "model-picker-previous-provider",
+    label: "Show the previous provider in the model picker",
+    area: "Composer",
+    defaultChord: "Mod+Shift+ArrowUp",
+    scope: "model-picker",
+  },
+  {
+    id: "model-picker-next-provider",
+    label: "Show the next provider in the model picker",
+    area: "Composer",
+    defaultChord: "Mod+Shift+ArrowDown",
+    scope: "model-picker",
+  },
 ];
 
-/** The default chord an action starts on, on this platform. */
-export function defaultChordFor(action: OctantKeybindingAction, apple: boolean): string {
+/** The default chord an action starts on, on this platform; none when it ships unbound. */
+export function defaultChordFor(
+  action: OctantKeybindingAction,
+  apple: boolean,
+): string | undefined {
   return apple ? action.defaultChord : (action.windowsLinuxDefaultChord ?? action.defaultChord);
 }
 
@@ -391,6 +501,12 @@ const PAGE_RESERVED_KEYS = new Set(["tab", "escape", " "]);
  * reserved: the shell types them.
  */
 const TERMINAL_RESERVED_KEYS = new Set(["enter", " "]);
+/**
+ * A composer's own chords may name Enter with Mod or Alt: the composer decides
+ * which Enter sends. Plain Enter stays out of reach because every chord here
+ * must hold Mod or Alt.
+ */
+const COMPOSER_RESERVED_KEYS = new Set(["tab", "escape", " "]);
 
 /**
  * Chords a text field, the message editor or the desktop Edit menu already
@@ -422,7 +538,11 @@ export type OctantChordParse =
  */
 export function parseChord(
   text: string,
-  options: { readonly page?: boolean; readonly terminal?: boolean } = {},
+  options: {
+    readonly page?: boolean;
+    readonly terminal?: boolean;
+    readonly composer?: boolean;
+  } = {},
 ): OctantChordParse {
   const parts = text
     .split("+")
@@ -458,7 +578,9 @@ export function parseChord(
       ? TERMINAL_RESERVED_KEYS
       : options.page === true
         ? PAGE_RESERVED_KEYS
-        : RESERVED_KEYS;
+        : options.composer === true
+          ? COMPOSER_RESERVED_KEYS
+          : RESERVED_KEYS;
   if (reserved.has(key)) {
     return { status: "invalid", reason: `${part(key)} is reserved for the platform.` };
   }
@@ -479,12 +601,20 @@ export function parseChord(
   return { status: "ok", chord };
 }
 
-/** How a chord for this action is read: pages allow bare keys, terminals allow Escape. */
+/**
+ * How a chord for this action is read: pages allow bare keys, terminals allow
+ * Escape, composers allow Enter with a modifier.
+ */
 export function chordRulesFor(action: OctantKeybindingAction): {
   readonly page: boolean;
   readonly terminal: boolean;
+  readonly composer: boolean;
 } {
-  return { page: action.page !== undefined, terminal: action.scope === "terminal" };
+  return {
+    page: action.page !== undefined,
+    terminal: action.scope === "terminal",
+    composer: action.scope === "composer",
+  };
 }
 
 /** Chords are matched in lower case; these keys are written back as they are read. */
@@ -517,10 +647,16 @@ export function formatChord(chord: OctantChord): string {
  * On Apple hardware `Mod` is Command alone: Control there is Cocoa's own text
  * editing (Ctrl+K deletes to end of line, Ctrl+A goes to line start), so
  * treating it as `Mod` would take those away from every field in the app.
+ *
+ * There, too, Option turns a letter into another character (Option+R types ®,
+ * Option+E is a dead key), so with Command and Option held the letter is read
+ * from the physical key. Elsewhere `event.key` is left alone: Control+Alt is
+ * AltGr on many layouts and types letters such as ą and €.
  */
 export function chordFromEvent(
   event: {
     readonly key: string;
+    readonly code?: string;
     readonly metaKey: boolean;
     readonly ctrlKey: boolean;
     readonly shiftKey: boolean;
@@ -532,8 +668,23 @@ export function chordFromEvent(
     mod: apple ? event.metaKey : event.metaKey || event.ctrlKey,
     shift: event.shiftKey,
     alt: event.altKey,
-    key: event.key.toLowerCase(),
+    key: optionLetter(event, apple) ?? event.key.toLowerCase(),
   };
+}
+
+function optionLetter(
+  event: {
+    readonly key: string;
+    readonly code?: string;
+    readonly metaKey: boolean;
+    readonly altKey: boolean;
+  },
+  apple: boolean,
+): string | undefined {
+  if (!apple || !event.metaKey || !event.altKey) return undefined;
+  if (/^[a-z]$/i.test(event.key)) return undefined;
+  const match = /^Key([A-Z])$/.exec(event.code ?? "");
+  return match?.[1]?.toLowerCase();
 }
 
 export function sameChord(left: OctantChord, right: OctantChord): boolean {
@@ -564,9 +715,10 @@ export interface OctantKeybindings {
 /**
  * Merge the user's overrides onto the defaults.
  *
- * Every action always ends up bound: an override that cannot be read, names an
- * action that does not exist, or collides with one already taken leaves that
- * action on its default rather than unreachable. `apple` picks each action's
+ * Every action with a default always ends up bound: an override that cannot be
+ * read or names an action that does not exist leaves that action on its
+ * default rather than unreachable. An action that ships without a default stays
+ * unbound until the person records a chord for it. `apple` picks each action's
  * default for the keyboard in front of the person.
  */
 export function resolveKeybindings(
@@ -593,7 +745,9 @@ export function resolveKeybindings(
 
   for (const action of OCTANT_KEYBINDING_ACTIONS) {
     if (bindings.has(action.id)) continue;
-    const fallback = parseChord(defaultChordFor(action, apple), chordRulesFor(action));
+    const chord = defaultChordFor(action, apple);
+    if (chord === undefined) continue;
+    const fallback = parseChord(chord, chordRulesFor(action));
     if (fallback.status === "ok") bindings.set(action.id, fallback.chord);
   }
 
@@ -687,6 +841,27 @@ export function keybindingHolder(
     );
   });
   return holder === undefined || holder === action ? undefined : holder.id;
+}
+
+/**
+ * Whether a keyboard event is this action's chord and the action keeps it.
+ *
+ * For the surfaces that answer their own actions (a composer, the open model
+ * picker): each asks only for the actions it can run, so an action an earlier
+ * one shadows never runs from there either.
+ */
+export function eventRunsKeybinding(
+  keybindings: OctantKeybindings,
+  actionId: OctantKeybindingActionId,
+  event: Parameters<typeof chordFromEvent>[0],
+  apple: boolean,
+): boolean {
+  const bound = keybindings.bindings.get(actionId);
+  return (
+    bound !== undefined &&
+    sameChord(bound, chordFromEvent(event, apple)) &&
+    !isShadowedKeybinding(keybindings, actionId)
+  );
 }
 
 /**

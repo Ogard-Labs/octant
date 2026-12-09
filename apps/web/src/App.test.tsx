@@ -10501,7 +10501,7 @@ describe("App", () => {
     await waitFor(() => expect(setRendererOverlayOpen).toHaveBeenLastCalledWith(false));
   });
 
-  it("toggles Zen Navigator open and closed with Mod+Shift+A while Zen is active", async () => {
+  it("toggles Zen Navigator open and closed with Mod+Alt+A while Zen is active", async () => {
     const spaceId = "00000000-0000-4000-8000-000000000991" as never;
     const space = {
       spaceId,
@@ -10559,16 +10559,16 @@ describe("App", () => {
     );
 
     await screen.findByRole("region", { name: "Workspace pane: Welcome to Chat" });
-    // Enter Zen via the keyboard chord (Mod+Shift+E).
-    fireEvent.keyDown(window, { key: "E", ctrlKey: true, shiftKey: true });
+    // Enter Zen via the keyboard chord (Mod+Alt+E).
+    fireEvent.keyDown(window, { key: "e", ctrlKey: true, altKey: true });
     expect(await screen.findByRole("region", { name: "Zen workspace" })).toBeVisible();
 
-    // First Mod+Shift+A opens Zen Navigator.
-    fireEvent.keyDown(window, { key: "A", ctrlKey: true, shiftKey: true });
+    // First Mod+Alt+A opens Zen Navigator.
+    fireEvent.keyDown(window, { key: "a", ctrlKey: true, altKey: true });
     expect(await screen.findByRole("heading", { name: "Navigator" })).toBeVisible();
 
-    // Second Mod+Shift+A closes Zen Navigator instead of leaving it stuck open.
-    fireEvent.keyDown(window, { key: "A", ctrlKey: true, shiftKey: true });
+    // Second Mod+Alt+A closes Zen Navigator instead of leaving it stuck open.
+    fireEvent.keyDown(window, { key: "a", ctrlKey: true, altKey: true });
     await waitFor(() =>
       expect(screen.queryByRole("heading", { name: "Navigator" })).not.toBeInTheDocument(),
     );

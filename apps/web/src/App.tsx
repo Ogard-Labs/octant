@@ -71,6 +71,7 @@ import {
   withThreadReplyDetail,
 } from "@octant/domain/reply-detail-policy";
 import { useReplyDetailShortcut } from "./shell/useReplyDetailShortcut";
+import { useComposerControlShortcuts } from "./composer/composerControlShortcuts";
 import { replyDetailThreadInFront } from "./transcript/replyDetailTarget";
 import { ImageJobChangeRevisionContext } from "./image/ImageJobChangeRevision";
 import { CanvasChoiceAnswersChangeRevisionContext } from "./canvas/CanvasChoiceAnswersChangeRevision";
@@ -3632,6 +3633,11 @@ function LaunchedShell(
     if (replyDetailThread === undefined) return;
     replyDetailSource.setThreadLevel?.(replyDetailThread, level);
   };
+  // The composer pickers' chords reach a composer on screen, never one a
+  // covering page hides, unless that composer itself holds focus.
+  useComposerControlShortcuts(
+    workspaceHidden || controller.settingsOpen || usageOpen || zen.active,
+  );
   useReplyDetailShortcut(() => {
     const setThreadLevel = replyDetailSource.setThreadLevel;
     if (replyDetailThread === undefined || setThreadLevel === undefined) return false;

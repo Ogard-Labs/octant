@@ -147,6 +147,7 @@ import { boundsInsideViewport } from "../../browser/useNativeBrowserSurface";
 import { observeComposerPlacement } from "../codeWorkspaceApprovals";
 import { ComposerInput, type ComposerInputElement } from "../../composer/ComposerInput";
 import { CodeBranchNameField, type BranchSuggestionStatus } from "./CodeBranchNameField";
+import { useComposerSendKeys } from "../../composer/composerSendKey";
 
 export interface CodeComposerAdapterProps {
   /** Settings › Code › Worktrees: the prefix and naming a new worktree's branch follows. */
@@ -721,6 +722,7 @@ export function CodeComposerAdapter(props: CodeComposerAdapterProps) {
     [prompt],
   );
   const trimmed = prompt.trim();
+  const sendKeys = useComposerSendKeys();
   const [submitting, setSubmitting] = useState(false);
   // A send refused before the host saw it explains itself beside the composer,
   // since no thread exists to carry a reason.
@@ -1435,10 +1437,12 @@ export function CodeComposerAdapter(props: CodeComposerAdapterProps) {
     if (atMenu.handleKeyDown(event)) return;
     if (slash.handleKeyDown(event)) return;
     if (mention.handleKeyDown(event)) return;
-    if (event.key === "Enter" && !event.shiftKey) {
+    const intent = sendKeys.intentOf(event, prompt);
+    if (intent !== undefined) {
       event.preventDefault();
-      // ⌘↩ (Ctrl+↩) starts the thread and leaves a fresh draft here.
-      submit(startsInBackground && (event.metaKey || event.ctrlKey) ? "stay" : "open");
+      // The other send (⌘↩, or ⌘⇧↩ while ⌘↩ sends) starts the thread and
+      // leaves a fresh draft here.
+      submit(startsInBackground && intent === "send-other" ? "stay" : "open");
     }
     if (event.key === "Escape") {
       event.preventDefault();
