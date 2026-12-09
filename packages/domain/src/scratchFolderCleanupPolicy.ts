@@ -19,8 +19,9 @@ export interface ScratchFolderThreadFacts {
   /**
    * Anything the host tracks that may still work in the folder: a turn
    * starting, running or waiting on the person; an ask waiting on the person;
-   * a child or subagent run; a debug session; a terminal of the thread or of
-   * its Project; a queued message; or a pending wake-up. Keep this list the
+   * a child or subagent run; a debug session; a command running in the
+   * thread's agent shell; a terminal of its Project; a queued message; or a
+   * pending wake-up. Keep this list the
    * same as the Retention rule in the workspace specification.
    */
   readonly hasWork: boolean;
@@ -107,8 +108,9 @@ export type ScratchFolderHeldReason = "relinked" | "shared-folder";
 /**
  * Why a scratch Project's folder is no longer the host's alone to remove:
  * its binding is not the one journaled when the folder was made (a relink,
- * even one back to the same path), or another Project that is not archived
- * binds it, holds it, sits inside it, or has it as an extra folder.
+ * even one back to the same path), or another Project binds it, holds it,
+ * sits inside it, or has it as an extra folder. An archived Project counts
+ * too: made active again, it must not find its folder gone.
  */
 export function scratchFolderHeldElsewhere(
   project: Project,
@@ -121,7 +123,7 @@ export function scratchFolderHeldElsewhere(
     return "relinked";
   }
   const shared = projects.some((other) => {
-    if (String(other.id) === String(project.id) || other.lifecycle === "archived") return false;
+    if (String(other.id) === String(project.id)) return false;
     const roots =
       other.type === "chat" ? [] : [other.binding.canonicalRoot, ...projectExtraFolderRoots(other)];
     return roots.some((root) => foldersOverlap(root, folder));

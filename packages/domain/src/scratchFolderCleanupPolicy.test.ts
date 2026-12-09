@@ -188,9 +188,10 @@ describe("whether a scratch folder is still the host's own to remove", () => {
     }
   });
 
-  it("ignores an archived Project and a sibling scratch folder", () => {
+  it("counts an archived Project on the folder, and ignores a sibling scratch folder", () => {
     const archived = project(otherId, folder, { lifecycle: "archived" });
     const sibling = project(otherId, `${folder}-2`, { origin: "scratch" });
-    expect(scratchFolderHeldElsewhere(scratch, [scratch, archived, sibling])).toBeUndefined();
+    expect(scratchFolderHeldElsewhere(scratch, [scratch, archived])).toBe("shared-folder");
+    expect(scratchFolderHeldElsewhere(scratch, [scratch, sibling])).toBeUndefined();
   });
 });
