@@ -5,7 +5,6 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
-import { inflateSync } from "node:zlib";
 import { decodeBrowserFlow } from "@octant/contracts";
 import type {
   BrowserAccessibilityAudit,
@@ -329,6 +328,49 @@ const vp8OnlyRuntime = createPlaywrightBrowserRuntime({
     return browser;
   },
 });
+/**
+ * The top-left pixel of every frame the recording encoder takes, in order: a
+ * runtime whose encoder page reports each frame's corner before encoding it,
+ * so a test can tell which page each kept frame showed. Only the encoder's own
+ * context (the one opened with no network) is changed.
+ */
+const encodedCorners: Array<readonly [number, number, number]> = [];
+const cornerRuntime = createPlaywrightBrowserRuntime({
+  launch: async (executablePath, onProcessStarted) => {
+    const browser = await headlessBrowserLaunch([])(executablePath, onProcessStarted);
+    const newContext = browser.newContext.bind(browser);
+    browser.newContext = async (options) => {
+      const context = await newContext(options);
+      const exposeFunction: unknown = Reflect.get(context, "exposeFunction");
+      const addInitScript: unknown = Reflect.get(context, "addInitScript");
+      if (
+        options?.offline === true &&
+        typeof exposeFunction === "function" &&
+        typeof addInitScript === "function"
+      ) {
+        await Reflect.apply(exposeFunction, context, [
+          "octantEncodedCorner",
+          (corner: readonly [number, number, number]) => void encodedCorners.push(corner),
+        ]);
+        await Reflect.apply(addInitScript, context, [
+          `{
+            const encode = VideoEncoder.prototype.encode;
+            VideoEncoder.prototype.encode = function (frame, options) {
+              const canvas = new OffscreenCanvas(1, 1);
+              const drawing = canvas.getContext("2d");
+              drawing.drawImage(frame, 0, 0, 1, 1, 0, 0, 1, 1);
+              const [red, green, blue] = drawing.getImageData(0, 0, 1, 1).data;
+              void globalThis.octantEncodedCorner([red, green, blue]);
+              return encode.call(this, frame, options);
+            };
+          }`,
+        ]);
+      }
+      return context;
+    };
+    return browser;
+  },
+});
 const available = await runtime.available();
 let server: Server;
 let origin = "";
@@ -601,34 +643,11 @@ afterAll(async () => {
     localRuntime.closeAll(),
     lateDownloadRuntime.closeAll(),
     vp8OnlyRuntime.closeAll(),
+    cornerRuntime.closeAll(),
     patientLocalRuntime.closeAll(),
   ]);
   await new Promise((resolve) => server.close(resolve));
 });
-
-/**
- * The colour of each animation frame's top-left pixel. Whatever filter a row
- * uses, the first pixel of the first row is stored as it is, so inflating a
- * frame's data is enough to read it.
- */
-function apngCorners(dataUrl: string): ReadonlyArray<readonly [number, number, number]> {
-  const bytes = Buffer.from(dataUrl.slice(dataUrl.indexOf(",") + 1), "base64");
-  const frames: Buffer[][] = [];
-  let offset = 8;
-  while (offset + 12 <= bytes.length) {
-    const length = bytes.readUInt32BE(offset);
-    const type = bytes.toString("ascii", offset + 4, offset + 8);
-    const data = bytes.subarray(offset + 8, offset + 8 + length);
-    if (type === "fcTL") frames.push([]);
-    if (type === "IDAT") frames.at(-1)?.push(data);
-    if (type === "fdAT") frames.at(-1)?.push(data.subarray(4));
-    offset += 12 + length;
-  }
-  return frames.map((parts) => {
-    const pixels = inflateSync(Buffer.concat(parts));
-    return [pixels[1] ?? 0, pixels[2] ?? 0, pixels[3] ?? 0] as const;
-  });
-}
 
 function agentTool(
   options: {
@@ -1713,7 +1732,9 @@ describe.skipIf(!available)("the agent's Browser tool on a real page", () => {
 
   it("keeps no frame of a page off the approved origin, or of one whose origin cannot be told", async () => {
     const kept: string[] = [];
+    encodedCorners.length = 0;
     const tool = agentTool({
+      runtime: cornerRuntime,
       holdSite: true,
       captures: {
         keep: async (input) => {
@@ -1742,7 +1763,8 @@ describe.skipIf(!available)("the agent's Browser tool on a real page", () => {
     const recording = (recorded.result as { readonly recording?: Record<string, unknown> })
       .recording;
     expect(recording?.captureId).toEqual(expect.any(String));
-    const corners = apngCorners(kept[0] ?? "");
+    expect(kept[0]?.startsWith("data:video/webm;base64,")).toBe(true);
+    const corners = [...encodedCorners];
     expect(corners.length).toBe(recording?.frames);
     expect(corners.length).toBeGreaterThan(0);
     // Every kept frame is the approved red page.
