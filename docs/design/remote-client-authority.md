@@ -750,8 +750,13 @@
       keeps one origin.
     - **Routes.** A client reaches a host on the route that last worked
       (kept in memory), then the saved order, then the hub's relay when the
-      person turned it on; it never races them. It moves to the next direct
-      route only when the attempt sent nothing: the address did not answer,
+      person turned it on. The hello, which carries no authority, is dialled
+      on the next route 300 ms after the one before or as soon as it fails;
+      the first answer wins and the others are aborted, so dead addresses do
+      not each spend a full dial timeout. When the relay can follow, the
+      direct routes have 6 seconds together, leaving the relay most of the
+      15-second handshake. It moves to the next direct route only when the
+      attempt sent nothing: the address did not answer,
       was not private, or served another pin. A pin mismatch never leads to
       the relay, and the relay is tried only when every direct route was
       unreachable; a request that may have left is never sent again. Every

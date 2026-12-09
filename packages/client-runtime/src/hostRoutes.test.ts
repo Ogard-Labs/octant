@@ -1,6 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
 import { ListenerTrustRefused, ListenerUnreachable } from "./remoteListenerTrust";
-import { createHostRouteMemory, createRouteFallbackFetch } from "./hostRouteChoice";
+import {
+  createHostRouteMemory,
+  createRouteFallbackFetch,
+  DIRECT_ROUTES_BUDGET_BEFORE_RELAY_MS,
+  HOST_ROUTE_STAGGER_MS,
+} from "./hostRouteChoice";
 import { dialledOriginOf, hostRoutesFromResponse, hostRoutesOf } from "./hostRoutes";
 import { diagnoseConnectionFailure, formatHostConnectionReport } from "./hostConnectionDiagnosis";
 
@@ -145,6 +150,77 @@ describe("reaching a host over its routes", () => {
     expect(calls.map((each) => each.origin)).toEqual([LAN, TAILNET]);
     // The relay carries the request to the primary origin, unchanged.
     expect(relay.mock.calls[0]?.[0]).toBe(`${LAN}/api/remote/hello`);
+  });
+
+  it("reaches the relay within the handshake's time when two saved addresses are dead", async () => {
+    vi.useFakeTimers();
+    try {
+      // A dead address fails only when its 10 s dial times out, or when aborted.
+      const dials: Array<{ readonly origin: string; readonly at: number }> = [];
+      const directFor =
+        (origin: string): Fetch =>
+        (_input, init) =>
+          new Promise<Response>((_resolve, reject) => {
+            dials.push({ origin, at: Date.now() });
+            const timer = setTimeout(() => reject(new ListenerUnreachable("reach")), 10_000);
+            init?.signal?.addEventListener("abort", () => {
+              clearTimeout(timer);
+              reject(new ListenerUnreachable("reach"));
+            });
+          });
+      const relay = vi.fn<Fetch>(answered("relayed"));
+      const fetch = createRouteFallbackFetch({
+        primary: LAN,
+        routes: [LAN, TAILNET],
+        directFor,
+        relayed: () => relay,
+      });
+      const started = Date.now();
+      const answer = fetch(`${LAN}/api/remote/hello`, { signal: AbortSignal.timeout(15_000) });
+      await vi.advanceTimersByTimeAsync(DIRECT_ROUTES_BUDGET_BEFORE_RELAY_MS);
+      const response = await answer;
+      expect(await response.text()).toBe("relayed");
+      // Both addresses were dialled at once, a stagger apart, not one after the other.
+      expect(dials).toEqual([
+        { origin: LAN, at: started },
+        { origin: TAILNET, at: started + HOST_ROUTE_STAGGER_MS },
+      ]);
+      // The relay ran with more than half of the 15 s handshake left.
+      expect(relay).toHaveBeenCalledTimes(1);
+      expect(Date.now() - started).toBeLessThanOrEqual(DIRECT_ROUTES_BUDGET_BEFORE_RELAY_MS);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("a pin mismatch on one address while another is still dialling never reaches the relay", async () => {
+    vi.useFakeTimers();
+    try {
+      const relay = vi.fn<Fetch>(answered("relayed"));
+      const fetch = createRouteFallbackFetch({
+        primary: LAN,
+        routes: [LAN, TAILNET],
+        directFor: (origin) => (_input, init) =>
+          origin === LAN
+            ? Promise.reject(new ListenerTrustRefused("pin-mismatch"))
+            : new Promise<Response>((_resolve, reject) => {
+                init?.signal?.addEventListener("abort", () =>
+                  reject(new ListenerUnreachable("reach")),
+                );
+              }),
+        relayed: () => relay,
+      });
+      const answer = fetch(`${LAN}/api/remote/hello`).then(
+        () => "answered",
+        (error: unknown) => error,
+      );
+      await vi.advanceTimersByTimeAsync(DIRECT_ROUTES_BUDGET_BEFORE_RELAY_MS);
+      const outcome = await answer;
+      expect(outcome).toBeInstanceOf(ListenerTrustRefused);
+      expect(relay).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("reports one diagnosis per route when every route fails", async () => {

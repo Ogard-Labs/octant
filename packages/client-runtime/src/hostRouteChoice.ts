@@ -21,6 +21,19 @@ import { ListenerTrustRefused, ListenerUnreachable } from "./remoteListenerTrust
 
 type Fetch = (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
 
+/**
+ * How long a hello waits on one route before the next route is dialled too.
+ * A dead address takes a full dial timeout (10 s) to fail, so dialling them
+ * one after another could spend the whole 15 s handshake before the relay.
+ */
+export const HOST_ROUTE_STAGGER_MS = 300;
+/**
+ * How long the direct routes have together when the relay can follow, so the
+ * relay still has most of the handshake's 15 s. A live private address
+ * answers a hello well within it.
+ */
+export const DIRECT_ROUTES_BUDGET_BEFORE_RELAY_MS = 6_000;
+
 /** Which route answered last, kept in memory for one host. */
 export interface HostRouteMemory {
   lastWorked: string | undefined;
@@ -86,36 +99,111 @@ export function createRouteFallbackFetch(input: {
   const memory = input.memory ?? createHostRouteMemory();
   const saved = hostRoutesOf({ origin: input.primary, routes: input.routes });
 
-  const overRoutes = async (
+  /**
+   * Races the hello across the direct routes: the route that last worked
+   * first, the next one after a short stagger or as soon as one fails, and
+   * the first answer wins while the others are aborted. A hello carries no
+   * authority, so dialling it on several routes at once is safe. A failure
+   * that may have sent something ends the race; a pin mismatch ends it after
+   * the others, and never leads to the relay.
+   */
+  const overRoutes = (
     request: RequestInfo | URL,
     init: RequestInit | undefined,
     tried: Array<HostRouteFailure>,
+    budgetMs: number | undefined,
   ): Promise<Response> => {
     const last = memory.lastWorked;
     const order =
       last !== undefined && saved.includes(last)
         ? [last, ...saved.filter((route) => route !== last)]
         : saved;
-    const errors: Array<unknown> = [];
-    for (const origin of order) {
-      const [target, targetInit] =
-        origin === input.primary ? [request, init] : retarget(request, init, input.primary, origin);
-      try {
-        const response = await input.directFor(origin)(target, targetInit);
-        memory.lastWorked = origin;
-        return markDialledOrigin(response, origin);
-      } catch (error) {
-        if (init?.signal?.aborted === true || !nothingSent(error)) throw error;
-        errors.push(error);
-        tried.push(routeFailure("direct", origin, error));
+    return new Promise<Response>((resolve, reject) => {
+      const attempts = new Map<string, AbortController>();
+      const errors: Array<unknown> = [];
+      let next = 0;
+      let settled = false;
+      let stagger: ReturnType<typeof setTimeout> | undefined;
+      let budget: ReturnType<typeof setTimeout> | undefined;
+      const settle = (winner: string | undefined, outcome: () => void) => {
+        if (settled) return;
+        settled = true;
+        if (stagger !== undefined) clearTimeout(stagger);
+        if (budget !== undefined) clearTimeout(budget);
+        for (const [origin, controller] of attempts) {
+          if (origin !== winner) controller.abort();
+        }
+        outcome();
+      };
+      const failAll = () => {
+        const mismatch = errors.find(
+          (error) => error instanceof ListenerTrustRefused && error.reason === "pin-mismatch",
+        );
+        const error = mismatch ?? errors.at(-1) ?? new ListenerUnreachable("reach");
+        settle(undefined, () => reject(error));
+      };
+      const launch = (): void => {
+        if (settled) return;
+        const origin = order[next];
+        if (origin === undefined) return;
+        next += 1;
+        if (stagger !== undefined) clearTimeout(stagger);
+        stagger = next < order.length ? setTimeout(launch, HOST_ROUTE_STAGGER_MS) : undefined;
+        const controller = new AbortController();
+        attempts.set(origin, controller);
+        // The caller's own deadline aborts every route; `AbortSignal.any` is
+        // missing from the phone's runtime, so it is followed by hand.
+        const outer = init?.signal;
+        if (outer !== undefined && outer !== null) {
+          if (outer.aborted) controller.abort(outer.reason);
+          else
+            outer.addEventListener("abort", () => controller.abort(outer.reason), { once: true });
+        }
+        const signal = controller.signal;
+        const [target, targetInit] =
+          origin === input.primary
+            ? [request, init]
+            : retarget(request, init, input.primary, origin);
+        input
+          .directFor(origin)(target, { ...targetInit, signal })
+          .then(
+            (response) => {
+              attempts.delete(origin);
+              if (settled) {
+                void response.body?.cancel().catch(() => undefined);
+                return;
+              }
+              memory.lastWorked = origin;
+              settle(origin, () => resolve(markDialledOrigin(response, origin)));
+            },
+            (error: unknown) => {
+              attempts.delete(origin);
+              if (settled) return;
+              if (init?.signal?.aborted === true || !nothingSent(error)) {
+                settle(undefined, () => reject(error));
+                return;
+              }
+              errors.push(error);
+              tried.push(routeFailure("direct", origin, error));
+              if (next < order.length) launch();
+              else if (attempts.size === 0) failAll();
+            },
+          );
+      };
+      if (budgetMs !== undefined) {
+        budget = setTimeout(() => {
+          // Routes still dialling count as unreachable, so the relay runs
+          // with the rest of the handshake's time.
+          for (const origin of attempts.keys()) {
+            const late = new ListenerUnreachable("reach");
+            errors.push(late);
+            tried.push(routeFailure("direct", origin, late));
+          }
+          failAll();
+        }, budgetMs);
       }
-    }
-    // A pin mismatch anywhere ends the attempt here: the relay wrapper moves
-    // on only after `ListenerUnreachable`, so a mismatch never reaches the hub.
-    const mismatch = errors.find(
-      (error) => error instanceof ListenerTrustRefused && error.reason === "pin-mismatch",
-    );
-    throw mismatch ?? errors.at(-1) ?? new ListenerUnreachable();
+      launch();
+    });
   };
 
   return async (request, init) => {
@@ -128,7 +216,13 @@ export function createRouteFallbackFetch(input: {
     const tried: Array<HostRouteFailure> = [];
     const hello = new URL(url).pathname === "/api/remote/hello";
     const direct: Fetch = hello
-      ? (each, eachInit) => overRoutes(each, eachInit, tried)
+      ? (each, eachInit) =>
+          overRoutes(
+            each,
+            eachInit,
+            tried,
+            input.relayed === undefined ? undefined : DIRECT_ROUTES_BUDGET_BEFORE_RELAY_MS,
+          )
       : async (each, eachInit) =>
           markDialledOrigin(await input.directFor(input.primary)(each, eachInit), input.primary);
     const relayed = input.relayed;
