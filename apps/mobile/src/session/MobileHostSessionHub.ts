@@ -3,6 +3,7 @@ import { mobileRemoteFetch } from "../runtime/mobileRemoteFetch";
 import {
   createConnectionSupervisor,
   createRemoteSessionBridge,
+  diagnoseFailedConnection,
   type ConnectionSupervisor,
   type HostConnectionDiagnosis,
   type RemoteDeviceKeyStore,
@@ -186,7 +187,10 @@ export function createMobileHostSessionHub(input: {
         const detailParts: ReadonlyArray<string> = [detail, supervisorDetail].filter(
           (value): value is string => value !== undefined,
         );
-        const diagnosis = "diagnosis" in slot.state ? slot.state.diagnosis : undefined;
+        const failedConnection =
+          "failedConnection" in slot.state ? slot.state.failedConnection : undefined;
+        const diagnosis =
+          failedConnection === undefined ? undefined : diagnoseFailedConnection(failedConnection);
         return {
           hostId: slot.registration.hostId,
           origin: slot.registration.origin,

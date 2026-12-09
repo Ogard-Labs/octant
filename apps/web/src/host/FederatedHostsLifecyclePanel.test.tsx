@@ -5,7 +5,6 @@ import type {
   FederatedHostLifecycleSnapshot,
   HostFederationLifecycle,
 } from "@octant/client-runtime/host-federation-lifecycle";
-import { diagnoseConnectionFailure } from "@octant/client-runtime/host-connection-diagnosis";
 import { ListenerUnreachable } from "@octant/client-runtime/remote-listener-trust";
 import {
   FederatedHostsLifecyclePanel,
@@ -156,9 +155,10 @@ describe("FederatedHostsLifecyclePanel", () => {
       health: "unavailable",
       reason: "Remote host is unavailable.",
       reasonCode: "offline",
-      diagnosis: diagnoseConnectionFailure(new ListenerUnreachable("reach"), "direct", {
+      failedConnection: {
+        error: new ListenerUnreachable("reach"),
         origin: "https://office.tailnet:8443",
-      }),
+      },
       actions: { canReconnect: true, canRevoke: false, canRemove: true },
     };
     const writeText = vi.fn(async (_value: string) => undefined);

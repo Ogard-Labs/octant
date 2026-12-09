@@ -160,12 +160,12 @@ export function FederatedHostsLifecyclePanel(props: FederatedHostsLifecyclePanel
                   <span className="federated-hosts-lifecycle__guidance">{snapshot.reason}</span>
                 ) : null}
               </p>
-              {snapshot.diagnosis !== undefined &&
+              {snapshot.failedConnection !== undefined &&
               (snapshot.state === "incompatible" ||
                 snapshot.state === "unauthorized" ||
                 snapshot.state === "unavailable") ? (
                 <div className="setrow-hint federated-hosts-lifecycle__diagnosis">
-                  <ConnectionDiagnosisNote diagnosis={snapshot.diagnosis} />
+                  <ConnectionDiagnosisNote failedConnection={snapshot.failedConnection} />
                 </div>
               ) : null}
               <div className="setrow-control federated-hosts-lifecycle__actions">

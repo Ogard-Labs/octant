@@ -136,6 +136,7 @@
     "./remote-listener-tls-node": "./src/remoteListenerTlsNode.ts",
     "./remote-listener-trust": "./src/remoteListenerTrust.ts",
     "./host-connection-diagnosis": "./src/hostConnectionDiagnosis.ts",
+    "./host-connection-failure": "./src/hostConnectionFailure.ts",
     "./paired-host-relay": "./src/pairedHostRelay.ts",
     "./relay-tunnel": "./src/relayTunnel.ts",
     "./relayed-pinned-exchange": "./src/relayedPinnedExchange.ts",

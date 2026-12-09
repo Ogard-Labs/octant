@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { decodeStableHostId } from "@octant/contracts/remote-access";
 import { createInMemoryDeviceKeyStore } from "./remotePairingClient";
+import { diagnoseFailedConnection } from "./hostConnectionDiagnosis";
 import { createRemoteSessionBridge } from "./remoteSessionBridge";
 import { localHostDisplayName } from "./localHostDisplayName";
 import {
@@ -290,6 +291,18 @@ describe("RemoteSessionBridge", () => {
       kind: "unavailable",
       reason: "This host could not prove its identity, so Octant did not connect.",
     });
+    // The state keeps the failure and the origin dialled; the view that shows
+    // it reads the stage that stopped the attempt from them.
+    const state = bridge.getState();
+    const failedConnection = "failedConnection" in state ? state.failedConnection : undefined;
+    expect(failedConnection?.origin).toBe(ORIGIN);
+    expect(
+      failedConnection === undefined
+        ? undefined
+        : diagnoseFailedConnection(failedConnection).stages.find(
+            (stage) => stage.outcome === "failed",
+          ),
+    ).toMatchObject({ stage: "identity" });
     expect(server.fetch).not.toHaveBeenCalledWith(
       "https://mac.example.test/api/remote/auth/challenge",
       expect.anything(),

@@ -800,7 +800,10 @@
       transports tag each failure with its step, and the tag survives every
       wrapper, so the desktop window, the paired browser and the phone show
       the same "Stopped at:" line, up to three fixed next steps for that step,
-      and a **Copy connection report** action. The desktop's main process
+      and a **Copy connection report** action. A session keeps only the
+      failure; the view that shows it reads the step from it, so the step
+      names, next steps and report load with that view, not with every
+      window. The desktop's main process
       passes only the step and a short reason word across the bridge, never
       the error text. A browser whose platform `fetch` failed cannot see which
       transport step failed, so it says so rather than guessing; so does a

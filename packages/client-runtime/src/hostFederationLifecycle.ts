@@ -22,7 +22,7 @@ import {
 } from "./hostFederationMergedReads";
 import type { RemoteDeviceKeyStore } from "./remotePairingClient";
 import type { RemoteSessionBridge } from "./remoteSessionBridge";
-import type { HostConnectionDiagnosis } from "./hostConnectionDiagnosis";
+import type { FailedHostConnection } from "./hostConnectionFailure";
 import { remoteRevokeSelf, type RemoteRevokeSelfResult } from "./remoteDeviceSelfService";
 
 /**
@@ -79,8 +79,8 @@ export interface FederatedHostLifecycleSnapshot {
   readonly health: HostHealth;
   readonly reason?: string;
   readonly reasonCode?: FederatedHostLifecycleReasonCode;
-  /** Which stage stopped the last failed attempt, read from that failure; no probe is run. */
-  readonly diagnosis?: HostConnectionDiagnosis;
+  /** The last failed attempt, which a view diagnoses from the failure alone; no probe is run. */
+  readonly failedConnection?: FailedHostConnection;
   readonly actions: FederatedHostLifecycleActions;
   readonly expiry?: FederatedHostLifecycleExpiry;
   /** Last known durable replay cursor for this host (reconnect resume hint). */
@@ -222,10 +222,10 @@ function reasonFromTransport(state: FederatedTransportState): string | undefined
   return undefined;
 }
 
-function diagnosisFromTransport(
+function failedConnectionFromTransport(
   state: FederatedTransportState,
-): HostConnectionDiagnosis | undefined {
-  return "diagnosis" in state ? state.diagnosis : undefined;
+): FailedHostConnection | undefined {
+  return "failedConnection" in state ? state.failedConnection : undefined;
 }
 
 function reasonCodeFromTransport(
@@ -305,8 +305,10 @@ function snapshotFrom(input: {
     input.transportState !== undefined
       ? reasonCodeFromTransport(input.transportState)
       : ("offline" as const);
-  const diagnosis =
-    input.transportState !== undefined ? diagnosisFromTransport(input.transportState) : undefined;
+  const failedConnection =
+    input.transportState !== undefined
+      ? failedConnectionFromTransport(input.transportState)
+      : undefined;
   const actions = actionsFor({
     kind: input.registration.kind,
     state,
@@ -330,7 +332,7 @@ function snapshotFrom(input: {
     health: mapLifecycleStateToHostHealth(state),
     ...(reason !== undefined ? { reason } : {}),
     ...(reasonCode !== undefined ? { reasonCode } : {}),
-    ...(diagnosis !== undefined ? { diagnosis } : {}),
+    ...(failedConnection !== undefined ? { failedConnection } : {}),
     actions,
     ...(expiry !== undefined ? { expiry } : {}),
     ...(input.registration.cacheMetadata?.lastReplayCursor !== undefined

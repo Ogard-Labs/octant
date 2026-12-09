@@ -1,4 +1,4 @@
-import { carriedByRelay } from "@octant/client-runtime/host-connection-diagnosis";
+import { carriedByRelay } from "@octant/client-runtime/host-connection-failure";
 import { describe, expect, it, vi } from "vitest";
 import type { PairedComputerAnswer, PairedComputersBridge } from "../shell/hostBridge";
 import { createPairedComputerFetch } from "./pairedComputerFetch";

@@ -1,7 +1,7 @@
 import {
   HostTransportFailed,
   markCarriedByRelay,
-} from "@octant/client-runtime/host-connection-diagnosis";
+} from "@octant/client-runtime/host-connection-failure";
 import type { PairedComputersBridge } from "../shell/hostBridge";
 
 /**

@@ -1,26 +1,33 @@
 import "../styles/connection-diagnosis.css";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import {
+  diagnoseFailedConnection,
   formatHostConnectionReport,
   hostConnectionStoppedAt,
-  type HostConnectionDiagnosis,
+  type FailedHostConnection,
 } from "@octant/client-runtime/host-connection-diagnosis";
-import { REMOTE_WEB_BUILD_VERSION } from "../remote/useRemotePairing";
+import { REMOTE_WEB_BUILD_VERSION } from "../remote/webBuildVersion";
 import { OctantButton } from "../ui/base/OctantButton";
 
 /**
  * Under a failed connection's reason: the stage that stopped it, what to try
  * next, and **Copy connection report**. The report names no address, host,
- * pin, fingerprint or id, and goes only where the person pastes it.
+ * pin, fingerprint or id, and goes only where the person pastes it. The
+ * diagnosis is read here, from the failure alone, so its text and scrubbing
+ * load only with the views that show a failed connection.
  */
 export function ConnectionDiagnosisNote(props: {
-  readonly diagnosis: HostConnectionDiagnosis;
+  readonly failedConnection: FailedHostConnection;
   readonly appVersion?: string;
   readonly now?: () => Date;
 }) {
+  const diagnosis = useMemo(
+    () => diagnoseFailedConnection(props.failedConnection),
+    [props.failedConnection],
+  );
   const [copied, setCopied] = useState<"idle" | "copied" | "failed">("idle");
   const copy = async (): Promise<void> => {
-    const report = formatHostConnectionReport(props.diagnosis, {
+    const report = formatHostConnectionReport(diagnosis, {
       appVersion: props.appVersion ?? REMOTE_WEB_BUILD_VERSION,
       at: (props.now ?? (() => new Date()))(),
     });
@@ -35,10 +42,10 @@ export function ConnectionDiagnosisNote(props: {
   return (
     <div className="connection-diagnosis">
       <p className="connection-diagnosis__stopped">
-        Stopped at: {hostConnectionStoppedAt(props.diagnosis)}
+        Stopped at: {hostConnectionStoppedAt(diagnosis)}
       </p>
       <ul className="connection-diagnosis__steps">
-        {props.diagnosis.nextSteps.map((step) => (
+        {diagnosis.nextSteps.map((step) => (
           <li key={step}>{step}</li>
         ))}
       </ul>

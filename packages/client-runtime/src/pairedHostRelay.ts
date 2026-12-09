@@ -22,7 +22,7 @@ import {
 import type { RemoteDeviceKeyStore } from "./remotePairingClient";
 import type { HostFederationTransports } from "./hostFederationTransports";
 import { ListenerUnreachable } from "./remoteListenerTrust";
-import { markCarriedByRelay } from "./hostConnectionDiagnosis";
+import { markCarriedByRelay } from "./hostConnectionFailure";
 
 export interface PairedHostRelayChoice {
   /** "Reach this computer through the hub when away"; off until the person turns it on. */

@@ -205,8 +205,8 @@ export function RemoteShellView(props: RemoteShellViewProps) {
           state="warning"
           title="Computer incompatible"
         />
-        {state.diagnosis === undefined ? null : (
-          <ConnectionDiagnosisNote diagnosis={state.diagnosis} />
+        {state.failedConnection === undefined ? null : (
+          <ConnectionDiagnosisNote failedConnection={state.failedConnection} />
         )}
       </div>
     );
@@ -222,8 +222,8 @@ export function RemoteShellView(props: RemoteShellViewProps) {
           state="disconnected"
           title="Remote access unauthorized"
         />
-        {state.diagnosis === undefined ? null : (
-          <ConnectionDiagnosisNote diagnosis={state.diagnosis} />
+        {state.failedConnection === undefined ? null : (
+          <ConnectionDiagnosisNote failedConnection={state.failedConnection} />
         )}
       </div>
     );
@@ -239,8 +239,8 @@ export function RemoteShellView(props: RemoteShellViewProps) {
           state="disconnected"
           title="Computer unavailable"
         />
-        {state.diagnosis === undefined ? null : (
-          <ConnectionDiagnosisNote diagnosis={state.diagnosis} />
+        {state.failedConnection === undefined ? null : (
+          <ConnectionDiagnosisNote failedConnection={state.failedConnection} />
         )}
       </div>
     );

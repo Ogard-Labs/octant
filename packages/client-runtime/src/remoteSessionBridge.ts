@@ -15,7 +15,7 @@ import {
 } from "./hostHelloVerification";
 import { createPairingDeviceKeyAdapter } from "./pairingDeviceKeyAdapter";
 import type { ListenerOriginTrust } from "./remoteListenerTrust";
-import { diagnoseConnectionFailure, type HostConnectionDiagnosis } from "./hostConnectionDiagnosis";
+import type { FailedHostConnection } from "./hostConnectionFailure";
 import {
   atConnectionStage,
   createRemoteConnection,
@@ -42,8 +42,8 @@ export type RemoteSessionBridgeState =
       readonly reason: string;
       readonly hostId?: string;
       readonly displayName?: string;
-      /** Which stage stopped the attempt, read from the failure alone. */
-      readonly diagnosis?: HostConnectionDiagnosis;
+      /** The failure itself, which a view diagnoses to name the stage that stopped it. */
+      readonly failedConnection?: FailedHostConnection;
     }
   | {
       readonly kind: "unauthorized";
@@ -51,7 +51,7 @@ export type RemoteSessionBridgeState =
       readonly reasonCode?: "expired" | "revoked" | "lost-key" | "host-changed";
       readonly hostId?: string;
       readonly displayName?: string;
-      readonly diagnosis?: HostConnectionDiagnosis;
+      readonly failedConnection?: FailedHostConnection;
     }
   | {
       readonly kind: "unavailable";
@@ -60,7 +60,7 @@ export type RemoteSessionBridgeState =
       readonly retryAfterMs?: number;
       readonly hostId?: string;
       readonly displayName?: string;
-      readonly diagnosis?: HostConnectionDiagnosis;
+      readonly failedConnection?: FailedHostConnection;
     };
 
 export interface RemoteSessionBridgeOptions {
@@ -223,13 +223,10 @@ export function createRemoteSessionBridge(
     facts?: { hostId: string; displayName: string },
   ): RemoteSessionBridgeState => {
     const origin = activeRegistration?.origin;
-    const diagnosis = diagnoseConnectionFailure(
-      error,
-      "direct",
-      origin === undefined ? {} : { origin },
-    );
+    const failedConnection: FailedHostConnection =
+      origin === undefined ? { error } : { error, origin };
     if (error instanceof RemoteConnectionError) {
-      const partial = { ...(facts === undefined ? {} : facts), diagnosis };
+      const partial = { ...(facts === undefined ? {} : facts), failedConnection };
       switch (error.category) {
         case "incompatible":
           return { kind: "incompatible", reason: error.message, ...partial };
@@ -261,7 +258,7 @@ export function createRemoteSessionBridge(
           return { kind: "unavailable", reason: error.message, ...partial };
       }
     }
-    const partial = { ...(facts === undefined ? {} : facts), diagnosis };
+    const partial = { ...(facts === undefined ? {} : facts), failedConnection };
     return { kind: "unavailable", reason: "Remote host is unavailable.", ...partial };
   };
 

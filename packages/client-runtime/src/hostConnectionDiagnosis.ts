@@ -6,21 +6,15 @@
 // key or session id, in the error detail either.
 
 import { classifyRemoteListenerAddress } from "@octant/domain";
+import {
+  chainCarriedByRelay,
+  type FailedHostConnection,
+  type HostConnectionFailure,
+  type HostConnectionRoute,
+  type HostConnectionStage,
+} from "./hostConnectionFailure";
 
-/** The stages of a connection to another host, in the order they run. */
-export type HostConnectionStage =
-  /** The name resolved, and to a private LAN or Tailscale address. */
-  | "address"
-  /** The address answered. */
-  | "reach"
-  /** The hub's relay carried the connection (relay route only). */
-  | "relay"
-  /** The TLS handshake finished and the served key passed the stored trust. */
-  | "certificate"
-  /** The host's signed hello proved it is the host this device paired with. */
-  | "identity"
-  /** The host accepted this device and issued a session. */
-  | "session";
+export * from "./hostConnectionFailure";
 
 export const HOST_CONNECTION_STAGES: ReadonlyArray<HostConnectionStage> = [
   "address",
@@ -31,15 +25,7 @@ export const HOST_CONNECTION_STAGES: ReadonlyArray<HostConnectionStage> = [
   "session",
 ];
 
-export type HostConnectionRoute = "direct" | "relay";
-
 export type HostConnectionStageOutcome = "passed" | "failed" | "not-reached" | "unknown";
-
-/** A stage and the outcome code that stopped it, as it crosses a process boundary. */
-export interface HostConnectionFailure {
-  readonly stage: HostConnectionStage;
-  readonly reason: string;
-}
 
 export interface HostConnectionStageResult {
   readonly stage: HostConnectionStage;
@@ -57,21 +43,6 @@ export interface HostConnectionDiagnosis {
   readonly errorDetail: string;
   /** The class of the address dialled, never the address. */
   readonly addressClass: "lan-private" | "tailscale" | "name" | "other" | "unknown";
-}
-
-/**
- * A transport failure reported from another process (the desktop's main
- * process carries the window's requests to other computers), keeping the
- * stage it stopped at. Like the platform `fetch`, it is a `TypeError`.
- */
-export class HostTransportFailed extends TypeError {
-  readonly failure: HostConnectionFailure | undefined;
-
-  constructor(message: string, failure: HostConnectionFailure | undefined) {
-    super(message);
-    this.name = "HostTransportFailed";
-    this.failure = failure;
-  }
 }
 
 const STAGE_LABELS: Readonly<Record<HostConnectionStage, string>> = {
@@ -246,34 +217,6 @@ function findFailure(error: unknown): {
   return { failure: undefined, carrier: error };
 }
 
-const CARRIED_BY_RELAY = new WeakSet<object>();
-
-/**
- * Marks a response, or a failure, that came through the hub's relay, so a
- * diagnosis of what follows names the relay route rather than a direct one
- * whose dial had in fact failed.
- */
-export function markCarriedByRelay<T extends object>(value: T): T {
-  CARRIED_BY_RELAY.add(value);
-  return value;
-}
-
-export function carriedByRelay(value: unknown): boolean {
-  return typeof value === "object" && value !== null && CARRIED_BY_RELAY.has(value);
-}
-
-function chainCarriedByRelay(error: unknown): boolean {
-  const seen: Array<unknown> = [];
-  let current: unknown = error;
-  while (typeof current === "object" && current !== null && seen.length < 8) {
-    if (seen.includes(current)) return false;
-    if (CARRIED_BY_RELAY.has(current)) return true;
-    seen.push(current);
-    current = (current as ReadableError).cause;
-  }
-  return false;
-}
-
 /** The stage and code a failed attempt stopped at, for passing across a process boundary. */
 export function hostConnectionFailureOf(error: unknown): HostConnectionFailure | undefined {
   return findFailure(error).failure;
@@ -413,6 +356,15 @@ export function diagnoseConnectionFailure(
     errorDetail: errorDetailOf(carrier, context.origin),
     addressClass: addressClassOf(context.origin),
   };
+}
+
+/** The diagnosis of a failed connection a session kept, on the direct route unless the relay carried it. */
+export function diagnoseFailedConnection(failed: FailedHostConnection): HostConnectionDiagnosis {
+  return diagnoseConnectionFailure(
+    failed.error,
+    "direct",
+    failed.origin === undefined ? {} : { origin: failed.origin },
+  );
 }
 
 /** Whether a stage belongs to the transport, below the host's own protocol. */
