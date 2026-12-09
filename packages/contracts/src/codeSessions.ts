@@ -152,11 +152,15 @@ export type AdoptCodeNativeSessionResult = typeof AdoptCodeNativeSessionResult.T
  * The person imports one of a Code Project's outside sessions as a thread of
  * its own, asked from an empty thread on the Project's folder. The host
  * finds the session by listing again; no folder comes from the client.
+ * `before` is the session listed just before it, where the host looks first
+ * so an import lists one page; a wrong hint costs a longer look, never a
+ * different session.
  */
 export const ImportCodeNativeSession = Schema.Struct({
   kind: Schema.Literal("import-code-native-session"),
   threadId: CodeThreadId,
   nativeSessionId: CodeNativeSessionId,
+  before: Schema.optional(CodeNativeSessionsBefore),
 });
 export type ImportCodeNativeSession = typeof ImportCodeNativeSession.Type;
 export const decodeImportCodeNativeSession = Schema.decodeUnknownSync(

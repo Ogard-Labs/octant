@@ -44,7 +44,7 @@ function setup(isPerson: (window: string) => boolean = () => true) {
   return { handle, stopLiveTasks, adopt, importSession, list };
 }
 
-const importing = (headers: Record<string, string>) =>
+const importing = (headers: Record<string, string>, before?: unknown) =>
   new Request("http://localhost/api/code-native-sessions/import", {
     method: "POST",
     headers: { ...headers, "content-type": "application/json" },
@@ -52,6 +52,7 @@ const importing = (headers: Record<string, string>) =>
       kind: "import-code-native-session",
       threadId,
       nativeSessionId: "outside-session-1",
+      ...(before === undefined ? {} : { before }),
     }),
   });
 
@@ -142,7 +143,18 @@ describe("Code live task routes", () => {
       threadId,
       "outside-session-1",
       expect.objectContaining({ kind: "local-user" }),
+      undefined,
     );
+    const hint = { lastModified: 1_700_000_000_000, nativeSessionId: "outside-session-0" };
+    await handle(importing(authorized, hint));
+    expect(importSession).toHaveBeenLastCalledWith(
+      windowId,
+      threadId,
+      "outside-session-1",
+      expect.objectContaining({ kind: "local-user" }),
+      hint,
+    );
+    expect((await handle(importing(authorized, { lastModified: -1 })))?.status).toBe(400);
   });
 
   it("lists the page of sessions older than the one named, and refuses a half-named bound", async () => {

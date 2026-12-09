@@ -2736,10 +2736,13 @@ describe("WorkTurnService", () => {
         ...fallback,
         nativeSessions: {
           list: () =>
-            Effect.succeed([
-              { nativeSessionId: "outside-1", title: "Draft notes", lastModified: 1 },
-              { nativeSessionId: "../escape", lastModified: 2 },
-            ]),
+            Effect.succeed({
+              sessions: [
+                { nativeSessionId: "outside-1", title: "Draft notes", lastModified: 1 },
+                { nativeSessionId: "../escape", lastModified: 2 },
+              ],
+              more: false,
+            }),
           adopt,
         },
       }),
@@ -2747,10 +2750,13 @@ describe("WorkTurnService", () => {
 
     it("offers the provider's sessions for the folder the thread works in, and only well-formed ids", async () => {
       const list = vi.fn(() =>
-        Effect.succeed([
-          { nativeSessionId: "outside-1", title: "Draft notes", lastModified: 1 },
-          { nativeSessionId: "../escape", lastModified: 2 },
-        ]),
+        Effect.succeed({
+          sessions: [
+            { nativeSessionId: "outside-1", title: "Draft notes", lastModified: 1 },
+            { nativeSessionId: "../escape", lastModified: 2 },
+          ],
+          more: false,
+        }),
       );
       const fixture = serviceFixture({
         resolveDriver: (_id, fallback) => ({
@@ -2824,7 +2830,7 @@ describe("WorkTurnService", () => {
         resolveDriver: (_id, fallback) => ({
           ...fallback,
           nativeSessions: {
-            list: () => Effect.succeed([]),
+            list: () => Effect.succeed({ sessions: [], more: false }),
             adopt: () => Effect.succeed(cursor),
             history: () =>
               Effect.succeed({
@@ -2910,7 +2916,11 @@ describe("WorkTurnService", () => {
       const fixture = serviceFixture({
         resolveDriver: (_id, fallback) => ({
           ...fallback,
-          nativeSessions: { list: () => Effect.succeed([]), adopt, release },
+          nativeSessions: {
+            list: () => Effect.succeed({ sessions: [], more: false }),
+            adopt,
+            release,
+          },
         }),
         recordAdoptedSession: () => ({
           status: "refused",
@@ -2944,7 +2954,11 @@ describe("WorkTurnService", () => {
       const fixture = serviceFixture({
         resolveDriver: (_id, fallback) => ({
           ...fallback,
-          nativeSessions: { list: () => Effect.succeed([]), adopt, release },
+          nativeSessions: {
+            list: () => Effect.succeed({ sessions: [], more: false }),
+            adopt,
+            release,
+          },
         }),
         recordAdoptedSession,
       });

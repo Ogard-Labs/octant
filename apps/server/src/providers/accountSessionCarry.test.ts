@@ -96,7 +96,7 @@ describe("carrying a session to another account of the same provider", () => {
       readInstance: (id) => instances.get(String(id)),
       resolveDriver: () => ({
         nativeSessions: {
-          list: () => Effect.succeed([]),
+          list: () => Effect.succeed({ sessions: [], more: false }),
           adopt,
           ...(carry === null || carry === undefined ? {} : { carry }),
         },

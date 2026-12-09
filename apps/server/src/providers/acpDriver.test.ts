@@ -5272,7 +5272,7 @@ it("asks Google Antigravity for each following session/list page with the cursor
   const listed = await Effect.runPromise(
     driver.nativeSessions?.list({ instanceId, projectRoot }) ?? Effect.die("no native sessions"),
   );
-  expect(listed.map((session) => session.nativeSessionId)).toEqual(["later"]);
+  expect(listed.sessions.map((session) => session.nativeSessionId)).toEqual(["later"]);
   expect(f.client.call).toHaveBeenCalledWith("session/list", {
     cwd: projectRoot,
     cursor: "page-2",

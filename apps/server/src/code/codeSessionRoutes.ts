@@ -64,6 +64,7 @@ export interface CodeSessionRouteDependencies {
           threadId: CodeThreadId,
           nativeSessionId: CodeNativeSessionId,
           actor: EventActor,
+          before?: CodeNativeSessionsBefore,
         ) => Promise<ImportCodeNativeSessionResult>;
       }
     | undefined;
@@ -231,7 +232,13 @@ async function nativeSessionResponse(
     if (sessions.import === undefined)
       return response({ error: "This thread cannot import sessions." }, 404, origin);
     return response(
-      await sessions.import(windowId, command.threadId, command.nativeSessionId, actor),
+      await sessions.import(
+        windowId,
+        command.threadId,
+        command.nativeSessionId,
+        actor,
+        command.before,
+      ),
       200,
       origin,
     );

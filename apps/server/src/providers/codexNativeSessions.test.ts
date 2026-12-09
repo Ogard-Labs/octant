@@ -61,12 +61,48 @@ describe("Codex native session history", () => {
         }),
       );
     const first = await list();
-    expect(first.map((session) => session.nativeSessionId)).toEqual(ids.slice(0, 50));
-    const last = first.at(-1)!;
+    expect(first.more).toBe(true);
+    expect(first.sessions.map((session) => session.nativeSessionId)).toEqual(ids.slice(0, 50));
+    const last = first.sessions.at(-1)!;
     const second = await list({
       lastModified: last.lastModified,
       nativeSessionId: last.nativeSessionId,
     });
-    expect(second.map((session) => session.nativeSessionId)).toEqual(ids.slice(50, 100));
+    expect(second.more).toBe(true);
+    expect(second.sessions.map((session) => session.nativeSessionId)).toEqual(ids.slice(50, 100));
+  });
+
+  it("reaches a folder's sessions behind many pages of other folders', and says when the list ended", async () => {
+    const instanceId = decodeProviderInstanceId("80000000-0000-4000-8000-000000000c01");
+    const threads: ReadonlyArray<CodexStoredThread> = Array.from({ length: 703 }, (_, index) => ({
+      id: `t${String(index).padStart(3, "0")}`,
+      cwd: index < 700 ? "/work/other" : "/work/app",
+      updatedAt: 10_000 - index,
+    }));
+    const native = makeCodexNativeSessions({
+      instanceId,
+      heldSessions: () => new Set(),
+      catalog: (use) =>
+        Effect.promise(() =>
+          use({
+            threadList: async ({ cursor, limit }) => {
+              const start = cursor === undefined ? 0 : Number(cursor);
+              const end = start + limit;
+              return {
+                data: threads.slice(start, end),
+                nextCursor: end < threads.length ? String(end) : null,
+              };
+            },
+          }),
+        ),
+    });
+    const page = await Effect.runPromise(native.list({ instanceId, projectRoot: "/work/app" }));
+    expect(page).toEqual({
+      sessions: ["t700", "t701", "t702"].map((id, index) => ({
+        nativeSessionId: id,
+        lastModified: (10_000 - 700 - index) * 1000,
+      })),
+      more: false,
+    });
   });
 });

@@ -162,7 +162,14 @@ describe("Code native session", () => {
             ? "This session's folder is unavailable."
             : "imported",
       );
-      render(<CodeNativeSession threadId={threadId} threadHasTurns={false} client={value} />);
+      render(
+        <CodeNativeSession
+          threadId={threadId}
+          threadHasTurns={false}
+          client={value}
+          onProjectFolder
+        />,
+      );
       expect(
         await screen.findByText("50+ sessions in this folder were started outside Octant"),
       ).toBeTruthy();
@@ -175,6 +182,12 @@ describe("Code native session", () => {
       expect(importNativeSession.mock.calls.map(([, id]) => id)).toEqual(
         Array.from({ length: 120 }, (_, index) => outside(index).nativeSessionId),
       );
+      // Each names the session listed just before it, so the host reads one page.
+      expect(importNativeSession.mock.calls[0]?.[2]).toBeUndefined();
+      expect(importNativeSession.mock.calls[60]?.[2]).toEqual({
+        lastModified: outside(59).lastModified,
+        nativeSessionId: outside(59).nativeSessionId,
+      });
       expect(screen.getByRole("list", { name: "Sessions not imported" }).textContent).toContain(
         "Session 101: This session's folder is unavailable.",
       );
@@ -183,7 +196,14 @@ describe("Code native session", () => {
     it("ticks every session by default when choosing sessions", async () => {
       const user = userEvent.setup();
       const { value, importNativeSession } = host(60, () => "imported");
-      render(<CodeNativeSession threadId={threadId} threadHasTurns={false} client={value} />);
+      render(
+        <CodeNativeSession
+          threadId={threadId}
+          threadHasTurns={false}
+          client={value}
+          onProjectFolder
+        />,
+      );
 
       await user.click(await screen.findByRole("button", { name: "Choose sessions…" }));
       const boxes = screen.getAllByRole("checkbox");
@@ -200,10 +220,78 @@ describe("Code native session", () => {
       expect(importNativeSession.mock.calls.map(([, id]) => id)).not.toContain("outside-003");
     });
 
+    it("offers no bulk import on a thread in a worktree or working folder", async () => {
+      const { value } = host(5, () => "imported");
+      render(<CodeNativeSession threadId={threadId} threadHasTurns={false} client={value} />);
+      expect(await screen.findByRole("button", { name: "Continue one" })).toBeTruthy();
+      expect(screen.queryByRole("button", { name: "Import all" })).toBeNull();
+    });
+
+    it("ends Import all and says why when the host cannot list the next page", async () => {
+      const user = userEvent.setup();
+      const { value, importNativeSession, nativeSessions } = host(60, () => "imported");
+      nativeSessions.mockImplementation(async (_thread, before) =>
+        before === undefined
+          ? {
+              threadId,
+              sessions: Array.from({ length: 50 }, (_, index) => outside(index)),
+              more: true,
+            }
+          : { threadId, sessions: [], unavailable: "Codex's sessions could not be read." },
+      );
+      render(
+        <CodeNativeSession
+          threadId={threadId}
+          threadHasTurns={false}
+          client={value}
+          onProjectFolder
+        />,
+      );
+      await user.click(await screen.findByRole("button", { name: "Import all" }));
+      expect(await screen.findByText("50 imported, 0 skipped, 1 refused")).toBeTruthy();
+      expect(importNativeSession).toHaveBeenCalledTimes(50);
+      expect(screen.getByRole("list", { name: "Sessions not imported" }).textContent).toContain(
+        "More sessions: Codex's sessions could not be read.",
+      );
+    });
+
+    it("says why Load more found nothing when the host cannot list the next page", async () => {
+      const user = userEvent.setup();
+      const { value, nativeSessions } = host(60, () => "imported");
+      render(
+        <CodeNativeSession
+          threadId={threadId}
+          threadHasTurns={false}
+          client={value}
+          onProjectFolder
+        />,
+      );
+      await user.click(await screen.findByRole("button", { name: "Choose sessions…" }));
+      nativeSessions.mockResolvedValueOnce({
+        threadId,
+        sessions: [],
+        unavailable: "Codex's sessions could not be read.",
+      });
+      await user.click(screen.getByRole("button", { name: "Load more" }));
+      expect(
+        await screen.findByText(
+          "This computer could not list more sessions: Codex's sessions could not be read.",
+        ),
+      ).toBeTruthy();
+      expect(screen.getAllByRole("checkbox")).toHaveLength(50);
+    });
+
     it("offers no bulk import where the client cannot import, as in Work", async () => {
       const { value } = host(5, () => "imported");
       const { importNativeSession: _left, ...work } = value;
-      render(<CodeNativeSession threadId={threadId} threadHasTurns={false} client={work} />);
+      render(
+        <CodeNativeSession
+          threadId={threadId}
+          threadHasTurns={false}
+          client={work}
+          onProjectFolder
+        />,
+      );
       expect(await screen.findByRole("button", { name: "Continue one" })).toBeTruthy();
       expect(screen.queryByRole("button", { name: "Import all" })).toBeNull();
       expect(screen.queryByRole("button", { name: "Choose sessions…" })).toBeNull();

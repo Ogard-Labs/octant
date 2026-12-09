@@ -1558,6 +1558,8 @@ export interface CodeOperationRuntime {
       threadId: CodeThreadId,
       nativeSessionId: CodeNativeSessionId,
       actor?: EventActor,
+      /** The session the client listed just before it: where to look first. */
+      before?: CodeNativeSessionsBefore,
     ) => Promise<ImportCodeNativeSessionResult>;
   };
   close(): Promise<void>;
@@ -2322,23 +2324,27 @@ export function createCodeOperationRuntime(
       : { status: "refused", reason: "unavailable" };
   };
   /**
-   * Finds a session in its driver's list for the thread's folder, paging past
-   * the first page until it is found or the list ends. A session no longer
-   * listed is gone or held by a thread.
+   * Finds a session in its driver's list for the thread's folder. The page
+   * after `hint` (the session the client listed just before it) is read
+   * first, so Import all lists one page per session; a session not there,
+   * because it was written since, is looked for from the newest page on. A
+   * session no longer listed is gone or held by a thread; one the list could
+   * not be followed to is `unreached`, never reported as held.
    */
   const findListedSession = async (
     target: { readonly thread: CodeThread; readonly projectRoot: string } & {
       readonly nativeSessions: NonNullable<ProviderDriver["nativeSessions"]>;
     },
     nativeSessionId: string,
+    hint?: CodeNativeSessionsBefore,
   ): Promise<
     | { readonly status: "listed"; readonly title: string | undefined }
     | { readonly status: "absent" }
+    | { readonly status: "unreached" }
     | { readonly status: "failed"; readonly message: string }
   > => {
-    let before: CodeNativeSessionsBefore | undefined;
-    for (;;) {
-      const listed = await Effect.runPromise(
+    const page = (before: CodeNativeSessionsBefore | undefined) =>
+      Effect.runPromise(
         Effect.result(
           target.nativeSessions.list({
             instanceId: target.thread.providerInstanceId,
@@ -2347,20 +2353,33 @@ export function createCodeOperationRuntime(
           }),
         ),
       );
-      if (listed._tag === "Failure") return { status: "failed", message: listed.failure.message };
-      const found = listed.success.find((session) => session.nativeSessionId === nativeSessionId);
+    if (hint !== undefined) {
+      const hinted = await page(hint);
+      if (hinted._tag === "Failure") return { status: "failed", message: hinted.failure.message };
+      const found = hinted.success.sessions.find(
+        (session) => session.nativeSessionId === nativeSessionId,
+      );
       if (found !== undefined) return { status: "listed", title: found.title };
-      const last = listed.success.at(-1);
-      if (listed.success.length < MAX_LISTED_NATIVE_SESSIONS || last === undefined)
-        return { status: "absent" };
-      // A driver that ignored the bound would answer the same page forever.
+    }
+    let before: CodeNativeSessionsBefore | undefined;
+    for (;;) {
+      const listed = await page(before);
+      if (listed._tag === "Failure") return { status: "failed", message: listed.failure.message };
+      const { sessions, more } = listed.success;
+      const found = sessions.find((session) => session.nativeSessionId === nativeSessionId);
+      if (found !== undefined) return { status: "listed", title: found.title };
+      if (!more) return { status: "absent" };
+      const last = sessions.at(-1);
+      // More promised with no bound to ask from, or a driver that ignored
+      // the bound and would answer the same page forever.
       if (
-        before !== undefined &&
-        (last.lastModified > before.lastModified ||
-          (last.lastModified === before.lastModified &&
-            last.nativeSessionId <= before.nativeSessionId))
+        last === undefined ||
+        (before !== undefined &&
+          (last.lastModified > before.lastModified ||
+            (last.lastModified === before.lastModified &&
+              last.nativeSessionId <= before.nativeSessionId)))
       )
-        return { status: "absent" };
+        return { status: "unreached" };
       before = {
         lastModified: last.lastModified,
         nativeSessionId: decodeCodeNativeSessionId(last.nativeSessionId),
@@ -2371,6 +2390,7 @@ export function createCodeOperationRuntime(
     windowId: WindowId,
     threadId: CodeThreadId,
     nativeSessionId: CodeNativeSessionId,
+    hint: CodeNativeSessionsBefore | undefined,
     importingActor?: EventActor,
   ): Promise<ImportCodeNativeSessionResult> => {
     const refused = (message: string): ImportCodeNativeSessionResult => ({
@@ -2390,8 +2410,11 @@ export function createCodeOperationRuntime(
     const checkout = options.persistence.readCodeCheckout(target.thread.checkoutId);
     if (target.thread.workingFolderId !== undefined || checkout?.kind !== "existing-worktree")
       return refused("Import sessions from a thread on the Project's own folder.");
-    const found = await findListedSession(target, nativeSessionId);
+    const unreached =
+      "Octant stopped before this session in the provider's list. Try importing it on its own.";
+    const found = await findListedSession(target, nativeSessionId, hint);
     if (found.status === "failed") return refused(found.message);
+    if (found.status === "unreached") return refused(unreached);
     if (found.status === "absent") return skipped;
     const started = await startProjectThread(windowId, {
       projectId: target.thread.projectId,
@@ -2419,7 +2442,7 @@ export function createCodeOperationRuntime(
       if (adopted === undefined) return refused("This host cannot import sessions.");
       if (adopted.kind === "code-native-session-refused") {
         // Another thread took the session meanwhile: that is a skip, not a failure.
-        const again = await findListedSession(createdTarget, nativeSessionId);
+        const again = await findListedSession(createdTarget, nativeSessionId, hint);
         return again.status === "absent" ? skipped : refused(adopted.message);
       }
       kept = true;
@@ -3061,11 +3084,20 @@ export function createCodeOperationRuntime(
         );
         if (listed._tag === "Failure")
           return { threadId, sessions: [], unavailable: listed.failure.message };
+        const { sessions, more } = listed.success;
+        // More promised on an empty page leaves no session to ask on from:
+        // the driver stopped reading its list before reaching one to offer.
+        if (more && sessions.length === 0)
+          return {
+            threadId,
+            sessions: [],
+            unavailable:
+              "Octant stopped reading this provider's sessions before reaching more of them.",
+          };
         return {
           threadId,
-          // A driver offers at most 50 a page; a full page may have more behind it.
-          more: listed.success.length >= MAX_LISTED_NATIVE_SESSIONS,
-          sessions: listed.success.slice(0, MAX_LISTED_NATIVE_SESSIONS).flatMap((session) => {
+          more,
+          sessions: sessions.slice(0, MAX_LISTED_NATIVE_SESSIONS).flatMap((session) => {
             try {
               return [
                 {
@@ -3230,8 +3262,8 @@ export function createCodeOperationRuntime(
           adoptingThreads.delete(key);
         }
       },
-      import: (windowId, threadId, nativeSessionId, actor) =>
-        importNativeSession(windowId, threadId, nativeSessionId, actor),
+      import: (windowId, threadId, nativeSessionId, actor, before) =>
+        importNativeSession(windowId, threadId, nativeSessionId, before, actor),
     },
     subscribe: (windowId, threadId, operationId, afterCursor, limit) =>
       service.subscribe(windowId, threadId, operationId, afterCursor, limit),

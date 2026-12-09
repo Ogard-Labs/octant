@@ -3591,6 +3591,10 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
                   threadId={props.threadId}
                   client={sessionClient}
                   threadHasTurns={props.controller.conversation.length > 0}
+                  onProjectFolder={
+                    view?.checkout.kind === "existing-worktree" &&
+                    view.thread.workingFolderId === undefined
+                  }
                 />
                 <ThreadMessageQueue
                   connectionLost={connectionLost}

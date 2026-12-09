@@ -19,6 +19,15 @@ const EMPTY: Tally = { imported: 0, skipped: 0, refused: [] };
 const tallySentence = (tally: Tally) =>
   `${String(tally.imported)} imported, ${String(tally.skipped)} skipped, ${String(tally.refused.length)} refused`;
 
+/** A session to import and the one listed just before it, the host's page hint. */
+interface Queued {
+  readonly session: CodeNativeSession;
+  readonly before: CodeNativeSession | undefined;
+}
+
+/** The host answered a page with why it could not list it. */
+class ListingStopped extends Error {}
+
 const sessionName = (session: CodeNativeSession) => session.title ?? session.nativeSessionId;
 
 const pageBound = (session: CodeNativeSession) => ({
@@ -59,19 +68,23 @@ export function CodeNativeSessionImport<Id extends string>(props: {
     setUnticked(new Set());
   }, [firstPage]);
 
-  const run = async (sessions: () => AsyncGenerator<CodeNativeSession>) => {
+  const run = async (sessions: () => AsyncGenerator<Queued>) => {
     stopping.current = false;
     setRunning(true);
     setFinished(undefined);
     let tally = EMPTY;
     let asked = 0;
     try {
-      for await (const session of sessions()) {
+      for await (const { session, before } of sessions()) {
         if (stopping.current) break;
         asked += 1;
         setProgress(`Importing session ${String(asked)}… ${tallySentence(tally)}`);
         try {
-          const result = await client.importNativeSession(threadId, session.nativeSessionId);
+          const result = await client.importNativeSession(
+            threadId,
+            session.nativeSessionId,
+            before === undefined ? undefined : pageBound(before),
+          );
           tally =
             result.kind === "code-native-session-imported"
               ? { ...tally, imported: tally.imported + 1 }
@@ -97,12 +110,18 @@ export function CodeNativeSessionImport<Id extends string>(props: {
           };
         }
       }
-    } catch {
+    } catch (error) {
       tally = {
         ...tally,
         refused: [
           ...tally.refused,
-          { session: "More sessions", message: "This computer could not list more sessions." },
+          {
+            session: "More sessions",
+            message:
+              error instanceof ListingStopped
+                ? error.message
+                : "This computer could not list more sessions.",
+          },
         ],
       };
     } finally {
@@ -116,17 +135,25 @@ export function CodeNativeSessionImport<Id extends string>(props: {
 
   const importAll = () =>
     run(async function* () {
+      let previous: CodeNativeSession | undefined;
       let page = await client.nativeSessions(threadId);
       for (;;) {
-        yield* page.sessions;
-        const last = page.sessions.at(-1);
-        if (page.more !== true || last === undefined || stopping.current) return;
-        page = await client.nativeSessions(threadId, pageBound(last));
+        // A page the host could not list ends the run and says why, rather
+        // than reading as a list with nothing left in it.
+        if (page.unavailable !== undefined) throw new ListingStopped(page.unavailable);
+        for (const session of page.sessions) {
+          yield { session, before: previous };
+          previous = session;
+        }
+        if (page.more !== true || previous === undefined || stopping.current) return;
+        page = await client.nativeSessions(threadId, pageBound(previous));
       }
     });
 
   const importChosen = () => {
-    const chosen = loaded.filter((session) => !unticked.has(session.nativeSessionId));
+    const chosen = loaded.flatMap((session, index) =>
+      unticked.has(session.nativeSessionId) ? [] : [{ session, before: loaded[index - 1] }],
+    );
     return run(async function* () {
       yield* chosen;
     });
@@ -138,6 +165,10 @@ export function CodeNativeSessionImport<Id extends string>(props: {
     setLoading(true);
     try {
       const page = await client.nativeSessions(threadId, pageBound(last));
+      if (page.unavailable !== undefined) {
+        setProgress(`This computer could not list more sessions: ${page.unavailable}`);
+        return;
+      }
       const known = new Set(loaded.map((session) => session.nativeSessionId));
       setLoaded([...loaded, ...page.sessions.filter((s) => !known.has(s.nativeSessionId))]);
       setMore(page.more === true && page.sessions.length > 0);

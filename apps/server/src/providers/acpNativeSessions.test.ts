@@ -44,7 +44,7 @@ describe("an ACP agent's own sessions", () => {
       ["held"],
     );
     const listed = await Effect.runPromise(native.list({ instanceId, projectRoot: "/work/app" }));
-    expect(listed.map((session) => [session.nativeSessionId, session.title])).toEqual([
+    expect(listed.sessions.map((session) => [session.nativeSessionId, session.title])).toEqual([
       ["new", "New"],
       ["old", "Old"],
     ]);
@@ -67,13 +67,15 @@ describe("an ACP agent's own sessions", () => {
         native.list({ instanceId, projectRoot: "/work/app", ...(before ? { before } : {}) }),
       );
     const first = await list();
-    expect(first.map((session) => session.nativeSessionId)).toEqual(ids.slice(0, 50));
-    const last = first.at(-1)!;
+    expect(first.more).toBe(true);
+    expect(first.sessions.map((session) => session.nativeSessionId)).toEqual(ids.slice(0, 50));
+    const last = first.sessions.at(-1)!;
     const second = await list({
       lastModified: last.lastModified,
       nativeSessionId: last.nativeSessionId,
     });
-    expect(second.map((session) => session.nativeSessionId)).toEqual(ids.slice(50));
+    expect(second.more).toBe(false);
+    expect(second.sessions.map((session) => session.nativeSessionId)).toEqual(ids.slice(50));
   });
 
   it("adopts a listed session once, and refuses one another thread holds or one not listed", async () => {
@@ -173,7 +175,7 @@ describe("an ACP agent's own sessions", () => {
       },
     });
     const listed = await Effect.runPromise(native.list({ instanceId, projectRoot: "/work/app" }));
-    expect(listed.map((session) => session.nativeSessionId)).toEqual(["later"]);
+    expect(listed.sessions.map((session) => session.nativeSessionId)).toEqual(["later"]);
     const adopted = await Effect.runPromise(
       native.adopt({
         instanceId,

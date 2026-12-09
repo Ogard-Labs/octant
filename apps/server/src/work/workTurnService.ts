@@ -1599,7 +1599,7 @@ export class WorkTurnService {
       return { threadId, sessions: [], unavailable: listed.failure.message };
     return {
       threadId,
-      sessions: listed.success.flatMap((session) =>
+      sessions: listed.success.sessions.flatMap((session) =>
         isProviderNativeSessionId(session.nativeSessionId)
           ? [
               {

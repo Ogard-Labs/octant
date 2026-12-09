@@ -86,8 +86,11 @@ describe("Pi native sessions", () => {
     fixture.write(projectRoot, "newer", "Refactor auth", "2026-11-02T10:00:00.000Z");
     fixture.write("/work/other", "elsewhere", undefined, "2026-11-03T10:00:00.000Z");
     const listed = await Effect.runPromise(fixture.sessions.list({ instanceId, projectRoot }));
-    expect(listed.map((session) => session.nativeSessionId).sort()).toEqual(["newer", "older"]);
-    expect(listed.find((session) => session.nativeSessionId === "newer")?.title).toBe(
+    expect(listed.sessions.map((session) => session.nativeSessionId).sort()).toEqual([
+      "newer",
+      "older",
+    ]);
+    expect(listed.sessions.find((session) => session.nativeSessionId === "newer")?.title).toBe(
       "Refactor auth",
     );
   });
@@ -103,8 +106,9 @@ describe("Pi native sessions", () => {
       utimesSync(path, seconds, seconds);
     });
     const first = await Effect.runPromise(fixture.sessions.list({ instanceId, projectRoot }));
-    expect(first.map((session) => session.nativeSessionId)).toEqual(ids.slice(0, 50));
-    const last = first.at(-1)!;
+    expect(first.more).toBe(true);
+    expect(first.sessions.map((session) => session.nativeSessionId)).toEqual(ids.slice(0, 50));
+    const last = first.sessions.at(-1)!;
     const second = await Effect.runPromise(
       fixture.sessions.list({
         instanceId,
@@ -112,7 +116,8 @@ describe("Pi native sessions", () => {
         before: { lastModified: last.lastModified, nativeSessionId: last.nativeSessionId },
       }),
     );
-    expect(second.map((session) => session.nativeSessionId)).toEqual(ids.slice(50));
+    expect(second.more).toBe(false);
+    expect(second.sessions.map((session) => session.nativeSessionId)).toEqual(ids.slice(50));
   });
 
   it("takes up a session as a copy under the Octant session and leaves the person's file unchanged", async () => {
@@ -142,7 +147,10 @@ describe("Pi native sessions", () => {
     });
     expect(entries.join("\n")).toBe(before.split("\n").slice(1).join("\n"));
     // Held by a thread: no longer offered, and a second thread is refused it.
-    expect(await Effect.runPromise(fixture.sessions.list({ instanceId, projectRoot }))).toEqual([]);
+    expect(await Effect.runPromise(fixture.sessions.list({ instanceId, projectRoot }))).toEqual({
+      sessions: [],
+      more: false,
+    });
     const second = await Effect.runPromiseExit(
       fixture.sessions.adopt({
         instanceId,
@@ -190,7 +198,7 @@ describe("Pi native sessions", () => {
     );
     expect(readdirSync(fixture.octant)).toEqual([]);
     expect(
-      (await Effect.runPromise(fixture.sessions.list({ instanceId, projectRoot }))).map(
+      (await Effect.runPromise(fixture.sessions.list({ instanceId, projectRoot }))).sessions.map(
         (session) => session.nativeSessionId,
       ),
     ).toEqual(["mine"]);
@@ -213,7 +221,7 @@ describe("Pi native sessions", () => {
     expect(Exit.isFailure(failed)).toBe(true);
     expect(fs.readdirSync(fixture.octant)).toEqual([]);
     expect(
-      (await Effect.runPromise(fixture.sessions.list({ instanceId, projectRoot }))).map(
+      (await Effect.runPromise(fixture.sessions.list({ instanceId, projectRoot }))).sessions.map(
         (session) => session.nativeSessionId,
       ),
     ).toEqual(["mine"]);

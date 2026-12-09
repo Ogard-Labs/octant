@@ -99,8 +99,14 @@ export function CodeNativeSession<Id extends string>(props: {
   readonly threadId: Id;
   readonly threadHasTurns: boolean;
   readonly client: ThreadSessionClient<Id> | undefined;
+  /**
+   * The thread sits on the Project's own folder (not a managed worktree or a
+   * working folder), the only place the host imports from; elsewhere the
+   * import actions stay hidden rather than offered to be refused.
+   */
+  readonly onProjectFolder?: boolean;
 }) {
-  const { threadId, threadHasTurns, client } = props;
+  const { threadId, threadHasTurns, client, onProjectFolder = false } = props;
   const [listed, setListed] = useState<Listed>();
   const [open, setOpen] = useState(false);
   const [chosen, setChosen] = useState<string>();
@@ -180,6 +186,7 @@ export function CodeNativeSession<Id extends string>(props: {
   const nativeSessions = client?.nativeSessions;
   const importNativeSession = client?.importNativeSession;
   const canImport =
+    onProjectFolder &&
     nativeSessions !== undefined &&
     importNativeSession !== undefined &&
     listed !== undefined &&
@@ -215,8 +222,8 @@ export function CodeNativeSession<Id extends string>(props: {
           threadId={String(threadId)}
           client={{
             nativeSessions: (_thread, before) => nativeSessions(threadId, before),
-            importNativeSession: (_thread, nativeSessionId) =>
-              importNativeSession(threadId, nativeSessionId),
+            importNativeSession: (_thread, nativeSessionId, before) =>
+              importNativeSession(threadId, nativeSessionId, before),
           }}
           firstPage={listed}
           onFinished={() => {

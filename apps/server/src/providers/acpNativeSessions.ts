@@ -20,9 +20,8 @@ import type {
 } from "@octant/provider-sdk/driver";
 import { Effect } from "effect";
 import { providerResumeBinding } from "./resumeBinding";
-import { compareNativeSessionsNewestFirst, isNativeSessionAfterBound } from "./nativeSessionPaging";
+import { nativeSessionsPage } from "./nativeSessionPaging";
 
-const MAX_OFFERED_NATIVE_SESSIONS = 50;
 const MAX_SESSION_ID_CHARACTERS = 256;
 // `session/list` pages through `nextCursor`; the folder filter and the held
 // sessions apply only after collecting, so the first page alone hid every
@@ -297,7 +296,8 @@ export function makeAcpNativeSessions(options: {
         : Effect.tryPromise({
             try: async () => {
               const sessions: ProviderNativeSession[] = [];
-              for (const session of (await listFor(projectRoot)).sessions) {
+              const listed = await listFor(projectRoot);
+              for (const session of listed.sessions) {
                 if (held(session.sessionId)) continue;
                 const updated =
                   session.updatedAt === undefined ? NaN : Date.parse(session.updatedAt);
@@ -310,10 +310,7 @@ export function makeAcpNativeSessions(options: {
                     : { title: Array.from(title).slice(0, 256).join("") }),
                 });
               }
-              return sessions
-                .filter((session) => isNativeSessionAfterBound(session, before))
-                .sort(compareNativeSessionsNewestFirst)
-                .slice(0, MAX_OFFERED_NATIVE_SESSIONS);
+              return nativeSessionsPage(sessions, before, listed.truncated);
             },
             catch: (error) => asFailure(error, `${name}'s sessions could not be read.`),
           }),

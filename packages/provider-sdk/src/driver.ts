@@ -589,6 +589,17 @@ export interface ProviderNativeSessionsBound {
 }
 
 /**
+ * One page of a runtime's sessions. `more` says the runtime may hold sessions
+ * older than the page's last, or the driver stopped reading its list before
+ * the end: a caller asks again with that last session as `before`. A short
+ * page is no sign of the end, since a driver skips sessions Octant holds.
+ */
+export interface ProviderNativeSessionsPage {
+  readonly sessions: ReadonlyArray<ProviderNativeSession>;
+  readonly more: boolean;
+}
+
+/**
  * The runtime's own sessions a thread may be started from. `list` names the
  * sessions of the instance's account in one folder, newest first, leaving out
  * any an Octant thread already holds. `adopt` records that an Octant session
@@ -605,7 +616,7 @@ export interface ProviderNativeSessions {
      * offers. Absent, the newest sessions.
      */
     readonly before?: ProviderNativeSessionsBound;
-  }) => Effect.Effect<ReadonlyArray<ProviderNativeSession>, ProviderFailure>;
+  }) => Effect.Effect<ProviderNativeSessionsPage, ProviderFailure>;
   readonly adopt: (input: {
     readonly instanceId: ProviderInstanceId;
     readonly projectRoot: string;

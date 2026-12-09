@@ -134,7 +134,13 @@ export interface OpenCodeClientPort {
    * The sessions OpenCode keeps for this client's directory, the person's own
    * and Octant's alike (they share OpenCode's store), newest first.
    */
-  readonly listSessions?: (() => Promise<ReadonlyArray<OpenCodeListedSession>>) | undefined;
+  readonly listSessions?:
+    | (() => Promise<{
+        readonly sessions: ReadonlyArray<OpenCodeListedSession>;
+        /** False when the list went on past the pages read. */
+        readonly complete: boolean;
+      }>)
+    | undefined;
   /**
    * The message that follows `messageId` in the session: `next` is absent when
    * it is the newest. `missing` when the session holds no such message.
@@ -1439,6 +1445,8 @@ function mcpStatus(body: unknown, name: string): string | undefined {
 
 /** How many of a directory's sessions are read to offer a thread. */
 const OPENCODE_LISTED_SESSIONS = 100;
+/** Pages of the person's sessions read for one list: 2,000 sessions. */
+const OPENCODE_LISTED_SESSION_PAGES = 20;
 /** The pages of one session's subagent sessions a resume reads before it gives up on holding them. */
 const OPENCODE_CHILD_SESSION_PAGES = 3;
 /** 2.x serves at most 200 messages a page; a fork's anchor is looked for this far back. */
@@ -1600,18 +1608,28 @@ export function makeOfficialOpenCodeClient(
     // 2.0.22 and 2.2.0 serve `GET /api/session`, `GET
     // /api/session/{id}/message` and `POST /api/session/{id}/fork` (opencode
     // source, `protocol/src/groups/session.ts` and `message.ts`).
+    // One page holds at most 100, so the list follows `cursor.next` as the
+    // message list does; a folder with more than the pages read is reported
+    // incomplete rather than cut silently.
     listSessions: async () => {
-      const body = await readRoute(
-        `/api/session?${new URLSearchParams({
+      const sessions: OpenCodeListedSession[] = [];
+      let cursor: string | undefined;
+      for (let page = 0; page < OPENCODE_LISTED_SESSION_PAGES; page += 1) {
+        const query = new URLSearchParams({
           directory: projectRoot,
           limit: String(OPENCODE_LISTED_SESSIONS),
-          order: "desc",
-        })}`,
-      );
-      return dataRecords(body).flatMap((record) => {
-        const listed = adaptListedSession(record);
-        return listed === undefined ? [] : [listed];
-      });
+        });
+        if (cursor === undefined) query.set("order", "desc");
+        else query.set("cursor", cursor);
+        const body = await readRoute(`/api/session?${query}`);
+        for (const record of dataRecords(body)) {
+          const listed = adaptListedSession(record);
+          if (listed !== undefined) sessions.push(listed);
+        }
+        cursor = nonEmptyString(asRecord(asRecord(body)?.cursor)?.next);
+        if (cursor === undefined) return { sessions, complete: true };
+      }
+      return { sessions, complete: false };
     },
     messageAfter: async (sessionId, messageId) => {
       // Newest first, so the message read just before the anchor is the one

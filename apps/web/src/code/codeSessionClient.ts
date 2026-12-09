@@ -46,6 +46,8 @@ export interface ThreadSessionClient<Id extends string> {
   readonly importNativeSession?: (
     threadId: Id,
     nativeSessionId: CodeNativeSessionId,
+    /** The session listed just before it, where the host looks first. */
+    before?: CodeNativeSessionsBefore,
   ) => Promise<ImportCodeNativeSessionResult>;
 }
 
@@ -67,6 +69,7 @@ export interface CodeSessionClient {
   readonly importNativeSession?: (
     threadId: CodeThreadId,
     nativeSessionId: CodeNativeSessionId,
+    before?: CodeNativeSessionsBefore,
   ) => Promise<ImportCodeNativeSessionResult>;
 }
 
@@ -123,12 +126,17 @@ export function createCodeSessionClient(options: {
           body: JSON.stringify({ kind: "adopt-code-native-session", threadId, nativeSessionId }),
         }),
       ),
-    importNativeSession: async (threadId, nativeSessionId) =>
+    importNativeSession: async (threadId, nativeSessionId, before) =>
       decodeHostAnswer(ImportCodeNativeSessionResult)(
         await json("/api/code-native-sessions/import", {
           method: "POST",
           headers: { ...headers, "content-type": "application/json" },
-          body: JSON.stringify({ kind: "import-code-native-session", threadId, nativeSessionId }),
+          body: JSON.stringify({
+            kind: "import-code-native-session",
+            threadId,
+            nativeSessionId,
+            ...(before === undefined ? {} : { before }),
+          }),
           // One import adopts a session and may read its history: allow it longer.
           signal: AbortSignal.timeout(60_000),
         }),

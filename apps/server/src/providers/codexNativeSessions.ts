@@ -215,9 +215,13 @@ export function makeCodexNativeSessions(options: {
               // past them does not spend the budget for this page.
               let pagesSpent = 0;
               let full = false;
+              let ended = false;
+              // A page with nothing to offer yet keeps reading, so a folder
+              // whose sessions sit behind many of other folders' is still
+              // reached; the skip bound alone stops that walk.
               for (
                 let page = 0;
-                pagesSpent < MAX_LISTED_PAGES && page < MAX_SKIPPED_PAGES;
+                (pagesSpent < MAX_LISTED_PAGES || offered.length === 0) && page < MAX_SKIPPED_PAGES;
                 page += 1
               ) {
                 let reachedBound = before === undefined;
@@ -262,12 +266,20 @@ export function makeCodexNativeSessions(options: {
                   });
                 }
                 if (reachedBound) pagesSpent += 1;
-                if (full || listed.nextCursor === null) break;
+                if (full) break;
+                if (listed.nextCursor === null) {
+                  ended = true;
+                  break;
+                }
                 cursor = listed.nextCursor;
               }
-              return offered
-                .sort(compareNativeSessionsNewestFirst)
-                .slice(0, MAX_OFFERED_NATIVE_SESSIONS);
+              const sorted = offered.sort(compareNativeSessionsNewestFirst);
+              return {
+                sessions: sorted.slice(0, MAX_OFFERED_NATIVE_SESSIONS),
+                // Reading stopped on a full page or on the page bounds, with
+                // Codex's list going on: the person may have older sessions.
+                more: !ended || sorted.length > MAX_OFFERED_NATIVE_SESSIONS,
+              };
             })
             .pipe(Effect.mapError(passRefusal("Codex's sessions could not be read."))),
     adopt: (input) => {

@@ -2967,8 +2967,10 @@ function makeClaudeNativeSessions(
                     .sort(compareNativeSessionsNewestFirst);
                   const offered: ProviderNativeSession[] = [];
                   for (const session of newest) {
-                    if (offered.length >= MAX_OFFERED_NATIVE_SESSIONS) break;
                     if (await heldByOctant(session.sessionId)) continue;
+                    // One more session the person may import is what `more` promises.
+                    if (offered.length >= MAX_OFFERED_NATIVE_SESSIONS)
+                      return { sessions: offered, more: true };
                     offered.push({
                       nativeSessionId: session.sessionId,
                       lastModified: session.lastModified,
@@ -2976,7 +2978,7 @@ function makeClaudeNativeSessions(
                       ...(session.gitBranch === undefined ? {} : { gitBranch: session.gitBranch }),
                     });
                   }
-                  return offered;
+                  return { sessions: offered, more: false };
                 },
                 catch: () => failure("unavailable", "Claude's sessions could not be read."),
               }),

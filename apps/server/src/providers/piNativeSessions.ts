@@ -43,10 +43,8 @@ import type {
   ProviderNativeSessionMessage,
 } from "@octant/provider-sdk/driver";
 import { Effect } from "effect";
-import { compareNativeSessionsNewestFirst, isNativeSessionAfterBound } from "./nativeSessionPaging";
+import { nativeSessionsPage } from "./nativeSessionPaging";
 
-/** How many of the person's sessions in a folder a thread is offered to start from. */
-const MAX_OFFERED_NATIVE_SESSIONS = 50;
 /** A session file larger than this is offered without its name rather than read whole. */
 const MAX_NAMED_SESSION_BYTES = 8 * 1024 * 1024;
 /** A session file larger than this is not copied: Octant refuses rather than truncates it. */
@@ -331,10 +329,7 @@ export function makePiNativeSessions(options: {
                   ...(title === undefined ? {} : { title }),
                 });
               }
-              return sessions
-                .filter((session) => isNativeSessionAfterBound(session, before))
-                .sort(compareNativeSessionsNewestFirst)
-                .slice(0, MAX_OFFERED_NATIVE_SESSIONS);
+              return nativeSessionsPage(sessions, before);
             },
             catch: () => failure("unavailable", "Pi's sessions could not be read."),
           }),
