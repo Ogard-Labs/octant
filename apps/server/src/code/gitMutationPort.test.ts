@@ -188,7 +188,7 @@ describe("GitMutationPort", () => {
     const root = temporaryDirectory();
     const repository = createRepository(root);
     const remote = join(root, "remote.git");
-    execFileSync("git", ["init", "--bare", remote], { stdio: "ignore" });
+    execFileSync("git", ["init", "--bare", "--initial-branch=main", remote], { stdio: "ignore" });
     git(repository, "remote", "add", "origin", remote);
     git(repository, "push", "--quiet", "origin", "main");
     const push = () =>
@@ -202,7 +202,7 @@ describe("GitMutationPort", () => {
 
     // Someone else moved the remote branch first.
     const elsewhere = join(root, "elsewhere");
-    execFileSync("git", ["clone", "--quiet", remote, elsewhere], { stdio: "ignore" });
+    execFileSync("git", ["clone", "--quiet", "--branch", "main", remote, elsewhere], { stdio: "ignore" });
     git(
       elsewhere,
       "-c",
