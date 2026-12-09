@@ -28,8 +28,10 @@ async function installInPage() {
       readonly signIn: (request: unknown) => Promise<unknown>;
     }>;
   };
-  const browserCreate = vi.fn(async () => ({ browser: "create" }));
-  const browserGet = vi.fn(async () => ({ browser: "get" }));
+  const browserCreate = vi.fn(
+    async (_options?: unknown): Promise<unknown> => ({ browser: "create" }),
+  );
+  const browserGet = vi.fn(async (_options?: unknown): Promise<unknown> => ({ browser: "get" }));
   const credentials = { create: browserCreate, get: browserGet };
   vi.stubGlobal("navigator", { credentials });
   vi.stubGlobal("PublicKeyCredential", FakePublicKeyCredential);

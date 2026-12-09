@@ -1174,10 +1174,7 @@ describe("desktop packaging boundary", () => {
         "/tmp/octant-stage/apps/desktop/node_modules/objc-js/prebuilds/darwin-x64",
         { recursive: true, force: true },
       ],
-      [
-        "/tmp/octant-stage/apps/desktop/node_modules/objc-js/src",
-        { recursive: true, force: true },
-      ],
+      ["/tmp/octant-stage/apps/desktop/node_modules/objc-js/src", { recursive: true, force: true }],
     ]);
   });
 
