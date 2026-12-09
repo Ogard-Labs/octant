@@ -559,6 +559,13 @@ export interface BrowserRuntimePort {
    * the person through relayed actions, which the service already knows of.
    */
   readonly onPersonInput?: (listener: (contextId: BrowserContextId) => void) => () => void;
+  /**
+   * A recording stopped taking frames on its own (its size bound, a resize, or
+   * another tab in front) while it waits for its stop.
+   */
+  readonly onRecordingEnded?: (
+    listener: (contextId: BrowserContextId, reason: BrowserRecordingTruncation) => void,
+  ) => () => void;
   /** Local input at the computer reclaimed a paired-device lease on this context. */
   readonly onPairedControlReclaimed?: (
     listener: (contextId: BrowserContextId) => void,

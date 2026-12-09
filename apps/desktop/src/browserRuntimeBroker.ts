@@ -23,7 +23,11 @@ import type { BrowserComponentReadBudget } from "@octant/host-runtime";
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { isAbsolute } from "node:path";
-import type { BrowserContextPolicy, BrowserProfileClearScope } from "@octant/contracts";
+import type {
+  BrowserContextPolicy,
+  BrowserProfileClearScope,
+  BrowserRecordingTruncation,
+} from "@octant/contracts";
 import {
   BROWSER_RESIZE_BOUNDS,
   BrowserActionKind,
@@ -73,6 +77,7 @@ const ROUTES = new Set([
   "/v1/contexts/gone",
   "/v1/contexts/person-input",
   "/v1/contexts/paired-control-reclaimed",
+  "/v1/contexts/recording-ended",
   "/v1/contexts/act",
   "/v1/contexts/inspect-secret-target",
   "/v1/contexts/type-secret",
@@ -102,6 +107,8 @@ interface BrokerEvents {
   readonly gone: Set<string>;
   readonly personInput: Set<string>;
   readonly pairedControlReclaimed: Set<string>;
+  /** Recordings that stopped on their own, by context, with why. */
+  readonly recordingEnded: Map<string, BrowserRecordingTruncation>;
 }
 
 export interface BrowserRuntimeBroker {
@@ -122,6 +129,7 @@ export async function startBrowserRuntimeBroker(
     gone: new Set<string>(),
     personInput: new Set<string>(),
     pairedControlReclaimed: new Set<string>(),
+    recordingEnded: new Map<string, BrowserRecordingTruncation>(),
   };
   // Once the app is quitting, its windows closing take their pages with them;
   // that is not the Browser runtime being lost, and the host must not record
@@ -134,6 +142,9 @@ export async function startBrowserRuntimeBroker(
   );
   const removePairedReclaimedListener = host.onPairedControlReclaimed((contextId) =>
     events.pairedControlReclaimed.add(contextId),
+  );
+  const removeRecordingEndedListener = host.onRecordingEnded((contextId, reason) =>
+    events.recordingEnded.set(contextId, reason),
   );
   let brokerUrl: string | undefined;
   const server = createServer((incoming, outgoing) => {
@@ -184,6 +195,7 @@ export async function startBrowserRuntimeBroker(
         removeGoneListener,
         removePersonInputListener,
         removePairedReclaimedListener,
+        removeRecordingEndedListener,
       ]) {
         try {
           unsubscribe();
@@ -334,6 +346,12 @@ async function handleBrokerRequest(
     const contextIds = [...events.pairedControlReclaimed];
     events.pairedControlReclaimed.clear();
     return Response.json({ contextIds });
+  }
+  // The recordings that stopped on their own since the last ask, once each.
+  if (url.pathname === "/v1/contexts/recording-ended") {
+    const ended = [...events.recordingEnded].map(([contextId, reason]) => ({ contextId, reason }));
+    events.recordingEnded.clear();
+    return Response.json({ ended });
   }
   const body = await jsonBody(request);
   if (body === undefined) return failure("invalid-request", 400);

@@ -1,3 +1,4 @@
+import { Schema } from "effect";
 import {
   decodePersistentBrowserOwnerStatus,
   decodePersistentBrowserContextCreated,
@@ -21,10 +22,11 @@ import {
 } from "@octant/contracts/browser-presentation";
 import { storedBrowserProfile } from "@octant/domain";
 import type { StoredBrowserProfile } from "@octant/contracts/browser-profiles";
-import type {
-  BrowserContextId,
-  BrowserContextPolicy,
-  BrowserThreadId,
+import {
+  BrowserRecordingTruncation,
+  type BrowserContextId,
+  type BrowserContextPolicy,
+  type BrowserThreadId,
 } from "@octant/contracts/browser-automation";
 import type { WindowId } from "@octant/contracts/shell";
 import {
@@ -178,6 +180,10 @@ export class DesktopBrowserRuntime implements BrowserRuntimePort {
   #personInputPoll: ReturnType<typeof setInterval> | undefined;
   readonly #pairedReclaimedListeners = new Set<(contextId: BrowserContextId) => void>();
   #pairedReclaimedPoll: ReturnType<typeof setInterval> | undefined;
+  readonly #recordingEndedListeners = new Set<
+    (contextId: BrowserContextId, reason: BrowserRecordingTruncation) => void
+  >();
+  #recordingEndedPoll: ReturnType<typeof setInterval> | undefined;
 
   constructor(options: DesktopBrowserRuntimeOptions) {
     const url = new URL(options.brokerUrl);
@@ -665,6 +671,48 @@ export class DesktopBrowserRuntime implements BrowserRuntimePort {
         this.#pairedReclaimedPoll = undefined;
       }
     };
+  }
+
+  onRecordingEnded(
+    listener: (contextId: BrowserContextId, reason: BrowserRecordingTruncation) => void,
+  ): () => void {
+    this.#recordingEndedListeners.add(listener);
+    this.#recordingEndedPoll ??= setInterval(
+      () => void this.#pollRecordingEnded(),
+      this.#eventPollIntervalMs,
+    );
+    this.#recordingEndedPoll.unref?.();
+    return () => {
+      this.#recordingEndedListeners.delete(listener);
+      if (this.#recordingEndedListeners.size === 0 && this.#recordingEndedPoll !== undefined) {
+        clearInterval(this.#recordingEndedPoll);
+        this.#recordingEndedPoll = undefined;
+      }
+    };
+  }
+
+  async #pollRecordingEnded(): Promise<void> {
+    try {
+      const payload = await this.#request<unknown>("/v1/contexts/recording-ended", {});
+      if (
+        typeof payload !== "object" ||
+        payload === null ||
+        !("ended" in payload) ||
+        !Array.isArray(payload.ended)
+      ) {
+        return;
+      }
+      for (const entry of payload.ended) {
+        if (typeof entry !== "object" || entry === null) continue;
+        const { contextId, reason } = entry as { contextId?: unknown; reason?: unknown };
+        if (typeof contextId !== "string" || !CONTEXT_ID_PATTERN.test(contextId)) continue;
+        if (!Schema.is(BrowserRecordingTruncation)(reason)) continue;
+        for (const listener of this.#recordingEndedListeners)
+          listener(contextId as BrowserContextId, reason);
+      }
+    } catch {
+      // The broker may be stopping. Ordinary availability checks own recovery.
+    }
   }
 
   async #pollPairedReclaimed(): Promise<void> {

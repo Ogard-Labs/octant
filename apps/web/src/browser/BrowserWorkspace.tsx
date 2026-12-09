@@ -30,6 +30,7 @@ import type {
   BrowserActionKind,
   BrowserActionRequest,
   BrowserCaptureNotKeptReason,
+  BrowserRecordingTruncation,
   BrowserCaptureId,
   BrowserContextId,
   BrowserProfile,
@@ -862,9 +863,17 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
   // The person's own recording runs until they stop it; its length shows in
   // words beside the shape of the Stop control, never in colour alone.
   const personRecording = activeContext && snapshot?.recording?.by === "person";
+  // A recording the Browser stopped on its own (its size bound, a resize,
+  // another tab) no longer grows: its length stops and the words say why,
+  // until Save recording keeps it.
+  const recordingEnded = personRecording ? snapshot?.recording?.ended : undefined;
   const recordingElapsed = useRecordingElapsed(
     personRecording ? snapshot?.recording?.startedAt : undefined,
+    recordingEnded?.at,
   );
+  const recordingEndedWhy =
+    recordingEnded === undefined ? undefined : recordingEndedWords(recordingEnded.reason);
+  const stopRecordingLabel = recordingEnded === undefined ? "Stop recording" : "Save recording";
   const driverLabel = takingOver
     ? "Taking over after the agent's current step"
     : personHasPage
@@ -890,10 +899,18 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
       ? `${driverLabel} · ${browserProfileLabel(profileChoiceOf(drivenProfile), accounts)}`
       : driverLabel;
   const controlLabel =
-    recordingElapsed === undefined ? drivenLabel : `Recording ${recordingElapsed} · ${drivenLabel}`;
+    recordingElapsed === undefined
+      ? drivenLabel
+      : recordingEndedWhy === undefined
+        ? `Recording ${recordingElapsed} · ${drivenLabel}`
+        : `Recording ended at ${recordingElapsed}: ${recordingEndedWhy} · ${drivenLabel}`;
   // The polite live region hears that a recording runs, not its length: the
   // length changes every second and would be read out again each time.
-  const announcedControlLabel = personRecording ? `Recording · ${drivenLabel}` : drivenLabel;
+  const announcedControlLabel = !personRecording
+    ? drivenLabel
+    : recordingEndedWhy === undefined
+      ? `Recording · ${drivenLabel}`
+      : `Recording ended: ${recordingEndedWhy} · ${drivenLabel}`;
 
   useEffect(() => {
     let active = true;
@@ -2104,7 +2121,7 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
             ? {
                 disabled: capturing,
                 icon: <Square aria-hidden="true" size={16} />,
-                label: "Stop recording",
+                label: stopRecordingLabel,
                 value: "record-stop",
               }
             : {
@@ -2539,13 +2556,15 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
         {!showsTrailing("recording") ? null : (
           <OctantIconButton
             disabled={capturing}
-            label="Stop recording"
+            label={stopRecordingLabel}
             onClick={() => void recordPage("record-stop")}
             size="icon-sm"
             title={
-              recordingElapsed === undefined
-                ? "Stop recording"
-                : `Stop recording (${recordingElapsed})`
+              recordingEndedWhy !== undefined
+                ? `Recording ended at ${recordingElapsed ?? "0:00"}: ${recordingEndedWhy}. Save recording`
+                : recordingElapsed === undefined
+                  ? "Stop recording"
+                  : `Stop recording (${recordingElapsed})`
             }
             type="button"
           >
@@ -3217,17 +3236,35 @@ function makeAction(scope: BrowserThreadScope): ToolActionRequest {
 }
 
 /** How long the person's recording has run, as m:ss, ticking each second; undefined when none runs. */
-function useRecordingElapsed(startedAt: string | undefined): string | undefined {
+function useRecordingElapsed(
+  startedAt: string | undefined,
+  endedAt: string | undefined,
+): string | undefined {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
-    if (startedAt === undefined) return;
+    if (startedAt === undefined || endedAt !== undefined) return;
     setNow(Date.now());
     const timer = setInterval(() => setNow(Date.now()), 1_000);
     return () => clearInterval(timer);
-  }, [startedAt]);
+  }, [startedAt, endedAt]);
   if (startedAt === undefined) return undefined;
-  const seconds = Math.max(0, Math.floor((now - Date.parse(startedAt)) / 1_000));
+  const until = endedAt === undefined ? now : Date.parse(endedAt);
+  const seconds = Math.max(0, Math.floor((until - Date.parse(startedAt)) / 1_000));
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
+}
+
+function recordingEndedWords(reason: BrowserRecordingTruncation): string {
+  switch (reason) {
+    case "size-limit":
+      return "it reached its size limit";
+    case "viewport-changed":
+      return "the page changed size";
+    case "tab-changed":
+      return "another tab came to the front";
+    case "duration-limit":
+    case "frame-limit":
+      return "it reached its length limit";
+  }
 }
 
 function statusLabel(status: BrowserWorkspaceStatus): string {

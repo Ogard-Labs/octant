@@ -11,6 +11,7 @@ import {
   BrowserObservation,
   BrowserThreadId,
   BrowserDownloadSource,
+  BrowserRecordingTruncation,
   MAX_BROWSER_THREAD_CONTEXTS,
   MAX_BROWSER_UPLOAD_FILE_COUNT_LIMIT,
 } from "./browserAutomation";
@@ -267,12 +268,16 @@ export const BrowserAutomationSnapshot = Schema.Struct({
   ),
   /**
    * The page's one running recording: who records it and since when. The
-   * person's recording wins over an agent's.
+   * person's recording wins over an agent's. `ended` says it stopped taking
+   * frames on its own, when and why; it is kept at its stop as before.
    */
   recording: Schema.optional(
     Schema.Struct({
       by: Schema.Literals(["agent", "person"]),
       startedAt: UtcTimestamp,
+      ended: Schema.optional(
+        Schema.Struct({ at: UtcTimestamp, reason: BrowserRecordingTruncation }),
+      ),
     }),
   ),
   /** Returned to the person-paired device that opened a live lease through Take over. */

@@ -19,8 +19,10 @@ const contextId = "10000000-0000-4000-8000-000000000001";
 
 function host() {
   const personInput: Array<(contextId: string) => void> = [];
+  const recordingEnded: Array<(contextId: string, reason: string) => void> = [];
   return {
     personInput,
+    recordingEnded,
     runPageScript: vi.fn(
       async (
         _command: import("@octant/contracts/browser-page-script").BrowserPageScriptNativeCommand,
@@ -48,6 +50,10 @@ function host() {
       return () => undefined;
     }),
     onPairedControlReclaimed: vi.fn(() => () => undefined),
+    onRecordingEnded: (listener: (contextId: string, reason: string) => void) => {
+      recordingEnded.push(listener);
+      return () => undefined;
+    },
     available: () => true,
     act: vi.fn(async () => ({ url: "https://example.com/" })),
     peek: vi.fn(async () => ({
@@ -484,6 +490,24 @@ describe("BrowserRuntimeBroker", () => {
         request(broker.url, "wrong", {}, "v1/contexts/person-input"),
       );
       expect(refused.status).toBe(401);
+    } finally {
+      await broker.close();
+    }
+  });
+
+  it("reports a recording that stopped on its own once, with why, to the server that asks", async () => {
+    const surface = host();
+    const broker = await startBrowserRuntimeBroker(surface as never);
+    try {
+      surface.recordingEnded[0]?.(contextId, "size-limit");
+      const ask = async () =>
+        (
+          await broker.fetchForTest(
+            request(broker.url, broker.token, {}, "v1/contexts/recording-ended"),
+          )
+        ).json();
+      expect(await ask()).toEqual({ ended: [{ contextId, reason: "size-limit" }] });
+      expect(await ask()).toEqual({ ended: [] });
     } finally {
       await broker.close();
     }

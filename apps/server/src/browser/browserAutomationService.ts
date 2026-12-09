@@ -47,6 +47,7 @@ import type {
   BrowserContextPolicy,
   BrowserContextRecord,
   BrowserObservation,
+  BrowserRecordingTruncation,
   BrowserThreadId,
   BrowserWorkspaceStatus,
   StoredBrowserProfile,
@@ -308,7 +309,13 @@ interface OwnedContext {
    * recording asked for while the person records runs nothing, and the
    * person's Record stops the agent's without keeping it.
    */
-  recording: { readonly by: BrowserCaptureTaker; readonly startedAt: string } | undefined;
+  recording:
+    | {
+        readonly by: BrowserCaptureTaker;
+        readonly startedAt: string;
+        readonly ended?: { readonly at: string; readonly reason: BrowserRecordingTruncation };
+      }
+    | undefined;
   /** Why the agent's current recording will not be kept, told on its stop. */
   agentRecordingNotKept: "person-recording" | "person-started-recording" | undefined;
   /** The page's start is in the journal and its end is not yet. */
@@ -566,6 +573,7 @@ export class BrowserAutomationService {
   readonly #pairedPageEnded = new Set<(contextId: BrowserContextId) => void>();
   readonly #pairedSignInSettled = new Set<(contextId: BrowserContextId) => void>();
   readonly #removePairedReclaimedListener: (() => void) | undefined;
+  readonly #removeRecordingEndedListener: (() => void) | undefined;
   readonly #expiredContexts = new Map<
     BrowserContextId,
     {
@@ -618,6 +626,13 @@ export class BrowserAutomationService {
     this.#removePersonInputListener = this.#runtime.onPersonInput?.((contextId) => {
       const owned = this.#contexts.get(contextId);
       if (owned !== undefined) this.#notePersonInput(owned);
+    });
+    // A recording that stopped on its own says so until its stop keeps it, so
+    // the pane stops counting a length the recording no longer has.
+    this.#removeRecordingEndedListener = this.#runtime.onRecordingEnded?.((contextId, reason) => {
+      const owned = this.#contexts.get(contextId);
+      if (owned?.recording === undefined || owned.recording.ended !== undefined) return;
+      owned.recording = { ...owned.recording, ended: { at: this.#clock(), reason } };
     });
     this.#removePairedReclaimedListener = this.#runtime.onPairedControlReclaimed?.((contextId) => {
       this.#reclaimPairedLease(contextId);
@@ -3063,8 +3078,6 @@ export class BrowserAutomationService {
     return undefined;
   }
 
-  /** A recording's start: the person's frame rate, and the frame check only under Strict. */
-
   /**
    * A recording's start: the person's frame rate and size limit, and the frame
    * check only under Strict.
@@ -4044,6 +4057,7 @@ export class BrowserAutomationService {
     this.#removeProcessExitListener?.();
     this.#removePersonInputListener?.();
     this.#removePairedReclaimedListener?.();
+    this.#removeRecordingEndedListener?.();
     for (const contextId of this.#downloadPermissions.keys())
       this.#releaseDownloadPermissions(contextId);
     for (const contextId of this.#stagedUploads.keys()) this.#releaseUploads(contextId);
@@ -5410,6 +5424,14 @@ function snapshot(owned: OwnedContext): BrowserAutomationSnapshot {
           recording: {
             by: owned.recording.by,
             startedAt: owned.recording.startedAt as UtcTimestamp,
+            ...(owned.recording.ended === undefined
+              ? {}
+              : {
+                  ended: {
+                    at: owned.recording.ended.at as UtcTimestamp,
+                    reason: owned.recording.ended.reason,
+                  },
+                }),
           },
         }),
   };

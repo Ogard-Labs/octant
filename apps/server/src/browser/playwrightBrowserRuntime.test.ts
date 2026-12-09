@@ -902,6 +902,8 @@ describe("PlaywrightBrowserRuntime", () => {
 
   it("ends a recording when the batch opens another tab, and keeps the recorded tab's address", async () => {
     const { checks, recorder, runtime } = await recordingHarness();
+    const ended: Array<readonly [string, string]> = [];
+    runtime.onRecordingEnded((contextId, reason) => ended.push([String(contextId), reason]));
     recorder.frame();
     await vi.waitFor(() => expect(checks.pending).toBe(1));
     checks.settle(false);
@@ -922,6 +924,8 @@ describe("PlaywrightBrowserRuntime", () => {
       url: "https://example.com/start",
       title: "first",
     });
+    // The service hears of the cut as it happens, once, not only at the stop.
+    expect(ended).toEqual([[String(firstId), "tab-changed"]]);
   });
 
   it("ends the screencast when the context closes while a recording waits for its first frame", async () => {

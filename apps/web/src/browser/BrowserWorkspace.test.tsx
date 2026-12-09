@@ -1707,6 +1707,44 @@ describe("BrowserWorkspace", () => {
       expect(await moreActionNames()).toContain("Record");
     });
 
+    it("stops counting and says why when a recording ended on its own, and saves it there", async () => {
+      const startedAt = new Date(Date.now() - 600_000);
+      const answer = () =>
+        ({
+          status: "running",
+          threadId,
+          context: { ...context, presentation: "headless" },
+          observation: observation(),
+          evidence: [],
+          recording: {
+            by: "person",
+            startedAt: startedAt.toISOString(),
+            ended: {
+              at: new Date(startedAt.getTime() + 42_000).toISOString(),
+              reason: "size-limit",
+            },
+          },
+        }) as any;
+      const takeCapture = vi.fn(async () => answer());
+      const browser = withContext(takeCapture);
+      vi.mocked(browser.inspectThread).mockImplementation(async () => answer());
+      render(<BrowserWorkspace client={browser} tab={tab} />);
+      const save = await screen.findByRole("button", { name: "Save recording" });
+      // Ten minutes after it started, the length is still the 42 seconds it ran.
+      expect(save).toHaveAttribute(
+        "title",
+        "Recording ended at 0:42: it reached its size limit. Save recording",
+      );
+      expect(screen.queryByRole("button", { name: "Stop recording" })).not.toBeInTheDocument();
+      await userEvent.click(save);
+      await waitFor(() =>
+        expect(takeCapture).toHaveBeenCalledWith({
+          threadId,
+          request: expect.objectContaining({ kind: "record-stop" }),
+        }),
+      );
+    });
+
     it("is absent when the client cannot keep a capture", async () => {
       render(<BrowserWorkspace client={withContext()} tab={tab} />);
       expect(await screen.findByRole("button", { name: "More Browser actions" })).toBeVisible();

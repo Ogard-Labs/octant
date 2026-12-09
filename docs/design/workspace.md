@@ -2358,7 +2358,9 @@ A recording, the agent's or the person's, sits in the strip and the panel like
 a screenshot, still, with a play mark and its length, and plays when the person
 opens it. More also holds **Record** (a video-camera icon; a Shift-click on
 Screenshot records too), and while the person records, a **Stop recording**
-button sits in the toolbar with the elapsed length in its label.
+button sits in the toolbar with the elapsed length in its label; a recording
+the Browser stops on its own stops counting, says why, and the button reads
+**Save recording**.
 The rules are in [Browser captures](browser-captures.md),
 [Marking up a capture](browser-captures.md#marking-up-a-capture) and
 [Proof](browser-captures.md#proof). The iOS Simulator and Android emulator are separate device destinations. An

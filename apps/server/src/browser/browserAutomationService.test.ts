@@ -3245,6 +3245,49 @@ describe("BrowserAutomationService", () => {
         expect(stopped.recording).toBeUndefined();
       });
 
+      it("says when and why a recording stopped on its own, and keeps it at its stop as before", async () => {
+        let ended: ((contextId: BrowserContextId, reason: "size-limit") => void) | undefined;
+        const captures = { keep: keep() };
+        const { runtime, service } = harness({
+          captures,
+          wrapRuntime: (base) => ({
+            ...base,
+            onRecordingEnded: (listener) => {
+              ended = listener;
+              return () => {
+                ended = undefined;
+              };
+            },
+          }),
+        });
+        await service.create({ windowId, threadId: threadOne, action: action(), policy });
+        await service.act({
+          windowId,
+          request: request({ kind: "record-start" }),
+          capturedBy: "person",
+        });
+        ended?.(contextOne, "size-limit");
+        expect(service.inspect(windowId, threadOne, contextOne).recording).toEqual({
+          by: "person",
+          startedAt: expect.any(String),
+          ended: { at: expect.any(String), reason: "size-limit" },
+        });
+        vi.mocked(runtime.act).mockResolvedValueOnce({
+          url: "https://example.com/start",
+          title: "Thread one",
+          recording: { ...recorded, truncated: "size-limit" },
+        });
+        const stopped = await service.act({
+          windowId,
+          request: request({ kind: "record-stop" }),
+          capturedBy: "person",
+        });
+        expect(captures.keep).toHaveBeenCalledWith(
+          expect.objectContaining({ dataUrl: recorded.dataUrl, takenBy: "person" }),
+        );
+        expect(stopped.recording).toBeUndefined();
+      });
+
       it("runs the agent's recorded call without a recording while the person records", async () => {
         const captures = { keep: keep() };
         const { runtime, service } = harness({ captures });

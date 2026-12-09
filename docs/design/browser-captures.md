@@ -788,14 +788,25 @@ attached the same way.
   caller that names no one.
 - **The person's Record.** More Browser actions holds **Record** after
   Screenshot (a video-camera icon), and a Shift-click on Screenshot records
-  instead of taking a picture. While the person's recording runs, a **Stop
+  instead of taking a picture. Three paths start a recording: Record in More,
+  by pointer or by the keyboard alone (the arrow keys to Record, then Enter);
+  a Shift-click on Screenshot; and Shift+Enter on Screenshot. The menu's own
+  click carries no Shift from the keyboard, so the pane reads it from the
+  Enter key. While the person's recording runs, a **Stop
   recording** button sits in the toolbar before the status icon, folding into
   More like the other trailing buttons, More's item reads Stop recording, and
   the pane's control label starts with "Recording" and the elapsed length, so
   the state is shown in a word and a shape, never colour alone. A screen
   reader hears "Recording" when it starts, not the length, which changes
   every second. The agent's recording is stopped only once nothing can refuse
-  the person's start, so a refused Record leaves the agent's running. The person's
+  the person's start, so a refused Record leaves the agent's running. A
+  recording the Browser stops on its own (its size limit, a resize, another
+  tab in front) stops counting: the label reads "Recording ended at m:ss" and
+  why in words, the button reads **Save recording**, and the screen reader
+  hears that it ended and why. The host learns of the stop as it happens
+  (`recording.ended` on the Browser state, with when and why) rather than at
+  the stop, and the recording is still kept when the person saves it, under
+  the page it showed then. The person's
   recording obeys the bounds above and is kept as the agent's is, under the
   person's name.
 - **One recording a page; the person's wins** (maintainer decision,
