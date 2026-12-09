@@ -834,40 +834,42 @@ function cutPathSegments(path: string): ReadonlyArray<string> {
 const ANY_POSITION = "[]";
 
 /**
- * The segments of the delivery path a placeholder reads, spelled as the data's
- * `cut` list spells them; `{{request}}` reads every part, so it has none.
- */
-function placeholderSegments(name: string): ReadonlyArray<string> | undefined {
-  if ((WHOLE_PLACEHOLDERS as ReadonlyArray<string>).includes(name))
-    return name === "request" ? undefined : [name];
-  const expression = readWebhookExpression(name);
-  if (expression === undefined) return undefined;
-  if (expression.kind !== "body") return [expression.kind, expression.name];
-  return [
-    "body",
-    ...expression.path.flatMap((segment) =>
-      segment.each ? [segment.name, ANY_POSITION] : [segment.name],
-    ),
-  ];
-}
-
-/**
  * Whether a placeholder reads anything a cut or loss touched: one path holds
- * the other. A cut path near its length bound may have lost its end, so its
- * last segment is matched as the start of a name.
+ * the other. `{{request}}` reads every part. A header or query name may hold
+ * dots and brackets, so it is matched whole. A cut path near its length bound
+ * may have lost its end, so its last part is matched as the start of a name.
  */
 function placeholderTouchesCut(name: string, cut: ReadonlyArray<string>): boolean {
-  const own = placeholderSegments(name);
-  if (own === undefined) return cut.length > 0;
+  const shortened = (entry: string) => serializedLength(entry) > CUT_PATH_MAX - 4;
+  if (name === "request") return cut.length > 0;
+  const whole = (WHOLE_PLACEHOLDERS as ReadonlyArray<string>).includes(name);
+  const expression = whole ? undefined : readWebhookExpression(name);
+  if (!whole && expression === undefined) return cut.length > 0;
+  if (expression !== undefined && expression.kind !== "body") {
+    const path = `${expression.kind}.${expression.name}`;
+    return cut.some(
+      (entry) =>
+        entry === expression.kind || entry === path || (shortened(entry) && path.startsWith(entry)),
+    );
+  }
+  // The path spelled as the data's `cut` list spells it, `[]` meeting any position.
+  const own =
+    expression === undefined
+      ? [name]
+      : [
+          "body",
+          ...expression.path.flatMap((segment) =>
+            segment.each ? [segment.name, ANY_POSITION] : [segment.name],
+          ),
+        ];
   return cut.some((entry) => {
     const other = cutPathSegments(entry);
-    const shortened = serializedLength(entry) > CUT_PATH_MAX - 4;
     const shared = Math.min(own.length, other.length);
     return own.slice(0, shared).every((segment, index) => {
       const theirs = other[index] ?? "";
       if (segment === theirs) return true;
       if (segment === ANY_POSITION && /^[0-9]+$/.test(theirs)) return true;
-      if (!shortened || index !== other.length - 1) return false;
+      if (!shortened(entry) || index !== other.length - 1) return false;
       return segment === ANY_POSITION ? /^[0-9]*$/.test(theirs) : segment.startsWith(theirs);
     });
   });

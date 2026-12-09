@@ -536,6 +536,21 @@ describe("a webhook routine's placeholders", () => {
       );
     });
 
+    it("a header and a query with dots in their names whose values the shrink cut", () => {
+      const dotted = {
+        ...delivery,
+        headers: { "x.long": "h".repeat(20_000) },
+        query: { "a.b": "q".repeat(15_000) },
+      };
+      const data = webhookEventData(dotted, undefined, 20_000);
+      expect((JSON.parse(data) as { cut: ReadonlyArray<string> }).cut).toEqual(
+        expect.arrayContaining(["headers.x.long", "query.a.b"]),
+      );
+      expect(fillWebhookPlaceholders("{{headers.x.long}} {{query.a.b}}", data, frame)).toContain(
+        "These placeholders read a part that was cut or lost, so their values may be incomplete: {{headers.x.long}}, {{query.a.b}}.",
+      );
+    });
+
     it("a placeholder outside every cut part still reads as absent", () => {
       const data = webhookEventData({ ...delivery, cut: ["headers"] }, undefined);
       expect(fillWebhookPlaceholders("{{body.missing}}", data, frame)).toContain(
