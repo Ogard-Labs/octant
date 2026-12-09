@@ -6,7 +6,7 @@ import type { BrowserThreadId } from "@octant/contracts";
 import type { OctantHostBridge } from "../shell/hostBridge";
 import { describe, expect, it, vi } from "vitest";
 import { CodePullRequestPane } from "./CodePullRequestPane";
-import { codeClient, ids, scope } from "./CodeDeliveryPane.test-fixtures";
+import { codeClient, gitObservation, ids, scope } from "./CodeDeliveryPane.test-fixtures";
 
 function observedReview(
   overrides: Partial<Extract<CodePullRequestReview, { state: "observed" }>> = {},
@@ -40,6 +40,95 @@ function observedReview(
 }
 
 describe("CodePullRequestPane", () => {
+  it("one action commits staged files, pushes and creates, and stops at the first failure", async () => {
+    const git = {
+      observation: gitObservation,
+      deliveryBranch: "feature/delivery",
+      baseBranch: "development",
+      remote: "origin",
+      createGitOperationId: () => ids.git as never,
+    };
+    const run = (pushState: "completed" | "rejected") => {
+      const client = codeClient();
+      client.executeOperation = vi.fn(async (command: { readonly kind: string }) =>
+        command.kind === "observe-git"
+          ? gitObservation
+          : command.kind === "commit-git" || command.kind === "push-git"
+            ? ({
+                kind: "git-mutation-state",
+                operationId: ids.operation,
+                gitOperationId: ids.git,
+                mutation: command.kind === "commit-git" ? "commit" : "push",
+                state: command.kind === "push-git" ? pushState : "completed",
+              } as never)
+            : ({
+                kind: "pull-request-state",
+                operationId: ids.operation,
+                state: "created",
+                number: 183,
+                url: "https://github.com/octant/octant/pull/183",
+                headRepository: "octant/octant",
+                headBranch: "feature/delivery",
+                baseRepository: "octant/octant",
+                baseBranch: "development",
+              } as never),
+      ) as never;
+      const view = render(
+        <CodePullRequestPane
+          client={client}
+          createOperationId={() => ids.operation as never}
+          executionPolicy="full-access"
+          git={git}
+          scope={scope}
+        />,
+      );
+      fireEvent.change(screen.getByLabelText("Pull request title"), {
+        target: { value: "Deliver Code panes" },
+      });
+      fireEvent.change(screen.getByLabelText("Pull request body"), {
+        target: { value: "Adds the panes." },
+      });
+      // The unstaged file stays out, and the form says so.
+      expect(screen.getByText(/Unstaged and untracked files are left out/)).toBeVisible();
+      fireEvent.click(screen.getByRole("button", { name: "Commit, push and create pull request" }));
+      return { client, view };
+    };
+
+    const ok = run("completed");
+    expect(await screen.findByRole("link", { name: "Open pull request #183" })).toBeVisible();
+    const kinds = (ok.client.executeOperation as ReturnType<typeof vi.fn>).mock.calls.map(
+      ([command]) => (command as { readonly kind: string }).kind,
+    );
+    expect(kinds).toEqual(["commit-git", "observe-git", "push-git", "create-pull-request"]);
+    expect(ok.client.executeOperation).toHaveBeenCalledWith(
+      expect.objectContaining({
+        kind: "commit-git",
+        message: "Deliver Code panes\n\nAdds the panes.",
+        stagedSummary: [{ path: "src/staged.ts", index: "M", worktree: " " }],
+      }),
+    );
+    expect(ok.client.executeOperation).toHaveBeenCalledWith(
+      expect.objectContaining({
+        kind: "push-git",
+        remote: "origin",
+        localRef: "refs/heads/feature/delivery",
+        remoteRef: "refs/heads/feature/delivery",
+        authorization: { kind: "full-access" },
+      }),
+    );
+    ok.view.unmount();
+
+    const refused = run("rejected");
+    expect(
+      await screen.findByText(
+        /Committed the staged files\. The push did not complete\..*No pull request was opened\./,
+      ),
+    ).toBeVisible();
+    expect(refused.client.executeOperation).not.toHaveBeenCalledWith(
+      expect.objectContaining({ kind: "create-pull-request" }),
+    );
+  });
+
   it("creates with a stable idempotency key and renders retry-safe existing metadata", async () => {
     const client = codeClient();
     client.executeOperation = vi.fn(

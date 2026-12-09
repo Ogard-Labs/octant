@@ -290,6 +290,7 @@ import {
   createCodeAppManagedTools,
   type CodeAppManagedToolsOptions,
   type CodeDeviceApprovalEffect,
+  type PullRequestCreateCommands,
   type PullRequestToolCommand,
 } from "./codeAppManagedTools";
 import type { CodePlannerToolPort } from "./codePlannerTools";
@@ -3407,6 +3408,21 @@ export function approvalPrompt(
   pullRequestTarget: ApprovalContext["pullRequestTarget"],
   hunkDetail?: string,
 ): { readonly message: string; readonly detail: string } {
+  const wording = approvalWording(effect, thread, checkout, pullRequestTarget, hunkDetail);
+  return {
+    message: wording.message,
+    detail: boundApprovalDetail(`${wording.effectDetail}\n\n${wording.scope}`),
+  };
+}
+
+/** What one approval names: its question, the act in full, and the thread and branch it acts in. */
+function approvalWording(
+  effect: CodeOperationApprovalRequest["effect"],
+  thread: CodeThread,
+  checkout: CodeCheckoutIdentity,
+  pullRequestTarget: ApprovalContext["pullRequestTarget"],
+  hunkDetail?: string,
+): { readonly message: string; readonly effectDetail: string; readonly scope: string } {
   const head =
     checkout.head.kind === "branch"
       ? `Branch: ${checkout.head.name}`
@@ -3648,7 +3664,7 @@ export function approvalPrompt(
         throw new TypeError("Unsupported Code approval effect.");
     }
   }
-  return { message, detail: boundApprovalDetail(`${effectDetail}\n\n${scope}`) };
+  return { message, effectDetail, scope };
 }
 
 /**
@@ -6338,6 +6354,133 @@ class RuntimeTurnController implements CodeOperationTurnPort {
   }
 
   /**
+   * The approvals for one agent `create` below Full access. Octant's own tools
+   * show no card outside Strict (maintainer decision, 2026-12-07): there the
+   * host mints the push's and the pull request's one-use approvals without
+   * asking, each bound exactly as `#askPullRequestApproval` binds one, so
+   * `#authorize` still checks each command against its own receipt. That path
+   * covers only a fast-forward push of the thread's own branch, never its
+   * base. Under Strict, or where Strict cannot be read, one card names every
+   * act, and the person's answer mints one approval per command.
+   */
+  async #askPullRequestCreateApproval(
+    active: ActiveTurn,
+    commands: PullRequestCreateCommands,
+    signal?: AbortSignal,
+  ): Promise<
+    | {
+        readonly status: "approved";
+        readonly push?: CodeApprovalId;
+        readonly create: CodeApprovalId;
+        readonly labels?: CodeApprovalId;
+      }
+    | { readonly status: "denied" | "cancelled" | "expired" | "unavailable" | "too-large" }
+  > {
+    const store = this.#approvalStore;
+    if (store === undefined) return { status: "unavailable" };
+    const create = commands.create;
+    const thread = this.#options.persistence.readCodeThread(create.threadId);
+    const checkout = this.#options.persistence.readCodeCheckout(create.checkoutId);
+    const sameScope = (command: { readonly threadId: unknown; readonly checkoutId: unknown }) =>
+      String(command.threadId) === String(create.threadId) &&
+      String(command.checkoutId) === String(create.checkoutId);
+    if (
+      thread === undefined ||
+      checkout === undefined ||
+      String(thread.id) !== String(active.thread.id) ||
+      thread.checkoutId !== checkout.id ||
+      thread.lifecycle !== "active" ||
+      checkout.availability !== "available" ||
+      (commands.push !== undefined && !sameScope(commands.push)) ||
+      (commands.labels !== undefined && !sameScope(commands.labels)) ||
+      !(await this.#options.windowAccess.canAccessProject(active.windowId, thread.projectId))
+    ) {
+      return { status: "unavailable" };
+    }
+    const push = commands.push;
+    if (push !== undefined) {
+      const own = `refs/heads/${thread.deliveryTarget.branchIntent}`;
+      if (
+        push.force !== undefined ||
+        push.localRef !== own ||
+        push.remoteRef !== own ||
+        thread.deliveryTarget.branchIntent === thread.deliveryTarget.proposedBaseBranch ||
+        thread.deliveryTarget.branchIntent === create.baseBranch
+      ) {
+        return { status: "unavailable" };
+      }
+    }
+    const asks = this.#strict(active.thread.id);
+    const ordered = [
+      ...(push === undefined ? [] : [push]),
+      create,
+      ...(asks && commands.labels !== undefined ? [commands.labels] : []),
+    ];
+    const bound: Array<{
+      readonly effect: CodeOperationApprovalRequest["effect"];
+      readonly contextDigest: string;
+      readonly wording: ReturnType<typeof approvalWording>;
+    }> = [];
+    for (const command of ordered) {
+      const context = await approvalContext(this.#options, command, thread, checkout);
+      if (context === undefined) return { status: "unavailable" };
+      const effect: CodeOperationApprovalRequest["effect"] = { kind: "operation", command };
+      bound.push({
+        effect,
+        contextDigest: approvalContextDigest(context),
+        wording: approvalWording(effect, thread, checkout, context.pullRequestTarget),
+      });
+    }
+    if (asks) {
+      const scope = bound[0]?.wording.scope ?? "";
+      const shown = [
+        push === undefined
+          ? "Open this pull request?"
+          : "Push this branch and open a pull request?",
+        boundApprovalDetail(
+          [
+            ...bound.map((entry) => `${entry.wording.message}\n${entry.wording.effectDetail}`),
+            scope,
+          ].join("\n\n"),
+        ),
+      ].join("\n");
+      const summary = boundProviderSummary(shown);
+      if (summary === undefined) return { status: "unavailable" };
+      // The approval authorizes the full title and body, so the person must be
+      // able to read all of it.
+      if (summary !== shown.trim()) return { status: "too-large" };
+      const outcome = await this.#askToolApproval(active, summary, undefined, signal);
+      if (outcome !== "approved") return { status: outcome };
+    }
+    try {
+      const ids = bound.map(
+        (entry) =>
+          store.issue({
+            windowId: active.windowId,
+            effect: entry.effect,
+            contextDigest: entry.contextDigest,
+          })?.approvalId,
+      );
+      if (ids.some((id) => id === undefined)) return { status: "unavailable" };
+      const [first, second, third] = ids;
+      const pushId = push === undefined ? undefined : first;
+      const createId = push === undefined ? first : second;
+      const labelsId =
+        asks && commands.labels !== undefined ? (push === undefined ? second : third) : undefined;
+      if (createId === undefined) return { status: "unavailable" };
+      return {
+        status: "approved",
+        create: createId,
+        ...(pushId === undefined ? {} : { push: pushId }),
+        ...(labelsId === undefined ? {} : { labels: labelsId }),
+      };
+    } catch {
+      // Host time recovery refuses to mint approvals; the change stays refused.
+      return { status: "unavailable" };
+    }
+  }
+
+  /**
    * The wording and binding context of one device approval. A Simulator,
    * emulator, or device effect is asked only while the turn's posture decides
    * effects by approval; a device lease is asked under every posture, Full
@@ -7412,7 +7555,23 @@ class RuntimeTurnController implements CodeOperationTurnPort {
           },
           pullRequestApproval: {
             request: (command, signal) => this.#askPullRequestApproval(active, command, signal),
+            requestCreate: (commands, signal) =>
+              this.#askPullRequestCreateApproval(active, commands, signal),
           },
+          // A server thread's Git runs on its server, which this host's Git
+          // cannot read; `create` then pushes and lets Git answer.
+          remoteBranchHead: async (input, signal) =>
+            active.serverTools !== undefined || active.serverPlacement !== undefined
+              ? { status: "unavailable" }
+              : this.#git.remoteHead(
+                  {
+                    checkoutRoot: active.checkoutRoot,
+                    remote: input.remote,
+                    remoteRef: input.remoteRef,
+                    executionPolicy: active.thread.executionPolicy,
+                  },
+                  signal,
+                ),
           standingMerge: () => {
             const current = this.#effectiveThread(active.windowId, active.thread.id);
             return current === undefined

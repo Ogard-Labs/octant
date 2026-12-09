@@ -34,6 +34,7 @@ import {
   CODE_PULL_REQUEST_TOOL_NAME,
   CODE_TERMINAL_TOOL_NAME,
   createCodeAppManagedTools,
+  type PullRequestCreateCommands,
 } from "./codeAppManagedTools";
 
 const windowId = "10000000-0000-4000-8000-000000000001" as WindowId;
@@ -4577,29 +4578,86 @@ describe("the pull request as an agent tool", () => {
     projectAllowsComments?: () => boolean,
     threadReadOutsideContent?: () => boolean,
     linkedIssues?: () => ReadonlyArray<LinkedIssueRef>,
+    git: {
+      readonly head?:
+        | { readonly kind: "branch"; readonly name: string }
+        | { readonly kind: "detached" };
+      readonly remote?: "current" | "behind" | "absent";
+      readonly push?: "completed" | "rejected";
+      readonly labels?: "added" | "label-not-found";
+      readonly strict?: boolean;
+    } = {},
   ) {
     const request = vi.fn(async () =>
       answer === "approved"
         ? ({ status: "approved", approvalId } as never)
         : ({ status: "denied" } as const),
     );
+    const requestCreate = vi.fn(async (commands: PullRequestCreateCommands) =>
+      answer === "approved"
+        ? ({
+            status: "approved",
+            ...(commands.push === undefined ? {} : { push: pushApprovalId }),
+            create: approvalId,
+            ...(commands.labels === undefined || git.strict !== true
+              ? {}
+              : { labels: labelsApprovalId }),
+          } as never)
+        : ({ status: "denied" } as const),
+    );
+    const remoteBranchHead = vi.fn(async () =>
+      git.remote === "current"
+        ? ({ status: "found", oid: headOid } as const)
+        : git.remote === "behind"
+          ? ({ status: "found", oid: "c".repeat(40) } as const)
+          : ({ status: "absent" } as const),
+    );
     const executeOperation = vi.fn(
       async (_windowId: WindowId, command: CodeOperationCommand): Promise<CodeOperationResult> =>
-        ({
-          kind: "pull-request-state",
-          operationId: command.operationId,
-          state: command.kind === "create-pull-request" ? "created" : "existing",
-          number: 42,
-          url: "https://github.com/octant/octant/pull/42",
-          headRepository: "octant",
-          headBranch: "feature/tools",
-          baseRepository: "octant/octant",
-          baseBranch:
-            command.kind === "create-pull-request"
-              ? (command.baseBranch ?? "development")
-              : "development",
-          ...("draft" in command && command.draft !== undefined ? { draft: command.draft } : {}),
-        }) as never,
+        command.kind === "observe-git"
+          ? ({
+              kind: "git-observed",
+              operationId: command.operationId,
+              gitOperationId: command.gitOperationId,
+              head:
+                git.head?.kind === "detached"
+                  ? { kind: "detached", oid: headOid }
+                  : { kind: "branch", name: git.head?.name ?? "feature/tools", oid: headOid },
+              stateToken: "d".repeat(64),
+            } as never)
+          : command.kind === "push-git"
+            ? ({
+                kind: "git-mutation-state",
+                operationId: command.operationId,
+                gitOperationId: command.gitOperationId,
+                mutation: "push",
+                state: git.push ?? "completed",
+                ...(git.push === "rejected" ? { reason: "index-locked" } : {}),
+              } as never)
+            : command.kind === "update-pull-request" && git.labels === "label-not-found"
+              ? ({
+                  kind: "pull-request-state",
+                  operationId: command.operationId,
+                  state: "unavailable",
+                  failureCode: "label-not-found",
+                } as never)
+              : ({
+                  kind: "pull-request-state",
+                  operationId: command.operationId,
+                  state: command.kind === "create-pull-request" ? "created" : "existing",
+                  number: 42,
+                  url: "https://github.com/octant/octant/pull/42",
+                  headRepository: "octant",
+                  headBranch: "feature/tools",
+                  baseRepository: "octant/octant",
+                  baseBranch:
+                    command.kind === "create-pull-request"
+                      ? (command.baseBranch ?? "development")
+                      : "development",
+                  ...("draft" in command && command.draft !== undefined
+                    ? { draft: command.draft }
+                    : {}),
+                } as never),
     );
     const tools = createCodeAppManagedTools({
       windowId,
@@ -4608,14 +4666,265 @@ describe("the pull request as an agent tool", () => {
       uuid: uuidFactory(),
       executeOperation,
       terminal: { read: async () => ({}) as never },
-      pullRequestApproval: { request },
+      pullRequestApproval: { request, requestCreate },
+      remoteBranchHead,
+      ...(git.strict === undefined ? {} : { strict: () => git.strict === true }),
       ...(standingMerge === undefined ? {} : { standingMerge }),
       ...(projectAllowsComments === undefined ? {} : { projectAllowsComments }),
       ...(threadReadOutsideContent === undefined ? {} : { threadReadOutsideContent }),
       ...(linkedIssues === undefined ? {} : { linkedIssues }),
     });
-    return { tools, request, executeOperation };
+    return { tools, request, requestCreate, remoteBranchHead, executeOperation };
   }
+
+  const headOid = "a".repeat(40);
+  const pushApprovalId = "d0000000-0000-4000-8000-000000000002";
+  const labelsApprovalId = "d0000000-0000-4000-8000-000000000003";
+  const delivery = {
+    deliveryTarget: {
+      ...thread().deliveryTarget,
+      remoteName: "origin",
+    },
+  } as Partial<CodeThread>;
+  const sent = (executeOperation: {
+    mock: { calls: ReadonlyArray<readonly [unknown, unknown]> };
+  }) => executeOperation.mock.calls.map(([, command]) => (command as CodeOperationCommand).kind);
+
+  it("create pushes the thread's unpushed branch, then opens the pull request", async () => {
+    const { tools, executeOperation } = pullRequestTools(
+      delivery,
+      "approved",
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      { remote: "absent" },
+    );
+    const result = await tools.execute({
+      name: CODE_PULL_REQUEST_TOOL_NAME,
+      inputJson: JSON.stringify({ operation: "create", title: "Add the parser" }),
+    });
+    expect(sent(executeOperation)).toEqual(["observe-git", "push-git", "create-pull-request"]);
+    expect(executeOperation).toHaveBeenNthCalledWith(
+      2,
+      windowId,
+      expect.objectContaining({
+        kind: "push-git",
+        remote: "origin",
+        localRef: "refs/heads/feature/tools",
+        remoteRef: "refs/heads/feature/tools",
+        expectedHeadOid: headOid,
+        expectedStateToken: "d".repeat(64),
+        confirmation: {
+          remote: "origin",
+          refspec: "refs/heads/feature/tools:refs/heads/feature/tools",
+        },
+        authorization: { kind: "full-access" },
+      }),
+    );
+    expect(executeOperation.mock.calls[1]?.[1]).not.toHaveProperty("force");
+    expect(result).toMatchObject({
+      result: { status: "created", pushed: "pushed" },
+      isError: false,
+    });
+  });
+
+  it("create skips the push when the remote branch is current", async () => {
+    const { tools, executeOperation } = pullRequestTools(
+      delivery,
+      "approved",
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      { remote: "current" },
+    );
+    const result = await tools.execute({
+      name: CODE_PULL_REQUEST_TOOL_NAME,
+      inputJson: JSON.stringify({ operation: "create", title: "Add the parser" }),
+    });
+    expect(sent(executeOperation)).toEqual(["observe-git", "create-pull-request"]);
+    expect(result).toMatchObject({
+      result: { status: "created", pushed: "up-to-date" },
+      isError: false,
+    });
+  });
+
+  it("create pushes a branch the remote holds at an older commit", async () => {
+    const { tools, executeOperation } = pullRequestTools(
+      delivery,
+      "approved",
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      { remote: "behind" },
+    );
+    await tools.execute({
+      name: CODE_PULL_REQUEST_TOOL_NAME,
+      inputJson: JSON.stringify({ operation: "create", title: "Add the parser" }),
+    });
+    expect(sent(executeOperation)).toEqual(["observe-git", "push-git", "create-pull-request"]);
+  });
+
+  it("create opens nothing when the push is refused", async () => {
+    const { tools, executeOperation } = pullRequestTools(
+      delivery,
+      "approved",
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      { remote: "absent", push: "rejected" },
+    );
+    const result = await tools.execute({
+      name: CODE_PULL_REQUEST_TOOL_NAME,
+      inputJson: JSON.stringify({ operation: "create", title: "Add the parser" }),
+    });
+    expect(sent(executeOperation)).toEqual(["observe-git", "push-git"]);
+    expect(result).toMatchObject({
+      result: {
+        error: "push-failed",
+        message: expect.stringContaining("Nothing was opened on GitHub."),
+      },
+      isError: true,
+    });
+  });
+
+  it("create in Plan pushes nothing", async () => {
+    const { tools, requestCreate, executeOperation } = pullRequestTools({
+      ...delivery,
+      executionPolicy: "plan",
+    });
+    const result = await tools.execute({
+      name: CODE_PULL_REQUEST_TOOL_NAME,
+      inputJson: JSON.stringify({ operation: "create", title: "Add the parser" }),
+    });
+    expect(requestCreate).not.toHaveBeenCalled();
+    expect(executeOperation).not.toHaveBeenCalled();
+    expect(result).toMatchObject({ result: { error: "plan-mode-read-only" }, isError: true });
+  });
+
+  it("create never pushes the base branch", async () => {
+    for (const overrides of [
+      {
+        deliveryTarget: {
+          ...thread().deliveryTarget,
+          remoteName: "origin",
+          branchIntent: "development",
+        },
+      },
+      delivery,
+    ] as ReadonlyArray<Partial<CodeThread>>) {
+      const { tools, executeOperation } = pullRequestTools(
+        overrides,
+        "approved",
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        { remote: "absent", head: { kind: "branch", name: "development" } },
+      );
+      const result = await tools.execute({
+        name: CODE_PULL_REQUEST_TOOL_NAME,
+        inputJson: JSON.stringify({ operation: "create", title: "Add the parser" }),
+      });
+      expect(sent(executeOperation)).not.toContain("push-git");
+      expect(result).toMatchObject({ result: { pushed: "skipped", note: expect.any(String) } });
+    }
+    // Stacked on the thread's own branch: still the base, still not pushed.
+    const { tools, executeOperation } = pullRequestTools(
+      delivery,
+      "approved",
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      { remote: "absent" },
+    );
+    await tools.execute({
+      name: CODE_PULL_REQUEST_TOOL_NAME,
+      inputJson: JSON.stringify({ operation: "create", title: "x", base: "feature/tools" }),
+    });
+    expect(sent(executeOperation)).not.toContain("push-git");
+  });
+
+  it("create adds its labels and reports a missing one without failing", async () => {
+    const added = pullRequestTools(
+      delivery,
+      "approved",
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      { remote: "current" },
+    );
+    const result = await added.tools.execute({
+      name: CODE_PULL_REQUEST_TOOL_NAME,
+      inputJson: JSON.stringify({ operation: "create", title: "x", addLabels: ["bug"] }),
+    });
+    expect(added.executeOperation).toHaveBeenLastCalledWith(
+      windowId,
+      expect.objectContaining({ kind: "update-pull-request", addLabels: ["bug"] }),
+    );
+    expect(result).toMatchObject({
+      result: { status: "created", labels: { status: "added", labels: ["bug"] } },
+      isError: false,
+    });
+
+    const missing = pullRequestTools(
+      delivery,
+      "approved",
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      { remote: "current", labels: "label-not-found" },
+    );
+    const reported = await missing.tools.execute({
+      name: CODE_PULL_REQUEST_TOOL_NAME,
+      inputJson: JSON.stringify({ operation: "create", title: "x", addLabels: ["nope"] }),
+    });
+    expect(reported).toMatchObject({
+      result: {
+        status: "created",
+        number: 42,
+        labels: { status: "failed", error: "pull-request-label-not-found" },
+      },
+      isError: false,
+    });
+  });
+
+  it("create below Full access sends the host's approval for each act it asked once for", async () => {
+    const { tools, requestCreate, executeOperation } = pullRequestTools(
+      { ...delivery, executionPolicy: "approval-gated" },
+      "approved",
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      { remote: "absent", strict: true },
+    );
+    await tools.execute({
+      name: CODE_PULL_REQUEST_TOOL_NAME,
+      inputJson: JSON.stringify({ operation: "create", title: "x", addLabels: ["bug"] }),
+    });
+    expect(requestCreate).toHaveBeenCalledOnce();
+    expect(requestCreate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        push: expect.objectContaining({ kind: "push-git" }),
+        create: expect.objectContaining({ kind: "create-pull-request" }),
+        labels: expect.objectContaining({ kind: "update-pull-request", addLabels: ["bug"] }),
+      }),
+      undefined,
+    );
+    expect(executeOperation.mock.calls.map(([, command]) => command.authorization)).toEqual([
+      undefined,
+      { kind: "approved", approvalId: pushApprovalId },
+      { kind: "approved", approvalId },
+      { kind: "approved", approvalId: labelsApprovalId },
+    ]);
+  });
 
   it("names each linked issue as fixed in the body of the pull request it opens", async () => {
     const { tools, executeOperation } = pullRequestTools(
@@ -4678,6 +4987,7 @@ describe("the pull request as an agent tool", () => {
         baseBranch: "feature/lexer",
         headBranch: "feature/tools",
         draft: true,
+        pushed: "pushed",
       },
       isError: false,
     });
@@ -4925,7 +5235,7 @@ describe("the pull request as an agent tool", () => {
       { operation: "comment", body: "   " },
       { operation: "merge", method: "fast-forward", headSha: "a" },
       { operation: "merge", method: "merge" },
-      { operation: "create", title: "x", addLabels: ["bug"] },
+      { operation: "create", title: "x", addLabels: [] },
     ]) {
       const result = await tools.execute({
         name: CODE_PULL_REQUEST_TOOL_NAME,
@@ -4955,7 +5265,7 @@ describe("the pull request as an agent tool", () => {
 
   it("reaches GitHub with nothing when the person declines", async () => {
     const { tools, executeOperation } = pullRequestTools(
-      { executionPolicy: "approval-gated" },
+      { ...delivery, executionPolicy: "approval-gated" },
       "denied",
     );
 
@@ -4964,7 +5274,8 @@ describe("the pull request as an agent tool", () => {
       inputJson: JSON.stringify({ operation: "create", title: "Add the parser" }),
     });
 
-    expect(executeOperation).not.toHaveBeenCalled();
+    // Only the read that names the push ran; nothing was pushed or opened.
+    expect(sent(executeOperation)).toEqual(["observe-git"]);
     expect(result).toMatchObject({
       result: { error: "pull-request-approval-denied" },
       isError: true,
