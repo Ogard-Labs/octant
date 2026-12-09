@@ -23,8 +23,8 @@ function view(): PlaybooksView {
     runs: [
       {
         playbookRunId: RUN as never,
-        threadId: THREAD,
-        projectId: "33333333-3333-4333-8333-333333333333",
+        threadId: THREAD as never,
+        projectId: "33333333-3333-4333-8333-333333333333" as never,
         playbookId: "44444444-4444-4444-8444-444444444444" as never,
         revisionId: "55555555-5555-4555-8555-555555555555" as never,
         name: "Fix the build",

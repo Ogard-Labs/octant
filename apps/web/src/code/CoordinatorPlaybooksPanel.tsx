@@ -1,4 +1,5 @@
 import { createPlaybookClient, type PlaybookClient } from "@octant/client-runtime/playbook-client";
+import type { CodeThreadId } from "@octant/contracts";
 import type {
   Playbook,
   PlaybookPersonCommand,
@@ -151,7 +152,8 @@ export default function CoordinatorPlaybooksPanel(props: CoordinatorPlaybooksPan
                     onDelete={() =>
                       void act({
                         kind: "delete-playbook",
-                        threadId: coordinatorThreadId,
+                        // The pane names its own coordinator thread.
+                        threadId: coordinatorThreadId as CodeThreadId,
                         name: playbook.name,
                       })
                     }

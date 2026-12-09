@@ -303,17 +303,17 @@ export const decodePlaybookLimitsSet = Schema.decodeUnknownSync(
 export const PlaybookPersonCommand = Schema.Union([
   Schema.Struct({
     kind: Schema.Literal("delete-playbook"),
-    threadId: GuidString,
+    threadId: CodeThreadId,
     name: Schema.String,
   }),
   Schema.Struct({
     kind: Schema.Literal("stop-playbook-run"),
-    threadId: GuidString,
+    threadId: CodeThreadId,
     playbookRunId: PlaybookRunId,
   }),
   Schema.Struct({
     kind: Schema.Literal("answer-step"),
-    threadId: GuidString,
+    threadId: CodeThreadId,
     playbookRunId: PlaybookRunId,
     step: PositiveInt,
     choice: Schema.String,
@@ -321,7 +321,7 @@ export const PlaybookPersonCommand = Schema.Union([
   }),
   Schema.Struct({
     kind: Schema.Literal("withdraw-step"),
-    threadId: GuidString,
+    threadId: CodeThreadId,
     playbookRunId: PlaybookRunId,
     step: PositiveInt,
   }),
