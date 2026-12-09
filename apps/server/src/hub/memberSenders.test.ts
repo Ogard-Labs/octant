@@ -104,6 +104,8 @@ describe("hub member senders", () => {
       actingPrincipal: { kind: "peer", memberId: laptopId },
       moveIn: false,
       readThreads: { projects: [projectId], depth: "status-and-text" },
+      // Read threads alone lets its agents start and steer nothing here.
+      mayDo: {},
       threadActions: expect.any(Function),
     });
     expect(senders.target(String(laptopId)).status).toBe("member");
