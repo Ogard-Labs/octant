@@ -39,7 +39,7 @@ model endpoints are two sections. A row is one link named with its state
 ("Codex, off. Open setup") and shows the mark, the name, "Agent runtime ·
 Bundled" or "Model endpoint · Bundled", and the state in words beside the same
 dot shapes. The states are Ready, Sign in to use, Partly working, Checking…,
-Not checked yet, Found, not added, Not looked for yet, Not on this computer, Not
+Not checked yet, Found, not added, Not looked for yet, Not on this host, Not
 added, Off, Can't start, Version not supported, and Not available. A one-line
 introduction says each driver is already installed and trusted, followed by a
 summary ("21 drivers · 3 ready · 1 need you"). Opening a row replaces the page
