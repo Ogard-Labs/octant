@@ -4,6 +4,7 @@ import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import {
   DEFAULT_THEME_SETTINGS,
+  decodeAggregateVersion,
   decodeHostId,
   decodeProjectId,
   decodeWindowId,
@@ -1110,8 +1111,8 @@ describe("an agent's routine on newly opened GitHub issues or pull requests", ()
       const source = await github.sources.bind(
         {
           ...selection,
-          sourceIdentity: (prepared?.definition.trigger as { sourceIdentity: string })
-            .sourceIdentity,
+          sourceIdentity: (prepared?.definition.trigger as { sourceIdentity: string } | undefined)
+            ?.sourceIdentity,
         },
         new AbortController().signal,
       );
@@ -1341,6 +1342,38 @@ describe("an agent's routine on newly opened GitHub issues or pull requests", ()
         uuid: () => "60000000-0000-4000-8000-000000000016",
       }).update({ windowId, routine: interval, openedItems: { labels: ["bug"] } }),
     ).toMatchObject({ status: "refused" });
+    // A schedule and filters in one edit would save one and show both.
+    activeRun = false;
+    commands.length = 0;
+    expect(
+      await management.update({
+        windowId,
+        routine,
+        everyMinutes: 5,
+        openedItems: { labels: ["bug"] },
+      }),
+    ).toMatchObject({ status: "refused" });
+    // A save made while the edit was prepared is not overwritten.
+    let saves = 0;
+    const moving = createRoutineManagementOperations({
+      historyAvailable: () => true,
+      getDefinition: () => ({
+        ...routine,
+        version: decodeAggregateVersion(routine.version + saves++),
+      }),
+      execute: (command) => {
+        commands.push(command);
+        return { kind: "automation-updated", automation: routine } as never;
+      },
+      githubOpenedItemTriggers: github.triggers,
+      offerRun: vi.fn(),
+      pokeScheduler: vi.fn(),
+      uuid: () => "60000000-0000-4000-8000-000000000018",
+    });
+    expect(
+      await moving.update({ windowId, routine, openedItems: { labels: ["bug"] } }),
+    ).toMatchObject({ status: "refused", message: expect.stringContaining("changed") });
+    expect(commands).toEqual([]);
   });
 
   it("stores the creating turn's level on an agent-created opened-item routine and never a higher one", async () => {

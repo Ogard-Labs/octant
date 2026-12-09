@@ -223,6 +223,13 @@ export function createRoutineManagementOperations(
       // fresh quiet baseline, held items skipped, the allowance restored.
       let editedTrigger: AutomationIntegrationEventTrigger | undefined;
       if (openedItems !== undefined) {
+        // An interval would replace the trigger these fields edit, and the
+        // person's card would show both.
+        if (everyMinutes !== undefined)
+          return {
+            status: "refused",
+            message: "Change the schedule or the opened-item filters, not both in one edit.",
+          };
         if (
           current.trigger.kind !== "integration-event" ||
           deps.githubOpenedItemTriggers === undefined
@@ -244,7 +251,14 @@ export function createRoutineManagementOperations(
           pollMinutes: current.trigger.pollMinutes,
           automaticStartLimit: current.trigger.automaticStartLimit,
         };
-        current = deps.getDefinition(routine.id) ?? current;
+        // The filters were merged into the routine as read above; a save
+        // made while the account was looked up would be overwritten.
+        const latest = deps.getDefinition(routine.id);
+        if (latest !== undefined && latest.version !== current.version)
+          return {
+            status: "refused",
+            message: "The routine changed while this edit was prepared. Read it again and retry.",
+          };
       }
       const hasDefinitionChange =
         name !== undefined ||
@@ -437,7 +451,7 @@ export function createRoutineManagementOperations(
     },
     resume: async ({ windowId, routine }) => {
       if (!deps.historyAvailable()) return unavailable;
-      const current = deps.getDefinition(routine.id) ?? routine;
+      let current = deps.getDefinition(routine.id) ?? routine;
       const res = deps.execute(
         decodeAutomationCommand({
           kind: "resume-automation",
@@ -455,7 +469,7 @@ export function createRoutineManagementOperations(
     },
     deleteRoutine: async ({ windowId, routine }) => {
       if (!deps.historyAvailable()) return unavailable;
-      const current = deps.getDefinition(routine.id) ?? routine;
+      let current = deps.getDefinition(routine.id) ?? routine;
       const res = deps.execute(
         decodeAutomationCommand({
           kind: "archive-automation",
@@ -473,7 +487,7 @@ export function createRoutineManagementOperations(
     },
     runNow: async ({ windowId, routine }) => {
       if (!deps.historyAvailable()) return unavailable;
-      const current = deps.getDefinition(routine.id) ?? routine;
+      let current = deps.getDefinition(routine.id) ?? routine;
       const res = deps.execute(
         decodeAutomationCommand({
           kind: "run-now-automation",
