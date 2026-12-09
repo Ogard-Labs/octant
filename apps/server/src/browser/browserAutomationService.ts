@@ -2909,7 +2909,7 @@ export class BrowserAutomationService {
     await this.#keepCapture(
       owned,
       agent,
-      { ...(observed.recording === undefined ? {} : { recording: observed.recording }) },
+      observed.recording === undefined ? {} : { recording: observed.recording },
       { truncated: "turn-ended" },
     );
   }
