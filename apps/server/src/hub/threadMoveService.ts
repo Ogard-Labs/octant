@@ -47,7 +47,7 @@ import {
   type UtcTimestamp,
   type WorkAccess,
 } from "@octant/contracts";
-import { mayActivateAnyway, recoverSourceMove } from "@octant/domain";
+import { mayActivateAnyway, recoverSourceMove, workAccessWithin } from "@octant/domain";
 import { Schema } from "effect";
 import { HUB_PEER_KEY_HEADER, sendHubLinkRequest } from "./hubLink";
 import { listenerPinFromDigest } from "./hubCrypto";
@@ -115,6 +115,8 @@ export type MovableThreadReading =
        * Such a thread stays where its grant holds it.
        */
       readonly limited: boolean;
+      /** The thread's level here; an agent's move opens no higher there. A Chat thread has none. */
+      readonly level?: WorkAccess;
       /** True when the Code thread owns a multi-repository worktree set (not movable in v1). */
       readonly worktreeSet?: boolean;
       readonly repositoryRemotes: ReadonlyArray<string>;
@@ -214,6 +216,11 @@ export interface ThreadMoveDestinationHost {
     readonly origin: { readonly memberId: HubMemberId; readonly thread: MovedThreadReference };
     /** A limited arrival opens at most at this level, and is fenced to the sending member. */
     readonly limitedTo?: WorkAccess;
+    /**
+     * The highest level the thread may open at: `limitedTo`, and for a move
+     * its agent asked for, no higher than its level on the source.
+     */
+    readonly opensAt?: WorkAccess;
     /**
      * Whether an owner's unlock made the thread the person's own. Without
      * one, the thread opens marked as having read outside content, whatever
@@ -585,12 +592,14 @@ export class ThreadMoveService {
       threadId: this.#uuid(),
     };
     if (move.thread === undefined) this.#saveReceived({ ...move, thread: planned });
+    const opensAt = arrivalOpensAt(move.limitedTo, move.offer);
     const arrival = await this.#options.destination.arrive({
       thread: planned,
       offer: move.offer,
       parts,
       origin,
       ...(move.limitedTo === undefined ? {} : { limitedTo: move.limitedTo }),
+      ...(opensAt === undefined ? {} : { opensAt }),
       unlocked: move.ownerMemberId !== undefined,
     });
     if (arrival.status === "refused") return refusedAnswer(move.moveId, arrival.reason);
@@ -743,6 +752,9 @@ export class ThreadMoveService {
         ...(input.destinationProjectId === undefined
           ? {}
           : { destinationProjectId: input.destinationProjectId }),
+        ...(input.request === undefined || reading.level === undefined
+          ? {}
+          : { sourceLevel: reading.level }),
         ...(input.thread.mode === "code" ? { repositoryRemotes: reading.repositoryRemotes } : {}),
         manifest: {
           parts: await Promise.all(
@@ -1477,4 +1489,23 @@ function objectField(value: unknown, key: string): unknown {
   const field = (value as Record<string, unknown> | null)?.[key];
   if (typeof field !== "object" || field === null) throw new Error(key);
   return field;
+}
+
+/**
+ * The highest level an arriving thread opens at: a limited arrival's grant
+ * level, and for a move the thread's agent asked for, no higher than the
+ * thread's level on the source, so the agent's request raises nothing.
+ */
+function arrivalOpensAt(
+  limitedTo: WorkAccess | undefined,
+  offer: ThreadMoveOffer,
+): WorkAccess | undefined {
+  const sourceLevel = offer.requested === true ? (offer.sourceLevel ?? "ask-first") : undefined;
+  if (sourceLevel === undefined) return limitedTo;
+  if (limitedTo === undefined) return sourceLevel;
+  return workAccessWithin(sourceLevel, limitedTo)
+    ? sourceLevel
+    : workAccessWithin(limitedTo, sourceLevel)
+      ? limitedTo
+      : "ask-first";
 }

@@ -2275,8 +2275,11 @@ agent asked or else by its id, and shows the agent's text whole before the
 person accepts. Anyone who may answer the
 thread's approvals answers the card; an agent's grant never does. Once the
 move commits, the destination starts one turn with that text, or a fixed
-sentence when there is none, marked as external content. A person's own move
-starts no turn. The tool refuses a thread that is archived, limited to
+sentence when there is none, marked as external content. The offer carries
+the thread's level on the source, and the thread opens there no higher than
+that level and, when limited, its grant's: in Plan when either is Plan, else
+at Ask first (hard line: a remote client never exceeds what the person
+allowed). A person's own move starts no turn. The tool refuses a thread that is archived, limited to
 another computer (below), already moving or held, and any call but the
 thread's own running turn, a helper's included, since a helper has no thread of
 its own. None of these is a limit the person set: an archived thread is not

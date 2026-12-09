@@ -25,6 +25,7 @@ import {
   mayRemoveMovedWorktree,
   normalizeRepositoryRemote,
   remoteWithoutCredentials,
+  workAccessOfPosture,
 } from "@octant/domain";
 import { Schema } from "effect";
 import {
@@ -130,10 +131,11 @@ export interface CodeThreadMoveHostOptions {
     readonly provider: { readonly providerInstanceId: string; readonly modelId: string };
     readonly files: { readonly worktree: string; readonly index: string };
     /**
-     * A limited arrival's grant level. The thread opens at Ask first, or at
-     * Plan when the grant is Plan, so it never starts above that grant.
+     * The highest level the thread may open at: a limited arrival's grant
+     * level, lowered for an agent's move to the level it had on the source.
+     * The thread opens at Ask first, or at Plan when this is Plan.
      */
-    readonly limitedTo?: WorkAccess;
+    readonly opensAt?: WorkAccess;
     /** Set when the source thread had read outside content; the new thread starts marked too. */
     readonly inheritedMark?: { readonly sourceLabel: string; readonly contentReference: string };
   }) => Promise<void>;
@@ -177,6 +179,7 @@ export function createCodeThreadMoveHost(options: CodeThreadMoveHostOptions): {
         title: code.title,
         busy: options.isBusy(code.id),
         limited: options.isLimited(code.id),
+        level: workAccessOfPosture(code.executionPolicy),
         ...(isWorktreeSet(code) ? { worktreeSet: true } : {}),
         // Sent to other computers to ask which Project takes the thread, so
         // a token a clone's URL holds stays here.
@@ -322,7 +325,7 @@ export function createCodeThreadMoveHost(options: CodeThreadMoveHostOptions): {
         await repositoryRemotes(project.canonicalRoot),
       );
     },
-    arrive: async ({ thread: planned, offer, parts, limitedTo, unlocked }) => {
+    arrive: async ({ thread: planned, offer, parts, opensAt, unlocked }) => {
       if (planned.mode !== "code" || offer.destinationProjectId === undefined) {
         return { status: "refused", reason: "transfer-failed" };
       }
@@ -396,7 +399,7 @@ export function createCodeThreadMoveHost(options: CodeThreadMoveHostOptions): {
           head: received.checkout.head,
           provider,
           files: { worktree: received.checkout.worktreeTree, index: received.checkout.indexTree },
-          ...(limitedTo === undefined ? {} : { limitedTo }),
+          ...(opensAt === undefined ? {} : { opensAt }),
           ...(moved.externalContentIngested || !unlocked
             ? {
                 inheritedMark: {

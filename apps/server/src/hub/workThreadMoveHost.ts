@@ -104,6 +104,7 @@ const WORK_FILES_PART = "work-files";
 /** A Work thread as far as a move reads it. */
 export interface MovableWorkThread {
   readonly title: string;
+  readonly access: WorkAccess;
   readonly active: boolean;
   readonly providerInstanceId: string;
   readonly modelId: string;
@@ -154,10 +155,11 @@ export interface WorkThreadMoveHostOptions {
      */
     readonly bindingRevisionId?: string;
     /**
-     * A limited arrival's grant level. The thread opens at Ask first, or at
-     * Plan when the grant is Plan, so it never starts above that grant.
+     * The highest level the thread may open at: a limited arrival's grant
+     * level, lowered for an agent's move to the level it had on the source.
+     * The thread opens at Ask first, or at Plan when this is Plan.
      */
-    readonly limitedTo?: WorkAccess;
+    readonly opensAt?: WorkAccess;
     /** Set when the source thread had read outside content; the new thread starts marked too. */
     readonly inheritedMark?: { readonly sourceLabel: string; readonly contentReference: string };
   }) => Promise<void>;
@@ -278,6 +280,7 @@ export function createWorkThreadMoveHost(options: WorkThreadMoveHostOptions): {
         title: work.title,
         busy: options.isBusy(id),
         limited: options.isLimited(id),
+        level: work.access,
         repositoryRemotes: [],
       };
     },
@@ -379,7 +382,7 @@ export function createWorkThreadMoveHost(options: WorkThreadMoveHostOptions): {
       placement.mode === "work" &&
       placement.destinationProjectId !== undefined &&
       options.activeWorkProject(placement.destinationProjectId),
-    arrive: async ({ thread: planned, offer, parts, limitedTo, unlocked }) => {
+    arrive: async ({ thread: planned, offer, parts, opensAt, unlocked }) => {
       const id = idOf(planned);
       if (id === undefined || offer.destinationProjectId === undefined) {
         return { status: "refused", reason: "transfer-failed" };
@@ -466,7 +469,7 @@ export function createWorkThreadMoveHost(options: WorkThreadMoveHostOptions): {
           provider,
           ...(workingDirectory === undefined ? {} : { workingDirectory }),
           ...(bindingRevisionId === undefined ? {} : { bindingRevisionId }),
-          ...(limitedTo === undefined ? {} : { limitedTo }),
+          ...(opensAt === undefined ? {} : { opensAt }),
           ...(moved.externalContentIngested || !unlocked
             ? {
                 inheritedMark: {

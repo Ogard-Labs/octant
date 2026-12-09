@@ -2537,8 +2537,8 @@ export function wireRemote(deps: RemoteDependencies) {
         title: input.title,
         providerInstanceId: input.provider.providerInstanceId,
         modelId: input.provider.modelId,
-        // A limited arrival under a Plan grant opens in Plan; every other move at asking first.
-        executionPolicy: input.limitedTo === "plan" ? "plan" : "approval-gated",
+        // A thread that may open no higher than Plan opens in Plan; every other move at asking first.
+        executionPolicy: input.opensAt === "plan" ? "plan" : "approval-gated",
         permissionPersistence: "current-session",
         deliveryTarget: {
           branchIntent: input.branchIntent,
@@ -2568,6 +2568,7 @@ export function wireRemote(deps: RemoteDependencies) {
         ? undefined
         : {
             title: thread.title,
+            access: thread.access,
             active: thread.lifecycle === "active",
             providerInstanceId: String(thread.providerInstanceId),
             modelId: String(thread.modelId),
@@ -2642,10 +2643,11 @@ export function wireRemote(deps: RemoteDependencies) {
           ...(input.workingDirectory === undefined
             ? {}
             : { workingDirectory: input.workingDirectory }),
-          // A limited arrival never opens above its grant: Ask first, or Plan under a Plan grant.
-          ...(input.limitedTo === undefined
+          // A limited arrival or an agent's move opens no higher than it may:
+          // Ask first, or Plan when that is as high as it may go.
+          ...(input.opensAt === undefined
             ? {}
-            : { access: input.limitedTo === "plan" ? ("plan" as const) : ("ask-first" as const) }),
+            : { access: input.opensAt === "plan" ? ("plan" as const) : ("ask-first" as const) }),
         },
         input.inheritedMark === undefined ? undefined : { inheritedMark: input.inheritedMark },
       );

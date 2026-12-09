@@ -50,6 +50,7 @@ function host(
       String(id) === THREAD || created.includes(String(id))
         ? {
             title: "Plan the offsite",
+            access: "auto",
             active: true,
             providerInstanceId: "11111111-1111-4111-8111-111111111111",
             modelId: "model-a",

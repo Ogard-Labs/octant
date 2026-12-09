@@ -14,6 +14,7 @@ import { UtcTimestamp } from "./events";
 import { HubMemberId } from "./hubAndSpokes";
 import { OctantMode } from "./modes";
 import { ProjectId } from "./projects";
+import { WorkAccess } from "./workThreads";
 
 const digest = Schema.String.check(Schema.isPattern(/^[0-9a-f]{64}$/));
 const NonNegativeInt = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0));
@@ -153,6 +154,11 @@ export const ThreadMoveOffer = Schema.Struct({
    * with. Absent, it starts with a fixed sentence.
    */
   continuation: Schema.optional(ThreadMoveContinuation),
+  /**
+   * The thread's level on the source when its agent asked for the move: it
+   * opens there no higher, so an agent's request never raises its own level.
+   */
+  sourceLevel: Schema.optional(WorkAccess),
   destinationProjectId: Schema.optional(ProjectId),
   /** For Code: the remote URLs the source checkout has, to match the destination's clone. */
   repositoryRemotes: Schema.optional(Schema.Array(bounded(2_048)).check(Schema.isMaxLength(16))),
