@@ -692,6 +692,50 @@ describe("Project routes", () => {
     expect(executeProject).toHaveBeenCalledTimes(2);
   });
 
+  it("makes or promotes a scratch folder only for a local window, never for a paired device", async () => {
+    const executeProject = vi.fn(() => ({ kind: "scratch-project-created" }));
+    const route = routeFixture({ executeProject });
+    const headers = {
+      "content-type": "application/json",
+      "x-octant-window-capability": capability,
+    };
+    const commands = [
+      {
+        kind: "create-scratch-project",
+        projectId,
+        expectedVersion: 0,
+        hostId: "local",
+        title: "Plan the trip",
+      },
+      { kind: "promote-scratch-project", projectId, expectedVersion: 1, name: "Trip" },
+    ];
+    for (const command of commands) {
+      for (const admittedBy of ["host-person", undefined]) {
+        const remote = new Request("http://127.0.0.1/api/projects/commands", {
+          method: "POST",
+          headers,
+          body: JSON.stringify(command),
+        });
+        bindPrincipalRouteContext(remote, {
+          principal: { kind: "remote-device", admittedBy } as never,
+          scopeId: windowId,
+        });
+        expect((await route(remote))?.status).toBe(403);
+      }
+    }
+    expect(executeProject).not.toHaveBeenCalled();
+
+    for (const command of commands) {
+      const local = new Request("http://127.0.0.1/api/projects/commands", {
+        method: "POST",
+        headers,
+        body: JSON.stringify(command),
+      });
+      expect((await route(local))?.status).toBe(200);
+    }
+    expect(executeProject).toHaveBeenCalledTimes(2);
+  });
+
   it("rejects missing, forged, and expired capabilities", async () => {
     const { route, now } = routeFixtureWithClock();
     for (const token of [undefined, "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE"]) {

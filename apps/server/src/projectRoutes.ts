@@ -606,6 +606,23 @@ export function createProjectRouteHandler(dependencies: ProjectRouteDependencies
           origin,
         );
       }
+      // A scratch folder is a new place on this computer where a thread gets
+      // file and shell tools, so only a local window makes or promotes one
+      // for now. Whether a device the person paired may is its own decision.
+      if (
+        (command.kind === "create-scratch-project" || command.kind === "promote-scratch-project") &&
+        principal !== undefined &&
+        principal.kind !== "local-window"
+      ) {
+        return response(
+          {
+            category: "unauthorized",
+            message: "A thread's own folder is made at a window on this computer.",
+          },
+          403,
+          origin,
+        );
+      }
       if (
         command.kind === "change-project-native-providers" &&
         principal !== undefined &&

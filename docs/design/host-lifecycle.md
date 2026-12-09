@@ -389,6 +389,20 @@ owner's cleanup rather than relying on the global net. `bun run style:check`
 refuses any other `uncaughtException` or `unhandledRejection` listener
 registration in shipped code outside that single module.
 
+## Host-owned folders outside the data directory
+
+The host makes one folder tree of its own outside its data directory:
+`~/.octant/scratch`, the [scratch folders](workspace.md#scratch-folders) of
+threads started with No project, while the data directory is the platform's
+usual one; a host with another data directory keeps them in
+`<data directory>/scratch-folders`. `@octant/host-runtime/paths` resolves it
+(`resolveScratchRoot`) and checks it before each use (`prepareScratchRoot`):
+no symbolic link on the path below the person's home folder (resolved first,
+since on some Linux systems `/home` is a link), each folder it makes 0700, and
+the root, its parent and each new folder owned by the person and the first
+two not writable by others. It is made on first
+use, not at host start.
+
 ## Host resources
 
 **Host resources.** `GET /api/host/resources` is a read-only snapshot of this

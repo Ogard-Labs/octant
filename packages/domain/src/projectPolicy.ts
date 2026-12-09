@@ -196,6 +196,27 @@ export function createProject(input: CreateProjectInput): Project {
   };
 }
 
+/**
+ * Turns a scratch Project into an ordinary Work Project where it stands: the
+ * folder, its binding history, the threads and every setting stay, so what
+ * its threads may do does not change. Only the scratch mark goes and the name
+ * changes. Project types never convert, so it stays a Work Project.
+ */
+export function promoteScratchProject(
+  project: Project,
+  name: string,
+  updatedAt: UtcTimestamp,
+): WorkProject {
+  if (project.type !== "work" || project.origin !== "scratch") {
+    reject("binding-not-allowed", "Only a scratch folder can be turned into a Project");
+  }
+  if (project.lifecycle !== "active") {
+    reject("invalid-lifecycle", "Archived Projects are read-only");
+  }
+  const { origin: _scratch, ...rest } = project;
+  return { ...rest, name: normalizeName(name), version: nextVersion(project), updatedAt };
+}
+
 export function renameProject(project: Project, name: string, updatedAt: UtcTimestamp): Project {
   return {
     ...project,
@@ -1248,7 +1269,7 @@ export function folderContainsPath(outer: string, inner: string): boolean {
   return false;
 }
 
-function foldersOverlap(left: string, right: string): boolean {
+export function foldersOverlap(left: string, right: string): boolean {
   return folderContainsPath(left, right) || folderContainsPath(right, left);
 }
 
@@ -1643,8 +1664,12 @@ export function relinkProject(project: Project, input: RelinkProjectInput): Boun
     actor: input.actor,
     changedAt: input.changedAt,
   };
+  // A scratch folder relinked elsewhere is bound to a folder the person chose,
+  // which the host must never remove, so the scratch mark goes as on promotion.
+  const { origin, ...rest } = project;
   return {
-    ...project,
+    ...rest,
+    ...(origin === undefined || origin === "scratch" ? {} : { origin }),
     binding: input.binding,
     bindingHistory: [...project.bindingHistory, revision],
     version: nextVersion(project),

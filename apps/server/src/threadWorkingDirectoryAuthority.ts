@@ -1,6 +1,6 @@
 import { realpathSync, statSync } from "node:fs";
 import { lstat, realpath } from "node:fs/promises";
-import { relative, resolve } from "node:path";
+import { basename, dirname, join, relative, resolve } from "node:path";
 import type { ThreadWorkingDirectory } from "@octant/contracts";
 
 export async function resolveThreadWorkingDirectory(
@@ -15,6 +15,34 @@ export async function resolveThreadWorkingDirectory(
     throw new Error("Thread working directory escapes its authoritative root.");
   }
   return canonicalRequested;
+}
+
+/**
+ * As `resolveThreadWorkingDirectory`, for a root the host bound. A bound root
+ * that is itself a symbolic link is refused rather than followed: an agent
+ * can write inside its own folder, so it can remove the folder and leave a
+ * link to anywhere in its place, and following that would start the next turn,
+ * with the folder's file and shell tools, wherever the link points. A link the
+ * person left above the root (a moved folder of Projects) or a parent renamed
+ * by case only still resolves as before; an agent cannot replace a parent.
+ */
+export async function resolveBoundThreadWorkingDirectory(
+  boundRoot: string,
+  relativeDirectory: ThreadWorkingDirectory,
+): Promise<string> {
+  const metadata = await lstat(boundRoot).catch(() => undefined);
+  if (metadata === undefined || metadata.isSymbolicLink()) {
+    throw new Error("Thread root is unavailable.");
+  }
+  const resolved = await resolveThreadWorkingDirectory(boundRoot, relativeDirectory);
+  // A root swapped for a link between the check above and the resolve would
+  // resolve elsewhere; the folder must still be the root's own name under its
+  // parent's real path.
+  const parent = await realpath(dirname(boundRoot)).catch(() => undefined);
+  if (parent === undefined || !isWithin(join(parent, basename(boundRoot)), resolved)) {
+    throw new Error("Thread root is unavailable.");
+  }
+  return resolved;
 }
 
 async function canonicalDirectory(path: string, label: string): Promise<string> {

@@ -80,7 +80,7 @@ import {
 } from "../code/codeProjectFolderRoot";
 import { Effect } from "effect";
 import { WorkAttachmentStore } from "../work/workAttachmentStore";
-import { resolveThreadWorkingDirectory } from "../threadWorkingDirectoryAuthority";
+import { resolveBoundThreadWorkingDirectory } from "../threadWorkingDirectoryAuthority";
 import { CodeContentStore } from "../code/codeContentStore";
 import { CodeAttachmentStore } from "../code/codeAttachmentStore";
 import { CodeFileService } from "../code/codeFileService";
@@ -1825,7 +1825,7 @@ export function wireCode(deps: CodeDependencies) {
               const selected = approvedWorkingFolderRoot(project, folderId);
               if (selected === undefined) return false;
               try {
-                await resolveThreadWorkingDirectory(
+                await resolveBoundThreadWorkingDirectory(
                   selected,
                   directory ?? decodeThreadWorkingDirectory("."),
                 );
@@ -1851,7 +1851,7 @@ export function wireCode(deps: CodeDependencies) {
               );
               return selected === undefined
                 ? undefined
-                : resolveThreadWorkingDirectory(selected, workingDirectory);
+                : resolveBoundThreadWorkingDirectory(selected, workingDirectory);
             },
           },
           onWorkingDirectoryChanged: async () => refreshStandaloneSkills(),

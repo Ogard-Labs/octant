@@ -119,6 +119,7 @@ import {
   ProjectDesignSystemChanged,
   ProjectLinearTargetChanged,
   WorkProjectDeveloperToolsChanged,
+  ScratchProjectPromoted,
   WorkProjectActionsChanged,
   WorkProjectPermissionModeChanged,
   WorkProjectAutoReviewerChanged,
@@ -745,6 +746,7 @@ export function createPhase1RuntimeRegistries(): Phase1RuntimeRegistries {
     .register(PROJECT_HOOK_RUN_RECORDED, 1, ProjectHookRun)
     .register("project.work-status-file-changed@1", 1, WorkProjectStatusFileChanged)
     .register("project.work-developer-tools-changed@1", 1, WorkProjectDeveloperToolsChanged)
+    .register("project.scratch-promoted@1", 1, ScratchProjectPromoted)
     .register("project.work-permission-mode-changed@1", 1, WorkProjectPermissionModeChanged)
     .register("project.work-auto-reviewer-changed@1", 1, WorkProjectAutoReviewerChanged)
     .register("project.work-actions-changed@1", 1, WorkProjectActionsChanged)

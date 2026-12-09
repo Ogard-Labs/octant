@@ -47,6 +47,10 @@ import { ManagedRepositoryInventory } from "../github/managedRepositoryInventory
 import { createGithubCloneRouteHandler } from "../githubCloneRoutes";
 import { createProjectBindingRouteHandler } from "../projectBindingRoutes";
 import { ProjectService } from "../projectService";
+import { createScratchFolderPort, localCalendarDate } from "../scratchFolders";
+import { resolveScratchRoot } from "@octant/host-runtime/paths";
+import { resolveStrict } from "@octant/domain/guardrail-policy";
+import { homedir } from "node:os";
 import { createProjectMemoryAccess } from "../projectMemory/projectMemoryAccess";
 import { readApprovalOutsideContent } from "../context/externalContentTaintProjection";
 import { isRoutineHostScope, ROUTINE_HOST_SCOPE_ID } from "../routineHostScope";
@@ -500,6 +504,19 @@ export function wireWorkspace(deps: WorkspaceDependencies) {
       offeredDesktopProviders,
       desktopRecipeKeys,
       resolveProjectStrict,
+      scratchFolders: createScratchFolderPort({
+        resolveRoot: () =>
+          resolveScratchRoot({
+            platform: process.platform,
+            home: homedir(),
+            env: process.env,
+            dataDirectory: persistence.dataDirectory,
+          }),
+        home: () => homedir(),
+        uid: process.getuid?.() ?? 0,
+        today: () => localCalendarDate(),
+      }),
+      resolveWorkStrictDefault: () => resolveStrict({ settings: workThreadProjection.settings() }),
     });
     // Memory changes a thread's agent asked for wait for the window whose
     // turn raised them, like the routine proposals, so they ride the same

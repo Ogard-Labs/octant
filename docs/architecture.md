@@ -235,12 +235,13 @@ The host admits device tools for the thread and binds returned evidence to the t
 
 ## Modes: Chat, Work, and Code
 
-The host enforces each thread's immutable kind. Chat has no folder or shell. Work and Code share one authority model. Work binds a Project root, and Code binds a checkout. A person controls Done, with objective delivery evidence also available in Code.
+The host enforces each thread's immutable kind. Chat has no folder or shell. Work and Code share one authority model. Work binds a Project root (for a thread with no Project, a scratch folder the host makes for it), and Code binds a checkout. A person controls Done, with objective delivery evidence also available in Code.
 
 - [Modes: Chat, Work, and Code](design/thread-lifecycle.md#modes-chat-work-and-code)
 - [Work driver posture](design/provider-runtimes.md#work-driver-posture)
 - [Provider-owned memory](design/memory.md#provider-owned-memory)
 - [Default Projects and folders](design/workspace.md#default-projects-and-folders)
+- [Scratch folders](design/workspace.md#scratch-folders)
 - [Binding a Code Project to a server folder](design/server-projects.md#binding-a-code-project-to-a-server-folder)
 - [Repository identity](design/code-worktrees.md#repository-identity)
 - [Brand kits and design systems](design/design-systems.md#brand-kits-and-design-systems)

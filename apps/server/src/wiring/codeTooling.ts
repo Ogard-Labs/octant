@@ -4,7 +4,7 @@ import { projectConversationId } from "../code/projectConversationBinding";
 import { approvedWorkingFolderRoot } from "../approvedWorkingFolders";
 import { terminalShellFor } from "../code/terminalShell";
 import {
-  resolveThreadWorkingDirectory,
+  resolveBoundThreadWorkingDirectory,
   threadWorkingDirectoryCurrent,
 } from "../threadWorkingDirectoryAuthority";
 import { decodeThreadWorkingDirectory } from "@octant/contracts";
@@ -525,7 +525,7 @@ export function wireCodeTooling(deps: CodeToolingDependencies) {
                 return undefined;
               const selected = approvedWorkingFolderRoot(project, thread.workingFolderId);
               if (selected === undefined) return undefined;
-              const root = await resolveThreadWorkingDirectory(
+              const root = await resolveBoundThreadWorkingDirectory(
                 selected,
                 thread.workingDirectory ?? decodeThreadWorkingDirectory("."),
               );
@@ -652,7 +652,7 @@ export function wireCodeTooling(deps: CodeToolingDependencies) {
               const workingRoot =
                 thread.workingFolderId === undefined
                   ? rooted.rootPath
-                  : await resolveThreadWorkingDirectory(
+                  : await resolveBoundThreadWorkingDirectory(
                       selectedRoot,
                       thread.workingDirectory ?? decodeThreadWorkingDirectory("."),
                     );

@@ -218,7 +218,10 @@ cut short, and then only while a cleanup it began is unsettled. The person's
 choices are read for each worktree, not once for the pass, and again right
 before a removal starts, together with the idle check: one turned off during a
 pass stops the folders not yet begun, while a removal Git already started is
-settled as below. The service removes a folder only when
+settled as below. The inactivity and settled choices also remove
+[scratch folders](workspace.md#scratch-folders) nobody uses, by their own
+rules there; that removal is permanent, since a scratch folder has no branch
+to restore from. The service removes a folder only when
 all of these hold, each read fresh from the server: the receipt is Octant's own
 and `ready` (or an interrupted restorable cleanup of the same record); the thread
 and checkout it names are the host's and the folder is the one derived for that

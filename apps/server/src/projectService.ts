@@ -83,6 +83,7 @@ import {
   defaultShellSettings,
   enabledModes,
   moveProject,
+  promoteScratchProject,
   rankBetween,
   retractMemoryEntry,
   relinkProject,
@@ -119,6 +120,7 @@ import {
   initializeGitRepository,
   type InitializeGitRepositoryResult,
 } from "./code/initializeGitRepository";
+import type { ScratchFolderPort } from "./scratchFolders";
 
 const decodeActorId = Schema.decodeUnknownSync(ActorId);
 const decodeAggregateVersion = Schema.decodeUnknownSync(AggregateVersion);
@@ -210,6 +212,13 @@ export interface ProjectServiceOptions {
   readonly homeDirectory?: () => string;
   /** The Project's Strict, read as a folder is added; absent reads Strict. */
   readonly resolveProjectStrict?: (projectId: string) => boolean;
+  /**
+   * Where this host makes scratch folders, and making one. Absent on a host
+   * without them, where No project is refused.
+   */
+  readonly scratchFolders?: ScratchFolderPort;
+  /** Work's Strict default in Settings, read as a scratch Project is made; absent reads Strict. */
+  readonly resolveWorkStrictDefault?: () => boolean;
 }
 
 /** What the host names the Project it provisions under the default folder. */
@@ -262,6 +271,8 @@ export class ProjectService implements ProjectServiceApi {
   readonly #desktopRecipeKeys: ProjectServiceOptions["desktopRecipeKeys"];
   readonly #homeDirectory: () => string;
   readonly #resolveProjectStrict: (projectId: string) => boolean;
+  readonly #scratchFolders: ScratchFolderPort | undefined;
+  readonly #resolveWorkStrictDefault: () => boolean;
   readonly #archiveListeners = new Set<
     (project: Extract<Project, { readonly type: "work" }>) => void
   >();
@@ -294,6 +305,8 @@ export class ProjectService implements ProjectServiceApi {
     this.#desktopRecipeKeys = options.desktopRecipeKeys;
     this.#homeDirectory = options.homeDirectory ?? (() => realpathSync(homedir()));
     this.#resolveProjectStrict = options.resolveProjectStrict ?? (() => true);
+    this.#scratchFolders = options.scratchFolders;
+    this.#resolveWorkStrictDefault = options.resolveWorkStrictDefault ?? (() => true);
   }
 
   hasActiveProject(projectId: ProjectId, requiredType: ProjectType): boolean {
@@ -721,6 +734,23 @@ export class ProjectService implements ProjectServiceApi {
       let retiredKey: DesktopCredentialRef | undefined;
       // Events whose payload says more than the Project after the change.
       let eventFacts: Readonly<Record<string, unknown>> = {};
+      // What the result says beside the Project.
+      let resultFacts: Readonly<Record<string, unknown>> = {};
+
+      if (
+        (command.kind === "create-scratch-project" || command.kind === "promote-scratch-project") &&
+        (isRoutineHostScope(authenticatedWindowId) || eventActor?.kind !== "local-user")
+      ) {
+        // A scratch folder is a new place on this computer that a thread gets
+        // file and shell tools in, so only the person at a window makes or
+        // promotes one; whether a paired device may is decided separately.
+        // Agent tools call this service with no actor, so an absent actor is
+        // refused too: the routes always name the person.
+        throw new ProjectServiceError({
+          category: "unauthorized",
+          message: "A thread's own folder is made at a window on this computer.",
+        });
+      }
 
       if (command.kind === "ensure-default-project") {
         const type = command.projectType;
@@ -781,6 +811,77 @@ export class ProjectService implements ProjectServiceApi {
         project =
           type === "work" ? createProject({ ...common, type }) : createProject({ ...common, type });
         kind = "default-project-ensured";
+        eventName = "project.created@1";
+      } else if (command.kind === "create-scratch-project") {
+        this.#assertModeEnabled("work");
+        if (this.#scratchFolders === undefined) {
+          throw new ProjectServiceError({
+            category: "unsupported",
+            message: "This computer cannot make a folder for a thread yet.",
+          });
+        }
+        const prepared = await this.#scratchFolders.prepare();
+        if (prepared.status === "unsupported-platform") {
+          throw new ProjectServiceError({
+            category: "unsupported",
+            message: "This computer cannot make a folder for a thread yet.",
+          });
+        }
+        if (prepared.status === "refused") {
+          throw new ProjectServiceError({ category: "unavailable", message: prepared.message });
+        }
+        // A home folder kept in Git puts every scratch folder inside that
+        // repository. That protects no hard line, so only Strict refuses it;
+        // otherwise the thread starts and the person is told.
+        if (prepared.insideGitRepository && this.#resolveWorkStrictDefault()) {
+          throw new ProjectServiceError({
+            category: "unsupported",
+            message:
+              "Scratch folders would sit inside a Git repository, which Strict does not allow.",
+          });
+        }
+        const made = await this.#scratchFolders.make(prepared.root, {
+          projectId: String(command.projectId),
+          title: command.title,
+        });
+        if (made.status === "refused") {
+          throw new ProjectServiceError({ category: "unavailable", message: made.message });
+        }
+        let binding;
+        try {
+          binding = await this.#roots.validate("work", made.path);
+        } catch {
+          throw new ProjectServiceError({
+            category: "unavailable",
+            message: "The thread's folder is not available.",
+          });
+        }
+        if (binding.canonicalRoot !== made.path) {
+          throw new ProjectServiceError({
+            category: "unavailable",
+            message: "The thread's folder is not available.",
+          });
+        }
+        const sameLane = this.#persistence
+          .readProjects({ type: "work", lifecycle: "active" })
+          .filter((candidate) => !candidate.pinned);
+        project = createProject({
+          type: "work",
+          id: command.projectId,
+          name: command.title,
+          rank: rankBetween(sameLane.at(-1)?.rank, undefined),
+          createdAt: timestamp,
+          binding,
+          revisionId: decodeBindingRevisionId(this.#uuid()),
+          actor,
+          origin: "scratch",
+        });
+        if (prepared.insideGitRepository) {
+          resultFacts = {
+            warning: "This thread's folder is inside a Git repository on this computer.",
+          };
+        }
+        kind = "scratch-project-created";
         eventName = "project.created@1";
       } else if (
         command.kind === "create-chat-project" ||
@@ -860,7 +961,33 @@ export class ProjectService implements ProjectServiceApi {
             message: "Archived Projects are read-only.",
           });
         }
-        if (command.kind === "rename-project") {
+        if (command.kind === "promote-scratch-project") {
+          project = promoteScratchProject(current, command.name, timestamp);
+          if (command.initializeGit === true && project.type === "work") {
+            // Git runs only in the folder the Project is bound to: a root
+            // since replaced by a link resolves elsewhere and is refused.
+            const root = project.binding.canonicalRoot;
+            const still = await this.#roots.validate("work", root).then(
+              (binding) => binding.canonicalRoot === root,
+              () => false,
+            );
+            if (!still) {
+              throw new ProjectServiceError({
+                category: "unavailable",
+                message: "The Project's folder is not available.",
+              });
+            }
+            const initialized = await this.#initializeGitRepository(root);
+            if (initialized.status === "failed") {
+              throw new ProjectServiceError({
+                category: "unavailable",
+                message: initialized.message,
+              });
+            }
+          }
+          kind = "scratch-project-promoted";
+          eventName = "project.scratch-promoted@1";
+        } else if (command.kind === "rename-project") {
           project = renameProject(current, command.name, timestamp);
           kind = "project-renamed";
           eventName = "project.renamed@1";
@@ -1304,7 +1431,7 @@ export class ProjectService implements ProjectServiceApi {
       return decodeProjectCommandResult(
         kind === "default-project-ensured"
           ? { kind, project: authoritative, created: true }
-          : { kind, project: authoritative },
+          : { kind, project: authoritative, ...resultFacts },
       );
     } catch (error) {
       throw this.#mapFailure(error);

@@ -6000,6 +6000,105 @@ ever stored that switch on with Git not required, so on-and-on never existed;
 an install that had Git off and the switch off now also offers the Code
 default Project, which is the one combination the single choice cannot keep.
 
+### Scratch folders
+
+A thread started with **No project** runs in a **scratch folder**: a new folder
+the host makes for that one thread, bound as a Work Project marked
+`origin: "scratch"`. The command is `create-scratch-project` (a title, no
+path); it journals the existing `project.created@1`. The thread is an ordinary
+Work thread rooted at its folder: the same file and shell tools at its level and
+nothing wider. Git branch, worktree and diff controls stay hidden for it, and
+lists group these threads under the one **No Project** row rather than offering
+their folders where real Projects are. Existing threads in the default Work
+Project stay where they are; `ensure-default-project` is unchanged.
+
+- **Where.** `~/.octant/scratch/<date>-<slug>-<id>` on macOS and Linux while
+  the data directory is the platform's usual one (maintainer decision,
+  2026-12-09). A host whose data directory is elsewhere (a test or Nightly
+  host) uses `<data directory>/scratch-folders` instead, so it never writes
+  into the person's home; the desktop passes `OCTANT_DATA_DIR` to every host,
+  so the test is the directory, not the variable. Never `<data
+directory>/scratch`, which Chat empties. Windows is designed, not built (see
+  [Windows](windows-platform.md)).
+- **Names.** `<date>` is the host's local date, `<slug>` is the title folded to
+  ASCII letters and digits joined by `-` (at most 32, else `thread`), `<id>` is
+  the first 8 hex digits of the Project id, 12 on a clash, then refused. A
+  folder is made new and private (0700) and never reused or followed when its
+  name already exists.
+- **Refusals.** The host refuses a scratch root with a symbolic link on its
+  path below the person's home folder (the home folder is resolved first, as
+  on some Linux systems `/home` is itself a link), owned by another user, or
+  writable by others, and a new folder whose owner is not the person. It
+  accepts the commands only from a local window that names the person, never
+  from an agent (whose tools name no one) or a routine. Both protect the hard
+  line "Authority is checked on the host before any side effect; a phone or
+  web client never exceeds what the person allowed on the host"
+  ([architecture](../architecture.md#hard-lines)): a linked or shared root, or
+  a folder an agent made itself, would bind a folder nobody chose. A device
+  the person paired cannot make or promote one yet; that is not built, and is
+  decided with the phone's New thread
+  ([Decisions](decisions.md#a-thread-with-no-project-runs-in-its-own-scratch-folder)).
+  Work switched off refuses, as for any Work Project. A scratch root inside a
+  Git repository protects no hard line, so only Strict (Work's Settings
+  default) refuses it; otherwise the thread starts and the result carries a
+  warning New thread shows. A folder an agent replaced with a symbolic link
+  is refused at the next turn, as for every bound root
+  ([Thread lifecycle](thread-lifecycle.md#mode-and-capability-invariants)).
+- **Turn into project.** `promote-scratch-project` turns the Project into an
+  ordinary Work Project where it stands: the folder, binding, threads, trust,
+  hooks and access stay; the scratch mark goes and the Project takes the new
+  name, journaled as `project.scratch-promoted@1`. With **Initialise Git** the
+  host runs `git init` in the bound folder first and journals nothing if that
+  fails. The Project and its threads stay Work (kinds never convert); the
+  window then turns the Project's Developer tools on so Git panels show.
+- **Retention.** Deleting the thread leaves its folder. The person's worktree
+  cleanup choices for inactivity and settled threads (off by default) also
+  remove scratch folders nobody uses. A folder qualifies when every thread is
+  deleted, or inactive or settled past the count as the
+  [worktree cleanup](code-worktrees.md#rebinding-and-managing-worktrees)
+  defines them (its latest turn or change; its `completedAt`, with or without
+  the Done mark), and a Project with no thread by its own age before any
+  archive; no thread has work (a turn starting, running or
+  waiting on the person, an ask waiting on the person, a child or subagent
+  run, a debug session, a command running in the thread's agent shell, a
+  terminal of its Project, a queued message, or a pending wake-up); no enabled
+  routine targets the Project or any thread in it; its binding is still the
+  one journaled when the folder was made, and no other Project, archived or
+  not, binds it, holds it, sits inside it or has it as an extra folder (so a
+  Project bound to the home folder or to `~/.octant` keeps every scratch
+  folder); and no `.git` sits anywhere in it (a folder with more than 5,000
+  folders to look through counts as holding one). The agent shell outlives its
+  turns and has no idle expiry (it ends when the agent stops it, the thread is
+  archived or moves, its ceiling narrows, or the host stops), so an open shell
+  at its prompt is not work. The host decides with no disk read first and
+  looks for `.git` only in a folder that would otherwise go. It needs the
+  system `rm` at `/bin/rm` or `/usr/bin/rm` that accepts staying on one volume
+  (`-x` on macOS, `--one-file-system` on Linux), tried on a name that does not
+  exist; without one it keeps every folder and changes nothing. It then
+  archives the Project at the version it read, which stops new turns, and
+  reads the threads, their work, routines and the choices again, as the
+  worktree cleanup does right before a removal; a folder that turns out to
+  stay makes its Project active again. Right before removal the folder must be
+  a real directory the person owns, directly inside the scratch root by its
+  real path, on the root's volume. A volume mounted at a scratch folder or
+  anywhere inside one is never emptied. The host renames the folder to
+  `.octant-removing-<Project id>-<archived version>` inside the root, checks it
+  is still that directory, gives the person's own read-only directories back
+  owner access, and removes it with that `rm`, which follows no link.
+  Removal is permanent (a scratch folder has no branch to restore from) and
+  the Project stays archived with the system as actor. Once removal starts it
+  is never undone: one that stops partway leaves the Project archived and the
+  rest at the staged name, and is reported as partly removed. Each pass first
+  finishes a staged folder whose Project is an archived scratch Project at
+  exactly that version, after the same folder checks, at most once per host
+  run after a failure; any other staged name is left alone. Each removal,
+  partial removal, leftover and keep for a reason other than recent use or
+  rules off goes to the host's own log by Project id, with one line per pass
+  counting the rest. Relinking a scratch
+  Project drops its scratch mark, as Turn into project does, since a folder
+  the person chose is never the host's to remove; a promoted Project is never
+  a candidate. The number of scratch folders is not capped.
+
 Code task creation accepts a plain-folder checkout when the server admits it under
 Code settings. The renderer preserves its proposed branch as delivery intent without
 claiming a checked-out branch; detached Git checkouts remain refused. Git-dependent

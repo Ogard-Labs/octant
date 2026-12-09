@@ -579,6 +579,62 @@ describe("ProjectProjection", () => {
     connection.close();
   });
 
+  it("rebuilds a scratch Project and its promotion from the journal, and leaves the default folder's Project as it was", () => {
+    const connection = openConnection();
+    const runtime = createPhase1RuntimeRegistries();
+    const journal = new Journal({
+      connection,
+      registry: runtime.events,
+      projections: runtime.projections,
+      clock: () => now,
+    });
+    const scratchId = decodeProjectId("60000000-0000-4000-8000-000000000020");
+    const defaultFolder = decodeProject({ ...work, origin: "default-folder" });
+    const scratch = decodeProject({
+      ...project({ id: scratchId, name: "Plan the trip", rank: "1/3", type: "work" }),
+      origin: "scratch",
+    });
+    if (scratch.type !== "work") throw new Error("Expected a Work Project");
+    const { origin: _scratch, ...unmarked } = scratch;
+    const promoted = decodeProject({ ...unmarked, name: "Trip", version: 2 });
+    const append = (
+      aggregateId: string,
+      expectedVersion: number,
+      eventName: string,
+      payload: unknown,
+    ) =>
+      journal.append({
+        aggregate: { aggregateType: "project", aggregateId },
+        expectedVersion,
+        events: [
+          {
+            eventId: crypto.randomUUID(),
+            eventName,
+            eventVersion: 1,
+            correlationId: ids.correlation,
+            actor,
+            occurredAt: now,
+            payload,
+          },
+        ],
+      });
+    append(ids.work, 0, "project.created@1", { project: defaultFolder });
+    append(scratchId, 0, "project.created@1", { project: scratch });
+    expect(readProject(connection, scratchId)).toEqual(scratch);
+    append(scratchId, 1, "project.scratch-promoted@1", { project: promoted });
+    expect(readProject(connection, scratchId)).toEqual(promoted);
+
+    const projection = runtime.projections.get("projects");
+    if (projection === undefined) throw new Error("Expected the Project projection");
+    for (let pass = 0; pass < 2; pass += 1) {
+      projection.reset(connection);
+      rebuildProjection({ connection, journal, projection, clock: () => now });
+      expect(readProject(connection, scratchId)).toEqual(promoted);
+      expect(readProject(connection, ids.work)).toEqual(defaultFolder);
+    }
+    connection.close();
+  });
+
   it("quarantines replayed events whose envelope identity conflicts with the payload", () => {
     const connection = openConnection();
     const runtime = createPhase1RuntimeRegistries();

@@ -42,7 +42,7 @@ The former decision archive is history in `docs/legacy/` and has no authority.
 | [App-managed tools](#app-managed-tools)                                               | 7         | 6       | 1            | 0                   |
 | [Canvas authority](#canvas-authority)                                                 | 2         | 1       | 1            | 0                   |
 | [Device transport](#device-transport)                                                 | 3         | 2       | 1            | 0                   |
-| [Modes, Projects and authority](#modes-projects-and-authority)                        | 18        | 14      | 4            | 0                   |
+| [Modes, Projects and authority](#modes-projects-and-authority)                        | 19        | 14      | 5            | 0                   |
 | [Agents and delegation](#agents-and-delegation)                                       | 7         | 5       | 2            | 0                   |
 | [Boards, pull requests and delivery](#boards-pull-requests-and-delivery)              | 8         | 6       | 2            | 0                   |
 | [Routines and timed turns](#routines-and-timed-turns)                                 | 7         | 5       | 2            | 0                   |
@@ -73,7 +73,7 @@ The former decision archive is history in `docs/legacy/` and has no authority.
 | [Disposable desktops](#disposable-desktops)                                           | 4         | 1       | 3            | 0                   |
 | [Bots](#bots)                                                                         | 1         | 0       | 1            | 0                   |
 | [To-dos](#to-dos)                                                                     | 1         | 1       | 0            | 0                   |
-| **All areas**                                                                         | **336**   | **235** | **98**       | **3**               |
+| **All areas**                                                                         | **337**   | **235** | **99**       | **3**               |
 
 ## Principles and hard lines
 
@@ -241,6 +241,7 @@ Work and Code run under the same levels with the same capabilities. They differ 
 - Work hides developer surfaces until the person turns on Developer tools for that Project, except a local Work Project's terminal, which a Work window shows either way (maintainer decision, 2026-12-07), and a server Work Project's terminal, which needs it only under Strict (maintainer decision, 2026-12-08). Only a person sets it, from a window on this host or a device the host's own person paired (maintainer decision, 2026-11-12); no agent, routine or import does.
 - A thread keeps the kind it was created with.
 - An ACP agent whose shell runs in-process without a protocol request is refused below Full access.
+- A turn whose bound root is itself a symbolic link is refused, never followed; a link above the root still resolves ([Thread lifecycle](thread-lifecycle.md#mode-and-capability-invariants)).
 
 Status: Built. Since: 2026-10-31. Detail: [Architecture: Modes](thread-lifecycle.md#modes-chat-work-and-code) and [Overview and principles](../architecture.md#overview-and-principles).
 
@@ -1031,6 +1032,24 @@ A Work or Code thread started without a chosen Project lands in the mode's defau
 - Code offers its default Project when "Code needs a Git repository" is off (the default; maintainer decision, 2026-12-07).
 
 Status: Built. Detail: [Architecture: Modes: Chat, Work, and Code](workspace.md#default-projects-and-folders).
+
+### A thread with no Project runs in its own scratch folder
+
+A thread started with No project runs as a Work thread in a new folder the host makes for it, `~/.octant/scratch/<date>-<slug>-<id>`, bound as a Work Project marked `origin: "scratch"` (maintainer decision, 2026-12-09).
+
+- Its authority is exactly a Work thread's at its level, rooted at the folder; Chat is not widened and no thread's kind converts.
+- The root refuses symbolic links, other owners and shared write, and only a local window makes or promotes one; both protect the hard line that authority is checked on the host before any side effect. A root inside a Git repository is refused only under Strict.
+- A host with another data directory uses `<data directory>/scratch-folders`, never Chat's `scratch`.
+- Turn into project drops the mark in place and may run `git init` first; the Project stays Work.
+- Deleting the thread keeps the folder; the worktree inactivity and settled choices may remove it, never one holding `.git` anywhere, one an enabled routine targets through the Project or a thread, one with any work the host tracks, one relinked or shared with another Project (archived or not), or a volume mounted there or inside it; a removal that stops partway is not undone and is finished by a later pass. Relinking drops the scratch mark.
+
+Not built yet:
+
+- The window's No project, the No Project grouping and Turn into project in the thread menu: the next stages of the one-kind window; the window still uses the default Work Project.
+- Windows: designed only, as for every Work thread there.
+- A device the person paired: decided with the phone's New thread.
+
+Status: Partly built. Detail: [Workspace: Scratch folders](workspace.md#scratch-folders).
 
 ### SSH and remote machines
 
