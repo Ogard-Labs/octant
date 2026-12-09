@@ -30,6 +30,16 @@ export const activityRepositoryScope = (repository: {
 }): string =>
   `${String(repository.projectId)}|${repository.repositoryOwner.toLowerCase()}/${repository.repositoryName.toLowerCase()}`;
 
+const onOtherHost = (repository: { readonly host?: string }): boolean =>
+  repository.host !== undefined && repository.host.toLowerCase() !== "github.com";
+
+/** The sign-ins one read stands on, and the key that names them all. */
+interface ForgeBinding {
+  readonly key: string;
+  readonly github: string | undefined;
+  readonly logins: ReadonlyMap<string, string | undefined>;
+}
+
 interface CachedRepositoryRead {
   readonly storedAtMs: number;
   readonly checkedAt: string;
@@ -57,6 +67,12 @@ export interface CodeHomeForgeReadPorts {
       readonly host?: string;
     }>
   >;
+  /**
+   * Hosts the window's Projects name that nobody is signed in to. Their
+   * repositories resolve to no owner and name, so they are not listed above;
+   * a read names these hosts so the person sees where to sign in.
+   */
+  readonly listSignedOutHosts?: (windowId: WindowId) => Promise<ReadonlyArray<string>>;
   /** Milliseconds now, for the cache lifetime and observation times. */
   readonly now: () => number;
 }
@@ -64,8 +80,9 @@ export interface CodeHomeForgeReadPorts {
 /**
  * The resolved history read behind the activity service's forge seam,
  * answered through the contributed activity source the host admits. Results
- * are cached per normalized account + repository + card for one minute; an
- * account change, disconnect or insecure storage drops every entry so no
+ * are cached per sign-in (the github.com account and the login on every other
+ * host read) + repository + card for one minute; a change to any of those
+ * sign-ins, a disconnect or insecure storage drops every entry so no
  * view can borrow another account's history, and a refused transient refresh
  * serves the last good rows as partial with their original checkedAt instead
  * of a fabricated fresh answer. A repository the source reports missing is
@@ -88,29 +105,79 @@ export function createCodeHomeForgeRead(ports: CodeHomeForgeReadPorts): {
   // the rows are gone.
   const epochs = new Map<string, number>();
 
+  /**
+   * The sign-ins a read of these repositories stands on: the github.com
+   * account, when one is connected, and the login on each other host they
+   * live on, undefined where that host has no sign-in. Its key names every
+   * one, so a sign-in change on any host ends the rows read under the last.
+   */
+  const bindingOf = async (
+    source: IntegrationActivitySource,
+    github: string | undefined,
+    repositories: ReadonlyArray<{ readonly host?: string }>,
+    signal: AbortSignal,
+  ): Promise<ForgeBinding> => {
+    const hosts = [
+      ...new Set(
+        repositories
+          .map((repository) => repository.host?.toLowerCase() ?? "github.com")
+          .filter((host) => host !== "github.com"),
+      ),
+    ].sort();
+    const logins = new Map<string, string | undefined>();
+    for (const host of hosts) {
+      let login: string | undefined;
+      try {
+        login = await source.hostAccount?.(host, signal);
+      } catch {
+        login = undefined;
+      }
+      logins.set(host, login);
+    }
+    const key = [github ?? "", ...hosts.map((host) => `${host}=${logins.get(host) ?? ""}`)].join(
+      "|",
+    );
+    return { key, github, logins };
+  };
+
   const forgeAccount = async (
     card: "prs-merged" | "issues-closed" | "releases-published",
+    windowId: WindowId,
   ): Promise<string | undefined> => {
     // A disabled or untrusted integration observes no credentials at all.
     const source = ports.source();
     if (source === undefined) return undefined;
+    const signal = new AbortController().signal;
     try {
-      const connection = await source.account(card, new AbortController().signal);
+      const connection = await source.account(card, signal);
       if (ports.source() !== source) return undefined;
-      if (connection.status === "connected") {
-        // A different account observed here ends every row the previous one
-        // read, even if a concurrent forge read still believes it is current.
-        if (connection.account !== cacheAccount) {
-          cache.clear();
-          cacheAccount = connection.account;
-        }
-        return connection.account;
-      }
-      if (connection.status === "disconnected" || connection.status === "insecure-storage") {
+      if (connection.status === "unavailable") return undefined;
+      if (connection.status === "insecure-storage") {
         cache.clear();
         cacheAccount = undefined;
+        return undefined;
       }
-      return undefined;
+      const github = connection.status === "connected" ? connection.account : undefined;
+      const repositories = await ports.listRepositories(windowId);
+      if (ports.source() !== source) return undefined;
+      if (
+        github === undefined &&
+        !repositories.some(onOtherHost) &&
+        ((await ports.listSignedOutHosts?.(windowId)) ?? []).length === 0
+      ) {
+        cache.clear();
+        cacheAccount = undefined;
+        return undefined;
+      }
+      const binding = await bindingOf(source, github, repositories, signal);
+      if (ports.source() !== source) return undefined;
+      // A different sign-in observed here ends every row the previous one
+      // read, even if a concurrent forge read still believes it is current.
+      if (binding.key !== cacheAccount) {
+        cache.clear();
+        cacheAccount = binding.key;
+      }
+      return binding.key;
     } catch {
       return undefined;
     }
@@ -146,21 +213,41 @@ export function createCodeHomeForgeRead(ports: CodeHomeForgeReadPorts): {
     }
     if (ports.source() !== source) return sourceLost();
     if (!admitted()) return { status: "unavailable", reason: "read-failed" };
-    if (connection.status !== "connected") {
-      if (connection.status === "unavailable") {
-        return { status: "unavailable", reason: connection.reason };
-      }
+    if (connection.status === "unavailable") {
+      return { status: "unavailable", reason: connection.reason };
+    }
+    const noConnection = (
+      fallback: "insecure-github-storage" | "no-github-connection",
+    ): CodeHomeActivityForgeResult => {
       cache.clear();
       cacheAccount = undefined;
-      return {
-        status: "fallback",
-        fallback:
-          connection.status === "insecure-storage"
-            ? "insecure-github-storage"
-            : "no-github-connection",
-      };
+      return { status: "fallback", fallback };
+    };
+    if (connection.status === "insecure-storage") return noConnection("insecure-github-storage");
+    const github = connection.status === "connected" ? connection.account : undefined;
+
+    const repositories = await ports.listRepositories(input.windowId);
+    let unreadHosts: ReadonlyArray<string> = [];
+    try {
+      unreadHosts = (await ports.listSignedOutHosts?.(input.windowId)) ?? [];
+    } catch {
+      unreadHosts = [];
     }
-    const account = connection.account;
+    if (ports.source() !== source) return sourceLost();
+    // Signed out of github.com, a person signed in to an Enterprise host
+    // still reads that host's repositories, and one with a Project on a
+    // signed-out host is told where to sign in; with neither, Home shows
+    // what Octant recorded, as before.
+    if (github === undefined && !repositories.some(onOtherHost) && unreadHosts.length === 0) {
+      return noConnection("no-github-connection");
+    }
+    if (repositories.length === 0 && unreadHosts.length === 0) {
+      return { status: "unavailable", reason: "not-connected" };
+    }
+    const binding = await bindingOf(source, github, repositories, signal);
+    if (ports.source() !== source) return sourceLost();
+    if (!admitted()) return { status: "unavailable", reason: "read-failed" };
+    const account = binding.key;
     if (cacheSource !== source) {
       cache.clear();
       cacheSource = source;
@@ -170,12 +257,6 @@ export function createCodeHomeForgeRead(ports: CodeHomeForgeReadPorts): {
       cache.clear();
       cacheAccount = account;
     }
-
-    const repositories = await ports.listRepositories(input.windowId);
-    // An account swap another caller confirmed mid-read ends this one too:
-    // its rows were gathered under an account that is no longer current.
-    if (ports.source() !== source || cacheAccount !== account) return sourceLost();
-    if (repositories.length === 0) return { status: "unavailable", reason: "not-connected" };
 
     // The read's lower bound is the earlier window start, floored to the
     // second GitHub qualifiers use; an unbounded window walks back without
@@ -213,10 +294,20 @@ export function createCodeHomeForgeRead(ports: CodeHomeForgeReadPorts): {
     let partial = false;
     let rateLimited = false;
     let checkedAt: string | undefined;
+    const signedOutHosts = new Set<string>(unreadHosts.map((host) => host.toLowerCase()));
+    if (signedOutHosts.size > 0) partial = true;
     for (const repository of repositories) {
       if (!admitted()) return { status: "unavailable", reason: "read-failed" };
       const repositoryKey = `${repository.repositoryOwner.toLowerCase()}/${repository.repositoryName.toLowerCase()}`;
       const host = repository.host?.toLowerCase() ?? "github.com";
+      // A host with no sign-in is one Home cannot read: its repositories are
+      // left out and the view names the host to sign in to.
+      const readAs = host === "github.com" ? binding.github : binding.logins.get(host);
+      if (readAs === undefined) {
+        signedOutHosts.add(host);
+        partial = true;
+        continue;
+      }
       const epochKey = `${account}|${repositoryKey}`;
       // Two hosts' same-named repositories hold different rows.
       const cacheKey = `${epochKey}|${input.card}|${since ?? "all"}|${until ?? "open"}${
@@ -242,7 +333,7 @@ export function createCodeHomeForgeRead(ports: CodeHomeForgeReadPorts): {
             card: input.card,
             since,
             until,
-            account,
+            account: readAs,
             signal,
           });
         } catch {
@@ -316,7 +407,13 @@ export function createCodeHomeForgeRead(ports: CodeHomeForgeReadPorts): {
         });
       }
     }
-    if (!admitted() || checkedAt === undefined) {
+    if (!admitted()) return { status: "unavailable", reason: "read-failed" };
+    // Every repository on a signed-out host is still an answer: an empty
+    // partial view that says where to sign in, not a failed read.
+    if (checkedAt === undefined && signedOutHosts.size > 0) {
+      checkedAt = new Date(ports.now()).toISOString();
+    }
+    if (checkedAt === undefined) {
       return {
         status: "unavailable",
         reason: rateLimited ? "rate-limited" : "read-failed",
@@ -341,6 +438,7 @@ export function createCodeHomeForgeRead(ports: CodeHomeForgeReadPorts): {
       // the view this result may be served under.
       queriedScope: repositories.map(activityRepositoryScope),
       records,
+      ...(signedOutHosts.size === 0 ? {} : { signedOutHosts: [...signedOutHosts].sort() }),
       // The binding this read's rows stand on. A view or page built on them
       // fails closed when the source was released or swapped, or another
       // caller confirmed a different account. It outlives this request's

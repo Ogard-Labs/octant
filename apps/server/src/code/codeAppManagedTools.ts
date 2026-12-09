@@ -593,6 +593,12 @@ export interface CodeAppManagedToolsOptions {
   readonly projectAllowsComments?: () => boolean;
   /** The issues linked to this thread, which a pull request it opens names as fixed. */
   readonly linkedIssues?: () => ReadonlyArray<LinkedIssueRef>;
+  /**
+   * The host the thread's pull request opens on; undefined when the Project's
+   * host does not resolve. A linked GitHub issue on another host is never
+   * named as fixed: the same reference there is a different issue.
+   */
+  readonly pullRequestHost?: () => Promise<string | undefined>;
   /** The thread opened its pull request: the host moves its linked issues to In Review. */
   readonly onPullRequestCreated?: () => void;
   /**
@@ -1267,6 +1273,10 @@ async function pullRequestTool(
             body: input.body,
             issues: options.linkedIssues?.() ?? [],
             baseRepository: options.thread.deliveryTarget.proposedBaseRepository,
+            baseHost:
+              options.pullRequestHost === undefined
+                ? "github.com"
+                : await options.pullRequestHost(),
           }),
           ...(input.draft === undefined ? {} : { draft: input.draft }),
           ...(input.base === undefined ? {} : { baseBranch: input.base }),

@@ -739,6 +739,17 @@ export function pullRequestIdentitiesFromHistory(
  * owner and name are that repository's, and github.com otherwise, which is
  * how every reference journaled before hosts were recorded reads.
  */
+function isOwn(
+  reference: { readonly owner: string; readonly repository: string },
+  own: { readonly owner: string; readonly name: string } | undefined,
+): boolean {
+  return (
+    own !== undefined &&
+    own.owner.toLowerCase() === reference.owner.toLowerCase() &&
+    own.name.toLowerCase() === reference.repository.toLowerCase()
+  );
+}
+
 export function placedHost(
   reference: {
     readonly host?: string | undefined;
@@ -748,11 +759,7 @@ export function placedHost(
   own: { readonly host: string; readonly owner: string; readonly name: string } | undefined,
 ): string {
   if (reference.host !== undefined) return reference.host;
-  return own !== undefined &&
-    own.owner.toLowerCase() === reference.owner.toLowerCase() &&
-    own.name.toLowerCase() === reference.repository.toLowerCase()
-    ? own.host
-    : "github.com";
+  return own !== undefined && isOwn(reference, own) ? own.host : "github.com";
 }
 
 /** A pull request Octant's own operations handled for a thread, where they ran. */
@@ -814,8 +821,12 @@ export type CodeThreadTouchedIssue = (
  */
 export function touchedIssuesFromHistory(
   history: CodeThreadOperationHistory,
-  /** The thread's own repository, where an issue reference that names no host is placed. */
-  own?: { readonly host: string; readonly owner: string; readonly name: string },
+  /**
+   * The thread's own repository, where an issue reference that names no host
+   * is placed. Its host is undefined until the Project's remotes resolve one;
+   * a reference to it is left out until then rather than linked on github.com.
+   */
+  own?: { readonly host: string | undefined; readonly owner: string; readonly name: string },
 ): ReadonlyArray<CodeThreadTouchedIssue> {
   if (history.status !== "ok") return [];
   const latest = new Map<string, CodeThreadTouchedIssue>();
@@ -824,7 +835,11 @@ export function touchedIssuesFromHistory(
     if (event.kind !== "tool-activity") continue;
     for (const reference of event.forgeReferences ?? []) {
       if (reference.kind !== "issue") continue;
-      const host = reference.forge === "github" ? placedHost(reference, own) : undefined;
+      const host =
+        reference.forge !== "github"
+          ? undefined
+          : (reference.host ?? (isOwn(reference, own) ? own?.host : "github.com"));
+      if (reference.forge === "github" && host === undefined) continue;
       const key =
         reference.forge === "github"
           ? `github:${host ?? ""}/${reference.owner.toLowerCase()}/${reference.repository.toLowerCase()}#${String(reference.number)}`

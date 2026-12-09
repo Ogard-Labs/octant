@@ -13,6 +13,7 @@ import { FinishedReceiptId } from "./finishedReceipt";
 import { ThreadRestFields, ThreadLimitedFields, ThreadTurnFailedFields } from "./threadRest";
 import { ThreadLiveTurnFields } from "./threadLiveTurn";
 import { GithubRepositoryName, GithubRepositoryOwner } from "./githubCatalogue";
+import { GithubRepositoryHost } from "./githubOnboarding";
 import { GithubIssueContextRequest } from "./githubIssueContext";
 import { TerminalSessionImportRequest } from "./terminalSessions";
 import { LinearIssueContextRequest } from "./linearIssueContext";
@@ -2083,6 +2084,9 @@ export const CodeThreadIssueLinkRefusal = Schema.Literals([
   "too-many",
   "not-linked",
   "linear-unavailable",
+  // The GitHub host the issue lives on has no gh sign-in: nothing is linked,
+  // least of all a same-named github.com issue.
+  "github-signed-out",
 ]);
 export type CodeThreadIssueLinkRefusal = typeof CodeThreadIssueLinkRefusal.Type;
 
@@ -2097,6 +2101,8 @@ export const CodeThreadIssueLinksResult = Schema.Struct({
     Schema.Struct({
       status: Schema.Literal("refused"),
       reason: CodeThreadIssueLinkRefusal,
+      /** The signed-out GitHub host, for the sign-in line. */
+      host: Schema.optional(GithubRepositoryHost),
     }),
   ]),
 });

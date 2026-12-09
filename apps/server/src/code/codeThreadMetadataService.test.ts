@@ -309,6 +309,35 @@ describe("Pull requests and issues a thread's tool calls wrote to", () => {
     ).toEqual(["github.com", "ghe.example.com"]);
   });
 
+  it("leaves out an issue in the thread's own repository until its Project's host is known", () => {
+    const frames = enterpriseFrames([
+      {
+        forge: "github",
+        kind: "issue",
+        action: "commented",
+        owner: "acme",
+        repository: "site",
+        number: 4,
+      },
+      {
+        forge: "github",
+        kind: "issue",
+        action: "commented",
+        owner: "other",
+        repository: "docs",
+        number: 5,
+      },
+    ]);
+    const unresolved = { host: undefined, owner: "acme", name: "site" };
+    expect(
+      touchedIssuesFromHistory({ status: "ok", frames }, unresolved).map((issue) =>
+        issue.forge === "github"
+          ? `${issue.host ?? "github.com"}/${issue.owner}#${issue.number}`
+          : "",
+      ),
+    ).toEqual(["github.com/other#5"]);
+  });
+
   it("reads tool calls journaled before hosts were recorded as before", () => {
     // References without a host, read with no own repository: github.com, as always.
     expect(

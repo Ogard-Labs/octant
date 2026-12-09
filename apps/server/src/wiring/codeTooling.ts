@@ -192,7 +192,7 @@ export type CodeToolingDependencies = Pick<ServerStart, "options" | "persistence
     | "codeFileWatch"
     | "codeWorkingDirectoryProbePath"
     | "listActivityRepositories"
-    | "activityRepositoryHost"
+    | "listActivitySignedOutHosts"
     | "resolveThreadExtraFolders"
     | "roots"
   > &
@@ -235,7 +235,7 @@ export function wireCodeTooling(deps: CodeToolingDependencies) {
     agentRunPersistence,
     repositoryActivitySource,
     listActivityRepositories,
-    activityRepositoryHost,
+    listActivitySignedOutHosts,
     canAccessCodeProject,
     codeProjectAccess,
     isPairedDeviceScope,
@@ -1114,13 +1114,13 @@ export function wireCodeTooling(deps: CodeToolingDependencies) {
     const { forgeRead, forgeAccount, forgeRepositoryEpoch } = createCodeHomeForgeRead({
       source: repositoryActivitySource,
       listRepositories: listActivityRepositories,
+      listSignedOutHosts: listActivitySignedOutHosts,
       now: Date.now,
     });
     // Code Home history reads authorized thread-by-thread against the same
     // Project access the Code routes use: an admitted window sees a fact only
     // while its witness thread still lives in a Project that window may read.
     const codeHomeActivity = new CodeHomeActivityService({
-      repositoryHost: activityRepositoryHost,
       listProjects: async (windowId) =>
         (await projectService.bootstrap(windowId)).active.map((project) => String(project.id)),
       canReadThread: async ({ windowId, mode, threadId, projectId }) => {

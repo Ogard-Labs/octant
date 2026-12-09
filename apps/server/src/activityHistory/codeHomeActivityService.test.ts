@@ -63,7 +63,6 @@ function fixture(
     readonly forgeAccount?: () => Promise<string | undefined>;
     readonly forgeRepositoryEpoch?: (account: string, repositoryKey: string) => number;
     readonly clock?: () => UtcTimestamp;
-    readonly repositoryHost?: (projectId: string) => string | undefined;
   } = {},
 ) {
   const projects = options.projects ?? [project];
@@ -77,7 +76,6 @@ function fixture(
           (input.from === null || fact.occurredAt >= input.from) && fact.occurredAt < input.until,
       ),
     projectionHeld: () => options.held === true,
-    ...(options.repositoryHost === undefined ? {} : { repositoryHost: options.repositoryHost }),
     listForgeScope: async () =>
       typeof options.forgeScope === "function"
         ? options.forgeScope()
@@ -114,12 +112,35 @@ describe("CodeHomeActivityService", () => {
     expect(view.records).toHaveLength(1);
   });
 
-  it("links a recorded merge on its Project's Enterprise host", async () => {
-    const { read } = fixture([mergeFact()], {
-      repositoryHost: (asked) => (asked === project ? "github.acme.example" : undefined),
-    });
+  it("links a recorded merge on the host it was witnessed on, with no read of the Project first", async () => {
+    const { read } = fixture([
+      mergeFact(),
+      mergeFact({
+        identity: "github.acme.example/octant-dev/octant#42",
+        metadataJson: JSON.stringify({
+          host: "github.acme.example",
+          repositoryOwner: "octant-dev",
+          repositoryName: "octant",
+          number: 42,
+          title: "Ship it",
+          mergedBy: "henrik",
+        }),
+      }),
+    ]);
     const view = await read(readQuery("prs-merged"));
-    expect(view.records).toEqual([expect.objectContaining({ host: "github.acme.example" })]);
+    expect(view.records).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ id: "octant-dev/octant#42", repositoryOwner: "octant-dev" }),
+        expect.objectContaining({
+          id: "github.acme.example/octant-dev/octant#42",
+          host: "github.acme.example",
+        }),
+      ]),
+    );
+    expect(view.records).toHaveLength(2);
+    expect(view.records.find((record) => record.id === "octant-dev/octant#42")).not.toHaveProperty(
+      "host",
+    );
   });
 
   it("counts runs and pages the successful subset while allFinished keeps every finish", async () => {
@@ -518,6 +539,35 @@ describe("CodeHomeActivityService", () => {
     expect(view.source).toBe("github");
     expect(view.count).toBe(1);
     expect(view.records).toHaveLength(1);
+  });
+
+  it("names the hosts to sign in to on a view whose repositories they hold", async () => {
+    const { read } = fixture([mergeFact()], {
+      forge: async () => ({
+        status: "partial",
+        account: "|github.acme.example=",
+        checkedAt: now,
+        queriedScope: defaultForgeScope,
+        records: [],
+        signedOutHosts: ["github.acme.example"],
+      }),
+      forgeAccount: async () => "|github.acme.example=",
+    });
+    const view = await read({
+      kind: "read",
+      card: "prs-merged",
+      source: "github",
+      current: { from: null, until },
+      comparison: { from: null, until },
+    });
+    expect(view).toMatchObject({
+      status: "partial",
+      source: "github",
+      reason: "signed-out",
+      signedOutHosts: ["github.acme.example"],
+      count: 0,
+    });
+    expect(view).not.toHaveProperty("comparisonCount");
   });
 
   it("counts a ready forge view's comparison window exactly", async () => {

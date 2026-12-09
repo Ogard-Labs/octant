@@ -33,6 +33,7 @@ const RUN_IDENTITY = /^(code|chat|work|agent-run):/;
 const decodeDeliveryFactMetadata = Schema.decodeUnknownSync(
   Schema.Union([
     Schema.Struct({
+      host: Schema.optional(Schema.Trimmed.check(Schema.isNonEmpty())),
       repositoryOwner: Schema.Trimmed.check(Schema.isNonEmpty()),
       repositoryName: Schema.Trimmed.check(Schema.isNonEmpty()),
       number: Schema.Int,
@@ -40,6 +41,7 @@ const decodeDeliveryFactMetadata = Schema.decodeUnknownSync(
       mergedBy: Schema.Trimmed.check(Schema.isNonEmpty()),
     }),
     Schema.Struct({
+      host: Schema.optional(Schema.Trimmed.check(Schema.isNonEmpty())),
       repositoryOwner: Schema.Trimmed.check(Schema.isNonEmpty()),
       repositoryName: Schema.Trimmed.check(Schema.isNonEmpty()),
       number: Schema.Int,
@@ -87,11 +89,6 @@ export interface CodeHomeActivityServicePorts {
   /** The derived projection is held after a failed apply: its rows lag. */
   readonly projectionHeld: () => boolean;
   /**
-   * The GitHub host a Project's repository is on, when a read has resolved
-   * it. A delivery fact records no host; it is its Project's repository's.
-   */
-  readonly repositoryHost?: (projectId: string) => string | undefined;
-  /**
    * The window's currently connected and admitted `projectId|owner/name`
    * pairs. GitHub selections are authorized against this live set — never
    * against the broader active-Project roster — and pages recheck it.
@@ -114,7 +111,10 @@ export interface CodeHomeActivityServicePorts {
    * The normalized login the forge seam answers as, or undefined when no
    * secure account is connected; github snapshots recheck it on every page.
    */
-  readonly forgeAccount?: (card: Exclude<ActivityKind, "runs">) => Promise<string | undefined>;
+  readonly forgeAccount?: (
+    card: Exclude<ActivityKind, "runs">,
+    windowId: WindowId,
+  ) => Promise<string | undefined>;
   /**
    * The access epoch an account's forge repository is read under; a view or
    * page compares the epoch its rows were captured on against it, so a
@@ -154,8 +154,13 @@ export type CodeHomeActivityForgeResult =
     }>
   | Readonly<{
       status: "ready" | "partial";
-      /** The account whose `gh` answered, normalized; pages recheck it. */
+      /**
+       * The sign-ins whose `gh` answered: the github.com account and the
+       * login on each other host read, as one key pages recheck.
+       */
       account: string;
+      /** Hosts some repositories live on that have no sign-in; they were left out. */
+      readonly signedOutHosts?: ReadonlyArray<string>;
       checkedAt: UtcTimestamp;
       /**
        * The admitted Project/repository set the read enumerated before
@@ -199,7 +204,25 @@ interface ActivitySnapshot {
   readonly comparisonCount: number | undefined;
   readonly finished: ActivityFinishedCounts | undefined;
   readonly partial: boolean;
+  readonly signedOutHosts?: ReadonlyArray<string>;
   readonly expiresAtMs: number;
+}
+
+/**
+ * Why a partial view is partial. A signed-out host is named over a mere
+ * incomplete read, since signing in is something the person can do.
+ */
+function partialReason(
+  partial: boolean,
+  signedOutHosts: ReadonlyArray<string>,
+): {
+  readonly reason?: "incomplete" | "signed-out";
+  readonly signedOutHosts?: ReadonlyArray<string>;
+} {
+  if (!partial) return {};
+  return signedOutHosts.length === 0
+    ? { reason: "incomplete" }
+    : { reason: "signed-out", signedOutHosts };
 }
 
 export class CodeHomeActivityService {
@@ -458,6 +481,7 @@ export class CodeHomeActivityService {
       );
     const capped = records.slice(0, MAX_SELECTED_RECORDS);
     const partial = forge.status === "partial" || capped.length < records.length;
+    const signedOutHosts = forge.signedOutHosts ?? [];
 
     // A partial view never claims a previous-window count: the search could
     // not prove what it counted. A ready one always compares — the windowed
@@ -507,6 +531,7 @@ export class CodeHomeActivityService {
       comparisonCount,
       finished: undefined,
       partial,
+      ...(signedOutHosts.length === 0 ? {} : { signedOutHosts }),
       expiresAtMs: this.#ports.now() + SNAPSHOT_TTL_MS,
     });
     while (this.#snapshots.size > MAX_SNAPSHOTS) {
@@ -519,7 +544,7 @@ export class CodeHomeActivityService {
     return {
       status: partial ? "partial" : "ready",
       source: "github",
-      ...(partial ? { reason: "incomplete" as const } : {}),
+      ...partialReason(partial, signedOutHosts),
       checkedAt: forge.checkedAt,
       count: capped.length,
       ...(comparisonCount === undefined ? {} : { comparisonCount }),
@@ -545,7 +570,7 @@ export class CodeHomeActivityService {
     // logout or a different signed-in login ends the snapshot rather than
     // paging another account's history under this one.
     if (snapshot.forgeKey !== undefined && snapshot.card !== "runs") {
-      const account = await this.#ports.forgeAccount?.(snapshot.card);
+      const account = await this.#ports.forgeAccount?.(snapshot.card, windowId);
       if (account !== snapshot.forgeKey) {
         this.#snapshots.delete(query.snapshotId);
         return this.#unavailable(snapshot.source, "authorization-changed");
@@ -603,7 +628,7 @@ export class CodeHomeActivityService {
     return {
       status: snapshot.partial ? "partial" : "ready",
       source: snapshot.source,
-      ...(snapshot.partial ? { reason: "incomplete" as const } : {}),
+      ...partialReason(snapshot.partial, snapshot.signedOutHosts ?? []),
       checkedAt: snapshot.checkedAt,
       count: snapshot.count,
       ...(snapshot.comparisonCount === undefined
@@ -737,8 +762,8 @@ export class CodeHomeActivityService {
         const label =
           metadata.title ??
           `${metadata.repositoryOwner}/${metadata.repositoryName}#${metadata.number}`;
-        const host = projectId === undefined ? undefined : this.#ports.repositoryHost?.(projectId);
-        const onHost = host === undefined || host === "github.com" ? {} : { host };
+        // The host the fact was witnessed on; none means github.com.
+        const onHost = metadata.host === undefined ? {} : { host: metadata.host };
         if ("mergedBy" in metadata) {
           return {
             kind: "prs-merged",

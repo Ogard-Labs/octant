@@ -62,6 +62,7 @@ import type { CacheStatsRecorder } from "../cacheStatsProjection";
 import type { Journal } from "../persistence/journal";
 import { OCTANT_LOCAL_ACTOR_ID } from "../shellService";
 import { remoteHostOf } from "@octant/domain/github-remote-identity";
+import type { ProjectForgeHost } from "../github/projectForgeHost";
 import { parseConnectedGitHubRemotes } from "./connectedRepository";
 import { mapConcurrentOrdered } from "./boundedReads";
 import type {
@@ -532,6 +533,16 @@ export class CodeProjectPullRequestService {
           name: String(connection.repositoryName),
         }
       : undefined;
+  }
+
+  /** The host a Project's issue, read and link calls use; see `ProjectForgeHost`. */
+  async forgeHost(projectId: ProjectId): Promise<ProjectForgeHost> {
+    const resolved = await this.projectHost(projectId);
+    if (resolved.status === "resolved") return { status: "host", host: resolved.host };
+    if (resolved.status === "none") return { status: "host", host: "github.com" };
+    return resolved.host === undefined
+      ? { status: "signed-out" }
+      : { status: "signed-out", host: resolved.host };
   }
 
   /**
@@ -1838,8 +1849,28 @@ export class CodeProjectPullRequestService {
         projectId: project.projectId,
         repositoryOwner: project.repositoryOwner,
         repositoryName: project.repositoryName,
-        host: this.repositoryHost(project.projectId),
+        host: project.host ?? "github.com",
       }));
+  }
+
+  /**
+   * The window's Projects whose remote names a GitHub host nobody is signed
+   * in to, with that host: Home names it with the line that signs in, where a
+   * connected repository would have been read.
+   */
+  async listSignedOutHosts(
+    windowId: WindowId,
+  ): Promise<ReadonlyArray<{ readonly projectId: ProjectId; readonly host: string }>> {
+    await this.#admittedHostsRead?.();
+    const signedOut: Array<{ readonly projectId: ProjectId; readonly host: string }> = [];
+    for (const project of await this.#resolveProjects(windowId)) {
+      if (project.kind !== "unconnected") continue;
+      const known = this.#unconnectedByProject.get(String(project.projectId))?.host;
+      if (known?.status === "unresolved" && known.host !== undefined) {
+        signedOut.push({ projectId: project.projectId, host: known.host });
+      }
+    }
+    return signedOut;
   }
 
   async #forgetProjectRemotes(windowId: WindowId, projectId: ProjectId): Promise<void> {
@@ -2744,6 +2775,7 @@ export class CodeProjectPullRequestService {
           decodeActivityDeliveryObserved({
             kind: "prs-merged",
             projectId: repository.projectId,
+            ...(repository.host === undefined ? {} : { host: repository.host }),
             threadId: thread.threadId,
             repositoryOwner: repository.repositoryOwner,
             repositoryName: repository.repositoryName,
@@ -2779,6 +2811,7 @@ export class CodeProjectPullRequestService {
             decodeActivityDeliveryObserved({
               kind: "issues-closed",
               projectId: repository.projectId,
+              ...(repository.host === undefined ? {} : { host: repository.host }),
               threadId: thread.threadId,
               repositoryOwner: repository.repositoryOwner,
               repositoryName: repository.repositoryName,

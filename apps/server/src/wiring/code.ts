@@ -56,7 +56,6 @@ import {
   decodeCodeThreadId,
   type CodeThread,
   type CodeThreadId,
-  decodeProjectId,
   decodeWindowId,
   MAX_CODE_THREAD_LINKED_CHECKOUTS,
   type ProjectId,
@@ -1748,13 +1747,13 @@ export function wireCode(deps: CodeDependencies) {
                 thread === undefined || owner === undefined || name === undefined || rest.length > 0
                   ? undefined
                   : {
-                      host: projectPullRequestService.repositoryHost(thread.projectId),
+                      host: projectPullRequestService.knownRepositoryHost(thread.projectId),
                       owner,
                       name,
                     },
               );
             },
-            repositoryHost: (projectId) => projectPullRequestService.repositoryHost(projectId),
+            repositoryHost: (projectId) => projectPullRequestService.knownRepositoryHost(projectId),
             linearConnected,
           },
           linkedIssues: {
@@ -1764,11 +1763,16 @@ export function wireCode(deps: CodeDependencies) {
             // A link is removed as the window lists it, host included, so a
             // link made before the Project's host was known still comes off.
             unlink: (threadId, issue, actor) => linkedIssues.store.unlink(threadId, issue, actor),
-            githubHost: async (threadId) => {
+            githubHost: async (threadId, named) => {
+              if (named !== undefined) {
+                return named === "github.com" || githubAdmittedHosts.current().has(named)
+                  ? { status: "host", host: named }
+                  : { status: "signed-out", host: named };
+              }
               const thread = persistence.readCodeThread(decodeCodeThreadId(threadId));
               return thread === undefined
-                ? "github.com"
-                : await projectPullRequestService.resolveRepositoryHost(thread.projectId);
+                ? { status: "host", host: "github.com" }
+                : await projectPullRequestService.forgeHost(thread.projectId);
             },
             resolveLinear: (identifier, signal, accountRef) =>
               linkedIssues.resolveLinear(identifier, signal, accountRef),
@@ -2052,10 +2056,10 @@ export function wireCode(deps: CodeDependencies) {
         (await projectPullRequestService.listConnectedRepositories(windowId)).filter((repository) =>
           canAccessCodeProject(windowId, repository.projectId),
         ),
-      // The GitHub host a Project's repository was last read on, for Home
-      // rows the journal recorded without one.
-      activityRepositoryHost: (projectId: string) =>
-        projectPullRequestService.knownRepositoryHost(decodeProjectId(projectId)),
+      listActivitySignedOutHosts: async (windowId: WindowId) =>
+        (await projectPullRequestService.listSignedOutHosts(windowId))
+          .filter((project) => canAccessCodeProject(windowId, project.projectId))
+          .map((project) => project.host),
       onPullRequestSnapshotRefreshed,
       bindPullRequestSwitchReconciler,
       pullRequestLinkService,

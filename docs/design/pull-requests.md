@@ -106,8 +106,13 @@ hold for every action in it:
   connected repository: `github.com`, a `*.ghe.com` host, any host with a DNS
   label exactly `github` (such as `github.acme.example`), or another host the
   person's `gh` is signed in to (a profile in state ready, non-https, or
-  insecure-storage). The first three connect from the remote alone; an HTTPS
-  remote's port stays part of the host. Every forge call for the Project names
+  insecure-storage). The first three connect from the remote alone, and only
+  when the host's last label is a top-level domain (letters, or `xn--` for an
+  IDN) and no `github` `com` label pair stands anywhere but at its end: a
+  look-alike such as `github.com.evil.com` is never offered a sign-in line, and
+  an SSH alias such as `github.com-work` stays unconnected unless `gh` holds a
+  profile for it. A trailing dot is dropped. An HTTPS remote's port stays part
+  of the host. Every forge call for the Project names
   that host (`--repo HOST/OWNER/NAME`, `--hostname HOST`), never a window's or
   a tool argument's, so a same-named repository on another host is never
   reached. A host whose `gh` login is signed out quiets that host's Projects
@@ -115,16 +120,42 @@ hold for every action in it:
   signed out, not unconnected: `gh` is not asked, its reads answer
   `unauthenticated`, and the view names `gh auth login --hostname HOST`. A
   `gh` profile keeps the port it was signed in with, so a `host:port` remote
-  matches it. The Project's GitHub issues, the agent's issue writes and
-  `octant_github` reads, `#` mentions, the issues a person links, and Home's
-  GitHub activity follow the same host, through that host's active `gh`
-  profile. A thread started from an issue reads it on the Project's host only
-  when it is the Project's own repository; the picker lists `github.com`, so
-  any other issue is read and linked there. Home reads each repository on its
-  own host: one whose host has no sign-in is left out and the view says it is
-  partial. Home's GitHub view still needs a `github.com` sign-in, since that
-  account names the person it counts for. The repository catalogue, Gist
-  export and automations stay on `github.com`.
+  matches it. A Project whose remote names a host that does not connect has no
+  forge host: nothing is asked of any forge for it, least of all `github.com`,
+  where a same-named repository is someone else's. Watch, Auto-fix, Merge when
+  ready, turning auto-merge off, CI logs and reruns, the reviewer, the
+  coordinator's evidence and the agent's pull-request calls answer
+  unavailable, and the agent's reads and issue writes refuse with
+  `gh auth login --hostname HOST`. Only a Project whose remotes name no host
+  but `github.com` uses `github.com`. The host and the repository both come
+  from the delivery remote, never one from each source. A resolved host is
+  forgotten when the Project resolves unconnected, and an unconnected answer
+  is remembered for 30 seconds. The Project's GitHub issues, the agent's issue
+  writes and `octant_github` reads, `#` mentions, the issues a person links,
+  and Home's GitHub activity follow the same host, through that host's active
+  `gh` profile. A typed reference (`#12`, `OWNER/REPO#12`) is on the Project's
+  host; a pasted full issue address (`https://HOST/OWNER/REPO/issues/12`) is
+  on its own host when that host is `github.com` or connected, and is refused
+  with the sign-in line otherwise. The agent's `linked` listing names each
+  issue's host. A pull request's `Fixes` lines name only linked issues on the
+  pull request's own host. An issue a thread's tool calls wrote to shows on
+  its row only once the Project's host is known, never as a `github.com` link
+  before then. A thread started from an issue reads it on the Project's host
+  only when it is the Project's own repository; the picker lists `github.com`,
+  so any other issue is read and linked there. Home reads each repository on
+  its own host, as the login `gh` is signed in as there, so a person signed in
+  to an Enterprise host alone still sees that host's activity. Its cache is
+  kept per sign-in on every host read, so a login change on any of them reads
+  again. A repository whose host has no sign-in, and a Project whose remote
+  names such a host, is left out; the view is partial with the reason
+  `signed-out`, names the hosts, and shows `gh auth login --hostname HOST`.
+  When every repository is signed out the view is that partial view with no
+  rows. A person signed out of `github.com` with no repository on another host
+  sees what Octant recorded, as before. A delivery on a host other than
+  `github.com` carries that host in its id (`HOST/OWNER/REPO#N`), and Octant's
+  own record of it keeps the host it was witnessed on, so its link is right
+  after a restart before any read; `github.com` ids keep their stored form.
+  The repository catalogue, Gist export and automations stay on `github.com`.
 - **Forge identity.** A linked pull request's stable identity is
   its GitHub GraphQL node ID (`pullRequestNodeId`) together with the **base**
   repository's node ID (`baseRepositoryNodeId`; for a fork pull request, the
@@ -430,9 +461,12 @@ on **Merge when ready** and **Auto-fix** for a Code thread's pull request
   `not-open`, `not-mergeable`, or `stale` (head moved), and passes
   `--match-head-commit` so GitHub also refuses a head that moves in between.
 - **Credential.** The host's installed `gh` CLI with its own stored login for
-  the repository's GitHub host. Octant stores no GitHub token; ambient
-  `GH_TOKEN`, `GITHUB_TOKEN`, and `GH_ENTERPRISE_TOKEN` are stripped and prompts
-  are disabled. An ambient token hides none of `gh`'s stored profiles.
+  the repository's GitHub host. Octant stores no GitHub token. The four ambient
+  token variables (`GH_TOKEN`, `GITHUB_TOKEN`, `GH_ENTERPRISE_TOKEN`, and
+  `GITHUB_ENTERPRISE_TOKEN`) are stripped, as are `GH_HOST` and `GH_REPO`, and
+  prompts are disabled. An ambient token hides none of `gh`'s stored profiles.
+  Every command then names its host itself; for an active Enterprise profile,
+  `prepareGhProfileEnvironment` sets `GH_HOST` to that host again.
 - **Record.** Every attempt that reaches the server merge path appends one
   `code.project-pull-request-merge-recorded@1` event, as its own aggregate,
   before the outcome returns: the local user as actor, the Project, the

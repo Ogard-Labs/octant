@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { type ProjectForgeHost, signedOutRemediation } from "./projectForgeHost";
 import type {
   CodeThread,
   GithubAuthenticationSnapshot,
@@ -180,7 +181,7 @@ export class GithubReadToolService {
   readonly #snapshot: (signal: AbortSignal) => Promise<GithubAuthenticationSnapshot>;
   readonly #ingestion: Pick<ExternalContentIngestionStore, "record">;
   readonly #uuid: () => string;
-  #projectHost: ((projectId: CodeThread["projectId"]) => Promise<string>) | undefined;
+  #projectHost: ((projectId: CodeThread["projectId"]) => Promise<ProjectForgeHost>) | undefined;
 
   constructor(options: {
     readonly catalogue: CatalogueReadPort;
@@ -199,7 +200,9 @@ export class GithubReadToolService {
    * request service exists. Until then, and for a Project with no GitHub
    * remote, reads go to github.com.
    */
-  bindProjectHost(resolve: (projectId: CodeThread["projectId"]) => Promise<string>): void {
+  bindProjectHost(
+    resolve: (projectId: CodeThread["projectId"]) => Promise<ProjectForgeHost>,
+  ): void {
     this.#projectHost = resolve;
   }
 
@@ -235,8 +238,16 @@ export class GithubReadToolService {
         if (profileConstraint.status === "refused") {
           return failure("profile-tool-refused", profileConstraint.reason);
         }
-        const repositoryHost =
-          (await this.#projectHost?.((current ?? context.thread).projectId)) ?? "github.com";
+        const forgeHost = (await this.#projectHost?.((current ?? context.thread).projectId)) ?? {
+          status: "host",
+          host: "github.com",
+        };
+        // A Project on a host nobody is signed in to reads and writes nothing,
+        // and never a same-named github.com repository in its place.
+        if (forgeHost.status === "signed-out") {
+          return failure("unauthorized", signedOutRemediation(forgeHost.host));
+        }
+        const repositoryHost = forgeHost.host;
         const management =
           context.issueUpdates === undefined ? undefined : parseGithubManagementInput(inputJson);
         if (management !== undefined && context.issueUpdates !== undefined) {
@@ -247,12 +258,17 @@ export class GithubReadToolService {
                 (entry): entry is Extract<LinkedIssueRef, { readonly forge: "github" }> =>
                   entry.forge === "github",
               )
-              .map((entry) => ({
-                owner: entry.owner,
-                repository: entry.repository,
-                number: entry.number,
-                label: `${entry.owner}/${entry.repository}#${entry.number}`,
-              }));
+              .map((entry) => {
+                // A stored link without a host is on github.com.
+                const host = entry.host ?? "github.com";
+                return {
+                  host,
+                  owner: entry.owner,
+                  repository: entry.repository,
+                  number: entry.number,
+                  label: `${host === "github.com" ? "" : `${host}/`}${entry.owner}/${entry.repository}#${entry.number}`,
+                };
+              });
             return { result: { operation: "linked", issues: items }, isError: false };
           }
           const writeDecision = decideGithubAgentRead({

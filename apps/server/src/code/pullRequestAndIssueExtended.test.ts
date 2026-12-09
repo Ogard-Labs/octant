@@ -32,6 +32,7 @@ import {
 } from "../plugins/linear/linearReadToolService";
 import { ROUTINE_HOST_SCOPE_ID } from "../routineHostScope";
 import { linkedIssueUpdatePort } from "../trackerIssues/agentIssueUpdates";
+import type { ProjectForgeHost } from "../github/projectForgeHost";
 
 const windowId = decodeWindowId("10000000-0000-4000-8000-000000000001");
 
@@ -1822,6 +1823,89 @@ describe("extended issue creation and linking for GitHub and Linear", () => {
       await updates.unlink?.({ turnThread: gatedThread, current: gatedThread, issue }),
     ).toMatchObject({ isError: false, result: { operation: "unlink", status: "unlinked" } });
     expect(linked).toHaveLength(0);
+  });
+
+  it("places every GitHub issue write, create, link and unlink on the Project's Enterprise host, and refuses them all while it is signed out", async () => {
+    let projectHost: ProjectForgeHost = { status: "host", host: "github.acme.example" };
+    const agentSetState = vi.fn(async (_threadId: string, _issue: LinkedIssueRef) => ({
+      status: "applied" as const,
+    }));
+    const agentComment = vi.fn(async () => ({ status: "applied" as const }));
+    const agentCreateGithub = vi.fn(
+      async (input: { host?: string; owner: string; repository: string; title: string }) => ({
+        status: "created" as const,
+        issue: {
+          forge: "github" as const,
+          ...(input.host === undefined ? {} : { host: input.host }),
+          owner: input.owner,
+          repository: input.repository,
+          number: 7,
+        },
+        url: `https://${input.host ?? "github.com"}/${input.owner}/${input.repository}/issues/7`,
+        title: input.title,
+      }),
+    );
+    const linkStore = vi.fn((_issue: LinkedIssueRef) => ({ status: "linked" as const }));
+    const unlinkStore = vi.fn((_issue: LinkedIssueRef) => ({ status: "unlinked" as const }));
+    const updates = linkedIssueUpdatePort({
+      linked: () => [],
+      repositoryHost: async () => projectHost,
+      projectAllowsUpdates: () => true,
+      readOutsideContent: () => false,
+      readStrict: () => false,
+      ask: async () => "approved",
+      allowUnlinked: true,
+      writes: { agentSetState, agentComment, agentCreateGithub },
+      links: { link: linkStore, unlink: unlinkStore },
+    });
+    // The agent names github.com; the server places the issue on the Project's host.
+    const issue: LinkedIssueRef = {
+      forge: "github",
+      host: "github.com",
+      owner: "acme",
+      repository: "site",
+      number: 7,
+    };
+    const thread = makeThread({ executionPolicy: "full-access" });
+    const call = { turnThread: thread, current: thread };
+
+    await updates.update({ ...call, issue, action: { kind: "set-state", state: "closed" } });
+    await updates.create?.({
+      ...call,
+      issue: { forge: "github", owner: "acme", repository: "site", title: "Tracked" },
+    });
+    await updates.link?.({ ...call, issue });
+    await updates.unlink?.({ ...call, issue });
+    const onEnterprise = expect.objectContaining({ host: "github.acme.example" });
+    expect(agentSetState.mock.calls[0]?.[1]).toEqual(onEnterprise);
+    expect(agentCreateGithub.mock.calls[0]?.[0]).toEqual(onEnterprise);
+    // A created issue is linked to the thread too, on the same host.
+    expect(linkStore.mock.calls.map(([linked]) => linked)).toEqual([onEnterprise, onEnterprise]);
+    expect(unlinkStore).toHaveBeenCalledWith(onEnterprise);
+
+    projectHost = { status: "signed-out", host: "github.acme.example" };
+    const refused = {
+      isError: true,
+      result: {
+        error: "unauthorized",
+        message: expect.stringContaining("gh auth login --hostname github.acme.example"),
+      },
+    };
+    expect(
+      await updates.update({ ...call, issue, action: { kind: "comment", body: "Done." } }),
+    ).toMatchObject(refused);
+    expect(
+      await updates.create?.({
+        ...call,
+        issue: { forge: "github", owner: "acme", repository: "site", title: "Tracked" },
+      }),
+    ).toMatchObject(refused);
+    expect(await updates.link?.({ ...call, issue })).toMatchObject(refused);
+    expect(await updates.unlink?.({ ...call, issue })).toMatchObject(refused);
+    expect(agentComment).not.toHaveBeenCalled();
+    expect(agentCreateGithub).toHaveBeenCalledTimes(1);
+    expect(linkStore).toHaveBeenCalledTimes(2);
+    expect(unlinkStore).toHaveBeenCalledTimes(1);
   });
 
   it("shows the complete GitHub and Linear issue creation payload in approval and refuses oversized payloads", async () => {

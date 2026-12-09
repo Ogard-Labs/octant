@@ -868,8 +868,7 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
       return {
         issueUpdates: linkedIssueUpdatePort({
           linked,
-          repositoryHost: () =>
-            projectPullRequestService.resolveRepositoryHost(input.thread.projectId),
+          repositoryHost: () => projectPullRequestService.forgeHost(input.thread.projectId),
           projectAllowsUpdates: () => {
             const project = persistence.readProject(input.thread.projectId);
             return codeProjectAgentsMayUpdateIssues(project);

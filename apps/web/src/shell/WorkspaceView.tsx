@@ -3838,7 +3838,7 @@ function threadPullRequestProps(
       return codeController.lastExecuteError.current?.message ?? "The issue was not changed.";
     }
     return result.outcome.status === "refused"
-      ? issueLinkRefusalMessage(result.outcome.reason)
+      ? issueLinkRefusalMessage(result.outcome.reason, result.outcome.host)
       : undefined;
   };
   const openTab = props.onOpenThreadPullRequestTab;
@@ -4356,10 +4356,10 @@ function draftAutoReview(props: WorkspaceViewProps): {
 }
 
 /** Why the host did not link or unlink an issue, in the person's words. */
-function issueLinkRefusalMessage(reason: CodeThreadIssueLinkRefusal): string {
+function issueLinkRefusalMessage(reason: CodeThreadIssueLinkRefusal, host?: string): string {
   switch (reason) {
     case "invalid-reference":
-      return "Type #12, owner/repo#12 or a Linear identifier such as ENG-12.";
+      return "Type #12, owner/repo#12, an issue link or a Linear identifier such as ENG-12.";
     case "not-found":
       return "Linear has no issue with that identifier.";
     case "too-many":
@@ -4368,6 +4368,10 @@ function issueLinkRefusalMessage(reason: CodeThreadIssueLinkRefusal): string {
       return "That issue is not linked to this thread.";
     case "linear-unavailable":
       return "Linear could not be reached. Check Settings › Integrations.";
+    case "github-signed-out":
+      return host === undefined
+        ? "This Project's GitHub host is not signed in. Run gh auth login --hostname with its host, then link again."
+        : `Not signed in to ${host}. Run gh auth login --hostname ${host}, then link again.`;
   }
 }
 

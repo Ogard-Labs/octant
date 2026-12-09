@@ -873,9 +873,11 @@ repository named without a host. A call that names no host (`gh pr create`,
 host reads such a reference as the thread's own repository when its owner and
 name are that repository's, and github.com otherwise, which is how every
 reference journaled before hosts were recorded reads. A reference with a host
-matches only that host. A bare number on another host (`GH_HOST` with no
-repository) records nothing, because it belongs to no repository Octant can
-place. Accepted limit: a command that names `OWNER/REPO` without a host, run
+matches only that host. A read of a bare number on another host (`GH_HOST`
+with no repository, as in `GH_HOST=HOST gh pr view 12`) records nothing,
+because nothing in it names a repository Octant can place. A write there
+(`GH_HOST=HOST gh pr merge 12`) is recorded with that host once gh's output
+names the repository it wrote. Accepted limit: a command that names `OWNER/REPO` without a host, run
 where the same owner and name exist on github.com and on the Project's
 Enterprise host, is read as the thread's own repository. The Claude runtime
 reports a failed call without its exit status, so there that read records

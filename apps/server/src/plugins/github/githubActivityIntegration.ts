@@ -84,6 +84,21 @@ export function contributeGithubActivity(
     return { status: "connected", account: login };
   };
 
+  const hostAccount: NonNullable<IntegrationActivitySource["hostAccount"]> = async (
+    host,
+    signal,
+  ) => {
+    if (!ports.effective() || signal.aborted) return undefined;
+    let profile: ResolvedGithubProfileTarget | undefined;
+    try {
+      profile = await ports.hostProfile?.(host.toLowerCase(), signal);
+    } catch {
+      return undefined;
+    }
+    if (!ports.effective() || signal.aborted) return undefined;
+    return profile?.login.toLowerCase();
+  };
+
   const readRepository: IntegrationActivitySource["readRepository"] = async (input) => {
     if (!ports.effective() || input.signal.aborted) {
       return { status: "unavailable", reason: "not-connected" };
@@ -101,7 +116,10 @@ export function contributeGithubActivity(
       }
       // One Enterprise host without a sign-in is one repository Home cannot
       // read, not a lost GitHub connection: the read goes on for the others.
-      if (profile === undefined) return { status: "unavailable", reason: "read-failed" };
+      // A sign-in that changed since the host asked is read as neither.
+      if (profile === undefined || profile.login.toLowerCase() !== input.account) {
+        return { status: "unavailable", reason: "read-failed" };
+      }
       if (!ports.effective() || input.signal.aborted) {
         return { status: "unavailable", reason: "read-failed" };
       }
@@ -151,12 +169,12 @@ export function contributeGithubActivity(
     };
   };
 
-  return host.registerActivitySource?.({ account, readRepository });
+  return host.registerActivitySource?.({ account, hostAccount, readRepository });
 }
 
 /**
  * Normalizes one observed forge row into a validated activity record; the
- * identity matches the journal's own `owner/name#number` form so the same
+ * identity matches the journal's own `[host/]owner/name#number` form so the same
  * delivery cannot count twice across sources. Releases key on their stable
  * numeric release id, not the mutable tag.
  */
@@ -170,6 +188,9 @@ function forgeRecordOf(
   // GitHub omits fractional seconds; the contract's timestamp form needs them.
   const instant = (value: string): string => new Date(value).toISOString();
   // Runs are journal-local; a forged row is always a delivery record.
+  // A host other than github.com leads the id, as it leads the journal's
+  // identity for the same delivery; github.com ids keep their stored form.
+  const idKey = host === "github.com" ? repositoryKey : `${host}/${repositoryKey}`;
   const deliver = (value: unknown): ActivityDelivery | undefined => {
     const record = decodeActivityRecord(value);
     return record.kind === "runs" ? undefined : record;
@@ -179,7 +200,7 @@ function forgeRecordOf(
       return deliver({
         kind: "prs-merged",
         occurredAt: instant(row.mergedAt),
-        id: `${repositoryKey}#${row.number}`,
+        id: `${idKey}#${row.number}`,
         label: row.title === "" ? `${repositoryKey}#${row.number}` : row.title,
         repositoryOwner,
         repositoryName,
@@ -192,7 +213,7 @@ function forgeRecordOf(
       return deliver({
         kind: "issues-closed",
         occurredAt: instant(row.closedAt),
-        id: `${repositoryKey}#${row.number}`,
+        id: `${idKey}#${row.number}`,
         label: row.title === "" ? `${repositoryKey}#${row.number}` : row.title,
         repositoryOwner,
         repositoryName,
@@ -204,7 +225,7 @@ function forgeRecordOf(
     return deliver({
       kind: "releases-published",
       occurredAt: instant(row.publishedAt),
-      id: `${repositoryKey}/releases/${row.releaseId}`,
+      id: `${idKey}/releases/${row.releaseId}`,
       label: row.name === "" ? row.tag : row.name,
       tag: row.tag,
       url: row.url,

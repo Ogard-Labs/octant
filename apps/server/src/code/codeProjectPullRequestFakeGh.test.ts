@@ -485,6 +485,13 @@ describe("fake-gh project pull-request port", () => {
     expect(
       await service.observeViewerLogin(projectB, new AbortController().signal),
     ).toBeUndefined();
+    // Home lists it apart from the connected repositories, with the host to sign in to.
+    await expect(service.listSignedOutHosts(windowId)).resolves.toEqual([
+      { projectId: projectB, host: "ghe.example.com" },
+    ]);
+    expect((await service.listConnectedRepositories(windowId)).map((entry) => entry.host)).toEqual([
+      "github.com",
+    ]);
     expect(calls).toEqual([]);
   });
 

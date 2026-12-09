@@ -1010,7 +1010,7 @@ export function startOctantServer(
       repositoryBootstrapService,
       isCodeProviderModelAllowed,
       listActivityRepositories,
-      activityRepositoryHost,
+      listActivitySignedOutHosts,
       onPullRequestSnapshotRefreshed,
       bindPullRequestSwitchReconciler,
       pullRequestLinkService,
@@ -1081,7 +1081,7 @@ export function startOctantServer(
     // An Enterprise Project's issues and pull requests are read on its own
     // host; github.com's sign-in never stands in for that host's.
     githubReadToolService.bindProjectHost((projectId) =>
-      projectPullRequestService.resolveRepositoryHost(projectId),
+      projectPullRequestService.forgeHost(projectId),
     );
     githubIssueContextService.bindProjectRepository((projectId) =>
       projectPullRequestService.resolveRepository(decodeProjectId(projectId)),
@@ -1537,7 +1537,7 @@ export function startOctantServer(
       extensionPackageStore,
       repositoryActivitySource,
       listActivityRepositories,
-      activityRepositoryHost,
+      listActivitySignedOutHosts,
       managedWorktreeReceipts,
       managedWorktreeSetReceipts,
       externalContentIngestionStore,

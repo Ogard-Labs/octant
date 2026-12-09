@@ -97,6 +97,7 @@ function fixture(options: {
   ) => Promise<{ host: string; login: string; active: boolean } | undefined>;
   readonly results?: ReadonlyArray<GhHomeActivityResult>;
   readonly observe?: ObserveCall;
+  readonly signedOutHosts?: ReadonlyArray<string>;
 }) {
   const queue = [...(options.results ?? [{ status: "ready", rows: [mergedRow] }])];
   const observe = vi.fn<ObserveCall>(
@@ -129,6 +130,9 @@ function fixture(options: {
   const { forgeRead, forgeAccount, forgeRepositoryEpoch } = createCodeHomeForgeRead({
     source: slot.current,
     listRepositories,
+    ...(options.signedOutHosts === undefined
+      ? {}
+      : { listSignedOutHosts: async () => options.signedOutHosts ?? [] }),
     now: () => nowMs,
   });
   return {
@@ -315,7 +319,7 @@ describe("createCodeHomeForgeRead", () => {
     expect(result).toMatchObject({ status: "ready" });
     if (result.status !== "ready") return;
     expect(result.records.map((entry) => entry.record)).toEqual([
-      expect.objectContaining({ id: "octant-dev/octant#9", host }),
+      expect.objectContaining({ id: "github.acme.example/octant-dev/octant#9", host }),
     ]);
   });
 
@@ -331,11 +335,86 @@ describe("createCodeHomeForgeRead", () => {
     const result = await read(forgeRead);
 
     expect(observe).toHaveBeenCalledTimes(1);
-    expect(result).toMatchObject({ status: "partial" });
+    expect(result).toMatchObject({ status: "partial", signedOutHosts: ["github.acme.example"] });
     if (result.status !== "partial") return;
     expect(result.records.map((entry) => entry.record.id)).toEqual([
       expect.stringMatching(/^octant-dev\/octant#/),
     ]);
+  });
+
+  it("reads an Enterprise host for a person signed out of github.com", async () => {
+    const host = "github.acme.example";
+    const { forgeRead, observe } = fixture({
+      snapshot: { state: "unauthorized", capabilities: [] },
+      repositories: [repository, { ...repository, repositoryName: "Widgets", host }],
+      hostProfile: async (asked) =>
+        asked === host ? { host, login: "Mona", active: true } : undefined,
+      results: [{ status: "ready", rows: [{ ...mergedRow, mergedBy: "mona" }] }],
+    });
+
+    const result = await read(forgeRead);
+
+    expect(observe).toHaveBeenCalledTimes(1);
+    expect(result).toMatchObject({ status: "partial", signedOutHosts: ["github.com"] });
+    if (result.status !== "partial") return;
+    expect(result.records.map((entry) => entry.record)).toEqual([
+      expect.objectContaining({ id: "github.acme.example/octant-dev/widgets#42", host }),
+    ]);
+  });
+
+  it("answers an empty partial read naming the host when every repository's host is signed out", async () => {
+    const { forgeRead, observe } = fixture({
+      repositories: [{ ...repository, host: "github.acme.example" }],
+      hostProfile: async () => undefined,
+    });
+
+    const result = await read(forgeRead);
+
+    expect(observe).not.toHaveBeenCalled();
+    expect(result).toMatchObject({
+      status: "partial",
+      records: [],
+      signedOutHosts: ["github.acme.example"],
+    });
+  });
+
+  it("names a Project's signed-out host even when it is the window's only GitHub Project", async () => {
+    const signedIn = fixture({ repositories: [], signedOutHosts: ["github.acme.example"] });
+    expect(await read(signedIn.forgeRead)).toMatchObject({
+      status: "partial",
+      records: [],
+      signedOutHosts: ["github.acme.example"],
+    });
+    expect(signedIn.observe).not.toHaveBeenCalled();
+
+    const signedOutEverywhere = fixture({
+      snapshot: { state: "unauthorized", capabilities: [] },
+      repositories: [],
+      signedOutHosts: ["github.acme.example"],
+    });
+    expect(await read(signedOutEverywhere.forgeRead)).toMatchObject({
+      status: "partial",
+      signedOutHosts: ["github.acme.example"],
+    });
+  });
+
+  it("reads an Enterprise repository again once the login on its host changes", async () => {
+    const host = "github.acme.example";
+    let login = "mona";
+    const { forgeRead, forgeAccount, observe } = fixture({
+      repositories: [{ ...repository, host }],
+      hostProfile: async () => ({ host, login, active: true }),
+      results: [{ status: "ready", rows: [{ ...mergedRow, mergedBy: "mona" }] }],
+    });
+
+    await read(forgeRead);
+    const before = await forgeAccount("prs-merged", windowId);
+    login = "octocat";
+    const after = await forgeAccount("prs-merged", windowId);
+    await read(forgeRead);
+
+    expect(before).not.toEqual(after);
+    expect(observe).toHaveBeenCalledTimes(2);
   });
 
   it("counts only the signed-in person's own closures and releases", async () => {
@@ -782,12 +861,12 @@ describe("createCodeHomeForgeRead", () => {
 
   it("answers the normalized account only while the connection holds", async () => {
     const { forgeAccount } = fixture({});
-    expect(await forgeAccount("prs-merged")).toBe("henrik");
+    expect(await forgeAccount("prs-merged", windowId)).toBe("henrik");
   });
 
   it("answers no account when the integration or capability gate is not effective", async () => {
     const off = fixture({ effective: false });
-    expect(await off.forgeAccount("prs-merged")).toBeUndefined();
+    expect(await off.forgeAccount("prs-merged", windowId)).toBeUndefined();
     expect(off.capabilitySnapshot).not.toHaveBeenCalled();
     const denied = fixture({
       snapshot: {
@@ -796,7 +875,7 @@ describe("createCodeHomeForgeRead", () => {
         capabilities: [{ kind: "pull-requests-read", available: false }],
       },
     });
-    expect(await denied.forgeAccount("prs-merged")).toBeUndefined();
+    expect(await denied.forgeAccount("prs-merged", windowId)).toBeUndefined();
   });
 
   it("gates each card on its own catalogue capability", async () => {

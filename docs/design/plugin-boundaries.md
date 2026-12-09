@@ -17,8 +17,9 @@ selects one source for the configured integration and resolves the window's
 admitted repositories before requesting history. The source reports account
 availability and returns the signed-in person's delivery records for one
 repository and time range. The host names the repository's forge host when it
-is not `github.com`, and the source then reads, and counts the deliveries of,
-the account it is signed in as on that host. Disabling the integration removes the source from
+is not `github.com`, after asking the source which login it is signed in as on
+that host; the source then reads, and counts the deliveries of, that account,
+and a host with no sign-in is not read. Disabling the integration removes the source from
 lookup before any credential or network observation. Registering a source does
 not grant filesystem, shell, or credential access.
 

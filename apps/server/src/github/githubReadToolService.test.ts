@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import type { ProjectForgeHost } from "./projectForgeHost";
 import type { CodeThread, GithubAuthenticationSnapshot, LinkedIssueRef } from "@octant/contracts";
 import type { ExternalContentIngestionStore } from "../context/externalContentIngestionStore";
 import { linkedIssueUpdatePort } from "../trackerIssues/agentIssueUpdates";
@@ -171,6 +172,37 @@ describe("GithubReadToolService", () => {
       await execute(toolSet, { operation: "comment", number: 8, body: "Outside the thread" }),
     ).toMatchObject({ isError: true, result: { error: "issue-not-linked" } });
     expect(agentComment).toHaveBeenCalledTimes(2);
+  });
+
+  it("lists each linked GitHub issue with the host it lives on", async () => {
+    const { toolSet } = setup({
+      issueUpdates: linkedIssueUpdatePort({
+        linked: () => [
+          { forge: "github", owner: "octant", repository: "octant", number: 7 },
+          {
+            forge: "github",
+            host: "github.acme.example",
+            owner: "acme",
+            repository: "site",
+            number: 3,
+          },
+        ],
+        projectAllowsUpdates: () => true,
+        readOutsideContent: () => false,
+        ask: async () => "approved",
+        writes: { agentComment: vi.fn(), agentSetState: vi.fn() },
+      }),
+    });
+    expect(await execute(toolSet, { operation: "linked" })).toMatchObject({
+      isError: false,
+      result: {
+        operation: "linked",
+        issues: [
+          { host: "github.com", number: 7, label: "octant/octant#7" },
+          { host: "github.acme.example", number: 3, label: "github.acme.example/acme/site#3" },
+        ],
+      },
+    });
   });
 
   it("tells the model what the read covers and that it changes nothing on GitHub", () => {
@@ -354,7 +386,7 @@ describe("GithubReadToolService", () => {
       snapshot: async () => signedOut,
       ingestion: defaultIngestion,
     });
-    let projectHost = enterprise;
+    let projectHost: ProjectForgeHost = { status: "host", host: enterprise };
     service.bindProjectHost(async () => projectHost);
     const toolSet = service.createToolSet({
       windowId: "window-1" as never,
@@ -378,10 +410,20 @@ describe("GithubReadToolService", () => {
 
     // A host this Mac has no gh sign-in for is never read through another
     // host's account, github.com's included.
-    projectHost = "github.other.example";
+    projectHost = { status: "host", host: "github.other.example" };
     const refused = await execute(toolSet, { operation: "issues" });
     expect(refused).toEqual({
       result: { error: "unauthorized", message: "gh auth login --hostname github.other.example" },
+      isError: true,
+    });
+    // A Project whose remote is on a host nobody signed in to reads nothing,
+    // github.com included.
+    projectHost = { status: "signed-out", host: "ghe.example.com" };
+    expect(await execute(toolSet, { operation: "issues" })).toEqual({
+      result: {
+        error: "unauthorized",
+        message: "Not signed in to ghe.example.com. Run gh auth login --hostname ghe.example.com.",
+      },
       isError: true,
     });
     expect(calls).toHaveLength(2);

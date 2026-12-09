@@ -47,6 +47,12 @@ export const CODE_HOME_DELIVERY_OBSERVED = "code.home-delivery-observed@1";
 const linkedThread = {
   projectId: ProjectId,
   threadId: CodeThreadId,
+  /**
+   * The GitHub host the merge or closure was witnessed on, when it is not
+   * github.com. Facts journaled before Enterprise hosts name none and are
+   * github.com's.
+   */
+  host: Schema.optional(GithubRepositoryHost),
 } as const;
 
 const repositoryIdentity = {
@@ -241,6 +247,8 @@ export type ActivityFinishedCounts = typeof ActivityFinishedCounts.Type;
 
 export const ActivityViewReason = Schema.Literals([
   "not-recorded",
+  // Some repositories live on a GitHub host with no sign-in; `signedOutHosts` names them.
+  "signed-out",
   "not-connected",
   "not-checked",
   "incomplete",
@@ -263,6 +271,8 @@ export const ActivityView = Schema.Struct({
   source: ActivityCardSource,
   reason: Schema.optional(ActivityViewReason),
   fallback: Schema.optional(ActivityViewFallback),
+  /** The GitHub hosts whose repositories this view could not read for want of a sign-in. */
+  signedOutHosts: Schema.optional(Schema.Array(GithubRepositoryHost).check(Schema.isMaxLength(32))),
   checkedAt: Schema.optional(UtcTimestamp),
   coverageFrom: Schema.optional(UtcTimestamp),
   count: Schema.optional(boundedOffset),
