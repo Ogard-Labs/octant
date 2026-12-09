@@ -103,6 +103,7 @@ describe("hub member senders", () => {
       actingPrincipal: { kind: "peer", memberId: laptopId },
       moveIn: false,
       readThreads: { projects: [projectId], depth: "status-and-text" },
+      threadActions: expect.any(Function),
     });
     expect(senders.target(String(laptopId)).status).toBe("member");
     expect(senders.listFullMembers().map((member) => String(member.memberId))).toEqual([
