@@ -3123,6 +3123,7 @@ export function wireProviders(deps: ProvidersDependencies) {
       bindCodeToolHost,
       agentPluginMcpSessionManager,
       connectorHistory,
+      connectorAppNoteOff: (target: ConnectorAccessTarget) => connectorAccess.turnedOff(target),
       githubRoutineEventSources: githubRoutineEventSources(() => mcpServerSignInHolder.current),
       chatAttachmentStore,
       chatDataDirectory,

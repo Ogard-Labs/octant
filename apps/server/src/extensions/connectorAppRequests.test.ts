@@ -63,6 +63,9 @@ const app = {
   toolName: "forecast",
 };
 
+/** The connection the app above came from, as a note names it. */
+const connection_ = { extensionId: app.extensionId, componentId: app.componentId };
+
 function asking(request: ConnectorAppHostRequest["request"], mode: "chat" | "code" = "chat") {
   return { mode, threadId, turnId: "attempt-1", toolCallId: "call-1", request } as const;
 }
@@ -174,7 +177,7 @@ describe("a connector app's requests", () => {
       reason: "too-large",
     });
     expect(readThreadConnectorAppNotes(connection, "code", threadId)).toEqual([
-      { serverName: "notes", text: "Seat 14A is booked." },
+      { serverName: "notes", text: "Seat 14A is booked.", connection: connection_ },
     ]);
     // A note never asks, and each one kept marks the thread; a refused one does not.
     expect(approvals.request).not.toHaveBeenCalled();
@@ -189,7 +192,7 @@ describe("a connector app's requests", () => {
       Effect.scoped(
         new CodeTurnRunner({
           timeoutMs: 150,
-          connectorAppNotes: (id) => connectorAppNotesContext(connection, "code", id),
+          connectorAppNotes: (id) => connectorAppNotesContext(connection, "code", id, () => false),
         }).run(codeTurn(send)),
       ),
     );
@@ -201,7 +204,7 @@ describe("a connector app's requests", () => {
 
     // An empty note removes it.
     expect(await note("")).toMatchObject({ kind: "result" });
-    expect(connectorAppNotesContext(connection, "code", threadId)).toEqual([]);
+    expect(connectorAppNotesContext(connection, "code", threadId, () => false)).toEqual([]);
   });
 
   it("an app's note follows a branch or fork", () => {
@@ -240,6 +243,7 @@ describe("a connector app's requests", () => {
           turnId,
           toolCallId: "call-1",
           serverName: "notes",
+          ...connection_,
           text,
           recordedAt: now,
         });
@@ -265,7 +269,7 @@ describe("a connector app's requests", () => {
       ["code", fork],
     ] as const) {
       expect(readThreadConnectorAppNotes(connection, mode, copy)).toEqual([
-        { serverName: "notes", text: "carried" },
+        { serverName: "notes", text: "carried", connection: connection_ },
       ]);
     }
   });
@@ -336,6 +340,62 @@ describe("a connector app's requests", () => {
       kind: "refused",
       reason: "too-large",
     });
+  });
+
+  it("a thread's app notes reach the model within a total, newest first", () => {
+    const connection = open();
+    const write = (toolCallId: string, text: string, recordedAt: string) =>
+      writeThreadConnectorAppNote(connection, {
+        mode: "work",
+        threadId,
+        turnId: "turn-1",
+        toolCallId,
+        serverName: "notes",
+        ...connection_,
+        text,
+        recordedAt,
+      });
+    const big = (letter: string) => letter.repeat(16 * 1024 - 64);
+    write("call-1", `oldest ${big("a")}`, "2026-12-09T12:00:01.000Z");
+    for (const [index, letter] of ["b", "c", "d", "e"].entries()) {
+      write(`call-${index + 2}`, `${letter} ${big(letter)}`, `2026-12-09T12:00:0${index + 2}.000Z`);
+    }
+    write("call-6", "newest", "2026-12-09T12:00:09.000Z");
+
+    const [block] = connectorAppNotesContext(connection, "work", threadId, () => false);
+    const text = block?.text ?? "";
+    expect(Buffer.byteLength(text, "utf8")).toBeLessThan(64 * 1024 + 2048);
+    // The newest come first, and the oldest is what the total leaves out.
+    expect(text.indexOf("newest")).toBeLessThan(text.indexOf("e eee"));
+    expect(text.indexOf("e eee")).toBeLessThan(text.indexOf("b bbb"));
+    expect(text).not.toContain("oldest");
+  });
+
+  it("a note from a connection turned off does not reach the model", () => {
+    const connection = open();
+    const other = { extensionId: "15000000-0000-4000-8000-000000000009", componentId: "mcp-mail" };
+    for (const [toolCallId, from, text] of [
+      ["call-1", connection_, "From the notes app"],
+      ["call-2", other, "From the mail app"],
+    ] as const) {
+      writeThreadConnectorAppNote(connection, {
+        mode: "chat",
+        threadId,
+        turnId: "turn-1",
+        toolCallId,
+        serverName: "notes",
+        ...from,
+        text,
+        recordedAt: now,
+      });
+    }
+    const off = (target: { readonly extensionId: string; readonly componentId: string }) =>
+      target.extensionId === other.extensionId && target.componentId === other.componentId;
+
+    const [block] = connectorAppNotesContext(connection, "chat", threadId, off);
+    expect(block?.text).toContain("From the notes app");
+    expect(block?.text).not.toContain("From the mail app");
+    expect(connectorAppNotesContext(connection, "chat", threadId, () => true)).toEqual([]);
   });
 
   it("an app reads a resource only from its own server's live session, and the read marks the thread", async () => {

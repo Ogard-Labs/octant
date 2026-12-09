@@ -187,6 +187,7 @@ export type ChatDependencies = Pick<ServerStart, "options" | "persistence"> & {
     ProvidersWiring,
     | "agentPluginMcpSessionManager"
     | "connectorHistory"
+    | "connectorAppNoteOff"
     | "chatAttachmentStore"
     | "chatDataDirectory"
     | "configuredDriverOptions"
@@ -504,7 +505,12 @@ export function wireChat(deps: ChatDependencies) {
     const chatService = new ChatService({
       connectorHistory: deps.connectorHistory,
       connectorAppNotes: (threadId) =>
-        connectorAppNotesContext(persistence.connection, "chat", threadId),
+        connectorAppNotesContext(
+          persistence.connection,
+          "chat",
+          threadId,
+          deps.connectorAppNoteOff,
+        ),
       stalledTurnLimitMs: (turn) =>
         stalledTurnLimitMs(
           persistence.readShellSettings()?.settings ?? defaultShellSettings(),

@@ -537,6 +537,8 @@ describe("importing Octant's data into Nightly", () => {
         turnId: "turn-1",
         toolCallId,
         serverName: "files",
+        extensionId: "0c7a0000-0000-4000-8000-000000000901",
+        componentId: "files",
         text,
         recordedAt: now,
       });

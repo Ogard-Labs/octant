@@ -20,17 +20,32 @@ export interface ConnectorAppNoteKey {
   readonly toolCallId: string;
 }
 
+/** The connection a note's app came from. */
+export interface ConnectorAppNoteConnection {
+  readonly extensionId: string;
+  readonly componentId: string;
+}
+
+/**
+ * All of one thread's notes the model is sent each turn. Every later turn
+ * sends them unseen, so the bound keeps that small, under "a spend ceiling
+ * the person set holds at every level"; past it the oldest notes are left
+ * out. Four of the largest notes fit.
+ */
+export const CONNECTOR_APP_NOTES_CONTEXT_MAX_BYTES = 64 * 1024;
+
 export type ConnectorAppNoteOutcome =
   | { readonly status: "kept" | "removed" }
   | { readonly status: "refused"; readonly reason: "thread-gone" | "too-large" };
 
 export function writeThreadConnectorAppNote(
   connection: SqliteConnection,
-  input: ConnectorAppNoteKey & {
-    readonly serverName: string;
-    readonly text: string;
-    readonly recordedAt: string;
-  },
+  input: ConnectorAppNoteKey &
+    ConnectorAppNoteConnection & {
+      readonly serverName: string;
+      readonly text: string;
+      readonly recordedAt: string;
+    },
 ): ConnectorAppNoteOutcome {
   if (new TextEncoder().encode(input.text).byteLength > CONNECTOR_APP_NOTE_MAX_BYTES) {
     return { status: "refused", reason: "too-large" };
@@ -56,47 +71,82 @@ export function writeThreadConnectorAppNote(
   connection
     .prepare(
       `INSERT OR REPLACE INTO thread_connector_app_note_store
-        (mode, thread_id, turn_id, tool_call_id, server_name, note_text, recorded_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?)`,
+        (mode, thread_id, turn_id, tool_call_id, server_name, note_text, recorded_at,
+         extension_id, component_id)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     )
-    .run(...key, input.serverName, input.text, input.recordedAt);
+    .run(
+      ...key,
+      input.serverName,
+      input.text,
+      input.recordedAt,
+      input.extensionId,
+      input.componentId,
+    );
   return { status: "kept" };
 }
 
-/** The thread's notes, oldest first, each with the server whose app left it. */
+/** The thread's notes, oldest first, each with the server and connection whose app left it. */
 export function readThreadConnectorAppNotes(
   connection: SqliteConnection,
   mode: ConnectorAppNoteMode,
   threadId: string,
-): ReadonlyArray<{ readonly serverName: string; readonly text: string }> {
+): ReadonlyArray<{
+  readonly serverName: string;
+  readonly text: string;
+  /** Absent for a note kept before notes named their connection. */
+  readonly connection?: ConnectorAppNoteConnection;
+}> {
   return (
     connection
       .prepare(
-        `SELECT server_name, note_text FROM thread_connector_app_note_store
+        `SELECT server_name, note_text, extension_id, component_id
+         FROM thread_connector_app_note_store
          WHERE mode = ? AND thread_id = ? ORDER BY recorded_at, turn_id, tool_call_id`,
       )
       .all(mode, threadId) as ReadonlyArray<{
       readonly server_name: string;
       readonly note_text: string;
+      readonly extension_id: string | null;
+      readonly component_id: string | null;
     }>
-  ).map((row) => ({ serverName: row.server_name, text: row.note_text }));
+  ).map((row) => ({
+    serverName: row.server_name,
+    text: row.note_text,
+    ...(row.extension_id === null || row.component_id === null
+      ? {}
+      : { connection: { extensionId: row.extension_id, componentId: row.component_id } }),
+  }));
 }
 
 /**
  * The thread's notes as one block for the model's next turn, framed as
- * outside content: the app wrote them, not the person. Empty when there are none.
+ * outside content: the app wrote them, not the person. Newest first, within
+ * the total; a connection whose agent access is Off sends none, and neither
+ * does a note that names no connection, which could not be checked. Empty
+ * when there are none.
  */
 export function connectorAppNotesContext(
   connection: SqliteConnection,
   mode: ConnectorAppNoteMode,
   threadId: string,
+  connectionOff: (target: ConnectorAppNoteConnection) => boolean,
 ): ReadonlyArray<ProviderContextBlock> {
-  const notes = readThreadConnectorAppNotes(connection, mode, threadId);
-  if (notes.length === 0) return [];
+  const sent: string[] = [];
+  let bytes = 0;
+  for (const note of readThreadConnectorAppNotes(connection, mode, threadId).toReversed()) {
+    if (note.connection === undefined || connectionOff(note.connection)) continue;
+    const entry = `App from ${note.serverName}:\n${note.text}`;
+    const entryBytes = Buffer.byteLength(entry, "utf8") + 2;
+    if (bytes + entryBytes > CONNECTOR_APP_NOTES_CONTEXT_MAX_BYTES) break;
+    bytes += entryBytes;
+    sent.push(entry);
+  }
+  if (sent.length === 0) return [];
   const framed = frameExternalContentForModel({
     origin: "external-content",
     sourceLabel: "mcp-app-note",
-    body: notes.map((note) => `App from ${note.serverName}:\n${note.text}`).join("\n\n"),
+    body: sent.join("\n\n"),
     section: "tool-results",
   });
   return [
@@ -121,9 +171,10 @@ export function copyThreadConnectorAppNotes(
   connection
     .prepare(
       `INSERT OR IGNORE INTO thread_connector_app_note_store
-        (mode, thread_id, turn_id, tool_call_id, server_name, note_text, recorded_at)
+        (mode, thread_id, turn_id, tool_call_id, server_name, note_text, recorded_at,
+         extension_id, component_id)
        SELECT note.mode, ?, carried.value ->> '$[1]', note.tool_call_id, note.server_name,
-         note.note_text, note.recorded_at
+         note.note_text, note.recorded_at, note.extension_id, note.component_id
        FROM thread_connector_app_note_store AS note
        JOIN json_each(?) AS carried ON carried.value ->> '$[0]' = note.turn_id
        WHERE note.mode = ? AND note.thread_id = ?`,

@@ -15,6 +15,7 @@ import type {
   RecordExternalContentIngestionInput,
 } from "../context/externalContentIngestionStore";
 import type {
+  ConnectorAppNoteConnection,
   ConnectorAppNoteKey,
   ConnectorAppNoteOutcome,
 } from "../persistence/threadConnectorAppNoteStore";
@@ -83,7 +84,8 @@ export function createConnectorAppRequests(
     readonly sessions: Pick<AgentPluginMcpSessionManager, "readResourceForApp" | "appPackage">;
     readonly approvals: Pick<ExtensionToolApprovalService, "request">;
     readonly writeNote: (
-      note: ConnectorAppNoteKey & { readonly serverName: string; readonly text: string },
+      note: ConnectorAppNoteKey &
+        ConnectorAppNoteConnection & { readonly serverName: string; readonly text: string },
     ) => ConnectorAppNoteOutcome;
     readonly recordIngestion: (
       input: RecordExternalContentIngestionInput,
@@ -104,7 +106,13 @@ export function createConnectorAppRequests(
       }
       const recorded = ask.text.trim() === "" || markNote(deps, request.threadId, ask.text);
       if (!recorded) return refused("failed");
-      const kept = deps.writeNote({ ...request, serverName: app.serverName, text: ask.text });
+      const kept = deps.writeNote({
+        ...request,
+        serverName: app.serverName,
+        extensionId: app.extensionId,
+        componentId: app.componentId,
+        text: ask.text,
+      });
       if (kept.status !== "refused") return done;
       return refused(kept.reason === "too-large" ? "too-large" : "app-unavailable");
     }

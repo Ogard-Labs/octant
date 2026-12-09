@@ -366,6 +366,7 @@ export type WorkDependencies = Pick<ServerStart, "persistence"> & {
     ProvidersWiring,
     | "chatAttachmentStore"
     | "connectorHistory"
+    | "connectorAppNoteOff"
     | "configuredDriverOptions"
     | "imageJobService"
     | "videoJobService"
@@ -1275,7 +1276,12 @@ export function wireWork(deps: WorkDependencies) {
       turnRuntime: new WorkTurnRuntime({
         outlivingSessions: outlivingWorkSessions,
         connectorAppNotes: (threadId) =>
-          connectorAppNotesContext(persistence.connection, "work", threadId),
+          connectorAppNotesContext(
+            persistence.connection,
+            "work",
+            threadId,
+            deps.connectorAppNoteOff,
+          ),
         stalledTurnLimitMs: (turn) =>
           stalledTurnLimitMs(
             persistence.readShellSettings()?.settings ?? defaultShellSettings(),

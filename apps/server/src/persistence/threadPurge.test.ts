@@ -659,6 +659,8 @@ describe("thread purge sweep", () => {
         turnId: "op-1",
         toolCallId: "a",
         serverName: "weather",
+        extensionId: app.extensionId,
+        componentId: app.componentId,
         text: threads.code.marker,
         recordedAt: now,
       });

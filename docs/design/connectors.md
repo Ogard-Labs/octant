@@ -570,9 +570,13 @@ with the call and draws it under the tool row
     ingestion (`sourceLabel: "mcp-app-note"`) before it is kept, and every
     later turn of the thread, on a Chat branch or Code fork too, sends the
     thread's notes as one context block framed as outside content, the apps'
-    words and not the person's. The bound keeps what every later turn sends
+    words and not the person's, newest first and at most 64 KiB of them
+    together: past that the oldest notes are left out of the turn, though
+    they stay kept. A note from a connection whose agent access the person
+    turned Off is not sent while it is Off, nor is one kept before notes
+    named their connection. Both bounds keep what every later turn sends
     unseen small, under "a spend ceiling the person set holds at every
-    level".
+    level"; the total holds four of the largest notes.
   - **Save files.** Asks every time on a card naming each file and the
     server, with only **Allow once** and **Decline**, under "Authority is
     checked on the host before any side effect": saving writes to the

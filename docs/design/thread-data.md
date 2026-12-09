@@ -853,11 +853,15 @@ under the same setting, because it holds the call's input and result.
 - **Notes.** A note an app leaves for the model
   ([Connector apps](connectors.md#connector-apps)) is kept in
   `thread_connector_app_note_store`, one row per call keyed as the app rows
-  are, with the server name, the text (at most 16 KiB) and when it was
-  written; never in the journal, and a rebuild does not touch it. The next
+  are, with the server name, the connection it came from (extension and
+  component), the text (at most 16 KiB) and when it was written; never in the journal, and a rebuild does not touch it. The next
   note from the same call replaces it and an empty one deletes it. A note is
   kept whatever `keepToolCallRecords` says, because the model reads it on
-  every later turn; a purged or deleting thread keeps none. Delete and purge
+  every later turn; a purged or deleting thread keeps none. A turn sends the
+  newest notes first, at most 64 KiB together, and none from a connection
+  whose agent access is Off; the oldest past the total stay kept but unsent.
+  The total keeps what every turn sends unseen small, under "a spend ceiling
+  the person set holds at every level", and holds four of the largest notes. Delete and purge
   remove the notes with the apps, and a Chat branch or Code fork carries them
   under the same turn mapping as the app rows. Host import copies them with
   the thread; on a later import a thread that comes over takes Octant's notes

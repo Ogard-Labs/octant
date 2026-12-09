@@ -3120,6 +3120,17 @@ CREATE INDEX validation_evidence_authority_idx
       ) STRICT;
     `,
   },
+  {
+    version: 126,
+    name: "add_thread_connector_app_note_connection",
+    // The connection a note's app came from, so a connection whose agent
+    // access the person turned Off sends the model none of its apps' notes.
+    // A note kept before this names none and is not sent.
+    sql: `
+      ALTER TABLE thread_connector_app_note_store ADD COLUMN extension_id TEXT;
+      ALTER TABLE thread_connector_app_note_store ADD COLUMN component_id TEXT;
+    `,
+  },
 ];
 
 interface AppliedMigrationRow {
