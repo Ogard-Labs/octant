@@ -558,9 +558,10 @@ network read of its own (maintainer decision, 2026-12-07).
   it off). The host checks every five seconds, so a shorter interval acts as
   five. A server Project's folder is not fetched.
 - **Which Git.** Outside Strict the fetch runs on the host's own Git with the
-  person's configuration, credential helpers and SSH agent, with system
-  configuration and every prompt off (`GIT_CONFIG_NOSYSTEM=1`,
-  `GIT_TERMINAL_PROMPT=0`, `GCM_INTERACTIVE=Never`). When the Project or any
+  person's configuration, including the system configuration that holds the
+  macOS keychain helper Apple's Git ships with, credential helpers and SSH
+  agent, with every prompt off (`GIT_TERMINAL_PROMPT=0`,
+  `GCM_INTERACTIVE=Never`). When the Project or any
   of its threads is under Strict, it runs on the confined Git every other
   mutation uses. Octant supplies no credential of its own either way.
 - **Bounds.** At most two fetches run at once across the host, and each stops

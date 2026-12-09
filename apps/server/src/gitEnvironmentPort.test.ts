@@ -38,8 +38,11 @@ describe("GitEnvironmentPort", () => {
       SSH_AUTH_SOCK: "/agent",
       GIT_TERMINAL_PROMPT: "0",
       GCM_INTERACTIVE: "Never",
-      GIT_CONFIG_NOSYSTEM: "1",
     });
+    // Apple's Git keeps the keychain credential helper in system configuration.
+    expect(createHostGitEnvironment({ PATH: "/usr/bin" })).not.toHaveProperty(
+      "GIT_CONFIG_NOSYSTEM",
+    );
   });
 
   it("creates a prompt-disabled allowlisted environment for every Git port", () => {

@@ -121,13 +121,14 @@ const GIT_ENVIRONMENT_ALLOWLIST = [
 /**
  * The host's own Git environment for a fetch, a pull or a stack rebase
  * outside Strict: the person's configuration, credential helpers and SSH
- * agent, with system configuration and every prompt off, so a timed fetch
- * never asks for a credential (maintainer decision, 2026-12-07).
+ * agent, with every prompt off, so a timed fetch never asks for a credential
+ * (maintainer decision, 2026-12-07). System configuration stays on: Apple's
+ * Git keeps its keychain credential helper there, and without it a fetch the
+ * person's own `git pull` makes fails as refused credentials.
  */
 export function createHostGitEnvironment(inherited: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
   return {
     ...childProcessEnvironment(inherited),
-    GIT_CONFIG_NOSYSTEM: "1",
     GIT_TERMINAL_PROMPT: "0",
     GCM_INTERACTIVE: "Never",
   };
