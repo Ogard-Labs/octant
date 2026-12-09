@@ -162,7 +162,8 @@ export function createPeerThreadActionsHost(
           fromComputer,
         },
       };
-      const port = target.mode === "code" ? deps.code()?.(forCaller) : deps.work()?.actions(forCaller);
+      const port =
+        target.mode === "code" ? deps.code()?.(forCaller) : deps.work()?.actions(forCaller);
       if (port === undefined) return unavailable();
       const reference = `${String(threadId)}@${String(input.projectId)}`;
 
@@ -170,7 +171,11 @@ export function createPeerThreadActionsHost(
         const message = input.fields.message;
         if (typeof message !== "string" || message.trim().length === 0) {
           return {
-            result: { status: "refused", reason: "policy", message: "send requires a non-empty message." },
+            result: {
+              status: "refused",
+              reason: "policy",
+              message: "send requires a non-empty message.",
+            },
             isError: true,
           };
         }

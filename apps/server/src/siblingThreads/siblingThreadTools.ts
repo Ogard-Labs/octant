@@ -1602,7 +1602,8 @@ export function createThreadsTools(input: {
         },
       ) => {
         const actRemote = input.service.actRemote;
-        if (actRemote === undefined) return answered(refused("unauthorized", SIBLING_THREAD_UNREACHABLE));
+        if (actRemote === undefined)
+          return answered(refused("unauthorized", SIBLING_THREAD_UNREACHABLE));
         // The receiving computer names its own thread and Project; the rest
         // of the call is the action's own fields.
         const { operation: _operation, reference: _reference, member: _member, ...rest } = fields;
@@ -2437,9 +2438,7 @@ export function parseLaunchSpecs(
   | { readonly status: "parsed"; readonly specs: ReadonlyArray<ThreadLaunchSpec> }
   | { readonly status: "invalid"; readonly message: string } {
   const invalidSpec = (message: string) => ({ status: "invalid" as const, message });
-  const rawList: ReadonlyArray<unknown> = Array.isArray(fields.threads)
-    ? fields.threads
-    : [fields];
+  const rawList: ReadonlyArray<unknown> = Array.isArray(fields.threads) ? fields.threads : [fields];
   if (rawList.length === 0 || rawList.length > MAX_THREADS_PER_LAUNCH) {
     return invalidSpec(`launch accepts 1 to ${String(MAX_THREADS_PER_LAUNCH)} threads.`);
   }
@@ -2469,16 +2468,12 @@ export function parseLaunchSpecs(
         type: ws.type,
         ...(typeof ws.baseRef === "string" ? { baseRef: ws.baseRef } : {}),
         ...(typeof ws.branch === "string" ? { branch: ws.branch } : {}),
-        ...(typeof ws.startFromOrigin === "boolean"
-          ? { startFromOrigin: ws.startFromOrigin }
-          : {}),
+        ...(typeof ws.startFromOrigin === "boolean" ? { startFromOrigin: ws.startFromOrigin } : {}),
         ...(typeof ws.worktreePath === "string" ? { worktreePath: ws.worktreePath } : {}),
       };
     }
     const levels: ReadonlyArray<ThreadLaunchLevel> =
-      mode === "work"
-        ? WORK_LAUNCH_LEVELS
-        : CODE_LAUNCH_LEVELS;
+      mode === "work" ? WORK_LAUNCH_LEVELS : CODE_LAUNCH_LEVELS;
     const level = levels.find((candidate) => candidate === rec.level);
     if (rec.level !== undefined && level === undefined) {
       return invalidSpec(`launch level must be one of: ${levels.join(", ")}.`);

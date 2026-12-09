@@ -865,12 +865,7 @@ export function HubSettingsSection({
       (scope.level === "full-access" &&
         JSON.stringify(saved.fullAccess) !== JSON.stringify(scope.fullAccess));
     const projectsSaved = projectsChanged
-      ? await act(
-          "peer-thread-actions",
-          { memberId, projects: scope.projects },
-          "changed",
-          failed,
-        )
+      ? await act("peer-thread-actions", { memberId, projects: scope.projects }, "changed", failed)
       : true;
     const levelSaved =
       projectsSaved !== undefined && levelChanged
@@ -2271,12 +2266,7 @@ export function HubSettingsSection({
                             (current.level === "full-access" && scopeIsEmpty(current.fullAccess))
                           }
                           onClick={() =>
-                            void savePeerThreadActions(
-                              member.memberId,
-                              member.name,
-                              saved,
-                              current,
-                            )
+                            void savePeerThreadActions(member.memberId, member.name, saved, current)
                           }
                           size="sm"
                           type="button"
