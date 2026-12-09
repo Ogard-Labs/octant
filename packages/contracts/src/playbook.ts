@@ -4,7 +4,17 @@ import { UtcTimestamp } from "./events";
 import { MAX_QUESTION_OPTIONS } from "./questionnaire";
 import { ProjectId } from "./projects";
 import { CodeThreadId } from "./code";
-import { AgentRunId } from "./agentRun";
+
+/**
+ * The agent run brand, declared here rather than imported: the panel loads
+ * this module on first press, and importing `./agentRun` made the bundler
+ * split a chunk of the window's first load in two (855 B more gzip). The brand
+ * name is the same, so the type is `AgentRunId` itself.
+ */
+const AgentRunId = Schema.String.pipe(
+  Schema.check(Schema.isGUID()),
+  Schema.brand<"AgentRunId">("AgentRunId"),
+);
 
 /**
  * Coordinator playbooks: a saved multi-step plan with typed results that a
