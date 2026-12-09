@@ -30,7 +30,7 @@ import type {
   BrowserActionKind,
   BrowserActionRequest,
   BrowserCaptureNotKeptReason,
-  BrowserRecordingTruncation,
+  BrowserRecordingEnding,
   BrowserCaptureId,
   BrowserContextId,
   BrowserProfile,
@@ -862,7 +862,11 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
   const personHasPage = activeContext && snapshot?.waitingForPerson === "take-over";
   // The person's own recording runs until they stop it; its length shows in
   // words beside the shape of the Stop control, never in colour alone.
-  const personRecording = activeContext && snapshot?.recording?.by === "person";
+  // A recording the Browser took with it when it exited is said to be lost,
+  // though the page is no longer live; nothing of it can be saved.
+  const recordingLost =
+    snapshot?.recording?.by === "person" && snapshot.recording.ended?.reason === "browser-exited";
+  const personRecording = (activeContext || recordingLost) && snapshot?.recording?.by === "person";
   // A recording the Browser stopped on its own (its size bound, a resize,
   // another tab) no longer grows: its length stops and the words say why,
   // until Save recording keeps it.
@@ -2079,7 +2083,10 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
       <Hand aria-hidden="true" size={16} />
     );
   const showStatus =
-    activeContext || nativeState?.loading === true || agentNote.omission !== undefined;
+    activeContext ||
+    recordingLost ||
+    nativeState?.loading === true ||
+    agentNote.omission !== undefined;
   const storedProfile = storedProfileOf(snapshot?.context?.policy.profile);
   const extensions = useBrowserExtensions({
     client: props.client,
@@ -2111,7 +2118,7 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
     ...(activeContext && props.client.takeCapture !== undefined
       ? [
           {
-            ...(personRecording ? {} : { description: "Shift-click to record" }),
+            ...(personRecording ? {} : { description: "Shift-click or Shift+Enter to record" }),
             disabled: capturing,
             icon: <Camera aria-hidden="true" size={16} />,
             label: "Screenshot",
@@ -2252,7 +2259,7 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
   // Trailing icons that do not fit move into the More menu, from the left of
   // the list; the profile is last and stays.
   const trailing: ReadonlyArray<BrowserToolbarTrailingItem> = [
-    ...(personRecording && props.client.takeCapture !== undefined
+    ...(personRecording && !recordingLost && props.client.takeCapture !== undefined
       ? [{ id: "recording" as const, width: BROWSER_BUTTON_WIDTH }]
       : []),
     ...(showStatus ? [{ id: "status" as const, width: BROWSER_BUTTON_WIDTH }] : []),
@@ -2638,7 +2645,14 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
               if (event.detail !== 0) moreShift.current = event.shiftKey;
             }}
             onKeyDownCapture={(event) => {
-              if (event.key === "Enter" || event.key === " ") moreShift.current = event.shiftKey;
+              if (event.key !== "Enter" && event.key !== " ") return;
+              // Enter on the trigger opens the menu: its Shift says nothing of
+              // the item chosen next, which a screen reader may choose with a
+              // click that carries no modifier at all.
+              const onTrigger =
+                event.target instanceof Element &&
+                event.target.closest('[role="menuitem"]') === null;
+              moreShift.current = onTrigger ? false : event.shiftKey;
             }}
             ref={moreAnchor}
           >
@@ -3240,11 +3254,20 @@ function makeAction(scope: BrowserThreadScope): ToolActionRequest {
 }
 
 /** How long the person's recording has run, as m:ss, ticking each second; undefined when none runs. */
+/**
+ * A running recording's length counts on this client's clock from when this
+ * client first read it running, so a device whose clock differs from the
+ * host's shows no length the recording does not have. An ended recording's
+ * length is the host's own, its end less its start, both on the host's clock.
+ */
 function useRecordingElapsed(
   startedAt: string | undefined,
   endedAt: string | undefined,
 ): string | undefined {
   const [now, setNow] = useState(() => Date.now());
+  const [seen, setSeen] = useState<{ readonly startedAt: string; readonly at: number }>();
+  if (startedAt !== undefined && seen?.startedAt !== startedAt)
+    setSeen({ startedAt, at: Date.now() });
   useEffect(() => {
     if (startedAt === undefined || endedAt !== undefined) return;
     setNow(Date.now());
@@ -3252,12 +3275,15 @@ function useRecordingElapsed(
     return () => clearInterval(timer);
   }, [startedAt, endedAt]);
   if (startedAt === undefined) return undefined;
-  const until = endedAt === undefined ? now : Date.parse(endedAt);
-  const seconds = Math.max(0, Math.floor((until - Date.parse(startedAt)) / 1_000));
+  const elapsedMs =
+    endedAt !== undefined
+      ? Date.parse(endedAt) - Date.parse(startedAt)
+      : now - (seen?.startedAt === startedAt ? seen.at : now);
+  const seconds = Math.max(0, Math.floor(elapsedMs / 1_000));
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
 }
 
-function recordingEndedWords(reason: BrowserRecordingTruncation): string {
+function recordingEndedWords(reason: BrowserRecordingEnding): string {
   switch (reason) {
     case "size-limit":
       return "it reached its size limit";
@@ -3268,6 +3294,16 @@ function recordingEndedWords(reason: BrowserRecordingTruncation): string {
     case "duration-limit":
     case "frame-limit":
       return "it reached its length limit";
+    case "sign-in":
+      return "sign-in started";
+    case "taken-over":
+      return "you took the page over";
+    case "turn-ended":
+      return "the agent's turn ended";
+    case "encoder-failed":
+      return "the video encoder failed";
+    case "browser-exited":
+      return "the Browser stopped, and nothing of it was kept";
   }
 }
 

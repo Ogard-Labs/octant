@@ -41,12 +41,12 @@ import type {
   BrowserDownloadReport,
   BrowserAutomationSnapshot,
   BrowserCaptureOutcome,
-  BrowserRecordingTruncation,
   BrowserContextId,
   BrowserContextObservation,
   BrowserContextPolicy,
   BrowserContextRecord,
   BrowserObservation,
+  BrowserRecordingEnding,
   BrowserRecordingTruncation,
   BrowserThreadId,
   BrowserWorkspaceStatus,
@@ -315,7 +315,7 @@ interface OwnedContext {
     | {
         readonly by: BrowserCaptureTaker;
         readonly startedAt: string;
-        readonly ended?: { readonly at: string; readonly reason: BrowserRecordingTruncation };
+        readonly ended?: { readonly at: string; readonly reason: BrowserRecordingEnding };
       }
     | undefined;
   /** Why the agent's current recording will not be kept, told on its stop. */
@@ -650,6 +650,13 @@ export class BrowserAutomationService {
         if (affected !== undefined && !affected.has(contextId)) continue;
         if (owned.record.state !== "active" && owned.record.state !== "creating") continue;
         this.#notePageEnded(owned, "runtime-lost");
+        // Its recording went with the Browser, and nothing of it is kept.
+        if (owned.recording !== undefined && owned.recording.ended === undefined)
+          owned.recording = {
+            ...owned.recording,
+            ended: { at: this.#clock(), reason: "browser-exited" },
+          };
+        owned.agentRecording = undefined;
         owned.abort.abort();
         owned.cancelExpiry?.();
         owned.cancelExpiry = undefined;
@@ -2232,9 +2239,12 @@ export class BrowserAutomationService {
     let sitesBeforeTyping: BrowserContextPolicy | undefined;
     let startingRecording: AgentRecording | undefined;
     let stoppingRecording: AgentRecording | undefined;
+    let pendingRecording: OwnedContext["recording"];
     const forgetFailedStart = () => {
       if (startingRecording !== undefined && owned.agentRecording === startingRecording)
         owned.agentRecording = undefined;
+      if (pendingRecording !== undefined && owned.recording === pendingRecording)
+        owned.recording = undefined;
     };
     try {
       const credentialEpoch = owned.credentialEpoch;
@@ -2264,6 +2274,7 @@ export class BrowserAutomationService {
         // once nothing can refuse the person's start, and nothing of it is kept.
         owned.agentRecordingNotKept = "person-started-recording";
         owned.recording = undefined;
+        owned.agentRecording = undefined;
         owned.recordingFramesUnchecked = false;
         await this.#runtime
           .act(
@@ -2276,13 +2287,24 @@ export class BrowserAutomationService {
       const { files: _named, ...action } = resolved.request;
       // Known as running before the runtime is asked, so a hand-off while it
       // starts still ends it; forgotten again if the start fails.
-      if (input.request.kind === "record-start") {
+      if (input.request.kind === "record-start" && input.capturedBy === "agent") {
         startingRecording = {};
         owned.agentRecording = startingRecording;
       }
-      if (input.request.kind === "record-stop") {
+      if (input.request.kind === "record-stop" && input.capturedBy === "agent") {
         stoppingRecording = owned.agentRecording;
         owned.agentRecording = undefined;
+      }
+      // The page's recording is known before the runtime is asked, under the
+      // id its start carries: a report that it ended which arrives while the
+      // start is awaited marks it, and a second start, the agent's or the
+      // person's, finds it already running. Forgotten if the start fails.
+      if (
+        input.request.kind === "record-start" &&
+        (input.capturedBy === "agent" || input.capturedBy === "person")
+      ) {
+        pendingRecording = { by: input.capturedBy, startedAt: this.#clock() };
+        owned.recording = pendingRecording;
       }
       const effect = await waitForBrowserRuntime(
         this.#runtime.act(
@@ -2322,11 +2344,7 @@ export class BrowserAutomationService {
         return this.#interruptedAction(owned);
       }
       const observed = effect.value;
-      if (input.request.kind === "record-start" && input.capturedBy !== undefined) {
-        owned.recording = { by: input.capturedBy, startedAt: this.#clock() };
-      } else if (input.request.kind === "record-stop") {
-        owned.recording = undefined;
-      }
+      if (input.request.kind === "record-stop") owned.recording = undefined;
       if (activityBy === "agent" && !this.#flowRunAllows(owned.threadId, input.flowRun, true))
         return this.#failure(
           owned,
@@ -2926,6 +2944,8 @@ export class BrowserAutomationService {
     // Read by the stop, which may never come; a failure reads as no video.
     const settled = finished?.catch((): BrowserRuntimeRecording => ({ status: "empty" }));
     recording.handOff = { reason, finished: settled };
+    if (owned.recording?.by === "agent" && owned.recording.ended === undefined)
+      owned.recording = { ...owned.recording, ended: { at: this.#clock(), reason } };
   }
 
   /**
@@ -2948,6 +2968,7 @@ export class BrowserAutomationService {
     const handOff = recording?.handOff;
     if (recording === undefined || handOff === undefined) return undefined;
     let capture: BrowserCaptureOutcome | undefined;
+    if (owned.recording?.by === "agent") owned.recording = undefined;
     if (handOff.finished !== undefined) {
       owned.agentRecording = undefined;
       capture = await this.#keepCapture(owned, input, { recording: await handOff.finished });
@@ -2969,6 +2990,7 @@ export class BrowserAutomationService {
    */
   #discardRecording(owned: OwnedContext): void {
     owned.agentRecording = undefined;
+    if (owned.recording?.by === "agent") owned.recording = undefined;
     owned.recordingFramesUnchecked = false;
     void this.#queueAction(owned, async () => {
       if (owned.agentRecording !== undefined || owned.record.state !== "active") return;
@@ -3000,6 +3022,7 @@ export class BrowserAutomationService {
   async #stopAtTurnEnd(owned: OwnedContext, recording: AgentRecording): Promise<void> {
     // The agent's own stop, queued first, already ended it.
     if (owned.agentRecording !== recording || owned.record.state !== "active") return;
+    if (owned.recording?.by === "agent") owned.recording = undefined;
     const handOff = recording.handOff;
     const agent = { request: { kind: "record-stop" as const }, capturedBy: "agent" as const };
     if (handOff?.finished !== undefined) {

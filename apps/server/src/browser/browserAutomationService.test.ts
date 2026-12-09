@@ -3294,6 +3294,92 @@ describe("BrowserAutomationService", () => {
         expect(stopped.recording).toBeUndefined();
       });
 
+      it("marks a recording ended by a report that arrives while its start is still awaited", async () => {
+        let ended: BrowserRecordingEndedListener | undefined;
+        let answerStart: (() => void) | undefined;
+        const { runtime, service } = harness({
+          wrapRuntime: (base) => ({
+            ...base,
+            onRecordingEnded: (listener) => {
+              ended = listener;
+              return () => {
+                ended = undefined;
+              };
+            },
+          }),
+        });
+        await service.create({ windowId, threadId: threadOne, action: action(), policy });
+        const base = vi.mocked(runtime.act).getMockImplementation();
+        vi.mocked(runtime.act).mockImplementationOnce(async (contextId, input, signal) => {
+          await new Promise<void>((resolve) => {
+            answerStart = resolve;
+          });
+          return base!(contextId, input, signal);
+        });
+        const starting = service.act({
+          windowId,
+          request: request({ kind: "record-start" }),
+          capturedBy: "person",
+        });
+        await vi.waitFor(() => expect(answerStart).toBeDefined());
+        const recordingId = vi.mocked(runtime.act).mock.calls.at(-1)?.[1].recording?.id;
+        // The page stopped taking frames before the runtime answered the start.
+        ended?.(contextOne, "size-limit", recordingId);
+        answerStart?.();
+        const started = await starting;
+
+        expect(started.recording).toEqual({
+          by: "person",
+          startedAt: expect.any(String),
+          ended: { at: expect.any(String), reason: "size-limit" },
+        });
+      });
+
+      it("lets one recording start at a time when the agent and the person start together", async () => {
+        const { runtime, service } = harness({ captures: { keep: keep() } });
+        await service.create({ windowId, threadId: threadOne, action: action(), policy });
+        await service.act({ windowId, request: request(), capturedBy: "agent" });
+        vi.mocked(runtime.act).mockClear();
+        const [agent, person] = await Promise.all([
+          service.act({
+            windowId,
+            request: request({ kind: "record-start" }),
+            capturedBy: "agent",
+          }),
+          service.act({
+            windowId,
+            request: request({ kind: "record-start" }),
+            capturedBy: "person",
+          }),
+        ]);
+
+        expect(agent.failure).toBeUndefined();
+        // The person's start found the agent's running and replaced it: one
+        // screencast at a time, and the person's wins.
+        expect(vi.mocked(runtime.act).mock.calls.map(([, action]) => action.kind)).toEqual([
+          "record-start",
+          "record-stop",
+          "record-start",
+        ]);
+        expect(person.recording).toMatchObject({ by: "person" });
+      });
+
+      it("says a recording was lost when the Browser that held it exited", async () => {
+        const fixture = harness();
+        await fixture.service.create({ windowId, threadId: threadOne, action: action(), policy });
+        await fixture.service.act({
+          windowId,
+          request: request({ kind: "record-start" }),
+          capturedBy: "person",
+        });
+        fixture.processExit();
+        expect(fixture.service.inspect(windowId, threadOne, contextOne).recording).toEqual({
+          by: "person",
+          startedAt: expect.any(String),
+          ended: { at: expect.any(String), reason: "browser-exited" },
+        });
+      });
+
       it("runs the agent's recorded call without a recording while the person records", async () => {
         const captures = { keep: keep() };
         const { runtime, service } = harness({ captures });

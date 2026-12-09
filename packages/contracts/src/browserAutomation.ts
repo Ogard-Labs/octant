@@ -886,6 +886,19 @@ export const BrowserRecordingTruncation = Schema.Literals([
 ]);
 export type BrowserRecordingTruncation = typeof BrowserRecordingTruncation.Type;
 
+/**
+ * Why a running recording ended, as the page's state says it: one of the
+ * truncations, after which its stop keeps what was recorded, or
+ * `browser-exited`, the Browser that held the page stopped or crashed (the
+ * desktop app's Browser also stops when the server restarts), after which
+ * nothing of it is kept.
+ */
+export const BrowserRecordingEnding = Schema.Union([
+  BrowserRecordingTruncation,
+  Schema.Literal("browser-exited"),
+]);
+export type BrowserRecordingEnding = typeof BrowserRecordingEnding.Type;
+
 /** What a kept recording holds, as the capture and the tool result report it. */
 export const BrowserRecordingFacts = Schema.Struct({
   frames: Schema.Int.check(Schema.isGreaterThanOrEqualTo(1)),

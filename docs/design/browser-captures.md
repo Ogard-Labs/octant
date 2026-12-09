@@ -783,20 +783,28 @@ attached the same way.
   screenshot's does. The agent tool and the person record: the person through
   the take route, from a window or a device the host's own person paired at
   Full, as their screenshot is kept. The take route refuses a recording from an
-  agent grant ("Only the person records the page.") and keeps nothing from any
-  other device, and the service refuses a recording from a terminal CLI and any
-  caller that names no one.
+  agent grant ("Only the person records the page.") and, as for a screenshot,
+  keeps nothing from a device below Full (see What is kept). Recording from a
+  terminal CLI is not built: the service refuses it, and any caller that names
+  no one, because a capture is kept under the agent or the person who took it
+  and such a caller is neither.
 - **The person's Record.** More Browser actions holds **Record** after
   Screenshot (a video-camera icon), and a Shift-click on Screenshot records
-  instead of taking a picture. Three paths start a recording: Record in More,
+  instead of taking a picture; Screenshot's description says so ("Shift-click
+  or Shift+Enter to record"). Three paths start a recording: Record in More,
   by pointer or by the keyboard alone (the arrow keys to Record, then Enter);
   a Shift-click on Screenshot; and Shift+Enter on Screenshot. The menu's own
   click carries no Shift from the keyboard, so the pane reads it from the
-  Enter key. While the person's recording runs, a **Stop
+  Enter key; the Enter that opens More carries none to the item chosen after
+  it, which a screen reader may choose with a click that carries no key. While the person's recording runs, a **Stop
   recording** button sits in the toolbar before the status icon, folding into
   More like the other trailing buttons, More's item reads Stop recording, and
   the pane's control label starts with "Recording" and the elapsed length, so
-  the state is shown in a word and a shape, never colour alone. A screen
+  the state is shown in a word and a shape, never colour alone. The length
+  counts on the client's own clock from when it first read the recording
+  running, so a device whose clock differs from the host's shows no length
+  the recording does not have; an ended recording's length is its end less
+  its start, both the host's. A screen
   reader hears "Recording" when it starts, not the length, which changes
   every second. The agent's recording is stopped only once nothing can refuse
   the person's start, so a refused Record leaves the agent's running. A
@@ -811,6 +819,20 @@ attached the same way.
   was stopped and the next started; it never marks the newer one. The person's
   recording obeys the bounds above and is kept as the agent's is, under the
   person's name.
+- **How the person's recording ends.** Only the person's Stop, or a bound,
+  ends it on its own terms: a hand-off and the end of the agent's turn end
+  only the agent's recording, so the person's goes on through both. Other
+  endings say so on the label, "Recording ended at m:ss" and why:
+  - the Browser that held the page stopped or crashed, and the desktop app's
+    Browser stops when the server restarts (`browser-exited`: "the Browser
+    stopped, and nothing of it was kept"); nothing of the recording is kept,
+    and no Save is offered;
+  - the page closing, by the person, the agent, or its idle deadline, ends
+    the recording with the page, and nothing of it is kept; the label goes
+    with the page.
+    The start is known before the Browser answers it, so a stop report that
+    arrives while the start is still being answered marks it, and a second
+    start, the agent's or the person's, finds it running.
 - **One recording a page; the person's wins** (maintainer decision,
   2026-12-08). A page has one screencast at a time. When the person presses
   Record while the agent records the page, the agent's recording stops and is
