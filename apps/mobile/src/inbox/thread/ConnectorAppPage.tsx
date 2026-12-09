@@ -6,6 +6,8 @@ export interface ConnectorAppPageProps {
   readonly src: string;
   readonly title: string;
   readonly permissions: ReadonlyArray<ConnectorAppPermission>;
+  /** The origins the page's policy lets it frame, which a subframe may load. */
+  readonly frameOrigins: ReadonlyArray<string>;
   readonly stop: (note: string) => void;
 }
 

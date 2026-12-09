@@ -1017,6 +1017,11 @@ export function isConnectorAppPagePolicy(policy: string): boolean {
   );
 }
 
+/** The origins a connector app's page may frame outside Strict, as its policy names them. */
+export function connectorAppFrameOrigins(domains: ConnectorAppPageDomains): ReadonlyArray<string> {
+  return policySources(domains.frame);
+}
+
 /**
  * The most distinct hosts one app's page may declare across its connect,
  * resource and frame domains: the most the desktop's prototype host routes.

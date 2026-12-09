@@ -140,8 +140,10 @@ describe("what a turn did", () => {
     );
     expect(connectorAppPageUrl("https://user@evil.test", page)).toBe(undefined);
     if (url === undefined) throw new Error("expected a page address");
-    expect(connectorAppAllowsLoad(url, url)).toBe(true);
-    expect(connectorAppAllowsLoad(url, "about:blank")).toBe(true);
+    const shown = { url, frameOrigins: [] };
+    const top = (requested: string) => ({ url: requested, isTopFrame: true });
+    expect(connectorAppAllowsLoad(shown, top(url))).toBe(true);
+    expect(connectorAppAllowsLoad(shown, top("about:blank"))).toBe(true);
     for (const elsewhere of [
       "https://evil.test/",
       `https://mac.tail1.ts.net/api/canvas/design-page?ticket=${"U".repeat(43)}`,
@@ -149,7 +151,46 @@ describe("what a turn did", () => {
       "tel:123",
       "file:///etc/hosts",
     ]) {
-      expect(connectorAppAllowsLoad(url, elsewhere)).toBe(false);
+      expect(connectorAppAllowsLoad(shown, top(elsewhere))).toBe(false);
+      expect(connectorAppAllowsLoad(shown, { url: elsewhere, isTopFrame: false })).toBe(false);
+    }
+  });
+
+  it("a declared frame and a blob subframe may load on the phone, and the page itself may not navigate away", () => {
+    const url = `https://mac.tail1.ts.net/api/canvas/design-page?ticket=${"T".repeat(43)}`;
+    const shown = {
+      url,
+      frameOrigins: ["https://embed.example.com", "https://maps.example.com:8443"],
+    };
+    const frame = (requested: string) => ({ url: requested, isTopFrame: false });
+    for (const allowed of [
+      "https://embed.example.com/player?id=1",
+      "https://EMBED.example.com:443/",
+      "https://maps.example.com:8443/tiles",
+      "blob:https://mac.tail1.ts.net/0b6f2d4e",
+      // A sandboxed page's origin is opaque, so its own blobs name none.
+      "blob:null/0b6f2d4e",
+      "about:blank",
+      "about:srcdoc",
+    ]) {
+      expect(connectorAppAllowsLoad(shown, frame(allowed))).toBe(true);
+    }
+    for (const refused of [
+      "https://evil.test/",
+      "https://maps.example.com/tiles",
+      "https://embed.example.com.evil.test/",
+      "https://user@embed.example.com/",
+      "http://embed.example.com/",
+      "javascript:alert(1)",
+    ]) {
+      expect(connectorAppAllowsLoad(shown, frame(refused))).toBe(false);
+    }
+    for (const away of [
+      "https://embed.example.com/",
+      "blob:https://mac.tail1.ts.net/0b6f2d4e",
+      "about:srcdoc",
+    ]) {
+      expect(connectorAppAllowsLoad(shown, { url: away, isTopFrame: true })).toBe(false);
     }
   });
 

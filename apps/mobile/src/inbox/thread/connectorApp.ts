@@ -84,13 +84,50 @@ export function connectorAppPageUrl(origin: string, page: string): string | unde
   return `${base}${page}`;
 }
 
+/** The page the WebView shows and the origins its policy lets it frame. */
+export interface ConnectorAppShownPage {
+  readonly url: string;
+  readonly frameOrigins: ReadonlyArray<string>;
+}
+
+/** An address the WebView is about to load, and whether it is the page's own frame. */
+export interface ConnectorAppLoadRequest {
+  readonly url: string;
+  readonly isTopFrame: boolean;
+}
+
+/** A subframe's document that comes from the page itself and so reaches nothing. */
+const LOCAL_FRAME = /^(?:blob:|about:blank$|about:srcdoc$)/;
+const HTTPS_ORIGIN = /^https:\/\/([a-z0-9.-]+)(?::([0-9]{1,5}))?(?:[/?#]|$)/;
+
+/** The `https:` origin of an address, written as the host's policy writes it. */
+function httpsOrigin(address: string): string | undefined {
+  const match = HTTPS_ORIGIN.exec(address.toLowerCase());
+  if (match === null) return undefined;
+  const port = match[2] === undefined || match[2] === "443" ? "" : `:${match[2]}`;
+  return `https://${match[1] ?? ""}${port}`;
+}
+
 /**
- * Whether the WebView may load `requested` while it shows `pageUrl`: the one
- * ticketed page and a blank document, and no other address in any frame. A
- * link, a form, a script or a redirect that leaves the page is refused.
+ * Whether the WebView may load `requested` while it shows `page`. The page's
+ * own frame loads the one ticketed page or a blank document and nothing else:
+ * a link, a form, a script or a redirect that leaves the page is refused. iOS
+ * also asks for every subframe, and the page's policy already lets it frame
+ * `blob:` and its declared frame origins, so a subframe may load those and a
+ * blank or `srcdoc` document as well; a refusal there would break an app the
+ * policy admits.
  */
-export function connectorAppAllowsLoad(pageUrl: string, requested: string): boolean {
-  return requested === pageUrl || requested === "about:blank";
+export function connectorAppAllowsLoad(
+  page: ConnectorAppShownPage,
+  requested: ConnectorAppLoadRequest,
+): boolean {
+  if (requested.url === page.url || requested.url === "about:blank") return true;
+  if (requested.isTopFrame) return false;
+  if (LOCAL_FRAME.test(requested.url)) return true;
+  const origin = httpsOrigin(requested.url);
+  return (
+    origin !== undefined && page.frameOrigins.some((declared) => httpsOrigin(declared) === origin)
+  );
 }
 
 /**

@@ -472,9 +472,11 @@ with the call and draws it under the tool row
   `platform: "mobile"`, under the same policy and gate. The page is the
   WebView's own document (the adapter makes it its own parent), so the phone
   injects no script and reads no message from it, and the page route admits a
-  document load only for a ticket asked for by the phone. The WebView loads
-  the one ticketed page and `about:blank` in any frame and stops the app when
-  it tries to leave; it shares no cookies, keeps a private store, has no file
+  document load only for a ticket asked for by the phone. The WebView's own
+  frame loads only the one ticketed page and `about:blank`, and the app stops
+  when it tries to leave; a subframe (iOS asks for each) may also load
+  `blob:`, `about:srcdoc` and the declared frame origins the host names with
+  the app (`frameOrigins`), which its policy already admits. It shares no cookies, keeps a private store, has no file
   access and opens no windows. It asks for the camera or microphone only when
   the app declared one and enables location only when declared (the app holds
   no location permission, so location stays unavailable). The page is 360pt

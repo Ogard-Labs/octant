@@ -2971,7 +2971,11 @@ describe("canvas routes", () => {
                 serverName: "weather",
                 toolName: "forecast",
                 resourceUri: "ui://weather/forecast",
-                domains: { connect: ["https://api.weather.test"], resource: [], frame: [] },
+                domains: {
+                  connect: ["https://api.weather.test"],
+                  resource: [],
+                  frame: ["https://maps.weather.test"],
+                },
                 permissions: ["geolocation"],
                 inputJson: '{"city":"Oslo"}',
                 resultJson: undefined,
@@ -3022,7 +3026,8 @@ describe("canvas routes", () => {
         leftOut: ["result"],
         strict: false,
         permissions: ["geolocation"],
-        hosts: ["api.weather.test"],
+        hosts: ["api.weather.test", "maps.weather.test"],
+        frameOrigins: ["https://maps.weather.test"],
       });
       const page = await route(
         new Request(`http://127.0.0.1${ready.page as string}`, {
@@ -3065,7 +3070,7 @@ describe("canvas routes", () => {
       // Strict: the row says so, nothing runs until Run asks, and then with no network.
       strict = true;
       const waiting = await ask("call-app", false);
-      expect(waiting).toMatchObject({ kind: "ready", strict: true, hosts: [] });
+      expect(waiting).toMatchObject({ kind: "ready", strict: true, hosts: [], frameOrigins: [] });
       expect(waiting.page).toBeUndefined();
       const run = await ask("call-app", true);
       const strictPage = await route(

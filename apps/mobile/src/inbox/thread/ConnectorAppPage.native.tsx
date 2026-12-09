@@ -12,13 +12,15 @@ const APP_HEIGHT = 360;
  * The app's ticketed page as the WebView's own document. The page is its own
  * parent and the phone passes it no messages: no injected script and no
  * message handler. Nothing of Octant's session reaches it: no shared cookies,
- * a private store, and no file access. Only the one page loads; any other
- * address in any frame is refused, and a page that tries to leave is stopped,
- * as a frame that loads a second page is on the web.
+ * a private store, and no file access. The page's own frame loads only the
+ * one page, and a page that tries to leave is stopped, as a frame that loads
+ * a second page is on the web. A subframe loads only what the page's policy
+ * lets it frame: `blob:`, a blank or `srcdoc` document, or a declared frame
+ * origin.
  */
 export function ConnectorAppPage(props: ConnectorAppPageProps) {
   const { colors } = useTheme();
-  const { src, stop } = props;
+  const { frameOrigins, src, stop } = props;
   const grants = connectorAppWebViewGrants(props.permissions);
   const style = useMemo(
     () =>
@@ -51,13 +53,17 @@ export function ConnectorAppPage(props: ConnectorAppPageProps) {
       onHttpError={() => stop("The computer refused the app's page.")}
       onRenderProcessGone={() => stop("The app's page went away, so it was stopped.")}
       onShouldStartLoadWithRequest={(request) => {
-        const allowed = connectorAppAllowsLoad(src, request.url);
+        // iOS asks for subframe loads too, marked as not the top frame.
+        const allowed = connectorAppAllowsLoad(
+          { url: src, frameOrigins },
+          { url: request.url, isTopFrame: request.isTopFrame },
+        );
         if (!allowed && request.isTopFrame) {
           stop("The app tried to open another page, so it was stopped.");
         }
         return allowed;
       }}
-      // Every address reaches the check above, which allows only the page.
+      // Every address reaches the check above.
       // A narrower list would hand each refused address to the system to
       // open in another app, which is how the library treats an address
       // outside its list.

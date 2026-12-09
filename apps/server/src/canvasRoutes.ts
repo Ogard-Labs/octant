@@ -148,6 +148,7 @@ import {
   issueSharedDesignRun,
   CONNECTOR_APP_MAX_DECLARED_HOSTS,
   connectorAppDeclaredHosts,
+  connectorAppFrameOrigins,
   connectorAppPagePolicy,
   connectorAppPermissionsPolicy,
   isConnectorAppRunGrant,
@@ -3611,6 +3612,7 @@ async function issueConnectorAppRun(
     strict,
     permissions: app.permissions,
     hosts: strict || declared.kind !== "declared" ? [] : declared.hosts,
+    frameOrigins: strict ? [] : connectorAppFrameOrigins(app.domains),
     ...(page === undefined ? {} : { page }),
   };
 }

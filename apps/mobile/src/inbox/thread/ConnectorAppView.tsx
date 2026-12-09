@@ -162,6 +162,7 @@ export function ConnectorAppView(props: {
       {running ? (
         <ConnectorAppPage
           // A new ticket is a new page.
+          frameOrigins={app.frameOrigins}
           key={state.page}
           permissions={app.permissions}
           src={state.page}
