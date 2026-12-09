@@ -1998,21 +1998,22 @@ function toolDefinitionDigest(tool: ProviderToolDefinition): string {
 }
 
 /**
- * First-party Octant tools (`octant_*`) change across app updates and narrow or
- * widen their operation enums when a thread changes posture (such as Plan to
- * Auto). Blocking Codex resume on them interrupts every saved thread after an
- * update, even though the resumed session continues safely on the tools it
- * started with (`withCarriedToolRules` withholds host lines for tools it lacks,
- * and the host's executor enforces current policy and schema validation on
- * every call).
+ * First-party Octant tools (`octant_*`, excluding plugin-contributed tools
+ * named `octant_plugin_*`) change across app updates and narrow or widen their
+ * operation enums when a thread changes posture (such as Plan to Auto).
+ * Blocking Codex resume on them interrupts every saved thread after an update,
+ * even though the resumed session continues safely on the tools it started with
+ * (`withCarriedToolRules` withholds host lines for tools it lacks, and the
+ * host's executor enforces current policy and schema validation on every call).
  *
- * External/connector tools (`ext_*`) and explicitly toggled non-built-in tools
- * (such as Chat's `web-search`) still require an explicit fresh-session handoff
- * when added or changed, so Octant never pretends a resumed session gained a
- * connector tool Codex cannot attach on resume.
+ * External/connector tools (`ext_*`), plugin-contributed tools
+ * (`octant_plugin_*`), and explicitly toggled non-built-in tools (such as
+ * Chat's `web-search`) still require an explicit fresh-session handoff when
+ * added or changed, so Octant never pretends a resumed session gained a
+ * connector or plugin tool Codex cannot attach on resume.
  */
 function isBuiltInOctantTool(name: string): boolean {
-  return name.startsWith("octant_");
+  return name.startsWith("octant_") && !name.startsWith("octant_plugin_");
 }
 
 function toolCatalogContinuation(input: {

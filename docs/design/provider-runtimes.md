@@ -4840,10 +4840,11 @@ change to it re-bills the whole conversation:
   started with; one not offered in a later turn is refused by the host's tool
   policy, and one first offered later does not reach that thread. The driver
   records definition fingerprints with the starting names. Changes or additions
-  confined to Octant's own built-in tools (`octant_*`) keep resuming the saved
+  confined to Octant's own built-in tools (`octant_*`, excluding contributed
+  plugin tools named `octant_plugin_*`) keep resuming the saved
   native session with the tools it started with (`withCarriedToolRules` omits
   host lines for uncarried built-in tools; maintainer decision, 2026-12-09).
-  New or changed external, connector, or other non-built-in definitions still
+  New or changed external, connector, contributed plugin, or other non-built-in definitions still
   require the person's explicit fresh-session text handoff choice; the host
   never pretends a resume changed Codex's fixed catalogue.
 

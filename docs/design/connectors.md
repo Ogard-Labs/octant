@@ -139,11 +139,12 @@
   compares current external, connector, and non-built-in tool definitions with
   its persisted starting fingerprints before resume. Withdrawing tools keeps
   the native session and host refusal policy, and changes or additions confined
-  to first-party Octant tools (`octant_*`) keep the native session on the tools
+  to first-party built-in Octant tools (`octant_*`, excluding plugin-contributed
+  `octant_plugin_*` tools) keep the native session on the tools
   it started with (omitting host lines for uncarried tools and enforcing current
   host policy on every call) so routine Octant updates and posture changes do
   not block saved Codex threads (maintainer decision, 2026-12-09). Adding or
-  changing a connector, extension, or other non-built-in tool refuses
+  changing a connector, contributed plugin, or other non-built-in tool refuses
   continuation. Chat and Work refuse before accepting the draft. Code parks the
   recorded, unsent turn and restores the draft. **Continue with updated tools**
   appears as a single composer notice card directly above the composer box

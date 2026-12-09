@@ -1632,6 +1632,32 @@ describe("Codex thread and turn lifecycle", () => {
     expect(
       driver.toolCatalogContinuation?.({ resumeCursor: handle.resumeCursor, tools: changed }),
     ).toBe("handoff-required");
+    // Contributed plugin tools use `octant_plugin_*` and must not inherit the
+    // first-party built-in `octant_*` exemption (both when added and when changed).
+    const contributedPluginTool = {
+      name: "octant_plugin_10000000000040008000000000000001_code_check",
+      description: "Run plugin code check",
+      inputSchema: { type: "object", properties: {} },
+    };
+    expect(
+      driver.toolCatalogContinuation?.({
+        resumeCursor: handle.resumeCursor,
+        tools: [BROWSER_TOOL_DEFINITION, connectorTool, contributedPluginTool],
+      }),
+    ).toBe("handoff-required");
+    const withRecordedPlugin = {
+      ...handle.resumeCursor,
+      toolDefinitions: [
+        ...(handle.resumeCursor.toolDefinitions ?? []),
+        { name: contributedPluginTool.name, digest: "a".repeat(64) },
+      ],
+    };
+    expect(
+      driver.toolCatalogContinuation?.({
+        resumeCursor: withRecordedPlugin,
+        tools: [BROWSER_TOOL_DEFINITION, connectorTool, contributedPluginTool],
+      }),
+    ).toBe("handoff-required");
     const result = await Effect.runPromiseExit(
       acquired.connection.resume({
         sessionId,
@@ -1641,6 +1667,15 @@ describe("Codex thread and turn lifecycle", () => {
       }),
     );
     expect(Exit.isFailure(result)).toBe(true);
+    const pluginResult = await Effect.runPromiseExit(
+      acquired.connection.resume({
+        sessionId,
+        resumeCursor: handle.resumeCursor,
+        executionPolicy: "approval-gated",
+        tools: [BROWSER_TOOL_DEFINITION, connectorTool, contributedPluginTool],
+      }),
+    );
+    expect(Exit.isFailure(pluginResult)).toBe(true);
     expect(f.calls.some(({ method }) => method === "thread/resume")).toBe(false);
     await acquired.close();
   });
