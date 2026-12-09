@@ -159,8 +159,9 @@ describe("CodeComposerAdapter", () => {
     });
     expect(first?.deliveryTarget.proposedBaseBranch).toBe("development");
     expect(second?.deliveryTarget.branchIntent).not.toBe(first?.deliveryTarget.branchIntent);
-    // Both starts are listed, not just the last.
-    expect(await screen.findAllByText(/started\./)).toHaveLength(2);
+    // Both starts are listed, not just the last. The second notice can
+    // render a beat after the first is found, so wait for both.
+    await waitFor(() => expect(screen.getAllByText(/started\./)).toHaveLength(2));
   });
 
   it("with ⌘↩ always, ⌘⇧↩ starts the thread and stays", async () => {

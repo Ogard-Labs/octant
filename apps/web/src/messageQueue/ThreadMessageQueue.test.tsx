@@ -426,7 +426,6 @@ describe("message queue controls", () => {
   });
 
   it("offers no Send now in Chat, which never steers", async () => {
-    const user = userEvent.setup();
     const host = queueTestHost();
     host.apply(
       decodeThreadMessageQueueCommand({
