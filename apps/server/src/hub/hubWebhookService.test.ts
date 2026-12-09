@@ -414,6 +414,22 @@ describe("webhook receipt on the hub", () => {
     expect(JSON.stringify(sent?.headers)).not.toContain("never");
   });
 
+  it("forwards a header named __proto__ as its own key and leaves nothing out for it", async () => {
+    const { service, secret, envelopes, state } = setup({ forward: "accepted" });
+    // Parsed, so `__proto__` is an own key here as it is in a request's headers.
+    const headers = JSON.parse('{"__proto__":"sent-as-a-header","x-request-source":"nightly"}');
+    const answer = await service.handle(
+      delivery({ secret, id: "proto", timestampMs: NOW, headers }),
+    );
+    expect(answer.status).toBe(202);
+    expect(JSON.stringify(state.load().webhookHub?.queue)).toContain("sent-as-a-header");
+    await service.tick();
+    const sent = envelopes.at(-1);
+    expect(Object.hasOwn(sent?.headers ?? {}, "__proto__")).toBe(true);
+    expect(sent?.headers["__proto__"]).toBe("sent-as-a-header");
+    expect(sent?.cut).toBeUndefined();
+  });
+
   it("checks a signed-body delivery on its named header, mints its id, and never forwards that header among the others", async () => {
     const { service, envelopes } = setup({ forward: "accepted" });
     const endpointId = "HHHHHHHHHHHHHHHHHHHHHH" as WebhookEndpointId;

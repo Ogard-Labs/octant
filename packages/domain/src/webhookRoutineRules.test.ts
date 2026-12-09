@@ -527,6 +527,14 @@ describe("a webhook routine's placeholders", () => {
     });
   });
 
+  it("reads a header named __proto__ back from the event's data and fills it", () => {
+    const headers = JSON.parse('{"__proto__":"sent-as-a-header"}');
+    const data = webhookEventData({ ...delivery, headers }, undefined);
+    expect(fillWebhookPlaceholders("{{headers.__proto__}}", data, frame)).toBe(
+      `[[sent-as-a-header]]\n\n${UNTRUSTED}`,
+    );
+  });
+
   it("fills the whole body, the kept headers, the kept query and the whole request, each framed", () => {
     const data = webhookEventData(delivery, "pull_request");
     expect(fillWebhookPlaceholders("{{body}}", data, frame)?.split("\n")[0]).toBe(

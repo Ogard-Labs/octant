@@ -313,6 +313,27 @@ describe("a webhook routine's conditions and the bodies it reads", () => {
     expect(read.events.map((event) => event.id)).toEqual([`${created.endpointId}:with-extras`]);
   });
 
+  it("keeps a header named __proto__, and a condition on it holds", async () => {
+    const { service, created, directory, clock } = await pullRequests();
+    const envelope = githubEnvelope({
+      endpointId: created.endpointId,
+      secret: created.secret,
+      guid: "proto",
+      body: '{"action":"opened"}',
+      receivedAt: clock.now,
+    });
+    // Parsed, as the link route decodes an envelope, so `__proto__` is an own key.
+    const headers = { ...envelope.headers, ...JSON.parse('{"__proto__":"sent-as-a-header"}') };
+    expect(service.receive({ ...envelope, headers })).toEqual({ status: "accepted" });
+    const stored = readFileSync(bodyPath(directory, created.endpointId, "proto"), "utf8");
+    expect(stored).toContain('"__proto__":"sent-as-a-header"');
+    const read = await readEvents(service, created.endpointId, {
+      "when-1": "headers.__proto__ is sent-as-a-header",
+    });
+    expect(read.events.map((event) => event.id)).toEqual([`${created.endpointId}:proto`]);
+    expect(read.events[0]?.data).toContain('"__proto__":"sent-as-a-header"');
+  });
+
   it("tells the run the hub left out the query or headers past their bound", async () => {
     const { service, created, clock } = await pullRequests();
     const envelope = githubEnvelope({

@@ -766,13 +766,14 @@ export function webhookEventData(
   return JSON.stringify(data);
 }
 
+/** Own keys only, so a name such as `__proto__` reads back as the header it was. */
 function stringRecord(value: unknown): Readonly<Record<string, string>> {
-  const record: Record<string, string> = {};
-  if (typeof value !== "object" || value === null || Array.isArray(value)) return record;
-  for (const [name, element] of Object.entries(value)) {
-    if (typeof element === "string") record[name] = element;
-  }
-  return record;
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return {};
+  return Object.fromEntries(
+    Object.entries(value).filter(
+      (entry): entry is [string, string] => typeof entry[1] === "string",
+    ),
+  );
 }
 
 /**

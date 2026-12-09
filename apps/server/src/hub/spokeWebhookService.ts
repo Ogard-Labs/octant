@@ -1241,13 +1241,13 @@ function keptRequest(
   body: Buffer,
   signatureHeader: string | undefined,
 ): WebhookRequest {
-  const headers: Record<string, string> = {};
+  // Maps, so a name such as `__proto__` or `constructor` is an ordinary key.
+  const headers = new Map<string, string>();
   for (const [name, value] of Object.entries(envelope.headers)) {
     if (VERIFICATION_HEADERS.has(name) || name === signatureHeader) continue;
     if (webhookNameMarksCredential(name)) continue;
-    headers[name] = value;
+    headers.set(name, value);
   }
-  // A Map, so a name such as `__proto__` or `constructor` is an ordinary key.
   const query = new Map<string, string>();
   for (const [name, value] of new URLSearchParams(envelope.query ?? "")) {
     if (name === "" || query.has(name) || webhookNameMarksCredential(name)) continue;
@@ -1258,7 +1258,7 @@ function keptRequest(
   return {
     method: envelope.method ?? "POST",
     ...(contentType === undefined ? {} : { contentType }),
-    headers,
+    headers: Object.fromEntries(headers),
     query: Object.fromEntries(query),
     ...(Buffer.from(text, "utf8").equals(body) ? { body: text } : {}),
     ...(envelope.cut === undefined ? {} : { cut: envelope.cut }),

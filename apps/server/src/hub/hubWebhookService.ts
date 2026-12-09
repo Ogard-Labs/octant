@@ -665,13 +665,15 @@ function forwardedHeaders(
   signatureHeader: string | undefined,
 ): { readonly kept: Record<string, string>; readonly leftOut: boolean } {
   const signing = WEBHOOK_FORWARDED_HEADERS as ReadonlyArray<string>;
-  const kept: Record<string, string> = {};
+  // A Map, so a header named `__proto__` is kept as its own key rather than
+  // vanishing into the object's prototype setter.
+  const kept = new Map<string, string>();
   let count = 0;
   let leftOut = false;
   for (const name of signing) {
     const value = sent.get(name);
     if (value === undefined || value.length > WEBHOOK_HEADER_VALUE_MAX_CHARS) continue;
-    kept[name] = value;
+    kept.set(name, value);
     count += 1;
   }
   for (const [name, value] of sent) {
@@ -686,10 +688,10 @@ function forwardedHeaders(
       leftOut = true;
       continue;
     }
-    kept[name] = value;
+    kept.set(name, value);
     count += 1;
   }
-  return { kept, leftOut };
+  return { kept: Object.fromEntries(kept), leftOut };
 }
 
 /** The route admits only the webhook methods; anything else reads as `POST`, as before. */
