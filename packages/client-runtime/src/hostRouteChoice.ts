@@ -152,12 +152,19 @@ export function createRouteFallbackFetch(input: {
         const controller = new AbortController();
         attempts.set(origin, controller);
         // The caller's own deadline aborts every route; `AbortSignal.any` is
-        // missing from the phone's runtime, so it is followed by hand.
+        // missing from the phone's runtime, so it is followed by hand. A route
+        // that fails or loses stops following it, so a long-lived signal does
+        // not collect one listener per route; the winner keeps it, so the
+        // deadline still covers reading the hello's body.
         const outer = init?.signal;
+        let unfollow = (): void => undefined;
         if (outer !== undefined && outer !== null) {
           if (outer.aborted) controller.abort(outer.reason);
-          else
-            outer.addEventListener("abort", () => controller.abort(outer.reason), { once: true });
+          else {
+            const follow = () => controller.abort(outer.reason);
+            outer.addEventListener("abort", follow, { once: true });
+            unfollow = () => outer.removeEventListener("abort", follow);
+          }
         }
         const signal = controller.signal;
         const [target, targetInit] =
@@ -170,6 +177,7 @@ export function createRouteFallbackFetch(input: {
             (response) => {
               attempts.delete(origin);
               if (settled) {
+                unfollow();
                 void response.body?.cancel().catch(() => undefined);
                 return;
               }
@@ -178,6 +186,7 @@ export function createRouteFallbackFetch(input: {
             },
             (error: unknown) => {
               attempts.delete(origin);
+              unfollow();
               if (settled) return;
               if (init?.signal?.aborted === true || !nothingSent(error)) {
                 settle(undefined, () => reject(error));
@@ -215,13 +224,16 @@ export function createRouteFallbackFetch(input: {
     }
     const tried: Array<HostRouteFailure> = [];
     const hello = new URL(url).pathname === "/api/remote/hello";
+    // The direct routes leave time for the relay only when there is one; with
+    // the relay off, a slow direct route keeps the whole handshake.
+    const relayOn = input.relayed?.() !== undefined;
     const direct: Fetch = hello
       ? (each, eachInit) =>
           overRoutes(
             each,
             eachInit,
             tried,
-            input.relayed === undefined ? undefined : DIRECT_ROUTES_BUDGET_BEFORE_RELAY_MS,
+            relayOn ? DIRECT_ROUTES_BUDGET_BEFORE_RELAY_MS : undefined,
           )
       : async (each, eachInit) =>
           markDialledOrigin(await input.directFor(input.primary)(each, eachInit), input.primary);

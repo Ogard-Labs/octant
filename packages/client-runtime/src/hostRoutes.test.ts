@@ -193,6 +193,43 @@ describe("reaching a host over its routes", () => {
     }
   });
 
+  it("waits past the relay's share for a slow address when the relay is off", async () => {
+    vi.useFakeTimers();
+    try {
+      const fetch = createRouteFallbackFetch({
+        primary: LAN,
+        routes: [LAN],
+        directFor: () => () =>
+          new Promise<Response>((resolve) => {
+            setTimeout(() => resolve(new Response("slow")), 8_000);
+          }),
+        relayed: () => undefined,
+      });
+      const answer = fetch(`${LAN}/api/remote/hello`, { signal: AbortSignal.timeout(15_000) });
+      await vi.advanceTimersByTimeAsync(8_000);
+      expect(await (await answer).text()).toBe("slow");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("stops following the caller's deadline on every address that failed", async () => {
+    const deadline = new AbortController();
+    const added = vi.spyOn(deadline.signal, "addEventListener");
+    const removed = vi.spyOn(deadline.signal, "removeEventListener");
+    const fetch = createRouteFallbackFetch({
+      primary: LAN,
+      routes: [LAN, TAILNET, OTHER_LAN],
+      directFor: (origin) => () =>
+        origin === OTHER_LAN ? Promise.resolve(new Response("third")) : unreachable(),
+    });
+    const response = await fetch(`${LAN}/api/remote/hello`, { signal: deadline.signal });
+    expect(await response.text()).toBe("third");
+    expect(added.mock.calls.filter(([type]) => type === "abort")).toHaveLength(3);
+    // The two dead addresses let go; the winner keeps the deadline for its body.
+    expect(removed.mock.calls.filter(([type]) => type === "abort")).toHaveLength(2);
+  });
+
   it("a pin mismatch on one address while another is still dialling never reaches the relay", async () => {
     vi.useFakeTimers();
     try {
