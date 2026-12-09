@@ -2447,6 +2447,18 @@ narrowest pane's width.
   16px clear of what follows. A live region of its own says it, so the drawn
   boundary is hidden from assistive technology
   ([Thread view: Context handoffs](docs/design/thread-view.md#context-handoffs)).
+- **Markdown in the prompt** (while Markdown as you type is on): bold takes
+  the strong weight, italic and strike-through their own faces, and inline
+  code the mono face on the inline-code wash at the transcript's code size. A
+  run's markers are hidden and show in faint ink while the caret touches the
+  run. Headings take the transcript's heading sizes; a quote draws the
+  transcript's left hairline in muted ink; a rule is a hairline across the
+  line; list items indent by their leading spaces and draw a muted bullet,
+  their number, or a 12px box (filled with the accent and ticked when
+  checked). A fenced block is the transcript's code surface with a hairline
+  and the small radius, its lines in the mono face and the editor's colours,
+  its language in meta ink at its top end. Line markers stay hidden. The
+  prompt's value never changes for any of this.
 - What each control says and does is in
   [Thread view](docs/design/thread-view.md).
 
@@ -3046,8 +3058,10 @@ run already compared the change. The scenes (`apps/web/visual-check.html`, sourc
 Appearance and Usage Settings pages, Settings as the sheet on its Sidebar page
 (the sheet's size and the thread rows editor on the page), the Agents, Artifacts and Automations
 tables, the Where, Project and approval menus open, the icon rail alone
-and beside the sidebar with the account menu open, and a thread's subagent progress (the transcript rows, a finished
-child's result line and the composer's folded card). The surface scenes
+and beside the sidebar with the account menu open, a thread's subagent progress (the transcript rows, a finished
+child's result line and the composer's folded card), and a thread's composer
+holding a Markdown prompt (a heading, a list, a task, a quote, bold, italic,
+strike-through, inline code and a coloured fence). The surface scenes
 (`surfaceScenes.tsx`) draw what a Code thread works in: its transcript (a
 settled turn with its steps opened, a markdown reply with a list, inline code
 and a code block, the files it changed and its finished receipt, then a turn

@@ -69,6 +69,7 @@ import { DefaultFolderSettings } from "../settings/DefaultFolderSettings";
 import { NextMessageSuggestionsSettings } from "../settings/NextMessageSuggestionsSettings";
 import { TurnSendSettings } from "../settings/TurnSendSettings";
 import { ComposerSendKeySettings } from "../settings/ComposerSendKeySettings";
+import { MarkdownAsYouTypeSettings } from "../settings/MarkdownAsYouTypeSettings";
 import { OctantSwitch } from "../ui/base/OctantSwitch";
 import { OctantNumberStepper } from "../ui/base/OctantNumberStepper";
 import { OctantToggleGroup, OctantToggleGroupItem } from "../ui/base/OctantToggleGroup";
@@ -3146,6 +3147,9 @@ function KeybindingsSection({ focusedSetting }: Pick<SectionProps, "focusedSetti
       <SettingsSection title="Composer">
         <div className="setgroup">
           <ComposerSendKeySettings focused={focusedSetting === settingId("send-key")} />
+          <MarkdownAsYouTypeSettings
+            focused={focusedSetting === settingId("markdown-as-you-type")}
+          />
         </div>
       </SettingsSection>
     </section>

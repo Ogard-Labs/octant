@@ -1,7 +1,7 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   composerTextWasTyped,
   forgetTypedComposerText,
@@ -10,6 +10,8 @@ import { ResultQuoteScope, useResultQuoteScope } from "../transcript/ResultQuote
 import { rememberSentResultQuotes, resultQuotePlaces } from "./resultQuoteDraft";
 import type { SentPrompt } from "./sentPrompts";
 import { ComposerInput, type ComposerInputElement } from "./ComposerInput";
+import { loadComposerMarkdown } from "./composerMarkdownLoader";
+import { writeMarkdownAsYouType } from "./composerMarkdownPreference";
 import {
   appendComposerQuote,
   COMPOSER_QUOTE_CLIPBOARD_TYPE,
@@ -707,5 +709,155 @@ describe("ComposerInput", () => {
     expect(screen.getByRole<ComposerInputElement>("textbox", { name: "Message" }).value).toBe(
       draft,
     );
+  });
+
+  describe("with Markdown as you type", () => {
+    afterEach(() => writeMarkdownAsYouType(true));
+
+    /** The prompt once the styled prompt's code has loaded and drawn it. */
+    async function styledPrompt(initial: string): Promise<ComposerInputElement> {
+      render(<Prompt initial={initial} />);
+      await act(async () => {
+        await loadComposerMarkdown();
+      });
+      const input = screen.getByRole<ComposerInputElement>("textbox", { name: "Message" });
+      input.focus();
+      return input;
+    }
+
+    function select(input: ComposerInputElement, start: number, end = start) {
+      input.setSelectionRange(start, end);
+      fireEvent(document, new Event("selectionchange"));
+    }
+
+    it("Shift+Enter after a bullet continues the list, and one undo takes it back", async () => {
+      const input = await styledPrompt("- one");
+      input.setSelectionRange(5, 5);
+      await userEvent.keyboard("{Shift>}{Enter}{/Shift}");
+      expect(input).toHaveValue("- one\n- ");
+      expect(input.selectionStart).toBe(8);
+      await userEvent.keyboard("{Control>}z{/Control}");
+      expect(input).toHaveValue("- one");
+    });
+
+    it("an Enter that commits an input method's text adds no marker", async () => {
+      const input = await styledPrompt("- one");
+      input.setSelectionRange(5, 5);
+      fireEvent.keyDown(input, { key: "Enter", isComposing: true });
+      expect(input).toHaveValue("- one");
+    });
+
+    it("with Markdown as you type off, a line break after a bullet adds no marker", async () => {
+      writeMarkdownAsYouType(false);
+      const input = await styledPrompt("- one");
+      input.setSelectionRange(5, 5);
+      await userEvent.keyboard("{Shift>}{Enter}{/Shift}");
+      expect(input).toHaveValue("- one\n");
+    });
+
+    it("with Markdown as you type off, the prompt has no style elements and ⌘B adds nothing", async () => {
+      writeMarkdownAsYouType(false);
+      const input = await styledPrompt("# Title with **bold**");
+      expect(input.querySelector("[data-composer-line], [data-composer-style]")).toBeNull();
+      input.setSelectionRange(2, 7);
+      await userEvent.keyboard("{Control>}b{/Control}");
+      expect(input).toHaveValue("# Title with **bold**");
+    });
+
+    it("a styled prompt keeps its value, caret, undo and copied text", async () => {
+      const value = "# Plan\nsay **bold**, ~~old~~ and `code`";
+      const input = await styledPrompt(value);
+      expect(input.querySelector('[data-composer-line="heading"]')).toHaveTextContent("# Plan");
+      expect(input.querySelector('[data-composer-style~="bold"]')).toHaveTextContent("**bold**");
+      expect(input.querySelector('[data-composer-style~="strike"]')).toHaveTextContent("~~old~~");
+      expect(input.querySelector('[data-composer-style~="code"]')).toHaveTextContent("`code`");
+      expect(input).toHaveValue(value);
+
+      input.setSelectionRange(7, 18);
+      expect([input.selectionStart, input.selectionEnd]).toEqual([7, 18]);
+      const setData = vi.fn();
+      fireEvent.copy(input, { clipboardData: { setData } });
+      expect(setData).toHaveBeenCalledWith("text/plain", "say **bold*");
+
+      input.setSelectionRange(value.length, value.length);
+      await userEvent.keyboard("!");
+      expect(input).toHaveValue(`${value}!`);
+      await userEvent.keyboard("{Control>}z{/Control}");
+      expect(input).toHaveValue(value);
+    });
+
+    it("a run's markers show while the caret is in it and hide when it leaves", async () => {
+      const input = await styledPrompt("say **bold** now");
+      const markers = () =>
+        Array.from(input.querySelectorAll('[data-composer-style~="bold"] [data-composer-marker]'));
+      expect(markers()).toHaveLength(2);
+      select(input, 8);
+      expect(markers().map((marker) => marker.getAttribute("data-composer-marker"))).toEqual([
+        "shown",
+        "shown",
+      ]);
+      select(input, 1);
+      expect(markers().map((marker) => marker.getAttribute("data-composer-marker"))).toEqual([
+        "",
+        "",
+      ]);
+    });
+
+    it("typing inside a bold run keeps the caret and the value", async () => {
+      const input = await styledPrompt("say **bold** now");
+      select(input, 8);
+      await userEvent.keyboard("XY");
+      expect(input).toHaveValue("say **boXYld** now");
+      expect(input.selectionStart).toBe(10);
+      expect(input.querySelector('[data-composer-style~="bold"]')).toHaveTextContent("**boXYld**");
+    });
+
+    it("clicking a task's box checks it in the value, and one undo takes it back", async () => {
+      const input = await styledPrompt("- [ ] milk\n- [x] eggs");
+      const boxes = input.querySelectorAll("[data-composer-box]");
+      expect(boxes).toHaveLength(2);
+      const first = boxes[0];
+      if (first === undefined) throw new Error("No box");
+      fireEvent.click(first);
+      expect(input).toHaveValue("- [x] milk\n- [x] eggs");
+      await userEvent.keyboard("{Control>}z{/Control}");
+      expect(input).toHaveValue("- [ ] milk\n- [x] eggs");
+    });
+
+    it("Backspace at the start of a heading removes its marker", async () => {
+      const input = await styledPrompt("## Title");
+      select(input, 3);
+      await userEvent.keyboard("{Backspace}");
+      expect(input).toHaveValue("Title");
+      expect(input.selectionStart).toBe(0);
+    });
+
+    it("Backspace at the start of a fence's first line removes both fence lines", async () => {
+      const input = await styledPrompt("Look:\n```ts\nconst a = 1;\n```\nDone");
+      expect(input.querySelectorAll('[data-composer-line="code"]')).toHaveLength(1);
+      select(input, 12);
+      await userEvent.keyboard("{Backspace}");
+      expect(input).toHaveValue("Look:\nconst a = 1;\nDone");
+      expect(input.selectionStart).toBe(6);
+    });
+
+    it("⌘B wraps the selection in bold and ⌘B again removes it", async () => {
+      const input = await styledPrompt("make it loud");
+      input.setSelectionRange(8, 12);
+      await userEvent.keyboard("{Control>}b{/Control}");
+      expect(input).toHaveValue("make it **loud**");
+      expect([input.selectionStart, input.selectionEnd]).toEqual([10, 14]);
+      await userEvent.keyboard("{Control>}b{/Control}");
+      expect(input).toHaveValue("make it loud");
+      expect([input.selectionStart, input.selectionEnd]).toEqual([8, 12]);
+    });
+
+    it("⌘E with no selection inserts a code pair with the caret inside", async () => {
+      const input = await styledPrompt("run ");
+      input.setSelectionRange(4, 4);
+      await userEvent.keyboard("{Control>}e{/Control}");
+      expect(input).toHaveValue("run ``");
+      expect(input.selectionStart).toBe(5);
+    });
   });
 });

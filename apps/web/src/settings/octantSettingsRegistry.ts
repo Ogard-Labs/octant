@@ -589,6 +589,13 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
           scope: "app",
           keywords: "composer send key enter cmd ctrl return multi-line new line submit",
         },
+        {
+          id: settingId("markdown-as-you-type"),
+          label: "Markdown as you type",
+          scope: "app",
+          keywords:
+            "composer markdown formatting bold italic strike code list continue heading quote fence highlight",
+        },
       ],
     },
     {

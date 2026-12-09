@@ -3031,6 +3031,7 @@ A composer is one two-row box, on a start screen and under a thread alike: the p
 - The box is a calm rounded rectangle at the large radius (16px) at every height, not a pill (maintainer decision, 2026-11-28).
 - The box rests flat, with the standard hairline and no shadow, and a card that asks above it is drawn the same way (maintainer decisions, 2026-12-04 and 2026-12-08).
 - A per-client Send with setting, in Settings › Keybindings, chooses Enter (the default), ⌘↩ for multi-line prompts, or ⌘↩ always as the key that sends, in every composer; an Enter that commits an input method's text never sends (maintainer decision, 2026-12-07).
+- Markdown as you type, a per-client switch on by default in Settings › Keybindings › Composer: a line break continues a list, the prompt draws bold, italic, strike-through, inline code, headings, quotes, rules, lists, task boxes and highlighted fences with their markers hidden until the caret touches a run, and ⌘B, ⌘I, ⌘⇧S and ⌘E format the selection; the value stays plain Markdown, markers included (maintainer decisions, 2026-12-07; [Thread view](thread-view.md#composer-behavior)).
 
 Status: Built. Detail: [DESIGN.md: Composer row](../../DESIGN.md#composer-row) and [Thread view: Draft continuity and composer notices](thread-view.md#draft-continuity-and-composer-notices).
 

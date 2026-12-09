@@ -57,6 +57,13 @@ describe("copying Octant's window preferences", () => {
     expect(isCopiedWindowPreference("octant.composer.send-key.v1")).toBe(true);
   });
 
+  it("the Markdown switch comes over to Nightly", () => {
+    expect(selectWindowPreferences({ "octant.composer.markdown-as-you-type.v1": "off" })).toEqual([
+      ["octant.composer.markdown-as-you-type.v1", "off"],
+    ]);
+    expect(isCopiedWindowPreference("octant.composer.markdown-as-you-type.v1")).toBe(true);
+  });
+
   it("reads a scratch copy of Octant's storage, writes the allowlisted keys, and removes the copy", async () => {
     const seen: string[] = [];
     const writeStorage = vi.fn(

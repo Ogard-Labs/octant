@@ -81,6 +81,9 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
   // "/" waits in the box; a press in it opens the command menu.
   { id: "new-thread-commands", open: ".composer-input" },
   { id: "new-thread-model-picker", open: ".composer-model-picker__trigger" },
+  // A thread's composer holding a Markdown prompt, drawn as it will read once
+  // the fenced block's colours have landed.
+  { id: "thread-composer-markdown", waitFor: "[data-composer-token]" },
   // New thread's list of Projects over the window, and a draft with its one
   // tool, Environment, open.
   { id: "new-thread-projects" },

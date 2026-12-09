@@ -44,6 +44,10 @@ import {
   QUOTE_HEADER_TAIL,
 } from "./composerQuoteMark";
 import type { ComposerQuoteChipProps } from "./ComposerQuoteChip";
+import { loadComposerMarkdown, loadedComposerMarkdown } from "./composerMarkdownLoader";
+import { useMarkdownAsYouType } from "./composerMarkdownPreference";
+import { isApplePlatform } from "../platform";
+import { useEditorColorProjection } from "../theme/ThemeSettingsProvider";
 
 const LazyQuoteChip = lazyOr<ComposerQuoteChipProps>(
   async () => (await import("./ComposerQuoteChip")).ComposerQuoteChip,
@@ -389,15 +393,63 @@ function chipId(node: Node): string {
   return isElement(node) ? (node.getAttribute(CHIP_ID_ATTRIBUTE) ?? "") : "";
 }
 
+type ComposerMarkdownDom = NonNullable<ReturnType<typeof loadedComposerMarkdown>>;
+
+/** What the styled prompt needs beyond the value: its code, the selection, and colours. */
+interface StyledPrompt {
+  readonly dom: ComposerMarkdownDom;
+  readonly selection: { readonly start: number; readonly end: number } | undefined;
+  readonly colors: (
+    code: string,
+    language: string,
+  ) => ReturnType<ComposerMarkdownDom["fenceColors"]>;
+}
+
+function styledPlan(
+  styled: StyledPrompt,
+  value: string,
+  chips: ReadonlyArray<Chip>,
+): ReturnType<ComposerMarkdownDom["markdownPlan"]> {
+  return styled.dom.markdownPlan({
+    value,
+    layout: styled.dom.markdownLayout(value, chips),
+    chips,
+    selection: styled.selection,
+    colors: styled.colors,
+  });
+}
+
+function isFiller(node: Node | undefined): boolean {
+  return node !== undefined && isElement(node) && node.hasAttribute(FILLER_ATTRIBUTE);
+}
+
 function isCanonical(
   root: HTMLElement,
   value: string,
   findInline: FindInlineChips,
   results: ReadonlyArray<ResultQuotePlace>,
+  styled?: StyledPrompt,
 ): boolean {
-  const expected = segmentsOf(value, findInline, results);
   const nodes = Array.from(root.childNodes);
   const filler = needsFiller(value) ? 1 : 0;
+  if (styled !== undefined) {
+    if (filler === 1 && !isFiller(nodes.at(-1))) return false;
+    const chips = chipsOf(value, findInline, results);
+    return styled.dom.matchesPlan(
+      filler === 1 ? nodes.slice(0, -1) : nodes,
+      styledPlan(styled, value, chips),
+      (node, index) => {
+        const chip = chips[index];
+        return (
+          chip !== undefined &&
+          isChip(node) &&
+          chipText(node) === chip.text &&
+          chipId(node) === chip.id
+        );
+      },
+    );
+  }
+  const expected = segmentsOf(value, findInline, results);
   if (nodes.length !== expected.length + filler) return false;
   for (const [index, segment] of expected.entries()) {
     const node = nodes[index];
@@ -418,6 +470,44 @@ function isCanonical(
       return false;
   }
   return true;
+}
+
+type MarkdownEditResult = ReturnType<ComposerMarkdownDom["formatMarkdown"]>;
+
+/**
+ * The Markdown edit a key makes while Markdown as you type is on: Backspace
+ * where a styled line's text begins, and the four formatting chords, which are
+ * fixed composer keys like Enter. `"none"` leaves the key to the prompt;
+ * `undefined` takes the key and changes nothing (a chord inside a fence).
+ */
+function markdownKeyEdit(
+  dom: ComposerMarkdownDom,
+  event: KeyboardEvent<ComposerInputElement>,
+  value: string,
+  selection: { readonly start: number; readonly end: number },
+  chips: ReadonlyArray<Chip>,
+): MarkdownEditResult | "none" {
+  const apple = isApplePlatform();
+  const mod = apple ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey;
+  if (event.key === "Backspace") {
+    if (mod || event.altKey || event.shiftKey || selection.start !== selection.end) return "none";
+    return dom.removeLineMarker(value, selection.start, chips) ?? "none";
+  }
+  if (!mod || event.altKey) return "none";
+  const key = event.key.toLowerCase();
+  const mark = event.shiftKey
+    ? key === "s"
+      ? "strike"
+      : undefined
+    : key === "b"
+      ? "bold"
+      : key === "i"
+        ? "italic"
+        : key === "e"
+          ? "code"
+          : undefined;
+  if (mark === undefined) return "none";
+  return dom.formatMarkdown(value, selection.start, selection.end, mark, chips);
 }
 
 /** Writes a copy's text, and beside it, under Octant's own type, the quotes Octant wrote in it. */
@@ -455,6 +545,7 @@ function render(
   nextKey: () => string,
   findInline: FindInlineChips,
   results: ReadonlyArray<ResultQuotePlace>,
+  styled?: StyledPrompt,
 ): ReadonlyArray<ChipHost> {
   const reusable = new Map<string, Array<HTMLElement>>();
   for (const child of Array.from(root.childNodes)) {
@@ -464,13 +555,7 @@ function render(
   }
   const document = root.ownerDocument;
   const hosts: Array<ChipHost> = [];
-  const nodes: Array<Node> = [];
-  for (const segment of segmentsOf(value, findInline, results)) {
-    if (segment.kind === "text") {
-      nodes.push(document.createTextNode(segment.text));
-      continue;
-    }
-    const { chip } = segment;
+  const hostFor = (chip: Chip): HTMLElement => {
     const host =
       reusable.get(`${chip.id}\n${chip.text}`)?.shift() ?? document.createElement("span");
     host.setAttribute(CHIP_ATTRIBUTE, chip.text);
@@ -483,7 +568,23 @@ function render(
       keys.set(host, key);
     }
     hosts.push({ key, node: host, chip });
-    nodes.push(host);
+    return host;
+  };
+  const nodes: Array<Node> = [];
+  if (styled === undefined) {
+    for (const segment of segmentsOf(value, findInline, results)) {
+      nodes.push(
+        segment.kind === "text" ? document.createTextNode(segment.text) : hostFor(segment.chip),
+      );
+    }
+  } else {
+    const chips = chipsOf(value, findInline, results);
+    nodes.push(
+      ...styled.dom.buildPlan(document, styledPlan(styled, value, chips), (index) => {
+        const chip = chips[index];
+        return chip === undefined ? document.createTextNode("") : hostFor(chip);
+      }),
+    );
   }
   if (needsFiller(value)) {
     const filler = document.createElement("br");
@@ -585,12 +686,28 @@ export const ComposerInput = forwardRef<ComposerInputElement, ComposerInputProps
     const reportedSelectionRef = useRef<string | undefined>(undefined);
     const findInlineRef = useRef(inlineChips?.find);
     findInlineRef.current = inlineChips?.find;
+    // With Markdown as you type on, the prompt is drawn styled once its code
+    // has loaded; until then, and with the switch off, it is plain text.
+    const markdownOn = useMarkdownAsYouType();
+    const markdownDomRef = useRef<ComposerMarkdownDom | undefined>(undefined);
+    markdownDomRef.current = markdownOn ? loadedComposerMarkdown() : undefined;
+    const editorColors = useEditorColorProjection();
+    const editorColorsRef = useRef(editorColors);
+    editorColorsRef.current = editorColors;
+    // A fenced block's colours arrived, or the colours changed: redraw.
+    const recolorRef = useRef(false);
+    const drawnColorsRef = useRef(editorColors);
+    if (drawnColorsRef.current !== editorColors) {
+      drawnColorsRef.current = editorColors;
+      recolorRef.current = true;
+    }
     const lastCanonicalRef = useRef<
       | {
           readonly value: string;
           readonly findInline: FindInlineChips;
           readonly scope: string | undefined;
           readonly chipCount: number;
+          readonly styled: boolean;
         }
       | undefined
     >(undefined);
@@ -654,13 +771,63 @@ export const ComposerInput = forwardRef<ComposerInputElement, ComposerInputProps
       if (root.ownerDocument.activeElement !== root) return;
       const selection = root.ownerDocument.getSelection();
       if (selection === null) return;
-      const from = positionOf(root, clampedStart);
-      const to = positionOf(root, clampedEnd);
+      // The markers the selection touches show first, so a caret placed
+      // between them stays exactly where it was put.
+      showMarkersFor(root, { start: clampedStart, end: clampedEnd });
+      const from = positionIn(root, clampedStart);
+      const to = positionIn(root, clampedEnd);
       const range = root.ownerDocument.createRange();
       range.setStart(from.node, from.offset);
       range.setEnd(to.node, to.offset);
       selection.removeAllRanges();
       selection.addRange(range);
+    };
+
+    // Only attributes change, so the caret and the browser's nodes stay put.
+    const showMarkersFor = (
+      root: HTMLElement,
+      selection: { readonly start: number; readonly end: number } | undefined,
+    ) => {
+      const dom = markdownDomRef.current;
+      if (dom === undefined || composingRef.current) return;
+      const value = modelRef.current;
+      dom.showTouchedMarkers(
+        root,
+        dom.markdownLayout(
+          value,
+          chipsOf(value, findInlineRef.current, resultQuotePlaces(scopeRef.current, value)),
+        ),
+        selection,
+      );
+    };
+
+    const positionIn = (root: HTMLElement, index: number) => {
+      const dom = markdownDomRef.current;
+      return dom === undefined
+        ? positionOf(root, index)
+        : dom.styledPositionOf(
+            root,
+            index,
+            textOf,
+            (node) => isChip(node) || (isElement(node) && node.tagName === "BR"),
+          );
+    };
+
+    // The selection a styled rebuild shows markers for: only while the prompt has focus.
+    const styledNow = (root: HTMLElement): StyledPrompt | undefined => {
+      const dom = markdownDomRef.current;
+      if (dom === undefined) return undefined;
+      const focused = root.ownerDocument.activeElement === root;
+      return {
+        dom,
+        selection: focused ? (pendingRef.current ?? lastSelectionRef.current) : undefined,
+        // Colours that land later redraw the prompt; its text never changes for them.
+        colors: (code, language) =>
+          dom.fenceColors(code, language, editorColorsRef.current, () => {
+            recolorRef.current = true;
+            tick();
+          }),
+      };
     };
 
     const rebuild = (root: HTMLElement) => {
@@ -672,6 +839,7 @@ export const ComposerInput = forwardRef<ComposerInputElement, ComposerInputProps
           nextKey,
           findInlineRef.current,
           resultQuotePlaces(scopeRef.current, modelRef.current),
+          styledNow(root),
         ),
       );
     };
@@ -703,6 +871,8 @@ export const ComposerInput = forwardRef<ComposerInputElement, ComposerInputProps
         readonly typing: boolean;
         readonly resultQuotes: ReadonlyArray<ResultQuotePlace>;
         readonly pastedQuotes?: ReadonlyArray<string>;
+        /** A selection to keep after the edit, instead of a caret at `typedCaret`. */
+        readonly select?: { readonly start: number; readonly end: number };
       },
     ) => {
       const root = rootRef.current;
@@ -729,8 +899,12 @@ export const ComposerInput = forwardRef<ComposerInputElement, ComposerInputProps
           );
       rememberResultQuotePlaces(scopeRef.current, next, resultQuotes);
       modelRef.current = next;
-      pendingRef.current = { start: caret, end: caret };
-      lastSelectionRef.current = { start: caret, end: caret };
+      const selected =
+        options.select !== undefined && next === typed
+          ? options.select
+          : { start: caret, end: caret };
+      pendingRef.current = selected;
+      lastSelectionRef.current = selected;
       remember({ value: next, caret, typed: true, resultQuotes }, options.typing);
       reportedRef.current = next;
       report(root, true, true);
@@ -757,6 +931,60 @@ export const ComposerInput = forwardRef<ComposerInputElement, ComposerInputProps
         ],
         ...(pastedQuotes === undefined ? {} : { pastedQuotes }),
       });
+    };
+
+    // A Markdown edit (a list continued, a chord's markers, a marker removed,
+    // a box checked) is one undo step, like a line break: the value before and
+    // after differ in one stretch, and result quotes shift around it.
+    const applyMarkdownEdit = (edit: {
+      readonly value: string;
+      readonly start: number;
+      readonly end: number;
+    }) => {
+      const current = modelRef.current;
+      const next = edit.value;
+      let head = 0;
+      while (head < current.length && head < next.length && current[head] === next[head]) head += 1;
+      let tail = 0;
+      while (
+        tail < current.length - head &&
+        tail < next.length - head &&
+        current[current.length - 1 - tail] === next[next.length - 1 - tail]
+      ) {
+        tail += 1;
+      }
+      emit(next, edit.end, {
+        typing: false,
+        resultQuotes: replaceResultQuoteRange(
+          resultQuotePlaces(scopeRef.current, current),
+          head,
+          current.length - tail,
+          next.length - tail - head,
+        ),
+        select: { start: edit.start, end: edit.end },
+      });
+    };
+
+    const chipRanges = () =>
+      chipsOf(
+        modelRef.current,
+        findInlineRef.current,
+        resultQuotePlaces(scopeRef.current, modelRef.current),
+      );
+
+    // A line break continues a list while Markdown as you type is on.
+    const breakLine = (root: HTMLElement) => {
+      const dom = markdownDomRef.current;
+      const { start, end } = currentSelection(root);
+      const continued =
+        dom === undefined || start !== end
+          ? undefined
+          : dom.continueMarkdownLine(modelRef.current, start, chipRanges());
+      if (continued === undefined) {
+        replaceSelection(root, "\n");
+        return;
+      }
+      applyMarkdownEdit({ value: continued.value, start: continued.caret, end: continued.caret });
     };
 
     // A change made from a chip of the prompt's own (a quote's note, or the
@@ -989,14 +1217,20 @@ export const ComposerInput = forwardRef<ComposerInputElement, ComposerInputProps
         lastSynced.findInline === findInlineRef.current &&
         lastSynced.scope === scopeRef.current &&
         lastSynced.chipCount === chipHosts.length &&
+        lastSynced.styled === (markdownDomRef.current !== undefined) &&
+        !recolorRef.current &&
         pendingRef.current === undefined;
       if (!unchangedSinceSync) {
+        const recolor = recolorRef.current && markdownDomRef.current !== undefined;
+        recolorRef.current = false;
         if (
+          recolor ||
           !isCanonical(
             root,
             modelRef.current,
             findInlineRef.current,
             resultQuotePlaces(scopeRef.current, modelRef.current),
+            styledNow(root),
           )
         ) {
           // Text can become a chip with no edit of its own (the caller chose it
@@ -1009,6 +1243,7 @@ export const ComposerInput = forwardRef<ComposerInputElement, ComposerInputProps
           findInline: findInlineRef.current,
           scope: scopeRef.current,
           chipCount: chipHosts.length,
+          styled: markdownDomRef.current !== undefined,
         };
       }
       const pending = pendingRef.current;
@@ -1026,7 +1261,7 @@ export const ComposerInput = forwardRef<ComposerInputElement, ComposerInputProps
           case "insertParagraph":
           case "insertLineBreak":
             event.preventDefault();
-            replaceSelection(root, "\n");
+            breakLine(root);
             return;
           case "historyUndo":
             event.preventDefault();
@@ -1088,7 +1323,28 @@ export const ComposerInput = forwardRef<ComposerInputElement, ComposerInputProps
         if (key === reportedSelectionRef.current) return;
         reportedSelectionRef.current = key;
         lastSelectionRef.current = read;
+        showMarkersFor(root, read);
         onSelectRef.current?.({ target: root, currentTarget: root });
+      };
+      const onFocusOut = () => showMarkersFor(root, undefined);
+      // A task's box checks or clears its task, and the caret stays where it was.
+      const onBoxPointerDown = (event: Event) => {
+        const box =
+          event.target instanceof Element ? event.target.closest("[data-composer-box]") : null;
+        if (box !== null) event.preventDefault();
+      };
+      const onBoxClick = (event: Event) => {
+        const dom = markdownDomRef.current;
+        const box =
+          event.target instanceof Element ? event.target.closest("[data-composer-box]") : null;
+        const line = box?.parentElement;
+        if (dom === undefined || line === null || line === undefined || !editableRef.current)
+          return;
+        event.preventDefault();
+        const edit = dom.toggleTask(modelRef.current, offsetOf(root, line, 0), chipRanges());
+        if (edit === undefined) return;
+        const { start, end } = lastSelectionRef.current;
+        applyMarkdownEdit({ value: edit.value, start, end });
       };
       const onCompositionStart = () => {
         composingRef.current = true;
@@ -1106,10 +1362,16 @@ export const ComposerInput = forwardRef<ComposerInputElement, ComposerInputProps
       root.addEventListener("compositionend", onCompositionEnd);
       root.addEventListener("keyup", onSelectionMoved);
       root.addEventListener("mouseup", onSelectionMoved);
+      root.addEventListener("blur", onFocusOut);
+      root.addEventListener("mousedown", onBoxPointerDown);
+      root.addEventListener("click", onBoxClick);
       root.ownerDocument.addEventListener("selectionchange", onSelectionMoved);
       return () => {
         root.removeEventListener("keyup", onSelectionMoved);
         root.removeEventListener("mouseup", onSelectionMoved);
+        root.removeEventListener("blur", onFocusOut);
+        root.removeEventListener("mousedown", onBoxPointerDown);
+        root.removeEventListener("click", onBoxClick);
         root.ownerDocument.removeEventListener("selectionchange", onSelectionMoved);
         root.removeEventListener("beforeinput", onBeforeInput);
         root.removeEventListener("focus", onFocusIn);
@@ -1161,6 +1423,19 @@ export const ComposerInput = forwardRef<ComposerInputElement, ComposerInputProps
       return () => label.removeEventListener("click", onLabelClick);
     }, []);
 
+    useEffect(() => {
+      if (!markdownOn || loadedComposerMarkdown() !== undefined) return;
+      let current = true;
+      void loadComposerMarkdown()
+        .then(() => {
+          if (current) tick();
+        })
+        .catch(() => undefined);
+      return () => {
+        current = false;
+      };
+    }, [markdownOn]);
+
     // A prompt that holds a quote's mark (a restored draft, say) loads the quote
     // code, which then says which of them Octant wrote.
     const marked = value.includes(QUOTE_HEADER_TAIL);
@@ -1200,6 +1475,8 @@ export const ComposerInput = forwardRef<ComposerInputElement, ComposerInputProps
     }, []);
 
     const editable = disabled !== true && readOnly !== true;
+    const editableRef = useRef(editable);
+    editableRef.current = editable;
     // React writes `true` on a custom element as an empty attribute, which
     // assistive technology reads as no value; ARIA states are spelled out.
     const ariaAttributes = Object.fromEntries(
@@ -1266,8 +1543,23 @@ export const ComposerInput = forwardRef<ComposerInputElement, ComposerInputProps
         if (root === null) return;
         if (event.key === "Enter") {
           event.preventDefault();
-          replaceSelection(root, "\n");
+          breakLine(root);
           return;
+        }
+        const dom = markdownDomRef.current;
+        if (dom !== undefined) {
+          const edit = markdownKeyEdit(
+            dom,
+            event,
+            modelRef.current,
+            currentSelection(root),
+            chipRanges(),
+          );
+          if (edit !== "none") {
+            event.preventDefault();
+            if (edit !== undefined) applyMarkdownEdit(edit);
+            return;
+          }
         }
         if (
           (event.metaKey || event.ctrlKey) &&
