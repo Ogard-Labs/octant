@@ -364,6 +364,8 @@ export type BrowserRuntimeAction = Pick<BrowserActionRequest, "kind"> &
     readonly recording?: {
       readonly frameRate: BrowserRecordingFrameRate;
       readonly checksFrames: boolean;
+      /** The person's size limit in bytes; absent reads as the default. */
+      readonly maxBytes?: number;
     };
     /**
      * Set only on a `navigate` a person started from the address bar of a

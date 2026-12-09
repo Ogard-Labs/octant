@@ -2123,7 +2123,8 @@ const DEFAULT_AUTHENTICATED_ROUTE_MATCHES = [
     maxBodyBytes: 4_096,
   },
   // A capture is read back as a base64 data URL in JSON, and a recording's
-  // video may be 50 MiB: about 67 MiB on the wire, past the default budget
+  // video may be as large as the size limit allows, 200 MiB: about 267 MiB on
+  // the wire, past the default budget
   // that cut a paired device's read of any recording over about 6 MiB.
   {
     kind: "exact" as const,

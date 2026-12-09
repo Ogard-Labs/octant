@@ -1795,7 +1795,10 @@ export class PlaywrightBrowserRuntime implements BrowserRuntimePort {
       await encoderPage.close();
       throw new BrowserRecordingUnavailableError();
     }
-    const frames = new BrowserRecordingFrames(performance.now(), browserRecordingLimits(frameRate));
+    const frames = new BrowserRecordingFrames(
+      performance.now(),
+      browserRecordingLimits(frameRate, request.recording?.maxBytes),
+    );
     const video = new BrowserRecordingVideo(frames, encoder, "image/jpeg");
     let tail: Promise<void> = Promise.resolve();
     let receiving = true;

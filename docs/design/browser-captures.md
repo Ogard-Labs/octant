@@ -41,7 +41,8 @@ the Browser pane
 - The media type is sniffed from the bytes, never read from the data URL. A
   screenshot's size is bounded by the screenshot envelope (about 40 KiB): a
   capture is the picture the model received, not a full-resolution screenshot.
-  A recording has its own bound, 50 MiB, and is a `video/webm` video; one an
+  A recording has its own bound, the person's size limit (50 MiB unless they
+  lift it, at most 200 MiB), and is a `video/webm` video; one an
   earlier build kept as an animated PNG (`image/png`) is still read.
 - The journal records `browser.capture-kept@1` on one `browser-capture`
   aggregate per thread (aggregate id = thread id): capture id, thread id, page
@@ -92,7 +93,7 @@ the Browser pane
   thread", from 1 to 500, stored as the host shell setting
   `browserCapturesPerThread` and read at every listing. A screenshot is at
   most about 40 KiB, so 200 hold about 8 MiB and 500 about 20 MiB; a
-  recording may be up to 50 MiB on top.
+  recording may be up to its size limit on top.
 - The number can grow, and the default grew from 32. A larger window reaches
   back to journal versions whose bytes were removed under the smaller one, so
   a capture is retained only while the store still holds its bytes: choosing
@@ -114,7 +115,7 @@ the Browser pane
 - Rationale for no recording cap (maintainer decision, 2026-12-07): no hard
   line needs one. The person chooses how many captures a thread keeps and
   sees the store's size under Settings › Data & storage, each recording is
-  still bounded at 50 MiB, and recordings go with the thread as its other
+  still bounded by its size limit, and recordings go with the thread as its other
   captures do; a second, hidden count would only drop recordings someone
   asked for.
 - Removing the bytes of an older capture is repeatable cleanup. `recover` at host
@@ -618,9 +619,12 @@ attached the same way.
 - **Bounds.** Frames are taken at the page's own size, with no scaling, at
   the frame rate the person sets: 30 or 60 a second, 30 by default, under
   Settings › Limits › "Browser recording, frames a second" (the host shell
-  setting `browserRecordingFrameRate`). A recording may be up to 50 MiB and has
-  no length or frame-count bound: it stops taking frames when the next one
-  would take the file past 50 MiB and says so (`size-limit`). A resize ends it
+  setting `browserRecordingFrameRate`). A recording may be as large as the
+  person's size limit, Settings › Limits › "Browser recording, size limit"
+  (the host shell setting `browserRecordingSizeLimitMegabytes`: 50, 100 or
+  200 MiB, 50 by default), and has no length or frame-count bound: it stops
+  taking frames when the next one would take the file past that limit and
+  says so (`size-limit`). A resize ends it
   too (`viewport-changed`): a video has one size. A `resize` step that changes the page's size ends it
   as the step starts, once nothing can refuse the step and before the page
   takes the new size, so a page that paints no frame of the new size before
@@ -751,12 +755,20 @@ attached the same way.
   with no network keeps the recorded page's content from ever reaching
   anything but that encoder. Tying a recording to one call bounds it by that
   call as well as by its size, so it cannot outlive a turn or be left running
-  by an agent that forgot to stop it. The 50 MiB bound (maintainer decision,
-  2026-12-07) is the one size limit; how long a recording runs is bounded by
-  it, not by a clock.
+  by an agent that forgot to stop it. The size limit (50 MiB, maintainer
+  decision, 2026-12-07) is the one bound on a recording's size; how long a
+  recording runs is bounded by it, not by a clock.
+- Rationale for the size limit as a setting (2026-12-09): it applies with
+  Strict off and protects no hard line, so under the contract it is a setting
+  the person can lift, not a fixed cap. The person raises it to 100 or 200
+  MiB. 200 MiB is a capacity, not a rule: a recording travels as one base64
+  string from the Browser to the host and back to a window, and 200 MiB is
+  about 280 million characters, inside the longest string the Browser's
+  JavaScript engine holds (about 536 million); every store, route and reader
+  of a kept recording admits that size.
 - **Reading it back.** A capture is read as a data URL in JSON, so the
-  remote route for it allows an answer as large as a 50 MiB recording in
-  base64 (about 67 MiB); a paired device plays a recording of any size a
+  remote route for it allows an answer as large as a 200 MiB recording in
+  base64 (about 267 MiB); a paired device plays a recording of any size a
   window does.
 - **Privacy.** A recording follows every capture rule: it stays on this
   computer, under the data directory; a local window or a person-paired device
@@ -770,7 +782,7 @@ attached the same way.
 `browserAutomationService.test.ts`, `browserAutomationRoutes.test.ts`,
 `threadPurge.test.ts`, `threadExportService.test.ts`, `canvasDesignAssets.test.ts`, `BrowserCaptureList.test.tsx`, and `BrowserWorkspace.test.tsx`.
 Proof adds `browserProofPolicy.test.ts`, the steps cases of `browserCaptureService.test.ts`, `browserAutomationService.test.ts`, and `browserAutomationRoutes.test.ts`, `CodePullRequestPane.test.tsx`, and the desktop `browserProofSaver.test.ts` and `preload.test.ts`.
-Recordings add `browserRecording.test.ts` (a WebM read back by a parser in the test: codec, size, frame times, keyframes, length, the 50 MiB bound, a resize, and which frames may be kept; the still frame of an older animated PNG), the recording cases of `browserCapture.test.ts`, `shell.test.ts` (the frame-rate setting), `browserCaptureService.test.ts` (a recording must be WebM, and a ninth drops nothing), `browserAutomationPolicy.test.ts`, `browserProofPolicy.test.ts`, `browserAutomationService.test.ts`, `browserAppManagedTools.test.ts` and `codeAppManagedTools.test.ts` (recording in Plan), `browserAutomationRoutes.test.ts`, `desktopBrowserRuntime.test.ts`, `canvasDesignAssets.test.ts` (a video is not an image), `BrowserCaptureList.test.tsx`, `OctantLimitsSettings.test.tsx`, and the desktop `browserRuntimeBroker.test.ts` and `browserProofSaver.test.ts`; and real Chromium pages in `browserAgentTool.smoke.test.ts` (headless) and `browserSurfaceHost.realPage.test.ts` (the desktop Browser's code, with the encoder page opened as the desktop opens it), which encode real video and read the pixels of every encoded frame to show that under Strict no page off the approved origin, and no blank or error page, was recorded.
+Recordings add `browserRecording.test.ts` (a WebM read back by a parser in the test: codec, size, frame times, keyframes, length, the size limit and its 200 MiB ceiling, a resize, and which frames may be kept; the still frame of an older animated PNG), the recording cases of `browserCapture.test.ts`, `shell.test.ts` (the frame-rate and size-limit settings), `browserCaptureService.test.ts` (a recording must be WebM, and a ninth drops nothing), `browserAutomationPolicy.test.ts`, `browserProofPolicy.test.ts`, `browserAutomationService.test.ts`, `browserAppManagedTools.test.ts` and `codeAppManagedTools.test.ts` (recording in Plan), `browserAutomationRoutes.test.ts`, `desktopBrowserRuntime.test.ts`, `canvasDesignAssets.test.ts` (a video is not an image), `BrowserCaptureList.test.tsx`, `OctantLimitsSettings.test.tsx`, and the desktop `browserRuntimeBroker.test.ts` and `browserProofSaver.test.ts`; and real Chromium pages in `browserAgentTool.smoke.test.ts` (headless) and `browserSurfaceHost.realPage.test.ts` (the desktop Browser's code, with the encoder page opened as the desktop opens it), which encode real video and read the pixels of every encoded frame to show that under Strict no page off the approved origin, and no blank or error page, was recorded.
 
 ## Browser captures
 

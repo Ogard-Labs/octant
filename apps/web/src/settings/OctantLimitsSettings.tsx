@@ -16,6 +16,7 @@ import {
 } from "@octant/contracts";
 import {
   DEFAULT_BROWSER_RECORDING_FRAME_RATE,
+  DEFAULT_BROWSER_RECORDING_SIZE_LIMIT_MEGABYTES,
   DEFAULT_BROWSER_WAIT_LIMIT_MINUTES,
   MAX_BROWSER_WAIT_LIMIT_MINUTES_SETTING,
 } from "@octant/contracts/browser-automation";
@@ -388,6 +389,36 @@ export function OctantLimitsSettings(props: {
                 { id: "60", label: "60" },
               ]}
               value={String(props.settings.browserRecordingFrameRate)}
+            />
+          </SettingRow>
+          <SettingRow
+            atDefault={
+              props.settings.browserRecordingSizeLimitMegabytes ===
+              DEFAULT_BROWSER_RECORDING_SIZE_LIMIT_MEGABYTES
+            }
+            defaultValue={`${DEFAULT_BROWSER_RECORDING_SIZE_LIMIT_MEGABYTES} MiB`}
+            description="How large a Browser recording may grow before it stops on its own."
+            more="A recording that reaches it stops taking frames and is kept up to there. 200 MiB is the most a recording can hold: it travels as one piece of text, and larger would not fit."
+            focused={props.focusedSetting === settingId("browser-recording-size-limit")}
+            label="Browser recording, size limit"
+            scope="host"
+            settingId="browser-recording-size-limit"
+          >
+            <OctantSelectField
+              aria-label="Browser recording, size limit"
+              className="settings-view__select"
+              onValueChange={(value) =>
+                props.onSettingsChange({
+                  browserRecordingSizeLimitMegabytes:
+                    value === "200" ? 200 : value === "100" ? 100 : 50,
+                })
+              }
+              options={[
+                { id: "50", label: "50 MiB" },
+                { id: "100", label: "100 MiB" },
+                { id: "200", label: "200 MiB" },
+              ]}
+              value={String(props.settings.browserRecordingSizeLimitMegabytes)}
             />
           </SettingRow>
         </div>

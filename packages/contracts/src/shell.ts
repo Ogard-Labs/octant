@@ -12,8 +12,10 @@ import { WorkThreadId } from "./workThreads";
 import {
   BrowserContextId,
   BrowserRecordingFrameRate,
+  BrowserRecordingSizeLimitMegabytes,
   BrowserThreadId,
   DEFAULT_BROWSER_RECORDING_FRAME_RATE,
+  DEFAULT_BROWSER_RECORDING_SIZE_LIMIT_MEGABYTES,
   DEFAULT_BROWSER_TRANSFER_FILE_LIMIT_MEGABYTES,
   MAX_BROWSER_HELD_DOWNLOADS,
   MAX_BROWSER_HELD_DOWNLOAD_LIMIT,
@@ -1438,6 +1440,10 @@ export const ShellSettings = Schema.Struct({
   /** Frames a second a Browser recording takes, 30 or 60. */
   browserRecordingFrameRate: BrowserRecordingFrameRate.pipe(
     Schema.withDecodingDefaultType(Effect.succeed(DEFAULT_BROWSER_RECORDING_FRAME_RATE)),
+  ),
+  /** How large a Browser recording may grow before it stops, in MiB: 50, 100 or 200. */
+  browserRecordingSizeLimitMegabytes: BrowserRecordingSizeLimitMegabytes.pipe(
+    Schema.withDecodingDefaultType(Effect.succeed(DEFAULT_BROWSER_RECORDING_SIZE_LIMIT_MEGABYTES)),
   ),
   /** Own property lists the Browser picker may ask for on one picked element. */
   pickComponentPropertyReads: Schema.Int.pipe(

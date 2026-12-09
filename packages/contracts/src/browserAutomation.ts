@@ -841,14 +841,24 @@ export type BrowserCaptureNotKeptReason = typeof BrowserCaptureNotKeptReason.Typ
  * The bounds of one Browser recording: a WebM video of the page while one call
  * it asked to record runs. Frames are taken at the page's own size, at most
  * `browserRecordingFrameRate` a second (a host setting, 30 or 60), and the
- * video stops taking frames when its encoded bytes would pass
- * `MAX_BROWSER_RECORDING_BYTES`. Length is bounded by size alone: there is no
- * duration, frame-count or edge bound.
+ * video stops taking frames when its encoded bytes would pass the person's
+ * `browserRecordingSizeLimitMegabytes` (a host setting, 50, 100 or 200 MiB).
+ * Length is bounded by size alone: there is no duration, frame-count or edge
+ * bound.
  */
 export const BrowserRecordingFrameRate = Schema.Literals([30, 60]);
 export type BrowserRecordingFrameRate = typeof BrowserRecordingFrameRate.Type;
 export const DEFAULT_BROWSER_RECORDING_FRAME_RATE: BrowserRecordingFrameRate = 30;
-export const MAX_BROWSER_RECORDING_BYTES = 50 * 1024 * 1024;
+export const BrowserRecordingSizeLimitMegabytes = Schema.Literals([50, 100, 200]);
+export type BrowserRecordingSizeLimitMegabytes = typeof BrowserRecordingSizeLimitMegabytes.Type;
+export const DEFAULT_BROWSER_RECORDING_SIZE_LIMIT_MEGABYTES: BrowserRecordingSizeLimitMegabytes = 50;
+/**
+ * The largest recording the setting allows, which every store, route and
+ * reader of a kept recording admits. A recording travels as one base64
+ * string, and 200 MiB is about 280 million characters, inside the largest
+ * string the Browser's JavaScript engine holds (about 536 million).
+ */
+export const MAX_BROWSER_RECORDING_BYTES = 200 * 1024 * 1024;
 
 /**
  * Why a recording stopped taking frames before the call it covered ended. A

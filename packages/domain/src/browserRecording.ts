@@ -1,5 +1,8 @@
 import type { BrowserRecordingFrameRate, BrowserRecordingTruncation } from "@octant/contracts";
-import { MAX_BROWSER_RECORDING_BYTES } from "@octant/contracts";
+import {
+  DEFAULT_BROWSER_RECORDING_SIZE_LIMIT_MEGABYTES,
+  MAX_BROWSER_RECORDING_BYTES,
+} from "@octant/contracts";
 import { originAllowed } from "./browserAutomationPolicy";
 
 /**
@@ -229,10 +232,12 @@ export interface BrowserRecordingLimits {
   readonly maxBytes: number;
 }
 
+/** `maxBytes` is the person's size limit, held to what any reader admits. */
 export function browserRecordingLimits(
   frameRate: BrowserRecordingFrameRate,
+  maxBytes: number = DEFAULT_BROWSER_RECORDING_SIZE_LIMIT_MEGABYTES * 1024 * 1024,
 ): BrowserRecordingLimits {
-  return { frameRate, maxBytes: MAX_BROWSER_RECORDING_BYTES };
+  return { frameRate, maxBytes: Math.min(maxBytes, MAX_BROWSER_RECORDING_BYTES) };
 }
 
 /** A frame the recording asks the encoder for, in the order it asks. */

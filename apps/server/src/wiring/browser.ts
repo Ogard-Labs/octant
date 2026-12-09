@@ -812,6 +812,9 @@ export function wireBrowser(deps: BrowserDependencies) {
       recordingFrameRate: () =>
         (persistence.readShellSettings()?.settings ?? defaultShellSettings())
           .browserRecordingFrameRate,
+      recordingSizeLimitMegabytes: () =>
+        (persistence.readShellSettings()?.settings ?? defaultShellSettings())
+          .browserRecordingSizeLimitMegabytes,
       downloads: createBrowserDownloadJournal({
         journal: persistence.journal,
         connection: persistence.connection,

@@ -937,6 +937,7 @@ export type BrowserSurfaceAction = Pick<BrowserActionRequest, "kind"> &
      */
     readonly recording?: {
       readonly frameRate: BrowserRecordingFrameRate;
+      readonly maxBytes?: number;
       readonly checksFrames: boolean;
     };
   };
@@ -6748,7 +6749,10 @@ async function startRecording(
     encoderPage.close();
     throw new BrowserRecordingUnavailableError();
   }
-  const frames = new BrowserRecordingFrames(performance.now(), browserRecordingLimits(frameRate));
+  const frames = new BrowserRecordingFrames(
+    performance.now(),
+    browserRecordingLimits(frameRate, request.recording?.maxBytes),
+  );
   const video = new BrowserRecordingVideo(frames, encoder, "image/jpeg");
   let tail: Promise<void> = Promise.resolve();
   let ended: RecordingEnd | undefined;

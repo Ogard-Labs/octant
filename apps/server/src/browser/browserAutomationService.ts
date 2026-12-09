@@ -17,6 +17,7 @@ import {
 import type { BrowserPageCloseReason, EventActor, UtcTimestamp } from "@octant/contracts";
 import {
   DEFAULT_BROWSER_RECORDING_FRAME_RATE,
+  DEFAULT_BROWSER_RECORDING_SIZE_LIMIT_MEGABYTES,
   isBrowserFaviconDataUrl,
   type BrowserRecordingFrameRate,
 } from "@octant/contracts/browser-automation";
@@ -236,6 +237,8 @@ export interface BrowserAutomationServiceOptions {
   readonly strict?: (threadId: string) => boolean;
   /** Frames a second a recording takes, from Settings; absent is the default. */
   readonly recordingFrameRate?: () => BrowserRecordingFrameRate;
+  /** The person's recording size limit, in MiB. */
+  readonly recordingSizeLimitMegabytes?: () => number;
   /** Where a saved, refused, or denied download is journaled. */
   readonly downloads?: BrowserDownloadRecorder;
   /**
@@ -493,6 +496,7 @@ export class BrowserAutomationService {
   readonly #waitLimitMs: () => number;
   readonly #strict: (threadId: string) => boolean;
   readonly #recordingFrameRate: () => BrowserRecordingFrameRate;
+  readonly #recordingSizeLimitMegabytes: () => number;
   readonly #downloads: BrowserDownloadRecorder | undefined;
   readonly #pageSessions: BrowserAutomationServiceOptions["pageSessions"];
   readonly #uuid: () => string;
@@ -555,6 +559,8 @@ export class BrowserAutomationService {
     this.#strict = options.strict ?? (() => true);
     this.#recordingFrameRate =
       options.recordingFrameRate ?? (() => DEFAULT_BROWSER_RECORDING_FRAME_RATE);
+    this.#recordingSizeLimitMegabytes =
+      options.recordingSizeLimitMegabytes ?? (() => DEFAULT_BROWSER_RECORDING_SIZE_LIMIT_MEGABYTES);
     this.#downloads = options.downloads;
     this.#pageSessions = options.pageSessions;
     this.#uuid = options.uuid;
@@ -2701,11 +2707,18 @@ export class BrowserAutomationService {
     }
   }
 
-  /** A recording's start: the person's frame rate, and the frame check only under Strict. */
+  /**
+   * A recording's start: the person's frame rate and size limit, and the frame
+   * check only under Strict.
+   */
   #recordingStart(owned: OwnedContext): NonNullable<BrowserRuntimeAction["recording"]> {
     const checksFrames = this.#strict(String(owned.threadId));
     owned.recordingFramesUnchecked = !checksFrames;
-    return { frameRate: this.#recordingFrameRate(), checksFrames };
+    return {
+      frameRate: this.#recordingFrameRate(),
+      checksFrames,
+      maxBytes: this.#recordingSizeLimitMegabytes() * 1024 * 1024,
+    };
   }
 
   /**

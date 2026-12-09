@@ -2515,8 +2515,9 @@ describe("BrowserAutomationService", () => {
           request: request({ kind: "record-start" }),
           capturedBy: "agent",
         });
+        // The size limit is the person's setting, 50 MiB at its default.
         expect(vi.mocked(runtime.act).mock.calls.at(-1)?.[1]).toMatchObject({
-          recording: { frameRate: 30, checksFrames: false },
+          recording: { frameRate: 30, checksFrames: false, maxBytes: 50 * 1024 * 1024 },
         });
         // The person turns Strict on while the recording runs.
         strict = true;

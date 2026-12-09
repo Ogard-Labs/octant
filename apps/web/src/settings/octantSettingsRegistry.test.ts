@@ -381,6 +381,7 @@ describe("octantSettingsRegistry", () => {
       "auto-fix-attempts",
       "browser-wait-limit",
       "browser-recording-frame-rate",
+      "browser-recording-size-limit",
       "pick-component-property-reads",
       "pick-component-depth",
       "child-run-wait-limit",

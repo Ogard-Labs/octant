@@ -335,8 +335,11 @@ describe("BrowserRecordingFrames", () => {
     expect(readWebm(result.bytes).blocks).toHaveLength(200);
   });
 
-  it("stops at 50 MiB and names the size bound", () => {
+  it("stops at the person's size limit, 50 MiB unless they lift it, and names the size bound", () => {
     expect(browserRecordingLimits(30).maxBytes).toBe(50 * 1024 * 1024);
+    expect(browserRecordingLimits(30, 200 * 1024 * 1024).maxBytes).toBe(200 * 1024 * 1024);
+    // Never past what every store, route and reader of a recording admits.
+    expect(browserRecordingLimits(30, 1024 * 1024 * 1024).maxBytes).toBe(200 * 1024 * 1024);
     const frames = new BrowserRecordingFrames(0, limits({ maxBytes: 10_000 }));
     record(
       frames,

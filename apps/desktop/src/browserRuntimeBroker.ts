@@ -36,6 +36,7 @@ import {
   decodeBrowserWaitFor,
   decodeImportedCookie,
   MAX_BROWSER_HELD_DOWNLOAD_LIMIT,
+  MAX_BROWSER_RECORDING_BYTES,
   MAX_BROWSER_TRANSFER_FILE_LIMIT_MEGABYTES,
   MAX_BROWSER_UPLOAD_FILE_COUNT_LIMIT,
   decodeStoredBrowserProfile,
@@ -1065,13 +1066,23 @@ function failure(error: string, status: number): Response {
   return Response.json({ error }, { status });
 }
 
-/** A recording's frame rate and whether it checks each frame, as the server sends them. */
+/**
+ * A recording's frame rate, whether it checks each frame, and its size limit,
+ * as the server sends them; the limit stays inside what any reader admits.
+ */
 function isRecordingSettings(value: unknown): boolean {
   return (
     isRecord(value) &&
-    Object.keys(value).every((key) => key === "frameRate" || key === "checksFrames") &&
+    Object.keys(value).every(
+      (key) => key === "frameRate" || key === "checksFrames" || key === "maxBytes",
+    ) &&
     (BrowserRecordingFrameRate.literals as ReadonlyArray<unknown>).includes(value.frameRate) &&
-    typeof value.checksFrames === "boolean"
+    typeof value.checksFrames === "boolean" &&
+    (value.maxBytes === undefined ||
+      (typeof value.maxBytes === "number" &&
+        Number.isSafeInteger(value.maxBytes) &&
+        value.maxBytes >= 1 &&
+        value.maxBytes <= MAX_BROWSER_RECORDING_BYTES))
   );
 }
 

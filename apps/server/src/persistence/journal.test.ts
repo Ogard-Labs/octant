@@ -210,6 +210,7 @@ describe("Journal", () => {
         siblingThreadWaitsPerTurn: 4,
         browserWaitLimitMinutes: 10,
         browserRecordingFrameRate: 30,
+        browserRecordingSizeLimitMegabytes: 50,
         pickComponentPropertyReads: 32,
         pickComponentDepth: 8,
         childRunWaitLimitSeconds: 120,

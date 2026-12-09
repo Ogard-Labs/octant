@@ -1782,6 +1782,12 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
           keywords: "browser recording video frames fps 30 60",
         },
         {
+          id: settingId("browser-recording-size-limit"),
+          label: "Browser recording, size limit",
+          scope: "host",
+          keywords: "browser recording video size limit megabytes mib 50 100 200",
+        },
+        {
           id: settingId("pick-component-property-reads"),
           label: "Property reads per picked element",
           scope: "host",
