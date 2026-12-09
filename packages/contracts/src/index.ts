@@ -216,6 +216,7 @@ export * from "./agentRunCanvas";
 export * from "./agentRunSettings";
 export * from "./agentRunCreationRequest";
 export * from "./automation";
+export * from "./automationWebhookDeliveries";
 export * from "./automationNotifications";
 export * from "./linkedThread";
 export * from "./linkedThreadPrompt";
