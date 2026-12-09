@@ -115,4 +115,48 @@ describe("the coordinator's Playbooks panel", () => {
     await user.click(within(run).getByRole("button", { name: "Revert" }));
     await vi.waitFor(() => expect(screen.queryByRole("status")).toBeNull());
   });
+
+  it("offers Retry step on a step that has used its attempts, and grants one more", async () => {
+    const user = userEvent.setup();
+    const failed = view();
+    const run = failed.runs[0];
+    if (run === undefined) throw new Error("no run");
+    const withFailure: PlaybooksView = {
+      ...failed,
+      runs: [
+        {
+          ...run,
+          stepStates: [
+            {
+              step: 1,
+              status: "failed",
+              attempt: 1,
+              failure: { reason: "timed-out" },
+              at: AT as never,
+            },
+            { step: 2, status: "pending", attempt: 0 },
+            { step: 3, status: "pending", attempt: 0 },
+          ],
+        },
+      ],
+    };
+    const execute = vi.fn(async () => ({ status: "ok" as const }));
+    render(
+      <CoordinatorPlaybooksPanel
+        client={{ read: vi.fn(async () => withFailure), execute }}
+        coordinatorThreadId={THREAD}
+        onClose={() => undefined}
+        serverUrl="http://127.0.0.1:1"
+        windowCapability="cap"
+      />,
+    );
+    expect(await screen.findByText("Failed: timed out")).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Retry step: Triage" }));
+    expect(execute).toHaveBeenCalledWith({
+      kind: "retry-step",
+      threadId: THREAD,
+      playbookRunId: RUN,
+      step: 1,
+    });
+  });
 });

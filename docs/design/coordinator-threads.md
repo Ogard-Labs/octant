@@ -729,11 +729,26 @@ never starts work the coordinator's agent did not start.
   paired browser and the phone do not show Playbooks yet; the client takes
   either the paired browser's session port or the phone's authenticated
   transport.
-
-Not built yet:
-
-- A step timeout and retry count on work steps, and an automation that starts a
-  run.
+- **Timeouts and retries** (maintainer decision, 2026-12-07). A work step may
+  have `timeoutSeconds` and `retries` (default 0, no ceiling). `begin` journals
+  the step's deadline; past it, the host records the step `failed`,
+  `timed-out`, and the helper no longer completes it: only a running step
+  takes a helper's output. The change wakes the coordinator, which may cancel
+  the helper with `octant_agents` and begin the step again. The host cancels no
+  helper itself. A failed step may be begun again until its attempts reach one
+  plus its retries; past that `begin` is refused (`retries-used`) until the
+  person grants one more attempt with **Retry step** in the Playbooks dialog.
+- **An automation that starts a run** (maintainer decision, 2026-12-07). A Code
+  automation that continues in its coordinator thread may name one of the
+  Project's playbooks (`playbookName`). The host accepts the name only while
+  the thread coordinates and the Project keeps the playbook. At each run, after
+  the automation's own checks, the dispatcher starts the run (journaled with
+  `startedBy`, once per automation run, so a recovered dispatch starts no
+  second run) and sends the automation's turn into the coordinator, which then
+  drives it. If the thread no longer coordinates or the playbook is gone, it
+  sends nothing. The turn counts in the coordinator's hourly wake bound as any
+  automation turn into a coordinator does, and every automation rule stays as
+  it is ([Routines and the Automation Center](routines.md#routines-and-the-automation-center), "Follow-ups in the same thread").
 
 ## Questions and approvals
 

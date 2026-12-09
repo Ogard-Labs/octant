@@ -319,6 +319,70 @@ describe("Code routine threads", () => {
     ).toBeUndefined();
   });
 
+  it("a routine that names a playbook starts a run in its coordinator thread and sends its turn, once per routine run", async () => {
+    const started = new Map<string, string>();
+    const startPlaybookRun = vi.fn(
+      (input: { readonly name: string; readonly automationRunId: string }) => {
+        if (input.name !== "Nightly triage") {
+          return { status: "refused" as const, message: "No playbook is named that." };
+        }
+        const playbookRunId = started.get(input.automationRunId) ?? "pb-run-1";
+        started.set(input.automationRunId, playbookRunId);
+        return { status: "started" as const, playbookRunId };
+      },
+    );
+    const operations = {
+      execute: vi.fn(async () => ({ kind: "provider-turn-state", state: "running" })),
+    };
+    const put = vi.fn((text: string) => ({ contentId: "c", digest: text, byteLength: 1 }));
+    const dispatch = createAutomationCodeDispatchPort({
+      codeService: {
+        execute: vi.fn() as never,
+        bootstrap: async () => ({ threads: [{ id: threadId, checkoutId: "checkout-1" }] }),
+      },
+      operations: operations as never,
+      evidence: { put: put as never },
+      clock: () => "2026-08-10T12:00:00.000Z" as UtcTimestamp,
+      uuid: () => "aa000000-0000-4000-8000-0000000000fa",
+      projectLevel: () => "ask-first",
+      startPlaybookRun,
+    });
+    const launch = (playbookName: string) => {
+      const run = codeRun({
+        targetPolicy: "same-thread",
+        originThreadId: threadId as never,
+        trigger: {
+          kind: "interval",
+          anchorAt: "2026-08-10T12:00:00.000Z",
+          intervalMinutes: 60,
+        } as never,
+        nextDueAt: "2026-08-10T12:00:00.000Z" as never,
+        playbookName,
+      });
+      return dispatch.startOrRecoverFirstTurn({
+        run,
+        threadId,
+        firstTurnRequestId: run.firstTurnRequestId,
+        promptDigest: automationPromptDigest(automationDispatchPromptText(run)),
+        scopeId,
+      });
+    };
+
+    await expect(launch("Nightly triage")).resolves.toMatchObject({ kind: "accepted" });
+    expect(startPlaybookRun).toHaveBeenCalledWith(
+      expect.objectContaining({ threadId: String(threadId), name: "Nightly triage" }),
+    );
+    expect(put.mock.calls[0]?.[0]).toContain('started playbook "Nightly triage" as run pb-run-1');
+    // A recovered dispatch of the same routine run starts no second run.
+    await launch("Nightly triage");
+    expect(new Set(started.values()).size).toBe(1);
+
+    // A playbook that cannot start sends no turn.
+    operations.execute.mockClear();
+    await expect(launch("Gone")).resolves.toMatchObject({ kind: "failed", sentNothing: true });
+    expect(operations.execute).not.toHaveBeenCalled();
+  });
+
   it("starts each fresh-session run on a clean provider session", async () => {
     expect((await startInThread({ sessionPolicy: "fresh-each-run" })).freshContext).toBe(true);
     expect((await startInThread({})).freshContext).toBeUndefined();

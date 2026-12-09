@@ -58,6 +58,12 @@ export interface ThreadRoutineDraftDependencies {
   readonly readProject: (projectId: string) => RoutineSourceProject | undefined;
   readonly checkoutAvailable: (checkoutId: string, repositoryId: string) => boolean;
   readonly profiles: () => ReadonlyArray<AgentProfile>;
+  /** Whether this Code thread coordinates now and its Project keeps this playbook. */
+  readonly coordinatorKeepsPlaybook?: (
+    threadId: string,
+    projectId: string,
+    name: string,
+  ) => boolean;
   readonly uuid: () => string;
   readonly clock: () => string;
 }
@@ -82,6 +88,8 @@ export interface ThreadRoutineDraftInput {
   readonly runLevel?: AutomationRunLevel | undefined;
   /** A clean provider session for each run of a routine that runs in this thread. */
   readonly sessionPolicy?: AutomationSessionPolicy | undefined;
+  /** A playbook each run starts first; a Code routine in its coordinator thread only. */
+  readonly playbookName?: string | undefined;
 }
 
 export function buildThreadRoutineDraft(
@@ -97,6 +105,20 @@ export function buildThreadRoutineDraft(
   // new thread per run is made in Automation Center.
   if (mode === "chat" && !inThisThread) {
     return refused("A Chat thread can only set up an automation that runs in it here.");
+  }
+  if (
+    proposal.playbookName !== undefined &&
+    (mode !== "code" ||
+      !inThisThread ||
+      deps.coordinatorKeepsPlaybook?.(
+        String(proposal.threadId),
+        String(proposal.projectId),
+        proposal.playbookName,
+      ) !== true)
+  ) {
+    return refused(
+      `Only a coordinator that keeps the playbook "${proposal.playbookName}" can run it from an automation in its thread.`,
+    );
   }
   const thread = deps.readThread(mode, String(proposal.threadId));
   if (
@@ -229,6 +251,7 @@ export function buildThreadRoutineDraft(
           ? {}
           : { runLevel: proposal.runLevel }),
         ...(proposal.sessionPolicy === undefined ? {} : { sessionPolicy: proposal.sessionPolicy }),
+        ...(proposal.playbookName === undefined ? {} : { playbookName: proposal.playbookName }),
       }),
     };
   } catch {

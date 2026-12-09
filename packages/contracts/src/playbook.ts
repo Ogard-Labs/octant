@@ -105,6 +105,15 @@ export const PlaybookStep = Schema.Struct({
   question: Schema.optional(PlaybookQuestion),
   /** Earlier steps, counted from 1, that must be settled before this one starts. */
   after: Schema.optional(Schema.Array(PositiveInt)),
+  /**
+   * Seconds a `work` step may run once begun before it is recorded failed,
+   * timed out. An ask step's timeout is its question's. Absent runs for ever.
+   */
+  timeoutSeconds: Schema.optional(
+    Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: MAX_PLAYBOOK_TIMEOUT_SECONDS })),
+  ),
+  /** How many times a failed `work` step may be begun again. Absent is 0; no ceiling. */
+  retries: Schema.optional(NonNegativeInt),
 });
 export type PlaybookStep = typeof PlaybookStep.Type;
 
@@ -138,8 +147,11 @@ export const PlaybookUnansweredReason = Schema.Literals(["timed-out", "withdrawn
 export type PlaybookUnansweredReason = typeof PlaybookUnansweredReason.Type;
 
 export const PlaybookStepFailure = Schema.Struct({
-  /** `result-mismatch`: a helper's output did not fit the step. `reported`: the coordinator said so. */
-  reason: Schema.Literals(["result-mismatch", "reported"]),
+  /**
+   * `result-mismatch`: a helper's output did not fit the step. `reported`: the
+   * coordinator said so. `timed-out`: the step ran past its timeout.
+   */
+  reason: Schema.Literals(["result-mismatch", "reported", "timed-out"]),
   detail: Schema.optional(boundedText(MAX_PLAYBOOK_FAILURE_DETAIL_LENGTH)),
   errors: Schema.optional(
     Schema.Array(boundedText(MAX_PLAYBOOK_FAILURE_ERROR_LENGTH)).check(
@@ -174,6 +186,10 @@ export const PlaybookRunStarted = Schema.Struct({
   /** Copied, so saving the playbook again never changes a run under way. */
   steps: Schema.Array(PlaybookStep).check(Schema.isMinLength(1)),
   startedAt: UtcTimestamp,
+  /** The automation that started the run; absent when the coordinator did. */
+  startedBy: Schema.optional(
+    Schema.Struct({ automationId: GuidString, automationRunId: GuidString }),
+  ),
 });
 export type PlaybookRunStarted = typeof PlaybookRunStarted.Type;
 
@@ -189,8 +205,10 @@ export const PlaybookRunStepChanged = Schema.Struct({
   resultSource: Schema.optional(PlaybookResultSource),
   failure: Schema.optional(PlaybookStepFailure),
   unanswered: Schema.optional(PlaybookUnansweredReason),
-  /** When a waiting question times out. Journaled so a restart keeps it. */
+  /** When a waiting question or a running step times out. Journaled so a restart keeps it. */
   deadline: Schema.optional(UtcTimestamp),
+  /** Attempts the person granted past the step's retries. */
+  extraAttempts: Schema.optional(PositiveInt),
   at: UtcTimestamp,
 });
 export type PlaybookRunStepChanged = typeof PlaybookRunStepChanged.Type;
@@ -258,6 +276,7 @@ export const PlaybookRunStepState = Schema.Struct({
   failure: Schema.optional(PlaybookStepFailure),
   unanswered: Schema.optional(PlaybookUnansweredReason),
   deadline: Schema.optional(UtcTimestamp),
+  extraAttempts: Schema.optional(PositiveInt),
   at: Schema.optional(UtcTimestamp),
 });
 export type PlaybookRunStepState = typeof PlaybookRunStepState.Type;
@@ -322,6 +341,12 @@ export const PlaybookPersonCommand = Schema.Union([
   Schema.Struct({
     kind: Schema.Literal("withdraw-step"),
     threadId: CodeThreadId,
+    playbookRunId: PlaybookRunId,
+    step: PositiveInt,
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("retry-step"),
+    threadId: GuidString,
     playbookRunId: PlaybookRunId,
     step: PositiveInt,
   }),

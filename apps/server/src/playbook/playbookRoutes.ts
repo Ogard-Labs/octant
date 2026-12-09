@@ -207,6 +207,13 @@ function run(
         { kind: "withdraw", step: command.step },
         actor,
       );
+    case "retry-step":
+      return service.actAsPerson(
+        threadId,
+        String(command.playbookRunId),
+        { kind: "retry", step: command.step },
+        actor,
+      );
   }
 }
 

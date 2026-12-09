@@ -97,3 +97,8 @@
   flex-wrap: wrap;
   gap: var(--oct-space-2);
 }
+
+.coordinator-playbooks__retry {
+  grid-column: 1 / -1;
+  justify-self: start;
+}

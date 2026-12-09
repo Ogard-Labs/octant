@@ -449,25 +449,28 @@ export class PlaybookService {
           readonly choice: string;
           readonly reason?: string;
         }
-      | { readonly kind: "withdraw"; readonly step: number },
+      | { readonly kind: "withdraw"; readonly step: number }
+      | { readonly kind: "retry"; readonly step: number },
     actor: EventActor,
   ): PlatformPlaybookOutcome {
     const at = this.#at();
     const command: PlaybookRunCommand =
       action.kind === "stop"
         ? { kind: "stop", by: "person", at }
-        : action.kind === "withdraw"
-          ? { kind: "withdraw", step: action.step, source: "person", at }
-          : {
-              kind: "answer",
-              step: action.step,
-              choice: action.choice,
-              ...(action.reason === undefined
-                ? {}
-                : { reason: this.#options.redact(action.reason) }),
-              source: "person",
-              at,
-            };
+        : action.kind === "retry"
+          ? { kind: "retry", step: action.step, at }
+          : action.kind === "withdraw"
+            ? { kind: "withdraw", step: action.step, source: "person", at }
+            : {
+                kind: "answer",
+                step: action.step,
+                choice: action.choice,
+                ...(action.reason === undefined
+                  ? {}
+                  : { reason: this.#options.redact(action.reason) }),
+                source: "person",
+                at,
+              };
     const outcome = this.#apply(threadId, playbookRunId, command, actor);
     if (outcome.status === "ok") this.#changed.add(threadId);
     return outcome;
@@ -515,13 +518,20 @@ export class PlaybookService {
       : undefined;
   }
 
-  /** Records every waiting question whose journaled deadline has passed as unanswered. */
+  /**
+   * Records every waiting question whose journaled deadline has passed as
+   * unanswered, and every running step past its timeout as failed. A timed-out
+   * step no longer binds its helper; the coordinator, woken by the change,
+   * decides whether to cancel it and begin the step again. The host cancels
+   * no helper itself.
+   */
   checkDeadlines(): void {
     const at = this.#at();
     const now = this.#options.now();
     for (const run of this.#options.store.liveRuns()) {
       for (const state of run.stepStates) {
-        if (state.status !== "waiting-for-person" || state.deadline === undefined) continue;
+        if (state.status !== "waiting-for-person" && state.status !== "running") continue;
+        if (state.deadline === undefined) continue;
         if (Date.parse(state.deadline) > now) continue;
         const outcome = this.#apply(run.threadId, run.playbookRunId, {
           kind: "time-out",
@@ -580,7 +590,43 @@ export class PlaybookService {
     }
   }
 
-  #startRun(threadId: string, projectId: string, name: string): PlatformPlaybookOutcome {
+  /** Whether the Project keeps a playbook with this name. */
+  hasPlaybook(projectId: string, name: string): boolean {
+    return this.playbooksOf(projectId).some((entry) => entry.name === name);
+  }
+
+  /**
+   * Starts a run for an automation's turn into its coordinator thread. The
+   * caller has checked the thread is a coordinator. A run already started for
+   * this automation run is answered again, so a dispatch that is recovered
+   * starts no second run.
+   */
+  startForAutomation(
+    threadId: string,
+    projectId: string,
+    name: string,
+    startedBy: { readonly automationId: string; readonly automationRunId: string },
+  ):
+    | { readonly status: "started"; readonly playbookRunId: string }
+    | { readonly status: "refused"; readonly message: string } {
+    const earlier = this.#options.store
+      .runsOfThread(threadId)
+      .find((run) => run.startedBy?.automationRunId === startedBy.automationRunId);
+    if (earlier !== undefined) {
+      return { status: "started", playbookRunId: String(earlier.playbookRunId) };
+    }
+    const outcome = this.#startRun(threadId, projectId, name, startedBy);
+    if (outcome.status === "refused") return { status: "refused", message: outcome.message };
+    // Not queued for a wake: the automation's own turn is what tells the coordinator.
+    return { status: "started", playbookRunId: String(outcome.result.playbookRunId) };
+  }
+
+  #startRun(
+    threadId: string,
+    projectId: string,
+    name: string,
+    startedBy?: { readonly automationId: string; readonly automationRunId: string },
+  ): PlatformPlaybookOutcome {
     const playbook = this.playbooksOf(projectId).find((entry) => entry.name === name);
     if (playbook === undefined)
       return refused("unknown-playbook", `No playbook is named "${name}".`);
@@ -593,6 +639,7 @@ export class PlaybookService {
         threadId: decodeCodeThreadId(threadId),
         playbook,
         at: this.#at(),
+        ...(startedBy === undefined ? {} : { startedBy }),
       },
       this.#options.limits(),
     );

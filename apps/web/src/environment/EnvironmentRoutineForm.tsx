@@ -48,13 +48,23 @@ export function EnvironmentRoutineForm(props: {
   readonly onSubmit: (request: AutomationThreadRoutineRequest) => void;
   readonly onClose: () => void;
 }) {
-  const ids = { name: useId(), prompt: useId(), target: useId(), fresh: useId() };
+  const ids = {
+    name: useId(),
+    prompt: useId(),
+    target: useId(),
+    fresh: useId(),
+    playbook: useId(),
+  };
   const [targetPolicy, setTargetPolicy] = useState<AutomationTargetPolicy>(
     props.mode === "chat" ? "same-thread" : "new-thread",
   );
   const [freshEachRun, setFreshEachRun] = useState(false);
   // A clean session per run is a choice for a routine that runs in this thread.
   const offersFreshSession = targetPolicy === "same-thread";
+  // A coordinator's playbook runs in its own thread; the host refuses the name
+  // unless this thread coordinates and its Project keeps that playbook.
+  const offersPlaybook = props.mode === "code" && targetPolicy === "same-thread";
+  const [playbookName, setPlaybookName] = useState("");
   const [displayName, setDisplayName] = useState("");
   const [taskPrompt, setTaskPrompt] = useState("");
   const [trigger, setTrigger] = useState<RoutineScheduleFormState>(() =>
@@ -100,6 +110,9 @@ export function EnvironmentRoutineForm(props: {
         missedRunPolicy,
         ...(targetPolicy === "same-thread" ? { targetPolicy } : {}),
         ...(offersFreshSession && freshEachRun ? { sessionPolicy: "fresh-each-run" } : {}),
+        ...(offersPlaybook && playbookName.trim().length > 0
+          ? { playbookName: playbookName.trim() }
+          : {}),
       });
     } catch {
       setIssues(["Check the schedule: it is not one an automation can use."]);
@@ -176,6 +189,20 @@ export function EnvironmentRoutineForm(props: {
             onChange={(event) => setFreshEachRun(event.target.checked)}
           />
           <label htmlFor={ids.fresh}>Start a fresh session each run</label>
+        </div>
+      ) : null}
+      {offersPlaybook ? (
+        <div className="automation-editor__field">
+          <label htmlFor={ids.playbook}>Playbook to run (optional)</label>
+          <OctantInput
+            className="input"
+            id={ids.playbook}
+            maxLength={60}
+            onChange={(event) => setPlaybookName(event.target.value)}
+            placeholder="A playbook this coordinator keeps"
+            type="text"
+            value={playbookName}
+          />
         </div>
       ) : null}
       <RoutineScheduleFields

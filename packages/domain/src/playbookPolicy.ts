@@ -136,6 +136,9 @@ function firstStepProblem(steps: ReadonlyArray<PlaybookStep>): string | undefine
     if (step.kind === "ask" && step.resultSchema !== undefined) {
       return `Step ${number} is an ask step; its result is the choice, so it takes no result schema.`;
     }
+    if (step.kind === "ask" && (step.timeoutSeconds !== undefined || step.retries !== undefined)) {
+      return `Step ${number} is an ask step; its timeout is its question's, and it is not retried.`;
+    }
     const after = step.after ?? [];
     if (new Set(after).size !== after.length) {
       return `Step ${number} names a step in after more than once.`;
@@ -223,6 +226,7 @@ function stepStateOf(changed: PlaybookRunStepChanged): PlaybookRunStepState {
     ...(changed.failure === undefined ? {} : { failure: changed.failure }),
     ...(changed.unanswered === undefined ? {} : { unanswered: changed.unanswered }),
     ...(changed.deadline === undefined ? {} : { deadline: changed.deadline }),
+    ...(changed.extraAttempts === undefined ? {} : { extraAttempts: changed.extraAttempts }),
     at: changed.at,
   };
 }
@@ -239,7 +243,8 @@ export type PlaybookRunRefusalReason =
   | "unknown-choice"
   | "reason-not-allowed"
   | "person-only-step"
-  | "deadline-not-passed";
+  | "deadline-not-passed"
+  | "retries-used";
 
 export type PlaybookRunCommand =
   | {
@@ -248,6 +253,8 @@ export type PlaybookRunCommand =
       readonly threadId: CodeThreadId;
       readonly playbook: Playbook;
       readonly at: UtcTimestamp;
+      /** The automation that started it; absent when the coordinator did. */
+      readonly startedBy?: { readonly automationId: string; readonly automationRunId: string };
     }
   | {
       readonly kind: "begin";
@@ -288,6 +295,8 @@ export type PlaybookRunCommand =
       readonly at: UtcTimestamp;
     }
   | { readonly kind: "time-out"; readonly step: number; readonly at: UtcTimestamp }
+  /** The person grants a failed step one more attempt past its retries. */
+  | { readonly kind: "retry"; readonly step: number; readonly at: UtcTimestamp }
   | { readonly kind: "stop"; readonly by: "person" | "agent"; readonly at: UtcTimestamp };
 
 export type PlaybookRunOutcome =
@@ -331,6 +340,7 @@ export function applyPlaybookRunCommand(
             name: command.playbook.name,
             steps: command.playbook.steps,
             startedAt: command.at,
+            ...(command.startedBy === undefined ? {} : { startedBy: command.startedBy }),
           },
         },
       ],
@@ -360,12 +370,15 @@ export function applyPlaybookRunCommand(
   }
   const change = decideStepChange(run, step, state, command, limits);
   if (change.status === "refused") return change;
+  // A granted attempt stays with the step through every later change.
+  const extraAttempts = change.state.extraAttempts ?? state.extraAttempts;
   const changed: PlaybookRunStepChanged = {
     playbookRunId: run.playbookRunId,
     threadId: run.threadId,
     step: command.step,
     at: command.at,
     ...change.state,
+    ...(extraAttempts === undefined ? {} : { extraAttempts }),
   };
   const stepEvent: PlaybookRunEvent = { name: "run-step-changed", payload: changed };
   const events: Array<PlaybookRunEvent> = [stepEvent];
@@ -404,6 +417,13 @@ function decideStepChange(
           `Step ${number} is ${state.status}, not pending or failed.`,
         );
       }
+      const allowed = playbookStepAttemptsAllowed(step, state);
+      if (state.status === "failed" && state.attempt >= allowed) {
+        return runRefused(
+          "retries-used",
+          `Step ${number} has used its ${allowed} attempts; the person may grant one more.`,
+        );
+      }
       const waiting = unsettledAfter(run, step);
       if (waiting !== undefined) return waiting;
       return {
@@ -412,6 +432,24 @@ function decideStepChange(
           status: "running",
           attempt: state.attempt + 1,
           ...(command.helperRunId === undefined ? {} : { helperRunId: command.helperRunId }),
+          ...(step.timeoutSeconds === undefined
+            ? {}
+            : { deadline: secondsAfter(command.at, step.timeoutSeconds) }),
+        },
+      };
+    }
+    case "retry": {
+      if (state.status !== "failed") {
+        return runRefused("step-not-ready", `Step ${number} has not failed.`);
+      }
+      return {
+        status: "changed",
+        state: {
+          status: "failed",
+          attempt: state.attempt,
+          ...(state.helperRunId === undefined ? {} : { helperRunId: state.helperRunId }),
+          ...(state.failure === undefined ? {} : { failure: state.failure }),
+          extraAttempts: (state.extraAttempts ?? 0) + 1,
         },
       };
     }
@@ -497,19 +535,32 @@ function decideStepChange(
         state: {
           status: "waiting-for-person",
           attempt: state.attempt + 1,
-          ...(timeout === undefined
-            ? {}
-            : {
-                deadline: new Date(
-                  Date.parse(command.at) + timeout * 1_000,
-                ).toISOString() as UtcTimestamp,
-              }),
+          ...(timeout === undefined ? {} : { deadline: secondsAfter(command.at, timeout) }),
         },
       };
     }
     case "answer":
     case "withdraw":
     case "time-out": {
+      if (command.kind === "time-out" && step.kind === "work") {
+        if (state.status !== "running") {
+          return runRefused("step-not-ready", `Step ${number} is not running.`);
+        }
+        if (state.deadline === undefined || Date.parse(state.deadline) > Date.parse(command.at)) {
+          return runRefused("deadline-not-passed", `Step ${number} has not timed out.`);
+        }
+        // The helper stays named for the record, but a failed step takes no
+        // more output from it: only a running step binds its helper.
+        return {
+          status: "changed",
+          state: {
+            status: "failed",
+            attempt: state.attempt,
+            ...(state.helperRunId === undefined ? {} : { helperRunId: state.helperRunId }),
+            failure: { reason: "timed-out" },
+          },
+        };
+      }
       if (step.kind !== "ask" || step.question === undefined) {
         return runRefused("wrong-kind", `Step ${number} is not an ask step.`);
       }
@@ -569,6 +620,18 @@ function decideStepChange(
       };
     }
   }
+}
+
+/** How many attempts a step may have: its first, its retries, and any the person granted. */
+export function playbookStepAttemptsAllowed(
+  step: PlaybookStep,
+  state: PlaybookRunStepState,
+): number {
+  return 1 + (step.retries ?? 0) + (state.extraAttempts ?? 0);
+}
+
+function secondsAfter(at: UtcTimestamp, seconds: number): UtcTimestamp {
+  return new Date(Date.parse(at) + seconds * 1_000).toISOString() as UtcTimestamp;
 }
 
 function unsettledAfter(

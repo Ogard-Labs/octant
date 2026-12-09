@@ -1446,6 +1446,7 @@ async function handleThreadRoutine(
     missedRunPolicy: request.missedRunPolicy,
     targetPolicy: request.targetPolicy,
     ...(request.sessionPolicy === undefined ? {} : { sessionPolicy: request.sessionPolicy }),
+    ...(request.playbookName === undefined ? {} : { playbookName: request.playbookName }),
   });
   return jsonResponse(
     decodeAutomationCommandResult(resultShownTo(dependencies, context.principal, result)),
@@ -1679,6 +1680,7 @@ async function handleFollowUp(
       ...(current.projectLevel === undefined ? {} : { projectLevel: current.projectLevel }),
       ...(current.runLevel === undefined ? {} : { runLevel: current.runLevel }),
       ...(current.agentMerge === undefined ? {} : { agentMerge: current.agentMerge }),
+      ...(current.playbookName === undefined ? {} : { playbookName: current.playbookName }),
     },
   };
   const result = dependencies.commands.execute({

@@ -538,6 +538,25 @@ describe("EnvironmentRoutines", () => {
     );
   });
 
+  it("names a playbook for a Code routine that continues in this thread", async () => {
+    const fake = client([]);
+    renderRoutines(fake, { mode: "code" });
+    await waitFor(() => expect(fake.list).toHaveBeenCalled());
+    await userEvent.click(screen.getByRole("button", { name: "Automations" }));
+    await choose("New automation");
+    const form = screen.getByRole("form", { name: "New automation" });
+    expect(within(form).queryByLabelText("Playbook to run (optional)")).toBeNull();
+    await userEvent.type(within(form).getByLabelText("Name"), "Nightly triage");
+    await userEvent.type(within(form).getByLabelText("Task for each run"), "Triage failures.");
+    await userEvent.click(within(form).getByLabelText("Each run"));
+    await userEvent.click(await screen.findByRole("option", { name: "Continues in this thread" }));
+    await userEvent.type(within(form).getByLabelText("Playbook to run (optional)"), "Triage");
+    await userEvent.click(within(form).getByRole("button", { name: "Create automation" }));
+    expect(fake.createThreadRoutine).toHaveBeenCalledWith(
+      expect.objectContaining({ targetPolicy: "same-thread", playbookName: "Triage" }),
+    );
+  });
+
   it("shows that each run is a turn in this thread", async () => {
     const fake = client([]);
     renderRoutines(fake, { mode: "code" });

@@ -81,6 +81,20 @@ export interface CreateAutomationCodeDispatchPortOptions {
   readonly startFromOrigin?: boolean;
   readonly remoteName?: string;
   /**
+   * Starts the playbook a routine names in its coordinator thread, once per
+   * routine run, or says why it cannot: the thread no longer coordinates or
+   * the playbook is gone. Absent, a routine that names a playbook runs nothing.
+   */
+  readonly startPlaybookRun?: (input: {
+    readonly threadId: string;
+    readonly projectId: string;
+    readonly name: string;
+    readonly automationId: string;
+    readonly automationRunId: string;
+  }) =>
+    | { readonly status: "started"; readonly playbookRunId: string }
+    | { readonly status: "refused"; readonly message: string };
+  /**
    * The mode a new thread in this Project starts in now: the Project's own
    * choice, else Settings › Code › Access. Read at each run, for a routine
    * the person opted into its Project's level.
@@ -203,6 +217,39 @@ async function createManagedThread(
   }
 }
 
+/**
+ * The run a routine that names a playbook starts before its turn. Only a
+ * routine that runs in its own thread names one, so the run starts in the
+ * coordinator thread the routine belongs to.
+ */
+function startNamedPlaybook(
+  options: CreateAutomationCodeDispatchPortOptions,
+  run: AutomationRun,
+  threadId: CodeThreadId,
+):
+  | { readonly status: "started"; readonly name: string; readonly playbookRunId: string }
+  | { readonly status: "refused"; readonly message: string }
+  | undefined {
+  const name = run.definitionSnapshot.playbookName;
+  if (name === undefined) return undefined;
+  if (
+    run.definitionSnapshot.targetPolicy !== "same-thread" ||
+    options.startPlaybookRun === undefined
+  ) {
+    return { status: "refused", message: "Playbooks are unavailable on this host." };
+  }
+  const started = options.startPlaybookRun({
+    threadId: String(threadId),
+    projectId: String(run.definitionSnapshot.projectId),
+    name,
+    automationId: String(run.automationId),
+    automationRunId: String(run.id),
+  });
+  return started.status === "started"
+    ? { status: "started", name, playbookRunId: started.playbookRunId }
+    : started;
+}
+
 async function startOrRecover(
   options: CreateAutomationCodeDispatchPortOptions,
   input: {
@@ -222,18 +269,6 @@ async function startOrRecover(
       message: "The retained Code automation input does not match its dispatch intent.",
       sentNothing: true,
     };
-  const prompt = options.evidence.put(
-    input.run.occurrence.kind === "thread-finished"
-      ? automationThreadFinishedTurnPrompt(
-          snapshot.taskPrompt,
-          automationThreadFinishedTargetReference(input.run.occurrence),
-        )
-      : inThisThread
-        ? automationFollowUpTurnPrompt(automationDispatchPromptText(input.run))
-        : automationDispatchPromptText(input.run),
-  );
-  const operationId = automationCodeOperationId(input.run);
-  const sessionId = input.firstTurnRequestId;
   const checkoutId = await resolveCheckoutId(options, input);
   if (checkoutId === undefined) {
     return {
@@ -243,6 +278,31 @@ async function startOrRecover(
       sentNothing: true,
     };
   }
+  const playbook = startNamedPlaybook(options, input.run, input.threadId);
+  if (playbook?.status === "refused") {
+    return {
+      kind: "failed",
+      reason: "provider-launch-failed",
+      message: playbook.message,
+      sentNothing: true,
+    };
+  }
+  const promptText =
+    input.run.occurrence.kind === "thread-finished"
+      ? automationThreadFinishedTurnPrompt(
+          snapshot.taskPrompt,
+          automationThreadFinishedTargetReference(input.run.occurrence),
+        )
+      : inThisThread
+        ? automationFollowUpTurnPrompt(automationDispatchPromptText(input.run))
+        : automationDispatchPromptText(input.run);
+  const prompt = options.evidence.put(
+    playbook === undefined
+      ? promptText
+      : `${promptText}\n\nThis automation started playbook "${playbook.name}" as run ${playbook.playbookRunId}. Drive it with octant_playbooks.`,
+  );
+  const operationId = automationCodeOperationId(input.run);
+  const sessionId = input.firstTurnRequestId;
   const command: CodeOperationCommand = {
     kind: "start-provider-turn",
     threadId: input.threadId,

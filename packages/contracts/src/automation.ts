@@ -47,6 +47,8 @@ const positiveInteger = PositiveInt;
 const nonNegativeInteger = NonNegativeInt;
 
 export const MAX_AUTOMATION_DISPLAY_NAME_LENGTH = 255;
+/** A coordinator playbook's name, as long as a playbook name may be. */
+export const MAX_AUTOMATION_PLAYBOOK_NAME_LENGTH = 60;
 export const MAX_AUTOMATION_TASK_PROMPT_LENGTH = 8_192;
 export const MAX_AUTOMATION_TARGET_SUMMARY_LENGTH = 2_048;
 export const MAX_AUTOMATION_FAILURE_MESSAGE_LENGTH = 1_024;
@@ -798,6 +800,11 @@ export const AutomationDefinitionDraft = Schema.Struct({
   runLevel: Schema.optional(AutomationRunLevel),
   agentMerge: Schema.optional(AutomationAgentMerge),
   sessionPolicy: Schema.optional(AutomationSessionPolicy),
+  /**
+   * A coordinator playbook each run starts before its turn, in a Code
+   * routine that runs in its coordinator thread.
+   */
+  playbookName: Schema.optional(boundedText(MAX_AUTOMATION_PLAYBOOK_NAME_LENGTH)),
 });
 export type AutomationDefinitionDraft = typeof AutomationDefinitionDraft.Type;
 
@@ -836,6 +843,9 @@ function automationDefinitionDraftMatchesPolicy(definition: AutomationDefinition
     (automationIsFollowUp(definition) && definition.missedRunPolicy !== "run-once") ||
     // A fresh session per run belongs to a routine that runs in its thread.
     (definition.sessionPolicy !== undefined && !automationRunsInThread(definition)) ||
+    // A playbook runs in the coordinator thread that keeps it.
+    (definition.playbookName !== undefined &&
+      (definition.targetPolicy !== "same-thread" || definition.mode !== "code")) ||
     // One level choice at most: follow the Project's, or name one.
     (definition.projectLevel !== undefined && definition.runLevel !== undefined) ||
     // Chat has no level to pick, and its routine, a follow-up included,
@@ -1808,6 +1818,8 @@ export const AutomationThreadRoutineRequest = Schema.Struct({
   /** `same-thread` runs each occurrence as a turn in this thread; absent starts a new thread per run. */
   targetPolicy: Schema.optional(AutomationTargetPolicy),
   sessionPolicy: Schema.optional(AutomationSessionPolicy),
+  /** A playbook of this coordinator's Project each run starts; same-thread Code only. */
+  playbookName: Schema.optional(boundedText(MAX_AUTOMATION_PLAYBOOK_NAME_LENGTH)),
 }).check(
   Schema.makeFilter(
     (request) => request.mode !== "chat" || request.targetPolicy === "same-thread",

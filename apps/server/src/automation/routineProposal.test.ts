@@ -154,11 +154,15 @@ function harness(options: { readonly mode?: "chat" | "work" | "code" } = {}) {
         : {}),
     },
   };
+  /** Playbooks a coordinator thread keeps, as `threadId:name`. */
+  const coordinatorPlaybooks = new Set<string>();
   const draft = (proposal: ThreadRoutineDraftInput) =>
     buildThreadRoutineDraft(
       {
         hostId: "local",
         actorId: ACTOR,
+        coordinatorKeepsPlaybook: (threadId, _projectId, name) =>
+          coordinatorPlaybooks.has(`${threadId}:${name}`),
         readThread: () => thread.current,
         readProject: () => ({
           name: "Reports",
@@ -347,6 +351,8 @@ function harness(options: { readonly mode?: "chat" | "work" | "code" } = {}) {
     });
   return {
     handler,
+    draft,
+    coordinatorPlaybooks,
     projection,
     proposals,
     foldersBack,
@@ -469,6 +475,34 @@ describe("routine proposals from a thread", () => {
     ).toMatchObject({ result: { status: "watching", wakeupId: "one" } });
     expect(scheduleMerge).toHaveBeenCalledTimes(2);
   });
+  it("names a playbook only on a Code routine in a coordinator thread that keeps it", () => {
+    const h = harness({ mode: "code" });
+    const proposal = {
+      threadId: THREAD as never,
+      mode: "code" as const,
+      projectId: PROJECT as never,
+      displayName: "Nightly triage",
+      taskPrompt: "Triage the failures.",
+      trigger: {
+        kind: "interval",
+        anchorAt: "2026-12-10T02:00:00.000Z",
+        intervalMinutes: 1_440,
+      } as never,
+      missedRunPolicy: "skip" as const,
+      targetPolicy: "same-thread" as const,
+      playbookName: "Triage",
+    };
+    expect(h.draft(proposal)).toMatchObject({ status: "refused" });
+    h.coordinatorPlaybooks.add(`${THREAD}:Triage`);
+    expect(h.draft(proposal)).toMatchObject({
+      status: "ready",
+      draft: { playbookName: "Triage", targetPolicy: "same-thread" },
+    });
+    expect(h.draft({ ...proposal, targetPolicy: "new-thread" })).toMatchObject({
+      status: "refused",
+    });
+  });
+
   it("refuses a routine's own run with automation-recursion and shows the person nothing", async () => {
     const h = harness();
     const outcome = await h

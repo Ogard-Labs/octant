@@ -771,4 +771,38 @@ describe("PlaybookService", () => {
       unanswered: "withdrawn",
     });
   });
+
+  it("a step past its timeout is recorded as timed out, also across a restart, and a later output from its helper is not recorded", async () => {
+    const first = harness();
+    const runId = await startRun(first.port(), [
+      { title: "Build", instructions: "Build it.", kind: "work", timeoutSeconds: 60, retries: 1 },
+      { title: "Test", instructions: "Test it.", kind: "work", after: [1] },
+    ]);
+    first.outputs.expect(ids.helper, { type: "object" });
+    ok(await first.port().begin({ playbookRunId: runId, step: 1, helperRunId: ids.helper }));
+    expect(stepOf(first.service, ids.coordinator, 1)?.deadline).toBe("2026-12-09T10:01:00.000Z");
+    first.service.changedThreads();
+    first.connection.close();
+
+    // The host was down past the deadline; the start-up check records it.
+    const restarted = harness(first.path, { now: Date.parse("2026-12-09T10:05:00.000Z") });
+    restarted.service.start();
+    restarted.service.stop();
+    expect(stepOf(restarted.service, ids.coordinator, 1)).toMatchObject({
+      status: "failed",
+      failure: { reason: "timed-out" },
+    });
+    expect(restarted.service.changedThreads()).toEqual([ids.coordinator]);
+
+    restarted.outputs.expect(ids.helper, { type: "object" });
+    expect(restarted.outputs.submit(ids.helper, '{"late":true}').status).toBe("accepted");
+    expect(stepOf(restarted.service, ids.coordinator, 1)).toMatchObject({ status: "failed" });
+
+    // One retry is left: the coordinator may begin the step again.
+    ok(await restarted.port().begin({ playbookRunId: runId, step: 1 }));
+    expect(stepOf(restarted.service, ids.coordinator, 1)).toMatchObject({
+      status: "running",
+      attempt: 2,
+    });
+  });
 });

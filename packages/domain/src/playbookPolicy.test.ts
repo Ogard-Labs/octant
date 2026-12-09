@@ -355,6 +355,53 @@ describe("playbook runs", () => {
     ).toBe("accepted");
   });
 
+  it("refuses a fourth attempt at a step that allows two retries, until the person grants one more", () => {
+    const outcome = save([], [work("Build", { retries: 2, timeoutSeconds: 60 })]);
+    if (outcome.status !== "saved") throw new Error("save refused");
+    let run = apply(undefined, {
+      kind: "start",
+      playbookRunId: runOne,
+      threadId,
+      playbook: outcome.playbook,
+      at: at(1),
+    }).run;
+    if (run === undefined) throw new Error("run did not start");
+    for (const minute of [2, 4, 6]) {
+      run = apply(run, { kind: "begin", step: 1, at: at(minute) }).run ?? run;
+      expect(run.stepStates[0]).toMatchObject({
+        status: "running",
+        deadline: at(minute + 1),
+      });
+      const timedOut = apply(run, { kind: "time-out", step: 1, at: at(minute + 1) });
+      expect(timedOut.outcome.status).toBe("accepted");
+      run = timedOut.run ?? run;
+      expect(run.stepStates[0]).toMatchObject({
+        status: "failed",
+        failure: { reason: "timed-out" },
+      });
+    }
+    expect(run.stepStates[0]?.attempt).toBe(3);
+    expect(
+      applyPlaybookRunCommand(run, { kind: "begin", step: 1, at: at(8) }, DEFAULT_PLAYBOOK_LIMITS),
+    ).toMatchObject({ status: "refused", reason: "retries-used" });
+
+    run = apply(run, { kind: "retry", step: 1, at: at(9) }).run ?? run;
+    run = apply(run, { kind: "begin", step: 1, at: at(10) }).run ?? run;
+    expect(run.stepStates[0]).toMatchObject({ status: "running", attempt: 4, extraAttempts: 1 });
+  });
+
+  it("does not time out a running step before its deadline, or a step with no timeout", () => {
+    let run = startedRun();
+    run = apply(run, { kind: "begin", step: 1, at: at(2) }).run ?? run;
+    expect(
+      applyPlaybookRunCommand(
+        run,
+        { kind: "time-out", step: 1, at: at(59) },
+        DEFAULT_PLAYBOOK_LIMITS,
+      ),
+    ).toMatchObject({ status: "refused", reason: "deadline-not-passed" });
+  });
+
   it("settles a run as completed once every step is settled", () => {
     const single = applyPlaybookCommand(
       [],
