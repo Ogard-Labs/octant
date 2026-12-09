@@ -139,6 +139,14 @@ export function writeThreadConnectorApp(
     (keptInput === null ? 0 : encoder.encode(keptInput).byteLength) +
     (keptResult === null ? 0 : encoder.encode(keptResult).byteLength);
   connection.transaction(() => {
+    const previous = connection
+      .prepare(
+        `SELECT page_digest FROM thread_connector_app_store
+         WHERE mode = ? AND thread_id = ? AND turn_id = ? AND tool_call_id = ?`,
+      )
+      .get(input.mode, input.threadId, input.turnId, input.toolCallId) as
+      | { readonly page_digest: string }
+      | undefined;
     connection
       .prepare(
         `INSERT OR IGNORE INTO thread_connector_app_page_store
@@ -173,6 +181,11 @@ export function writeThreadConnectorApp(
         storedBytes,
         input.recordedAt,
       );
+    // A rewrite that names another page would otherwise leave the old one
+    // stored with no call to draw it, counted against the thread's total.
+    if (previous !== undefined && previous.page_digest !== pageDigest) {
+      dropPageIfUnused(connection, input.mode, input.threadId, previous.page_digest);
+    }
     dropOldestPastTotal(
       connection,
       input.mode,
@@ -205,14 +218,6 @@ function dropOldestPastTotal(
      ORDER BY rowid LIMIT 1`,
   );
   const drop = connection.prepare("DELETE FROM thread_connector_app_store WHERE rowid = ?");
-  // A page goes only with the last call that draws it.
-  const dropUnusedPage = connection.prepare(
-    `DELETE FROM thread_connector_app_page_store
-     WHERE mode = ? AND thread_id = ? AND page_digest = ? AND NOT EXISTS (
-       SELECT 1 FROM thread_connector_app_store
-       WHERE mode = ? AND thread_id = ? AND page_digest = ?
-     )`,
-  );
   while (
     (total.get(mode, threadId, mode, threadId) as { readonly bytes: number }).bytes > maximumBytes
   ) {
@@ -222,8 +227,26 @@ function dropOldestPastTotal(
     // The call being written is the newest; it is never dropped for itself.
     if (row === undefined) return;
     drop.run(row.row_id);
-    dropUnusedPage.run(mode, threadId, row.page_digest, mode, threadId, row.page_digest);
+    dropPageIfUnused(connection, mode, threadId, row.page_digest);
   }
+}
+
+/** A page goes only with the last call that draws it. */
+function dropPageIfUnused(
+  connection: SqliteConnection,
+  mode: ThreadConnectorAppMode,
+  threadId: string,
+  pageDigest: string,
+): void {
+  connection
+    .prepare(
+      `DELETE FROM thread_connector_app_page_store
+       WHERE mode = ? AND thread_id = ? AND page_digest = ? AND NOT EXISTS (
+         SELECT 1 FROM thread_connector_app_store
+         WHERE mode = ? AND thread_id = ? AND page_digest = ?
+       )`,
+    )
+    .run(mode, threadId, pageDigest, mode, threadId, pageDigest);
 }
 
 interface Row {

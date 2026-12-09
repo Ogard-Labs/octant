@@ -267,4 +267,33 @@ describe("thread connector app store", () => {
     write("alone", `<p>${"d".repeat(1200)}</p>`);
     expect(["third", "fourth", "alone"].map(kept)).toEqual([false, false, true]);
   });
+
+  it("rewriting a call with another page drops the page no call uses any more, and the thread total counts only pages in use", () => {
+    const connection = open();
+    const write = (toolCallId: string, html: string) =>
+      writeThreadConnectorApp(connection, {
+        ...key,
+        toolCallId,
+        app: capture({ html, inputJson: "{}", resultJson: "{}" }),
+        recordedAt: now,
+        redact: (text) => text,
+        threadMaxBytes: 1000,
+      });
+    const first = `<p>${"a".repeat(393)}</p>`;
+    write("other", `<p>${"b".repeat(393)}</p>`);
+    write("rewritten", first);
+    write("rewritten", `<p>${"c".repeat(393)}</p>`);
+    expect(
+      connection
+        .prepare(
+          "SELECT count(*) AS pages FROM thread_connector_app_page_store WHERE page_digest = ?",
+        )
+        .get(connectorAppPageDigest(first)),
+    ).toEqual({ pages: 0 });
+    // Two pages in use are within the total, so the other call stays.
+    expect(readThreadConnectorApp(connection, { ...key, toolCallId: "other" })).toBeDefined();
+    expect(
+      connection.prepare("SELECT count(*) AS pages FROM thread_connector_app_page_store").get(),
+    ).toEqual({ pages: 2 });
+  });
 });
