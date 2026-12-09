@@ -2212,11 +2212,17 @@ export function HubSettingsSection({
           )}
           {linked.membership !== "member" ? null : (
             <SettingsSection title="Agents from other computers">
-              <p className="settings-section-line">
-                Choose, per hub member, the Projects here its agents may start and steer threads in,
-                and the level they act at. Below Full access they reach only threads they started
-                here. Projects with a provider access rule never take them.
-              </p>
+              {/* A row of its own, so Settings search and deep links reach the per-member editors below. */}
+              <SettingRow
+                description="Choose, per hub member, the Projects here its agents may start and steer threads in, and the level they act at."
+                label="Agents from other computers"
+                labelledBySection
+                more="Below Full access they reach only threads they started here. Projects with a provider access rule never take them."
+                scope="host"
+                settingId="hub-peer-thread-actions"
+              >
+                {null}
+              </SettingRow>
               {linked.roster
                 .filter(
                   (member) =>
