@@ -452,14 +452,40 @@ export class PlaybookService {
    * loses no accepted output; output of any other target is not playbook work.
    */
   onHelperOutputAccepted(helperRunId: string, output: unknown): void {
+    const bound = this.#stepTakingOutputOf(helperRunId);
+    if (bound === undefined) return;
+    this.#recordHelperOutput(bound.run.threadId, bound.run.playbookRunId, bound.step, output);
+    this.#changed.add(bound.run.threadId);
+  }
+
+  /**
+   * The step a helper's output belongs to: the step it runs now, or else the
+   * step its output last failed to fit, while the helper has been bound to no
+   * step since. A helper bound to another step after a misfit answers that one.
+   */
+  #stepTakingOutputOf(
+    helperRunId: string,
+  ): { readonly run: PlaybookRun; readonly step: number } | undefined {
+    let latest: { run: PlaybookRun; state: PlaybookRunStepState; at: number } | undefined;
     for (const run of this.#options.store.liveRuns()) {
-      const state = run.stepStates.find(
-        (entry) => entry.helperRunId === helperRunId && takesHelperOutput(entry),
-      );
-      if (state === undefined) continue;
-      this.#recordHelperOutput(run.threadId, run.playbookRunId, state.step, output);
-      this.#changed.add(run.threadId);
+      for (const state of run.stepStates) {
+        if (state.helperRunId !== helperRunId) continue;
+        if (state.status === "running") return { run, step: state.step };
+        const at = Date.parse(state.at ?? run.startedAt);
+        // On a tie the step that no longer takes output wins, so a misfit
+        // never takes an output meant for a later binding.
+        if (
+          latest === undefined ||
+          at > latest.at ||
+          (at === latest.at && !takesHelperOutput(state))
+        ) {
+          latest = { run, state, at };
+        }
+      }
     }
+    return latest !== undefined && takesHelperOutput(latest.state)
+      ? { run: latest.run, step: latest.state.step }
+      : undefined;
   }
 
   /** Records every waiting question whose journaled deadline has passed as unanswered. */
@@ -504,8 +530,9 @@ export class PlaybookService {
       );
       return;
     }
-    // A misfit is recorded, so the coordinator sees why the step did not finish.
-    this.#apply(threadId, playbookRunId, {
+    // A misfit is recorded, a second one replacing the first one's errors, so
+    // the coordinator sees why the step did not finish.
+    const failed = this.#apply(threadId, playbookRunId, {
       kind: "fail",
       step,
       failure: {
@@ -517,6 +544,12 @@ export class PlaybookService {
       },
       at: this.#at(),
     });
+    if (failed.status !== "ok") {
+      this.#options.onError?.(
+        `A helper's misfit output for playbook run ${playbookRunId} step ${step} was not recorded: ${failed.error}.`,
+        failed.message,
+      );
+    }
   }
 
   #startRun(threadId: string, projectId: string, name: string): PlatformPlaybookOutcome {
@@ -566,12 +599,13 @@ export class PlaybookService {
   }
 
   /** Whether a live step still takes this helper's output. */
+  /** A helper running a step is busy; one whose output misfit a step may be bound again. */
   #helperIsBusy(helperRunId: string): boolean {
     return this.#options.store
       .liveRuns()
       .some((run) =>
         run.stepStates.some(
-          (state) => state.helperRunId === helperRunId && takesHelperOutput(state),
+          (state) => state.helperRunId === helperRunId && state.status === "running",
         ),
       );
   }

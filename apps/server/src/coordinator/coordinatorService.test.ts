@@ -1411,4 +1411,22 @@ describe("coordinator playbook runs", () => {
     await quiet.service.sweep();
     expect(quiet.hostTurns).toEqual([]);
   });
+
+  it("keeps a playbook change that arrives while a wake turn starts for the next wake", async () => {
+    const changed = new Set<string>([COORDINATOR]);
+    const turns: Array<string> = [];
+    const h = harness(false, {
+      ...playbookPort(changed),
+      startHostTurn: async (threadId) => {
+        turns.push(String(threadId));
+        // A helper's output lands while the turn is starting.
+        changed.add(COORDINATOR);
+        return { status: "started", operationId: `turn-${String(threadId)}` };
+      },
+    });
+    h.threads.set(COORDINATOR, coordinatorWithBounds({ wakesPerHour: 5 }));
+    await h.service.sweep();
+    expect(turns).toEqual([COORDINATOR]);
+    expect(changed.has(COORDINATOR)).toBe(true);
+  });
 });

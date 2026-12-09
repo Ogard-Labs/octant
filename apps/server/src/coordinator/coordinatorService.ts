@@ -1085,16 +1085,13 @@ export class CoordinatorService {
         continue;
       }
       if (!this.#idle(thread)) continue;
-      // Settled only once a wake is decided: a change a bound holds back stays
-      // queued and wakes the coordinator when the bound allows it again, so a
-      // run never waits on a change the host forgot.
-      const woke = await this.#maybeWake(threadId, threadId, this.#hopFrom(threadId), {
-        kind: "notice",
-      }).catch((error: unknown) => {
-        this.#ports.onError?.("A wake turn failed to start.", error);
-        return true;
-      });
-      if (woke) port.settleChanged(threadId);
+      // Settled when a wake is decided, before its turn starts: a change a bound
+      // holds back stays queued and wakes the coordinator when the bound allows
+      // it again, and a change that arrives while the turn starts stays queued
+      // for the next wake.
+      await this.#maybeWake(threadId, threadId, this.#hopFrom(threadId), { kind: "notice" }, () =>
+        port.settleChanged(threadId),
+      ).catch((error: unknown) => this.#ports.onError?.("A wake turn failed to start.", error));
     }
   }
 
@@ -1686,10 +1683,11 @@ export class CoordinatorService {
       | { readonly kind: "message" }
       | { readonly kind: "notice"; readonly notice?: PendingNotice }
       | { readonly kind: "done-when"; readonly unmet: ReadonlyArray<string> },
-  ): Promise<boolean> {
-    if (this.#waking.has(recipientId)) return false;
+    onWake?: () => void,
+  ): Promise<void> {
+    if (this.#waking.has(recipientId)) return;
     const recipient = this.#ports.readThread(recipientId);
-    if (recipient === undefined || recipient.lifecycle === "archived") return false;
+    if (recipient === undefined || recipient.lifecycle === "archived") return;
     const now = this.#ports.now();
     const decision = decideMessageWake({
       recipient: {
@@ -1710,8 +1708,9 @@ export class CoordinatorService {
       bounds: this.#boundsFor(recipient),
       defaults: this.#ports.messageWakeDefaults?.(),
     });
-    if (decision.status !== "wake") return false;
+    if (decision.status !== "wake") return;
     this.#waking.add(recipientId);
+    onWake?.();
     try {
       this.#ports.counts.recordWake(recipientId, now);
       const wakeId = this.#ports.uuid();
@@ -1737,7 +1736,6 @@ export class CoordinatorService {
         cause.kind,
         cause.kind === "done-when" ? cause.unmet : undefined,
       );
-      return true;
     } finally {
       this.#waking.delete(recipientId);
     }

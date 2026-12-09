@@ -641,7 +641,9 @@ each step's helper through `octant_agents` and drives the run with
   completes it itself: the moment the host accepts the helper's output, the step
   is journaled `done` with it, so a restart loses no accepted output. An output
   that does not fit records the step `failed` with its field errors, and the
-  helper's corrected output, after a follow-up, still completes it. The
+  helper's corrected output, after a follow-up, still completes it while the
+  helper is bound to no other step; a second misfit replaces the first one's
+  errors. Such a helper is free to be bound again. The
   coordinator may also `complete` or `fail` a step itself; a failed step may be
   begun again or completed, so a run is never stuck on one. A `fail` reason
   past 240 characters is cut, and the tool help says so. A step may start only
@@ -669,7 +671,9 @@ each step's helper through `octant_agents` and drives the run with
   ordinary wake path, under its round and hourly bounds and the thread's wake
   switch; each wake is journaled as other coordinator wakes are. A change while
   the coordinator works waits until it is idle, and a change a bound holds back
-  stays queued and wakes the coordinator once the bound allows it. A run's
+  stays queued and wakes the coordinator once the bound allows it. A change is
+  settled when its wake is decided, so one that lands while the turn starts
+  waits for the next wake. A run's
   wakes count against the rounds like any wake: under the default 10 rounds a
   run moves about ten wakes past the person's last turn, so a longer run waits
   for the person to run a turn or raise the rounds (up to 100). The rounds are

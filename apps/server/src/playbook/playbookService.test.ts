@@ -418,6 +418,55 @@ describe("PlaybookService", () => {
     expect(run?.stepStates[0]).toMatchObject({ status: "done", result: { verdict: "hold" } });
   });
 
+  it("frees a helper whose output misfit a step to be bound again, and a second misfit replaces the first one's errors", async () => {
+    const steps = [reviewSteps[0], { title: "Two", instructions: "Two.", kind: "work" }];
+    const { port, outputs, service, clock } = harness();
+    const runId = await startRun(port(), steps);
+    outputs.expect(ids.helper, { type: "object" });
+    ok(await port().begin({ playbookRunId: runId, step: 1, helperRunId: ids.helper }));
+    outputs.submit(ids.helper, '{"verdict":"maybe"}');
+    const firstErrors = stepOf(service, ids.coordinator, 1)?.failure?.errors;
+
+    clock.now += 1_000;
+    outputs.resetForGeneration(ids.helper, 2);
+    outputs.submit(ids.helper, '{"risk":"low"}');
+    expect(stepOf(service, ids.coordinator, 1)?.status).toBe("failed");
+    expect(stepOf(service, ids.coordinator, 1)?.failure?.errors).not.toEqual(firstErrors);
+
+    // Beginning the failed step again with the same helper is not refused as busy.
+    clock.now += 1_000;
+    outputs.resetForGeneration(ids.helper, 3);
+    ok(await port().begin({ playbookRunId: runId, step: 1, helperRunId: ids.helper }));
+    outputs.submit(ids.helper, '{"verdict":"ship"}');
+    expect(stepOf(service, ids.coordinator, 1)).toMatchObject({ status: "done" });
+  });
+
+  it("gives a helper bound to a new step after a misfit its next output for that step", async () => {
+    const steps = [reviewSteps[0], { title: "Two", instructions: "Two.", kind: "work" }];
+    const { port, outputs, service, clock } = harness();
+    const first = await startRun(port(), steps);
+    const second = String(ok(await port().run({ name: "Review and ship" })).playbookRunId);
+    outputs.expect(ids.helper, { type: "object" });
+    ok(await port().begin({ playbookRunId: first, step: 1, helperRunId: ids.helper }));
+    outputs.submit(ids.helper, '{"verdict":"maybe"}');
+
+    clock.now += 1_000;
+    outputs.resetForGeneration(ids.helper, 2);
+    ok(await port().begin({ playbookRunId: second, step: 1, helperRunId: ids.helper }));
+    outputs.submit(ids.helper, '{"verdict":"ship"}');
+    const byId = (id: string) =>
+      service.runsOf(ids.coordinator).find((run) => run.playbookRunId === id);
+    expect(byId(second)?.stepStates[0]).toMatchObject({ status: "done" });
+    expect(byId(first)?.stepStates[0]?.status).toBe("failed");
+
+    // Done with the second run's step, the helper's next output is no longer
+    // the first run's misfit step's either.
+    clock.now += 1_000;
+    outputs.resetForGeneration(ids.helper, 3);
+    outputs.submit(ids.helper, '{"verdict":"hold"}');
+    expect(byId(first)?.stepStates[0]?.status).toBe("failed");
+  });
+
   it("lists a settled run as one line and a live run with its steps", async () => {
     const { port } = harness();
     const settled = await startRun(port());
