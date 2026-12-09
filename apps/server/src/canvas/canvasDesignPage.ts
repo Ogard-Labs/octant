@@ -1128,6 +1128,62 @@ function connectorAppDataIsland(value: Readonly<Record<string, unknown>>): strin
 }
 
 /**
+ * Where a page's real `<head>` starts, read as a browser reads the page's
+ * opening: the doctype, comments and whitespace are passed over, and an
+ * `<html>` start tag is noted. A `<head>` written inside a comment would
+ * otherwise take the bridge out of the page. Any other tag or text before a
+ * `<head>` (a `<script>`, `<title>` or `<body>`, or body text) means the page
+ * wrote no head of its own: the browser opens one there, so the bridge goes in
+ * a head of its own just after `<html>`, or first, ahead of all page script.
+ */
+function pageHeadStart(
+  html: string,
+): { readonly kind: "head" | "root"; readonly at: number } | { readonly kind: "none" } {
+  let root: number | undefined;
+  let at = 0;
+  for (;;) {
+    while (at < html.length && /\s/.test(html.charAt(at))) at += 1;
+    if (html.startsWith("<!--", at)) {
+      const close = html.indexOf("-->", at + 4);
+      if (close === -1) break;
+      at = close + 3;
+      continue;
+    }
+    if (html.startsWith("<!", at) || html.startsWith("<?", at)) {
+      const close = html.indexOf(">", at);
+      if (close === -1) break;
+      at = close + 1;
+      continue;
+    }
+    const tag = /^<([a-z][^\s/>]*)/i.exec(html.slice(at, at + 64));
+    const name = tag?.[1]?.toLowerCase();
+    if (name !== "html" && name !== "head") break;
+    const end = startTagEnd(html, at);
+    if (end === undefined) break;
+    if (name === "head") return { kind: "head", at: end };
+    root ??= end;
+    at = end;
+  }
+  return root === undefined ? { kind: "none" } : { kind: "root", at: root };
+}
+
+/** The index just past a start tag's `>`, passing over quoted attribute values. */
+function startTagEnd(html: string, from: number): number | undefined {
+  let quote: string | undefined;
+  for (let index = from + 1; index < html.length; index += 1) {
+    const char = html.charAt(index);
+    if (quote !== undefined) {
+      if (char === quote) quote = undefined;
+    } else if (char === '"' || char === "'") {
+      quote = char;
+    } else if (char === ">") {
+      return index + 1;
+    }
+  }
+  return undefined;
+}
+
+/**
  * A connector app's page, served as its server wrote it, with the bridge, the
  * adapter and the data island at the start of its `<head>` (a `<head>` is
  * added when it has none). The page fits the size the remote gateway carries
@@ -1154,17 +1210,12 @@ export function renderConnectorAppPage(grant: CanvasConnectorAppRunGrant): {
         ...(grant.scheme === undefined ? {} : { scheme: grant.scheme }),
       }),
     ].join("");
-    const head = /<head(?:\s[^>]*)?>/i.exec(grant.html);
-    if (head !== null) {
-      const at = head.index + head[0].length;
-      return `${grant.html.slice(0, at)}${injected}${grant.html.slice(at)}`;
+    const start = pageHeadStart(grant.html);
+    if (start.kind === "head") {
+      return `${grant.html.slice(0, start.at)}${injected}${grant.html.slice(start.at)}`;
     }
-    const root = /<html(?:\s[^>]*)?>/i.exec(grant.html);
-    if (root !== null) {
-      const at = root.index + root[0].length;
-      return `${grant.html.slice(0, at)}<head>${injected}</head>${grant.html.slice(at)}`;
-    }
-    return `<head>${injected}</head>${grant.html}`;
+    const at = start.kind === "root" ? start.at : 0;
+    return `${grant.html.slice(0, at)}<head>${injected}</head>${grant.html.slice(at)}`;
   };
   let html = render();
   while (Buffer.byteLength(html, "utf8") > DESIGN_PAGE_MAX_BYTES) {

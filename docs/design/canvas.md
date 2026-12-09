@@ -2139,8 +2139,11 @@ HTML import or its bounds (maintainer decision, 2026-12-07).
 `POST /api/canvas/connector-app-run` names the thread, turn and tool call,
 runs that thread's read check, and serves only an app whose step carries the
 stored page's digest; with `run` it issues the ticket. The host serves the
-page as its server wrote it, with three things at the start of its `<head>`
-(prepended when it has none): the bridge script, one host-written adapter, and
+page as its server wrote it, with three things at the start of its real
+`<head>`, found by reading the page's opening as a browser does, so a `<head>`
+named in a comment or a script does not count (when anything else comes
+before a `<head>`, the page wrote none, and a head is added after `<html>` or
+first): the bridge script, one host-written adapter, and
 one inert JSON island holding the call's input and result, escaped so no text
 in them ends the element. The adapter makes the page its own `window.parent`,
 reads every JSON-RPC message the app posts before the app's listeners can,

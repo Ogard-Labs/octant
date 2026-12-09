@@ -686,6 +686,39 @@ describe("connector app page", () => {
     expect(island(without.html)).not.toHaveProperty("resultJson");
   });
 
+  it("the bridge goes into the real head, not a head named inside a comment or script", () => {
+    const bridgeAt = (html: string) => html.indexOf("<script>");
+    const commented = renderConnectorAppPage(
+      app({
+        html: '<!DOCTYPE html><!-- <head> --><html lang="en"><HEAD data-x="a>b"><script>start()</script></HEAD><body>Sunny</body></html>',
+      }),
+    ).html;
+    // Inside the real head, ahead of the page's own script.
+    const realHead = commented.indexOf('<HEAD data-x="a>b">') + '<HEAD data-x="a>b">'.length;
+    expect(bridgeAt(commented)).toBe(realHead);
+    expect(commented.indexOf(CONNECTOR_APP_DATA_ISLAND_ID)).toBeLessThan(
+      commented.indexOf("start()"),
+    );
+    expect(commented.startsWith("<!DOCTYPE html><!-- <head> -->")).toBe(true);
+
+    // A script before any head opens the head itself, so the bridge gets a
+    // head of its own ahead of it rather than one named inside the script.
+    const scripted = renderConnectorAppPage(
+      app({ html: '<html><script>document.write("<head>")</script><body>Sunny</body></html>' }),
+    ).html;
+    expect(scripted.startsWith("<html><head><script>")).toBe(true);
+    expect(scripted.indexOf(CONNECTOR_APP_DATA_ISLAND_ID)).toBeLessThan(
+      scripted.indexOf("document.write"),
+    );
+
+    // Body content before any head: the page has none, so one is put first.
+    const bodyFirst = renderConnectorAppPage(
+      app({ html: "<p>Sunny</p><textarea><head></textarea>" }),
+    ).html;
+    expect(bodyFirst.startsWith("<head><script>")).toBe(true);
+    expect(bodyFirst.endsWith("</head><p>Sunny</p><textarea><head></textarea>")).toBe(true);
+  });
+
   it("an app's page may reach only the domains it declares, and none in Strict", () => {
     const open = connectorAppPagePolicy(app().domains);
     expect(open).toContain("sandbox allow-scripts allow-forms;");
