@@ -571,32 +571,37 @@ function withNewestWorkTurns(
 }
 
 /**
- * A sent Work message's files, each a chip that opens what it names. Work
- * serves a sent file back only as the picture the host makes of an image, so a
- * picture opens in the viewer and any other file says this window cannot read
- * it. The transcript showed none of them before.
+ * A sent Work message's files, each a chip that opens what it names. A
+ * picture opens in the viewer from the picture the host makes of it; any
+ * other file is read as data through the thread's own check, so text and code
+ * open in the text preview and the rest offer Download.
  */
 function WorkSentAttachments(props: {
   readonly attachments: ReadonlyArray<WorkAttachmentReference> | undefined;
-  readonly client: Pick<WorkTurnClient, "attachmentPicture"> | undefined;
+  readonly client: Pick<WorkTurnClient, "attachmentPicture" | "attachmentFile"> | undefined;
   readonly threadId: WorkThreadId;
 }) {
   const { attachments, client, threadId } = props;
   const entries = useMemo(
     () =>
       (attachments ?? []).map((attachment) => {
-        const reads =
-          client !== undefined &&
+        const picture =
           attachmentOpenKind(attachment.displayName, attachment.mediaType) === "picture";
         return {
           id: String(attachment.attachmentId),
           name: attachment.displayName,
           mediaType: attachment.mediaType,
           bytes: attachment.byteLength,
-          read: reads ? () => client.attachmentPicture(threadId, attachment, "large") : undefined,
-          thumbnail: reads
-            ? () => client.attachmentPicture(threadId, attachment, "small")
-            : undefined,
+          read:
+            client === undefined
+              ? undefined
+              : picture
+                ? () => client.attachmentPicture(threadId, attachment, "large")
+                : () => client.attachmentFile(threadId, attachment),
+          thumbnail:
+            client !== undefined && picture
+              ? () => client.attachmentPicture(threadId, attachment, "small")
+              : undefined,
         };
       }),
     [attachments, client, threadId],

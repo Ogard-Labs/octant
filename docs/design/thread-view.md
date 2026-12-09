@@ -1260,18 +1260,29 @@ code, document, and image extensions. The generic glyph fills the same space
 while the file-type glyph loads. Long filenames truncate within the chip so
 its remove control stays reachable.
 
-Opening a chip uses only routes that already read the file: the staged file
-itself, the Chat or Code attachment read, and for a sent Work file the picture
-read. A sent picture's chip is drawn from the host's small picture in Chat and
+Opening a chip reads the file through a route that checks the thread first:
+the staged file itself, the Chat or Code attachment read, and for a sent Work
+file the picture read for a picture and, for any other file, the file read
+(`GET /api/work/attachments/file`, maintainer decision, 2026-12-09). The file
+read is the picture read's authority exactly: the window or paired device must
+be able to read the thread (a paired device's Work read is
+`project.overview.read`), and the bytes must match the size and digest the
+thread recorded. It answers the bytes as data only: `application/octet-stream`
+whatever the file is, `nosniff`, `Content-Security-Policy: default-src 'none';
+sandbox`, `Content-Disposition: attachment`, and `Cache-Control: private,
+no-store`, so a file is never rendered as a page with the app's origin and is
+not kept in the HTTP cache. A sent picture's chip is drawn from the host's small picture in Chat and
 Work, and from the file in Code, read once for each file and not again when
 the thread refreshes; the viewer reads the file (in Work the host's large
 picture) when a chip opens, together with the strip's other pictures so it can
 step through them. A picture or video opens in the image viewer below. A text,
 code or Markdown file opens in the shared text or Markdown preview, cut at its
-first 200 KB. A PDF, or any other kind, opens a dialog that says Octant can't
-show it here and offers **Download** when the bytes can be read. The same
-dialog says "This window can't read the file." where no route reads it, as for
-a sent Work file that is not a picture. A file the host no longer has reads
+first 200 KB and always drawn as text, never as HTML. One recorded as larger
+than the file preview's limit (`MAX_PREVIEW_EDITOR_BYTES`, 5 MiB) is not read:
+it says "This file is too large to preview." and offers **Download**. A PDF, or
+any other kind, opens a dialog that says Octant can't show it here and offers
+**Download** when the bytes can be read. The same dialog says "This window
+can't read the file." where no route reads it. A file the host no longer has reads
 "(unavailable)" on its chip and in the chip's name and opens to "Octant no
 longer has this file."; one whose read failed opens to "Octant couldn't read
 this file.". Neither says anything about the file's kind. No route opens an

@@ -244,6 +244,7 @@ export function AttachmentStrip(props: {
       {opened?.kind === "file" ? (
         <Suspense fallback={null}>
           <AttachmentFileDialog
+            bytes={opened.attachment.bytes}
             kind={opened.openKind}
             name={opened.attachment.name}
             onClose={() => setOpened(undefined)}

@@ -219,12 +219,48 @@ export function createWorkTurnRouteHandler(dependencies: WorkTurnRouteDependenci
     );
   }
 
+  async function handleAttachmentFile(
+    request: Request,
+    url: URL,
+    authenticatedWindowId: WindowId,
+    origin: string | null,
+  ): Promise<Response> {
+    const service = dependencies.service;
+    if (service.readAttachment === undefined) {
+      return failureResponse(
+        { category: "unavailable", message: "Work attachments are unavailable." },
+        503,
+        origin,
+      );
+    }
+    if (request.method !== "GET") {
+      throw new WorkTurnRouteRejected("Work turn request is invalid.", 400);
+    }
+    const reference = readAttachmentFileReference(url);
+    // The same read the picture route makes: the thread's own check, then the
+    // stored bytes against the size and digest the thread's journal recorded.
+    const bytes = await service.readAttachment(authenticatedWindowId, reference.threadId, {
+      attachmentId: reference.attachmentId,
+      byteLength: reference.byteLength,
+      digest: reference.digest,
+    });
+    return new Response(Buffer.from(bytes), {
+      status: 200,
+      headers: {
+        ...corsHeaders(origin),
+        ...ATTACHMENT_FILE_HEADERS,
+        "content-length": String(bytes.byteLength),
+      },
+    });
+  }
+
   return async (request: Request): Promise<Response | undefined> => {
     const url = new URL(request.url);
     if (
       !url.pathname.startsWith("/api/work/turns") &&
       url.pathname !== "/api/work/attachments" &&
-      url.pathname !== "/api/work/attachments/picture"
+      url.pathname !== "/api/work/attachments/picture" &&
+      url.pathname !== "/api/work/attachments/file"
     ) {
       return undefined;
     }
@@ -249,6 +285,7 @@ export function createWorkTurnRouteHandler(dependencies: WorkTurnRouteDependenci
 
     const isAttachment = url.pathname === "/api/work/attachments";
     const isAttachmentPicture = url.pathname === "/api/work/attachments/picture";
+    const isAttachmentFile = url.pathname === "/api/work/attachments/file";
     const isStart = url.pathname === "/api/work/turns" && request.method === "POST";
     const isCancel = url.pathname === "/api/work/turns/cancel" && request.method === "POST";
     const isRewind = url.pathname === "/api/work/turns/rewind" && request.method === "POST";
@@ -263,6 +300,7 @@ export function createWorkTurnRouteHandler(dependencies: WorkTurnRouteDependenci
     if (
       !isAttachment &&
       !isAttachmentPicture &&
+      !isAttachmentFile &&
       !isStart &&
       !isCancel &&
       !isRewind &&
@@ -312,6 +350,9 @@ export function createWorkTurnRouteHandler(dependencies: WorkTurnRouteDependenci
       }
       if (isAttachmentPicture) {
         return await handleAttachmentPicture(request, url, authenticatedWindowId, origin);
+      }
+      if (isAttachmentFile) {
+        return await handleAttachmentFile(request, url, authenticatedWindowId, origin);
       }
       if (isLookup) {
         if (url.search !== "") {
@@ -741,6 +782,43 @@ function readAttachmentIdentity(url: URL): {
   } catch {
     throw new WorkTurnRouteRejected("Work attachment reference is invalid.", 400);
   }
+}
+
+/**
+ * A sent file's bytes are handed back as data and nothing else. The renderer
+ * reads them with `fetch` and decodes text itself, so the type never names
+ * what the file says it is: an attached HTML page or script opened directly
+ * at this address is a download in a sandbox with no origin, never a page that
+ * runs with the app's. Raw files are not kept in the HTTP cache, unlike the
+ * pictures the host makes of them.
+ */
+const ATTACHMENT_FILE_HEADERS: Readonly<Record<string, string>> = {
+  "content-type": "application/octet-stream",
+  "x-content-type-options": "nosniff",
+  "content-security-policy": "default-src 'none'; sandbox",
+  "content-disposition": "attachment",
+  "cache-control": "private, no-store",
+};
+
+function readAttachmentFileReference(url: URL): {
+  readonly threadId: WorkThreadId;
+  readonly attachmentId: WorkAttachmentId;
+  readonly byteLength: number;
+  readonly digest: string;
+} {
+  const keys = [...url.searchParams.keys()].toSorted().join();
+  const byteLength = Number(url.searchParams.get("byteLength") ?? "");
+  const digest = url.searchParams.get("digest") ?? "";
+  if (
+    keys !== "attachment,byteLength,digest,thread" ||
+    !Number.isSafeInteger(byteLength) ||
+    byteLength <= 0 ||
+    byteLength > MAX_WORK_ATTACHMENT_BYTES ||
+    !/^[a-f0-9]{64}$/.test(digest)
+  ) {
+    throw new WorkTurnRouteRejected("Work attachment reference is invalid.", 400);
+  }
+  return { ...readAttachmentTarget(url), byteLength, digest };
 }
 
 function readAttachmentTarget(url: URL): {

@@ -1,3 +1,4 @@
+import { MAX_PREVIEW_EDITOR_BYTES } from "@octant/contracts/previews";
 import { useEffect, useId, useRef, useState } from "react";
 import { PreviewMarkdownBody, PreviewTextBody } from "../preview/previewViewers";
 import { OctantButton } from "../ui/base/OctantButton";
@@ -16,6 +17,8 @@ export interface AttachmentFileDialogProps {
   readonly name: string;
   /** What the file is. A picture or a video comes here only when it could not be drawn. */
   readonly kind: AttachmentOpenKind;
+  /** The file's size as recorded when it was attached, where known. */
+  readonly bytes?: number | undefined;
   /** The file's bytes through the route that already serves them; absent where none does. */
   readonly read: (() => Promise<Blob>) | undefined;
   /** Why there is nothing to show: the host no longer has the file, or reading it failed. */
@@ -40,7 +43,11 @@ type Reading =
  */
 export default function AttachmentFileDialog(props: AttachmentFileDialogProps) {
   const { kind, read, unavailable } = props;
-  const shows = unavailable === undefined && (kind === "text" || kind === "markdown");
+  const textLike = kind === "text" || kind === "markdown";
+  // Past the cap every other file preview keeps, text is not read at all: it
+  // says it is too large and offers the file itself.
+  const tooLarge = textLike && props.bytes !== undefined && props.bytes > MAX_PREVIEW_EDITOR_BYTES;
+  const shows = unavailable === undefined && textLike && !tooLarge;
   const [reading, setReading] = useState<Reading>({ status: "reading" });
   const titleId = useId();
   const close = useRef<HTMLButtonElement>(null);
@@ -89,8 +96,9 @@ export default function AttachmentFileDialog(props: AttachmentFileDialogProps) {
         : read === undefined
           ? "This window can't read the file."
           : undefined;
-  const cannotOpen =
-    kind === "pdf"
+  const cannotOpen = tooLarge
+    ? "This file is too large to preview."
+    : kind === "pdf"
       ? "Octant can't show a PDF attachment here."
       : kind === "other"
         ? "Octant can't open this kind of file here."

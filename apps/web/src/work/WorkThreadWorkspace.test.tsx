@@ -72,6 +72,7 @@ function queuedWorkClients(status: "running" | "completed" = "running") {
     cancelFirstTurn: vi.fn(),
     subscribe: vi.fn(),
     attachmentPicture: vi.fn(async () => new Blob()),
+    attachmentFile: vi.fn(async () => new Blob(["Draft notes"])),
     putAttachment: vi.fn(async (input) =>
       decodeWorkAttachmentReference({
         attachmentId: input.attachmentId,
@@ -363,7 +364,7 @@ describe("WorkThreadWorkspace", () => {
     expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
   });
 
-  it("shows a sent message's files as chips: its picture opens in the viewer, and a file Work serves no read of says so", async () => {
+  it("shows a sent message's files as chips: its picture opens in the viewer, and a text file opens as text", async () => {
     const user = userEvent.setup();
     vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:work-picture");
     vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => undefined);
@@ -423,10 +424,16 @@ describe("WorkThreadWorkspace", () => {
     await user.keyboard("{Escape}");
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
 
+    // A text file is read as data through the thread's own check and shown
+    // as text in the read-only preview.
     await user.click(screen.getByRole("button", { name: "Open notes.txt" }));
-    expect(
-      await screen.findByRole("dialog", { name: "notes.txt" }, { timeout: 10_000 }),
-    ).toHaveTextContent("This window can't read the file.");
+    const notes = await screen.findByRole("dialog", { name: "notes.txt" }, { timeout: 10_000 });
+    expect(await within(notes).findByText("Draft notes")).toBeVisible();
+    expect(turnClient.attachmentFile).toHaveBeenCalledExactlyOnceWith(
+      threadId,
+      expect.objectContaining({ displayName: "notes.txt" }),
+    );
+    expect(within(notes).queryByRole("button", { name: "Download" })).toBeNull();
     vi.restoreAllMocks();
   });
 

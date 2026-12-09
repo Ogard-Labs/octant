@@ -610,6 +610,13 @@ hands checked v2 messages to its hub:
   read under its mode's prefix, and they classify as reading the thread.
   Hard line: a route a paired device can call serves only thread content
   that device may already read, at a bounded size.
+- A sent Work file's bytes, `GET /api/work/attachments/file` with the thread,
+  the attachment, and the size and digest the thread recorded, make the same
+  read as Work's picture and classify the same way; the size is bounded by the
+  Work attachment limit (10 MiB) and the listener's response budget. The answer
+  is data only (`application/octet-stream`, `nosniff`, a `default-src 'none';
+sandbox` policy, `attachment`, `no-store`), as
+  [Thread view](thread-view.md#composer-behavior) describes.
 - The picture is made from the attachment's pixels alone
   (`apps/server/src/image/attachmentPicture.ts`): it keeps the picture's
   proportions, is never larger than its source, stands the way a JPEG's

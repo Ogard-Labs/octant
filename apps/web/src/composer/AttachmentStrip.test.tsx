@@ -40,6 +40,26 @@ describe("attachment strip", () => {
     expect(within(other).queryByRole("button", { name: "Download" })).toBeNull();
   });
 
+  it("says a text file past the preview limit is too large without reading it, and offers it as a download", async () => {
+    const user = userEvent.setup();
+    const read = vi.fn(async () => new Blob(["huge"]));
+    render(
+      <AttachmentStrip
+        attachments={[
+          { id: "a", name: "huge.log", mediaType: "text/plain", bytes: 6 * 1024 * 1024, read },
+        ]}
+        label="Attached files"
+        placement="message"
+      />,
+    );
+
+    await user.click(screen.getByRole("button", { name: "Open huge.log" }));
+    const dialog = await screen.findByRole("dialog", { name: "huge.log" }, { timeout: 10_000 });
+    expect(dialog).toHaveTextContent("This file is too large to preview.");
+    expect(within(dialog).getByRole("button", { name: "Download" })).toBeEnabled();
+    expect(read).not.toHaveBeenCalled();
+  });
+
   it("reads a sent picture from the host when it is opened and shows it in the viewer", async () => {
     const user = userEvent.setup();
     vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:read");

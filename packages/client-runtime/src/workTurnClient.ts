@@ -79,13 +79,19 @@ export interface WorkTurnClient extends Partial<ProjectHookClient> {
   /**
    * The host's picture of an image a turn was sent, made from its pixels
    * behind the thread's own check: `small` for a transcript's chip, `large`
-   * for the viewer. Work serves no other read of a sent file's bytes.
+   * for the viewer.
    */
   attachmentPicture(
     threadId: WorkThreadId,
     reference: WorkAttachmentReference,
     size: "small" | "large",
   ): Promise<Blob>;
+  /**
+   * The bytes of a file a turn was sent, behind the thread's own check, as
+   * data: the host never names the file's own type, so the caller decides how
+   * to show it (text as text) or offers it as a download.
+   */
+  attachmentFile(threadId: WorkThreadId, reference: WorkAttachmentReference): Promise<Blob>;
 }
 
 export class WorkTurnClientFailure extends Error {
@@ -287,6 +293,26 @@ export function createWorkTurnClient(options: WorkTurnClientOptions): WorkTurnCl
       }
       if (!response.ok) {
         throw new WorkTurnClientFailure("Work attachment picture is unavailable.", response.status);
+      }
+      return response.blob();
+    },
+    async attachmentFile(threadId, reference) {
+      const url = new URL("/api/work/attachments/file", options.baseUrl);
+      url.searchParams.set("thread", String(threadId));
+      url.searchParams.set("attachment", String(reference.attachmentId));
+      url.searchParams.set("byteLength", String(reference.byteLength));
+      url.searchParams.set("digest", reference.digest);
+      let response: Response;
+      try {
+        response = await fetch(url.toString(), {
+          method: "GET",
+          headers: { "x-octant-window-capability": options.windowCapability },
+        });
+      } catch {
+        throw new WorkTurnClientFailure("Work attachment is unavailable.", 0);
+      }
+      if (!response.ok) {
+        throw new WorkTurnClientFailure("Work attachment is unavailable.", response.status);
       }
       return response.blob();
     },

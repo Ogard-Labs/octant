@@ -109,10 +109,12 @@ describe("authenticated product route dispatch", () => {
         }),
       ),
     ).toBe("project.overview.read");
-    // A picture of what a thread was sent is a read of that thread.
+    // A picture of what a thread was sent, and a sent Work file's bytes, are
+    // reads of that thread: a device its grant does not let read is refused both.
     for (const path of [
       "/api/chat/attachments/a/picture?size=small",
       "/api/work/attachments/picture?size=small",
+      "/api/work/attachments/file?thread=t&attachment=a&byteLength=1&digest=d",
       "/api/code/attachments/picture?size=small",
     ]) {
       expect(classifyProductAction(new Request(`https://octant.example${path}`))).toBe(

@@ -68,6 +68,7 @@ describe("remote route policy", () => {
       "/api/chat/attachments/00000000-0000-4000-8000-000000000001/picture?size=small",
       "/api/work/attachments/picture?thread=t&attachment=a&size=small",
       "/api/code/attachments/picture?thread=t&attachment=a&size=large",
+      "/api/work/attachments/file?thread=t&attachment=a&byteLength=1&digest=d",
     ]) {
       expect(remote.inspect(request(path))).toMatchObject({
         kind: "allow",
