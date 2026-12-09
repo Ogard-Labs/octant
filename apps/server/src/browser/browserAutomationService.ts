@@ -2788,9 +2788,10 @@ export class BrowserAutomationService {
   /**
    * The page is being handed to the person, to sign in or because they took
    * it over, so the agent's running recording ends now, before the page is
-   * theirs (maintainer decision, 2026-12-09). It protects the line the
-   * sign-in hand-off names: what the person does on the page while it is
-   * theirs is not the agent's, and that holds with Strict off. A runtime that
+   * theirs (maintainer decision, 2026-12-09). It protects the hard line that
+   * Octant never journals a secret value, so it holds with Strict off: the
+   * person may type one while the page is theirs, the host cannot tell when,
+   * and a kept recording would put it in the thread's captures. A runtime that
    * stops taking frames before this returns finishes the video from the
    * frames before the hand-off, and it is kept with the hand-off as its
    * ending. One that cannot (the desktop app's Browser answers over a

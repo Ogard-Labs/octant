@@ -720,12 +720,18 @@ attached the same way.
 - **A hand-off ends it** (maintainer decision, 2026-12-09). When the page is
   handed to the person, to sign in or because they took it over, the agent's
   running recording ends as the hand-off starts, before the page is theirs.
-  This holds with Strict off: it protects the line the sign-in hand-off
-  names, that what the person does on the page while it is theirs is not the
-  agent's. The headless Browser stops taking frames before the hand-off goes
-  on, builds the video from the frames already received without reading or
-  touching the page, and keeps it with the hand-off as its ending
-  (`sign-in`, or `taken-over`: "stopped when you took the page over"). The
+  This holds with Strict off: it protects the hard line that Octant never
+  journals a secret value. During a sign-in or a take-over the person may
+  type a secret, the host cannot tell when, and a kept recording would put
+  it in the thread's stored captures. The person's own recording running
+  through their own hand-off is their choice, and it goes on. The headless
+  Browser stops taking frames before the hand-off goes on, builds the video
+  from the frames already received without reading or touching the page,
+  and keeps it with the hand-off as its ending (`sign-in`, or `taken-over`:
+  "stopped when you took the page over"). A hand-off that begins while the
+  agent's start is still being answered is held by that start: the
+  screencast, once begun, is stopped at once with the hand-off as its
+  ending, and no frame that arrives after the hand-off began is kept. The
   desktop app's Browser answers over a connection and cannot stop before the
   page is the person's, so its recording is dropped and the stop says so
   (`handed-to-person`); its frames are let go when the agent's stop reaches
@@ -735,7 +741,11 @@ attached the same way.
 - **A turn's end ends it.** A recording the agent started and did not stop (a
   standalone `record-start` with no `record-stop`) ends when the agent's turn
   ends, in any mode and for any provider, and what was recorded is kept with
-  the turn's end as its ending (`turn-ended`). A recorded call stops its own
+  the turn's end as its ending (`turn-ended`). This is the recording's owner
+  ending, not a limit on its length (it has none): the agent that asked for
+  it is gone, and the video is kept. The end of every turn counts, also one
+  that ended with no summary because its runtime threw or its provider
+  died. A recorded call stops its own
   recording when it ends, so the turn's end finds nothing to stop. Until a
   bound or a stop, a recording holds its screencast, and on the desktop the
   page's debugger; once a bound has stopped its frames the screencast ends

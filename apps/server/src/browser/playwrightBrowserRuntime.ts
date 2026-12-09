@@ -452,6 +452,18 @@ interface OwnedRuntimeContext {
   readonly downloads: PlaywrightDownloadHold;
   /** The agent's recording of the tab in front, between `record-start` and `record-stop`. */
   recording?: PlaywrightRecording | undefined;
+  /**
+   * A `record-start` still being answered. A hand-off that begins meanwhile
+   * marks it, and the start, once answered, ends the recording at once with
+   * that hand-off and gives it to `answer`, so no frame the page paints once
+   * it is the person's is kept and no screencast runs on through the hand-off.
+   */
+  startingRecording?: StartingRecording | undefined;
+}
+
+interface StartingRecording {
+  handOff?: BrowserRecordingHandOff;
+  answer?: (recording: Promise<BrowserRuntimeRecording>) => void;
 }
 
 /** How long starting a recording waits for the page's first frame. */
@@ -1772,6 +1784,37 @@ export class PlaywrightBrowserRuntime implements BrowserRuntimePort {
     page: PlaywrightPagePort,
     request: BrowserRuntimeAction,
   ): Promise<void> {
+    const starting: StartingRecording = {};
+    owned.startingRecording = starting;
+    try {
+      await this.#beginRecording(owned, page, request, starting);
+    } finally {
+      if (owned.startingRecording === starting) owned.startingRecording = undefined;
+      // A hand-off came while the start was answered: what began is ended
+      // with it now, and one that never began answers that nothing was kept.
+      if (starting.answer !== undefined) {
+        const begun = owned.recording;
+        if (begun !== undefined && starting.handOff !== undefined) {
+          owned.recording = undefined;
+          if (begun.ended() === undefined) {
+            begun.endCollection(performance.now(), starting.handOff);
+            begun.stopReceiving();
+            void begun.session.send("Page.stopScreencast").catch(() => undefined);
+          }
+          starting.answer(this.#finishRecording(begun));
+        } else {
+          starting.answer(Promise.resolve({ status: "empty" }));
+        }
+      }
+    }
+  }
+
+  async #beginRecording(
+    owned: OwnedRuntimeContext,
+    page: PlaywrightPagePort,
+    request: BrowserRuntimeAction,
+    starting: StartingRecording,
+  ): Promise<void> {
     await this.#dropRecording(owned);
     const frameRate = request.recording?.frameRate ?? DEFAULT_BROWSER_RECORDING_FRAME_RATE;
     // Absent reads as Strict, so a caller that did not say keeps the check.
@@ -1825,7 +1868,8 @@ export class PlaywrightBrowserRuntime implements BrowserRuntimePort {
       return ended;
     };
     session.on("Page.screencastFrame", (parameters) => {
-      if (!receiving) return;
+      // A frame that arrives once a hand-off began is the person's page.
+      if (!receiving || starting.handOff !== undefined) return;
       const frame = parameters as { readonly data?: unknown; readonly sessionId?: unknown };
       tail = tail.then(async () => {
         try {
@@ -1997,6 +2041,21 @@ export class PlaywrightBrowserRuntime implements BrowserRuntimePort {
     reason: BrowserRecordingHandOff,
   ): Promise<BrowserRuntimeRecording> | undefined {
     const owned = this.#contexts.get(contextId);
+    // A start not yet registered its screencast: the start ends it once it
+    // has, with this hand-off. One that has is cut below like any other.
+    const starting = owned?.startingRecording;
+    if (
+      owned?.recording === undefined &&
+      starting !== undefined &&
+      starting.handOff === undefined
+    ) {
+      starting.handOff = reason;
+      return new Promise((resolve) => {
+        starting.answer = (recording) => {
+          void recording.then(resolve, () => resolve({ status: "empty" }));
+        };
+      });
+    }
     const recording = owned?.recording;
     if (owned === undefined || recording === undefined) return undefined;
     owned.recording = undefined;

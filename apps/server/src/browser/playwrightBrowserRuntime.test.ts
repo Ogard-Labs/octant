@@ -959,6 +959,27 @@ describe("PlaywrightBrowserRuntime", () => {
     expect(recorder.looked()).toBe(1);
   });
 
+  it("ends a recording whose start a hand-off overtook as soon as the start is answered, and keeps no frame of the person's page", async () => {
+    const { letScreencastStart, recorder, runtime, session, starting } = await recordingHarness({
+      startFrame: false,
+      holdScreencastStart: true,
+    });
+    // The page is handed to the person while the screencast's start is still
+    // being answered: nothing is registered to cut yet.
+    const finished = runtime.handOffRecording(firstId, "sign-in");
+    expect(finished).toBeDefined();
+    letScreencastStart();
+    await starting;
+    expect(await finished).toEqual({ status: "empty" });
+    expect(session.send).toHaveBeenCalledWith("Page.stopScreencast");
+    // Nothing runs on through the hand-off, so nothing is left to stop.
+    const stopped = await runtime.act(firstId, action("record-stop"), new AbortController().signal);
+    expect(stopped.recording).toEqual({ status: "empty" });
+    // A frame the page paints once it is the person's is never looked at.
+    recorder.frame();
+    expect(recorder.looked()).toBe(0);
+  });
+
   it("takes no frame from the recorded tab once another is in front", async () => {
     const { checks, recorder, runtime } = await recordingHarness();
     await runtime.act(
@@ -1332,8 +1353,14 @@ async function recordingHarness(
     readonly startFrame?: boolean;
     /** Outside Strict the service asks for no frame check. */
     readonly checksFrames?: boolean;
+    /** The screencast's start is answered only once the test lets it. */
+    readonly holdScreencastStart?: boolean;
   } = {},
 ) {
+  let letScreencastStart = () => {};
+  const screencastStarts = new Promise<void>((resolve) => {
+    letScreencastStart = resolve;
+  });
   const { browser, contexts, pages, runtime } = harness();
   // The encoder's blank page opens in a context of its own with no network.
   const pageContext = vi.mocked(browser.newContext).getMockImplementation();
@@ -1382,6 +1409,9 @@ async function recordingHarness(
       // A page that does not repaint sends one frame as the screencast starts,
       // and starting a recording waits for it to be looked at.
       // It is a frame of the video, so a test that sends one more keeps two.
+      if (method === "Page.startScreencast" && options.holdScreencastStart === true) {
+        await screencastStarts;
+      }
       if (method === "Page.startScreencast" && options.startFrame !== false) {
         queueMicrotask(() =>
           frameListener()?.({
@@ -1420,7 +1450,7 @@ async function recordingHarness(
     },
     new AbortController().signal,
   );
-  if (options.startFrame === false) {
+  if (options.startFrame === false || options.holdScreencastStart === true) {
     // Registered once the screencast is asked for; the wait for a first frame follows.
     await vi.waitFor(() =>
       expect(session.send).toHaveBeenCalledWith("Page.startScreencast", expect.anything()),
@@ -1450,7 +1480,7 @@ async function recordingHarness(
       stopScreencast = listener;
     },
   };
-  return { checks, pages, recorder, runtime, session, starting };
+  return { checks, letScreencastStart, pages, recorder, runtime, session, starting };
 }
 
 let framesSent = 0;
