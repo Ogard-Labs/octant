@@ -7056,6 +7056,15 @@ describe("App", () => {
     expect(await screen.findByRole("region", { name: "Environment" })).toBeVisible();
     expect(shell).not.toHaveClass("shell--wide-context-open");
     expect(screen.queryByRole("region", { name: "Files" })).toBeNull();
+
+    // A tool opened another way asks for the panel, so the hold ends with it.
+    await user.keyboard("{Control>}k{/Control}");
+    const commands = await screen.findByRole("combobox", { name: "Search commands" });
+    await waitFor(() => expect(commands).toHaveFocus());
+    await user.keyboard("Open Files");
+    await user.keyboard("{Enter}");
+    expect(await screen.findByRole("region", { name: "Files" })).toBeVisible();
+    expect(shell).toHaveClass("shell--wide-context-open");
   });
 
   it.each([{ sidePanel: "shown" as const }, { sidePanel: "hidden" as const }])(

@@ -1731,7 +1731,7 @@ function LaunchedShell(
   >(undefined);
   const {
     dockVisible,
-    setDockVisible,
+    setDockVisible: setDockVisibleFlag,
     dockStatesByThread,
     setDockStatesByThread,
     fallbackDockState,
@@ -1767,12 +1767,20 @@ function LaunchedShell(
   // person had hidden whenever that panel held a tool. It holds for the
   // window, so moving to another thread does not show that thread's panel.
   const [panelHeldBack, setPanelHeldBack] = useState(false);
+  // Whatever shows or hides the dock means the panel too: a cited file, a
+  // written document, a device or the agent's Browser opens a tool the person
+  // must see, so each releases the hold. Environment's button holds the panel
+  // back again after asking.
+  const setDockVisible = useCallback(
+    (next: boolean) => {
+      setPanelHeldBack(false);
+      setDockVisibleFlag(next);
+    },
+    [setDockVisibleFlag],
+  );
   const setActivePaneDockVisible = useCallback(
     (next: boolean) => {
       if (next && startScreenRef.current) return;
-      // Whatever shows or hides the dock means the panel too; Environment's
-      // button holds it back again after asking.
-      setPanelHeldBack(false);
       setDockVisible(next);
     },
     [setDockVisible],
@@ -4421,7 +4429,6 @@ function LaunchedShell(
     if (next === offers) return;
     setWrittenDocumentsByThread((current) => new Map(current).set(key, next));
     if (!open) return;
-    setPanelHeldBack(false);
     setDockVisible(true);
     setDockStatesByThread((current) => openThreadUtilityTab(current, key, "document"));
   }, [
