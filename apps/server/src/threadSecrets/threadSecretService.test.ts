@@ -11,6 +11,7 @@ import {
   type ThreadSecretLifetime,
 } from "@octant/contracts/thread-secrets";
 import { Schema } from "effect";
+import { WEBHOOK_SECRET_CONSUMER } from "../automation/routineProposalTools";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { applyMigrations, MIGRATIONS } from "../persistence/migrations";
 import { Journal } from "../persistence/journal";
@@ -654,6 +655,52 @@ describe("a one-use handle", () => {
     ]);
   });
 
+  it("goes only to a consumer whose purpose it was requested for, which the card names", async () => {
+    const context = host();
+    // The consumer a webhook endpoint's secret is redeemed through.
+    const signing = WEBHOOK_SECRET_CONSUMER;
+    context.service.registerConsumer(signing);
+    const spend = (handle: string) =>
+      context.service.redeem({
+        consumerId: signing.id,
+        caller: context.caller,
+        handle,
+        signal: new AbortController().signal,
+      });
+    // A handle asked for something else is refused, and is not spent.
+    const other = handleOf(await grant(context, request({ delivery: "handle" })));
+    expect(
+      context.service.inspectHandle({
+        consumerId: signing.id,
+        caller: context.caller,
+        handle: other,
+        signal: new AbortController().signal,
+      }),
+    ).toEqual({ status: "refused", failure: "other-purpose" });
+    expect(await spend(other)).toEqual({ status: "refused", failure: "other-purpose" });
+    // Asking again with the purpose opens a card, rather than reissuing the
+    // secret that was given for something else.
+    const asked = context.service.request(
+      context.caller,
+      request({ delivery: "handle", purpose: "webhook-signing-secret" }),
+    );
+    expect(card(context.service).purpose).toBe("webhook-signing-secret");
+    expect(await save(context.service)).toEqual({ status: "accepted" });
+    const signingHandle = handleOf(decodeResult(await asked));
+    // A consumer with no purpose cannot spend it either: the person gave it as
+    // a signing secret, not for typing into a page.
+    context.service.registerConsumer(CONSUMER);
+    expect(
+      context.service.inspectHandle({
+        consumerId: CONSUMER.id,
+        caller: context.caller,
+        handle: signingHandle,
+        signal: new AbortController().signal,
+      }),
+    ).toEqual({ status: "refused", failure: "other-purpose" });
+    expect(await spend(signingHandle)).toMatchObject({ status: "redeemed", value: VALUE });
+  });
+
   it("is handed to one of two redeemers that race", async () => {
     const context = host();
     context.service.registerConsumer(CONSUMER);
@@ -919,6 +966,45 @@ describe("a secret lent to one command", () => {
     reference: "op://Private/Deploy/credential",
     freshEachUse: true,
   } as const;
+
+  it("never lends a secret asked for a purpose, even when the request named no delivery", async () => {
+    const context = host();
+    const asked = context.service.request(
+      context.caller,
+      decodeInput({
+        operation: "request-secret",
+        name: "WH",
+        label: "Signing secret",
+        kind: "token",
+        reason: "Sign the endpoint's deliveries.",
+        purpose: "webhook-signing-secret",
+      }),
+    );
+    // The card says it is a handle, which is true: no file and no variable.
+    expect(card(context.service)).toMatchObject({
+      delivery: "handle",
+      purpose: "webhook-signing-secret",
+    });
+    expect(await save(context.service)).toEqual({ status: "accepted" });
+    expect(decodeResult(await asked)).toMatchObject({ status: "saved", delivery: "handle" });
+    expect(existsSync(join(root, THREAD))).toBe(false);
+    expect(await lend(context, ["WH"])).toEqual({ status: "refused", failure: "unavailable" });
+    // A purpose with any other stated delivery is refused before a card opens.
+    expect(
+      await context.service.request(context.caller, {
+        ...decodeInput({
+          operation: "request-secret",
+          name: "WH2",
+          label: "Signing secret",
+          kind: "token",
+          reason: "Sign the endpoint's deliveries.",
+          delivery: "handle",
+          purpose: "webhook-signing-secret",
+        }),
+        delivery: "file",
+      }),
+    ).toMatchObject({ status: "refused" });
+  });
 
   it.each([
     ["Strict", { mode: "code", strict: true, commandsConfined: true }, "this-turn"],

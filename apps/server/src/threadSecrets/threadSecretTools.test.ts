@@ -364,6 +364,47 @@ describe("a command run with a secret", () => {
     expect(h.service.view("window", THREAD).requests).toMatchObject([{ delivery: "handle" }]);
   });
 
+  it("asks for a signing secret as a handle when only its own consumer is here, and no other handle", async () => {
+    const h = setup();
+    h.service.registerConsumer({
+      id: "webhook-secret",
+      label: "Webhook signing secret",
+      purpose: "webhook-signing-secret",
+    });
+    expect(
+      await h.operations.requestSecret({
+        name: "TOKEN",
+        label: "Token",
+        reason: "Publish.",
+        delivery: "handle",
+      }),
+    ).toMatchObject({ isError: true, result: { status: "refused" } });
+    void h.operations.requestSecret({
+      name: "WH",
+      label: "Signing secret",
+      reason: "Sign deliveries.",
+      purpose: "webhook-signing-secret",
+    });
+    expect(h.service.view("window", THREAD).requests).toMatchObject([
+      { name: "WH", delivery: "handle", purpose: "webhook-signing-secret" },
+    ]);
+  });
+
+  it("sends a signing secret nothing here can spend to Settings, never to a file", async () => {
+    const h = setup();
+    const answer = await h.operations.requestSecret({
+      name: "WH",
+      label: "Signing secret",
+      reason: "Sign deliveries.",
+      purpose: "webhook-signing-secret",
+    });
+    expect(answer).toMatchObject({ isError: true, result: { status: "refused" } });
+    const message = JSON.stringify(answer);
+    expect(message).toContain("Settings › Public entrance › Webhook endpoints");
+    expect(message).not.toContain("delivery file");
+    expect(h.service.view("window", THREAD).requests).toEqual([]);
+  });
+
   it("refuses an input that is not the operation's", async () => {
     const h = setup();
     await h.grant();

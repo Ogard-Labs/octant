@@ -50,6 +50,11 @@ export const MAX_AUTOMATION_DISPLAY_NAME_LENGTH = 255;
 /** A coordinator playbook's name, as long as a playbook name may be. */
 export const MAX_AUTOMATION_PLAYBOOK_NAME_LENGTH = 60;
 export const MAX_AUTOMATION_TASK_PROMPT_LENGTH = 8_192;
+/**
+ * The longest prompt a routine's run receives: its task with the event framed
+ * after it, or with its placeholders filled. A longer one is cut, never refused.
+ */
+export const AUTOMATION_DISPATCH_PROMPT_MAX_CHARS = 120_000;
 export const MAX_AUTOMATION_TARGET_SUMMARY_LENGTH = 2_048;
 export const MAX_AUTOMATION_FAILURE_MESSAGE_LENGTH = 1_024;
 export const MAX_AUTOMATION_NOTIFICATION_REFERENCES = 32;

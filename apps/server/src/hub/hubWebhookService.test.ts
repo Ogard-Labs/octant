@@ -1,5 +1,10 @@
 import { createHmac, generateKeyPairSync, sign } from "node:crypto";
-import type { HubMemberId, StableHostId, WebhookEndpointId } from "@octant/contracts";
+import type {
+  HubMemberId,
+  StableHostId,
+  WebhookDeliveryEnvelope,
+  WebhookEndpointId,
+} from "@octant/contracts";
 import { describe, expect, it } from "vitest";
 import type { HubStatePort, HubState } from "./hubStateStore";
 import { HubWebhookService } from "./hubWebhookService";
@@ -45,10 +50,12 @@ function setup(
 ) {
   const clock = { now: NOW };
   const forwarded: string[] = [];
+  const envelopes: WebhookDeliveryEnvelope[] = [];
   const woken: string[] = [];
   const identity = hubIdentity();
+  const state = memoryState();
   const service = new HubWebhookService({
-    state: memoryState(),
+    state,
     identity: () => identity,
     hubMemberId: () => HUB,
     serving: () => true,
@@ -60,6 +67,7 @@ function setup(
         return { status: "refused", kind: "busy" };
       }
       forwarded.push(envelope.deliveryId);
+      envelopes.push(envelope);
       return { status: "accepted" };
     },
     ...(options.members === undefined ? {} : { members: options.members }),
@@ -109,7 +117,7 @@ function setup(
         ],
       })),
     });
-  return { service, secret, clock, forwarded, woken, handEndpoints };
+  return { service, secret, clock, forwarded, envelopes, woken, handEndpoints, state };
 }
 
 function delivery(input: {
@@ -119,6 +127,8 @@ function delivery(input: {
   readonly body?: string;
   readonly endpointId?: string;
   readonly signature?: string;
+  readonly headers?: Readonly<Record<string, string>>;
+  readonly query?: string;
 }): PublicRequest {
   const body = Buffer.from(input.body ?? '{"ref":"refs/heads/main"}');
   const seconds = Math.floor(input.timestampMs / 1000);
@@ -133,11 +143,13 @@ function delivery(input: {
     params: { id: input.endpointId ?? ENDPOINT },
     method: "POST",
     path: `/hooks/${input.endpointId ?? ENDPOINT}`,
+    query: input.query ?? "",
     headers: new Map([
       ["webhook-id", input.id],
       ["webhook-timestamp", String(seconds)],
       ["webhook-signature", `v1,${signature}`],
       ["content-type", "application/json"],
+      ...Object.entries(input.headers ?? {}),
     ]),
     principal: { kind: "webhook", endpointId: input.endpointId ?? ENDPOINT },
     readBody: async (maxBytes) =>
@@ -189,6 +201,7 @@ function stripeDelivery(input: {
     params: { id: STRIPE_ENDPOINT },
     method: "POST",
     path: `/hooks/${STRIPE_ENDPOINT}`,
+    query: "",
     headers: new Map([
       ["stripe-signature", `t=${seconds},v1=${signature}`],
       ["content-type", "application/json"],
@@ -280,9 +293,197 @@ describe("webhook receipt on the hub", () => {
     );
     expect(unknown.status).toBe(404);
     const large = await service.handle(
-      delivery({ secret, id: "m", timestampMs: NOW, body: "x".repeat(256 * 1024 + 1) }),
+      delivery({ secret, id: "m", timestampMs: NOW, body: "x".repeat(1024 * 1024 + 1) }),
     );
     expect(large.status).toBe(413);
+  });
+
+  it("queues a one-mebibyte body and refuses one byte more", async () => {
+    const { service, secret } = setup({ forward: "unreachable" });
+    const body = (length: number) => JSON.stringify({ text: "x".repeat(length - 11) });
+    expect(Buffer.byteLength(body(1024 * 1024))).toBe(1024 * 1024);
+    const largest = await service.handle(
+      delivery({ secret, id: "largest", timestampMs: NOW, body: body(1024 * 1024) }),
+    );
+    expect(largest.status).toBe(202);
+    const over = await service.handle(
+      delivery({ secret, id: "over", timestampMs: NOW, body: body(1024 * 1024 + 1) }),
+    );
+    expect(over.status).toBe(413);
+    expect(service.status().queued).toBe(1);
+  });
+
+  it("counts forwarded headers and the query against the queue's bytes, not only the body", async () => {
+    const { service, secret, state } = setup({ forward: "unreachable" });
+    const headers = Object.fromEntries(
+      Array.from({ length: 60 }, (_, index) => [`x-extra-${index}`, "h".repeat(4000)]),
+    );
+    const answer = await service.handle(
+      delivery({ secret, id: "heavy", timestampMs: NOW, body: "{}", headers, query: "q=1" }),
+    );
+    expect(answer.status).toBe(202);
+    expect(state.load().webhookHub?.queue[0]?.bytes).toBeGreaterThan(60 * 4000);
+  });
+
+  it("counts a queued delivery by what its state file holds, the body as base64", async () => {
+    const { service, secret, state } = setup({ forward: "unreachable" });
+    const answer = await service.handle(
+      delivery({
+        secret,
+        id: "big",
+        timestampMs: NOW,
+        body: JSON.stringify({ t: "x".repeat(300_000) }),
+      }),
+    );
+    expect(answer.status).toBe(202);
+    const queued = state.load().webhookHub?.queue[0];
+    expect(queued?.bytes).toBeGreaterThanOrEqual(
+      Buffer.byteLength(JSON.stringify(queued?.envelope)),
+    );
+  });
+
+  it("says what it left out when the query or a header passes its bound, never silently", async () => {
+    const { service, secret, envelopes } = setup({ forward: "accepted" });
+    const headers = {
+      "x-long": "h".repeat(4097),
+      ...Object.fromEntries(Array.from({ length: 70 }, (_, index) => [`x-extra-${index}`, "1"])),
+    };
+    const answer = await service.handle(
+      delivery({
+        secret,
+        id: "too-much",
+        timestampMs: NOW,
+        query: `q=${"x".repeat(4100)}`,
+        headers,
+      }),
+    );
+    expect(answer.status).toBe(202);
+    await service.tick();
+    const sent = envelopes.at(-1);
+    expect(sent?.query).toBeUndefined();
+    expect(sent?.cut).toEqual(["headers", "query"]);
+    const plain = await service.handle(
+      delivery({ secret, id: "within", timestampMs: NOW + 1, query: "q=1", body: '{"n":2}' }),
+    );
+    expect(plain.status).toBe(202);
+    await service.tick();
+    expect(envelopes.at(-1)?.cut).toBeUndefined();
+  });
+
+  it("says the query was left out when a member's entrance left it behind", async () => {
+    const { service, secret, envelopes } = setup({ forward: "accepted" });
+    const answer = await service.handle({
+      ...delivery({ secret, id: "forwarded", timestampMs: NOW }),
+      queryLeftOut: true,
+    });
+    expect(answer.status).toBe(202);
+    await service.tick();
+    expect(envelopes.at(-1)?.cut).toEqual(["query"]);
+  });
+
+  it("forwards the query and ordinary headers, never a cookie or a credential-named header", async () => {
+    const { service, secret, envelopes, state } = setup({ forward: "accepted" });
+    const answer = await service.handle(
+      delivery({
+        secret,
+        id: "with-extras",
+        timestampMs: NOW,
+        query: "source=ci&token=never-forwarded",
+        headers: {
+          "user-agent": "Sender/1",
+          "x-request-source": "nightly",
+          "set-cookie": "session=never",
+          "x-api-key": "never-forwarded",
+          "x-auth-token": "never-forwarded",
+          "x-client-secret": "never-forwarded",
+        },
+      }),
+    );
+    expect(answer.status).toBe(202);
+    expect(JSON.stringify(state.load().webhookHub?.queue)).not.toContain("never");
+    await service.tick();
+    const sent = envelopes.at(-1);
+    expect(sent?.query).toBe("source=ci");
+    expect(sent?.headers).toMatchObject({
+      "user-agent": "Sender/1",
+      "x-request-source": "nightly",
+      "content-type": "application/json",
+      "webhook-signature": expect.stringMatching(/^v1,/),
+    });
+    expect(Object.keys(sent?.headers ?? {})).not.toEqual(expect.arrayContaining(["set-cookie"]));
+    expect(JSON.stringify(sent?.headers)).not.toContain("never");
+  });
+
+  it("forwards a header named __proto__ as its own key and leaves nothing out for it", async () => {
+    const { service, secret, envelopes, state } = setup({ forward: "accepted" });
+    // Parsed, so `__proto__` is an own key here as it is in a request's headers.
+    const headers = JSON.parse('{"__proto__":"sent-as-a-header","x-request-source":"nightly"}');
+    const answer = await service.handle(
+      delivery({ secret, id: "proto", timestampMs: NOW, headers }),
+    );
+    expect(answer.status).toBe(202);
+    expect(JSON.stringify(state.load().webhookHub?.queue)).toContain("sent-as-a-header");
+    await service.tick();
+    const sent = envelopes.at(-1);
+    expect(Object.hasOwn(sent?.headers ?? {}, "__proto__")).toBe(true);
+    expect(sent?.headers["__proto__"]).toBe("sent-as-a-header");
+    expect(sent?.cut).toBeUndefined();
+  });
+
+  it("checks a signed-body delivery on its named header, mints its id, and never forwards that header among the others", async () => {
+    const { service, envelopes } = setup({ forward: "accepted" });
+    const endpointId = "HHHHHHHHHHHHHHHHHHHHHH" as WebhookEndpointId;
+    const secret = "the-senders-own-secret-0123";
+    const format = { header: "x-hook-digest", encoding: "base64", prefix: "" } as const;
+    service.receiveEndpoints(SPOKE, {
+      endpoints: [
+        {
+          endpointId,
+          spokeMemberId: SPOKE,
+          scheme: "hmac-sha256",
+          signature: format,
+          sealedSecrets: [
+            sealWebhookSecret({
+              secret,
+              endpointId,
+              recipientMemberId: HUB as HubMemberId,
+              recipientPublicKey: service.sealingKey().sealingPublicKey,
+            }),
+          ],
+        },
+      ],
+    });
+    const body = Buffer.from('{"status":"paid"}');
+    const send = (signature: string, method = "PATCH") =>
+      service.handle({
+        route: "webhook",
+        params: { id: endpointId },
+        method,
+        path: `/hooks/${endpointId}`,
+        query: "",
+        headers: new Map([
+          ["x-hook-digest", signature],
+          ["content-type", "application/json"],
+        ]),
+        principal: { kind: "webhook", endpointId },
+        readBody: async () => ({ status: "read", bytes: body }),
+        signal: new AbortController().signal,
+      });
+    const good = createHmac("sha256", secret).update(body).digest("base64");
+    expect((await send(good)).status).toBe(202);
+    expect((await send(createHmac("sha256", "another").update(body).digest("base64"))).status).toBe(
+      401,
+    );
+    // A sender that sends the same body again gets a fresh id: only a replay key judges a repeat.
+    expect((await send(good, "PUT")).status).toBe(202);
+    await service.tick();
+    const sent = envelopes.filter((envelope) => String(envelope.endpointId) === endpointId);
+    expect(sent).toHaveLength(2);
+    expect(sent.map((envelope) => envelope.method)).toEqual(["PATCH", "PUT"]);
+    expect(sent[0]?.deliveryId).toMatch(/^[0-9a-f]{32}$/);
+    expect(sent[0]?.deliveryId).not.toBe(sent[1]?.deliveryId);
+    expect(sent[0]?.signature).toBe(good);
+    expect(sent[0]?.headers).toEqual({ "content-type": "application/json" });
   });
 
   it("takes sixty deliveries a minute on one endpoint and answers the next with 429", async () => {

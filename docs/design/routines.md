@@ -164,12 +164,10 @@ Chat still take no app-managed tools.
   The Webhook source a spoke contributes for its own endpoints
   ([Webhook triggers](hub-and-spokes.md#webhook-triggers)) reads an
   endpoint's unread deliveries. Its optional keys `when-1` to `when-32` are
-  conditions, each `<expression> <test>`. An expression is `body.<path>` or
-  `headers.<name>` (lower case) for a header the hub carries to a routine,
-  which is `content-type` or `x-github-event`: the hub forwards only the
-  headers its schemes sign or name, and the spoke keeps none of those that
-  only prove a delivery. Save refuses a condition, fold key or replay key on
-  any other header or on a query value, and names it; a path segment ending in
+  conditions, each `<expression> <test>`. An expression is `body.<path>`,
+  `headers.<name>` (lower case) or `query.<name>`. The spoke keeps none of
+  the headers that only prove a delivery, so Save refuses a condition, fold
+  key or replay key on one of them, and names it; a path segment ending in
   `[]` applies the rest of the path to each element of an array. A test is
   `is a, b`, `is-not a, b` (for a `[]` path, no element equals one),
   `starts-with text` or `exists`, exact and case-sensitive. A JSON body is
@@ -214,7 +212,7 @@ Chat still take no app-managed tools.
   dedupe keys and fold records are never dropped. The order is age, then replay key,
   then conditions, then folding. The routine's detail lists the endpoint's
   recent deliveries with their outcomes; opening one shows its method,
-  content type, kept headers and body (cut at 64 KiB) as plain
+  content type, kept headers, kept query and body (cut at 64 KiB) as plain
   text and, when it started a run of this routine, the prompt that run
   received, for the host's own person only
   ([Webhook triggers](hub-and-spokes.md#webhook-triggers)). The routine's detail counts the deliveries
@@ -222,6 +220,29 @@ Chat still take no app-managed tools.
   or a re-arm starts the count again); the count is rebuilt from the
   journaled checkpoints, so it adds nothing to the journal. An unknown key or an unreadable value binds no source, so Save
   refuses it and a stored routine with one stops as `source-unavailable`.
+  So does a condition, `fold-by` or replay-key placeholder that names a value
+  no delivery the routine reads carries, and Save says why: a header the
+  public entrance drops (`authorization`, `proxy-authorization`, `cookie`,
+  `forwarded`, `x-real-ip`, `host`, every `x-forwarded-*` and the hop-by-hop
+  ones, one list the entrance itself reads), a header that only proves a
+  delivery (`webhook-id`, `webhook-timestamp`, `webhook-signature`,
+  `x-hub-signature-256`, `x-github-delivery`, `stripe-signature`), or a
+  header or query name that marks a credential. That refusal keeps two hard
+  lines ([Hard lines](../architecture.md#hard-lines)): providers report
+  capabilities honestly and fail closed, since such a condition could never
+  match, and Octant never journals a secret value, so a credential never
+  reaches a run. Every other header the
+  sender sent (up to 64, each value up to 4,096 characters) and the query
+  (up to 4,096 characters, the first value of a repeated name) reach the
+  routine. A longer query, a longer header value, a header past the 64th
+  or one with a malformed name is left out whole, and the run's data names
+  `query` or `headers` in its `cut` list, so nothing goes silently. These
+  three bounds limit what a stranger's request carries into the hub's state,
+  its forward to the spoke and the run; they are bounds on outside input and
+  limit no action of the person or an agent. An `hmac-sha256` endpoint signs only the body: its query and
+  headers are not signed, so a captured delivery can be sent again with any
+  of them, and the editor says so under the endpoint until the routine has a
+  replay key.
   A source's identity covers what it reads, and an edit that keeps the
   identity keeps the checkpoint with no Review and re-arm (maintainer
   decision, 2026-12-07). The GitHub and Linear identities cover every
@@ -292,7 +313,68 @@ Chat still take no app-managed tools.
   gaps remain visible. No policy reconstructs intermediate offline assignment
   changes or unseen CI attempts. Event metadata enters the ordinary Work or
   Code turn as framed external data and is recorded for exact-input recovery;
-  it cannot edit the task or grant permissions. Cancellation, history, run
+  it cannot edit the task or grant permissions. An event's data holds up to
+  120,000 characters, which bounds the outside data a pending event journals;
+  a larger delivery is shrunk and the paths cut are named in the data's `cut`
+  list. The prompt a run receives holds up to 120,000
+  (`AUTOMATION_DISPATCH_PROMPT_MAX_CHARS`), room for a large delivery whole
+  while a turn stays well inside a model's context: a task holds at most
+  8,192 characters, which leaves 111,806 for the framed event after the blank
+  line between them. Both are bounds on outside input and limit no action of
+  the person or an agent. A longer prompt is cut, never refused: a task with
+  no placeholder sends the framed event, which loses its end; a task with
+  placeholders sends only their values, whose longest lose their ends and then
+  whole values are left out from the last. The prompt bound's cuts are marked
+  in place, `[cut: N characters]` in the event and `[value left out]` for a
+  whole value, rather than in the data's `cut` list, which sits inside the
+  data being cut. A
+  webhook routine's task may name placeholders: `{{body.<path>}}`,
+  `{{headers.<name>}}` and `{{query.<name>}}` fill with one value of the
+  delivery (an object or list as indented JSON), and `{{body}}`,
+  `{{headers}}`, `{{query}}` and `{{request}}` with the whole of each. Each
+  filled value is framed as untrusted data, a sentence after the task says
+  so, a missing value fills empty and is named after the task, and text in
+  braces that is no placeholder stays as written. The filled task carries the
+  data's `cut` list too: it names each part that was cut or lost (headers,
+  query, body) in the host's words, never the sender's own names; a
+  placeholder that reads such a part and found nothing is named as one the
+  delivery may have had, never as one it lacked, and one that found a value
+  there is named as possibly incomplete. A list at its bound counts as
+  touching every part, and a part emptied whole is listed ahead of the paths
+  inside the body, so it is never the entry the bound drops. A run started by hand with
+  no delivery fills every placeholder empty and says it was started by hand,
+  so no placeholder reaches the agent as raw text. A run a delivery starts
+  runs at the routine's level like any other run, and under Strict it asks
+  exactly as any run at that level asks
+  ([Guardrail levels and Strict](approvals.md#guardrail-levels-and-strict)).
+  The delivery's text, every filled placeholder included, is outside content
+  and reaches the agent marked and framed as such, in a new thread or the
+  routine's own. Only the filled values reach
+  the run when the task names a placeholder; otherwise the whole framed
+  delivery follows the task. A delivery larger than the event's bound is
+  shrunk, its longest strings cut first (only where cutting makes it
+  shorter) and then the tails of its largest lists, each marked, with the cut
+  paths listed in the data. A number keeps the exact text the sender wrote,
+  in event data and a filled placeholder (`1234567890123456789`, `1e400` and
+  `1.0` stay as sent), and conditions, fold keys and replay keys compare that
+  text, so `is 1` does not match a sender's `1.0`. When a delivery's kept copy is gone, its method is
+  still known and its headers, query and body are marked lost rather than
+  guessed. The framed event's cut marker counts everything left out of the
+  delivery's data. A pending
+  event's data is journaled on the look that first records it; later looks
+  and a claimed run's copy of the checkpoint journal its digest, the projection keeps the data from the first look, and
+  a digest no earlier look matches is a lost window that waits for Review. Its
+  reason is `events-lost`, set when the projection is rebuilt and never
+  journaled: re-arm's baseline skips what the source still holds, so such a
+  delivery never runs. An older paired
+  client cannot read that reason and fails the routine list or detail that
+  holds it, as it does a 17-key trigger. A claimed run and its look are journaled as one unit,
+  so a host that stops between them keeps neither and the source still holds
+  the delivery for the next look; an ordinary stop loses no delivery. A run
+  without its look comes only from a journal written before digests, whose
+  run copy still carries each pending delivery's data for the repaired look. Home's summary
+  of a routine keeps an event's data only when it is at most 2,048 characters
+  and not a webhook delivery's, so Home can read the branch a CI event names. Cancellation, history, run
   authority and first-turn idempotency stay with the existing routine path.
   Home's CI failures widget remains a read-only draft producer and adds
   no CI poll. Its bounded routine-history read shows existing routine work and

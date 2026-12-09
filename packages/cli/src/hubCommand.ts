@@ -5,6 +5,8 @@ import {
   HUB_GRANT_ITEMS,
   PEER_READ_THREADS_DEPTHS,
   PUBLIC_FUNNEL_PORTS,
+  publicEntranceDropsHeader,
+  signatureHeaderDroppedMessage,
   type AppReleaseRing,
   type HubAutoApplyKind,
   type HubGrantItem,
@@ -96,13 +98,19 @@ export type HubCliCommand =
   /**
    * This spoke's webhook endpoints; a new or rotated endpoint's secret is
    * printed once. Stripe mints its own secret, which `secret` reads from
-   * standard input.
+   * standard input; a signed-body (`hmac-sha256`) endpoint takes its sender's
+   * the same way, and names the header, encoding and prefix it checks.
    */
   | {
       readonly action: "webhook";
       readonly mode: "create";
-      readonly scheme: "standard-webhooks" | "github" | "stripe";
+      readonly scheme: "standard-webhooks" | "github" | "stripe" | "hmac-sha256";
       readonly label: string;
+      readonly signature?: {
+        readonly header: string;
+        readonly encoding: "hex" | "base64";
+        readonly prefix: string;
+      };
     }
   | { readonly action: "webhook"; readonly mode: "list" }
   | {
@@ -371,16 +379,50 @@ export function resolveHubCliCommand(
           ? { action, mode, endpointId }
           : undefined;
       }
-      if (mode !== "create" || rest.length !== 1 || !only("scheme", "label")) return undefined;
+      if (
+        mode !== "create" ||
+        rest.length !== 1 ||
+        !only("scheme", "label", "signature-header", "signature-encoding", "signature-prefix")
+      ) {
+        return undefined;
+      }
       const scheme = flags.scheme ?? "standard-webhooks";
       const label = flags.label ?? "Webhook";
       if (
-        (scheme !== "standard-webhooks" && scheme !== "github" && scheme !== "stripe") ||
+        (scheme !== "standard-webhooks" &&
+          scheme !== "github" &&
+          scheme !== "stripe" &&
+          scheme !== "hmac-sha256") ||
         typeof label !== "string"
       ) {
         return undefined;
       }
-      return { action, mode, scheme, label };
+      const header = flags["signature-header"];
+      const encoding = flags["signature-encoding"] ?? "hex";
+      const prefix = flags["signature-prefix"] ?? "";
+      if (scheme !== "hmac-sha256") {
+        return header === undefined &&
+          flags["signature-encoding"] === undefined &&
+          flags["signature-prefix"] === undefined
+          ? { action, mode, scheme, label }
+          : undefined;
+      }
+      if (
+        typeof header !== "string" ||
+        !/^[A-Za-z0-9!#$%&'*+^_`|~.-]{1,128}$/.test(header) ||
+        (encoding !== "hex" && encoding !== "base64") ||
+        typeof prefix !== "string" ||
+        !/^[\x21-\x7e]{0,32}$/.test(prefix)
+      ) {
+        return undefined;
+      }
+      return {
+        action,
+        mode,
+        scheme,
+        label,
+        signature: { header: header.toLowerCase(), encoding, prefix },
+      };
     }
     case "relay": {
       const [mode, deviceId] = rest;
@@ -823,7 +865,7 @@ async function runWebhookSecret(input: Input, endpointId: string, secret: string
   }
   input.stdout.write(
     field(response.body, "published") === true
-      ? "The endpoint takes Stripe's deliveries now.\n"
+      ? "The endpoint checks its deliveries with this secret now.\n"
       : "The secret is kept; the hub has not taken it yet, and this computer tries again shortly.\n",
   );
   return 0;
@@ -862,11 +904,19 @@ async function runWebhook(
     input.stdout.write("The endpoint is removed; its URL answers nothing now.\n");
     return 0;
   }
+  if (command.mode === "create" && command.signature !== undefined) {
+    const header = command.signature.header;
+    if (publicEntranceDropsHeader(header)) {
+      input.stderr.write(`${signatureHeaderDroppedMessage(header)}\n`);
+      return 1;
+    }
+  }
   const response =
     command.mode === "create"
       ? await post(input, "/api/desktop/hub/webhooks/create", {
           scheme: command.scheme,
           label: command.label,
+          ...(command.signature === undefined ? {} : { signature: command.signature }),
         })
       : await post(input, "/api/desktop/hub/webhooks/rotate", { endpointId: command.endpointId });
   if (isOk(response, "awaiting-secret")) {
@@ -889,6 +939,12 @@ async function runWebhook(
       `Path on your hub's public address  ${String(field(response.body, "path"))}`,
       `Secret  ${String(field(response.body, "secret"))}`,
       "Give the sender the full URL and this secret now. Octant does not show the secret again.",
+      ...(command.mode === "create" && command.scheme === "hmac-sha256"
+        ? [
+            "If the sender makes its own secret instead, run this and paste it on standard input:",
+            `  octant hub webhook secret ${String(field(response.body, "endpointId"))}`,
+          ]
+        : []),
       ...(field(response.body, "published") === true
         ? []
         : ["The hub has not taken the endpoint yet; this computer tries again shortly."]),

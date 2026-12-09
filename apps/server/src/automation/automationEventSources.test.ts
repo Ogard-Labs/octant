@@ -96,9 +96,13 @@ async function fixture(
   const commands = new AutomationCommandService({ store, projection, hostId: "local", clock: now });
   const offers = vi.fn();
   let failLedger = false;
+  // Journals written before a claim and its look became one unit could hold
+  // the run without the look; this replays that split for the repair path.
+  let splitClaims = false;
   const scheduler = new AutomationSchedulerService({
     store: {
       ...store,
+      transaction: (body) => (splitClaims ? body() : store.transaction(body)),
       appendOccurrenceLedger: (input) => {
         if (failLedger) {
           failLedger = false;
@@ -224,6 +228,9 @@ async function fixture(
     },
     failLedger: () => {
       failLedger = true;
+    },
+    splitClaims: () => {
+      splitClaims = true;
     },
     revoke: () => {
       allowed = false;
@@ -353,9 +360,40 @@ describe("durable routine integration polling", () => {
     f.sources.stop();
   });
 
-  it("repairs a run-first crash without a second run or automatic allowance debit", async () => {
+  it("keeps a delivery first seen on a look that stopped between its claim and its record, with no re-arm", async () => {
     const f = await fixture();
     await f.poll([]);
+    const large = (id: string) => ({
+      ...event(id),
+      data: JSON.stringify({ body: `${id}-${"x".repeat(5_000)}` }),
+    });
+    // The host stops after the claimed run is written and before its look is.
+    f.failLedger();
+    f.begin([large("first"), large("second")]);
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(f.projection.listRuns({ automationId: f.definition.id, limit: 10 }).runs).toHaveLength(
+      0,
+    );
+    expect(hydrateAutomationProjection({ store: f.store, projection: f.projection })).toBe("ok");
+    expect(f.projection.listRuns({ automationId: f.definition.id, limit: 10 }).runs).toHaveLength(
+      0,
+    );
+    f.scheduler.runPass();
+    await f.poll([large("first"), large("second")]);
+    expect(f.projection.listRuns({ automationId: f.definition.id, limit: 10 }).runs).toHaveLength(
+      1,
+    );
+    expect(f.projection.getEventSource(f.definition.id)).toMatchObject({
+      phase: "watching",
+      automaticStarts: 1,
+      pending: [{ id: "second", data: JSON.stringify({ body: `second-${"x".repeat(5_000)}` }) }],
+    });
+    f.sources.stop();
+  });
+  it("repairs a run-first crash a journal written before kept, without a second run or automatic allowance debit", async () => {
+    const f = await fixture();
+    await f.poll([]);
+    f.splitClaims();
     f.failLedger();
     f.begin([event("new")]);
     await vi.waitFor(() =>
@@ -370,6 +408,37 @@ describe("durable routine integration polling", () => {
     expect(f.projection.listRuns({ automationId: f.definition.id, limit: 10 }).runs).toHaveLength(
       1,
     );
+    f.sources.stop();
+  });
+  it("journals a delivery first seen on the look that claims a run once, and rebuilds it on replay", async () => {
+    const f = await fixture();
+    await f.poll([]);
+    const large = (id: string) => ({
+      ...event(id),
+      data: JSON.stringify({ body: `${id}-${"x".repeat(5_000)}` }),
+    });
+    await f.poll([large("first"), large("second")]);
+    expect(f.projection.listRuns({ automationId: f.definition.id, limit: 10 }).runs).toHaveLength(
+      1,
+    );
+    const pending = f.projection.getEventSource(f.definition.id)?.pending ?? [];
+    expect(pending).toHaveLength(1);
+    const waiting = pending[0];
+    if (waiting === undefined) throw new Error("Expected a pending delivery");
+    const replay = f.store.replayAll();
+    if (replay.status !== "ok") throw new Error(replay.status);
+    const journal = JSON.stringify(replay.events);
+    expect(journal.split(`${waiting.id}-${"x".repeat(5_000)}`).length - 1).toBe(1);
+    expect(hydrateAutomationProjection({ store: f.store, projection: f.projection })).toBe("ok");
+    expect(f.projection.getEventSource(f.definition.id)?.pending).toEqual([waiting]);
+    // A summary names the run's event; its data stays with the run.
+    const summary = f.projection.listSummaries({
+      hostId: f.definition.hostId,
+      mode: "all",
+      limit: 10,
+    }).items[0];
+    expect(summary?.latestEventRun?.event.label).toBeDefined();
+    expect(summary?.latestEventRun?.event.data).toBe("");
     f.sources.stop();
   });
   it("does not commit a late observation after source authority is revoked or the owner stops", async () => {
@@ -783,8 +852,14 @@ describe("durable routine integration polling", () => {
     const run = f.projection.activeRun(routine.id);
     expect(run?.occurrence).toMatchObject({
       kind: "integration-event",
-      source: { event: { label: "GitHub push delivery (latest of 3)", data: '{"n":2}' } },
+      source: { event: { label: "GitHub push delivery (latest of 3)" } },
     });
+    // The run reads the latest of the three.
+    expect(
+      run?.occurrence.kind === "integration-event"
+        ? (JSON.parse(run.occurrence.source.event.data) as { readonly body?: unknown }).body
+        : undefined,
+    ).toBe('{"n":2}');
     for (let i = 3; i < 23; i += 1) expect(f.deliver(i)).toEqual({ status: "accepted" });
     f.sources.stop();
   });

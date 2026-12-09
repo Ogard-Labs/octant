@@ -180,6 +180,10 @@ function SecretCard(
     <View style={[styles.card, { borderColor: colors.border }]} testID="mobile-thread-secret-card">
       <Text style={[mobileTypography.section, { color: colors.textPrimary }]}>{card.label}</Text>
       <Text style={[mobileTypography.body, { color: colors.textPrimary }]}>{card.reason}</Text>
+      {card.purpose === "webhook-signing-secret" ? (
+        // The host's words, not the agent's.
+        <Text style={caption}>{MOBILE_COPY.webhookSigningPurpose}</Text>
+      ) : null}
       {url === undefined ? null : (
         <Pressable
           accessibilityRole="link"

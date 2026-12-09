@@ -12,6 +12,7 @@ import { createHash } from "node:crypto";
 import { chmodSync, mkdirSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { Schema } from "effect";
+import { WEBHOOK_LEFT_OUT_PARTS } from "@octant/contracts";
 import type { WebhookRequest } from "@octant/domain";
 import { writeOwnerOnly } from "../remote/selfMadeListenerCertificate";
 
@@ -28,6 +29,7 @@ const StoredWebhookRequest = Schema.Struct({
   headers: Schema.Record(Schema.String, Schema.String),
   query: Schema.optionalKey(Schema.Record(Schema.String, Schema.String)),
   body: Schema.optionalKey(Schema.String),
+  cut: Schema.optionalKey(Schema.Array(Schema.Literals(WEBHOOK_LEFT_OUT_PARTS))),
 });
 const decodeStored = Schema.decodeUnknownSync(StoredWebhookRequest);
 const decodeStoredCopy = Schema.decodeUnknownSync(

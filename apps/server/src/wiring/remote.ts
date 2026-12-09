@@ -105,6 +105,7 @@ import {
   isAgentRunActiveStatus,
   readPairingCode,
   rosterMemberWebOrigin,
+  webhookNumbersKeepSenderText,
 } from "@octant/domain";
 import {
   createRemoteGateway,
@@ -1524,6 +1525,12 @@ export function wireRemote(deps: RemoteDependencies) {
     record: recordHubMembership,
     now: Date.now,
   });
+  // Every supported runtime keeps a number's text; one that does not still
+  // reads deliveries, with plain numbers, so say it once rather than per delivery.
+  if (!webhookNumbersKeepSenderText())
+    console.warn(
+      "This runtime cannot keep a webhook number's exact text; ids past 2^53 lose their last digits in conditions, keys and placeholders.",
+    );
   const spokeWebhooks = new SpokeWebhookService({
     state: hubStateStore,
     publicGranted: () => spokeLinkService.hubMayUse("public").status === "allowed",
@@ -1544,7 +1551,9 @@ export function wireRemote(deps: RemoteDependencies) {
   webhookEndpointSlot.bind({
     view: () => spokeWebhooks.view(),
     create: (input) => spokeWebhooks.create(input),
+    setSecret: (endpointId, secret, asked) => spokeWebhooks.setSecret(endpointId, secret, asked),
     remove: (endpointId) => spokeWebhooks.remove(endpointId),
+    endpointIds: (endpointId) => spokeWebhooks.endpointIds(endpointId),
     deliveryLog: (endpointId) => spokeWebhooks.deliveryLog(endpointId),
     deliveryDetail: (endpointId, deliveryId) =>
       spokeWebhooks.deliveryDetail(endpointId, deliveryId),

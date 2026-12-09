@@ -58,7 +58,10 @@ import {
   decodeWorkTurnRequestId,
   LOCAL_HOST_ID,
   type UtcTimestamp,
+  type WebhookSignatureFormat,
   type WebhookSignatureScheme,
+  WEBHOOK_PASTED_SECRET_SCHEMES,
+  signatureHeaderDroppedMessage,
   type WorkThreadId,
   type OctantMode,
   type ProjectId,
@@ -141,6 +144,7 @@ import {
   makePushPlatformCredentialBrokerClient,
 } from "../providers/credentialBrokerClient";
 import type { RememberedThreadSecrets } from "../threadSecrets/rememberedThreadSecrets";
+import { webhookSecretCard, type ThreadSecretTurnFacts } from "./threadSecrets";
 import { createHubStateStore } from "../hub/hubStateStore";
 import {
   readDeviceAccessLevel,
@@ -197,6 +201,8 @@ export type AutomationDependencies = {
   >;
   readonly rememberedThreadSecrets?: RememberedThreadSecrets | undefined;
   readonly hostSiblingThreadsSlot?: Pick<HostSiblingThreadsSlot, "currentRemote" | "onRemoteBound">;
+  /** Lets a Code turn's routine tool spend a secret-card handle on a webhook endpoint's secret. */
+  readonly threadSecretFacts?: Pick<ThreadSecretTurnFacts, "service" | "windowCurrent">;
 } & Pick<ServerStart, "persistence" | "options"> &
   Pick<
     AuthorityWiring,
@@ -242,6 +248,7 @@ export interface WebhookEndpointPort {
   readonly create: (input: {
     readonly scheme: WebhookSignatureScheme;
     readonly label: string;
+    readonly signature?: WebhookSignatureFormat;
   }) => Promise<
     | {
         readonly status: "created";
@@ -256,10 +263,24 @@ export interface WebhookEndpointPort {
       }
     | {
         readonly status: "refused";
-        readonly kind: "public-not-granted" | "unknown-endpoint" | "full";
+        readonly kind:
+          | "public-not-granted"
+          | "unknown-endpoint"
+          | "full"
+          | "missing-signature-format"
+          | "signature-header-dropped";
       }
   >;
+  readonly setSecret: (
+    endpointId: string,
+    secret: string,
+    asked?: { readonly threadId: string; readonly confirmedOnCard: boolean },
+  ) => Promise<
+    | { readonly status: "set"; readonly published: boolean }
+    | { readonly status: "refused"; readonly kind: string }
+  >;
   readonly remove: (endpointId: string) => Promise<unknown>;
+  readonly endpointIds: (endpointId: string) => ReadonlyArray<string>;
   readonly publicOrigin: () => string | undefined;
   readonly deliveryLog: NonNullable<AutomationRouteDependencies["webhookDeliveries"]>["log"];
   readonly deliveryDetail: NonNullable<AutomationRouteDependencies["webhookDeliveries"]>["detail"];
@@ -1604,7 +1625,10 @@ export function wireAutomation(deps: AutomationDependencies) {
     readThread,
     routineRun,
     askPerson,
-  }: Parameters<Parameters<typeof contributeServerCodeTools>[0]>[0]) => {
+    operationId,
+  }: Parameters<Parameters<typeof contributeServerCodeTools>[0]>[0] & {
+    readonly operationId?: string;
+  }) => {
     const turn = {
       windowId,
       thread: { id: String(thread.id), mode: "code" as const, projectId: String(thread.projectId) },
@@ -1621,10 +1645,37 @@ export function wireAutomation(deps: AutomationDependencies) {
           permissionModeOf(persistence.readCodeThread(thread.id) ?? thread),
         ),
       );
+    // A secret card's handle is the turn's own: only a person's turn on this
+    // host, which could have answered the card, may spend one.
+    const secretFacts = deps.threadSecretFacts;
+    const webhookSecrets =
+      turn.isAutomationOrigin || operationId === undefined || secretFacts === undefined
+        ? undefined
+        : webhookSecretCard(secretFacts.service, {
+            windowId: String(windowId),
+            threadId: String(thread.id),
+            turnId: operationId,
+            authority: () => {
+              const now = readThread();
+              return now === undefined ||
+                now.lifecycle !== "active" ||
+                now.executionPolicy === "plan" ||
+                String(now.projectId) !== String(thread.projectId) ||
+                !secretFacts.windowCurrent(windowId)
+                ? undefined
+                : {
+                    mode: "code",
+                    strict: resolveThreadStrict(String(thread.id)),
+                    commandsConfined: false,
+                  };
+            },
+            signal: new AbortController().signal,
+          });
     return combineAppManagedToolSets(
       createRoutineProposalTools({
         ...turn,
         proposals: routineProposalService,
+        ...(webhookSecrets === undefined ? {} : { webhookSecrets }),
         ...(askPerson === undefined ? {} : { askWebhookConfirm: askPerson }),
         startsActiveAtFullAccess: () =>
           (persistence.readShellSettings()?.settings ?? defaultShellSettings())
@@ -1989,6 +2040,25 @@ export function wireAutomation(deps: AutomationDependencies) {
   // create an integration-event routine through the authoritative Automation
   // command path. Because the hub public entrance is wired after Automation,
   // `webhookEndpointSlot` is late-bound alongside `webhookEventSourceSlot`.
+  // The card that replaces an endpoint's signing secret says how many routines read it.
+  routineProposalService.bindEndpointRoutineCounter((endpointId) => {
+    const ids = new Set(webhookEndpointSlot.current()?.endpointIds(endpointId) ?? [endpointId]);
+    return persistence.automationProjection
+      .listDefinitions()
+      .filter(
+        (definition) =>
+          definition.lifecycle !== "archived" &&
+          definition.trigger.kind === "integration-event" &&
+          definition.trigger.integrationId === AUTOMATION_WEBHOOK_INTEGRATION_ID &&
+          ids.has(definition.trigger.filters[AUTOMATION_WEBHOOK_ENDPOINT_FILTER] ?? ""),
+      ).length;
+  });
+  routineProposalService.bindWebhookSecretSetter(async (endpointId, secret, asked) => {
+    const endpoints = webhookEndpointSlot.current();
+    return endpoints === undefined
+      ? { status: "refused", kind: "unsupported" }
+      : endpoints.setSecret(endpointId, secret, asked);
+  });
   routineProposalService.bindWebhookCreator(async (input) => {
     if (!automationHistoryAvailable) {
       return {
@@ -2021,6 +2091,13 @@ export function wireAutomation(deps: AutomationDependencies) {
           message: `Webhook endpoint "${input.endpointId}" was not found on this host.`,
         };
       }
+      if (input.pastesSecret === true && !WEBHOOK_PASTED_SECRET_SCHEMES.includes(existing.scheme)) {
+        return {
+          status: "refused",
+          reason: "scheme-mints-its-own",
+          message: `Webhook endpoint "${input.endpointId}" uses "${existing.scheme}", which mints its own secret; only a "stripe" or "hmac-sha256" endpoint takes one from a secret card.`,
+        };
+      }
       if (input.scheme !== undefined && existing.scheme !== input.scheme) {
         return {
           status: "refused",
@@ -2038,6 +2115,7 @@ export function wireAutomation(deps: AutomationDependencies) {
       const minted = await endpoints.create({
         scheme: requestedScheme,
         label: input.name,
+        ...(input.signature === undefined ? {} : { signature: input.signature }),
       });
       if (minted.status === "refused") {
         const message =
@@ -2045,7 +2123,9 @@ export function wireAutomation(deps: AutomationDependencies) {
             ? "Tick Public in this computer's hub grant first before creating a webhook routine."
             : minted.kind === "full"
               ? "This computer already has 64 webhook endpoints. Remove one first."
-              : "Could not create a webhook endpoint on this host.";
+              : minted.kind === "signature-header-dropped" && input.signature !== undefined
+                ? signatureHeaderDroppedMessage(input.signature.header)
+                : "Could not create a webhook endpoint on this host.";
         return { status: "refused", reason: minted.kind, message };
       }
       endpointId = minted.endpointId;

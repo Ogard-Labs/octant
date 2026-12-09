@@ -137,6 +137,7 @@ describe("automation scheduler restart recovery", () => {
       },
       appendRunCreated: (input) => first.store.appendRunCreated(input),
       appendRunStatusChanged: (input) => first.store.appendRunStatusChanged(input),
+      transaction: (body) => body(),
       replayEach: (apply) => first.store.replayEach(apply),
     };
     const crashing = new AutomationSchedulerService({

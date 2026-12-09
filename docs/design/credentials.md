@@ -272,16 +272,30 @@
 - **Thread secrets.** An agent in a Code or Work thread may ask the person for a
   secret its work needs: a login, an API key, a token, a PIN, a pairing code, or
   an account password for `sudo` (maintainer decisions, 2026-11-24 and
-  2026-12-04). Built. Two host consumers register for `handle` redemptions:
+  2026-12-04). Built. Three host consumers register for `handle` redemptions:
   Computer use on this Mac (`type-secret` into verified password fields,
   [Computer use plugin](computer-use.md#computer-use-plugin); maintainer
-  decisions, 2026-11-24 and 2026-11-28; disposable desktops deferred), and the
+  decisions, 2026-11-24 and 2026-11-28; disposable desktops deferred), the
   Browser tool (`octant_browser` `type-secret` into verified editable/credential
-  inputs on both desktop and headless pages; maintainer decision, 2026-12-04).
+  inputs on both desktop and headless pages; maintainer decision, 2026-12-04),
+  and a webhook endpoint's pasted secret (`octant_propose_routine`
+  `webhookSecretHandle` for a Stripe or signed-body endpoint,
+  [Hub and spokes](hub-and-spokes.md); maintainer decision, 2026-12-08).
   - **Request.** The agent calls `octant_request_secret` naming the secret, a
     label, an optional kind (`token` default, or `account-password`), a reason,
-    an optional setup page, up to eight fields and an optional delivery (`file`
-    default, or `handle`). It can never pass a value: the person enters it in the
+    an optional setup page, up to eight fields, an optional delivery (`file`
+    default, or `handle`) and an optional purpose. A request with a purpose is
+    a handle request: it defaults to `handle`, a purpose with `file` is
+    refused, and a command is never lent a purpose-bound value, so the card
+    that names the purpose is true. A handle is asked for only where the turn
+    could spend it: one for no purpose where Octant Browser or Computer use is
+    allowed, a signing secret where the thread may propose a routine. A handle given for a purpose goes only to the consumer for that
+    purpose, and that consumer takes no other, so the Browser and Computer use
+    cannot type a signing secret; either way the use is refused as
+    `other-purpose` before the handle is spent, and asking again for the same
+    secret with another purpose opens a card rather than reissuing it. The card
+    shows the purpose in the host's words. The webhook consumer's purpose is
+    `webhook-signing-secret` ([Hub and spokes](hub-and-spokes.md)). It can never pass a value: the person enters it in the
     card every time, and one pasted in chat is not picked up, stays in the chat
     and should be changed (maintainer decision, 2026-11-24). Labels, reasons and
     placeholders are one line of visible text: no control, reordering or

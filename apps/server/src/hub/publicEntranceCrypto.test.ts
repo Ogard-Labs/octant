@@ -1,6 +1,6 @@
 import { createHash, createHmac, generateKeyPairSync, sign } from "node:crypto";
 import type { HubMemberId, VisitorLinkGrant, VisitorLinkId } from "@octant/contracts";
-import { visitorLinkSigningPayload } from "@octant/domain";
+import { readWebhookHeaders, visitorLinkSigningPayload } from "@octant/domain";
 import { describe, expect, it } from "vitest";
 import {
   checkVisitorLinkGrant,
@@ -160,6 +160,48 @@ describe("webhook signatures", () => {
     expect(
       verifyWebhookSignature({ scheme: "github", secret: mintWebhookSecret(), reading, body }),
     ).toBe(false);
+  });
+});
+
+describe("signed-body webhook signatures", () => {
+  it("verifies a body signed with the endpoint's header, encoding and prefix, and refuses a wrong one", () => {
+    const secret = "a-pasted-secret-of-enough-length";
+    const raw = Buffer.from('{"event":"paid"}');
+    const digest = createHmac("sha256", secret).update(raw).digest();
+    const check = (
+      format: { header: string; encoding: "hex" | "base64"; prefix: string },
+      value: string,
+      body: Buffer = raw,
+      key: string = secret,
+    ) => {
+      const reading = readWebhookHeaders("hmac-sha256", { [format.header]: value }, format);
+      if (reading.status !== "read") return false;
+      return (
+        verifiedWebhookDelivery({
+          scheme: "hmac-sha256",
+          secret: key,
+          reading,
+          body,
+          mintedId: "minted",
+        })?.deliveryId === "minted"
+      );
+    };
+    const hex = { header: "x-signature", encoding: "hex", prefix: "sha256=" } as const;
+    const base64 = { header: "x-payload-digest", encoding: "base64", prefix: "" } as const;
+    expect(check(hex, `sha256=${digest.toString("hex")}`)).toBe(true);
+    expect(check(hex, `sha256=${digest.toString("hex").toUpperCase()}`)).toBe(true);
+    expect(check(base64, digest.toString("base64"))).toBe(true);
+    // A missing prefix, another encoding, another body or another secret is refused.
+    expect(check(hex, digest.toString("hex"))).toBe(false);
+    expect(check(hex, `sha256=${digest.toString("base64")}`)).toBe(false);
+    expect(check(hex, `sha256=${digest.toString("hex")}`, Buffer.from("{}"))).toBe(false);
+    expect(check(base64, digest.toString("base64"), raw, "another-secret-of-enough-len")).toBe(
+      false,
+    );
+    expect(readWebhookHeaders("hmac-sha256", { "x-signature": "x" })).toEqual({
+      status: "refused",
+      kind: "missing-signature",
+    });
   });
 });
 

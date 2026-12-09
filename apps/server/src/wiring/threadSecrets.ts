@@ -9,6 +9,7 @@ import {
   type WorkThread,
 } from "@octant/contracts";
 import type { CredentialRequestReference } from "@octant/contracts/credential-request";
+import type { ThreadSecretPurpose } from "@octant/contracts/thread-secrets";
 import type { CredentialRequestResolution } from "@octant/contracts/credential-request";
 import {
   OCTANT_CREDENTIAL_TOOL,
@@ -41,8 +42,13 @@ import {
 import {
   ThreadSecretService,
   type ThreadSecretAuthority,
+  type ThreadSecretCaller,
   type ThreadSecretServiceOptions,
 } from "../threadSecrets/threadSecretService";
+import {
+  WEBHOOK_SECRET_CONSUMER,
+  type WebhookSecretCard,
+} from "../automation/routineProposalTools";
 import { threadSecretsJournal } from "../threadSecrets/threadSecretsJournal";
 import {
   threadSecretOperations,
@@ -258,6 +264,30 @@ function commandsConfined(
  * card. Plan is refused at each call instead, so moving a thread into Plan and
  * back leaves the tool as the provider's session first saw it.
  */
+/**
+ * What a Code thread's turn could hand a handle to, by the handle's purpose.
+ * One for no purpose goes to Octant Browser or, off a disposable desktop,
+ * Computer use; a webhook signing secret goes to a routine proposal, only in
+ * a turn whose routine tool may spend a card's handle (the same test the
+ * routine tool applies). Read at each request, so an allowlist changed since
+ * the turn started counts.
+ */
+export function codeThreadUsesHandle(input: {
+  readonly service: { readonly hasConsumer: (purpose?: ThreadSecretPurpose) => boolean };
+  readonly toolConstraints: () => ReadonlyArray<string>;
+  readonly desktopBound: boolean;
+  /** A person's turn on this host, outside a routine's run and its host scope. */
+  readonly spendsWebhookHandle: boolean;
+}): (purpose: ThreadSecretPurpose | undefined) => boolean {
+  return (purpose) => {
+    if (!input.service.hasConsumer(purpose)) return false;
+    const allows = (tool: string) => isToolAllowedByAllowlist(input.toolConstraints(), tool);
+    if (purpose === "webhook-signing-secret")
+      return input.spendsWebhookHandle && allows("octant_propose_routine");
+    return allows("octant_browser") || (!input.desktopBound && allows("octant_computer"));
+  };
+}
+
 export function codeThreadSecrets(
   facts: ThreadSecretTurnFacts,
   input: {
@@ -268,7 +298,9 @@ export function codeThreadSecrets(
     readonly operationId?: string | undefined;
     /** A routine's turn has nobody at a window to answer a card. */
     readonly routineRun: boolean;
-    readonly hasHandleConsumer?: (() => boolean) | undefined;
+    readonly hasHandleConsumer?:
+      | ((purpose: ThreadSecretPurpose | undefined) => boolean)
+      | undefined;
   },
 ): ThreadSecretOperations | undefined {
   const { thread, windowId, folders } = input;
@@ -359,7 +391,9 @@ export function workThreadSecrets(
     readonly routineRun: boolean;
     /** The running turn's level. */
     readonly posture: () => ProviderExecutionPolicy;
-    readonly hasHandleConsumer?: (() => boolean) | undefined;
+    readonly hasHandleConsumer?:
+      | ((purpose: ThreadSecretPurpose | undefined) => boolean)
+      | undefined;
   },
 ): ThreadSecretOperations | undefined {
   const { thread, windowId } = input;
@@ -440,6 +474,38 @@ function withLifetime(
     close: () => {
       operations.close();
       lifetime.abort();
+    },
+  };
+}
+
+/**
+ * A turn's secret-card handles as the routine tool may spend them on a
+ * webhook endpoint's pasted secret: checked first, redeemed once.
+ */
+export function webhookSecretCard(
+  service: Pick<ThreadSecretService, "inspectHandle" | "redeem">,
+  caller: ThreadSecretCaller,
+): WebhookSecretCard {
+  return {
+    inspect: (handle, signal) => {
+      const checked = service.inspectHandle({
+        consumerId: WEBHOOK_SECRET_CONSUMER.id,
+        caller,
+        handle,
+        signal,
+      });
+      return checked.status === "available" ? "available" : checked.failure;
+    },
+    redeem: async (handle, signal) => {
+      const redeemed = await service.redeem({
+        consumerId: WEBHOOK_SECRET_CONSUMER.id,
+        caller,
+        handle,
+        signal,
+      });
+      return redeemed.status === "redeemed"
+        ? { status: "redeemed", value: redeemed.value, done: redeemed.done }
+        : redeemed;
     },
   };
 }

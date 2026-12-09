@@ -77,6 +77,7 @@ const FAILURES: Readonly<Record<ThreadSecretFailure, string>> = {
   "refused-by-strict": "Strict does not allow that. Choose a shorter time.",
   "lifetime-not-offered": "That time is not offered for this secret. Choose another.",
   "unsupported-mode": "This thread takes no secrets.",
+  "other-purpose": "That secret was asked for another use.",
 };
 
 const NOT_A_REFERENCE = "Use a 1Password reference like op://vault/item/field.";
@@ -85,6 +86,10 @@ const MAX_VALUE_LENGTH = 4096;
 const TOO_LONG = "That is longer than 4,096 characters, so none of it was pasted.";
 const UNKNOWN_OUTCOME =
   "The result is not known. What you entered was cleared and is not sent again.";
+
+/** The host's words for what a value asked for with a purpose is used for; the agent writes none of them. */
+const WEBHOOK_SIGNING_PURPOSE =
+  "Octant uses this only as a webhook endpoint's signing secret, replacing the one it has.";
 
 /** A request the person can still answer; any other has ended and is only recorded. */
 export function isWaitingSecret(card: Card): boolean {
@@ -266,6 +271,9 @@ function PendingCard({
           </div>
         )}
         {multiple ? <div className="thread-secret-card__fields">{fields}</div> : fields}
+        {card.purpose === "webhook-signing-secret" ? (
+          <p className="thread-secret-card__note">{WEBHOOK_SIGNING_PURPOSE}</p>
+        ) : null}
         {card.kind === "account-password" ? (
           <p className="thread-secret-card__warning">
             An account password unlocks this whole computer, not only what the agent asked for.

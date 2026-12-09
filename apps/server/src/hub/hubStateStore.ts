@@ -41,11 +41,13 @@ import {
   HUB_WEBHOOK_MAX_ENDPOINTS_PER_SPOKE,
   WebhookDeliveryEnvelope,
   WebhookEndpointId,
+  WebhookSignatureFormat,
   WebhookSignatureScheme,
   ProjectId,
   RosterMember,
   SignedHubRoster,
   WakeRoutineId,
+  WebhookMethod,
 } from "@octant/contracts";
 import { Schema } from "effect";
 
@@ -540,6 +542,8 @@ export const SpokeWebhookEndpoint = Schema.Struct({
     Schema.check(Schema.isMaxLength(128)),
   ),
   createdAt: Schema.Int.pipe(Schema.check(Schema.isGreaterThanOrEqualTo(0))),
+  /** An `hmac-sha256` endpoint's signature header, encoding and prefix. */
+  signature: Schema.optionalKey(WebhookSignatureFormat),
   /** The ids this endpoint replaced by rotation, so a routine that names one still reads it. */
   formerIds: Schema.optional(
     Schema.Array(WebhookEndpointId).pipe(Schema.check(Schema.isMaxLength(8))),
@@ -556,6 +560,8 @@ export const SpokeWebhookDelivery = Schema.Struct({
   ),
   receivedAt: Schema.Int.pipe(Schema.check(Schema.isGreaterThanOrEqualTo(0))),
   event: Schema.optional(Schema.String.pipe(Schema.check(Schema.isMaxLength(256)))),
+  /** Kept beside the body file, so a delivery whose file is gone still says how it came. */
+  method: Schema.optional(WebhookMethod),
   data: Schema.String.pipe(Schema.check(Schema.isMaxLength(2_048))),
   /** When a routine's read first showed it; until then it counts against the endpoint's backlog. */
   readAt: Schema.optional(Schema.Int.pipe(Schema.check(Schema.isGreaterThanOrEqualTo(0)))),

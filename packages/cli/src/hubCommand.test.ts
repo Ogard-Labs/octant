@@ -1669,6 +1669,52 @@ describe("octant hub webhook", () => {
     expect(resolveHubCliCommand(["webhook", "remove"], {})).toBeUndefined();
   });
 
+  it("reads a signed-body endpoint's header, encoding and prefix, and refuses them for another scheme", () => {
+    expect(
+      resolveHubCliCommand(["webhook", "create"], {
+        scheme: "hmac-sha256",
+        label: "Billing",
+        "signature-header": "X-Signature",
+        "signature-encoding": "base64",
+        "signature-prefix": "sha256=",
+      }),
+    ).toEqual({
+      action: "webhook",
+      mode: "create",
+      scheme: "hmac-sha256",
+      label: "Billing",
+      signature: { header: "x-signature", encoding: "base64", prefix: "sha256=" },
+    });
+    expect(
+      resolveHubCliCommand(["webhook", "create"], {
+        scheme: "hmac-sha256",
+        "signature-header": "x-signature",
+      }),
+    ).toMatchObject({ signature: { header: "x-signature", encoding: "hex", prefix: "" } });
+    expect(resolveHubCliCommand(["webhook", "create"], { scheme: "hmac-sha256" })).toBeUndefined();
+    expect(
+      resolveHubCliCommand(["webhook", "create"], {
+        scheme: "github",
+        "signature-header": "x-signature",
+      }),
+    ).toBeUndefined();
+  });
+
+  it("refuses a signed-body endpoint whose header the public entrance never passes on, and names it", async () => {
+    const host = await fixture(() => ok({ status: "created" }));
+    expect(
+      await host.run({
+        action: "webhook",
+        mode: "create",
+        scheme: "hmac-sha256",
+        label: "Billing",
+        signature: { header: "x-forwarded-signature", encoding: "hex", prefix: "" },
+      }),
+    ).toBe(1);
+    expect(host.errors()).toContain("drops the x-forwarded-signature header");
+    expect(host.sent).toEqual([]);
+  });
+
   it("a new Stripe endpoint prints its path and asks for the secret Stripe shows", async () => {
     const created = await fixture(() =>
       ok({
@@ -1697,6 +1743,9 @@ describe("octant hub webhook", () => {
       body: { endpointId: "AAAAAAAAAAAAAAAAAAAAAA", secret: "whsec_fromStripe0123456789" },
     });
     expect(host.text()).not.toContain("whsec_fromStripe0123456789");
+    // The same command sets an hmac-sha256 endpoint's secret, so it names no one sender.
+    expect(host.text()).toContain("The endpoint checks its deliveries with this secret now.");
+    expect(host.text()).not.toContain("Stripe");
     const empty = await fixture(() => ok({ status: "set", published: true }));
     expect(
       await empty.run(

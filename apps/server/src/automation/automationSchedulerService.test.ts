@@ -269,6 +269,7 @@ describe("automation scheduler reconciliation pass", () => {
       store: {
         appendRunCreated: (input) => session.store.appendRunCreated(input),
         appendRunStatusChanged: (input) => session.store.appendRunStatusChanged(input),
+        transaction: (body) => body(),
         replayEach: (apply) => session.store.replayEach(apply),
         appendOccurrenceLedger: () => {
           throw new Error("Injected ledger interruption");
@@ -635,6 +636,7 @@ describe("automation scheduler reconciliation pass", () => {
         },
         appendRunStatusChanged: (input) => session.store.appendRunStatusChanged(input),
         // The journal grew past the scan cap while the host was running.
+        transaction: (body) => body(),
         replayEach: () => ({ status: "snapshot-required", reason: "scan-limit" }),
       },
       projection: session.projection,
@@ -663,6 +665,7 @@ describe("automation scheduler reconciliation pass", () => {
       },
       appendRunCreated: (input) => session.store.appendRunCreated(input),
       appendRunStatusChanged: (input) => session.store.appendRunStatusChanged(input),
+      transaction: (body) => body(),
       replayEach: (apply) => session.store.replayEach(apply),
     };
     let wallNow = "2026-08-10T16:30:00.000Z";

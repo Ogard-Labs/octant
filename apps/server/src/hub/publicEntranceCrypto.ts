@@ -17,10 +17,13 @@ import type {
   HubMemberId,
   SealedWebhookSecret,
   SignedVisitorLinkGrant,
+  WebhookDeliveryEnvelope,
+  WebhookSignatureFormat,
   WebhookSignatureScheme,
 } from "@octant/contracts";
 import {
   decideVisitorLink,
+  readWebhookHeaders,
   stripeEventId,
   visitorLinkSecretHashInput,
   visitorLinkSigningPayload,
@@ -142,6 +145,15 @@ export function verifyWebhookSignature(input: {
       sameBytes(Buffer.from(presented, "base64"), expected),
     );
   }
+  if (input.scheme === "hmac-sha256") {
+    // The raw body alone, keyed by the secret's text, compared in the
+    // encoding the endpoint names.
+    const expected = createHmac("sha256", input.secret).update(input.body).digest();
+    const encoding = input.reading.encoding ?? "hex";
+    return input.reading.signatures.some((presented) =>
+      sameBytes(Buffer.from(presented, encoding), expected),
+    );
+  }
   // Stripe signs `<t>.<raw body>` with its whole `whsec_` secret as the key.
   const hmac = createHmac("sha256", input.secret);
   if (input.scheme === "stripe") {
@@ -164,8 +176,15 @@ export function verifiedWebhookDelivery(input: {
   readonly secret: string;
   readonly reading: Extract<WebhookHeaderReading, { status: "read" }>;
   readonly body: Uint8Array;
+  /** The id the hub minted for an `hmac-sha256` delivery, whose sender names none. */
+  readonly mintedId?: string;
 }): { readonly deliveryId: string; readonly keys: ReadonlyArray<string> } | undefined {
   if (!verifyWebhookSignature(input)) return undefined;
+  if (input.scheme === "hmac-sha256") {
+    const deliveryId = input.mintedId;
+    if (deliveryId === undefined) return undefined;
+    return { deliveryId, keys: webhookDedupeKeys({ scheme: "hmac-sha256", deliveryId }) };
+  }
   if (input.scheme === "stripe") {
     const deliveryId = stripeEventId(Buffer.from(input.body).toString("utf8"));
     if (deliveryId === undefined) return undefined;
@@ -265,12 +284,34 @@ export function openPreviousWebhookSecret(
   return until === undefined || secret === undefined ? undefined : { secret, until: Number(until) };
 }
 
+/**
+ * Reads a queued delivery's headers as its endpoint's scheme does, with an
+ * `hmac-sha256` endpoint's signature restored to its named header.
+ */
+export function readEnvelopeHeaders(
+  endpoint: {
+    readonly scheme: WebhookSignatureScheme;
+    readonly signature?: WebhookSignatureFormat;
+  },
+  envelope: WebhookDeliveryEnvelope,
+): WebhookHeaderReading {
+  const format = endpoint.signature;
+  return readWebhookHeaders(
+    endpoint.scheme,
+    format === undefined || envelope.signature === undefined
+      ? envelope.headers
+      : { ...envelope.headers, [format.header]: envelope.signature },
+    format,
+  );
+}
+
 /** The first of these secrets that verifies the delivery, as {@link verifiedWebhookDelivery} reads it. */
 export function verifiedWebhookDeliveryByAny(input: {
   readonly scheme: WebhookSignatureScheme;
   readonly secrets: ReadonlyArray<string>;
   readonly reading: Extract<WebhookHeaderReading, { status: "read" }>;
   readonly body: Uint8Array;
+  readonly mintedId?: string;
 }): ReturnType<typeof verifiedWebhookDelivery> {
   for (const secret of input.secrets) {
     const verified = verifiedWebhookDelivery({ ...input, secret });

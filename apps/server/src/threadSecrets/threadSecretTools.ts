@@ -3,6 +3,7 @@ import {
   decodeThreadSecretRunInput,
   THREAD_SECRET_ENVIRONMENT_PREFIX,
   type ThreadSecretFailure,
+  type ThreadSecretPurpose,
   type ThreadSecretRequestResult,
   type ThreadSecretRunResult,
 } from "@octant/contracts/thread-secrets";
@@ -70,7 +71,7 @@ export function threadSecretOperations(options: {
    * Mac Computer use without a disposable-desktop binding). Defaults to the
    * host-level service check when omitted.
    */
-  readonly hasHandleConsumer?: (() => boolean) | undefined;
+  readonly hasHandleConsumer?: ((purpose: ThreadSecretPurpose | undefined) => boolean) | undefined;
 }): ThreadSecretOperations {
   const { service, caller } = options;
   const signalOf = (signal: AbortSignal | undefined): AbortSignal =>
@@ -81,15 +82,22 @@ export function threadSecretOperations(options: {
       const decoded = decodeThreadSecretRequestInput(normalized);
       if (Result.isFailure(decoded)) return invalid;
       if (options.planning()) return replyRefused("plan", "Plan takes no secrets.");
-      // Nobody is asked for what nothing could use.
+      // Nobody is asked for what nothing could use. A purpose makes it a handle.
+      const { delivery, purpose } = decoded.success;
       const handleConsumerAvailable =
         options.hasHandleConsumer === undefined
-          ? service.hasConsumer()
-          : options.hasHandleConsumer();
-      if ((decoded.success.delivery ?? "file") === "handle" && !handleConsumerAvailable)
+          ? service.hasConsumer(purpose)
+          : options.hasHandleConsumer(purpose);
+      if (
+        (delivery ?? (purpose === undefined ? "file" : "handle")) === "handle" &&
+        !handleConsumerAvailable
+      )
+        // A signing secret asked again as a file would reach the agent's commands.
         return replyRefused(
           "unavailable",
-          "Nothing here can use a handle. Ask again with delivery file, and use octant_credential run-with-secret.",
+          purpose === undefined
+            ? "Nothing here can use a handle. Ask again with delivery file, and use octant_credential run-with-secret."
+            : "This turn cannot set a webhook endpoint's signing secret. Ask the person to paste it in Settings › Public entrance › Webhook endpoints.",
         );
       const result = await service.request(caller, decoded.success, signalOf(signal));
       return requested(result);
@@ -257,7 +265,13 @@ function normalizeSecretRequestInput(input: unknown): unknown {
     ...record,
     operation: record["operation"] === undefined ? "request-secret" : record["operation"],
     kind: record["kind"] === undefined ? "token" : record["kind"],
-    delivery: record["delivery"] === undefined ? "file" : record["delivery"],
+    // A value asked for a purpose is only ever a handle, never a file.
+    delivery:
+      record["delivery"] !== undefined
+        ? record["delivery"]
+        : record["purpose"] === undefined
+          ? "file"
+          : "handle",
   };
 }
 

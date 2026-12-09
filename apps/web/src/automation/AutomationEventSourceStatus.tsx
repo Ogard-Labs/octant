@@ -111,9 +111,11 @@ export function AutomationEventSourceStatus(props: {
                   ? "The automatic allowance is used up."
                   : source.reason === "source-limit"
                     ? "Octant could not see everything from this source. Narrow it, or review and re-arm."
-                    : source.reason === "source-changed"
-                      ? "The source changed. Check its connection, and make a new automation for a different account or source."
-                      : "The source is unavailable. Its place and allowance are kept."}
+                    : source.reason === "events-lost"
+                      ? "Octant stopped before it recorded events it had seen, so they will not run. Review the source, then re-arm."
+                      : source.reason === "source-changed"
+                        ? "The source changed. Check its connection, and make a new automation for a different account or source."
+                        : "The source is unavailable. Its place and allowance are kept."}
         </p>
       )}
       {source?.coverageGap ? (

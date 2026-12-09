@@ -22,6 +22,9 @@ import {
   PUBLIC_ENTRANCE_MAX_HEADER_BYTES,
   PUBLIC_ENTRANCE_REQUESTS_PER_MINUTE,
   PUBLIC_FORWARD_MAX_BODY_BYTES,
+  WEBHOOK_METHODS,
+  publicEntranceDropsHeader,
+  WEBHOOK_QUERY_MAX_CHARS,
   type PublicForwardAnswer,
   type PublicForwardEnvelope,
 } from "@octant/contracts";
@@ -48,28 +51,31 @@ export type PublicRouteMatch =
 const ID = "([A-Za-z0-9_-]{22})";
 const TABLE: ReadonlyArray<{
   readonly name: PublicRouteName;
-  readonly method: "GET" | "POST";
+  readonly methods: ReadonlyArray<string>;
   readonly pattern: RegExp;
 }> = [
-  { name: "visitor-asset", method: "GET", pattern: /^\/v\/_\/([0-9a-f]{8,64}\.(?:js|css))$/ },
-  { name: "visitor-page", method: "GET", pattern: new RegExp(`^/v/${ID}$`) },
-  { name: "visitor-open", method: "POST", pattern: new RegExp(`^/v/${ID}/open$`) },
-  { name: "visitor-stream", method: "GET", pattern: new RegExp(`^/v/${ID}/stream$`) },
-  { name: "visitor-comments", method: "POST", pattern: new RegExp(`^/v/${ID}/comments$`) },
-  { name: "webhook", method: "POST", pattern: new RegExp(`^/hooks/${ID}$`) },
-  { name: "relay", method: "GET", pattern: /^\/relay\/v1$/ },
-  { name: "health", method: "GET", pattern: /^\/healthz$/ },
+  { name: "visitor-asset", methods: ["GET"], pattern: /^\/v\/_\/([0-9a-f]{8,64}\.(?:js|css))$/ },
+  { name: "visitor-page", methods: ["GET"], pattern: new RegExp(`^/v/${ID}$`) },
+  { name: "visitor-open", methods: ["POST"], pattern: new RegExp(`^/v/${ID}/open$`) },
+  { name: "visitor-stream", methods: ["GET"], pattern: new RegExp(`^/v/${ID}/stream$`) },
+  { name: "visitor-comments", methods: ["POST"], pattern: new RegExp(`^/v/${ID}/comments$`) },
+  // Senders use each of these; the method reaches the routine with the delivery.
+  { name: "webhook", methods: WEBHOOK_METHODS, pattern: new RegExp(`^/hooks/${ID}$`) },
+  { name: "relay", methods: ["GET"], pattern: /^\/relay\/v1$/ },
+  { name: "health", methods: ["GET"], pattern: /^\/healthz$/ },
 ];
 
 /**
  * The closed route table. A path outside it is not found, whatever the method;
- * a path in it with another method is refused with the one method it takes.
+ * a path in it with another method is refused with the methods it takes.
  */
 export function matchPublicRoute(method: string, path: string): PublicRouteMatch {
   for (const entry of TABLE) {
     const found = entry.pattern.exec(path);
     if (found === null) continue;
-    if (method !== entry.method) return { status: "method-not-allowed", allow: entry.method };
+    if (!entry.methods.includes(method)) {
+      return { status: "method-not-allowed", allow: entry.methods.join(", ") };
+    }
     const captured = found[1];
     return {
       status: "route",
@@ -102,6 +108,10 @@ export interface PublicRequest {
   readonly params: { readonly id?: string; readonly asset?: string };
   readonly method: string;
   readonly path: string;
+  /** The query string after `?`, empty when there is none. */
+  readonly query: string;
+  /** The query passed its bound, so a member's entrance left it behind before forwarding. */
+  readonly queryLeftOut?: true;
   /** Lowercase names, without cookies, credentials, or forwarding claims. */
   readonly headers: ReadonlyMap<string, string>;
   readonly principal: PublicPrincipal;
@@ -169,21 +179,6 @@ export interface PublicEntrance {
   readonly close: () => Promise<void>;
 }
 
-const DROPPED_HEADERS = new Set([
-  "cookie",
-  "authorization",
-  "proxy-authorization",
-  "forwarded",
-  "x-real-ip",
-  "connection",
-  "keep-alive",
-  "upgrade",
-  "transfer-encoding",
-  "te",
-  "trailer",
-  "host",
-]);
-
 const HARDENING: Readonly<Record<string, string>> = {
   "cache-control": "no-store",
   "referrer-policy": "no-referrer",
@@ -208,7 +203,7 @@ export function publicRequestHeaders(
   const kept = new Map<string, string>();
   for (const [name, value] of Object.entries(raw)) {
     const lower = name.toLowerCase();
-    if (DROPPED_HEADERS.has(lower) || lower.startsWith("x-forwarded-")) continue;
+    if (publicEntranceDropsHeader(lower)) continue;
     if (typeof value === "string") kept.set(lower, value);
     else if (Array.isArray(value)) kept.set(lower, value.join(", "));
   }
@@ -384,6 +379,8 @@ export async function startPublicEntrance(options: PublicEntranceOptions): Promi
   const answer = async (input: {
     readonly method: string;
     readonly path: string;
+    readonly query: string;
+    readonly queryLeftOut?: true;
     readonly headers: ReadonlyMap<string, string>;
     readonly readBody: PublicRequest["readBody"];
     readonly signal: AbortSignal;
@@ -423,6 +420,13 @@ export async function startPublicEntrance(options: PublicEntranceOptions): Promi
         const reply = await options.forward?.({
           method: input.method as PublicForwardEnvelope["method"],
           path: input.path,
+          // A query past the bound is left behind, as the hub leaves it out of a
+          // delivery, and the hub is told so it can tell the run.
+          ...(input.query.length > WEBHOOK_QUERY_MAX_CHARS
+            ? { queryLeftOut: true as const }
+            : input.query === ""
+              ? {}
+              : { query: input.query }),
           headers: Object.fromEntries(input.headers),
           body: body.bytes.toString("base64"),
         });
@@ -445,6 +449,8 @@ export async function startPublicEntrance(options: PublicEntranceOptions): Promi
       params: match.params,
       method: input.method,
       path: input.path,
+      query: input.query,
+      ...(input.queryLeftOut === true ? { queryLeftOut: true as const } : {}),
       headers: input.headers,
       principal: principalFor(match),
       readBody: input.readBody,
@@ -453,7 +459,10 @@ export async function startPublicEntrance(options: PublicEntranceOptions): Promi
   };
 
   const onRequest: RequestListener = (incoming, response) => {
-    const path = (incoming.url ?? "/").split("?")[0] ?? "/";
+    const url = incoming.url ?? "/";
+    const mark = url.indexOf("?");
+    const path = mark === -1 ? url : url.slice(0, mark);
+    const query = mark === -1 ? "" : url.slice(mark + 1);
     const request = new AbortController();
     const abort = () => request.abort();
     // The request's own "close" fires once its body is read, so a stream
@@ -465,6 +474,7 @@ export async function startPublicEntrance(options: PublicEntranceOptions): Promi
     void answer({
       method: incoming.method ?? "GET",
       path,
+      query,
       headers: publicRequestHeaders(incoming.headers),
       readBody: readFrom(incoming),
       signal: request.signal,
@@ -548,6 +558,8 @@ export async function startPublicEntrance(options: PublicEntranceOptions): Promi
       const reply = await answer({
         method: envelope.method,
         path: envelope.path,
+        query: envelope.query ?? "",
+        ...(envelope.queryLeftOut === true ? { queryLeftOut: true as const } : {}),
         headers: publicRequestHeaders(envelope.headers),
         readBody: async (maxBytes) => {
           if (read) return { status: "aborted" };

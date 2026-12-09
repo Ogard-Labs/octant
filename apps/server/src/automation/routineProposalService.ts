@@ -9,6 +9,7 @@ import {
   type RoutineFinishWaitProposal,
   type RoutineProposal,
   type RoutineProposalId,
+  type WebhookSignatureFormat,
   type WebhookSignatureScheme,
   type WindowId,
   type AutomationRunLevel,
@@ -87,6 +88,8 @@ export interface WebhookRoutineCreateInput {
   readonly name: string;
   readonly prompt: string;
   readonly scheme?: WebhookSignatureScheme;
+  /** A new `hmac-sha256` endpoint's header, encoding and prefix. */
+  readonly signature?: WebhookSignatureFormat;
   readonly endpointId?: string;
   /** Each delivery is a new turn in the asking thread rather than a new thread. */
   readonly inThread?: boolean;
@@ -96,6 +99,11 @@ export interface WebhookRoutineCreateInput {
   readonly runLevel?: AutomationRunLevel;
   /** The routine's conditions, folding, maximum age and replay key, as Webhook source keys. */
   readonly keys?: Readonly<Record<string, string>>;
+  /**
+   * The agent will give the endpoint a pasted secret, so an existing endpoint
+   * whose scheme mints its own is refused before anything is made.
+   */
+  readonly pastesSecret?: boolean;
   readonly active?: boolean;
   readonly signal?: AbortSignal;
 }
@@ -128,6 +136,25 @@ export type WebhookRoutineCreator = (
   input: WebhookRoutineCreateInput,
 ) => Promise<WebhookRoutineCreateOutcome>;
 
+/** The thread whose agent set an endpoint's secret, and whether the person confirmed it on a card. */
+export interface WebhookSecretAsker {
+  readonly threadId: string;
+  readonly confirmedOnCard: boolean;
+}
+
+/**
+ * Sets a Stripe or signed-body endpoint's pasted secret, answering with the
+ * outcome's kind only. Bound with the spoke's endpoints.
+ */
+export type WebhookSecretSetter = (
+  endpointId: string,
+  secret: string,
+  asked: WebhookSecretAsker,
+) => Promise<
+  | { readonly status: "set"; readonly published: boolean }
+  | { readonly status: "refused"; readonly kind: string }
+>;
+
 interface PendingProposal {
   readonly view: RoutineAgentRequest;
   readonly windowId: WindowId;
@@ -158,6 +185,8 @@ export class RoutineProposalService {
   readonly #options: RoutineProposalServiceOptions;
   #createRequested: RequestedRoutineCreator | undefined;
   #createWebhook: WebhookRoutineCreator | undefined;
+  #setWebhookSecret: WebhookSecretSetter | undefined;
+  #countEndpointRoutines: ((endpointId: string) => number) | undefined;
   #armFinishWait: FinishWaitArmer | undefined;
   #armsForTurn: (turn: FinishWaitTurn) => boolean = () => false;
   #management: RoutineManagementOperations | undefined;
@@ -186,6 +215,29 @@ export class RoutineProposalService {
    */
   bindWebhookCreator(create: WebhookRoutineCreator): void {
     this.#createWebhook = create;
+  }
+
+  bindWebhookSecretSetter(set: WebhookSecretSetter): void {
+    this.#setWebhookSecret = set;
+  }
+
+  bindEndpointRoutineCounter(count: (endpointId: string) => number): void {
+    this.#countEndpointRoutines = count;
+  }
+
+  /** How many routines read an endpoint, for the card that replaces its signing secret. */
+  countEndpointRoutines(endpointId: string): number | undefined {
+    return this.#countEndpointRoutines?.(endpointId);
+  }
+
+  async setWebhookSecret(
+    endpointId: string,
+    secret: string,
+    asked: WebhookSecretAsker,
+  ): ReturnType<WebhookSecretSetter> {
+    return this.#setWebhookSecret === undefined
+      ? { status: "refused", kind: "unsupported" }
+      : this.#setWebhookSecret(endpointId, secret, asked);
   }
 
   async createWebhook(input: WebhookRoutineCreateInput): Promise<WebhookRoutineCreateOutcome> {

@@ -11,6 +11,12 @@ const text = (maximum: number) =>
 export const AutomationEventSourceFieldOption = Schema.Struct({
   value: text(128),
   label: text(128),
+  /**
+   * What the person should know while this option is chosen, shown under its
+   * field until the field `untilFilled` names holds a value. A client that
+   * predates it ignores it.
+   */
+  note: Schema.optional(Schema.Struct({ text: text(256), untilFilled: Schema.optional(text(64)) })),
 });
 export type AutomationEventSourceFieldOption = typeof AutomationEventSourceFieldOption.Type;
 

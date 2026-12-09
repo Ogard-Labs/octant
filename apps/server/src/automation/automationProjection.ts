@@ -1,4 +1,5 @@
 import {
+  AUTOMATION_WEBHOOK_INTEGRATION_ID,
   AutomationEventSourceObserved,
   type AutomationEventSourceCheckpoint,
   AutomationFileSourceObserved,
@@ -45,6 +46,10 @@ import {
 } from "@octant/domain";
 import { Schema } from "effect";
 import { validateAutomationFileCheckpoint } from "./automationFileSourceState";
+import {
+  checkpointWithoutPendingData,
+  restoredEventCheckpoint,
+} from "./automationEventSourceState";
 import { ReplayEventInvalid } from "../persistence/journalErrors";
 import type { Projection } from "../persistence/projection";
 import type { SqliteConnection } from "../persistence/sqlitePort";
@@ -148,6 +153,9 @@ export interface AutomationRunPage {
   readonly nextCursor?: string;
 }
 
+/** A summary carries an event's data only up to the size every source but a webhook keeps. */
+const SUMMARY_EVENT_DATA_MAX = 2_048;
+
 /**
  * Rebuildable in-memory Automation projection. Replays journaled definition
  * and run events into bounded, sanitized query state: summaries never carry
@@ -218,7 +226,11 @@ export class AutomationProjection implements Projection {
               payload.checkpoint.automaticStarts > previous.automaticStarts + 1))
         )
           throw invalidFileSourceFrame(event);
-        this.#setEventSource(payload.automationId, payload.checkpoint, previous);
+        this.#setEventSource(
+          payload.automationId,
+          restoredEventCheckpoint(payload.checkpoint, previous),
+          previous,
+        );
         this.#definitions.set(payload.automationId, {
           ...definition,
           version: event.aggregateVersion,
@@ -610,14 +622,22 @@ export class AutomationProjection implements Projection {
         ? {}
         : {
             latestEventRun: {
-              event: eventReceipt.event,
+              // A webhook delivery's data, up to 120,000 characters, stays
+              // with the run; another source's small data is what Home reads
+              // to find the routine already at work on a failing branch.
+              event:
+                eventReceipt.event.data.length > SUMMARY_EVENT_DATA_MAX ||
+                (definition.trigger.kind === "integration-event" &&
+                  definition.trigger.integrationId === AUTOMATION_WEBHOOK_INTEGRATION_ID)
+                  ? { ...eventReceipt.event, data: "" }
+                  : eventReceipt.event,
               runId: latestEventRun.id,
               lifecycle: latestEventRun.lifecycle,
             },
           }),
       ...(definition.trigger.kind !== "integration-event" || eventSource === undefined
         ? {}
-        : { eventSource }),
+        : { eventSource: checkpointWithoutPendingData(eventSource) }),
       id: definition.id,
       displayName: definition.displayName,
       hostId: definition.hostId,

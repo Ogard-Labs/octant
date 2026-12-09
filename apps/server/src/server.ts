@@ -163,11 +163,13 @@ import { wireCode } from "./wiring/code";
 import { threadHasWork } from "./code/threadCleanupWork";
 import { wireBrowser } from "./wiring/browser";
 import { BROWSER_SECRET_CONSUMER } from "./browser/browserToolDefinition";
+import { WEBHOOK_SECRET_CONSUMER } from "./automation/routineProposalTools";
 import { wireCodeRuntime } from "./wiring/codeRuntime";
 import { wireDevices } from "./wiring/devices";
 import { wireCodeTooling } from "./wiring/codeTooling";
 import {
   codeThreadSecrets,
+  codeThreadUsesHandle,
   wireThreadSecrets,
   type ThreadSecretTurnFacts,
 } from "./wiring/threadSecrets";
@@ -886,6 +888,8 @@ export function startOctantServer(
     installThreadSecrets(threadSecrets);
     const unregisterBrowserSecretConsumer = threadSecrets.registerConsumer(BROWSER_SECRET_CONSUMER);
     yield* Effect.addFinalizer(() => Effect.sync(() => unregisterBrowserSecretConsumer()));
+    const unregisterWebhookSecretConsumer = threadSecrets.registerConsumer(WEBHOOK_SECRET_CONSUMER);
+    yield* Effect.addFinalizer(() => Effect.sync(() => unregisterWebhookSecretConsumer()));
     const {
       threadKeepsSandbox,
       isHarnessProvider,
@@ -2335,6 +2339,7 @@ export function startOctantServer(
       coordinatorService,
       playbookService,
       hostSiblingThreadsSlot,
+      threadSecretFacts,
     });
     const benchmarkThreadPurge: BenchmarkThreadPurgeSlot = {};
     const { benchmarkRoutes, benchmarkRunner } = wireBenchmarks({
@@ -2906,17 +2911,16 @@ export function startOctantServer(
           folders,
           operationId,
           routineRun: routineRun !== undefined,
-          hasHandleConsumer: () =>
-            threadSecretFacts.service.hasConsumer() &&
-            (isToolAllowedByAllowlist(
-              readThread()?.toolConstraints ?? thread.toolConstraints ?? [],
-              "octant_browser",
-            ) ||
-              (threadDesktopDestination(thread) === undefined &&
-                isToolAllowedByAllowlist(
-                  readThread()?.toolConstraints ?? thread.toolConstraints ?? [],
-                  "octant_computer",
-                ))),
+          hasHandleConsumer: codeThreadUsesHandle({
+            service: threadSecretFacts.service,
+            toolConstraints: () => readThread()?.toolConstraints ?? thread.toolConstraints ?? [],
+            desktopBound: threadDesktopDestination(thread) !== undefined,
+            // As the Code routine tool decides whether it may spend a card's handle.
+            spendsWebhookHandle:
+              routineRun === undefined &&
+              !isRoutineHostScope(windowId) &&
+              operationId !== undefined,
+          }),
         }),
         registered: registeredCredentialOperations({
           service: credentialRequests,

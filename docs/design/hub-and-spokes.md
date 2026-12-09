@@ -3321,7 +3321,10 @@ Its rules:
 - **A closed route table.** The visitor page and its assets, the visitor
   stream, visitor comments, webhook receipt, the device relay, and health.
   Every other path answers 404, and a known path with another method answers
-  405 without reading the body. HEAD and GET never start a run.
+  405 without reading the body. Webhook receipt takes GET, POST, PUT and
+  PATCH for every scheme, since senders sign each of them; HEAD never starts
+  a run, and a GET starts one only at a webhook address, with a signature
+  that passes.
 - **Off at three levels.** The host's own Public entrance switch; each
   spoke's Public (and, for the device relay, Relay) hub-grant item; and each
   link, endpoint, or device. Visitor links and the device relay also have
@@ -3363,7 +3366,9 @@ Its rules:
   stable address across failover. With Funnel alone, a URL names one machine
   ([The public entrance during failover](#the-public-entrance-during-failover)).
 - **Limits.** Each webhook endpoint takes 60 requests a minute and a body of
-  at most 256 KiB, and holds at most 500 queued deliveries or 32 MiB for at
+  at most 1 MiB (the largest common senders send; the queue's 32 MiB, which counts
+  each delivery as its state file holds it, the body as base64 with the headers
+  and query beside it, keeps the hub's memory and state file in check), and holds at most 500 queued deliveries or 32 MiB for at
   most 24 hours while its spoke is away. A visitor link expires after 24
   hours by default and 7 days at most, and is bound to the first browser that
   opens it with its secret, which the spoke itself checks before it binds
@@ -3499,8 +3504,9 @@ Built for a hub and its spokes (slice 24) and a standing-in standby (slice 26).
   names one of the spoke's endpoints in it, so a webhook routine takes the
   same run-first claims, framing, allowance, busy and output holds, and
   Review/Re-arm as any event routine. The spoke mints the endpoint (Standard
-  Webhooks, GitHub or Stripe signing) and, except for Stripe, which mints its
-  own (below), its secret, shows the secret once, and keeps
+  Webhooks, GitHub, Stripe or signed-body `hmac-sha256` signing) and, except
+  for Stripe, which mints its own (below), its secret, shows the secret
+  once, and keeps
   a log of recent deliveries; rotating gives a new URL and secret and ends the
   old pair at once. The new endpoint remembers the ids it replaced, so a
   routine that named the old one reads the new one without an edit or a
@@ -3533,18 +3539,43 @@ Built for a hub and its spokes (slice 24) and a standing-in standby (slice 26).
   sends one list at a time, and a list that was out while an endpoint
   changed does not count as the newer one sent.
 - **A new scheme needs the hub updated first.** The hub and every named
-  standby must run a build that knows Stripe before a spoke makes a Stripe
-  endpoint. An older one refuses the spoke's whole endpoint list once one
-  entry uses `stripe`, so it keeps the list it last took and no later change
-  to any of that spoke's endpoints reaches it, and the spoke shows the list as
-  not published. There is no version negotiation: update the hub and
-  standbys, or remove the Stripe endpoint.
+  standby must run a build that knows a scheme (Stripe, or the signed-body
+  `hmac-sha256`) before a spoke makes an endpoint that uses it. An older one
+  refuses the spoke's whole endpoint list once one entry uses it, so it
+  keeps the list it last took and no later change to any of that spoke's
+  endpoints reaches it, and the spoke shows the list as not published. There
+  is no version negotiation: update the hub and standbys, or remove that
+  endpoint.
 - **Verify, queue, forward.** The acting hub checks each delivery's
   signature and timestamp on the raw bytes before it queues anything, and
   answers a forged one 401, a stale one 400, a repeat of one it still holds
   200, an oversized one 413, the sixty-first in a minute 429, and a full queue 503. It holds a delivery in its state file at most 24 hours, then drops it
   and counts it as expired, and journals counts, never a payload. It hands the
-  original bytes and headers to the spoke, which checks them again with its
+  spoke the original bytes, the scheme's signing headers, the sender's other
+  headers (at most 64, each value at most 4,096 characters) and the query
+  string (at most 4,096 characters), bounds past what common senders send
+  that keep what travels beside a body, the state file and the forward read
+  small. They are bounds on outside input and limit no action of the person
+  or an agent. A part past its bound is left
+  out whole and the envelope names it (`headers`, `query`), as a member's
+  entrance names a query it left behind, so the run's data lists it with
+  what was cut rather than dropping it silently. A header whose name marks a credential
+  (`set-cookie`, or a name containing `token`, `secret`, `password`,
+  `passwd`, `credential`, `auth`, `key`, `jwt`, `hmac`, `assertion`,
+  `signature`, `cookie`, `bearer` or `session`, or with `sig`, `pass` or
+  `pwd` as a whole part between `-`, `_` or `.`) is never forwarded except as
+  a scheme's own signing header, and the hub drops a query value with such a
+  name before it queues the delivery, as the spoke does again before it
+  stores anything (hard line: Octant never journals a secret value). The
+  filter goes by name, so it cannot see a credential inside the value of a
+  neutral name. A member's entrance
+  forwards the query to the acting hub with the request, and the acting hub
+  reads a forwarded request up to the bound its parts make: the largest body
+  as base64, then the entrance's 16 KiB of headers, 4 KiB of query and 2 KiB
+  of path, each doubled for escaping, and 16 KiB for the envelope, so it reads
+  every request a member's entrance took. The hub, standbys
+  and spokes are updated together: an older spoke refuses a delivery that
+  carries a query or another header. The spoke checks them again with its
   own secret, judging the timestamp at the time the hub received it (which
   may lead the spoke's clock by up to five minutes), and
   accepts a delivery only if none of its dedupe keys (the delivery id, and for
@@ -3587,9 +3618,31 @@ Built for a hub and its spokes (slice 24) and a standing-in standby (slice 26).
   `octant hub webhook secret <id>`, which reads it from standard input, or in
   Settings › Public entrance › Webhook endpoints, which shows the URL, marks the
   endpoint as waiting for its secret, and takes the secret in a masked field
-  it empties on send and never shows back. Until
+  it empties on send and never shows back. An agent sets it only by
+  reference: `octant_propose_routine` takes `webhookSecretHandle`, a one-use
+  handle from the secret card the person answered (`octant_request_secret`,
+  delivery `handle`), checks it before making anything, and spends it once the
+  routine and endpoint exist, through the `webhook-secret` consumer; the tool
+  answers with the outcome's kind and never the value. Until
   then the spoke hands the hub nothing for it and it takes no delivery;
-  pasting again after rolling the secret in Stripe replaces it. A replaced
+  pasting again after rolling the secret in Stripe replaces it. Only a handle
+  the agent requested with purpose `webhook-signing-secret` sets an
+  endpoint's secret, so the card says, in the host's words, that it will be
+  used as one; a handle requested for anything else is refused before it is
+  spent (`other-purpose`). That refusal keeps the hard line that Octant never
+  journals a secret value and credentials pass only through the credential
+  broker ([Hard lines](../architecture.md#hard-lines)): the secret stays
+  broker-held, never journaled or shown. Replacing an existing endpoint's secret this way
+  asks on the routine card under Strict at every level, Full access included,
+  and the card names the endpoint and how many routines use it; confirming it
+  does not enable a routine Strict would create paused. That ask is
+  behind Strict and protects no hard line: the person chose the turn's level,
+  and the journal records the replacement. With Strict off it does not ask,
+  and the tool's result says that the endpoint's signing secret was replaced,
+  names the endpoint and says how many other routines use it, counted before
+  this one binds it, as the card counts. The journal entry for the new secret records the
+  thread that asked and whether the person confirmed it on the routine card,
+  never the value. A replaced
   secret has two deadlines, because the hub or a standby may have answered
   202 for a delivery signed with it that Stripe will not send again. The hub
   and a standby take a new delivery signed with it, as Stripe itself does,
@@ -3619,20 +3672,55 @@ Built for a hub and its spokes (slice 24) and a standing-in standby (slice 26).
   and other schemes are ignored. The five-minute timestamp window applies as
   for Standard Webhooks. The dedupe key is the event `id` from the body, read
   only after the signature passes; a signed body with no `id` is refused.
+- **A signed-body endpoint checks any HMAC-SHA256 sender.** Many senders
+  sign only the raw body with HMAC-SHA256 and put the digest in a header of
+  their own choosing. A `hmac-sha256` endpoint names that header (lower
+  case), its encoding (`hex` or `base64`) and a prefix of at most 32
+  printable characters that comes before the digest (`sha256=`, or none);
+  the CLI (`--signature-header`, `--signature-encoding`,
+  `--signature-prefix`), Settings and `octant_propose_routine` take the same
+  three, and refuse them for another scheme, and refuse a header the public
+  entrance never passes on (`authorization`, `proxy-authorization`, `cookie`,
+  `forwarded`, `x-real-ip`, `host`, every `x-forwarded-*` and the hop-by-hop
+  ones), naming it: no delivery would carry its signature. The entrance and
+  these checks read one list. The hub and the spoke key
+  HMAC-SHA256 with the secret's text over the raw body and compare it with
+  the header after the prefix in constant time. The sender signs no
+  timestamp and gives no id, so there is no timestamp window, the hub mints
+  each delivery a random 128-bit hex id, and a repeat is caught only by the
+  routine's own replay key ([routines](routines.md)). The sender signs only
+  the body: the query and headers, which fill a routine's `{{query.*}}` and
+  `{{headers.*}}`, are not signed, so a captured body can be sent again with
+  any of them. Nothing refuses such an endpoint; Settings, the agent tool's
+  description and the spec say so, and the routine editor says so under the
+  endpoint until the routine has a replay key. The named header
+  travels to the spoke apart from the other headers, for verification only,
+  and is never stored. The spoke mints a secret and shows it once, as for
+  Standard Webhooks, or the person pastes the sender's own (16 to 246
+  printable characters) with `octant hub webhook secret` or in Settings, or
+  an agent gives it by secret-card handle as for Stripe; a replaced secret is
+  kept and bounded as a replaced Stripe secret is.
+- **Every write method.** A webhook address takes GET, POST, PUT and PATCH
+  for every scheme, and answers any other method 405 with those four in
+  `Allow`. The method travels with the delivery (absent when it is POST)
+  and is kept with its request; a GET carries an empty body.
 - **Waking a sleeping spoke.** While a spoke does not answer, the hub sends
   it a Wake-on-LAN packet at most every five minutes, only when the wake
   service is on and the spoke's own person entered its address, and hands
   the delivery on when it returns ([Wake service](#wake-service)). The
   routine reads it at its next look, at most its poll interval later.
 - **A body waits in its own file until read.** Each accepted delivery's
-  verified body, its content type and its headers other than the signature,
-  timestamp and id headers go into one owner-only file,
+  verified body, its content type, its query and its headers other than the
+  signature, timestamp and id headers, without credential-named ones, go into
+  one owner-only file,
   `hub/webhook-bodies/<endpoint id>/<SHA-256 of the delivery id>.json` in
   the data directory (folder `0o700`, file `0o600`, written to a fresh
   staging file and renamed), so the hub state file, written whole on every
   save, carries no body. The file is written before the delivery's row, so
   a crash leaves only an orphan; it is deleted once the delivery is read and
   with its endpoint, and each start removes files no unread delivery names.
+  The delivery's row keeps its method, so a delivery whose file is gone still
+  reads with it, its headers, query and body marked lost rather than guessed.
   A routine's read shows only unread deliveries, each in its window and, when
   it meets the routine's conditions, as an event
   ([Routines](routines.md#routines-and-the-automation-center)). On Windows
@@ -3640,7 +3728,7 @@ Built for a hub and its spokes (slice 24) and a standing-in standby (slice 26).
   ([Windows desktop and CLI](windows-platform.md)).
 - **A delivery can be opened after it was read.** Each accepted delivery
   also leaves a copy under `log/` in its endpoint's folder, written the same
-  owner-only way, with its method, content type, kept headers and body cut
+  owner-only way, with its method, content type, kept headers, kept query and body cut
   at 64 KiB, and whether it was cut. A copy lives while the spoke's
   log of its latest 50 deliveries names it: it is deleted when its entry
   leaves the log, with its endpoint, and at start when no entry names it.
@@ -3651,8 +3739,13 @@ Built for a hub and its spokes (slice 24) and a standing-in standby (slice 26).
   window or a device they paired, as the source's configuration does
   ([Routines](routines.md#routines-and-the-automation-center)).
 - **A payload never changes authority.** The routine's own task, Project,
-  profile, and allowance apply, and the payload arrives as the event's data,
-  framed as outside content, cut at 2,048 characters. A run a webhook starts
+  profile, and allowance apply, and the delivery arrives as the event's data
+  (its method, path, event, content type, kept headers, kept query and body,
+  up to 120,000 characters, shrunk past that), framed as outside content, or
+  only as the values the task's placeholders name, each framed
+  ([Routines](routines.md#routines-and-the-automation-center)). The spoke
+  builds the data from the delivery's body file when a routine looks, so the
+  hub state keeps no copy of it. A run a webhook starts
   runs at the level its routine was given, as any routine does, Full access
   included; with none it asks first (decision H34, amended 2026-12-07:
   [Routines](routines.md#routines-and-the-automation-center)). The payload
@@ -4079,9 +4172,9 @@ choice to the design, the design's recommendation was taken.
 | H30 | How does the public address survive failover?                                                                   | Every member's entrance forwards to the acting hub over the pinned private transport, and only the acting hub serves, so a front with connectors on the hub and the standby keeps one address. With Funnel alone, a Funnel the standby's own person turned on stays on and forwards to the acting hub; the standby serves through it only while it stands in, and `octant hub public status` lists that URL for senders that accept a fallback. Octant runs no Tailscale command at the start or end of a stand-in (2026-11-26; built, run only on loopback; reconciled on build: the standby never turns Funnel on by itself, so no command runs that the person did not turn on)                                                                                                                                                                                                                               |
 | H31 | What are the outside person and the link called?                                                                | A **visitor** and a **visitor link**; "guest" stays the person's own phone or browser (2026-11-26)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
 | H32 | Who signs a visitor link?                                                                                       | The spoke that owns the thread, with its host identity key. The hub and standbys verify it against the roster's key, and the spoke checks revocation on every fetch (2026-11-26; built, run only on loopback)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
-| H33 | Who holds a webhook secret?                                                                                     | The spoke that owns the routine mints and keeps it and seals it to the hub and each standby. The acting hub drops a forged request before queueing, and the spoke verifies the original bytes again. GitHub, which signs no timestamp, is deduped by delivery id and body digest for seven days. Stripe mints its own secret, which the person pastes into the spoke, and is deduped by the event id from its signed body. Residual risk: a compromised hub can forge a delivery, only into a routine the person defined and only as outside content (2026-11-26; built, run only on loopback)                                                                                                                                                                                                                                                                                                                   |
+| H33 | Who holds a webhook secret?                                                                                     | The spoke that owns the routine mints and keeps it and seals it to the hub and each standby. The acting hub drops a forged request before queueing, and the spoke verifies the original bytes again. GitHub, which signs no timestamp, is deduped by delivery id and body digest for seven days. Stripe mints its own secret, which the person pastes into the spoke (or an agent gives by secret-card handle, never by value), and is deduped by the event id from its signed body. A signed-body `hmac-sha256` endpoint takes a minted or pasted secret and the sender's header, encoding and prefix; the hub mints its delivery id and only the routine's replay key dedupes it (2026-12-08). Residual risk: a compromised hub can forge a delivery, only into a routine the person defined and only as outside content (2026-11-26; built, run only on loopback)                                             |
 | H34 | How much may a run a webhook starts do?                                                                         | The level its routine was given, as any routine, Full access included; Ask first with none (2026-11-26, amended 2026-12-07; built, run only on loopback)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
-| H35 | What are the public entrance's limits?                                                                          | A webhook endpoint takes 60 requests a minute and a 256 KiB body, and holds at most 500 deliveries or 32 MiB for at most 24 hours while its spoke is away. A visitor link expires after 24 hours by default, 7 days at most, and is bound to the first browser that opens it with its secret, which the spoke checks before it binds; each browser key on a link takes 120 requests and 10 comments a minute and holds at most 4 of the entrance's 64 streams (2026-11-26; built, run only on loopback)                                                                                                                                                                                                                                                                                                                                                                                                          |
+| H35 | What are the public entrance's limits?                                                                          | A webhook endpoint takes 60 requests a minute and a 1 MiB body, and holds at most 500 deliveries or 32 MiB for at most 24 hours while its spoke is away. A visitor link expires after 24 hours by default, 7 days at most, and is bound to the first browser that opens it with its secret, which the spoke checks before it binds; each browser key on a link takes 120 requests and 10 comments a minute and holds at most 4 of the entrance's 64 streams (2026-11-26; built, run only on loopback)                                                                                                                                                                                                                                                                                                                                                                                                            |
 | H36 | Can the person's own devices reach their hosts without the tailnet?                                             | Yes, through the hub's public entrance as an end-to-end encrypted channel pinned to the host key and certificate from pairing, so the hub and the front see only ciphertext; pairing still happens on the private network or by QR; off by default. The hub is the person's own relay and Octant runs none. Phone push goes directly from each host (or hub) to Apple and Google using the person's own push credentials (2026-11-26, push updated 2026-11-28; partly built: server side plus desktop and phone apps, run only on loopback; WebSocket routes inside a relay and relay through a standby are not built yet)                                                                                                                                                                                                                                                                                       |
 | H37 | How does Settings show machine connections, and how does a window read a linked thread before pairing directly? | Settings › Remote access shows a connections map and keyboard-accessible list derived from this computer, its registry, and the hub roster, separating transport path (LAN or Tailscale) from trust reason (`Paired by you` or `Introduced by the hub`) and drawing peer edges unmeasured as `Both in the hub`. Dragging or multi-selecting starts existing local pairing or hub join-code flows only when one end is this computer, never a remote join. Reading a thread before direct pairing stays a direct session for computers in the same hub (never relayed), opens in read-only Watching mode with Connect to reply (ordinary pairing with origin/pin check and comparison code) when outside `Act`, and keeps today's read-only Code transcript access when `Act` is unticked, documented as an accepted residual risk (2026-11-28; built, two real machines on Tailscale owed as a maintainer check) |
 | H38 | Does an owner device need an unlock to act on a host that lists it?                                             | No. An owner device on a host's own owner list acts there as the person, with no unlock, as a device paired with that host does; on a spoke only while Owners is ticked. **Require an unlock** puts one device back under the unlock for each action and is off by default. Owner changes, the unlock requirement and a thread move's ticket keep their own unlock (maintainer decision, 2026-11-30)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |

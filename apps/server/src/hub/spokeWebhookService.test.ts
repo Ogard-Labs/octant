@@ -5,6 +5,7 @@ import {
   decodeHubWebhookEndpointsUpdate,
   HUB_WEBHOOK_MAX_ENDPOINTS_PER_SPOKE,
   type HubMemberId,
+  type HubMembershipChangedPayload,
   type HubSealingKey,
   type HubWebhookEndpointsUpdate,
   type WebhookDeliveryEnvelope,
@@ -115,6 +116,7 @@ function setup(
     state.save({ link: { selfMemberId: SPOKE } as unknown as HubState["link"] });
   }
   let saves = 0;
+  const records: HubMembershipChangedPayload[] = [];
   const counted: HubStatePort = {
     load: state.load,
     save: (next) => {
@@ -128,10 +130,10 @@ function setup(
     remoteAccessPaused: options.paused ?? (() => false),
     bodies: options.bodies ?? webhookBodyFiles(directory),
     hub: options.hub,
-    record: () => undefined,
+    record: (change) => void records.push(change),
     now: () => clock.now,
   });
-  return { service, clock, saves: () => saves, state: counted, directory };
+  return { service, clock, saves: () => saves, state: counted, directory, records };
 }
 
 function githubEnvelope(input: {
@@ -174,6 +176,11 @@ async function readEvents(
   const read = await source.read(new AbortController().signal);
   if (read.kind !== "complete") throw new Error(read.kind);
   return { source, events: read.events, window: read.window?.ids ?? [] };
+}
+
+/** The sender's body an event's data carries. */
+function bodyOf(event: { readonly data: string } | undefined): unknown {
+  return (JSON.parse(event?.data ?? "{}") as { readonly body?: unknown }).body;
 }
 
 function bodyFolder(directory: string, endpointId: string): string {
@@ -231,7 +238,7 @@ describe("a webhook routine's conditions and the bodies it reads", () => {
     send("closed-1", { action: "closed" });
     const plain = await readEvents(service, created.endpointId);
     expect(plain.events).toHaveLength(2);
-    expect(plain.events[0]?.data).toBe('{"action":"opened"}');
+    expect(bodyOf(plain.events[0])).toBe('{"action":"opened"}');
     const conditioned = await readEvents(service, created.endpointId, {
       "when-1": "body.action is opened",
     });
@@ -258,6 +265,7 @@ describe("a webhook routine's conditions and the bodies it reads", () => {
     expect(statSync(bodyFolder(directory, created.endpointId)).mode & 0o777).toBe(0o700);
     const stored = readFileSync(path, "utf8");
     expect(JSON.parse(stored)).toEqual({
+      method: "POST",
       headers: { "x-github-event": "push" },
       query: {},
       body: '{"action":"opened"}',
@@ -268,6 +276,97 @@ describe("a webhook routine's conditions and the bodies it reads", () => {
     const { source, events } = await readEvents(service, created.endpointId);
     await source.acknowledge?.(events.map((event) => event.id));
     expect(existsSync(path)).toBe(false);
+  });
+
+  it("never keeps a credential-named header or query value in the body file", async () => {
+    const { service, created, directory, clock } = await pullRequests();
+    const envelope = githubEnvelope({
+      endpointId: created.endpointId,
+      secret: created.secret,
+      guid: "with-extras",
+      body: '{"action":"opened"}',
+      receivedAt: clock.now,
+    });
+    expect(
+      service.receive({
+        ...envelope,
+        headers: {
+          ...envelope.headers,
+          "user-agent": "Sender/1",
+          "x-api-key": "never-kept",
+          "x-session-token": "never-kept",
+        },
+        query: "source=ci&access_token=never-kept&source=second&client_secret=never-kept",
+      }),
+    ).toEqual({ status: "accepted" });
+    const stored = readFileSync(bodyPath(directory, created.endpointId, "with-extras"), "utf8");
+    expect(JSON.parse(stored)).toMatchObject({
+      headers: { "x-github-event": "push", "user-agent": "Sender/1" },
+      query: { source: "ci" },
+    });
+    expect(stored).not.toContain("never-kept");
+    const copy = service.deliveryDetail(created.endpointId, "with-extras");
+    expect(copy?.request.query).toEqual({ source: "ci" });
+    expect(JSON.stringify(copy)).not.toContain("never-kept");
+    // A condition reads the kept query.
+    const read = await readEvents(service, created.endpointId, { "when-1": "query.source is ci" });
+    expect(read.events.map((event) => event.id)).toEqual([`${created.endpointId}:with-extras`]);
+  });
+
+  it("keeps a header named __proto__, and a condition on it holds", async () => {
+    const { service, created, directory, clock } = await pullRequests();
+    const envelope = githubEnvelope({
+      endpointId: created.endpointId,
+      secret: created.secret,
+      guid: "proto",
+      body: '{"action":"opened"}',
+      receivedAt: clock.now,
+    });
+    // Parsed, as the link route decodes an envelope, so `__proto__` is an own key.
+    const headers = { ...envelope.headers, ...JSON.parse('{"__proto__":"sent-as-a-header"}') };
+    expect(service.receive({ ...envelope, headers })).toEqual({ status: "accepted" });
+    const stored = readFileSync(bodyPath(directory, created.endpointId, "proto"), "utf8");
+    expect(stored).toContain('"__proto__":"sent-as-a-header"');
+    const read = await readEvents(service, created.endpointId, {
+      "when-1": "headers.__proto__ is sent-as-a-header",
+    });
+    expect(read.events.map((event) => event.id)).toEqual([`${created.endpointId}:proto`]);
+    expect(read.events[0]?.data).toContain('"__proto__":"sent-as-a-header"');
+  });
+
+  it("tells the run the hub left out the query or headers past their bound", async () => {
+    const { service, created, clock } = await pullRequests();
+    const envelope = githubEnvelope({
+      endpointId: created.endpointId,
+      secret: created.secret,
+      guid: "left-out",
+      body: '{"action":"opened"}',
+      receivedAt: clock.now,
+    });
+    expect(service.receive({ ...envelope, cut: ["headers", "query"] })).toEqual({
+      status: "accepted",
+    });
+    const copy = service.deliveryDetail(created.endpointId, "left-out");
+    expect(copy?.request.cut).toEqual(["headers", "query"]);
+    const { events } = await readEvents(service, created.endpointId);
+    expect(JSON.parse(events[0]?.data ?? "").cut).toEqual(["headers", "query"]);
+  });
+
+  it("a 100,000-character payload reaches the event whole", async () => {
+    const { service, created, send } = await pullRequests();
+    const text = "x".repeat(100_000);
+    expect(send("large", { action: "opened", text })).toEqual({ status: "accepted" });
+    const { events } = await readEvents(service, created.endpointId);
+    expect(events).toHaveLength(1);
+    const data = JSON.parse(events[0]?.data ?? "") as Record<string, unknown>;
+    expect(data).toEqual({
+      method: "POST",
+      path: `/hooks/${created.endpointId}`,
+      event: "push",
+      headers: { "x-github-event": "push" },
+      query: {},
+      body: JSON.stringify({ action: "opened", text }),
+    });
   });
 
   it("holds only the latest delivery while the window is open and frees the earlier ones", async () => {
@@ -290,7 +389,7 @@ describe("a webhook routine's conditions and the bodies it reads", () => {
       [`${created.endpointId}:other-pull-request`, "GitHub push delivery"],
       [`${created.endpointId}:third`, "GitHub push delivery (latest of 3)"],
     ]);
-    expect(closed.events[1]?.data).toBe('{"number":7,"step":3}');
+    expect(bodyOf(closed.events[1])).toBe('{"number":7,"step":3}');
   });
 
   it("starts new groups when the routine's maximum age or replay key changes", async () => {
@@ -374,6 +473,26 @@ describe("a webhook routine's conditions and the bodies it reads", () => {
     expect(send("next", { action: "opened" })).toEqual({ status: "accepted" });
     expect(existsSync(bodyPath(directory, created.endpointId, "stale"))).toBe(false);
     expect(existsSync(bodyPath(directory, created.endpointId, "next"))).toBe(true);
+  });
+
+  it("keeps a delivery's method when its body file is gone, and marks its headers, query and body as lost", async () => {
+    const { service, created, directory, clock } = await pullRequests();
+    service.receive({
+      ...githubEnvelope({
+        endpointId: created.endpointId,
+        secret: created.secret,
+        guid: "put-1",
+        body: JSON.stringify({ action: "opened" }),
+        receivedAt: clock.now,
+      }),
+      method: "PUT",
+      query: "ref=main",
+    });
+    rmSync(bodyPath(directory, created.endpointId, "put-1"));
+    const read = await readEvents(service, created.endpointId);
+    const data = JSON.parse(read.events[0]?.data ?? "{}");
+    expect(data.method).toBe("PUT");
+    expect(data.cut).toEqual(["headers", "query", "body"]);
   });
 
   it("leaves a delivery older than the routine's maximum age out of its events", async () => {
@@ -562,6 +681,95 @@ describe("a webhook routine's conditions and the bodies it reads", () => {
     expect(await restarted.remove(created.endpointId)).toEqual({ status: "removed" });
     expect(existsSync(folder)).toBe(false);
     expect(service.view().endpoints).toEqual([]);
+  });
+});
+
+describe("a signed-body webhook endpoint", () => {
+  it("accepts a pasted secret for the signed-body scheme and never stores its signature header", async () => {
+    const spoke = setup();
+    const format = { header: "x-hook-digest", encoding: "hex", prefix: "sha256=" } as const;
+    expect(await spoke.service.create({ scheme: "hmac-sha256", label: "Billing" })).toEqual({
+      status: "refused",
+      kind: "missing-signature-format",
+    });
+    // The public entrance never passes these on, so every delivery would fail its check.
+    for (const header of ["authorization", "cookie", "x-forwarded-signature"]) {
+      expect(
+        await spoke.service.create({
+          scheme: "hmac-sha256",
+          label: "Billing",
+          signature: { ...format, header },
+        }),
+        header,
+      ).toEqual({ status: "refused", kind: "signature-header-dropped" });
+    }
+    expect(spoke.service.view().endpoints).toEqual([]);
+    const created = await spoke.service.create({
+      scheme: "hmac-sha256",
+      label: "Billing",
+      signature: format,
+    });
+    if (created.status !== "created") throw new Error(created.status);
+    // The routine editor warns, until a replay key is set, that only the body is signed.
+    const [choice] = await spoke.service.eventSources().choices();
+    expect(choice?.fields[0]?.options).toEqual([
+      {
+        value: created.endpointId,
+        label: "Billing",
+        note: {
+          text: expect.stringMatching(/query and headers are not signed.*replay key/),
+          untilFilled: "replay-key",
+        },
+      },
+    ]);
+    const pasted = "the-senders-own-secret-0123";
+    expect(await spoke.service.setSecret(created.endpointId, "short")).toEqual({
+      status: "refused",
+      kind: "invalid-secret",
+    });
+    expect(
+      await spoke.service.setSecret(created.endpointId, pasted, {
+        threadId: "thread-1",
+        confirmedOnCard: true,
+      }),
+    ).toMatchObject({ status: "set" });
+    // Who asked for the new secret is journaled, never the secret.
+    expect(spoke.records.at(-1)).toMatchObject({
+      change: "webhook-endpoint-secret-set",
+      webhookSecretAskedIn: { threadId: "thread-1", confirmedOnCard: true },
+    });
+    expect(JSON.stringify(spoke.records)).not.toContain(pasted);
+    const body = '{"invoice":"in_1","status":"paid"}';
+    const digest = createHmac("sha256", pasted).update(body).digest("hex");
+    const envelope = (deliveryId: string, signature: string) => ({
+      endpointId: created.endpointId as WebhookEndpointId,
+      deliveryId,
+      receivedAt: spoke.clock.now,
+      method: "PUT" as const,
+      headers: { "content-type": "application/json", "user-agent": "Billing/2" },
+      signature,
+      body: Buffer.from(body).toString("base64"),
+    });
+    expect(spoke.service.receive(envelope("minted-1", `sha256=${digest}`))).toEqual({
+      status: "accepted",
+    });
+    // A body signed with any other secret is refused.
+    const forged = createHmac("sha256", "someone-elses-secret-0123").update(body).digest("hex");
+    expect(spoke.service.receive(envelope("minted-2", `sha256=${forged}`))).toEqual({
+      status: "refused",
+      kind: "bad-signature",
+    });
+    const stored = readFileSync(bodyPath(spoke.directory, created.endpointId, "minted-1"), "utf8");
+    expect(JSON.parse(stored)).toMatchObject({
+      method: "PUT",
+      headers: { "content-type": "application/json", "user-agent": "Billing/2" },
+      body,
+    });
+    expect(stored).not.toContain(digest);
+    expect(stored).not.toContain("x-hook-digest");
+    const copy = spoke.service.deliveryDetail(created.endpointId, "minted-1");
+    expect(copy?.request.method).toBe("PUT");
+    expect(JSON.stringify(copy)).not.toContain(digest);
   });
 });
 
@@ -773,8 +981,9 @@ describe("webhook deliveries on the spoke", () => {
     expect(source.heldWhileAway).toBe(true);
     expect(source.judgesWaitingAgain).toBe(true);
     expect(events).toEqual([
-      expect.objectContaining({ label: "GitHub push delivery", data: body, routineOutput: false }),
+      expect.objectContaining({ label: "GitHub push delivery", routineOutput: false }),
     ]);
+    expect(bodyOf(events[0])).toBe(body);
   });
 
   it("rotating an endpoint ends the old one", async () => {
@@ -1270,6 +1479,7 @@ describe("copies on a standby", () => {
         params: { id: endpointId },
         method: "POST",
         path: `/hooks/${endpointId}`,
+        query: "",
         headers: new Map([["stripe-signature", header]]),
         principal: { kind: "webhook", endpointId },
         readBody: async () => ({ status: "read", bytes: Buffer.from(body) }),

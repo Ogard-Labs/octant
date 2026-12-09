@@ -21,6 +21,7 @@ import {
   OWNER_SESSION_HEADER,
   OWNER_UNLOCK_HEADER,
   PUBLIC_FORWARD_MAX_WIRE_BYTES,
+  WEBHOOK_DELIVERY_MAX_WIRE_BYTES,
   PROJECT_HOOK_RESULTS_PATH,
   REMOTE_SERVER_PROXY_RELAYED,
   REMOTE_SERVER_PROXY_RELAYED_HEADER,
@@ -634,7 +635,7 @@ const DEFAULT_PRE_AUTH_ROUTES: readonly RemoteRouteDefinition[] = [
     allowQuery: false,
     allowedRequestHeaders: ["content-type", HUB_LINK_HEADER, HUB_PEER_KEY_HEADER],
     allowedContentTypes: ["application/json"],
-    maxBodyBytes: 786_432,
+    maxBodyBytes: WEBHOOK_DELIVERY_MAX_WIRE_BYTES,
     maxResponseBytes: 4_096,
   },
   // A standby that stood in hands the hub back one webhook delivery it still queues.
@@ -646,7 +647,7 @@ const DEFAULT_PRE_AUTH_ROUTES: readonly RemoteRouteDefinition[] = [
     allowQuery: false,
     allowedRequestHeaders: ["content-type", HUB_LINK_HEADER, HUB_PEER_KEY_HEADER],
     allowedContentTypes: ["application/json"],
-    maxBodyBytes: 786_432,
+    maxBodyBytes: WEBHOOK_DELIVERY_MAX_WIRE_BYTES,
     maxResponseBytes: 4_096,
   },
   {
