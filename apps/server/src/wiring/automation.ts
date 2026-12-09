@@ -1667,6 +1667,7 @@ export function wireAutomation(deps: AutomationDependencies) {
                     mode: "code",
                     strict: resolveThreadStrict(String(thread.id)),
                     commandsConfined: false,
+                    fullAccess: now.executionPolicy === "full-access",
                   };
             },
             signal: new AbortController().signal,

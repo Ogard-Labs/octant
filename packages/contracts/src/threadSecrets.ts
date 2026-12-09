@@ -70,7 +70,7 @@ export const ThreadSecretLifetime = Schema.Literals([
 ]);
 export type ThreadSecretLifetime = typeof ThreadSecretLifetime.Type;
 /** What the agent asks for. The host decides what it becomes. */
-export const ThreadSecretRequestedDelivery = Schema.Literals(["handle", "file"]);
+export const ThreadSecretRequestedDelivery = Schema.Literals(["environment", "file", "handle"]);
 export type ThreadSecretRequestedDelivery = typeof ThreadSecretRequestedDelivery.Type;
 export const ThreadSecretDelivery = Schema.Literals([
   "handle",
@@ -84,7 +84,11 @@ export type ThreadSecretDelivery = typeof ThreadSecretDelivery.Type;
  * own words, and only a consumer for the same purpose may redeem the handle,
  * so a value the person typed for one thing is never spent on another.
  */
-export const ThreadSecretPurpose = Schema.Literals(["webhook-signing-secret"]);
+export const ThreadSecretPurpose = Schema.Literals([
+  "webhook-signing-secret",
+  "browser-type-secret",
+  "computer-type-secret",
+]);
 export type ThreadSecretPurpose = typeof ThreadSecretPurpose.Type;
 export const ThreadSecretFailure = Schema.Literals([
   "declined",
@@ -99,6 +103,7 @@ export const ThreadSecretFailure = Schema.Literals([
   "lifetime-not-offered",
   "unsupported-mode",
   "other-purpose",
+  "origin-mismatch",
 ]);
 export type ThreadSecretFailure = typeof ThreadSecretFailure.Type;
 
@@ -319,6 +324,10 @@ export const ThreadSecretRequestCard = Schema.Struct({
   ),
   delivery: ThreadSecretRequestedDelivery,
   purpose: Schema.optional(ThreadSecretPurpose),
+  /** Exact http(s) origin resolved by the host for a browser-type-secret handle. */
+  targetOrigin: Schema.optional(
+    ThreadSecretSetupUrl.check(Schema.makeFilter((value) => new URL(value).origin === value)),
+  ),
   /** Always at least one: a request with no named fields has one, under its own name. */
   fields: Schema.Array(
     Schema.Struct({

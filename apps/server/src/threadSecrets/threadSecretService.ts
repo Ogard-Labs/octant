@@ -45,6 +45,12 @@ export interface ThreadSecretAuthority {
   readonly strict: boolean;
   /** The thread's own commands run inside a sandbox Octant holds. */
   readonly commandsConfined: boolean;
+  /** Full access keeps silent reuse across outside content unless Strict is on. */
+  readonly fullAccess?: boolean | undefined;
+  /** Outside content has been read in this thread and has not been cleared. */
+  readonly externalContentIngested?: boolean | undefined;
+  /** Monotonic outside-content version on this thread; rises on each new ingestion or clear. */
+  readonly externalContentVersion?: number | undefined;
 }
 
 /** One turn of one thread, as the turn's tools were composed. */
@@ -55,6 +61,10 @@ export interface ThreadSecretCaller {
   readonly turnId: string;
   /** Undefined once the thread, its Project, window or profile no longer admits the tool. */
   readonly authority: () => ThreadSecretAuthority | undefined;
+  /** Exact http(s) origin of this thread's active Browser page, if one is open. */
+  readonly browserOrigin?: (() => string | undefined) | undefined;
+  /** False only when `octant_credential run-with-secret` cannot run on this turn. */
+  readonly hasRunWithSecret?: boolean | undefined;
   /** Aborts when the turn stops. */
   readonly signal: AbortSignal;
 }
@@ -71,6 +81,8 @@ export type ThreadSecretRedemption =
       readonly status: "redeemed";
       readonly label: string;
       readonly value: string;
+      /** False only for a field the card showed as typed, such as an email. */
+      readonly secret: boolean;
       /**
        * Says the consumer is finished with the value. Until then, or until the
        * turn ends, it stays redacted, though its secret may have ended.
@@ -122,6 +134,17 @@ export interface ThreadSecretServiceOptions {
   readonly onAsked?:
     | ((ask: { readonly threadId: string; readonly askId: string }) => void)
     | undefined;
+  /**
+   * Authoritative thread outside-content taint version. Merged into every
+   * caller's authority (including handle consumers) unless the caller already
+   * supplied an explicit `externalContentVersion`.
+   */
+  readonly readThreadTaint?:
+    | ((threadId: string) => {
+        readonly externalContentIngested: boolean;
+        readonly version: number;
+      })
+    | undefined;
 }
 
 type Reference = CredentialRequestReference;
@@ -145,6 +168,12 @@ interface ActiveSecret {
   readonly lifetime: ThreadSecretLifetime;
   readonly delivery: ThreadSecretDelivery;
   readonly purpose: ThreadSecretPurpose | undefined;
+  /** Exact http(s) origin bound for a browser-type-secret handle. */
+  readonly targetOrigin: string | undefined;
+  /** Outside-content aggregate version when this secret was granted. */
+  readonly grantedTaintVersion: number;
+  /** False only for a field the card showed as typed, such as an email. */
+  readonly secret: boolean;
   /** Set for a 1Password secret: every use but its file reads the item again. */
   readonly reference: Reference | undefined;
   /** None when the person chose to have the item read at each use and kept nowhere. */
@@ -277,11 +306,12 @@ const REFUSAL_NOTES: Readonly<Record<ThreadSecretFailure, string>> = {
   "lifetime-not-offered": "That lifetime is not offered for this secret.",
   "unsupported-mode": "Chat runs no commands, so it takes no secrets.",
   "other-purpose": "That secret was asked for another use. Ask for it again.",
+  "origin-mismatch": "That secret is bound to another site. Ask for it for this site.",
 };
 
-/** What a request asks for: a handle when it names a purpose, a file when it names nothing. */
+/** What a request asks for: a handle when it names a purpose, environment when it names nothing. */
 const requestedDelivery = (input: ThreadSecretRequestInput): ThreadSecretRequestedDelivery =>
-  input.delivery ?? (input.purpose === undefined ? "file" : "handle");
+  input.delivery ?? (input.purpose === undefined ? "environment" : "handle");
 
 const refusal = (failure: ThreadSecretFailure): ThreadSecretRequestResult => ({
   status: "refused",
@@ -608,9 +638,10 @@ export class ThreadSecretService {
     readonly consumerId: string;
     readonly caller: ThreadSecretCaller;
     readonly handle: string;
+    readonly origin?: string | undefined;
     readonly signal: AbortSignal;
   }):
-    | { readonly status: "available"; readonly label: string }
+    | { readonly status: "available"; readonly label: string; readonly secret: boolean }
     | { readonly status: "refused"; readonly failure: ThreadSecretFailure } {
     this.sweep();
     const consumer = this.#consumers.get(input.consumerId);
@@ -622,9 +653,11 @@ export class ThreadSecretService {
     // Both ways: a value given for a purpose goes only to its consumer, and a
     // purpose-bound consumer takes only a value given for it.
     if (secret.purpose !== consumer.purpose) return { status: "refused", failure: "other-purpose" };
+    if (secret.targetOrigin !== undefined && input.origin !== secret.targetOrigin)
+      return { status: "refused", failure: "origin-mismatch" };
     const refused = this.#refusesUse(input.caller, secret, input.signal);
     if (refused !== undefined) return { status: "refused", failure: refused };
-    return { status: "available", label: secret.label };
+    return { status: "available", label: secret.label, secret: secret.secret };
   }
 
   /** Hands a handle's value to its consumer, once. */
@@ -632,6 +665,7 @@ export class ThreadSecretService {
     readonly consumerId: string;
     readonly caller: ThreadSecretCaller;
     readonly handle: string;
+    readonly origin?: string | undefined;
     readonly signal: AbortSignal;
   }): Promise<ThreadSecretRedemption> {
     const { caller } = input;
@@ -645,6 +679,8 @@ export class ThreadSecretService {
     // Both ways: a value given for a purpose goes only to its consumer, and a
     // purpose-bound consumer takes only a value given for it.
     if (secret.purpose !== consumer.purpose) return { status: "refused", failure: "other-purpose" };
+    if (secret.targetOrigin !== undefined && input.origin !== secret.targetOrigin)
+      return { status: "refused", failure: "origin-mismatch" };
     const before = this.#refusesUse(caller, secret, input.signal);
     if (before !== undefined) return { status: "refused", failure: before };
     // Spent before the value is read: two redeemers never both get it.
@@ -657,12 +693,14 @@ export class ThreadSecretService {
     if (current === undefined) return { status: "refused", failure: "revoked" };
     if (this.#consumers.get(input.consumerId) !== consumer)
       return { status: "refused", failure: "unavailable" };
+    if (current.targetOrigin !== undefined && input.origin !== current.targetOrigin)
+      return { status: "refused", failure: "origin-mismatch" };
     const after = this.#refusesUse(caller, current, input.signal);
     if (after !== undefined) return { status: "refused", failure: after };
     const done = this.#use(caller, [{ secret: current, value }], "handle");
     return done === undefined
       ? { status: "refused", failure: "unavailable" }
-      : { status: "redeemed", label: secret.label, value, done };
+      : { status: "redeemed", label: secret.label, value, secret: current.secret, done };
   }
 
   /** Why the thread's commands may not be given these secrets now, before anyone is asked. */
@@ -861,14 +899,40 @@ export class ThreadSecretService {
     // what it is for is true; a caller that skipped the contract is refused.
     if (input.purpose !== undefined && input.delivery !== undefined && input.delivery !== "handle")
       return Promise.resolve(refusal("unavailable"));
-    const again = this.#stillGranted(caller, input);
+    let targetOrigin: string | undefined;
+    if (input.purpose === "browser-type-secret") {
+      const pageOrigin = caller.browserOrigin?.();
+      const urlOrigin = input.url === undefined ? undefined : new URL(input.url).origin;
+      if (pageOrigin !== undefined && urlOrigin !== undefined && pageOrigin !== urlOrigin) {
+        return Promise.resolve({
+          status: "refused",
+          failure: "origin-mismatch",
+          note: `That url is on ${urlOrigin}, while the open Browser page is on ${pageOrigin}. Navigate to the site first or pass the matching url.`,
+        });
+      }
+      targetOrigin = pageOrigin ?? urlOrigin;
+      if (targetOrigin === undefined) {
+        return Promise.resolve({
+          status: "refused",
+          failure: "unavailable",
+          note: "Open the sign-in page in the Browser or pass its url before requesting a browser-type-secret handle.",
+        });
+      }
+    }
+    const again = this.#stillGranted(caller, input, targetOrigin);
     if (again !== undefined) return Promise.resolve(again);
     const authority = this.#authority(caller);
     if (authority === undefined) return Promise.resolve(refusal("unavailable"));
+    const requested = requestedDelivery(input);
+    const cardDelivery: ThreadSecretRequestedDelivery =
+      requested === "file" && input.kind === "account-password" && caller.hasRunWithSecret !== false
+        ? "environment"
+        : requested;
     const names = deliveriesOf(input);
     const offer = resolveThreadSecretOffer({
       ...authority,
       kind: input.kind,
+      delivery: cardDelivery,
       lastLifetime: this.#lastLifetimes.get(
         lifetimeKey(input.kind, names[0]?.secretName ?? input.name),
       ),
@@ -890,6 +954,10 @@ export class ThreadSecretService {
             -MAX_REMEMBERED_SHOWN,
           );
     const id = this.#options.uuid();
+    const fallbackLifetime =
+      authority.strict || cardDelivery === "handle" || input.kind === "account-password"
+        ? "this-turn"
+        : "24-hours";
     const card: ThreadSecretRequestCard = {
       id,
       threadId: caller.threadId,
@@ -899,8 +967,9 @@ export class ThreadSecretService {
       reason: input.reason,
       // As the browser will open it: a look-alike host shows in its encoded form.
       ...(input.url === undefined ? {} : { url: new URL(input.url).href }),
-      delivery: requestedDelivery(input),
+      delivery: cardDelivery,
       ...(input.purpose === undefined ? {} : { purpose: input.purpose }),
+      ...(targetOrigin === undefined ? {} : { targetOrigin }),
       fields:
         input.fields === undefined
           ? [
@@ -922,7 +991,9 @@ export class ThreadSecretService {
         ? offer.lifetimes
         : offer.lifetimes.filter((lifetime) => lifetime !== "remember"),
       defaultLifetime:
-        offer.defaultLifetime === "remember" && !remembers ? "24-hours" : offer.defaultLifetime,
+        offer.defaultLifetime === "remember" && !remembers
+          ? fallbackLifetime
+          : offer.defaultLifetime,
       sources: [
         "pasted",
         ...(this.#options.readReference === undefined ? [] : ["onepassword" as const]),
@@ -977,6 +1048,7 @@ export class ThreadSecretService {
   #stillGranted(
     caller: ThreadSecretCaller,
     input: ThreadSecretRequestInput,
+    targetOrigin: string | undefined,
   ): ThreadSecretRequestResult | undefined {
     const authority = this.#authority(caller);
     if (authority === undefined) return undefined;
@@ -989,8 +1061,11 @@ export class ThreadSecretService {
         secret.kind !== input.kind ||
         secret.field !== field ||
         secret.requestName !== input.name ||
-        // A value given for another purpose, or none, is asked for again on a card.
+        // A value given for another purpose, or another site, is asked for again on a card.
         secret.purpose !== input.purpose ||
+        secret.targetOrigin !== targetOrigin ||
+        // Below Full access (and under Strict), new outside content since grant opens a card.
+        this.#taintedSinceGrant(authority, secret) ||
         // One command's secret is spent on that command, and one turn's on that turn.
         secret.lifetime === "this-command" ||
         (secret.lifetime === "this-turn" && secret.turnId !== caller.turnId) ||
@@ -998,12 +1073,28 @@ export class ThreadSecretService {
           "allowed"
       )
         return undefined;
-      if (requested === "file") {
+      if (requested === "environment") {
+        if (secret.delivery === "handle") return undefined;
+      } else if (requested === "file") {
         if (secret.delivery === "handle") return undefined;
         // Strict or a sandbox turned on since: its commands cannot read the file.
         if (
           secret.delivery === "file-and-environment" &&
           (authority.strict || authority.commandsConfined)
+        )
+          return undefined;
+        // Upgrading an environment-only grant to a file on disk requires a fresh card.
+        if (
+          secret.delivery === "environment" &&
+          resolveThreadSecretDelivery({
+            requested: "file",
+            lifetime: secret.lifetime,
+            strict: authority.strict,
+            commandsConfined: authority.commandsConfined,
+            freshEachUse: false,
+            kind: secret.kind,
+            hasRunWithSecret: caller.hasRunWithSecret,
+          }) === "file-and-environment"
         )
           return undefined;
       }
@@ -1012,7 +1103,15 @@ export class ThreadSecretService {
     const delivery = secrets[0]?.delivery;
     if (delivery === undefined || secrets.some((secret) => secret.delivery !== delivery))
       return undefined;
-    return this.#savedResult(input, secrets, requested === "handle" ? "handle" : delivery);
+    const returnedDelivery: ThreadSecretDelivery =
+      requested === "handle"
+        ? "handle"
+        : requested === "environment"
+          ? delivery === "each-use"
+            ? "each-use"
+            : "environment"
+          : delivery;
+    return this.#savedResult(input, secrets, returnedDelivery);
   }
 
   async #save(
@@ -1187,6 +1286,8 @@ export class ThreadSecretService {
       commandsConfined: authority.commandsConfined,
       // A file is a copy. One field read at each use keeps the request from having any.
       freshEachUse: [...answered.values()].some((field) => field.eachUse),
+      kind: input.kind,
+      hasRunWithSecret: caller.hasRunWithSecret,
     });
     const files =
       wanted === "file-and-environment" && this.#swept ? this.#options.files : undefined;
@@ -1232,6 +1333,11 @@ export class ThreadSecretService {
           lifetime,
           delivery,
           purpose: input.purpose,
+          targetOrigin: card.targetOrigin,
+          grantedTaintVersion: authority.externalContentVersion ?? 0,
+          // Stored or multi-line values are always treated as secrets even if the
+          // agent asked for `secret: false`, matching the redaction `plain` rule.
+          secret: !plain,
           reference: value.reference,
           value: value.eachUse ? undefined : value.value,
           path: undefined,
@@ -1430,6 +1536,15 @@ export class ThreadSecretService {
     this.#swept ||= this.#attempt(() => this.#options.files?.sweep());
   }
 
+  /** Below Full access (and under Strict), new outside content since grant requires a fresh card. */
+  #taintedSinceGrant(authority: ThreadSecretAuthority, secret: ActiveSecret): boolean {
+    return (
+      (authority.strict || authority.fullAccess !== true) &&
+      authority.externalContentIngested === true &&
+      (authority.externalContentVersion ?? 0) > secret.grantedTaintVersion
+    );
+  }
+
   /** Why this thread may not use a secret it holds, read as it uses it. */
   #refusesUse(
     caller: ThreadSecretCaller,
@@ -1440,6 +1555,18 @@ export class ThreadSecretService {
     if (secret.lifetime === "this-turn" && secret.turnId !== caller.turnId) return "expired";
     const authority = this.#authority(caller);
     if (authority === undefined) return "unavailable";
+    if (
+      // One-use Browser handles are already locked to their exact top+iframe
+      // origin and credential-only inputs (and Strict prompts per fill).
+      // Multi-field and two-step Browser logins observe or type into that
+      // bound page between fields, which itself increments thread taint, so
+      // taint guards re-requests (#stillGranted), run-with-secret loans, and
+      // non-origin-bound handle consumers (Computer use, webhooks).
+      secret.purpose !== "browser-type-secret" &&
+      this.#taintedSinceGrant(authority, secret)
+    ) {
+      return "expired";
+    }
     const decision = decideThreadSecretLifetime(
       { ...authority, kind: secret.kind },
       secret.lifetime,
@@ -1575,7 +1702,20 @@ export class ThreadSecretService {
   /** Anything that cannot be read admits nothing. */
   #authority(caller: ThreadSecretCaller): ThreadSecretAuthority | undefined {
     try {
-      return caller.authority();
+      const authority = caller.authority();
+      if (authority === undefined) return undefined;
+      if (
+        authority.externalContentVersion !== undefined ||
+        this.#options.readThreadTaint === undefined
+      ) {
+        return authority;
+      }
+      const taint = this.#options.readThreadTaint(caller.threadId);
+      return {
+        ...authority,
+        externalContentIngested: taint.externalContentIngested,
+        externalContentVersion: taint.version,
+      };
     } catch {
       return undefined;
     }

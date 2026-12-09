@@ -27,6 +27,7 @@ import { hubActRefusal, type HubActScopePort } from "../hub/hubActScope";
 import type { ThreadMessageSentNow } from "../messageQueue/threadMessageQueueRoutes";
 import type { DeclineReasonRecorder } from "./workRequestState";
 import { readDeviceAccessLevel } from "../persistence/remoteAccessProjection";
+import { readThreadExternalContentTaintVersion } from "../context/externalContentTaintProjection";
 import { turnHoldsSandboxPolicy } from "../process/sandboxRuntimePolicy";
 import { holdSecretValue } from "../process/secretRedaction";
 import { makeThreadSecretCredentialBrokerClient } from "../providers/credentialBrokerClient";
@@ -129,6 +130,8 @@ export function wireThreadSecrets(deps: ThreadSecretsDependencies) {
     mayAnswer: reach.mayAnswer,
     onAsked: deps.onWaitingAsk,
     onChanged: () => deps.machineChangeFeed.publish(["tool-approvals"]),
+    readThreadTaint: (threadId) =>
+      readThreadExternalContentTaintVersion(persistence.connection, threadId),
   });
   deps.onThreadArchived((threadId) => threadSecrets.withdrawThread(threadId));
   deps.onWindowRevoked((window) => threadSecrets.revokeWindow(String(window)));
@@ -235,6 +238,15 @@ export interface ThreadSecretTurnFacts {
   readonly keepsSandbox: (threadId: string) => boolean;
   readonly isHarnessProvider: (providerInstanceId: CodeThread["providerInstanceId"]) => boolean;
   readonly windowCurrent: (windowId: WindowId) => boolean;
+  readonly browserOrigin?:
+    | ((windowId: WindowId, threadId: string) => string | undefined)
+    | undefined;
+  readonly readThreadTaint?:
+    | ((threadId: string) => {
+        readonly externalContentIngested: boolean;
+        readonly version: number;
+      })
+    | undefined;
   readonly platform?: NodeJS.Platform;
 }
 
@@ -280,11 +292,12 @@ export function codeThreadUsesHandle(input: {
   readonly spendsWebhookHandle: boolean;
 }): (purpose: ThreadSecretPurpose | undefined) => boolean {
   return (purpose) => {
-    if (!input.service.hasConsumer(purpose)) return false;
+    if (purpose === undefined || !input.service.hasConsumer(purpose)) return false;
     const allows = (tool: string) => isToolAllowedByAllowlist(input.toolConstraints(), tool);
     if (purpose === "webhook-signing-secret")
       return input.spendsWebhookHandle && allows("octant_propose_routine");
-    return allows("octant_browser") || (!input.desktopBound && allows("octant_computer"));
+    if (purpose === "browser-type-secret") return allows("octant_browser");
+    return !input.desktopBound && allows("octant_computer");
   };
 }
 
@@ -325,6 +338,14 @@ export function codeThreadSecrets(
   };
   if (input.routineRun || current() === undefined) return undefined;
   const { composition } = facts;
+  const shell =
+    composition === undefined || cwd === undefined
+      ? undefined
+      : composition.shellForCode({
+          windowId: String(windowId),
+          threadId,
+          projectId: String(thread.projectId),
+        });
   return withLifetime(
     lifetime,
     threadSecretOperations({
@@ -335,14 +356,25 @@ export function codeThreadSecrets(
         turnId: input.operationId ?? randomUUID(),
         authority: (): ThreadSecretAuthority | undefined => {
           const now = current();
-          return now === undefined || now.executionPolicy === "plan"
-            ? undefined
-            : {
-                mode: "code",
-                strict: facts.resolveStrict(threadId),
-                commandsConfined: commandsConfined(facts, now, now.executionPolicy),
-              };
+          if (now === undefined || now.executionPolicy === "plan") return undefined;
+          const taint = facts.readThreadTaint?.(threadId);
+          return {
+            mode: "code",
+            strict: facts.resolveStrict(threadId),
+            commandsConfined: commandsConfined(facts, now, now.executionPolicy),
+            fullAccess: now.executionPolicy === "full-access",
+            ...(taint === undefined
+              ? {}
+              : {
+                  externalContentIngested: taint.externalContentIngested,
+                  externalContentVersion: taint.version,
+                }),
+          };
         },
+        ...(facts.browserOrigin === undefined
+          ? {}
+          : { browserOrigin: () => facts.browserOrigin?.(windowId, threadId) }),
+        hasRunWithSecret: shell !== undefined,
         signal: lifetime.signal,
       },
       ...(composition === undefined || cwd === undefined
@@ -359,11 +391,7 @@ export function codeThreadSecrets(
                   hostNote,
                   signal,
                 }),
-              shell: composition.shellForCode({
-                windowId: String(windowId),
-                threadId,
-                projectId: String(thread.projectId),
-              }),
+              shell,
               cwd,
               extraRoots,
             },
@@ -416,6 +444,10 @@ export function workThreadSecrets(
   const { composition } = facts;
   const cwd = input.projectRoot.length > 0 ? input.projectRoot : undefined;
   const extraRoots = input.extraFolders ?? [];
+  const shell =
+    composition === undefined || cwd === undefined
+      ? undefined
+      : composition.shellForWork({ threadId, projectId: String(thread.projectId) });
   return withLifetime(
     lifetime,
     threadSecretOperations({
@@ -427,14 +459,25 @@ export function workThreadSecrets(
         authority: (): ThreadSecretAuthority | undefined => {
           const now = current();
           const posture = input.posture();
-          return now === undefined || posture === "plan"
-            ? undefined
-            : {
-                mode: "work",
-                strict: facts.resolveStrict(threadId),
-                commandsConfined: commandsConfined(facts, now, posture),
-              };
+          if (now === undefined || posture === "plan") return undefined;
+          const taint = facts.readThreadTaint?.(threadId);
+          return {
+            mode: "work",
+            strict: facts.resolveStrict(threadId),
+            commandsConfined: commandsConfined(facts, now, posture),
+            fullAccess: posture === "full-access",
+            ...(taint === undefined
+              ? {}
+              : {
+                  externalContentIngested: taint.externalContentIngested,
+                  externalContentVersion: taint.version,
+                }),
+          };
         },
+        ...(facts.browserOrigin === undefined
+          ? {}
+          : { browserOrigin: () => facts.browserOrigin?.(windowId, threadId) }),
+        hasRunWithSecret: shell !== undefined,
         signal: lifetime.signal,
       },
       ...(composition === undefined || cwd === undefined
@@ -450,7 +493,7 @@ export function workThreadSecrets(
                   hostNote,
                   signal,
                 }),
-              shell: composition.shellForWork({ threadId, projectId: String(thread.projectId) }),
+              shell,
               cwd,
               extraRoots,
             },

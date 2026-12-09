@@ -16,6 +16,8 @@ import {
 import type { ProviderDriver } from "@octant/provider-sdk/driver";
 import { Effect, Schema, Stream } from "effect";
 import {
+  activeHostRedactionSecrets,
+  longestWithheldPrefix,
   redactHostSecrets,
   redactHostSecretsInJson,
   redactHostSecretsInValue,
@@ -23,17 +25,20 @@ import {
 
 /**
  * Redacts known key formats, and every value the credential broker handed
- * out, from a driver's normalized runtime events and tool answers at the
- * shared driver boundary, at every level. Tool output, assistant text,
- * approvals, questions, citations, and tool arguments pass here before any
- * service shows, journals, or exports them, so the transcript, the journal,
- * exports, and diagnostics built from them never carry the secret. An event
- * with nothing to redact passes through as the same object.
+ * out or a person gave a thread, from a driver's normalized runtime events
+ * and tool answers at the shared driver boundary, at every level. Tool output,
+ * assistant text, reasoning, approvals, questions, citations, and tool
+ * arguments pass here before any service shows, journals, or exports them, so
+ * the transcript, the journal, exports, and diagnostics built from them never
+ * carry the secret. Streamed `text-delta` and `reasoning-delta` chunks hold
+ * back only a tail that matches a prefix of an active host secret until the
+ * next chunk diverges, the kind changes, a terminal event arrives, or the
+ * stream ends; an unrelated event passes through immediately as the same
+ * object.
  *
- * What it does not cover: a secret split across two streamed text chunks,
- * and anything a runtime shows the model directly. The model still sees what
- * a runtime's own tool returned; the guard that keeps files out of reach is
- * the OS rule.
+ * What it does not cover: anything a runtime shows the model directly. The
+ * model still sees what a runtime's own tool returned; the guard that keeps
+ * files out of reach is the OS rule.
  */
 /**
  * The kinds that pass through whole-value redaction. A `tool-request` is left
@@ -69,6 +74,118 @@ const STRUCTURE = [
 const isForgeReference = Schema.is(ThreadForgeReference);
 const REDACTED_FALLBACK = "[redacted secret]";
 const QUESTION_OPTION_LABEL_MAX_LENGTH = 512;
+
+type StreamedDeltaEvent = Extract<
+  ProviderRuntimeEvent,
+  { readonly kind: "text-delta" | "reasoning-delta" }
+>;
+
+/**
+ * Housekeeping and telemetry events can arrive between two streamed deltas of
+ * the same text/reasoning block (for example, `liveness` on provider pings or
+ * `usage` updates). Flushing the held prefix on them would emit the first half
+ * of a split secret unredacted.
+ */
+const NON_FLUSHING_STREAM_EVENT_KINDS: ReadonlySet<ProviderRuntimeEvent["kind"]> = new Set([
+  "liveness",
+  "usage",
+  "rate-limit-window",
+  "rate-limit-bucket",
+  "retrying",
+  "context-compacted",
+  "runtime-turn-started",
+  "task-progress",
+  "task-list",
+  "child-agent-activity",
+  "citation",
+  "review-verdict",
+]);
+
+interface HeldDelta {
+  readonly text: string;
+  readonly template: StreamedDeltaEvent;
+  readonly untouchedOriginal: boolean;
+}
+
+function flushHeldDelta(
+  held: Map<string, HeldDelta>,
+  sessionKey: string,
+): ReadonlyArray<ProviderRuntimeEvent> {
+  const pending = held.get(sessionKey);
+  if (pending === undefined) return [];
+  held.delete(sessionKey);
+  const redacted = redactHostSecrets(pending.text);
+  if (redacted.length === 0) return [];
+  if (pending.untouchedOriginal && redacted === pending.template.text) {
+    return [pending.template];
+  }
+  return [{ ...pending.template, text: redacted }];
+}
+
+function processStreamedDelta(
+  held: Map<string, HeldDelta>,
+  lastEmittedSequence: Map<string, number>,
+  event: StreamedDeltaEvent,
+): ReadonlyArray<ProviderRuntimeEvent> {
+  const sessionKey = String(event.sessionId);
+  let previous = held.get(sessionKey);
+  const flushed: ProviderRuntimeEvent[] = [];
+  let carried = "";
+  if (previous !== undefined) {
+    if (previous.template.kind !== event.kind) {
+      flushed.push(...flushHeldDelta(held, sessionKey));
+      previous = undefined;
+    } else {
+      carried = previous.text;
+      held.delete(sessionKey);
+    }
+  }
+  const combined = carried.length === 0 ? event.text : `${carried}${event.text}`;
+  const redacted = redactHostSecrets(combined);
+  const secrets = activeHostRedactionSecrets();
+  let withheld = 0;
+  if (secrets.length > 0 && redacted.length > 0) {
+    const markerIndex = redacted.lastIndexOf(REDACTED_FALLBACK);
+    const tailStart = markerIndex === -1 ? 0 : markerIndex + REDACTED_FALLBACK.length;
+    // Size the lookback to the longest active secret form (URL, base64, and
+    // JSON encodings of a valid 4,096-character secret exceed 4,096 chars).
+    const maxHold = secrets.reduce((widest, secret) => Math.max(widest, secret.length - 1), 0);
+    if (maxHold > 0) {
+      const candidateTail = redacted.slice(Math.max(tailStart, redacted.length - maxHold));
+      withheld = longestWithheldPrefix(candidateTail, secrets, 1, 0);
+    }
+  }
+  if (withheld === 0) {
+    const emitted =
+      carried.length === 0 && redacted === event.text ? event : { ...event, text: redacted };
+    return flushed.length === 0 ? [emitted] : [...flushed, emitted];
+  }
+  const safeLength = redacted.length - withheld;
+  const tailText = redacted.slice(safeLength);
+  // Never emit two output events with the same `sequence`, and never emit an
+  // earlier held template out of order after a higher-sequence housekeeping
+  // event has already passed through.
+  const latestEmitted = lastEmittedSequence.get(sessionKey) ?? -Infinity;
+  if (
+    safeLength > 0 &&
+    previous !== undefined &&
+    previous.template.sequence !== event.sequence &&
+    previous.template.sequence > latestEmitted
+  ) {
+    held.set(sessionKey, {
+      text: tailText,
+      template: event,
+      untouchedOriginal: false,
+    });
+    return [...flushed, { ...previous.template, text: redacted.slice(0, safeLength) }];
+  }
+  held.set(sessionKey, {
+    text: redacted,
+    template: event,
+    untouchedOriginal: carried.length === 0 && redacted === event.text,
+  });
+  return flushed;
+}
 
 function sliceToCodeUnits(text: string, maxLength: number): string {
   if (text.length <= maxLength) return text;
@@ -474,7 +591,50 @@ export function redactProviderRuntimeSecrets(driver: ProviderDriver): ProviderDr
         return {
           ...connection,
           subscribe: connection.subscribe.pipe(
-            Effect.map((events) => events.pipe(Stream.map(observeEvent))),
+            Effect.map((events) =>
+              Stream.suspend(() => {
+                const held = new Map<string, HeldDelta>();
+                const lastEmittedSequence = new Map<string, number>();
+                const emitOrdered = (
+                  emitted: ReadonlyArray<ProviderRuntimeEvent>,
+                ): ReadonlyArray<ProviderRuntimeEvent> => {
+                  let changed = false;
+                  const ordered = emitted.map((item) => {
+                    const key = String(item.sessionId);
+                    const previous = lastEmittedSequence.get(key) ?? 0;
+                    if (item.sequence > previous) {
+                      lastEmittedSequence.set(key, item.sequence);
+                      return item;
+                    }
+                    const nextSequence = previous + 1;
+                    lastEmittedSequence.set(key, nextSequence);
+                    changed = true;
+                    return { ...item, sequence: nextSequence };
+                  });
+                  return changed ? ordered : emitted;
+                };
+                const flushAll = (): ReadonlyArray<ProviderRuntimeEvent> => {
+                  const pending: ProviderRuntimeEvent[] = [];
+                  for (const key of held.keys()) pending.push(...flushHeldDelta(held, key));
+                  return emitOrdered(pending);
+                };
+                return events.pipe(
+                  Stream.map((event): ReadonlyArray<ProviderRuntimeEvent> => {
+                    if (event.kind === "text-delta" || event.kind === "reasoning-delta") {
+                      return emitOrdered(processStreamedDelta(held, lastEmittedSequence, event));
+                    }
+                    if (NON_FLUSHING_STREAM_EVENT_KINDS.has(event.kind)) {
+                      return emitOrdered([observeEvent(event)]);
+                    }
+                    const flushed = flushHeldDelta(held, String(event.sessionId));
+                    const observed = observeEvent(event);
+                    return emitOrdered(flushed.length === 0 ? [observed] : [...flushed, observed]);
+                  }),
+                  Stream.flattenIterable,
+                  Stream.concat(Stream.suspend(() => Stream.fromIterable(flushAll()))),
+                );
+              }),
+            ),
           ),
           start: (startInput) =>
             Effect.sync(() => clearSession(startInput.sessionId)).pipe(

@@ -1,5 +1,9 @@
 import { delimiter, win32 } from "node:path";
-import { activeHostRedactionSecrets, redactHostSecrets } from "../process/secretRedaction";
+import {
+  activeHostRedactionSecrets,
+  longestWithheldPrefix,
+  redactHostSecrets,
+} from "../process/secretRedaction";
 import { WINDOWS_PROCESS_ENVIRONMENT_NAMES } from "../process/windowsEnvironment";
 import type { TerminalLaunchInput, TerminalProcessHandle } from "./terminalProcessPort";
 import { startServerTerminal, type ServerTerminalLogin } from "../serverProjects/serverTerminal";
@@ -816,33 +820,6 @@ function publishableEnd(record: TerminalRecord): number {
   let withheld = longestWithheldPrefix(tail, record.secrets, 1, 0);
   withheld = longestWithheldPrefix(tail, hostSecrets, MIN_HOST_SECRET_PREFIX_WITHHOLD, withheld);
   return end - withheld;
-}
-
-function longestWithheldPrefix(
-  tail: string,
-  secrets: readonly string[],
-  minLength: number,
-  currentWithheld: number,
-): number {
-  const lastChar = tail[tail.length - 1];
-  if (lastChar === undefined) return currentWithheld;
-  let withheld = currentWithheld;
-  for (const secret of secrets) {
-    const maxLength = Math.min(secret.length - 1, tail.length);
-    const floor = Math.max(minLength, withheld + 1);
-    if (maxLength < floor) continue;
-    let position = secret.lastIndexOf(lastChar, maxLength - 1);
-    while (position + 1 >= Math.max(minLength, withheld + 1)) {
-      const length = position + 1;
-      if (tail.endsWith(secret.slice(0, length))) {
-        withheld = length;
-        break;
-      }
-      if (position === 0) break;
-      position = secret.lastIndexOf(lastChar, position - 1);
-    }
-  }
-  return withheld;
 }
 
 /** The bounded tail sent to a reader whose position the transcript no longer holds. */

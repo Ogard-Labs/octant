@@ -877,4 +877,249 @@ describe("Login permission from a device that acts as the person", () => {
       actor,
     );
   });
+
+  it("streamlines review and grant-plus-fill outside Strict while keeping Strict on separate steps", async () => {
+    let strictMode = false;
+    let version = 1;
+    let prepareRefused = false;
+    const host = vi.fn(async (command: BrowserCredentialHostCommand) =>
+      decodeBrowserCredentialHostResult(
+        command.kind === "stage-browser-credential-fill"
+          ? { status: "ready", custodyId: id(91) }
+          : { status: "filled", effect: "completed" },
+      ),
+    );
+    const cancel = vi.fn(async () => undefined);
+    const submit = vi.fn(async () => ({
+      status: "authentication-required" as const,
+      effect: "completed" as const,
+    }));
+    let nextPlan = 200;
+    const f = deviceFixture({
+      strict: () => strictMode,
+      candidates: async () => ({
+        status: "listed",
+        ...decodeBrowserCredentialCandidateList({
+          candidates: [{ item, accountName: "Personal", vaultName: "Private", title: "Staging" }],
+          truncated: false,
+        }),
+      }),
+      metadata: async () => ({
+        status: "described",
+        metadata: { ...saved, version },
+      }),
+      fill: {
+        prepare: async () => {
+          if (prepareRefused) return { status: "refused", reason: "unavailable" };
+          const result = decodeBrowserCredentialNativeResult({
+            status: "prepared",
+            planId: id(++nextPlan),
+            usernameLabel: "Email",
+            passwordLabel: "Password",
+            submissionOrigin: page.topOrigin,
+            expiresAt: "2026-11-03T10:03:00.000Z",
+          });
+          if (result.status !== "prepared") throw new Error("Expected form");
+          return result;
+        },
+        hold: () => ({
+          kind: "held",
+          current: async () => ({ kind: "browser-credential-target", target: page }),
+          signal: new AbortController().signal,
+          release: () => undefined,
+        }),
+        host,
+        cancel,
+        submit,
+      },
+    });
+
+    // Outside Strict: candidates advertise streamlinedFill and review-fill returns a fill review with no grant yet.
+    expect(await f.run({ kind: "list-browser-credential-candidates" }, device("s1"))).toMatchObject(
+      { kind: "browser-credential-candidates", streamlinedFill: true },
+    );
+    const reviewed = await f.run({ kind: "review-browser-credential-fill", item }, device("s1"));
+    expect(reviewed).toMatchObject({
+      kind: "browser-credential-fill-review",
+      usernameLabel: "Email",
+      passwordLabel: "Password",
+    });
+    if (reviewed.kind !== "browser-credential-fill-review") throw new Error("Expected fill review");
+    expect(reviewed.grantId).toBeUndefined();
+    expect(f.record).not.toHaveBeenCalled();
+
+    // Metadata version change before fill refuses with stale and writes neither grant nor fill.
+    version = 2;
+    expect(
+      await f.run(
+        { kind: "allow-and-fill-browser-credential", planId: reviewed.planId, scope: "project" },
+        device("s1"),
+      ),
+    ).toMatchObject({ kind: "browser-credential-refused", reason: "stale" });
+    expect(f.record).not.toHaveBeenCalled();
+    expect(host.mock.calls.map(([cmd]) => cmd.kind)).toEqual(["cancel-browser-credential-fill"]);
+    host.mockClear();
+
+    // Fresh review + allow-and-fill grants, stages, commits, and transitions to submit-ready.
+    const fresh = await f.run({ kind: "review-browser-credential-fill", item }, device("s1"));
+    if (fresh.kind !== "browser-credential-fill-review") throw new Error("Expected fill review");
+    const filled = await f.run(
+      { kind: "allow-and-fill-browser-credential", planId: fresh.planId, scope: "project" },
+      device("s1"),
+    );
+    expect(filled).toMatchObject({ kind: "browser-credential-fill-outcome", status: "filled" });
+    expect(f.record.mock.calls.map(([record]) => record.name)).toEqual([
+      "browser-credential.granted",
+      "browser-credential.fill-recorded",
+    ]);
+    expect(host.mock.calls.map(([cmd]) => cmd.kind)).toEqual([
+      "stage-browser-credential-fill",
+      "commit-browser-credential-fill",
+    ]);
+    expect(
+      await f.run({ kind: "submit-browser-credential-fill", planId: fresh.planId }, device("s1")),
+    ).toMatchObject({
+      kind: "browser-credential-fill-outcome",
+      status: "authentication-required",
+    });
+
+    // Multi-step page with no password field yet falls back cleanly to browser-credential-review.
+    prepareRefused = true;
+    expect(
+      await f.run({ kind: "review-browser-credential-fill", item }, device("s1")),
+    ).toMatchObject({ kind: "browser-credential-review" });
+    prepareRefused = false;
+
+    // Turning Strict on mid-review refuses allow-and-fill, and Strict omits streamlinedFill & refuses review-fill.
+    const beforeStrict = await f.run(
+      { kind: "review-browser-credential-fill", item },
+      device("s1"),
+    );
+    if (beforeStrict.kind !== "browser-credential-fill-review")
+      throw new Error("Expected fill review");
+    strictMode = true;
+    expect(
+      await f.run(
+        {
+          kind: "allow-and-fill-browser-credential",
+          planId: beforeStrict.planId,
+          scope: "project",
+        },
+        device("s1"),
+      ),
+    ).toMatchObject({ kind: "browser-credential-refused", reason: "unsupported" });
+    expect(
+      await f.run({ kind: "review-browser-credential-fill", item }, device("s1")),
+    ).toMatchObject({ kind: "browser-credential-refused", reason: "unsupported" });
+    const strictList = await f.run({ kind: "list-browser-credential-candidates" }, device("s1"));
+    expect(strictList.kind).toBe("browser-credential-candidates");
+    if (strictList.kind === "browser-credential-candidates") {
+      expect(strictList.streamlinedFill).toBeUndefined();
+    }
+
+    // Stage failure or failed commit leaves no lingering 8-hour grant.
+    strictMode = false;
+    f.record.mockClear();
+    const stageFailReview = await f.run(
+      { kind: "review-browser-credential-fill", item },
+      device("s1"),
+    );
+    if (stageFailReview.kind !== "browser-credential-fill-review")
+      throw new Error("Expected fill review");
+    host.mockImplementationOnce(async () => ({ status: "cancelled", effect: "none" }));
+    expect(
+      await f.run(
+        {
+          kind: "allow-and-fill-browser-credential",
+          planId: stageFailReview.planId,
+          scope: "task",
+        },
+        device("s1"),
+      ),
+    ).toMatchObject({ kind: "browser-credential-fill-outcome", status: "cancelled" });
+    expect(f.record).not.toHaveBeenCalled();
+
+    const commitFailReview = await f.run(
+      { kind: "review-browser-credential-fill", item },
+      device("s1"),
+    );
+    if (commitFailReview.kind !== "browser-credential-fill-review")
+      throw new Error("Expected fill review");
+    host
+      .mockImplementationOnce(async () =>
+        decodeBrowserCredentialHostResult({ status: "ready", custodyId: id(92) }),
+      )
+      .mockImplementationOnce(async () =>
+        decodeBrowserCredentialHostResult({ status: "failed", effect: "none" }),
+      );
+    expect(
+      await f.run(
+        {
+          kind: "allow-and-fill-browser-credential",
+          planId: commitFailReview.planId,
+          scope: "task",
+        },
+        device("s1"),
+      ),
+    ).toMatchObject({ kind: "browser-credential-fill-outcome", status: "failed" });
+    expect(f.record.mock.calls.map(([record]) => record.name)).toContain(
+      "browser-credential.revoked",
+    );
+    const grantsAfterFail = await f.run({ kind: "list-browser-credential-grants" }, device("s1"));
+    expect(grantsAfterFail.kind).toBe("browser-credential-grants");
+    if (grantsAfterFail.kind === "browser-credential-grants") {
+      // Only the earlier succeeded fill's grant remains; neither failed fill left a grant.
+      expect(grantsAfterFail.grants).toHaveLength(1);
+    }
+
+    // Aborting a review while fill.prepare is in flight cancels the prepared plan instead of storing an orphan.
+    const abortController = new AbortController();
+    cancel.mockClear();
+    const abortedService = createBrowserCredentialUseService({
+      currentTarget: async () => ({ kind: "browser-credential-target", target: page }),
+      metadata: async () => ({ status: "described", metadata: saved }),
+      record: vi.fn(),
+      strict: () => false,
+      now: () => Date.parse("2026-11-03T10:00:00.000Z"),
+      uuid: () => id(99),
+      fill: {
+        prepare: async () => {
+          abortController.abort();
+          const prepared = decodeBrowserCredentialNativeResult({
+            status: "prepared",
+            planId: id(98),
+            usernameLabel: "Email",
+            passwordLabel: "Password",
+            submissionOrigin: page.topOrigin,
+            expiresAt: "2026-11-03T10:03:00.000Z",
+          });
+          if (prepared.status !== "prepared") throw new Error("Expected form");
+          return prepared;
+        },
+        hold: () => ({
+          kind: "held",
+          current: async () => ({ kind: "browser-credential-target", target: page }),
+          signal: new AbortController().signal,
+          release: () => undefined,
+        }),
+        host,
+        cancel,
+        submit,
+      },
+    });
+    expect(
+      await abortedService.execute(
+        windowId,
+        decodeBrowserCredentialCommand({
+          kind: "review-browser-credential-fill",
+          contextId: page.contextId,
+          threadId: page.threadId,
+          mode: page.mode,
+          item,
+        }),
+        abortController.signal,
+      ),
+    ).toMatchObject({ kind: "browser-credential-refused", reason: "stale" });
+    expect(cancel).toHaveBeenCalledWith(windowId, page, id(98));
+  });
 });

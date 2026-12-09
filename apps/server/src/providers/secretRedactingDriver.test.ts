@@ -663,4 +663,287 @@ describe("secret redaction at the driver boundary", () => {
       releaseSecond();
     }
   });
+
+  it("redacts active secrets split across 2, 3, and single-character text-delta and reasoning-delta chunks", async () => {
+    const secret = "s3cret-Split-Value";
+    const hexLower = Buffer.from(secret, "utf8").toString("hex");
+    const release = holdSecretValue(secret);
+    try {
+      const twoChunk = await collect(
+        redactProviderRuntimeSecrets(
+          fixture([
+            event({ kind: "text-delta", sequence: 1, text: "Token is s3cret-" }),
+            event({ kind: "text-delta", sequence: 2, text: "Split-Value!" }),
+          ]),
+        ),
+      );
+      expect(twoChunk.map((item) => (item.kind === "text-delta" ? item.text : "")).join("")).toBe(
+        `Token is ${SECRET_REDACTION}!`,
+      );
+      expect(JSON.stringify(twoChunk)).not.toContain(secret);
+
+      const threeChunkReasoning = await collect(
+        redactProviderRuntimeSecrets(
+          fixture([
+            event({ kind: "reasoning-delta", sequence: 1, text: "Try s3" }),
+            event({ kind: "reasoning-delta", sequence: 2, text: "cret-Split" }),
+            event({ kind: "reasoning-delta", sequence: 3, text: "-Value next" }),
+          ]),
+        ),
+      );
+      expect(
+        threeChunkReasoning
+          .map((item) => (item.kind === "reasoning-delta" ? item.text : ""))
+          .join(""),
+      ).toBe(`Try ${SECRET_REDACTION} next`);
+      expect(JSON.stringify(threeChunkReasoning)).not.toContain(secret);
+
+      const charByChar = await collect(
+        redactProviderRuntimeSecrets(
+          fixture(
+            `key=${secret};hex=${hexLower}`
+              .split("")
+              .map((ch, idx) => event({ kind: "text-delta", sequence: idx + 1, text: ch })),
+          ),
+        ),
+      );
+      expect(charByChar.map((item) => (item.kind === "text-delta" ? item.text : "")).join("")).toBe(
+        `key=${SECRET_REDACTION};hex=${SECRET_REDACTION}`,
+      );
+      expect(JSON.stringify(charByChar)).not.toContain(secret);
+      expect(JSON.stringify(charByChar)).not.toContain(hexLower);
+      const charSequences = charByChar.map((item) => item.sequence);
+      expect(new Set(charSequences).size).toBe(charSequences.length);
+
+      // Mid-stream housekeeping events (liveness, usage, citation) do not flush the held tail early.
+      const acrossHousekeeping = await collect(
+        redactProviderRuntimeSecrets(
+          fixture([
+            event({ kind: "text-delta", sequence: 1, text: "Token is s3cret-Spl" }),
+            event({ kind: "liveness", sequence: 2 }),
+            event({ kind: "usage", sequence: 3, inputTokens: 10, outputTokens: 5 }),
+            event({
+              kind: "citation",
+              sequence: 4,
+              citationId: "cit-1",
+              sourceTitle: "Docs",
+              sourceUrl: "https://example.com",
+            }),
+            event({ kind: "text-delta", sequence: 5, text: "it-Value!" }),
+          ]),
+        ),
+      );
+      expect(
+        acrossHousekeeping
+          .filter((item) => item.kind === "text-delta")
+          .map((item) => item.text)
+          .join(""),
+      ).toBe(`Token is ${SECRET_REDACTION}!`);
+      expect(JSON.stringify(acrossHousekeeping)).not.toContain(secret);
+      expect(acrossHousekeeping.map((item) => item.sequence)).toEqual([2, 3, 4, 5]);
+    } finally {
+      release();
+    }
+  });
+
+  it("redacts streamed encoded secret forms longer than 4,096 characters across chunks", async () => {
+    const longSecret = `${"a/b?c=d&e+f ".repeat(200)}end1234567`;
+    expect(longSecret.length).toBeLessThanOrEqual(4_096);
+    const encodedUrl = encodeURIComponent(longSecret);
+    expect(encodedUrl.length).toBeGreaterThan(4_096);
+    const release = holdSecretValue(longSecret);
+    try {
+      const payload = `url=${encodedUrl};done`;
+      const deltas: ProviderRuntimeEvent[] = [];
+      let sequence = 1;
+      for (let offset = 0; offset < payload.length; offset += 100) {
+        deltas.push(
+          event({
+            kind: "text-delta",
+            sequence,
+            text: payload.slice(offset, offset + 100),
+          }),
+        );
+        sequence += 1;
+      }
+      const streamed = await collect(redactProviderRuntimeSecrets(fixture(deltas)));
+      expect(streamed.map((item) => (item.kind === "text-delta" ? item.text : "")).join("")).toBe(
+        `url=${SECRET_REDACTION};done`,
+      );
+      expect(JSON.stringify(streamed)).not.toContain(encodedUrl);
+      const sequences = streamed.map((item) => item.sequence);
+      for (let i = 1; i < sequences.length; i += 1) {
+        expect(sequences[i]).toBeGreaterThan(sequences[i - 1] ?? 0);
+      }
+    } finally {
+      release();
+    }
+  });
+
+  it("streams unrelated chunks immediately and flushes partial prefix tails on kind changes and terminal events without duplicating sequences", async () => {
+    const secret = "z9secret-Hold-Tail";
+    const release = holdSecretValue(secret);
+    try {
+      // Unrelated text on a live queue arrives without waiting for any following chunk.
+      await Effect.runPromise(
+        Effect.scoped(
+          Effect.gen(function* () {
+            const queue = yield* Queue.unbounded<ProviderRuntimeEvent>();
+            const liveDriver = {
+              kind: "codex",
+              probe: () => Effect.fail({ category: "unavailable", message: "not used" }),
+              acquire: () =>
+                Effect.succeed({
+                  subscribe: Effect.succeed(Stream.fromQueue(queue)),
+                  start: () => Effect.succeed({ sessionId }),
+                  resume: () => Effect.succeed({ sessionId }),
+                  send: () => Effect.void,
+                  interrupt: () => Effect.void,
+                  stop: () => Effect.void,
+                  answerApproval: () => Effect.void,
+                  answerUserInput: () => Effect.void,
+                  answerTool: () => Effect.void,
+                }),
+            } as unknown as ProviderDriver;
+            const connection = yield* redactProviderRuntimeSecrets(liveDriver).acquire({
+              instanceId,
+              projectRoot: "/tmp/octant-test",
+            });
+            const stream = yield* connection.subscribe;
+            const plain = event({ kind: "text-delta", sequence: 1, text: "ordinary output." });
+            yield* Queue.offer(queue, plain);
+            const [first] = yield* Stream.runCollect(Stream.take(stream, 1));
+            expect(first).toBe(plain);
+          }),
+        ),
+      );
+
+      // Partial prefix tails flush intact before kind transitions and terminal events,
+      // and every emitted event keeps a unique sequence number.
+      const transitioned = await collect(
+        redactProviderRuntimeSecrets(
+          fixture([
+            event({ kind: "text-delta", sequence: 1, text: "See z9sec" }),
+            event({ kind: "tool-start", sequence: 2, toolCallId: "call-1", toolName: "bash" }),
+            event({ kind: "text-delta", sequence: 3, text: "next z9" }),
+            event({ kind: "reasoning-delta", sequence: 4, text: "think z9s" }),
+            event({ kind: "completed", sequence: 5 }),
+          ]),
+        ),
+      );
+      expect(transitioned.map((item) => item.kind)).toEqual([
+        "text-delta",
+        "tool-start",
+        "text-delta",
+        "reasoning-delta",
+        "completed",
+      ]);
+      expect(transitioned.map((item) => item.sequence)).toEqual([1, 2, 3, 4, 5]);
+      const joinedText = transitioned
+        .filter((item) => item.kind === "text-delta")
+        .map((item) => item.text)
+        .join("");
+      expect(joinedText).toBe("See z9secnext z9");
+      const joinedReasoning = transitioned
+        .filter((item) => item.kind === "reasoning-delta")
+        .map((item) => item.text)
+        .join("");
+      expect(joinedReasoning).toBe("think z9s");
+
+      // Consecutive partial-prefix deltas with an interleaved housekeeping event keep
+      // sequences unique and strictly increasing (never emitting an older template out of order).
+      const consecutive = await collect(
+        redactProviderRuntimeSecrets(
+          fixture([
+            event({ kind: "text-delta", sequence: 1, text: "alpha z" }),
+            event({ kind: "usage", sequence: 2, inputTokens: 5, outputTokens: 2 }),
+            event({ kind: "text-delta", sequence: 3, text: "ebra z" }),
+            event({ kind: "text-delta", sequence: 4, text: "oo." }),
+          ]),
+        ),
+      );
+      expect(
+        consecutive.map((item) => (item.kind === "text-delta" ? item.text : "")).join(""),
+      ).toBe("alpha zebra zoo.");
+      const consecutiveSequences = consecutive.map((item) => item.sequence);
+      expect(new Set(consecutiveSequences).size).toBe(consecutiveSequences.length);
+      expect(consecutiveSequences).toEqual([...consecutiveSequences].sort((a, b) => a - b));
+
+      // Flushing a held delta after a higher-sequence housekeeping event (stream end,
+      // kind transition, or terminal flush) still emits strictly increasing sequences.
+      const assertStrictlyIncreasing = (items: ReadonlyArray<ProviderRuntimeEvent>) => {
+        for (let i = 1; i < items.length; i += 1) {
+          const current = items[i];
+          const previous = items[i - 1];
+          expect(current?.sequence).toBeGreaterThan(previous?.sequence ?? 0);
+        }
+      };
+      const endAfterLiveness = await collect(
+        redactProviderRuntimeSecrets(
+          fixture([
+            event({ kind: "text-delta", sequence: 1, text: "tail z9sec" }),
+            event({ kind: "liveness", sequence: 2 }),
+          ]),
+        ),
+      );
+      expect(endAfterLiveness.map((item) => item.kind)).toEqual(["liveness", "text-delta"]);
+      assertStrictlyIncreasing(endAfterLiveness);
+
+      const switchAfterLiveness = await collect(
+        redactProviderRuntimeSecrets(
+          fixture([
+            event({ kind: "text-delta", sequence: 1, text: "tail z9sec" }),
+            event({ kind: "liveness", sequence: 2 }),
+            event({ kind: "reasoning-delta", sequence: 3, text: "done." }),
+          ]),
+        ),
+      );
+      expect(switchAfterLiveness.map((item) => item.kind)).toEqual([
+        "liveness",
+        "text-delta",
+        "reasoning-delta",
+      ]);
+      assertStrictlyIncreasing(switchAfterLiveness);
+
+      const completeAfterUsage = await collect(
+        redactProviderRuntimeSecrets(
+          fixture([
+            event({ kind: "text-delta", sequence: 5, text: "tail z9sec" }),
+            event({ kind: "usage", sequence: 6, inputTokens: 1, outputTokens: 1 }),
+            event({ kind: "completed", sequence: 7 }),
+          ]),
+        ),
+      );
+      expect(completeAfterUsage.map((item) => item.kind)).toEqual([
+        "usage",
+        "text-delta",
+        "completed",
+      ]);
+      assertStrictlyIncreasing(completeAfterUsage);
+
+      for (const terminal of [
+        event({ kind: "interrupted", sequence: 2, message: "stopped" }),
+        event({
+          kind: "failed",
+          sequence: 2,
+          failure: { category: "unavailable", message: "boom" },
+        }),
+      ]) {
+        const flushed = await collect(
+          redactProviderRuntimeSecrets(
+            fixture([event({ kind: "text-delta", sequence: 1, text: "tail z9sec" }), terminal]),
+          ),
+        );
+        expect(
+          flushed
+            .filter((item) => item.kind === "text-delta")
+            .map((item) => item.text)
+            .join(""),
+        ).toBe("tail z9sec");
+        expect(flushed.at(-1)?.kind).toBe(terminal.kind);
+      }
+    } finally {
+      release();
+    }
+  });
 });

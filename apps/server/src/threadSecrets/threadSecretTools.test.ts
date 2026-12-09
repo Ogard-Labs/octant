@@ -332,7 +332,7 @@ describe("a command run with a secret", () => {
     expect(await h.run()).toMatchObject({ result: { status: "refused" } });
   });
 
-  it("defaults omitted operation, kind, and delivery to file delivery without requiring a handle consumer", () => {
+  it("defaults omitted operation, kind, and delivery to environment delivery without requiring a handle consumer", () => {
     const h = setup();
     void h.operations.requestSecret({
       name: "TOKEN",
@@ -340,7 +340,7 @@ describe("a command run with a secret", () => {
       reason: "Test staging login.",
     });
     expect(h.service.view("window", THREAD).requests).toMatchObject([
-      { name: "TOKEN", kind: "token", delivery: "file" },
+      { name: "TOKEN", kind: "token", delivery: "environment" },
     ]);
   });
 
@@ -356,7 +356,7 @@ describe("a command run with a secret", () => {
       });
     expect(await ask()).toMatchObject({
       isError: true,
-      result: { status: "refused", note: expect.stringContaining("delivery file") },
+      result: { status: "refused", note: expect.stringContaining("delivery environment") },
     });
     expect(h.service.view("window", THREAD).requests).toEqual([]);
     h.service.registerConsumer({ id: "computer", label: "Computer use" });
@@ -454,5 +454,33 @@ describe("a command run with a secret", () => {
     expect(await never.run()).toMatchObject({
       result: { failure: "no-shell", note: "Octant could not run the command here." },
     });
+  });
+
+  it("refuses environment delivery before asking when the thread has no local shell or runs on a server Project", async () => {
+    const server = setup({ onServer: true });
+    expect(
+      await server.operations.requestSecret({
+        name: "DEPLOY_TOKEN",
+        label: "Deploy token",
+        reason: "Publish the preview build.",
+      }),
+    ).toMatchObject({
+      isError: true,
+      result: { status: "refused", failure: "server-project" },
+    });
+    expect(server.service.view("window", THREAD).requests).toEqual([]);
+
+    const noShell = setup({ noShell: true });
+    expect(
+      await noShell.operations.requestSecret({
+        name: "DEPLOY_TOKEN",
+        label: "Deploy token",
+        reason: "Publish the preview build.",
+      }),
+    ).toMatchObject({
+      isError: true,
+      result: { status: "refused", failure: "no-shell" },
+    });
+    expect(noShell.service.view("window", THREAD).requests).toEqual([]);
   });
 });

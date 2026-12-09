@@ -1906,10 +1906,16 @@ in the stack above a Code or Work thread's composer
 as the question with its reason; where the agent named a setup page, an outline
 button named **Open** and the page's host, with its whole address under it in
 monospace; then one row of the source picker and the input with its show button,
-or with several fields their labelled inputs stacked. The foot holds, at its
+or with several fields their labelled inputs stacked. A purpose-bound handle
+request adds a host-owned note naming its target (for `browser-type-secret`,
+the exact bound origin such as `Octant types this only into https://staging.example.com.`;
+for `computer-type-secret`, `Octant types this only into a password field on this Mac.`;
+for `webhook-signing-secret`, the webhook endpoint). The foot holds, at its
 start, a quiet line with a shield that says what can read the secret and for how
-long, and the **Keep for** picker; at its end **Decline**, then **Save securely**
-in the ink, never inside a field's row. An account password adds a warning that it unlocks
+long (for `environment` delivery, that Octant passes it only as a variable to
+commands with no file on disk), and the **Keep for** picker; at its end
+**Decline**, then **Save securely** in the ink, never inside a field's row. An
+account password adds a warning that it unlocks
 the whole computer and that Octant cannot fill in a system dialog. The source
 picker shows only where there is a choice: a value, a 1Password item or a
 remembered secret of the same name. A 1Password source takes a typed `op://`

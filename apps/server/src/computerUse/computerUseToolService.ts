@@ -45,6 +45,7 @@ const APPROVAL_SUMMARY_LIMIT = 512;
 export const COMPUTER_USE_SECRET_CONSUMER = {
   id: "octant.computer-use",
   label: "Computer use",
+  purpose: "computer-type-secret",
 } as const;
 
 const SECRET_FAILURE_MESSAGES: Readonly<Record<ThreadSecretFailure, string>> = {
@@ -60,6 +61,7 @@ const SECRET_FAILURE_MESSAGES: Readonly<Record<ThreadSecretFailure, string>> = {
   "lifetime-not-offered": "That secret's lifetime is not allowed here.",
   "unsupported-mode": "Chat threads do not hold thread secrets.",
   "other-purpose": "That secret was asked for another use. Ask for it again.",
+  "origin-mismatch": "That secret is bound to another site.",
 };
 
 function sanitizeOneLine(value: string): string {
@@ -1377,6 +1379,7 @@ export function createComputerUseToolService(options: {
             mode: owner.mode,
             strict: options.strict?.(owner) ?? true,
             commandsConfined: false,
+            fullAccess: options.fullAccess(owner),
           };
         },
         signal: lifetime.signal,

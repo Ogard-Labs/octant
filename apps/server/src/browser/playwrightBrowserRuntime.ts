@@ -1525,13 +1525,57 @@ export class PlaywrightBrowserRuntime implements BrowserRuntimePort {
   ): Promise<BrowserSecretTypeResult> {
     const verified = await this.#verifySecretTarget(contextId, request, signal);
     if (verified.status !== "ready") return verified;
-    const { page, target } = verified;
+    const { page, target, allowedOrigins, frameUrl } = verified;
+    const requireCredentialField = request.requireCredentialField !== false;
+    const recheckOrigin = (): BrowserSecretTypeResult | undefined => {
+      const topRefusal = secretTargetOriginRefusal(
+        page.url(),
+        allowedOrigins,
+        request.expectedOrigin,
+      );
+      if (topRefusal !== undefined) return topRefusal;
+      if (
+        request.expectedOrigin !== undefined &&
+        frameUrl !== undefined &&
+        !isSameOriginSecretFrame(frameUrl(), request.expectedOrigin)
+      ) {
+        return {
+          status: "refused",
+          reason: "unapproved-page",
+          message: "The target frame does not match the secret's approved site.",
+        };
+      }
+      return undefined;
+    };
     try {
       if (request.clear === false) {
         await target.document.click(target.selector);
         await moveCaretToEnd(target.document, target.selector, page);
+        const postClickRefusal = recheckOrigin();
+        if (postClickRefusal !== undefined) return postClickRefusal;
+        const postClickEditable = await editableSecretTarget(
+          target.document,
+          target.selector,
+          requireCredentialField,
+          request.expectedOrigin,
+        );
+        if (postClickEditable !== "editable") {
+          return postClickEditable === "wrong-origin"
+            ? {
+                status: "refused",
+                reason: "unapproved-page",
+                message: "The target frame does not match the secret's approved site.",
+              }
+            : {
+                status: "refused",
+                reason: postClickEditable === "not-editable" ? "not-editable" : "not-found",
+                message: "The target element changed before typing the secret.",
+              };
+        }
         await page.keyboard.insertText(request.value);
       } else {
+        const preFillRefusal = recheckOrigin();
+        if (preFillRefusal !== undefined) return preFillRefusal;
         await target.document.fill(target.selector, request.value);
       }
     } catch {
@@ -1561,6 +1605,8 @@ export class PlaywrightBrowserRuntime implements BrowserRuntimePort {
         readonly status: "ready";
         readonly page: PlaywrightPagePort;
         readonly target: { readonly document: PlaywrightDocumentPort; readonly selector: string };
+        readonly allowedOrigins: ReadonlyArray<string>;
+        readonly frameUrl?: (() => string) | undefined;
       }
     | Extract<BrowserSecretTargetCheckResult, { readonly status: "refused" }>
   > {
@@ -1596,17 +1642,41 @@ export class PlaywrightBrowserRuntime implements BrowserRuntimePort {
         message: "The target element could not be verified.",
       };
     }
-    let target: { readonly document: PlaywrightDocumentPort; readonly selector: string };
+    let target: {
+      readonly document: PlaywrightDocumentPort;
+      readonly selector: string;
+      readonly frameUrl?: (() => string) | undefined;
+    };
     try {
-      target = await targetDocument(page, request.target, allowedOrigins);
-    } catch {
+      target = await targetDocument(page, request.target, allowedOrigins, request.expectedOrigin);
+    } catch (error) {
+      if (error instanceof BrowserSecretOriginError) {
+        return {
+          status: "refused",
+          reason: "unapproved-page",
+          message: error.message,
+        };
+      }
       return {
         status: "refused",
         reason: "not-found",
         message: "The target element could not be found.",
       };
     }
-    const editable = await editableSecretTarget(target.document, target.selector);
+    const requireCredentialField = request.requireCredentialField !== false;
+    const editable = await editableSecretTarget(
+      target.document,
+      target.selector,
+      requireCredentialField,
+      request.expectedOrigin,
+    );
+    if (editable === "wrong-origin") {
+      return {
+        status: "refused",
+        reason: "unapproved-page",
+        message: "The target frame does not match the secret's approved site.",
+      };
+    }
     if (editable === "not-found") {
       return {
         status: "refused",
@@ -1618,7 +1688,9 @@ export class PlaywrightBrowserRuntime implements BrowserRuntimePort {
       return {
         status: "refused",
         reason: "not-editable",
-        message: "The target is not an editable text or credential field.",
+        message: requireCredentialField
+          ? "The target is not a password or credential input field. Masked Browser handles (including any 1Password, remembered, or multi-line value, even in a secret: false field) only fill password or credential-autocomplete inputs; request a pasted single-line token with fields: [{ ..., secret: false }] for visible fields like email, or ask the person to take over the page (or use 1Password sign-in) instead."
+          : "The target is not an editable input field.",
       };
     }
     if (signal.aborted) {
@@ -1635,7 +1707,18 @@ export class PlaywrightBrowserRuntime implements BrowserRuntimePort {
       request.expectedOrigin,
     );
     if (postProbeRefusal !== undefined) return postProbeRefusal;
-    return { status: "ready", page, target };
+    if (
+      request.expectedOrigin !== undefined &&
+      target.frameUrl !== undefined &&
+      !isSameOriginSecretFrame(target.frameUrl(), request.expectedOrigin)
+    ) {
+      return {
+        status: "refused",
+        reason: "unapproved-page",
+        message: "The target frame does not match the secret's approved site.",
+      };
+    }
+    return { status: "ready", page, target, allowedOrigins, frameUrl: target.frameUrl };
   }
 
   /** The held file for a download the agent asked to save, if this context still holds it. */
@@ -3437,6 +3520,12 @@ async function measureEmulation(
   }
 }
 
+class BrowserSecretOriginError extends Error {}
+
+function isSameOriginSecretFrame(url: string, expectedOrigin: string): boolean {
+  return url === "about:blank" || url === "about:srcdoc" || exactHttpOrigin(url) === expectedOrigin;
+}
+
 function exactHttpOrigin(value: string): string | undefined {
   try {
     const parsed = new URL(value);
@@ -3471,40 +3560,81 @@ function secretTargetOriginRefusal(
 async function editableSecretTarget(
   document: PlaywrightDocumentPort,
   selector: string,
-): Promise<"editable" | "not-editable" | "not-found"> {
+  requireCredentialField = true,
+  expectedOrigin?: string,
+): Promise<"editable" | "not-editable" | "not-found" | "wrong-origin"> {
   try {
     const locator = document.locator(selector);
-    const editable = await (
-      locator as { readonly evaluate: <T>(fn: (el: Element) => T) => Promise<T> }
-    ).evaluate((element: Element): boolean => {
-      const tag = element.tagName.toLowerCase();
-      const nonTextTypes = new Set([
-        "hidden",
-        "submit",
-        "button",
-        "reset",
-        "image",
-        "checkbox",
-        "radio",
-        "range",
-        "file",
-        "color",
-      ]);
-      const type = (element.getAttribute("type") ?? "").toLowerCase();
-      const contentEditable = (element.getAttribute("contenteditable") ?? "false").toLowerCase();
-      if (tag === "input") {
-        return (
-          !nonTextTypes.has(type === "" ? "text" : type) &&
-          !element.hasAttribute("disabled") &&
-          !element.hasAttribute("readonly")
-        );
+    const evaluated = await (
+      locator as {
+        readonly evaluate: <T>(fn: (el: Element) => T) => Promise<T>;
       }
-      if (tag === "textarea") {
-        return !element.hasAttribute("disabled") && !element.hasAttribute("readonly");
-      }
-      return contentEditable !== "false" && !element.hasAttribute("disabled");
-    });
-    return editable ? "editable" : "not-editable";
+    ).evaluate(
+      (
+        element: Element,
+      ): {
+        readonly kind: "credential" | "input" | "not-editable";
+        readonly origin?: string | undefined;
+      } => {
+        // `defaultView.origin` (`self.origin`) returns the inherited origin for
+        // same-origin `about:blank`/`about:srcdoc` frames and `"null"` for
+        // opaque/sandboxed frames, whereas `location.origin` is `"null"` for all `about:` URLs.
+        const view = element.ownerDocument?.defaultView;
+        const origin = view?.origin || view?.location?.origin;
+        const tag = element.tagName.toLowerCase();
+        if (
+          tag !== "input" ||
+          element.hasAttribute("disabled") ||
+          element.hasAttribute("readonly")
+        ) {
+          return { kind: "not-editable", origin };
+        }
+        const nonTextTypes = new Set([
+          "hidden",
+          "submit",
+          "button",
+          "reset",
+          "image",
+          "checkbox",
+          "radio",
+          "range",
+          "file",
+          "color",
+        ]);
+        const type = (element.getAttribute("type") ?? "").toLowerCase();
+        const normalizedType = type === "" ? "text" : type;
+        if (nonTextTypes.has(normalizedType)) return { kind: "not-editable", origin };
+        if (normalizedType === "password") return { kind: "credential", origin };
+        const credentialAutocomplete = new Set([
+          "current-password",
+          "new-password",
+          "one-time-code",
+          "cc-number",
+          "cc-csc",
+        ]);
+        const tokens = (element.getAttribute("autocomplete") ?? "")
+          .toLowerCase()
+          .split(/\s+/)
+          .filter(Boolean);
+        if (
+          (normalizedType === "text" || normalizedType === "tel" || normalizedType === "number") &&
+          tokens.some((token) => credentialAutocomplete.has(token))
+        ) {
+          return { kind: "credential", origin };
+        }
+        return { kind: "input", origin };
+      },
+    );
+    if (
+      expectedOrigin !== undefined &&
+      evaluated.origin !== undefined &&
+      evaluated.origin !== expectedOrigin
+    ) {
+      return "wrong-origin";
+    }
+    if (evaluated.kind === "credential") return "editable";
+    if (evaluated.kind === "input" && !requireCredentialField) return "editable";
+    return "not-editable";
   } catch {
     return "not-found";
   }
@@ -4167,15 +4297,18 @@ async function targetDocument(
   page: PlaywrightPagePort,
   target: string,
   allowedOrigins: ReadonlyArray<string>,
+  expectedOrigin?: string,
 ): Promise<{
   readonly document: PlaywrightDocumentPort;
   /** For Playwright: shadow hops become its own chained selectors, which pierce shadow roots. */
   readonly selector: string;
   /** For the page reader, which takes shadow hops itself. */
   readonly element: string;
+  readonly frameUrl?: (() => string) | undefined;
 }> {
   const { frames, element } = splitBrowserFrameTarget(target);
   let document: PlaywrightDocumentPort = page;
+  let frameUrl: (() => string) | undefined;
   for (const frameSelector of frames) {
     const owner = await document.$?.(playwrightSelector(frameSelector));
     const frame = await owner?.contentFrame();
@@ -4183,9 +4316,15 @@ async function targetDocument(
     if (!browserFrameAdmitted(frame.url(), { allowedOrigins, signedIn: false })) {
       throw new Error("That frame's site is outside the sites approved for this page.");
     }
+    if (expectedOrigin !== undefined && !isSameOriginSecretFrame(frame.url(), expectedOrigin)) {
+      throw new BrowserSecretOriginError(
+        "The target frame does not match the secret's approved site.",
+      );
+    }
     document = frame;
+    frameUrl = () => frame.url();
   }
-  return { document, selector: playwrightSelector(element), element };
+  return { document, selector: playwrightSelector(element), element, frameUrl };
 }
 
 /**

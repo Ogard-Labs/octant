@@ -4,6 +4,7 @@ import type { ProviderToolDefinition } from "@octant/contracts";
 export const BROWSER_SECRET_CONSUMER = {
   id: "browser",
   label: "Browser",
+  purpose: "browser-type-secret",
 } as const;
 
 // Every mode advertises the same browser workflow; execution still belongs to

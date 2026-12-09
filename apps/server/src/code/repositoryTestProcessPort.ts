@@ -188,6 +188,12 @@ export interface HarnessShellScriptInput {
     readonly agentSocket?: string | undefined;
     /** Agent sockets for servers that sign in with a key Octant keeps, in the same folder. */
     readonly keySockets?: ReadonlyArray<string>;
+    /**
+     * Set on unconfined Full access launches: prepends `binDirectory` to `PATH`
+     * without overwriting `SSH_AUTH_SOCK` so unregistered hosts still reach the
+     * person's own SSH agent.
+     */
+    readonly preservePersonAuthSock?: boolean | undefined;
   };
 }
 
@@ -459,9 +465,17 @@ export class RepositoryTestProcessPort {
       return unavailable(false);
     if (input.egressProxy !== undefined && this.#networkEgress === "none")
       return unavailable(false);
+    const fullAccessServers =
+      input.serverAccess !== undefined &&
+      input.egressProxy === undefined &&
+      input.sandboxPolicy === undefined &&
+      this.#networkEgress === "allow" &&
+      input.serverAccess.preservePersonAuthSock === true &&
+      input.serverAccess.relayPorts.length === 0 &&
+      (input.serverAccess.relaySockets?.length ?? 0) === 0;
     if (
       input.serverAccess !== undefined &&
-      (input.egressProxy === undefined ||
+      ((!fullAccessServers && input.egressProxy === undefined) ||
         (this.#platform !== "darwin" && this.#platform !== "linux"))
     )
       return unavailable(false);
@@ -548,42 +562,50 @@ export class RepositoryTestProcessPort {
     const servers = input.serverAccess;
     if (servers !== undefined) {
       try {
-        const relaySockets = servers.relaySockets ?? [];
-        const socketDirectory = servers.socketDirectory;
-        // Each platform carries its own kind of relay: a host port Seatbelt
-        // opens, or a socket in the bound folder the Linux forwarder dials.
-        const linux = this.#platform === "linux";
-        if (
-          !isAbsolute(servers.binDirectory) ||
-          !servers.relayPorts.every(
-            (port) => Number.isSafeInteger(port) && port > 0 && port <= 65_535,
-          ) ||
-          (servers.agentSocket !== undefined && !isAbsolute(servers.agentSocket)) ||
-          !(servers.keySockets ?? []).every(
-            (path) => socketDirectory !== undefined && dirname(path) === socketDirectory,
-          ) ||
-          (linux
-            ? servers.relayPorts.length > 0 ||
-              socketDirectory === undefined ||
-              !isAbsolute(socketDirectory) ||
-              ![
-                ...relaySockets.map((relay) => relay.socketPath),
-                ...(servers.keySockets ?? []),
-                servers.agentSocket,
-              ].every((path) => path === undefined || dirname(path) === socketDirectory)
-            : relaySockets.length > 0)
-        )
-          throw new Error("Server access is invalid.");
-        launchInput = {
-          ...(input.sandboxPolicy === undefined ? {} : { sandboxPolicy: input.sandboxPolicy }),
-          ...launchInput,
-          additionalReadRoots: [
-            ...(launchInput.additionalReadRoots ?? []),
-            servers.binDirectory,
-            ...(linux && socketDirectory !== undefined ? [socketDirectory] : []),
-          ],
-          ...(linux ? {} : { machLookupNames: [SSH_ACCOUNT_LOOKUP] }),
-        };
+        if (fullAccessServers) {
+          if (
+            !isAbsolute(servers.binDirectory) ||
+            (servers.agentSocket !== undefined && !isAbsolute(servers.agentSocket))
+          )
+            throw new Error("Server access is invalid.");
+        } else {
+          const relaySockets = servers.relaySockets ?? [];
+          const socketDirectory = servers.socketDirectory;
+          // Each platform carries its own kind of relay: a host port Seatbelt
+          // opens, or a socket in the bound folder the Linux forwarder dials.
+          const linux = this.#platform === "linux";
+          if (
+            !isAbsolute(servers.binDirectory) ||
+            !servers.relayPorts.every(
+              (port) => Number.isSafeInteger(port) && port > 0 && port <= 65_535,
+            ) ||
+            (servers.agentSocket !== undefined && !isAbsolute(servers.agentSocket)) ||
+            !(servers.keySockets ?? []).every(
+              (path) => socketDirectory !== undefined && dirname(path) === socketDirectory,
+            ) ||
+            (linux
+              ? servers.relayPorts.length > 0 ||
+                socketDirectory === undefined ||
+                !isAbsolute(socketDirectory) ||
+                ![
+                  ...relaySockets.map((relay) => relay.socketPath),
+                  ...(servers.keySockets ?? []),
+                  servers.agentSocket,
+                ].every((path) => path === undefined || dirname(path) === socketDirectory)
+              : relaySockets.length > 0)
+          )
+            throw new Error("Server access is invalid.");
+          launchInput = {
+            ...(input.sandboxPolicy === undefined ? {} : { sandboxPolicy: input.sandboxPolicy }),
+            ...launchInput,
+            additionalReadRoots: [
+              ...(launchInput.additionalReadRoots ?? []),
+              servers.binDirectory,
+              ...(linux && socketDirectory !== undefined ? [socketDirectory] : []),
+            ],
+            ...(linux ? {} : { machLookupNames: [SSH_ACCOUNT_LOOKUP] }),
+          };
+        }
       } catch {
         return unavailable(false);
       }
@@ -593,7 +615,13 @@ export class RepositoryTestProcessPort {
       { executable: HARNESS_SHELL, args: launchInput.argv.slice(1) },
       signal,
       proxy === undefined
-        ? undefined
+        ? servers === undefined
+          ? undefined
+          : {
+              environment: {
+                PATH: `${servers.binDirectory}${delimiter}${process.env.PATH ?? "/usr/bin:/bin"}`,
+              },
+            }
         : {
             networkEgress: { kind: "proxied", endpoint: proxy.endpoint },
             // Added after validation: the lowercase forms are names a caller
@@ -604,7 +632,7 @@ export class RepositoryTestProcessPort {
                 ? {}
                 : {
                     PATH: `${servers.binDirectory}${delimiter}${process.env.PATH ?? "/usr/bin:/bin"}`,
-                    ...(servers.agentSocket === undefined
+                    ...(servers.agentSocket === undefined || servers.preservePersonAuthSock === true
                       ? {}
                       : { SSH_AUTH_SOCK: servers.agentSocket }),
                   }),
@@ -638,7 +666,7 @@ export class RepositoryTestProcessPort {
     validated: { readonly executable: string; readonly args: readonly string[] },
     signal: AbortSignal | undefined,
     proxied?: {
-      readonly networkEgress: OsNetworkEgress;
+      readonly networkEgress?: OsNetworkEgress;
       readonly environment: Readonly<Record<string, string>>;
       /** Seatbelt rules a harness command's server access adds. */
       readonly extraRules?: ReadonlyArray<string>;
@@ -688,7 +716,7 @@ export class RepositoryTestProcessPort {
     validated: { readonly executable: string; readonly args: readonly string[] },
     signal: AbortSignal | undefined,
     proxied?: {
-      readonly networkEgress: OsNetworkEgress;
+      readonly networkEgress?: OsNetworkEgress;
       readonly environment: Readonly<Record<string, string>>;
       /** Seatbelt rules a harness command's server access adds. */
       readonly extraRules?: ReadonlyArray<string>;

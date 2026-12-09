@@ -283,19 +283,29 @@
   [Hub and spokes](hub-and-spokes.md); maintainer decision, 2026-12-08).
   - **Request.** The agent calls `octant_request_secret` naming the secret, a
     label, an optional kind (`token` default, or `account-password`), a reason,
-    an optional setup page, up to eight fields, an optional delivery (`file`
-    default, or `handle`) and an optional purpose. A request with a purpose is
-    a handle request: it defaults to `handle`, a purpose with `file` is
-    refused, and a command is never lent a purpose-bound value, so the card
-    that names the purpose is true. A handle is asked for only where the turn
-    could spend it: one for no purpose where Octant Browser or Computer use is
-    allowed, a signing secret where the thread may propose a routine. A handle given for a purpose goes only to the consumer for that
-    purpose, and that consumer takes no other, so the Browser and Computer use
-    cannot type a signing secret; either way the use is refused as
-    `other-purpose` before the handle is spent, and asking again for the same
-    secret with another purpose opens a card rather than reissuing it. The card
-    shows the purpose in the host's words. The webhook consumer's purpose is
-    `webhook-signing-secret` ([Hub and spokes](hub-and-spokes.md)). It can never pass a value: the person enters it in the
+    an optional setup page, up to eight fields, an optional delivery
+    (`environment` default, `file`, or `handle`) and an optional purpose
+    (`browser-type-secret`, `computer-type-secret`, or `webhook-signing-secret`;
+    maintainer decision, 2026-12-09). A request with a purpose is
+    a handle request: it defaults to `handle`, a purpose with `environment` or
+    `file` is refused, and a command is never lent a purpose-bound value, so the
+    card that names the purpose is true. A handle is asked for only where the
+    turn could spend it: if both Octant Browser and Computer use are available
+    on the turn, a `handle` request must name `purpose` explicitly; if only one
+    is available, the host binds that purpose automatically. A handle given for
+    a purpose goes only to the consumer for that purpose, and that consumer
+    takes no other, so Browser, Computer use, and webhooks never cross-redeem
+    one another's handles; either way the use is refused as `other-purpose`
+    before the handle is spent, and asking again for the same secret with
+    another purpose opens a card rather than reissuing it. For
+    `browser-type-secret`, the host binds the handle to the exact HTTP(S) origin
+    of the thread's open Browser page (or `url` when no page is open, refusing
+    with `origin-mismatch` when both exist and differ, and refusing when neither
+    exists so no unbound Browser handle is issued), shows that host-resolved
+    origin on the card in Octant's words, and refuses `type-secret` on any other
+    origin (`origin-mismatch`). The card shows every purpose in the host's
+    words. The webhook consumer's purpose is `webhook-signing-secret`
+    ([Hub and spokes](hub-and-spokes.md)). It can never pass a value: the person enters it in the
     card every time, and one pasted in chat is not picked up, stays in the chat
     and should be changed (maintainer decision, 2026-11-24). Labels, reasons and
     placeholders are one line of visible text: no control, reordering or
@@ -358,24 +368,46 @@
     1Password; a thread that holds the secret keeps it for its own time.
   - **Lifetime.** The person chooses on every card: this command, this turn, one
     hour, 24 hours, until the thread is archived, or Remember. It starts on their
-    last choice for that name and kind, else 24 hours, else this turn under
-    Strict. Strict offers neither 24 hours nor Remember, and an account password
-    never offers Remember. "Until archived" stays under Strict because its thread
-    bounds it and nothing under Strict writes a file. Time is the authority clock,
-    which counts a suspended host's time.
-  - **Delivery.** A `handle` is redeemed once, by a registered host or plugin
-    consumer, for its own thread, and never by a command. While none is registered
-    a request for one is refused before anyone is asked, and the agent is told to
-    ask for a `file`. The thread's authority,
+    last choice for that name and kind, else this turn for `handle` requests,
+    `account-password` requests, and under Strict, else 24 hours (maintainer
+    decision, 2026-12-09). Strict offers neither 24 hours nor Remember, and an
+    account password offers only this command, this turn, and one hour (never 24
+    hours, until archived, or Remember). "Until archived" stays under Strict
+    because its thread bounds it and nothing under Strict writes a file. Time is
+    the authority clock, which counts a suspended host's time.
+  - **Delivery.** A `handle` is redeemed once, by the registered host or plugin
+    consumer matching its purpose (and, for `browser-type-secret`, its exact
+    bound origin), for its own thread, and never by a command. While none is
+    registered a request for one is refused before anyone is asked, and the
+    agent is told to ask for `environment`. The thread's authority,
     Strict, the turn, the consumer's registration and the cancellation signal are
     read before the value is read and again after it. A 1Password item is read
     again at every redemption. The value stays redacted until the consumer says
-    it is done or the turn ends. A `file` request also writes an owner-only file
-    where the thread's own commands run outside an Octant sandbox; under Strict,
-    in a sandbox, or for one command, nothing is written. Asking again for an
-    active secret returns a new handle per field with no card, never a wider
-    delivery, and never another turn's secret when it was given for one turn. The
-    same retry key returns the same answer while it is still true.
+    it is done or the turn ends. `environment` (default) returns
+    `OCTANT_SECRET_<NAME>` for `octant_credential run-with-secret` and writes no
+    file on disk (refused before opening a card when the thread has no local
+    shell or runs on a server Project); `account-password` also stays off disk
+    whenever `run-with-secret` is available (using
+    `printf '%s\n' "$OCTANT_SECRET_<NAME>" | sudo -S -p '' <cmd>` through
+    `run-with-secret`). Explicit `file` delivery also writes an
+    owner-only file where the thread's own commands run outside an Octant
+    sandbox for ordinary tokens; under Strict, in a sandbox, or for one command,
+    nothing is written. Asking again for an active secret returns a new handle
+    per field or reuses its variable/file with no card, never widens delivery
+    (an environment-only grant opens a card before writing a file, and a handle
+    opens a card before reaching a command), never crosses origins or purposes,
+    and never reuses another turn's secret when it was given for one turn. Below
+    Full access and under Strict, if the thread ingested new outside content
+    after the secret was granted, silent reuse (all secrets), `run-with-secret`
+    loans, and non-origin-bound handle consumers (Computer use, webhooks) are
+    refused via the service's host-wide taint reader until confirmed on a fresh
+    card. An already-issued one-use `browser-type-secret` handle remains
+    redeemable on its exact top-and-iframe bound origin and credential-only
+    inputs so multi-field and two-step Browser logins survive their own page
+    observations (Strict still asks on every `type-secret`); at Full access
+    outside Strict, outside content is recorded only and use/reuse stay
+    uninterrupted. The same retry key returns the same answer while it is still
+    true.
   - **Run with a secret.** `run-with-secret` runs one command with the secrets it
     names as `OCTANT_SECRET_<NAME>` variables, for any provider in Code and Work.
     It is asked for as the thread's other commands are: the running turn's level,
@@ -426,28 +458,42 @@
     metadata alone, with no free text; a thread's purge erases it, and the next
     start ends what a crashed host left open.
   - **Redaction.** While a secret is active its value, its base64 at each
-    alignment, and its URL and JSON forms are replaced in runtime events, the
+    alignment, its lowercase and uppercase hex forms (for values up to 256
+    bytes), and its URL and JSON forms are replaced in runtime events, the
     service log, exports and tool-call records, at any depth, and in a key unless
-    it reads as a field name. An agent cannot switch this off: a field it calls
-    not secret is spared only when the person typed it for a token, on one line.
-    Matches are found in the original text and overlapping ones replaced as one.
-    An ended value stays redacted, and is kept for nothing else, until the host stops
-    (maintainer decision, 2026-11-24): the token usually still works and may
-    still be in the agent's context. At most 128 ended values are kept, the
-    longest ended leaving first.
+    it reads as a field name (maintainer decision, 2026-12-09). Streamed
+    provider `text-delta` and `reasoning-delta` chunks use a per-session sliding
+    prefix-holdback buffer (sharing `longestWithheldPrefix` with PTY streaming)
+    so active secrets split across chunks are redacted before emission without
+    delaying unrelated chunks or duplicating event `sequence` numbers, letting
+    housekeeping events (`liveness`, `usage`, `rate-limit-*`, `retrying`, etc.)
+    pass without flushing held tails and flushing cleanly on item boundaries,
+    kind transitions, terminal events, and stream close. An agent cannot switch
+    this off: a field it calls not secret is spared (for both redaction and
+    Browser non-credential field allowance) only when the person typed or pasted
+    it for a token, on one line; stored (1Password or remembered), multi-line,
+    and `account-password` values always stay secret. Matches are found in the
+    original text and overlapping ones
+    replaced as one. An ended value stays redacted, and is kept for nothing
+    else, until the host stops (maintainer decision, 2026-11-24): the token
+    usually still works and may still be in the agent's context. At most 128
+    ended values are kept, the longest ended leaving first.
   - **What it does not cover.** A command that runs without a sandbox (Full
     access, and most providers below it outside Strict) can read any thread's
-    file, print it, encode it or send it, and may keep a hard link. Redaction
-    misses other encodings (hex, letter case, HTML, shell quoting, wrapped
-    base64), a value split across streamed chunks, short lines of a multi-line
-    value, values under six characters and plain ones under eight, and tool or
-    approval requests; a value the host no longer keeps; and it is host-wide, so a value
-    that is an ordinary word is hidden everywhere. Anything a runtime shows its
-    model directly is outside it. Consent is to the thread, the name and the
-    lifetime, so a repeat request may state another reason. A handle names no
-    consumer. The kind is the agent's claim. A window's end closes its cards and
-    not its secrets, and any local window may list and end a thread's secrets. A
-    crash leaves files until the next start.
+    explicit `file` secret, print it, encode it or send it, and may keep a hard
+    link. Redaction misses other encodings (letter case, HTML, shell quoting,
+    wrapped base64, hex of keys longer than 256 bytes), secrets split across
+    `tool-progress` or `tool-call-content` chunks (those events are redacted
+    per event rather than held back), pattern-shaped secrets not held by the
+    host if split across streamed chunks, short lines of a multi-line value,
+    values under six characters and plain ones under eight, and tool or
+    approval requests; a value the host no longer keeps; and it is
+    host-wide, so a value that is an ordinary word is hidden everywhere.
+    Anything a runtime shows its model directly is outside it. Consent is to the
+    thread, the name, the purpose/origin, and the lifetime, so a repeat request
+    may state another reason. The kind is the agent's claim. A window's end
+    closes its cards and not its secrets, and any local window may list and end
+    a thread's secrets. A crash leaves explicit files until the next start.
 
 ## Access to linked secret stores
 
@@ -578,12 +624,28 @@
     invalidation is promised.
     Every fill revalidates the grant, selected account/item version, link
     revision, current held owner, profile and exact top document/form before
-    use. The person reviews the username/current-password labels and exact
-    submission/return origins, then approves **Fill selected fields**. Both
-    exact origins, including ports, must appear in fresh selected-item metadata
-    before the native reservation admits a private read. Missing sites require
-    manual sign-in or the person correcting the item’s saved websites; Octant
-    does not change metadata automatically.
+    use. Outside Strict (maintainer decision, 2026-12-09), picking a matching
+    Login item (or opening **Login permission** when one exact-site item
+    matches and no permission exists yet) runs `review-browser-credential-fill`
+    immediately to inspect the active top-frame form and presents one reviewed
+    **Fill login** action (`allow-and-fill-browser-credential`, defaulting to
+    this thread and page scope with an option to widen to the Project on
+    non-Private profiles) that stages and revalidates first, records the
+    eight-hour `browser-credential-grant`, fills the verified username/password
+    fields under the native observation-exclusion reservation epoch, and revokes
+    that grant if commit does not complete; when no unambiguous password form is
+    visible yet (such as a multi-step sign-in), it falls back to **Allow without
+    filling**. Under
+    Strict, the host refuses the streamlined shortcut (`unsupported`, dropping
+    the dialog cleanly back to multi-step controls if Strict turned on mid-flow)
+    and keeps
+    the separate item review (**Allow selected item**), form review (**Review
+    login form**), and fill (**Fill selected fields**) steps unchanged. In both
+    paths, both exact submission and return origins, including ports, must
+    appear in fresh selected-item metadata before the native reservation admits
+    a private read. Missing sites require manual sign-in or the person
+    correcting the item’s saved websites; Octant does not change metadata
+    automatically.
     **Submit sign-in form** is a separate explicit action. Only one unambiguous
     top-frame form with fixed username/password fields, HTTPS action, POST
     method and same-tab target is supported. Changed fields, document, owner,

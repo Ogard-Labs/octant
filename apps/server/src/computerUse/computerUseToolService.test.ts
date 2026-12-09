@@ -2208,6 +2208,7 @@ describe("Typing a thread secret through Computer use", () => {
         kind: "account-password",
         reason: "Unlock the authentication prompt.",
         delivery: "handle",
+        purpose: "computer-type-secret",
       });
       const card = threadSecrets
         .view(String(toolOwner.windowId), toolOwner.threadId)
@@ -2310,7 +2311,7 @@ describe("Typing a thread secret through Computer use", () => {
     const f = secretFixture({ fullAccess: true, strict: false });
     const secretValue = "Correct-Horse-Battery-99!";
     try {
-      expect(f.threadSecrets.hasConsumer()).toBe(true);
+      expect(f.threadSecrets.hasConsumer("computer-type-secret")).toBe(true);
       const handle = await f.grantHandle({
         name: "MAC_ADMIN_PASSWORD",
         label: "Admin password",
@@ -2623,21 +2624,21 @@ describe("Typing a thread secret through Computer use", () => {
   it("unregisters Computer use as a secret handle consumer when disabled", async () => {
     const f = secretFixture({ fullAccess: true, strict: false });
     try {
-      expect(f.threadSecrets.hasConsumer()).toBe(true);
+      expect(f.threadSecrets.hasConsumer("computer-type-secret")).toBe(true);
       f.setEnabled(false);
-      expect(f.threadSecrets.hasConsumer()).toBe(false);
+      expect(f.threadSecrets.hasConsumer("computer-type-secret")).toBe(false);
       f.setEnabled(true);
-      expect(f.threadSecrets.hasConsumer()).toBe(true);
+      expect(f.threadSecrets.hasConsumer("computer-type-secret")).toBe(true);
     } finally {
       await f.close();
     }
-    expect(f.threadSecrets.hasConsumer()).toBe(false);
+    expect(f.threadSecrets.hasConsumer("computer-type-secret")).toBe(false);
   });
 
   it("does not register Computer use as a secret handle consumer when the native destination is unavailable", async () => {
     const f = secretFixture({ fullAccess: true, strict: false, destinationStatus: "unavailable" });
     try {
-      expect(f.threadSecrets.hasConsumer()).toBe(false);
+      expect(f.threadSecrets.hasConsumer("computer-type-secret")).toBe(false);
     } finally {
       await f.close();
     }

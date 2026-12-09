@@ -1580,6 +1580,7 @@ export class BrowserAutomationService {
     readonly ref?: string;
     readonly selector?: string;
     readonly expectedOrigin?: string;
+    readonly requireCredentialField?: boolean;
     readonly expectedObservationRevision?: number;
     readonly signal?: AbortSignal;
   }): Promise<
@@ -1639,6 +1640,9 @@ export class BrowserAutomationService {
           target: prepared.target,
           ...(prepared.expected === undefined ? {} : { expected: prepared.expected }),
           ...(input.expectedOrigin === undefined ? {} : { expectedOrigin: input.expectedOrigin }),
+          ...(input.requireCredentialField === undefined
+            ? {}
+            : { requireCredentialField: input.requireCredentialField }),
         },
         prepared.combinedSignal,
       );
@@ -1659,6 +1663,7 @@ export class BrowserAutomationService {
     readonly value: string;
     readonly clear?: boolean;
     readonly expectedOrigin?: string;
+    readonly requireCredentialField?: boolean;
     readonly expectedObservationRevision?: number;
     readonly takesBack?: true;
     readonly admit?: () => boolean;
@@ -1741,6 +1746,9 @@ export class BrowserAutomationService {
             ...(input.clear === undefined ? {} : { clear: input.clear }),
             ...(prepared.expected === undefined ? {} : { expected: prepared.expected }),
             ...(input.expectedOrigin === undefined ? {} : { expectedOrigin: input.expectedOrigin }),
+            ...(input.requireCredentialField === undefined
+              ? {}
+              : { requireCredentialField: input.requireCredentialField }),
           },
           prepared.combinedSignal,
         );

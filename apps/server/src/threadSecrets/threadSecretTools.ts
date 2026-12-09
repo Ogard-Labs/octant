@@ -47,7 +47,7 @@ const MINIMUM_CUT_LENGTH = 4;
 const FAILURE_NOTES: Readonly<Partial<Record<ThreadSecretFailure, string>>> = {
   expired: "This thread has no such active secret. Ask for it with octant_request_secret.",
   unavailable:
-    "That secret is not given to commands here: it was granted as a handle, is in use, or the thread changed. Ask for it with delivery file.",
+    "That secret is not given to commands here: it was granted as a handle, is in use, or the thread changed. Ask for it with delivery environment.",
   "refused-by-strict": "Strict does not allow that secret's lifetime. Ask for it again.",
   revoked: "The person ended that secret. Do not ask again unless they say so.",
   locked: "The person's secret store is locked. Say so and wait for them to unlock it.",
@@ -83,23 +83,56 @@ export function threadSecretOperations(options: {
       if (Result.isFailure(decoded)) return invalid;
       if (options.planning()) return replyRefused("plan", "Plan takes no secrets.");
       // Nobody is asked for what nothing could use. A purpose makes it a handle.
-      const { delivery, purpose } = decoded.success;
-      const handleConsumerAvailable =
+      const { delivery } = decoded.success;
+      let { purpose } = decoded.success;
+      const effectiveDelivery = delivery ?? (purpose === undefined ? "environment" : "handle");
+      const canUseHandle = (candidate: ThreadSecretPurpose | undefined): boolean =>
         options.hasHandleConsumer === undefined
-          ? service.hasConsumer(purpose)
-          : options.hasHandleConsumer(purpose);
-      if (
-        (delivery ?? (purpose === undefined ? "file" : "handle")) === "handle" &&
-        !handleConsumerAvailable
-      )
-        // A signing secret asked again as a file would reach the agent's commands.
-        return replyRefused(
-          "unavailable",
-          purpose === undefined
-            ? "Nothing here can use a handle. Ask again with delivery file, and use octant_credential run-with-secret."
-            : "This turn cannot set a webhook endpoint's signing secret. Ask the person to paste it in Settings › Public entrance › Webhook endpoints.",
-        );
-      const result = await service.request(caller, decoded.success, signalOf(signal));
+          ? service.hasConsumer(candidate)
+          : options.hasHandleConsumer(candidate);
+      if (effectiveDelivery === "environment") {
+        if (options.onServer) {
+          return replyRefused(
+            "server-project",
+            "This Project's folder is on a server, where a secret would show in the server's process list.",
+          );
+        }
+        if (options.commands?.shell === undefined) {
+          return replyRefused(
+            "no-shell",
+            'Octant runs no commands for this thread here. Use delivery "handle" if a Browser or desktop prompt is available.',
+          );
+        }
+      }
+      if (effectiveDelivery === "handle") {
+        if (purpose === undefined && !canUseHandle(undefined)) {
+          const browserAvailable = canUseHandle("browser-type-secret");
+          const computerAvailable = canUseHandle("computer-type-secret");
+          if (browserAvailable && computerAvailable) {
+            return replyRefused(
+              "unavailable",
+              "Name purpose browser-type-secret (for octant_browser type-secret) or computer-type-secret (for octant_computer type-secret) when requesting a handle.",
+            );
+          }
+          if (browserAvailable) purpose = "browser-type-secret";
+          else if (computerAvailable) purpose = "computer-type-secret";
+        }
+        if (!canUseHandle(purpose)) {
+          // A signing secret asked again as a file would reach the agent's commands.
+          const note =
+            purpose === "webhook-signing-secret"
+              ? "This turn cannot set a webhook endpoint's signing secret. Ask the person to paste it in Settings › Public entrance › Webhook endpoints."
+              : purpose === "browser-type-secret"
+                ? "This turn cannot use octant_browser type-secret."
+                : purpose === "computer-type-secret"
+                  ? "This turn cannot use octant_computer type-secret."
+                  : "Nothing here can use a handle. Ask again with delivery environment, and use octant_credential run-with-secret.";
+          return replyRefused("unavailable", note);
+        }
+      }
+      const request =
+        purpose === decoded.success.purpose ? decoded.success : { ...decoded.success, purpose };
+      const result = await service.request(caller, request, signalOf(signal));
       return requested(result);
     },
     runWithSecret: async (input, signal) => {
@@ -255,7 +288,7 @@ const invalid: ToolReply = { result: { status: "invalid" }, isError: true };
 
 /**
  * `octant_request_secret` omits `operation` and lets `kind` default to `token`
- * and `delivery` default to `file`; internal callers that already pass those
+ * and `delivery` default to `environment`; internal callers that already pass those
  * fields keep their exact values so invalid values still fail strict decoding.
  */
 function normalizeSecretRequestInput(input: unknown): unknown {
@@ -265,12 +298,12 @@ function normalizeSecretRequestInput(input: unknown): unknown {
     ...record,
     operation: record["operation"] === undefined ? "request-secret" : record["operation"],
     kind: record["kind"] === undefined ? "token" : record["kind"],
-    // A value asked for a purpose is only ever a handle, never a file.
+    // A value asked for a purpose is only ever a handle, never environment or a file.
     delivery:
       record["delivery"] !== undefined
         ? record["delivery"]
         : record["purpose"] === undefined
-          ? "file"
+          ? "environment"
           : "handle",
   };
 }

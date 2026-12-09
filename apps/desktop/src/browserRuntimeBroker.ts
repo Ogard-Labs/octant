@@ -837,9 +837,10 @@ function isBrowserSecretTargetCheckRequest(value: unknown): value is {
   readonly target: string;
   readonly expected?: { readonly role: string; readonly name: string; readonly url: string };
   readonly expectedOrigin?: string;
+  readonly requireCredentialField?: boolean;
 } {
   if (!isRecord(value)) return false;
-  const allowedKeys = new Set(["target", "expected", "expectedOrigin"]);
+  const allowedKeys = new Set(["target", "expected", "expectedOrigin", "requireCredentialField"]);
   if (Object.keys(value).some((key) => !allowedKeys.has(key))) return false;
   if (
     typeof value.target !== "string" ||
@@ -850,6 +851,12 @@ function isBrowserSecretTargetCheckRequest(value: unknown): value is {
   }
   if (value.expected !== undefined && !isSecretTargetExpected(value.expected)) return false;
   if (value.expectedOrigin !== undefined && !isHttpOriginString(value.expectedOrigin)) return false;
+  if (
+    value.requireCredentialField !== undefined &&
+    typeof value.requireCredentialField !== "boolean"
+  ) {
+    return false;
+  }
   return true;
 }
 
@@ -859,9 +866,17 @@ function isBrowserSecretTypeRequest(value: unknown): value is {
   readonly clear?: boolean;
   readonly expected?: { readonly role: string; readonly name: string; readonly url: string };
   readonly expectedOrigin?: string;
+  readonly requireCredentialField?: boolean;
 } {
   if (!isRecord(value)) return false;
-  const allowedKeys = new Set(["target", "value", "clear", "expected", "expectedOrigin"]);
+  const allowedKeys = new Set([
+    "target",
+    "value",
+    "clear",
+    "expected",
+    "expectedOrigin",
+    "requireCredentialField",
+  ]);
   if (Object.keys(value).some((key) => !allowedKeys.has(key))) return false;
   if (
     typeof value.target !== "string" ||
@@ -876,6 +891,12 @@ function isBrowserSecretTypeRequest(value: unknown): value is {
   if (value.clear !== undefined && typeof value.clear !== "boolean") return false;
   if (value.expected !== undefined && !isSecretTargetExpected(value.expected)) return false;
   if (value.expectedOrigin !== undefined && !isHttpOriginString(value.expectedOrigin)) return false;
+  if (
+    value.requireCredentialField !== undefined &&
+    typeof value.requireCredentialField !== "boolean"
+  ) {
+    return false;
+  }
   return true;
 }
 

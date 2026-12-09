@@ -906,6 +906,7 @@ export function wireBrowser(deps: BrowserDependencies) {
       record: (record, actor) => credentialUseJournal.record(record, actor),
       now: processAuthorityTime,
       uuid: randomUUID,
+      strict: (threadId) => resolveThreadStrict(String(threadId)),
     });
     const browserExtensionService = new BrowserExtensionService({
       dataDirectory: persistence.dataDirectory,

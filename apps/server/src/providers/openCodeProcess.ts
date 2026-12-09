@@ -2380,17 +2380,18 @@ export function makeOpenCodeProcessLive(
                 loopbackPorts: input.loopbackPorts ?? [],
                 environment: options.inheritedEnvironment ?? process.env,
               });
-        const servers = !unwalled
-          ? yield* acquireProviderServerAccess(
-              input.sandboxPolicy?.policy.hostServices === "blocked"
-                ? undefined
-                : options.serverAccess,
-              {
-                root: input.cwd,
-                executionPolicy,
-              },
-            )
-          : undefined;
+        const servers =
+          windows === undefined && (!unwalled || executionPolicy === "full-access")
+            ? yield* acquireProviderServerAccess(
+                input.sandboxPolicy?.policy.hostServices === "blocked"
+                  ? undefined
+                  : options.serverAccess,
+                {
+                  root: input.cwd,
+                  executionPolicy,
+                },
+              )
+            : undefined;
         const { network: _ignored, servers: _ignoredServers, ...requested } = input;
         let terminate: (() => Promise<void>) | undefined;
         return yield* Effect.acquireRelease(

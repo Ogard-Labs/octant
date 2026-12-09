@@ -42,10 +42,15 @@ const LIFETIMES: ReadonlyArray<ThreadSecretLifetime> = [
   "remember",
 ];
 const NOT_UNDER_STRICT: ReadonlySet<ThreadSecretLifetime> = new Set(["24-hours", "remember"]);
+const ACCOUNT_PASSWORD_LIFETIMES: ReadonlySet<ThreadSecretLifetime> = new Set([
+  "this-command",
+  "this-turn",
+  "1-hour",
+]);
 
-/** An account password unlocks the whole computer, so Octant never keeps one past its thread. */
+/** An account password unlocks the whole computer, so Octant keeps it at most one hour. */
 function kindKeeps(kind: ThreadSecretKind, lifetime: ThreadSecretLifetime): boolean {
-  return kind !== "account-password" || lifetime !== "remember";
+  return kind !== "account-password" || ACCOUNT_PASSWORD_LIFETIMES.has(lifetime);
 }
 
 /** Chat runs no commands, so a secret there has nothing to reach. */
@@ -56,6 +61,8 @@ function runsCommands(mode: ThreadSecretSetting["mode"]): boolean {
 /** The lifetimes a card shows, and the one it starts on. */
 export function resolveThreadSecretOffer(
   input: ThreadSecretSetting & {
+    /** How the secret will be delivered. A handle defaults to this turn. */
+    readonly delivery?: ThreadSecretRequestedDelivery | undefined;
     /** What the person chose the last time this name was asked for. */
     readonly lastLifetime?: ThreadSecretLifetime | undefined;
   },
@@ -66,7 +73,10 @@ export function resolveThreadSecretOffer(
       kindKeeps(input.kind, lifetime) && !(input.strict && NOT_UNDER_STRICT.has(lifetime)),
   );
   const last = input.lastLifetime;
-  const first = input.strict ? "this-turn" : "24-hours";
+  const first =
+    input.strict || input.delivery === "handle" || input.kind === "account-password"
+      ? "this-turn"
+      : "24-hours";
   return {
     status: "offered",
     lifetimes,
@@ -106,9 +116,14 @@ export function resolveThreadSecretDelivery(input: {
   /** The thread's own commands run inside a sandbox Octant holds. */
   readonly commandsConfined: boolean;
   readonly freshEachUse: boolean;
+  /** Account passwords stay out of plaintext files whenever `run-with-secret` is available. */
+  readonly kind?: ThreadSecretKind | undefined;
+  readonly hasRunWithSecret?: boolean | undefined;
 }): ThreadSecretDelivery {
   if (input.requested === "handle") return "handle";
   if (input.freshEachUse) return "each-use";
+  if (input.requested === "environment") return "environment";
+  if (input.kind === "account-password" && input.hasRunWithSecret !== false) return "environment";
   return input.strict || input.commandsConfined || input.lifetime === "this-command"
     ? "environment"
     : "file-and-environment";

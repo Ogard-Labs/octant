@@ -3722,14 +3722,20 @@ describe("enhanced browser control capabilities", () => {
     const inspectHandle = vi.fn(({ handle }: { readonly handle: string }) =>
       spent || handle !== "h-pass"
         ? ({ status: "refused", failure: "expired" } as const)
-        : ({ status: "available", label: "Staging password" } as const),
+        : ({ status: "available", label: "Staging password", secret: true } as const),
     );
     const redeem = vi.fn(async ({ handle }: { readonly handle: string }) => {
       if (spent || handle !== "h-pass") {
         return { status: "refused", failure: "expired" } as const;
       }
       spent = true;
-      return { status: "redeemed", label: "Staging password", value: secretValue, done } as const;
+      return {
+        status: "redeemed",
+        label: "Staging password",
+        value: secretValue,
+        secret: true,
+        done,
+      } as const;
     });
     const typeSecret = vi.fn(async () => ({
       status: "typed" as const,
@@ -3899,7 +3905,7 @@ describe("enhanced browser control capabilities", () => {
     const inspectHandle = vi.fn(({ handle }: { readonly handle: string }) =>
       spent || handle !== "h-pass"
         ? ({ status: "refused", failure: "expired" } as const)
-        : ({ status: "available", label: "Staging password" } as const),
+        : ({ status: "available", label: "Staging password", secret: true } as const),
     );
     const redeem = vi.fn(async ({ handle }: { readonly handle: string }) => {
       if (spent || handle !== "h-pass") {
@@ -3908,7 +3914,13 @@ describe("enhanced browser control capabilities", () => {
       spent = true;
       await Promise.resolve();
       if (toggleStrictDuringRedeem) strict = true;
-      return { status: "redeemed", label: "Staging password", value: "s3cr3t", done } as const;
+      return {
+        status: "redeemed",
+        label: "Staging password",
+        value: "s3cr3t",
+        secret: true,
+        done,
+      } as const;
     });
     let preflightResult:
       | { readonly status: "ready" }

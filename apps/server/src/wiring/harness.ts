@@ -147,7 +147,9 @@ import { createServerProjectRouteHandler } from "../serverProjects/serverProject
 import { CloudMachineService } from "../cloudMachines/cloudMachineService";
 import { createCloudMachineRouteHandler } from "../cloudMachines/cloudMachineRoutes";
 import { serverProjectOf } from "../serverProjects/serverProjectThreads";
+import { openRuntimeServerAccess } from "../shield/runtimeServerAccess";
 import { openServerSshAccessFor } from "../shield/serverSshAccess";
+import { resolveRuntimeProject } from "./runtimeNetwork";
 import { makeServerSshKeysBrokerClient } from "../shield/sshKeyBrokerClient";
 import { RuntimeRemoteCommands } from "../shield/runtimeRemoteCommands";
 import { readRunbookFile, ShieldServerStore } from "../shield/shieldServerStore";
@@ -1445,6 +1447,25 @@ export function wireHarness(deps: HarnessDependencies) {
         sshAgentSocket,
         cloudCliEnvironment,
         googleCliCredentials: googleCliCommands.prepare,
+        fullAccessServerAccess: async (cwd) => {
+          const projectId = resolveRuntimeProject(persistence, cwd);
+          const opened = await openRuntimeServerAccess(
+            () => shieldServerStore.serversFor(projectId),
+            {
+              mode: "full-access",
+              personAgentSocket: sshAgentSocket,
+              keys: serverSshKeys,
+            },
+          );
+          if (opened === undefined) return undefined;
+          return {
+            binDirectory: opened.binDirectory,
+            relayPorts: [],
+            agentSocket: opened.agentSocket,
+            preservePersonAuthSock: true,
+            close: opened.close,
+          };
+        },
       }),
     ...(harnessProxiedShell === undefined
       ? {}

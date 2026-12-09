@@ -33,6 +33,7 @@ import {
 } from "./secretStores/secretStoresJournal";
 import { makeSecretStoreBrokerClient } from "./secretStores/secretStoreBrokerClient";
 import {
+  decodeBrowserThreadId,
   decodeProjectId,
   decodeImageGenerationScopeId,
   decodeWindowId,
@@ -168,6 +169,8 @@ import { wireCode } from "./wiring/code";
 import { threadHasWork } from "./code/threadCleanupWork";
 import { wireBrowser } from "./wiring/browser";
 import { BROWSER_SECRET_CONSUMER } from "./browser/browserToolDefinition";
+import { browserSecretOrigin } from "./browser/browserToolOperations";
+import { readThreadExternalContentTaintVersion } from "./context/externalContentTaintProjection";
 import { WEBHOOK_SECRET_CONSUMER } from "./automation/routineProposalTools";
 import { wireCodeRuntime } from "./wiring/codeRuntime";
 import { wireDevices } from "./wiring/devices";
@@ -1676,6 +1679,17 @@ export function startOctantServer(
       keepsSandbox: threadKeepsSandbox,
       isHarnessProvider,
       windowCurrent: threadSecretScopeCurrent,
+      browserOrigin: (windowId, threadId) => {
+        const snapshot = browserAutomationService.inspectThread(
+          windowId,
+          decodeBrowserThreadId(threadId),
+        );
+        return snapshot.context?.state === "active"
+          ? browserSecretOrigin(snapshot.context, snapshot.observation?.url)
+          : undefined;
+      },
+      readThreadTaint: (threadId) =>
+        readThreadExternalContentTaintVersion(persistence.connection, threadId),
     };
     const buildInlineHtmlToolDeps = (input: {
       readonly mode: "code" | "work" | "chat";
