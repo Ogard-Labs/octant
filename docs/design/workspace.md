@@ -3503,7 +3503,9 @@ fold into their More menu one at a time from the last; only when no action is in
 does the Project's name drop to its mark (the mark stays whole, and the slash after the name goes with it); then the title truncates,
 down to a floor of about six characters and its ellipsis (less only where the handle
 itself is narrower). Last, if the header's controls would still cross the pane's
-edge, the Project actions' menu drops its word and chevron and stays, a 28px ghost
+edge, or the title would be cut under those six characters (at 900 wide with the
+sidebar hidden it drew 4px of itself beside a menu that still had its word), the
+Project actions' menu drops its word and chevron and stays, a 28px ghost
 icon button with the More glyph, named "More Project actions" with a tooltip, so the
 thread's own controls at its end are never clipped (at 760 wide with the sidebar
 hidden the window's controls take most of a thread's header) and its actions, "Run

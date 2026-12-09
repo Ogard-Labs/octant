@@ -130,6 +130,7 @@ describe("Project actions in a narrow header", () => {
   let free = 200;
   let truncated = false;
   let overflowing = false;
+  let titleWidth = 100;
 
   beforeEach(() => {
     widths.clear();
@@ -138,6 +139,7 @@ describe("Project actions in a narrow header", () => {
     free = 200;
     truncated = false;
     overflowing = false;
+    titleWidth = 100;
     vi.stubGlobal(
       "ResizeObserver",
       class {
@@ -177,9 +179,18 @@ describe("Project actions in a narrow header", () => {
     Object.defineProperty(HTMLElement.prototype, "clientWidth", {
       configurable: true,
       get(this: HTMLElement) {
+        if (this.matches(".workspace-pane__title")) return titleWidth;
         return this.matches(".workspace-pane__window-drag-space") ? free : 100;
       },
     });
+    // The title's floor as a browser reports it: the stylesheet's six
+    // characters resolved to pixels, beside the handle's own room.
+    const computed = globalThis.getComputedStyle.bind(globalThis);
+    vi.spyOn(globalThis, "getComputedStyle").mockImplementation((element, pseudo) =>
+      element.matches(".workspace-pane__title")
+        ? ({ minWidth: "min(46.8px, 100%)" } as CSSStyleDeclaration)
+        : computed(element, pseudo),
+    );
   });
 
   afterEach(() => {
@@ -238,7 +249,7 @@ describe("Project actions in a narrow header", () => {
     expect(inline(host)).toEqual(["Run", "Test", "More"]);
   });
 
-  it("drops the menu's word only once the title has given way and the header's controls would still cross its edge, and brings the word back first", () => {
+  it("keeps the menu's word while the title only truncates, drops it once the header's controls would cross its edge, and brings the word back first", () => {
     const host = header();
     render(<ProjectActionButtons actions={["Run", "Test", "Dev"].map(action)} onRun={vi.fn()} />);
     truncated = true;
@@ -270,6 +281,30 @@ describe("Project actions in a narrow header", () => {
     act(() => observers.forEach((notify) => notify()));
     expect(inline(host)).toEqual(["More"]);
     expect(host).not.toHaveAttribute("data-actions-compact");
+  });
+
+  it("drops the menu's word before the thread's title is cut under its six characters", () => {
+    const host = header();
+    render(<ProjectActionButtons actions={["Run", "Test", "Dev"].map(action)} onRun={vi.fn()} />);
+    truncated = true;
+    for (let fold = 0; fold < 3; fold += 1) act(() => observers.forEach((notify) => notify()));
+    expect(inline(host)).toEqual(["More"]);
+
+    // At 900 wide with the sidebar hidden the handle was squeezed to 42px and
+    // the title drew 4px of itself beside a menu that still had its word:
+    // nothing crossed the pane's edge, so nothing took the word.
+    titleWidth = 4;
+    act(() => observers.forEach((notify) => notify()));
+    const more = within(host).getByRole("button", { name: "More Project actions" });
+    expect(more.textContent).toBe("");
+    expect(more).toHaveAttribute("data-compact");
+
+    // A title that only fills its floor is not cut under it.
+    titleWidth = 100;
+    truncated = false;
+    free = 80 - 28 + 8;
+    act(() => observers.forEach((notify) => notify()));
+    expect(inline(host)).toEqual(["More"]);
   });
 
   it("keeps where the actions run within reach in a header too narrow for the menu's word", async () => {

@@ -1372,7 +1372,8 @@ of the side panel's own top bar, leaving Environment anchored at the end of the
 thread header (maintainer decision, 2026-12-06). A draft's header ends with
 Environment alone, since a draft has no panels
 (see [Start screen: New thread](docs/design/start-screen.md#new-thread)). They
-are the shell's 28px icon buttons with 16px glyphs and tooltips, 4px
+are the shell's 28px icon buttons with tooltips (Environment draws a 16px glyph
+and the panel toggles their 20px ones, [Icons](#icons)), 4px
 apart, ending 8px before the bar's end, and they keep their width while the
 title gives way (see [Workspace: Tool lifecycles](docs/design/workspace.md#tool-lifecycles)).
 A panel toggle's glyph shows the panel's edge, closed or open. Until 2026-12-05 a
@@ -2362,7 +2363,8 @@ More menu one at a time from the last; only when no action is inline does the
 Project name drop to its mark (the mark stays whole, and the slash after the name
 goes with it), and only then does the title truncate, down to a floor of about six
 characters and its ellipsis (less only where the handle itself is narrower). If the
-header's controls would still cross the pane's edge, the More menu drops its word
+header's controls would still cross the pane's edge, or the title would be cut
+under those six characters, the More menu drops its word
 and chevron and stays, a 28px ghost icon button with the More glyph and a tooltip,
 so the thread's own controls at its end are never clipped and the menu's actions,
 "Run in" and "Worktrees…" stay in reach. A mark or chip the handle would cut (the

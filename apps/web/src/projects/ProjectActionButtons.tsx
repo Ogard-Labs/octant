@@ -11,6 +11,7 @@ import {
   headerIsSqueezed,
   headerRoomWatchers,
   headerSpareRoom,
+  titleIsUnderItsFloor,
 } from "../shell/paneHeaderRoom";
 import {
   OctantMenuGroup,
@@ -101,10 +102,13 @@ export function ProjectActionButtons(props: ProjectActionButtonsProps) {
         if (standing.current > 0) setInlineCount(standing.current - 1);
         // The title truncating is the handle giving way, which comes before
         // this: the menu drops its word only while the lead's content still
-        // overflows it, so the controls after it would cross the pane's edge.
+        // overflows it, so the controls after it would cross the pane's edge,
+        // or once the title is cut under its six characters. At 900 wide with
+        // the sidebar hidden nothing overflowed, and the title drew 4px of
+        // itself beside a menu that still had its word.
         else if (
           !compactNow.current &&
-          lead.scrollWidth > lead.clientWidth &&
+          (lead.scrollWidth > lead.clientWidth || titleIsUnderItsFloor(lead)) &&
           (lead.querySelector(".workspace-pane__context-name") === null ||
             lead.closest(".workspace-pane__header")?.getAttribute("data-name-folded") === "true")
         )
