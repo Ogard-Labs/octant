@@ -7,7 +7,7 @@ import {
   type CoordinatorWorkerRow,
 } from "./coordinatorWorkerPanel";
 import { useCoordinatorWorkersPanel } from "./coordinatorWorkersPanelStore";
-import { RetryOnLoadFailure, retryableLazy } from "./RetryOnLoadFailure";
+import { RetryOnLoadFailure, retryableLazy, type RetryableLazy } from "./RetryOnLoadFailure";
 import "./coordinator-workers.css";
 
 /** The workers a coordinator's thread shows, and the action that opens one. */
@@ -166,6 +166,15 @@ export function CoordinatorWorkerCards(props: {
 const CoordinatorWorkersSidePanel = retryableLazy(() => import("./CoordinatorWorkersSidePanel"));
 const CoordinatorPlaybooksPanel = retryableLazy(() => import("./CoordinatorPlaybooksPanel"));
 
+/** Renders a part's latest load, read at render so a retry's fresh load replaces a failed one. */
+function LoadedPart<P extends object>(input: {
+  readonly part: RetryableLazy<P>;
+  readonly props: P;
+}) {
+  const Part = input.part.current();
+  return <Part {...input.props} />;
+}
+
 /** The panel beside the transcript while this coordinator's Workers button has it open. */
 export function CoordinatorWorkersPanelSlot(props: {
   readonly coordinatorThreadId: string;
@@ -175,15 +184,10 @@ export function CoordinatorWorkersPanelSlot(props: {
 }) {
   const [open] = useCoordinatorWorkersPanel(props.coordinatorThreadId);
   return open ? (
-    <RetryOnLoadFailure what="Workers">
-      {(attempt) => {
-        const Panel = CoordinatorWorkersSidePanel(attempt);
-        return (
-          <Suspense fallback={null}>
-            <Panel {...props} />
-          </Suspense>
-        );
-      }}
+    <RetryOnLoadFailure onRetry={CoordinatorWorkersSidePanel.retry} what="Workers">
+      <Suspense fallback={null}>
+        <LoadedPart part={CoordinatorWorkersSidePanel} props={props} />
+      </Suspense>
     </RetryOnLoadFailure>
   ) : null;
 }
@@ -215,21 +219,19 @@ export function CoordinatorPlaybooksButton(props: {
         Playbooks
       </OctantButton>
       {open ? (
-        <RetryOnLoadFailure what="Playbooks">
-          {(attempt) => {
-            const Dialog = CoordinatorPlaybooksPanel(attempt);
-            return (
-              <Suspense fallback={null}>
-                <Dialog
-                  coordinatorThreadId={props.coordinatorThreadId}
-                  onClose={() => setOpen(false)}
-                  restoreFocus={button}
-                  serverUrl={props.serverUrl}
-                  windowCapability={props.windowCapability}
-                />
-              </Suspense>
-            );
-          }}
+        <RetryOnLoadFailure onRetry={CoordinatorPlaybooksPanel.retry} what="Playbooks">
+          <Suspense fallback={null}>
+            <LoadedPart
+              part={CoordinatorPlaybooksPanel}
+              props={{
+                coordinatorThreadId: props.coordinatorThreadId,
+                onClose: () => setOpen(false),
+                restoreFocus: button,
+                serverUrl: props.serverUrl,
+                windowCapability: props.windowCapability,
+              }}
+            />
+          </Suspense>
         </RetryOnLoadFailure>
       ) : null}
     </>

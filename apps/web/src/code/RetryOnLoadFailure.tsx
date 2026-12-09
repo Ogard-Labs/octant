@@ -7,20 +7,23 @@ import {
 } from "react";
 import { OctantButton } from "../ui/base/OctantButton";
 
-/**
- * A part that loads on first use, loaded again on each retry. React keeps a
- * failed lazy import's rejection for good, so a retry needs a fresh `lazy`.
- */
+/** A part that loads on first use, and loads again when the person retries. */
+export interface RetryableLazy<P extends object> {
+  /** The latest load, shared by every mount, so a reopened slot keeps a retry that worked. */
+  readonly current: () => LazyExoticComponent<ComponentType<P>>;
+  /** Starts a fresh load. React keeps a failed lazy import's rejection for good. */
+  readonly retry: () => void;
+}
+
 export function retryableLazy<P extends object>(
   load: () => Promise<{ readonly default: ComponentType<P> }>,
-): (attempt: number) => LazyExoticComponent<ComponentType<P>> {
-  const loaded = new Map<number, LazyExoticComponent<ComponentType<P>>>();
-  return (attempt) => {
-    const known = loaded.get(attempt);
-    if (known !== undefined) return known;
-    const next = lazy(load);
-    loaded.set(attempt, next);
-    return next;
+): RetryableLazy<P> {
+  let latest = lazy(load);
+  return {
+    current: () => latest,
+    retry: () => {
+      latest = lazy(load);
+    },
   };
 }
 
@@ -29,20 +32,23 @@ export function retryableLazy<P extends object>(
  * what could not load, and Retry, which renders the part from a fresh load.
  */
 export class RetryOnLoadFailure extends Component<
-  { readonly what: string; readonly children: (attempt: number) => ReactNode },
-  { readonly failed: boolean; readonly attempt: number }
+  { readonly what: string; readonly onRetry: () => void; readonly children: ReactNode },
+  { readonly failed: boolean }
 > {
-  override state = { failed: false, attempt: 0 };
+  override state = { failed: false };
   static getDerivedStateFromError() {
     return { failed: true };
   }
   override render() {
-    if (!this.state.failed) return this.props.children(this.state.attempt);
+    if (!this.state.failed) return this.props.children;
     return (
       <p className="retry-on-load-failure" role="alert">
         {this.props.what} could not load.{" "}
         <OctantButton
-          onClick={() => this.setState((state) => ({ failed: false, attempt: state.attempt + 1 }))}
+          onClick={() => {
+            this.props.onRetry();
+            this.setState({ failed: false });
+          }}
           size="sm"
           type="button"
           variant="secondary"
