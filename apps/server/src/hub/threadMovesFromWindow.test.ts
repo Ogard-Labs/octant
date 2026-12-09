@@ -11,6 +11,7 @@ import {
 } from "@octant/contracts";
 import { decodeAgentRunParentThreadId } from "@octant/contracts/agent-run";
 import { LOCAL_HOST_ID } from "@octant/contracts/host";
+import { decodeThreadMoveRequestsRead } from "@octant/contracts/thread-move-requests";
 import { contextKeyForProject, defaultWindowWorkspace } from "@octant/domain";
 import {
   AGENT_ACCESS_ORIGIN,
@@ -19,6 +20,7 @@ import {
 } from "../clientPrincipal";
 import { bindPrincipalRouteContext } from "../principalRouteContext";
 import { authorizeAgentRunParentThread } from "../wiring/agentRuns";
+import { ComputerLinkRequests } from "../environment/computerLinkRequests";
 import { createThreadMoveRequestRouteHandler } from "./threadMoveRequestRoutes";
 import { movedThreadContinuationPrompt, ThreadMoveRequests } from "./threadMoveRequests";
 import type { MovableThreadReading } from "./threadMoveService";
@@ -35,6 +37,7 @@ const THREAD: MovedThreadReference = {
   threadId: "77777777-7777-4777-8777-777777777777",
 };
 const DESKTOP = "11111111-1111-4111-8111-111111111111";
+const COMMANDS = "/api/thread-move-requests/commands";
 const folders: string[] = [];
 afterEach(() => {
   for (const folder of folders.splice(0)) rmSync(folder, { recursive: true, force: true });
@@ -1364,6 +1367,135 @@ describe("a move the thread's agent asks for", () => {
     expect(host.recorded.at(-1)).toBe("declined");
     expect(host.recordedActors.at(-1)).toEqual(phoneActor);
     host.moves.close();
+  });
+
+  it("shows a link card whose long name and reason are cut where a space falls", () => {
+    const links = new ComputerLinkRequests({
+      record: { linkRequested: () => undefined, linkAnswered: () => undefined },
+      computers: () => [{ memberId: DESKTOP, name: `${"m".repeat(255)} iMac` }],
+      levelOf: () => undefined,
+      threadOpen: () => true,
+      deliver: async () => ({ status: "started" }),
+      now: Date.now,
+    });
+    links.request({
+      thread: THREAD,
+      memberId: DESKTOP,
+      name: `${"n".repeat(255)} box`,
+      reason: `${"r".repeat(499)} and more`,
+      address: `${" ".repeat(300)}`,
+    });
+
+    // The read a window and a phone decode: one refused field would hide every card.
+    const read = decodeThreadMoveRequestsRead({
+      status: "read",
+      requests: [],
+      link: links.shown(THREAD),
+    });
+    expect(read.link).toMatchObject({
+      name: "n".repeat(255),
+      reason: "r".repeat(499),
+      memberName: "m".repeat(255),
+    });
+    expect(read.link).not.toHaveProperty("address");
+  });
+
+  it("a phone answers the agent's link card on the thread's card route, naming only a computer linked since the agent asked", async () => {
+    // Who each answer names in the journal.
+    const answeredBy: Array<EventActor | undefined> = [];
+    const computers = [{ memberId: DESKTOP, name: "Office iMac" }];
+    const delivered: string[] = [];
+    const links = new ComputerLinkRequests({
+      record: {
+        linkRequested: () => undefined,
+        linkAnswered: (input) => answeredBy.push(input.actor),
+      },
+      computers: () => computers,
+      levelOf: () => "ask-first",
+      threadOpen: () => true,
+      deliver: async ({ prompt }) => {
+        delivered.push(prompt);
+        return { status: "started" };
+      },
+      now: Date.now,
+    });
+    const asked = links.request({
+      thread: THREAD,
+      name: "the build box",
+      reason: "Its tests need Linux.",
+    });
+    if (asked.status !== "pending") throw new Error("The request was refused.");
+    const host = requestedMoves();
+    const routes = createThreadMoveRequestRouteHandler({
+      windowAuthorityStore: {} as never,
+      requests: host.requests,
+      shownRequests: (thread) => host.moves.shownRequests(thread),
+      start: (request) => host.moves.start(request),
+      arrivals: { limitedArrival: () => undefined, arrivalAdopted: () => {} },
+      links,
+      memberName: () => "Office iMac",
+      authorizeThread: () => true,
+    });
+    const phone = (path: string, body?: unknown, origin = "https://octant.invalid") => {
+      const request = new Request(`http://127.0.0.1${path}`, {
+        method: body === undefined ? "GET" : "POST",
+        ...(body === undefined
+          ? {}
+          : { headers: { "content-type": "application/json" }, body: JSON.stringify(body) }),
+      });
+      bindPrincipalRouteContext(request, {
+        principal: createRemoteDevicePrincipal({
+          hostId: "local" as never,
+          deviceId: "33333333-3333-4333-8333-333333333333" as never,
+          credentialGeneration: 1,
+          origin,
+          protocolVersion: 1,
+          capabilityDigest: "b".repeat(64),
+          sessionId: "44444444-4444-4444-8444-444444444444" as never,
+          admittedBy: "host-person",
+        }),
+        scopeId: "33333333-3333-4333-8333-333333333333" as never,
+      });
+      return routes(request);
+    };
+    const read = async () =>
+      (await (
+        await phone(`/api/thread-move-requests?mode=code&threadId=${THREAD.threadId}`)
+      )?.json()) as { link?: { joined: ReadonlyArray<unknown> } };
+    const linked = (memberId: string) => ({
+      kind: "link-answer",
+      thread: THREAD,
+      requestId: asked.requestId,
+      answer: "linked",
+      memberId,
+    });
+
+    expect((await read()).link).toMatchObject({ name: "the build box", joined: [] });
+    // An agent's grant never answers the card, as it never answers an approval.
+    expect((await phone(COMMANDS, linked(DESKTOP), AGENT_ACCESS_ORIGIN))?.status).toBe(401);
+    // A computer listed before the agent asked is not one the person just linked.
+    expect(await (await phone(COMMANDS, linked(DESKTOP)))?.json()).toEqual({
+      status: "refused",
+      reason: "not-joined",
+    });
+    const LINUX = "55555555-5555-4555-8555-555555555555";
+    computers.push({ memberId: LINUX, name: "Build box" });
+    expect((await read()).link?.joined).toEqual([{ memberId: LINUX, name: "Build box" }]);
+    expect(await (await phone(COMMANDS, linked(LINUX)))?.json()).toEqual({ status: "answered" });
+    expect(answeredBy).toEqual([
+      {
+        kind: "remote-device",
+        actorId: "33333333-3333-4333-8333-333333333333",
+        deviceId: "33333333-3333-4333-8333-333333333333",
+      },
+    ]);
+    await vi.waitFor(() => expect(delivered).toHaveLength(1));
+    expect(delivered[0]).toContain(
+      `listed as member ${LINUX}. Its agents may act here at Ask first.`,
+    );
+    expect((await read()).link).toBeUndefined();
+    host.moves.close();
+    links.close();
   });
 
   it("an Approve and steer phone answers the card of a thread its window shows, and only a Full device makes a limited thread the person's own", async () => {

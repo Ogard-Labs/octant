@@ -2572,6 +2572,11 @@ export function startOctantServer(
           (readThread()?.executionPolicy ?? thread.executionPolicy) === "full-access",
       }),
     );
+    const HUB_UNAVAILABLE = {
+      status: "refused",
+      error: "unavailable",
+      message: "Linking computers is unavailable on this host.",
+    } as const;
     const buildPlatformTools = (input: {
       readonly windowId: WindowId;
       readonly mode: "code" | "chat";
@@ -2648,6 +2653,27 @@ export function startOctantServer(
         }),
         environment: createEnvironmentHostPort({
           windowId: input.windowId,
+          // A Code turn links and forgets for its own thread; Chat has neither.
+          ...(input.mode !== "code"
+            ? {}
+            : {
+                computers: {
+                  link: async (request) => {
+                    const port = remoteDelegationHolder.computers;
+                    if (port === undefined) return HUB_UNAVAILABLE;
+                    const { level, ...rest } = request;
+                    return await port.link(
+                      { mode: "code", threadId: input.threadId },
+                      { ...rest, ...(level === undefined ? {} : { level }) },
+                    );
+                  },
+                  forget: async ({ memberId }) =>
+                    (await remoteDelegationHolder.computers?.forget(
+                      { mode: "code", threadId: input.threadId },
+                      memberId,
+                    )) ?? HUB_UNAVAILABLE,
+                },
+              }),
           readIdentity: () => ({
             hostId: String(LOCAL_HOST_ID),
             displayName: localHostDisplayName(),

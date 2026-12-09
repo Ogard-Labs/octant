@@ -886,6 +886,29 @@ member are the ones it gave other members on itself.
   to revoke them.
 - Every join, grant change, leave, and removal is journaled on the host where
   it happened, with its principal.
+- **An agent forgets a computer** with `octant_environment` `forget`, naming a
+  member from `octant_agents` `capabilities`. It does what the person's own
+  action for that computer does on its host, with no card: on the hub, Remove;
+  on a spoke, for the hub itself, Leave; on a spoke, for a computer only the
+  hub introduced, what Remove on that computer's alert does (the spoke ends
+  every grant it gives the member, revokes its guest devices, and keeps it out
+  while the roster lists it; the roster stays the hub's). Each is journaled by
+  that action as this host's window, and `environment.computer-forgotten@1`
+  names the thread whose agent did it. Plan refuses it and Strict asks, as for
+  any change through Octant's own tools. A thread that works for another
+  computer (one that computer's agent started here, a helper it delegated
+  here while the delegated turn runs, or a thread that moved in limited to it;
+  once the delegated turn ends, the person's later turns there act for this
+  computer, and a turn that cannot be read counts as running) is refused `forget` and
+  `link`; that refusal applies with Strict off and protects the hard line
+  "Authority is checked on the host before any side effect", because such a
+  thread acts under that computer's grant here, and no grant lets another
+  computer change whom this one trusts. A computer paired directly with a
+  window, outside any hub, is held by that window's client rather than by the
+  host, so an agent cannot list or forget it; the person unpairs it in
+  Settings. A phone in the roster is no computer either: an agent is never
+  shown one, so `forget` names only a hub or spoke, and the person removes a
+  phone in Settings.
 
 ### Adding a computer over SSH
 
@@ -3392,6 +3415,42 @@ it in a menu finds the one place that also shows what will and will not
 travel. The dialog is where the consequence is stated, because a move erases
 the source, and the frozen bar keeps that state on screen where the composer
 was, the first place the person would try to type.
+
+### An agent asks to link a computer
+
+An agent asks the person to link another computer with `octant_environment`
+`link`: the person's own words for the computer, one sentence on why, and
+optionally a computer the hub already lists, an address the person gave
+(Tailscale, LAN or loopback, never a guessed one), and a level to suggest. It
+answers `pending` at once and links nothing. The thread shows a card, **Link a
+computer**, above its composer, on a window and on a paired device, the phone
+app included; anyone who may answer the thread's approvals answers it, and an
+agent never does.
+
+The person links the computer the way they always do, in Settings › Remote
+access with a hub join code, with its comparison code and approval on the
+other computer, and chooses its level there; Ask first is the default and
+every level is offered. A computer paired directly with a window is that
+window's, not this host's, so the card cannot name it. The card then offers each computer listed
+since the agent asked (**Linked ‹name›**), with **It did not link** and
+**Decline**. A computer listed before the agent asked is refused as an answer,
+so the card never tells the agent of a link the person did not make. The card
+does not open Settings itself: opening it from a thread would add to the
+first-loaded renderer, which the [initial renderer
+budget](workspace.md) keeps from growing.
+
+The answer reaches the thread as one host turn, started once per card: the
+computer's member id and the level this host gives it (where it keeps one),
+with the computer's own name after it framed as data and the thread marked
+first; or that the person declined, or that it did not link. A thread busy
+with a turn takes it every 15 seconds until the turn ends. One card waits per
+thread: asking again closes the earlier card as cancelled, and so do the
+thread being archived or deleted and this host stopping. The host journals
+`environment.link-requested@1` (the thread and the listed computer it named;
+no address or reason) and `environment.link-answered@1` (the outcome, and the
+computer and level when linked). Plan refuses `link`, because a link changes
+the host. A thread that works for another computer is refused, as for
+`forget` above.
 
 ### Connectivity
 

@@ -60,6 +60,7 @@ import {
   peerGrantThreadActionLevel,
   peerGrantThreadActionProjects,
   withEarlierFullMemberItems,
+  peerGrantLevel,
   peerGrantThreadLevel,
   reconcileHeldGrants,
   rosterMemberWebOrigin,
@@ -965,7 +966,41 @@ export class SpokeLinkService {
     if (link === undefined) return { status: "refused", kind: "not-a-spoke" };
     const alert = link.alerts?.find((entry) => String(entry.alertId) === alertId);
     if (alert === undefined) return { status: "refused", kind: "no-such-alert" };
-    const memberId = String(alert.memberId);
+    this.#endMember(state, link, alert.memberId, principal);
+    return { status: "removed", alertId };
+  }
+
+  /**
+   * An agent forgetting a computer the hub introduced: as Remove on an alert,
+   * this spoke ends what it gave the member and keeps it out while the roster
+   * lists it. The roster stays the hub's.
+   */
+  forgetMember(
+    memberId: string,
+    principal: AuditActingPrincipal,
+  ): "forgotten" | "not-a-spoke" | "not-in-roster" {
+    const state = this.#options.state.load();
+    const link = state.link;
+    if (link === undefined || link.removed === true) return "not-a-spoke";
+    const member = link.roster.roster.members.find((entry) => String(entry.memberId) === memberId);
+    if (
+      member === undefined ||
+      String(member.memberId) === String(link.selfMemberId) ||
+      String(member.memberId) === String(link.hubMemberId)
+    ) {
+      return "not-in-roster";
+    }
+    this.#endMember(state, link, member.memberId, principal);
+    return "forgotten";
+  }
+
+  #endMember(
+    state: HubState,
+    link: HubLinkState,
+    member: HubMemberId,
+    principal: AuditActingPrincipal,
+  ): void {
+    const memberId = String(member);
     const devices = (link.guestDevices ?? []).filter(
       (entry) => String(entry.memberId) === memberId,
     );
@@ -983,16 +1018,15 @@ export class SpokeLinkService {
         ...(link.owners === undefined ? {} : { owners: withoutOwner(link.owners, memberId) }),
         rejectedMemberIds: rejected.some((id) => String(id) === memberId)
           ? rejected
-          : [...rejected, alert.memberId],
+          : [...rejected, member],
       },
     });
     this.#revokeOrKeepDevices(devices.map((entry) => entry.deviceId));
     this.#options.record({
       change: "new-member-removed",
       actingPrincipal: principal,
-      memberId: alert.memberId,
+      memberId: member,
     });
-    return { status: "removed", alertId };
   }
 
   /** The peer grants this spoke has given, which a newer roster or Leave can end. */
@@ -1162,6 +1196,14 @@ export class SpokeLinkService {
     return grant === undefined || Option.isNone(project)
       ? undefined
       : peerGrantThreadLevel(grant, project.value);
+  }
+
+  /** The level a member's agents may act at in every Project here, where this host gives it one. */
+  peerLevel(memberId: string): WorkAccess | undefined {
+    const link = this.#options.state.load().link;
+    if (link === undefined || link.removed === true) return undefined;
+    const grant = link.peerGrants.find((entry) => String(entry.memberId) === memberId);
+    return grant === undefined ? undefined : peerGrantLevel(grant);
   }
 
   /**

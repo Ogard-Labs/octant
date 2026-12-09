@@ -4195,6 +4195,7 @@ A person's own devices form a hub-and-spoke topology: a hub is an ordinary Octan
 - A spoke accepts new members as full members by default and every spoke and owner device alerts on each; a setting holds them until an owner confirms.
 - Browser guests reach each spoke directly, so the hub never sees spoke traffic.
 - Work and Code turns on Windows follow [Windows below Full access](#windows-below-full-access).
+- An agent asks the person to link a computer with `octant_environment` `link`: a card in the thread, answered by anyone who may answer its approvals; the person links it in Settings and picks the level, and the card answers only with a computer listed since the agent asked. An agent forgets a computer with `forget`, with no card: Remove on the hub, Leave for the hub, and on a spoke ending what it gives a hub-introduced computer. Plan refuses both, Strict asks before `forget`, and a thread working for another computer is refused both (hard line: authority is checked on the host). A computer paired directly with a window is held by that window, so an agent cannot forget it (maintainer decisions, 2026-12-07 and 2026-12-08; [Hub and spokes](hub-and-spokes.md#an-agent-asks-to-link-a-computer)).
 - Owed checks: real phones, passkeys, networks and providers.
 
 Status: Built. Since: 2026-10-28. Detail: [Hub and spokes: roles](hub-and-spokes.md#roles), [hub grant](hub-and-spokes.md#what-the-hub-may-do-on-a-spoke) and [decisions](hub-and-spokes.md#decisions).

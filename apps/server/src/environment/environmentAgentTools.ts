@@ -52,6 +52,11 @@ export interface EnvironmentAgentToolDeps {
     | { readonly status: "updated"; readonly preferences: Readonly<Record<string, unknown>> }
     | { readonly status: "refused"; readonly message: string }
   >;
+  /** The calling thread's own link card and forget, where this host offers them. */
+  readonly computers?: {
+    readonly link: NonNullable<PlatformEnvironmentHostPort["link"]>;
+    readonly forget: NonNullable<PlatformEnvironmentHostPort["forget"]>;
+  };
   readonly askConfirm?: (
     summary: string,
     signal?: AbortSignal,
@@ -65,7 +70,9 @@ export function createEnvironmentHostPort(
   deps: EnvironmentAgentToolDeps,
 ): PlatformEnvironmentHostPort {
   const update = deps.updatePreferences;
+  const computers = deps.computers;
   return {
+    ...(computers === undefined ? {} : { link: computers.link, forget: computers.forget }),
     read: async () => {
       const identity = deps.readIdentity();
       const settings = deps.readSettings();

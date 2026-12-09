@@ -136,6 +136,31 @@ export interface PlatformEnvironmentPreferencesPatch {
   };
 }
 
+/** A level a thread can run at, as a computer's grant to another computer names it. */
+export type PlatformEnvironmentLinkLevel =
+  | "plan"
+  | "ask-first"
+  | "auto-accept-edits"
+  | "auto"
+  | "full-access";
+
+/**
+ * An agent's request that the person link another computer. It links
+ * nothing: the host shows the person a card, and the person picks the
+ * computer and the level.
+ */
+export interface PlatformEnvironmentLinkRequest {
+  /** A computer the hub already lists, when the agent means one. */
+  readonly memberId?: string;
+  /** An address the person gave (Tailscale, LAN or loopback), never a guessed one. */
+  readonly address?: string;
+  /** The person's own words for the computer. */
+  readonly name: string;
+  /** One sentence on why the agent asks. */
+  readonly reason: string;
+  readonly level?: PlatformEnvironmentLinkLevel;
+}
+
 /** Capability-scoped host port for reading host identity/settings and updating environment preferences. */
 export interface PlatformEnvironmentHostPort {
   readonly read: () => Promise<Readonly<Record<string, unknown>>>;
@@ -144,6 +169,25 @@ export interface PlatformEnvironmentHostPort {
     signal?: AbortSignal,
   ) => Promise<
     | { readonly status: "updated"; readonly preferences: Readonly<Record<string, unknown>> }
+    | { readonly status: "refused"; readonly error: string; readonly message?: string }
+  >;
+  /**
+   * Shows the person a card asking to link a computer and answers at once;
+   * the person's answer reaches the thread later.
+   */
+  readonly link?: (
+    request: PlatformEnvironmentLinkRequest,
+    signal?: AbortSignal,
+  ) => Promise<
+    | { readonly status: "pending"; readonly requestId: string }
+    | { readonly status: "refused"; readonly error: string; readonly message?: string }
+  >;
+  /** Does what the person's own action for that computer does here: Remove, or forgetting its grants. */
+  readonly forget?: (
+    input: { readonly memberId: string },
+    signal?: AbortSignal,
+  ) => Promise<
+    | { readonly status: "forgotten"; readonly memberId: string }
     | { readonly status: "refused"; readonly error: string; readonly message?: string }
   >;
 }

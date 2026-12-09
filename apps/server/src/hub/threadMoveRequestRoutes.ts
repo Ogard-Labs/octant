@@ -1,7 +1,8 @@
-// The routes behind a thread's move cards, for a window on this host or a
-// device the person paired, the phone app included: read the agent's waiting
-// move request and whether the thread moved in limited, accept or decline the
-// request, and adopt a limited thread. Anyone who may answer the thread's
+// The routes behind a thread's cards about the person's computers, for a
+// window on this host or a device the person paired, the phone app included:
+// read the agent's waiting move request and whether the thread moved in
+// limited, accept or decline the request, adopt a limited thread, and answer
+// the agent's request to link a computer. Anyone who may answer the thread's
 // approvals answers its move card; only a person here adopts a thread, from a
 // window or a device paired at Full, never an agent's grant, a device paired
 // below Full, or a device another computer's person reached it with.
@@ -32,6 +33,7 @@ import { isAllowedRendererOrigin, isLoopbackHostname, loopbackCorsHeaders } from
 import { WindowAuthorityError, type WindowAuthorityStore } from "../windowAuthorityStore";
 import type { LimitedArrival } from "./threadMoveJournal";
 import type { ThreadMoveRequests } from "./threadMoveRequests";
+import type { ComputerLinkRequests } from "../environment/computerLinkRequests";
 
 export const THREAD_MOVE_REQUEST_ROUTES = {
   read: "/api/thread-move-requests",
@@ -71,6 +73,8 @@ export interface ThreadMoveRequestRouteOptions {
       | undefined;
     readonly dismissContinuation: (threadId: string) => boolean;
   };
+  /** The agent's request that the person link a computer. */
+  readonly links?: Pick<ComputerLinkRequests, "shown" | "answer">;
   readonly memberName: (memberId: string) => string | undefined;
   /** Whether the caller may see and answer the thread's cards. */
   readonly authorizeThread: (input: {
@@ -141,6 +145,7 @@ export function createThreadMoveRequestRouteHandler(options: ThreadMoveRequestRo
       }
       const limited = options.arrivals.limitedArrival(thread.threadId);
       const continuation = options.continuations?.continuationOf(thread.threadId);
+      const link = options.links?.shown(thread);
       const nameOf = (memberId: string) =>
         (options.memberName(memberId) ?? "another computer").slice(0, 256);
       const answer: ThreadMoveRequestsRead = {
@@ -158,6 +163,7 @@ export function createThreadMoveRequestRouteHandler(options: ThreadMoveRequestRo
                 ...(continuation.text === undefined ? {} : { text: continuation.text }),
               },
             }),
+        ...(link === undefined ? {} : { link }),
       };
       return respond(answer, 200, origin);
     }
@@ -193,6 +199,18 @@ export function createThreadMoveRequestRouteHandler(options: ThreadMoveRequestRo
         return respond({ error: "The thread could not be adopted." }, 503, origin);
       }
       return respond({ status: "adopted" } satisfies ThreadMoveRequestOutcome, 200, origin);
+    }
+    if (command.kind === "link-answer") {
+      const answered = options.links?.answer({
+        thread: command.thread,
+        requestId: String(command.requestId),
+        answer: command.answer,
+        ...(command.memberId === undefined ? {} : { memberId: String(command.memberId) }),
+        actor,
+      });
+      return answered === "answered"
+        ? respond({ status: "answered" } satisfies ThreadMoveRequestOutcome, 200, origin)
+        : refused(answered ?? "no-such-request");
     }
     if (command.kind === "dismiss-continuation") {
       return options.continuations?.dismissContinuation(command.thread.threadId) === true

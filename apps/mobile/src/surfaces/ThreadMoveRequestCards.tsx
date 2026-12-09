@@ -76,6 +76,7 @@ export function ThreadMoveRequestCards(props: {
   const request = resource.value?.requests[0];
   const limited = resource.value?.limited;
   const continuation = resource.value?.continuation;
+  const link = resource.value?.link;
   const text = [mobileTypography.body, { color: colors.textSecondary }];
   const title = [mobileTypography.body, { color: colors.textPrimary }];
   // The Project there by the name that computer gave it, or else its id.
@@ -204,6 +205,68 @@ export function ThreadMoveRequestCards(props: {
           ) : null}
         </View>
       )}
+      {link === undefined ? null : (
+        // The person links a computer on a computer, in Settings; this phone
+        // declines or says which computer they linked.
+        <AskSlot>
+          <View
+            style={[styles.card, { borderColor: colors.border }]}
+            testID="mobile-computer-link-request"
+          >
+            <Text
+              style={title}
+            >{`The agent asks you to link ${link.memberName ?? link.name}.`}</Text>
+            <Text style={text}>{link.reason}</Text>
+            <Text style={text}>
+              {link.joined.length === 0
+                ? "Link it with a hub join code in Settings › Remote access on your computer, then say which it was here."
+                : "Say which computer you linked."}
+            </Text>
+            {note === undefined ? null : <Text style={text}>{note}</Text>}
+            {props.watchingOnly === true
+              ? null
+              : [
+                  ...link.joined.map((computer) => ({
+                    key: computer.memberId,
+                    label: `Linked ${computer.name}`,
+                    command: {
+                      kind: "link-answer",
+                      thread: props.thread,
+                      requestId: link.requestId,
+                      answer: "linked",
+                      memberId: computer.memberId,
+                    } satisfies ThreadMoveRequestCommand,
+                  })),
+                  ...(["declined", "failed"] as const).map((answerKind) => ({
+                    key: answerKind,
+                    label: answerKind === "declined" ? "Decline" : "It did not link",
+                    command: {
+                      kind: "link-answer",
+                      thread: props.thread,
+                      requestId: link.requestId,
+                      answer: answerKind,
+                    } satisfies ThreadMoveRequestCommand,
+                  })),
+                ].map((choice) => (
+                  <Pressable
+                    accessibilityLabel={choice.label}
+                    accessibilityRole="button"
+                    accessibilityState={{ disabled: busy, busy }}
+                    disabled={busy}
+                    key={choice.key}
+                    onPress={() => void answer(choice.command, false)}
+                    style={[
+                      styles.button,
+                      { borderColor: colors.border },
+                      busy ? styles.busy : null,
+                    ]}
+                  >
+                    <Text style={title}>{choice.label}</Text>
+                  </Pressable>
+                ))}
+          </View>
+        </AskSlot>
+      )}
     </>
   );
 }
@@ -212,6 +275,8 @@ function refusalNote(reason: string): string {
   switch (reason) {
     case "no-such-request":
       return "That request is no longer waiting.";
+    case "not-joined":
+      return "That computer was linked before the agent asked.";
     case "no-suggestion":
       return "The agent named no computer and Project. Choose them from Move on your computer.";
     case "unlock-required":
