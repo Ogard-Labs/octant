@@ -654,8 +654,9 @@ export const WorkTurnAccepted = Schema.Struct({
   ),
   capabilities: WorkTurnCapabilityFacts,
   /**
-   * The level this turn ran at, after a routine's level or a caller's ceiling
-   * was applied. Absent on turns journaled before the host recorded it.
+   * The level this turn ran at, recorded only when a routine's level or a
+   * caller's ceiling held it apart from its thread's (or it continues such a
+   * turn after a usage limit). Absent when it followed its thread.
    */
   access: Schema.optional(WorkAccess),
   /**

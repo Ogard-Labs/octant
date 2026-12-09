@@ -3704,8 +3704,8 @@ export function threadWithActiveTurnPosture(
   const keepsSandbox =
     active.thread.fullAccessSandbox === true && thread.fullAccessSandbox !== true;
   // A routine's turn keeps the Auto or Ask first it was given, which share a
-  // posture, as it keeps its level; Plan still wins. A turn started without
-  // the thread's Auto stays without it: Auto only ever narrows here.
+  // posture, as it keeps its level; Plan still wins. A turn its start held
+  // without Auto stays without it: that only ever narrows here.
   const autoApprove =
     active.routineLevel === true && thread.executionPolicy !== "plan"
       ? active.thread.autoApprove === true
@@ -3814,9 +3814,9 @@ interface ActiveTurn {
    */
   readonly routineLevel?: true;
   /**
-   * Set when this turn started without the Auto its thread has (a usage-limit
-   * continuation or recovered start that ran without it); the thread's Auto
-   * does not reach it while it runs.
+   * Set when what started this turn holds it without Auto (a held turn's
+   * usage-limit continuation, or a recovered start, that ran without it); the
+   * thread's Auto does not reach it while it runs.
    */
   readonly withoutAuto?: true;
   readonly operationId: CodeOperationId;

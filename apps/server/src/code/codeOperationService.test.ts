@@ -729,7 +729,6 @@ describe("CodeOperationService", () => {
         }),
         checkoutId: ids.checkout,
         executionPolicy: "approval-gated",
-        autoApprove: false,
       },
     });
     expect(events.append).toHaveBeenCalledWith(
@@ -4344,41 +4343,89 @@ describe("CodeOperationService", () => {
     }
   });
 
-  it("records whether a turn ran with Auto, and keeps a usage-limit continuation without the Auto its stopped turn lacked", async () => {
-    for (const withoutAuto of [false, true]) {
+  it("records the Auto a turn ran with only when the turn was held apart from its thread", async () => {
+    const routineRun = Schema.decodeUnknownSync(AutomationRunReference)({
+      automationId: "00000000-0000-4000-8000-000000000a01",
+      runId: "00000000-0000-4000-8000-000000000a02",
+    });
+    const cases = [
+      // A window that sends the thread's own level follows its thread.
+      { executionPolicy: "full-access", options: {}, recorded: undefined },
+      // A level chosen for one message holds the turn.
+      { executionPolicy: "approval-gated", options: {}, recorded: true },
+      // A routine given Ask first in an Auto thread holds it without Auto.
+      { executionPolicy: "approval-gated", options: { routineRun }, recorded: false },
+    ] as const;
+    for (const { executionPolicy, options, recorded } of cases) {
       const fixture = providerTurnFixture({
         thread: decodeCodeThread({
           ...thread(),
-          executionPolicy: "approval-gated",
+          executionPolicy: "full-access",
           autoApprove: true,
         }),
       });
       await expect(
-        fixture.service.execute(
-          ids.window,
-          startProviderTurn,
-          withoutAuto ? { limitRecovery: true, withoutAuto: true } : {},
-        ),
+        fixture.service.execute(ids.window, { ...startProviderTurn, executionPolicy }, options),
       ).resolves.toMatchObject({ kind: "provider-turn-state", state: "running" });
-      expect(fixture.turns.start).toHaveBeenCalledWith(
-        expect.objectContaining({
-          thread: expect.objectContaining({ autoApprove: !withoutAuto }),
-        }),
-      );
-      // The running turn is told too, so what it reads mid-turn stays without Auto.
-      expect(
-        (fixture.turns.start.mock.calls.at(-1)?.[0] as { readonly withoutAuto?: true })
-          ?.withoutAuto,
-      ).toBe(withoutAuto ? true : undefined);
-      expect(fixture.events.append).toHaveBeenCalledWith(
-        expect.objectContaining({
-          event: expect.objectContaining({
-            kind: "conversation-turn-started",
-            autoApprove: !withoutAuto,
-          }),
-        }),
-      );
+      const start = fixture.events.append.mock.calls
+        .map(([input]) => (input as { readonly event: { readonly kind: string } }).event)
+        .find((event) => event.kind === "conversation-turn-started") as
+        | { readonly autoApprove?: boolean }
+        | undefined;
+      expect(start?.autoApprove).toBe(recorded);
     }
+  });
+
+  it("holds a usage-limit continuation of a held turn without the Auto it lacked, for its whole run, and records it as held", async () => {
+    // The person turned Auto on, and set the thread to the stopped turn's
+    // level, after the stop: the continuation is still held.
+    const fixture = providerTurnFixture({
+      thread: decodeCodeThread({
+        ...thread(),
+        executionPolicy: "approval-gated",
+        autoApprove: true,
+      }),
+    });
+    await expect(
+      fixture.service.execute(
+        ids.window,
+        { ...startProviderTurn, executionPolicy: "approval-gated" },
+        { limitRecovery: true, continuesHeldTurn: { autoApprove: false } },
+      ),
+    ).resolves.toMatchObject({ kind: "provider-turn-state", state: "running" });
+    expect(fixture.turns.start).toHaveBeenCalledWith(
+      expect.objectContaining({
+        thread: expect.objectContaining({ autoApprove: false }),
+        withoutAuto: true,
+      }),
+    );
+    expect(fixture.events.append).toHaveBeenCalledWith(
+      expect.objectContaining({
+        event: expect.objectContaining({
+          kind: "conversation-turn-started",
+          executionPolicy: "approval-gated",
+          autoApprove: false,
+        }),
+      }),
+    );
+  });
+
+  it("lets a continuation of a turn that followed its thread take up the Auto the person turned on", async () => {
+    const fixture = providerTurnFixture({
+      thread: decodeCodeThread({
+        ...thread(),
+        executionPolicy: "approval-gated",
+        autoApprove: true,
+      }),
+    });
+    await expect(
+      fixture.service.execute(ids.window, startProviderTurn, { limitRecovery: true }),
+    ).resolves.toMatchObject({ kind: "provider-turn-state", state: "running" });
+    const input = fixture.turns.start.mock.calls.at(-1)?.[0] as
+      | { readonly thread: { readonly autoApprove?: boolean }; readonly withoutAuto?: true }
+      | undefined;
+    expect(input?.thread.autoApprove).toBe(true);
+    expect(input?.withoutAuto).toBeUndefined();
   });
 
   it("runs a routine's turn in a Plan thread as a Plan turn, whatever level the routine was given", async () => {

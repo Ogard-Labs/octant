@@ -2922,9 +2922,14 @@ export class WorkTurnService {
               ? {}
               : { extensionSelections: command.extensionSelections }),
             capabilities: workTurnCapabilityFacts(turnAccess),
-            // Read back by a usage-limit resume, which must not run the
-            // continuation above the level this turn was given.
-            access: turnAccess,
+            // Only for a turn held apart from its thread (a routine's own
+            // level, a ceiling that moved it off the thread's) or a usage-limit
+            // continuation of one: its continuation keeps what was chosen for
+            // it, and any other follows its thread, as the next turn would.
+            ...(turnAccess !== (thread?.access ?? DEFAULT_WORK_ACCESS) ||
+            (options?.limitRecovery === true && options.accessCeiling !== undefined)
+              ? { access: turnAccess }
+              : {}),
             ...(command.delivery === undefined ? {} : { delivery: command.delivery }),
             acceptedAt,
           },

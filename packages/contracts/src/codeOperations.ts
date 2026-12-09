@@ -2221,9 +2221,10 @@ const ConversationTurnStartedEvent = Schema.Struct({
    */
   executionPolicy: Schema.optional(ProviderExecutionPolicy),
   /**
-   * Whether this turn ran with Auto, which shares Ask first's posture: a
-   * routine's own Auto can stand in for its thread's. Absent on turns
-   * journaled before the host recorded it.
+   * Whether this turn ran with Auto, recorded only when the turn was held
+   * apart from its thread (a level chosen for one message, a routine's own
+   * level or Auto, or a continuation of such a turn). Absent when it
+   * followed its thread.
    */
   autoApprove: Schema.optional(Schema.Boolean),
   /**

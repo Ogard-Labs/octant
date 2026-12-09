@@ -213,7 +213,7 @@ function waitingProviderTurnFrame(): EventEnvelope {
 }
 
 function codeTurnStartedFrame(
-  start: { readonly executionPolicy?: string; readonly autoApprove?: boolean },
+  start: { readonly executionPolicy?: string; readonly autoApprove?: boolean | string },
   starter: "system" | "local-user" = "system",
 ): EventEnvelope {
   return {
@@ -252,6 +252,7 @@ function workTurnAcceptedJournal(accepted: {
   readonly access?: string;
   readonly shell: string;
 }): UsageResumePortDependencies["journal"] {
+  // A held turn's acceptance names its level; one that followed its thread does not.
   return {
     replayAggregate: ({ aggregateType, aggregateId }) =>
       aggregateType === "work-turn" && aggregateId === ids.request
@@ -512,8 +513,8 @@ describe("usage-resume ports", () => {
         kind: "start-work-thread-turn",
         prompt: "Keep going.",
       }),
-      // No recorded acceptance to read: the continuation asks first.
-      { limitRecovery: true, accessCeiling: "ask-first" },
+      // No level recorded: the turn followed its thread, and so does this.
+      { limitRecovery: true },
     );
   });
 
@@ -637,55 +638,43 @@ describe("usage-resume ports", () => {
     expect(result).toEqual({ kind: "dispatched" });
     expect(executeOperation).toHaveBeenCalledWith(
       ROUTINE_HOST_SCOPE_ID,
-      // No recorded start to read: the continuation asks first, without Auto.
-      expect.objectContaining({ kind: "start-provider-turn", executionPolicy: "approval-gated" }),
-      { limitRecovery: true, withoutAuto: true },
+      expect.not.objectContaining({ executionPolicy: expect.anything() }),
+      { limitRecovery: true },
     );
   });
 
-  it("continues a Code turn at the level and Auto it stopped at, not its thread's", async () => {
+  it("continues a held Code turn under its level and Auto, and one that followed its thread as the thread now stands", async () => {
     const cases = [
       // A message the person sent at Ask first in a Full access thread.
       {
         start: codeTurnStartedFrame(
-          { executionPolicy: "approval-gated", autoApprove: false },
+          { executionPolicy: "approval-gated", autoApprove: true },
           "local-user",
         ),
-        executionPolicy: "approval-gated",
-        options: { limitRecovery: true, withoutAuto: true },
+        command: { executionPolicy: "approval-gated" },
+        options: { limitRecovery: true, continuesHeldTurn: { autoApprove: true } },
       },
-      // A routine given Ask first in an Auto thread.
+      // A routine given Ask first in an Auto thread: held without Auto.
       {
         start: codeTurnStartedFrame({ executionPolicy: "approval-gated", autoApprove: false }),
-        executionPolicy: "approval-gated",
-        options: { limitRecovery: true, withoutAuto: true },
+        command: { executionPolicy: "approval-gated" },
+        options: { limitRecovery: true, continuesHeldTurn: { autoApprove: false } },
       },
-      // A turn that ran with Auto keeps it while the thread grants it.
+      // A turn that followed its thread names no Auto fact: the continuation
+      // takes the thread's level and Auto as the person set them after the stop.
       {
-        start: codeTurnStartedFrame({ executionPolicy: "approval-gated", autoApprove: true }),
-        executionPolicy: "approval-gated",
+        start: codeTurnStartedFrame({ executionPolicy: "approval-gated" }, "local-user"),
+        command: {},
         options: { limitRecovery: true },
       },
-      // Started before Auto was recorded: a person's turn keeps the thread's Auto…
+      // A held turn stopped before the fact was journaled resumes as it used to.
       {
-        start: codeTurnStartedFrame({ executionPolicy: "auto-accept-edits" }, "local-user"),
-        executionPolicy: "auto-accept-edits",
+        start: codeTurnStartedFrame({ executionPolicy: "approval-gated" }),
+        command: {},
         options: { limitRecovery: true },
-      },
-      // …and one the host started, a routine's among them, runs without it.
-      {
-        start: codeTurnStartedFrame({ executionPolicy: "auto-accept-edits" }),
-        executionPolicy: "auto-accept-edits",
-        options: { limitRecovery: true, withoutAuto: true },
-      },
-      // Started before any level was recorded: Ask first, without Auto.
-      {
-        start: codeTurnStartedFrame({}, "local-user"),
-        executionPolicy: "approval-gated",
-        options: { limitRecovery: true, withoutAuto: true },
       },
     ] as const;
-    for (const { start, executionPolicy, options } of cases) {
+    for (const { start, command, options } of cases) {
       const executeOperation = vi.fn(async () => ({
         kind: "provider-turn-state" as const,
         operationId: decodeCodeOperationId(ids.turn),
@@ -696,27 +685,55 @@ describe("usage-resume ports", () => {
       );
 
       await expect(ports.code.dispatch(record())).resolves.toEqual({ kind: "dispatched" });
-      expect(executeOperation).toHaveBeenCalledWith(
-        ROUTINE_HOST_SCOPE_ID,
-        expect.objectContaining({ kind: "start-provider-turn", executionPolicy }),
-        options,
+      const sent = executeOperation.mock.calls.at(-1) as unknown as
+        | readonly [unknown, { readonly executionPolicy?: string }, unknown]
+        | undefined;
+      expect(sent?.[1].executionPolicy).toBe(
+        "executionPolicy" in command ? command.executionPolicy : undefined,
       );
+      expect(sent?.[2]).toEqual(options);
     }
   });
 
-  it("continues a Work turn under the level it was accepted at, a delegation's or goal loop's cap included", async () => {
+  it("sends no Code continuation when the stopped turn's held fact cannot be read", async () => {
+    const executeOperation = vi.fn(async () => ({
+      kind: "provider-turn-state" as const,
+      operationId: decodeCodeOperationId(ids.turn),
+      state: "running" as const,
+    }));
+    const ports = createUsageResumePorts(
+      dependencies({
+        journal: codeTurnJournal(
+          codeTurnStartedFrame({ executionPolicy: "approval-gated", autoApprove: "yes" }),
+        ),
+        code: resumableCode(executeOperation),
+      }),
+    );
+
+    await expect(ports.code.dispatch(record())).rejects.toThrow();
+    expect(executeOperation).not.toHaveBeenCalled();
+  });
+
+  it("continues a held Work turn under its level, a delegation's or goal loop's cap included, and one that followed its thread as the thread now stands", async () => {
     const cases = [
       // A round capped at Ask first in a Full access thread.
-      { accepted: { access: "ask-first", shell: "guarded" }, ceiling: "ask-first" },
-      { accepted: { access: "auto-accept-edits", shell: "guarded" }, ceiling: "auto-accept-edits" },
-      { accepted: { access: "auto", shell: "provider-review" }, ceiling: "auto" },
-      // Accepted before the level was recorded: the coarse fact, read narrow.
-      { accepted: { shell: "guarded" }, ceiling: "ask-first" },
-      { accepted: { shell: "provider-review" }, ceiling: "auto" },
-      { accepted: { shell: "full-access" }, ceiling: "full-access" },
-      { accepted: { shell: "denied" }, ceiling: "plan" },
+      {
+        accepted: { access: "ask-first", shell: "guarded" },
+        options: { accessCeiling: "ask-first" },
+      },
+      {
+        accepted: { access: "auto", shell: "provider-review" },
+        options: { accessCeiling: "auto" },
+      },
+      // A turn that followed its thread records no level.
+      { accepted: { shell: "guarded" }, options: {} },
+      // A level that cannot be read holds the continuation at Ask first.
+      {
+        accepted: { access: "trusted", shell: "guarded" },
+        options: { accessCeiling: "ask-first" },
+      },
     ] as const;
-    for (const { accepted, ceiling } of cases) {
+    for (const { accepted, options } of cases) {
       const startFirstTurn = vi.fn(async () => ({
         kind: "accepted" as const,
         turn: waitingWorkTurn(),
@@ -736,7 +753,7 @@ describe("usage-resume ports", () => {
       expect(startFirstTurn).toHaveBeenCalledWith(
         ROUTINE_HOST_SCOPE_ID,
         expect.objectContaining({ kind: "start-work-thread-turn" }),
-        { limitRecovery: true, accessCeiling: ceiling },
+        { limitRecovery: true, ...options },
       );
     }
   });
