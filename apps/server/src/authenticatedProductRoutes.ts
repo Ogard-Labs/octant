@@ -467,9 +467,10 @@ export function classifyProductAction(request: Request): string | undefined {
       return undefined;
     }
     // An app's other requests are held the same way: a message or a save
-    // is asked of the person on a card before it happens.
+    // changes the thread or the host, and the route admits only the host's
+    // own person, so no narrower device reaches it.
     if (method === "POST" && path === "/api/extensions/app-requests") {
-      return "project.overview.read";
+      return undefined;
     }
     // The Extension API is POST-only — it answers 405 to any other method — so
     // a GET/HEAD-only classification denied every extension request the remote

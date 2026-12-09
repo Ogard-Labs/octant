@@ -539,9 +539,10 @@ with the call and draws it under the tool row
   leave a note. The surface answers a link and a display mode itself and asks
   the host for the rest with `POST /api/extensions/app-requests`
   `{ mode, threadId, turnId, toolCallId, request }`, which the gateway
-  forwards as it forwards an app's tool call. The host first checks the
-  caller and the kept app as it does for a tool call (`not-allowed`,
-  `app-unavailable`). No answer is ever remembered, and no request connects,
+  forwards as it forwards an app's tool call and which, like it, carries no
+  catalogued remote action, so only a device paired at Full reaches it. The
+  host first checks the caller and the kept app as it does for a tool call
+  (`not-allowed`, `app-unavailable`). No answer is ever remembered, and no request connects,
   signs in, or reaches another server.
   - **Read a resource.** Any address on the app's own server, through a live
     session of the same package version and digest
