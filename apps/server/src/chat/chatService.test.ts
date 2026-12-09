@@ -11583,6 +11583,7 @@ describe("ChatService", () => {
         enabled: () => true,
         clock: () => "2026-12-09T12:00:00.000Z",
         redact: (text) => text,
+        namesProtectedPath: () => false,
       });
       const [carriedAttempt] = source.turns[0]!.attempts;
       const [laterAttempt] = source.turns[1]!.attempts;

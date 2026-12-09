@@ -92,6 +92,12 @@ export function writeThreadConnectorApp(
     readonly recordedAt: string;
     /** Applied to the input and result before anything is stored, as records are. */
     readonly redact: (text: string) => string;
+    /**
+     * The call's input named a protected secret file, or could not be judged:
+     * its result is left out whole, because redaction finds only secrets of a
+     * known shape and a protected file's content may have none.
+     */
+    readonly withholdResult?: boolean;
   },
 ): ConnectorAppKeepOutcome {
   const subject = decodeContextSubjectRef({
@@ -113,7 +119,10 @@ export function writeThreadConnectorApp(
   const keptInput =
     encoder.encode(inputJson).byteLength <= CONNECTOR_APP_INPUT_MAX_BYTES ? inputJson : null;
   const keptResult =
-    encoder.encode(resultJson).byteLength <= CONNECTOR_APP_RESULT_MAX_BYTES ? resultJson : null;
+    input.withholdResult !== true &&
+    encoder.encode(resultJson).byteLength <= CONNECTOR_APP_RESULT_MAX_BYTES
+      ? resultJson
+      : null;
   const leftOut: ConnectorAppPart[] = [];
   if (keptInput === null) leftOut.push("input");
   if (keptResult === null) leftOut.push("result");
@@ -339,14 +348,27 @@ export function connectorAppKeeper(options: {
   readonly enabled: () => boolean;
   readonly clock: () => string;
   readonly redact: (text: string) => string;
+  /**
+   * Whether an input names a protected secret file, the same judgement the
+   * tool-call records make. Judged on the whole input before redaction; a
+   * judgement that throws withholds the result.
+   */
+  readonly namesProtectedPath: (text: string) => boolean;
 }): ConnectorAppKeeper {
   return (call) => {
     try {
       if (!options.enabled()) return undefined;
+      let withholdResult = true;
+      try {
+        withholdResult = options.namesProtectedPath(call.app.inputJson);
+      } catch {
+        // No verdict is not a safe verdict: the result stays withheld.
+      }
       const outcome = writeThreadConnectorApp(options.connection, {
         ...call,
         recordedAt: options.clock(),
         redact: options.redact,
+        withholdResult,
       });
       return outcome.status === "kept" ? outcome.receipt : undefined;
     } catch {

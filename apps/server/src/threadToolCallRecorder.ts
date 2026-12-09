@@ -166,6 +166,7 @@ export function threadToolCallRecorders(options: {
     enabled: options.enabled,
     clock: options.clock,
     redact: redactHostSecrets,
+    namesProtectedPath,
   });
   return (turn) => {
     // `tool-call-content` names only the call; its start named the tool.

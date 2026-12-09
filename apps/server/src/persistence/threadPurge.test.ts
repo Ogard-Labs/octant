@@ -635,6 +635,7 @@ describe("thread purge sweep", () => {
       enabled: () => true,
       clock: () => now,
       redact: (text) => text,
+      namesProtectedPath: () => false,
     });
     const app = {
       pageDigest: connectorAppPageDigest(threads.code.marker),

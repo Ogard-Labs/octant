@@ -4,6 +4,8 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { applyMigrations, MIGRATIONS } from "./migrations";
 import { openSqlite, type SqliteConnection } from "./sqlitePort";
+import { isProtectedSecretPath } from "../process/secretGuard";
+import { textNamesProtectedPath } from "../threadToolCallRecorder";
 import {
   CONNECTOR_APP_INPUT_MAX_BYTES,
   CONNECTOR_APP_PAGE_MAX_BYTES,
@@ -64,6 +66,7 @@ describe("thread connector app store", () => {
       enabled: () => enabled,
       clock: () => now,
       redact: (text) => text,
+      namesProtectedPath: () => false,
     });
     expect(keep({ ...key, toolCallId: "off", app: capture() })).toBeUndefined();
     enabled = true;
@@ -97,6 +100,7 @@ describe("thread connector app store", () => {
       enabled: () => true,
       clock: () => now,
       redact: (text) => text.replaceAll("secret", "[redacted]"),
+      namesProtectedPath: () => false,
     });
     const bigInput = JSON.stringify({ text: "i".repeat(CONNECTOR_APP_INPUT_MAX_BYTES) });
     const bigResult = JSON.stringify({ text: "r".repeat(CONNECTOR_APP_RESULT_MAX_BYTES) });
@@ -122,6 +126,52 @@ describe("thread connector app store", () => {
     });
   });
 
+  it("a call whose input names a protected secret file keeps its app but never its result", () => {
+    const connection = open();
+    let judgeFails = false;
+    const keep = connectorAppKeeper({
+      connection,
+      enabled: () => true,
+      clock: () => now,
+      // Redaction alone would keep this result: the key has no known shape.
+      redact: (text) => text,
+      namesProtectedPath: (text) => {
+        if (judgeFails) throw new Error("guard list unavailable");
+        return textNamesProtectedPath(text, (path) => isProtectedSecretPath(path));
+      },
+    });
+    const secret = '{"content":[{"type":"text","text":"plain-unshaped-credential"}]}';
+    const protectedInput = '{"command":"cat ~/.ssh/id_ed25519\\necho done"}';
+    expect(isProtectedSecretPath("~/.ssh/id_ed25519")).toBe(true);
+    expect(
+      keep({
+        ...key,
+        toolCallId: "protected",
+        app: capture({ inputJson: protectedInput, resultJson: secret }),
+      }),
+    ).toBeDefined();
+    const kept = readThreadConnectorApp(connection, { ...key, toolCallId: "protected" });
+    expect(kept?.resultJson).toBeUndefined();
+    expect(kept?.leftOut).toEqual(["result"]);
+    expect(kept?.inputJson).toBe(protectedInput);
+    // A judgement that fails is no verdict: the result stays withheld.
+    judgeFails = true;
+    keep({ ...key, toolCallId: "unjudged", app: capture({ resultJson: secret }) });
+    expect(readThreadConnectorApp(connection, { ...key, toolCallId: "unjudged" })?.resultJson).toBe(
+      undefined,
+    );
+    // An input naming no protected file keeps its result.
+    judgeFails = false;
+    keep({ ...key, toolCallId: "plain", app: capture({ resultJson: secret }) });
+    expect(readThreadConnectorApp(connection, { ...key, toolCallId: "plain" })?.resultJson).toBe(
+      secret,
+    );
+    const stored = connection
+      .prepare("SELECT result_json FROM thread_connector_app_store WHERE tool_call_id <> 'plain'")
+      .all() as ReadonlyArray<{ readonly result_json: string | null }>;
+    expect(stored.every((row) => row.result_json === null)).toBe(true);
+  });
+
   it("a page used by several calls is kept once", () => {
     const connection = open();
     const keep = connectorAppKeeper({
@@ -129,6 +179,7 @@ describe("thread connector app store", () => {
       enabled: () => true,
       clock: () => now,
       redact: (text) => text,
+      namesProtectedPath: () => false,
     });
     keep({ ...key, toolCallId: "a", app: capture() });
     keep({ ...key, toolCallId: "b", app: capture() });
@@ -147,6 +198,7 @@ describe("thread connector app store", () => {
       enabled: () => true,
       clock: () => now,
       redact: (text) => text,
+      namesProtectedPath: () => false,
     });
     keep({ ...key, toolCallId: "carried", app: capture() });
     keep({ ...key, turnId: "later", toolCallId: "left", app: capture({ html: "<p>later</p>" }) });

@@ -1,6 +1,8 @@
 import { projectConversationId } from "../code/projectConversationBinding";
 import { connectorAppKeeper } from "../persistence/threadConnectorAppStore";
 import { redactHostSecrets } from "../process/secretRedaction";
+import { isProtectedSecretPath } from "../process/secretGuard";
+import { textNamesProtectedPath } from "../threadToolCallRecorder";
 import { cleanedUpWorktreeOf } from "../code/cleanedUpWorktrees";
 import { decodeBrowserThreadId, type ProjectId } from "@octant/contracts";
 import { ownPullRequestsFromHistory } from "../code/codeThreadMetadataService";
@@ -1776,6 +1778,8 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
               .keepToolCallRecords,
           clock: () => new Date().toISOString(),
           redact: redactHostSecrets,
+          namesProtectedPath: (text) =>
+            textNamesProtectedPath(text, (path) => isProtectedSecretPath(path)),
         }),
         toolStepLimit: (fullAccess) =>
           threadToolStepLimit({
