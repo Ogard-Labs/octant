@@ -3,6 +3,7 @@ import { decodeAgentRunCenterSummary } from "@octant/contracts";
 import {
   agentRunCenterThreadTarget,
   agentRunCommandFailureMessage,
+  agentRunAuthoritySummary,
   agentRunLifecycleLabel,
   agentRunModeLabel,
   filterAgentsCenterRows,
@@ -44,6 +45,19 @@ const summary = decodeAgentRunCenterSummary({
 });
 
 describe("agentsCenterModel", () => {
+  it("names Octant Shield as the reviewer of a helper started at Auto, and only there", () => {
+    const reviewed = { ...summary.authority, reviewer: "octant-shield" as const };
+    expect(agentRunAuthoritySummary({ ...reviewed, executionPolicy: "approval-gated" })).toMatch(
+      /^Auto · Octant Shield reviews · /,
+    );
+    expect(
+      agentRunAuthoritySummary({ ...summary.authority, executionPolicy: "auto-accept-edits" }),
+    ).toMatch(/^Auto-accept edits · /);
+    expect(
+      agentRunAuthoritySummary({ ...summary.authority, executionPolicy: "approval-gated" }),
+    ).toMatch(/^Ask for approvals · /);
+  });
+
   it("names lifecycle and mode in plain text", () => {
     expect(agentRunLifecycleLabel("running")).toBe("Running");
     expect(agentRunModeLabel("work")).toBe("Work");

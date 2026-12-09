@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { AgentRunClient } from "@octant/client-runtime/agent-run-client";
 import type { AgentRunConversationEntry } from "@octant/contracts";
 import { decodeAgentRunId, decodeAgentRunParentThreadId } from "@octant/contracts/agent-run";
+import type { ChildRunInteractionsClient } from "./ChildRunRequests";
 import { SubagentThread } from "./SubagentThread";
 
 const parentThreadId = decodeAgentRunParentThreadId("11111111-1111-4111-8111-111111111111");
@@ -227,5 +228,60 @@ describe("SubagentThread", () => {
       await screen.findByText("Runs inside the provider. Octant can read it but not steer it."),
     ).toBeVisible();
     expect(screen.queryByRole("textbox")).toBeNull();
+  });
+});
+
+describe("a subagent waiting on its person", () => {
+  it("shows the helper's waiting question in its own thread and answers it there", async () => {
+    const question = {
+      id: "question-1",
+      status: "pending",
+      source: { runId, providerInstanceId: "worker-account", modelId: "large" },
+      prompt: "Which branch should I rebase onto?",
+      options: ["main", "release"],
+    };
+    // Another helper's question under the same parent is not this thread's card.
+    const sibling = {
+      ...question,
+      id: "question-2",
+      prompt: "Someone else's question",
+      source: { ...question.source, runId: "33333333-3333-4333-8333-333333333333" },
+    };
+    let questions = [question, sibling];
+    const requests: ChildRunInteractionsClient = {
+      session: vi.fn(async () => ({ session: { status: "running" }, questions }) as never),
+      decideApproval: vi.fn(),
+      answerQuestion: vi.fn(async () => {
+        questions = [sibling];
+        return {
+          kind: "question-answered",
+          question: { ...question, status: "answered" },
+        } as never;
+      }),
+    };
+    render(
+      <SubagentThread
+        client={client("running")}
+        parentThreadId={parentThreadId}
+        parentTitle="Fix the release build"
+        requests={requests}
+        runId={String(runId)}
+        title="Find the flaky test"
+      />,
+    );
+
+    expect(await screen.findByText("Which branch should I rebase onto?")).toBeVisible();
+    expect(screen.queryByText("Someone else's question")).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("radio", { name: "release" }));
+    await userEvent.click(screen.getByRole("button", { name: "Submit" }));
+
+    // Answered on the parent thread's pending request: the same one its stack shows.
+    expect(requests.answerQuestion).toHaveBeenCalledExactlyOnceWith(String(parentThreadId), {
+      questionId: "question-1",
+      answer: "release",
+    });
+    await waitFor(() =>
+      expect(screen.queryByText("Which branch should I rebase onto?")).not.toBeInTheDocument(),
+    );
   });
 });

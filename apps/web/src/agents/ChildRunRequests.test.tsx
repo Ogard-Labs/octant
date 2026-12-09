@@ -226,3 +226,59 @@ describe("a thread's children's requests above its composer", () => {
     expect(screen.queryByRole("button", { name: "Open child" })).not.toBeInTheDocument();
   });
 });
+
+describe("a helper's request in its own thread", () => {
+  it("drops the card from the parent's stack once the question was answered in the helper's thread", async () => {
+    // One host: both cards read the parent thread's same pending question.
+    let questions = [question];
+    const api: ChildRunInteractionsClient = {
+      session: vi.fn(async () => ({ session: { status: "running" }, questions }) as never),
+      decideApproval: vi.fn(),
+      answerQuestion: vi.fn(async () => {
+        questions = [];
+        return {
+          kind: "question-answered",
+          question: { ...question, status: "answered" },
+        } as never;
+      }),
+    };
+    render(
+      <>
+        <div aria-label="Parent thread" role="group">
+          <ChildRunRequests
+            client={api}
+            threadId={threadId}
+            entries={entries}
+            disconnected={false}
+          />
+        </div>
+        <div aria-label="Helper thread" role="group">
+          <ChildRunRequests
+            client={api}
+            threadId={threadId}
+            entries={entries}
+            disconnected={false}
+          />
+        </div>
+      </>,
+    );
+    const parent = screen.getByRole("group", { name: "Parent thread" });
+    const helper = screen.getByRole("group", { name: "Helper thread" });
+    expect(await within(parent).findByText("Which parser?")).toBeVisible();
+
+    await userEvent.click(await within(helper).findByRole("radio", { name: "Strict" }));
+    await userEvent.click(within(helper).getByRole("button", { name: "Submit" }));
+
+    expect(api.answerQuestion).toHaveBeenCalledExactlyOnceWith(threadId, {
+      questionId: "question-1",
+      answer: "Strict",
+    });
+    await waitFor(
+      () =>
+        expect(
+          within(parent).queryByRole("region", { name: "Child requests" }),
+        ).not.toBeInTheDocument(),
+      { timeout: 4_000 },
+    );
+  });
+});

@@ -146,6 +146,16 @@ export const AgentRunAuthority = Schema.Struct({
   subagents: Schema.Boolean,
   executionPolicy: ProviderExecutionPolicy,
   permissionPersistence: PermissionPersistence,
+  /**
+   * Who answers this helper's prompts before its person: set only for a
+   * helper started at Auto (Ask first with Octant Shield answering) under a
+   * Full access parent. Under an Auto parent a helper records none: the
+   * parent's reviewer answers while the parent is at Auto. An older build
+   * cannot replay a run that records it: its journal decoding rejects a field
+   * it does not know (`EventPayloadInvalid`), and no specification promises
+   * that an older build reads a newer journal.
+   */
+  reviewer: Schema.optional(Schema.Literal("octant-shield")),
 });
 export type AgentRunAuthority = typeof AgentRunAuthority.Type;
 
@@ -744,6 +754,7 @@ export const AgentRunCommandResult = Schema.Union([
       "posture-rejected",
       "authority-widening",
       "fallback-forbidden",
+      "reviewer-unavailable",
     ]),
     message: NonEmptyTrimmedString,
   }),

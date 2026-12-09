@@ -59,6 +59,11 @@ describe("steered messages of a thread", () => {
     expect(
       readNewestThreadMessagesSteered(journal, threadId, 1).map((record) => record.body),
     ).toEqual(["message 1099"]);
+    // A whole-thread read keeps the newest 1,000, not the first.
+    const all = readThreadMessagesSteered(journal, threadId).map((record) => record.body);
+    expect(all).toHaveLength(1_000);
+    expect(all[0]).toBe("message 100");
+    expect(all.at(-1)).toBe("message 1099");
   });
 
   it("keeps the pull requests and issues a steered message mentioned on the turn it entered", () => {

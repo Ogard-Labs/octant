@@ -19,11 +19,15 @@ import {
   type NativeHarnessRouteDecision,
   type OctantMode,
   type Project,
+  type ProviderExecutionPolicy,
   type ProviderInstance,
   type ProviderModel,
 } from "@octant/contracts";
 import {
   AgentRunPolicyRejected,
+  agentRunHelperCeiling,
+  narrowAgentRunGrant,
+  type AgentRunHelperLevel,
   clampAgentRunAuthority,
   effectiveAgentRunExecutionTarget,
   allowedAgentRunRolesForMode,
@@ -114,6 +118,8 @@ export interface AgentRunDelegationInput {
   readonly targetMemberId?: string;
   /** The member's own id for the Project to run in; required with a target member. */
   readonly targetProjectId?: string;
+  /** The guardrail level this helper runs at, up to the parent's own; absent is the parent's. */
+  readonly level?: AgentRunHelperLevel;
   /**
    * Invoked once the run is accepted with its assigned `runId`, before
    * `orchestration.start` builds child tools and launches the session.
@@ -185,6 +191,11 @@ export interface RemoteHelperEntry {
   /** The state the member last reported, or `awaiting-acceptance` while its answer is lost. */
   readonly state: string;
   readonly resultAvailable: boolean;
+  /**
+   * Set while the member reports its helper waiting on a person there. The
+   * member says no more than that, so it names no request and carries no text.
+   */
+  readonly waitingOn?: { readonly kind: "person-at-member" };
 }
 
 export type RemoteHelperRead =
@@ -232,9 +243,20 @@ export interface AgentRunDelegationOptions {
   readonly parentThreadId: string;
   readonly windowId: string;
   readonly uuid: () => string;
-  readonly listTargets: () => ReadonlyArray<AgentsToolTarget>;
-  /** Enabled providers this parent may not target, with why; absent lists none. */
-  readonly listUnavailableTargets?: () => ReadonlyArray<AgentsToolUnavailableTarget>;
+  /**
+   * The targets a helper may run on, judged at `executionPolicy` when given
+   * (never above the parent's own level), else at the parent's level.
+   */
+  readonly listTargets: (
+    executionPolicy?: ProviderExecutionPolicy,
+  ) => ReadonlyArray<AgentsToolTarget>;
+  /**
+   * Enabled providers this parent may not target, with why, judged at
+   * `executionPolicy` as `listTargets` is; absent lists none.
+   */
+  readonly listUnavailableTargets?: (
+    executionPolicy?: ProviderExecutionPolicy,
+  ) => ReadonlyArray<AgentsToolUnavailableTarget>;
   readonly routing?: AgentRunDelegationRouting;
   /**
    * Outside content the thread read gates its helpers: never true at Full
@@ -251,6 +273,18 @@ export interface AgentRunDelegationOptions {
   readonly projectId?: string | undefined;
   /** Absent when this host cannot reach other members; a target member is then refused. */
   readonly remote?: RemoteDelegationPort;
+  /**
+   * Whether the person's Auto reviewer (the Project's, else Settings') can
+   * answer a helper's prompts on `target`, the runtime the helper runs on: a
+   * Code helper, in its own worktree, where Shield can run on that runtime.
+   * A helper's session has no reviewer of the provider's own, so that choice
+   * means Shield for it. Absent, no helper records one, so Auto under a Full
+   * access parent is refused.
+   */
+  readonly shieldReviewsHelpers?: (target: {
+    readonly providerInstanceId: AgentRunControlParentFacts["parentRoute"]["providerInstanceId"];
+    readonly modelId: AgentRunControlParentFacts["parentRoute"]["modelId"];
+  }) => boolean;
 }
 
 export type AgentRunDelegationResult =
@@ -323,9 +357,10 @@ function parentHelperRunRefusal(options: AgentRunDelegationOptions): string | un
 function targetHelperRunRefusal(
   options: AgentRunDelegationOptions,
   providerInstanceId: string | undefined,
+  executionPolicy: ProviderExecutionPolicy | undefined,
 ): string | undefined {
   const target = options
-    .listUnavailableTargets?.()
+    .listUnavailableTargets?.(executionPolicy)
     .find(
       (candidate) =>
         candidate.providerInstanceId === providerInstanceId &&
@@ -415,13 +450,14 @@ export async function startAgentRunDelegation(
       input.compareGroup !== undefined ||
       input.includeParentContext === true ||
       input.contextInputPolicy !== undefined ||
+      input.level !== undefined ||
       input.beforeStart !== undefined
     )
       return {
         status: "refused",
         reason: "remote-delegation-options-unsupported",
         message:
-          "A helper on another member takes only a task: it cannot name a model, wait on siblings, request structured output, or receive this thread's conversation.",
+          "A helper on another member takes only a task: it cannot name a model or a level, wait on siblings, request structured output, or receive this thread's conversation.",
       };
     if (options.remote === undefined)
       return {
@@ -472,9 +508,13 @@ export async function startAgentRunDelegation(
   )
     return { status: "refused", reason: "invalid-delegation" };
   const explicit = input.providerInstanceId !== undefined || input.modelId !== undefined;
+  // A helper at a chosen level is offered only the targets that carry
+  // Octant's tools at that level.
+  const helperPolicy: ProviderExecutionPolicy | undefined =
+    input.level === undefined ? undefined : input.level === "auto" ? "approval-gated" : input.level;
   const eligible = (providerId: string, modelId: string, reasoning?: string): boolean =>
     options
-      .listTargets()
+      .listTargets(helperPolicy)
       .some(
         (target) =>
           target.providerInstanceId === providerId &&
@@ -489,7 +529,7 @@ export async function startAgentRunDelegation(
       input.modelId === undefined ||
       !eligible(input.providerInstanceId, input.modelId, input.reasoning)
     ) {
-      const refusal = targetHelperRunRefusal(options, input.providerInstanceId);
+      const refusal = targetHelperRunRefusal(options, input.providerInstanceId, helperPolicy);
       return {
         status: "refused",
         reason: "delegate-target-unavailable",
@@ -523,6 +563,32 @@ export async function startAgentRunDelegation(
           refusalMessage = parent.helperRunRefusal;
           return undefined;
         }
+        // Authority is checked on the host before any side effect: a level
+        // above the parent's is refused here, before a worktree is made.
+        // Auto is the level a reviewer answers for; the narrowing records it
+        // only under a Full access parent, where it ranks the helper, and
+        // whether the reviewer can answer is judged on the helper's own
+        // runtime once that is chosen below.
+        const narrowedTo = (reviewerAnswers: boolean) =>
+          input.level === undefined
+            ? undefined
+            : narrowAgentRunGrant({
+                grant: parent.liveAuthority,
+                level: input.level,
+                parentReviewed: parent.parentReviewed === true,
+                ...(input.level === "auto" && reviewerAnswers ? { reviewer: "octant-shield" } : {}),
+              });
+        const refuseNarrowing = (narrowed: ReturnType<typeof narrowAgentRunGrant>): boolean => {
+          if (narrowed.status !== "refused") return false;
+          refusal = narrowed.reason;
+          refusalMessage =
+            narrowed.reason === "level-above-parent"
+              ? "A helper cannot run above the level this thread gives its helpers: its own, or Accept edits for a Full access thread that keeps its sandbox, since a helper carries none."
+              : REVIEWER_UNAVAILABLE_MESSAGE;
+          return true;
+        };
+        const early = narrowedTo(true);
+        if (early !== undefined && refuseNarrowing(early)) return undefined;
         if (!allowedAgentRunRolesForMode(parent.parentMode).includes(controlRequest.role)) {
           refusal = "unsupported";
           return undefined;
@@ -566,8 +632,8 @@ export async function startAgentRunDelegation(
               ...decision,
               candidate: { ...decision.candidate, reasoning: input.reasoning },
             };
-          options.routing.recordDecision(parent, decision);
           if (decision.kind === "unroutable") {
+            options.routing.recordDecision(parent, decision);
             refusal = `delegate-route-${decision.reason}`;
             return undefined;
           }
@@ -591,8 +657,25 @@ export async function startAgentRunDelegation(
           refusal = "delegate-target-unavailable";
           return undefined;
         }
+        let liveAuthority = parent.liveAuthority;
+        const narrowed = narrowedTo(
+          input.level === "auto" &&
+            options.shieldReviewsHelpers?.({
+              providerInstanceId: selected.providerInstanceId,
+              modelId: selected.modelId,
+            }) === true,
+        );
+        if (narrowed !== undefined) {
+          if (refuseNarrowing(narrowed)) return undefined;
+          if (narrowed.status === "narrowed") liveAuthority = narrowed.authority;
+        }
+        // A chosen route is journaled only once the helper is admitted at its
+        // level, so a refusal above journals nothing.
+        if (decision !== undefined && decision.kind !== "unroutable")
+          options.routing?.recordDecision(parent, decision);
         return {
           ...parent,
+          liveAuthority,
           parentRoute: {
             providerInstanceId: selected.providerInstanceId,
             modelId: selected.modelId,
@@ -792,6 +875,25 @@ export function isAgentRunTargetEligible(
 }
 
 /** A follow-up keeps the admitted route and workspace; it cannot create a new child. */
+export const REVIEWER_UNAVAILABLE_MESSAGE =
+  "No reviewer can answer this helper's prompts at Auto on the runtime it would run on: Octant Shield reviews a Code helper in its own worktree only, and only where Shield can run on that runtime.";
+
+/**
+ * A helper that recorded Shield as its reviewer runs again only where Shield
+ * would still review it, refused up front as a start is: otherwise the run is
+ * journaled and then stopped, since the person never answers in its
+ * reviewer's place.
+ */
+export function agentRunReviewerUnavailable(
+  run: AgentRun,
+  reviewsOn: AgentRunDelegationOptions["shieldReviewsHelpers"],
+): boolean {
+  return (
+    run.authority.reviewer === "octant-shield" &&
+    reviewsOn?.(effectiveAgentRunExecutionTarget(run.routingReceipt)) !== true
+  );
+}
+
 export async function followUpAgentRunDelegation(
   options: AgentRunDelegationOptions,
   input: AgentRunFollowUpInput,
@@ -857,57 +959,70 @@ export async function followUpAgentRunDelegation(
       creationPosture: "automatic",
       nativeEvidence: options.admission.nativeEvidence({ parent }),
     });
+    const ceiling = agentRunHelperCeiling({
+      grant: parent.liveAuthority,
+      parentReviewed: parent.parentReviewed === true,
+      helper: run.authority,
+    });
     clampAgentRunAuthority({
       requestedAuthority: run.authority,
       parentAuthority: parent.parentAuthority,
-      liveParentGrant: parent.liveAuthority,
+      liveParentGrant: ceiling,
     });
-    if (!isAgentRunTargetEligible(run, options.listTargets()))
+    // Judged at the helper's own level, as delegate judged it.
+    if (!isAgentRunTargetEligible(run, options.listTargets(run.authority.executionPolicy)))
       return { status: "refused", reason: "delegate-target-unavailable" };
-    const result = await options.orchestration.resume(
-      run.id,
-      request.expectedVersion,
-      parent.liveAuthority,
-      {
-        message: request.message,
-        ownerWindowId: options.windowId,
-        resolveLiveAuthority: () => {
-          if (
-            options.admission.settings.current().creationPosture !== "automatic" ||
-            options.isTainted?.() ||
-            options.isPaused?.()
-          )
-            return undefined;
-          const currentParent = options.admission.authorizeCreation({
-            parentThreadId: run.parentThreadId,
-            windowId: options.windowId,
-          });
-          if (
-            currentParent === undefined ||
-            currentParent.parentMode !== parent.parentMode ||
-            currentParent.parentRoute.projectId !== parent.parentRoute.projectId ||
-            !currentParent.parentAuthority.subagents ||
-            !currentParent.liveAuthority.subagents
-          )
-            return undefined;
-          clampAgentRunAuthority({
-            requestedAuthority: run.authority,
-            parentAuthority: currentParent.parentAuthority,
-            liveParentGrant: currentParent.liveAuthority,
-          });
-          if (!isAgentRunTargetEligible(run, options.listTargets())) return undefined;
-          return currentParent.liveAuthority;
-        },
-        onExecutionAccepted: (accepted) => {
-          input.onAccepted?.(accepted);
-          options.admission.onExecutionAccepted?.({
-            run: accepted,
-            windowId: options.windowId,
-            operation: "resume",
-          });
-        },
+    if (agentRunReviewerUnavailable(run, options.shieldReviewsHelpers))
+      return {
+        status: "refused",
+        reason: "reviewer-unavailable",
+        message: REVIEWER_UNAVAILABLE_MESSAGE,
+      };
+    const result = await options.orchestration.resume(run.id, request.expectedVersion, ceiling, {
+      message: request.message,
+      ownerWindowId: options.windowId,
+      resolveLiveAuthority: () => {
+        if (
+          options.admission.settings.current().creationPosture !== "automatic" ||
+          options.isTainted?.() ||
+          options.isPaused?.()
+        )
+          return undefined;
+        const currentParent = options.admission.authorizeCreation({
+          parentThreadId: run.parentThreadId,
+          windowId: options.windowId,
+        });
+        if (
+          currentParent === undefined ||
+          currentParent.parentMode !== parent.parentMode ||
+          currentParent.parentRoute.projectId !== parent.parentRoute.projectId ||
+          !currentParent.parentAuthority.subagents ||
+          !currentParent.liveAuthority.subagents
+        )
+          return undefined;
+        const currentCeiling = agentRunHelperCeiling({
+          grant: currentParent.liveAuthority,
+          parentReviewed: currentParent.parentReviewed === true,
+          helper: run.authority,
+        });
+        clampAgentRunAuthority({
+          requestedAuthority: run.authority,
+          parentAuthority: currentParent.parentAuthority,
+          liveParentGrant: currentCeiling,
+        });
+        if (!isAgentRunTargetEligible(run, options.listTargets(run.authority.executionPolicy)))
+          return undefined;
+        return currentCeiling;
       },
-    );
+      onExecutionAccepted: (accepted) => {
+        input.onAccepted?.(accepted);
+        options.admission.onExecutionAccepted?.({
+          run: accepted,
+          windowId: options.windowId,
+          operation: "resume",
+        });
+      },
+    });
     if (result.kind === "run-command-failed")
       return { status: "refused", reason: result.reason, message: result.message };
     if (result.kind !== "run-updated" || result.run.lifecycleStatus !== "starting")
@@ -958,78 +1073,98 @@ export function recordAgentRunResultConsumption(
   return { status: "refused" };
 }
 
-/** Whole child rows fit with their bounds; inspecting them never consumes results. */
-export function boundedAgentRunChildren<T, H extends object>(
-  children: ReadonlyArray<T>,
+/** One `status` row in two forms: with a waiting question's words, and without. */
+export interface AgentRunStatusRow<T> {
+  readonly full: T;
+  readonly bare: T;
+  /** A helper waiting on its person: its row, and so its request id, is never dropped. */
+  readonly waiting: boolean;
+  /**
+   * A waiting row's last resort when even the bare rows overflow: its task cut
+   * at a whole character, its run and request ids kept.
+   */
+  readonly least?: T;
+}
+
+/**
+ * Bounds a `status` answer with one budget across its rows, this host's and
+ * those of helpers on other members alike. Room for the least form of every
+ * row waiting on its person (its task cut at a whole character, its run and
+ * request ids kept) is set aside first, as a task may run to 8,192
+ * three-byte characters. Waiting rows then take their task back, then the
+ * other rows are added in listing order until one does not fit, then
+ * question words in listing order while they fit. Five helpers each waiting
+ * on a 14 KiB question set so all keep their request ids, and the later ones
+ * are named without words rather than cut whole. Only when even the least
+ * forms overflow, which takes hundreds of helpers on other members waiting
+ * at once, are the newest waiting rows left out, and counted.
+ */
+export function budgetedAgentRunChildren<T, H extends object, R = never>(
+  rows: ReadonlyArray<AgentRunStatusRow<T>>,
   header: Readonly<H>,
+  remoteRows: ReadonlyArray<AgentRunStatusRow<R>> = [],
 ): Readonly<H> & {
   readonly children: ReadonlyArray<T>;
+  readonly remoteChildren?: ReadonlyArray<R>;
   readonly bounds: {
     readonly truncated: boolean;
     readonly returnedChildren: number;
     readonly omittedChildren: number;
+    readonly omittedRemoteChildren?: number;
   };
 } {
-  const carried: T[] = [];
-  const response = () => ({
-    ...header,
-    children: carried,
-    bounds: {
-      truncated: carried.length < children.length,
-      returnedChildren: carried.length,
-      omittedChildren: children.length - carried.length,
-    },
-  });
-  for (const child of children) {
-    carried.push(child);
-    if (Buffer.byteLength(JSON.stringify(response()), "utf8") > MAX_PROVIDER_TOOL_RESULT_BYTES) {
-      carried.pop();
-      break;
-    }
-  }
-  return response();
-}
-
-/**
- * Adds the helpers this thread runs on other members to a bounded `status`
- * answer, in what room the local children left. Rows carry ids and states
- * only, so listing them consumes no result.
- */
-export function withRemoteHelpers<
-  B extends {
-    readonly bounds: {
-      readonly truncated: boolean;
-      readonly returnedChildren: number;
-      readonly omittedChildren: number;
+  const bytes = (value: unknown) => Buffer.byteLength(JSON.stringify(value), "utf8");
+  // Undefined while a row is left out.
+  const start = <F>(row: AgentRunStatusRow<F>): F | undefined =>
+    row.waiting ? (row.least ?? row.bare) : undefined;
+  const local = rows.map(start);
+  const remote = remoteRows.map(start);
+  const response = () => {
+    const children = local.filter((form) => form !== undefined);
+    const remoteChildren = remote.filter((form) => form !== undefined);
+    return {
+      ...header,
+      children,
+      ...(remoteRows.length === 0 ? {} : { remoteChildren }),
+      bounds: {
+        truncated: children.length + remoteChildren.length < rows.length + remoteRows.length,
+        returnedChildren: children.length,
+        omittedChildren: rows.length - children.length,
+        ...(remoteRows.length === 0
+          ? {}
+          : { omittedRemoteChildren: remoteRows.length - remoteChildren.length }),
+      },
     };
-  },
->(
-  bounded: B,
-  remote: ReadonlyArray<RemoteHelperEntry>,
-): B & { readonly remoteChildren?: ReadonlyArray<RemoteHelperEntry> } {
-  if (remote.length === 0) return bounded;
-  const carried: RemoteHelperEntry[] = [];
-  const response = () => ({
-    ...bounded,
-    remoteChildren: carried,
-    bounds: {
-      ...bounded.bounds,
-      truncated: bounded.bounds.truncated || carried.length < remote.length,
-      omittedRemoteChildren: remote.length - carried.length,
-    },
-  });
-  // Local rows can already fill the answer; then even the remote fields would
-  // push it over, so it says only that it was cut.
-  if (Buffer.byteLength(JSON.stringify(response()), "utf8") > MAX_PROVIDER_TOOL_RESULT_BYTES) {
-    return { ...bounded, bounds: { ...bounded.bounds, truncated: true } };
-  }
-  for (const entry of remote) {
-    carried.push(entry);
-    if (Buffer.byteLength(JSON.stringify(response()), "utf8") > MAX_PROVIDER_TOOL_RESULT_BYTES) {
-      carried.pop();
-      break;
-    }
-  }
+  };
+  const fits = () => bytes(response()) <= MAX_PROVIDER_TOOL_RESULT_BYTES;
+  type Form = "least" | "bare" | "full";
+  /** A row in listing order: whether it waits, its form now, and a form kept only if the answer still fits. */
+  const slot = <F>(row: AgentRunStatusRow<F>, forms: Array<F | undefined>, index: number) => {
+    const of = (form: Form) => (form === "least" ? (row.least ?? row.bare) : row[form]);
+    return {
+      waiting: row.waiting,
+      hasWords: row.full !== row.bare,
+      is: (form: Form) => forms[index] !== undefined && forms[index] === of(form),
+      leaveOut: () => {
+        forms[index] = undefined;
+      },
+      tryForm: (form: Form) => {
+        const before = forms[index];
+        forms[index] = of(form);
+        if (fits()) return true;
+        forms[index] = before;
+        return false;
+      },
+    };
+  };
+  const slots = [
+    ...rows.map((row, index) => slot(row, local, index)),
+    ...remoteRows.map((row, index) => slot(row, remote, index)),
+  ];
+  for (let index = slots.length - 1; index >= 0 && !fits(); index -= 1) slots[index]?.leaveOut();
+  for (const each of slots) if (each.waiting && each.is("least")) each.tryForm("bare");
+  for (const each of slots) if (!each.waiting && !each.tryForm("bare")) break;
+  for (const each of slots) if (each.hasWords && each.is("bare")) each.tryForm("full");
   return response();
 }
 

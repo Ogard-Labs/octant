@@ -222,14 +222,21 @@ export async function listChildPendingRequests(
   return requests;
 }
 
-function pendingItem(
+/**
+ * The pending approval or question a live waiter stands for, as the session
+ * journaled it, or undefined when the session has no pending item by that id
+ * or the item names no run.
+ */
+export function pendingItem(
   view: NativeHarnessSessionView,
   wait: { readonly kind: "approval" | "question"; readonly id: string },
 ):
   | {
       readonly source: NativeHarnessInteractionSource;
       readonly text: string;
+      readonly options: ReadonlyArray<string>;
       readonly questionnaire?: Questionnaire;
+      readonly secret: boolean;
       readonly askedAt: UtcTimestamp;
     }
   | undefined {
@@ -243,10 +250,79 @@ function pendingItem(
   return {
     source: item.source,
     text: "summary" in item ? item.summary : item.prompt,
+    options: "options" in item ? item.options : [],
     ...("questionnaire" in item && item.questionnaire !== undefined
       ? { questionnaire: item.questionnaire }
       : {}),
+    secret: "secret" in item && item.secret === true,
     askedAt: item.askedAt,
+  };
+}
+
+/**
+ * What a helper is waiting on its person for, as its parent agent may learn
+ * it. An approval and a secret question carry no text: an agent never sees an
+ * approval's request or a secret question's prompt.
+ */
+export type ChildWaitOnPerson =
+  | { readonly kind: "approval"; readonly requestId: string }
+  | { readonly kind: "question"; readonly requestId: string; readonly secret: true }
+  | {
+      readonly kind: "question";
+      readonly requestId: string;
+      readonly prompt: string;
+      readonly options: ReadonlyArray<string>;
+      readonly questionnaire?: Questionnaire;
+    };
+
+/**
+ * The approval or question `run` waits on now, read from the live waiters
+ * under its parent thread and the items its session journaled; undefined when
+ * it waits on nobody. The oldest request leads when it has several.
+ */
+export function childWaitsOnPerson(
+  sources: Pick<ChildPendingRequestSources, "approvals" | "questions" | "readSession">,
+  run: AgentRun,
+): ChildWaitOnPerson | undefined {
+  const parentThreadId = String(run.parentThreadId);
+  const waits = [
+    ...sources.approvals
+      .waiting()
+      .filter(({ threadId }) => threadId === parentThreadId)
+      .map(({ approvalId }) => ({ kind: "approval" as const, id: approvalId })),
+    ...sources.questions
+      .waiting()
+      .filter(({ threadId }) => threadId === parentThreadId)
+      .map(({ questionId }) => ({ kind: "question" as const, id: questionId })),
+  ];
+  if (waits.length === 0) return undefined;
+  const view = sources.readSession(parentThreadId);
+  if (view === undefined) return undefined;
+  const mode = run.routingReceipt.mode === "work" ? "work" : "code";
+  const items = waits
+    .map((wait) => ({ wait, item: pendingItem(view, wait) }))
+    .filter(
+      (
+        entry,
+      ): entry is {
+        readonly wait: (typeof waits)[number];
+        readonly item: NonNullable<ReturnType<typeof pendingItem>>;
+      } => entry.item !== undefined && String(entry.item.source.runId) === String(run.id),
+    )
+    .sort((left, right) => left.item.askedAt.localeCompare(right.item.askedAt));
+  const first = items[0];
+  if (first === undefined) return undefined;
+  const { wait, item } = first;
+  if (wait.kind === "approval") return { kind: "approval", requestId: wait.id };
+  if (item.secret) return { kind: "question", requestId: wait.id, secret: true };
+  const prompt = modeText(mode, "question", item.text);
+  const questionnaire = modeQuestionnaire(mode, item.questionnaire);
+  return {
+    kind: "question",
+    requestId: wait.id,
+    prompt: prompt ?? "Input requested",
+    options: item.options.flatMap((option) => modeText(mode, "question", option) ?? []),
+    ...(questionnaire === undefined ? {} : { questionnaire }),
   };
 }
 

@@ -1643,6 +1643,7 @@ export function wireWork(deps: WorkDependencies) {
           : agentsManagedToolsFor({
               windowId: input.windowId,
               parentThreadId: String(input.thread.id),
+              parentTurnId: String(input.turnId),
               mode: "work",
               projectId: input.thread.projectId,
               // A routine run has nobody to answer, and Plan asks for nothing:

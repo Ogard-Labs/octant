@@ -314,6 +314,13 @@ export interface AgentRunSessionRuntimeOptions {
    * its provider declared it, or on a later retry, still never runs there.
    */
   readonly helperRunRefusal?: (providerInstanceId: ProviderInstanceId) => string | undefined;
+  /**
+   * Why a helper that recorded a reviewer cannot run now, because that
+   * reviewer would not answer its prompts. Read in the resume preflight, so a
+   * resume the host makes on its own (after a restart or a usage limit) is
+   * refused before anything is journaled, as a person's Resume is.
+   */
+  readonly reviewerRefusal?: (run: AgentRun) => string | undefined;
   /** Resolves the configured driver for a provider instance, or undefined. */
   readonly resolveDriver: (
     providerInstanceId: ProviderInstanceId,
@@ -532,6 +539,9 @@ export function createAgentRunSessionRuntime(
       );
     const refusal = options.helperRunRefusal?.(target.providerInstanceId);
     if (refusal !== undefined) throw new AgentRunSessionError("provider-unavailable", refusal);
+    const unreviewed = options.reviewerRefusal?.(run);
+    if (unreviewed !== undefined)
+      throw new AgentRunSessionError("provider-unavailable", unreviewed);
   };
 
   const savedConversation = (run: AgentRun): AgentRunSessionRecord => {
@@ -1442,6 +1452,9 @@ export function clampAgentRunSessionAuthority(run: AgentRun): AgentRunAuthority 
     subagents: resolution.effectivePermissions.subagents,
     executionPolicy: resolution.executionPolicy,
     permissionPersistence: resolution.permissionPersistence,
+    // The receipt records the policy, not who answers its prompts; a helper's
+    // reviewer is held to its parent's live level at every check instead.
+    ...(run.authority.reviewer === undefined ? {} : { reviewer: run.authority.reviewer }),
   };
   try {
     return clampAgentRunAuthority({

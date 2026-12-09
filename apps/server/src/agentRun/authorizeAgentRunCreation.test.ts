@@ -27,6 +27,7 @@ import {
 } from "@octant/contracts";
 import { LOCAL_HOST_ID } from "@octant/contracts/host";
 import {
+  clampAgentRunAuthority,
   clampTurnAccessPosture,
   contextKeyForProject,
   defaultWindowWorkspace,
@@ -329,6 +330,82 @@ describe("live child execution authority", () => {
         run: { parentThreadId: parentId(ids.code), routingReceipt: { mode: "code" } } as never,
       })?.executionPolicy,
     ).toBe("full-access");
+  });
+
+  it("holds a helper at Accept edits within an Auto parent, and refuses it once the parent drops to Ask first", () => {
+    const helper = {
+      filesystem: true,
+      shell: true,
+      git: true,
+      network: true,
+      tools: true,
+      subagents: true,
+      executionPolicy: "auto-accept-edits" as const,
+      permissionPersistence: "current-session" as const,
+      reviewer: "octant-shield" as const,
+    };
+    const run = {
+      parentThreadId: parentId(ids.code),
+      routingReceipt: { mode: "code" },
+      authority: helper,
+    } as never;
+    const ceilingUnder = (fields: { autoApprove: boolean }) =>
+      scheduledAgentRunLiveAuthority({
+        persistence: {
+          readCodeThread: () => ({
+            ...codeThread(),
+            executionPolicy: "approval-gated" as const,
+            permissionPersistence: "current-session" as const,
+            ...fields,
+          }),
+        } as never,
+        run,
+      });
+    const underAuto = ceilingUnder({ autoApprove: true });
+    if (underAuto === undefined) throw new Error("The Auto parent should be readable.");
+    expect(
+      clampAgentRunAuthority({ parentAuthority: underAuto, requestedAuthority: helper }),
+    ).toEqual(helper);
+    const underAskFirst = ceilingUnder({ autoApprove: false });
+    if (underAskFirst === undefined) throw new Error("The Ask first parent should be readable.");
+    expect(() =>
+      clampAgentRunAuthority({ parentAuthority: underAskFirst, requestedAuthority: helper }),
+    ).toThrow();
+  });
+
+  it("refuses a helper held at Accept edits under an Auto Work parent once Strict is on", () => {
+    // No shell, Git or network, so only the level decides under Strict.
+    const helper = {
+      filesystem: true,
+      shell: false,
+      git: false,
+      network: false,
+      tools: true,
+      subagents: true,
+      executionPolicy: "auto-accept-edits" as const,
+      permissionPersistence: "current-session" as const,
+    };
+    const ceilingUnder = (strict: boolean) =>
+      scheduledAgentRunLiveAuthority({
+        persistence: {} as never,
+        readWorkThread: () => ({ ...workThread(), access: "auto" as const }),
+        strict: () => strict,
+        run: {
+          parentThreadId: parentId(ids.code),
+          routingReceipt: { mode: "work" },
+          authority: helper,
+        } as never,
+      });
+    const open = ceilingUnder(false);
+    if (open === undefined) throw new Error("The Auto Work parent should be readable.");
+    expect(clampAgentRunAuthority({ parentAuthority: open, requestedAuthority: helper })).toEqual(
+      expect.objectContaining({ executionPolicy: "auto-accept-edits" }),
+    );
+    const strict = ceilingUnder(true);
+    if (strict === undefined) throw new Error("The Strict Work parent should be readable.");
+    expect(() =>
+      clampAgentRunAuthority({ parentAuthority: strict, requestedAuthority: helper }),
+    ).toThrow();
   });
 
   it("uses only the admitted window's session grant without requiring a visible parent tab", () => {
@@ -1010,5 +1087,74 @@ describe("a Code parent whose running turn is narrower than its thread", () => {
         result: { error: expect.stringMatching(/^(tool-unavailable|plan-mode-denied)$/) },
       });
     }
+  });
+});
+
+describe("a parent at Auto", () => {
+  it("ranks a Work or Code parent at Auto as reviewed, and one whose turn holds Ask first or that runs under Strict as not", () => {
+    const work = { ...workThread(), access: "auto" as const };
+    const workWorkspace = withSurface(
+      {
+        ...defaultWindowWorkspace(ids.window),
+        contextByMode: {
+          ...defaultWindowWorkspace(ids.window).contextByMode,
+          work: contextKeyForProject("work", LOCAL_HOST_ID, ids.project, "/home/folder"),
+        },
+      },
+      "work",
+      decodeWorkspaceTab({
+        kind: "work-thread",
+        id: ids.tab,
+        threadId: work.id,
+        mode: "work",
+        title: work.title,
+      }),
+    );
+    const readWork = (runningWorkTurnAccess?: WorkAccess, strict = false) =>
+      authorize({
+        workspace: workWorkspace,
+        work,
+        project: workProject(),
+        parentThreadId: String(work.id),
+        strict,
+        ...(runningWorkTurnAccess === undefined ? {} : { runningWorkTurnAccess }),
+      });
+    expect(readWork()?.parentReviewed).toBe(true);
+    expect(readWork()?.liveAuthority.executionPolicy).toBe("approval-gated");
+    expect(readWork("ask-first")?.parentReviewed).toBeUndefined();
+    // Under Strict a Work parent's helpers stay at Ask first, so neither
+    // Accept edits nor Auto starts below an Auto Work thread there.
+    expect(readWork(undefined, true)?.parentReviewed).toBeUndefined();
+    expect(readWork("auto", true)?.parentReviewed).toBeUndefined();
+
+    const code = decodeCodeThread({ ...codeThread(), autoApprove: true });
+    const codeWorkspace = withSurface(
+      {
+        ...defaultWindowWorkspace(ids.window),
+        contextByMode: {
+          ...defaultWindowWorkspace(ids.window).contextByMode,
+          code: contextKeyForProject("code", LOCAL_HOST_ID, ids.project, "/repo"),
+        },
+      },
+      "code",
+      decodeWorkspaceTab({
+        kind: "code-overview",
+        id: ids.tab,
+        threadId: code.id,
+        mode: "code",
+        title: code.title,
+      }),
+    );
+    expect(
+      authorize({ workspace: codeWorkspace, code, parentThreadId: String(code.id) })
+        ?.parentReviewed,
+    ).toBe(true);
+    expect(
+      authorize({
+        workspace: codeWorkspace,
+        code: codeThread(),
+        parentThreadId: String(code.id),
+      })?.parentReviewed,
+    ).toBeUndefined();
   });
 });

@@ -85,9 +85,13 @@ import {
   admittedChatConversationContext,
 } from "../agentRun/agentRunParentContext";
 import { createAgentsManagedTools } from "../agentRun/agentRunManagedTools";
+import { childWaitsOnPerson } from "../agentRun/childPendingRequests";
+import { ChildQuestionReports } from "../agentRun/childQuestionReports";
 import {
+  agentRunReviewerUnavailable,
   agentRunTargetAvailability,
   helperRunRefusalOf,
+  REVIEWER_UNAVAILABLE_MESSAGE,
   recordAgentRunResultIngestion,
   type RemoteDelegationPort,
 } from "../agentRun/agentRunDelegation";
@@ -144,6 +148,7 @@ import type { MultiModelCandidateRuntimeFacts } from "@octant/domain/multi-model
 import {
   activeChatTurns,
   browserToolTransport,
+  clampTurnAccessPosture,
   chatTurnAnsweredAttempt,
   modelCanTakeDelegatedWork,
   isNativeHarnessDriverKind,
@@ -803,7 +808,12 @@ export type AgentRunsDependencies = Pick<ServerStart, "options" | "persistence">
   > &
   Pick<
     HarnessStateWiring,
-    "agentRunInteractions" | "nativeHarnessApprovals" | "nativeHarnessSessions"
+    | "agentRunInteractions"
+    | "nativeHarnessApprovals"
+    | "nativeHarnessQuestions"
+    | "nativeHarnessSessions"
+    | "onHarnessQuestionSettled"
+    | "shieldHolder"
   > &
   Pick<
     FoundationsWiring,
@@ -876,8 +886,10 @@ export function wireAgentRuns(deps: AgentRunsDependencies) {
     isRestrictedDeviceScope,
     liveTurns,
     nativeHarnessApprovals,
+    nativeHarnessQuestions,
     nativeHarnessSessions,
     onAgentRunExecutionAccepted,
+    onHarnessQuestionSettled,
     options,
     persistence,
     personMemoryAccess,
@@ -1395,6 +1407,14 @@ export function wireAgentRuns(deps: AgentRunsDependencies) {
       },
       helperRunRefusal: (providerInstanceId) =>
         helperRunRefusalOf(persistence.readProviderInstance(providerInstanceId)),
+      reviewerRefusal: (run) =>
+        agentRunReviewerUnavailable(
+          run,
+          (target) =>
+            deps.shieldHolder.port?.reviewsAsAuto?.(String(run.parentThreadId), target) === true,
+        )
+          ? REVIEWER_UNAVAILABLE_MESSAGE
+          : undefined,
       // `configuredDriverOptions` is declared later in this scope; the closure
       // only runs when a child starts, long after boot, so the reference is safe.
       resolveDriver: (providerInstanceId, run) => {
@@ -1783,12 +1803,23 @@ export function wireAgentRuns(deps: AgentRunsDependencies) {
   };
   const remoteDelegation = forwardRemoteDelegation(remoteDelegationHolder);
   const structuredOutputs = new StructuredOutputStore();
+  // Which parent turn `wait` told about which helper's pending question; a
+  // report ends when its question settles, however it settled.
+  const childQuestionReports = new ChildQuestionReports();
+  onHarnessQuestionSettled((input) => childQuestionReports.settle(input));
+  const childWaitReads = {
+    approvals: nativeHarnessApprovals,
+    questions: nativeHarnessQuestions,
+    readSession: (threadId: string) => nativeHarnessSessions.read(threadId),
+  };
   // Every turn's `octant_agents` tool set binds to the calling thread: the
   // delegation and the cancellation authority it petitions are the same ones
   // the Agents dock uses, so a tool call and a click are the same request.
   const agentsManagedToolsFor = (input: {
     readonly windowId: string;
     readonly parentThreadId: string;
+    /** The calling turn, which a `wait` that reports a helper's question is recorded against. */
+    readonly parentTurnId?: string;
     readonly mode: OctantMode;
     readonly projectId?: ProjectId;
     /**
@@ -1865,11 +1896,39 @@ export function wireAgentRuns(deps: AgentRunsDependencies) {
       parentThreadId: input.parentThreadId,
       // A child runs at most at its parent's live level, so a runtime whose
       // Octant tools are `mixed` is offered to a Full access parent only.
-      listTargets: () => agentRunTargetsFor(input.projectId, parentExecutionPolicy()).targets,
-      listUnavailableTargets: () =>
-        agentRunTargetsFor(input.projectId, parentExecutionPolicy()).unavailable,
+      // A helper at a chosen level is judged at that level, never above the
+      // parent's; a level above it is refused when the helper is admitted.
+      listTargets: (executionPolicy) => {
+        const parent = parentExecutionPolicy();
+        return agentRunTargetsFor(
+          input.projectId,
+          parent === undefined
+            ? executionPolicy
+            : clampTurnAccessPosture({
+                ...(executionPolicy === undefined ? {} : { requested: executionPolicy }),
+                thread: parent,
+              }),
+        ).targets;
+      },
+      listUnavailableTargets: (executionPolicy) => {
+        const parent = parentExecutionPolicy();
+        return agentRunTargetsFor(
+          input.projectId,
+          parent === undefined
+            ? executionPolicy
+            : clampTurnAccessPosture({
+                ...(executionPolicy === undefined ? {} : { requested: executionPolicy }),
+                thread: parent,
+              }),
+        ).unavailable;
+      },
       projectId: input.projectId,
       remote: remoteDelegation,
+      // Shield reviews a Code helper's prompts in its own worktree; a Work
+      // helper's prompts reach its person, so none keeps Shield.
+      shieldReviewsHelpers: (target) =>
+        input.mode === "code" &&
+        deps.shieldHolder.port?.reviewsAsAuto?.(input.parentThreadId, target) === true,
       routing: {
         router: { resolve: (request) => nativeHarnessRouter.resolve(request) },
         recordDecision: (parent, decision) => {
@@ -1950,6 +2009,9 @@ export function wireAgentRuns(deps: AgentRunsDependencies) {
         }
       },
       structuredOutputs,
+      childWaitsOnPerson: (run) => childWaitsOnPerson(childWaitReads, run),
+      ...(input.parentTurnId === undefined ? {} : { parentTurnId: input.parentTurnId }),
+      childQuestionReports,
       uuid: randomUUID,
     });
   };
@@ -2049,15 +2111,22 @@ export function wireAgentRuns(deps: AgentRunsDependencies) {
               ),
       });
     },
-    listTargets: (parent) =>
+    // A retried or resumed helper is judged at its own level, never above
+    // the parent's live one, as `delegate` judged it.
+    listTargets: (parent, executionPolicy) =>
       agentRunTargetsFor(
         parent.parentRoute.projectId === undefined
           ? undefined
           : decodeProjectId(parent.parentRoute.projectId),
-        parent.liveAuthority.executionPolicy,
+        clampTurnAccessPosture({
+          ...(executionPolicy === undefined ? {} : { requested: executionPolicy }),
+          thread: parent.liveAuthority.executionPolicy,
+        }),
       ).targets,
     onExecutionAccepted: onAgentRunExecutionAccepted,
     drainRefusal: () => hostDrain.refusal(),
+    shieldReviewsHelper: (parentThreadId, target) =>
+      deps.shieldHolder.port?.reviewsAsAuto?.(String(parentThreadId), target) === true,
     windowAuthorityStore,
     persistence: agentRunPersistence,
     liveConversations: agentRunLiveConversations,

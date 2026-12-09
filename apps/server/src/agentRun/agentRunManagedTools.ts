@@ -10,25 +10,29 @@ import {
   type AgentRunLifecycleStatus,
   type AgentRunRole,
   type OctantMode,
+  type ProviderExecutionPolicy,
 } from "@octant/contracts";
+import { AGENT_RUN_HELPER_LEVELS, type AgentRunHelperLevel } from "@octant/domain";
 import type { AppManagedToolSet } from "../providers/appManagedToolSet";
 import type { AgentRunControlAdmissionDependencies } from "./agentRunControlAdmission";
 import {
   agentRunDelegationCapabilities,
   agentRunStopReason,
   followUpAgentRunDelegation,
-  boundedAgentRunChildren,
+  budgetedAgentRunChildren,
   collectAgentRunResult,
   recordAgentRunResultConsumption,
   startAgentRunDelegation,
+  type AgentRunDelegationOptions,
   type AgentRunDelegationRouting,
   type AgentsToolTarget,
   type AgentsToolUnavailableTarget,
   type RemoteDelegationPort,
   type RemoteHelperRead,
-  withRemoteHelpers,
 } from "./agentRunDelegation";
 import type { AgentRunOrchestrationService } from "./agentRunOrchestrationService";
+import type { ChildWaitOnPerson } from "./childPendingRequests";
+import type { ChildQuestionReports } from "./childQuestionReports";
 import type { AgentRunPersistenceService } from "./agentRunPersistenceService";
 import type {
   StoredStructuredOutput,
@@ -49,14 +53,21 @@ export interface AgentsManagedToolsOptions {
   readonly mode: OctantMode;
   readonly windowId: string;
   readonly parentThreadId: string;
-  readonly listTargets: () => ReadonlyArray<AgentsToolTarget>;
-  readonly listUnavailableTargets?: () => ReadonlyArray<AgentsToolUnavailableTarget>;
+  /** Judged at `executionPolicy` when given, never above the parent's level; else at the parent's. */
+  readonly listTargets: (
+    executionPolicy?: ProviderExecutionPolicy,
+  ) => ReadonlyArray<AgentsToolTarget>;
+  readonly listUnavailableTargets?: NonNullable<
+    AgentRunDelegationOptions["listUnavailableTargets"]
+  >;
   readonly isTainted: () => boolean;
   readonly askMarkedDelegation?: (signal?: AbortSignal) => Promise<boolean>;
   readonly isPaused?: () => boolean;
   readonly routing?: AgentRunDelegationRouting;
   readonly projectId?: string | undefined;
   readonly remote?: RemoteDelegationPort;
+  /** Whether Octant Shield would answer a helper's prompts on its runtime as at Auto; see the delegation's own. */
+  readonly shieldReviewsHelpers?: NonNullable<AgentRunDelegationOptions["shieldReviewsHelpers"]>;
   /**
    * The host's cancellation authority for this run on this window, in addition
    * to the occurrence-bound parent check the tool always applies first.
@@ -88,6 +99,12 @@ export interface AgentsManagedToolsOptions {
   readonly waitLimitMs?: () => number;
   /** Optional structured JSON output store for `outputSchema` / `untilOutput`. */
   readonly structuredOutputs?: StructuredOutputStore;
+  /** The approval or question a child waits on its person for now; absent reads as none. */
+  readonly childWaitsOnPerson?: (run: AgentRun) => ChildWaitOnPerson | undefined;
+  /** The calling turn, which a `wait` that reports a child's question is recorded against. */
+  readonly parentTurnId?: string;
+  /** The host-wide record of which turn `wait` told about which child's question. */
+  readonly childQuestionReports?: Pick<ChildQuestionReports, "record">;
 }
 
 const AGENTS_TOOL_NAME = "octant_agents";
@@ -96,6 +113,28 @@ const MAX_WAIT_RUN_IDS = 16;
 /** Room kept for a several-child answer's own fields and one entry's metadata. */
 const WAIT_ANSWER_ENVELOPE_BYTES = 1_024;
 const WAIT_ENTRY_OVERHEAD_BYTES = 512;
+/**
+ * At most this many bytes of one question's words (prompt, options and
+ * question set) go into a tool answer. A questionnaire within its own limits
+ * can pass 64 KiB, which would turn the whole answer into a cut preview and
+ * lose the other helpers' request ids; past this bound the question is named
+ * without its words. A quarter of the provider's tool-result limit, so it
+ * bounds one answer, not the helper: the person's card shows every word.
+ */
+const QUESTION_WORDS_BYTES = MAX_PROVIDER_TOOL_RESULT_BYTES / 4;
+/**
+ * A waiting helper's task in `status` when even the bare rows overflow: a
+ * thread's whole ceiling of helpers, each with the longest task, fits.
+ */
+const LEAST_TASK_CHARACTERS = 200;
+const QUESTION_WORDS_WITHHELD_MESSAGE =
+  "This question is too long to hand on in a tool answer. The person answers it on its card.";
+/** A waiting helper's earlier output that its question left no room for. */
+const OUTPUT_LEFT_OUT_MESSAGE =
+  "This helper's structured output did not fit beside its question. A wait on this helper once the person has answered returns it.";
+/** Words within the question bound that this answer had no room left for. */
+const QUESTION_WORDS_LEFT_OUT_MESSAGE =
+  "This question's words did not fit beside the rest of this answer. A wait on this one helper returns them, or the person answers it on its card.";
 /**
  * How often `wait` asks a member about a helper it runs. Each read is a signed
  * request to another computer, so it is spaced as the host's own poll is.
@@ -107,6 +146,10 @@ const REMOTE_RESULT_CONTINUES_MESSAGE =
   "This is part of the helper's result. Wait on it again with offset set to nextOffset to read the rest.";
 /** Room a piece of a remote result may take, leaving the answer's other fields their own. */
 const REMOTE_RESULT_PIECE_BYTES = MAX_PROVIDER_TOOL_RESULT_BYTES - 2 * WAIT_ENTRY_OVERHEAD_BYTES;
+const WAITING_ON_PERSON_MESSAGE =
+  "This helper waits on its person, who answers on the card in this thread. Do not wait for it inside this turn: finish your turn or continue other work; the helper goes on once it is answered.";
+const REMOTE_WAITING_ON_PERSON_MESSAGE =
+  "This helper waits on a person at the member running it. Do not wait for it inside this turn: finish your turn or continue other work; its result is delivered to this thread when the member reports it.";
 
 export const AGENTS_TOOL_DEFINITION = {
   name: AGENTS_TOOL_NAME,
@@ -159,6 +202,11 @@ export const AGENTS_TOOL_DEFINITION = {
         maxLength: 64,
         description:
           "Same label on sibling delegate calls whose results the person should compare side by side.",
+      },
+      level: {
+        type: "string",
+        enum: [...AGENT_RUN_HELPER_LEVELS],
+        description: "At most this thread's level.",
       },
       includeParentContext: {
         type: "boolean",
@@ -262,6 +310,7 @@ interface AgentsToolInput {
   readonly reasoning?: string;
   readonly after?: ReadonlyArray<string>;
   readonly compareGroup?: string;
+  readonly level?: AgentRunHelperLevel;
   readonly targetMemberId?: string;
   readonly targetProjectId?: string;
   readonly runId?: string;
@@ -340,6 +389,12 @@ function parseInput(inputJson: string): AgentsToolInput | undefined {
     (typeof compareGroup !== "string" ||
       compareGroup.trim().length === 0 ||
       compareGroup.trim().length > 64)
+  )
+    return undefined;
+  const level = record.level;
+  if (
+    level !== undefined &&
+    (operation !== "delegate" || !AGENT_RUN_HELPER_LEVELS.some((known) => known === level))
   )
     return undefined;
   const includeParentContext = record.includeParentContext;
@@ -426,6 +481,7 @@ function parseInput(inputJson: string): AgentsToolInput | undefined {
     ...(reasoning === undefined ? {} : { reasoning }),
     ...(after === undefined ? {} : { after }),
     ...(compareGroup === undefined ? {} : { compareGroup: compareGroup.trim() }),
+    ...(level === undefined ? {} : { level: level as AgentRunHelperLevel }),
     ...(targetMemberId === undefined ? {} : { targetMemberId }),
     ...(targetProjectId === undefined ? {} : { targetProjectId }),
     ...(runId === undefined ? {} : { runId }),
@@ -494,6 +550,75 @@ export function createAgentsManagedTools(options: AgentsManagedToolsOptions): Ap
     return options.recordResultIngestion(run);
   };
   /**
+   * What a child waits on its person for, as this thread may read it, before
+   * any mark: a question's words only within `roomBytes` and the question
+   * bound, else its id alone. An approval and a secret question never carry
+   * words.
+   */
+  const waitingWords = (
+    waiting: ChildWaitOnPerson,
+    roomBytes: number,
+  ): Readonly<Record<string, unknown>> => {
+    if (waiting.kind === "approval" || "secret" in waiting) return { ...waiting };
+    const wordBytes = Buffer.byteLength(JSON.stringify(waiting), "utf8");
+    if (wordBytes > Math.min(QUESTION_WORDS_BYTES, roomBytes))
+      return {
+        kind: "question",
+        requestId: waiting.requestId,
+        wordsWithheld: true,
+        message:
+          wordBytes > QUESTION_WORDS_BYTES
+            ? QUESTION_WORDS_WITHHELD_MESSAGE
+            : QUESTION_WORDS_LEFT_OUT_MESSAGE,
+      };
+    return { ...waiting };
+  };
+  /**
+   * Hands on a question's words only once the thread is marked: they are the
+   * helper's, and they stay out when the mark cannot be recorded.
+   */
+  const markedWords = (
+    run: AgentRun,
+    words: Readonly<Record<string, unknown>>,
+  ): Readonly<Record<string, unknown>> => {
+    if (!("prompt" in words)) return words;
+    return recordWaitedResultIngestion(run)
+      ? words
+      : { kind: "question", requestId: words["requestId"] };
+  };
+  const waitingOn = (
+    run: AgentRun,
+    waiting: ChildWaitOnPerson,
+    roomBytes: number = QUESTION_WORDS_BYTES,
+  ): Readonly<Record<string, unknown>> => markedWords(run, waitingWords(waiting, roomBytes));
+  const waitingOnPersonResult = (
+    run: AgentRun,
+    waitingOnValue: Readonly<Record<string, unknown>>,
+  ): Record<string, unknown> => ({
+    status: "waiting-on-person",
+    lifecycleStatus: run.lifecycleStatus,
+    runId: String(run.id),
+    version: run.version,
+    waitingOn: waitingOnValue,
+    message: WAITING_ON_PERSON_MESSAGE,
+  });
+  /**
+   * The bytes a waiting helper's row takes in a `wait` answer with no words:
+   * its run and request ids, which an answer never drops. Read with no side
+   * effect, so room for every such row can be set aside before any words.
+   */
+  const bareWaitingBytes = (runId: string): number => {
+    const run = childRun(runId);
+    const waiting = run === undefined ? undefined : options.childWaitsOnPerson?.(run);
+    if (run === undefined || waiting === undefined) return 0;
+    return (
+      Buffer.byteLength(
+        JSON.stringify({ runId, ...waitingOnPersonResult(run, waitingWords(waiting, 0)) }),
+        "utf8",
+      ) + WAIT_ENTRY_OVERHEAD_BYTES
+    );
+  };
+  /**
    * Whether `wait` would answer for this child now, without collecting its
    * reply: the same cases `settleWait` answers, read with no side effect.
    */
@@ -503,6 +628,7 @@ export function createAgentsManagedTools(options: AgentsManagedToolsOptions): Ap
       run === undefined ||
       isTerminal(run.lifecycleStatus) ||
       (run.lifecycleStatus === "waiting" && run.usageLimit !== undefined) ||
+      options.childWaitsOnPerson?.(run) !== undefined ||
       options.orchestration.waitsForProviderSlot?.(run) === true
     );
   };
@@ -512,6 +638,7 @@ export function createAgentsManagedTools(options: AgentsManagedToolsOptions): Ap
    */
   const settleWait = (
     runId: string,
+    roomBytes: number = MAX_PROVIDER_TOOL_RESULT_BYTES,
   ): { readonly result: Record<string, unknown>; readonly isError?: boolean } | undefined => {
     const run = childRun(runId);
     if (run === undefined) return failure("run-not-found");
@@ -558,6 +685,26 @@ export function createAgentsManagedTools(options: AgentsManagedToolsOptions): Ap
             ? {}
             : { usageResume: { status: run.usageResume.status } }),
         },
+      };
+    }
+    // A child waiting on its person makes no progress until the person
+    // answers on the card, so every wait answers at once rather than holding
+    // the parent's turn to its deadline.
+    const waiting = options.childWaitsOnPerson?.(run);
+    if (waiting !== undefined) {
+      if (waiting.kind === "question" && options.parentTurnId !== undefined) {
+        options.childQuestionReports?.record({
+          parentThreadId: options.parentThreadId,
+          parentTurnId: options.parentTurnId,
+          runId: String(run.id),
+          requestId: waiting.requestId,
+        });
+      }
+      return {
+        result: waitingOnPersonResult(
+          run,
+          waitingOn(run, waiting, roomBytes - WAIT_ENTRY_OVERHEAD_BYTES),
+        ),
       };
     }
     // A child waiting for a provider slot starts by itself when one frees,
@@ -649,10 +796,36 @@ export function createAgentsManagedTools(options: AgentsManagedToolsOptions): Ap
           ...failure("invalid-agents-input", "offset is past the end of this helper's result."),
         };
       case "in-progress":
+        // The member reports its helper waiting on a person there: blocking
+        // would only hold this turn, so the wait answers at once.
+        return read.state === "waiting-for-approval"
+          ? {
+              kind: "settled",
+              result: {
+                status: "waiting-on-person",
+                runId: requestId,
+                memberId: read.memberId,
+                waitingOn: { kind: "person-at-member" },
+                message: REMOTE_WAITING_ON_PERSON_MESSAGE,
+              },
+            }
+          : { kind: "pending" };
       case "unreachable":
       case "refused-by-target":
         return { kind: "pending" };
     }
+  };
+  /**
+   * The bytes a helper on another member waiting on a person there takes in a
+   * `wait` answer with no words, read with no side effect.
+   */
+  const remoteBareBytes = (requestId: string, read: RemoteHelperRead): number => {
+    if (read.status !== "in-progress") return 0;
+    const entry = remoteWaitEntry(requestId, read, 0);
+    return entry.kind === "settled"
+      ? Buffer.byteLength(JSON.stringify({ runId: requestId, ...entry.result }), "utf8") +
+          WAIT_ENTRY_OVERHEAD_BYTES
+      : 0;
   };
   /** A helper on another member still running at the deadline, in fixed words. */
   const remoteStillRunning = (requestId: string, read: RemoteHelperRead) => ({
@@ -739,12 +912,24 @@ export function createAgentsManagedTools(options: AgentsManagedToolsOptions): Ap
           .filter((entry) => input.runId === undefined || String(entry.runId) === input.runId);
         // Helpers on other members are listed from this host's own records:
         // ids and states, no text, so listing them reads nothing from outside.
-        const remoteChildren = (options.remote?.list?.(options.parentThreadId) ?? []).filter(
-          (entry) => input.runId === undefined || entry.requestId === input.runId,
-        );
-        const local = boundedAgentRunChildren(
+        // They carry no words, so each is its own least form, and one waiting
+        // on a person there is held to the same room as a waiting local row.
+        const remoteRows = (options.remote?.list?.(options.parentThreadId) ?? [])
+          .filter((entry) => input.runId === undefined || entry.requestId === input.runId)
+          .map((entry) => {
+            const row =
+              entry.state === "waiting-for-approval"
+                ? { ...entry, waitingOn: { kind: "person-at-member" as const } }
+                : entry;
+            return { full: row, bare: row, waiting: row.waitingOn !== undefined };
+          });
+        const local = budgetedAgentRunChildren(
           children.map((entry) => {
             const run = options.persistence.getById(entry.runId);
+            const waiting =
+              run === undefined || isTerminal(run.lifecycleStatus)
+                ? undefined
+                : options.childWaitsOnPerson?.(run);
             const reason =
               run === undefined
                 ? undefined
@@ -752,7 +937,7 @@ export function createAgentsManagedTools(options: AgentsManagedToolsOptions): Ap
                   (options.orchestration.waitsForProviderSlot?.(run) === true
                     ? run.recoveryReason
                     : undefined));
-            return {
+            const row = {
               runId: String(entry.runId),
               role: entry.role,
               task: entry.task,
@@ -773,10 +958,48 @@ export function createAgentsManagedTools(options: AgentsManagedToolsOptions): Ap
                 ? {}
                 : { usageResume: { status: entry.usageResume.status } }),
             };
+            const child: typeof row & { readonly waitingOn?: Readonly<Record<string, unknown>> } =
+              row;
+            if (waiting === undefined || run === undefined)
+              return { full: child, bare: child, waiting: false };
+            const full: typeof child = {
+              ...row,
+              waitingOn: waitingWords(waiting, QUESTION_WORDS_BYTES),
+            };
+            const bareWords = waitingWords(waiting, 0);
+            const bare: typeof child = { ...row, waitingOn: bareWords };
+            const least: typeof child = {
+              runId: row.runId,
+              role: row.role,
+              task: Array.from(row.task).slice(0, LEAST_TASK_CHARACTERS).join(""),
+              lifecycleStatus: row.lifecycleStatus,
+              resultAvailable: row.resultAvailable,
+              // Ids only: a routing reason may run to 1,024 characters.
+              route: {
+                requestedProviderInstanceId: row.route.requestedProviderInstanceId,
+                requestedModelId: row.route.requestedModelId,
+                executionProviderInstanceId: row.route.executionProviderInstanceId,
+                executionModelId: row.route.executionModelId,
+                poolDerived: row.route.poolDerived,
+              },
+              waitingOn: bareWords,
+            };
+            return { full, bare, waiting: true, least };
           }),
           { status: "ok" },
+          remoteRows,
         );
-        return answer(withRemoteHelpers(local, remoteChildren));
+        // Marked only for the words this answer carries, after the bound.
+        const carried = {
+          ...local,
+          children: local.children.map((child) => {
+            const run = child.waitingOn === undefined ? undefined : childRun(child.runId);
+            return run === undefined || child.waitingOn === undefined
+              ? child
+              : { ...child, waitingOn: markedWords(run, child.waitingOn) };
+          }),
+        };
+        return answer(carried);
       }
 
       if (input.operation === "delegate") {
@@ -787,7 +1010,7 @@ export function createAgentsManagedTools(options: AgentsManagedToolsOptions): Ap
             status: "refused",
             reason: "remote-delegation-options-unsupported",
             message:
-              "A helper on another member takes only a task: it cannot name a model, wait on siblings, request structured output, or receive this thread's conversation.",
+              "A helper on another member takes only a task: it cannot name a model or a level, wait on siblings, request structured output, or receive this thread's conversation.",
           });
         }
         const taskText =
@@ -893,6 +1116,39 @@ export function createAgentsManagedTools(options: AgentsManagedToolsOptions): Ap
           const stored = readCurrentOutput(runId);
           return stored?.submittedAt === undefined;
         };
+        /** A helper on this host waiting on its person, which a wait answers first. */
+        const localWaitsOnPerson = (runId: string): boolean => {
+          const run = childRun(runId);
+          return (
+            run !== undefined &&
+            !isTerminal(run.lifecycleStatus) &&
+            options.childWaitsOnPerson?.(run) !== undefined
+          );
+        };
+        /**
+         * One order for a single-run and a several-run wait on a helper waiting
+         * on its person: its ids and the question's words first, other replies
+         * next, and an output it submitted earlier last, only in the room left,
+         * else left out with how to read it. Never too large, never without its
+         * request id.
+         */
+        const withEarlierOutput = (
+          runId: string,
+          settled: { readonly result: Record<string, unknown>; readonly isError?: boolean },
+          roomBytes: number,
+        ): { readonly result: Record<string, unknown>; readonly isError?: boolean } => {
+          const stored = readCurrentOutput(runId);
+          if (settled.isError === true || stored?.submittedAt === undefined) return settled;
+          if (Buffer.byteLength(JSON.stringify(stored.output), "utf8") <= roomBytes)
+            return attachAdmittedStructuredOutput(childRun(runId), settled, stored);
+          return {
+            result: {
+              ...settled.result,
+              outputLeftOut: true,
+              outputMessage: OUTPUT_LEFT_OUT_MESSAGE,
+            },
+          };
+        };
         if (input.runIds === undefined) {
           // One child keeps its original answer shape.
           const targetRunId = runIds[0] ?? "";
@@ -900,6 +1156,17 @@ export function createAgentsManagedTools(options: AgentsManagedToolsOptions): Ap
             return await waitRemote(readRemote, targetRunId, input.offset ?? 0, deadline, signal);
           for (;;) {
             if (signal?.aborted) return failure("tool-interrupted");
+            if (localWaitsOnPerson(targetRunId)) {
+              const entry = settleWait(targetRunId);
+              if (entry !== undefined)
+                return withEarlierOutput(
+                  targetRunId,
+                  entry,
+                  MAX_PROVIDER_TOOL_RESULT_BYTES -
+                    Buffer.byteLength(JSON.stringify(entry.result), "utf8") -
+                    WAIT_ENTRY_OVERHEAD_BYTES,
+                );
+            }
             if (waitSettles(targetRunId)) {
               const remaining = deadline - Date.now();
               if (awaitingOutput(targetRunId)) {
@@ -989,41 +1256,93 @@ export function createAgentsManagedTools(options: AgentsManagedToolsOptions): Ap
         };
         // Checked without collecting: a result counts as handed back only in
         // the answer this call returns.
-        const remoteSettles = (runId: string): boolean => {
-          const status = remoteReads.get(runId)?.read.status;
-          return status === "not-found" || status === "ended" || status === "completed";
+        const remoteWaitsOnPerson = (runId: string): boolean => {
+          const read = remoteReads.get(runId)?.read;
+          return read?.status === "in-progress" && read.state === "waiting-for-approval";
         };
+        const remoteSettles = (runId: string): boolean => {
+          const read = remoteReads.get(runId)?.read;
+          return (
+            read?.status === "not-found" ||
+            read?.status === "ended" ||
+            read?.status === "completed" ||
+            remoteWaitsOnPerson(runId)
+          );
+        };
+        /**
+         * A helper waiting on its person makes no progress until the person
+         * answers, so it answers the wait at once even when every result was
+         * asked for: the rest stay pending, their replies still owed.
+         */
+        const waitsOnPerson = (runId: string): boolean =>
+          remoteIds.has(runId) ? remoteWaitsOnPerson(runId) : localWaitsOnPerson(runId);
         for (;;) {
           if (signal?.aborted) return failure("tool-interrupted");
           await readStaleRemote();
-          const ready = runIds.filter((runId) =>
+          const settles = runIds.filter((runId) =>
             remoteIds.has(runId)
               ? remoteSettles(runId)
               : waitSettles(runId) && !awaitingOutput(runId),
           );
-          const done = waitFor === "any" ? ready.length > 0 : ready.length === runIds.length;
+          const onPerson =
+            waitFor === "all" && settles.length < runIds.length ? runIds.filter(waitsOnPerson) : [];
+          const ready = onPerson.length > 0 ? onPerson : settles;
+          const done =
+            onPerson.length > 0 ||
+            (waitFor === "any" ? ready.length > 0 : ready.length === runIds.length);
           const remaining = deadline - Date.now();
           if (done || remaining <= 0) {
             const settled: Array<unknown> = [];
             const withheld: Array<string> = [];
             let answerBytes = WAIT_ANSWER_ENVELOPE_BYTES;
-            for (const runId of ready) {
+            const entries = new Map<string, unknown>();
+            const waitingEntries = new Map<
+              string,
+              { readonly result: Record<string, unknown>; readonly isError?: boolean }
+            >();
+            const include = (runId: string, entry: Readonly<Record<string, unknown>>) => {
+              answerBytes += Buffer.byteLength(JSON.stringify(entry), "utf8");
+              entries.set(runId, entry);
+            };
+            // Helpers waiting on their person take their room first, so each
+            // keeps its request id however large the other replies are: the
+            // bare row of every one of them is set aside before any words, as
+            // `status` does, and each takes words only from what is left.
+            const order = [
+              ...ready.filter((runId) => waitsOnPerson(runId)),
+              ...ready.filter((runId) => !waitsOnPerson(runId)),
+            ];
+            const setAside = new Map<string, number>();
+            for (const runId of order) {
+              if (!waitsOnPerson(runId)) continue;
+              const remoteRead = remoteReads.get(runId)?.read;
+              setAside.set(
+                runId,
+                remoteIds.has(runId)
+                  ? remoteRead === undefined
+                    ? 0
+                    : remoteBareBytes(runId, remoteRead)
+                  : bareWaitingBytes(runId),
+              );
+            }
+            let reserved = [...setAside.values()].reduce((sum, each) => sum + each, 0);
+            const roomFor = (runId: string): number => {
+              reserved -= setAside.get(runId) ?? 0;
+              setAside.delete(runId);
+              return MAX_PROVIDER_TOOL_RESULT_BYTES - answerBytes - reserved;
+            };
+            for (const runId of order) {
               const remoteRead = remoteReads.get(runId)?.read;
               if (remoteIds.has(runId) && remoteRead !== undefined) {
-                const remote = remoteWaitEntry(
-                  runId,
-                  remoteRead,
-                  MAX_PROVIDER_TOOL_RESULT_BYTES - answerBytes,
-                );
-                if (remote.kind === "withheld") {
-                  withheld.push(runId);
-                  continue;
-                }
-                if (remote.kind === "settled") {
-                  const entry = { runId, ...remote.result };
-                  answerBytes += Buffer.byteLength(JSON.stringify(entry), "utf8");
-                  settled.push(entry);
-                }
+                const remote = remoteWaitEntry(runId, remoteRead, roomFor(runId));
+                if (remote.kind === "withheld") withheld.push(runId);
+                else if (remote.kind === "settled") include(runId, { runId, ...remote.result });
+                continue;
+              }
+              if (waitsOnPerson(runId)) {
+                const waiting = settleWait(runId, roomFor(runId));
+                if (waiting !== undefined) waitingEntries.set(runId, waiting);
+                include(runId, { runId, ...waiting?.result });
                 continue;
               }
               const run = childRun(runId);
@@ -1046,20 +1365,38 @@ export function createAgentsManagedTools(options: AgentsManagedToolsOptions): Ap
                 withheld.push(runId);
                 continue;
               }
-              const settledEntry = settleWait(runId);
+              const settledEntry = settleWait(
+                runId,
+                MAX_PROVIDER_TOOL_RESULT_BYTES - answerBytes - outputBytes,
+              );
               const admittedEntry =
                 settledEntry === undefined
                   ? undefined
                   : attachAdmittedStructuredOutput(run, settledEntry, stored);
-              const entry = {
-                runId,
-                ...admittedEntry?.result,
-              };
-              answerBytes += Buffer.byteLength(JSON.stringify(entry), "utf8");
-              settled.push(entry);
+              include(runId, { runId, ...admittedEntry?.result });
             }
+            for (const [runId, waiting] of waitingEntries) {
+              const before = Buffer.byteLength(
+                JSON.stringify({ runId, ...waiting.result }),
+                "utf8",
+              );
+              const withOutput = withEarlierOutput(
+                runId,
+                waiting,
+                MAX_PROVIDER_TOOL_RESULT_BYTES - answerBytes - WAIT_ENTRY_OVERHEAD_BYTES,
+              );
+              answerBytes -= before;
+              include(runId, { runId, ...withOutput.result });
+            }
+            for (const runId of ready) {
+              const entry = entries.get(runId);
+              if (entry !== undefined) settled.push(entry);
+            }
+            // Whenever a helper in this answer waits on its person, whether
+            // it cut the wait short or settled beside the others.
+            const answersForPerson = onPerson.length > 0 || ready.some(waitsOnPerson);
             return answer({
-              status: done ? "settled" : "still-running",
+              status: answersForPerson ? "waiting-on-person" : done ? "settled" : "still-running",
               waitFor,
               settled,
               pending: runIds.filter((runId) => !ready.includes(runId)),

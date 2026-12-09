@@ -30,6 +30,7 @@ import type { ProviderDriver } from "@octant/provider-sdk/driver";
 import type { SpendCeilingService } from "../spendCeilingService";
 import {
   OctantShield,
+  type ShieldHelperRuntime,
   type ShieldModelPort,
   type ShieldReviewPort,
   type ShieldTranscriptRecord,
@@ -128,6 +129,7 @@ export interface HostShield extends ShieldReviewPort {
   readonly shield: OctantShield;
   /** Whether Shield can run for a thread on this provider instance at all. */
   readonly availableFor: (providerInstanceId: ProviderInstanceId) => boolean;
+  readonly reviewsAsAuto: (threadId: string, runtime?: ShieldHelperRuntime) => boolean;
   /** The same reviewer route and model as enforcement, without making a model call. */
   readonly describe: (
     threadId: string,
@@ -142,6 +144,9 @@ export interface HostShield extends ShieldReviewPort {
   /** Where decisions show on a thread's transcript; set once the Code runtime exists. */
   readonly showDecisionsWith: (record: (input: ShieldTranscriptRecord) => void) => void;
 }
+
+/** A thread at Auto: Ask first with its reviewer answering. */
+const AUTO_ACCESS: ThreadAccess = { executionPolicy: "approval-gated", autoApprove: true };
 
 /**
  * Octant Shield as this host wires it, for Work and Code threads. It is the thread's
@@ -231,17 +236,31 @@ export function createHostShield(deps: HostShieldDependencies): HostShield {
   const shield = new OctantShield({
     ...(deps.brakeLimits === undefined ? {} : { brakeLimits: deps.brakeLimits }),
     facts: {
-      reviewing: (threadId) => {
+      reviewing: (threadId, asAuto, runtime) => {
         const subject = subjectOf(threadId);
         if (subject === undefined || subject.thread.lifecycle !== "active") return undefined;
-        const thread = subject.thread;
+        // A helper is reviewed through its own runtime's approvals, so
+        // whether Shield can run, and its model, come from that runtime.
+        const thread =
+          runtime !== undefined
+            ? {
+                ...subject.thread,
+                providerInstanceId: runtime.providerInstanceId,
+                modelId: runtime.modelId,
+              }
+            : subject.thread;
         const reviews = shieldReviewsPrompts({
           reviewer: deps.chosenReviewer?.(thread),
-          access: subject.access,
+          access: asAuto === true ? AUTO_ACCESS : subject.access,
           capabilities: {
+            // A helper's session carries no reviewer of the provider's own, so
+            // for it "the provider's own" means Shield, as on a provider
+            // without one.
             providerReview:
+              asAuto !== true &&
+              runtime === undefined &&
               deps.providerCapabilities(thread.providerInstanceId)?.harnessAutoReview ===
-              "supported",
+                "supported",
             providerSandbox: false,
             shield: availableFor(thread.providerInstanceId)
               ? { available: true }
@@ -322,6 +341,7 @@ export function createHostShield(deps: HostShieldDependencies): HostShield {
       };
     },
     review: (request) => shield.review(request),
+    reviewsAsAuto: (threadId, runtime) => shield.reviewsAsAuto(threadId, runtime),
     recordOnTranscript: (input) => {
       try {
         showDecision?.(input);
