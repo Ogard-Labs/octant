@@ -83,6 +83,14 @@ const IGNORED_DIRECTORIES = new Set([
  */
 export const KNOWN_ISLANDS: ReadonlyMap<string, string> = new Map([
   [
+    "apps/server/src/playbook/journalPlaybookStore.ts",
+    "Coordinator playbook records land one stack layer before the playbook service that builds this store in wiring/workspace.ts. Remove when that service is wired.",
+  ],
+  [
+    "packages/domain/src/playbookPolicy.ts",
+    "Pure playbook transitions, read only by the playbook store above until the playbook service reaches them from wiring/workspace.ts. Remove when that service is wired.",
+  ],
+  [
     "apps/desktop/src/browserDownloadSource.native-smoke.ts",
     "Isolated Electron main entry bundled by scripts/smoke-browser-download-source.ts for the CI-only native HTTPS redirect proof. Remove when the smoke is retired or this entry is imported by product code.",
   ],

@@ -1,0 +1,306 @@
+export type JsonSchemaValidationResult =
+  | { readonly ok: true }
+  | { readonly ok: false; readonly errors: ReadonlyArray<string> };
+
+/**
+ * Pure, dependency-free JSON Schema validator covering the structural subset
+ * used for structured turn outputs (`type`, `required`, `properties`,
+ * `additionalProperties`, `items`, `enum`, `const`, `minLength`, `maxLength`,
+ * `minimum`, `maximum`, `minItems`, `maxItems`, `anyOf`, `oneOf`).
+ */
+export function validateJsonAgainstSchema(
+  value: unknown,
+  schema: Readonly<Record<string, unknown>>,
+  path = "$",
+): JsonSchemaValidationResult {
+  const errors: string[] = [];
+  checkNode(value, schema, path, errors);
+  return errors.length === 0 ? { ok: true } : { ok: false, errors };
+}
+
+function checkNode(
+  value: unknown,
+  schema: Readonly<Record<string, unknown>>,
+  path: string,
+  errors: string[],
+): void {
+  if (errors.length >= 16) return;
+
+  if ("const" in schema && !deepEqual(value, schema.const)) {
+    errors.push(`${path}: expected constant ${JSON.stringify(schema.const)}.`);
+    return;
+  }
+
+  if (Array.isArray(schema.enum)) {
+    if (!schema.enum.some((entry) => deepEqual(value, entry))) {
+      errors.push(`${path}: value is not one of the allowed enum values.`);
+      return;
+    }
+  }
+
+  if (Array.isArray(schema.anyOf)) {
+    const matched = schema.anyOf.some(
+      (sub) => isRecord(sub) && validateJsonAgainstSchema(value, sub, path).ok,
+    );
+    if (!matched) {
+      errors.push(`${path}: value did not match any branch in anyOf.`);
+      return;
+    }
+  }
+
+  if (Array.isArray(schema.oneOf)) {
+    const matches = schema.oneOf.filter(
+      (sub) => isRecord(sub) && validateJsonAgainstSchema(value, sub, path).ok,
+    ).length;
+    if (matches !== 1) {
+      errors.push(`${path}: value must match exactly one branch in oneOf (matched ${matches}).`);
+      return;
+    }
+  }
+
+  const expectedType = schema.type;
+  if (expectedType !== undefined) {
+    const allowedTypes = Array.isArray(expectedType)
+      ? expectedType.filter((t): t is string => typeof t === "string")
+      : typeof expectedType === "string"
+        ? [expectedType]
+        : [];
+    if (allowedTypes.length > 0 && !allowedTypes.some((type) => matchesJsonType(value, type))) {
+      errors.push(`${path}: expected ${allowedTypes.join(" | ")}, got ${describeType(value)}.`);
+      return;
+    }
+  }
+
+  if (typeof value === "string") {
+    if (typeof schema.minLength === "number" && value.length < schema.minLength) {
+      errors.push(
+        `${path}: string length ${value.length} is less than minLength ${schema.minLength}.`,
+      );
+    }
+    if (typeof schema.maxLength === "number" && value.length > schema.maxLength) {
+      errors.push(`${path}: string length ${value.length} exceeds maxLength ${schema.maxLength}.`);
+    }
+  }
+
+  if (typeof value === "number") {
+    if (typeof schema.minimum === "number" && value < schema.minimum) {
+      errors.push(`${path}: ${value} is less than minimum ${schema.minimum}.`);
+    }
+    if (typeof schema.maximum === "number" && value > schema.maximum) {
+      errors.push(`${path}: ${value} exceeds maximum ${schema.maximum}.`);
+    }
+  }
+
+  if (Array.isArray(value)) {
+    if (typeof schema.minItems === "number" && value.length < schema.minItems) {
+      errors.push(
+        `${path}: array length ${value.length} is less than minItems ${schema.minItems}.`,
+      );
+    }
+    if (typeof schema.maxItems === "number" && value.length > schema.maxItems) {
+      errors.push(`${path}: array length ${value.length} exceeds maxItems ${schema.maxItems}.`);
+    }
+    if (isRecord(schema.items)) {
+      for (let i = 0; i < value.length; i += 1) {
+        checkNode(value[i], schema.items, `${path}[${i}]`, errors);
+      }
+    }
+  }
+
+  if (isRecord(value)) {
+    if (Array.isArray(schema.required)) {
+      for (const req of schema.required) {
+        if (typeof req === "string" && !(req in value)) {
+          errors.push(`${path}: missing required property "${req}".`);
+        }
+      }
+    }
+    const properties = isRecord(schema.properties) ? schema.properties : undefined;
+    for (const [key, propValue] of Object.entries(value)) {
+      const propSchema = properties?.[key];
+      if (isRecord(propSchema)) {
+        checkNode(propValue, propSchema, `${path}.${key}`, errors);
+      } else if (schema.additionalProperties === false) {
+        errors.push(`${path}: unexpected property "${key}".`);
+      } else if (isRecord(schema.additionalProperties)) {
+        checkNode(propValue, schema.additionalProperties, `${path}.${key}`, errors);
+      }
+    }
+  }
+}
+
+function matchesJsonType(value: unknown, type: string): boolean {
+  switch (type) {
+    case "null":
+      return value === null;
+    case "boolean":
+      return typeof value === "boolean";
+    case "string":
+      return typeof value === "string";
+    case "number":
+      return typeof value === "number" && Number.isFinite(value);
+    case "integer":
+      return typeof value === "number" && Number.isInteger(value);
+    case "array":
+      return Array.isArray(value);
+    case "object":
+      return isRecord(value);
+    default:
+      return true;
+  }
+}
+
+function describeType(value: unknown): string {
+  if (value === null) return "null";
+  if (Array.isArray(value)) return "array";
+  return typeof value;
+}
+
+function deepEqual(left: unknown, right: unknown): boolean {
+  if (Object.is(left, right)) return true;
+  if (Array.isArray(left) && Array.isArray(right)) {
+    return left.length === right.length && left.every((item, idx) => deepEqual(item, right[idx]));
+  }
+  if (isRecord(left) && isRecord(right)) {
+    const leftKeys = Object.keys(left);
+    const rightKeys = Object.keys(right);
+    return (
+      leftKeys.length === rightKeys.length &&
+      leftKeys.every((key) => key in right && deepEqual(left[key], right[key]))
+    );
+  }
+  return false;
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+/** The keywords `validateJsonAgainstSchema` enforces. */
+const CHECKED_SCHEMA_KEYWORDS: ReadonlySet<string> = new Set([
+  "type",
+  "required",
+  "properties",
+  "additionalProperties",
+  "items",
+  "enum",
+  "const",
+  "minLength",
+  "maxLength",
+  "minimum",
+  "maximum",
+  "minItems",
+  "maxItems",
+  "anyOf",
+  "oneOf",
+]);
+
+/** Keywords that describe a schema and change nothing a check would enforce. */
+const SCHEMA_ANNOTATIONS: ReadonlySet<string> = new Set([
+  "title",
+  "description",
+  "default",
+  "examples",
+  "$schema",
+  "$id",
+  "$comment",
+]);
+
+const JSON_TYPE_NAMES: ReadonlySet<string> = new Set([
+  "null",
+  "boolean",
+  "string",
+  "number",
+  "integer",
+  "array",
+  "object",
+]);
+
+/**
+ * Names, unique and sorted, every keyword in `schema` that
+ * `validateJsonAgainstSchema` would silently ignore: an unknown keyword, an
+ * array `items` (tuple form), and a keyword whose value the check would not
+ * apply exactly as written (`type: []`, `required: "name"`, `minimum: "5"`, a
+ * `properties` entry or `items` that is not a schema). Only schema
+ * positions are walked (the root, each `properties` value, an object `items` or
+ * `additionalProperties`, each `anyOf` and `oneOf` member), so a property named
+ * like a keyword is not reported. A saved schema that the check cannot enforce
+ * would otherwise accept results its author meant to refuse.
+ */
+export function unsupportedSchemaKeywords(
+  schema: Readonly<Record<string, unknown>>,
+): ReadonlyArray<string> {
+  const found = new Set<string>();
+  collectUnsupported(schema, found);
+  return [...found].toSorted();
+}
+
+function collectUnsupported(schema: Readonly<Record<string, unknown>>, found: Set<string>): void {
+  for (const [key, value] of Object.entries(schema)) {
+    if (SCHEMA_ANNOTATIONS.has(key)) continue;
+    if (!CHECKED_SCHEMA_KEYWORDS.has(key)) {
+      found.add(key);
+      continue;
+    }
+    if (!enforcedAsWritten(key, value)) found.add(key);
+  }
+  if (isRecord(schema.properties)) {
+    for (const property of Object.values(schema.properties)) {
+      if (isRecord(property)) collectUnsupported(property, found);
+    }
+  }
+  if (Array.isArray(schema.items)) found.add("items");
+  else if (isRecord(schema.items)) collectUnsupported(schema.items, found);
+  if (isRecord(schema.additionalProperties)) {
+    collectUnsupported(schema.additionalProperties, found);
+  }
+  for (const key of ["anyOf", "oneOf"] as const) {
+    const members = schema[key];
+    if (!Array.isArray(members)) continue;
+    for (const member of members) {
+      if (isRecord(member)) collectUnsupported(member, found);
+    }
+  }
+}
+
+/** Whether `validateJsonAgainstSchema` applies this keyword's value exactly as written. */
+function enforcedAsWritten(key: string, value: unknown): boolean {
+  switch (key) {
+    case "type":
+      return namesJsonTypes(value);
+    case "required":
+      return Array.isArray(value) && value.every((entry) => typeof entry === "string");
+    case "properties":
+      return isRecord(value) && Object.values(value).every(isRecord);
+    case "items":
+      return isRecord(value);
+    case "additionalProperties":
+      return typeof value === "boolean" || isRecord(value);
+    case "enum":
+      return Array.isArray(value);
+    case "minLength":
+    case "maxLength":
+    case "minItems":
+    case "maxItems":
+      return typeof value === "number" && Number.isInteger(value) && value >= 0;
+    case "minimum":
+    case "maximum":
+      return typeof value === "number" && Number.isFinite(value);
+    case "anyOf":
+    case "oneOf":
+      return Array.isArray(value) && value.length > 0 && value.every(isRecord);
+    default:
+      return true;
+  }
+}
+
+function namesJsonTypes(value: unknown): boolean {
+  if (typeof value === "string") return JSON_TYPE_NAMES.has(value);
+  if (Array.isArray(value)) {
+    return (
+      value.length > 0 &&
+      value.every((entry) => typeof entry === "string" && JSON_TYPE_NAMES.has(entry))
+    );
+  }
+  return false;
+}

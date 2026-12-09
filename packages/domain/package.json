@@ -17,6 +17,7 @@
     "./outside-driver-publisher-policy": "./src/outsideDriverPublisherPolicy.ts",
     "./linked-thread-policy": "./src/linkedThreadPolicy.ts",
     ".": "./src/index.ts",
+    "./playbook-policy": "./src/playbookPolicy.ts",
     "./chat-policy": "./src/chatPolicy.ts",
     "./chat-provider-fallback-policy": "./src/chatProviderFallbackPolicy.ts",
     "./chat-message-parts": "./src/chatMessageParts.ts",

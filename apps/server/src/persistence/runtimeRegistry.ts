@@ -605,6 +605,15 @@ import { registerTodoEvents } from "../todos/todoStore";
 import { registerOctantInstructionsEvents } from "../octantInstructions/octantInstructionsStore";
 import { registerProtectedFilesEvents } from "../protectedFilesService";
 import { registerMcpPlanReadOnlyEvents } from "../providers/mcpPlanReadOnlyService";
+import {
+  PLAYBOOK_EVENT_NAMES,
+  PlaybookDeleted,
+  PlaybookLimitsSet,
+  PlaybookRunSettled,
+  PlaybookRunStarted,
+  PlaybookRunStepChanged,
+  PlaybookSaved,
+} from "@octant/contracts/playbook";
 import { registerBlockedToolsEvents } from "../providers/blockedToolsService";
 import { registerCanvasExportFolderEvents } from "../canvas/canvasExportFolderEventStore";
 import { registerCanvasNetworkAccessEvents } from "../canvas/canvasNetworkAccessService";
@@ -799,6 +808,12 @@ export function createPhase1RuntimeRegistries(): Phase1RuntimeRegistries {
     .register(THREAD_GOAL_EVENT_NAMES.updated, 1, ThreadGoalUpdated)
     .register(ZEN_FOCUS_ZONE_EVENT_NAMES.updated, 1, ZenFocusZoneRecorded)
     .register(THREAD_PLAN_EVENT_NAMES.updated, 1, ThreadPlanUpdated)
+    .register(PLAYBOOK_EVENT_NAMES.saved, 1, PlaybookSaved)
+    .register(PLAYBOOK_EVENT_NAMES.deleted, 1, PlaybookDeleted)
+    .register(PLAYBOOK_EVENT_NAMES.runStarted, 1, PlaybookRunStarted)
+    .register(PLAYBOOK_EVENT_NAMES.runStepChanged, 1, PlaybookRunStepChanged)
+    .register(PLAYBOOK_EVENT_NAMES.runSettled, 1, PlaybookRunSettled)
+    .register(PLAYBOOK_EVENT_NAMES.limitsSet, 1, PlaybookLimitsSet)
     .register(NAVIGATOR_ASSISTANT_EVENT_NAMES.threadBound, 1, NavigatorAssistantThreadBound)
     .register("chat.deletion-requested@1", 1, ChatDeletionRequested)
     .register("chat.deleted@1", 1, ChatDeleted)
