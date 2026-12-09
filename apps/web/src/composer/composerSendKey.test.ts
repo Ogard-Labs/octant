@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   composerEnterIntent,
   composerSendHints,
+  pressesComposerChord,
   readComposerSendKey,
   sendNeedsMod,
   writeComposerSendKey,
@@ -96,6 +97,16 @@ describe("the composer's send key", () => {
     expect(
       composerEnterIntent(enter({ ctrl: true, shift: true }), "mod-enter", "x", true, defaults),
     ).toBe("send-other");
+  });
+
+  it("on a Mac, Control+Shift+Enter sends the first queued message now as ⌘⇧↩ does", () => {
+    const defaults = resolveKeybindings({}, true);
+    const sendNow = defaults.bindings.get("composer-send-queued-now");
+    expect(sendNow).toBeDefined();
+    if (sendNow === undefined) return;
+    expect(pressesComposerChord(enter({ ctrl: true, shift: true }), sendNow, true)).toBe(true);
+    expect(pressesComposerChord(enter({ ctrl: true, shift: true }), sendNow, false)).toBe(true);
+    expect(pressesComposerChord(enter({ ctrl: true }), sendNow, true)).toBe(false);
   });
 
   it("with ⌘↩ for multi-line prompts, Enter sends one line and breaks the line once the prompt has two", () => {

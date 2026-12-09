@@ -5363,17 +5363,26 @@ occurs to a person and the chord types nothing there. Reply detail's cycle moved
 the same way, from `Mod+Shift+D` to `Mod+Alt+R`, and Dictate from `Mod+Shift+M`
 to `Mod+Shift+D` (maintainer decision, 2026-12-07). On Apple hardware Option
 turns a letter into another character (Option+R types ®), so with Command and
-Option held the chord is read from the physical key; elsewhere the typed key
-counts, because Control+Alt is AltGr on many layouts.
+Option held the chord is read from the physical key, by its place on a US
+layout, so on AZERTY or Dvorak the chord sits where that letter is on QWERTY.
+Elsewhere the typed key counts, because Control+Alt is AltGr on many European
+layouts (Control+Alt+E types € on a German or Polish keyboard): there the three
+`Mod+Alt` chords type their character and run nothing, and the person records
+another chord in Settings › Keybindings. They keep their defaults on Windows
+and Linux because no plain `Control+Shift` letter is free there: the browser
+holds T, N, W, Q, O and P, the desktop menu R (force reload) and I (developer
+tools), a terminal C and V, and text editing Z and Y; reading AltGr's key by
+its place instead would run Zen whenever someone types €.
 
 The composer's five pickers open from the window: `Mod+Shift+M` the model
 picker, `Mod+Shift+E` the effort picker (the model picker on its Reasoning row),
 `Mod+Shift+A` access, `Mod+Shift+X` the worktree picker (Where) and
 `Mod+Shift+G` the branch picker (Where on its Start from list), following the
 reference product (maintainer decision, 2026-12-07). They answer anywhere in the
-window except the code editor, a terminal or a Browser page, and act on the
-composer that holds focus; else, unless a page covers the workspace, the one that
-held focus last; else the only one shown. A chord only opens its picker, and the
+window except the code editor, a terminal, a Browser page, a dialog or another
+text field, and act on the composer that holds focus; else, unless a page covers
+the workspace, the one that held focus last; else the only one shown. A pane's
+composer kept mounted but hidden behind a capture or an image never counts. A chord only opens its picker, and the
 person picks; a composer without that picker, or with it disabled, opens
 nothing and leaves the key alone. **Raise the effort level** and **Lower the
 effort level** step the same composer's reasoning level one step through the

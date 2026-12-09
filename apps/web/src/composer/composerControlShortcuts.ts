@@ -39,8 +39,23 @@ interface ComposerEntry {
 const composers = new Set<ComposerEntry>();
 let focusedLast: ComposerEntry | undefined;
 
+// A split workspace keeps a pane's composer mounted but hidden while a
+// browser capture or a generated image fills that pane; a chord must not
+// open a picker nobody can see.
 function mounted(entry: ComposerEntry): boolean {
-  return entry.root.current?.isConnected === true;
+  const root = entry.root.current;
+  return root?.isConnected === true && root.closest("[hidden], [inert]") === null;
+}
+
+// Typing in a dialog or another field keeps its keys: a picker opening behind
+// a modal dialog, or out of a search box, would take the press from it.
+function elsewhereTakesKeys(element: Element | null): boolean {
+  if (element === null || composerHolding(element) !== undefined) return false;
+  return (
+    element.closest(
+      '[role="dialog"], [role="alertdialog"], [aria-modal="true"], input, textarea, select, [contenteditable]:not([contenteditable="false"])',
+    ) !== null
+  );
 }
 
 function composerHolding(element: Element | null): ComposerEntry | undefined {
@@ -58,7 +73,7 @@ function composerHolding(element: Element | null): ComposerEntry | undefined {
  */
 function targetComposer(covered: boolean): ComposerEntry | undefined {
   const focused = composerHolding(document.activeElement);
-  if (focused !== undefined) return focused;
+  if (focused !== undefined) return mounted(focused) ? focused : undefined;
   if (covered) return undefined;
   if (focusedLast !== undefined && composers.has(focusedLast) && mounted(focusedLast)) {
     return focusedLast;
@@ -78,14 +93,15 @@ function onFocusIn(event: FocusEvent): void {
  * The window listener for the composer chords, installed once while any
  * composer is mounted. It skips a press another surface already took (a
  * paired Browser page prevents what it forwards), one that commits an input
- * method's text, a held key's repeat, and any press in the code editor or a
- * terminal, which keep their own keys.
+ * method's text, a held key's repeat, and any press in the code editor, a
+ * terminal, a dialog or another text field, which keep their own keys.
  */
 function onKeyDown(event: KeyboardEvent): void {
   if (keybindingsNow === undefined) return;
   if (event.defaultPrevented || event.isComposing || event.repeat) return;
   const target = event.target instanceof Element ? event.target : null;
   if (target?.closest(`.monaco-editor, [${TERMINAL_SURFACE_ATTRIBUTE}]`) != null) return;
+  if (elsewhereTakesKeys(target) || elsewhereTakesKeys(document.activeElement)) return;
   const actionId = matchKeybinding(keybindingsNow, event, isApplePlatform());
   const control = actionId === undefined ? undefined : CONTROL_OF[actionId];
   if (control === undefined) return;

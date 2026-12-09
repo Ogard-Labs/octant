@@ -29,11 +29,15 @@ function Shortcuts(props: { readonly covered?: boolean }) {
 }
 
 /** A composer's surface, as ThreadComposer draws one: a root its pickers join. */
-function Composer(props: { readonly name: string; readonly children?: ReactNode }) {
+function Composer(props: {
+  readonly name: string;
+  readonly hidden?: boolean;
+  readonly children?: ReactNode;
+}) {
   const root = useRef<HTMLDivElement>(null);
   const registry = useComposerControlRegistry(root);
   return (
-    <div ref={root}>
+    <div ref={root} hidden={props.hidden === true}>
       <ComposerControlProvider value={registry}>
         <textarea aria-label={`${props.name} prompt`} />
         {props.children}
@@ -174,6 +178,53 @@ describe("the composer chords", () => {
     prompt.focus();
     expect(press(prompt, "M")).toBe(true);
     expect(log).toEqual(["only:model"]);
+  });
+
+  it("a pane's hidden composer is never the one a chord opens", () => {
+    const log: Array<string> = [];
+    const tree = (hidden: boolean) => (
+      <>
+        <Shortcuts />
+        <button type="button">Elsewhere</button>
+        <Composer name="Pane" hidden={hidden}>
+          <Probe control="model" log={log} name="pane" />
+        </Composer>
+        <Composer name="Main">
+          <Probe control="model" log={log} name="main" />
+        </Composer>
+      </>
+    );
+    const view = render(tree(false));
+    screen.getByLabelText("Pane prompt").focus();
+    screen.getByRole("button", { name: "Elsewhere" }).focus();
+
+    // A capture fills the pane: its composer stays mounted, hidden.
+    view.rerender(tree(true));
+    expect(press(document.body, "M")).toBe(true);
+    expect(log).toEqual(["main:model"]);
+  });
+
+  it("the chord does nothing from an open dialog or another text field", () => {
+    const log: Array<string> = [];
+    render(
+      <>
+        <Shortcuts />
+        <div role="dialog" aria-modal="true">
+          <button type="button">Confirm</button>
+        </div>
+        <input aria-label="Search" />
+        <Composer name="Only">
+          <Probe control="model" log={log} name="only" />
+        </Composer>
+      </>,
+    );
+    const confirm = screen.getByRole("button", { name: "Confirm" });
+    confirm.focus();
+    expect(press(confirm, "M")).toBe(false);
+    const search = screen.getByLabelText("Search");
+    search.focus();
+    expect(press(search, "M")).toBe(false);
+    expect(log).toEqual([]);
   });
 
   it("a chord for a missing or disabled picker opens nothing", () => {

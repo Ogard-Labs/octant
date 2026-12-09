@@ -1,6 +1,7 @@
-import { eventRunsKeybinding } from "@octant/domain";
+import { isShadowedKeybinding, type OctantKeybindingActionId } from "@octant/domain";
 import { useCallback, useRef, type KeyboardEvent } from "react";
 import type { ComposerInputElement } from "../composer/ComposerInput";
+import { pressesComposerChord } from "../composer/composerSendKey";
 import { useKeybindings } from "../keybindings/useKeybindings";
 import { isApplePlatform } from "../platform";
 import { queuedMessageToSendNow } from "./ThreadMessageQueue";
@@ -39,14 +40,23 @@ export function useQueueComposerKeys(queue: ThreadMessageQueue): {
   ): boolean => {
     if (event.nativeEvent.isComposing || event.repeat) return false;
     const apple = isApplePlatform();
-    if (eventRunsKeybinding(keybindings, "composer-send-queued-now", event, apple)) {
+    // As in the send key, Control+Shift+Enter on a Mac does what ⌘⇧↩ does.
+    const runs = (actionId: OctantKeybindingActionId) => {
+      const bound = keybindings.bindings.get(actionId);
+      return (
+        bound !== undefined &&
+        !isShadowedKeybinding(keybindings, actionId) &&
+        pressesComposerChord(event, bound, apple)
+      );
+    };
+    if (runs("composer-send-queued-now")) {
       const messageId = queuedMessageToSendNow(queue, connectionLost);
       if (messageId === undefined) return false;
       event.preventDefault();
       void sendNow(messageId);
       return true;
     }
-    if (eventRunsKeybinding(keybindings, "composer-edit-queued", event, apple)) {
+    if (runs("composer-edit-queued")) {
       const input = event.currentTarget;
       if (input.selectionStart !== 0 || input.selectionEnd !== 0) return false;
       if (editLast.current?.() !== true) return false;

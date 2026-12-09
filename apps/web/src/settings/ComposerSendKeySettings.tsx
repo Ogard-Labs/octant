@@ -1,4 +1,6 @@
+import { useKeybindings } from "../keybindings/useKeybindings";
 import {
+  composerSendHints,
   useComposerSendKey,
   writeComposerSendKey,
   type ComposerSendKey,
@@ -13,11 +15,14 @@ import { SettingRow } from "./primitives";
  */
 export function ComposerSendKeySettings(props: { readonly focused: boolean }) {
   const sendKey = useComposerSendKey();
+  const { keybindings } = useKeybindings();
   const modEnter = isApplePlatform() ? "⌘↩" : "Ctrl+Enter";
+  // Named for ⌘↩ always on a prompt of two lines: the person's own chord.
+  const other = composerSendHints("mod-enter", "\n", isApplePlatform(), keybindings).other;
   return (
     <SettingRow
       description={`Send with Enter, with ${modEnter} once the prompt has more than one line, or always with ${modEnter}.`}
-      more={`While ${modEnter} sends, Enter starts a new line, and ${isApplePlatform() ? "⌘⇧↩" : "Ctrl+Shift+Enter"} sends the other way. Kept on this device only.`}
+      more={`While ${modEnter} sends, Enter starts a new line${other === undefined ? "" : `, and ${other} sends the other way`}. Kept on this device only.`}
       focused={props.focused}
       label="Send with"
       scope="app"
