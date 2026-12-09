@@ -56,6 +56,14 @@ import {
 const TOKEN_HEADER = "x-octant-browser-broker-token";
 const CONTEXT_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
+/** The desktop app's report of recordings that stopped taking frames on their own. */
+const RecordingEndedList = Schema.Struct({ ended: Schema.Array(Schema.Unknown) });
+const RecordingEndedEntry = Schema.Struct({
+  contextId: Schema.String.check(Schema.isPattern(CONTEXT_ID_PATTERN)),
+  reason: BrowserRecordingTruncation,
+  recordingId: Schema.optional(Schema.String),
+});
+
 export interface DesktopBrowserRuntimeOptions {
   readonly brokerUrl: string;
   readonly token: string;
@@ -691,29 +699,15 @@ export class DesktopBrowserRuntime implements BrowserRuntimePort {
   async #pollRecordingEnded(): Promise<void> {
     try {
       const payload = await this.#request<unknown>("/v1/contexts/recording-ended", {});
-      if (
-        typeof payload !== "object" ||
-        payload === null ||
-        !("ended" in payload) ||
-        !Array.isArray(payload.ended)
-      ) {
-        return;
-      }
-      for (const entry of payload.ended) {
-        if (typeof entry !== "object" || entry === null) continue;
-        const { contextId, reason, recordingId } = entry as {
-          contextId?: unknown;
-          reason?: unknown;
-          recordingId?: unknown;
-        };
-        if (typeof contextId !== "string" || !CONTEXT_ID_PATTERN.test(contextId)) continue;
-        if (!Schema.is(BrowserRecordingTruncation)(reason)) continue;
+      // Each entry is read on its own, so one malformed entry drops only itself.
+      const list = Schema.decodeUnknownOption(RecordingEndedList)(payload);
+      if (list._tag === "None") return;
+      for (const entry of list.value.ended) {
+        const decoded = Schema.decodeUnknownOption(RecordingEndedEntry)(entry);
+        if (decoded._tag === "None") continue;
+        const { contextId, reason, recordingId } = decoded.value;
         for (const listener of this.#recordingEndedListeners)
-          listener(
-            contextId as BrowserContextId,
-            reason,
-            typeof recordingId === "string" ? recordingId : undefined,
-          );
+          listener(contextId as BrowserContextId, reason, recordingId);
       }
     } catch {
       // The broker may be stopping. Ordinary availability checks own recovery.
