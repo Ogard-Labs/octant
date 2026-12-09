@@ -8,6 +8,8 @@ export interface PreviewImage {
   readonly url: string;
   /** Absent when the source does not know the size, as for a staged file read lazily. */
   readonly bytes?: number | undefined;
+  /** A video plays in the same frame; absent is a picture. */
+  readonly video?: boolean | undefined;
 }
 
 export function formatImageSize(bytes: number): string {
@@ -25,7 +27,7 @@ export interface ImagePreviewDialogProps {
 }
 
 /**
- * One image shown large over the window. Arrow keys move between the images of
+ * One image or video shown large over the window. Arrow keys move between the images of
  * the same message or composer; Escape and a press outside close it. The frame
  * keeps one size from image to image, so stepping never moves the caption.
  */
@@ -62,7 +64,14 @@ export default function ImagePreviewLightbox(props: ImagePreviewDialogProps) {
     >
       <div className="image-preview" ref={frame} tabIndex={-1}>
         <div className="image-preview__stage">
-          {current === undefined ? null : (
+          {current === undefined ? null : current.video === true ? (
+            <video
+              aria-label={current.name}
+              className="image-preview__image"
+              controls
+              src={current.url}
+            />
+          ) : (
             <img alt={current.name} className="image-preview__image" src={current.url} />
           )}
         </div>

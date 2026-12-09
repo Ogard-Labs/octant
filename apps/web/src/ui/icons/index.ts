@@ -33,6 +33,7 @@ import { ArrowDownRight16Regular } from "@fluentui/react-icons/headless/svg/arro
 import { ArrowDownload16Regular } from "@fluentui/react-icons/headless/svg/arrow-download";
 import { ArrowExit16Regular } from "@fluentui/react-icons/headless/svg/arrow-exit";
 import { ArrowForward16Regular } from "@fluentui/react-icons/headless/svg/arrow-forward";
+import { ArrowImport16Regular } from "@fluentui/react-icons/headless/svg/arrow-import";
 import {
   ArrowLeft12Regular,
   ArrowLeft16Regular,
@@ -804,6 +805,12 @@ export const Network = /* @__PURE__ */ makeIcon("network", {
 export const NotebookPen = /* @__PURE__ */ makeIcon("notebook-pen", {
   12: Notepad12Regular,
   16: Notepad16Regular,
+});
+// Content Octant did not write that a thread read: an arrow into a box. The
+// globe means the web, and the mark also covers command output, issues and
+// tool results.
+export const OutsideContent = /* @__PURE__ */ makeIcon("outside-content", {
+  16: ArrowImport16Regular,
 });
 export const Palette = /* @__PURE__ */ makeIcon("palette", {
   16: Color16Regular,

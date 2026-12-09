@@ -168,11 +168,12 @@
     a paired device has open, drawn only while the thread is marked (a
     maintainer's choice, 2026-11-14). In the thread's Environment panel, of
     every kind that has one, an "Outside content · read N times" row with a
-    Review action; its globe takes the strong ink only while the mark has
-    effect, that is below Full access. In the composer's bottom bar, a neutral
-    **Outside** pill with a 14px globe in the strong ink among the trailing
-    controls, only below Full access, named "This thread read outside
-    content, so risky actions ask first. See Environment." Neither opens a popover: both
+    Review action; its outside-content glyph takes the strong ink only while
+    the mark has effect, that is below Full access. In the composer's bottom
+    bar, the neutral **Outside content** status chip among the trailing
+    controls, only below Full access, named "Outside content, review", with
+    the tooltip "This thread read outside content, so risky actions ask
+    first. See Environment." Neither opens a popover: both
     open the one Review dialog. The mark is read when the thread opens and
     again when a turn starts or settles. Review ("Outside content in this
     thread") lists the sources in plain words with their counts and times (a

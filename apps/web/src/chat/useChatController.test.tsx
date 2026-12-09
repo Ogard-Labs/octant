@@ -2297,6 +2297,8 @@ function createMockClient(
     })),
     upload: vi.fn(),
     discard: vi.fn(),
+    attachment: vi.fn(),
+    attachmentThumbnail: vi.fn(),
     ...overrides,
   };
 }

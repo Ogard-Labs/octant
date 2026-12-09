@@ -715,21 +715,30 @@ Neither prompts.
 
 The thread itself says it is marked in two places, with no popover (a
 maintainer's choice, 2026-11-14). The Environment panel carries a calm row,
-"Outside content · read N times", with Review; its globe is in the strong ink
-only while the mark has effect, which is below Full access. In the composer's
-trailing control cluster a quiet neutral **Outside** pill (a hairline, the chip
-fill and no amber: it is a standing note, not a wait on the person) with a globe
-icon sits beside the context gauge, only below Full access, named "This thread
-read outside content, so risky actions ask first. See Environment."; it appears
-and goes with the mode or a clear, never while the person types. Both open one
-dialog, "Outside content in this thread": a neutral globe badge beside the title
-and single-sentence lead ("Risky actions ask you first while this thread holds
-content read from outside Octant."), structured source cards naming each source
-with its recorded timestamps and a read-count pill (`1 read`, `2 reads`), a
-concise secondary caveat that clearing confirms review without undoing what the
-model read and that new outside content marks the thread again, and a footer
-band with ghost **Cancel** and solid **Clear mark**. The mark stays
-server-owned: the renderer shows it and sends the existing clear.
+"Outside content · read N times", with Review; its outside-content glyph is in
+the strong ink only while the mark has effect, which is below Full access. In
+the composer's trailing control cluster the neutral status chip **Outside
+content** (20px tall, the soft fill, no border and no amber: it is a standing
+note, not a wait on the person) with the outside-content glyph, an arrow into a
+box, sits beside the context gauge, only below Full access. Its name is
+"Outside content, review" and its tooltip says why: "This thread read outside
+content, so risky actions ask first. See Environment."; it appears and goes
+with the mode or a clear, never while the person types. Both open one dialog,
+"Outside content in this thread": a neutral badge with the same glyph beside
+the title and single-sentence lead ("Risky actions ask you first while this
+thread holds content read from outside Octant."), structured source cards
+naming each source with its own glyph (the globe only for the web, a terminal
+for command output, a ticket for issues, and the outside-content glyph for a
+source with none), its recorded timestamps and a read-count pill (`1 read`,
+`2 reads`), a concise secondary caveat that clearing confirms review without
+undoing what the model read and that new outside content marks the thread
+again, and a footer band with an outlined way out and solid **Clear mark**.
+The way out reads **Keep asking** while the mark has effect and **Cancel** at
+Full access, where nothing asks. An approval's outside-content note names its
+sources in the same words; it sits inside a locked card
+([DESIGN.md](../../DESIGN.md#cards-above-the-composer)) and is drawn as it
+was. The mark stays server-owned: the renderer shows it and sends the existing
+clear.
 
 ## Choosing a subagent model in a prompt
 
@@ -1236,14 +1245,35 @@ interface text, and model choices stay in a bounded scrollable popup.
 Sent messages do not repeat an access caption; the underlying history remains
 authoritative.
 
-In desktop and web composers, staged file chips show a 12px file-type glyph
-beside the filename in Chat, Work, and Code. Use the document, code,
+In desktop and web composers, Chat, Work, and Code (new thread and follow-up)
+draw staged files in one attachment strip, and a sent message in each mode
+draws its files in the same strip. Each chip is a button named "Open <name>":
+a 16px file-type glyph or a 16px thumbnail beside the filename, 24px tall with
+an 8px inline inset in a composer, where a remove control named "Remove
+<name>" follows it. On a sent message a chip is 32px tall with a 24px
+thumbnail or glyph box and no remove control. Use the document, code,
 spreadsheet, archive, or image glyph for known filename extensions and the
 plain file glyph otherwise. Composers recognize the Code file explorer's
 code, document, and image extensions. The generic glyph fills the same space
-while the file-type glyph loads. An available image thumbnail takes the glyph's
-place. Long filenames truncate within the chip so its remove control stays
-reachable.
+while the file-type glyph loads. Long filenames truncate within the chip so
+its remove control stays reachable.
+
+Opening a chip uses only routes that already read the file: the staged file
+itself, the Chat or Code attachment read, and for a sent Work file the picture
+read. A sent picture's chip is drawn from the host's small picture in Chat and
+Work, and from the file in Code, read once for each file and not again when
+the thread refreshes; the viewer reads the file (in Work the host's large
+picture) when a chip opens, together with the strip's other pictures so it can
+step through them. A picture or video opens in the image viewer below. A text,
+code or Markdown file opens in the shared text or Markdown preview, cut at its
+first 200 KB. A PDF, or any other kind, opens a dialog that says Octant can't
+show it here and offers **Download** when the bytes can be read. The same
+dialog says "This window can't read the file." where no route reads it, as for
+a sent Work file that is not a picture. A file the host no longer has reads
+"(unavailable)" on its chip and in the chip's name and opens to "Octant no
+longer has this file."; one whose read failed opens to "Octant couldn't read
+this file.". Neither says anything about the file's kind. No route opens an
+attachment in the system's default app, so none is offered.
 
 ### Quotes, recalled prompts and large pastes
 
@@ -1393,8 +1423,8 @@ there. See [Start screen: New thread](start-screen.md#new-thread).
 
 ## Image preview
 
-An image attached in a composer, and an image on a sent message, is a button
-named "Preview <name>". It opens a modal lightbox on the shared dialog: one
+An image or video attached in a composer, and one on a sent message, is a
+button named "Open <name>". It opens a modal lightbox on the shared dialog: one
 frame 32px inside the window for every image, the image fitted inside it, its
 filename and size beneath, with "n of m" when the message has several. Arrow
 keys step between the images of that message or composer; Escape or a press

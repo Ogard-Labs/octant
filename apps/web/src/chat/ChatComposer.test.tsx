@@ -83,7 +83,7 @@ describe("ChatComposer", () => {
     files.forEach((file, index) => {
       expect(chips[index]).toHaveTextContent(file.displayName);
     });
-    const removeNotes = screen.getByRole("button", { name: "Remove notes.md attachment" });
+    const removeNotes = screen.getByRole("button", { name: "Remove notes.md" });
     await waitFor(() => {
       files.forEach((file, index) => {
         expect(chips[index]?.querySelector(`svg.octant-icon-${file.icon}`)).toHaveAttribute(
@@ -94,6 +94,44 @@ describe("ChatComposer", () => {
     });
     await user.click(removeNotes);
     expect(onRemoveAttachment).toHaveBeenCalledWith(files[0]?.id);
+  });
+
+  it("opens an attached picture in the viewer and a text file in the text preview", async () => {
+    const user = userEvent.setup();
+    const createObjectURL = vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:shot");
+    vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => undefined);
+    renderComposer({
+      pendingAttachments: [
+        {
+          id: decodeChatAttachmentId(crypto.randomUUID()),
+          displayName: "shot.png",
+          file: new File([new Uint8Array(4)], "shot.png", { type: "image/png" }),
+        },
+        {
+          id: decodeChatAttachmentId(crypto.randomUUID()),
+          displayName: "notes.txt",
+          file: new File(["first line"], "notes.txt", { type: "text/plain" }),
+        },
+      ],
+      onRemoveAttachment: vi.fn(),
+    });
+
+    const list = screen.getByRole("list", { name: "Attached files" });
+    expect(within(list).getAllByRole("listitem")[0]?.querySelector("img")).toHaveAttribute(
+      "src",
+      "blob:shot",
+    );
+    await user.click(screen.getByRole("button", { name: "Open shot.png" }));
+    expect(await screen.findByRole("dialog", { name: "Preview shot.png" })).toBeVisible();
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+
+    await user.click(screen.getByRole("button", { name: "Open notes.txt" }));
+    const preview = await screen.findByRole("dialog", { name: "notes.txt" }, { timeout: 10_000 });
+    expect(await within(preview).findByTestId("preview-viewer-text")).toHaveTextContent(
+      "first line",
+    );
+    createObjectURL.mockRestore();
   });
 
   it("holds a send while the host compacts the session, from Enter and from the button", async () => {

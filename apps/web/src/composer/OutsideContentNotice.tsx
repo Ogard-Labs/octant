@@ -3,7 +3,7 @@ import type {
   ThreadExternalContentSource,
   ThreadExternalContentState,
 } from "@octant/contracts/content-provenance";
-import { Globe } from "../ui/icons";
+import { OutsideContent } from "../ui/icons";
 import {
   createContext,
   lazy,
@@ -136,6 +136,7 @@ function OutsideContentOwner(props: OutsideContentThread & { readonly children: 
             <ReviewOutsideContentDialog
               busy={busy}
               client={client}
+              effective={!fullAccess}
               initial={reviewing}
               mode={mode}
               onClose={() => setReviewing(undefined)}
@@ -173,10 +174,12 @@ const MARK_TOOLTIP =
 
 /**
  * The mark in the composer's trailing control cluster while the mark has
- * effect: a quiet bordered pill with a warning-tinted globe and "Outside"
- * label. At Full access nothing shows. Callers that own the full-access state
- * may pass `fullAccess` directly; otherwise the mark reads the reported state
- * from `useReportOutsideContentFullAccess`.
+ * effect: the neutral status chip with the outside-content glyph and the words
+ * "Outside content". It was amber once, which read as a wait on the person,
+ * and its whole tooltip was its name; its name is now short and the tooltip
+ * says why. At Full access nothing shows. Callers that own the full-access
+ * state may pass `fullAccess` directly; otherwise the mark reads the reported
+ * state from `useReportOutsideContentFullAccess`.
  */
 export function ComposerOutsideContentMark(props: { readonly fullAccess?: boolean }) {
   const mark = useContext(OutsideContentMarkContext);
@@ -192,14 +195,15 @@ export function ComposerOutsideContentMark(props: { readonly fullAccess?: boolea
   return (
     <OctantTooltip label={MARK_TOOLTIP}>
       <OctantButton
-        aria-label={MARK_TOOLTIP}
-        className="outside-content-mark"
+        aria-label="Outside content, review"
+        className="octant-status-chip outside-content-mark"
+        data-tone="neutral"
         onClick={(event) => mark.review(event.currentTarget)}
         type="button"
         variant="bare"
       >
-        <Globe aria-hidden="true" className="outside-content-mark__icon" size={16} />
-        <span className="outside-content-mark__label">Outside</span>
+        <OutsideContent aria-hidden="true" className="outside-content-mark__icon" size={16} />
+        <span className="outside-content-mark__label">Outside content</span>
       </OctantButton>
     </OctantTooltip>
   );
@@ -207,7 +211,7 @@ export function ComposerOutsideContentMark(props: { readonly fullAccess?: boolea
 
 /**
  * The thread's Environment row while it carries the mark: how many times it
- * read outside content, and Review. The globe takes the warning ink only while
+ * read outside content, and Review. Its mark takes the strong ink only while
  * the mark has effect.
  */
 export function OutsideContentRow() {
@@ -219,7 +223,7 @@ export function OutsideContentRow() {
       className="outside-content-row"
       data-effective={mark.effective ? "true" : "false"}
     >
-      <Globe aria-hidden="true" className="outside-content-row__icon" size={16} />
+      <OutsideContent aria-hidden="true" className="outside-content-row__icon" size={16} />
       <span className="outside-content-row__text">
         Outside content · read {mark.reads === 1 ? "once" : `${String(mark.reads)} times`}
       </span>

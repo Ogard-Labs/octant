@@ -62,6 +62,17 @@ export interface ChatClient {
   execute(command: ChatCommand): Promise<ChatCommandResult>;
   upload(input: ChatAttachmentUpload): Promise<ChatAttachment>;
   discard(input: ChatAttachmentDiscard): Promise<ChatAttachment>;
+  /**
+   * An attachment's bytes, from the thread that holds it. The host serves a
+   * type a model does not take natively as a byte stream, never as itself.
+   */
+  attachment(input: ChatAttachmentDiscard): Promise<Blob>;
+  /**
+   * The host's small picture of an image attachment, made from its pixels
+   * behind the attachment's own check. A transcript draws its chips from this,
+   * so it does not fetch every original to show a thumbnail.
+   */
+  attachmentThumbnail(input: ChatAttachmentDiscard): Promise<Blob>;
   subscribe(
     threadId: ChatThreadId,
     afterSequence: number,
@@ -216,6 +227,36 @@ export function createChatClient(options: ChatClientOptions): ChatClient {
         },
         decodeHostAnswer(ChatAttachment),
       );
+    },
+    async attachment(input) {
+      const response = await requestRaw(
+        fetch,
+        new URL(
+          `/api/chat/attachments/${encodeURIComponent(input.attachmentId)}`,
+          options.baseUrl,
+        ).toString(),
+        {
+          method: "GET",
+          headers: { ...headers, "x-octant-chat-thread-id": String(input.threadId) },
+        },
+      );
+      if (!response.ok) await rejectFailure(response);
+      return response.blob();
+    },
+    async attachmentThumbnail(input) {
+      const response = await requestRaw(
+        fetch,
+        new URL(
+          `/api/chat/attachments/${encodeURIComponent(input.attachmentId)}/picture?size=small`,
+          options.baseUrl,
+        ).toString(),
+        {
+          method: "GET",
+          headers: { ...headers, "x-octant-chat-thread-id": String(input.threadId) },
+        },
+      );
+      if (!response.ok) await rejectFailure(response);
+      return response.blob();
     },
     subscribe(threadId, afterSequence, signal) {
       const url = new URL(

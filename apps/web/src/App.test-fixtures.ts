@@ -321,6 +321,8 @@ export function chats(options: { readonly threadProjectId?: string } = {}): Chat
   const createdThread = { ...oldThread, id: createdChatThreadId, title: "Exact created chat" };
   let created = false;
   return {
+    attachment: vi.fn(async () => new Blob()),
+    attachmentThumbnail: vi.fn(async () => new Blob()),
     // A host from before thread windows: the client falls back to the whole read.
     threadWindow: vi.fn(async () => {
       throw new ChatClientFailure({ category: "unsupported", message: "Not found." }, 404);

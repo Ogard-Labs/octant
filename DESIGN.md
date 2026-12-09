@@ -956,6 +956,9 @@ family has no glyph for takes the nearest meaning it has (see commits below).
 **One glyph per meaning.** Each export of the module is a meaning, and no two
 exports register the same drawing:
 
+- Content read from outside Octant: an arrow into a box (`OutsideContent`), on
+  the composer's mark, the Environment row and the Review badge. A source in
+  Review keeps its own glyph, so the globe stays the web.
 - Issues, GitHub's and Linear's alike: the ticket (`Ticket`). An issue's state
   keeps its own status glyph.
 - The globe (`Globe`) is the web: the Browser, a web page, content that came
@@ -2516,8 +2519,13 @@ narrowest pane's width.
   a browser it is the glass surface (floor, thick tint, blur); in the desktop app
   it is the float colour at 96%.
 - **Top row**: the frameless prompt (and any attachment or extension chips above
-  it). The prompt and its placeholder are at the transcript size on a line of
-  1.4 times it, to the nearest 2px (20px at Medium). When a follow-up suggestion
+  it). Attachments sit in the shared attachment strip, the same in Chat, Work
+  and Code and on a sent message: each chip is a button named "Open <name>"
+  with a 16px glyph or thumbnail, 24px tall with an 8px inline inset in a
+  composer (where "Remove <name>" follows it) and 32px with a 24px thumbnail
+  box on a message
+  ([thread view](docs/design/thread-view.md#composer-behavior)). The prompt
+  and its placeholder are at the transcript size on a line of 1.4 times it, to the nearest 2px (20px at Medium). When a follow-up suggestion
   is shown, a quiet monospace `Tab` cap sits at the prompt's trailing edge,
   completely clear of the bottom control bar.
 - **Bottom bar** (`.composer-row`, inside the box): 28px controls
@@ -2535,8 +2543,9 @@ narrowest pane's width.
   - Under an **active thread**, attach, the model pill (provider glyph, name,
     reasoning level, and chevron on a soft resting fill), and the
     labeled approval pill (icon, mode name, and chevron) anchor the left side;
-    the quiet warning-bordered **Outside** pill (only while the thread holds
-    outside content below Full access), the compact context gauge with rounded
+    the neutral **Outside content** status chip (20px, the outside-content
+    glyph, no border and no warning ink; only while the thread holds outside
+    content below Full access), the compact context gauge with rounded
     percentage (`21%`), voice, Stop, and Send anchor the right side. Checkout
     context (server threads) and `ThreadInfo` remain in `.composer-under` only
     when present.

@@ -1,0 +1,41 @@
+/* An attachment opened from its chip. Text takes the reading measure and
+   scrolls inside the dialog; the edge is the shared float's. Loaded with the
+   dialog's own chunk. */
+.attachment-file-dialog--text {
+  --octant-dialog-width: 720px;
+}
+
+.attachment-file-dialog__title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.attachment-file-dialog__body {
+  display: grid;
+  gap: var(--oct-space-2);
+  min-height: 0;
+  margin-top: var(--oct-space-3);
+}
+
+.attachment-file-dialog__body > .preview-viewer {
+  max-height: min(480px, calc(100dvh - 240px));
+  margin: 0;
+  overflow: auto;
+  padding: var(--oct-space-3);
+  border-radius: var(--oct-radius-md);
+  background: var(--oct-fg-soft);
+}
+
+.attachment-file-dialog__body > .preview-viewer--text {
+  font-family: var(--oct-font-mono);
+  font-size: var(--oct-text-xs);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.attachment-file-dialog__note {
+  margin: 0;
+  color: var(--oct-meta);
+  font-size: var(--oct-text-xs);
+}

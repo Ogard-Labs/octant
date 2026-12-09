@@ -3420,30 +3420,10 @@ html[data-octant-density="compact"] .sidebar-navigation__thread {
   border: 0;
 }
 
-/* Attached images: the chip and its remove control are the system's; only
-   the thumbnail and the name's ellipsis are this surface's own. */
-.work-composer-adapter__attachment {
-  max-width: 240px;
-}
-
 /* Outside a composer frame (the Work overview quick-start form) the chips row
    aligns with the field instead of taking a frame gutter it does not have. */
-form > .work-composer-adapter__attachments {
+form > .attachment-strip.work-composer-adapter__attachments {
   padding: 0 0 var(--oct-space-2);
-}
-
-.work-composer-adapter__attachment-thumb {
-  width: 18px;
-  height: 18px;
-  border-radius: 4px;
-  object-fit: cover;
-  background: var(--oct-fg-soft);
-}
-
-.work-composer-adapter__attachment-name {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .create-from-issue-control {

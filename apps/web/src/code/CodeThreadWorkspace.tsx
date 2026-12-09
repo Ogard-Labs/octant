@@ -84,7 +84,7 @@ import { ThreadInfo } from "../composer/ThreadInfo";
 import { draftWithNote } from "../threadNotes/ThreadNotes";
 import { useDelayedForceStop } from "../composer/useDelayedForceStop";
 import { ComposerAttachButton } from "../composer/ComposerAttachButton";
-import { ComposerAttachmentIcon } from "../composer/ComposerAttachmentIcon";
+import { AttachmentStrip } from "../composer/AttachmentStrip";
 import {
   composerStashContextValues,
   recoveredComposerThreadDraft,
@@ -3802,39 +3802,25 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
                   </ul>
                 ) : null}
                 <TrackerReferenceComposerHints draft={draft} />
-                {attachments.staged.length === 0 ? null : (
-                  <div className="code-thread-workspace__attachments" aria-label="Attached files">
-                    {attachments.staged.map(({ previewUrl, reference }) => (
-                      <span
-                        className="chip min-w-0 code-thread-workspace__attachment"
-                        key={reference.attachmentId}
-                      >
-                        {previewUrl === "" ? (
-                          <ComposerAttachmentIcon name={reference.displayName} />
-                        ) : (
-                          <img
-                            alt={reference.displayName}
-                            className="code-thread-workspace__attachment-thumb"
-                            src={previewUrl}
-                          />
-                        )}
-                        <span className="code-thread-workspace__attachment-name">
-                          {reference.displayName}
-                        </span>
-                        <OctantButton
-                          aria-label={`Remove ${reference.displayName}`}
-                          className="chip-x shrink-0 window-no-drag"
-                          disabled={queuePreparing || messageQueue.busy || messageQueue.uncertain}
-                          onClick={() => attachments.remove(reference.attachmentId)}
-                          type="button"
-                          variant="bare"
-                        >
-                          <X aria-hidden="true" size={12} />
-                        </OctantButton>
-                      </span>
-                    ))}
-                  </div>
-                )}
+                <AttachmentStrip
+                  attachments={attachments.staged.map(({ file, previewUrl, reference }) => ({
+                    id: String(reference.attachmentId),
+                    name: reference.displayName,
+                    mediaType: reference.mediaType,
+                    ...(previewUrl === "" ? {} : { url: previewUrl }),
+                    bytes: reference.byteLength,
+                    read: async () => file,
+                  }))}
+                  label="Attached files"
+                  onRemove={(id) => {
+                    const staged = attachments.staged.find(
+                      ({ reference }) => String(reference.attachmentId) === id,
+                    );
+                    if (staged !== undefined) attachments.remove(staged.reference.attachmentId);
+                  }}
+                  placement="composer"
+                  removeDisabled={queuePreparing || messageQueue.busy || messageQueue.uncertain}
+                />
               </>
             }
             label={{

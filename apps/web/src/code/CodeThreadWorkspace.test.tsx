@@ -3106,6 +3106,11 @@ describe("CodeThreadWorkspace", () => {
 
     expect(await screen.findByAltText("pasted.png")).toBeInTheDocument();
     expect(putAttachment).toHaveBeenCalledOnce();
+    // The staged picture is a button with a name, and it opens the viewer.
+    await user.click(screen.getByRole("button", { name: "Open pasted.png" }));
+    expect(await screen.findByRole("dialog", { name: "Preview pasted.png" })).toBeVisible();
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
 
     await user.click(screen.getByRole("button", { name: "Send follow-up" }));
     // The turn names what the host answered with, never bytes the composer held.

@@ -47,6 +47,7 @@ import {
   type UsageResumeThreadState,
   type WorkAccess,
   type WorkAttachmentId,
+  type WorkAttachmentReference,
   type WorkRequest,
   type WorkThread,
   type WorkThreadId,
@@ -197,6 +198,8 @@ import { PathMentionTypeahead } from "../code/CodePathMentionPicker";
 import { selectedModelReadsImages, useWorkComposerImages } from "./composer/useWorkComposerImages";
 import { useSeesImages } from "../harness/useSeesImages";
 import { DescribedImagesNote } from "../harness/DescribedImagesNote";
+import { SentAttachmentStrip } from "../composer/SentAttachmentStrip";
+import { attachmentOpenKind } from "../composer/attachmentOpenKind";
 import { threadImageOfferKey, type ThreadImageVerdict } from "../composer/threadImageOffers";
 import { useThreadImageOffers } from "../composer/useThreadImageOffers";
 import { WorkImageAttachmentChips } from "./composer/WorkImageAttachmentChips";
@@ -565,6 +568,40 @@ function withNewestWorkTurns(
     offerEarlier: current.offerEarlier || hasEarlier,
     ...rewound,
   };
+}
+
+/**
+ * A sent Work message's files, each a chip that opens what it names. Work
+ * serves a sent file back only as the picture the host makes of an image, so a
+ * picture opens in the viewer and any other file says this window cannot read
+ * it. The transcript showed none of them before.
+ */
+function WorkSentAttachments(props: {
+  readonly attachments: ReadonlyArray<WorkAttachmentReference> | undefined;
+  readonly client: Pick<WorkTurnClient, "attachmentPicture"> | undefined;
+  readonly threadId: WorkThreadId;
+}) {
+  const { attachments, client, threadId } = props;
+  const entries = useMemo(
+    () =>
+      (attachments ?? []).map((attachment) => {
+        const reads =
+          client !== undefined &&
+          attachmentOpenKind(attachment.displayName, attachment.mediaType) === "picture";
+        return {
+          id: String(attachment.attachmentId),
+          name: attachment.displayName,
+          mediaType: attachment.mediaType,
+          bytes: attachment.byteLength,
+          read: reads ? () => client.attachmentPicture(threadId, attachment, "large") : undefined,
+          thumbnail: reads
+            ? () => client.attachmentPicture(threadId, attachment, "small")
+            : undefined,
+        };
+      }),
+    [attachments, client, threadId],
+  );
+  return <SentAttachmentStrip attachments={entries} />;
 }
 
 /**
@@ -3709,6 +3746,11 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
                               text={row.entry.text}
                               threadMentionIds={row.turn.threadMentionIds}
                               trackerMentions={row.turn.trackerMentions}
+                            />
+                            <WorkSentAttachments
+                              attachments={row.turn.attachments}
+                              client={props.turnClient}
+                              threadId={props.threadId}
                             />
                           </div>
                           {row.at === undefined ? null : (
