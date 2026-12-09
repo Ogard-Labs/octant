@@ -2921,6 +2921,11 @@ describe("canvas routes", () => {
       const html =
         "<!doctype html><html><head></head><body><script>window.ready = 1;</script></body></html>";
       const pageDigest = connectorAppPageDigest(html);
+      // A page and result that each fit their own bound, but not together once
+      // the island encodes the result again.
+      const bigHtml = `<!doctype html><html><head></head><body>${"x".repeat(5_000_000)}</body></html>`;
+      const bigDigest = connectorAppPageDigest(bigHtml);
+      const quotedResult = JSON.stringify({ text: '"'.repeat(1_000_000) });
       let strict = false;
       const readers = new Set<string>();
       const findConnectorApp = makeConnectorAppSource({
@@ -2946,6 +2951,12 @@ describe("canvas routes", () => {
                   status: "succeeded",
                   connectorApp: { pageDigest: "0".repeat(64) },
                 },
+                {
+                  toolCallId: "call-big",
+                  toolName: "forecast",
+                  status: "succeeded",
+                  connectorApp: { pageDigest: bigDigest },
+                },
               ],
             },
           ] as never,
@@ -2966,7 +2977,23 @@ describe("canvas routes", () => {
                 resultJson: undefined,
                 leftOut: ["result"],
               } as never)
-            : undefined,
+            : key.toolCallId === "call-big"
+              ? ({
+                  pageDigest: bigDigest,
+                  html: bigHtml,
+                  extensionId: "weather",
+                  componentId: "mcp",
+                  packageVersion: "1.0.0",
+                  serverName: "weather",
+                  toolName: "forecast",
+                  resourceUri: "ui://weather/forecast",
+                  domains: { connect: [], resource: [], frame: [] },
+                  permissions: [],
+                  inputJson: '{"city":"Oslo"}',
+                  resultJson: quotedResult,
+                  leftOut: [],
+                } as never)
+              : undefined,
         strict: () => strict,
       });
       const route = createRevisionRoute(new CanvasProjection(), { findConnectorApp });
@@ -3018,6 +3045,16 @@ describe("canvas routes", () => {
           })
         )?.app.serverName,
       ).toBe("weather");
+      // A part the served page cannot carry is named before the page is asked for.
+      const big = await ask("call-big", true);
+      expect(big.leftOut).toEqual(["result"]);
+      const bigPage = await route(
+        new Request(`http://127.0.0.1${big.page as string}`, {
+          method: "GET",
+          headers: { "sec-fetch-dest": "iframe" },
+        }),
+      );
+      expect(bigPage?.status).toBe(200);
       // A stored row the step does not name is never served.
       expect((await ask("call-stale", true)).kind).toBe("unavailable");
 

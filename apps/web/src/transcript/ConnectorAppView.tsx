@@ -228,7 +228,8 @@ export default function ConnectorAppView(props: {
       </div>
       {app.strict && state.kind !== "running" ? (
         <p className="connector-app__note">
-          Strict is on, so the app waits for Run and has no network.
+          Strict is on, so the app waits for Run and its page may name no domain. In a browser a
+          running page is not network-contained: if it loads another page, that page is not.
         </p>
       ) : null}
       {leftOut === undefined ? null : <p className="connector-app__note">{leftOut}</p>}

@@ -151,6 +151,7 @@ import {
   isConnectorAppRunGrant,
   renderCanvasDesignPage,
   renderConnectorAppPage,
+  type CanvasConnectorAppRunGrant,
   type CanvasDesignRunTickets,
 } from "./canvas/canvasDesignPage";
 import type { CanvasNetworkAccessService } from "./canvas/canvasNetworkAccessService";
@@ -3545,18 +3546,30 @@ async function issueConnectorAppRun(
   }
   if (found === undefined) return unavailable("That app is not kept in this thread.");
   const { app, strict } = found;
+  const grant: CanvasConnectorAppRunGrant = {
+    kind: "connector-app",
+    html: app.html,
+    inputJson: app.inputJson,
+    resultJson: app.resultJson,
+    domains: app.domains,
+    permissions: app.permissions,
+    strict,
+    platform: input.platform,
+    ...(input.scheme === undefined ? {} : { scheme: input.scheme }),
+  };
+  // The served page must fit what the remote gateway carries, and the island
+  // re-encodes the input and result, so a part can be left out here although
+  // it was kept. The fit is decided now, so the row says what the app lacks.
+  const fitted = renderConnectorAppPage(grant).leftOut;
+  const leftOut = (["input", "result"] as const).filter(
+    (part) => app.leftOut.includes(part) || fitted.includes(part),
+  );
   const page = input.run
     ? canvasDesignPagePath(
         tickets.issue({
-          kind: "connector-app",
-          html: app.html,
-          inputJson: app.inputJson,
-          resultJson: app.resultJson,
-          domains: app.domains,
-          permissions: app.permissions,
-          strict,
-          platform: input.platform,
-          ...(input.scheme === undefined ? {} : { scheme: input.scheme }),
+          ...grant,
+          inputJson: leftOut.includes("input") ? undefined : grant.inputJson,
+          resultJson: leftOut.includes("result") ? undefined : grant.resultJson,
         }),
       )
     : undefined;
@@ -3565,7 +3578,7 @@ async function issueConnectorAppRun(
     serverName: app.serverName,
     resourceUri: app.resourceUri,
     pageBytes: Buffer.byteLength(app.html, "utf8"),
-    leftOut: app.leftOut,
+    leftOut,
     strict,
     permissions: app.permissions,
     hosts: strict ? [] : connectorAppDeclaredHosts(app.domains),

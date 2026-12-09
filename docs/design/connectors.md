@@ -442,7 +442,11 @@ with the call and draws it under the tool row
   ([Canvas HTML frames threat model](../security/canvas-html-frames-threat-model.md#frame-tiers)).
   The frame's `allow` attribute names exactly the declared permissions.
 - **Gate.** The app runs as soon as its page loads (maintainer decision,
-  2026-12-07). In Strict it waits behind **Run** and has no network. **Stop**
+  2026-12-07). In Strict it waits behind **Run** and its policy names no
+  domain. A browser frame is not network-contained, as for a running design
+  (a page that navigates itself or opens a WebRTC peer is not held by its
+  policy), and the Strict note says so; the desktop app's prototype host is.
+  **Stop**
   sits outside the frame. The row names the server and says the app is
   outside content.
 

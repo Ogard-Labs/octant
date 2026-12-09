@@ -689,7 +689,8 @@ turn's app. Such a row is never grouped into a run of reads and searches. A
 quiet line above the frame names the server and says the app is outside
 content ("App from weather · outside content"), and says when the call's
 input, result or both were too large to give the app. The app runs as soon as
-it opens; in Strict a note says it waits for **Run** and has no network, and
+it opens; in Strict a note says it waits for **Run**, that its page may name
+no domain, and that a browser frame is not network-contained, and
 **Run** starts it. **Stop**, outside the frame, unloads it. The frame's height
 follows the page's own size messages within the running tier's bounds; a page
 that loads a second page or floods the window stops with a note. A host that
