@@ -171,6 +171,25 @@ the same condition as the app, and unsigned when the app is. The zip stays the
 only artifact the update feed lists; the disk image is a download, never an
 update source. Octant Nightly builds no disk image.
 
+Browser [passkeys](browser-profiles.md#passkeys) need a provisioning profile
+only a maintainer holds, given to packaging as the optional
+`OCTANT_PASSKEY_PROVISIONING_PROFILE` (a file path) beside the signing
+credentials. Without it a build is signed exactly as before. Packaging reads
+the profile's entitlements with `security cms -D` and `plutil`; for Stable
+alone, and only when the profile authorizes `<TEAM_ID>.app.octant.desktop.webauthn`,
+it embeds the profile at `Contents/embedded.provisionprofile` before signing
+and gives the app bundle's own signature, and no nested payload's, the
+application and team identifiers and that Keychain group. When the profile
+also grants Apple's browser passkey entitlement
+(`com.apple.developer.web-browser.public-key-credential`), the app bundle
+alone carries that too. The runtime manifest then names the group
+(`octantPasskeyKeychainGroup`) and, with the entitlement, says
+`octantSystemPasskeys: true`; a profile that authorizes neither leaves both
+out and prints that passkeys are off. The system passkey sheet's module
+(`electron-webauthn`, MIT) ships with its Apple Silicon native addon
+(`objc-js`, MIT) unpacked from the archive and signed as a nested payload
+with the shared entitlements.
+
 GitHub's latest release carries the public download link,
 `https://github.com/Ogard-Labs/octant/releases/latest/download/Octant-darwin-arm64.dmg`.
 Only stable may hold it once the first stable release exists; until then the

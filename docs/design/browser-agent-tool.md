@@ -1184,7 +1184,9 @@ needed.
   **Review login form** names the selected fields and exact submission/return
   sites before separate **Fill selected fields** and **Submit sign-in form**
   actions. Filled/authentication-required outcomes do not mean signed-in.
-  MFA, CAPTCHA, passkeys and ambiguous forms remain manual. Cancellation before
+  MFA, CAPTCHA and ambiguous forms remain manual; a
+  [passkey](browser-profiles.md#passkeys) is finished by the person at the
+  macOS prompt. Cancellation before
   native commit prevents it; after start, the receipt states possible/completed
   effect, not undo. Exact approved SSO hops keep the same task/profile with a
   bounded top-frame/view-only admission, without widening agent origins. Its
