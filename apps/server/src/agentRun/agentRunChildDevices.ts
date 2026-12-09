@@ -8,6 +8,7 @@ import type {
   ToolActionApproval,
   ToolActionAuthority,
 } from "@octant/contracts";
+import { decidesCodeEffectsByApproval, isDeviceLifecycleKind } from "@octant/domain";
 import {
   createCodeAppManagedTools,
   type CodeAndroidToolPort,
@@ -114,6 +115,32 @@ export interface ChildDeviceToolInput extends ChildCodeToolInput {
   readonly describe: (effect: CodeDeviceApprovalEffect, thread: CodeThread) => string;
   /** The commit the child's worktree stands on, proven for this call; undefined refuses it. */
   readonly head: (threadId: string) => Promise<string | undefined>;
+  /**
+   * The parent thread's Strict, read at each call. Outside it, booting,
+   * shutting down, recording and rotating show no card, as on the parent's own
+   * tool. Absent, or unreadable, reads as Strict.
+   */
+  readonly strict?: () => boolean;
+}
+
+/** Whether a helper's device effect of this kind runs with no card: a lifecycle effect outside Strict. */
+function lifecycleOutsideStrict(
+  input: Pick<ChildDeviceToolInput, "strict">,
+  thread: CodeThread,
+  kind: string | undefined,
+): boolean {
+  if (kind === undefined || !isDeviceLifecycleKind(kind)) return false;
+  if (!decidesCodeEffectsByApproval(thread.executionPolicy)) return false;
+  return !strictNow(input);
+}
+
+/** The parent's Strict now; absent or unreadable counts as Strict. */
+function strictNow(input: Pick<ChildDeviceToolInput, "strict">): boolean {
+  try {
+    return input.strict?.() !== false;
+  } catch {
+    return true;
+  }
 }
 
 /** The parts a child's device tool shares whichever platform it drives. */
@@ -121,12 +148,16 @@ function deviceTool(
   input: ChildDeviceToolInput,
   toolName: typeof APPLE | typeof ANDROID,
   build: (device: {
-    readonly context: (approval?: ToolActionApproval) => Promise<
+    readonly context: (
+      approval?: ToolActionApproval,
+      kind?: string,
+    ) => Promise<
       | {
           readonly thread: CodeThread;
           readonly folder: string;
           readonly head: string;
           readonly approvalValid: boolean;
+          readonly outsideStrict: boolean;
         }
       | undefined
     >;
@@ -170,17 +201,22 @@ function deviceTool(
   });
   const built = build({
     own,
-    context: async (approval) => {
+    context: async (approval, kind) => {
       const thread = threadNow();
       const head = thread === undefined ? undefined : await input.head(host.runId);
       if (thread === undefined || head === undefined) return undefined;
+      // Read once here, after the awaits, so the effect runs on the Strict it was judged by.
+      const outsideStrict = lifecycleOutsideStrict(input, thread, kind);
+      // A one-use answer is spent by this call whatever else lets it run, so
+      // one given under Strict cannot be reused after Strict turns back on.
+      const answered =
+        approval?.kind === "approved" && approved.delete(String(approval.approvalId));
       return {
         thread,
         folder: child.folder,
         head,
-        approvalValid:
-          host.executionPolicy === "full-access" ||
-          (approval?.kind === "approved" && approved.delete(String(approval.approvalId))),
+        approvalValid: host.executionPolicy === "full-access" || outsideStrict || answered,
+        outsideStrict,
       };
     },
     booted: async (deviceId) => {
@@ -210,6 +246,7 @@ function deviceTool(
     uuid: input.uuid,
     executeOperation: unavailable,
     terminal: { read: unavailable },
+    ...(input.strict === undefined ? {} : { strict: () => strictNow(input) }),
     deviceApproval: {
       request: async (effect, signal) => {
         const thread = threadNow();
@@ -332,8 +369,9 @@ export function childAppleTools(
         readonly checkoutId: CodeThread["checkoutId"];
       },
       approval?: ToolActionApproval,
+      kind?: string,
     ): Promise<AppleExecutionContext | undefined> => {
-      const facts = await device.context(approval);
+      const facts = await device.context(approval, kind);
       return facts === undefined
         ? undefined
         : {
@@ -345,6 +383,7 @@ export function childAppleTools(
             sourceRevision: facts.head,
             executionPolicy: facts.thread.executionPolicy,
             approvalValid: approval === undefined || facts.approvalValid,
+            ...(facts.outsideStrict ? { outsideStrict: true } : {}),
           };
     };
     const stateOf = (context: AppleExecutionContext, id: string | undefined) =>
@@ -358,7 +397,7 @@ export function childAppleTools(
       },
       execute: async (_window, request: AppleActionRequest) => {
         const startedAt = new Date().toISOString();
-        const context = await contextFor(request, request.approval);
+        const context = await contextFor(request, request.approval, request.kind);
         if (context === undefined) return undefined;
         const before = stateOf(context, request.simulatorId);
         const boots =
@@ -526,8 +565,9 @@ export function childAndroidTools(
         readonly checkoutId: CodeThread["checkoutId"];
       },
       approval?: ToolActionApproval,
+      kind?: string,
     ): Promise<AndroidExecutionContext | undefined> => {
-      const facts = await device.context(approval);
+      const facts = await device.context(approval, kind);
       return facts === undefined
         ? undefined
         : {
@@ -538,6 +578,7 @@ export function childAndroidTools(
             artifactRoot,
             executionPolicy: facts.thread.executionPolicy,
             approvalValid: approval === undefined || facts.approvalValid,
+            ...(facts.outsideStrict ? { outsideStrict: true } : {}),
           };
     };
     const port: CodeAndroidToolPort = {
@@ -547,7 +588,7 @@ export function childAndroidTools(
         return context === undefined ? undefined : android.discover(request, context);
       },
       execute: async (_window, request) => {
-        const context = await contextFor(request, request.approval);
+        const context = await contextFor(request, request.approval, request.kind);
         if (context === undefined) return undefined;
         const id = String(request.emulatorId);
         const before = android

@@ -149,6 +149,26 @@ describe("a child's image generation", () => {
     expect((child.jobs as { enqueue: ReturnType<typeof vi.fn> }).enqueue).not.toHaveBeenCalled();
   });
 
+  it("makes a picture with no card outside its parent's Strict, and asks on the parent's card under it", async () => {
+    let strict = false;
+    const child = input();
+    const enqueue = vi.fn(async () => ({ id: "a0000000-0000-4000-8000-000000000003" }));
+    const tools = childImageTools({
+      ...child,
+      jobs: { ...(child.jobs as object), enqueue } as never,
+      strict: () => strict,
+    });
+    const offer = (child.offers as { offer: ReturnType<typeof vi.fn> }).offer;
+    await tools?.execute(call("octant_create_image", { prompt: "A lighthouse" }));
+    expect(offer).not.toHaveBeenCalled();
+    expect(enqueue).toHaveBeenCalledTimes(1);
+
+    strict = true;
+    await tools?.execute(call("octant_create_image", { prompt: "A lighthouse" }));
+    expect(offer).toHaveBeenCalledTimes(1);
+    expect(enqueue).toHaveBeenCalledTimes(1);
+  });
+
   it("cannot save or revise a picture it did not make", async () => {
     const child = input();
     const tools = childImageTools({

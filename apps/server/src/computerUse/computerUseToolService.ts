@@ -1227,10 +1227,22 @@ export function createComputerUseToolService(options: {
         "unavailable",
         "Computer use is unavailable for this task's current authority.",
       );
-    return options.leases.extend(owner, minutes, async (request) => {
-      const summary = `Keep ${DESKTOP_LABEL} on ${request.provider.displayName.slice(0, 128)} running ${request.byMinutes} more minutes, until ${request.expiresAt}, for "${options.threadTitle(owner).slice(0, 100)}"?`;
-      return (await ask(summary, signal)) === "approved" ? "approved" : "declined";
-    });
+    // Strict that cannot be read counts as Strict, so the extension asks.
+    let outsideStrict = false;
+    try {
+      outsideStrict = options.strict?.(owner) === false;
+    } catch {
+      outsideStrict = false;
+    }
+    return options.leases.extend(
+      owner,
+      minutes,
+      async (request) => {
+        const summary = `Keep ${DESKTOP_LABEL} on ${request.provider.displayName.slice(0, 128)} running ${request.byMinutes} more minutes, until ${request.expiresAt}, for "${options.threadTitle(owner).slice(0, 100)}"?`;
+        return (await ask(summary, signal)) === "approved" ? "approved" : "declined";
+      },
+      outsideStrict,
+    );
   }
 
   /**

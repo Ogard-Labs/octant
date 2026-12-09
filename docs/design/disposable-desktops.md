@@ -350,8 +350,10 @@ lease anyway.
   when computer use is turned off. Ending always destroys the desktop.
 - Every lease has a hard expiry. A person may extend it up to the recipe
   maximum. An agent may extend a host-local lease of its own thread up to that
-  maximum, under the rules acquiring one follows (Plan refuses, Full access
-  proceeds, and anything below asks in the thread); an agent cannot extend a
+  maximum: Plan refuses, Full access proceeds, outside Strict any other level
+  proceeds too, and under Strict anything below Full access asks in the
+  thread (Octant's own tools show no card outside Strict; maintainer
+  decision, 2026-12-07); an agent cannot extend a
   billed lease, nor one that runs off this machine (maintainer request,
   2026-11-12). The host asks the driver to move the
   provider-side expiry first and accepts the extension only when the driver

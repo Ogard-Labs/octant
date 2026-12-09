@@ -163,6 +163,44 @@ describe("a Code child's Simulators", () => {
     expect(service.executed).toEqual([]);
   });
 
+  it("boot with no card outside the parent's Strict, still ask before a test, and ask under Strict or when Strict is unreadable", async () => {
+    const service = appleService();
+    const ask = vi.fn(async (_input: { readonly summary: string }) => "approved" as const);
+    let strict: () => boolean = () => false;
+    const tools = apple({ ...input({ ask }), strict: () => strict() }, service);
+    expect(
+      await tools?.execute(call("octant_apple", { operation: "boot", simulatorId: DEVICE })),
+    ).toMatchObject({ isError: false });
+    expect(ask).not.toHaveBeenCalled();
+    expect(service.executed[0]).toMatchObject({
+      kind: "boot",
+      context: { executionPolicy: "approval-gated", approvalValid: true, outsideStrict: true },
+    });
+    // What runs the project's code still follows the level.
+    await tools?.execute(
+      call("octant_apple", {
+        operation: "test",
+        projectPath: "App.xcodeproj",
+        scheme: "App",
+        simulatorId: DEVICE,
+      }),
+    );
+    expect(ask).toHaveBeenCalledTimes(1);
+    expect(service.executed[1]?.context["outsideStrict"]).toBeUndefined();
+
+    strict = () => true;
+    await tools?.execute(call("octant_apple", { operation: "boot", simulatorId: DEVICE }));
+    expect(ask).toHaveBeenCalledTimes(2);
+    strict = () => {
+      throw new Error("Strict is unreadable");
+    };
+    await tools?.execute(call("octant_apple", { operation: "boot", simulatorId: DEVICE }));
+    expect(ask).toHaveBeenCalledTimes(3);
+    expect(
+      service.executed.slice(2).every((entry) => entry.context["outsideStrict"] === undefined),
+    ).toBe(true);
+  });
+
   it("are shut down when the run ends, unless something else had already booted them", async () => {
     const service = appleService();
     const child = input();

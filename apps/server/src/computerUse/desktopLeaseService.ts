@@ -368,8 +368,15 @@ export interface DesktopLeaseService {
       readonly confirm?: (
         request: DesktopExtensionConfirmation,
       ) => Promise<"approved" | "declined">;
-      /** An agent's turn as it runs now, which may sit below its thread's posture. */
-      readonly turn?: { readonly executionPolicy: ProviderExecutionPolicy };
+      /**
+       * An agent's turn as it runs now, which may sit below its thread's
+       * posture, and whether its thread ran outside Strict when the extension
+       * was asked for, where it asks nothing. Absent reads as Strict.
+       */
+      readonly turn?: {
+        readonly executionPolicy: ProviderExecutionPolicy;
+        readonly outsideStrict?: boolean;
+      };
     },
   ) => Promise<DesktopLeaseExtendResult>;
   /**
@@ -1726,6 +1733,7 @@ export function createDesktopLeaseService(
       expiresAt: Date.parse(lease.expiresAt),
       maximumExpiresAt: Date.parse(lease.maximumExpiresAt),
       byMinutes: caller.byMinutes,
+      ...(caller.turn?.outsideStrict === true ? { outsideStrict: true } : {}),
     });
   }
 
@@ -2451,6 +2459,8 @@ export interface LeasedComputerUsePort {
     owner: ComputerUseOwner,
     byMinutes: number,
     confirm: (request: DesktopExtensionConfirmation) => Promise<"approved" | "declined">,
+    /** Whether the owner's thread runs outside Strict; absent reads as Strict. */
+    outsideStrict?: boolean,
   ) => Promise<ComputerControlResult>;
 }
 
@@ -2542,14 +2552,17 @@ export function createLeasedComputerUsePort(
           return { kind: "refused", reason: sent.reason, message: LEASE_REFUSAL_MESSAGE };
       }
     },
-    extend: async (owner, byMinutes, confirm) => {
+    extend: async (owner, byMinutes, confirm, outsideStrict) => {
       const caller = callerOf(owner);
       if (caller === undefined) return unbound;
       const extended = await service.extend({
         ...caller,
         byMinutes,
         confirm,
-        turn: { executionPolicy: owner.executionPolicy },
+        turn: {
+          executionPolicy: owner.executionPolicy,
+          ...(outsideStrict === true ? { outsideStrict } : {}),
+        },
       });
       return extended.status === "extended"
         ? { kind: "extended", expiresAt: extended.lease.expiresAt }

@@ -178,11 +178,13 @@ export type DesktopLeaseExtensionDecision =
 
 /**
  * Nobody extends past the recipe maximum. A person extends any lease. An
- * agent extends only a host-local one, under the rules acquiring one
- * follows: Plan refuses, Full access proceeds, and anything below asks in
- * the thread. It never extends a lease that bills or runs off this machine:
- * more time there is more of the person's money, or more time somewhere the
- * host may not be able to end.
+ * agent extends only a host-local one: Plan refuses, Full access proceeds,
+ * and outside Strict any other level proceeds too, as at Full access, since
+ * Octant's own tools show no card outside Strict (maintainer decision,
+ * 2026-12-07); under Strict anything below Full access asks in the thread.
+ * It never extends a lease that bills or runs off this machine: more time
+ * there is more of the person's money, or more time somewhere the host may
+ * not be able to end.
  */
 export function decideDesktopLeaseExtension(input: {
   readonly actor: EventActor["kind"];
@@ -192,6 +194,8 @@ export function decideDesktopLeaseExtension(input: {
   readonly expiresAt: number;
   readonly maximumExpiresAt: number;
   readonly byMinutes: number;
+  /** The agent's thread runs outside Strict; absent reads as Strict. */
+  readonly outsideStrict?: boolean;
 }): DesktopLeaseExtensionDecision {
   const person = input.actor === "local-user" || input.actor === "remote-device";
   if (!person) {
@@ -205,7 +209,8 @@ export function decideDesktopLeaseExtension(input: {
   }
   const expiresAt = input.expiresAt + input.byMinutes * 60_000;
   if (expiresAt > input.maximumExpiresAt) return { kind: "refused", reason: "beyond-maximum" };
-  if (person || input.executionPolicy === "full-access") return { kind: "allowed", expiresAt };
+  if (person || input.executionPolicy === "full-access" || input.outsideStrict === true)
+    return { kind: "allowed", expiresAt };
   return { kind: "ask", asks: "in-thread", expiresAt };
 }
 
