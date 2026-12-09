@@ -1,6 +1,6 @@
 import { decodeProjectId } from "@octant/contracts";
 import { describe, expect, it } from "vitest";
-import { githubPullRequestUrl } from "./githubPullRequestUrl";
+import { githubPullRequestUrl, projectRepositoryHost } from "./githubPullRequestUrl";
 
 const projectId = decodeProjectId("10000000-0000-4000-8000-000000000001");
 
@@ -14,6 +14,30 @@ describe("githubPullRequestUrl", () => {
         number: 12,
       }),
     ).toBe("https://github.com/octant/octant.app/pull/12");
+  });
+
+  it("Open on GitHub opens the pull request on the Project's Enterprise host", () => {
+    const projects = [
+      {
+        id: String(projectId),
+        connectedRepository: {
+          host: "github.acme.example:8443",
+          owner: "octant",
+          repository: "app",
+        },
+      },
+    ];
+    const identity = { projectId, repositoryOwner: "octant", repositoryName: "app", number: 7 };
+
+    expect(githubPullRequestUrl(identity, projectRepositoryHost(projects, projectId))).toBe(
+      "https://github.acme.example:8443/octant/app/pull/7",
+    );
+    expect(githubPullRequestUrl(identity, projectRepositoryHost([], projectId))).toBe(
+      "https://github.com/octant/app/pull/7",
+    );
+    for (const host of ["user@github.acme.example", "github.acme.example/x", "GITHUB.COM", ""]) {
+      expect(githubPullRequestUrl(identity, host)).toBeUndefined();
+    }
   });
 
   it("refuses an identity that would not decode or would leave github.com", () => {

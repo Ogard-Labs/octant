@@ -64,7 +64,7 @@ import { ShellSidebar, type ShellSidebarProps } from "../shell/ShellSidebar";
 import { resolveRailPins } from "../shell/SidebarRail";
 import { useRailPinSetter } from "../shell/useRailPinSetter";
 import type { countSidebarTiles } from "../shell/sidebarTileCounts";
-import { githubPullRequestUrl } from "../threadBoard/githubPullRequestUrl";
+import { githubPullRequestUrl, projectRepositoryHost } from "../threadBoard/githubPullRequestUrl";
 import { exportThreadBundle, type resolveThreadExportClient } from "../thread/threadExport";
 import { ThreadVideoArchiveConfirmation } from "../thread/ThreadVideoArchiveConfirmation";
 import type { ThreadVideoArchiveDownload } from "@octant/contracts/thread-export";
@@ -462,7 +462,10 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
       ...codeThreadCoordinatorActions(actions),
       onOpenPullRequest: actions.selectProjectPullRequestIdentity,
       onOpenPullRequestOnGithub: (identity) => {
-        const url = githubPullRequestUrl(identity);
+        const url = githubPullRequestUrl(
+          identity,
+          projectRepositoryHost(allProjects, identity.projectId),
+        );
         if (url !== undefined) openExternalUrl(hostBridge, url);
       },
       onMoveToProject: (threadId, title, projectId) => {

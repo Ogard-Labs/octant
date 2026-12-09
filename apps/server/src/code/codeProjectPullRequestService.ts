@@ -1891,6 +1891,7 @@ export class CodeProjectPullRequestService {
               projectName: project.name,
               repositoryOwner: decodeRepositoryOwner(identity.owner),
               repositoryName: decodeRepositoryName(identity.name),
+              ...(identity.host === "github.com" ? {} : { host: identity.host }),
             };
       },
     );

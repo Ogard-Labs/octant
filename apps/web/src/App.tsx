@@ -325,7 +325,7 @@ import {
   PullRequestCatalogContext,
   buildPullRequestCatalog,
 } from "./code/PullRequestReferenceCatalog";
-import { githubPullRequestUrl } from "./threadBoard/githubPullRequestUrl";
+import { githubPullRequestUrl, projectRepositoryHost } from "./threadBoard/githubPullRequestUrl";
 import { useDesktopWindowAuthority } from "./shell/useDesktopWindowAuthority";
 import { buildInboxAttentionItems, inboxWaitingThreadIds } from "./inbox/inboxModel";
 import {
@@ -6763,7 +6763,10 @@ function LaunchedShell(
     identity: ThreadBoardPullRequestIdentity,
     explicitThreadId?: CodeThreadId,
   ): void {
-    const url = githubPullRequestUrl(identity);
+    const url = githubPullRequestUrl(
+      identity,
+      projectRepositoryHost(projectController.allProjects, identity.projectId),
+    );
     if (url === undefined) return;
     if (activeMode === "chat") return;
     closeWorkspaceReaders();
@@ -6814,7 +6817,10 @@ function LaunchedShell(
   }
 
   function copyPullRequestLink(identity: ThreadBoardPullRequestIdentity): void {
-    const url = githubPullRequestUrl(identity);
+    const url = githubPullRequestUrl(
+      identity,
+      projectRepositoryHost(projectController.allProjects, identity.projectId),
+    );
     if (url === undefined) return;
     void navigator.clipboard?.writeText(url).catch(() => undefined);
   }
@@ -6856,7 +6862,10 @@ function LaunchedShell(
     openAsTab: openPullRequestAsTab,
     ...(activeMode === "chat" ? {} : { openInBrowser: openPullRequestInBrowser }),
     openInSystemBrowser: (identity) => {
-      const url = githubPullRequestUrl(identity);
+      const url = githubPullRequestUrl(
+        identity,
+        projectRepositoryHost(projectController.allProjects, identity.projectId),
+      );
       if (url !== undefined) openExternalUrl(props.hostBridge, url);
     },
     copyLink: copyPullRequestLink,

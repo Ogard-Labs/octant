@@ -314,7 +314,9 @@ describe("createCodeHomeForgeRead", () => {
     );
     expect(result).toMatchObject({ status: "ready" });
     if (result.status !== "ready") return;
-    expect(result.records.map((entry) => entry.record.id)).toEqual(["octant-dev/octant#9"]);
+    expect(result.records.map((entry) => entry.record)).toEqual([
+      expect.objectContaining({ id: "octant-dev/octant#9", host }),
+    ]);
   });
 
   it("counts only the signed-in person's own closures and releases", async () => {

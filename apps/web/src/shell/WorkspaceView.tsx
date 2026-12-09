@@ -235,7 +235,7 @@ import {
   pullRequestCatalogKey,
 } from "../code/PullRequestReferenceCatalog";
 import { openExternalUrl } from "./openExternalUrl";
-import { githubPullRequestUrl } from "../threadBoard/githubPullRequestUrl";
+import { githubPullRequestUrl, projectRepositoryHost } from "../threadBoard/githubPullRequestUrl";
 import type { AppleToolchainClient } from "@octant/client-runtime/apple-toolchain-client";
 import type { WorkPromotionController } from "../work/useWorkPromotionController";
 import type { CodeThreadProviderChoice } from "../code/codeThreadCreate";
@@ -3858,7 +3858,10 @@ function threadPullRequestProps(
     onOpenThreadPage: (url: string) => openExternalUrl(hostBridge, url),
     ...(open === undefined ? {} : { onOpenThreadPullRequest: open }),
     onOpenThreadPullRequestOnGithub: (identity: ThreadBoardPullRequestIdentity) => {
-      const url = githubPullRequestUrl(identity);
+      const url = githubPullRequestUrl(
+        identity,
+        projectRepositoryHost(props.projects, identity.projectId),
+      );
       if (url !== undefined) openExternalUrl(hostBridge, url);
     },
   };

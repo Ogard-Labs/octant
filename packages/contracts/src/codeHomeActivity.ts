@@ -3,6 +3,7 @@ import { NonEmptyTrimmedString, STRICT_DECODE_OPTIONS } from "./schemaPrimitives
 import { CodeThreadId } from "./code";
 import { UtcTimestamp } from "./events";
 import { GithubRepositoryName, GithubRepositoryOwner } from "./githubCatalogue";
+import { GithubRepositoryHost } from "./githubOnboarding";
 import { OctantMode } from "./modes";
 import { ProjectId } from "./projects";
 
@@ -175,6 +176,8 @@ export const ActivityRecord = Schema.Union([
     repositoryName: GithubRepositoryName,
     number: PositiveInt,
     mergedBy: GithubActorLogin,
+    /** The repository's GitHub host when it is not github.com. */
+    host: Schema.optional(GithubRepositoryHost),
     /** The linked thread that witnessed it; absent on forge-resolved rows. */
     threadId: Schema.optional(CodeThreadId),
     projectId: Schema.optional(ProjectId),
@@ -189,6 +192,8 @@ export const ActivityRecord = Schema.Union([
     number: PositiveInt,
     /** The pull request proved to have closed it; forge rows may not know. */
     closingPullRequest: Schema.optional(ActivityClosingPullRequest),
+    /** The repository's GitHub host when it is not github.com. */
+    host: Schema.optional(GithubRepositoryHost),
     /** The linked thread that witnessed it; absent on forge-resolved rows. */
     threadId: Schema.optional(CodeThreadId),
     projectId: Schema.optional(ProjectId),
@@ -199,11 +204,16 @@ export const ActivityRecord = Schema.Union([
     id: NonEmptyTrimmedString,
     label: NonEmptyTrimmedString,
     tag: NonEmptyTrimmedString,
+    // The source trusts a release link only on its repository's own host.
     url: Schema.Trimmed.check(
       Schema.isNonEmpty(),
-      Schema.makeFilter((value) => value.startsWith("https://github.com/"), {
-        description: "a github.com release link",
-      }),
+      Schema.makeFilter(
+        (value) => {
+          const host = /^https:\/\/([^/@]+)\//.exec(value)?.[1];
+          return host !== undefined && Schema.is(GithubRepositoryHost)(host);
+        },
+        { description: "a release link on a GitHub host" },
+      ),
     ),
   }),
   Schema.Struct({

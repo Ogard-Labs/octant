@@ -774,7 +774,7 @@ function recordActions(
       return (
         <>
           <ExternalLink
-            href={`https://github.com/${record.repositoryOwner}/${record.repositoryName}/pull/${record.number}`}
+            href={`https://${record.host ?? "github.com"}/${record.repositoryOwner}/${record.repositoryName}/pull/${record.number}`}
             onOpenExternal={props.onOpenExternal}
           >
             {record.repositoryOwner}/{record.repositoryName}#{record.number}
@@ -796,14 +796,14 @@ function recordActions(
       return (
         <>
           <ExternalLink
-            href={`https://github.com/${record.repositoryOwner}/${record.repositoryName}/issues/${record.number}`}
+            href={`https://${record.host ?? "github.com"}/${record.repositoryOwner}/${record.repositoryName}/issues/${record.number}`}
             onOpenExternal={props.onOpenExternal}
           >
             {record.repositoryOwner}/{record.repositoryName}#{record.number}
           </ExternalLink>
           {record.closingPullRequest === undefined ? null : (
             <ExternalLink
-              href={`https://github.com/${record.closingPullRequest.repositoryOwner}/${record.closingPullRequest.repositoryName}/pull/${record.closingPullRequest.number}`}
+              href={`https://${record.host ?? "github.com"}/${record.closingPullRequest.repositoryOwner}/${record.closingPullRequest.repositoryName}/pull/${record.closingPullRequest.number}`}
               onOpenExternal={props.onOpenExternal}
             >
               closed by {record.closingPullRequest.repositoryName}#

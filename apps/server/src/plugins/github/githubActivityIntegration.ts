@@ -183,6 +183,7 @@ function forgeRecordOf(
         repositoryName,
         number: row.number,
         mergedBy: row.mergedBy,
+        ...(host === "github.com" ? {} : { host }),
       });
     }
     if (row.kind === "issues-closed") {
@@ -194,6 +195,7 @@ function forgeRecordOf(
         repositoryOwner,
         repositoryName,
         number: row.number,
+        ...(host === "github.com" ? {} : { host }),
       });
     }
     if (!isCanonicalReleaseHref(row.url, repositoryKey, host)) return undefined;

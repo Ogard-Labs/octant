@@ -36,6 +36,31 @@ describe("code home activity contracts", () => {
     ).toMatchObject({ mergedBy: "github-actions[bot]" });
   });
 
+  it("keeps an Enterprise repository's host on its records and release links", () => {
+    expect(decodeActivityRecord({ ...mergedRecord, host: "github.acme.example" })).toMatchObject({
+      host: "github.acme.example",
+    });
+    const release = {
+      kind: "releases-published",
+      occurredAt: "2026-08-22T08:00:00.000Z",
+      id: "octant/octant/releases/7",
+      label: "v1",
+      tag: "v1",
+    } as const;
+    expect(
+      decodeActivityRecord({
+        ...release,
+        url: "https://github.acme.example/octant/octant/releases/tag/v1",
+      }),
+    ).toMatchObject({ url: "https://github.acme.example/octant/octant/releases/tag/v1" });
+    for (const url of ["http://github.com/x", "https://user@github.com/x", "https://1.2.3.4/x"]) {
+      expect(() => decodeActivityRecord({ ...release, url })).toThrow();
+    }
+    expect(() =>
+      decodeActivityRecord({ ...mergedRecord, host: "github.acme.example/x" }),
+    ).toThrow();
+  });
+
   it.each(["not a login", "octocat[bot", "octocat[bot][bot]", "[bot]octocat", "octocat[app]"])(
     "refuses a merger login that is not a GitHub actor (%s)",
     (mergedBy) => {

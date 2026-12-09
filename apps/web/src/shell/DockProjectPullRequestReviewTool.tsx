@@ -50,6 +50,8 @@ export interface DockProjectPullRequestReviewToolProps {
   ) => Promise<CodeProjectPullRequestDetailView>;
   /** `page` is the wide reading pane; `side-panel` is the same reading view in one column. */
   readonly layout?: "dock" | "page" | "side-panel";
+  /** The Project's GitHub host, for the link shown before the detail loads; github.com when absent. */
+  readonly repositoryHost?: string;
   readonly updatedAt?: string;
   readonly onOpenLinkedThread?: (thread: CodeProjectPullRequestLinkedThread) => void;
   readonly onOpenChat?: (detail: CodeProjectPullRequestDetailObserved) => void;
@@ -125,6 +127,7 @@ function detailStateProvisional(state: DetailState): boolean {
 function provisionalViewFromFact(
   query: CodeProjectPullRequestDetailQuery,
   fact: HeldPullRequestFact,
+  host: string,
 ): CodeProjectPullRequestDetailView {
   const pullRequestState =
     fact.state === "draft" ||
@@ -135,7 +138,7 @@ function provisionalViewFromFact(
       : "open";
   const repo = `${query.repositoryOwner}/${query.repositoryName}`;
   const url =
-    githubPullRequestUrl(query) ?? `https://github.com/${repo}/pull/${String(query.number)}`;
+    githubPullRequestUrl(query, host) ?? `https://${host}/${repo}/pull/${String(query.number)}`;
   return {
     version: 1,
     query,
@@ -175,12 +178,13 @@ function provisionalViewFromFact(
 function provisionalViewFromRow(
   query: CodeProjectPullRequestDetailQuery,
   row: CodeProjectPullRequestRow,
+  host: string,
 ): CodeProjectPullRequestDetailView | undefined {
   const pullRequestState = row.draft ? "draft" : row.state === "unknown" ? undefined : row.state;
   if (pullRequestState === undefined) return undefined;
   const repo = `${query.repositoryOwner}/${query.repositoryName}`;
   const url =
-    githubPullRequestUrl(query) ?? `https://github.com/${repo}/pull/${String(query.number)}`;
+    githubPullRequestUrl(query, host) ?? `https://${host}/${repo}/pull/${String(query.number)}`;
   return {
     version: 1,
     query,
@@ -254,6 +258,7 @@ function stackOf(
 }
 
 export function DockProjectPullRequestReviewTool(props: DockProjectPullRequestReviewToolProps) {
+  const repositoryHost = props.repositoryHost ?? "github.com";
   const catalog = usePullRequestCatalog();
   const heldFact = catalog?.entriesByKey.get(
     pullRequestCatalogKey(
@@ -267,7 +272,7 @@ export function DockProjectPullRequestReviewTool(props: DockProjectPullRequestRe
       ? { status: "loading" }
       : {
           status: "refreshing",
-          view: provisionalViewFromFact(props.query, heldFact),
+          view: provisionalViewFromFact(props.query, heldFact, repositoryHost),
           provisional: true,
         },
   );
@@ -364,6 +369,7 @@ export function DockProjectPullRequestReviewTool(props: DockProjectPullRequestRe
             const provisional = provisionalViewFromRow(
               { projectId, repositoryOwner, repositoryName, number },
               row,
+              repositoryHost,
             );
             if (provisional === undefined) return previous;
             return {
@@ -419,7 +425,7 @@ export function DockProjectPullRequestReviewTool(props: DockProjectPullRequestRe
         ? { status: "loading" }
         : {
             status: "refreshing",
-            view: provisionalViewFromFact(targetQuery, initialFact),
+            view: provisionalViewFromFact(targetQuery, initialFact, repositoryHost),
             provisional: true,
           },
     );

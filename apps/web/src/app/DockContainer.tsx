@@ -76,6 +76,7 @@ import type { WrittenDocumentOffers } from "../shell/writtenDocuments";
 import type { NavigatorDockContext } from "../shell/dockModuleContext";
 import type { createLaunchedShellClients } from "./createLaunchedShellClients";
 import type { ShellActions } from "./shellActions";
+import { projectRepositoryHost } from "../threadBoard/githubPullRequestUrl";
 import type { ShellNavigationModel } from "./shellNavigationModel";
 
 /** What the dock's thread overview says about the thread, selected down to the words it shows. */
@@ -849,6 +850,7 @@ const DockContainerBody = memo(function DockContainerBody(props: DockContainerPr
                 key={utilityTab.id}
                 codeClient={codeClient}
                 layout="side-panel"
+                repositoryHost={projectRepositoryHost(props.projects ?? [], pullRequest.projectId)}
                 onSendLineNotes={actions.sendPullRequestLineNotes}
                 pullRequestReviewClient={pullRequestReviewClient}
                 onOpenChat={actions.openProjectPullRequestChat}
