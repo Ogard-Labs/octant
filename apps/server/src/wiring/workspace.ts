@@ -6,8 +6,10 @@ import { join } from "node:path";
 import {
   decodeChatThreadId,
   decodeCodeThreadId,
+  decodeProjectId,
   decodeWorkThreadId,
   ReplayCursor,
+  type ProjectId,
   type WindowId,
 } from "@octant/contracts";
 import { Effect, Schema } from "effect";
@@ -18,6 +20,7 @@ import { createShipRouteHandler } from "../ship/shipRoutes";
 import { ShipEventStore } from "../ship/shipEventStore";
 import { ShipService } from "../ship/shipService";
 import { createPlanRouteHandler } from "../plan/planRoutes";
+import { createPlaybookRouteHandler } from "../playbook/playbookRoutes";
 import { PlanService } from "../plan/planService";
 import { JournalPlanStore } from "../plan/journalPlanStore";
 import { JournalPlaybookStore } from "../playbook/journalPlaybookStore";
@@ -358,6 +361,13 @@ export function wireWorkspace(deps: WorkspaceDependencies) {
     // A Code thread's plan or goal is reached only from a window currently in
     // Code on the Project that owns the thread: read the window's own
     // workspace, never a scope the caller supplied.
+    // A window in Code holds a Project its lead or one of its panes shows.
+    const windowHoldsCodeProject = (windowId: WindowId, projectId: ProjectId): boolean => {
+      const workspace = persistence.readWindowWorkspace(windowId)?.workspace;
+      if (workspace === undefined) return false;
+      if (workspace.contextByMode.code.mode !== "code") return false;
+      return windowAdmitsProject(workspace, "code", projectId);
+    };
     const authorizeCodeThreadForWindow = ({
       threadId,
       windowId,
@@ -365,10 +375,6 @@ export function wireWorkspace(deps: WorkspaceDependencies) {
       readonly threadId: string;
       readonly windowId: WindowId;
     }): boolean => {
-      const workspace = persistence.readWindowWorkspace(windowId)?.workspace;
-      if (workspace === undefined) return false;
-      const context = workspace.contextByMode.code;
-      if (context.mode !== "code") return false;
       let thread;
       try {
         thread = persistence.readCodeThread(threadId as never);
@@ -376,7 +382,7 @@ export function wireWorkspace(deps: WorkspaceDependencies) {
         return false;
       }
       if (thread === undefined || thread.lifecycle !== "active") return false;
-      return windowAdmitsProject(workspace, "code", thread.projectId);
+      return windowHoldsCodeProject(windowId, thread.projectId);
     };
     const goalRoutes = createGoalRouteHandler({
       service: goalService,
@@ -437,6 +443,25 @@ export function wireWorkspace(deps: WorkspaceDependencies) {
       service: planService,
       windowAuthorityStore,
       authorizeThread: authorizeCodeThreadForWindow,
+    });
+    // A coordinator is a Code thread, so a window reaches its playbooks by the
+    // same rule as its plan: in Code on the Project that owns the thread.
+    const playbookRoutes = createPlaybookRouteHandler({
+      service: playbookService,
+      windowAuthorityStore,
+      readCodeThread: (threadId) => {
+        let thread;
+        try {
+          thread = persistence.readCodeThread(decodeCodeThreadId(threadId));
+        } catch {
+          return undefined;
+        }
+        return thread === undefined
+          ? undefined
+          : { projectId: String(thread.projectId), lifecycle: thread.lifecycle };
+      },
+      windowHoldsCodeProject: (windowId, projectId) =>
+        windowHoldsCodeProject(windowId, decodeProjectId(projectId)),
     });
     const projectBindingRoutes = createProjectBindingRouteHandler({
       desktopBridgeSecret: options.desktopBridgeSecret,
@@ -547,6 +572,7 @@ export function wireWorkspace(deps: WorkspaceDependencies) {
       managedCloneProcessPort,
       managedCloneService,
       planRoutes,
+      playbookRoutes,
       playbookService,
       projectBindingRoutes,
       projectMemoryAccess,

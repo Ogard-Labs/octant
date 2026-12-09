@@ -21,6 +21,7 @@ import type {
 } from "@octant/domain";
 import {
   CoordinatorDoneWhenButton,
+  CoordinatorPlaybooksButton,
   CoordinatorWorkersToggle,
   WorkerOfStrip,
 } from "../code/CoordinatorWorkersPanel";
@@ -525,6 +526,11 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
               workers.filter((candidate) => threadRowActivity(candidate) === "attention").length
             }
             workerCount={workers.length}
+          />
+          <CoordinatorPlaybooksButton
+            coordinatorThreadId={row.threadId}
+            serverUrl={serverUrl}
+            windowCapability={windowCapability}
           />
         </span>
       );

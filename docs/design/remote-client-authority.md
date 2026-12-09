@@ -270,7 +270,11 @@
     ([Provider credentials](credentials.md#provider-keys-and-the-credential-broker)); navigates and types in the host's agent Browser and reviews its session, upload, and download permissions, for every active Work or Code Project, since no workspace on the host is bound for a device; takes a Browser page over from the agent and hands it back (`/api/browser/contexts/take-over`, `hand-back`, `/api/browser/remote-control/`), reads a signed-in profile's page, reads and takes captures, chooses a task profile, manages Browser profiles and extensions, and lists, runs, and deletes flows, an agent saving one on its turn; writes to a thread terminal and lists, reads, and starts a
     thread from a terminal session; merges a pull request or a stack, acts on
     a pull request, and switches Merge when ready and Auto-fix; approves or
-    declines a coordinator's proposed worker; opens its own Project terminal
+    declines a coordinator's proposed worker; reads a coordinator's playbook
+    runs and its Project's playbooks, answers, withdraws and stops them,
+    deletes a playbook and changes the three playbook limits, journaled as the
+    device (`/api/playbooks`; reported to the maintainer for veto, 2026-12-09;
+    [Coordinator threads: Playbooks](coordinator-threads.md#playbooks)); opens its own Project terminal
     and a Private Project browser page; makes, changes, and revokes agent
     grants, issues their connection codes and confirms their keys
     (`/api/agent-grants/commands`); imports an HTML page into a new Canvas in

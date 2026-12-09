@@ -1,5 +1,10 @@
 import { randomUUID } from "node:crypto";
-import type { EventEnvelope, UtcTimestamp } from "@octant/contracts";
+import {
+  decodeEventActor,
+  type EventActor,
+  type EventEnvelope,
+  type UtcTimestamp,
+} from "@octant/contracts";
 import {
   DEFAULT_PLAYBOOK_LIMITS,
   decodePlaybookDeleted,
@@ -27,14 +32,15 @@ import type { Journal } from "../persistence/journal";
 import { ConcurrencyConflict } from "../persistence/journalErrors";
 
 /**
- * Playbooks are written through the coordinator's tool or the person's route,
- * which authenticate a turn or a window rather than a journal principal, so the
- * durable write is attributed to the playbook service itself.
+ * A write from the coordinator's tool, a helper's output or the host's own
+ * clock authenticates a turn rather than a journal principal, so it is
+ * attributed to the playbook service itself. The person's route names the
+ * window's person or the paired device that sent the command.
  */
-const PLAYBOOK_SERVICE_ACTOR = {
+const PLAYBOOK_SERVICE_ACTOR: EventActor = decodeEventActor({
   kind: "system",
   actorId: "00000000-0000-4000-8000-000000000880",
-} as const;
+});
 
 const REPLAY_BATCH_SIZE = 1_000;
 
@@ -99,12 +105,14 @@ export class JournalPlaybookStore {
     limits: PlaybookLimits,
     at: UtcTimestamp,
     expectedVersion: number,
+    actor: EventActor,
   ): PlaybookStoreWrite {
     const written = this.#append(
       PLAYBOOK_LIMITS_AGGREGATE_TYPE,
       PLAYBOOK_LIMITS_AGGREGATE_ID,
       expectedVersion,
       [{ eventName: PLAYBOOK_EVENT_NAMES.limitsSet, payload: { limits, at }, occurredAt: at }],
+      actor,
     );
     if (written.status === "stored") this.#limits = { limits, version: expectedVersion + 1 };
     return written;
@@ -131,21 +139,34 @@ export class JournalPlaybookStore {
     this.#projects.delete(projectId);
   }
 
-  writePlaybook(projectId: string, change: PlaybookChange, at: UtcTimestamp): PlaybookStoreWrite {
+  writePlaybook(
+    projectId: string,
+    change: PlaybookChange,
+    at: UtcTimestamp,
+    actor: EventActor = PLAYBOOK_SERVICE_ACTOR,
+  ): PlaybookStoreWrite {
     const current = this.#projects.get(projectId) ?? { version: 0, byId: new Map() };
     const event =
       change.kind === "saved"
         ? { eventName: PLAYBOOK_EVENT_NAMES.saved, payload: { playbook: change.playbook } }
         : { eventName: PLAYBOOK_EVENT_NAMES.deleted, payload: { playbookId: change.playbookId } };
-    const written = this.#append(PROJECT_PLAYBOOKS_AGGREGATE_TYPE, projectId, current.version, [
-      { ...event, occurredAt: at },
-    ]);
+    const written = this.#append(
+      PROJECT_PLAYBOOKS_AGGREGATE_TYPE,
+      projectId,
+      current.version,
+      [{ ...event, occurredAt: at }],
+      actor,
+    );
     if (written.status !== "stored") return written;
     this.#applyPlaybook(projectId, current.version + 1, change);
     return written;
   }
 
-  writeRun(playbookRunId: string, events: ReadonlyArray<PlaybookRunEvent>): PlaybookStoreWrite {
+  writeRun(
+    playbookRunId: string,
+    events: ReadonlyArray<PlaybookRunEvent>,
+    actor: EventActor = PLAYBOOK_SERVICE_ACTOR,
+  ): PlaybookStoreWrite {
     const current = this.#runs.get(playbookRunId);
     const version = current?.version ?? 0;
     const written = this.#append(
@@ -157,6 +178,7 @@ export class JournalPlaybookStore {
         payload: event.payload,
         occurredAt: runEventTime(event),
       })),
+      actor,
     );
     if (written.status !== "stored") return written;
     let run = current?.run;
@@ -176,6 +198,7 @@ export class JournalPlaybookStore {
       readonly payload: unknown;
       readonly occurredAt: string;
     }>,
+    actor: EventActor,
   ): PlaybookStoreWrite {
     const correlationId = this.#uuid();
     try {
@@ -187,7 +210,7 @@ export class JournalPlaybookStore {
           eventName: event.eventName,
           eventVersion: 1,
           correlationId,
-          actor: PLAYBOOK_SERVICE_ACTOR,
+          actor,
           occurredAt: event.occurredAt,
           payload: event.payload,
         })),

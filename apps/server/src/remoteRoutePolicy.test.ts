@@ -486,6 +486,27 @@ describe("remote route policy", () => {
     ).toBeUndefined();
   });
 
+  it("forwards playbook reads and commands for a device the host's person paired, and names no catalogued action for any other device", async () => {
+    const fixture = handler();
+    const read = await fixture.route(request("/api/playbooks?threadId=t"));
+    await read.arrayBuffer();
+    const limits = await fixture.route(request("/api/playbooks/limits"));
+    await limits.arrayBuffer();
+    const post = await fixture.route(
+      request("/api/playbooks/commands", {
+        method: "POST",
+        headers: { origin, "sec-fetch-site": "same-origin", "content-type": "application/json" },
+        body: "{}",
+      }),
+    );
+    await post.arrayBuffer();
+    expect([read.status, limits.status, post.status]).toEqual([200, 200, 200]);
+    expect(fixture.authenticatedProduct).toHaveBeenCalledTimes(3);
+    expect(
+      classifyProductAction(new Request(`${origin}/api/playbooks/commands`, { method: "POST" })),
+    ).toBeUndefined();
+  });
+
   it("forwards agent grant commands for a device the host's person paired, and names no catalogued action for any other device", async () => {
     const fixture = handler();
     const post = await fixture.route(

@@ -648,9 +648,19 @@ describe("octantSettingsRegistry", () => {
       "subagent-working-minutes",
       "subagent-no-limit-full-access",
       "subagent-provider-wait-minutes",
+      "playbook-steps",
+      "playbook-count",
+      "playbook-result-bytes",
       "default-model",
     ]);
     expect(harness?.keywords).toMatch(/posture/);
+    expect(
+      searchSettings(
+        listAvailableSections(octantSettingsRegistry, capabilities),
+        capabilities,
+        "playbook steps",
+      ),
+    ).toContainEqual(expect.objectContaining({ settingId: "playbook-steps" }));
     expect(
       searchSettings(
         listAvailableSections(octantSettingsRegistry, capabilities),

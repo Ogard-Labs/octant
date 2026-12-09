@@ -1159,6 +1159,24 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
             "helper agents subagents provider full capacity wait minutes request slot limit",
         },
         {
+          id: settingId("playbook-steps"),
+          label: "Steps per playbook",
+          scope: "app",
+          keywords: "coordinator playbooks playbook steps limit maximum saved",
+        },
+        {
+          id: settingId("playbook-count"),
+          label: "Playbooks per Project",
+          scope: "app",
+          keywords: "coordinator playbooks playbook count limit maximum saved project",
+        },
+        {
+          id: settingId("playbook-result-bytes"),
+          label: "Bytes per step result",
+          scope: "app",
+          keywords: "coordinator playbooks playbook step result size bytes limit maximum",
+        },
+        {
           id: settingId("default-model"),
           label: "Default model",
           scope: "app",

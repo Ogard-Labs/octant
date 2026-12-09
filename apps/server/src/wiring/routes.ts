@@ -59,6 +59,7 @@ export type RoutesDependencies = {
     | "githubCloneRoutes"
     | "goalRoutes"
     | "planRoutes"
+    | "playbookRoutes"
     | "projectBindingRoutes"
     | "replyDetailRoutes"
     | "shellRoutes"
@@ -262,6 +263,7 @@ export function wireRoutes(deps: RoutesDependencies) {
     pendingRequestRoutes,
     safeNetworkRoutes,
     planRoutes,
+    playbookRoutes,
     previewHandoffBridgeRoutes,
     previewRoutes,
     productFeedbackRoutes,
@@ -452,6 +454,7 @@ export function wireRoutes(deps: RoutesDependencies) {
     (await goalRoutes(request)) ??
     (await goalLoopRoutes(request)) ??
     (await planRoutes(request)) ??
+    (await playbookRoutes(request)) ??
     (await workResearchRoutes(request)) ??
     (await agentMessageRoutes(request)) ??
     (await agentGrantRoutes(request)) ??

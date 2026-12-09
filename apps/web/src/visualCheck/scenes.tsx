@@ -1,5 +1,6 @@
 import { githubPullRequestUrl } from "../threadBoard/githubPullRequestUrl";
 import { ACCESS_LEVEL_RENDERERS } from "./accessLevelScenes";
+import { COORDINATOR_RENDERERS } from "./coordinatorScenes";
 import { askRenderers } from "./askScenes";
 import { DEFAULT_THEME_SETTINGS, type ThemeSettings } from "@octant/contracts/theme";
 import type { ProjectId } from "@octant/contracts/projects";
@@ -920,6 +921,7 @@ const RENDERERS: ReadonlyArray<SceneRenderer> = [
   { id: "questionnaire-card-paged", render: () => <QuestionnaireCardPagedScene /> },
   ...askRenderers((asks) => <ThreadScene asks={asks} />),
   ...SURFACE_RENDERERS,
+  ...COORDINATOR_RENDERERS,
   // The rail with the pointer resting on Home: the compact tooltip beside the
   // face.
   { id: "tooltip-rail", render: () => <RailScene /> },

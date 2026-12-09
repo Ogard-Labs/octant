@@ -2,12 +2,13 @@ import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import {
+  CoordinatorPlaybooksButton,
   CoordinatorWorkerCards,
-  CoordinatorWorkersPanel,
   CoordinatorWorkersPanelSlot,
   CoordinatorWorkersToggle,
   WorkerOfStrip,
 } from "./CoordinatorWorkersPanel";
+import CoordinatorWorkersPanel from "./CoordinatorWorkersSidePanel";
 import type { CoordinatorWorkerRow } from "./coordinatorWorkerPanel";
 
 const NOW = Date.parse("2026-11-15T12:00:00.000Z");
@@ -67,6 +68,29 @@ describe("the coordinator's Workers panel", () => {
     expect(onOpenWorker).toHaveBeenCalledWith("d1");
   });
 
+  it("opens Playbooks from the pane header and gives focus back when the dialog closes", async () => {
+    const user = userEvent.setup();
+    // The dialog's read fails here; the dialog still opens and closes.
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response("{}", { status: 500 })),
+    );
+    render(
+      <CoordinatorPlaybooksButton
+        coordinatorThreadId="c"
+        serverUrl="http://127.0.0.1:1"
+        windowCapability="cap"
+      />,
+    );
+    const playbooks = screen.getByRole("button", { name: "Playbooks" });
+    await user.click(playbooks);
+    const dialog = await screen.findByRole("dialog", { name: "Playbooks" });
+    await user.click(within(dialog).getByRole("button", { name: "Close playbooks" }));
+    expect(screen.queryByRole("dialog", { name: "Playbooks" })).toBeNull();
+    expect(playbooks).toHaveFocus();
+    vi.unstubAllGlobals();
+  });
+
   it("opens from the pane header's Workers button, says who needs you, and closes", async () => {
     render(
       <>
@@ -83,7 +107,7 @@ describe("the coordinator's Workers panel", () => {
     expect(button).toHaveAccessibleName(/2 need you/);
     expect(screen.queryByRole("complementary")).toBeNull();
     await userEvent.click(button);
-    expect(screen.getByRole("complementary", { name: "Workers of Backlog" })).toBeVisible();
+    expect(await screen.findByRole("complementary", { name: "Workers of Backlog" })).toBeVisible();
     await userEvent.click(screen.getByRole("button", { name: "Close Workers" }));
     expect(screen.queryByRole("complementary")).toBeNull();
   });

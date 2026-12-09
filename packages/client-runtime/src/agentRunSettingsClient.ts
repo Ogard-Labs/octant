@@ -14,6 +14,8 @@ export interface AgentRunSettingsClientOptions {
 }
 
 export interface AgentRunSettingsClient {
+  /** This host, for the playbook limits: their client loads with the Settings page. */
+  readonly playbookHost?: AgentRunSettingsClientOptions;
   current(): Promise<AgentRunPolicySettings>;
   resources?(): Promise<HostResourceBudgetSnapshot>;
   update(input: {
@@ -51,6 +53,7 @@ export function createAgentRunSettingsClient(
   validateLoopbackBaseUrl(options.baseUrl);
   const headers = { "x-octant-window-capability": options.windowCapability };
   return {
+    playbookHost: options,
     async resources() {
       const body = await requestJson(
         options.fetch,

@@ -1,3 +1,4 @@
+import type { PlaybookPersonCommand } from "@octant/contracts/playbook";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
@@ -194,5 +195,94 @@ describe("AgentRunSettingsPanel", () => {
     await waitFor(() =>
       expect(screen.getByRole("alert")).toHaveTextContent("Agents settings are down."),
     );
+  });
+});
+
+describe("playbook limits", () => {
+  it("saves a raised playbook step limit", async () => {
+    const user = userEvent.setup();
+    const defaults = { stepsPerPlaybook: 16, playbooksPerProject: 32, resultBytes: 32_768 };
+    let stored = { limits: defaults, version: 0 };
+    const execute = vi.fn(async (command: PlaybookPersonCommand) => {
+      if (command.kind === "set-playbook-limits") {
+        stored = { limits: command.limits, version: stored.version + 1 };
+      }
+      return { status: "ok" as const };
+    });
+    const playbooks = { limits: vi.fn(async () => stored), execute };
+    const client = {
+      current: vi.fn(async () => baseSettings({ creationPosture: "automatic", version: 1 })),
+      update: vi.fn(),
+    };
+    render(<AgentRunSettingsPanel client={client} playbooks={playbooks} />);
+    const steps = await screen.findByRole("spinbutton", { name: "Steps per playbook" });
+    expect(steps).toHaveValue(16);
+
+    await user.clear(steps);
+    await user.type(steps, "40");
+    fireEvent.blur(steps);
+
+    await waitFor(() =>
+      expect(execute).toHaveBeenLastCalledWith({
+        kind: "set-playbook-limits",
+        limits: { ...defaults, stepsPerPlaybook: 40 },
+        expectedVersion: expect.any(Number),
+      }),
+    );
+    await waitFor(() =>
+      expect(screen.getByRole("spinbutton", { name: "Steps per playbook" })).toHaveValue(40),
+    );
+  });
+
+  it("keeps a raised limit when another limit changes while the first save is still in flight", async () => {
+    const user = userEvent.setup();
+    const defaults = { stepsPerPlaybook: 16, playbooksPerProject: 32, resultBytes: 32_768 };
+    let stored = { limits: defaults, version: 0 };
+    // The save that carries 40 is held, so the next edit is made while it is
+    // in flight and nothing else is queued.
+    let releaseHeld: () => void = () => undefined;
+    const held = new Promise<void>((resolve) => {
+      releaseHeld = resolve;
+    });
+    let heldSaveStarted = false;
+    const execute = vi.fn(async (command: PlaybookPersonCommand) => {
+      if (command.kind === "set-playbook-limits" && command.limits.stepsPerPlaybook === 40) {
+        heldSaveStarted = true;
+        await held;
+      }
+      if (command.kind === "set-playbook-limits") {
+        stored = { limits: command.limits, version: stored.version + 1 };
+      }
+      return { status: "ok" as const };
+    });
+    const playbooks = { limits: vi.fn(async () => stored), execute };
+    const client = {
+      current: vi.fn(async () => baseSettings({ creationPosture: "automatic", version: 1 })),
+      update: vi.fn(),
+    };
+    render(<AgentRunSettingsPanel client={client} playbooks={playbooks} />);
+    const steps = await screen.findByRole("spinbutton", { name: "Steps per playbook" });
+    await user.clear(steps);
+    await user.type(steps, "40");
+    await waitFor(() => expect(heldSaveStarted).toBe(true));
+    const savesBefore = execute.mock.calls.length;
+
+    // Changed without moving focus: a blur of the steps field would commit
+    // 40 again on its own and hide what the next edit is built from.
+    const count = screen.getByRole("spinbutton", { name: "Playbooks per Project" });
+    fireEvent.change(count, { target: { value: "50" } });
+    releaseHeld();
+
+    await waitFor(() => expect(execute.mock.calls.length).toBeGreaterThan(savesBefore));
+    await waitFor(() => expect(stored.limits.playbooksPerProject).toBe(50));
+    expect(execute).toHaveBeenLastCalledWith({
+      kind: "set-playbook-limits",
+      limits: { ...defaults, stepsPerPlaybook: 40, playbooksPerProject: 50 },
+      expectedVersion: expect.any(Number),
+    });
+    await waitFor(() => {
+      expect(screen.getByRole("spinbutton", { name: "Steps per playbook" })).toHaveValue(40);
+      expect(screen.getByRole("spinbutton", { name: "Playbooks per Project" })).toHaveValue(50);
+    });
   });
 });
