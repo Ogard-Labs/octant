@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 import type { WorkTurnState } from "@octant/contracts";
 import type { MobileCodeConversationTurn } from "@octant/client-runtime";
+import {
+  connectorAppAllowsLoad,
+  connectorAppOpening,
+  connectorAppPageUrl,
+  connectorAppWebViewGrants,
+} from "./connectorApp";
 import { codeTurnActivity, turnSubagents, workTurnActivity } from "./turnActivity";
 
 const tool = (toolName: string, state: "running" | "completed" | "failed", summary?: string) => ({
@@ -102,5 +108,59 @@ describe("what a turn did", () => {
       }),
     );
     expect(agents.map((agent) => agent.working)).toEqual([true, false, true]);
+  });
+
+  it("a tool step with a kept app runs on the phone, and waits for Run in Strict", () => {
+    const app = { connectorApp: { pageDigest: "a".repeat(64) } };
+    const workActivity = workTurnActivity(
+      work({
+        toolSteps: [tool("Read", "completed"), { ...tool("forecast", "completed"), ...app }],
+      }),
+    );
+    expect(workActivity.apps).toEqual([{ toolCallId: "forecast", toolName: "forecast" }]);
+    const codeActivity = codeTurnActivity(
+      code({
+        steps: [
+          { kind: "tool", ...tool("forecast", "completed"), ...app },
+          { kind: "review", summary: "Run npm test", decision: "approved" },
+        ] as never,
+      }),
+    );
+    expect(codeActivity.apps).toEqual([{ toolCallId: "forecast", toolName: "forecast" }]);
+    expect(connectorAppOpening({ strict: false })).toBe("run");
+    expect(connectorAppOpening({ strict: true })).toBe("wait");
+  });
+
+  it("loads only the ticketed page on the paired computer's address, and refuses any other", () => {
+    const page = `/api/canvas/design-page?ticket=${"T".repeat(43)}`;
+    const url = connectorAppPageUrl("https://Mac.tail1.ts.net:443/", page);
+    expect(url).toBe(`https://mac.tail1.ts.net${page}`);
+    expect(connectorAppPageUrl("https://mac.tail1.ts.net", "/api/canvas/get?ticket=x")).toBe(
+      undefined,
+    );
+    expect(connectorAppPageUrl("https://user@evil.test", page)).toBe(undefined);
+    if (url === undefined) throw new Error("expected a page address");
+    expect(connectorAppAllowsLoad(url, url)).toBe(true);
+    expect(connectorAppAllowsLoad(url, "about:blank")).toBe(true);
+    for (const elsewhere of [
+      "https://evil.test/",
+      `https://mac.tail1.ts.net/api/canvas/design-page?ticket=${"U".repeat(43)}`,
+      "https://mac.tail1.ts.net/",
+      "tel:123",
+      "file:///etc/hosts",
+    ]) {
+      expect(connectorAppAllowsLoad(url, elsewhere)).toBe(false);
+    }
+  });
+
+  it("grants the page only the permissions its app declared", () => {
+    expect(connectorAppWebViewGrants([])).toEqual({
+      mediaCapturePermissionGrantType: "deny",
+      geolocationEnabled: false,
+    });
+    expect(connectorAppWebViewGrants(["microphone", "geolocation"])).toEqual({
+      mediaCapturePermissionGrantType: "prompt",
+      geolocationEnabled: true,
+    });
   });
 });

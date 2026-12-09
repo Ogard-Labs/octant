@@ -3073,6 +3073,32 @@ describe("canvas routes", () => {
       const strictPolicy = strictPage?.headers.get("content-security-policy") ?? "";
       expect(strictPolicy).toContain("connect-src 'none'");
       expect(strictPolicy).not.toContain("weather.test");
+      // The phone's WebView loads the page as its own document; a page asked
+      // for a frame never loads that way.
+      const asDocument = async (platform: "web" | "mobile") => {
+        const asked = JSON.parse(
+          await (
+            await post(route, "/api/canvas/connector-app-run", {
+              mode: "work",
+              threadId,
+              turnId: "turn-1",
+              toolCallId: "call-app",
+              run: true,
+              platform,
+            })
+          ).text(),
+        );
+        return await route(
+          new Request(`http://127.0.0.1${asked.page as string}`, {
+            method: "GET",
+            headers: { "sec-fetch-dest": "document" },
+          }),
+        );
+      };
+      const phonePage = await asDocument("mobile");
+      expect(phonePage?.status).toBe(200);
+      expect(phonePage?.headers.get("content-security-policy")).toContain("connect-src 'none'");
+      expect((await asDocument("web"))?.status).toBe(403);
       // The request names a step; it never carries the page.
       const forged = await post(route, "/api/canvas/connector-app-run", {
         mode: "work",

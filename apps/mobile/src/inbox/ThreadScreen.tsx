@@ -915,6 +915,14 @@ export function ThreadScreen(props: ThreadScreenProps) {
     ...(transport === undefined || mode === undefined || threadId === undefined
       ? {}
       : { attachments: { transport, mode, threadId } }),
+    // A connector app's page loads from the computer's own address, so the
+    // offline demo, which has none, draws no app.
+    ...(offlineDemo ||
+    transport === undefined ||
+    selectedOrigin === undefined ||
+    threadId === undefined
+      ? {}
+      : { connectorApps: { transport, origin: selectedOrigin, threadId } }),
     allowProductMutations: staleGate.allowProductMutations,
     chat,
     codeConversation: code.conversation,

@@ -10,6 +10,8 @@ import { ThinkingLine } from "../../ui/ReasoningPart";
 import { mobileReplyDetailPresentation } from "../../ui/replyDetailPresentation";
 import type { MobileIconName } from "../../ui/symbols";
 import { ToolActivity } from "../../ui/ToolActivity";
+import type { ConnectorAppTurn } from "./connectorApp";
+import { ConnectorAppView } from "./ConnectorAppView";
 import type { PlanTask, TurnActivity } from "./turnActivity";
 
 const TASK_ICON: Readonly<Record<PlanTask["state"], MobileIconName>> = {
@@ -28,9 +30,11 @@ export function TurnActivityView(props: {
   readonly activity: TurnActivity;
   readonly live: boolean;
   readonly replyDetail: ReplyDetailLevel;
+  /** The turn and host its calls' apps are asked from; absent, no app is drawn. */
+  readonly connectorApps?: ConnectorAppTurn | undefined;
   readonly testID: string;
 }) {
-  const { activity } = props;
+  const { activity, connectorApps } = props;
   const { colors } = useTheme();
   const presentation = mobileReplyDetailPresentation(props.replyDetail, "");
   const styles = useMemo(
@@ -94,6 +98,17 @@ export function TurnActivityView(props: {
           testID={`${props.testID}-calls`}
         />
       )}
+      {/* Under the calls rather than inside the rail, so a folded run still shows its apps. */}
+      {connectorApps === undefined
+        ? null
+        : activity.apps.map((app) => (
+            <ConnectorAppView
+              key={app.toolCallId}
+              testID={`${props.testID}-app-${app.toolCallId}`}
+              toolCallId={app.toolCallId}
+              turn={connectorApps}
+            />
+          ))}
       {activity.callsTruncated ? (
         <Text style={styles.quiet}>{MOBILE_COPY.toolCallsTruncated}</Text>
       ) : null}

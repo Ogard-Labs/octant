@@ -466,10 +466,21 @@ with the call and draws it under the tool row
   nothing else, and its proxy is direct for them alone. The host grants only
   the declared permissions
   ([Canvas: design block](canvas.md#design-block)).
+- **Phone.** The phone draws a Work or Code call's app under the turn's calls
+  in a `react-native-webview` WebView, asked for through the gateway with
+  `platform: "mobile"`, under the same policy and gate. The page is the
+  WebView's own document (the adapter makes it its own parent), so the phone
+  injects no script and reads no message from it, and the page route admits a
+  document load only for a ticket asked for by the phone. The WebView loads
+  the one ticketed page and `about:blank` in any frame and stops the app when
+  it tries to leave; it shares no cookies, keeps a private store, has no file
+  access and opens no windows. It asks for the camera or microphone only when
+  the app declared one and enables location only when declared (the app holds
+  no location permission, so location stays unavailable). The page is 360pt
+  tall and scrolls inside. **Stop** is a native control outside the WebView.
 
 Not built yet:
 
-- **Phone.** The WebView surface in `apps/mobile` that draws the app.
 - **Requests.** An app's own tool calls and its other requests (posting to
   the thread, a note for the model, opening a link, saving a file, reading its
   server's resources, full screen) are answered "not supported".
