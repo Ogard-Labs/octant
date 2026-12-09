@@ -721,7 +721,7 @@ describe("the public-block visual language", () => {
     );
   });
 
-  it("draws the activity overlay, Zen's panes and bars, and a composer notice with the card's one hairline and no lit inner edge", () => {
+  it("draws the activity overlay, Zen's panes and bars, and a composer notice with one outline and no lit inner edge", () => {
     const components = readFileSync(join(webRoot, "styles/components.css"), "utf8");
     const zen = readFileSync(join(webRoot, "styles/zen.css"), "utf8");
     const system = readFileSync(join(webRoot, "styles/octant.css"), "utf8");
@@ -747,11 +747,20 @@ describe("the public-block visual language", () => {
     // window still replaces it.
     const paneEdge =
       /\n:where\(\.zen-surface\)\s*:where\(\s*\.zen-el,[^{]*\{([^}]*)\}/.exec(zen)?.[1] ?? "";
-    for (const [surface, rule] of [
-      ["the activity overlay", pip],
-      ["Zen's panes and bars", `${panes}${paneEdge}`],
+    // A pane stands on a picture, where the card's 8% hairline was lost
+    // (1.00 to 1.06:1 against a bright picture in light), so its one outline
+    // is the ink at 20% (maintainer decision, 2026-12-09).
+    const paneOutline = hairline.map((declaration) =>
+      declaration.replace("--oct-hairline", "--zen-glass-edge"),
+    );
+    expect(zen).toMatch(
+      /--zen-glass-edge:\s*color-mix\(\s*in oklab,\s*var\(--octant-text-strong\) calc\(20% \* var\(--oct-contrast-scale, 1\)\),\s*transparent\s*\);/,
+    );
+    for (const [surface, rule, outline] of [
+      ["the activity overlay", pip, hairline],
+      ["Zen's panes and bars", `${panes}${paneEdge}`, paneOutline],
     ] as const) {
-      for (const declaration of hairline) expect(rule, surface).toContain(declaration);
+      for (const declaration of outline) expect(rule, surface).toContain(declaration);
       expect(rule, surface).not.toMatch(/inset|glass-highlight|glass-border|glass-stroke|\brim\b/);
     }
     expect(panes).not.toContain("outline");

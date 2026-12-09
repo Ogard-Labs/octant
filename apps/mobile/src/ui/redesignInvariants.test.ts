@@ -30,6 +30,14 @@ describe("mobile privacy and delivery wiring", () => {
   });
 });
 
+describe("Home's count tiles", () => {
+  it("draws the Working tile in the ink of a working thread's row, not a colour of its own", () => {
+    const home = readFileSync(resolve(root, "inbox", "HomeScreen.tsx"), "utf8");
+    const working = /count=\{counts\.working\}\s*hue=\{([^}]*)\}/.exec(home)?.[1];
+    expect(working).toBe('threadRowInk("working", colors)');
+  });
+});
+
 describe("the phone's one radius scale", () => {
   it("takes every corner from the scale, never a number of its own", () => {
     const written = readdirSync(root, { recursive: true, encoding: "utf8" })

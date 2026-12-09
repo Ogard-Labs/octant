@@ -160,7 +160,7 @@ export function ThreadsScreen(props: {
                 actions: [
                   {
                     label: MOBILE_SCREEN_TITLES.todos,
-                    icon: "checkmark-circle-outline" as const,
+                    icon: "checkbox-outline" as const,
                     onPress: props.onOpenTodos,
                     testID: "mobile-threads-open-todos",
                   },

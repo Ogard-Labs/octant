@@ -22,7 +22,6 @@ import {
 } from "../../design-system";
 import { formatScreenshotSafeLabel } from "../security/screenshotSafeLabel";
 import { useMobileSession } from "../session/MobileSessionContext";
-import type { MobileIconName } from "../ui/IconButton";
 import { MOBILE_COPY } from "../copy";
 import { useOutbox } from "../outbox/OutboxContext";
 import { PointerHover } from "../ui/PointerHover";
@@ -33,8 +32,11 @@ import { threadRowActions } from "./threadRowActions";
 import { ThreadRowMenu } from "./ThreadRowMenu";
 import { ThreadRowSwipe, type SwipeAction } from "./ThreadRowSwipe";
 import { useThreadRowAction } from "./useThreadRowAction";
+import { PULL_REQUEST_PRESENTATION } from "@octant/theme/status-presentation";
+import { pullRequestStateInk, STATUS_GLYPH_ICONS } from "../ui/statusPresentation";
 import {
   rowStepsBack,
+  THREAD_ROW_PRESENTATION,
   threadModeIcon,
   threadModeLabel,
   threadRowInk,
@@ -42,21 +44,9 @@ import {
 import {
   projectMonogram,
   pullRequestChip,
+  pullRequestSpoken,
   threadRowState,
-  type ThreadRowKind,
 } from "./threadRowState";
-
-const STATE_ICON: Readonly<Record<ThreadRowKind, MobileIconName | undefined>> = {
-  input: "chatbubble-ellipses-outline",
-  waiting: "alert-circle-outline",
-  failed: "close-circle-outline",
-  finished: "checkmark-circle-outline",
-  review: "eye-outline",
-  // A spinner, drawn beside the word.
-  working: undefined,
-  idle: undefined,
-  settled: undefined,
-};
 
 /** One hue per Project name, the same on every launch. */
 function projectHue(name: string, colors: ThemeColors): string {
@@ -71,9 +61,6 @@ function projectHue(name: string, colors: ThemeColors): string {
   for (const letter of name) sum = (sum * 31 + (letter.codePointAt(0) ?? 0)) % 9_973;
   return hues[sum % hues.length] ?? colors.paletteBlue;
 }
-
-const PULL_REQUEST_INK = (state: string, colors: ThemeColors): string =>
-  state === "merged" ? colors.merged : state === "open" ? colors.paletteGreen : colors.textTertiary;
 
 const SMALL_SPINNER = 20;
 
@@ -133,7 +120,7 @@ export const ThreadRow = memo(function ThreadRow(props: {
   const held = threadRowState(row, now);
   const state = outgoing
     ? ({
-        kind: "waiting",
+        kind: "sending",
         word: MOBILE_COPY.outboxRow,
         spoken: MOBILE_COPY.outboxWaiting,
         age: held.age,
@@ -245,10 +232,12 @@ export const ThreadRow = memo(function ThreadRow(props: {
   const sidebarPlace =
     project === undefined ? place : `${formatScreenshotSafeLabel(project)} · ${place}`;
   const branch = row.branch === undefined ? undefined : formatScreenshotSafeLabel(row.branch);
-  const icon = STATE_ICON[state.kind];
+  const stateGlyphName = THREAD_ROW_PRESENTATION[state.kind].glyph;
   const pullRequests = row.pullRequests;
+  // The pull request's own state colours its glyph and number; its checks and
+  // review say theirs on the thread's bar.
   const pullRequestInk =
-    pullRequests === undefined ? "" : PULL_REQUEST_INK(pullRequests.state, colors);
+    pullRequests === undefined ? "" : pullRequestStateInk(pullRequests.state, colors);
   const { run } = useThreadRowAction({
     row,
     transport,
@@ -273,7 +262,7 @@ export const ThreadRow = memo(function ThreadRow(props: {
     ...swiped("wake", colors.palettePurple),
   ];
   const stateGlyph =
-    state.kind === "working" ? (
+    stateGlyphName === "spinner" ? (
       // The system's small spinner is 20pt; it takes the glyphs' size and room.
       <ActivityIndicator
         color={ink}
@@ -283,8 +272,8 @@ export const ThreadRow = memo(function ThreadRow(props: {
           transform: [{ scale: glyph(15) / SMALL_SPINNER }],
         }}
       />
-    ) : icon === undefined ? null : (
-      <Icon color={ink} name={icon} size={glyph(15)} />
+    ) : stateGlyphName === undefined ? null : (
+      <Icon color={ink} name={STATUS_GLYPH_ICONS[stateGlyphName]} size={glyph(15)} />
     );
   // In the sidebar the state's glyph leads the row in place of the badge.
   const glyphLeads = inset && stateGlyph !== null;
@@ -299,7 +288,11 @@ export const ThreadRow = memo(function ThreadRow(props: {
   const pullRequestChipView =
     pullRequests === undefined ? null : (
       <View style={styles.pullRequest}>
-        <Icon color={pullRequestInk} name="git-pull-request-outline" size={glyph(14)} />
+        <Icon
+          color={pullRequestInk}
+          name={STATUS_GLYPH_ICONS[PULL_REQUEST_PRESENTATION[pullRequests.state].glyph]}
+          size={glyph(14)}
+        />
         <Text style={[styles.pullRequestText, { color: pullRequestInk }]}>
           {pullRequestChip(pullRequests)}
         </Text>
@@ -322,11 +315,7 @@ export const ThreadRow = memo(function ThreadRow(props: {
               project === undefined ? "" : formatScreenshotSafeLabel(project),
               place,
               branch === undefined ? "" : `Branch ${branch}`,
-              pullRequests === undefined
-                ? ""
-                : pullRequests.count === 1
-                  ? `Pull request ${pullRequests.number}`
-                  : `${pullRequests.count} pull requests`,
+              pullRequests === undefined ? "" : pullRequestSpoken(pullRequests),
               provider === undefined ? "" : formatScreenshotSafeLabel(provider.displayName),
             ]
               .filter((part) => part.length > 0)

@@ -183,8 +183,8 @@ export function HostsScreen(props: {
   const deviceIntegrity = useMemo(() => createUnavailableDeviceIntegrityPort(), []);
   const healthTint = {
     neutral: colors.textSecondary,
-    warning: colors.warning,
-    danger: colors.danger,
+    negative: colors.danger,
+    held: colors.warning,
   } as const;
   const healthByHostId = useMemo(
     () => new Map(health.map((entry) => [entry.hostId, entry])),

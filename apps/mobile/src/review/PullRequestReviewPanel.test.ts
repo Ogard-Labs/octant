@@ -11,6 +11,7 @@ vi.hoisted(() => {
   Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 });
 vi.mock("react-native", () => vi.importActual("react-native-web"));
+vi.mock("@expo/vector-icons", () => ({ Ionicons: () => null }));
 vi.mock("../../design-system", async () => ({
   ...(await vi.importActual<Record<string, unknown>>("../../design-system/tokens")),
   ...(await vi.importActual<Record<string, unknown>>("../../design-system/theme")),

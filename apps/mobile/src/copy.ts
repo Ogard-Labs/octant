@@ -490,7 +490,7 @@ export const MOBILE_COPY = {
   canvasImportFailed: "The page could not be imported. Try again.",
   canvasImportTooLarge: (kilobytes: number) =>
     `This page is larger than ${kilobytes} KB, the most Octant imports.`,
-  outsideContentLead: "This thread has taken in outside content",
+  outsideContentLead: "Outside content",
   revokeDeviceHint:
     "Revoke removes only this phone’s registration. Other paired clients stay connected.",
   appearanceTitle: "Appearance",

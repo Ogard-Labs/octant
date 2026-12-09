@@ -380,15 +380,15 @@ function EnvironmentPane(props: {
 
       <ListSection title="Running">
         {servers === undefined ? (
-          <ListRow icon="server-outline" label="Local servers" value="Reading" />
+          <ListRow icon="radio-outline" label="Local servers" value="Reading" />
         ) : servers.status !== "ready" ? (
           <>
-            <ListRow icon="server-outline" label="Local servers" />
+            <ListRow icon="radio-outline" label="Local servers" />
             <ReadNote read={servers} />
           </>
         ) : servers.value.currentCheckout.length === 0 ? (
           <ListRow
-            icon="server-outline"
+            icon="radio-outline"
             label="Local servers"
             value={
               servers.value.other.length === 0 ? "None" : `${servers.value.other.length} other`
@@ -400,7 +400,7 @@ function EnvironmentPane(props: {
             return (
               <ListRow
                 detail={row.detail}
-                icon="server-outline"
+                icon="radio-outline"
                 key={String(listener.listenerId)}
                 label={row.label}
               />

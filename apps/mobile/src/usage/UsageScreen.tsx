@@ -16,6 +16,7 @@ import { ScreenHeader } from "../navigation/ScreenHeader";
 import { useMobileSession } from "../session/MobileSessionContext";
 import { mobileSpacing, mobileTypography } from "../theme/tokens";
 import { ListSection } from "../ui/NativeChrome";
+import { statusInk } from "../ui/statusPresentation";
 import { usageResetLabel, usageShareLabel } from "./usagePresentation";
 import { ScreenBody } from "../navigation/ScreenBody";
 
@@ -128,8 +129,14 @@ export function UsageScreen() {
     [colors],
   );
 
+  // As on the desktop's meters: a reached limit waits on the person and is the
+  // one amber; close to it is the strong ink, and what is left is never amber.
   const barColor = (level: MobileUsageWindowRow["level"]) =>
-    level === "spent" ? colors.danger : level === "near" ? colors.warning : colors.accent;
+    level === "spent"
+      ? statusInk("held", colors)
+      : level === "near"
+        ? colors.textStrong
+        : colors.textSecondary;
 
   const windowRow = (computerId: string, accountId: string, row: MobileUsageWindowRow) => {
     const resetLabel =
