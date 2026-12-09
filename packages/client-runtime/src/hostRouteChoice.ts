@@ -111,7 +111,8 @@ export function createRouteFallbackFetch(input: {
     request: RequestInfo | URL,
     init: RequestInit | undefined,
     tried: Array<HostRouteFailure>,
-    budgetMs: number | undefined,
+    /** Whether a relay can follow, asked only once the direct share runs out. */
+    relayFollows: (() => boolean) | undefined,
   ): Promise<Response> => {
     const last = memory.lastWorked;
     const order =
@@ -199,8 +200,11 @@ export function createRouteFallbackFetch(input: {
             },
           );
       };
-      if (budgetMs !== undefined) {
+      if (relayFollows !== undefined) {
         budget = setTimeout(() => {
+          budget = undefined;
+          // With the relay off, a slow direct route keeps the whole handshake.
+          if (!relayFollows()) return;
           // Routes still dialling count as unreachable, so the relay runs
           // with the rest of the handshake's time.
           for (const origin of attempts.keys()) {
@@ -209,7 +213,7 @@ export function createRouteFallbackFetch(input: {
             tried.push(routeFailure("direct", origin, late));
           }
           failAll();
-        }, budgetMs);
+        }, DIRECT_ROUTES_BUDGET_BEFORE_RELAY_MS);
       }
       launch();
     });
@@ -224,20 +228,32 @@ export function createRouteFallbackFetch(input: {
     }
     const tried: Array<HostRouteFailure> = [];
     const hello = new URL(url).pathname === "/api/remote/hello";
-    // The direct routes leave time for the relay only when there is one; with
-    // the relay off, a slow direct route keeps the whole handshake.
-    const relayOn = input.relayed?.() !== undefined;
+    // `relayed` is asked at most once per request, and only when the relay
+    // may be needed: when the direct share runs out, or when the fallback
+    // runs. A request that a direct route answers, or that a pin mismatch
+    // ends, never asks it.
+    const relayedOnce: (() => Fetch | undefined) | undefined =
+      input.relayed === undefined
+        ? undefined
+        : (() => {
+            const ask = input.relayed;
+            let asked: { readonly relay: Fetch | undefined } | undefined;
+            return () => {
+              asked ??= { relay: ask() };
+              return asked.relay;
+            };
+          })();
     const direct: Fetch = hello
       ? (each, eachInit) =>
           overRoutes(
             each,
             eachInit,
             tried,
-            relayOn ? DIRECT_ROUTES_BUDGET_BEFORE_RELAY_MS : undefined,
+            relayedOnce === undefined ? undefined : () => relayedOnce() !== undefined,
           )
       : async (each, eachInit) =>
           markDialledOrigin(await input.directFor(input.primary)(each, eachInit), input.primary);
-    const relayed = input.relayed;
+    const relayed = relayedOnce;
     const via =
       relayed === undefined
         ? direct
