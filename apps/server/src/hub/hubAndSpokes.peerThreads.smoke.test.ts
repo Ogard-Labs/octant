@@ -803,9 +803,10 @@ describe("another computer's agents starting and steering threads here", () => {
     });
     const asker = makeAskerService(spokeA);
     const act = (
-      operation: "launch" | "send",
+      operation: "launch" | "send" | "interrupt",
       target: { readonly threadId?: string; readonly memberId?: string },
       callerLevel: WorkAccess = "auto",
+      message = "Also check lint.",
     ) =>
       asker.service.actRemote({
         callerThreadId,
@@ -817,7 +818,9 @@ describe("another computer's agents starting and steering threads here", () => {
         fields:
           operation === "launch"
             ? { title: "Remote helper", message: "Run the tests." }
-            : { message: "Also check lint." },
+            : operation === "send"
+              ? { message }
+              : {},
         callerLevel,
       });
 
@@ -849,6 +852,13 @@ describe("another computer's agents starting and steering threads here", () => {
 
     // Steering the thread it started goes; the person's own thread there refuses.
     expect((await act("send", { threadId: startedId })).isError).toBe(false);
+    // A message of 120,000 characters, three bytes each, reaches it whole, and
+    // interrupt stops its turn there.
+    const long = "日".repeat(120_000);
+    expect((await act("send", { threadId: startedId }, "auto", long)).isError).toBe(false);
+    expect(actions.runs.at(-1)?.fields["message"]).toBe(long);
+    expect((await act("interrupt", { threadId: startedId })).isError).toBe(false);
+    expect(actions.runs.at(-1)).toMatchObject({ operation: "interrupt", threadId: startedId });
     const fenced = await act("send", { threadId: String(remoteThreadId) });
     expect(fenced.isError).toBe(true);
     expect(JSON.stringify(fenced.result)).toContain(SIBLING_THREAD_UNREACHABLE);
@@ -904,6 +914,8 @@ describe("another computer's agents starting and steering threads here", () => {
     expect(sent).toEqual([
       "done",
       "done",
+      "done",
+      "done",
       "refused",
       "refused",
       "refused",
@@ -913,7 +925,7 @@ describe("another computer's agents starting and steering threads here", () => {
       "unreachable",
     ]);
     const received = rows(spokeB.connection, HUB_THREAD_ACTION_AGGREGATE);
-    expect(received.length).toBe(7);
+    expect(received.length).toBe(9);
     for (const row of [...received, ...rows(spokeA.connection, THREAD_MEMBER_ACTIONS_AGGREGATE)]) {
       expect(row.payload_json).not.toContain("Run the tests.");
       expect(row.payload_json).not.toContain("Also check lint.");
