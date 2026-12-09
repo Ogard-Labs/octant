@@ -1,5 +1,11 @@
+import { Schema } from "effect";
 import { describe, expect, it, vi } from "vitest";
-import type { AutomationIntegrationEventTrigger } from "@octant/contracts";
+import {
+  AUTOMATION_EVENT_DATA_MAX_CHARS,
+  AutomationIntegrationEvent,
+  type AutomationIntegrationEventTrigger,
+} from "@octant/contracts";
+import type { GithubActionsSourceResult, GithubOpenedItem } from "@octant/host-runtime";
 import type { GithubActionsSource } from "./mcpServerSignIn";
 import { githubRoutineEventSources } from "./githubRoutineEventSources";
 
@@ -33,14 +39,25 @@ describe("completed CI event contribution", () => {
         url: "https://github.com/example/project/actions/runs/456",
       })),
     }));
-    const bind = vi.fn(async () => ({ current: () => current, accountId: "42", repository, runs }));
+    const bind = vi.fn(async () => ({
+      current: () => current,
+      accountId: "42",
+      repository,
+      runs,
+      openedItems: vi.fn<GithubActionsSource["openedItems"]>(),
+    }));
     const provider = githubRoutineEventSources(() => ({
       bindGithubActionsSource: bind,
       githubActionsConnections: async () => [
-        { extensionId: "repo-connector", componentId: "repository", label: "CI connection" },
+        {
+          extensionId: "repo-connector",
+          componentId: "repository",
+          label: "CI connection",
+          account: "42",
+        },
       ],
     }));
-    expect(await provider.choices()).toHaveLength(1);
+    expect(await provider.choices()).toHaveLength(2);
     const source = await provider.bind(selection, new AbortController().signal);
     expect(bind).toHaveBeenCalledWith("repo-connector", "repository", {
       owner: "example",
@@ -81,6 +98,7 @@ describe("completed CI event contribution", () => {
         accountId: "42",
         repository,
         runs,
+        openedItems: vi.fn<GithubActionsSource["openedItems"]>(),
       }),
       githubActionsConnections: async () => [],
     }));
@@ -114,5 +132,342 @@ describe("completed CI event contribution", () => {
       ),
     ).toBeUndefined();
     expect(bind).not.toHaveBeenCalled();
+  });
+});
+
+const repository = { id: 123, nodeId: "R_123", owner: "example", name: "project" };
+const opened = (
+  filters: Record<string, string> = {},
+  extra: Partial<AutomationIntegrationEventTrigger> = {},
+): AutomationIntegrationEventTrigger => ({
+  kind: "integration-event",
+  integrationId: "repo-connector",
+  sourceId: "repository.opened",
+  filters: { owner: "example", repository: "project", kind: "issues", ...filters },
+  pollMinutes: 1,
+  automaticStartLimit: 8,
+  ...extra,
+});
+const item = (number: number, extra: Partial<GithubOpenedItem> = {}): GithubOpenedItem => ({
+  number,
+  pullRequest: false,
+  open: true,
+  title: `Item ${number}`,
+  author: "stranger",
+  labels: [],
+  createdAt: "2026-12-07T16:00:09Z",
+  url: `https://github.com/example/project/issues/${number}`,
+  body: "",
+  bodyTruncated: false,
+  ...extra,
+});
+const pull = (number: number, extra: Partial<GithubOpenedItem> = {}) =>
+  item(number, {
+    pullRequest: true,
+    url: `https://github.com/example/project/pull/${number}`,
+    draft: false,
+    baseBranch: "main",
+    headBranch: "feature",
+    headInRepository: true,
+    ...extra,
+  });
+
+/** A provider over one connection whose broker returns `items`, recording each bind. */
+function openedProvider(
+  items: () => ReadonlyArray<GithubOpenedItem> | GithubActionsSourceResult,
+  atLimit = false,
+) {
+  const openedItems = vi.fn<GithubActionsSource["openedItems"]>(async () => {
+    const result = items();
+    return Array.isArray(result)
+      ? { kind: "opened-items", accountId: "42", repository, items: result, atLimit }
+      : (result as GithubActionsSourceResult);
+  });
+  const bind = vi.fn(async () => ({
+    current: () => true,
+    accountId: "42",
+    repository,
+    runs: vi.fn<GithubActionsSource["runs"]>(),
+    openedItems,
+  }));
+  const provider = githubRoutineEventSources(() => ({
+    bindGithubActionsSource: bind,
+    githubActionsConnections: async () => [
+      { extensionId: "repo-connector", componentId: "repository", label: "CI", account: "42" },
+    ],
+  }));
+  return {
+    provider,
+    bind,
+    openedItems,
+    read: async (selection: AutomationIntegrationEventTrigger) => {
+      const source = await provider.bind(selection, new AbortController().signal);
+      if (source === undefined) throw new Error("Expected a bound source");
+      return source.read(new AbortController().signal);
+    },
+  };
+}
+const eventIds = (observed: unknown) =>
+  (observed as { events: ReadonlyArray<{ id: string }> }).events.map((event) => event.id);
+
+describe("newly opened issues and pull requests", () => {
+  it("offers opened issues and pull requests as a second source on each connected account", async () => {
+    const { provider } = openedProvider(() => []);
+    const choices = await provider.choices();
+    expect(choices.map((choice) => [choice.sourceId, choice.label])).toEqual([
+      ["repository", "CI"],
+      ["repository.opened", "GitHub newly opened issues and pull requests (account 42)"],
+    ]);
+    expect(choices[1]?.fields.map((field) => [field.id, field.required])).toEqual([
+      ["owner", true],
+      ["repository", true],
+      ["kind", true],
+      ["labels", false],
+      ["title", false],
+      ["opened-by", false],
+      ["hold-own-pull-requests", false],
+    ]);
+    const many = githubRoutineEventSources(() => ({
+      bindGithubActionsSource: vi.fn(),
+      githubActionsConnections: async () =>
+        Array.from({ length: 40 }, (_, index) => ({
+          extensionId: `connector-${index}`,
+          componentId: "repository",
+          label: "CI",
+          account: String(index + 1),
+        })),
+    }));
+    expect(await many.choices()).toHaveLength(64);
+  });
+
+  it("reports each new issue once, never a pull request", async () => {
+    const host = openedProvider(() => [item(3), pull(2), item(1, { open: false })]);
+    const observed = await host.read(opened());
+    expect(host.bind).toHaveBeenCalledWith("repo-connector", "repository", {
+      owner: "example",
+      name: "project",
+    });
+    expect(host.openedItems).toHaveBeenCalledWith({ items: "issues" });
+    expect(eventIds(observed)).toEqual(["123:3", "123:1"]);
+    expect(observed).toMatchObject({
+      events: [
+        {
+          label: "Issue #3 opened: Item 3",
+          url: "https://github.com/example/project/issues/3",
+          routineOutput: false,
+        },
+        {},
+      ],
+      window: { ids: ["123:3", "123:2", "123:1"], atLimit: false },
+    });
+  });
+
+  it("matches an item only when it carries every listed label, and keeps the whole window", async () => {
+    const host = openedProvider(
+      () => [
+        item(4, { labels: ["bug", "triage", "ui"] }),
+        item(3, { labels: ["bug"] }),
+        item(2, { labels: ["triage"] }),
+        item(1),
+      ],
+      true,
+    );
+    const observed = await host.read(opened({ labels: "bug, triage" }));
+    expect(eventIds(observed)).toEqual(["123:4"]);
+    expect(observed).toMatchObject({
+      window: { ids: ["123:4", "123:3", "123:2", "123:1"], atLimit: true },
+    });
+  });
+
+  it("matches a label or title text without regard to case", async () => {
+    const host = openedProvider(() => [
+      item(3, { labels: ["Bug"], title: "Crash when SAVING" }),
+      item(2, { labels: ["bug"], title: "Typo" }),
+      item(1, { labels: ["BUG"], title: "Saving is slow" }),
+    ]);
+    expect(eventIds(await host.read(opened({ labels: "bUg", title: "saving" })))).toEqual([
+      "123:3",
+      "123:1",
+    ]);
+  });
+
+  it("starts a run for an item opened and closed between two looks", async () => {
+    const host = openedProvider(() => [item(9, { open: false })]);
+    expect(eventIds(await host.read(opened()))).toEqual(["123:9"]);
+  });
+
+  it("holds a pull request from the repository's reserved automation branch for review only when the routine's switch is on", async () => {
+    const pulls = () => [
+      pull(3, { headBranch: "automation/abc" }),
+      pull(2, { headBranch: "automation/abc", headInRepository: false }),
+      pull(1, { headBranch: "feature" }),
+    ];
+    const outputs = (observed: unknown) =>
+      (observed as { events: ReadonlyArray<{ routineOutput: boolean }> }).events.map(
+        (event) => event.routineOutput,
+      );
+    const off = openedProvider(pulls);
+    expect(outputs(await off.read(opened({ kind: "pull-requests" })))).toEqual([
+      false,
+      false,
+      false,
+    ]);
+    const on = openedProvider(pulls);
+    expect(
+      outputs(await on.read(opened({ kind: "pull-requests", "hold-own-pull-requests": "yes" }))),
+    ).toEqual([true, false, false]);
+    expect(on.openedItems).toHaveBeenCalledWith({ items: "pull-requests" });
+  });
+
+  it("cuts the body, then drops labels, rather than exceed the event data bound", async () => {
+    const body = `${"line\n".repeat(1_000)}end`;
+    const labels = Array.from({ length: 60 }, (_, index) => `label-${index}-${"x".repeat(40)}`);
+    const host = openedProvider(() => [
+      item(3, { body, labels: ["bug"] }),
+      item(2, { body, labels }),
+      item(1, { body: "short", labels: ["bug"] }),
+    ]);
+    const observed = (await host.read(opened())) as {
+      events: ReadonlyArray<{ data: string }>;
+    };
+    const [cutBody, droppedLabels, whole] = observed.events.map((event) => {
+      expect(event.data.length).toBeLessThanOrEqual(AUTOMATION_EVENT_DATA_MAX_CHARS);
+      return JSON.parse(event.data);
+    });
+    expect(cutBody).toMatchObject({ labels: ["bug"], bodyTruncated: true });
+    expect(body.startsWith(cutBody.body)).toBe(true);
+    expect(cutBody.body.length).toBeGreaterThan(1_000);
+    expect(droppedLabels).toMatchObject({ body: "", bodyTruncated: true });
+    expect(droppedLabels.labels.length + droppedLabels.omittedLabels).toBe(60);
+    expect(droppedLabels.labels).toEqual(labels.slice(0, droppedLabels.labels.length));
+    expect(whole).toEqual({
+      repository: "example/project",
+      kind: "issue",
+      number: 1,
+      title: "Item 1",
+      author: "stranger",
+      labels: ["bug"],
+      body: "short",
+      bodyTruncated: false,
+    });
+  });
+
+  it.each([
+    { token: "forbidden" },
+    { workflow: "1" },
+    { kind: "commits" },
+    { kind: "" },
+    { "hold-own-pull-requests": "no" },
+    { "opened-by": "user@example" },
+  ])(
+    "refuses an unknown filter, kind or switch value before a reader is selected %#",
+    async (bad) => {
+      const host = openedProvider(() => []);
+      expect(await host.provider.bind(opened(bad), new AbortController().signal)).toBeUndefined();
+      expect(host.bind).not.toHaveBeenCalled();
+    },
+  );
+
+  it("gives a different identity when the kind, labels, title text, hold switch or opened-by list change", async () => {
+    const identity = async (filters: Record<string, string>) =>
+      (await openedProvider(() => []).provider.bind(opened(filters), new AbortController().signal))
+        ?.identity;
+    const base = await identity({ labels: "bug, ui", "opened-by": "alice" });
+    // Order, case and spacing name the same selection.
+    expect(await identity({ labels: " UI,bug ", "opened-by": "Alice" })).toBe(base);
+    const changed = await Promise.all([
+      identity({ labels: "bug, ui", "opened-by": "alice", kind: "pull-requests" }),
+      identity({ labels: "bug", "opened-by": "alice" }),
+      identity({ labels: "bug, ui", "opened-by": "alice", title: "crash" }),
+      identity({ labels: "bug, ui", "opened-by": "alice", "hold-own-pull-requests": "yes" }),
+      identity({ labels: "bug, ui", "opened-by": "alice, bob" }),
+      identity({ labels: "bug, ui" }),
+    ]);
+    expect(new Set([base, ...changed]).size).toBe(7);
+    // A routine stored with another identity is not bound silently.
+    const host = openedProvider(() => []);
+    expect(
+      await host.provider.bind(
+        opened({}, { sourceIdentity: "f".repeat(64) }),
+        new AbortController().signal,
+      ),
+    ).toBeUndefined();
+  });
+
+  it("starts a run only for an item opened by a listed login, without regard to case, and for any author when the list is empty", async () => {
+    const items = () => [
+      item(3, { author: "Alice" }),
+      item(2, { author: "mallory" }),
+      item(1, { author: "dependabot[bot]" }),
+    ];
+    const listed = await openedProvider(items).read(
+      opened({ "opened-by": "alice, DEPENDABOT[bot]" }),
+    );
+    expect(eventIds(listed)).toEqual(["123:3", "123:1"]);
+    // The item that does not match stays in the window, as one failing a label filter does.
+    expect(listed).toMatchObject({ window: { ids: ["123:3", "123:2", "123:1"] } });
+    expect(eventIds(await openedProvider(items).read(opened({ "opened-by": "" })))).toEqual([
+      "123:3",
+      "123:2",
+      "123:1",
+    ]);
+  });
+
+  it("reports events the routine contract accepts when GitHub gives times to the second", async () => {
+    const decode = Schema.decodeUnknownSync(AutomationIntegrationEvent);
+    const host = openedProvider(() => [item(1, { title: "" })]);
+    const observed = (await host.read(opened())) as {
+      events: ReadonlyArray<AutomationIntegrationEvent>;
+    };
+    expect(observed.events[0]?.occurredAt).toBe("2026-12-07T16:00:09.000Z");
+    expect(observed.events[0]?.label).toBe("Issue #1 opened:");
+    expect(() => decode(observed.events[0])).not.toThrow();
+    const ci = githubRoutineEventSources(() => ({
+      bindGithubActionsSource: async () => ({
+        current: () => true,
+        accountId: "42",
+        repository,
+        openedItems: vi.fn<GithubActionsSource["openedItems"]>(),
+        runs: async () => ({
+          kind: "page",
+          accountId: "42",
+          repository,
+          totalCount: 1,
+          runs: [
+            {
+              id: 456,
+              attempt: 1,
+              workflowId: 9,
+              headSha: "a".repeat(40),
+              branch: "main",
+              conclusion: "failure",
+              createdAt: "2026-12-07T16:00:00Z",
+              updatedAt: "2026-12-07T16:00:09Z",
+              url: "https://github.com/example/project/actions/runs/456",
+            },
+          ],
+        }),
+      }),
+      githubActionsConnections: async () => [],
+    }));
+    const source = await ci.bind(selection, new AbortController().signal);
+    const runs = (await source?.read(new AbortController().signal)) as {
+      events: ReadonlyArray<AutomationIntegrationEvent>;
+    };
+    expect(runs.events[0]?.occurredAt).toBe("2026-12-07T16:00:09.000Z");
+    expect(() => decode(runs.events[0])).not.toThrow();
+  });
+
+  it("reports a refused or rate-limited read as unavailable with its delay", async () => {
+    const host = openedProvider(() => ({
+      kind: "refused",
+      reason: "rate-limited",
+      retryAfterSeconds: 60,
+    }));
+    expect(await host.read(opened())).toEqual({
+      kind: "unavailable",
+      reason: "source-unavailable",
+      retryAfterSeconds: 60,
+    });
   });
 });

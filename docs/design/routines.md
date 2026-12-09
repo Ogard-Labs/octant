@@ -156,6 +156,34 @@ Chat still take no app-managed tools.
   stays retryable; a known permission, account or repository change refuses.
   Observed completed attempts are metadata, not proof of rerun history, and
   the manual CI follow-up starts no work.
+  GitHub also contributes newly opened issues, or newly opened pull requests,
+  in a repository the person names by owner and name: any repository the
+  connected account can read. Its fields are the kind (`issues` or
+  `pull-requests`), labels the item must all carry (comma separated, no count
+  limit), text the title contains, the GitHub logins it must be opened by (an
+  empty list matches anyone), and a switch that holds the routine's own pull
+  requests. Labels, title text and logins compare without regard to case and
+  are matched on the host. After its account and repository checks the broker
+  lists the 100 newest issues or the 50 newest pull requests by creation time,
+  open and closed alike; a page of 100 pull requests from a large repository
+  measured near the 2 MiB read bound. It fails the whole read closed on a row
+  from another repository or a malformed number, address or time, and cleans
+  and cuts the title, login, labels and body (at most 65,536 characters,
+  GitHub's own maximum) a stranger wrote instead of failing. The identity is
+  repository and item number, and the window is every listed row, so an item
+  that fails a filter still proves overlap. An item starts one run the first
+  time it is seen matching inside the window, open or closed: one opened and
+  closed between two looks starts a run, and so does one that gains a listed
+  label while it is still in the window. More new items than one page between
+  two looks need review. The event carries the item's repository, kind,
+  number, title, author, labels and body as framed untrusted data, fitted to
+  the event data bound by cutting the body first and then dropping labels from
+  the end. With the hold switch on (off by default) a pull request from a
+  reserved `automation/` branch in the same repository is held for review;
+  with it off, a Code routine that opens pull requests in the repository it
+  watches can start itself again. No level cap applies: a run starts at the
+  routine's stored level with nothing asked first. The source reads
+  github.com only.
   Linear contributes the complete current set assigned to the connected person,
   optionally filtered by team key and project identifier, bounded at 256 issues
   and three pages. Its identity binds the viewer and workspace, and ordinary
@@ -285,8 +313,9 @@ Chat still take no app-managed tools.
   Each automatic claim first commits its deterministic ordinary run, then its
   source/occurrence ledger; recovery completes the same claim and allowance
   debit. The finite allowance is 1–32 starts per explicit arm, default 8.
-  Events arriving while a run is active, and CI from the routine's reserved
-  `automation/` branches, are held for review. This conservative attribution
+  Events arriving while a run is active, CI from the routine's reserved
+  `automation/` branches, and, with its switch on, an opened-item routine's
+  own pull requests are held for review. This conservative attribution
   and the finite allowance bound feedback without claiming to identify every
   outside writer. The activity check retains 64 owned runs by default,
   including cancelled runs whose ordinary turn or children remain active; the

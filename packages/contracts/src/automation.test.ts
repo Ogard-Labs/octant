@@ -536,6 +536,27 @@ describe("automation contracts", () => {
     expect(persists({ ...webhook, runLevel: "auto" })).toBeDefined();
   });
 
+  it("lets a GitHub opened-item routine follow its Project's level or name Full access", () => {
+    const opened = {
+      ...definition,
+      trigger: {
+        kind: "integration-event" as const,
+        integrationId: "44000000-0000-4000-8000-000000000002",
+        sourceId: "github-repositories.opened",
+        filters: { owner: "example", repository: "project", kind: "issues", labels: "bug" },
+        sourceIdentity: "c".repeat(64),
+        sourceLabel: "Newly opened issues in example/project",
+        pollMinutes: 1,
+        automaticStartLimit: 8,
+      },
+      nextDueAt: null,
+      nextDueResolution: undefined,
+    };
+    expect(persists({ ...opened, projectLevel: "opted-in" })).toBeDefined();
+    expect(persists({ ...opened, runLevel: "full-access" })).toBeDefined();
+    expect(persists({ ...opened, runLevel: "ask-first" })).toBeDefined();
+  });
+
   it("validates definitions embedded in every persisted definition event", () => {
     const validEvents = [
       {
