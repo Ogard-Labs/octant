@@ -322,6 +322,74 @@ describe("RemoteAccessSettingsSection", () => {
     );
   });
 
+  it("lists every address the host serves and any a pasted certificate leaves out", async () => {
+    const host = bridge({
+      ...listening,
+      hostname: "100.101.102.103",
+      origin: "https://100.101.102.103:13774",
+      addresses: [
+        {
+          address: "100.101.102.103",
+          origin: "https://100.101.102.103:13774",
+          addressClass: "tailscale",
+          primary: true,
+          serving: "served",
+        },
+        {
+          address: "192.168.1.20",
+          origin: "https://192.168.1.20:13774",
+          addressClass: "lan-private",
+          primary: false,
+          serving: "served",
+        },
+        {
+          address: "10.0.0.4",
+          origin: "https://10.0.0.4:13774",
+          addressClass: "lan-private",
+          primary: false,
+          serving: "not-named",
+        },
+      ],
+    });
+    render(<RemoteAccessSettingsSection bridge={host} />);
+    expect(
+      await screen.findByText(
+        "192.168.1.20 (served), 10.0.0.4 (not served: the certificate does not name it)",
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it("lists the addresses found now, and those found later, in the confirmation to enable", async () => {
+    const user = userEvent.setup();
+    const host = bridge({
+      ...off,
+      addresses: [
+        {
+          address: "100.101.102.103",
+          origin: null,
+          addressClass: "tailscale",
+          primary: false,
+          serving: "not-served",
+        },
+        {
+          address: "192.168.1.20",
+          origin: null,
+          addressClass: "lan-private",
+          primary: false,
+          serving: "not-served",
+        },
+      ],
+    });
+    render(<RemoteAccessSettingsSection bridge={host} />);
+    expect(await screen.findByText("Off")).toBeInTheDocument();
+    await user.type(screen.getByLabelText("Hostname"), "192.168.1.20");
+    await user.click(screen.getByRole("button", { name: "Enable listener…" }));
+    const confirm = screen.getByRole("dialog", { name: "Enable remote listener?" });
+    expect(
+      within(confirm).getByText("100.101.102.103, any private address found later"),
+    ).toBeInTheDocument();
+  });
+
   it("confirms a listener move with the same host confirmation payload", async () => {
     const user = userEvent.setup();
     const host = bridge(listening);

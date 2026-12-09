@@ -28,6 +28,7 @@ import type {
   ForgePullRequestListRow,
   ForgePullRequestMergeResult,
   ForgePullRequestOwnCommentsResult,
+  ForgePullRequestHeadPushTarget,
   ForgePullRequestSummaryResult,
 } from "./forgePullRequestPorts";
 
@@ -1144,6 +1145,93 @@ export class GhPullRequestActionPort implements ForgePullRequestActionPort {
     return { status: "refused", reason: "failed" };
   }
 
+  async headPushTarget(
+    request: ForgePullRequestIdentityRequest,
+    signal: AbortSignal,
+  ): Promise<ForgePullRequestHeadPushTarget> {
+    const { host } = request;
+    const repository = repositoryOf(request);
+    if (repository === undefined) return { status: "unavailable" };
+    const viewed = await this.#run(
+      [
+        "pr",
+        "view",
+        String(request.number),
+        ...ghRepositoryArguments(host, repository),
+        "--json",
+        "isCrossRepository,headRepository,headRepositoryOwner,maintainerCanModify",
+      ],
+      undefined,
+      signal,
+    );
+    if (viewed === undefined || viewed.exitCode !== 0) return { status: "unavailable" };
+    const value = parseJson(viewed.stdout);
+    if (!isRecord(value) || typeof value.isCrossRepository !== "boolean")
+      return { status: "unavailable" };
+    if (!value.isCrossRepository) {
+      // A same-repository head is pushed where the person already delivers;
+      // the push itself is the check, and a refusal is reported as such.
+      return {
+        status: "read",
+        owner: request.owner,
+        name: request.name,
+        crossRepository: false,
+        pushable: true,
+      };
+    }
+    const owner =
+      isRecord(value.headRepositoryOwner) && typeof value.headRepositoryOwner.login === "string"
+        ? value.headRepositoryOwner.login
+        : undefined;
+    const name =
+      isRecord(value.headRepository) && typeof value.headRepository.name === "string"
+        ? value.headRepository.name
+        : undefined;
+    if (owner === undefined || name === undefined || !validRepository(`${owner}/${name}`))
+      return { status: "unavailable" };
+    if (value.maintainerCanModify === true)
+      return { status: "read", owner, name, crossRepository: true, pushable: true };
+    const permissions = await this.#run(
+      ["api", `repos/${owner}/${name}`, "--jq", ".permissions.push", ...ghHostnameArguments(host)],
+      undefined,
+      signal,
+    );
+    if (permissions === undefined) return { status: "unavailable" };
+    // GitHub answers 404 for a fork the person cannot see, which is a real
+    // denial: trying again cannot change it.
+    if (permissions.exitCode !== 0 && /\bHTTP 404\b/.test(permissions.stderr ?? ""))
+      return { status: "read", owner, name, crossRepository: true, pushable: false };
+    // Any other read that failed is not a denial: the person is asked to try
+    // again rather than told no.
+    const answer = permissions.stdout.trim();
+    if (permissions.exitCode !== 0 || (answer !== "true" && answer !== "false"))
+      return { status: "permissions-unreadable" };
+    return { status: "read", owner, name, crossRepository: true, pushable: answer === "true" };
+  }
+
+  async defaultBranch(
+    request: Omit<ForgePullRequestIdentityRequest, "number">,
+    signal: AbortSignal,
+  ): Promise<string | undefined> {
+    const repository = repositoryOf({ ...request, number: 1 });
+    if (repository === undefined) return undefined;
+    const viewed = await this.#run(
+      [
+        "repo",
+        "view",
+        ...ghRepositoryArguments(request.host, repository),
+        "--json",
+        "defaultBranchRef",
+        "--jq",
+        ".defaultBranchRef.name",
+      ],
+      undefined,
+      signal,
+    );
+    const name = viewed?.exitCode === 0 ? viewed.stdout.trim() : "";
+    return validBranch(name) ? name : undefined;
+  }
+
   async #run(
     arguments_: readonly string[],
     stdin: string | undefined,
@@ -1324,6 +1412,17 @@ export function createGhPullRequestPort(options: {
     locate: (threadId, state, signal, checkoutId) =>
       port.locate(threadId, state, signal, checkoutId),
     actions: {
+      defaultBranch: async (input, signal) => {
+        const target = await options.resolveTarget(input.threadId, input.checkoutId);
+        const parts = target?.baseRepository.split("/") ?? [];
+        const [owner, name] = parts;
+        return target === undefined ||
+          parts.length !== 2 ||
+          owner === undefined ||
+          name === undefined
+          ? undefined
+          : actions.defaultBranch({ host: target.host, owner, name }, signal);
+      },
       editLabels: (input, signal) => actions.editLabels(input, signal),
       comment: (input, signal) => actions.comment(input, signal),
       replyToReviewThread: (input, signal) => actions.replyToReviewThread(input, signal),

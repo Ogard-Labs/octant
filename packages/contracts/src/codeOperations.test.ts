@@ -373,6 +373,13 @@ describe("Code operation contracts", () => {
         dirty: "refuse",
       },
       {
+        kind: "pull-git",
+        ...scope,
+        gitOperationId: ids.git,
+        expectedStateToken: "a".repeat(64),
+        expectedHeadOid: "b".repeat(40),
+      },
+      {
         kind: "push-git",
         ...scope,
         gitOperationId: ids.git,

@@ -19,8 +19,12 @@ const contextId = "10000000-0000-4000-8000-000000000001";
 
 function host() {
   const personInput: Array<(contextId: string) => void> = [];
+  const recordingEnded: Array<
+    (contextId: string, reason: string, recordingId: string | undefined) => void
+  > = [];
   return {
     personInput,
+    recordingEnded,
     runPageScript: vi.fn(
       async (
         _command: import("@octant/contracts/browser-page-script").BrowserPageScriptNativeCommand,
@@ -48,6 +52,12 @@ function host() {
       return () => undefined;
     }),
     onPairedControlReclaimed: vi.fn(() => () => undefined),
+    onRecordingEnded: (
+      listener: (contextId: string, reason: string, recordingId: string | undefined) => void,
+    ) => {
+      recordingEnded.push(listener);
+      return () => undefined;
+    },
     available: () => true,
     act: vi.fn(async () => ({ url: "https://example.com/" })),
     peek: vi.fn(async () => ({
@@ -489,6 +499,26 @@ describe("BrowserRuntimeBroker", () => {
     }
   });
 
+  it("reports a recording that stopped on its own once, with why, to the server that asks", async () => {
+    const surface = host();
+    const broker = await startBrowserRuntimeBroker(surface as never);
+    try {
+      surface.recordingEnded[0]?.(contextId, "size-limit", "recording-1");
+      const ask = async () =>
+        (
+          await broker.fetchForTest(
+            request(broker.url, broker.token, {}, "v1/contexts/recording-ended"),
+          )
+        ).json();
+      expect(await ask()).toEqual({
+        ended: [{ contextId, reason: "size-limit", recordingId: "recording-1" }],
+      });
+      expect(await ask()).toEqual({ ended: [] });
+    } finally {
+      await broker.close();
+    }
+  });
+
   it("accepts only authenticated bounded interactive actions", async () => {
     const surface = host();
     const broker = await startBrowserRuntimeBroker(surface as never);
@@ -860,6 +890,14 @@ describe("BrowserRuntimeBroker", () => {
         { kind: "resize", viewport: { width: 390, height: 844 }, deviceScaleFactor: 40 },
         { kind: "wait", waitFor: { conditions: [], match: "all" } },
         { kind: "wait", waitFor: { conditions: [{ kind: "text", text: "x" }], match: "all" } },
+        // A recording's settings ride only on its start, and never past the
+        // largest recording any store admits.
+        { kind: "record-stop", recording: { frameRate: 30, checksFrames: true } },
+        { kind: "screenshot", recording: { frameRate: 30, checksFrames: true } },
+        {
+          kind: "record-start",
+          recording: { frameRate: 30, checksFrames: true, maxBytes: 200 * 1024 * 1024 + 1 },
+        },
       ]) {
         const response = await broker.fetchForTest(
           request(broker.url, broker.token, { contextId, request: action }),

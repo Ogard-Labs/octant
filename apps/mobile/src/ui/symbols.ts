@@ -70,6 +70,7 @@ export const SYSTEM_SYMBOLS: Readonly<Partial<Record<MobileIconName, SystemSymbo
   "home-outline": "house",
   "hourglass-outline": "hourglass",
   "image-outline": "photo",
+  "information-circle-outline": "info.circle",
   "key-outline": "key",
   "layers-outline": "square.3.layers.3d",
   "link-outline": "link",

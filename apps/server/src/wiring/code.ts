@@ -17,9 +17,12 @@ import { threadDeliversPullRequest } from "../code/mergedThreadPutAway";
 import { WorktreeReclaimSweep } from "../code/worktreeReclaimSweep";
 import type { ThreadCleanupWorkOptions } from "../code/threadCleanupWork";
 import {
+  CODE_PROJECT_PULL_REQUEST_STACK_REBASE_RECORDED,
   decodeThreadWorkingDirectory,
   type CodeThreadUnlinkedPullRequest,
 } from "@octant/contracts";
+import { CodeProjectPullRequestStackRebaseService } from "../code/codeProjectPullRequestStackRebase";
+import { StackRebaseGitPort } from "../code/stackRebaseGitPort";
 import type { ThreadMoveHolds } from "../hub/threadMoveHolds";
 import { approvedWorkingFolderRoot } from "../approvedWorkingFolders";
 import { LineAttribution } from "../code/lineAttribution";
@@ -104,6 +107,7 @@ import {
   CodeProjectPullRequestService,
   journalPullRequestMerge,
 } from "../code/codeProjectPullRequestService";
+import { CodeCheckoutFetchCadence } from "../code/codeCheckoutFetchCadence";
 import { CodeProjectPullRequestCadence } from "../code/codeProjectPullRequestCadence";
 import { CodeProjectPullRequestSnapshotStore } from "../code/codeProjectPullRequestSnapshotStore";
 import {
@@ -143,7 +147,9 @@ import {
   type ManagedWorktreeSetReceiptStore,
 } from "../code/managedWorktreeSetReceiptStore";
 import { CodeEnvironmentService } from "../codeEnvironmentService";
+import { GitMutationPort } from "../code/gitMutationPort";
 import { GitObservationPort } from "../code/gitObservationPort";
+import { GitService } from "../code/gitService";
 import type { PersistenceService } from "../persistence/persistenceService";
 import { createProjectRouteHandler } from "../projectRoutes";
 import { createAgentProfileRouteHandler } from "../agentProfileRoutes";
@@ -947,6 +953,7 @@ export type CodeDependencies = Pick<ServerStart, "options" | "persistence"> &
     | "codeEvidence"
     | "isProjectPolicyTargetAllowed"
     | "resolveHostStrict"
+    | "resolveProjectStrict"
     | "resolveThreadStrict"
     | "selectCodeConversation"
   > &
@@ -1019,6 +1026,7 @@ export function wireCode(deps: CodeDependencies) {
     providerFolderDiscoveryPorts,
     refreshStandaloneSkills,
     resolveHostStrict,
+    resolveProjectStrict,
     resolveThreadStrict,
     selectCodeConversation,
     serverConnection,
@@ -1029,6 +1037,8 @@ export function wireCode(deps: CodeDependencies) {
     // The Code runtime is built after this area, so the turn check reads the
     // runtime the service is built with; before that no turn can run.
     let archivedWorktreeTurns: CodeOperationRuntime | undefined;
+    // The runtime that owns the person's Pull; set once it exists.
+    let projectFolderPull: CodeOperationRuntime | undefined;
     // Everything the host tracks that may be working in a thread's folder is
     // wired after this, so until it is the answer is that work is going on.
     let threadWorkCheck:
@@ -1322,9 +1332,129 @@ export function wireCode(deps: CodeDependencies) {
     const resolveThreadExtraFolders = (thread: CodeThread): Promise<ReadonlyArray<string>> =>
       threadExtraFolders.resolve(thread);
     const codeWorkingDirectoryProbePath = decodeCodeRelativePath("package.json");
+    // The host's background fetch of each active local Code Project's
+    // repository. It writes remote-tracking refs only; a Project whose person
+    // turned auto-pull on also has its own folder fast-forwarded on its
+    // default branch, through the same Git queue and overwrite registry as
+    // the person's own Pull. A server Project's folder is not reached from
+    // here. The fetch itself is read-only on the checkout, so it needs no
+    // queue and uses its own Git service.
+    const checkoutFetchGit = new GitService(new GitObservationPort(), new GitMutationPort());
+    const checkoutFetchCadence = new CodeCheckoutFetchCadence({
+      intervalSeconds: () =>
+        persistence.readCodeSettings()?.settings.worktrees?.backgroundFetchSeconds,
+      targets: () => {
+        const threads = persistence
+          .readCodeThreads()
+          .filter((thread) => thread.lifecycle !== "archived");
+        return persistence
+          .readProjects({ type: "code", lifecycle: "active" })
+          .filter((project) => project.type === "code" && !isServerCodeProject(project.id))
+          .flatMap((project) => {
+            if (project.type !== "code") return [];
+            const projectThreads = threads.filter(
+              (thread) => String(thread.projectId) === String(project.id),
+            );
+            const remotes = new Set(
+              projectThreads.flatMap((thread) =>
+                thread.deliveryTarget.remoteName === undefined
+                  ? []
+                  : [thread.deliveryTarget.remoteName],
+              ),
+            );
+            if (remotes.size === 0) remotes.add("origin");
+            // Confined Git under Strict, read for the Project and each of its
+            // threads, so a Strict thread's repository is never fetched with
+            // the person's own credentials.
+            const strict =
+              resolveProjectStrict(String(project.id)) ||
+              projectThreads.some((thread) => resolveThreadStrict(String(thread.id)));
+            const autoPull =
+              resolveWorktreeSettingsForProject(
+                persistence.readCodeSettings()?.settings.worktrees,
+                project.id,
+              ).autoPullDefaultBranch === true;
+            // The person's Pull of the Project folder queues under the
+            // folder's checkout id, which every thread bound to the folder
+            // shares; with none bound, nothing else queues there.
+            const checkoutId =
+              projectThreads.find(
+                (thread) =>
+                  String(thread.checkoutId) ===
+                  String(
+                    deriveExistingWorktreeCheckoutId({
+                      projectId: thread.projectId,
+                      bindingRevisionId: thread.bindingRevisionId,
+                      repositoryId: thread.repositoryId,
+                      canonicalRoot: project.binding.canonicalRoot,
+                    }),
+                  ),
+              )?.checkoutId ?? project.binding.canonicalRoot;
+            return [...remotes].map((remote) => ({
+              projectId: project.id,
+              checkoutRoot: project.binding.canonicalRoot,
+              checkoutId: String(checkoutId),
+              remote,
+              git: strict ? ("confined" as const) : ("host" as const),
+              autoPull,
+            }));
+          });
+      },
+      fetch: (target, signal) =>
+        checkoutFetchGit.fetchRemote(
+          {
+            checkoutRoot: target.checkoutRoot,
+            remote: target.remote,
+            git: target.git,
+            timeoutMs: target.timeoutMs,
+            background: true,
+          },
+          signal,
+        ),
+      readFolder: async (target, signal) => {
+        const [environment, observed, defaultBranch] = await Promise.all([
+          gitEnvironmentPort.observe(target.checkoutRoot, signal),
+          checkoutFetchGit.observe(target.checkoutRoot, signal),
+          gitEnvironmentPort.remoteDefaultBranch?.(target.checkoutRoot, target.remote, signal),
+        ]);
+        if (environment.status !== "ready" || observed.status !== "ready") return undefined;
+        if (observed.head.kind !== "branch") return undefined;
+        return {
+          branch: observed.head.name,
+          upstreamRemote: observed.upstream?.remote,
+          defaultBranch,
+          clean: environment.changes === "clean",
+          commitsAhead: environment.commitsAhead,
+          commitsBehind: await gitEnvironmentPort.commitsBehind?.(
+            target.checkoutRoot,
+            target.remote,
+            observed.head.name,
+            signal,
+          ),
+          stateToken: observed.stateToken,
+          headOid: observed.head.oid,
+        };
+      },
+      pull: async (target, folder, signal) =>
+        (await projectFolderPull?.pullProjectFolder?.(
+          {
+            checkoutId: target.checkoutId,
+            checkoutRoot: target.checkoutRoot,
+            remote: target.remote,
+            expectedHeadOid: folder.headOid,
+            expectedStateToken: folder.stateToken,
+            git: target.git,
+            timeoutMs: target.timeoutMs,
+          },
+          signal,
+        )) ?? { status: "unavailable" },
+      log: (message) => console.warn(message),
+    });
+    checkoutFetchCadence.start();
     const environmentService = new CodeEnvironmentService({
       projects: projectService,
       git: gitEnvironmentPort,
+      backgroundFetchStopped: (projectId) => checkoutFetchCadence.stopReason(projectId),
       clock: () => new Date().toISOString(),
       code: {
         readThread: persistence.readCodeThread,
@@ -1484,6 +1614,7 @@ export function wireCode(deps: CodeDependencies) {
       threadsWaitingSince?: (threadIds?: ReadonlyArray<string>) => ReadonlyMap<string, string>,
     ) => {
       archivedWorktreeTurns = codeOperationRuntime;
+      projectFolderPull = codeOperationRuntime;
       const codeService =
         options.codeService ??
         new CodeService({
@@ -1967,6 +2098,66 @@ export function wireCode(deps: CodeDependencies) {
           ...(actor === undefined ? {} : { actor }),
         }),
     });
+    // Rebasing a stack runs in a scratch worktree under the host's own data
+    // folder, never in a thread's checkout, with host Git or, under the
+    // Project's Strict, confined Git.
+    const stackRebaseGit = new StackRebaseGitPort({
+      scratchRoot: join(persistence.dataDirectory, "code", "stack-rebase"),
+      committer: () => {
+        const profile = persistence.readShellSettings()?.settings.userProfile;
+        return {
+          ...(profile?.displayName === undefined ? {} : { name: profile.displayName }),
+          ...(profile?.email === undefined ? {} : { email: profile.email }),
+        };
+      },
+    });
+    // A run the host stopped mid-way left its scratch worktree and refs
+    // behind; no run has started yet, so clear them now.
+    void stackRebaseGit
+      .sweep(
+        persistence
+          .readProjects({ type: "code", lifecycle: "active" })
+          .flatMap((project) =>
+            project.type === "code" && !isServerCodeProject(project.id)
+              ? [project.binding.canonicalRoot]
+              : [],
+          ),
+      )
+      .catch(() => undefined);
+    const projectPullRequestStackRebaseService = new CodeProjectPullRequestStackRebaseService({
+      authority: projectPullRequestService,
+      // The action port itself, which also reads a fork's push permission and
+      // the repository's default branch; without `gh` the stack is unavailable.
+      forge: projectPullRequestPorts.actionPort ?? projectPullRequestPorts.actions,
+      folder: (projectId) => {
+        const project = persistence.readProject(projectId);
+        if (project?.type !== "code" || isServerCodeProject(project.id)) return undefined;
+        return {
+          repositoryRoot: project.binding.canonicalRoot,
+          strict: resolveProjectStrict(String(project.id)),
+        };
+      },
+      git: stackRebaseGit,
+      record: (record, actor) =>
+        persistence.journal.append({
+          aggregate: {
+            aggregateType: "code-project-pull-request-stack-rebase",
+            aggregateId: randomUUID(),
+          },
+          expectedVersion: 0,
+          events: [
+            {
+              eventId: randomUUID(),
+              eventName: CODE_PROJECT_PULL_REQUEST_STACK_REBASE_RECORDED,
+              eventVersion: 1,
+              correlationId: randomUUID(),
+              actor: actor ?? { kind: "local-user", actorId: OCTANT_LOCAL_ACTOR_ID },
+              occurredAt: new Date().toISOString(),
+              payload: record,
+            },
+          ],
+        }),
+    });
     // gh's auth check reads github.com alone, so only github.com's Projects are quieted.
     onGithubPullRequestsUnreadable(() => void projectPullRequestService.revokeGithubDotCom());
     bindPullRequestMergedPredicate(async ({ threadId, branch, head, isCommitIncludedIn }) => {
@@ -2067,6 +2258,8 @@ export function wireCode(deps: CodeDependencies) {
       pullRequestLinkService,
       ghPullRequestActions: projectPullRequestPorts.actionPort,
       projectPullRequestActionService,
+      projectPullRequestStackRebaseService,
+      checkoutFetchCadence,
       projectPullRequestCadence,
       projectPullRequestService,
       projectPullRequestSummary: (

@@ -31,23 +31,20 @@ describe("choosePairAddress", () => {
     );
   });
 
-  it("refuses and lists several private LAN addresses instead of guessing", () => {
-    const choice = choosePairAddress({
-      en0: [nic("192.168.1.20")],
-      docker0: [nic("172.17.0.1")],
-    });
-    expect(choice).toEqual({
-      status: "refused",
-      message:
-        "This computer has more than one private network address: 192.168.1.20, 172.17.0.1. Pass --hostname with the one your other devices reach.",
-    });
+  it("picks the first private LAN address when the machine has several", () => {
+    expect(choosePairAddress({ en0: [nic("192.168.1.20")], docker0: [nic("172.17.0.1")] })).toEqual(
+      { status: "chosen", address: "192.168.1.20" },
+    );
   });
 
-  it("refuses several Tailscale addresses and names them as Tailscale", () => {
-    const choice = choosePairAddress({
-      a: [nic("100.64.0.1")],
-      b: [nic("100.64.0.2")],
-    });
-    expect(choice.status === "refused" && choice.message).toContain("more than one Tailscale");
+  it("picks a Tailscale address as primary when the machine has several", () => {
+    expect(
+      choosePairAddress({
+        en0: [nic("192.168.1.20")],
+        a: [nic("fd7a:115c:a1e0::9")],
+        b: [nic("100.64.0.1")],
+        c: [nic("100.64.0.2")],
+      }),
+    ).toEqual({ status: "chosen", address: "100.64.0.1" });
   });
 });

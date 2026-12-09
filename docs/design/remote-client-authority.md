@@ -25,12 +25,37 @@
   sign-in rate limits hold, secrets are redacted and never journaled or
   logged, credentials are stored only in the credential broker, and authority
   is checked on the host.
-  - **Listener and request hard lines.** The listener serves HTTPS only on one
-    person-selected private address and an explicit port; wildcard, public
-    and ambiguous binds are rejected, and certificate validation is never
-    bypassed. Enabling or retargeting it needs the person's confirmation,
-    which shows the address, port, origin, certificate identity and exposure
-    class. Every state-changing remote request carries a device-key proof, a
+  - **Listener and request hard lines.** The listener serves HTTPS only on
+    every private LAN and Tailscale address the host has, on one explicit
+    port, all on one TLS key and pin; the person selects the primary
+    address. Wildcard, public, link-local and ambiguous binds are rejected,
+    and certificate validation is never bypassed. While enabled, the host
+    rereads its addresses every 30 seconds and on a routes request (at
+    most once every 5 seconds), serves an address that appears and stops
+    serving one that goes, with no cap and no confirmation per address
+    (maintainer decision, 2026-12-07). Every private address counts,
+    including a bridge a container or virtual machine tool made (Docker's
+    `172.17.0.1`, for example); only peers on that bridge can reach it, and
+    they meet the same pin, hello and device proof. The self-made
+    certificates share one key, so the pin does not change, and each
+    address shows a certificate naming that address alone, so a peer that
+    reaches one address before signing in never reads the host's others;
+    the routes answer lists them only to a signed-in device. With a pasted
+    certificate the host serves only the addresses it names, and status
+    lists the rest as not named. The pairing code, device registration and
+    a key transition's signature stay on the primary. Each address answers
+    only for its own origin, the hello signs the origin a request arrived
+    on, and a session answers only on the origin it was made on (an agent
+    grant's session is made on no address, so it is not bound to one). A
+    device registered on the primary signs in and makes requests on any
+    origin the host serves at that moment; one no longer served refuses
+    the session made there. All addresses share one set of admission and
+    rate limits. A key transition, signed for the primary,
+    is announced on every address's hello and staged from any of them. Enabling or retargeting it needs the person's
+    confirmation, which shows the address, port, origin, certificate
+    identity and exposure class, lists the other private addresses found at
+    that moment, and says that private addresses found later are served
+    too. Every state-changing remote request carries a device-key proof, a
     replay nonce, a CSRF value and an exact-origin check; a cookie alone
     authorizes nothing. Revoking a device drops its sessions and streams
     before the response completes. Approvals are remote-approvable or
@@ -267,7 +292,7 @@
     and reads and revokes remembered ones; installs, updates, trusts, enables,
     and removes a package, adds a server, pins a plugin, and signs in to or reconnects a server; sets up a file-arrival or event routine and lists the event sources, journaled as the device (`/api/automations`; maintainer decision, 2026-11-13); lists the files of a Work thread whose Project lives on a server, held to the device session's lifetime where a window's listing is held to its native request (`/api/work/files/listing`; maintainer decision, 2026-11-13); scans the host for installed provider commands and connects what the scan found, the provider journaled as the device (`/api/providers/discovery/scan`, `connect`; maintainer decision, 2026-11-13); reads the catalog of Projects on a server and a server's load (`/api/server-projects`, `/api/server-projects/resources`; maintainer decision, 2026-11-13), and binds, renames, and removes a server Project and changes its saved actions and Developer tools switch, in records that name the device, runs its setup check (`/api/remote-setup-check`), and opens its preview through the relay (`/api/server-project-preview`); submits, reads, and cancels provider cloud jobs, journaled as the device (`/api/provider-cloud`); scans and removes the host's worktrees and Xcode build data (`/api/code/host-worktrees`, `/api/apple/xcode-build-data`); switches a Canvas to another design system or to none (`/api/canvas/design-system-apply`); reads the local provider usage history and resets or trims the host's usage ledger, whose audit row names the device (`/api/usage/local-history`, `reset`, `retain`; maintainer decision, 2026-11-13); lists, reads, creates, and saves a Project's design systems (`/api/design-systems`; maintainer decision, 2026-11-13); searches, previews, installs, updates, and removes skills and reconciles the skill folders (`/api/extensions/skills`; maintainer decision, 2026-11-13); adds, changes, and removes a provider, starts a
     provider sign-in, and stores, replaces, or removes a provider key
-    ([Provider credentials](credentials.md#provider-keys-and-the-credential-broker)); navigates and types in the host's agent Browser and reviews its session, upload, and download permissions, for every active Work or Code Project, since no workspace on the host is bound for a device; takes a Browser page over from the agent and hands it back (`/api/browser/contexts/take-over`, `hand-back`, `/api/browser/remote-control/`), reads a signed-in profile's page, reads and takes captures, chooses a task profile, manages Browser profiles and extensions, and lists, runs, and deletes flows, an agent saving one on its turn; writes to a thread terminal and lists, reads, and starts a
+    ([Provider credentials](credentials.md#provider-keys-and-the-credential-broker)); navigates and types in the host's agent Browser and reviews its session, upload, and download permissions, for every active Work or Code Project, since no workspace on the host is bound for a device; takes a Browser page over from the agent and hands it back (`/api/browser/contexts/take-over`, `hand-back`, `/api/browser/remote-control/`), watches a headless page live without holding it (`/api/browser/remote-control/watch`; a device below Full, a hub-introduced device, an agent grant and a caller with no session are refused `remote-control-not-person`), reads a signed-in profile's page, reads and takes captures, chooses a task profile, manages Browser profiles and extensions, and lists, runs, and deletes flows, an agent saving one on its turn; writes to a thread terminal and lists, reads, and starts a
     thread from a terminal session; merges a pull request or a stack, acts on
     a pull request, and switches Merge when ready and Auto-fix; approves or
     declines a coordinator's proposed worker; reads a coordinator's playbook
@@ -716,7 +741,36 @@
       `platform`. A stored trust that cannot be read is never read as a
       weaker one: the device-key record stops resolving, so the device pairs
       again, and the host registry refuses to load. Replacing the device key
-      keeps the origin's trust.
+      keeps the origin's trust. The desktop's pinned records and the phone's
+      host records also keep the host's routes: every private origin it
+      answered `GET /api/remote/routes` with, primary first, replaced by each
+      answer and learned after each sign-in. A record without routes has its
+      one origin as its only route. One trust, device key and host id cover
+      every route, still kept under the primary origin. A paired browser
+      keeps one origin.
+    - **Routes.** A client reaches a host on the route that last worked
+      (kept in memory), then the saved order, then the hub's relay when the
+      person turned it on. The hello, which carries no authority, is dialled
+      on the next route 300 ms after the one before or as soon as it fails;
+      the first answer wins and the others are aborted, so dead addresses do
+      not each spend a full dial timeout. When the relay can follow, the
+      direct routes have 6 seconds together, leaving the relay most of the
+      15-second handshake. It moves to the next direct route only when the
+      attempt sent nothing: the address did not answer,
+      was not private, or served another pin. A pin mismatch never leads to
+      the relay, and the relay is tried only when every direct route was
+      unreachable; a request that may have left is never sent again. Every
+      route passes the address rule, the pin and a signed hello, and a hello
+      must name the route it was dialled on. A hello from another host stops
+      the attempt on every route. Only the hello moves between routes:
+      sign-in and every later request stay on the route the hello came from,
+      and any other request to the primary origin goes to the primary or the
+      relay. A route two paired hosts both name belongs to neither; the host
+      that last named it keeps it. Pairing and forgetting read only the host
+      paired at an address, so another host's stale route never blocks
+      pairing the one there now, and a hub roster refresh keeps a member's
+      routes while its key and host id stay the same. When every route fails, the report lists
+      each route's kind, address class and stop.
     - **Certificate.** A pinned origin passes only when the served leaf
       certificate's SubjectPublicKeyInfo hashes to the pin. That check
       replaces platform chain, name, and date validation and never falls back
@@ -792,6 +846,30 @@
       from that computer."; an address outside the private network says
       "This computer's address isn't on a private network or Tailscale, so
       Octant stopped before sending anything."
+    - **Connection diagnosis.** A failed connection names the step that
+      stopped it. The client runtime orders the steps as address (resolving
+      and judging the name), reach (dialling), relay (only on a route through
+      the hub), certificate, identity (the signed hello) and session (signing
+      in), and marks each passed, failed, not reached or unknown. The
+      transports tag each failure with its step, and the tag survives every
+      wrapper, so the desktop window, the paired browser and the phone show
+      the same "Stopped at:" line, up to three fixed next steps for that step,
+      and a **Copy connection report** action. A session keeps only the
+      failure; the view that shows it reads the step from it, so the step
+      names, next steps and report load with that view, not with every
+      window. The desktop's main process
+      passes only the step and a short reason word across the bridge, never
+      the error text. A browser whose platform `fetch` failed cannot see which
+      transport step failed, so it says so rather than guessing; so does a
+      request that timed out or a host that is busy, since neither names a
+      step. A hello the host refused stops at identity. When the hub's relay
+      carried the request, the report names the relay route, so the direct
+      dial that failed first never reads as passed. The report
+      holds the time, app version, route, address class, each step's outcome
+      and a redacted error detail: origins, host names and addresses are
+      replaced, and it names neither the host nor this device. Rationale:
+      "Remote host is unavailable" gave no way to tell an address outside the
+      private network from a computer that was asleep.
     - **Node.** The Node implementation, a module the client runtime's
       barrel does not export so browser and phone bundles never load it,
       resolves and judges the address, dials it, judges the peer, and runs

@@ -201,12 +201,12 @@ export const BROWSER_OPERATION_EFFECT = {
   "flow-save": "changes",
   // Replays steps that act.
   "flow-run": "changes",
-  // Host-issued around a call with `record`: the thread keeps the recording
-  // as an artifact, which Plan does not make, so a recorded call does not run.
-  "record-start": "changes",
-  // Ends a recording already running. It must reach the runtime in every
-  // posture, or the screencast runs on to its own bound holding frames and
-  // the page's debugger; in Plan the adapters stop it keeping nothing.
+  // Host-issued around a call with `record`: looking at the page already
+  // open, as a screenshot does, so Plan admits it and keeps the recording.
+  // A recorded `flow-run` stays refused there, because its replay acts.
+  "record-start": "reads",
+  // Ends a recording already running and keeps it. It must reach the runtime
+  // in every posture, or the screencast runs on holding the page's debugger.
   "record-stop": "cleanup",
 } as const satisfies Record<
   BrowserToolOperationName | BrowserToolRecordingOperation,
@@ -299,14 +299,7 @@ export type BrowserToolInput = {
       readonly record?: true;
     }
   | { readonly operation: "record-start" }
-  | {
-      readonly operation: "record-stop";
-      /**
-       * End the recording and keep nothing: the thread moved into Plan while
-       * the recorded call ran, and Plan keeps no artifact.
-       */
-      readonly discard?: true;
-    }
+  | { readonly operation: "record-stop" }
   | { readonly operation: "sign-in"; readonly reason?: string }
   | {
       readonly operation: "run-script";
@@ -1807,12 +1800,10 @@ export async function runBrowserToolSteps(
  * while it runs. The recording starts and stops through `record`, the
  * adapter's ordinary path for one operation, so each is admitted like a
  * screenshot: the thread's authority, the model binding, the origin approval,
- * and the person's hold. Plan refuses the start, because the recording is an
- * artifact the thread keeps (see `BROWSER_OPERATION_EFFECT`). A start that is
- * refused runs nothing. The stop always follows, whether the call succeeded,
- * failed, or was interrupted, and in every posture: a thread that moved into
- * Plan while the call ran has its recording stopped and discarded by the
- * adapter, which answers the stop as `plan-mode-read-only`. The answer is the
+ * and the person's hold. Plan admits it, as it admits a screenshot; a recorded
+ * flow replay is refused there before the recording starts, because the
+ * replay acts. A start that is refused runs nothing. The stop always follows,
+ * whether the call succeeded, failed, or was interrupted. The answer is the
  * call's own with the recording's capture id and facts, or why it was not
  * kept.
  *
@@ -1843,9 +1834,19 @@ export async function runRecordedBrowserCall(
       ...result,
       ...(page?.captureId !== undefined && page.recording !== undefined
         ? { recording: { captureId: page.captureId, ...page.recording } }
-        : { recordingNotKept: page?.captureNotKept ?? refusalOf(stopped) }),
+        : { recordingNotKept: recordingNotKeptWords(page?.captureNotKept) ?? refusalOf(stopped) }),
     },
   };
+}
+
+/**
+ * The person's recording wins over the agent's, and the agent is told so in
+ * words rather than by a code it would have to look up.
+ */
+function recordingNotKeptWords(reason: string | undefined): string | undefined {
+  if (reason === "person-recording") return "the person is recording this page";
+  if (reason === "person-started-recording") return "the person started recording this page";
+  return reason;
 }
 
 function recordingPageOf(result: unknown):

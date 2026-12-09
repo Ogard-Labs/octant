@@ -5,7 +5,11 @@ import type {
 import type { WindowId } from "@octant/contracts/shell";
 import type { BrowserContextId } from "@octant/contracts/browser-automation";
 import type { PersistentBrowserLeaseId } from "@octant/contracts/persistent-browser-owner";
-import { BrowserProfileUnavailableError, type BrowserRuntimePort } from "./browserRuntimePort";
+import {
+  BrowserProfileUnavailableError,
+  type BrowserRecordingEndedListener,
+  type BrowserRuntimePort,
+} from "./browserRuntimePort";
 import { DesktopBrowserOwnerUnavailable } from "./desktopBrowserRuntime";
 
 export class RoutingBrowserRuntime implements BrowserRuntimePort {
@@ -112,8 +116,17 @@ export class RoutingBrowserRuntime implements BrowserRuntimePort {
 
   pairedControl: NonNullable<BrowserRuntimePort["pairedControl"]> = async (command, signal) => {
     const owner = this.#owned(command.contextId);
-    if (owner !== this.#native || owner.pairedControl === undefined) return { status: "refused" };
+    if (owner.pairedControl === undefined) return { status: "refused" };
     return owner.pairedControl(command, signal);
+  };
+
+  handOffRecording: NonNullable<BrowserRuntimePort["handOffRecording"]> = (contextId, reason) =>
+    this.#backend.get(contextId)?.handOffRecording?.(contextId, reason);
+
+  watchFrame: NonNullable<BrowserRuntimePort["watchFrame"]> = async (contextId, input, signal) => {
+    const owner = this.#owned(contextId);
+    if (owner.watchFrame === undefined) return { status: "unavailable" };
+    return owner.watchFrame(contextId, input, signal);
   };
 
   runPageScript: NonNullable<BrowserRuntimePort["runPageScript"]> = async (command, signal) => {
@@ -252,6 +265,15 @@ export class RoutingBrowserRuntime implements BrowserRuntimePort {
   /** Only the desktop Browser shows the person its page directly. */
   onPersonInput(listener: (contextId: BrowserContextId) => void): () => void {
     return this.#native.onPersonInput?.(listener) ?? (() => undefined);
+  }
+
+  onRecordingEnded(listener: BrowserRecordingEndedListener): () => void {
+    const removeNative = this.#native.onRecordingEnded?.(listener);
+    const removeHeadless = this.#headless.onRecordingEnded?.(listener);
+    return () => {
+      removeNative?.();
+      removeHeadless?.();
+    };
   }
 
   onPairedControlReclaimed(listener: (contextId: BrowserContextId) => void): () => void {

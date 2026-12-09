@@ -1,4 +1,4 @@
-import { execFile as nodeExecFile } from "node:child_process";
+import { execFile as nodeExecFile, spawn } from "node:child_process";
 import { realpath, stat } from "node:fs/promises";
 import { isAbsolute } from "node:path";
 import {
@@ -6,6 +6,7 @@ import {
   prepareGitSeatbeltLaunch,
   type GitSeatbeltPortOptions,
 } from "./process/gitSeatbeltLaunch";
+import { childProcessEnvironment } from "./childProcessEnvironment";
 import { ProcessConfinementError } from "./process/seatbeltProfile";
 import {
   parseNumstat,
@@ -117,6 +118,89 @@ const GIT_ENVIRONMENT_ALLOWLIST = [
   "XDG_CONFIG_HOME",
 ] as const;
 
+/**
+ * The host's own Git environment for a fetch, a pull or a stack rebase
+ * outside Strict: the person's configuration, credential helpers and SSH
+ * agent, with every prompt off, so a timed fetch never asks for a credential
+ * (maintainer decision, 2026-12-07). System configuration stays on: Apple's
+ * Git keeps its keychain credential helper there, and without it a fetch the
+ * person's own `git pull` makes fails as refused credentials.
+ */
+export function createHostGitEnvironment(inherited: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+  // An IDE terminal that started the host can hand down its own askpass,
+  // which would open a window on an unattended fetch.
+  const {
+    GIT_ASKPASS: _gitAskpass,
+    SSH_ASKPASS: _sshAskpass,
+    ...rest
+  } = childProcessEnvironment(inherited);
+  return {
+    ...rest,
+    GIT_TERMINAL_PROMPT: "0",
+    GCM_INTERACTIVE: "Never",
+    SSH_ASKPASS_REQUIRE: "never",
+  };
+}
+
+/**
+ * Run the host's Git in a session of its own, so it has no controlling
+ * terminal for SSH to prompt on, and stop the whole process group when the
+ * signal fires: a timed-out fetch leaves no `ssh` or `git-remote-https`
+ * behind it. Output past 1 MB stops the command.
+ */
+export function runHostGit(
+  args: readonly string[],
+  environment: NodeJS.ProcessEnv,
+  signal: AbortSignal,
+): Promise<{ readonly exitCode: number; readonly stdout: string; readonly stderr: string }> {
+  return new Promise((resolve) => {
+    if (signal.aborted) {
+      resolve({ exitCode: 1, stdout: "", stderr: "" });
+      return;
+    }
+    const child = spawn("git", [...args], {
+      env: environment,
+      shell: false,
+      detached: true,
+      // A detached child on Windows gets its own console; the background
+      // fetch runs every few seconds and must not open a window each time.
+      windowsHide: true,
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+    const stopGroup = () => {
+      try {
+        if (child.pid !== undefined) process.kill(-child.pid, "SIGKILL");
+      } catch {
+        child.kill("SIGKILL");
+      }
+    };
+    signal.addEventListener("abort", stopGroup, { once: true });
+    const out: Buffer[] = [];
+    const err: Buffer[] = [];
+    let size = 0;
+    const collect = (into: Buffer[]) => (chunk: Buffer) => {
+      size += chunk.byteLength;
+      if (size > 1024 * 1024) {
+        stopGroup();
+        return;
+      }
+      into.push(chunk);
+    };
+    child.stdout.on("data", collect(out));
+    child.stderr.on("data", collect(err));
+    const finish = (exitCode: number) => {
+      signal.removeEventListener("abort", stopGroup);
+      resolve({
+        exitCode,
+        stdout: Buffer.concat(out).toString("utf8"),
+        stderr: Buffer.concat(err).toString("utf8"),
+      });
+    };
+    child.on("error", () => finish(1));
+    child.on("close", (code) => finish(typeof code === "number" ? code : 1));
+  });
+}
+
 export function createGitCommandEnvironment(inherited: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
   const environment: NodeJS.ProcessEnv = {
     GIT_TERMINAL_PROMPT: "0",
@@ -182,6 +266,84 @@ export class GitEnvironmentPort {
 
     try {
       return await this.#observe(root, observation.signal);
+    } finally {
+      signal?.removeEventListener("abort", abort);
+      this.#activeObservations.delete(observation);
+    }
+  }
+
+  /**
+   * Commits on the remote's branch of this name that HEAD does not have,
+   * counted against the remote-tracking ref the last fetch wrote. It reaches
+   * no network. Undefined when that ref does not exist or could not be
+   * counted, which is not the same as zero.
+   */
+  async commitsBehind(
+    root: string,
+    remote: string,
+    branch: string,
+    signal?: AbortSignal,
+  ): Promise<number | undefined> {
+    if (this.#closed) return undefined;
+    if (!/^[A-Za-z0-9._-]+$/.test(remote) || branch.startsWith("-") || branch.includes(".."))
+      return undefined;
+    const observation = new AbortController();
+    const abort = () => observation.abort();
+    if (signal?.aborted === true) abort();
+    else signal?.addEventListener("abort", abort, { once: true });
+    this.#activeObservations.add(observation);
+    try {
+      const canonicalRoot = await this.#dependencies.realpath(root);
+      const tracking = `refs/remotes/${remote}/${branch}`;
+      const exists = await this.#run(
+        ["-C", canonicalRoot, "rev-parse", "--verify", "--quiet", `${tracking}^{commit}`],
+        observation.signal,
+      );
+      if (exists.exitCode !== 0) return undefined;
+      const counted = await this.#run(
+        ["-C", canonicalRoot, "rev-list", "--count", `HEAD..${tracking}`, "--"],
+        observation.signal,
+      );
+      if (counted.exitCode !== 0) return undefined;
+      const count = Number(counted.stdout.trim());
+      return Number.isSafeInteger(count) && count >= 0 ? count : undefined;
+    } catch {
+      return undefined;
+    } finally {
+      signal?.removeEventListener("abort", abort);
+      this.#activeObservations.delete(observation);
+    }
+  }
+
+  /**
+   * The branch a remote names as its default, read from the
+   * `refs/remotes/<remote>/HEAD` a clone or `git remote set-head` wrote. It
+   * reaches no network; undefined when that ref is missing.
+   */
+  async remoteDefaultBranch(
+    root: string,
+    remote: string,
+    signal?: AbortSignal,
+  ): Promise<string | undefined> {
+    if (this.#closed || !/^[A-Za-z0-9._-]+$/.test(remote)) return undefined;
+    const observation = new AbortController();
+    const abort = () => observation.abort();
+    if (signal?.aborted === true) abort();
+    else signal?.addEventListener("abort", abort, { once: true });
+    this.#activeObservations.add(observation);
+    try {
+      const canonicalRoot = await this.#dependencies.realpath(root);
+      const result = await this.#run(
+        ["-C", canonicalRoot, "symbolic-ref", "--quiet", `refs/remotes/${remote}/HEAD`],
+        observation.signal,
+      );
+      const prefix = `refs/remotes/${remote}/`;
+      const ref = result.stdout.trim();
+      return result.exitCode === 0 && ref.startsWith(prefix) && ref.length > prefix.length
+        ? ref.slice(prefix.length)
+        : undefined;
+    } catch {
+      return undefined;
     } finally {
       signal?.removeEventListener("abort", abort);
       this.#activeObservations.delete(observation);

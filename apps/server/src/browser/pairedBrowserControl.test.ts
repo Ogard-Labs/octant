@@ -67,12 +67,14 @@ function makeActor(overrides: Partial<PairedBrowserActor> = {}): PairedBrowserAc
 
 function makeFixture(
   hostOverrides: Partial<PairedBrowserHost> = {},
-  timing: { readonly idleTimeoutMs?: number; readonly disconnectTimeoutMs?: number } = {},
+  timing: { readonly disconnectTimeoutMs?: number } = {},
 ) {
   const facts: Array<PairedBrowserJournalFact> = [];
   let nowMs = 1_700_000_000_000;
   let frameSeq = 0;
-  let onReclaimCb: ((contextId: typeof contextOne) => void) | undefined;
+  let onReclaimCb:
+    | ((contextId: typeof contextOne, by: "this-computer" | "another-device") => void)
+    | undefined;
   let onPageEndedCb: ((contextId: typeof contextOne) => void) | undefined;
   const targets = new Map<string, ReturnType<typeof makeTarget>>();
   targets.set(String(threadOne), makeTarget());
@@ -119,7 +121,6 @@ function makeFixture(
     journal: (fact) => facts.push(fact),
     frameIntervalMs: 10,
     disconnectTimeoutMs: timing.disconnectTimeoutMs ?? 80,
-    idleTimeoutMs: timing.idleTimeoutMs ?? 160,
     onReclaim: (cb) => {
       onReclaimCb = cb;
       return () => {
@@ -142,7 +143,10 @@ function makeFixture(
     advanceNow: (delta: number) => {
       nowMs += delta;
     },
-    triggerReclaim: (contextId = contextOne) => onReclaimCb?.(contextId),
+    triggerReclaim: (
+      contextId = contextOne,
+      by: "this-computer" | "another-device" = "this-computer",
+    ) => onReclaimCb?.(contextId, by),
     triggerPageEnded: (contextId = contextOne) => onPageEndedCb?.(contextId),
   };
 }
@@ -213,7 +217,7 @@ describe("PairedBrowserControlService", () => {
     }
   });
 
-  it("enforces one controller per page, one page per device, strict sequence numbers, and rate limits", async () => {
+  it("enforces one controller per page, one page per device and strict sequence numbers, and admits input faster than 240 events a second", async () => {
     const f = makeFixture();
     const threadTwo = decodeBrowserThreadId("11111111-1111-4111-8111-111111111112");
     const contextTwo = decodeBrowserContextId("22222222-2222-4222-8222-222222222223");
@@ -253,30 +257,19 @@ describe("PairedBrowserControlService", () => {
         }),
       ).toEqual({ status: "refused", reason: "stale-frame", effect: "none" });
 
-      // Typed-character per minute rate limit (4,096 chars/min) refuses with retryAfterSeconds and dispatches nothing.
+      // No input rate cap: 300 events and 5,120 typed characters in the same
+      // instant all reach the page.
       const bigText = "a".repeat(256);
-      for (let seq = 2; seq <= 16; seq += 1) {
+      for (let seq = 2; seq <= 6; seq += 1) {
         const res = await f.service.execute(deviceOne, {
           kind: "input",
           leaseId: held.leaseId,
           sequence: seq,
-          events: [{ kind: "text", text: bigText }],
+          events: Array.from({ length: 60 }, () => ({ kind: "text" as const, text: bigText })),
         });
         expect(res.status).toBe("input");
       }
-      const callsBeforeLimit = vi.mocked(f.host.input).mock.calls.length;
-      const limited = await f.service.execute(deviceOne, {
-        kind: "input",
-        leaseId: held.leaseId,
-        sequence: 17,
-        events: [{ kind: "text", text: bigText }],
-      });
-      expect(limited).toMatchObject({
-        status: "refused",
-        reason: "rate-limited",
-        effect: "none",
-      });
-      expect(vi.mocked(f.host.input).mock.calls.length).toBe(callsBeforeLimit);
+      expect(vi.mocked(f.host.input).mock.calls.length).toBe(6);
 
       // Hand back ends lease and journals counts without typed values.
       expect(
@@ -292,6 +285,71 @@ describe("PairedBrowserControlService", () => {
       expect(JSON.stringify(f.facts)).not.toContain(bigText);
     } finally {
       await f.service.close();
+    }
+  });
+
+  it("admits a fifth lease on one host", async () => {
+    const f = makeFixture();
+    try {
+      const leases = [];
+      for (let index = 1; index <= 5; index += 1) {
+        const threadId = decodeBrowserThreadId(`11111111-1111-4111-8111-11111111110${index}`);
+        const contextId = decodeBrowserContextId(`22222222-2222-4222-8222-22222222220${index}`);
+        f.targets.set(String(threadId), makeTarget(threadId, contextId));
+        leases.push(await f.service.takeOver(makeActor({ deviceId: `device-${index}` }), threadId));
+      }
+      expect(leases.map((lease) => lease.status)).toEqual(["held", "held", "held", "held", "held"]);
+    } finally {
+      await f.service.close();
+    }
+  });
+
+  it("keeps a lease with no input past a minute, and ends it on disconnect, page end and revocation, journaling the same hold events", async () => {
+    vi.useFakeTimers();
+    const f = makeFixture({}, { disconnectTimeoutMs: 30_000 });
+    try {
+      const actor = makeActor();
+      const held = await f.service.takeOver(actor, threadOne);
+      if (held.status !== "held") throw new Error("Expected held lease");
+      const opened = f.service.openStream(actor, held.leaseId);
+      if (opened.status !== "stream") throw new Error("Expected stream");
+      const reader = opened.stream.getReader();
+      await vi.advanceTimersByTimeAsync(61_000);
+      expect(f.service.holdsPage(actor, contextOne)).toBe(true);
+      expect(f.facts.map((fact) => fact.kind)).toEqual(["started"]);
+
+      // The device goes away: the lease ends after the disconnect bound.
+      await reader.cancel();
+      await vi.advanceTimersByTimeAsync(30_001);
+      expect(f.facts.at(-1)).toMatchObject({ kind: "ended", endReason: "disconnected" });
+
+      // Page end.
+      const again = await f.service.takeOver(actor, threadOne);
+      if (again.status !== "held") throw new Error("Expected held lease");
+      f.triggerPageEnded(contextOne);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(f.facts.at(-1)).toMatchObject({ kind: "ended", endReason: "page-ended" });
+
+      // Revocation.
+      let current = true;
+      const revocable = makeActor({ current: () => current });
+      const third = await f.service.takeOver(revocable, threadOne);
+      if (third.status !== "held") throw new Error("Expected held lease");
+      current = false;
+      f.service.revalidateAuthority();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(f.facts.at(-1)).toMatchObject({ kind: "ended", endReason: "revoked" });
+      expect(f.facts.map((fact) => fact.kind)).toEqual([
+        "started",
+        "ended",
+        "started",
+        "ended",
+        "started",
+        "ended",
+      ]);
+    } finally {
+      await f.service.close();
+      vi.useRealTimers();
     }
   });
 
@@ -323,14 +381,33 @@ describe("PairedBrowserControlService", () => {
     }
   });
 
+  it("tells the holding device that another of the person's devices took the page over", async () => {
+    const f = makeFixture();
+    try {
+      const actor = makeActor();
+      const held = await f.service.takeOver(actor, threadOne);
+      if (held.status !== "held") throw new Error("Expected held lease");
+      const stream = f.service.openStream(actor, held.leaseId);
+      if (stream.status !== "stream") throw new Error("Expected stream");
+      const readPromise = readNdjsonLines(stream.stream, 2);
+      await vi.waitFor(() => expect(vi.mocked(f.host.frame)).toHaveBeenCalled());
+      f.triggerReclaim(contextOne, "another-device");
+      const events = await readPromise;
+      expect(events.at(-1)).toEqual({ kind: "ended", reason: "taken-over" });
+      expect(events.some((event) => event.kind === "reclaimed-locally")).toBe(false);
+    } finally {
+      await f.service.close();
+    }
+  });
+
   it("retains uploaded chooser files until the browser context ends and deletes them immediately on refusal", async () => {
     let seenPath: string | undefined;
     let refusedPath: string | undefined;
     let shouldRefuse = false;
     // Each upload stages a real file, and on a loaded CI runner the steps
-    // outlasted the fixture's 80 ms disconnect and 160 ms idle timers: a lease
-    // with no stream open ended between uploads, and the third was refused as
-    // "lease-ended". This test is about staged files, not lease expiry.
+    // outlasted the fixture's 80 ms disconnect timer: a lease with no stream
+    // open ended between uploads, and the third was refused as "lease-ended".
+    // This test is about staged files, not lease expiry.
     const f = makeFixture(
       {
         fileChoice: vi.fn(async (_target, _leaseId, _chooserId, paths) => {
@@ -343,7 +420,7 @@ describe("PairedBrowserControlService", () => {
           return { status: "file-chosen" as const };
         }),
       },
-      { idleTimeoutMs: 60_000, disconnectTimeoutMs: 60_000 },
+      { disconnectTimeoutMs: 60_000 },
     );
     try {
       const actor = makeActor();

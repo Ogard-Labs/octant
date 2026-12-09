@@ -123,6 +123,8 @@ const settings = {
   siblingThreadReadsPerTurn: 8,
   siblingThreadWaitsPerTurn: 4,
   browserWaitLimitMinutes: 10,
+  browserRecordingFrameRate: 30,
+  browserRecordingSizeLimitMegabytes: 50,
   pickComponentPropertyReads: 32,
   pickComponentDepth: 8,
   childRunWaitLimitSeconds: 120,
@@ -1784,6 +1786,35 @@ describe("sidebar More row preference", () => {
     expect(decodeShellSettings({ ...settings, sidebarMoreEnabled: false }).sidebarMoreEnabled).toBe(
       false,
     );
+  });
+});
+
+describe("Browser recording size limit", () => {
+  it("reads a missing size limit as 50 MiB and admits only 50, 100 or 200", () => {
+    const { browserRecordingSizeLimitMegabytes: _limit, ...predatesLimit } = settings;
+    expect(decodeShellSettings(predatesLimit).browserRecordingSizeLimitMegabytes).toBe(50);
+    expect(
+      decodeShellSettings({ ...settings, browserRecordingSizeLimitMegabytes: 200 })
+        .browserRecordingSizeLimitMegabytes,
+    ).toBe(200);
+    for (const limit of [0, 49, 300, "100"]) {
+      expect(() =>
+        decodeShellSettings({ ...settings, browserRecordingSizeLimitMegabytes: limit }),
+      ).toThrow();
+    }
+  });
+});
+
+describe("Browser recording frame rate", () => {
+  it("reads a missing Browser recording frame rate as 30 and refuses any rate but 30 or 60", () => {
+    const { browserRecordingFrameRate: _rate, ...predatesRate } = settings;
+    expect(decodeShellSettings(predatesRate).browserRecordingFrameRate).toBe(30);
+    expect(
+      decodeShellSettings({ ...settings, browserRecordingFrameRate: 60 }).browserRecordingFrameRate,
+    ).toBe(60);
+    for (const rate of [0, 24, 59, 120, "60"]) {
+      expect(() => decodeShellSettings({ ...settings, browserRecordingFrameRate: rate })).toThrow();
+    }
   });
 });
 

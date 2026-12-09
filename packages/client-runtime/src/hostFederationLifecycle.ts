@@ -22,6 +22,7 @@ import {
 } from "./hostFederationMergedReads";
 import type { RemoteDeviceKeyStore } from "./remotePairingClient";
 import type { RemoteSessionBridge } from "./remoteSessionBridge";
+import type { FailedHostConnection } from "./hostConnectionFailure";
 import { remoteRevokeSelf, type RemoteRevokeSelfResult } from "./remoteDeviceSelfService";
 
 /**
@@ -78,6 +79,8 @@ export interface FederatedHostLifecycleSnapshot {
   readonly health: HostHealth;
   readonly reason?: string;
   readonly reasonCode?: FederatedHostLifecycleReasonCode;
+  /** The last failed attempt, which a view diagnoses from the failure alone; no probe is run. */
+  readonly failedConnection?: FailedHostConnection;
   readonly actions: FederatedHostLifecycleActions;
   readonly expiry?: FederatedHostLifecycleExpiry;
   /** Last known durable replay cursor for this host (reconnect resume hint). */
@@ -219,6 +222,12 @@ function reasonFromTransport(state: FederatedTransportState): string | undefined
   return undefined;
 }
 
+function failedConnectionFromTransport(
+  state: FederatedTransportState,
+): FailedHostConnection | undefined {
+  return "failedConnection" in state ? state.failedConnection : undefined;
+}
+
 function reasonCodeFromTransport(
   state: FederatedTransportState,
 ): FederatedHostLifecycleReasonCode | undefined {
@@ -296,6 +305,10 @@ function snapshotFrom(input: {
     input.transportState !== undefined
       ? reasonCodeFromTransport(input.transportState)
       : ("offline" as const);
+  const failedConnection =
+    input.transportState !== undefined
+      ? failedConnectionFromTransport(input.transportState)
+      : undefined;
   const actions = actionsFor({
     kind: input.registration.kind,
     state,
@@ -319,6 +332,7 @@ function snapshotFrom(input: {
     health: mapLifecycleStateToHostHealth(state),
     ...(reason !== undefined ? { reason } : {}),
     ...(reasonCode !== undefined ? { reasonCode } : {}),
+    ...(failedConnection !== undefined ? { failedConnection } : {}),
     actions,
     ...(expiry !== undefined ? { expiry } : {}),
     ...(input.registration.cacheMetadata?.lastReplayCursor !== undefined

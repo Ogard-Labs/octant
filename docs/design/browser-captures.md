@@ -13,12 +13,15 @@ the Browser pane
   browser tool, and the person's Screenshot control in the Browser pane. The
   picture the model receives after any other action is not kept.
 - The agent's recording is kept the same way: a `steps` or `flow-run` call
-  with `record: true` keeps one animated PNG of its page while the call ran
-  ([Recordings](#recordings)). Nothing else records, and the person's pane has
-  no record control.
+  with `record: true` keeps one WebM video of its page while the call ran
+  ([Recordings](#recordings)). The person's recording is kept the same way: the
+  pane's Record control, or a Shift-click on Screenshot, starts one and Stop
+  recording ends it ([Recordings: The person's Record](#recordings)). Nothing
+  else records.
 - The Screenshot control is the pane toolbar's camera button. It posts to its
   own route, `POST /api/browser/captures/take`, which wraps the ordinary action
-  request and refuses any kind but `screenshot`. "Refresh preview" and every other
+  request and refuses any kind but `screenshot`, `record-start` and
+  `record-stop`. "Refresh preview" and every other
   pane action use the ordinary action route and keep nothing.
 - The host decides who asked from the route, never from tool input: the agent
   tools name themselves, the take route names the person, and a caller that names
@@ -41,7 +44,9 @@ the Browser pane
 - The media type is sniffed from the bytes, never read from the data URL. A
   screenshot's size is bounded by the screenshot envelope (about 40 KiB): a
   capture is the picture the model received, not a full-resolution screenshot.
-  A recording has its own bound, 2 MiB, and is always `image/png`.
+  A recording has its own bound, the person's size limit (50 MiB unless they
+  lift it, at most 200 MiB), and is a `video/webm` video; one an
+  earlier build kept as an animated PNG (`image/png`) is still read.
 - The journal records `browser.capture-kept@1` on one `browser-capture`
   aggregate per thread (aggregate id = thread id): capture id, thread id, page
   origin, URL, title, SHA-256 content hash, size, media type, time, and, for a
@@ -90,8 +95,8 @@ the Browser pane
   2026-11-12): Settings › Permissions › Browser captures, "Captures kept per
   thread", from 1 to 500, stored as the host shell setting
   `browserCapturesPerThread` and read at every listing. A screenshot is at
-  most about 40 KiB, so 200 hold about 8 MiB and 500 about 20 MiB beside the
-  recordings' 16 MiB.
+  most about 40 KiB, so 200 hold about 8 MiB and 500 about 20 MiB; a
+  recording may be up to its size limit on top.
 - The number can grow, and the default grew from 32. A larger window reaches
   back to journal versions whose bytes were removed under the smaller one, so
   a capture is retained only while the store still holds its bytes: choosing
@@ -102,24 +107,20 @@ the Browser pane
   "Show all N captures", because each tile reads its own picture. Saving the
   proof's pictures numbers every retained capture, so the desktop saver
   accepts as many files, and file numbers, as a thread may keep (500).
-- At most 8 of them are recordings. Keeping a ninth recording drops the
-  thread's oldest recording, never a screenshot: within the window, every
-  screenshot is kept and only the newest 8 recordings are.
+- Recordings count in that window like screenshots, and nothing else bounds
+  how many a thread keeps: a ninth recording, or a fiftieth, drops nothing.
 - Retention is a rule over the journal: the newest aggregate versions, as
-  many as the setting keeps (200 by default),
-  survive, of those the recordings past the newest 8 do not, and listing reads
-  exactly what remains (`browserRetainedCaptures`). Reading, the export
-  records, a Canvas design asset, and recovery all go through that listing, so
-  a dropped recording is not found by any of them. No event records the drop;
-  its bytes are removed when the recording that replaced it is kept, and
-  otherwise by the next recovery pass.
-- Rationale for the recording cap: a recording may be 2 MiB, about fifty
-  screenshots, so 200 recordings could hold about 400 MiB per thread. Eight hold
-  about 16 MiB, enough for the checks a pull request shows. Dropping the
-  oldest recording rather than the oldest capture keeps a new recording from
-  pushing out the screenshots the proof's steps name; the 200-version window
-  still ages out the oldest capture of either kind as before, so screenshots
-  keep exactly the room they had.
+  many as the setting keeps (200 by default), survive, and listing reads
+  exactly what remains. Reading, the export records, a Canvas design asset,
+  and recovery all go through that listing, so a dropped capture is not found
+  by any of them. No event records the drop; its bytes are removed at the next
+  keep, and otherwise by the next recovery pass.
+- Rationale for no recording cap (maintainer decision, 2026-12-07): no hard
+  line needs one. The person chooses how many captures a thread keeps and
+  sees the store's size under Settings › Data & storage, each recording is
+  still bounded by its size limit, and recordings go with the thread as its other
+  captures do; a second, hidden count would only drop recordings someone
+  asked for.
 - Removing the bytes of an older capture is repeatable cleanup. `recover` at host
   start removes any finalized bytes the journal does not retain and any staged
   leftovers, so a crash between the append and the removal loses nothing.
@@ -182,8 +183,15 @@ the Browser pane
   Canvas refuses the source.
 - The stored picture is already a screenshot, so the size bound stays the
   screenshot envelope (about 40 KiB); the design asset caps are far above it. A
-  recording may be declared the same way: its 2 MiB bound is under a design
-  asset's 3 MiB cap, and it is drawn like any other PNG asset.
+  recording is a video, which a design draws no more than any other file that
+  is not an image: it resolves to a placeholder that says it is not an image
+  (`not-an-image`), answered from the capture's listed media type without
+  reading the video. An animated PNG an earlier build kept is drawn like any
+  other PNG asset under the same 3 MiB cap.
+- Rationale: a design asset is a picture, and reporting a video as one it
+  cannot draw keeps the capability honest (the hard line "capabilities are
+  reported honestly", [principles](../architecture.md#overview-and-principles))
+  rather than drawing a frame the agent did not choose.
 - A share carries a capture a design displays, as one of the share's images
   resolved under the Canvas's own thread ([Canvas: Shares](canvas.md#shares)),
   and a Canvas export leaves captures out like every other design asset.
@@ -196,17 +204,29 @@ the Browser pane
 - Each row is a small picture, the page title (the origin when there is none),
   and the origin. Choosing it opens the full picture with its URL and time as a
   workspace content view, or in place where none is available.
-- A recording's row shows its first frame, still, with a play mark (a triangle
-  and its length, such as "2.5 s") in the picture's corner, and the row's
+- A recording's row shows its poster, a still of its first kept frame, with a
+  play mark (a triangle and its length, such as "2.5 s") in the picture's
+  corner, and the row's
   control reads "Play recording of <title>, <length>". Opening it plays the
-  animation, with **Stop** and **Play** beside a caption that gives its length,
+  video, looping and muted, with **Stop** and **Play** beside a caption that gives its length,
   its frame count, and in words why it stopped early when a bound cut it short.
   With reduced motion, from the system or Octant's own setting, it opens on its
   first frame and plays only on **Play**.
+- The poster is a small JPEG (at most 480 pixels wide) the Browser's encoder
+  draws from the first frame it encodes, so under Strict it has already passed
+  the frame check. It is stored beside the video when the recording is kept
+  and never journaled; a recording dropped at a hand-off or by a switch to
+  Strict keeps no poster, and dropping or purging a recording removes its
+  poster. A poster is never read back from the video. A recording kept before
+  posters, one whose poster could not be drawn, or one carried in with a moved
+  thread shows the play mark alone.
 - Rationale: an animation that moved in the transcript on its own would be the
   ambient motion the design system rules out, so a recording is still until
-  the person asks to watch it. The still frame is the same file with its
-  animation chunks left out, so no second picture is stored.
+  the person asks to watch it. The tile shows a separate poster rather than
+  the video paused on its first frame, because decoding the video would read
+  up to 200 MiB for a 72 x 48 picture; an older animated PNG still shows the
+  same file with its animation chunks left out. Opened, the video is paused
+  on its first frame until it plays.
 - The strip reads every five seconds while the window is visible and stops
   asking for a thread once the host refuses the window. A transient failure
   retries on the next beat.
@@ -219,8 +239,8 @@ row is a hairline-ringed object with a 72 x 48 picture, the page title in the
 medium weight, and the origin as mono meta, and the whole row is one `bare`
 button that opens the full picture. It uses the neutral hairline and surface
 tokens only, adds no colour, and draws no fill on hover or when open. A
-recording's picture is its first frame, still, with a play mark in its lower
-left corner: a filled triangle and the length ("2.5 s") in extra-small
+recording's picture is its poster, with a play mark in its lower
+left corner (the mark alone on the plain picture surface when it has none): a filled triangle and the length ("2.5 s") in extra-small
 tabular figures on a chip of the card surface with a hairline ring, so it
 reads by shape and word, never by colour. It moves only once opened, where a
 ghost **Stop**/**Play** sits before the caption; reduced motion opens it on
@@ -560,7 +580,7 @@ request, and only by choosing to.
   "Browser check" section to the body after the person's text: the numbered
   steps, and for each capture the name of its file, as "Screenshot:" or, for
   a recording, "Recording:". A section with a recording says that a recording
-  plays as an animation where its file is dropped. The files are
+  plays as a video where its file is dropped. The files are
   named by position, so if the captures changed after the person saved them,
   Create stops and asks for another save first. The proof is
   read again at Create, so the section reflects the steps as they stand then.
@@ -577,8 +597,8 @@ request, and only by choosing to.
   the section are those files. The desktop main process writes the files, never
   overwrites one (a name already in the folder stops the whole save), and tells
   the page only the count and the folder's name. Recordings are saved in the
-  same numbered run: an animated PNG keeps `.png`, and GitHub draws one dragged
-  into a description as an animation. Once the thread has a recording the
+  same numbered run as `.webm` (an older animated PNG keeps `.png`), and
+  GitHub plays a video dragged into a description. Once the thread has a recording the
   control reads "Save screenshots and recordings…" and its result counts files.
 - Rationale: saving to a folder the person picks is the narrowest option that
   works: nothing is uploaded, no new credential or host is involved, and the
@@ -600,7 +620,7 @@ request, and only by choosing to.
 
 ## Recordings
 
-A recording shows a reviewer what a change does: a short moving picture of
+A recording shows a reviewer what a change does: a video of
 the agent's page while one Browser call ran, kept beside the screenshots and
 attached the same way.
 
@@ -610,12 +630,16 @@ attached the same way.
   whether it succeeded, failed at a step, or the turn was stopped. Nothing
   records between calls, and no call records by default
   ([Browser for agents: Results](browser-agent-tool.md#results)).
-- **Bounds.** At most 30 seconds, a frame at most every 250 ms (4 frames a
-  second), at most 120 frames, each scaled by the page's own screencast to fit
-  800 pixels on its longer side, and at most 2 MiB in all. It stops taking
-  frames at whichever it meets first and says which (`duration-limit`,
-  `frame-limit`, `size-limit`). A resize ends it too (`viewport-changed`): an
-  animation has one size. A `resize` step that changes the page's size ends it
+- **Bounds.** Frames are taken at the page's own size, with no scaling, at
+  the frame rate the person sets: 30 or 60 a second, 30 by default, under
+  Settings › Limits › "Browser recording, frames a second" (the host shell
+  setting `browserRecordingFrameRate`). A recording may be as large as the
+  person's size limit, Settings › Limits › "Browser recording, size limit"
+  (the host shell setting `browserRecordingSizeLimitMegabytes`: 50, 100 or
+  200 MiB, 50 by default), and has no length or frame-count bound: it stops
+  taking frames when the next one would take the file past that limit and
+  says so (`size-limit`). A resize ends it
+  too (`viewport-changed`): a video has one size. A `resize` step that changes the page's size ends it
   as the step starts, once nothing can refuse the step and before the page
   takes the new size, so a page that paints no frame of the new size before
   the call moves on is still cut there. A `resize` that changes no size (a
@@ -626,8 +650,11 @@ attached the same way.
   that page last navigated, as a new document may come with a new renderer;
   the headless Browser under a device scale or mobile override), it ends the
   recording. A frame of a different size (the view was resized another way)
-  ends it as it arrives. Starting waits up to two seconds for the page's first
+  ends it as it arrives, read from the frame's own header, after the frame
+  still held at the old size is encoded. Starting waits up to two seconds for the page's first
   frame, so a resize as the call's first step still keeps the page as it was.
+  Recordings written by an earlier build may carry `duration-limit` or
+  `frame-limit`; a new one never does.
   The call goes on; only the recording stops. A capture is labelled with the
   recorded tab's address and title as they were when frame collection stopped:
   at the bound, for one cut short (for a frame that met it, those of the last
@@ -654,17 +681,28 @@ attached the same way.
   picture of one page under that page's own address.
 - **Frames.** The desktop and the headless Browser both take frames from the
   page's own screencast (the debugger protocol's `Page.startScreencast`, in
-  PNG) and keep the newest frame of each 250 ms, so the last state of a change
-  survives; a frame identical to the one before is dropped, so a page that
-  waits adds nothing but time. Each frame is acknowledged only after it was
-  looked at, so a busy page cannot queue frames without bound.
-- **Credential fields.** Before a frame is kept, the page is checked for a
+  JPEG at quality 90) and keep the newest frame of each frame interval
+  (1/30 or 1/60 of a second), handing it to the encoder when the next
+  interval begins, so the last state of a change survives; a frame identical
+  to the one before is dropped, so a page that waits adds nothing but time.
+  The encoder is asked for a keyframe first and at least every five seconds,
+  and the file starts a new cluster at each. Each frame is acknowledged only
+  after it was looked at and encoded, so a busy page cannot queue frames
+  without bound.
+- **Under Strict only.** The two checks below run for each frame of a
+  recording started under Strict; outside Strict every frame of the recorded
+  tab is kept (maintainer decision, 2026-12-07). Neither protects a hard line:
+  the frames are of the page the agent already drives and reads, and the
+  screenshot's own credential-field rule is unchanged. A recording started
+  outside Strict and stopped once the thread is under it keeps nothing
+  (`no-picture`), since under Strict no unchecked frame is kept.
+- **Credential fields.** Under Strict, before a frame is kept, the page is checked for a
   credential field the way a screenshot is: a frame of a page that holds one
   anywhere, in a frame or a shadow root too, is left out, and so is a frame of
   a page that could not be checked (the check fails closed, as a page between
   documents does). The frame before it stays on screen in its place. A
   recording whose every frame was left out keeps nothing (`no-picture`).
-- **Approved origins only.** A frame is kept only when the page it shows is on
+- **Approved origins only.** Under Strict, a frame is kept only when the page it shows is on
   an origin the thread's Browser context approved. A frame of a page on any
   other origin is left out, and so is one whose page has no web origin to
   check: a blank page, the browser's own error page, or an address that cannot
@@ -674,7 +712,7 @@ attached the same way.
   (`browserRecordingFrameKept`), and a left-out frame is handled as a
   credential frame is: the frame before it stays on screen, and a recording
   whose every frame was left out keeps nothing.
-- Rationale: leaving out the frame, rather than the whole recording, is what
+- Rationale (under Strict): leaving out the frame, rather than the whole recording, is what
   the screenshot rule says for each picture, and a flow that passes through a
   page mid-load (every navigation does) would otherwise never be kept. The
   origin rule exists because a frame is a picture of whatever the view shows,
@@ -688,46 +726,165 @@ attached the same way.
   remaining window is a page that left an approved origin and came back
   between one paint and its check.
 - **When it ends early.** The page closing, or the context stopping or
-  expiring, drops the recording. While the person has taken the page over, or
-  is signing in, the call's closing stop is refused like any other agent call,
-  so nothing of what they did is kept; the frames are dropped when the next
-  recording starts or the page closes, and the screencast itself ends at the
-  duration bound at the latest. A turn that is stopped still ends the
-  recording it started and keeps what was recorded.
+  expiring, drops the recording. A server restart closes the desktop app's
+  Browser broker, which closes every page it held (`closeAll`), so a desktop
+  recording ends with it and its debugger attachment and frames in the
+  desktop app are let go; a headless recording ends with the server's own
+  Browser.
+- **A hand-off ends it** (maintainer decision, 2026-12-09). When the page is
+  handed to the person, to sign in or because they took it over, the agent's
+  running recording ends as the hand-off starts, before the page is theirs.
+  This holds with Strict off: it protects the hard line that Octant never
+  journals a secret value. During a sign-in or a take-over the person may
+  type a secret, the host cannot tell when, and a kept recording would put
+  it in the thread's stored captures. The person's own recording running
+  through their own hand-off is their choice, and it goes on. The headless
+  Browser stops taking frames before the hand-off goes on, builds the video
+  from the frames already received without reading or touching the page,
+  and keeps it with the hand-off as its ending (`sign-in`, or `taken-over`:
+  "stopped when you took the page over"). A hand-off that begins while the
+  agent's start is still being answered is held by that start: the
+  screencast, once begun, is stopped at once with the hand-off as its
+  ending, and no frame that arrives after the hand-off began is kept. The
+  desktop app's Browser answers over a connection and cannot stop before the
+  page is the person's, so its recording is dropped and the stop says so
+  (`handed-to-person`); its frames are let go when the agent's stop reaches
+  it, which waits until the person hands the page back. The agent's stop of a
+  recording a hand-off ended neither takes the page back nor waits for it:
+  the service answers it without the page.
+- **A turn's end ends it.** A recording the agent started and did not stop (a
+  standalone `record-start` with no `record-stop`) ends when the agent's turn
+  ends, in any mode and for any provider, and what was recorded is kept with
+  the turn's end as its ending (`turn-ended`). This is the recording's owner
+  ending, not a limit on its length (it has none): the agent that asked for
+  it is gone, and the video is kept. The end of every turn counts, also one
+  that ended with no summary because its runtime threw or its provider
+  died. A recorded call stops its own
+  recording when it ends, so the turn's end finds nothing to stop. Until a
+  bound or a stop, a recording holds its screencast, and on the desktop the
+  page's debugger; once a bound has stopped its frames the screencast ends
+  at once. A turn that is stopped still ends the recording it started and
+  keeps what was recorded.
+- **An encoder that fails** part way ends the video at the last frame it
+  encoded, and the recording says so (`encoder-failed`), whether the failure
+  came with a frame or at the final flush. The encoder answers a frame only
+  once it holds at most two, so the page's next frame, asked for only after
+  that answer, never queues inside it without bound.
 - **Who may.** Recording is a read of a page the agent already drives, the same
-  class as `screenshot`, so it is allowed where a screenshot is, outside Plan: every
-  admission a screenshot passes (the thread's authority, the model binding, the
-  origin approval, the person's hold) applies to starting and ending it. Plan
-  admits a screenshot but refuses a recording, because the thread keeps the
-  recording as an artifact and Plan only reads; a recorded call in Plan runs
-  nothing, and a recording already running when Plan begins is stopped and
-  discarded ([Browser for agents: Plan mode](browser-agent-tool.md#plan-mode)). The
+  class as `screenshot`, so it is allowed where a screenshot is, Plan
+  included: every admission a screenshot passes (the thread's authority, the
+  model binding, the origin approval, the person's hold) applies to starting
+  and ending it. In Plan, `record-start`, `record-stop`, and `record: true` on
+  a `steps` batch of reads run and keep the recording; a recorded `flow-run`
+  is refused before its recording starts, because the replay acts
+  ([Browser for agents: Plan mode](browser-agent-tool.md#plan-mode);
+  maintainer decision, 2026-12-07). The
   recorded observation marks the thread as having read outside content, as a
-  screenshot's does. Only the agent tool records: the service refuses a
-  recording from the pane, a paired device, a terminal CLI, and any caller that
-  does not name the agent, and the product route refuses a paired device first.
-  A Browser that cannot record (no screencast) refuses in words, and the call
-  does not run (`recording-refused`).
-- **The animated PNG.** The frames are joined into an animated PNG that loops:
-  the first frame's header, then each frame's compressed image data, carried
-  over byte for byte, behind its frame-control chunk. No frame is decoded or
-  compressed again, and no image library is used: the chunks need only their
-  framing and a CRC-32 the domain package computes itself
-  (`encodeBrowserRecordingApng`).
-- Rationale: GitHub draws an animated PNG dragged into a pull request body as
-  an animation, so a recording reaches a reviewer the same way a screenshot
-  does, with nothing uploaded by Octant, and a viewer that does not animate PNG
-  still shows the first frame. An animated GIF would need palette quantization
-  and an LZW encoder, and an animated WebP a VP8 encoder; a video would not play
-  inline in a description. The screencast already sends complete PNGs of one
-  size, so joining them is framing, not encoding. Tying a recording to one call
-  bounds it by that call as well as by its own limits, so it cannot outlive a
-  turn or be left running by an agent that forgot to stop it. The 2 MiB bound
-  keeps a recording below a Canvas design asset's cap, and with at most 8
-  recordings per thread ([Retention](#retention)) keeps a thread's recordings
-  within about 16 MiB; screen-sized PNG frames of an ordinary page are tens
-  of kilobytes, so the bound holds a few dozen distinct frames, and a waiting
-  page costs none.
+  screenshot's does. The agent tool and the person record: the person through
+  the take route, from a window or a device the host's own person paired at
+  Full, as their screenshot is kept. The take route refuses a recording from an
+  agent grant ("Only the person records the page.") and, as for a screenshot,
+  keeps nothing from a device below Full (see What is kept). Recording from a
+  terminal CLI is not built: the service refuses it, and any caller that names
+  no one, because a capture is kept under the agent or the person who took it
+  and such a caller is neither.
+- **The person's Record.** More Browser actions holds **Record** after
+  Screenshot (a video-camera icon), and a Shift-click on Screenshot records
+  instead of taking a picture; Screenshot's description says so ("Shift-click
+  or Shift+Enter to record"). Three paths start a recording: Record in More,
+  by pointer or by the keyboard alone (the arrow keys to Record, then Enter);
+  a Shift-click on Screenshot; and Shift+Enter on Screenshot. The menu's own
+  click carries no Shift from the keyboard, so the pane reads it from the
+  Enter key; the Enter that opens More carries none to the item chosen after
+  it, which a screen reader may choose with a click that carries no key. While the person's recording runs, a **Stop
+  recording** button sits in the toolbar before the status icon, folding into
+  More like the other trailing buttons, More's item reads Stop recording, and
+  the pane's control label starts with "Recording" and the elapsed length, so
+  the state is shown in a word and a shape, never colour alone. The length
+  counts on the client's own clock from when it first read the recording
+  running, so a device whose clock differs from the host's shows no length
+  the recording does not have; an ended recording's length is its end less
+  its start, both the host's. A screen
+  reader hears "Recording" when it starts, not the length, which changes
+  every second. The agent's recording is stopped only once nothing can refuse
+  the person's start, so a refused Record leaves the agent's running. A
+  recording the Browser stops on its own (its size limit, a resize, another
+  tab in front) stops counting: the label reads "Recording ended at m:ss" and
+  why in words, the button reads **Save recording**, and the screen reader
+  hears that it ended and why. The host learns of the stop as it happens
+  (`recording.ended` on the Browser state, with when and why) rather than at
+  the stop, and the recording is still kept when the person saves it, under
+  the page it showed then. Each start carries an id the stop report names,
+  because the desktop report is polled and can arrive after that recording
+  was stopped and the next started; it never marks the newer one. The person's
+  recording obeys the bounds above and is kept as the agent's is, under the
+  person's name.
+- **How the person's recording ends.** Only the person's Stop, or a bound,
+  ends it on its own terms: a hand-off and the end of the agent's turn end
+  only the agent's recording, so the person's goes on through both. Other
+  endings say so on the label, "Recording ended at m:ss" and why:
+  - the Browser that held the page stopped or crashed, and the desktop app's
+    Browser stops when the server restarts (`browser-exited`: "the Browser
+    stopped, and nothing of it was kept"); nothing of the recording is kept,
+    and no Save is offered;
+  - the page closing, by the person, the agent, or its idle deadline, ends
+    the recording with the page, and nothing of it is kept; the label goes
+    with the page.
+    The start is known before the Browser answers it, so a stop report that
+    arrives while the start is still being answered marks it, and a second
+    start, the agent's or the person's, finds it running.
+- **One recording a page; the person's wins** (maintainer decision,
+  2026-12-08). A page has one screencast at a time. When the person presses
+  Record while the agent records the page, the agent's recording stops and is
+  not kept, the person's starts, and the agent's call that would have returned
+  it answers `recordingNotKept` with `person-started-recording` ("the person
+  started recording this page"). An agent's `record: true` call or
+  `record-start` while the person records runs and keeps no recording: its
+  `record-stop` answers `recordingNotKept` with `person-recording` ("the person
+  is recording this page"). A recording a hand-off already ended is no longer
+  running: the person's Record during the hand-off leaves a video the headless
+  Browser finished for the agent's stop to keep, and the agent's stop of one
+  the desktop app's Browser could not cut still says `handed-to-person`, even
+  while the page is the person's. The Browser state names who records and since when
+  (`recording`), so every window shows the same thing. No hard line is
+  involved: the person's choice is what decides, and nothing is refused.
+  A Browser that cannot record (no screencast, or a video encoder that takes
+  neither VP9 nor VP8) refuses in words, and the call does not run
+  (`recording-refused`).
+- **The video.** A recording is a WebM file with one video track, encoded by
+  the Browser's own video encoder (`VideoEncoder`) in a blank page of
+  Octant's: VP9 where the encoder takes it, else VP8. The page is served at
+  `https://recording-encoder.octant.invalid/` from memory, in a context or
+  session of its own with no network, because the Browser offers its encoder
+  only to a secure page and a blank page is not one; every other request it
+  makes is refused. It runs one fixed script, and frames reach it only as
+  arguments of a protocol call. Octant writes the WebM container itself, in
+  the domain package (`encodeBrowserRecordingWebm`): a header, the track, one
+  cluster per keyframe, and an index of the keyframes, so a player can seek.
+- Rationale: a video at the page's own size and a person's chosen rate is
+  what a reviewer expects of a screen recording, and GitHub plays a WebM
+  dragged into a pull request body, so a recording reaches a reviewer the way
+  a screenshot does, with nothing uploaded by Octant. The Browser already
+  ships a VP9 and VP8 encoder, so no codec library is added; a blank page
+  with no network keeps the recorded page's content from ever reaching
+  anything but that encoder. A recorded call stops its recording when the call
+  ends, and the end of the agent's turn stops any other it left running (see
+  When it ends early), so no recording outlives a turn or stays running
+  because an agent forgot to stop it. The size limit (50 MiB, maintainer
+  decision, 2026-12-07) is the one bound on a recording's size; how long a
+  recording runs is bounded by it, not by a clock.
+- Rationale for the size limit as a setting (2026-12-09): it applies with
+  Strict off and protects no hard line, so under the contract it is a setting
+  the person can lift, not a fixed cap. The person raises it to 100 or 200
+  MiB. 200 MiB is a capacity, not a rule: a recording travels as one base64
+  string from the Browser to the host and back to a window, and 200 MiB is
+  about 280 million characters, inside the longest string the Browser's
+  JavaScript engine holds (about 536 million); every store, route and reader
+  of a kept recording admits that size.
+- **Reading it back.** A capture is read as a data URL in JSON, so the
+  remote route for it allows an answer as large as a 200 MiB recording in
+  base64 (about 267 MiB); a paired device plays a recording of any size a
+  window does.
 - **Privacy.** A recording follows every capture rule: it stays on this
   computer, under the data directory; a local window or a person-paired device
   that can open the thread reads it (hub-introduced devices stay refused); it is in no telemetry, Canvas share,
@@ -740,15 +897,15 @@ attached the same way.
 `browserAutomationService.test.ts`, `browserAutomationRoutes.test.ts`,
 `threadPurge.test.ts`, `threadExportService.test.ts`, `canvasDesignAssets.test.ts`, `BrowserCaptureList.test.tsx`, and `BrowserWorkspace.test.tsx`.
 Proof adds `browserProofPolicy.test.ts`, the steps cases of `browserCaptureService.test.ts`, `browserAutomationService.test.ts`, and `browserAutomationRoutes.test.ts`, `CodePullRequestPane.test.tsx`, and the desktop `browserProofSaver.test.ts` and `preload.test.ts`.
-Recordings add `browserRecording.test.ts` (an animated PNG read back by a parser in the test: frame count, delays, size, CRCs, the still frame, every bound, and which frames may be kept), the recording cases of `browserCapture.test.ts`, `browserCapturePolicy.test.ts` (the recording cap: newest eight kept, screenshots never dropped), `browserCaptureService.test.ts` (a ninth recording drops the oldest one and its bytes, recovery finishes the removal), `browserAutomationPolicy.test.ts`, `browserProofPolicy.test.ts`, `browserAutomationService.test.ts`, `browserAppManagedTools.test.ts`, `browserAutomationRoutes.test.ts`, `desktopBrowserRuntime.test.ts`, `BrowserCaptureList.test.tsx`, and the desktop `browserRuntimeBroker.test.ts` and `browserProofSaver.test.ts`; and real Chromium pages in `browserAgentTool.smoke.test.ts` (headless) and `browserSurfaceHost.realPage.test.ts` (the desktop Browser's code), which read the pixels of every kept frame to show that no page off the approved origin, and no blank or error page, was recorded.
+Recordings add `browserRecording.test.ts` (a WebM read back by a parser in the test: codec, size, frame times, keyframes, length, the size limit and its 200 MiB ceiling, a resize, and which frames may be kept; the still frame of an older animated PNG), the recording cases of `browserCapture.test.ts`, `shell.test.ts` (the frame-rate and size-limit settings), `browserCaptureService.test.ts` (a recording must be WebM, and a ninth drops nothing), `browserAutomationPolicy.test.ts`, `browserProofPolicy.test.ts`, `browserAutomationService.test.ts`, `browserAppManagedTools.test.ts` and `codeAppManagedTools.test.ts` (recording in Plan), `browserAutomationRoutes.test.ts`, `desktopBrowserRuntime.test.ts`, `canvasDesignAssets.test.ts` (a video is not an image), `BrowserCaptureList.test.tsx`, `OctantLimitsSettings.test.tsx`, and the desktop `browserRuntimeBroker.test.ts` and `browserProofSaver.test.ts`; and real Chromium pages in `browserAgentTool.smoke.test.ts` (headless) and `browserSurfaceHost.realPage.test.ts` (the desktop Browser's code, with the encoder page opened as the desktop opens it), which encode real video and read the pixels of every encoded frame to show that under Strict no page off the approved origin, and no blank or error page, was recorded.
 
 ## Browser captures
 
 - **Browser captures.** Only a screenshot the agent asks for with the browser
   tool, or the person takes with the Browser pane's Screenshot control (or
   Draw on page, which takes the same capture to draw on), is kept
-  with the thread that owns the Browser, and so is a short recording (an
-  animated PNG) of the agent's page during one call that asked for it with
+  with the thread that owns the Browser, and so is a recording (a WebM
+  video) of the agent's page during one call that asked for it with
   `record`. The bytes live in the host's managed
   attachment store and the journal holds only a reference, the page origin, URL,
   title, content hash, and time. A thread keeps its newest 200 captures by

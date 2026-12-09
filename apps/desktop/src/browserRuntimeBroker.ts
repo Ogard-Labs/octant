@@ -23,11 +23,16 @@ import type { BrowserComponentReadBudget } from "@octant/host-runtime";
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { isAbsolute } from "node:path";
-import type { BrowserContextPolicy, BrowserProfileClearScope } from "@octant/contracts";
+import type {
+  BrowserContextPolicy,
+  BrowserProfileClearScope,
+  BrowserRecordingTruncation,
+} from "@octant/contracts";
 import {
   BROWSER_RESIZE_BOUNDS,
   BrowserActionKind,
   BrowserAuditKind,
+  BrowserRecordingFrameRate,
   BrowserColorScheme,
   BrowserDialogAnswer,
   BrowserObservationPart,
@@ -35,6 +40,7 @@ import {
   decodeBrowserWaitFor,
   decodeImportedCookie,
   MAX_BROWSER_HELD_DOWNLOAD_LIMIT,
+  MAX_BROWSER_RECORDING_BYTES,
   MAX_BROWSER_TRANSFER_FILE_LIMIT_MEGABYTES,
   MAX_BROWSER_UPLOAD_FILE_COUNT_LIMIT,
   decodeStoredBrowserProfile,
@@ -71,6 +77,7 @@ const ROUTES = new Set([
   "/v1/contexts/gone",
   "/v1/contexts/person-input",
   "/v1/contexts/paired-control-reclaimed",
+  "/v1/contexts/recording-ended",
   "/v1/contexts/act",
   "/v1/contexts/inspect-secret-target",
   "/v1/contexts/type-secret",
@@ -100,6 +107,11 @@ interface BrokerEvents {
   readonly gone: Set<string>;
   readonly personInput: Set<string>;
   readonly pairedControlReclaimed: Set<string>;
+  /** Recordings that stopped on their own, by context, with why. */
+  readonly recordingEnded: Map<
+    string,
+    { readonly reason: BrowserRecordingTruncation; readonly recordingId: string | undefined }
+  >;
 }
 
 export interface BrowserRuntimeBroker {
@@ -120,6 +132,7 @@ export async function startBrowserRuntimeBroker(
     gone: new Set<string>(),
     personInput: new Set<string>(),
     pairedControlReclaimed: new Set<string>(),
+    recordingEnded: new Map(),
   };
   // Once the app is quitting, its windows closing take their pages with them;
   // that is not the Browser runtime being lost, and the host must not record
@@ -132,6 +145,9 @@ export async function startBrowserRuntimeBroker(
   );
   const removePairedReclaimedListener = host.onPairedControlReclaimed((contextId) =>
     events.pairedControlReclaimed.add(contextId),
+  );
+  const removeRecordingEndedListener = host.onRecordingEnded((contextId, reason, recordingId) =>
+    events.recordingEnded.set(contextId, { reason, recordingId }),
   );
   let brokerUrl: string | undefined;
   const server = createServer((incoming, outgoing) => {
@@ -182,6 +198,7 @@ export async function startBrowserRuntimeBroker(
         removeGoneListener,
         removePersonInputListener,
         removePairedReclaimedListener,
+        removeRecordingEndedListener,
       ]) {
         try {
           unsubscribe();
@@ -332,6 +349,16 @@ async function handleBrokerRequest(
     const contextIds = [...events.pairedControlReclaimed];
     events.pairedControlReclaimed.clear();
     return Response.json({ contextIds });
+  }
+  // The recordings that stopped on their own since the last ask, once each.
+  if (url.pathname === "/v1/contexts/recording-ended") {
+    const ended = [...events.recordingEnded].map(([contextId, { reason, recordingId }]) => ({
+      contextId,
+      reason,
+      ...(recordingId === undefined ? {} : { recordingId }),
+    }));
+    events.recordingEnded.clear();
+    return Response.json({ ended });
   }
   const body = await jsonBody(request);
   if (body === undefined) return failure("invalid-request", 400);
@@ -907,6 +934,7 @@ function isBrowserAction(value: unknown): value is BrowserSurfaceAction {
     "pixelPoint",
     "clear",
     "values",
+    "recording",
   ]);
   if (Object.keys(value).some((key) => !allowedKeys.has(key))) return false;
   if (!(BrowserActionKind.literals as ReadonlyArray<unknown>).includes(value.kind)) return false;
@@ -947,6 +975,9 @@ function isBrowserAction(value: unknown): value is BrowserSurfaceAction {
           (file) => typeof file === "string" && file.length <= 4096 && isAbsolute(file),
         ))) &&
     (value.downloads === undefined || value.downloads === "hold") &&
+    // Only a recording's start says how it records.
+    (value.recording === undefined ||
+      (value.kind === "record-start" && isRecordingSettings(value.recording))) &&
     // Only a navigation is ever the person's own; see `BrowserSurfaceAction`.
     (value.startedBy === undefined ||
       (value.startedBy === "person" && value.kind === "navigate")) &&
@@ -1079,6 +1110,30 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 function failure(error: string, status: number): Response {
   return Response.json({ error }, { status });
+}
+
+/**
+ * A recording's frame rate, whether it checks each frame, and its size limit,
+ * as the server sends them; the limit stays inside what any reader admits.
+ */
+const RECORDING_ID_PATTERN = /^[A-Za-z0-9-]{1,64}$/;
+
+function isRecordingSettings(value: unknown): boolean {
+  return (
+    isRecord(value) &&
+    Object.keys(value).every(
+      (key) => key === "frameRate" || key === "checksFrames" || key === "maxBytes" || key === "id",
+    ) &&
+    (value.id === undefined ||
+      (typeof value.id === "string" && RECORDING_ID_PATTERN.test(value.id))) &&
+    (BrowserRecordingFrameRate.literals as ReadonlyArray<unknown>).includes(value.frameRate) &&
+    typeof value.checksFrames === "boolean" &&
+    (value.maxBytes === undefined ||
+      (typeof value.maxBytes === "number" &&
+        Number.isSafeInteger(value.maxBytes) &&
+        value.maxBytes >= 1 &&
+        value.maxBytes <= MAX_BROWSER_RECORDING_BYTES))
+  );
 }
 
 /** The person's download limits as the server sends them, inside what Settings allows. */

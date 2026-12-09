@@ -152,7 +152,9 @@ export function PairedBrowserHoldStage(props: PairedBrowserHoldStageProps) {
       props.onEnded(
         event.reason === "handed-back"
           ? "Handed back to the agent."
-          : "Remote control ended. The page stays held on the computer.",
+          : event.reason === "taken-over"
+            ? "Another of your devices took over the page."
+            : "Remote control ended. The page stays held on the computer.",
       );
     };
 

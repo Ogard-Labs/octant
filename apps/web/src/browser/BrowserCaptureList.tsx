@@ -244,11 +244,15 @@ function BrowserCaptureView(props: {
 const RECORDING_TRUNCATION: Readonly<
   Record<NonNullable<NonNullable<BrowserCapture["recording"]>["truncated"]>, string>
 > = {
-  "duration-limit": "stopped at 30 seconds",
+  "duration-limit": "stopped at its length limit",
   "frame-limit": "stopped at its frame limit",
   "size-limit": "stopped at its size limit",
   "viewport-changed": "stopped when the page was resized",
   "tab-changed": "stopped when another tab came to the front",
+  "sign-in": "stopped when the page was handed to you to sign in",
+  "taken-over": "stopped when you took the page over",
+  "turn-ended": "stopped when the agent's turn ended",
+  "encoder-failed": "stopped when the video encoder failed",
 };
 
 /** The system's or Octant's own reduced-motion choice, read when a recording opens. */

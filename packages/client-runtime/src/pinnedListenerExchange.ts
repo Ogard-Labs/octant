@@ -14,6 +14,7 @@ import {
   judgeListenerCertificate,
   ListenerTrustRefused,
   ListenerUnreachable,
+  type ListenerUnreachableStage,
   MAX_STAGED_TRUST_WINDOW_MS,
   type ListenerOriginTrust,
   type ListenerTrust,
@@ -95,6 +96,12 @@ const FRAMING_HEADERS: ReadonlySet<string> = new Set([
  */
 export function createExchangeListenerFetch(options: {
   readonly origin: string;
+  /**
+   * The origin the pairing was made on, which a key transition names. A host
+   * announces its transition on every address it serves, so a route other
+   * than the paired origin still stages it. The route's own origin when absent.
+   */
+  readonly pairedOrigin?: string;
   readonly trust: ListenerOriginTrust;
   readonly port: PinnedListenerExchangePort;
   readonly now?: () => number;
@@ -132,6 +139,16 @@ export function createExchangeListenerFetch(options: {
     trust = next;
   };
 
+  // Over the relay the tunnel is what fails to answer; directly, the dial.
+  const unreachableStage = (
+    reason: "unreachable" | "handshake-failed" | "connection-failed",
+  ): ListenerUnreachableStage =>
+    reason === "handshake-failed"
+      ? "certificate"
+      : options.throughRelay === true
+        ? "relay"
+        : "reach";
+
   return async (input, init) => {
     const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
     if (url !== options.origin && !url.startsWith(`${options.origin}/`)) {
@@ -161,12 +178,12 @@ export function createExchangeListenerFetch(options: {
       try {
         addresses = isAddress ? [hostname] : await options.port.resolve(hostname);
       } catch {
-        throw new ListenerUnreachable();
+        throw new ListenerUnreachable("address");
       }
       // The phone's modules answer a name that no longer resolves, as a
       // private DNS name does away from home, with no addresses rather than a
       // failure. There is no address to refuse and nothing was sent.
-      if (addresses.length === 0) throw new ListenerUnreachable();
+      if (addresses.length === 0) throw new ListenerUnreachable("address");
       const judgement = judgeListenerAddresses(addresses);
       if (judgement.status === "refused") throw new ListenerTrustRefused(judgement.reason);
       judged = judgement;
@@ -205,7 +222,7 @@ export function createExchangeListenerFetch(options: {
         request: new Uint8Array(0),
         signal,
       });
-      if (probe.status === "failed") throw new ListenerUnreachable();
+      if (probe.status === "failed") throw new ListenerUnreachable(unreachableStage(probe.reason));
       if (probe.status === "refused")
         throw new ListenerTrustRefused(refusalFor(previous, probe.servedPin, now()));
       try {
@@ -237,7 +254,7 @@ export function createExchangeListenerFetch(options: {
     if (opening.status === "failed") {
       throw opening.reason === "connection-failed"
         ? new TypeError("The listener could not be reached.")
-        : new ListenerUnreachable();
+        : new ListenerUnreachable(unreachableStage(opening.reason));
     }
     if (opening.status === "refused") {
       throw new ListenerTrustRefused(refusalFor(options.trust, opening.servedPin, now()));
@@ -271,7 +288,7 @@ export function createExchangeListenerFetch(options: {
             method === "GET" && path.split("?", 1)[0] === "/api/remote/hello"
               ? response.headers.get(LISTENER_KEY_TRANSITION_HEADER)
               : null,
-          origin: options.origin,
+          origin: options.pairedOrigin ?? options.origin,
           ...(options.hostId === undefined ? {} : { hostId: options.hostId }),
           trust: judgedTrust.trust,
           now: now(),

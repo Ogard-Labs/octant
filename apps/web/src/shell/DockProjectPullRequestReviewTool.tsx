@@ -19,6 +19,8 @@ import type {
   CodeProjectPullRequestRow,
   CodeProjectPullRequestStackMergeCommand,
   CodeProjectPullRequestStackMergeOutcome,
+  CodeProjectPullRequestStackRebaseCommand,
+  CodeProjectPullRequestStackRebaseOutcome,
   CodeProjectPullRequestSwitchOutcome,
   CodeProjectPullRequestSwitchTarget,
   CodeProjectPullRequestSwitchesView,
@@ -69,6 +71,9 @@ export interface DockProjectPullRequestReviewToolProps {
   readonly mergeStack?: (
     command: CodeProjectPullRequestStackMergeCommand,
   ) => Promise<CodeProjectPullRequestStackMergeOutcome | OwnerUnlockNotGiven>;
+  readonly rebaseStack?: (
+    command: CodeProjectPullRequestStackRebaseCommand,
+  ) => Promise<CodeProjectPullRequestStackRebaseOutcome>;
   readonly loadActionContext?: (
     query: CodeProjectPullRequestActionContextQuery,
   ) => Promise<CodeProjectPullRequestActionContext>;
@@ -264,6 +269,30 @@ function stackOf(
   return row?.baseBranch === detail.baseBranch && row.headBranch === detail.headBranch
     ? stack
     : undefined;
+}
+
+/**
+ * Open pull requests in the same repository and Project whose base is one of
+ * the stack's branches but that are not themselves a layer: a rebase moves
+ * that branch under them, so the confirmation names them.
+ */
+function outsideChildrenOf(
+  rows: ReadonlyArray<CodeProjectPullRequestRow>,
+  layers: ReadonlyArray<CodeProjectPullRequestRow>,
+): ReadonlyArray<CodeProjectPullRequestRow> {
+  const [bottom] = layers;
+  if (bottom === undefined) return [];
+  const repository = `${bottom.repositoryOwner}/${bottom.repositoryName}`.toLowerCase();
+  const heads = new Set(layers.map((layer) => layer.headBranch));
+  const numbers = new Set(layers.map((layer) => layer.number));
+  return rows.filter(
+    (row) =>
+      String(row.projectId) === String(bottom.projectId) &&
+      `${row.repositoryOwner}/${row.repositoryName}`.toLowerCase() === repository &&
+      row.state === "open" &&
+      heads.has(row.baseBranch) &&
+      !numbers.has(row.number),
+  );
 }
 
 export function DockProjectPullRequestReviewTool(props: DockProjectPullRequestReviewToolProps) {
@@ -578,6 +607,7 @@ export function DockProjectPullRequestReviewTool(props: DockProjectPullRequestRe
 
   const layers = stackOf(snapshot?.rows ?? [], props.query, view.detail);
   const mergeStack = props.mergeStack;
+  const rebaseStack = props.rebaseStack;
   const matchedRow = matchingSnapshotRow(snapshot?.rows, props.query);
   const updatedAt = props.updatedAt ?? matchedRow?.updatedAt ?? heldFact?.updatedAt;
   const loadingDetails = workspace.status === "refreshing" && detailStateProvisional(workspace);
@@ -608,6 +638,7 @@ export function DockProjectPullRequestReviewTool(props: DockProjectPullRequestRe
           : {
               stack: {
                 layers,
+                outsideChildren: outsideChildrenOf(snapshot?.rows ?? [], layers),
                 partial: snapshot?.pullRequestsTruncated === true,
                 readLayer: (layer: CodeProjectPullRequestRow) =>
                   props.refresh({
@@ -637,6 +668,31 @@ export function DockProjectPullRequestReviewTool(props: DockProjectPullRequestRe
                           repositoryOwner,
                           repositoryName,
                           method,
+                          confirmed: true,
+                          baseBranch: reviewed.destination,
+                          items: reviewed.layers.map(({ number: layer, headSha }) => ({
+                            number: layer,
+                            headSha,
+                          })),
+                        }),
+                    }),
+                ...(rebaseStack === undefined
+                  ? {}
+                  : {
+                      // The Confirm stack rebase click is the person's
+                      // confirmation of these heads and the branch the bottom
+                      // is rebased onto; the host checks both before any push.
+                      onRebaseStack: (reviewed: {
+                        readonly layers: ReadonlyArray<{
+                          readonly number: number;
+                          readonly headSha: string;
+                        }>;
+                        readonly destination: string;
+                      }) =>
+                        rebaseStack({
+                          projectId,
+                          repositoryOwner,
+                          repositoryName,
                           confirmed: true,
                           baseBranch: reviewed.destination,
                           items: reviewed.layers.map(({ number: layer, headSha }) => ({

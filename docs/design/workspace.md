@@ -2354,8 +2354,13 @@ nothing, and a thread that kept screenshots shows a
 _Browser captures_ strip in its transcript beside the generated images, and a
 thread with Browser steps also shows a folded _Browser proof_ panel there: the
 agent's steps as a numbered list with each capture under the step that took it.
-An agent's recording sits in the strip and the panel like a screenshot, still,
-with a play mark and its length, and plays when the person opens it.
+A recording, the agent's or the person's, sits in the strip and the panel like
+a screenshot, still, with a play mark and its length, and plays when the person
+opens it. More also holds **Record** (a video-camera icon; a Shift-click on
+Screenshot records too), and while the person records, a **Stop recording**
+button sits in the toolbar with the elapsed length in its label; a recording
+the Browser stops on its own stops counting, says why, and the button reads
+**Save recording**.
 The rules are in [Browser captures](browser-captures.md),
 [Marking up a capture](browser-captures.md#marking-up-a-capture) and
 [Proof](browser-captures.md#proof). The iOS Simulator and Android emulator are separate device destinations. An
@@ -2757,8 +2762,10 @@ With grouping on, each repository has a slim header: its name, the count and a
 and **Agents may merge**, with the same labels and the same setters as before,
 then **Agents may comment on pull requests**, which is on until turned off (maintainer decision, 2026-12-07), closes
 the menu on one activation as Agents may merge does, and shows no chip, and
-Refresh. **Agents may push to the default branch** is not in the menu until an
-agent push path to the default branch exists (maintainer decision, 2026-11-12). With grouping off those switches are in the page's **Repository
+Refresh. **Agents may push to the default branch** sits before Agents may
+comment, off until turned on, and closes the menu on one activation: an
+agent's `create` from a named head can push to the default branch (maintainer
+decision, 2026-11-12). With grouping off those switches are in the page's **Repository
 settings** menu, one group per connected repository, because they act on a
 Project and must stay one step from the list; they are never in Filter, which
 only narrows what is shown. The permission is readable without opening a menu: where Agents may merge is
@@ -4449,7 +4456,10 @@ decision, 2026-12-06). A group with nothing to show is omitted with its heading.
 2. **Changes**: reads the checkout's working tree and upstream ahead count from the existing single
    Git status observation (`git status --porcelain=v1 -z --branch`, zero extra Git processes),
    reporting changed files (`N files`, opening Review), commits ahead (`N commits to push`), or
-   `Clean`, with `Commit or push` (for changes or a named branch) and `Create pull request` (for a
+   `Clean`; commits behind the delivery remote's branch (`N commits behind`, with **Pull**,
+   counted against the ref the host's background fetch keeps current, and a muted line when that
+   fetch is paused for credentials, a time-out or a missing remote; see
+   [Background fetch and pull](code-worktrees.md#background-fetch-and-pull)); with `Commit or push` (for changes or a named branch) and `Create pull request` (for a
    named branch) sitting side by side when readable. A `…` menu (`More for changes`) at the group
    header's right edge holds `New thread in this Project`.
 3. **Pull requests** (omitted when the Project is not on GitHub): lists only pull requests linked
@@ -4672,14 +4682,15 @@ the control corner (`--oct-radius-sm`, never a pill), the field border, the hove
 edge and the keyboard-focus fill, at the 28px rail height. It holds at most one
 mark: the connection mark (lock or globe) of a loaded page. With no page it is
 empty but for its placeholder. After the field, in this order and each only when
-it applies: a **status** icon (who may use the page, who holds it, how long it
+it applies: **Stop recording** while the person records the page, a **status** icon (who may use the page, who holds it, how long it
 idles, or that the agent cannot use it, as its name and tooltip; a spinner while
 the page loads or the agent drives it), **Take over** or **Hand back**, the
 extensions button (when an extension is on in the page's profile), and the
 **profile** icon, a menu button named for the page's profile that also signs out
 of a stored profile. The status icon is not drawn at rest; the availability
 sentence is then part of the profile icon's tooltip. The last button is **More
-Browser actions**, which holds Screenshot, Draw on page (only in a Work or Code
+Browser actions**, which holds Screenshot, Record (Stop recording while the
+person records), Draw on page (only in a Work or Code
 thread's Browser), Find on page, Zoom in, Zoom out and Reset zoom (desktop),
 Open in default browser (desktop), Login permission, Hand
 back while a remote owner holds the page, the agent-availability recovery
@@ -4694,7 +4705,8 @@ Private page, which signs nothing in, stays an icon. The name shortens with an
 ellipsis before the address gives up width, and the icon and tooltip stay. No
 more than three icons trail the field besides More. When there would be more, or
 the address would otherwise be narrower than 120px, the left-most move into More
-(status as a non-interactive first line, then Take over, then the extensions),
+(Stop recording first, then status as a non-interactive first line, then Take
+over, then the extensions),
 each counted at its own width (the extensions button grows a count while the
 agent drives). When only the profile is left and the floor still fails, the
 profile's choices and its sign-out move into More as well. Back, forward and
@@ -4777,6 +4789,13 @@ the list of notes when it is open, stand between the page and the band at
 their own height (at most 45% of the pane, 420px, scrolling past it) and keep
 the height they had for as long as pointing is armed. Pick element and Draw on
 page stay in More Browser actions as well.
+
+**A headless page, live.** While the pane is visible it shows a headless page
+live, as a paired browser and the phone do, without taking it over: the agent
+keeps acting on the page and the picture follows it. When the live view is
+refused, withheld or drops, the pane shows the page's still picture and tries
+again shortly. The rules are in [Browser for agents: watching a headless
+page](browser-agent-tool.md#a-paired-device-holds-the-page).
 
 ### Board
 
@@ -4939,7 +4958,7 @@ quiet chip for what needs the person (Review pending, Conflicts) or a success
 check at the trailing edge of the title line instead of three chips; no hairline between rows. Rows carry no avatar or folder mark and
 the filter has no Labels submenu or Closed and Merged status, because the
 snapshot holds no avatar, label or closed pull request. Grouping by repository gives each group a slim header with a "..." menu holding
-Auto-refresh, Agents may merge, Agents may comment on pull requests and Refresh. A Project that is not on GitHub is
+Auto-refresh, Agents may merge, Agents may push to the default branch, Agents may comment on pull requests and Refresh. A Project that is not on GitHub is
 one notice at the foot, never an empty block. Where agents may merge is on, the
 group shows a quiet chip and the Repository settings button a dot. The Issues
 place uses the same row, group head and Sort menu. The dock packs its search,
@@ -4996,6 +5015,16 @@ points to the bottom. Its own Merge stays, because a pull request whose base is
 another's branch is sometimes merged alone on purpose, and its confirmation says
 which branch it merges into. The Merge shortcut of the thread's list is the
 bottom layer's alone.
+
+Rebase stack sits beside Merge stack, on every layer. It reads every layer from
+GitHub again, then asks inline with each head and the branch the bottom is
+rebased onto; a draft or a layer that conflicts with its base may be rebased,
+while a closed, unreadable or stale layer, or one no longer based on the layer
+below, is named instead. The result says which layers moved, or the layer and
+paths that conflicted with nothing pushed, and names a thread checkout still on
+an old head for the person to reset or rebase onto the pushed head, since a
+fast-forward Pull refuses it
+([Rebase a stack](pull-requests.md#git-and-pull-requests)).
 
 The pull-request merge warning stays inline and nonmodal. Opening it focuses
 Cancel; Tab can leave the warning to continue reviewing. Escape within the warning
@@ -5600,7 +5629,10 @@ and window-authority registration remain required before renderer navigation.
 
 The renderer defers code and styles used only by workspaces such as Browser
 and Canvas until they open, and the sidebar's search results until the first
-search. Shared shell controls keep their styles in the initial load. The command palette uses the Settings page labels from the shell.
+search. The embedded Browser page (its picture, accessibility mirror and text
+input) loads when a page is first shown, and the paired-device control client
+on its first call; a page that cannot load says so in its own slot, with
+Retry. Shared shell controls keep their styles in the initial load. The command palette uses the Settings page labels from the shell.
 Settings loads the full registry of controls and search terms when it opens.
 
 The renderer's first load has a byte budget, recorded in

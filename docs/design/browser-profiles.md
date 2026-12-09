@@ -445,7 +445,9 @@ Mac does; what changes is how the content travels and what may keep it.
   device is a person capture under [Browser captures](browser-captures.md),
   naming the profile, as at a window.
 - **Only while open.** The host streams a profile page's content only while
-  the device's Browser pane shows that page or holds its lease; a device's
+  the device's Browser pane shows that page (a headless page live, as a
+  [watcher](browser-agent-tool.md#a-paired-device-holds-the-page)) or holds
+  its lease; a device's
   list of pages carries each profile page's site, profile and title, never its
   content, and nothing is pushed to a device in the background or to a
   notification.

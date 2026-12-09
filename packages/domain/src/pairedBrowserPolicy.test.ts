@@ -1,15 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
-  MAX_PAIRED_BROWSER_EVENTS_PER_SECOND,
-  MAX_PAIRED_BROWSER_LEASES_PER_HOST,
-  MAX_PAIRED_BROWSER_TEXT_CHARS_PER_MINUTE,
-} from "@octant/contracts/paired-browser-control";
-import {
-  countPairedBrowserTypedChars,
   decidePairedBrowserPrincipal,
   decidePairedBrowserTakeOver,
   evaluatePairedBrowserFrameTarget,
-  evaluatePairedBrowserInputRate,
   evaluatePairedBrowserSequence,
   isForbiddenPairedBrowserKey,
 } from "./pairedBrowserPolicy";
@@ -35,14 +28,13 @@ describe("paired browser hold policy", () => {
     });
   });
 
-  it("enforces one controller per page, one page per device, and at most four leases per host", () => {
+  it("enforces one controller per page and one page per device, with no cap on leases per host", () => {
     const base = {
       principalKind: "person-paired-device" as const,
       pagePresent: true,
       authorityCurrent: true,
       pageHeldByAnother: false,
       deviceHoldsAnotherPage: false,
-      activeHostLeaseCount: 0,
     };
     expect(decidePairedBrowserTakeOver(base)).toEqual({ status: "allowed" });
     expect(decidePairedBrowserTakeOver({ ...base, pagePresent: false })).toEqual({
@@ -61,12 +53,6 @@ describe("paired browser hold policy", () => {
       status: "refused",
       reason: "browser-page-held-elsewhere",
     });
-    expect(
-      decidePairedBrowserTakeOver({
-        ...base,
-        activeHostLeaseCount: MAX_PAIRED_BROWSER_LEASES_PER_HOST,
-      }),
-    ).toMatchObject({ status: "refused", reason: "rate-limited" });
   });
 
   it("refuses host window and shell shortcuts while admitting normal page keys", () => {
@@ -90,31 +76,6 @@ describe("paired browser hold policy", () => {
       isForbiddenPairedBrowserKey({ key: "Enter", code: "Enter", modifiers: { shift: true } }),
     ).toBe(false);
     expect(isForbiddenPairedBrowserKey({ key: "a", code: "KeyA" })).toBe(false);
-  });
-
-  it("refuses requests past event-per-second or typed-character-per-minute limits", () => {
-    const tap = { kind: "tap", frameId: 2, x: 0.5, y: 0.5 } as const;
-    expect(
-      evaluatePairedBrowserInputRate({
-        events: [tap],
-        window: { eventsInLastSecond: MAX_PAIRED_BROWSER_EVENTS_PER_SECOND, charsInLastMinute: 0 },
-      }),
-    ).toMatchObject({ status: "refused", reason: "rate-limited" });
-    expect(
-      countPairedBrowserTypedChars([
-        { kind: "text", text: "abc" },
-        { kind: "composition", phase: "commit", text: "de" },
-      ]),
-    ).toBe(5);
-    expect(
-      evaluatePairedBrowserInputRate({
-        events: [{ kind: "text", text: "abcd" }],
-        window: {
-          eventsInLastSecond: 0,
-          charsInLastMinute: MAX_PAIRED_BROWSER_TEXT_CHARS_PER_MINUTE - 2,
-        },
-      }),
-    ).toMatchObject({ status: "refused", reason: "rate-limited" });
   });
 
   it("rejects duplicate sequence numbers and pointer events aimed at stale frames", () => {

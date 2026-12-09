@@ -215,6 +215,58 @@ describe("GitObservationPort", () => {
     ]);
   });
 
+  it("finds where a named branch is checked out, matching only that exact branch, and whether it is the default", async () => {
+    const repository = createRepository();
+    const linked = join(dirname(repository), "linked");
+    git(repository, "worktree", "add", "-b", "feature/linked", linked);
+    git(repository, "branch", "parked");
+    const port = new GitObservationPort(confinedOptions());
+
+    const held = {
+      status: "checked-out",
+      oid: gitOutput(repository, "rev-parse", "refs/heads/feature/linked").trim(),
+      worktreeRoot: realpathSync(linked),
+    };
+    // No remote has a HEAD, as after `git init` and `git remote add`: which
+    // branch is the default cannot be told here.
+    expect(await port.branchWorktree(repository, "feature/linked")).toEqual({
+      ...held,
+      defaultBranch: "unknown",
+    });
+    expect(await port.branchWorktree(repository, "parked")).toEqual({
+      status: "not-checked-out",
+    });
+    // Git lists `feature/linked` for the pattern `feature`; that is not a
+    // branch named `feature`.
+    expect(await port.branchWorktree(repository, "feature")).toEqual({ status: "absent" });
+    expect(await port.branchWorktree(repository, "--all")).toEqual({ status: "unavailable" });
+
+    // A remote whose HEAD names the branch makes it the repository's default,
+    // whatever base a thread started from.
+    git(repository, "update-ref", "refs/remotes/origin/feature/linked", "HEAD");
+    git(
+      repository,
+      "symbolic-ref",
+      "refs/remotes/origin/HEAD",
+      "refs/remotes/origin/feature/linked",
+    );
+    expect(await port.branchWorktree(repository, "feature/linked")).toEqual({
+      ...held,
+      defaultBranch: "yes",
+    });
+    // Only the push remote's HEAD counts when the caller names it.
+    expect(await port.branchWorktree(repository, "feature/linked", undefined, "upstream")).toEqual({
+      ...held,
+      defaultBranch: "unknown",
+    });
+    git(repository, "update-ref", "refs/remotes/origin/trunk", "HEAD");
+    git(repository, "symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/trunk");
+    expect(await port.branchWorktree(repository, "feature/linked")).toEqual({
+      ...held,
+      defaultBranch: "no",
+    });
+  });
+
   it("observes a checkout whose branch has no commits yet", async () => {
     const root = temporaryDirectory();
     const repository = join(root, "repository");

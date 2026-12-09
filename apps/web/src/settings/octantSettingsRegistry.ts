@@ -814,6 +814,18 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
             "worktree start from origin remote upstream base branch fetch latest commit local",
         },
         {
+          id: settingId("code-background-fetch"),
+          label: "Fetch in the background",
+          scope: "app",
+          keywords: "background fetch remote interval seconds behind commits git off",
+        },
+        {
+          id: settingId("code-auto-pull-default-branch"),
+          label: "Pull the default branch",
+          scope: "app",
+          keywords: "auto pull fast-forward default branch main project folder background fetch",
+        },
+        {
           id: settingId("code-worktree-branch-prefix"),
           label: "Branch prefix",
           scope: "app",
@@ -1774,6 +1786,18 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
           label: "Longest Browser wait",
           scope: "host",
           keywords: "browser wait minutes limit timeout page agent strict",
+        },
+        {
+          id: settingId("browser-recording-frame-rate"),
+          label: "Browser recording, frames a second",
+          scope: "host",
+          keywords: "browser recording video frames fps 30 60",
+        },
+        {
+          id: settingId("browser-recording-size-limit"),
+          label: "Browser recording, size limit",
+          scope: "host",
+          keywords: "browser recording video size limit megabytes mib 50 100 200",
         },
         {
           id: settingId("pick-component-property-reads"),

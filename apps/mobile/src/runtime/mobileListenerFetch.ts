@@ -1,8 +1,10 @@
 import {
   NO_PINNED_TRANSPORT_COPY,
+  createHostRouteMemory,
   createRelayAwayMemory,
-  createRelayFallbackFetch,
+  createRouteFallbackFetch,
   relayRouteFor,
+  type HostRouteMemory,
   type ListenerOriginTrust,
   type ListenerRelayRoute,
   type PairedHostRelayChoice,
@@ -49,6 +51,13 @@ export function createMobileListenerFetch(input: {
       payload: string,
     ) => Promise<RelayAdmissionSignature | undefined>;
   };
+  /**
+   * The computer an origin belongs to and its routes, primary first. Absent,
+   * or for a computer with one route, each origin is reached on its own.
+   */
+  readonly routesFor?: (
+    origin: string,
+  ) => Promise<{ readonly primary: string; readonly routes: ReadonlyArray<string> } | undefined>;
 }): typeof globalThis.fetch {
   // Per computer, until when its requests go to the relay first. `basis` is
   // the pairing, choice, and address it was learned under.
@@ -63,11 +72,21 @@ export function createMobileListenerFetch(input: {
     awayByOrigin.set(origin, { basis, memory });
     return memory;
   };
+  const lastRoute = new Map<string, HostRouteMemory>();
+  const routeMemoryFor = (primary: string): HostRouteMemory => {
+    const held = lastRoute.get(primary) ?? createHostRouteMemory();
+    lastRoute.set(primary, held);
+    return held;
+  };
   return async (request, init) => {
     const url =
       typeof request === "string" ? request : request instanceof URL ? request.href : request.url;
-    const origin = ORIGIN_OF_URL.exec(url)?.[1];
-    if (origin === undefined) return input.platformFetch(request, init);
+    const requested = ORIGIN_OF_URL.exec(url)?.[1];
+    if (requested === undefined) return input.platformFetch(request, init);
+    // The pairing, its key and its trust are kept under the computer's primary
+    // origin, whichever of its routes a request goes to.
+    const known = await input.routesFor?.(requested);
+    const origin = known?.primary ?? requested;
     const record = await input.deviceKeyStore.findByOrigin(origin);
     const trust = record?.listenerTrust;
     const pinned =
@@ -86,20 +105,30 @@ export function createMobileListenerFetch(input: {
       if (!(await input.deviceKeyStore.updateListenerTrust?.(current.keyId, previous, next)))
         throw new TypeError("The computer's pairing changed.");
     };
-    const transport = input.pinnedTransport({
-      origin,
-      trust,
-      hostId: record.hostId,
-      onTrust,
-    });
-    if (transport.status === "unavailable") throw new TypeError(NO_PINNED_TRANSPORT_COPY);
+    const directFor = (route: string): typeof globalThis.fetch => {
+      const transport = input.pinnedTransport({
+        origin: route,
+        ...(route === origin ? {} : { pairedOrigin: origin }),
+        trust,
+        hostId: record.hostId,
+        onTrust,
+      });
+      if (transport.status === "unavailable") throw new TypeError(NO_PINNED_TRANSPORT_COPY);
+      return transport.fetch;
+    };
+    // A session lives on the route it was made on, so a request to another of
+    // the computer's origins goes to that route alone, never to the relay.
+    if (requested !== origin) return directFor(requested)(request, init);
     const relay = input.relay;
-    if (relay === undefined) return transport.fetch(request, init);
-    const choice = await relay.choiceFor(origin);
-    return createRelayFallbackFetch({
+    const choice = relay === undefined ? undefined : await relay.choiceFor(origin);
+    return createRouteFallbackFetch({
+      primary: origin,
+      routes: known?.routes ?? [origin],
+      directFor,
+      memory: routeMemoryFor(origin),
       away: awayFor(origin, JSON.stringify([record.keyId, record.hostId, trust, choice])),
-      direct: transport.fetch,
       relayed: () => {
+        if (relay === undefined) return undefined;
         const route = relayRouteFor({
           choice,
           signer: {

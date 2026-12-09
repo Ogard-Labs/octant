@@ -45,6 +45,37 @@ describe("paired browser control client", () => {
     ]);
   });
 
+  it("watches a thread's headless page and says when there is no page to watch", async () => {
+    const threadId = "20000000-0000-4000-8000-000000000001";
+    const fetch = vi
+      .fn<(path: string, init: RequestInit) => Promise<Response>>()
+      .mockResolvedValueOnce(
+        new Response(`${JSON.stringify({ kind: "withheld", reason: "private-custody" })}\n`, {
+          status: 200,
+          headers: { "content-type": "application/x-ndjson" },
+        }),
+      )
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ status: "refused", reason: "page-not-here" }), {
+          status: 404,
+          headers: { "content-type": "application/json" },
+        }),
+      );
+    const client = createPairedBrowserControlClient({ fetch });
+    const events: Array<PairedBrowserStreamEvent> = [];
+
+    expect(await client.watch({ threadId, onEvent: (event) => events.push(event) })).toEqual({
+      status: "ended",
+    });
+    expect(events).toEqual([{ kind: "withheld", reason: "private-custody" }]);
+    expect(fetch.mock.calls[0]?.[0]).toBe("/api/browser/remote-control/watch");
+    expect(JSON.parse(String(fetch.mock.calls[0]?.[1].body))).toEqual({ threadId });
+    expect(await client.watch({ threadId, onEvent: () => undefined })).toEqual({
+      status: "refused",
+      reason: "page-not-here",
+    });
+  });
+
   it("sends sequenced touch/keyboard input and chooser file uploads without retrying", async () => {
     const fetchMock = vi.fn(async (path: string) => {
       if (path === "/api/browser/remote-control/input") {

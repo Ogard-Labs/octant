@@ -184,12 +184,12 @@ describe("agentRunSettingsRoutes", () => {
         body: JSON.stringify({
           creationPosture: "automatic",
           expectedVersion: 0,
-          resourcePolicy: { ...DEFAULT_HOST_RESOURCE_POLICY, keepAwake: "always" },
+          resourcePolicy: { ...DEFAULT_HOST_RESOURCE_POLICY, keepAwake: "on-power" },
         }),
       }),
     );
     expect(localChange?.status).toBe(200);
-    expect(store.current().resourcePolicy?.keepAwake).toBe("always");
+    expect(store.current().resourcePolicy?.keepAwake).toBe("on-power");
 
     const pairedChange = await handler(
       deviceRequest("host-person", "/api/agent-run-settings", {
@@ -213,7 +213,7 @@ describe("agentRunSettingsRoutes", () => {
           body: JSON.stringify({
             creationPosture: "automatic",
             expectedVersion: 2,
-            resourcePolicy: { ...DEFAULT_HOST_RESOURCE_POLICY, keepAwake: "on-power" },
+            resourcePolicy: { ...DEFAULT_HOST_RESOURCE_POLICY, keepAwake: "always" },
           }),
         }),
       );
@@ -227,12 +227,12 @@ describe("agentRunSettingsRoutes", () => {
     });
     expect(events).toHaveLength(2);
     expect(events[0]?.payload).toMatchObject({
-      previousKeepAwake: "on-power",
-      resourcePolicy: { keepAwake: "always" },
+      previousKeepAwake: "always",
+      resourcePolicy: { keepAwake: "on-power" },
     });
     expect(events[1]?.actor).toEqual({ kind: "remote-device", actorId: deviceId, deviceId });
     expect(events[1]?.payload).toMatchObject({
-      previousKeepAwake: "always",
+      previousKeepAwake: "on-power",
       resourcePolicy: { keepAwake: "never" },
     });
   });

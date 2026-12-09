@@ -2842,6 +2842,16 @@ describe("octant_browser recording", () => {
     expect(kinds()).toEqual(["record-start", "record-stop"]);
   });
 
+  it("still refuses a recorded flow-run in Plan, before any recording starts", async () => {
+    const { act, tools } = recordingTools(kept, "plan");
+    const result = await tools.execute({
+      name: "octant_browser",
+      inputJson: JSON.stringify({ operation: "flow-run", name: "Check the form", record: true }),
+    });
+    expect(result).toEqual({ isError: true, result: { error: "plan-mode-read-only" } });
+    expect(act).not.toHaveBeenCalled();
+  });
+
   it("still ends the recording when a step fails, and says why none was kept", async () => {
     const { tools, kinds } = recordingTools((kind) =>
       kind === "click"
@@ -2879,6 +2889,32 @@ describe("octant_browser recording", () => {
     });
   });
 
+  it("tells the agent in words that the person's recording took the page's recording", async () => {
+    for (const [reason, words] of [
+      ["person-recording", "the person is recording this page"],
+      ["person-started-recording", "the person started recording this page"],
+    ] as const) {
+      const { tools } = recordingTools((kind) =>
+        kind === "record-stop"
+          ? snapshot({
+              status: "running",
+              context,
+              observation: { revision: 5, capture: { status: "not-kept", reason } } as never,
+            })
+          : kept(kind),
+      );
+      const result = await tools.execute({
+        name: "octant_browser",
+        inputJson: JSON.stringify({
+          operation: "steps",
+          record: true,
+          steps: [{ operation: "click", selector: "#save" }],
+        }),
+      });
+      expect(result.result).toMatchObject({ recordingNotKept: words });
+    }
+  });
+
   it("runs nothing when the Browser cannot record", async () => {
     const { tools, kinds } = recordingTools((kind) =>
       kind === "record-start"
@@ -2907,12 +2943,12 @@ describe("octant_browser recording", () => {
     });
   });
 
-  it("stops a recording that began before Plan and keeps nothing when the thread moves into Plan mid-batch", async () => {
+  it("keeps a recording when the thread moves into Plan mid-batch, and stops at the step Plan refuses", async () => {
     let posture: "approval-gated" | "plan" = "approval-gated";
     const { act, tools, kinds } = recordingTools(
       (kind) => {
         if (kind === "wait") posture = "plan";
-        return kept(kind === "record-stop" ? "wait" : kind);
+        return kept(kind);
       },
       () => posture,
     );
@@ -2928,29 +2964,25 @@ describe("octant_browser recording", () => {
       }),
     });
     expect(kinds()).toEqual(["record-start", "wait", "record-stop"]);
-    expect(act.mock.calls[2]?.[0]).toMatchObject({ discardRecording: true });
-    expect(result).toMatchObject({
-      isError: true,
-      result: { failedStep: { step: 2 }, recordingNotKept: "plan-mode-read-only" },
-    });
-    expect(result.result).not.toHaveProperty("recording");
+    expect(act.mock.calls[2]?.[0]).not.toHaveProperty("discardRecording");
+    expect(result).toMatchObject({ isError: true, result: { failedStep: { step: 2 } } });
+    expect(result.result).toHaveProperty("recording");
+    expect(result.result).not.toHaveProperty("recordingNotKept");
   });
 
-  it("refuses a recording in Plan, even around a batch of reads, and runs none of it", async () => {
-    const { act, tools } = recordingTools(kept, "plan");
+  it("runs a recorded batch of reads in Plan and keeps its recording", async () => {
+    const { tools, kinds } = recordingTools(kept, "plan");
     const result = await tools.execute({
       name: "octant_browser",
       inputJson: JSON.stringify({
         operation: "steps",
         record: true,
-        steps: [{ operation: "screenshot" }],
+        steps: [{ operation: "wait", selector: "main" }],
       }),
     });
-    expect(result.result).toEqual({
-      error: "recording-refused",
-      answer: { error: "plan-mode-read-only" },
-    });
-    expect(act).not.toHaveBeenCalled();
+    expect(kinds()).toEqual(["record-start", "wait", "record-stop"]);
+    expect(result.isError).toBe(false);
+    expect(result.result).toHaveProperty("recording");
   });
 
   it("reads record as a boolean on steps and flow-run, accepts direct record-start/stop, and keeps them out of steps", () => {

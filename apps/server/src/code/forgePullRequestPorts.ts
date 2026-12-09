@@ -44,6 +44,12 @@ export interface ForgePullRequestRequest {
    * in the same repository.
    */
   readonly baseBranch?: string;
+  /**
+   * The head branch when it is not the delivery branch: a local branch the
+   * host verified is checked out in a worktree of the same repository. It
+   * lives in the same head repository as the delivery branch.
+   */
+  readonly headBranch?: string;
 }
 
 export interface ForgePullRequestUpdate {
@@ -289,6 +295,19 @@ export type ForgePullRequestSummaryResult =
       /** "unknown" while GitHub is still working it out, as after a base change. */
       mergeability?: "mergeable" | "conflicting" | "unknown";
     }>
+  | Readonly<{ status: "unavailable" }>;
+
+export type ForgePullRequestHeadPushTarget =
+  | Readonly<{
+      status: "read";
+      /** The repository the head branch lives in; the base repository for a same-repository head. */
+      owner: string;
+      name: string;
+      crossRepository: boolean;
+      pushable: boolean;
+    }>
+  /** The pull request was read, but not whether the person may push the fork's branch. */
+  | Readonly<{ status: "permissions-unreadable" }>
   | Readonly<{ status: "unavailable" }>;
 
 export type ForgePullRequestActionContextResult =
@@ -825,6 +844,21 @@ export interface ForgePullRequestActionPort {
     request: ForgePullRequestIdentityRequest,
     signal: AbortSignal,
   ): Promise<ForgePullRequestSummaryResult>;
+  /**
+   * Where a pull request's head branch lives and whether the signed-in person
+   * can push to it there: the base repository, or a fork whose pull request
+   * lets the base's maintainers push or that the person can write to.
+   * Optional: a forge without it refuses a stack rebase as unavailable.
+   */
+  headPushTarget?(
+    request: ForgePullRequestIdentityRequest,
+    signal: AbortSignal,
+  ): Promise<ForgePullRequestHeadPushTarget>;
+  /** The repository's default branch as the forge names it; undefined when it cannot be read. */
+  defaultBranch?(
+    request: Omit<ForgePullRequestIdentityRequest, "number">,
+    signal: AbortSignal,
+  ): Promise<string | undefined>;
   /**
    * Resolves the signed-in GitHub login for the host's active `gh` session, or
    * `undefined` when unavailable or unauthenticated.

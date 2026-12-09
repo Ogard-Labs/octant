@@ -2,6 +2,7 @@ import type { HumanBrowserRequest, HumanBrowserResult } from "./browserPresentat
 import type { FleetActivityThread } from "./fleetActivity";
 import type { OpenInApplicationId } from "./shell";
 import type { DeviceAccessLevel } from "./remoteAccess";
+import type { HostKeepAwakeStatus } from "./hostResourceBudgetSnapshot";
 
 /**
  * The payload types of the desktop's contextBridge seam: one set of shapes the
@@ -69,13 +70,11 @@ export interface BackgroundHostChange {
 }
 
 /**
- * Live status of the desktop app's prevent-app-suspension assertion.
- * Active summaries are built strictly from work counts — never thread titles.
+ * Live status of the desktop app's prevent-app-suspension assertion; the same
+ * shape as the host's own hold. Active summaries are built strictly from work
+ * counts — never thread titles.
  */
-export type KeepAwakeStatus =
-  | { readonly state: "active"; readonly summary: string }
-  | { readonly state: "idle"; readonly reason: "disabled" | "on-battery" | "no-work" }
-  | { readonly state: "unavailable" };
+export type KeepAwakeStatus = HostKeepAwakeStatus;
 
 export type BoundProjectType = "work" | "code";
 export type ProviderCredentialStatus = "stored" | "missing" | "unavailable";
@@ -483,6 +482,23 @@ export interface PrivateListenerPublicStatus {
   /** The self-made certificate's key pin, which a pairing code carries; null otherwise. */
   readonly tlsPin: string | null;
   readonly errorCode?: PrivateListenerControlFailureCode;
+  /** Every private address this computer has, the primary first, and whether each is served. */
+  readonly addresses?: ReadonlyArray<PrivateListenerAddressStatus>;
+}
+
+/**
+ * One private address of this computer. `served` is served now; `not-named`
+ * is left out because a pasted certificate does not name it; `not-served` is
+ * not served yet: the listener is off, or the address did not bind and is
+ * tried again.
+ */
+export interface PrivateListenerAddressStatus {
+  readonly address: string;
+  /** Null while the listener is off, before a port is chosen. */
+  readonly origin: string | null;
+  readonly addressClass: PrivateListenerExposureClass;
+  readonly primary: boolean;
+  readonly serving: "served" | "not-named" | "not-served";
 }
 
 /**
@@ -617,9 +633,43 @@ export type PairedComputerAnswer =
       readonly httpStatus: number;
       readonly headers: ReadonlyArray<readonly [string, string]>;
       readonly body: Uint8Array;
+      /** The hub's relay carried the answer; a diagnosis then names the relay route. */
+      readonly relayed?: true;
+      /** The computer's other origin that answered, when it was not the one asked. */
+      readonly dialledOrigin?: string;
     }
   | { readonly status: "refused"; readonly message: string }
-  | { readonly status: "unreachable"; readonly message: string };
+  | {
+      readonly status: "unreachable";
+      readonly message: string;
+      /** The connection stage that stopped the request and its outcome code; never an address. */
+      readonly failure?: PairedComputerFailure;
+      /** The request failed inside the hub's relay. */
+      readonly relayed?: true;
+      /** How each of the computer's routes failed, when more than one was tried; never an address. */
+      readonly routes?: ReadonlyArray<PairedComputerRouteFailure>;
+    };
+
+/** One route to a paired computer that was tried and failed, by kind and address class. */
+export interface PairedComputerRouteFailure {
+  readonly route: "direct" | "relay";
+  readonly addressClass: "lan-private" | "tailscale" | "name" | "other" | "unknown";
+  readonly failure?: PairedComputerFailure;
+}
+
+/** Stage names a connection report uses, as codes. */
+export type PairedComputerFailureStage =
+  | "address"
+  | "reach"
+  | "relay"
+  | "certificate"
+  | "identity"
+  | "session";
+
+export interface PairedComputerFailure {
+  readonly stage: PairedComputerFailureStage;
+  readonly reason: string;
+}
 
 /** The window's guest key, the member id it chose, and its label, for its introduction to the hub. */
 export interface HubWindowIntroductionRequest {

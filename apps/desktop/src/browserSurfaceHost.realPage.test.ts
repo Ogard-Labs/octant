@@ -18,8 +18,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
-import { inflateSync } from "node:zlib";
 import {
+  BROWSER_RECORDING_ENCODER_PAGE,
+  BROWSER_RECORDING_ENCODER_URL,
   captureBrowserFeedbackPoint,
   pickReadsAddress,
   type BrowserFeedbackCapturePort,
@@ -338,10 +339,18 @@ beforeAll(async () => {
   }
 }, 45_000);
 
+// Closing Chromium on a loaded hosted macOS runner took past the 10 s default
+// (a merge-queue run timed this hook out on a tree that had just passed), as
+// launching it does, so the teardown has the launch's limit. Connections the
+// closed browser left open would hold `server.close` until their keep-alive
+// ran out, so they are closed with it.
 afterAll(async () => {
   await browser?.close();
-  await new Promise((resolve) => server.close(resolve));
-});
+  await new Promise((resolve) => {
+    server.close(resolve);
+    server.closeAllConnections();
+  });
+}, 45_000);
 
 /** A WebContentsView port backed by one real page. */
 /** The protocol events the host listens for, from the page and from each frame target. */
@@ -631,8 +640,10 @@ async function surface(
   const view = pool[0]?.view;
   if (page === undefined || view === undefined) throw new Error("No page.");
   let next = 0;
+  const encoded: string[] = [];
   const host = createBrowserSurfaceHost({
     ...(downloadRoot === undefined ? {} : { downloadRoot }),
+    openRecordingEncoder: () => recordingEncoder(encoded),
     createView: () => {
       const created = pool[next]?.view;
       next += 1;
@@ -668,6 +679,50 @@ async function surface(
     personPoint: pool[0]?.personPoint ?? (() => undefined),
     contentsEvent: pool[0]?.contentsEvent ?? (() => undefined),
     owner,
+    encoded,
+  };
+}
+
+/**
+ * The recording encoder's blank page, opened as the desktop opens it: a page
+ * of its own with no network but its one address. Each frame handed to the
+ * encoder is added to `encoded`, so a test can look at what the video holds.
+ */
+async function recordingEncoder(encoded: string[]) {
+  if (browser === undefined) return undefined;
+  const context = await browser.newContext({ offline: true });
+  await context.route("**/*", (route) =>
+    route.request().url() === BROWSER_RECORDING_ENCODER_URL
+      ? route.fulfill({
+          status: 200,
+          contentType: "text/html",
+          body: BROWSER_RECORDING_ENCODER_PAGE,
+        })
+      : route.abort(),
+  );
+  const page = await context.newPage();
+  await page.goto(BROWSER_RECORDING_ENCODER_URL);
+  const session = await context.newCDPSession(page);
+  return {
+    protocol: {
+      send: async (method: string, parameters?: Record<string, unknown>) => {
+        const call = parameters as
+          | {
+              readonly functionDeclaration?: unknown;
+              readonly arguments?: ReadonlyArray<{ readonly value?: unknown }>;
+            }
+          | undefined;
+        const image = call?.arguments?.[0]?.value;
+        if (
+          String(call?.functionDeclaration).includes("this.encode(") &&
+          typeof image === "string"
+        ) {
+          encoded.push(image);
+        }
+        return session.send(method as "Runtime.evaluate", parameters as never);
+      },
+    },
+    close: () => void context.close().catch(() => undefined),
   };
 }
 
@@ -773,28 +828,29 @@ async function twoThreads(firstPath: string, secondPath: string) {
   return { host, first, second, firstOwner, secondOwner, firstPage, close };
 }
 
-/**
- * The colour of each animation frame's top-left pixel. Whatever filter a row
- * uses, the first pixel of the first row is stored as it is, so inflating a
- * frame's data is enough to read it.
- */
-function apngCorners(dataUrl: string): ReadonlyArray<readonly [number, number, number]> {
-  const bytes = Buffer.from(dataUrl.slice(dataUrl.indexOf(",") + 1), "base64");
-  const frames: Buffer[][] = [];
-  let offset = 8;
-  while (offset < bytes.length) {
-    const length = bytes.readUInt32BE(offset);
-    const type = bytes.toString("ascii", offset + 4, offset + 8);
-    const data = bytes.subarray(offset + 8, offset + 8 + length);
-    if (type === "fcTL") frames.push([]);
-    if (type === "IDAT") frames.at(-1)?.push(data);
-    if (type === "fdAT") frames.at(-1)?.push(data.subarray(4));
-    offset += 12 + length;
+/** The colour of each encoded frame's top-left pixel, decoded by the Browser. */
+async function frameCorners(
+  images: ReadonlyArray<string>,
+): Promise<ReadonlyArray<readonly [number, number, number]>> {
+  if (browser === undefined) throw new Error("No Browser.");
+  const page = await browser.newPage();
+  try {
+    return await page.evaluate(async (frames) => {
+      const corners: Array<readonly [number, number, number]> = [];
+      for (const frame of frames) {
+        const bytes = Uint8Array.from(atob(frame), (character) => character.charCodeAt(0));
+        const bitmap = await createImageBitmap(new Blob([bytes], { type: "image/jpeg" }));
+        const canvas = new OffscreenCanvas(1, 1);
+        const context = canvas.getContext("2d");
+        context?.drawImage(bitmap, 0, 0);
+        const [red = 0, green = 0, blue = 0] = context?.getImageData(0, 0, 1, 1).data ?? [];
+        corners.push([red, green, blue]);
+      }
+      return corners;
+    }, images);
+  } finally {
+    await page.close();
   }
-  return frames.map((parts) => {
-    const pixels = inflateSync(Buffer.concat(parts));
-    return [pixels[1] ?? 0, pixels[2] ?? 0, pixels[3] ?? 0] as const;
-  });
 }
 
 function entry(
@@ -1857,7 +1913,7 @@ describe.skipIf(chrome === undefined)(
       await page.close();
     });
 
-    it("records the agent's actions as an animated PNG and lets the debugger go when the recording ends", async () => {
+    it("records the agent's actions as a WebM video and lets the debugger go when the recording ends", async () => {
       const { host, contextId, page, view } = await surface("/controls");
       await host.act(contextId, { kind: "record-start" });
       // The recording holds the attachment between actions, as an emulation does.
@@ -1869,11 +1925,12 @@ describe.skipIf(chrome === undefined)(
       const recording = stopped.recording;
       if (recording?.status !== "recorded") throw new Error(`not recorded: ${recording?.status}`);
       expect(recording.frames).toBeGreaterThanOrEqual(1);
+      expect(recording.dataUrl.startsWith("data:video/webm;base64,")).toBe(true);
       const bytes = Buffer.from(recording.dataUrl.split(",")[1] ?? "", "base64");
-      const actl = bytes.indexOf("acTL");
-      expect(actl).toBeGreaterThan(0);
-      expect(bytes.readUInt32BE(actl + 4)).toBe(recording.frames);
-      expect(Math.max(bytes.readUInt32BE(16), bytes.readUInt32BE(20))).toBeLessThanOrEqual(1_280);
+      expect([...bytes.subarray(0, 4)]).toEqual([0x1a, 0x45, 0xdf, 0xa3]);
+      expect(bytes.includes(Buffer.from("V_VP9")) || bytes.includes(Buffer.from("V_VP8"))).toBe(
+        true,
+      );
       // A stop with nothing running is empty, not an error.
       expect((await host.act(contextId, { kind: "record-stop" })).recording).toEqual({
         status: "empty",
@@ -1882,7 +1939,7 @@ describe.skipIf(chrome === undefined)(
     });
 
     it("keeps no frame of a page the person took to a site the thread did not approve", async () => {
-      const { host, contextId, page } = await surface("/red");
+      const { host, contextId, page, encoded } = await surface("/red");
       const other = `http://localhost:${String((server.address() as AddressInfo).port)}`;
       await host.act(contextId, { kind: "record-start" });
       await page.waitForTimeout(600);
@@ -1894,15 +1951,37 @@ describe.skipIf(chrome === undefined)(
       const stopped = await host.act(contextId, { kind: "record-stop" });
       const recording = stopped.recording;
       if (recording?.status !== "recorded") throw new Error(`not recorded: ${recording?.status}`);
-      const corners = apngCorners(recording.dataUrl);
+      const corners = await frameCorners(encoded);
       expect(corners.length).toBe(recording.frames);
       expect(corners.some(([red, , blue]) => red > 180 && blue < 80)).toBe(true);
       expect(corners.filter(([red, , blue]) => blue > 180 && red < 80)).toEqual([]);
       await page.close();
     });
 
+    it("outside Strict keeps every frame of the recorded tab, another site's too", async () => {
+      const { host, contextId, page, encoded } = await surface("/red");
+      const other = `http://localhost:${String((server.address() as AddressInfo).port)}`;
+      await host.act(contextId, {
+        kind: "record-start",
+        recording: { frameRate: 30, checksFrames: false },
+      });
+      await page.waitForTimeout(600);
+      // The person takes the agent's own view to another site and back.
+      await page.goto(`${other}/blue`);
+      await page.waitForTimeout(900);
+      await page.goto(`${origin}/red`);
+      await page.waitForTimeout(600);
+      const stopped = await host.act(contextId, { kind: "record-stop" });
+      const recording = stopped.recording;
+      if (recording?.status !== "recorded") throw new Error(`not recorded: ${recording?.status}`);
+      const corners = await frameCorners(encoded);
+      expect(corners.some(([red, , blue]) => red > 180 && blue < 80)).toBe(true);
+      expect(corners.some(([red, , blue]) => blue > 180 && red < 80)).toBe(true);
+      await page.close();
+    });
+
     it("ends a recording when another tab comes to the front, under the recorded tab's address", async () => {
-      const { host, contextId, page, view } = await surface("/red", 2);
+      const { host, contextId, page, view, encoded } = await surface("/red", 2);
       await host.act(contextId, { kind: "record-start" });
       await page.waitForTimeout(600);
       await host.act(contextId, { kind: "tab-open", target: `${origin}/blue` });
@@ -1917,7 +1996,7 @@ describe.skipIf(chrome === undefined)(
         url: `${origin}/red`,
         title: "Red",
       });
-      const corners = apngCorners(recording.dataUrl);
+      const corners = await frameCorners(encoded);
       expect(corners.filter(([red, , blue]) => blue > 180 && red < 80)).toEqual([]);
       expect(view.webContents.debugger.isAttached()).toBe(false);
       await page.close();

@@ -1,3 +1,4 @@
+import { Schema } from "effect";
 import {
   decodePersistentBrowserOwnerStatus,
   decodePersistentBrowserContextCreated,
@@ -21,10 +22,11 @@ import {
 } from "@octant/contracts/browser-presentation";
 import { storedBrowserProfile } from "@octant/domain";
 import type { StoredBrowserProfile } from "@octant/contracts/browser-profiles";
-import type {
-  BrowserContextId,
-  BrowserContextPolicy,
-  BrowserThreadId,
+import {
+  BrowserRecordingTruncation,
+  type BrowserContextId,
+  type BrowserContextPolicy,
+  type BrowserThreadId,
 } from "@octant/contracts/browser-automation";
 import type { WindowId } from "@octant/contracts/shell";
 import {
@@ -48,10 +50,19 @@ import {
   type BrowserSecretTypeResult,
   type BrowserTargetInspection,
   type BrowserPickRead,
+  type BrowserRecordingEndedListener,
 } from "./browserRuntimePort";
 
 const TOKEN_HEADER = "x-octant-browser-broker-token";
 const CONTEXT_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** The desktop app's report of recordings that stopped taking frames on their own. */
+const RecordingEndedList = Schema.Struct({ ended: Schema.Array(Schema.Unknown) });
+const RecordingEndedEntry = Schema.Struct({
+  contextId: Schema.String.check(Schema.isPattern(CONTEXT_ID_PATTERN)),
+  reason: BrowserRecordingTruncation,
+  recordingId: Schema.optional(Schema.String),
+});
 
 export interface DesktopBrowserRuntimeOptions {
   readonly brokerUrl: string;
@@ -178,6 +189,8 @@ export class DesktopBrowserRuntime implements BrowserRuntimePort {
   #personInputPoll: ReturnType<typeof setInterval> | undefined;
   readonly #pairedReclaimedListeners = new Set<(contextId: BrowserContextId) => void>();
   #pairedReclaimedPoll: ReturnType<typeof setInterval> | undefined;
+  readonly #recordingEndedListeners = new Set<BrowserRecordingEndedListener>();
+  #recordingEndedPoll: ReturnType<typeof setInterval> | undefined;
 
   constructor(options: DesktopBrowserRuntimeOptions) {
     const url = new URL(options.brokerUrl);
@@ -443,6 +456,7 @@ export class DesktopBrowserRuntime implements BrowserRuntimePort {
             : { destinationExpected: request.destinationExpected }),
           ...(request.files === undefined ? {} : { files: request.files }),
           ...(request.startedBy === undefined ? {} : { startedBy: request.startedBy }),
+          ...(request.recording === undefined ? {} : { recording: request.recording }),
           ...(request.tabId === undefined ? {} : { tabId: request.tabId }),
           ...(request.waitFor === undefined ? {} : { waitFor: request.waitFor }),
           ...(request.viewport === undefined ? {} : { viewport: request.viewport }),
@@ -670,6 +684,40 @@ export class DesktopBrowserRuntime implements BrowserRuntimePort {
         this.#pairedReclaimedPoll = undefined;
       }
     };
+  }
+
+  onRecordingEnded(listener: BrowserRecordingEndedListener): () => void {
+    this.#recordingEndedListeners.add(listener);
+    this.#recordingEndedPoll ??= setInterval(
+      () => void this.#pollRecordingEnded(),
+      this.#eventPollIntervalMs,
+    );
+    this.#recordingEndedPoll.unref?.();
+    return () => {
+      this.#recordingEndedListeners.delete(listener);
+      if (this.#recordingEndedListeners.size === 0 && this.#recordingEndedPoll !== undefined) {
+        clearInterval(this.#recordingEndedPoll);
+        this.#recordingEndedPoll = undefined;
+      }
+    };
+  }
+
+  async #pollRecordingEnded(): Promise<void> {
+    try {
+      const payload = await this.#request<unknown>("/v1/contexts/recording-ended", {});
+      // Each entry is read on its own, so one malformed entry drops only itself.
+      const list = Schema.decodeUnknownOption(RecordingEndedList)(payload);
+      if (list._tag === "None") return;
+      for (const entry of list.value.ended) {
+        const decoded = Schema.decodeUnknownOption(RecordingEndedEntry)(entry);
+        if (decoded._tag === "None") continue;
+        const { contextId, reason, recordingId } = decoded.value;
+        for (const listener of this.#recordingEndedListeners)
+          listener(contextId as BrowserContextId, reason, recordingId);
+      }
+    } catch {
+      // The broker may be stopping. Ordinary availability checks own recovery.
+    }
   }
 
   async #pollPairedReclaimed(): Promise<void> {

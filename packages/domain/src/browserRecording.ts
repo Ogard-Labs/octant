@@ -1,155 +1,169 @@
-import type { BrowserRecordingTruncation } from "@octant/contracts";
+import type { BrowserRecordingFrameRate, BrowserRecordingTruncation } from "@octant/contracts";
 import {
-  BROWSER_RECORDING_FRAME_INTERVAL_MS,
+  DEFAULT_BROWSER_RECORDING_SIZE_LIMIT_MEGABYTES,
   MAX_BROWSER_RECORDING_BYTES,
-  MAX_BROWSER_RECORDING_FRAMES,
-  MAX_BROWSER_RECORDING_MS,
 } from "@octant/contracts";
 import { originAllowed } from "./browserAutomationPolicy";
 
 /**
- * A Browser recording as an animated PNG, built from the PNG frames the page's
- * own screencast sends, with no image library.
+ * A Browser recording as a WebM video: the page's own screencast frames,
+ * sampled at the recording's frame rate, encoded by the Browser's own video
+ * encoder in a blank page of Octant's, and written here into one file with
+ * one video track and no audio.
  *
- * Each screencast frame is already a complete PNG of one size. An animated PNG
- * is the first frame's header, then each frame's compressed image data behind
- * a frame-control chunk, so the frames are carried over byte for byte: no
- * decoding, no re-compression. A frame whose header differs from the first one
- * (the page was resized) ends the animation.
- *
- * Rationale: GitHub draws an animated PNG dragged into a pull request body as
- * an animation, and a viewer that does not animate PNG shows its first frame.
- * An animated GIF would need palette quantization and an LZW encoder, and an
- * animated WebP a VP8 encoder; carrying the browser's own PNG data needs only
- * chunk framing and a CRC.
+ * Rationale: GitHub plays a `.webm` dragged into a pull request, and a video
+ * encoder compresses a page that barely changes far better than an animated
+ * PNG of whole frames, so a recording is bounded by its size alone. The
+ * encoding itself stays in the Browser (VP9, else VP8), so Octant carries no
+ * codec; this module only frames the encoder's chunks.
  */
 
-const PNG_SIGNATURE = Uint8Array.of(0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a);
-/** IHDR's data is always 13 bytes: width, height, depth, colour, method, filter, interlace. */
-const IHDR_LENGTH = 13;
-/** Colour type 3 needs a palette chunk the frames would have to share; screencasts send none. */
-const PALETTE_COLOUR_TYPE = 3;
-const CHUNK_OVERHEAD = 12;
-const ACTL_LENGTH = 8;
-const FCTL_LENGTH = 26;
+/** The longest stretch between two keyframes, so a player can seek and a cluster stays short. */
+export const BROWSER_RECORDING_KEYFRAME_INTERVAL_MS = 5_000;
 
-/** The parts of one PNG frame an animation carries over. */
-export interface BrowserRecordingPngFrame {
-  /** The 13 bytes of the frame's IHDR. Every frame of one animation shares them. */
-  readonly header: Uint8Array;
+/** The Matroska codec ids a recording may carry. */
+export type BrowserRecordingCodec = "V_VP9" | "V_VP8";
+
+/** One encoded frame, as the encoder hands it back. */
+export interface BrowserRecordingChunk {
+  readonly data: Uint8Array;
+  /** From the recording's start, in whole milliseconds. */
+  readonly timestampMs: number;
+  readonly keyFrame: boolean;
+}
+
+/** A WebM file's worth of encoded frames and what the track holds. */
+export interface BrowserRecordingVideo {
+  readonly codec: BrowserRecordingCodec;
   readonly width: number;
   readonly height: number;
-  /** The frame's IDAT data, joined: one zlib stream of the filtered image. */
-  readonly data: Uint8Array;
+  readonly durationMs: number;
+  /** In order; the first must be a keyframe. */
+  readonly chunks: ReadonlyArray<BrowserRecordingChunk>;
 }
 
 /**
- * The frame's header and image data, or undefined when the bytes are not a
- * PNG an animation can carry: a bad signature or CRC, a palette image, a
- * missing header or image, or a chunk that runs past the end.
+ * The WebM file of `video`: an EBML header, then a segment holding a seek
+ * head, the segment info, one video track, a cluster per keyframe, and the
+ * cues that point at each cluster so a player can seek. A cluster starts at
+ * every keyframe, and keyframes come at least every
+ * `BROWSER_RECORDING_KEYFRAME_INTERVAL_MS`, so a block's time inside its
+ * cluster always fits the 16 bits a simple block gives it.
  */
-export function parseBrowserRecordingPng(bytes: Uint8Array): BrowserRecordingPngFrame | undefined {
-  if (bytes.length < PNG_SIGNATURE.length + CHUNK_OVERHEAD + IHDR_LENGTH) return undefined;
-  for (const [index, value] of PNG_SIGNATURE.entries()) {
-    if (bytes[index] !== value) return undefined;
-  }
-  let offset = PNG_SIGNATURE.length;
-  let header: Uint8Array | undefined;
-  const data: Uint8Array[] = [];
-  let ended = false;
-  while (offset + CHUNK_OVERHEAD <= bytes.length) {
-    const length = readUint32(bytes, offset);
-    const end = offset + CHUNK_OVERHEAD + length;
-    if (length > 0x7fffffff || end > bytes.length) return undefined;
-    const typed = bytes.subarray(offset + 4, offset + 8 + length);
-    if (crc32(typed) !== readUint32(bytes, offset + 8 + length)) return undefined;
-    const type = String.fromCharCode(...typed.subarray(0, 4));
-    const body = typed.subarray(4);
-    if (type === "IHDR") {
-      if (header !== undefined || length !== IHDR_LENGTH) return undefined;
-      header = body;
-    } else if (type === "PLTE") {
-      return undefined;
-    } else if (type === "IDAT") {
-      data.push(body);
-    } else if (type === "IEND") {
-      ended = true;
-      break;
+export function encodeBrowserRecordingWebm(video: BrowserRecordingVideo): Uint8Array {
+  const first = video.chunks[0];
+  if (first === undefined) throw new Error("A video needs at least one frame.");
+  if (!first.keyFrame) throw new Error("A video starts with a keyframe.");
+  const header = element(EBML, [
+    uintElement(EBML_VERSION, 1),
+    uintElement(EBML_READ_VERSION, 1),
+    uintElement(EBML_MAX_ID_LENGTH, 4),
+    uintElement(EBML_MAX_SIZE_LENGTH, 8),
+    stringElement(DOC_TYPE, "webm"),
+    uintElement(DOC_TYPE_VERSION, 4),
+    uintElement(DOC_TYPE_READ_VERSION, 2),
+  ]);
+  const info = element(INFO, [
+    uintElement(TIMESTAMP_SCALE, 1_000_000),
+    floatElement(DURATION, Math.max(1, video.durationMs)),
+    stringElement(MUXING_APP, "Octant"),
+    stringElement(WRITING_APP, "Octant"),
+  ]);
+  const tracks = element(TRACKS, [
+    element(TRACK_ENTRY, [
+      uintElement(TRACK_NUMBER, 1),
+      uintElement(TRACK_UID, 1),
+      uintElement(TRACK_TYPE, 1),
+      uintElement(FLAG_LACING, 0),
+      stringElement(CODEC_ID, video.codec),
+      element(VIDEO, [
+        uintElement(PIXEL_WIDTH, video.width),
+        uintElement(PIXEL_HEIGHT, video.height),
+      ]),
+    ]),
+  ]);
+  // Each cluster is kept as its parts, the frames' own bytes among them, and
+  // the file is written once at the end: joining each cluster, then the
+  // segment, then the file, copied a video of up to 200 MiB three times over.
+  const clusters: Array<{
+    readonly timestampMs: number;
+    readonly parts: ReadonlyArray<Uint8Array>;
+    readonly length: number;
+  }> = [];
+  let open: { timestampMs: number; parts: Uint8Array[]; length: number } | undefined;
+  const close = () => {
+    if (open === undefined) return;
+    const timestamp = uintElement(CLUSTER_TIMESTAMP, open.timestampMs);
+    const length = timestamp.length + open.length;
+    const head = joined([Uint8Array.from(CLUSTER), elementSize(length)]);
+    clusters.push({
+      timestampMs: open.timestampMs,
+      parts: [head, timestamp, ...open.parts],
+      length: head.length + length,
+    });
+  };
+  for (const chunk of video.chunks) {
+    if (open === undefined || chunk.keyFrame || chunk.timestampMs - open.timestampMs > 0x7fff) {
+      close();
+      open = { timestampMs: chunk.timestampMs, parts: [], length: 0 };
     }
-    offset = end;
+    for (const part of simpleBlock(chunk, chunk.timestampMs - open.timestampMs)) {
+      open.parts.push(part);
+      open.length += part.length;
+    }
   }
-  if (!ended || header === undefined || data.length === 0) return undefined;
-  if (header[9] === PALETTE_COLOUR_TYPE) return undefined;
-  const width = readUint32(header, 0);
-  const height = readUint32(header, 4);
-  if (width === 0 || height === 0) return undefined;
-  return { header: Uint8Array.from(header), width, height, data: joined(data) };
-}
-
-/** One frame of the animation and how long it stays on screen. */
-export interface BrowserRecordingAnimationFrame {
-  readonly frame: BrowserRecordingPngFrame;
-  readonly delayMs: number;
+  close();
+  const seekHeadLength = seekHead(0, 0, 0).length;
+  const clustersStart = seekHeadLength + info.length + tracks.length;
+  let position = clustersStart;
+  const cuePoints: Uint8Array[] = [];
+  for (const cluster of clusters) {
+    cuePoints.push(
+      element(CUE_POINT, [
+        uintElement(CUE_TIME, cluster.timestampMs),
+        element(CUE_TRACK_POSITIONS, [
+          uintElement(CUE_TRACK, 1),
+          uintElement(CUE_CLUSTER_POSITION, position),
+        ]),
+      ]),
+    );
+    position += cluster.length;
+  }
+  const cues = element(CUES, cuePoints);
+  const segmentLength = position + cues.length;
+  return joined([
+    header,
+    Uint8Array.from(SEGMENT),
+    elementSize(segmentLength),
+    seekHead(seekHeadLength, seekHeadLength + info.length, position),
+    info,
+    tracks,
+    ...clusters.flatMap((cluster) => cluster.parts),
+    cues,
+  ]);
 }
 
 /**
- * An animated PNG of `frames`, looping forever. Every frame must share the
- * first frame's header; the first frame is also the still image a viewer
- * without animation shows.
+ * A bound on the file `encodeBrowserRecordingWebm` writes for chunks this
+ * long: the fixed header, track and seek head, and for each frame its block
+ * header, and for each keyframe a cluster and a cue. A recording stops taking
+ * frames before this passes its byte bound.
  */
-export function encodeBrowserRecordingApng(
-  frames: ReadonlyArray<BrowserRecordingAnimationFrame>,
-): Uint8Array {
-  const first = frames[0];
-  if (first === undefined) throw new Error("An animation needs at least one frame.");
-  for (const { frame } of frames) {
-    if (!sameBytes(frame.header, first.frame.header)) {
-      throw new Error("Every frame of an animation shares the first frame's header.");
-    }
-  }
-  const parts: Uint8Array[] = [PNG_SIGNATURE, chunk("IHDR", first.frame.header)];
-  const control = new Uint8Array(ACTL_LENGTH);
-  writeUint32(control, 0, frames.length);
-  // Zero plays means it loops, which is how a reviewer watches a short demo.
-  writeUint32(control, 4, 0);
-  parts.push(chunk("acTL", control));
-  let sequence = 0;
-  for (const [index, { frame, delayMs }] of frames.entries()) {
-    const fctl = new Uint8Array(FCTL_LENGTH);
-    writeUint32(fctl, 0, sequence++);
-    writeUint32(fctl, 4, frame.width);
-    writeUint32(fctl, 8, frame.height);
-    writeUint32(fctl, 12, 0);
-    writeUint32(fctl, 16, 0);
-    // Delay as a fraction of a second: milliseconds over 1000.
-    writeUint16(fctl, 20, wholeFrameDelayMs(delayMs));
-    writeUint16(fctl, 22, 1000);
-    // Dispose none, blend source: each frame is a whole picture of the page.
-    fctl[24] = 0;
-    fctl[25] = 0;
-    parts.push(chunk("fcTL", fctl));
-    if (index === 0) {
-      parts.push(chunk("IDAT", frame.data));
-    } else {
-      const fdat = new Uint8Array(4 + frame.data.length);
-      writeUint32(fdat, 0, sequence++);
-      fdat.set(frame.data, 4);
-      parts.push(chunk("fdAT", fdat));
-    }
-  }
-  parts.push(chunk("IEND", new Uint8Array(0)));
-  return joined(parts);
+export function browserRecordingWebmSizeBound(
+  chunks: ReadonlyArray<Pick<BrowserRecordingChunk, "data" | "keyFrame">>,
+): number {
+  return chunks.reduce(
+    (total, chunk) =>
+      total + chunk.data.length + BLOCK_OVERHEAD + (chunk.keyFrame ? CLUSTER_OVERHEAD : 0),
+    FILE_OVERHEAD,
+  );
 }
 
-/** The chunks that make a PNG move; without them a viewer shows the first frame. */
-const ANIMATION_CHUNKS: ReadonlySet<string> = new Set(["acTL", "fcTL", "fdAT"]);
-
 /**
- * The first frame of an animated PNG as a still PNG: the same chunks without
- * the animation ones, copied whole so every CRC still holds. A recording's
- * thumbnail is still, so a thread with recordings does not move by itself;
- * only a recording the person opens plays. Undefined when the bytes are not
- * a PNG.
+ * The first frame of an animated PNG an earlier build kept, as a still PNG:
+ * the same chunks without the animation ones, copied whole so every CRC still
+ * holds. Such a recording's thumbnail stays still, as a video's does.
+ * Undefined when the bytes are not a PNG.
  */
 export function browserRecordingStillFrame(bytes: Uint8Array): Uint8Array | undefined {
   for (const [index, value] of PNG_SIGNATURE.entries()) {
@@ -157,40 +171,61 @@ export function browserRecordingStillFrame(bytes: Uint8Array): Uint8Array | unde
   }
   const parts: Uint8Array[] = [PNG_SIGNATURE];
   let offset = PNG_SIGNATURE.length;
-  while (offset + CHUNK_OVERHEAD <= bytes.length) {
+  while (offset + PNG_CHUNK_OVERHEAD <= bytes.length) {
     const length = readUint32(bytes, offset);
-    const end = offset + CHUNK_OVERHEAD + length;
+    const end = offset + PNG_CHUNK_OVERHEAD + length;
     if (length > 0x7fffffff || end > bytes.length) return undefined;
     const type = String.fromCharCode(...bytes.subarray(offset + 4, offset + 8));
-    if (!ANIMATION_CHUNKS.has(type)) parts.push(bytes.subarray(offset, end));
+    if (!PNG_ANIMATION_CHUNKS.has(type)) parts.push(bytes.subarray(offset, end));
     offset = end;
     if (type === "IEND") return joined(parts);
   }
   return undefined;
 }
 
-/** The size `encodeBrowserRecordingApng` gives frames whose image data is this long. */
-function encodedSize(dataLengths: ReadonlyArray<number>): number {
-  const fixed =
-    PNG_SIGNATURE.length +
-    CHUNK_OVERHEAD +
-    IHDR_LENGTH +
-    CHUNK_OVERHEAD +
-    ACTL_LENGTH +
-    CHUNK_OVERHEAD;
-  return dataLengths.reduce(
-    (total, length, index) =>
-      total + CHUNK_OVERHEAD + FCTL_LENGTH + CHUNK_OVERHEAD + length + (index === 0 ? 0 : 4),
-    fixed,
-  );
+/**
+ * A screencast frame's size in pixels, read from its JPEG frame header or PNG
+ * header, so a resized page ends its recording as the first frame of the new
+ * size arrives rather than once the encoder is handed it. Undefined when the
+ * bytes hold neither header.
+ */
+export function browserRecordingFrameSize(
+  bytes: Uint8Array,
+): { readonly width: number; readonly height: number } | undefined {
+  if (PNG_SIGNATURE.every((value, index) => bytes[index] === value)) {
+    if (bytes.length < 24) return undefined;
+    return { width: readUint32(bytes, 16), height: readUint32(bytes, 20) };
+  }
+  if (bytes[0] !== 0xff || bytes[1] !== 0xd8) return undefined;
+  let offset = 2;
+  while (offset + 9 <= bytes.length) {
+    if (bytes[offset] !== 0xff) return undefined;
+    const marker = bytes[offset + 1] ?? 0;
+    // Fill bytes before a marker.
+    if (marker === 0xff) {
+      offset += 1;
+      continue;
+    }
+    const length = ((bytes[offset + 2] ?? 0) << 8) | (bytes[offset + 3] ?? 0);
+    // A start-of-frame marker; 0xc4, 0xc8 and 0xcc share the range but are not one.
+    if (marker >= 0xc0 && marker <= 0xcf && marker !== 0xc4 && marker !== 0xc8 && marker !== 0xcc) {
+      const height = ((bytes[offset + 5] ?? 0) << 8) | (bytes[offset + 6] ?? 0);
+      const width = ((bytes[offset + 7] ?? 0) << 8) | (bytes[offset + 8] ?? 0);
+      return { width, height };
+    }
+    if (length < 2) return undefined;
+    offset += 2 + length;
+  }
+  return undefined;
 }
 
 /**
- * Whether a frame may join a recording: the page it shows is on an origin the
- * thread approved, and holds no credential field. A page with no web origin to
- * check (a blank page, the browser's own error page, an address that cannot be
- * read) fails closed, as an unapproved one does, because what it shows cannot
- * be tied to an approval.
+ * Whether a frame may join a recording under Strict: the page it shows is on
+ * an origin the thread approved, and holds no credential field. A page with
+ * no web origin to check (a blank page, the browser's own error page, an
+ * address that cannot be read) fails closed, as an unapproved one does,
+ * because what it shows cannot be tied to an approval. Outside Strict every
+ * frame of the recorded tab is kept and this is not asked.
  */
 export function browserRecordingFrameKept(input: {
   readonly pageUrl: string | undefined;
@@ -210,30 +245,54 @@ export function browserRecordingFrameKept(input: {
 
 /** The bounds one recording keeps to; see the contract's recording constants. */
 export interface BrowserRecordingLimits {
-  readonly maxDurationMs: number;
-  readonly frameIntervalMs: number;
-  readonly maxFrames: number;
+  readonly frameRate: BrowserRecordingFrameRate;
   readonly maxBytes: number;
 }
 
-export const BROWSER_RECORDING_LIMITS: BrowserRecordingLimits = {
-  maxDurationMs: MAX_BROWSER_RECORDING_MS,
-  frameIntervalMs: BROWSER_RECORDING_FRAME_INTERVAL_MS,
-  maxFrames: MAX_BROWSER_RECORDING_FRAMES,
-  maxBytes: MAX_BROWSER_RECORDING_BYTES,
-};
+/** `maxBytes` is the person's size limit, held to what any reader admits. */
+export function browserRecordingLimits(
+  frameRate: BrowserRecordingFrameRate,
+  maxBytes: number = DEFAULT_BROWSER_RECORDING_SIZE_LIMIT_MEGABYTES * 1024 * 1024,
+): BrowserRecordingLimits {
+  return { frameRate, maxBytes: Math.min(maxBytes, MAX_BROWSER_RECORDING_BYTES) };
+}
+
+/** A frame the recording asks the encoder for, in the order it asks. */
+export interface BrowserRecordingFrameToEncode {
+  /** The screencast's picture, as the page sent it (base64). */
+  readonly image: string;
+  readonly timestampMs: number;
+  readonly keyFrame: boolean;
+}
 
 /** What a frame offered to a recording did. */
 export type BrowserRecordingOffer =
-  | "kept"
-  /** The frame replaced the newer frame of the same interval. */
-  | "replaced"
+  /** Held as the newest frame of its interval; nothing is encoded yet. */
+  | { readonly status: "held"; readonly encode?: BrowserRecordingFrameToEncode }
+  /** Replaced the frame held for the same interval. */
+  | { readonly status: "replaced" }
   /** The page looked exactly as it did in the frame before. */
-  | "unchanged"
-  /** Not a PNG an animation can carry. */
-  | "unreadable"
+  | { readonly status: "unchanged" }
   /** The recording has stopped taking frames. */
-  | "stopped";
+  | { readonly status: "stopped" };
+
+/** A poster is a thumbnail: anything larger is not kept. */
+export const BROWSER_RECORDING_POSTER_MAX_BYTES = 256 * 1024;
+
+/**
+ * Whether bytes are a poster a recording may keep: a JPEG (its start and end
+ * markers) no larger than a thumbnail.
+ */
+export function isBrowserRecordingPoster(bytes: Uint8Array): boolean {
+  return (
+    bytes.byteLength > 4 &&
+    bytes.byteLength <= BROWSER_RECORDING_POSTER_MAX_BYTES &&
+    bytes[0] === 0xff &&
+    bytes[1] === 0xd8 &&
+    bytes[bytes.byteLength - 2] === 0xff &&
+    bytes[bytes.byteLength - 1] === 0xd9
+  );
+}
 
 /** What a finished recording holds. */
 export type BrowserRecordingResult =
@@ -243,39 +302,53 @@ export type BrowserRecordingResult =
       readonly frames: number;
       readonly durationMs: number;
       readonly truncated?: BrowserRecordingTruncation;
+      /**
+       * A small JPEG of the first frame encoded, which under Strict has
+       * already passed the frame check. Absent when the Browser could not
+       * draw one; the tile then shows its play mark.
+       */
+      readonly poster?: Uint8Array;
     }
-  /** No frame arrived: the page painted nothing while the call ran. */
+  /** No frame was encoded: the page painted nothing while the call ran. */
   | { readonly status: "empty" }
   /**
-   * Every frame showed a page that holds a credential field (or one that could
-   * not be checked), so nothing is kept, as a screenshot of it would be withheld.
+   * Under Strict, every frame showed a page that holds a credential field or
+   * is off the approved origins (or could not be checked), so nothing is kept.
    */
   | { readonly status: "withheld" };
 
-interface TimedFrame {
-  frame: BrowserRecordingPngFrame;
-  /** The start of the interval this frame stands for, from the recording's start. */
-  readonly atMs: number;
-}
-
 /**
- * The frames of one recording, sampled and bounded. The page's screencast sends
- * a frame whenever it paints; a recording keeps the newest frame of each
- * interval (so the last state of an animation survives), skips a frame that
- * repeats the one before, and stops taking frames at the first bound it meets:
- * the duration, the frame count, the encoded size, or a change of frame size.
- * Times are milliseconds on one monotonic clock the runtime supplies.
+ * The frames of one recording, sampled and bounded. The page's screencast
+ * sends a frame whenever it paints; a recording holds the newest frame of each
+ * interval of its frame rate (so the last state of an animation survives),
+ * skips a frame that repeats the one before, and hands a held frame to the
+ * encoder once a later interval begins, so the host holds one raw frame and
+ * the encoded chunks, never a run of raw frames. It stops taking frames at the
+ * first bound it meets: the encoded size, or a change of frame size the
+ * encoder reports. Times are milliseconds on one monotonic clock the runtime
+ * supplies.
  */
 export class BrowserRecordingFrames {
   readonly #limits: BrowserRecordingLimits;
   readonly #startedAtMs: number;
-  readonly #frames: TimedFrame[] = [];
+  readonly #chunks: BrowserRecordingChunk[] = [];
+  /** `browserRecordingWebmSizeBound` of the chunks kept so far, kept as they arrive. */
+  #sizeBound = browserRecordingWebmSizeBound([]);
+  #held: { image: string; readonly slotMs: number } | undefined;
+  #lastImage: string | undefined;
+  #lastKeyMs: number | undefined;
+  #size: { readonly width: number; readonly height: number } | undefined;
   #stoppedAtMs: number | undefined;
   #truncated: BrowserRecordingTruncation | undefined;
+  /**
+   * A chunk was refused at the byte bound. Every later chunk depends on it,
+   * so none is kept, whatever other reason stopped the recording first.
+   */
+  #sizeExhausted = false;
   #withheld = false;
   #leftOut = false;
 
-  constructor(startedAtMs: number, limits: BrowserRecordingLimits = BROWSER_RECORDING_LIMITS) {
+  constructor(startedAtMs: number, limits: BrowserRecordingLimits) {
     this.#startedAtMs = startedAtMs;
     this.#limits = limits;
   }
@@ -285,49 +358,74 @@ export class BrowserRecordingFrames {
     return this.#stoppedAtMs === undefined;
   }
 
-  /** When the recording reaches its duration bound, from the clock it started on. */
-  get deadlineMs(): number {
-    return this.#startedAtMs + this.#limits.maxDurationMs;
+  /** The bound or cut that stopped it, if one did. */
+  get truncated(): BrowserRecordingTruncation | undefined {
+    return this.#truncated;
   }
 
-  offer(png: Uint8Array, atMs: number): BrowserRecordingOffer {
-    if (this.#stoppedAtMs !== undefined) return "stopped";
+  offer(image: string, atMs: number): BrowserRecordingOffer {
+    if (this.#stoppedAtMs !== undefined) return { status: "stopped" };
+    if (image === this.#lastImage) return { status: "unchanged" };
+    this.#lastImage = image;
+    const interval = 1_000 / this.#limits.frameRate;
     const elapsed = Math.max(0, atMs - this.#startedAtMs);
-    if (elapsed >= this.#limits.maxDurationMs) {
-      this.stop(this.deadlineMs, "duration-limit");
-      return "stopped";
+    const slotMs = Math.round(Math.floor(elapsed / interval) * interval);
+    const held = this.#held;
+    if (held !== undefined && held.slotMs === slotMs) {
+      held.image = image;
+      return { status: "replaced" };
     }
-    const frame = parseBrowserRecordingPng(png);
-    if (frame === undefined) return "unreadable";
-    const first = this.#frames[0];
-    if (first !== undefined && !sameBytes(first.frame.header, frame.header)) {
-      this.stop(atMs, "viewport-changed");
-      return "stopped";
+    this.#held = { image, slotMs };
+    const encode = held === undefined ? undefined : this.#toEncode(held);
+    return encode === undefined ? { status: "held" } : { status: "held", encode };
+  }
+
+  /**
+   * The frame still held, once the recording stops: the page's last state,
+   * which no later interval handed to the encoder.
+   */
+  takeHeld(): BrowserRecordingFrameToEncode | undefined {
+    const held = this.#held;
+    this.#held = undefined;
+    return held === undefined || this.#withheld ? undefined : this.#toEncode(held);
+  }
+
+  /**
+   * The size of the frames the encoder took. A frame of another size (the
+   * page was resized) ends the recording: one video has one size.
+   */
+  sized(width: number, height: number, atMs: number): boolean {
+    if (this.#size === undefined) {
+      this.#size = { width, height };
+      return true;
     }
-    const last = this.#frames.at(-1);
-    if (last !== undefined && sameBytes(last.frame.data, frame.data)) return "unchanged";
-    const slotMs =
-      Math.floor(elapsed / this.#limits.frameIntervalMs) * this.#limits.frameIntervalMs;
-    const sizes = this.#frames.map((kept) => kept.frame.data.length);
-    if (last !== undefined && last.atMs === slotMs) {
-      sizes[sizes.length - 1] = frame.data.length;
-      if (encodedSize(sizes) > this.#limits.maxBytes) {
-        this.stop(atMs, "size-limit");
-        return "stopped";
+    if (this.#size.width === width && this.#size.height === height) return true;
+    this.#held = undefined;
+    this.stop(atMs, "viewport-changed");
+    return false;
+  }
+
+  /**
+   * Keep what the encoder handed back. A chunk that would take the file past
+   * its byte bound ends the recording without it, and every chunk after it
+   * is dropped too, since each depends on the one before.
+   */
+  keep(chunks: ReadonlyArray<BrowserRecordingChunk>, atMs: number): void {
+    if (this.#withheld || this.#sizeExhausted) return;
+    for (const chunk of chunks) {
+      if (this.#chunks.length === 0 && !chunk.keyFrame) continue;
+      const grown = this.#sizeBound + browserRecordingWebmSizeBound([chunk]) - FILE_OVERHEAD;
+      if (grown > this.#limits.maxBytes) {
+        this.#sizeExhausted = true;
+        this.#held = undefined;
+        // A size bound met after a stop still names why the video is short.
+        if (this.#stoppedAtMs === undefined) this.stop(atMs, "size-limit");
+        else this.#truncated ??= "size-limit";
+        return;
       }
-      last.frame = frame;
-      return "replaced";
+      this.#chunks.push(chunk);
+      this.#sizeBound = grown;
     }
-    if (this.#frames.length >= this.#limits.maxFrames) {
-      this.stop(atMs, "frame-limit");
-      return "stopped";
-    }
-    if (encodedSize([...sizes, frame.data.length]) > this.#limits.maxBytes) {
-      this.stop(atMs, "size-limit");
-      return "stopped";
-    }
-    this.#frames.push({ frame, atMs: slotMs });
-    return "kept";
   }
 
   /**
@@ -336,15 +434,28 @@ export class BrowserRecordingFrames {
    */
   stop(atMs: number, reason?: BrowserRecordingTruncation): void {
     if (this.#stoppedAtMs !== undefined) return;
-    this.#stoppedAtMs = Math.min(atMs, this.deadlineMs);
+    this.#stoppedAtMs = atMs;
     this.#truncated = reason;
   }
 
   /**
-   * The frame that just arrived showed a page holding a credential field, or a
-   * page that could not be checked for one, so it is not kept. The frame
-   * before it stays on screen in its place, as a screenshot of that page would
-   * be withheld and the pages around it kept.
+   * The video encoder failed: the video ends at the last chunk it handed
+   * back, and says so. A failure after a stop still names why the video is
+   * short, since the frames the encoder still held are lost; only the byte
+   * bound, which already dropped every later chunk, stays its reason.
+   */
+  encoderFailed(atMs: number): void {
+    this.#held = undefined;
+    if (this.#stoppedAtMs === undefined) this.stop(atMs, "encoder-failed");
+    else if (!this.#sizeExhausted) this.#truncated = "encoder-failed";
+  }
+
+  /**
+   * Under Strict, the frame that just arrived showed a page holding a
+   * credential field, off the approved origins, or one that could not be
+   * checked, so it is not kept. The frame before it stays on screen in its
+   * place, as a screenshot of that page would be withheld and the pages
+   * around it kept.
    */
   leaveOut(): void {
     if (this.#stoppedAtMs === undefined) this.#leftOut = true;
@@ -353,72 +464,176 @@ export class BrowserRecordingFrames {
   /** Drop every frame: the recording is discarded rather than built. */
   withhold(atMs: number): void {
     this.#withheld = true;
-    this.#frames.length = 0;
+    this.#held = undefined;
+    this.#chunks.length = 0;
+    this.#sizeBound = FILE_OVERHEAD;
     this.stop(atMs);
   }
 
-  /** The animation, built once the recording has stopped (it stops here if not). */
-  finish(atMs: number): BrowserRecordingResult {
+  /** The video, written once the recording has stopped (it stops here if not). */
+  finish(atMs: number, codec: BrowserRecordingCodec): BrowserRecordingResult {
     this.stop(atMs);
     if (this.#withheld) return { status: "withheld" };
-    const first = this.#frames[0];
-    if (first === undefined) return { status: this.#leftOut ? "withheld" : "empty" };
-    const endMs = Math.max(0, (this.#stoppedAtMs ?? atMs) - this.#startedAtMs);
-    const frames = this.#frames.map((kept, index): BrowserRecordingAnimationFrame => {
-      const next = this.#frames[index + 1];
-      const elapsedMs =
-        next === undefined
-          ? Math.max(this.#limits.frameIntervalMs, endMs - kept.atMs)
-          : next.atMs - kept.atMs;
-      // Both runtimes time frames with performance.now(), which is fractional,
-      // while the file stores whole milliseconds and the capture contract takes
-      // an integer length: round here, once, so the two always agree.
-      return { frame: kept.frame, delayMs: wholeFrameDelayMs(elapsedMs) };
-    });
-    const durationMs = Math.min(
-      this.#limits.maxDurationMs,
-      frames.reduce((sum, frame) => sum + frame.delayMs, 0),
-    );
+    const size = this.#size;
+    const last = this.#chunks.at(-1);
+    if (size === undefined || last === undefined) {
+      return { status: this.#leftOut ? "withheld" : "empty" };
+    }
+    const interval = Math.round(1_000 / this.#limits.frameRate);
+    const stoppedMs = Math.round(Math.max(0, (this.#stoppedAtMs ?? atMs) - this.#startedAtMs));
+    // A recording cut short by its size or its encoder ends at its last
+    // frame kept, not at the stop that came later.
+    const durationMs =
+      this.#truncated === "size-limit" || this.#truncated === "encoder-failed"
+        ? last.timestampMs + interval
+        : Math.max(last.timestampMs + interval, stoppedMs);
     return {
       status: "recorded",
-      bytes: encodeBrowserRecordingApng(frames),
-      frames: frames.length,
+      bytes: encodeBrowserRecordingWebm({
+        codec,
+        width: size.width,
+        height: size.height,
+        durationMs,
+        chunks: this.#chunks,
+      }),
+      frames: this.#chunks.length,
       durationMs,
       ...(this.#truncated === undefined ? {} : { truncated: this.#truncated }),
     };
   }
-}
 
-/** A frame delay as the file stores it: whole milliseconds from 1 to 65535. */
-function wholeFrameDelayMs(delayMs: number): number {
-  return Math.min(0xffff, Math.max(1, Math.round(delayMs)));
-}
-
-function chunk(type: string, data: Uint8Array): Uint8Array {
-  const out = new Uint8Array(CHUNK_OVERHEAD + data.length);
-  writeUint32(out, 0, data.length);
-  for (let index = 0; index < 4; index += 1) out[4 + index] = type.charCodeAt(index);
-  out.set(data, 8);
-  writeUint32(out, 8 + data.length, crc32(out.subarray(4, 8 + data.length)));
-  return out;
-}
-
-const CRC_TABLE = (() => {
-  const table = new Uint32Array(256);
-  for (let value = 0; value < 256; value += 1) {
-    let crc = value;
-    for (let bit = 0; bit < 8; bit += 1) crc = crc & 1 ? 0xedb88320 ^ (crc >>> 1) : crc >>> 1;
-    table[value] = crc >>> 0;
+  #toEncode(held: {
+    readonly image: string;
+    readonly slotMs: number;
+  }): BrowserRecordingFrameToEncode {
+    const keyFrame =
+      this.#lastKeyMs === undefined ||
+      held.slotMs - this.#lastKeyMs >= BROWSER_RECORDING_KEYFRAME_INTERVAL_MS;
+    if (keyFrame) this.#lastKeyMs = held.slotMs;
+    return { image: held.image, timestampMs: held.slotMs, keyFrame };
   }
-  return table;
-})();
-
-/** The CRC-32 PNG puts after each chunk's type and data (ISO 3309, as zlib's). */
-export function crc32(bytes: Uint8Array): number {
-  let crc = 0xffffffff;
-  for (const byte of bytes) crc = (CRC_TABLE[(crc ^ byte) & 0xff] ?? 0) ^ (crc >>> 8);
-  return (crc ^ 0xffffffff) >>> 0;
 }
+
+// Matroska element ids, as their encoded bytes (the id keeps its length marker).
+const EBML = [0x1a, 0x45, 0xdf, 0xa3];
+const EBML_VERSION = [0x42, 0x86];
+const EBML_READ_VERSION = [0x42, 0xf7];
+const EBML_MAX_ID_LENGTH = [0x42, 0xf2];
+const EBML_MAX_SIZE_LENGTH = [0x42, 0xf3];
+const DOC_TYPE = [0x42, 0x82];
+const DOC_TYPE_VERSION = [0x42, 0x87];
+const DOC_TYPE_READ_VERSION = [0x42, 0x85];
+const SEGMENT = [0x18, 0x53, 0x80, 0x67];
+const SEEK_HEAD = [0x11, 0x4d, 0x9b, 0x74];
+const SEEK = [0x4d, 0xbb];
+const SEEK_ID = [0x53, 0xab];
+const SEEK_POSITION = [0x53, 0xac];
+const INFO = [0x15, 0x49, 0xa9, 0x66];
+const TIMESTAMP_SCALE = [0x2a, 0xd7, 0xb1];
+const DURATION = [0x44, 0x89];
+const MUXING_APP = [0x4d, 0x80];
+const WRITING_APP = [0x57, 0x41];
+const TRACKS = [0x16, 0x54, 0xae, 0x6b];
+const TRACK_ENTRY = [0xae];
+const TRACK_NUMBER = [0xd7];
+const TRACK_UID = [0x73, 0xc5];
+const TRACK_TYPE = [0x83];
+const FLAG_LACING = [0x9c];
+const CODEC_ID = [0x86];
+const VIDEO = [0xe0];
+const PIXEL_WIDTH = [0xb0];
+const PIXEL_HEIGHT = [0xba];
+const CLUSTER = [0x1f, 0x43, 0xb6, 0x75];
+const CLUSTER_TIMESTAMP = [0xe7];
+const SIMPLE_BLOCK = [0xa3];
+const CUES = [0x1c, 0x53, 0xbb, 0x6b];
+const CUE_POINT = [0xbb];
+const CUE_TIME = [0xb3];
+const CUE_TRACK_POSITIONS = [0xb7];
+const CUE_TRACK = [0xf7];
+const CUE_CLUSTER_POSITION = [0xf1];
+
+/** Header, seek head, info and track, with room to spare. */
+const FILE_OVERHEAD = 512;
+/** A simple block's id, its size (at most 8 bytes), track number, time and flags. */
+const BLOCK_OVERHEAD = 13;
+/** A cluster's id, size and time, and its cue point. */
+const CLUSTER_OVERHEAD = 64;
+
+/**
+ * The seek head, with every position written as 8 bytes so its length does
+ * not depend on the positions it holds. Positions count from the start of the
+ * segment's data.
+ */
+function seekHead(infoAt: number, tracksAt: number, cuesAt: number): Uint8Array {
+  const seek = (id: ReadonlyArray<number>, at: number) =>
+    element(SEEK, [
+      element(SEEK_ID, [Uint8Array.from(id)]),
+      element(SEEK_POSITION, [fixedUint(at, 8)]),
+    ]);
+  return element(SEEK_HEAD, [seek(INFO, infoAt), seek(TRACKS, tracksAt), seek(CUES, cuesAt)]);
+}
+
+/** A simple block as its parts: its header, then the frame's own bytes, not copied. */
+function simpleBlock(chunk: BrowserRecordingChunk, relativeMs: number): ReadonlyArray<Uint8Array> {
+  const head = new Uint8Array(4);
+  head[0] = 0x81; // track 1, as a one-byte variable-length integer
+  head[1] = (relativeMs >> 8) & 0xff;
+  head[2] = relativeMs & 0xff;
+  head[3] = chunk.keyFrame ? 0x80 : 0x00;
+  return [
+    Uint8Array.from(SIMPLE_BLOCK),
+    elementSize(head.length + chunk.data.length),
+    head,
+    chunk.data,
+  ];
+}
+
+function element(id: ReadonlyArray<number>, children: ReadonlyArray<Uint8Array>): Uint8Array {
+  const length = children.reduce((total, child) => total + child.length, 0);
+  return joined([Uint8Array.from(id), elementSize(length), ...children]);
+}
+
+function uintElement(id: ReadonlyArray<number>, value: number): Uint8Array {
+  let width = 1;
+  while (width < 8 && value >= 2 ** (8 * width)) width += 1;
+  return element(id, [fixedUint(value, width)]);
+}
+
+function floatElement(id: ReadonlyArray<number>, value: number): Uint8Array {
+  const bytes = new Uint8Array(8);
+  new DataView(bytes.buffer).setFloat64(0, value);
+  return element(id, [bytes]);
+}
+
+function stringElement(id: ReadonlyArray<number>, value: string): Uint8Array {
+  return element(id, [Uint8Array.from(value, (character) => character.charCodeAt(0))]);
+}
+
+function fixedUint(value: number, width: number): Uint8Array {
+  const bytes = new Uint8Array(width);
+  let rest = value;
+  for (let index = width - 1; index >= 0; index -= 1) {
+    bytes[index] = rest % 256;
+    rest = Math.floor(rest / 256);
+  }
+  return bytes;
+}
+
+/** An element's data size as the shortest variable-length integer that holds it. */
+function elementSize(length: number): Uint8Array {
+  let width = 1;
+  // All ones in a width is reserved for an unknown size.
+  while (width < 8 && length >= 2 ** (7 * width) - 1) width += 1;
+  const bytes = fixedUint(length, width);
+  bytes[0] = (bytes[0] ?? 0) | (0x80 >> (width - 1));
+  return bytes;
+}
+
+const PNG_SIGNATURE = Uint8Array.of(0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a);
+const PNG_CHUNK_OVERHEAD = 12;
+/** The chunks that make a PNG move; without them a viewer shows the first frame. */
+const PNG_ANIMATION_CHUNKS: ReadonlySet<string> = new Set(["acTL", "fcTL", "fdAT"]);
 
 function readUint32(bytes: Uint8Array, offset: number): number {
   return (
@@ -430,18 +645,6 @@ function readUint32(bytes: Uint8Array, offset: number): number {
   );
 }
 
-function writeUint32(bytes: Uint8Array, offset: number, value: number): void {
-  bytes[offset] = (value >>> 24) & 0xff;
-  bytes[offset + 1] = (value >>> 16) & 0xff;
-  bytes[offset + 2] = (value >>> 8) & 0xff;
-  bytes[offset + 3] = value & 0xff;
-}
-
-function writeUint16(bytes: Uint8Array, offset: number, value: number): void {
-  bytes[offset] = (value >>> 8) & 0xff;
-  bytes[offset + 1] = value & 0xff;
-}
-
 function joined(parts: ReadonlyArray<Uint8Array>): Uint8Array {
   const out = new Uint8Array(parts.reduce((total, part) => total + part.length, 0));
   let offset = 0;
@@ -450,10 +653,4 @@ function joined(parts: ReadonlyArray<Uint8Array>): Uint8Array {
     offset += part.length;
   }
   return out;
-}
-
-function sameBytes(a: Uint8Array, b: Uint8Array): boolean {
-  if (a.length !== b.length) return false;
-  for (let index = 0; index < a.length; index += 1) if (a[index] !== b[index]) return false;
-  return true;
 }

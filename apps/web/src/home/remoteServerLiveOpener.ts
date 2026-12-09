@@ -116,7 +116,6 @@ export function createRemoteServerLiveOpener(
     if (held !== undefined && held.credentialKeyId === host.credentialKeyId) return held.client;
     held?.client.forget();
     const client = createRemoteServerProxyClient({
-      origin: host.origin,
       hostName: host.hostName,
       fetch: host.fetch ?? fetch,
       issueSession: host.issueSession,

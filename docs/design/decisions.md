@@ -132,7 +132,7 @@ Status: Partly built. Since: 2026-11-12. Detail: [Architecture: Security and aut
 Everything a person cares about stays on the host. Octant makes only a short, switchable list of host-initiated calls.
 
 - No Octant account, relay or telemetry is required; there is no Octant relay (maintainer decision, 2026-11-14). The person's own hub may act as their relay through its [public entrance](#hub-public-entrance), which takes inbound requests through a front the person controls and adds no outbound call (maintainer decision, 2026-11-26; partly built: server side plus desktop and phone apps, run only on loopback; WebSocket routes inside a relay and relay through a standby are not built yet).
-- The outside calls (signed update checks, managed device-tool update checks, marketplace fetches the person starts, public Canvas link calls, opt-in host-proxied OpenStreetMap map tiles toggled on by the person on a Canvas `map` block, a hub's push delivery) each have an off switch (map tiles default off). Optional [thread titles](model-endpoints.md#thread-titles) go only to the endpoint the person selects.
+- The outside calls (signed update checks, managed device-tool update checks, marketplace fetches the person starts, public Canvas link calls, opt-in host-proxied OpenStreetMap map tiles toggled on by the person on a Canvas `map` block, a hub's push delivery, and the background Git fetch of a Code Project's own remotes) each have an off switch (map tiles default off; the background fetch is on by default and reaches only the remotes the repository already names, with the person's own Git credentials, [Background fetch and pull](code-worktrees.md#background-fetch-and-pull)). Optional [thread titles](model-endpoints.md#thread-titles) go only to the endpoint the person selects.
 - Traffic among a person's own devices is not a third-party call, and is always authenticated and encrypted.
 - A new outside call, credential exposure or cloud dependency needs an explicit request and a documented boundary in the owner.
 
@@ -771,7 +771,8 @@ While agent work runs, the desktop holds a `prevent-app-suspension` assertion so
 
 - The desktop reads only counts and the next routine due time, never titles or paths.
 - Only a local window or a device the host's own person paired changes the setting.
-- A live macOS `pmset -g assertions` smoke is a maintainer check still owed.
+- A host the desktop app does not own holds its own inhibitor: `caffeinate` on macOS, a `systemd-inhibit` sleep lock on Linux, and `SetThreadExecutionState` through Windows' PowerShell on Windows and inside WSL. The setting defaults to Always, the hold is released 60 s after work ends, and a failed hold is tried again while work continues.
+- Live checks still owed by maintainers: macOS `pmset -g assertions` (desktop and `octant server run`), Linux `systemd-inhibit --list`, and Windows and WSL `powercfg /requests`.
 
 Status: Built. Since: 2026-11-19. Detail: [Architecture: Keeping the computer awake while agents work](host-lifecycle.md#keeping-the-computer-awake-while-agents-work) and [Settings](settings.md#groups-and-pages).
 
@@ -1057,6 +1058,7 @@ A repository is identified by a digest of its Git common directory, not a path. 
 - Rebinding a Code Project leaves old threads unavailable until a person rebinds them; a session Full access grant does not survive. When a thread leaves a checkout (a rebind, a move to its own worktree, an imported thread continuing onto one, or a move to another Project on the same folder), the shells it started there end and a start under way there is refused, since no command can reach them under that checkout any more (maintainer request, 2026-12-06).
 - A new Code thread's checkout choice creates nothing until the thread is created; starting in an existing worktree is not offered (maintainer decisions, 2026-11-14 and 2026-11-17). New branch names are derived locally by default; a model words one only on Suggest name or when the person explicitly opts into semantic model naming (global or per Project, preferring the configured lightweight title model when ready and allowed by Project policy, across local and remote Code starts), always on secret-stripped prompt words under the Project's provider rules and spend ceilings with local fallback (maintainer decisions, 2026-11-25 and 2026-11-29).
 - Only a person switches an idle Code thread's branch, under the overwrite rules; nothing commits or stashes by itself, and no agent path exists (maintainer request, 2026-11-19).
+- The host fetches each active local Code Project's delivery remotes in the background (every 30 seconds unless changed, 0 for off; two at once, five minutes each, backing off on failure; confined Git under Strict), and Environment shows commits behind with **Pull**: a fast-forward only `pull-git` the person sends, refused in Plan, with no card outside Strict and the bound approval under Strict below Full access. Pull re-checks the branch, head and state token after its fetch. Auto-pull of a Project's own clean default branch is opt-in, takes the person's Pull queue, and waits while a turn runs in the folder; the background fetch runs no repository hook or maintenance (maintainer decision, 2026-12-07). Detail: [Background fetch and pull](code-worktrees.md#background-fetch-and-pull).
 - Archiving removes a managed worktree only when clean, delivered (including squash/rebase-merged linked pull requests verified by PR `headSha` commit ancestry rather than timestamps), matching the configured `ignoredFiles` policy, and idle; the branch always stays. Restorable cleanup is opt-in (inactivity, settled, merged, unchanged, ignored-files policy, and manual "Run cleanup now", configurable globally or per Project with explicit `null` disablement under Settings › Worktrees) and never deletes uncommitted edits, untracked files, branches, or checkpoints (maintainer decisions, 2026-11-25 and 2026-11-29).
 - Removing other tools' worktrees is done by a local window or a person-paired device, never a hub-introduced device (maintainer decision, 2026-11-12).
 
@@ -1307,6 +1309,7 @@ A Code thread may push its own branch and open, update and stack pull requests f
 - Force-with-lease on the thread's own branch is the default; a plain force-push needs a one-act approval that Full access does not replace. (maintainer request, 2026-11-12)
 - A push to the default branch needs a one-act approval unless the Project's "Agents may push to the default branch" switch (off by default) is on; a force onto it always does. That switch and "Agents may comment on pull requests" are set only from a local window or a host-person-paired device and reread at every act. (maintainer decision, 2026-11-12)
 - A watch needs no approval. Comments do not ask at Full access; below it the comment switch, on when never set (maintainer decision, 2026-12-07), stands in for the per-post ask, except under Strict on a thread that read outside content.
+- An agent's `create` pushes the thread's own branch first, fast-forward only and never to the base branch, then opens the pull request and adds its labels: no card outside Plan and Strict, and under Strict below Full access one card names every act. A person's Create commits what is staged and pushes first, asking as their Git pane does. With `head`, `create` pushes and opens from another local branch instead, only one the host finds checked out in a worktree of the same repository and never the base, never forced; a head that is the default branch follows the default-branch rule. (maintainer decision, 2026-12-07)
 - An agent's review, approving included, shows no card outside Strict; under Strict it asks below Full access, and an approval there must name its pull request number. An approval needs the current head commit, and a moved head is refused. A person's review is recorded on the head they read. (maintainer decision, 2026-12-07)
 - At Full access a Harness command that plain-force-pushes or touches another branch is refused before it runs. One that merges runs and is journaled while the Project's Agents may merge switch is on, as it is by default, and is refused where the person turned it off (maintainer decision, 2026-12-07). At Ask first and Auto, recognizable pushes and pull-request writes in the Harness shell are refused; a provider runtime's own push or `gh` write is an ordinary ask, which Octant Shield decides at Auto. (maintainer decision, 2026-11-14)
 - What Octant only observes after the act is recorded, never presented as enforcement.
@@ -1317,7 +1320,6 @@ A Code thread may push its own branch and open, update and stack pull requests f
 Not built yet:
 
 - Complete forge enforcement for arbitrary scripts and hidden targets: a shell command's real target cannot always be read.
-- The default-branch push switch in the interface: hidden until an agent push path to the default branch exists; the server field and rule stay.
 
 Status: Partly built. Since: 2026-10-31. Detail: [Architecture: Modes: Chat, Work, and Code](pull-requests.md#git-and-pull-requests).
 
@@ -1330,6 +1332,7 @@ A person merges an open pull request from its review. A Code thread's agent merg
 - A stack merges bottom first and stops before anything merges when a layer is not mergeable; one that is not a single chain is refused whole. (maintainer decision, 2026-11-25)
 - An agent skips the per-act ask only under the Project's Agents may merge switch or a routine's merge choice (reaching only threads its enabled run created), each set from a local window or a host-person-paired device and reread at the merge. The switch is on unless the person turned it off. (maintainer decisions, 2026-11-12 and 2026-12-07)
 - No plugin, hub or peer host merges.
+- The person rebases a whole stack in one action, Rebase stack beside Merge stack: the host checks every layer first as for a stack merge, rebases in a scratch worktree of its own, and pushes every layer with a lease on the head read, one atomic push per repository; a conflict pushes nothing and thread checkouts are never reset. The default branch is the trunk, never a layer, and only the top layer may live in a fork. The planned push is journaled before it starts, and a push that fails or stops is read back from the remote so only what moved is reported. Only a local window or a device paired as the person sends it; not built for agents, who rebase through the shell; each attempt is journaled with its actor. (maintainer decision, 2026-12-08) [Rebase a stack](pull-requests.md#git-and-pull-requests).
 - **Owner unlock before a phone or browser merges** is a host switch, off by default; when on, a hub-introduced client's merge, a stack merge and turning Merge when ready on need a fresh owner-device unlock.
 
 Status: Built. Since: 2026-10-31. Detail: [Architecture: Modes: Chat, Work, and Code](thread-lifecycle.md#modes-chat-work-and-code).
@@ -2605,7 +2608,7 @@ Status: Built. Detail: [Architecture: Security and authority, Worktree setup](co
 
 ### Remote clients
 
-Pairing issues a revocable device key; the private listener serves HTTPS on one LAN or private-mesh address with a host-owned identity. What each device may do is set in [Paired devices act as the person](#paired-devices-act-as-the-person).
+Pairing issues a revocable device key; the private listener serves HTTPS on every private LAN and Tailscale address the host has, one of them the person's primary, with a host-owned identity. What each device may do is set in [Paired devices act as the person](#paired-devices-act-as-the-person).
 
 - A remote principal never exceeds host, mode, provider, Project or thread authority. Remote requests are classified fail-closed; none mints a local receipt, and an unknown action is refused.
 - Every remote change is journaled under the device's own id, a restricted device's included (maintainer decision, 2026-11-13). What the host starts or settles by itself is the system's.
@@ -2613,7 +2616,7 @@ Pairing issues a revocable device key; the private listener serves HTTPS on one 
 - What an approval can be answered with (`answers`) is sent only to a reader that asks for it with `reads=approval-answers`, never to an agent's grant, because an older client refuses an ask with a field it does not know (2026-12-07; [Host protocol](host-protocol.md#request-and-response-decoding)).
 - **Pause remote access** refuses every device and outside agent until resumed, keeping records, keys and grants; a local window or `octant auth resume` turns it on or off, a Full device only on (maintainer decision, 2026-11-22). **Sign out all other devices** keeps only the asking device (maintainer decision, 2026-11-22).
 - A party the host already trusts approves every new device (maintainer decision, 2026-11-12).
-- The listener binds only a person-selected private address and port after the person confirms it, every state-changing request carries a device-key proof, and nothing authority-bearing queues offline.
+- The listener binds every private address the host has, rereading them every 30 seconds, on one person-selected port and primary address after the person confirms it (maintainer decision, 2026-12-07); every state-changing request carries a device-key proof, a session answers only on the origin it was made on, and nothing authority-bearing queues offline.
 - The hub's public entrance is a separate listener with its own closed route table and never relaxes the listener's rule; Pause remote access closes it too (maintainer decision, 2026-11-26; built; [Hub public entrance](#hub-public-entrance)).
 - An agent's debug session (`octant_debug`) runs unasked at Full access, with one approval per session below it, and is refused in Plan (maintainer decisions, 2026-11-12 and 2026-11-13); a Full device drives one as a window does, other devices are refused.
 
@@ -2647,6 +2650,7 @@ Every client verifies a signed host hello, answering its own fresh nonce, before
 
 - The proven fingerprint recorded at pairing must match on every later hello. A host built before these checks is refused as incompatible; no refusal deletes the device key.
 - First contact is trust on first use over TLS; only certificate pinning closes a relay that passes the live hello through.
+- A failed connection names the step that stopped it (address, reach, relay, certificate, identity or session) with fixed next steps and a copyable, redacted connection report on desktop, the paired browser and the phone.
 
 Status: Built. Detail: [Architecture: Security and authority, Host identity on every connection](remote-client-authority.md#remote-client-authority-and-pairing).
 
@@ -2658,6 +2662,7 @@ The listener serves a pasted certificate or a self-made one, which a client pins
 - Settings › Remote access defaults to the self-made certificate (or to a pasted one when moving a listener that serves one) and offers the other as a choice, so a build without the full `octant` command can turn on a listener the phone app pairs with (maintainer decision, 2026-11-27).
 - A client sends nothing unless every resolved address and the connected peer are private.
 - Rotation is signed with the old key and staged by trusted hellos; a missed window needs re-pairing, never an unknown-pin fallback.
+- Every served address shares the key and pin: each self-made certificate names its own address alone, so no address reveals the others before sign-in, and a pasted one serves only those it names. A client tries the next direct route after a pin mismatch, never the relay (maintainer decision, 2026-12-07).
 
 Not built yet:
 
@@ -3725,7 +3730,10 @@ Status: Built. Detail: [Artifact replica sync: Store selection](artifact-replica
 Only an explicit screenshot or recording is kept, and it stays with the thread.
 
 - A capture is kept at a window or a Full device; other devices, the thread-less Project browser and a terminal CLI keep nothing. Whoever opens the thread as the person reads its captures and steps.
-- Plan refuses a recording. A recording skips credential, unchecked and off-origin pages. A resize that changes the page's size (or may, where the Browser cannot tell), another tab in front, or a bound ends a recording, and it is kept under the page it showed then; a resize that changes no size leaves it running.
+- The agent records one call with `record: true`; the person records from More (Record, from the pointer or the keyboard, or Shift on Screenshot) and stops from a toolbar Stop recording button; a recording the Browser stops on its own stops counting, says why, and is saved from the same button. A page has one recording, and the person's wins: their Record stops the agent's unkept, and an agent's recording while they record keeps nothing, each said to the agent in words (maintainer decision, 2026-12-08).
+- A recording is a WebM video the Browser's own encoder makes (VP9, else VP8), at the page's own size and 30 or 60 frames a second (a Settings › Limits choice), up to the person's size limit (a Settings › Limits choice of 50, 100 or 200 MiB, 50 by default; a setting the person can lift, since it guards no hard line) with no length bound; a thread keeps as many as its capture setting allows. Plan admits a recording of reads; a recorded replay stays refused. Under Strict only, a recording skips credential, unchecked and off-origin pages. A Canvas design draws no video and says so. A resize that changes the page's size (or may, where the Browser cannot tell), another tab in front, or the size bound ends a recording, and it is kept under the page it showed then; a resize that changes no size leaves it running (maintainer decisions, 2026-12-07).
+- A hand-off of the page to the person (sign-in or take-over) ends the agent's recording before the page is theirs, with Strict off too: the headless Browser keeps what came before with that ending; the desktop Browser, which cannot stop first, drops it and says so. A recording the agent left running ends with its turn and is kept; a failed encoder ends the video and says so (maintainer decision, 2026-12-09; [Recordings](browser-captures.md#recordings)).
+- A kept recording's tile shows its poster: a small JPEG of its first kept frame (under Strict already frame-checked), stored beside the video and never journaled. A recording dropped at a hand-off or a Strict switch keeps none; one without a poster keeps the play mark alone (maintainer decision, 2026-12-09; [Strip](browser-captures.md#strip)).
 - Bytes live under the data directory, never a Project; the journal holds metadata and a hash. The person sets how many a thread keeps (maintainer request, 2026-11-12). Captures leave the host only in the owner's thread or data export.
 - Steps never keep typed text, field values or secret query values.
 - "Pick element" keeps nothing, never reads form values or scripts, and marks the thread as holding outside content (maintainer decision, 2026-11-14). It names the React, Vue 3 or Svelte component and source a development build reports, by listing properties with no host code run in the page's world, within two Settings › Limits values; enters http or https child frames, in another process through the frame's own session; reads any http or https top page while a note keeps the origin check; and a sign-in field refuses it only under Strict (maintainer decision, 2026-12-07). Where a React 19 creation stack has no recorded frames, as on the desktop, a file and line are read from its stack text (maintainer decision, 2026-12-08). [Picking an element](browser-captures.md#picking-an-element).
@@ -3837,13 +3845,15 @@ Status: Built. Since: 2026-10-31. Detail: [Browser profiles and extensions: Cook
 
 ### A paired device holds a Browser page
 
-A Full device takes over, drives and hands back a page of the desktop's native Browser, answers `sign-in`, uses profile pages, and runs flows, as a window does (maintainer request, 2026-11-18). Who counts is set in [Paired devices act as the person](#paired-devices-act-as-the-person).
+A Full device takes over, drives and hands back a page of the desktop's native Browser or the headless Browser, answers `sign-in`, uses profile pages, and runs flows, as a window does (maintainer request, 2026-11-18; headless pages 2026-12-07). Who counts is set in [Paired devices act as the person](#paired-devices-act-as-the-person).
 
-- Take over opens a lease bound to the page and the device's session; local input at the Mac reclaims the page at once.
+- Take over opens a lease bound to the page and the device's session; local input at the Mac reclaims the page at once. On a headless page a window's relayed action takes the page back and runs, another Full person-paired device's action takes it over and runs, and any other device's action is refused while the hold lasts (2026-12-09).
+- A take-over asked while the agent acts reserves the page and starts when the running action ends (2026-12-07). A lease has no idle end, no input rate cap and no host lease cap; frames reach 7680 by 4320 at 30 a second.
+- A window's Browser pane and a person-paired device watch a headless page live without holding it; the agent keeps acting, and watchers share one picture with a lease (2026-12-07).
 - The device sends only input events, never a URL, script, clipboard read, path or credential operation. The host's clipboard never reaches it.
 - Frames and input are person-only: never in observations, captures, the journal or logs, and the agent is paused for the lease. Holds are journaled.
 - A hub-roster device, an agent grant and a caller with no session are refused `remote-control-not-person`.
-- On the page it holds, the device grants a site login permission and runs its fill steps (maintainer decision, 2026-12-01). It picks from the saved logins for the page's exact site, listed by name and id alone; its review and fill plan are bound to its session; it sees only the page's own site among the item's websites; the host types the value; the journal names the device. A device below Full, another hub member, an agent grant and a device not holding the page are refused.
+- On the native page it holds, the device grants a site login permission and runs its fill steps (maintainer decision, 2026-12-01); a headless page has no brokered fill. It picks from the saved logins for the page's exact site, listed by name and id alone; its review and fill plan are bound to its session; it sees only the page's own site among the item's websites; the host types the value; the journal names the device. A device below Full, another hub member, an agent grant and a device not holding the page are refused.
 - A live real-device smoke in the packaged app is still owed.
 
 Status: Built. Since: 2026-11-18. Detail: [Browser for agents: A paired device holds the page](browser-agent-tool.md#a-paired-device-holds-the-page) and [Browser profiles: What a paired device sees of a signed-in page](browser-profiles.md#what-a-paired-device-sees-of-a-signed-in-page).

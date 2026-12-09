@@ -2,6 +2,7 @@ import type {
   CodeProjectPullRequestDetailObserved,
   CodeProjectPullRequestDetailView,
   CodeProjectPullRequestStackMergeOutcome,
+  CodeProjectPullRequestStackRebaseOutcome,
 } from "@octant/contracts";
 import { ownerMergeUnlockCopy, type OwnerUnlockNotGiven } from "@octant/client-runtime";
 import { mergeOutcomeCopy } from "./ProjectPullRequestSupport";
@@ -29,11 +30,23 @@ export type ReviewedStack =
     }
   | { readonly status: "blocked"; readonly reason: string };
 
-function layerBlock(view: CodeProjectPullRequestDetailView): string | undefined {
+/**
+ * What stops a layer. A rebase moves drafts and conflicting layers too: a
+ * conflict with the base is what a rebase is for.
+ */
+function layerBlock(
+  view: CodeProjectPullRequestDetailView,
+  purpose: "merge" | "rebase",
+): string | undefined {
   const { detail } = view;
   if (detail.state !== "observed") return "could not be read";
   if (view.freshness.status !== "fresh" || detail.freshness !== "fresh" || detail.ambiguous) {
     return "has no fresh GitHub observation";
+  }
+  if (purpose === "rebase") {
+    if (detail.pullRequestState !== "open" && detail.pullRequestState !== "draft")
+      return "is no longer open";
+    return detail.headSha === "" ? "could not be read" : undefined;
   }
   if (detail.pullRequestState === "draft") return "is a draft";
   if (detail.pullRequestState !== "open") return "is no longer open";
@@ -48,10 +61,13 @@ function layerBlock(view: CodeProjectPullRequestDetailView): string | undefined 
  * confirmation. The cached list said they were one stack; the branches are
  * checked again here, because a layer may have landed or moved since.
  */
-export function reviewStack(views: ReadonlyArray<CodeProjectPullRequestDetailView>): ReviewedStack {
+export function reviewStack(
+  views: ReadonlyArray<CodeProjectPullRequestDetailView>,
+  purpose: "merge" | "rebase" = "merge",
+): ReviewedStack {
   const observed: CodeProjectPullRequestDetailObserved[] = [];
   for (const view of views) {
-    const block = layerBlock(view);
+    const block = layerBlock(view, purpose);
     if (block !== undefined || view.detail.state !== "observed") {
       return {
         status: "blocked",
@@ -116,5 +132,72 @@ export function stackMergeOutcomeCopy(
     case "owner-unlock-required":
     case "owner-unlock-not-given":
       return ownerMergeUnlockCopy(outcome);
+  }
+}
+
+const STACK_REBASE_REFUSAL: Readonly<
+  Record<
+    Extract<CodeProjectPullRequestStackRebaseOutcome, { readonly status: "refused" }>["reason"],
+    string
+  >
+> = {
+  "not-authorized": "only you, at this computer or a device paired as you, can rebase a stack",
+  "not-confirmed": "the rebase was not confirmed",
+  empty: "the stack is empty",
+  duplicate: "a layer is listed twice",
+  "not-a-chain":
+    "its layers do not build on each other, a layer below the top lives in a fork, or a layer is the default branch",
+  unreadable: "a layer is no longer open or could not be read",
+  "base-changed": "the stack is based on another branch than the one you confirmed",
+  stale: "a layer changed since you confirmed it",
+  "head-not-pushable": "a layer's branch lives in a repository you cannot push to",
+  "push-permission-unreadable":
+    "GitHub could not say whether you can push a layer's branch. Try again",
+};
+
+/** What a stack rebase moved, or why it moved nothing. */
+export function stackRebaseOutcomeCopy(outcome: CodeProjectPullRequestStackRebaseOutcome): string {
+  switch (outcome.status) {
+    case "rebased": {
+      const moved = outcome.layers.filter((layer) => layer.oldHead !== layer.newHead);
+      const diverged =
+        outcome.divergedBranches.length === 0
+          ? ""
+          : ` A thread checkout on ${outcome.divergedBranches.join(", ")} still has the old commits; reset it to the pushed head or rebase it onto that head.`;
+      return `Rebased and pushed ${numberWords(moved.map((layer) => layer.number))}.${diverged}`;
+    }
+    case "up-to-date":
+      return "The stack is already based on its branch. Nothing was pushed.";
+    case "refused":
+      return `Nothing was pushed: ${STACK_REBASE_REFUSAL[outcome.reason]}.`;
+    case "conflict": {
+      const paths = outcome.paths.length === 0 ? "" : ` in ${outcome.paths.join(", ")}`;
+      return `Nothing was pushed: #${String(outcome.number)} conflicts${paths}. Resolve it in a thread, then rebase again.`;
+    }
+    case "push-refused": {
+      const unconfirmed = outcome.unconfirmed ?? [];
+      const divergedBranches = outcome.divergedBranches ?? [];
+      const unknown =
+        unconfirmed.length === 0
+          ? ""
+          : ` Whether ${numberWords(unconfirmed)} moved could not be read; check ${unconfirmed.length === 1 ? "it" : "them"} on GitHub before rebasing again.`;
+      const diverged =
+        divergedBranches.length === 0
+          ? ""
+          : ` A thread checkout on ${divergedBranches.join(", ")} still has the old commits; reset it to the pushed head or rebase it onto that head.`;
+      const lead =
+        outcome.moved.length > 0
+          ? `Pushed ${numberWords(outcome.moved)}, then the push stopped: the remote refused the rest, or a branch moved meanwhile. Check each layer before rebasing again.`
+          : unconfirmed.length > 0
+            ? "The push did not finish."
+            : "Nothing was pushed: the remote refused the push, or a branch moved meanwhile.";
+      return `${lead}${unknown}${diverged}`;
+    }
+    case "timed-out":
+      return "Nothing was pushed: Git took too long to fetch or rebase the stack, so it was stopped. Try again.";
+    case "unavailable":
+      return "Nothing was pushed: the stack could not be rebased on this computer now.";
+    case "busy":
+      return "Another stack rebase is running in this repository. Try again when it ends.";
   }
 }

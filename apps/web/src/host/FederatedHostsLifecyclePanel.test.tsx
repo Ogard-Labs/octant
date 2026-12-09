@@ -5,6 +5,7 @@ import type {
   FederatedHostLifecycleSnapshot,
   HostFederationLifecycle,
 } from "@octant/client-runtime/host-federation-lifecycle";
+import { ListenerUnreachable } from "@octant/client-runtime/remote-listener-trust";
 import {
   FederatedHostsLifecyclePanel,
   FederatedHostsLifecycleStrip,
@@ -145,6 +146,37 @@ describe("FederatedHostsLifecyclePanel", () => {
       await screen.findByText(/Reconnect renews from this browser's device key/i),
     ).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Reconnect" })).toBeInTheDocument();
+  });
+
+  it("a failed connection names the stage that stopped it, shows next steps and copies the report", async () => {
+    const unreachable: FederatedHostLifecycleSnapshot = {
+      ...OFFICE,
+      state: "unavailable",
+      health: "unavailable",
+      reason: "Remote host is unavailable.",
+      reasonCode: "offline",
+      failedConnection: {
+        error: new ListenerUnreachable("reach"),
+        origin: "https://office.tailnet:8443",
+      },
+      actions: { canReconnect: true, canRevoke: false, canRemove: true },
+    };
+    const writeText = vi.fn(async (_value: string) => undefined);
+    const clipboard = Object.getOwnPropertyDescriptor(navigator, "clipboard");
+    Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
+    try {
+      render(<FederatedHostsLifecyclePanel lifecycle={createLifecycle([LOCAL, unreachable])} />);
+      expect(await screen.findByText("Stopped at: Reaching the computer")).toBeVisible();
+      expect(screen.getByText(/Octant is running on it/)).toBeVisible();
+      fireEvent.click(screen.getByRole("button", { name: "Copy connection report" }));
+      expect(await screen.findByText("Report copied.")).toBeVisible();
+      const report = writeText.mock.calls[0]?.[0] ?? "";
+      expect(report).toContain("reach: failed (no-answer)");
+      expect(report).not.toContain("office.tailnet");
+    } finally {
+      if (clipboard === undefined) Reflect.deleteProperty(navigator, "clipboard");
+      else Object.defineProperty(navigator, "clipboard", clipboard);
+    }
   });
 
   it("says which computers this window reaches through the hub and which it paired itself", async () => {

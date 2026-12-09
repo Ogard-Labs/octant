@@ -427,6 +427,152 @@ export const CodeProjectPullRequestStackMergeOutcome = Schema.Union([
 export type CodeProjectPullRequestStackMergeOutcome =
   typeof CodeProjectPullRequestStackMergeOutcome.Type;
 
+/**
+ * Rebase a whole stack in one action, bottom first. The host reads every pull
+ * request first and refuses the stack whole unless each is open, at the head
+ * the person confirmed, one chain on `baseBranch`, and its head can be pushed.
+ * It rebases each layer onto the one below in a scratch worktree of its own,
+ * and pushes every layer with a lease on the head it read, or nothing.
+ */
+export const CodeProjectPullRequestStackRebaseCommand = Schema.Struct({
+  projectId: ProjectId,
+  repositoryOwner: GithubRepositoryOwner,
+  repositoryName: GithubRepositoryName,
+  confirmed: Schema.Literal(true),
+  /** The branch the person confirmed the bottom layer is rebased onto. */
+  baseBranch: branchName,
+  items: Schema.Array(
+    Schema.Struct({
+      number: PositiveInt,
+      headSha: boundedNonEmptyText(64),
+    }),
+  ).check(Schema.isMinLength(1)),
+});
+export type CodeProjectPullRequestStackRebaseCommand =
+  typeof CodeProjectPullRequestStackRebaseCommand.Type;
+
+const CodeProjectPullRequestStackRebaseRefusal = Schema.Literals([
+  "not-authorized",
+  "not-confirmed",
+  "empty",
+  "duplicate",
+  "not-a-chain",
+  "unreadable",
+  "base-changed",
+  "stale",
+  "head-not-pushable",
+  /** GitHub could not say whether the person may push a fork layer's branch; try again. */
+  "push-permission-unreadable",
+]);
+export type CodeProjectPullRequestStackRebaseRefusal =
+  typeof CodeProjectPullRequestStackRebaseRefusal.Type;
+
+const CodeProjectPullRequestStackRebaseLayer = Schema.Struct({
+  number: PositiveInt,
+  oldHead: boundedNonEmptyText(64),
+  newHead: boundedNonEmptyText(64),
+});
+
+export const CodeProjectPullRequestStackRebaseOutcome = Schema.Union([
+  Schema.Struct({
+    status: Schema.Literal("rebased"),
+    layers: Schema.Array(CodeProjectPullRequestStackRebaseLayer),
+    /**
+     * Branches a thread checkout on this host holds. They are never reset:
+     * each now differs from its pull request until the person pulls it.
+     */
+    divergedBranches: Schema.Array(branchName),
+  }),
+  Schema.Struct({ status: Schema.Literal("up-to-date") }),
+  Schema.Struct({
+    status: Schema.Literal("refused"),
+    reason: CodeProjectPullRequestStackRebaseRefusal,
+  }),
+  Schema.Struct({
+    status: Schema.Literal("conflict"),
+    /** The layer whose rebase stopped; nothing was pushed. */
+    number: PositiveInt,
+    /** Up to 20 conflicting paths, as Git named them. */
+    paths: Schema.Array(boundedNonEmptyText(4_096)).check(Schema.isMaxLength(20)),
+  }),
+  Schema.Struct({
+    status: Schema.Literal("push-refused"),
+    /** Layers whose branch the remote holds at the new head, read back after the push stopped. */
+    moved: Schema.Array(PositiveInt),
+    /** Layers whose branch could not be read back, so whether they moved is unknown. */
+    unconfirmed: Schema.optional(Schema.Array(PositiveInt)),
+    /** Branches of moved layers a thread checkout on this host holds, as for `rebased`. */
+    divergedBranches: Schema.optional(Schema.Array(branchName)),
+  }),
+  Schema.Struct({
+    status: Schema.Literal("unavailable"),
+    reason: CodeProjectPullRequestMergeUnavailable,
+  }),
+  Schema.Struct({ status: Schema.Literal("busy") }),
+  /** A Git command before the push ran past its time limit; nothing was pushed. */
+  Schema.Struct({ status: Schema.Literal("timed-out") }),
+]);
+export type CodeProjectPullRequestStackRebaseOutcome =
+  typeof CodeProjectPullRequestStackRebaseOutcome.Type;
+
+export const CODE_PROJECT_PULL_REQUEST_STACK_REBASE_RECORDED =
+  "code.project-pull-request-stack-rebase-recorded@1";
+
+/**
+ * Journal record of one stack rebase that reached the host: every layer it
+ * read, the heads it moved from and to, and how it ended. The envelope's
+ * actor names the person or the device paired as the person, so each
+ * force-push is recorded with who allowed it. No projection reads it.
+ */
+export const CodeProjectPullRequestStackRebaseRecorded = Schema.Struct({
+  projectId: ProjectId,
+  /** The repository's host when it is not github.com; absent means github.com. */
+  repositoryHost: Schema.optional(GithubRepositoryHost),
+  repositoryOwner: GithubRepositoryOwner,
+  repositoryName: GithubRepositoryName,
+  baseBranch: branchName,
+  /** The base commit the bottom layer was rebased onto, once it was read. */
+  baseTip: Schema.optional(boundedNonEmptyText(64)),
+  layers: Schema.Array(
+    Schema.Struct({
+      number: PositiveInt,
+      /** `OWNER/NAME` of the repository the head branch lives in, once read. */
+      headRepository: Schema.optional(boundedNonEmptyText(512)),
+      branch: Schema.optional(branchName),
+      oldHead: boundedNonEmptyText(64),
+      newHead: Schema.optional(boundedNonEmptyText(64)),
+    }),
+  ),
+  result: Schema.Union([
+    Schema.Struct({ status: Schema.Literal("rebased") }),
+    Schema.Struct({ status: Schema.Literal("up-to-date") }),
+    Schema.Struct({
+      status: Schema.Literal("refused"),
+      reason: CodeProjectPullRequestStackRebaseRefusal,
+    }),
+    Schema.Struct({ status: Schema.Literal("conflict"), number: PositiveInt }),
+    Schema.Struct({
+      status: Schema.Literal("push-refused"),
+      moved: Schema.Array(PositiveInt),
+      unconfirmed: Schema.optional(Schema.Array(PositiveInt)),
+    }),
+    Schema.Struct({
+      status: Schema.Literal("unavailable"),
+      reason: CodeProjectPullRequestMergeUnavailable,
+    }),
+    Schema.Struct({ status: Schema.Literal("busy") }),
+    Schema.Struct({ status: Schema.Literal("timed-out") }),
+    /**
+     * Written just before the first push, naming each layer's old and new
+     * head: a force-push the host started is journaled with who allowed it
+     * even if the host stops before it can record how the push ended.
+     */
+    Schema.Struct({ status: Schema.Literal("pushing") }),
+  ]),
+});
+export type CodeProjectPullRequestStackRebaseRecorded =
+  typeof CodeProjectPullRequestStackRebaseRecorded.Type;
+
 const CodeProjectPullRequestActionTarget = {
   projectId: ProjectId,
   repositoryOwner: GithubRepositoryOwner,
@@ -1077,6 +1223,18 @@ export const decodeCodeProjectPullRequestStackMergeCommand = Schema.decodeUnknow
 );
 export const decodeCodeProjectPullRequestStackMergeOutcome = Schema.decodeUnknownSync(
   CodeProjectPullRequestStackMergeOutcome,
+  STRICT_DECODE_OPTIONS,
+);
+export const decodeCodeProjectPullRequestStackRebaseCommand = Schema.decodeUnknownSync(
+  CodeProjectPullRequestStackRebaseCommand,
+  STRICT_DECODE_OPTIONS,
+);
+export const decodeCodeProjectPullRequestStackRebaseOutcome = Schema.decodeUnknownSync(
+  CodeProjectPullRequestStackRebaseOutcome,
+  STRICT_DECODE_OPTIONS,
+);
+export const decodeCodeProjectPullRequestStackRebaseRecorded = Schema.decodeUnknownSync(
+  CodeProjectPullRequestStackRebaseRecorded,
   STRICT_DECODE_OPTIONS,
 );
 export const decodeCodeProjectPullRequestActionCommand = Schema.decodeUnknownSync(

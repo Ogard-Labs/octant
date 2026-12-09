@@ -11,7 +11,8 @@
   // program below, and the pairing-code smoke, the two-host forwarder test,
   // the guest smoke, the owners smoke (which admits a guest), the desktop
   // window smoke (which runs the window's federation stack), and the relay
-  // smoke (which runs the desktop's client path through the hub) run under vitest.
+  // smoke (which runs the desktop's client path through the hub), and the
+  // gateway's served-address sign-in run under vitest.
   "exclude": [
     "src/hub/hubAndSpokes.relay.smoke.test.ts",
     "src/hub/hubAndSpokes.guest.smoke.test.ts",
@@ -19,6 +20,7 @@
     "src/hub/hubAndSpokes.windowComputers.smoke.test.ts",
     "src/remote/pairedHistory.smoke.test.ts",
     "src/remote/remoteExitEvidenceADriver.ts",
+    "src/remote/remoteGateway.servedAddresses.test.ts",
     "src/remote/remotePairingCode.smoke.test.ts",
     "src/remote/remoteServerForwarder.twoHost.test.ts"
   ]

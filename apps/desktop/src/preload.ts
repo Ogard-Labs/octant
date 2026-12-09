@@ -15,6 +15,7 @@ import {
   type BackgroundHostState,
 } from "./backgroundHost";
 import { decodeKeepAwakeStatus, type KeepAwakeStatus } from "./keepAwakeStatus";
+import { decodePrivateListenerAddresses } from "./privateListenerAddresses";
 import {
   validateExtensionPopupRequest,
   type ExtensionPopupRequest,
@@ -75,6 +76,8 @@ import type {
   OpenInApplicationDescriptor,
   PairedComputer,
   PairedComputerAnswer,
+  PairedComputerFailure,
+  PairedComputerRouteFailure,
   PairedComputerOutcome,
   PairedComputerRequest,
   PairedComputerRelaySignature,
@@ -1303,7 +1306,27 @@ export function createHostBridge(
     ) => {
       let answer: unknown;
       try {
-        answer = await ipc.invoke(IPC_CHANNELS.saveBrowserProofScreenshots, pictures);
+        // The folder is chosen for the files' places and types alone, then
+        // each file goes in a call of its own: one message carrying every
+        // recording of a thread could hold gigabytes.
+        const chosen: unknown = await ipc.invoke(
+          IPC_CHANNELS.saveBrowserProofScreenshots,
+          pictures.map((picture) => ({
+            fileNumber: picture.fileNumber,
+            mime: /^data:([^;,]*)/.exec(picture.dataUrl)?.[1] ?? "",
+          })),
+        );
+        if (!isRecord(chosen) || chosen.kind !== "chosen" || typeof chosen.saveId !== "string") {
+          answer = chosen;
+        } else {
+          for (const picture of pictures) {
+            answer = await ipc.invoke(IPC_CHANNELS.writeBrowserProofScreenshot, {
+              saveId: chosen.saveId,
+              fileNumber: picture.fileNumber,
+              dataUrl: picture.dataUrl,
+            });
+          }
+        }
       } catch (error) {
         // The main process's sentence names a file or says what to do; any
         // other text could carry a path, so only these fixed ones pass.
@@ -2132,13 +2155,79 @@ function decodeHubWindowIntroductionOutcome(value: unknown): HubWindowIntroducti
   throw new Error("Octant returned an invalid hub answer.");
 }
 
+const PAIRED_COMPUTER_FAILURE_STAGES: ReadonlySet<string> = new Set([
+  "address",
+  "reach",
+  "relay",
+  "certificate",
+  "identity",
+  "session",
+]);
+
+/** A stage and a short outcome code; anything else is dropped, never passed on. */
+function decodePairedComputerFailure(value: unknown): PairedComputerFailure | undefined {
+  if (typeof value !== "object" || value === null) return undefined;
+  const failure = value as Record<string, unknown>;
+  if (
+    typeof failure.stage !== "string" ||
+    !PAIRED_COMPUTER_FAILURE_STAGES.has(failure.stage) ||
+    typeof failure.reason !== "string" ||
+    !/^[a-z][a-z-]{0,39}$/.test(failure.reason)
+  ) {
+    return undefined;
+  }
+  return Object.freeze({
+    stage: failure.stage as PairedComputerFailure["stage"],
+    reason: failure.reason,
+  });
+}
+
+const PAIRED_COMPUTER_ADDRESS_CLASSES: ReadonlySet<string> = new Set([
+  "lan-private",
+  "tailscale",
+  "name",
+  "other",
+  "unknown",
+]);
+
+/** Each route's kind, address class and stop; a list that does not read is dropped. */
+function decodePairedComputerRoutes(value: unknown): {
+  readonly routes?: ReadonlyArray<PairedComputerRouteFailure>;
+} {
+  if (!Array.isArray(value) || value.length < 2 || value.length > 32) return {};
+  const routes: Array<PairedComputerRouteFailure> = [];
+  for (const entry of value) {
+    if (typeof entry !== "object" || entry === null) return {};
+    const { route, addressClass, failure } = entry as Record<string, unknown>;
+    if (route !== "direct" && route !== "relay") return {};
+    if (typeof addressClass !== "string" || !PAIRED_COMPUTER_ADDRESS_CLASSES.has(addressClass))
+      return {};
+    const decoded = decodePairedComputerFailure(failure);
+    routes.push(
+      Object.freeze({
+        route,
+        addressClass: addressClass as PairedComputerRouteFailure["addressClass"],
+        ...(decoded === undefined ? {} : { failure: decoded }),
+      }),
+    );
+  }
+  return { routes: Object.freeze(routes) };
+}
+
 function decodePairedComputerAnswer(value: unknown): PairedComputerAnswer {
   if (typeof value === "object" && value !== null) {
     const answer = value as Record<string, unknown>;
-    if (
-      (answer.status === "refused" || answer.status === "unreachable") &&
-      typeof answer.message === "string"
-    ) {
+    if (answer.status === "unreachable" && typeof answer.message === "string") {
+      const failure = decodePairedComputerFailure(answer.failure);
+      return Object.freeze({
+        status: "unreachable",
+        message: answer.message,
+        ...(failure === undefined ? {} : { failure }),
+        ...(answer.relayed === true ? { relayed: true as const } : {}),
+        ...decodePairedComputerRoutes(answer.routes),
+      });
+    }
+    if (answer.status === "refused" && typeof answer.message === "string") {
       return Object.freeze({ status: answer.status, message: answer.message });
     }
     if (
@@ -2168,6 +2257,11 @@ function decodePairedComputerAnswer(value: unknown): PairedComputerAnswer {
         httpStatus: answer.httpStatus,
         headers: Object.freeze(headers),
         body: answer.body,
+        ...(answer.relayed === true ? { relayed: true as const } : {}),
+        ...(typeof answer.dialledOrigin === "string" &&
+        /^https:\/\/[^/?#\s]{1,253}$/.test(answer.dialledOrigin)
+          ? { dialledOrigin: answer.dialledOrigin }
+          : {}),
       });
     }
   }
@@ -3598,6 +3692,7 @@ function decodePrivateListenerStatus(value: unknown): PrivateListenerPublicStatu
   if (!isRecord(value)) throw new TypeError("Invalid private listener status.");
   const keys = Object.keys(value).sort();
   const allowed = new Set([
+    "addresses",
     "certificateFingerprint",
     "certificateReady",
     "certificateSource",
@@ -3611,6 +3706,11 @@ function decodePrivateListenerStatus(value: unknown): PrivateListenerPublicStatu
     "tlsPin",
   ]);
   if (keys.some((key) => !allowed.has(key))) {
+    throw new TypeError("Invalid private listener status.");
+  }
+  const addresses =
+    value.addresses === undefined ? undefined : decodePrivateListenerAddresses(value.addresses);
+  if (value.addresses !== undefined && addresses === undefined) {
     throw new TypeError("Invalid private listener status.");
   }
   if (
@@ -3673,6 +3773,7 @@ function decodePrivateListenerStatus(value: unknown): PrivateListenerPublicStatu
     ...(value.errorCode === undefined
       ? {}
       : { errorCode: value.errorCode as PrivateListenerControlFailureCode }),
+    ...(addresses === undefined ? {} : { addresses }),
   });
 }
 

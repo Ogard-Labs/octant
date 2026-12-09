@@ -290,6 +290,7 @@ import {
   createCodeAppManagedTools,
   type CodeAppManagedToolsOptions,
   type CodeDeviceApprovalEffect,
+  type PullRequestCreateCommands,
   type PullRequestToolCommand,
 } from "./codeAppManagedTools";
 import type { CodePlannerToolPort } from "./codePlannerTools";
@@ -1277,6 +1278,8 @@ export interface CodeOperationRuntime {
     command: unknown,
     options?: CodeOperationExecuteOptions,
   ): Promise<CodeOperationResult>;
+  /** The host's automatic pull of a Project's own folder; see `CodeOperationService`. */
+  pullProjectFolder?: CodeOperationService["pullProjectFolder"];
   inspectTerminal(
     windowId: WindowId,
     input: import("@octant/contracts").CodeTerminalInspectionRequest,
@@ -2520,6 +2523,7 @@ export function createCodeOperationRuntime(
       });
     },
     revokeApprovals: (windowId) => approvalStore?.revokeWindow(windowId),
+    pullProjectFolder: (input, signal) => service.pullProjectFolder(input, signal),
     execute: async (windowId, rawCommand, executeOptions) => {
       // A turn counts as running for a compaction from the moment it passes the
       // compaction check until it is launched or refused, because it reads the
@@ -3407,6 +3411,21 @@ export function approvalPrompt(
   pullRequestTarget: ApprovalContext["pullRequestTarget"],
   hunkDetail?: string,
 ): { readonly message: string; readonly detail: string } {
+  const wording = approvalWording(effect, thread, checkout, pullRequestTarget, hunkDetail);
+  return {
+    message: wording.message,
+    detail: boundApprovalDetail(`${wording.effectDetail}\n\n${wording.scope}`),
+  };
+}
+
+/** What one approval names: its question, the act in full, and the thread and branch it acts in. */
+function approvalWording(
+  effect: CodeOperationApprovalRequest["effect"],
+  thread: CodeThread,
+  checkout: CodeCheckoutIdentity,
+  pullRequestTarget: ApprovalContext["pullRequestTarget"],
+  hunkDetail?: string,
+): { readonly message: string; readonly effectDetail: string; readonly scope: string } {
   const head =
     checkout.head.kind === "branch"
       ? `Branch: ${checkout.head.name}`
@@ -3570,6 +3589,14 @@ export function approvalPrompt(
             : "Refused if the checkout has uncommitted changes.",
         ].join("\n");
         break;
+      case "pull-git":
+        message = "Pull this checkout's branch?";
+        effectDetail = [
+          "Fetches the branch from its remote and fast-forwards the checkout to it.",
+          "Refused if the branch has diverged; nothing is merged or rebased.",
+          `HEAD ${command.expectedHeadOid}`,
+        ].join("\n");
+        break;
       case "push-git":
         message = "Allow Code push operation?";
         effectDetail = [
@@ -3648,7 +3675,7 @@ export function approvalPrompt(
         throw new TypeError("Unsupported Code approval effect.");
     }
   }
-  return { message, detail: boundApprovalDetail(`${effectDetail}\n\n${scope}`) };
+  return { message, effectDetail, scope };
 }
 
 /**
@@ -6026,6 +6053,18 @@ class RuntimeTurnController implements CodeOperationTurnPort {
    * checkout root. `executionPolicy` on a live turn's thread is its clamped
    * posture, so a Plan turn is not reported.
    */
+  /** Whether any turn, at any level, is running or waiting in this checkout root. */
+  turnRunningIn(checkoutRoot: string): boolean {
+    for (const active of this.#active.values()) {
+      if (
+        active.checkoutRoot === checkoutRoot &&
+        (active.state === "running" || active.state === "waiting")
+      )
+        return true;
+    }
+    return false;
+  }
+
   threadsWritingIn(checkoutRoot: string, exceptThreadId: CodeThreadId): ReadonlyArray<CodeThread> {
     const writing: CodeThread[] = [];
     for (const active of this.#active.values()) {
@@ -6331,6 +6370,172 @@ class RuntimeTurnController implements CodeOperationTurnPort {
       return receipt === undefined
         ? { status: "unavailable" }
         : { status: "approved", approvalId: receipt.approvalId };
+    } catch {
+      // Host time recovery refuses to mint approvals; the change stays refused.
+      return { status: "unavailable" };
+    }
+  }
+
+  /**
+   * The approvals for one agent `create` below Full access. Octant's own tools
+   * show no card outside Strict (maintainer decision, 2026-12-07): there the
+   * host mints the push's and the pull request's one-use approvals without
+   * asking, each bound exactly as `#askPullRequestApproval` binds one, so
+   * `#authorize` still checks each command against its own receipt. That path
+   * covers only a fast-forward push of the thread's own branch, never its
+   * base. Under Strict, or where Strict cannot be read, one card names every
+   * act, and the person's answer mints one approval per command.
+   */
+  async #askPullRequestCreateApproval(
+    active: ActiveTurn,
+    commands: PullRequestCreateCommands,
+    signal?: AbortSignal,
+  ): Promise<
+    | {
+        readonly status: "approved";
+        readonly push?: CodeApprovalId;
+        readonly create: CodeApprovalId;
+        readonly labels?: CodeApprovalId;
+      }
+    | { readonly status: "denied" | "cancelled" | "expired" | "unavailable" | "too-large" }
+  > {
+    const store = this.#approvalStore;
+    if (store === undefined) return { status: "unavailable" };
+    const create = commands.create;
+    const thread = this.#options.persistence.readCodeThread(create.threadId);
+    const checkout = this.#options.persistence.readCodeCheckout(create.checkoutId);
+    const sameScope = (command: { readonly threadId: unknown; readonly checkoutId: unknown }) =>
+      String(command.threadId) === String(create.threadId) &&
+      String(command.checkoutId) === String(create.checkoutId);
+    if (
+      thread === undefined ||
+      checkout === undefined ||
+      String(thread.id) !== String(active.thread.id) ||
+      thread.checkoutId !== checkout.id ||
+      thread.lifecycle !== "active" ||
+      checkout.availability !== "available" ||
+      (commands.push !== undefined && !sameScope(commands.push)) ||
+      (commands.labels !== undefined && !sameScope(commands.labels)) ||
+      !(await this.#options.windowAccess.canAccessProject(active.windowId, thread.projectId))
+    ) {
+      return { status: "unavailable" };
+    }
+    const push = commands.push;
+    // A create from a named head pushes and opens that branch only when the
+    // host finds it checked out in a worktree of this repository; its
+    // worktree is named on the card.
+    const head =
+      create.headBranch === undefined || create.headBranch === thread.deliveryTarget.branchIntent
+        ? thread.deliveryTarget.branchIntent
+        : create.headBranch;
+    let namedWorktree: string | undefined;
+    let namedDefault = false;
+    if (head !== thread.deliveryTarget.branchIntent) {
+      if (
+        active.serverTools !== undefined ||
+        active.serverPlacement !== undefined ||
+        this.#service === undefined
+      )
+        return { status: "unavailable" };
+      const held = await this.#service.readNamedHead(
+        thread,
+        active.checkoutRoot,
+        head,
+        undefined,
+        signal,
+      );
+      if (held.status !== "checked-out") return { status: "unavailable" };
+      namedWorktree = held.worktreeRoot;
+      namedDefault = held.defaultBranch;
+    }
+    if (head === thread.deliveryTarget.proposedBaseBranch || head === create.baseBranch)
+      return { status: "unavailable" };
+    if (push !== undefined) {
+      const ref = `refs/heads/${head}`;
+      if (push.force !== undefined || push.localRef !== ref || push.remoteRef !== ref) {
+        return { status: "unavailable" };
+      }
+    }
+    // A push of a named head that is the default branch follows the
+    // default-branch rule: with the Project's switch off the person answers
+    // for this one act at every level; with it on, it asks below Full access.
+    const pushesDefault = push !== undefined && namedDefault;
+    const switchOn = this.#options.projectForgeChoices?.(thread).defaultBranchPush === true;
+    const fullAccess =
+      activeTurnLevel(
+        active,
+        this.#effectiveThread(active.windowId, active.thread.id)?.executionPolicy ??
+          active.thread.executionPolicy,
+      ) === "full-access";
+    const asks = this.#strict(active.thread.id) || (pushesDefault && (!switchOn || !fullAccess));
+    const ordered = [
+      ...(push === undefined ? [] : [push]),
+      create,
+      ...(asks && commands.labels !== undefined ? [commands.labels] : []),
+    ];
+    const bound: Array<{
+      readonly effect: CodeOperationApprovalRequest["effect"];
+      readonly contextDigest: string;
+      readonly wording: ReturnType<typeof approvalWording>;
+    }> = [];
+    for (const command of ordered) {
+      const context = await approvalContext(this.#options, command, thread, checkout);
+      if (context === undefined) return { status: "unavailable" };
+      const effect: CodeOperationApprovalRequest["effect"] = { kind: "operation", command };
+      bound.push({
+        effect,
+        contextDigest: approvalContextDigest(context),
+        wording: approvalWording(effect, thread, checkout, context.pullRequestTarget),
+      });
+    }
+    if (asks) {
+      const scope = bound[0]?.wording.scope ?? "";
+      const shown = [
+        push === undefined
+          ? "Open this pull request?"
+          : "Push this branch and open a pull request?",
+        boundApprovalDetail(
+          [
+            ...(namedWorktree === undefined
+              ? []
+              : [
+                  `Branch ${head}, checked out at ${namedWorktree}${pushesDefault ? ", is the repository's default branch" : ""}`,
+                ]),
+            ...bound.map((entry) => `${entry.wording.message}\n${entry.wording.effectDetail}`),
+            scope,
+          ].join("\n\n"),
+        ),
+      ].join("\n");
+      const summary = boundProviderSummary(shown);
+      if (summary === undefined) return { status: "unavailable" };
+      // The approval authorizes the full title and body, so the person must be
+      // able to read all of it.
+      if (summary !== shown.trim()) return { status: "too-large" };
+      const outcome = await this.#askToolApproval(active, summary, undefined, signal);
+      if (outcome !== "approved") return { status: outcome };
+    }
+    try {
+      const ids = bound.map(
+        (entry) =>
+          store.issue({
+            windowId: active.windowId,
+            effect: entry.effect,
+            contextDigest: entry.contextDigest,
+          })?.approvalId,
+      );
+      if (ids.some((id) => id === undefined)) return { status: "unavailable" };
+      const [first, second, third] = ids;
+      const pushId = push === undefined ? undefined : first;
+      const createId = push === undefined ? first : second;
+      const labelsId =
+        asks && commands.labels !== undefined ? (push === undefined ? second : third) : undefined;
+      if (createId === undefined) return { status: "unavailable" };
+      return {
+        status: "approved",
+        create: createId,
+        ...(pushId === undefined ? {} : { push: pushId }),
+        ...(labelsId === undefined ? {} : { labels: labelsId }),
+      };
     } catch {
       // Host time recovery refuses to mint approvals; the change stays refused.
       return { status: "unavailable" };
@@ -7412,7 +7617,35 @@ class RuntimeTurnController implements CodeOperationTurnPort {
           },
           pullRequestApproval: {
             request: (command, signal) => this.#askPullRequestApproval(active, command, signal),
+            requestCreate: (commands, signal) =>
+              this.#askPullRequestCreateApproval(active, commands, signal),
           },
+          // A server thread's Git runs on its server, which this host's Git
+          // cannot read; `create` then pushes and lets Git answer.
+          remoteBranchHead: async (input, signal) =>
+            active.serverTools !== undefined || active.serverPlacement !== undefined
+              ? { status: "unavailable" }
+              : this.#git.remoteHead(
+                  {
+                    checkoutRoot: active.checkoutRoot,
+                    remote: input.remote,
+                    remoteRef: input.remoteRef,
+                    executionPolicy: active.thread.executionPolicy,
+                  },
+                  signal,
+                ),
+          // A server thread's repository is on its server; a named head is
+          // not built there and fails closed.
+          branchWorktree: async (branch, signal) =>
+            active.serverTools !== undefined || active.serverPlacement !== undefined
+              ? { status: "unavailable" }
+              : service.readNamedHead(
+                  active.thread,
+                  active.checkoutRoot,
+                  branch,
+                  undefined,
+                  signal,
+                ),
           standingMerge: () => {
             const current = this.#effectiveThread(active.windowId, active.thread.id);
             return current === undefined
@@ -7646,7 +7879,8 @@ class RuntimeTurnController implements CodeOperationTurnPort {
           ...(this.#options.recordExternalContentIngestion === undefined
             ? {}
             : { recordExternalContentIngestion: this.#options.recordExternalContentIngestion }),
-          executeOperation: (windowId, command) => service.execute(windowId, command),
+          executeOperation: (windowId, command, scope) =>
+            service.execute(windowId, command, scope === undefined ? {} : scope),
           terminal: {
             read: (windowId, input) => service.readTerminal(windowId, input),
             interrupt: (windowId, input) => service.interruptTerminal(windowId, input),
@@ -10067,7 +10301,31 @@ function codeOperationGitPort(git: GitService): CodeOperationGitPort {
         })),
       }),
     push: (input) => git.push(input),
+    branchWorktree: (input) =>
+      git.branchWorktree(input.checkoutRoot, input.branch, undefined, input.remote),
     switchBranch: (input) => git.switchBranch(input),
+    pull: async (input) => {
+      const result = await git.pull(input);
+      if (result.status !== "rejected") return result;
+      // A pull names only refusals the pane can explain: a branch the remote
+      // lacks, one that diverged, or a checkout that changed or holds no
+      // branch since the person looked.
+      switch (result.reason) {
+        case "remote-unavailable":
+        case "no-remote-branch":
+          return { status: "rejected", reason: "no-remote-branch" };
+        case "not-fast-forward":
+        case "index-locked":
+        case "invalid-remote":
+          return { status: "rejected", reason: result.reason };
+        case "detached-head":
+        case "unborn-head":
+        case "invalid-branch":
+          return { status: "rejected", reason: "invalid-branch" };
+        default:
+          return { status: "rejected", reason: "stale-state" };
+      }
+    },
     unstage: (input) => git.unstage(input),
     checkpoint: (input) => git.checkpoint(input),
     restoreCheckpoint: (input) => git.restoreCheckpoint(input),

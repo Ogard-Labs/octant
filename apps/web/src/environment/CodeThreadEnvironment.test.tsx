@@ -499,6 +499,87 @@ describe("CodeThreadEnvironment", () => {
     expect(onOpenThreadPullRequest).toHaveBeenCalledTimes(1);
   });
 
+  it("says how many commits the branch is behind and pulls it on the person's click", async () => {
+    const onPull = vi
+      .fn()
+      .mockResolvedValueOnce({
+        status: "refused",
+        message: "This branch and its remote have both moved on.",
+      })
+      .mockResolvedValueOnce({ status: "ok" });
+    const client = projectClient({ ...readyObservation(), commitsBehind: 3 });
+    render(
+      <CodeThreadEnvironment
+        environmentOpen
+        onPull={onPull}
+        project={codeProject()}
+        projectClient={client}
+        tab={codeTab()}
+      >
+        <div />
+      </CodeThreadEnvironment>,
+    );
+    await openEnvironment();
+    expect(screen.getByText("3 commits behind")).toBeVisible();
+
+    fireEvent.click(screen.getByRole("button", { name: "Pull" }));
+    await waitFor(() =>
+      expect(screen.getByText("This branch and its remote have both moved on.")).toBeVisible(),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Pull" }));
+    await waitFor(() => expect(onPull).toHaveBeenCalledTimes(2));
+    await waitFor(() =>
+      expect(screen.queryByText("This branch and its remote have both moved on.")).toBeNull(),
+    );
+    // Each pull reads the checkout again, so the count follows what Git did.
+    expect(vi.mocked(client.environmentForThread).mock.calls.length).toBeGreaterThan(1);
+  });
+
+  it("says so, and sent nothing, when Pull could not load", async () => {
+    const onPull = vi.fn(async () => {
+      throw new Error("Failed to fetch dynamically imported module");
+    });
+    render(
+      <CodeThreadEnvironment
+        environmentOpen
+        onPull={onPull}
+        project={codeProject()}
+        projectClient={projectClient({ ...readyObservation(), commitsBehind: 1 })}
+        tab={codeTab()}
+      >
+        <div />
+      </CodeThreadEnvironment>,
+    );
+    await openEnvironment();
+    fireEvent.click(screen.getByRole("button", { name: "Pull" }));
+    expect(
+      await screen.findByText("Pull could not load. Check the connection and try again."),
+    ).toBeVisible();
+  });
+
+  it("names a paused background fetch, and draws no behind row when nothing is behind", async () => {
+    render(
+      <CodeThreadEnvironment
+        environmentOpen
+        onPull={vi.fn()}
+        project={codeProject()}
+        projectClient={projectClient({
+          ...readyObservation(),
+          commitsBehind: 0,
+          backgroundFetchStopped: "auth-failed",
+        })}
+        tab={codeTab()}
+      >
+        <div />
+      </CodeThreadEnvironment>,
+    );
+    await openEnvironment();
+    expect(screen.queryByRole("button", { name: "Pull" })).toBeNull();
+    expect(
+      screen.getByText("Background fetch paused: the remote refused Git's credentials."),
+    ).toBeVisible();
+  });
+
   it("opens Review from View changes without leaving the thread surface", async () => {
     const onOpenChanges = vi.fn();
     render(

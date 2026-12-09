@@ -37,6 +37,7 @@ const correlationId = "44444444-4444-4444-8444-444444444444";
 const nowIso = "2026-07-29T09:00:00.000Z";
 const nowMs = Date.parse(nowIso);
 const ORIGIN = "https://mac.example.test";
+const SECOND_ORIGIN = "https://192.168.1.20:8443";
 const CLIENT_HELLO = {
   webBuildVersion: "0.1.0",
   supportedProtocolRange: { min: 1, max: 1 },
@@ -681,6 +682,59 @@ describe("RemoteProtocolService pairing claim and status", () => {
 });
 
 describe("RemoteProtocolService negotiation", () => {
+  it("a hello on the second address names that address as its origin", () => {
+    const fx = createFixture();
+    const hello = fx.service.issueHostHello({}, SECOND_ORIGIN);
+    expect(hello.remoteOrigin).toBe(SECOND_ORIGIN);
+    expect(verifyHostHello(fx, hello)).toBe(true);
+    expect(fx.service.issueHostHello().remoteOrigin).toBe(ORIGIN);
+  });
+
+  it("a device paired on the first address signs in on the second", () => {
+    const fx = createFixture();
+    const { device: registered } = pairDevice(fx, deviceKeypair());
+    const challenge = fx.proofService.issueChallenge({
+      hostId,
+      deviceId: registered.deviceId,
+      credentialGeneration: registered.credentialGeneration,
+    });
+    const hello = fx.service.issueHostHello({}, SECOND_ORIGIN);
+    const negotiated = fx.service.negotiate({
+      sourceClass: "lan-private",
+      request: negotiateRequest(challenge.challengeId, registered.deviceId, hello.nonce, {
+        origin: SECOND_ORIGIN,
+      }),
+      arrivedOrigin: SECOND_ORIGIN,
+    });
+    expect(negotiated.origin).toBe(SECOND_ORIGIN);
+    expect(registered.origin).toBe(ORIGIN);
+  });
+
+  it("a sign-in naming an origin the host does not serve is refused", () => {
+    const fx = createFixture();
+    const { device: registered } = pairDevice(fx, deviceKeypair());
+    const signIn = (origin: string) => {
+      const challenge = fx.proofService.issueChallenge({
+        hostId,
+        deviceId: registered.deviceId,
+        credentialGeneration: registered.credentialGeneration,
+      });
+      const hello = fx.service.issueHostHello({}, SECOND_ORIGIN);
+      return () =>
+        fx.service.negotiate({
+          sourceClass: "lan-private",
+          request: negotiateRequest(challenge.challengeId, registered.deviceId, hello.nonce, {
+            origin,
+          }),
+          arrivedOrigin: SECOND_ORIGIN,
+        });
+    };
+    // Neither an origin the host never served nor another of its own origins
+    // passes on the address the request arrived on.
+    expect(signIn("https://elsewhere.example.test")).toThrow(RemoteProtocolError);
+    expect(signIn(ORIGIN)).toThrow(RemoteProtocolError);
+  });
+
   it("negotiates the highest mutual version and records challenge-bound signed facts", () => {
     const fx = createFixture();
     const device = deviceKeypair();

@@ -76,7 +76,10 @@ export type ContextDependencies = Pick<ServerStart, "persistence"> &
     | "onWindowRevoked"
   > &
   Pick<AgentRunsWiring, "capacityScheduler"> &
-  Pick<HarnessWiring, "nativeHarnessHooks" | "hostShield" | "observeTurnEnded"> &
+  Pick<
+    HarnessWiring,
+    "nativeHarnessHooks" | "hostShield" | "observeTurnEnded" | "observeEveryTurnEnd"
+  > &
   Pick<HarnessStateWiring, "serverProjectStore"> &
   Pick<IntegrationsWiring, "agentMessageProjection"> &
   Pick<WorkspaceWiring, "contextHarness" | "projectService" | "spendCeilingService"> &
@@ -149,6 +152,7 @@ export function wireContext(deps: ContextDependencies) {
     nativeHarnessHooks,
     hostShield,
     observeTurnEnded,
+    observeEveryTurnEnd,
     persistence,
     projectService,
     providerRuntimeRegistry,
@@ -624,6 +628,14 @@ export function wireContext(deps: ContextDependencies) {
     });
     idleCompactions.turnEnded({ subject, endedAt: turn.endedAt, windowId: scope.windowId });
     turnEndCompactions.turnEnded({ subject, turnKey: turn.endedAt, windowId: scope.windowId });
+  });
+  // A recording the agent started and did not stop ends with its turn, also
+  // one that ended with no summary (its runtime threw or the provider died).
+  observeEveryTurnEnd((scope) => {
+    browserAutomationService.endAgentRecordings(
+      scope.windowId,
+      decodeBrowserThreadId(String(scope.threadId)),
+    );
   });
   const readBrowserAvailability = (windowId: WindowId, threadId: string) => {
     const code = persistence.readCodeThread(decodeCodeThreadId(threadId));

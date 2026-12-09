@@ -52,6 +52,49 @@ function setup(store: RemoteDeviceKeyStore, available = true) {
   return { fetch, pinnedFetch, pinnedTransport, platformFetch };
 }
 
+describe("the phone reaching a computer on another of its addresses", () => {
+  const LAN = "https://192.168.1.20:8443";
+  const trust: ListenerOriginTrust = { current: { kind: "pinned", pin: PIN } };
+
+  function phoneWithRoutes() {
+    const dialled: Array<string> = [];
+    const pinnedTransport = vi.fn<PinnedListenerTransportPort>(({ origin }) => ({
+      status: "available",
+      fetch: async (input) => {
+        dialled.push(String(input));
+        if (origin === PINNED_ORIGIN) throw new ListenerUnreachable("reach");
+        return new Response(origin);
+      },
+    }));
+    const fetch = createMobileListenerFetch({
+      deviceKeyStore: storeWith({ [PINNED_ORIGIN]: trust }),
+      pinnedTransport,
+      platformFetch: vi.fn(async () => new Response("platform")),
+      routesFor: async (origin) =>
+        origin === PINNED_ORIGIN || origin === LAN
+          ? { primary: PINNED_ORIGIN, routes: [PINNED_ORIGIN, LAN] }
+          : undefined,
+    });
+    return { fetch, dialled, pinnedTransport };
+  }
+
+  it("reaches the computer on its second address when the paired one does not answer", async () => {
+    const phone = phoneWithRoutes();
+    const response = await phone.fetch(`${PINNED_ORIGIN}/api/remote/hello`);
+    await expect(response.text()).resolves.toBe(LAN);
+    expect(phone.dialled).toEqual([`${PINNED_ORIGIN}/api/remote/hello`, `${LAN}/api/remote/hello`]);
+    // Every route is held to the one pin the pairing recorded.
+    for (const [call] of phone.pinnedTransport.mock.calls) expect(call.trust).toBe(trust);
+  });
+
+  it("sends a request on another of the computer's addresses to that address alone", async () => {
+    const phone = phoneWithRoutes();
+    const response = await phone.fetch(`${LAN}/api/chat/threads`);
+    await expect(response.text()).resolves.toBe(LAN);
+    expect(phone.dialled).toEqual([`${LAN}/api/chat/threads`]);
+  });
+});
+
 describe("the phone's session fetch", () => {
   it("persists only the listener trust and refuses a late response after the device key is forgotten", async () => {
     const store = createInMemoryDeviceKeyStore();

@@ -6,6 +6,7 @@ import {
   authorizeRemoteAccessPause,
   classifyRemoteAction,
   classifyRemoteListenerAddress,
+  privateListenerAddresses,
   remoteListenerOrigin,
   deviceRegistrationDeadline,
   evaluateDeviceRegistration,
@@ -527,4 +528,23 @@ describe("remote access policy", () => {
       evaluateSession({ now: -1, issuedAt: 0, idleExpiresAt: 300, absoluteExpiresAt: 400 }),
     ).toEqual({ kind: "expired", reason: "clock-skew" });
   });
+});
+
+it("finds every private LAN and Tailscale address and skips loopback, link-local and public ones", () => {
+  const nic = (address: string, internal = false) => ({ address, family: "x", internal });
+  expect(
+    privateListenerAddresses({
+      lo0: [nic("127.0.0.1", true), nic("::1", true)],
+      en0: [nic("192.168.1.20"), nic("fe80::1c2:3%en0"), nic("FE80::1"), nic("fd12:3456::7")],
+      en1: [nic("169.254.3.4"), nic("203.0.113.9"), nic("10.0.0.5")],
+      utun4: [nic("100.101.102.103"), nic("fd7a:115c:a1e0::1234")],
+      bridge0: [nic("192.168.1.20")],
+    }),
+  ).toEqual([
+    { address: "192.168.1.20", addressClass: "lan-private" },
+    { address: "fd12:3456::7", addressClass: "lan-private" },
+    { address: "10.0.0.5", addressClass: "lan-private" },
+    { address: "100.101.102.103", addressClass: "tailscale" },
+    { address: "fd7a:115c:a1e0::1234", addressClass: "tailscale" },
+  ]);
 });

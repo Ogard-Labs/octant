@@ -20,7 +20,7 @@ const LazyCodeSubmodulesSection = lazy(() =>
 );
 
 type GitObservation = Extract<CodeOperationResult, { readonly kind: "git-observed" }>;
-type ApprovalAction = "stage" | "unstage" | "discard" | "commit" | "push";
+type ApprovalAction = "stage" | "unstage" | "discard" | "commit" | "pull" | "push";
 
 /**
  * Git reports a two-character porcelain code. A person reads a word, so the
@@ -50,6 +50,11 @@ export interface CodeGitPaneProps {
     command: Parameters<CodeClient["executeOperation"]>[0],
   ) => Promise<CodeApprovalId | undefined>;
   readonly scope: { readonly checkoutId: CodeCheckoutId; readonly threadId: CodeThreadId };
+  /**
+   * Whether the thread runs under Strict. A pull asks first only under
+   * Strict below Full access; absent counts as Strict.
+   */
+  readonly strict?: boolean;
   /** Reachable Git repositories when this thread spans multiple repositories. */
   readonly repositories?: ReadonlyArray<CodeRepositoryOption>;
   readonly onSelectRepository?: (checkoutId: CodeCheckoutId) => void;
@@ -101,6 +106,10 @@ export function CodeGitPane(props: CodeGitPaneProps) {
 
   const authorization = async (command: Parameters<CodeClient["executeOperation"]>[0]) => {
     if (props.executionPolicy === "full-access") return { kind: "full-access" } as const;
+    // The person's own pull is fast-forward only and needs no card outside
+    // Strict (maintainer decision, 2026-12-07); the host checks the same.
+    if (command.kind === "pull-git" && props.strict === false && props.executionPolicy !== "plan")
+      return { kind: "full-access" } as const;
     if (!decidesCodeEffectsByApproval(props.executionPolicy)) return undefined;
     const approvalId = await props.requestApproval?.(command);
     return approvalId === undefined ? undefined : ({ kind: "approved", approvalId } as const);
@@ -129,13 +138,17 @@ export function CodeGitPane(props: CodeGitPaneProps) {
         if (action === "commit") setCommitMessage("");
       } else if (result.kind === "git-mutation-state")
         setFailure(
-          result.state === "rejected" && result.reason === "identity-missing"
-            ? `${label} needs an identity: set your name and email in Settings → Your profile, or add user.name and user.email to the checkout.`
-            : result.state === "failed" && result.unconfirmed === true
-              ? `${label} may have reached the remote: the connection ended before Git confirmed it. Refresh to check the remote branch before pushing again.`
-              : result.state === "failed" && result.detail !== undefined
-                ? `${label} failed. ${result.detail}`
-                : `${label} ${result.state}. Refresh checkout state before retrying.`,
+          result.state === "rejected" && result.reason === "not-fast-forward"
+            ? "Pull refused: this branch and its remote have both moved on. Merge or rebase it yourself; nothing was changed."
+            : result.state === "rejected" && result.reason === "no-remote-branch"
+              ? "Pull refused: the remote has no branch with this name."
+              : result.state === "rejected" && result.reason === "identity-missing"
+                ? `${label} needs an identity: set your name and email in Settings → Your profile, or add user.name and user.email to the checkout.`
+                : result.state === "failed" && result.unconfirmed === true
+                  ? `${label} may have reached the remote: the connection ended before Git confirmed it. Refresh to check the remote branch before pushing again.`
+                  : result.state === "failed" && result.detail !== undefined
+                    ? `${label} failed. ${result.detail}`
+                    : `${label} ${result.state}. Refresh checkout state before retrying.`,
         );
       else {
         setLastResult(`${label} requested. Waiting for the checkout to refresh.`);
@@ -415,6 +428,25 @@ export function CodeGitPane(props: CodeGitPaneProps) {
             variant="secondary"
           >
             Push exact branch
+          </OctantButton>
+          <OctantButton
+            disabled={busy || head.kind !== "branch"}
+            onClick={() => {
+              if (head.kind !== "branch") return;
+              void execute("pull", [], {
+                kind: "pull-git",
+                operationId: props.createOperationId(),
+                gitOperationId: props.createGitOperationId(),
+                expectedHeadOid: head.oid,
+                expectedStateToken: props.observation.stateToken,
+                ...props.scope,
+              });
+            }}
+            size="sm"
+            type="button"
+            variant="secondary"
+          >
+            Pull
           </OctantButton>
         </div>
       )}

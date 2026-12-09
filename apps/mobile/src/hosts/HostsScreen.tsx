@@ -24,6 +24,7 @@ import { mobileSpacing, mobileTypography } from "../theme/tokens";
 import type { MobileIconName } from "../ui/IconButton";
 import { ListRow, ListSection } from "../ui/NativeChrome";
 import { AccessActivityPanel } from "./AccessActivityPanel";
+import { ConnectionDiagnosisPanel } from "./ConnectionDiagnosisPanel";
 import { ConnectorSignInPanel } from "./ConnectorSignInPanel";
 import { createExpoPhoneUnlockKey } from "./expoOwnerUnlockPorts";
 import { GuestHubPanel, GuestHubRefusals } from "./GuestHubPanel";
@@ -466,6 +467,15 @@ export function HostsScreen(props: {
                       />
                     )}
                   </ListSection>
+                  {status?.diagnosis !== undefined &&
+                  (status.kind === "unavailable" ||
+                    status.kind === "unauthorized" ||
+                    status.kind === "incompatible") ? (
+                    <ConnectionDiagnosisPanel
+                      diagnosis={status.diagnosis}
+                      testID={`mobile-host-diagnosis-${host.hostId}`}
+                    />
+                  ) : null}
                   {keyNotDeleted || removeFailed || notificationKeyKept ? removalNotices : null}
                   <View style={styles.hostPanels}>
                     {environment.kind === "live" && status?.kind === "ready" ? (

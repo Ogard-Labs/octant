@@ -1,6 +1,13 @@
 import {
+  BROWSER_RECORDING_ENCODER_PAGE,
+  BROWSER_RECORDING_ENCODER_URL,
+  BrowserPairedControl,
+  BrowserRecordingVideo,
+  dispatchPairedInputEvent,
+  type PairedControlPage,
   captureBrowserFeedbackPoint,
   pickReadsAddress,
+  startBrowserRecordingEncoder,
   releasesPickHold,
   normalizeNavigationUrl,
   onThisComputerOrNetwork,
@@ -11,6 +18,8 @@ import {
   awaitQuietPage,
   BrowserRecordingFrames,
   browserRecordingFrameKept,
+  browserRecordingFrameSize,
+  browserRecordingLimits,
   answerBrowserDialog,
   BROWSER_SETTLE_CAP_MS,
   BROWSER_SHADOW_HOP,
@@ -50,6 +59,7 @@ import type {
   BrowserDialogAnswer,
   BrowserDialogReport,
   BrowserEmulationReport,
+  BrowserRecordingTruncation,
 } from "@octant/contracts/browser-automation";
 import {
   DEFAULT_BROWSER_PAGE_SCRIPT_TIMEOUT_MS,
@@ -65,8 +75,7 @@ import {
 import {
   DEFAULT_BROWSER_WAIT_MS,
   MAX_BROWSER_AUDIT_FINDINGS_PER_RULE,
-  MAX_BROWSER_RECORDING_EDGE,
-  MAX_BROWSER_RECORDING_MS,
+  DEFAULT_BROWSER_RECORDING_FRAME_RATE,
   MAX_BROWSER_SCREENSHOT_DATA_URL_CHARACTERS,
 } from "@octant/contracts/browser-automation";
 import {
@@ -74,6 +83,14 @@ import {
   MAX_BROWSER_DIAGNOSTIC_TEXT_CHARACTERS,
 } from "@octant/contracts/browser-automation";
 import { browserDownloadHoldRoot, prepareBrowserDownloadHoldRoot } from "@octant/host-runtime";
+import {
+  MAX_PAIRED_BROWSER_FRAME_HEIGHT,
+  MAX_PAIRED_BROWSER_FRAME_BYTES,
+  MAX_PAIRED_BROWSER_FRAME_WIDTH,
+  PairedBrowserDocumentVersion,
+  type PairedBrowserNativeCommand,
+  type PairedBrowserNativeResult,
+} from "@octant/contracts/paired-browser-control";
 import {
   DownloadFolderWatch,
   PlaywrightDownloadHold,
@@ -87,7 +104,9 @@ import {
   BrowserWaitTimedOutError,
   type BrowserPickRead,
   type BrowserPointObservation,
+  type BrowserRecordingHandOff,
   type BrowserRuntimeRecording,
+  type BrowserRuntimeWatchFrame,
   type BrowserRuntimeObservation,
   type BrowserRuntimePort,
   type BrowserRuntimeAction,
@@ -96,6 +115,7 @@ import {
   type BrowserSecretTypeRequest,
   type BrowserSecretTypeResult,
   type BrowserTargetInspection,
+  type BrowserRecordingEndedListener,
 } from "./browserRuntimePort";
 import {
   persistProcessReceipt,
@@ -195,6 +215,12 @@ export interface PlaywrightPagePort {
   on?(event: "download", listener: (download: PlaywrightDownloadPort) => void): void;
   /** The page closed; the navigation guard's protocol session ends with it. */
   on?(event: "close", listener: () => void): void;
+  /**
+   * A file chooser opened. Only a paired device's hold listens: while it
+   * does, the page's choosers wait for the device's file.
+   */
+  on?(event: "filechooser", listener: (chooser: PlaywrightFileChooserPort) => void): void;
+  off?(event: "filechooser", listener: (chooser: PlaywrightFileChooserPort) => void): void;
   locator(selector: string): {
     evaluate<T, Argument = void>(
       expression: (element: Element, argument: Argument) => T,
@@ -259,6 +285,12 @@ export type PlaywrightDocumentPort = Pick<
   | "$"
 >;
 
+export interface PlaywrightFileChooserPort {
+  isMultiple(): boolean;
+  setFiles(files: ReadonlyArray<string>): Promise<void>;
+  element(): { getAttribute(name: string): Promise<string | null> };
+}
+
 export interface PlaywrightElementPort {
   contentFrame(): Promise<PlaywrightDocumentPort | null>;
 }
@@ -288,6 +320,12 @@ export interface PlaywrightContextPort {
     handler: (route: {
       abort(): Promise<unknown>;
       continue(): Promise<unknown>;
+      /** Only the recording encoder's own page is ever answered this way. */
+      fulfill?(response: {
+        readonly status: number;
+        readonly contentType: string;
+        readonly body: string;
+      }): Promise<unknown>;
       request(): {
         url(): string;
         isNavigationRequest(): boolean;
@@ -310,7 +348,11 @@ export interface PlaywrightContextPort {
 }
 
 export interface PlaywrightBrowserPort {
-  newContext(options?: { readonly ignoreHTTPSErrors: true }): Promise<PlaywrightContextPort>;
+  newContext(options?: {
+    readonly ignoreHTTPSErrors?: true;
+    /** The recording encoder's context: no network at all. */
+    readonly offline?: true;
+  }): Promise<PlaywrightContextPort>;
   /**
    * A browser-scoped protocol session: the only channel that sees an
    * out-of-process frame's or a popup's redirect hops, which neither a page
@@ -437,14 +479,31 @@ interface OwnedRuntimeContext {
   readonly downloads: PlaywrightDownloadHold;
   /** The agent's recording of the tab in front, between `record-start` and `record-stop`. */
   recording?: PlaywrightRecording | undefined;
+  /**
+   * A `record-start` still being answered. A hand-off that begins meanwhile
+   * marks it, and the start, once answered, ends the recording at once with
+   * that hand-off and gives it to `answer`, so no frame the page paints once
+   * it is the person's is kept and no screencast runs on through the hand-off.
+   */
+  startingRecording?: StartingRecording | undefined;
 }
+
+interface StartingRecording {
+  handOff?: BrowserRecordingHandOff;
+  answer?: (recording: Promise<BrowserRuntimeRecording>) => void;
+}
+
+/** A device's hold and its watchers share one picture of the page for this long: 30 a second. */
+const PAIRED_FRAME_REUSE_MS = 1_000 / 30;
+/** The origin and policy version of a page whose origin cannot be told. */
+const UNKNOWN_PAIRED_ORIGIN = "unknown";
 
 /** How long starting a recording waits for the page's first frame. */
 const FIRST_FRAME_WAIT_MS = 2_000;
 
 /**
  * One recording: the page's own screencast on a protocol session of its own,
- * the frames it kept, and the timer that stops it at the duration bound.
+ * the frames it took, and the encoder page that turns them into a video.
  */
 interface PlaywrightRecording {
   /** The tab the recording started on, and the only one it shows. */
@@ -459,12 +518,16 @@ interface PlaywrightRecording {
    */
   readonly endCollection: (atMs: number, reason?: RecordingCut) => RecordingEnd;
   readonly frames: BrowserRecordingFrames;
+  readonly video: BrowserRecordingVideo;
+  /** Closes the encoder page's own context. */
+  readonly closeEncoder: () => Promise<void>;
   readonly session: PlaywrightProtocolSessionPort;
-  readonly timer: ReturnType<typeof setTimeout>;
   /** Settles once every frame that arrived so far has been looked at. */
   readonly settled: () => Promise<void>;
   /** Take no further frame from the screencast; those already received still finish. */
   readonly stopReceiving: () => void;
+  /** Tells listeners the recording stopped on its own, before its stop. */
+  readonly endedEarly: (reason: BrowserRecordingTruncation) => void;
 }
 
 /**
@@ -472,7 +535,7 @@ interface PlaywrightRecording {
  * would see it only in a frame of the new size, which the page may paint only
  * after the call moved on to another page, or never before the stop.
  */
-type RecordingCut = "tab-changed" | "viewport-changed";
+type RecordingCut = "tab-changed" | "viewport-changed" | BrowserRecordingHandOff;
 
 interface RecordingEnd {
   readonly atMs: number;
@@ -530,6 +593,27 @@ export class PlaywrightBrowserRuntime implements BrowserRuntimePort {
   readonly #downloadWatch: DownloadFolderWatch;
   readonly #emulation = new WeakMap<PlaywrightPagePort, PageEmulation>();
   readonly #processExitListeners = new Set<() => void>();
+  readonly #recordingEndedListeners = new Set<BrowserRecordingEndedListener>();
+  /** A paired device's hold on a headless page; see `pairedControl`. */
+  readonly #paired = new BrowserPairedControl({ page: (command) => this.#pairedPage(command) });
+  readonly #pairedSessions = new WeakMap<
+    PlaywrightPagePort,
+    Promise<PlaywrightProtocolSessionPort>
+  >();
+  /**
+   * The device's own inputs and file choices on a page. The engine counts
+   * them on the lease too, and a page whose count runs ahead of the lease's
+   * was used by someone else: the server takes a headless page back for a
+   * window's action, so only the device moves this one. They are kept per
+   * context, as the lease is: a tab the page opens then reads as a page
+   * outside the held document, not as a lease that silently stopped.
+   */
+  readonly #pairedInputs = new WeakMap<OwnedRuntimeContext, number>();
+  /** One picture of a page at a time, shared by a device's hold and its watchers. */
+  readonly #pairedFrames = new WeakMap<
+    PlaywrightPagePort,
+    { readonly at: number; readonly bytes: Promise<Uint8Array> }
+  >();
   #browser: PlaywrightBrowserPort | undefined;
   #launching: Promise<PlaywrightBrowserPort> | undefined;
   #launchGeneration = 0;
@@ -999,6 +1083,229 @@ export class PlaywrightBrowserRuntime implements BrowserRuntimePort {
     }
   }
 
+  /**
+   * A person-paired device's hold on a headless page: the page's picture and
+   * the device's touch, scroll, key, text and composition input, through the
+   * same engine and debugger commands as the desktop's native page. The
+   * server decides who holds the page; this only serves the lease it names.
+   */
+  pairedControl = async (
+    command: PairedBrowserNativeCommand,
+    signal: AbortSignal,
+  ): Promise<PairedBrowserNativeResult> => {
+    // A page whose origin cannot be told (the browser's own error page) is
+    // never offered or held; a lease already held reads it as outside its
+    // document.
+    if (
+      (command.operation === "inspect" || command.operation === "claim") &&
+      this.#pairedPageOf(command.contextId)?.target.origin === UNKNOWN_PAIRED_ORIGIN
+    ) {
+      return { status: "refused" };
+    }
+    return this.#paired.execute(command, signal);
+  };
+
+  #pairedPage(command: PairedBrowserNativeCommand): PairedControlPage | undefined {
+    return this.#pairedPageOf(command.contextId);
+  }
+
+  #pairedPageOf(contextId: BrowserContextId): PairedControlPage | undefined {
+    const owned = this.#contexts.get(contextId);
+    const page = owned?.page;
+    const tab = owned?.tabs.find((entry) => entry.page === page);
+    if (owned === undefined || page === undefined || tab === undefined) return undefined;
+    let origin: string;
+    try {
+      origin = new URL(page.url()).origin;
+    } catch {
+      origin = UNKNOWN_PAIRED_ORIGIN;
+    }
+    if (origin === "null") origin = UNKNOWN_PAIRED_ORIGIN;
+    const size = page.viewportSize() ?? { width: 1280, height: 720 };
+    const viewport = {
+      width: Math.min(MAX_PAIRED_BROWSER_FRAME_WIDTH, Math.max(1, Math.round(size.width))),
+      height: Math.min(MAX_PAIRED_BROWSER_FRAME_HEIGHT, Math.max(1, Math.round(size.height))),
+    };
+    const digest = (value: string) => createHash("sha256").update(value).digest("hex");
+    return {
+      identity: owned,
+      contextId: String(contextId),
+      target: {
+        tabId: tab.tabId,
+        documentVersion: PairedBrowserDocumentVersion.make(
+          digest(`${tab.tabId}\n${tab.navigation.documentGeneration}\n${page.url()}`),
+        ),
+        origin,
+        // No real policy version equals the unknown one, so the engine
+        // withholds such a page as outside the held document.
+        originPolicyVersion:
+          origin === UNKNOWN_PAIRED_ORIGIN
+            ? UNKNOWN_PAIRED_ORIGIN
+            : digest([...owned.allowedOrigins].sort().join("\n")).slice(0, 32),
+        viewport,
+        devicePixelRatio: 1,
+      },
+      inputViewport: viewport,
+      personInputs: this.#pairedInputs.get(owned) ?? 0,
+      privateCustody: this.#activeScriptPages.has(page),
+      nativePromptOpen: false,
+      capture: async () => {
+        const bytes = await this.#pairedFrame(page);
+        return {
+          isEmpty: () => bytes.byteLength === 0,
+          toJPEG: () => bytes,
+          getSize: () => browserRecordingFrameSize(bytes) ?? { width: 0, height: 0 },
+        };
+      },
+      input: async (events, width, height, canContinue) => {
+        this.#pairedInputs.set(owned, (this.#pairedInputs.get(owned) ?? 0) + 1);
+        const session = await this.#pairedSession(page);
+        const send = (method: string, parameters?: Record<string, unknown>) =>
+          session.send(method, parameters);
+        const toPoint = (nx: number, ny: number) => ({
+          x: Math.min(width - 1, Math.max(0, Math.floor(nx * width))),
+          y: Math.min(height - 1, Math.max(0, Math.floor(ny * height))),
+        });
+        try {
+          for (const event of events) {
+            if (!canContinue()) throw new Error("Paired Browser hold changed during input.");
+            await dispatchPairedInputEvent(send, undefined, event, toPoint, canContinue, "mouse");
+          }
+          // A picture taken before the input may already be labelled with the
+          // document the input led to; the next frame is taken afresh.
+          this.#pairedFrames.delete(page);
+        } catch (error) {
+          await send("Input.dispatchTouchEvent", { type: "touchCancel", touchPoints: [] }).catch(
+            () => undefined,
+          );
+          throw error;
+        }
+      },
+      observe: () => () => {
+        if (this.#activeScriptPages.has(page)) throw new Error("A page script holds the page.");
+      },
+      startFileChooserInterception: (onChooser) => {
+        if (page.on === undefined || page.off === undefined) return () => undefined;
+        const listener = (chooser: PlaywrightFileChooserPort) => {
+          void chooser
+            .element()
+            .getAttribute("accept")
+            .catch(() => null)
+            .then((accept) =>
+              onChooser({
+                accept: (accept ?? "")
+                  .split(",")
+                  .map((entry) => entry.trim().slice(0, 128))
+                  .filter((entry) => entry.length > 0),
+                multiple: chooser.isMultiple(),
+                resolve: async (paths) => {
+                  await chooser.setFiles(chooser.isMultiple() ? paths : paths.slice(0, 1));
+                  // Counted only once the files landed: the engine counts a
+                  // file choice only when it succeeds, and the two counts
+                  // must stay in step for the lease to stay live.
+                  this.#pairedInputs.set(owned, (this.#pairedInputs.get(owned) ?? 0) + 1);
+                  return true;
+                },
+              }),
+            );
+        };
+        page.on("filechooser", listener);
+        return () => page.off?.("filechooser", listener);
+      },
+    };
+  }
+
+  /**
+   * The headless page's picture for a view-only watcher. It reads the same
+   * shared picture a device's hold reads, so watchers and a lease cost one
+   * capture per frame interval, and it neither claims the page nor counts as
+   * a person's input.
+   */
+  watchFrame = async (
+    contextId: BrowserContextId,
+    input: { readonly protectCredentials: boolean },
+    signal: AbortSignal,
+  ): Promise<BrowserRuntimeWatchFrame> => {
+    const target = this.#pairedPageOf(contextId);
+    const page = this.#contexts.get(contextId)?.page;
+    if (
+      target === undefined ||
+      page === undefined ||
+      target.target.origin === UNKNOWN_PAIRED_ORIGIN
+    ) {
+      return { status: "unavailable" };
+    }
+    const custody = () =>
+      this.#activeScriptPages.has(page) || this.#quarantinedScriptPages.has(page);
+    if (custody()) return { status: "withheld", reason: "private-custody" };
+    // Under Strict a credential field stays off every screen but the window's
+    // own; outside Strict the watcher sees what the window shows.
+    if (input.protectCredentials && (await sensitiveDocument(page).catch(() => true))) {
+      return { status: "withheld", reason: "private-custody" };
+    }
+    let bytes: Uint8Array;
+    try {
+      bytes = await this.#pairedFrame(page);
+    } catch {
+      return { status: "unavailable" };
+    }
+    if (signal.aborted || bytes.byteLength === 0) return { status: "unavailable" };
+    if (custody()) return { status: "withheld", reason: "private-custody" };
+    // The page may have moved on while the picture was taken: a picture is
+    // sent only of the document both checks saw, and, under Strict, only when
+    // that document still holds no credential field after it, so a sign-in
+    // page reached between the first check and the capture is never sent.
+    const after = this.#pairedPageOf(contextId);
+    if (
+      after === undefined ||
+      after.target.documentVersion !== target.target.documentVersion ||
+      after.target.originPolicyVersion !== target.target.originPolicyVersion
+    ) {
+      return { status: "withheld", reason: "outside-document" };
+    }
+    if (input.protectCredentials && (await sensitiveDocument(page).catch(() => true))) {
+      return { status: "withheld", reason: "private-custody" };
+    }
+    if (custody()) return { status: "withheld", reason: "private-custody" };
+    if (bytes.byteLength > MAX_PAIRED_BROWSER_FRAME_BYTES) return { status: "unavailable" };
+    return {
+      status: "frame",
+      frame: {
+        documentVersion: target.target.documentVersion,
+        viewport: target.target.viewport,
+        devicePixelRatio: target.target.devicePixelRatio,
+        jpegBase64: Buffer.from(bytes).toString("base64"),
+      },
+    };
+  };
+
+  /** The page's JPEG picture, taken at most once per frame interval however many read it. */
+  #pairedFrame(page: PlaywrightPagePort): Promise<Uint8Array> {
+    const now = performance.now();
+    const cached = this.#pairedFrames.get(page);
+    if (cached !== undefined && now - cached.at < PAIRED_FRAME_REUSE_MS) return cached.bytes;
+    const bytes = page.screenshot({ type: "jpeg", quality: 70, scale: "css" });
+    this.#pairedFrames.set(page, { at: now, bytes });
+    return bytes;
+  }
+
+  #pairedSession(page: PlaywrightPagePort): Promise<PlaywrightProtocolSessionPort> {
+    const existing = this.#pairedSessions.get(page);
+    if (existing !== undefined) return existing;
+    const opening = page.context?.().newCDPSession(page);
+    if (opening === undefined) return Promise.reject(new Error("No protocol session."));
+    const kept = opening
+      .then(async (session) => {
+        return session;
+      })
+      .catch((error: unknown) => {
+        this.#pairedSessions.delete(page);
+        throw error;
+      });
+    this.#pairedSessions.set(page, kept);
+    return kept;
+  }
+
   async inspectTarget(
     contextId: BrowserContextId,
     selector: string,
@@ -1163,10 +1470,17 @@ export class PlaywrightBrowserRuntime implements BrowserRuntimePort {
       owned.dialogAnswer =
         request.dialog ?? (request.kind === "dialog" ? undefined : owned.armedDialogAnswer);
     }
+    // Marked before the call's first wait (for the tab's navigation guard, a
+    // stale-target check): a hand-off that came during those found no start
+    // and no recording, and the start went on to record the person's page.
+    const starting: StartingRecording | undefined =
+      request.kind === "record-start" && owned !== undefined ? {} : undefined;
+    if (owned !== undefined && starting !== undefined) owned.startingRecording = starting;
     let observed: BrowserRuntimeObservation;
     try {
       observed = await this.#act(contextId, request, signal);
     } finally {
+      if (owned !== undefined && starting !== undefined) this.#settleStart(owned, starting);
       if (owned !== undefined) {
         if (request.kind !== "dialog" && owned.dialogAnswer === undefined) {
           owned.armedDialogAnswer = undefined;
@@ -1568,7 +1882,15 @@ export class PlaywrightBrowserRuntime implements BrowserRuntimePort {
       case "snapshot":
         break;
       case "record-start":
-        await this.#startRecording(required(owned, "Browser context is unavailable."), page);
+        await this.#startRecording(
+          required(owned, "Browser context is unavailable."),
+          page,
+          request,
+          (reason) => {
+            for (const listener of this.#recordingEndedListeners)
+              listener(contextId, reason, request.recording?.id);
+          },
+        );
         break;
       case "record-stop":
         recording = await this.#stopRecording(required(owned, "Browser context is unavailable."));
@@ -1820,24 +2142,75 @@ export class PlaywrightBrowserRuntime implements BrowserRuntimePort {
   }
 
   /**
-   * Start recording the tab in front through its own screencast, in PNG frames
-   * scaled to the recording's edge. A recording already running is dropped
-   * first: only the call that started it ever stops it. Each frame is looked
-   * at before the next is asked for, and a frame of a page that holds a
-   * credential field withholds the whole recording, as a screenshot of it would
-   * be withheld.
+   * Start recording the tab in front through its own screencast, at the
+   * page's own size, into a video the Browser's own encoder makes in a blank
+   * page of Octant's. A recording already running is dropped first: only the
+   * call that started it ever stops it. Each frame is looked at before the
+   * next is asked for. Under Strict a frame of a page that holds a credential
+   * field, or of an origin the thread did not approve, is left out, as a
+   * screenshot of it would be withheld; outside Strict every frame of the
+   * recorded tab is kept. A Browser that encodes neither VP9 nor VP8 refuses.
    */
-  async #startRecording(owned: OwnedRuntimeContext, page: PlaywrightPagePort): Promise<void> {
+  /**
+   * The start's call ended. A hand-off came while it was answered: what began
+   * is ended with it now, and one that never began answers that nothing was
+   * kept.
+   */
+  #settleStart(owned: OwnedRuntimeContext, starting: StartingRecording): void {
+    if (owned.startingRecording === starting) owned.startingRecording = undefined;
+    if (starting.answer === undefined) return;
+    const begun = owned.recording;
+    if (begun !== undefined && starting.handOff !== undefined) {
+      owned.recording = undefined;
+      if (begun.ended() === undefined) {
+        begun.endCollection(performance.now(), starting.handOff);
+        begun.stopReceiving();
+        void begun.session.send("Page.stopScreencast").catch(() => undefined);
+      }
+      starting.answer(this.#finishRecording(begun));
+    } else {
+      starting.answer(Promise.resolve({ status: "empty" }));
+    }
+  }
+
+  async #startRecording(
+    owned: OwnedRuntimeContext,
+    page: PlaywrightPagePort,
+    request: BrowserRuntimeAction,
+    endedEarly: (reason: BrowserRecordingTruncation) => void,
+  ): Promise<void> {
+    const starting = owned.startingRecording ?? {};
+    // Handed to the person before the start got here: nothing is recorded.
+    if (starting.handOff !== undefined) return;
     await this.#dropRecording(owned);
+    const frameRate = request.recording?.frameRate ?? DEFAULT_BROWSER_RECORDING_FRAME_RATE;
+    // Absent reads as Strict, so a caller that did not say keeps the check.
+    const checksFrames = request.recording?.checksFrames ?? true;
+    const viewport = page.viewportSize() ?? { width: 1280, height: 720 };
+    const encoderPage = await this.#openRecordingEncoder();
+    if (encoderPage === undefined) throw new BrowserRecordingUnavailableError();
+    const encoder = await startBrowserRecordingEncoder(encoderPage.session, {
+      ...viewport,
+      frameRate,
+    }).catch(() => undefined);
+    if (encoder === undefined) {
+      await encoderPage.close();
+      throw new BrowserRecordingUnavailableError();
+    }
     const session = await page
       .context?.()
       .newCDPSession(page)
       .catch(() => undefined);
     if (session?.on === undefined) {
       await session?.detach?.().catch(() => undefined);
+      await encoderPage.close();
       throw new BrowserRecordingUnavailableError();
     }
-    const frames = new BrowserRecordingFrames(performance.now());
+    const frames = new BrowserRecordingFrames(
+      performance.now(),
+      browserRecordingLimits(frameRate, request.recording?.maxBytes),
+    );
+    const video = new BrowserRecordingVideo(frames, encoder, "image/jpeg");
     let tail: Promise<void> = Promise.resolve();
     let receiving = true;
     let ended: RecordingEnd | undefined;
@@ -1861,37 +2234,45 @@ export class PlaywrightBrowserRuntime implements BrowserRuntimePort {
       };
       return ended;
     };
+    // Handed to the person while the encoder was opened: the screencast is
+    // never started on a page that is now theirs.
+    if (starting.handOff !== undefined) {
+      await session.detach?.().catch(() => undefined);
+      await encoderPage.close();
+      return;
+    }
     session.on("Page.screencastFrame", (parameters) => {
-      if (!receiving) return;
+      // A frame that arrives once a hand-off began is the person's page.
+      if (!receiving || starting.handOff !== undefined) return;
       const frame = parameters as { readonly data?: unknown; readonly sessionId?: unknown };
       tail = tail.then(async () => {
         try {
           if (!frames.recording || typeof frame.data !== "string") return;
-          // The page's address is read as the frame arrives and again after
-          // the credential check, so a frame is kept only if the page stayed
-          // on an approved origin throughout. The credential check fails
-          // closed: a page between documents counts as one that holds a field.
+          // Under Strict the page's address is read as the frame arrives and
+          // again after the credential check, so a frame is kept only if the
+          // page stayed on an approved origin throughout. The credential
+          // check fails closed: a page between documents counts as one that
+          // holds a field.
           const shown = page.url();
-          const admitted = (credentialField: boolean) =>
-            browserRecordingFrameKept({
-              pageUrl: shown,
-              allowedOrigins: owned.allowedOrigins,
-              credentialField,
-            });
-          if (
-            !admitted(false) ||
-            !admitted(owned.protectCredentials && (await sensitiveDocument(page))) ||
-            page.url() !== shown
-          ) {
-            frames.leaveOut();
-            return;
+          if (checksFrames) {
+            const admitted = (credentialField: boolean) =>
+              browserRecordingFrameKept({
+                pageUrl: shown,
+                allowedOrigins: owned.allowedOrigins,
+                credentialField,
+              });
+            if (
+              !admitted(false) ||
+              !admitted(owned.protectCredentials && (await sensitiveDocument(page))) ||
+              page.url() !== shown
+            ) {
+              frames.leaveOut();
+              return;
+            }
           }
-          const offer = frames.offer(
-            Uint8Array.from(Buffer.from(frame.data, "base64")),
-            performance.now(),
-          );
+          const offer = await video.offer(frame.data, performance.now());
           if (
-            (offer === "kept" || offer === "replaced" || offer === "unchanged") &&
+            offer !== "stopped" &&
             (lastShown?.address !== shown || lastShown.facts.title === undefined)
           ) {
             lastShown = {
@@ -1903,18 +2284,25 @@ export class PlaywrightBrowserRuntime implements BrowserRuntimePort {
           // frame, which may have been looked at only after the tab moved to
           // another page; label the recording with the last page kept.
           if (!frames.recording) {
+            const first = ended === undefined;
             endCollection(
               performance.now(),
               undefined,
               lastShown === undefined ? undefined : Promise.resolve(lastShown.facts),
             );
+            if (first && frames.truncated !== undefined) endedEarly(frames.truncated);
+            // No later frame can be kept, so the page stops sending them now
+            // rather than at the stop, which a recording has no clock to force.
+            receiving = false;
+            void session.send("Page.stopScreencast").catch(() => undefined);
           }
         } catch {
           frames.leaveOut();
         } finally {
           firstFrameLooked();
-          // Acknowledged after it was looked at: the page sends the next
-          // frame only then, so a busy page cannot queue frames without bound.
+          // Acknowledged after it was looked at and encoded: the page sends
+          // the next frame only then, so a busy page cannot queue frames
+          // without bound.
           await session
             .send("Page.screencastFrameAck", { sessionId: frame.sessionId })
             .catch(() => undefined);
@@ -1922,22 +2310,17 @@ export class PlaywrightBrowserRuntime implements BrowserRuntimePort {
       });
     });
     try {
+      // No size bound: the frames are the page's own size.
       await session.send("Page.startScreencast", {
-        format: "png",
-        maxWidth: MAX_BROWSER_RECORDING_EDGE,
-        maxHeight: MAX_BROWSER_RECORDING_EDGE,
+        format: "jpeg",
+        quality: 90,
         everyNthFrame: 1,
       });
     } catch {
       await session.detach?.().catch(() => undefined);
+      await encoderPage.close();
       throw new BrowserRecordingUnavailableError();
     }
-    const timer = setTimeout(() => {
-      frames.stop(frames.deadlineMs, "duration-limit");
-      endCollection(frames.deadlineMs);
-      void session.send("Page.stopScreencast").catch(() => undefined);
-    }, MAX_BROWSER_RECORDING_MS);
-    timer.unref?.();
     // Registered before the wait below, so a tab change, a drop, or a closing
     // context during it ends the screencast like any other recording.
     owned.recording = {
@@ -1945,15 +2328,20 @@ export class PlaywrightBrowserRuntime implements BrowserRuntimePort {
       ended: () => ended,
       endCollection,
       frames,
+      video,
+      closeEncoder: encoderPage.close,
       session,
-      timer,
       settled: () => tail,
       stopReceiving: () => {
         receiving = false;
         // A recording that is ending has no first frame to wait for.
         firstFrameLooked();
       },
+      endedEarly,
     };
+    // Handed to the person while the screencast started: the start answers at
+    // once, and the call's end stops the screencast with the hand-off.
+    if (starting.handOff !== undefined) return;
     // A page that does not repaint sends one frame at the start, and looking
     // at it takes a credential check. Starting returns once it was looked at,
     // so a click in the first step cannot move the page on before the
@@ -1974,11 +2362,91 @@ export class PlaywrightBrowserRuntime implements BrowserRuntimePort {
     }
   }
 
-  /** End the context's recording and build its animation; nothing running is empty. */
+  /**
+   * The recording encoder's blank page, in a context of its own with no
+   * network: its one address is answered here and every other request is
+   * refused, so nothing the recorded page holds ever reaches it but the
+   * frames handed to its fixed script.
+   */
+  async #openRecordingEncoder(): Promise<
+    | {
+        readonly session: PlaywrightProtocolSessionPort;
+        readonly close: () => Promise<void>;
+      }
+    | undefined
+  > {
+    let context: PlaywrightContextPort | undefined;
+    try {
+      const browser = await this.#ensureBrowser();
+      context = await browser.newContext({ offline: true });
+      await context.route("**/*", async (route) => {
+        if (route.request().url() === BROWSER_RECORDING_ENCODER_URL && route.fulfill) {
+          await route.fulfill({
+            status: 200,
+            contentType: "text/html",
+            body: BROWSER_RECORDING_ENCODER_PAGE,
+          });
+          return;
+        }
+        await route.abort();
+      });
+      const encoderPage = await context.newPage();
+      await encoderPage.goto(BROWSER_RECORDING_ENCODER_URL);
+      const session = await encoderPage.context?.().newCDPSession(encoderPage);
+      if (session === undefined) throw new Error("The encoder page has no protocol session.");
+      const opened = context;
+      return { session, close: () => opened.close().catch(() => undefined) };
+    } catch {
+      await context?.close().catch(() => undefined);
+      return undefined;
+    }
+  }
+
+  /** End the context's recording and write its video; nothing running is empty. */
   async #stopRecording(owned: OwnedRuntimeContext): Promise<BrowserRuntimeRecording> {
     const recording = owned.recording;
     if (recording === undefined) return { status: "empty" };
     owned.recording = undefined;
+    return this.#finishRecording(recording);
+  }
+
+  /**
+   * End the agent's recording because its page is being handed to the person.
+   * Frames stop being taken before this returns, so no frame the page paints
+   * once it is the person's is in the video; the video is then built from the
+   * frames already received, without reading or touching the page.
+   */
+  handOffRecording(
+    contextId: BrowserContextId,
+    reason: BrowserRecordingHandOff,
+  ): Promise<BrowserRuntimeRecording> | undefined {
+    const owned = this.#contexts.get(contextId);
+    // A start still being answered is told of the hand-off, so it begins no
+    // screencast, or ends the one it began once the call ends. With no
+    // earlier recording to cut here, the start's end answers this hand-off.
+    const starting = owned?.startingRecording;
+    if (starting !== undefined && starting.handOff === undefined) {
+      starting.handOff = reason;
+    }
+    if (owned?.recording === undefined && starting !== undefined && starting.answer === undefined) {
+      return new Promise((resolve) => {
+        starting.answer = (recording) => {
+          void recording.then(resolve, () => resolve({ status: "empty" }));
+        };
+      });
+    }
+    const recording = owned?.recording;
+    if (owned === undefined || recording === undefined) return undefined;
+    owned.recording = undefined;
+    if (recording.ended() === undefined) {
+      recording.endCollection(performance.now(), reason);
+      recording.stopReceiving();
+      void recording.session.send("Page.stopScreencast").catch(() => undefined);
+    }
+    return this.#finishRecording(recording);
+  }
+
+  async #finishRecording(recording: PlaywrightRecording): Promise<BrowserRuntimeRecording> {
     // The frames are stopped only once the screencast has ended and the frames
     // it already sent were checked: stopped first, a frame whose credential
     // check was still running when the stop came would be refused as late,
@@ -1989,16 +2457,24 @@ export class PlaywrightBrowserRuntime implements BrowserRuntimePort {
     const facts = await ended.facts;
     await this.#endScreencast(recording);
     recording.frames.stop(ended.atMs, ended.reason);
-    const result = recording.frames.finish(performance.now());
+    let result: Awaited<ReturnType<BrowserRecordingVideo["finish"]>>;
+    try {
+      result = await recording.video.finish(performance.now());
+    } finally {
+      await recording.closeEncoder();
+    }
     if (result.status !== "recorded") return result;
     return {
       status: "recorded",
-      dataUrl: `data:image/png;base64,${Buffer.from(result.bytes).toString("base64")}`,
+      dataUrl: `data:video/webm;base64,${Buffer.from(result.bytes).toString("base64")}`,
       frames: result.frames,
       durationMs: result.durationMs,
       ...(result.truncated === undefined ? {} : { truncated: result.truncated }),
       ...(facts.url === undefined ? {} : { url: facts.url }),
       ...(facts.title === undefined ? {} : { title: facts.title }),
+      ...(result.poster === undefined
+        ? {}
+        : { poster: `data:image/jpeg;base64,${Buffer.from(result.poster).toString("base64")}` }),
     };
   }
 
@@ -2027,8 +2503,8 @@ export class PlaywrightBrowserRuntime implements BrowserRuntimePort {
     if (recording === undefined || recording.ended() !== undefined) return;
     const ended = recording.endCollection(performance.now(), reason);
     recording.stopReceiving();
-    clearTimeout(recording.timer);
     void recording.session.send("Page.stopScreencast").catch(() => undefined);
+    recording.endedEarly(reason);
     // Read before the caller closes the tab or resizes it: a closed tab has
     // no title, and the call's next step may take the tab to another page.
     await ended.facts;
@@ -2041,10 +2517,10 @@ export class PlaywrightBrowserRuntime implements BrowserRuntimePort {
     owned.recording = undefined;
     recording.frames.withhold(performance.now());
     await this.#endScreencast(recording);
+    await recording.closeEncoder();
   }
 
   async #endScreencast(recording: PlaywrightRecording): Promise<void> {
-    clearTimeout(recording.timer);
     recording.stopReceiving();
     await recording.session.send("Page.stopScreencast").catch(() => undefined);
     // A page stuck in its own script would hold the credential check of the
@@ -2270,6 +2746,11 @@ export class PlaywrightBrowserRuntime implements BrowserRuntimePort {
         ? {}
         : { shutdownTimeoutMs: this.#options.shutdownTimeoutMs }),
     });
+  }
+
+  onRecordingEnded(listener: BrowserRecordingEndedListener): () => void {
+    this.#recordingEndedListeners.add(listener);
+    return () => this.#recordingEndedListeners.delete(listener);
   }
 
   onProcessExit(listener: () => void): () => void {

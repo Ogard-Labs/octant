@@ -39,6 +39,7 @@ import {
   shouldRotateSession,
 } from "@octant/domain";
 import { bindFetchPort } from "./bindFetchPort";
+import { carriedByRelay, dialledOriginOf, markCarriedByRelay } from "./hostConnectionFailure";
 import {
   createHelloClientNonce,
   HOST_HELLO_OUTDATED_STATUS,
@@ -216,23 +217,75 @@ export function remoteRefusalCopy(body: unknown): string | undefined {
   return undefined;
 }
 
+/** Which part of the host's own protocol stopped: its signed hello, or the sign-in after it. */
+export type RemoteConnectionStage = "identity" | "session";
+
 export class RemoteConnectionError extends Error {
   readonly category: RemoteConnectionErrorCategory;
   readonly reasonCode: RemoteConnectionReason | undefined;
   /** Set when the host asked this device to wait; the device is still paired. */
   readonly retryAfterMs: number | undefined;
+  /** Set where the connection knows which step it was on. */
+  readonly stage: RemoteConnectionStage | undefined;
 
   constructor(
     category: RemoteConnectionErrorCategory,
     message: string,
     reasonCode?: RemoteConnectionReason,
     retryAfterMs?: number,
+    context?: { readonly stage?: RemoteConnectionStage; readonly cause?: unknown },
   ) {
-    super(message);
+    super(message, context?.cause === undefined ? undefined : { cause: context.cause });
     this.name = "RemoteConnectionError";
     this.category = category;
     this.reasonCode = reasonCode;
     this.retryAfterMs = retryAfterMs;
+    this.stage = context?.stage;
+  }
+}
+
+/** Errors that name no step: a request that timed out. */
+const STEPLESS_ERRORS = new WeakSet<RemoteConnectionError>();
+
+function timedOutError(): RemoteConnectionError {
+  const error = new RemoteConnectionError("unavailable", "Remote host request timed out.");
+  STEPLESS_ERRORS.add(error);
+  return error;
+}
+
+/**
+ * Runs one step of the connection and names its stage on a connection error
+ * that names none. A transport failure passes through unchanged: it already
+ * says where it stopped.
+ */
+export async function atConnectionStage<T>(
+  stage: RemoteConnectionStage,
+  step: () => Promise<T>,
+): Promise<T> {
+  try {
+    return await step();
+  } catch (error) {
+    if (error instanceof RemoteProtocolStatusError && error.stage === undefined) {
+      throw new RemoteProtocolStatusError(error.status, error.reasonCode, stage);
+    }
+    // A timeout or a busy host says nothing about which step failed: the
+    // request may have hung anywhere, and a host that rate limits answers
+    // before any step is judged. Naming the step would blame it.
+    if (
+      error instanceof RemoteConnectionError &&
+      error.stage === undefined &&
+      error.retryAfterMs === undefined &&
+      !STEPLESS_ERRORS.has(error)
+    ) {
+      throw new RemoteConnectionError(
+        error.category,
+        error.message,
+        error.reasonCode,
+        error.retryAfterMs,
+        { stage, ...(error.cause === undefined ? {} : { cause: error.cause }) },
+      );
+    }
+    throw error;
   }
 }
 
@@ -303,6 +356,11 @@ export function createRemoteConnection(config: RemoteConnectionConfig): RemoteCo
       : DEFAULT_HANDSHAKE_TIMEOUT_MS;
   let fetch = bindFetchPort(config.fetch);
   let state: RemoteConnectionState = "disconnected";
+  // A hello sent to the primary may be answered on another of the host's
+  // routes; that sign-in and every request on its session then stay on that
+  // route, because the host binds a session to the origin it was made on.
+  // Each sign-in carries its own origin, so a proxy session or a refresh
+  // never moves a live session's requests.
   let session: RemoteSessionFacts | undefined;
   let deviceIdentity: DeviceIdentity | undefined = config.knownDevice;
   let renewal: Promise<void> | undefined;
@@ -338,6 +396,8 @@ export function createRemoteConnection(config: RemoteConnectionConfig): RemoteCo
     if (token !== generation) throw supersededAttemptError();
   };
 
+  // Whether the last answer the host gave came through the hub's relay.
+  let lastCarriedByRelay = false;
   const fetchWithTimeout = async (
     url: string,
     init: RequestInit,
@@ -360,7 +420,7 @@ export function createRemoteConnection(config: RemoteConnectionConfig): RemoteCo
     const abortPromise = new Promise<never>((_resolve, reject) => {
       onAbortPromise = () => {
         if (timedOut) {
-          reject(new RemoteConnectionError("unavailable", "Remote host request timed out."));
+          reject(timedOutError());
           return;
         }
         reject(
@@ -373,13 +433,19 @@ export function createRemoteConnection(config: RemoteConnectionConfig): RemoteCo
     });
     const timer = globalThis.setTimeout(() => {
       timedOut = true;
-      controller.abort(new RemoteConnectionError("unavailable", "Remote host request timed out."));
+      controller.abort(timedOutError());
     }, requestTimeoutMs);
     try {
-      return await Promise.race([fetch(url, { ...init, signal: controller.signal }), abortPromise]);
+      const response = await Promise.race([
+        fetch(url, { ...init, signal: controller.signal }),
+        abortPromise,
+      ]);
+      lastCarriedByRelay = carriedByRelay(response);
+      return response;
     } catch (error) {
+      lastCarriedByRelay = false;
       if (timedOut) {
-        throw new RemoteConnectionError("unavailable", "Remote host request timed out.");
+        throw timedOutError();
       }
       if (controller.signal.aborted && controller.signal.reason instanceof RemoteConnectionError) {
         throw controller.signal.reason;
@@ -413,10 +479,13 @@ export function createRemoteConnection(config: RemoteConnectionConfig): RemoteCo
   };
 
   /** Fetches a hello that must answer a nonce this call chose. */
-  const fetchHello = async (signal?: AbortSignal): Promise<AnsweredHostHello> => {
+  const fetchHello = async (
+    signal?: AbortSignal,
+    origin: string = config.origin,
+  ): Promise<AnsweredHostHello> => {
     const clientNonce = createHelloClientNonce();
     const response = await fetchWithTimeout(
-      hostHelloUrl(config.origin, clientNonce),
+      hostHelloUrl(origin, clientNonce),
       { method: "GET" },
       signal,
     );
@@ -424,14 +493,18 @@ export function createRemoteConnection(config: RemoteConnectionConfig): RemoteCo
       throw new RemoteConnectionError("incompatible", HOST_OUTDATED_MESSAGE);
     }
     if (!response.ok) throw await protocolStatusError(response);
-    return { hello: decodeHostAnswer(HostHelloV1)(await response.json()), clientNonce };
+    return {
+      hello: decodeHostAnswer(HostHelloV1)(await response.json()),
+      clientNonce,
+      origin: dialledOriginOf(response) ?? origin,
+    };
   };
 
   const verifyHelloIdentity = async (
-    { hello, clientNonce }: AnsweredHostHello,
+    { hello, clientNonce, origin }: AnsweredHostHello,
     known: DeviceIdentity | undefined,
   ): Promise<void> => {
-    if (hello.remoteOrigin !== config.origin) {
+    if (hello.remoteOrigin !== origin) {
       throw new RemoteConnectionError(
         "incompatible",
         "Host hello advertised an unexpected remote origin.",
@@ -448,6 +521,7 @@ export function createRemoteConnection(config: RemoteConnectionConfig): RemoteCo
   };
 
   const requestChallenge = async (
+    origin: string,
     known: DeviceIdentity,
     signal?: AbortSignal,
   ): Promise<RemoteAuthChallengeV1> => {
@@ -457,7 +531,7 @@ export function createRemoteConnection(config: RemoteConnectionConfig): RemoteCo
       credentialGeneration: known.credentialGeneration,
     };
     const response = await fetchWithTimeout(
-      new URL("/api/remote/auth/challenge", config.origin).toString(),
+      new URL("/api/remote/auth/challenge", origin).toString(),
       {
         method: "POST",
         headers: { "content-type": "application/json" },
@@ -470,6 +544,7 @@ export function createRemoteConnection(config: RemoteConnectionConfig): RemoteCo
   };
 
   const negotiate = async (
+    origin: string,
     known: DeviceIdentity,
     challenge: RemoteAuthChallengeV1,
     helloNonce: string,
@@ -479,7 +554,7 @@ export function createRemoteConnection(config: RemoteConnectionConfig): RemoteCo
       hostHelloNonce: helloNonce,
       challengeId: challenge.challengeId,
       deviceId: known.deviceId,
-      origin: config.origin,
+      origin,
       clientHello: {
         webBuildVersion: config.webBuildVersion,
         supportedProtocolRange: CLIENT_PROTOCOL_RANGE,
@@ -487,7 +562,7 @@ export function createRemoteConnection(config: RemoteConnectionConfig): RemoteCo
       },
     };
     const response = await fetchWithTimeout(
-      new URL("/api/remote/negotiate", config.origin).toString(),
+      new URL("/api/remote/negotiate", origin).toString(),
       {
         method: "POST",
         headers: { "content-type": "application/json" },
@@ -500,6 +575,7 @@ export function createRemoteConnection(config: RemoteConnectionConfig): RemoteCo
   };
 
   const issueSession = async (
+    origin: string,
     known: DeviceIdentity,
     challenge: RemoteAuthChallengeV1,
     negotiated: NegotiatedProtocolV1,
@@ -507,7 +583,7 @@ export function createRemoteConnection(config: RemoteConnectionConfig): RemoteCo
     signal?: AbortSignal,
   ): Promise<RemoteSessionFacts> => {
     const sessionFacts = {
-      origin: config.origin,
+      origin,
       protocolVersion: negotiated.protocolVersion,
       authenticationVersion: negotiated.authenticationVersion,
       capabilityDigest: negotiated.capabilityDigest,
@@ -531,7 +607,7 @@ export function createRemoteConnection(config: RemoteConnectionConfig): RemoteCo
     const route =
       kind === "product" ? "/api/remote/auth/session" : "/api/remote/auth/server-proxy-session";
     const response = await fetchWithTimeout(
-      new URL(route, config.origin).toString(),
+      new URL(route, origin).toString(),
       {
         method: "POST",
         headers: { "content-type": "application/json" },
@@ -541,6 +617,12 @@ export function createRemoteConnection(config: RemoteConnectionConfig): RemoteCo
     );
     if (!response.ok) throw await protocolStatusError(response);
     const issued = decodeHostAnswer(RemoteSessionResponseV1)(await response.json());
+    if (issued.origin !== origin) {
+      throw new RemoteConnectionError(
+        "incompatible",
+        "Host issued a session for another origin than the one signed in on.",
+      );
+    }
     return {
       hostId: issued.hostId,
       deviceId: issued.deviceId,
@@ -571,27 +653,40 @@ export function createRemoteConnection(config: RemoteConnectionConfig): RemoteCo
     },
   ): Promise<RemoteSessionFacts> => {
     const signal = options?.signal;
-    await verifyHelloIdentity(await fetchHello(signal), known);
+    const origin = await atConnectionStage("identity", async () => {
+      const answered = await fetchHello(signal);
+      await verifyHelloIdentity(answered, known);
+      return answered.origin;
+    });
     if (options?.token !== undefined) assertCurrentAttempt(options.token);
-    const challenge = await requestChallenge(known, signal);
+    const challenge = await atConnectionStage("session", () =>
+      requestChallenge(origin, known, signal),
+    );
     if (options?.token !== undefined) assertCurrentAttempt(options.token);
-    const helloForNegotiate = await fetchHello(signal);
+    const helloForNegotiate = await atConnectionStage("identity", async () => {
+      const answered = await fetchHello(signal, origin);
+      if (options?.token !== undefined) assertCurrentAttempt(options.token);
+      await verifyHelloIdentity(answered, known);
+      return answered;
+    });
     if (options?.token !== undefined) assertCurrentAttempt(options.token);
-    await verifyHelloIdentity(helloForNegotiate, known);
-    if (options?.token !== undefined) assertCurrentAttempt(options.token);
-    const negotiated = await negotiate(known, challenge, helloForNegotiate.hello.nonce, signal);
+    const negotiated = await atConnectionStage("session", () =>
+      negotiate(origin, known, challenge, helloForNegotiate.hello.nonce, signal),
+    );
     if (options?.token !== undefined) assertCurrentAttempt(options.token);
     if (kind === "product" && options?.emitAuthenticating !== false) setState("authenticating");
-    return issueSession(known, challenge, negotiated, kind, signal);
+    return atConnectionStage("session", () =>
+      issueSession(origin, known, challenge, negotiated, kind, signal),
+    );
   };
 
   const pair = async (token: number, signal: AbortSignal): Promise<DeviceIdentity> => {
     if (config.pairing === undefined) {
       throw new RemoteConnectionError("invalid", "No pairing ticket or known device was supplied.");
     }
-    const answered = await fetchHello(signal);
+    const answered = await atConnectionStage("identity", () => fetchHello(signal));
     assertCurrentAttempt(token);
-    await verifyHelloIdentity(answered, undefined);
+    await atConnectionStage("identity", () => verifyHelloIdentity(answered, undefined));
     assertCurrentAttempt(token);
     const hello = answered.hello;
     const deviceKey = await config.deviceKey.loadOrCreate();
@@ -669,6 +764,9 @@ export function createRemoteConnection(config: RemoteConnectionConfig): RemoteCo
 
   const failConnection = (error: unknown): RemoteConnectionError => {
     const mapped = mapConnectionError(error, clearAuthority);
+    // The host's answer came through the hub's relay, so a diagnosis must not
+    // read the direct dial that failed before it as passed.
+    if (lastCarriedByRelay) markCarriedByRelay(mapped);
     setState(
       mapped.category === "incompatible"
         ? "incompatible"
@@ -855,7 +953,7 @@ export function createRemoteConnection(config: RemoteConnectionConfig): RemoteCo
     }
     const headers: Record<string, string> = {
       ...callerHeaders,
-      origin: config.origin,
+      origin: session.origin,
       "sec-fetch-site": "same-origin",
       "x-octant-device-proof": signed.proofHeader,
       cookie: `${SESSION_COOKIE_NAME}=${session.sessionId}`,
@@ -867,7 +965,7 @@ export function createRemoteConnection(config: RemoteConnectionConfig): RemoteCo
     }
     // The gateway refuses a request whose path and query differ from the
     // canonical form the proof signs (sorted query keys), so send that form.
-    return fetch(new URL(canonical, config.origin).toString(), {
+    return fetch(new URL(canonical, session.origin).toString(), {
       method,
       headers,
       body: safe ? null : bodyBytes.byteLength === 0 ? null : (bodyBytes as unknown as BodyInit),
@@ -971,6 +1069,8 @@ function sessionNeedsRenewal(session: RemoteSessionFacts, nowMs: number): boolea
 interface AnsweredHostHello {
   readonly hello: HostHelloV1;
   readonly clientNonce: string;
+  /** The host's origin the hello came from: the primary, or another route a route choice dialled. */
+  readonly origin: string;
 }
 
 /**
@@ -1002,24 +1102,43 @@ export async function requireProvenHostHello(
 class RemoteProtocolStatusError extends Error {
   readonly status: number;
   readonly reasonCode: RemoteReauthReason | undefined;
+  /** The step whose request the host refused; a refused hello is identity. */
+  readonly stage: RemoteConnectionStage | undefined;
 
-  constructor(status: number, reasonCode?: RemoteReauthReason) {
+  constructor(status: number, reasonCode?: RemoteReauthReason, stage?: RemoteConnectionStage) {
     super(`Remote protocol request failed with status ${status}.`);
     this.name = "RemoteProtocolStatusError";
     this.status = status;
     this.reasonCode = reasonCode;
+    this.stage = stage;
   }
 }
 
 function mapConnectionError(error: unknown, clearAuthority: () => void): RemoteConnectionError {
   if (error instanceof RemoteConnectionError) {
+    const context = {
+      ...(error.stage === undefined ? {} : { stage: error.stage }),
+      ...(error.cause === undefined ? {} : { cause: error.cause }),
+    };
     if (error.category === "host-changed") {
       clearAuthority();
-      return new RemoteConnectionError("host-changed", error.message, "host-changed");
+      return new RemoteConnectionError(
+        "host-changed",
+        error.message,
+        "host-changed",
+        undefined,
+        context,
+      );
     }
     if (error.category === "unauthorized") {
       clearAuthority();
-      return new RemoteConnectionError("unauthorized", error.message, error.reasonCode);
+      return new RemoteConnectionError(
+        "unauthorized",
+        error.message,
+        error.reasonCode,
+        undefined,
+        context,
+      );
     }
     return error;
   }
@@ -1034,16 +1153,34 @@ function mapConnectionError(error: unknown, clearAuthority: () => void): RemoteC
             ? "This remote device was revoked; pair this browser again."
             : "Remote authentication was rejected.",
         error.reasonCode,
+        undefined,
+        { stage: error.stage ?? "session" },
       );
     }
-    return new RemoteConnectionError("unavailable", "Remote protocol request failed.");
+    return new RemoteConnectionError(
+      "unavailable",
+      "Remote protocol request failed.",
+      undefined,
+      undefined,
+      { stage: error.stage ?? "session" },
+    );
   }
   // Network failure (fetch threw) or unexpected error. A host that could not be
   // reached has said nothing about this device's credential, so the pairing is
   // kept and the connection can simply be retried. Dropping it here would turn
   // one unreachable moment — waking from sleep before the network is back —
   // into a demand to pair the device again.
-  return new RemoteConnectionError("unavailable", "Remote host is unavailable.");
+  // The transport failure stays as the cause, so a diagnosis can name the
+  // stage it stopped at.
+  return new RemoteConnectionError(
+    "unavailable",
+    "Remote host is unavailable.",
+    undefined,
+    undefined,
+    {
+      cause: error,
+    },
+  );
 }
 
 async function protocolStatusError(

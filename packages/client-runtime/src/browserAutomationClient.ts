@@ -84,9 +84,9 @@ import {
   type BrowserFlowsCommand,
 } from "@octant/contracts/browser-flows";
 import { decodeHostAnswer } from "@octant/contracts";
-import {
-  createPairedBrowserControlClient,
-  type PairedBrowserControlClient,
+import type {
+  PairedBrowserControlClient,
+  PairedBrowserTransport,
 } from "./pairedBrowserControlClient";
 
 export interface BrowserAutomationClientOptions {
@@ -225,10 +225,39 @@ export class BrowserAutomationClientFailure extends Error {
   }
 }
 
+/**
+ * The paired-device control client loads on its first call, not with the
+ * window: every window builds this client at startup, and only a page a
+ * device holds or watches ever uses it. A failed load is retried on the next
+ * call rather than remembered.
+ */
+function pairedBrowserControlOnFirstUse(
+  transport: PairedBrowserTransport,
+): PairedBrowserControlClient {
+  let loading: Promise<PairedBrowserControlClient> | undefined;
+  const loaded = () =>
+    (loading ??= import("./pairedBrowserControlClient").then(
+      (module) => module.createPairedBrowserControlClient(transport),
+      (error: unknown) => {
+        loading = undefined;
+        throw error;
+      },
+    ));
+  return {
+    send: async (...input) => (await loaded()).send(...input),
+    sendInput: async (...input) => (await loaded()).sendInput(...input),
+    release: async (...input) => (await loaded()).release(...input),
+    handBack: async (...input) => (await loaded()).handBack(...input),
+    uploadFile: async (input) => (await loaded()).uploadFile(input),
+    stream: async (input) => (await loaded()).stream(input),
+    watch: async (input) => (await loaded()).watch(input),
+  };
+}
+
 export function createBrowserAutomationClient(
   options: BrowserAutomationClientOptions,
 ): BrowserAutomationClient {
-  const pairedControl = createPairedBrowserControlClient({
+  const pairedControl = pairedBrowserControlOnFirstUse({
     fetch: (path, init) => {
       const headers = new Headers(init.headers);
       if (options.windowCapability.length > 0) {

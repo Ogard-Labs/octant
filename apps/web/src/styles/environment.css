@@ -212,7 +212,10 @@
   font-size: var(--oct-text-xs);
 }
 
-.environment-pull-requests__empty {
+/* A refused pull or a paused background fetch says why in the same muted
+   line as an empty pull-request list. */
+.environment-pull-requests__empty,
+.environment-row__note {
   margin: 0;
   padding: var(--oct-space-1) var(--environment-row-inset);
   color: var(--oct-meta);

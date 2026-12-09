@@ -874,8 +874,8 @@ Project's connection, under the same levels, approvals, and journal.
 - **Pull requests.** A server thread creates, updates, comments on, observes,
   and merges its pull request as a local thread does, through this host's
   `gh`, by repository and branch name alone: the branch is pushed from the
-  server first (**Git** › push), and no server path is handed to a process of
-  this host. The check that the checkout has a GitHub remote reads the remote
+  server first (**Git** › push, or the agent's `create`, which pushes before
+  it opens), and no server path is handed to a process of this host. The check that the checkout has a GitHub remote reads the remote
   with Git on the server. The checkout bar offers **Create pull request**.
   The same approvals, levels, and merge rules as a local thread apply.
 - **Its repository.** When the thread's delivery target names the

@@ -14,6 +14,7 @@ import {
   MAX_DELEGATION_FOLLOW_UP_BODY_BYTES,
   HUB_WAKE_MAX_TIMES_PER_SPOKE,
   HUB_WINDOW_NOTE_HEADER,
+  MAX_BROWSER_RECORDING_BYTES,
   MAX_CODE_ATTACHMENT_BYTES,
   THREAD_IMAGE_CHUNK_BYTES,
   MAX_WORK_ATTACHMENT_BYTES,
@@ -1134,6 +1135,18 @@ const DEFAULT_AUTHENTICATED_SERVICE_ROUTES: readonly RemoteRouteDefinition[] = [
     allowedRequestHeaders: REMOTE_REQUEST_HEADERS,
     maxResponseBytes: 4_096,
   },
+  // The origins this host serves, primary first, so a paired device keeps
+  // every route to it. Answered through the relay too: the relay carries only
+  // ciphertext, and the device judges every address before it uses one.
+  {
+    id: "remote-routes",
+    match: { kind: "exact", path: "/api/remote/routes" },
+    surface: "authenticated-product",
+    methods: ["GET"],
+    allowQuery: false,
+    allowedRequestHeaders: REMOTE_REQUEST_HEADERS,
+    maxResponseBytes: 16_384,
+  },
   {
     id: "remote-auth-push-token",
     match: { kind: "exact", path: "/api/remote/auth/push-token" },
@@ -2171,6 +2184,19 @@ const DEFAULT_AUTHENTICATED_ROUTE_MATCHES = [
     allowedRequestHeaders: REMOTE_REQUEST_HEADERS,
     allowedContentTypes: ["application/json"] as const,
     maxBodyBytes: 4_096,
+  },
+  // A capture is read back as a base64 data URL in JSON, and a recording's
+  // video may be as large as the size limit allows, 200 MiB: about 267 MiB on
+  // the wire, past the default budget
+  // that cut a paired device's read of any recording over about 6 MiB.
+  {
+    kind: "exact" as const,
+    path: "/api/browser/captures/image",
+    methods: ["POST"] as const,
+    allowedRequestHeaders: REMOTE_REQUEST_HEADERS,
+    allowedContentTypes: ["application/json"] as const,
+    maxBodyBytes: 4_096,
+    maxResponseBytes: Math.ceil(MAX_BROWSER_RECORDING_BYTES / 3) * 4 + 4_096,
   },
   {
     kind: "exact" as const,

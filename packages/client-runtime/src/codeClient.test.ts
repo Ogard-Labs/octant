@@ -690,6 +690,31 @@ describe("code client", () => {
     expect(fetch).toHaveBeenCalledTimes(2);
   });
 
+  it("sends a confirmed stack rebase and rejects an unconfirmed one locally", async () => {
+    const rebase = {
+      projectId: decodeProjectId("10000000-0000-4000-8000-000000000001"),
+      repositoryOwner: "octant",
+      repositoryName: "octant",
+      confirmed: true,
+      baseBranch: "main",
+      items: [{ number: 1, headSha: "a".repeat(40) }],
+    } as const;
+    const fetch = vi.fn().mockResolvedValueOnce(Response.json({ status: "up-to-date" }));
+    const client = createCodeClient({ baseUrl, fetch, windowCapability: capability });
+
+    await expect(client.rebaseProjectPullRequestStack?.(rebase)).resolves.toEqual({
+      status: "up-to-date",
+    });
+    expect(fetch).toHaveBeenCalledWith(
+      `${baseUrl}/api/code/project-pull-requests/rebase-stack`,
+      expect.objectContaining({ method: "POST", body: JSON.stringify(rebase) }),
+    );
+    await expect(
+      client.rebaseProjectPullRequestStack?.({ ...rebase, confirmed: false } as never),
+    ).rejects.toMatchObject({ category: "invalid" });
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
   it("reads the labels and review threads the person's controls name", async () => {
     const query = {
       projectId: decodeProjectId("10000000-0000-4000-8000-000000000001"),

@@ -1589,7 +1589,7 @@ describe("CodeProjectPullRequests", () => {
     expect(trigger).toHaveFocus();
   });
 
-  it("offers the comment permission beside Agents may merge, off until chosen, and no default-branch push switch", async () => {
+  it("offers the comment permission beside Agents may merge, off until chosen, and the default-branch push switch beside it", async () => {
     const user = userEvent.setup();
     const setComments = vi.fn(async (_projectId: unknown, _enabled: boolean) => true);
     const setDefaultBranchPush = vi.fn(async (_projectId: unknown, _enabled: boolean) => true);
@@ -1615,17 +1615,18 @@ describe("CodeProjectPullRequests", () => {
     expect(setComments).toHaveBeenCalledWith(expect.anything(), true);
     await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
 
-    // No agent push path to the default branch exists yet, so its switch is
-    // not offered even to a shell that can set it.
+    // `create` from a named head is an agent push path to the default
+    // branch, so its switch is offered, off until chosen.
     await user.click(trigger);
-    await screen.findByRole("menuitemcheckbox", {
-      name: "Let agents comment on Octant pull requests",
+    const defaultBranch = await screen.findByRole("menuitemcheckbox", {
+      name: "Let agents push to the Octant default branch",
     });
-    expect(
-      screen.queryByRole("menuitemcheckbox", { name: /push to the default branch/i }),
-    ).toBeNull();
-    expect(screen.queryByText(/push to the default branch/i)).toBeNull();
-    expect(setDefaultBranchPush).not.toHaveBeenCalled();
+    expect(defaultBranch).toHaveAttribute("aria-checked", "false");
+    expect(defaultBranch).toHaveTextContent("Agents may push to the default branch");
+    await user.click(defaultBranch);
+    expect(setDefaultBranchPush).toHaveBeenCalledTimes(1);
+    expect(setDefaultBranchPush).toHaveBeenCalledWith(expect.anything(), true);
+    await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
   });
 
   it("renders no row again when the page renders with the same rows", async () => {

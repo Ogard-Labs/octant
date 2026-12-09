@@ -66,6 +66,8 @@ export type PinnedListenerTransport =
 
 export type PinnedListenerTransportPort = (input: {
   readonly origin: string;
+  /** The origin the pairing was made on, which a key transition names; `origin` when absent. */
+  readonly pairedOrigin?: string;
   readonly trust: ListenerOriginTrust;
   readonly hostId?: string;
   readonly onTrust?: (

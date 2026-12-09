@@ -125,6 +125,22 @@ describe("paired browser control contracts", () => {
     ).toThrow();
   });
 
+  it("admits a 7680 by 4320 frame and refuses a larger one", () => {
+    const frame = (width: number, height: number) => ({
+      kind: "frame",
+      frameId: 1,
+      documentVersion: ids.documentVersion,
+      viewport: { width, height },
+      devicePixelRatio: 1,
+      jpegBase64: "AAAA",
+    });
+    expect(decodePairedBrowserStreamEvent(frame(7680, 4320))).toMatchObject({
+      viewport: { width: 7680, height: 4320 },
+    });
+    expect(() => decodePairedBrowserStreamEvent(frame(7681, 4320))).toThrow();
+    expect(() => decodePairedBrowserStreamEvent(frame(7680, 4321))).toThrow();
+  });
+
   it("decodes stream events, refusals, native broker commands, and metadata-only journal records", () => {
     expect(
       decodePairedBrowserStreamEvent({
