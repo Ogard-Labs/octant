@@ -632,22 +632,29 @@ function startedThreadIds(result: unknown): ReadonlyArray<string> {
 
 /**
  * The answer with each reference to a thread here written as the sending
- * computer names it (`thread@project@member`), so its agent can act on it next.
+ * computer names it (`thread@project@member`), so its agent can act on it
+ * next: the answer's own `reference` (a send, update or configure) and each
+ * launched thread's. Left in this computer's form, a reference would route
+ * the agent's next action to a thread on its own computer.
  */
 function withRemoteReferences(result: unknown, selfMemberId: string): unknown {
-  if (typeof result !== "object" || result === null) return result;
-  const threads = (result as { readonly threads?: unknown }).threads;
-  if (!Array.isArray(threads)) return result;
-  return {
-    ...result,
-    threads: threads.map((entry: unknown) => {
-      if (typeof entry !== "object" || entry === null) return entry;
-      const reference = (entry as { readonly reference?: unknown }).reference;
-      return typeof reference === "string" && parseSiblingThreadReference(reference) !== undefined
-        ? { ...entry, reference: `${reference}@${selfMemberId}` }
-        : entry;
-    }),
+  if (typeof result !== "object" || result === null || Array.isArray(result)) return result;
+  const qualified = (entry: object): object => {
+    const reference = (entry as { readonly reference?: unknown }).reference;
+    return typeof reference === "string" && parseSiblingThreadReference(reference) !== undefined
+      ? { ...entry, reference: `${reference}@${selfMemberId}` }
+      : entry;
   };
+  const threads = (result as { readonly threads?: unknown }).threads;
+  const answer = qualified(result);
+  return Array.isArray(threads)
+    ? {
+        ...answer,
+        threads: threads.map((entry: unknown) =>
+          typeof entry === "object" && entry !== null ? qualified(entry) : entry,
+        ),
+      }
+    : answer;
 }
 
 function parseJsonBody<T>(body: string, decode: (value: unknown) => T): T | undefined {

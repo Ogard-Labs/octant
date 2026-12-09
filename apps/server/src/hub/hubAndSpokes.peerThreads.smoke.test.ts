@@ -16,7 +16,11 @@ import {
   type ProjectId,
   type WorkAccess,
 } from "@octant/contracts";
-import { SIBLING_THREAD_UNREACHABLE, remoteSiblingThreadReference } from "@octant/domain";
+import {
+  SIBLING_THREAD_UNREACHABLE,
+  parseRemoteSiblingThreadReference,
+  remoteSiblingThreadReference,
+} from "@octant/domain";
 import { Schema } from "effect";
 import { ExternalContentIngestionStore } from "../context/externalContentIngestionStore";
 import { readThreadExternalContentTaint } from "../context/externalContentTaintProjection";
@@ -1490,7 +1494,16 @@ describe("the act route through the receiving computer's real thread-actions hos
             isError: true,
           };
         }
-        return { result: { status: "done", method }, isError: false };
+        // As the thread actions here answer: the thread they acted on, in
+        // this computer's own reference form.
+        return {
+          result: {
+            status: "done",
+            method,
+            ...(typeof input.reference === "string" ? { reference: input.reference } : {}),
+          },
+          isError: false,
+        };
       };
     const actionsHost = createPeerThreadActionsHost({
       readCodeThread: (id) => codeThreads.get(id) as never,
@@ -1622,6 +1635,40 @@ describe("the act route through the receiving computer's real thread-actions hos
     );
     expect(strictSend).toMatchObject({ status: 200, body: { isError: true } });
     expect(calls.at(-1)?.input.strict).toBe(true);
+  });
+
+  it("answers with a reference that names this computer, so the agent's next action with it reaches the same thread here", async () => {
+    const { spokeA, spokeB, calls, post, act } = await actingPair();
+    const configured = await post(act("configure", { modelSelection: { modelId: "m" } }));
+    const answered = configured.body as { readonly result?: { readonly reference?: unknown } };
+    const reference = answered.result?.reference;
+    expect(reference).toBe(
+      remoteSiblingThreadReference({
+        threadId: remoteThreadId,
+        projectId: grantedProjectId,
+        memberId: spokeB.hostId as never,
+      }),
+    );
+    const parsed =
+      typeof reference === "string" ? parseRemoteSiblingThreadReference(reference) : undefined;
+    expect(parsed).toBeDefined();
+    if (parsed === undefined) return;
+    const asker = makeAskerService(spokeA);
+    const followed = await asker.service.actRemote({
+      callerThreadId,
+      source: asker.source,
+      memberId: parsed.memberId,
+      projectId: parsed.projectId,
+      threadId: parsed.threadId,
+      operation: "update",
+      fields: { action: "rename", title: "Renamed there" },
+      callerLevel: "full-access",
+    });
+    expect(followed.isError).toBe(false);
+    expect(calls.at(-1)).toMatchObject({
+      method: "update",
+      input: { reference: `${String(remoteThreadId)}@${String(grantedProjectId)}` },
+    });
   });
 
   it("refuses every Project, member and request the route does not take, and runs nothing for them", async () => {
