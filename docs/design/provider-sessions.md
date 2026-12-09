@@ -86,7 +86,10 @@ without Auto the stopped turn lacked for its whole run. A turn that followed
 its thread journals no fact, and its continuation takes the thread's level and
 Auto as they stand at the resume and while it runs, so a level the person
 raised after the stop applies. A held turn stopped before the fact was
-journaled resumes at its thread's level, as it used to. Any approval the resumed turn raises is offered the
+journaled resumes at its thread's level, as it used to. A held turn on a
+coordinator thread under Strict records the Plan it ran under, so its
+continuation stays read-only even if Strict is lifted before the resume; this
+only narrows, and a new message starts at the level chosen for it. Any approval the resumed turn raises is offered the
 way a routine's is: a browser-origin or extension-tool prompt goes to every
 local window that may drive that thread (one bound to the Project the prompt
 recorded; any local window for a Chat thread) and, once built, to the person's paired devices, and answering settles

@@ -4587,6 +4587,91 @@ describe("CodeOperationService", () => {
     );
   });
 
+  it("keeps a recorded start that ran without Auto without it when it is started again, whatever its thread's Auto", async () => {
+    const fixture = providerTurnFixture({
+      thread: decodeCodeThread({
+        ...thread(),
+        executionPolicy: "approval-gated",
+        autoApprove: true,
+      }),
+    });
+    fixture.events.replay.mockReturnValue({
+      status: "ok" as const,
+      frames: [
+        {
+          threadId: ids.thread,
+          operationId: startProviderTurn.operationId,
+          cursor: 1,
+          occurredAt: "2026-07-21T10:00:00.000Z",
+          event: {
+            kind: "conversation-turn-started" as const,
+            providerInstanceId: thread().providerInstanceId,
+            modelId: thread().modelId,
+            sessionId: startProviderTurn.sessionId,
+            prompt: startProviderTurn.prompt,
+            executionPolicy: "approval-gated" as const,
+            autoApprove: false,
+          },
+        },
+      ],
+      nextCursor: 1,
+    } as never);
+
+    await expect(fixture.service.execute(ids.window, startProviderTurn)).resolves.toMatchObject({
+      kind: "provider-turn-state",
+      state: "running",
+    });
+
+    expect(fixture.turns.start).toHaveBeenCalledWith(
+      expect.objectContaining({
+        thread: expect.objectContaining({ autoApprove: false }),
+        withoutAuto: true,
+      }),
+    );
+  });
+
+  it("records no held fact for a Strict coordinator's Plan turn or a routine run at its thread's own level", async () => {
+    const routineRun = Schema.decodeUnknownSync(AutomationRunReference)({
+      automationId: "00000000-0000-4000-8000-000000000a01",
+      runId: "00000000-0000-4000-8000-000000000a02",
+    });
+    for (const [fixture, options] of [
+      [
+        providerTurnFixture({
+          thread: decodeCodeThread({
+            ...thread(),
+            executionPolicy: "full-access",
+            coordinator: true,
+          }),
+          isCoordinatorThread: () => true,
+          threadStrict: () => true,
+        }),
+        {},
+      ],
+      [
+        providerTurnFixture({
+          thread: decodeCodeThread({ ...thread(), executionPolicy: "full-access" }),
+        }),
+        { routineRun },
+      ],
+    ] as const) {
+      await expect(
+        fixture.service.execute(
+          ids.window,
+          { ...startProviderTurn, executionPolicy: "full-access" },
+          options,
+        ),
+      ).resolves.toMatchObject({ kind: "provider-turn-state", state: "running" });
+      const start = fixture.events.append.mock.calls
+        .map(([input]) => (input as { readonly event: { readonly kind: string } }).event)
+        .find((event) => event.kind === "conversation-turn-started") as
+        | { readonly autoApprove?: boolean }
+        | undefined;
+      expect(start).toBeDefined();
+      expect(start?.autoApprove).toBeUndefined();
+    }
+  });
+
   it("clamps a recorded Full-access turn to a later lower thread grant", async () => {
     const fixture = providerTurnFixture({
       thread: decodeCodeThread({ ...thread(), executionPolicy: "approval-gated" }),
