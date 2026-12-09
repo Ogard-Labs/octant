@@ -1270,7 +1270,7 @@ describe("an agent's routine on newly opened GitHub issues or pull requests", ()
       windowId,
       thread: {
         id: "50000000-0000-4000-8000-000000000001",
-        mode: "code",
+        mode: "work",
         projectId: String(routine.projectId),
       },
       readPosture: () => "approval-gated",
