@@ -497,10 +497,10 @@ describe("BrowserSurfaceHost", () => {
     }
   });
 
-  it("maps normalized paired taps against the actual 2400x1600 native viewport while capping transmitted frames to 1920x1200", async () => {
+  it("maps normalized paired taps against the actual 9600x6400 native viewport while capping transmitted frames to 7680x4320", async () => {
     const created = view();
     const resize = vi.fn(({ width }: { readonly width: number }) => {
-      const height = Math.round((width * 1600) / 2400);
+      const height = Math.round((width * 6400) / 9600);
       return {
         isEmpty: () => false,
         getSize: () => ({ width, height }),
@@ -509,7 +509,7 @@ describe("BrowserSurfaceHost", () => {
     });
     vi.mocked(created.webContents.capturePage).mockResolvedValue({
       isEmpty: () => false,
-      getSize: () => ({ width: 2400, height: 1600 }),
+      getSize: () => ({ width: 9600, height: 6400 }),
       resize,
       toJPEG: () => Uint8Array.from([1, 2, 3]),
     });
@@ -542,7 +542,7 @@ describe("BrowserSurfaceHost", () => {
           isVisible: () => true,
           webContents: { send: vi.fn() },
         },
-        { x: 0, y: 0, width: 2400, height: 1600 },
+        { x: 0, y: 0, width: 9600, height: 6400 },
       );
       const inspect = await run({ operation: "inspect" });
       if (inspect.status !== "target") throw new Error("Expected native target");
@@ -551,9 +551,9 @@ describe("BrowserSurfaceHost", () => {
       });
       const frame = await run({ operation: "frame", leaseId });
       if (frame.status !== "frame") throw new Error("Expected frame");
-      expect(frame.frame.viewport.width).toBeLessThanOrEqual(1920);
-      expect(frame.frame.viewport.height).toBeLessThanOrEqual(1200);
-      expect(resize).toHaveBeenCalledWith({ width: 1800 });
+      expect(frame.frame.viewport.width).toBeLessThanOrEqual(7680);
+      expect(frame.frame.viewport.height).toBeLessThanOrEqual(4320);
+      expect(resize).toHaveBeenCalledWith({ width: 6480 });
 
       expect(
         await run({
@@ -572,7 +572,7 @@ describe("BrowserSurfaceHost", () => {
         );
       expect(touchStart?.[1]).toMatchObject({
         type: "touchStart",
-        touchPoints: [{ x: 1800, y: 1200 }],
+        touchPoints: [{ x: 7200, y: 4800 }],
       });
     } finally {
       await host.closeAll();
