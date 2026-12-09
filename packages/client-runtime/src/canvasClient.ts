@@ -57,11 +57,13 @@ import {
   CanvasVideoTicketOutcome,
   decodeHostAnswer,
   PublishedSnapshotRunOutcome,
-  ConnectorAppRunOutcome,
-  type ConnectorAppRunRequest,
   type PublishedSnapshotRunRequest,
 } from "@octant/contracts";
 import { DesignSystemList } from "@octant/contracts/design-systems";
+import type {
+  ConnectorAppRunOutcome,
+  ConnectorAppRunRequest,
+} from "@octant/contracts/connector-apps";
 import {
   type CanvasExportFolderCommand,
   CanvasExportFolderResult,
@@ -455,6 +457,9 @@ export function createCanvasClient(
           };
     },
     async runConnectorApp(input) {
+      // The schema loads with the first app asked for, so a window that never
+      // draws one does not carry it in its first load.
+      const { ConnectorAppRunOutcome } = await import("@octant/contracts/connector-apps");
       const outcome = await request(
         options.fetch,
         new URL("/api/canvas/connector-app-run", options.baseUrl).toString(),

@@ -43,7 +43,7 @@ export type TurnActivityRow =
       /** The Canvas version the call previewed, drawn inside the opened row. */
       readonly canvasPreview?: ThreadCanvasPreviewReceipt | undefined;
       /** The connector app the call's tool named, drawn under the row. */
-      readonly connectorApp?: ThreadConnectorAppReceipt;
+      readonly connectorApp?: ThreadConnectorAppReceipt | undefined;
       /** How long the call ran, when the host recorded its start and end. */
       readonly durationMs?: number;
       /** The person-facing approval wait subtracted from `durationMs`, when any. */
@@ -135,7 +135,7 @@ export function toolStepsActivity(
             ...(step.outsideContent === undefined ? {} : { outsideContent: step.outsideContent }),
             ...(step.routine === undefined ? {} : { routine: step.routine }),
             canvasPreview: step.canvasPreview,
-            ...(step.connectorApp === undefined ? {} : { connectorApp: step.connectorApp }),
+            connectorApp: step.connectorApp,
             ...callTimingRowFields(step.timing),
           },
     ),

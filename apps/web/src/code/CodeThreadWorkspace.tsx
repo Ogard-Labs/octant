@@ -3067,16 +3067,14 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
                                   message.status === "interrupted"
                                 }
                                 {...subagentWindowProp(subagentWindows.get(message.id))}
-                                connectorApps={
-                                  canvasClient === undefined || message.operationId === undefined
-                                    ? undefined
-                                    : {
-                                        client: canvasClient,
-                                        mode: "code",
-                                        threadId: String(thread.id),
-                                        turnId: String(message.operationId),
-                                      }
-                                }
+                                // A message with no operation has no recorded
+                                // activity, so no row asks under this turn id.
+                                connectorApps={{
+                                  client: canvasClient,
+                                  mode: "code",
+                                  threadId: String(thread.id),
+                                  turnId: String(message.operationId),
+                                }}
                                 {...(canvasClient === undefined
                                   ? {}
                                   : {

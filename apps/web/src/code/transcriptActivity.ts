@@ -105,7 +105,6 @@ function foldToolEvent(
   const published = event.published ?? previous?.published;
   const outsideContent = event.outsideContent ?? previous?.outsideContent;
   const routine = event.routine ?? previous?.routine;
-  const connectorApp = event.connectorApp ?? previous?.connectorApp;
   const timing = completedCallDurationMs(event.timing);
   // A duplicate terminal frame carries no timing of its own: the first
   // bounded measurement the row took stands rather than being cleared by a
@@ -123,7 +122,7 @@ function foldToolEvent(
     ...(outsideContent === undefined ? {} : { outsideContent }),
     ...(routine === undefined ? {} : { routine }),
     canvasPreview: event.canvasPreview ?? previous?.canvasPreview,
-    ...(connectorApp === undefined ? {} : { connectorApp }),
+    connectorApp: event.connectorApp ?? previous?.connectorApp,
     ...(durationMs === undefined
       ? {}
       : {

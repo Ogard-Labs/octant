@@ -5,12 +5,12 @@ import {
   type ChatThreadId,
   type CodeConversationPage,
   type CodeThreadId,
-  type ConnectorAppRunRequest,
   type ThreadToolStep,
   type WindowId,
   type WorkThreadId,
   type WorkTurnState,
 } from "@octant/contracts";
+import type { ConnectorAppRunRequest } from "@octant/contracts/connector-apps";
 import type {
   StoredConnectorApp,
   ThreadConnectorAppMode,

@@ -1,7 +1,7 @@
 import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
-import type { ConnectorAppRunOutcome } from "@octant/contracts";
+import type { ConnectorAppRunOutcome } from "@octant/contracts/connector-apps";
 import { CANVAS_DESIGN_BRIDGE_CHANNEL } from "@octant/contracts/canvas";
 import { RUNNING_DESIGN_MAX_HEIGHT } from "../canvas/blocks/designRunningFrame";
 import { TurnActivityRows } from "./TurnActivityRows";
@@ -40,7 +40,7 @@ function kept(
   };
 }
 
-type RunConnectorApp = NonNullable<ConnectorAppTurn["client"]["runConnectorApp"]>;
+type RunConnectorApp = NonNullable<NonNullable<ConnectorAppTurn["client"]>["runConnectorApp"]>;
 
 function turn(runConnectorApp: RunConnectorApp): ConnectorAppTurn {
   return {

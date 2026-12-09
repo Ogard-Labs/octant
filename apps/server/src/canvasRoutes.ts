@@ -29,6 +29,12 @@ import {
   type CanvasShareResolvedImages,
 } from "@octant/domain";
 import {
+  decodeConnectorAppRunOutcome,
+  decodeConnectorAppRunRequest,
+  type ConnectorAppRunOutcome,
+  type ConnectorAppRunRequest,
+} from "@octant/contracts/connector-apps";
+import {
   type CanvasId,
   decodeUtcTimestamp,
   decodeCanvasActionResult,
@@ -39,10 +45,6 @@ import {
   decodeCanvasDesignRunRequest,
   decodePublishedSnapshotRunOutcome,
   decodePublishedSnapshotRunRequest,
-  decodeConnectorAppRunOutcome,
-  decodeConnectorAppRunRequest,
-  type ConnectorAppRunOutcome,
-  type ConnectorAppRunRequest,
   type PublishedSnapshotRunOutcome,
   type PublishedSnapshotRunRequest,
   type ThreadPublishedSnapshot,

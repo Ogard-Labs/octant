@@ -105,20 +105,17 @@ export interface TurnActivityRowsProps {
    */
   readonly canvasPreview?: (preview: ThreadCanvasPreviewReceipt) => ReactNode;
   /**
-   * Asks the host for the app a tool call kept, drawn under that call's row.
-   * Absent where the surface cannot reach a host that serves connector apps;
-   * the row then shows its summary alone.
+   * The turn whose tool calls' kept apps are drawn under their rows. Absent
+   * where a surface draws none; the row then shows its summary alone.
    */
-  readonly connectorApps?: ConnectorAppTurn | undefined;
+  readonly connectorApps?: ConnectorAppTurn;
 }
 
 /**
  * Loaded only when a turn holds a connector app, so the frame and its bridge
  * stay out of the window's initial load.
  */
-const ConnectorAppView = lazy(() =>
-  import("./ConnectorAppView").then((module) => ({ default: module.ConnectorAppView })),
-);
+const ConnectorAppView = lazy(() => import("./ConnectorAppView"));
 
 /** Rejects when the records cannot be read from this window. */
 export type ToolCallRecordsReader = () => Promise<ReadonlyArray<ThreadToolCallRecord>>;
@@ -447,11 +444,7 @@ export function TurnActivityRows(props: TurnActivityRowsProps) {
         row.connectorApp === undefined ||
         connectorApps === undefined ? null : (
           <Suspense fallback={null}>
-            <ConnectorAppView
-              key={row.connectorApp.pageDigest}
-              turn={connectorApps}
-              toolCallId={row.id}
-            />
+            <ConnectorAppView turn={connectorApps} toolCallId={row.id} />
           </Suspense>
         )}
       </Fragment>

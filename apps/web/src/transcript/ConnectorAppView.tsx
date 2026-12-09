@@ -1,5 +1,8 @@
 import type { CanvasClient } from "@octant/client-runtime/canvas-client";
-import type { ConnectorAppPermission, ConnectorAppRunOutcome } from "@octant/contracts";
+import type {
+  ConnectorAppPermission,
+  ConnectorAppRunOutcome,
+} from "@octant/contracts/connector-apps";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { workspaceScheme } from "../canvas/blocks/designDocument";
 import {
@@ -17,7 +20,8 @@ import { Play, Square } from "../ui/icons";
  * so the request code loads with the view and not with the transcript.
  */
 export interface ConnectorAppTurn {
-  readonly client: Pick<CanvasClient, "runConnectorApp">;
+  /** Absent where the window has no Canvas client; the app is then unavailable. */
+  readonly client: Pick<CanvasClient, "runConnectorApp"> | undefined;
   readonly mode: "chat" | "work" | "code";
   readonly threadId: string;
   /** A Chat attempt id, a Work turn's request id, or a Code operation id. */
@@ -91,7 +95,7 @@ async function askForApp(
   toolCallId: string,
   run: boolean,
 ): Promise<ConnectorAppRunOutcome> {
-  const runConnectorApp = turn.client.runConnectorApp;
+  const runConnectorApp = turn.client?.runConnectorApp;
   if (runConnectorApp === undefined) {
     return { kind: "unavailable", reason: "This host does not serve connector apps." };
   }
@@ -119,7 +123,7 @@ async function askForApp(
  * The page is never passed through the Canvas HTML importer: an app page is its
  * own page kind.
  */
-export function ConnectorAppView(props: {
+export default function ConnectorAppView(props: {
   readonly turn: ConnectorAppTurn;
   readonly toolCallId: string;
 }) {

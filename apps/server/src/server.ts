@@ -101,13 +101,13 @@ import {
   type DiagnosticLanguageServers,
   type ProviderExecutionPolicy,
   type PublishedSnapshotRunRequest,
-  type ConnectorAppRunRequest,
   type ThreadMessageQueueCommand,
   type ThreadMessageQueueReadResult,
   type ThreadMessageQueueResult,
   type ThreadMessageQueueScope,
   type WindowId,
 } from "@octant/contracts";
+import type { ConnectorAppRunRequest } from "@octant/contracts/connector-apps";
 import { createStructuredOutputHostPort } from "./structuredOutput/structuredOutputService";
 import {
   createMidTurnMessageHostPort,

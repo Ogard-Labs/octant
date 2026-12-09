@@ -103,7 +103,7 @@ export interface ChatTranscriptProps {
    * call. Absent leaves the rows without their apps. Keep it stable across
    * renders: every memoized attempt row receives it.
    */
-  readonly connectorAppClient?: Pick<CanvasClient, "runConnectorApp">;
+  readonly connectorAppClient?: Pick<CanvasClient, "runConnectorApp"> | undefined;
   /**
    * Runs an attempt again: a failed or interrupted attempt retries, and a
    * completed one regenerates. The server decides what the attempt allows.
@@ -1295,16 +1295,12 @@ const AttemptBlock = memo(function AttemptBlock(props: {
           }
           {...(toolCallRecords === undefined ? {} : { toolCallRecords })}
           {...(props.canvasPreview === undefined ? {} : { canvasPreview: props.canvasPreview })}
-          connectorApps={
-            props.connectorAppClient === undefined
-              ? undefined
-              : {
-                  client: props.connectorAppClient,
-                  mode: "chat",
-                  threadId: String(props.attempt.threadId),
-                  turnId: String(props.attempt.id),
-                }
-          }
+          connectorApps={{
+            client: props.connectorAppClient,
+            mode: "chat",
+            threadId: String(props.attempt.threadId),
+            turnId: String(props.attempt.id),
+          }}
           subagents={{
             from: props.subagentsFrom,
             ...(props.subagentsUntil === undefined ? {} : { until: props.subagentsUntil }),
