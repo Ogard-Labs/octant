@@ -204,12 +204,23 @@ export class ThreadRetentionService {
           ]
         : [];
     const notDeleted: MirrorFileCandidate[] = [];
+    const erased: Array<{ readonly mode: OctantMode; readonly threadId: ThreadRetentionThreadId }> =
+      [];
     for (const subject of selected) {
       if (this.#purgeThreadArtifacts !== undefined) {
-        const kept = await this.#purgeThreadArtifacts({
-          mode: subject.mode,
-          threadId: subject.threadId,
-        });
+        let kept: ReadonlyArray<MirrorFileCandidate> | void;
+        try {
+          kept = await this.#purgeThreadArtifacts({
+            mode: subject.mode,
+            threadId: subject.threadId,
+          });
+        } catch (error) {
+          // A step that cannot finish stops the purge on this thread, after
+          // the threads before it were erased: their presentation choices go
+          // now, not at the next purge.
+          if (erased.length > 0) this.#forgetThreadPresentation?.(erased);
+          throw error;
+        }
         if (kept !== undefined) notDeleted.push(...kept);
       }
       this.#append(
@@ -235,12 +246,9 @@ export class ThreadRetentionService {
       });
       if (canvasIds.length > 0) this.#forgetCanvases?.(canvasIds);
       if (subject.mode === "work") this.#forgetWorkThread?.(String(subject.threadId));
+      erased.push({ mode: subject.mode, threadId: subject.threadId });
     }
-    if (selected.length > 0) {
-      this.#forgetThreadPresentation?.(
-        selected.map((subject) => ({ mode: subject.mode, threadId: subject.threadId })),
-      );
-    }
+    if (erased.length > 0) this.#forgetThreadPresentation?.(erased);
     const projectErase =
       request.scope.kind === "project"
         ? await this.#eraseProjectData(String(request.scope.projectId))

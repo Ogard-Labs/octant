@@ -623,6 +623,50 @@ describe("HostSettingsSection", () => {
     expect(screen.queryByText(/Purged \d+ thread/)).toBeNull();
   });
 
+  it("removes this client's drafts for the threads a stopped purge already erased", async () => {
+    const user = userEvent.setup();
+    const erased = "00000000-0000-4000-8000-000000000911";
+    const reached = "00000000-0000-4000-8000-000000000912";
+    for (const threadId of [erased, reached]) {
+      composerThreadDrafts.write("chat", threadId, {
+        text: "draft",
+        caretIndex: 0,
+        stagedDropped: false,
+      });
+    }
+    let stopped = false;
+    render(
+      <HostDataSettingsSection
+        client={{
+          ...makeClient({
+            purgeThreads: async () => {
+              stopped = true;
+              throw new Error("The purge stopped before it finished.");
+            },
+          }),
+          readThreadRetention: async () => ({
+            windows: [],
+            tombstones: stopped
+              ? [
+                  {
+                    mode: "chat",
+                    threadId: erased as never,
+                    purgedAt: "2026-08-19T12:00:00.000Z" as never,
+                  },
+                ]
+              : [],
+          }),
+        }}
+      />,
+    );
+    await screen.findByText("Thread retention");
+    await user.click(screen.getByRole("checkbox", { name: /permanently erases/i }));
+    await user.click(screen.getByRole("button", { name: "Purge" }));
+    expect(await screen.findByText("The purge stopped before it finished.")).toBeVisible();
+    await waitFor(() => expect(composerThreadDrafts.read("chat", erased)).toBeUndefined());
+    expect(composerThreadDrafts.read("chat", reached)).toBeDefined();
+  });
+
   it("keeps a finished purge's report when the reload after it fails", async () => {
     const user = userEvent.setup();
     let reads = 0;

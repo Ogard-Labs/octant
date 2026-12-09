@@ -14,6 +14,7 @@ import type {
   RetentionWindow,
   SetThreadRetentionOutcome,
   ThreadPurgeReport,
+  ThreadPurgeTombstone,
   ThreadRetentionState,
 } from "@octant/contracts/thread-retention";
 import { ProviderDriverKind } from "@octant/contracts/providers";
@@ -728,6 +729,21 @@ function ThreadRetentionPanel({
     setState(await client.readThreadRetention());
   }, [client]);
 
+  /** Removes this client's drafts and breakpoints for threads the host erased. */
+  const forgetHere = async (
+    purged: ReadonlyArray<Pick<ThreadPurgeTombstone, "mode"> & { readonly threadId: string }>,
+  ) => {
+    purgeComposerThreadDrafts(purged.map((thread) => String(thread.threadId)));
+    await import("../composer/composerStashStore")
+      .then(({ removePurgedComposerDrafts }) => removePurgedComposerDrafts(LOCAL_HOST_ID, purged))
+      .catch(() => undefined);
+    const failedIds = purged
+      .filter((thread) => thread.mode === "code")
+      .map((thread) => String(thread.threadId))
+      .filter((id) => !breakpointStore.purgeThread(id));
+    setBreakpointCleanup({ store: breakpointStore, threadIds: failedIds });
+  };
+
   useEffect(() => {
     void load().catch(() => undefined);
   }, [load]);
@@ -905,29 +921,25 @@ function ThreadRetentionPanel({
                   async (result) => {
                     setOutcome(result);
                     if (!("kind" in result)) {
-                      const purged = [...result.purged, ...result.alreadyPurged];
-                      purgeComposerThreadDrafts(purged.map((thread) => String(thread.threadId)));
-                      await import("../composer/composerStashStore")
-                        .then(({ removePurgedComposerDrafts }) =>
-                          removePurgedComposerDrafts(LOCAL_HOST_ID, purged),
-                        )
-                        .catch(() => undefined);
-                      const failedIds = purged
-                        .filter((thread) => thread.mode === "code")
-                        .map((thread) => String(thread.threadId))
-                        .filter((id) => !breakpointStore.purgeThread(id));
-                      setBreakpointCleanup({ store: breakpointStore, threadIds: failedIds });
+                      await forgetHere([...result.purged, ...result.alreadyPurged]);
                     }
                     // A reload that fails leaves the purge's own report standing.
                     await load().catch(() => undefined);
                   },
-                  (error: unknown) => {
+                  async (error: unknown) => {
                     // Only the purge's own failure: the host's words, what
                     // stopped it and what to do.
                     setOutcome(undefined);
                     setPurgeFailure(
                       error instanceof Error ? error.message : "The purge could not be completed.",
                     );
+                    // A purge stopped part way has erased the threads before
+                    // the stop; the host's tombstones name them, so their
+                    // drafts here go now rather than at the next purge.
+                    const retention = await client.readThreadRetention().catch(() => undefined);
+                    if (retention === undefined) return;
+                    setState(retention);
+                    await forgetHere(retention.tombstones);
                   },
                 )
                 .finally(() => {
