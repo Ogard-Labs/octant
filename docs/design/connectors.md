@@ -579,8 +579,7 @@ with the call and draws it under the tool row
     together: past that the oldest notes are left out of the turn, though
     they stay kept. A note from a connection whose agent access the person
     turned Off, or whose connector is disabled or uninstalled, is not sent
-    while it stays so, nor is one kept before notes
-    named their connection. Both bounds keep what every later turn sends
+    while it stays so. Both bounds keep what every later turn sends
     unseen small, under "a spend ceiling the person set holds at every
     level"; the total holds four of the largest notes.
   - **Save files.** Asks every time on a card naming each file and the

@@ -94,8 +94,7 @@ export function readThreadConnectorAppNotes(
 ): ReadonlyArray<{
   readonly serverName: string;
   readonly text: string;
-  /** Absent for a note kept before notes named their connection. */
-  readonly connection?: ConnectorAppNoteConnection;
+  readonly connection: ConnectorAppNoteConnection;
 }> {
   return (
     connection
@@ -107,15 +106,13 @@ export function readThreadConnectorAppNotes(
       .all(mode, threadId) as ReadonlyArray<{
       readonly server_name: string;
       readonly note_text: string;
-      readonly extension_id: string | null;
-      readonly component_id: string | null;
+      readonly extension_id: string;
+      readonly component_id: string;
     }>
   ).map((row) => ({
     serverName: row.server_name,
     text: row.note_text,
-    ...(row.extension_id === null || row.component_id === null
-      ? {}
-      : { connection: { extensionId: row.extension_id, componentId: row.component_id } }),
+    connection: { extensionId: row.extension_id, componentId: row.component_id },
   }));
 }
 
@@ -152,8 +149,7 @@ export function connectorAppNoteConnectionOn(
  * The thread's notes as one block for the model's next turn, framed as
  * outside content: the app wrote them, not the person. Newest first, within
  * the total; a connection whose agent access is Off, or whose connector is
- * disabled or uninstalled, sends none (`connectionOff` judges both), and
- * neither does a note that names no connection, which could not be checked. Empty
+ * disabled or uninstalled, sends none (`connectionOff` judges both). Empty
  * when there are none.
  */
 export function connectorAppNotesContext(
@@ -165,7 +161,7 @@ export function connectorAppNotesContext(
   const sent: string[] = [];
   let bytes = 0;
   for (const note of readThreadConnectorAppNotes(connection, mode, threadId).toReversed()) {
-    if (note.connection === undefined || connectionOff(note.connection)) continue;
+    if (connectionOff(note.connection)) continue;
     const entry = `App from ${note.serverName}:\n${note.text}`;
     const entryBytes = Buffer.byteLength(entry, "utf8") + 2;
     if (bytes + entryBytes > CONNECTOR_APP_NOTES_CONTEXT_MAX_BYTES) break;

@@ -3106,7 +3106,9 @@ CREATE INDEX validation_evidence_authority_idx
     // The note a connector app left for the model, one per app call. A store,
     // not a projection: the journal never carries the note, so nothing
     // rebuilds these rows and a thread purge removes them for good. The
-    // table carries `thread_id`, which puts it in the purge's sweep.
+    // table carries `thread_id`, which puts it in the purge's sweep. Each
+    // note names the connection its app came from, so a connection turned
+    // Off, disabled or uninstalled sends the model none of its apps' notes.
     sql: `
       CREATE TABLE thread_connector_app_note_store (
         mode TEXT NOT NULL CHECK(mode IN ('chat', 'work', 'code')),
@@ -3116,19 +3118,10 @@ CREATE INDEX validation_evidence_authority_idx
         server_name TEXT NOT NULL,
         note_text TEXT NOT NULL,
         recorded_at TEXT NOT NULL CHECK(length(trim(recorded_at)) > 0),
+        extension_id TEXT NOT NULL,
+        component_id TEXT NOT NULL,
         PRIMARY KEY (mode, thread_id, turn_id, tool_call_id)
       ) STRICT;
-    `,
-  },
-  {
-    version: 126,
-    name: "add_thread_connector_app_note_connection",
-    // The connection a note's app came from, so a connection whose agent
-    // access the person turned Off sends the model none of its apps' notes.
-    // A note kept before this names none and is not sent.
-    sql: `
-      ALTER TABLE thread_connector_app_note_store ADD COLUMN extension_id TEXT;
-      ALTER TABLE thread_connector_app_note_store ADD COLUMN component_id TEXT;
     `,
   },
 ];
