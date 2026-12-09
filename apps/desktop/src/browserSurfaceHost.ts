@@ -4329,7 +4329,7 @@ export function createBrowserSurfaceHost(options: BrowserSurfaceHostOptions) {
             status: "refused",
             reason: "not-editable",
             message: requireCredentialField
-              ? "The target is not a password or credential input field. Masked Browser handles only fill password or credential-autocomplete inputs; request a visible non-secret field with fields: [{ ..., secret: false }], or ask the person to take over the page."
+              ? "The target is not a password or credential input field. Masked Browser handles (including any 1Password, remembered, or multi-line value, even in a secret: false field) only fill password or credential-autocomplete inputs; request a pasted single-line token with fields: [{ ..., secret: false }] for visible fields like email, or ask the person to take over the page (or use 1Password sign-in) instead."
               : "The target is not an editable input field.",
           };
         }
@@ -4437,7 +4437,7 @@ export function createBrowserSurfaceHost(options: BrowserSurfaceHostOptions) {
               status: "refused",
               reason: "not-editable",
               message: requireCredentialField
-                ? "The target is not a password or credential input field. Masked Browser handles only fill password or credential-autocomplete inputs; request a visible non-secret field with fields: [{ ..., secret: false }], or ask the person to take over the page."
+                ? "The target is not a password or credential input field. Masked Browser handles (including any 1Password, remembered, or multi-line value, even in a secret: false field) only fill password or credential-autocomplete inputs; request a pasted single-line token with fields: [{ ..., secret: false }] for visible fields like email, or ask the person to take over the page (or use 1Password sign-in) instead."
                 : "The target is not an editable input field.",
             };
           }
@@ -5804,7 +5804,8 @@ async function targetGeometry(
       const point = validPoint(
         await target.run(`(() => {
     const expectedOrigin = ${expected};
-    if (expectedOrigin !== undefined && typeof window !== "undefined" && window.location && window.location.origin !== expectedOrigin) {
+    const effectiveOrigin = typeof window !== "undefined" ? (window.origin || (window.location ? window.location.origin : "")) : "";
+    if (expectedOrigin !== undefined && effectiveOrigin && effectiveOrigin !== expectedOrigin) {
       throw new Error("Browser secret page origin changed.");
     }
     const element = ${elementExpression(target.element)};
@@ -5898,7 +5899,8 @@ async function inspectSecretField(
       (target) =>
         target.run(`(() => {
         const expectedOrigin = ${expected};
-        if (expectedOrigin !== undefined && typeof window !== "undefined" && window.location && window.location.origin !== expectedOrigin) return "wrong-origin";
+        const effectiveOrigin = typeof window !== "undefined" ? (window.origin || (window.location ? window.location.origin : "")) : "";
+        if (expectedOrigin !== undefined && effectiveOrigin && effectiveOrigin !== expectedOrigin) return "wrong-origin";
         const element = ${elementExpression(target.element)};
         if (!(element instanceof Element)) return "not-found";
         const tag = element.tagName.toLowerCase();

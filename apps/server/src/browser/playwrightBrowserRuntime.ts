@@ -1375,7 +1375,7 @@ export class PlaywrightBrowserRuntime implements BrowserRuntimePort {
         status: "refused",
         reason: "not-editable",
         message: requireCredentialField
-          ? "The target is not a password or credential input field. Masked Browser handles only fill password or credential-autocomplete inputs; request a visible non-secret field with fields: [{ ..., secret: false }], or ask the person to take over the page."
+          ? "The target is not a password or credential input field. Masked Browser handles (including any 1Password, remembered, or multi-line value, even in a secret: false field) only fill password or credential-autocomplete inputs; request a pasted single-line token with fields: [{ ..., secret: false }] for visible fields like email, or ask the person to take over the page (or use 1Password sign-in) instead."
           : "The target is not an editable input field.",
       };
     }
@@ -3095,7 +3095,11 @@ async function editableSecretTarget(
         readonly kind: "credential" | "input" | "not-editable";
         readonly origin?: string | undefined;
       } => {
-        const origin = element.ownerDocument?.defaultView?.location?.origin;
+        // `defaultView.origin` (`self.origin`) returns the inherited origin for
+        // same-origin `about:blank`/`about:srcdoc` frames and `"null"` for
+        // opaque/sandboxed frames, whereas `location.origin` is `"null"` for all `about:` URLs.
+        const view = element.ownerDocument?.defaultView;
+        const origin = view?.origin || view?.location?.origin;
         const tag = element.tagName.toLowerCase();
         if (
           tag !== "input" ||

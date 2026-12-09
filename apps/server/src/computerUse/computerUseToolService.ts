@@ -1379,6 +1379,7 @@ export function createComputerUseToolService(options: {
             mode: owner.mode,
             strict: options.strict?.(owner) ?? true,
             commandsConfined: false,
+            fullAccess: owner.executionPolicy === "full-access",
           };
         },
         signal: lifetime.signal,

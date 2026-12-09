@@ -715,14 +715,21 @@ describe("secret redaction at the driver boundary", () => {
       const charSequences = charByChar.map((item) => item.sequence);
       expect(new Set(charSequences).size).toBe(charSequences.length);
 
-      // Mid-stream housekeeping events (liveness, usage) do not flush the held tail early.
+      // Mid-stream housekeeping events (liveness, usage, citation) do not flush the held tail early.
       const acrossHousekeeping = await collect(
         redactProviderRuntimeSecrets(
           fixture([
             event({ kind: "text-delta", sequence: 1, text: "Token is s3cret-Spl" }),
             event({ kind: "liveness", sequence: 2 }),
             event({ kind: "usage", sequence: 3, inputTokens: 10, outputTokens: 5 }),
-            event({ kind: "text-delta", sequence: 4, text: "it-Value!" }),
+            event({
+              kind: "citation",
+              sequence: 4,
+              citationId: "cit-1",
+              sourceTitle: "Docs",
+              sourceUrl: "https://example.com",
+            }),
+            event({ kind: "text-delta", sequence: 5, text: "it-Value!" }),
           ]),
         ),
       );
@@ -733,7 +740,7 @@ describe("secret redaction at the driver boundary", () => {
           .join(""),
       ).toBe(`Token is ${SECRET_REDACTION}!`);
       expect(JSON.stringify(acrossHousekeeping)).not.toContain(secret);
-      expect(acrossHousekeeping.map((item) => item.sequence)).toEqual([2, 3, 4]);
+      expect(acrossHousekeeping.map((item) => item.sequence)).toEqual([2, 3, 4, 5]);
     } finally {
       release();
     }
@@ -809,14 +816,15 @@ describe("secret redaction at the driver boundary", () => {
         .join("");
       expect(joinedReasoning).toBe("think z9s");
 
-      // Consecutive partial-prefix deltas emit safe text under the earlier unemitted sequence
-      // and never duplicate any sequence number.
+      // Consecutive partial-prefix deltas with an interleaved housekeeping event keep
+      // sequences unique and strictly increasing (never emitting an older template out of order).
       const consecutive = await collect(
         redactProviderRuntimeSecrets(
           fixture([
             event({ kind: "text-delta", sequence: 1, text: "alpha z" }),
-            event({ kind: "text-delta", sequence: 2, text: "ebra z" }),
-            event({ kind: "text-delta", sequence: 3, text: "oo." }),
+            event({ kind: "usage", sequence: 2, inputTokens: 5, outputTokens: 2 }),
+            event({ kind: "text-delta", sequence: 3, text: "ebra z" }),
+            event({ kind: "text-delta", sequence: 4, text: "oo." }),
           ]),
         ),
       );

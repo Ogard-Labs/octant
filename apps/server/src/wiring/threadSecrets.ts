@@ -27,6 +27,7 @@ import { hubActRefusal, type HubActScopePort } from "../hub/hubActScope";
 import type { ThreadMessageSentNow } from "../messageQueue/threadMessageQueueRoutes";
 import type { DeclineReasonRecorder } from "./workRequestState";
 import { readDeviceAccessLevel } from "../persistence/remoteAccessProjection";
+import { readThreadExternalContentTaintVersion } from "../context/externalContentTaintProjection";
 import { turnHoldsSandboxPolicy } from "../process/sandboxRuntimePolicy";
 import { holdSecretValue } from "../process/secretRedaction";
 import { makeThreadSecretCredentialBrokerClient } from "../providers/credentialBrokerClient";
@@ -129,6 +130,8 @@ export function wireThreadSecrets(deps: ThreadSecretsDependencies) {
     mayAnswer: reach.mayAnswer,
     onAsked: deps.onWaitingAsk,
     onChanged: () => deps.machineChangeFeed.publish(["tool-approvals"]),
+    readThreadTaint: (threadId) =>
+      readThreadExternalContentTaintVersion(persistence.connection, threadId),
   });
   deps.onThreadArchived((threadId) => threadSecrets.withdrawThread(threadId));
   deps.onWindowRevoked((window) => threadSecrets.revokeWindow(String(window)));

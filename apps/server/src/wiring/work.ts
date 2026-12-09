@@ -1144,6 +1144,7 @@ export function wireWork(deps: WorkDependencies) {
                       mode: "work" as const,
                       strict: resolveThreadStrict(String(input.thread.id)),
                       commandsConfined: false,
+                      fullAccess: posture === "full-access",
                     };
               },
               signal: new AbortController().signal,
@@ -1608,6 +1609,7 @@ export function wireWork(deps: WorkDependencies) {
                                   mode: "work" as const,
                                   strict: resolveThreadStrict(String(input.thread.id)),
                                   commandsConfined: false,
+                                  fullAccess: posture === "full-access",
                                 };
                               },
                               signal: new AbortController().signal,

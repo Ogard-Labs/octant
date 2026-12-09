@@ -398,11 +398,16 @@
     opens a card before reaching a command), never crosses origins or purposes,
     and never reuses another turn's secret when it was given for one turn. Below
     Full access and under Strict, if the thread ingested new outside content
-    after the secret was granted, silent reuse, `run-with-secret` loans, and
-    handle inspection/redemption are refused until confirmed on a fresh card
-    (at Full access outside Strict, outside content is recorded only and
-    use/reuse stay uninterrupted). The same retry key returns the same answer
-    while it is still true.
+    after the secret was granted, silent reuse (all secrets), `run-with-secret`
+    loans, and non-origin-bound handle consumers (Computer use, webhooks) are
+    refused via the service's host-wide taint reader until confirmed on a fresh
+    card. An already-issued one-use `browser-type-secret` handle remains
+    redeemable on its exact top-and-iframe bound origin and credential-only
+    inputs so multi-field and two-step Browser logins survive their own page
+    observations (Strict still asks on every `type-secret`); at Full access
+    outside Strict, outside content is recorded only and use/reuse stay
+    uninterrupted. The same retry key returns the same answer while it is still
+    true.
   - **Run with a secret.** `run-with-secret` runs one command with the secrets it
     names as `OCTANT_SECRET_<NAME>` variables, for any provider in Code and Work.
     It is asked for as the thread's other commands are: the running turn's level,

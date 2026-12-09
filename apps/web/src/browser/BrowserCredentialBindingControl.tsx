@@ -383,6 +383,7 @@ export function BrowserCredentialBindingControl(props: BrowserCredentialBindingC
       } else if (result.kind === "browser-credential-refused") {
         if (
           result.reason === "unsupported" &&
+          result.message.includes("Strict") &&
           (kind === "review-fill" || kind === "allow-and-fill")
         ) {
           // Strict turned on mid-flow: drop streamlined state so the person sees

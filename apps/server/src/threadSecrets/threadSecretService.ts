@@ -134,6 +134,17 @@ export interface ThreadSecretServiceOptions {
   readonly onAsked?:
     | ((ask: { readonly threadId: string; readonly askId: string }) => void)
     | undefined;
+  /**
+   * Authoritative thread outside-content taint version. Merged into every
+   * caller's authority (including handle consumers) unless the caller already
+   * supplied an explicit `externalContentVersion`.
+   */
+  readonly readThreadTaint?:
+    | ((threadId: string) => {
+        readonly externalContentIngested: boolean;
+        readonly version: number;
+      })
+    | undefined;
 }
 
 type Reference = CredentialRequestReference;
@@ -1544,7 +1555,18 @@ export class ThreadSecretService {
     if (secret.lifetime === "this-turn" && secret.turnId !== caller.turnId) return "expired";
     const authority = this.#authority(caller);
     if (authority === undefined) return "unavailable";
-    if (this.#taintedSinceGrant(authority, secret)) return "expired";
+    if (
+      // One-use Browser handles are already locked to their exact top+iframe
+      // origin and credential-only inputs (and Strict prompts per fill).
+      // Multi-field and two-step Browser logins observe or type into that
+      // bound page between fields, which itself increments thread taint, so
+      // taint guards re-requests (#stillGranted), run-with-secret loans, and
+      // non-origin-bound handle consumers (Computer use, webhooks).
+      secret.purpose !== "browser-type-secret" &&
+      this.#taintedSinceGrant(authority, secret)
+    ) {
+      return "expired";
+    }
     const decision = decideThreadSecretLifetime(
       { ...authority, kind: secret.kind },
       secret.lifetime,
@@ -1680,7 +1702,20 @@ export class ThreadSecretService {
   /** Anything that cannot be read admits nothing. */
   #authority(caller: ThreadSecretCaller): ThreadSecretAuthority | undefined {
     try {
-      return caller.authority();
+      const authority = caller.authority();
+      if (authority === undefined) return undefined;
+      if (
+        authority.externalContentVersion !== undefined ||
+        this.#options.readThreadTaint === undefined
+      ) {
+        return authority;
+      }
+      const taint = this.#options.readThreadTaint(caller.threadId);
+      return {
+        ...authority,
+        externalContentIngested: taint.externalContentIngested,
+        externalContentVersion: taint.version,
+      };
     } catch {
       return undefined;
     }

@@ -7636,6 +7636,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
                         mode: "code" as const,
                         strict: browserSecret.resolveStrict(String(active.thread.id)),
                         commandsConfined: false,
+                        fullAccess: current.executionPolicy === "full-access",
                       };
                     },
                     signal: active.abort.signal,

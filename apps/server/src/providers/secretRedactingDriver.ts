@@ -97,6 +97,8 @@ const NON_FLUSHING_STREAM_EVENT_KINDS: ReadonlySet<ProviderRuntimeEvent["kind"]>
   "runtime-turn-started",
   "task-progress",
   "task-list",
+  "child-agent-activity",
+  "citation",
   "review-verdict",
 ]);
 
@@ -123,6 +125,7 @@ function flushHeldDelta(
 
 function processStreamedDelta(
   held: Map<string, HeldDelta>,
+  lastEmittedSequence: Map<string, number>,
   event: StreamedDeltaEvent,
 ): ReadonlyArray<ProviderRuntimeEvent> {
   const sessionKey = String(event.sessionId);
@@ -157,10 +160,16 @@ function processStreamedDelta(
   }
   const safeLength = redacted.length - withheld;
   const tailText = redacted.slice(safeLength);
-  // Never emit two output events with the same `sequence`: only emit a safe
-  // prefix immediately when an earlier unemitted delta template provides a
-  // distinct sequence; otherwise hold the whole combined text under `event`.
-  if (safeLength > 0 && previous !== undefined && previous.template.sequence !== event.sequence) {
+  // Never emit two output events with the same `sequence`, and never emit an
+  // earlier held template out of order after a higher-sequence housekeeping
+  // event has already passed through.
+  const latestEmitted = lastEmittedSequence.get(sessionKey) ?? -Infinity;
+  if (
+    safeLength > 0 &&
+    previous !== undefined &&
+    previous.template.sequence !== event.sequence &&
+    previous.template.sequence > latestEmitted
+  ) {
     held.set(sessionKey, {
       text: tailText,
       template: event,
@@ -583,22 +592,33 @@ export function redactProviderRuntimeSecrets(driver: ProviderDriver): ProviderDr
             Effect.map((events) =>
               Stream.suspend(() => {
                 const held = new Map<string, HeldDelta>();
+                const lastEmittedSequence = new Map<string, number>();
+                const trackEmitted = (
+                  emitted: ReadonlyArray<ProviderRuntimeEvent>,
+                ): ReadonlyArray<ProviderRuntimeEvent> => {
+                  for (const item of emitted) {
+                    const key = String(item.sessionId);
+                    const previous = lastEmittedSequence.get(key) ?? -Infinity;
+                    if (item.sequence > previous) lastEmittedSequence.set(key, item.sequence);
+                  }
+                  return emitted;
+                };
                 const flushAll = (): ReadonlyArray<ProviderRuntimeEvent> => {
                   const pending: ProviderRuntimeEvent[] = [];
                   for (const key of held.keys()) pending.push(...flushHeldDelta(held, key));
-                  return pending;
+                  return trackEmitted(pending);
                 };
                 return events.pipe(
                   Stream.map((event): ReadonlyArray<ProviderRuntimeEvent> => {
                     if (event.kind === "text-delta" || event.kind === "reasoning-delta") {
-                      return processStreamedDelta(held, event);
+                      return trackEmitted(processStreamedDelta(held, lastEmittedSequence, event));
                     }
                     if (NON_FLUSHING_STREAM_EVENT_KINDS.has(event.kind)) {
-                      return [observeEvent(event)];
+                      return trackEmitted([observeEvent(event)]);
                     }
                     const flushed = flushHeldDelta(held, String(event.sessionId));
                     const observed = observeEvent(event);
-                    return flushed.length === 0 ? [observed] : [...flushed, observed];
+                    return trackEmitted(flushed.length === 0 ? [observed] : [...flushed, observed]);
                   }),
                   Stream.flattenIterable,
                   Stream.concat(Stream.suspend(() => Stream.fromIterable(flushAll()))),
