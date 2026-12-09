@@ -15,7 +15,10 @@ import {
   ThreadMoveCommittedEvent,
   ThreadMoveFailed,
   ThreadMoveStarted,
+  ThreadMoveArrivalAdopted,
+  ThreadMoveRequested,
   ThreadMovedIn,
+  ThreadMovedInV2,
   ThreadMovedOut,
   ThreadMovedOutWorktreeRemoved,
   UtcTimestamp,
@@ -23,11 +26,13 @@ import {
   type HandoverId,
   type MovedThreadReference,
   type ThreadMoveId,
+  type WorkAccess,
 } from "@octant/contracts";
 import { Schema } from "effect";
 import type { EventRegistry } from "../persistence/eventRegistry";
 import type { Journal } from "../persistence/journal";
 import type { SqliteConnection } from "../persistence/sqlitePort";
+import type { ThreadMoveRequestRecorder } from "./threadMoveRequests";
 import type { ThreadMoveRecorder } from "./threadMoveService";
 
 export const THREAD_MOVE_AGGREGATE = "thread-move";
@@ -36,6 +41,9 @@ export function registerThreadMoveEvents(registry: EventRegistry): EventRegistry
   return registry
     .register(THREAD_MOVE_EVENT_NAMES.moveStarted, 1, ThreadMoveStarted)
     .register(THREAD_MOVE_EVENT_NAMES.movedIn, 1, ThreadMovedIn)
+    .register(THREAD_MOVE_EVENT_NAMES.movedInLimited, 1, ThreadMovedInV2)
+    .register(THREAD_MOVE_EVENT_NAMES.arrivalAdopted, 1, ThreadMoveArrivalAdopted)
+    .register(THREAD_MOVE_EVENT_NAMES.moveRequested, 1, ThreadMoveRequested)
     .register(THREAD_MOVE_EVENT_NAMES.moveCommitted, 1, ThreadMoveCommittedEvent)
     .register(THREAD_MOVE_EVENT_NAMES.movedOut, 1, ThreadMovedOut)
     .register(THREAD_MOVE_EVENT_NAMES.moveFailed, 1, ThreadMoveFailed)
@@ -50,6 +58,7 @@ const decodeCorrelationId = Schema.decodeUnknownSync(CorrelationId);
 const decodeEventId = Schema.decodeUnknownSync(EventId);
 const decodeEventName = Schema.decodeUnknownSync(EventName);
 const decodeTimestamp = Schema.decodeUnknownSync(UtcTimestamp);
+const decodeMovedInV2 = Schema.decodeUnknownSync(ThreadMovedInV2);
 
 export interface ThreadMoveJournalOptions {
   readonly journal: Journal;
@@ -59,18 +68,50 @@ export interface ThreadMoveJournalOptions {
   readonly clock: () => string;
 }
 
+/** A thread here that moved in limited and that no person here has adopted yet. */
+export interface LimitedArrival {
+  readonly moveId: ThreadMoveId;
+  /** The member whose Move in it came on; only that member's agents act on it. */
+  readonly memberId: string;
+  /** That member's grant level here when it arrived. */
+  readonly level: WorkAccess;
+}
+
+/** Limited arrivals: the fence they carry and a person's adoption that lifts it. */
+export interface ThreadMoveArrivals {
+  readonly limitedArrival: (threadId: string) => LimitedArrival | undefined;
+  readonly arrivalAdopted: (input: {
+    readonly moveId: ThreadMoveId;
+    readonly thread: MovedThreadReference;
+  }) => void;
+}
+
 /**
- * The recorder the move service writes through. Every step is the person's
- * own act (an owner-signed move or a window action) carried out by this host,
- * so each is journaled as this host's system actor.
+ * The recorder the move service writes through. Each step is carried out by
+ * this host, on the person's own act or on the sender's Move in, so each is
+ * journaled as this host's system actor.
  */
 export function createThreadMoveJournal(
   options: ThreadMoveJournalOptions,
-): ThreadMoveRecorder & ThreadHandoverRecorder & KeptWorktreeRecorder {
+): ThreadMoveRecorder &
+  ThreadHandoverRecorder &
+  KeptWorktreeRecorder &
+  ThreadMoveArrivals &
+  ThreadMoveRequestRecorder {
   const selectHead = options.connection.prepare(
     `SELECT aggregate_version FROM aggregate_heads WHERE aggregate_type = ? AND aggregate_id = ?`,
   );
-  const append = (moveId: string, eventName: string, payload: unknown) => {
+  // The newest limited arrival or adoption of one thread. A moved thread gets
+  // a new id here, so its own arrival and any adoption are all there is.
+  const selectArrival = options.connection.prepare(
+    `SELECT event_name, payload_json FROM event_journal
+     WHERE aggregate_type = ? AND event_name IN (?, ?)
+       AND json_extract(payload_json, '$.thread.threadId') = ?
+     ORDER BY global_sequence DESC LIMIT 1`,
+  );
+  // A limited arrival's record is its fence, so it is never left unrecorded:
+  // its failure stops the arrival, and the source asks again.
+  const append = (moveId: string, eventName: string, payload: unknown, required = false) => {
     const head = selectHead.get(THREAD_MOVE_AGGREGATE, moveId) as
       | { readonly aggregate_version: number }
       | undefined;
@@ -90,7 +131,8 @@ export function createThreadMoveJournal(
           },
         ],
       });
-    } catch {
+    } catch (error) {
+      if (required) throw error;
       console.warn("Octant could not record a step of a thread move.");
     }
   };
@@ -101,8 +143,53 @@ export function createThreadMoveJournal(
         ...input,
         startedAt: now(),
       }),
-    movedIn: (input) =>
-      append(String(input.moveId), THREAD_MOVE_EVENT_NAMES.movedIn, { ...input, arrivedAt: now() }),
+    movedIn: ({ limitedTo, ...input }) =>
+      input.ownerMemberId !== undefined
+        ? append(String(input.moveId), THREAD_MOVE_EVENT_NAMES.movedIn, {
+            ...input,
+            arrivedAt: now(),
+          })
+        : append(
+            String(input.moveId),
+            THREAD_MOVE_EVENT_NAMES.movedInLimited,
+            {
+              ...input,
+              arrival: "member",
+              ...(limitedTo === undefined ? {} : { level: limitedTo }),
+              arrivedAt: now(),
+            },
+            limitedTo !== undefined,
+          ),
+    limitedArrival: (threadId) => {
+      const row = selectArrival.get(
+        THREAD_MOVE_AGGREGATE,
+        THREAD_MOVE_EVENT_NAMES.movedInLimited,
+        THREAD_MOVE_EVENT_NAMES.arrivalAdopted,
+        threadId,
+      ) as { readonly event_name: string; readonly payload_json: string } | undefined;
+      if (row === undefined || row.event_name !== THREAD_MOVE_EVENT_NAMES.movedInLimited) {
+        return undefined;
+      }
+      try {
+        const arrival = decodeMovedInV2(JSON.parse(row.payload_json));
+        return arrival.level === undefined
+          ? undefined
+          : {
+              moveId: arrival.moveId,
+              memberId: String(arrival.origin.memberId),
+              level: arrival.level,
+            };
+      } catch {
+        return undefined;
+      }
+    },
+    arrivalAdopted: (input) =>
+      append(
+        String(input.moveId),
+        THREAD_MOVE_EVENT_NAMES.arrivalAdopted,
+        { ...input, adoptedAt: now() },
+        true,
+      ),
     moveCommitted: (input) =>
       append(String(input.moveId), THREAD_MOVE_EVENT_NAMES.moveCommitted, {
         ...input,
@@ -122,6 +209,11 @@ export function createThreadMoveJournal(
       append(String(input.handoverId), THREAD_MOVE_EVENT_NAMES.handoverStarted, {
         ...input,
         startedAt: now(),
+      }),
+    moveRequested: (input) =>
+      append(String(input.requestId), THREAD_MOVE_EVENT_NAMES.moveRequested, {
+        ...input,
+        occurredAt: now(),
       }),
     keptWorktreeRemoved: (input) =>
       append(String(input.moveId), THREAD_MOVE_EVENT_NAMES.keptWorktreeRemoved, {

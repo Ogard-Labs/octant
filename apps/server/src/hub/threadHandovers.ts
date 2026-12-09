@@ -376,7 +376,7 @@ export class ThreadHandovers {
     if (thread.mode !== "code") return { status: "refused", reason: "refused" };
     const reading = await this.#options.source.read(thread);
     if (reading.status === "missing") return { status: "refused", reason: "refused" };
-    if (reading.delegated) return { status: "refused", reason: "delegated" };
+    if (reading.limited) return { status: "refused", reason: "delegated" };
     if (reading.busy) return { status: "refused", reason: "busy" };
     const root = await this.#options.code.checkoutRoot(thread.threadId);
     if (root === undefined) return { status: "refused", reason: "refused" };

@@ -417,6 +417,8 @@ export async function startHubTestHost(input: {
     readonly projects?: ThreadMoveServiceOptions["projects"];
     /** Every thread here as Prepare to shut down reads it; absent, none. */
     readonly listThreads?: ThreadMovesFromWindowOptions["listThreads"];
+    /** The turn a move an agent asked for starts here once it commits; absent, none. */
+    readonly continueMoved?: ThreadMoveServiceOptions["continueMoved"];
   };
   /** This host's own rules for a parent thread; absent, it has no parent thread to delegate for. */
   readonly parent?: DelegatingParentPort;
@@ -1124,6 +1126,9 @@ export async function startHubTestHost(input: {
     authenticate: threadMoveSenders.authenticate,
     ownerIsCurrent: threadMoveSenders.ownerIsCurrent,
     projects: input.threadMoveHosts?.projects ?? (() => []),
+    ...(input.threadMoveHosts?.continueMoved === undefined
+      ? {}
+      : { continueMoved: input.threadMoveHosts.continueMoved }),
     now: Date.now,
   });
   const threadMoveRoutes = createThreadMoveRouteHandler({ moves: threadMoves });

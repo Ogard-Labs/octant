@@ -56,7 +56,7 @@ function host(
           }
         : undefined,
     isBusy: () => false,
-    isDelegated: () => false,
+    isLimited: () => false,
     ownFolder: () => ({ status: "stays", reason: "project-folder" }),
     partsDirectory: () => partsFolder,
     providerDriverKind: () => "codex",
@@ -123,7 +123,6 @@ const arriveWith = (
     offer,
     parts,
     origin: { memberId: "x" as never, thread: { mode: "work", threadId: THREAD } },
-    ownerMemberId: "y" as never,
   });
 };
 
@@ -179,9 +178,9 @@ describe("moving a Work thread", () => {
   });
 
   it("never moves a thread a peer delegated here", async () => {
-    const { moveHost } = host({ isDelegated: () => true });
+    const { moveHost } = host({ isLimited: () => true });
     const read = await moveHost.source.read({ mode: "work", threadId: THREAD });
-    expect(read.status === "found" && read.delegated).toBe(true);
+    expect(read.status === "found" && read.limited).toBe(true);
   });
 
   it("refuses a destination without the provider kind the thread ran on", async () => {

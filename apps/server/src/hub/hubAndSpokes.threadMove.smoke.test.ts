@@ -59,7 +59,7 @@ function leavingThreads(folder: string) {
             status: "found",
             title: "Plan the trip",
             busy: turn.running,
-            delegated: false,
+            limited: false,
             repositoryRemotes: [],
           }
         : { status: "missing" },
@@ -104,7 +104,7 @@ function leavingThreads(folder: string) {
         thread,
         title: thread === THREAD ? "Plan the trip" : "Pack the bags",
         busy: false,
-        delegated: false,
+        limited: false,
         open: true,
         lastActivityAt: Date.now(),
         repositoryRemotes: [],
@@ -117,6 +117,10 @@ function arrivingThreads() {
   const opened: string[] = [];
   const received = new Map<string, string>();
   const active: string[] = [];
+  const continued: Array<{
+    readonly thread: MovedThreadReference;
+    readonly continuation?: string;
+  }> = [];
   const destination: ThreadMoveDestinationHost = {
     acceptsProject: (placement) => placement.mode === "chat",
     arrive: async ({ parts }) => {
@@ -141,7 +145,16 @@ function arrivingThreads() {
     pack: async () => ({ status: "refused", reason: "refused" }),
     erase: async () => ({ worktreeKept: false }),
   };
-  return { hosts: { source, destination }, opened, received, active };
+  const continueMoved = async (input: {
+    readonly thread: MovedThreadReference;
+    readonly continuation: string | undefined;
+  }) => {
+    continued.push({
+      thread: input.thread,
+      ...(input.continuation === undefined ? {} : { continuation: input.continuation }),
+    });
+  };
+  return { hosts: { source, destination, continueMoved }, opened, received, active, continued };
 }
 
 async function joinHub(
@@ -419,6 +432,38 @@ describe("moving a thread between two of the person's computers", () => {
     expect(atHub.opened).toEqual([CONVERSATION]);
     expect(atHub.active).toEqual([ARRIVED.threadId]);
     expect(hub.threadMoveRecords).toEqual(["moved-in", "move-committed"]);
+  }, 60_000);
+
+  it("starts one turn on the hub with all of a 120,000-character continuation an agent's move carried", async () => {
+    const { hub, laptop, leaving, atHub } = await startWorld();
+    // Three bytes a character in UTF-8, ending in a mark a cut would lose.
+    const continuation = `${"続".repeat(119_999)}.`;
+
+    const outcome = await laptop.threadMoves.start({
+      thread: THREAD,
+      targetMemberId: hub.hostId,
+      request: { continuation },
+      principal: window,
+    });
+
+    expect(outcome).toEqual({ status: "moved", destination: ARRIVED, worktreeKept: false });
+    expect(leaving.erased).toEqual([THREAD.threadId]);
+    await vi.waitFor(() => expect(atHub.continued).toHaveLength(1));
+    expect(atHub.continued[0]?.thread).toEqual(ARRIVED);
+    expect(atHub.continued[0]?.continuation).toBe(continuation);
+  }, 60_000);
+
+  it("starts no turn for a move a person started", async () => {
+    const { hub, laptop, leaving, atHub, laptopUnlock } = await startWorld();
+    const started = await laptop.threadMovesFromWindow.start({
+      thread: THREAD,
+      destinationMemberId: decodeMemberId(hub.hostId),
+      timing: "now",
+      unlock: await unlockAtWindow(laptop, hub, laptopUnlock),
+    });
+    expect(started).toEqual({ status: "started" });
+    await vi.waitFor(() => expect(leaving.erased).toEqual([THREAD.threadId]));
+    expect(atHub.continued).toEqual([]);
   }, 60_000);
 
   it("refuses every move once a window on the hub turns Accept moved threads off", async () => {

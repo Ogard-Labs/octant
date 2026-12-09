@@ -4,13 +4,13 @@
 // grants, so its Accept moved threads switch stands where a spoke's Move in item
 // does. A host whose hub role is on answers as the hub alone, as its owner
 // routes do: a spoke that turned its hub role on keeps its old link, and its
-// peer grants must not let a move in past Accept moved threads. Either way the
-// move itself is authorized by an owner's own fresh unlock on the destination,
-// not by the sender. Canonical:
+// peer grants must not let a move in past Accept moved threads. A move with an
+// owner's own fresh unlock on the destination arrives as the person's thread;
+// one without arrives as the sender's grant level allows. Canonical:
 // docs/design/hub-and-spokes.md "Moving a thread to another member".
 
-import { HubMemberId } from "@octant/contracts";
-import { peerGrantAllowsMoveIn } from "@octant/domain";
+import { HubMemberId, ProjectId } from "@octant/contracts";
+import { peerGrantAllowsMoveIn, peerGrantThreadLevel } from "@octant/domain";
 import { Schema } from "effect";
 import { HubLinkVerifier } from "./hubLink";
 import type { HubService } from "./hubService";
@@ -18,6 +18,7 @@ import type { SpokeLinkService, MemberTarget } from "./spokeLinkService";
 import type { MoveSender, SignedRequest } from "./threadMoveService";
 
 const decodeMemberId = Schema.decodeUnknownSync(HubMemberId);
+const decodeProjectId = Schema.decodeUnknownOption(ProjectId);
 
 export interface ThreadMoveSenders {
   readonly authenticate: (request: SignedRequest) => MoveSender;
@@ -54,10 +55,18 @@ export function createThreadMoveSenders(options: {
         if (peer.status === "refused" || peer.peer.member.role === "guest") {
           return { status: "refused" };
         }
+        const grant = peer.peer.grant;
         return {
           status: "member",
           memberId: String(peer.peer.member.memberId),
-          moveIn: peerGrantAllowsMoveIn(peer.peer.grant),
+          moveIn: peerGrantAllowsMoveIn(grant),
+          // A move that names no Project (a Chat thread) arrives at Ask first.
+          levelIn: (projectId) => {
+            const project = projectId === undefined ? undefined : decodeProjectId(projectId);
+            return project === undefined || project._tag === "None"
+              ? "ask-first"
+              : peerGrantThreadLevel(grant, project.value);
+          },
         };
       }
       const roster = hubRoster();
@@ -82,6 +91,9 @@ export function createThreadMoveSenders(options: {
         status: "member",
         memberId: String(member.memberId),
         moveIn: options.hub.acceptsMovedThreads(),
+        // The hub keeps no peer grants: a move on its Accept moved threads
+        // alone arrives at Ask first, limited, as its thread actions run.
+        levelIn: () => "ask-first",
       };
     },
     target: (memberId) => {

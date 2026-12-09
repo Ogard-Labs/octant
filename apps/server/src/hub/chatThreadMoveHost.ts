@@ -155,8 +155,8 @@ export function createChatThreadMoveHost(options: ChatThreadMoveHostOptions): {
         status: "found",
         title: view.thread.title,
         busy: options.isBusy(view),
-        // A Chat thread is never delegated between computers.
-        delegated: false,
+        // No other computer's agent reaches a Chat thread, so none is limited.
+        limited: false,
         repositoryRemotes: [],
       };
     },

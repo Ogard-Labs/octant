@@ -18,10 +18,14 @@ import {
   ThreadMoveDeparture,
   ThreadMoveFailureReason,
   ThreadMoveId,
+  ThreadMoveContinuation,
   ThreadMoveOffer,
+  ThreadMoveRequestId,
+  ProjectId,
   ThreadMovePartLeftBehind,
   THREAD_MOVE_PARTS_LEFT_BEHIND_NAMED,
   UtcTimestamp,
+  WorkAccess,
 } from "@octant/contracts";
 import { Schema } from "effect";
 
@@ -40,7 +44,10 @@ const NonNegativeInt = Schema.Int.pipe(Schema.check(Schema.isGreaterThanOrEqualT
 export const ReceivedMove = Schema.Struct({
   moveId: ThreadMoveId,
   senderMemberId: HubMemberId,
-  ownerMemberId: HubMemberId,
+  /** The owner whose unlock signed the move; absent when it came on Move in alone. */
+  ownerMemberId: Schema.optional(HubMemberId),
+  /** A move without an unlock, below Full access: the level the thread arrives limited to. */
+  limitedTo: Schema.optional(WorkAccess),
   offer: ThreadMoveOffer,
   state: Schema.Literals(["receiving", "arrived", "committed", "discarded"]),
   chunks: Schema.Record(Schema.String, NonNegativeInt),
@@ -143,6 +150,20 @@ export function withSettledHandover(
 /** How many departures a host keeps for "Moved to" tombstones; the oldest go first. */
 export const THREAD_MOVE_DEPARTURES_KEPT = 500;
 
+/**
+ * An agent's request to move its own thread, waiting on the person. Only one
+ * waits per thread; a later request replaces it.
+ */
+export const StoredMoveRequest = Schema.Struct({
+  requestId: ThreadMoveRequestId,
+  thread: MovedThreadReference,
+  memberId: Schema.optional(HubMemberId),
+  projectId: Schema.optional(ProjectId),
+  continuation: Schema.optional(ThreadMoveContinuation),
+  requestedAt: UtcTimestamp,
+});
+export type StoredMoveRequest = typeof StoredMoveRequest.Type;
+
 export const ThreadMoveState = Schema.Struct({
   received: Schema.Array(ReceivedMove),
   sent: Schema.Array(SentMove),
@@ -157,6 +178,8 @@ export const ThreadMoveState = Schema.Struct({
   pendingContinuedReports: Schema.optional(Schema.Array(PendingContinuedReport)),
   /** Handovers settled here, so a branch found later is not offered again. */
   settledHandoverIds: Schema.optional(Schema.Array(HandoverId)),
+  /** Agents' move requests still waiting on the person. */
+  requests: Schema.optional(Schema.Array(StoredMoveRequest)),
 });
 export type ThreadMoveState = typeof ThreadMoveState.Type;
 

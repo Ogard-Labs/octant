@@ -35,6 +35,7 @@ import {
   type PeerGrant,
   type PeerReadThreadsDepth,
   type ProjectId,
+  ProjectId as ProjectIdSchema,
   type WorkAccess,
   type RosterMember,
   type SignedHubRoster,
@@ -59,6 +60,7 @@ import {
   peerGrantThreadActionLevel,
   peerGrantThreadActionProjects,
   withEarlierFullMemberItems,
+  peerGrantThreadLevel,
   reconcileHeldGrants,
   rosterMemberWebOrigin,
   type AuthorizedPeer,
@@ -67,7 +69,7 @@ import {
   type NewMemberAdmission,
   type RosterReplacement,
 } from "@octant/domain";
-import { Schema } from "effect";
+import { Option, Schema } from "effect";
 import type { PrivateListenerHostStatus } from "../remote/privateListenerLifecycleController";
 import { listenerPinFromDigest, publicKeyFingerprint, verifySignature } from "./hubCrypto";
 import { HUB_PEER_KEY_HEADER, HubLinkVerifier, sendHubLinkRequest } from "./hubLink";
@@ -1146,6 +1148,20 @@ export class SpokeLinkService {
     const member = link.roster.roster.members.find((entry) => String(entry.memberId) === memberId);
     const grant = link.peerGrants.find((entry) => String(entry.memberId) === memberId);
     return member === undefined || grant === undefined ? undefined : { member, grant };
+  }
+
+  /**
+   * The highest level a member's agents may run a thread at in a Project
+   * here, or undefined when this host keeps no grant for that member.
+   */
+  peerThreadLevel(memberId: string, projectId: string): WorkAccess | undefined {
+    const link = this.#options.state.load().link;
+    if (link === undefined || link.removed === true) return undefined;
+    const grant = link.peerGrants.find((entry) => String(entry.memberId) === memberId);
+    const project = Schema.decodeUnknownOption(ProjectIdSchema)(projectId);
+    return grant === undefined || Option.isNone(project)
+      ? undefined
+      : peerGrantThreadLevel(grant, project.value);
   }
 
   /**

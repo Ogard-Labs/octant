@@ -60,7 +60,7 @@ function host(input: {
   readonly laptop: string;
   readonly desktop: string;
   readonly marked?: boolean;
-  readonly delegated?: boolean;
+  readonly limited?: boolean;
 }) {
   const created: Array<Parameters<CodeThreadMoveHostOptions["createThread"]>[0]> = [];
   const histories: Array<Parameters<CodeThreadMoveHostOptions["journalHistory"]>[0]> = [];
@@ -76,7 +76,7 @@ function host(input: {
   const moveHost = createCodeThreadMoveHost({
     readThread: (id) => (String(id) === THREAD && !purged.includes(THREAD) ? thread : undefined),
     isBusy: () => false,
-    isDelegated: () => input.delegated === true,
+    isLimited: () => input.limited === true,
     checkoutRoot: async () => input.laptop,
     ownsManagedWorktree: () => false,
     providerDriverKind: () => "claude",
@@ -133,11 +133,11 @@ describe("moving a Code thread", () => {
     const source: MovedThreadReference = { mode: "code", threadId: THREAD };
 
     expect(
-      await host({ laptop, desktop, delegated: true }).moveHost.source.read(source),
-    ).toMatchObject({ status: "found", delegated: true });
+      await host({ laptop, desktop, limited: true }).moveHost.source.read(source),
+    ).toMatchObject({ status: "found", limited: true });
     expect(await host({ laptop, desktop }).moveHost.source.read(source)).toMatchObject({
       status: "found",
-      delegated: false,
+      limited: false,
     });
   });
 
@@ -181,7 +181,6 @@ describe("moving a Code thread", () => {
       offer,
       parts: new Map(packed.parts.map((part) => [part.partId, part.path])),
       origin: { memberId: "x" as never, thread: source },
-      ownerMemberId: "y" as never,
     });
 
     expect(arrival).toEqual({ status: "arrived", thread: planned });
@@ -212,7 +211,6 @@ describe("moving a Code thread", () => {
       offer,
       parts: new Map(packed.parts.map((part) => [part.partId, part.path])),
       origin: { memberId: "x" as never, thread: source },
-      ownerMemberId: "y" as never,
     });
 
     expect(created[0]?.inheritedMark).toEqual({
@@ -294,7 +292,7 @@ describe("moving a Code thread", () => {
     const moveHost = createCodeThreadMoveHost({
       readThread: (id) => (String(id) === THREAD ? setThread : undefined),
       isBusy: () => false,
-      isDelegated: () => false,
+      isLimited: () => false,
       checkoutRoot: async () => laptop,
       ownsManagedWorktree: () => true,
       providerDriverKind: () => "claude",

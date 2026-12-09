@@ -44,6 +44,7 @@ import {
   type UtcTimestamp,
 } from "@octant/contracts";
 import { mayActivateAnyway, rosterMemberWebOrigin, shutdownListing } from "@octant/domain";
+import type { ThreadMoveRequests } from "./threadMoveRequests";
 import type { ThreadMoveTicketClient } from "./threadMoveTicketClient";
 import {
   THREAD_MOVE_CHUNK_BYTES,
@@ -70,6 +71,14 @@ const STOP_WAIT_LIMIT_MS = 2 * 60_000;
 /** What stopping a thread's work answered. */
 export type ThreadWorkStop = { readonly status: "stopped" } | { readonly status: "refused" };
 
+/** What an agent's request to move its own thread came to. */
+export type AgentMoveRequestOutcome =
+  | { readonly status: "proposed" }
+  | {
+      readonly status: "refused";
+      readonly reason: "archived" | "limited" | "moving" | "no-running-turn" | "no-such-computer";
+    };
+
 export interface ThreadMovesFromWindowOptions {
   readonly moves: Pick<
     ThreadMoveService,
@@ -84,7 +93,9 @@ export interface ThreadMovesFromWindowOptions {
   >;
   readonly state: ThreadMoveStatePort;
   readonly tickets: ThreadMoveTicketClient;
-  readonly source: Pick<ThreadMoveSourceHost, "read" | "measure">;
+  /** Agents' move requests waiting on the person; a move of the thread accepts its request. */
+  readonly requests?: Pick<ThreadMoveRequests, "pending" | "accept" | "request">;
+  readonly source: Pick<ThreadMoveSourceHost, "read" | "measure" | "isFrozen">;
   /**
    * Stops the thread's running turn, its child runs here and the ones it
    * delegated to another member, and its pending approvals and questions,
@@ -119,7 +130,7 @@ export interface ShutdownThreadFacts {
   readonly title: string;
   readonly projectName?: string;
   readonly busy: boolean;
-  readonly delegated: boolean;
+  readonly limited: boolean;
   /** Not completed, archived, or being deleted. */
   readonly open: boolean;
   /** The thread's last journaled activity, in milliseconds. */
@@ -222,6 +233,8 @@ interface Waiting {
   readonly timer: ReturnType<typeof setInterval>;
   /** Stop and move: the turn was told to stop, and the move starts once it has. */
   readonly stopping: boolean;
+  /** The move accepts an agent's request, so a person's next message cancels it. */
+  readonly requested: boolean;
 }
 
 /** The most moves held for a phone at once; each names up to a batch of threads. */
@@ -269,7 +282,7 @@ export class ThreadMovesFromWindow {
     if (reading.status === "missing") {
       return { status: "listed", blocked: "refused", busy: false, destinations: [] };
     }
-    if (reading.delegated) {
+    if (reading.limited) {
       return { status: "listed", blocked: "delegated", busy: reading.busy, destinations: [] };
     }
     if (reading.worktreeSet === true) {
@@ -364,30 +377,52 @@ export class ThreadMovesFromWindow {
     try {
       const reading = await this.#options.source.read(thread);
       if (reading.status === "missing") return refused("refused");
-      if (reading.delegated) return refused("delegated");
+      if (reading.limited) return refused("delegated");
       if (reading.worktreeSet === true) return refused("worktree-set");
       if (reading.busy && request.timing === "now") return refused("busy");
 
-      // The unlock is redeemed before anything is stopped, so a declined or
-      // expired unlock leaves the person's running turn alone.
-      const ticket = await this.#options.tickets.redeem({
-        destinationMemberId: String(request.destinationMemberId),
-        challengeId: request.unlock.challengeId,
-        signature: request.unlock.signature,
-      });
-      if (ticket.status === "refused") return refused(ticket.reason);
+      if (
+        request.requestId !== undefined &&
+        this.#options.requests?.pending(thread)?.requestId !== request.requestId
+      ) {
+        return refused("refused");
+      }
+
+      // An unlock is redeemed before anything is stopped, so a declined or
+      // expired unlock leaves the person's running turn alone. Without one
+      // the move goes on the destination's Move in for this computer, and
+      // arrives as its grant here allows.
+      let ticketId: string | undefined;
+      if (request.unlock !== undefined) {
+        const ticket = await this.#options.tickets.redeem({
+          destinationMemberId: String(request.destinationMemberId),
+          challengeId: request.unlock.challengeId,
+          signature: request.unlock.signature,
+        });
+        if (ticket.status === "refused") return refused(ticket.reason);
+        ticketId = ticket.ticketId;
+      }
 
       const stopping = reading.busy && request.timing === "stop-and-move";
       if (stopping && (await this.#options.stopWork(thread)).status === "refused") {
         return refused("busy");
       }
+      // A move the person starts while the agent's request waits accepts it,
+      // from its card or from the move sheet, and carries the agent's text.
+      const accepted = this.#options.requests?.accept(thread, request.requestId);
       this.#launch({
         thread,
         destinationMemberId: request.destinationMemberId,
-        ticketId: ticket.ticketId,
+        ...(ticketId === undefined ? {} : { ticketId }),
         ...(request.destinationProjectId === undefined
           ? {}
           : { destinationProjectId: request.destinationProjectId }),
+        ...(accepted === undefined
+          ? {}
+          : {
+              request:
+                accepted.continuation === undefined ? {} : { continuation: accepted.continuation },
+            }),
         waitForTurn: reading.busy,
         stopping,
         queue: undefined,
@@ -421,7 +456,7 @@ export class ThreadMovesFromWindow {
       throw error;
     }
     if (reading.status === "missing") return refused("refused");
-    if (reading.delegated) return refused("delegated");
+    if (reading.limited) return refused("delegated");
     if (reading.worktreeSet === true) return refused("worktree-set");
     if (reading.busy && request.timing === "now") return refused("busy");
     return this.#holdForPhone(request.destinationMemberId, [
@@ -631,6 +666,42 @@ export class ThreadMovesFromWindow {
     if (this.#holdsClaim(thread, claim)) this.#reserved.delete(key(thread));
   }
 
+  /**
+   * An agent's request to move its own thread, shown to the person as a card.
+   * Refused only for an archived thread, one limited to another computer, one
+   * already moving or held by a handover, and from anything but the thread's
+   * own running turn.
+   */
+  async requestMove(input: {
+    readonly thread: MovedThreadReference;
+    readonly memberId?: string;
+    readonly projectId?: string;
+    readonly continuation?: string;
+  }): Promise<AgentMoveRequestOutcome> {
+    const requests = this.#options.requests;
+    const reading = await this.#options.source.read(input.thread);
+    if (requests === undefined || reading.status === "missing") {
+      return { status: "refused", reason: "archived" };
+    }
+    if (reading.limited) return { status: "refused", reason: "limited" };
+    if (this.#options.source.isFrozen(input.thread) || this.isMoving(input.thread)) {
+      return { status: "refused", reason: "moving" };
+    }
+    if (!reading.busy) return { status: "refused", reason: "no-running-turn" };
+    const requested = requests.request(input);
+    return requested.status === "proposed"
+      ? { status: "proposed" }
+      : { status: "refused", reason: requested.reason };
+  }
+
+  /** Whether a move of the thread is under way here, or waits for its turn or a phone. */
+  isMoving(thread: MovedThreadReference): boolean {
+    return (
+      this.#isWaiting(thread) ||
+      this.#options.state.load().sent.some((move) => same(move.thread, thread))
+    );
+  }
+
   #isWaiting(thread: MovedThreadReference): boolean {
     return (
       this.#waiting.has(key(thread)) ||
@@ -707,7 +778,7 @@ export class ThreadMovesFromWindow {
       placements: members.map((member): ShutdownPlacement => {
         const answer = asked.get(`${String(member.memberId)}#${placementKey(entry)}`);
         const base = { memberId: member.memberId };
-        if (entry.delegated) {
+        if (entry.limited) {
           return { ...base, reason: "delegated", projects: [], noProjectAllowed: false };
         }
         if (answer === undefined || answer === "unreachable") {
@@ -765,7 +836,7 @@ export class ThreadMovesFromWindow {
     if (this.#isWaiting(thread)) return "busy";
     const reading = await this.#options.source.read(thread);
     if (reading.status === "missing") return "refused";
-    if (reading.delegated) return "delegated";
+    if (reading.limited) return "delegated";
     const answer = await this.#options.moves.askProjects(String(member.memberId), {
       mode: "code",
       repositoryRemotes: reading.repositoryRemotes,
@@ -864,7 +935,7 @@ export class ThreadMovesFromWindow {
       this.#settle(row.thread);
     };
     if (stopping) {
-      if (reading.status === "found" && reading.delegated) return endsHere("delegated");
+      if (reading.status === "found" && reading.limited) return endsHere("delegated");
       // Don't move pressed while the thread was read: its turn is left alone.
       if (!this.#holdsClaim(row.thread, claim)) return;
       const stopped = await this.#options.stopWork(row.thread).catch(() => undefined);
@@ -903,7 +974,10 @@ export class ThreadMovesFromWindow {
   #launch(input: {
     readonly thread: MovedThreadReference;
     readonly destinationMemberId: HubMemberId;
-    readonly ticketId: string;
+    /** The destination owner's ticket; absent, the move goes on Move in alone. */
+    readonly ticketId?: string;
+    /** The agent's request this move accepted, with its text. */
+    readonly request?: { readonly continuation?: string };
     readonly destinationProjectId?: ProjectId;
     readonly waitForTurn: boolean;
     /** Stop and move: the wait ends as `busy` when the turn has not stopped in time. */
@@ -929,7 +1003,8 @@ export class ThreadMovesFromWindow {
         .start({
           thread,
           targetMemberId: String(input.destinationMemberId),
-          ticketId: input.ticketId,
+          ...(input.ticketId === undefined ? {} : { ticketId: input.ticketId }),
+          ...(input.request === undefined ? {} : { request: input.request }),
           ...(input.destinationProjectId === undefined
             ? {}
             : { destinationProjectId: input.destinationProjectId }),
@@ -984,7 +1059,16 @@ export class ThreadMovesFromWindow {
       destinationMemberId: input.destinationMemberId,
       timer,
       stopping: input.stopping,
+      requested: input.request !== undefined,
     });
+  }
+
+  /**
+   * A person wrote in the thread. A move an agent asked for that still waits
+   * for the turn to end is cancelled: the person carries on here instead.
+   */
+  personWrote(thread: MovedThreadReference): void {
+    if (this.#waiting.get(key(thread))?.requested === true) this.stopWaiting(thread);
   }
 
   /** The person changed their mind before the turn ended. */

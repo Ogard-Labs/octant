@@ -2,7 +2,15 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { decodeShutdownListing, type MovedThreadReference } from "@octant/contracts";
+import {
+  decodeShutdownListing,
+  type MovedThreadReference,
+  type ThreadMoveStartRequest,
+} from "@octant/contracts";
+import { AGENT_ACCESS_ORIGIN, createRemoteDevicePrincipal } from "../clientPrincipal";
+import { bindPrincipalRouteContext } from "../principalRouteContext";
+import { createThreadMoveRequestRouteHandler } from "./threadMoveRequestRoutes";
+import { ThreadMoveRequests } from "./threadMoveRequests";
 import type { MovableThreadReading } from "./threadMoveService";
 import { createThreadMoveStateStore } from "./threadMoveStateStore";
 import { hostThreads, shortenedForListing, ThreadMovesFromWindow } from "./threadMovesFromWindow";
@@ -21,7 +29,7 @@ const reading = (busy: boolean): MovableThreadReading => ({
   status: "found",
   title: "Add dark mode",
   busy,
-  delegated: false,
+  limited: false,
   repositoryRemotes: [],
 });
 
@@ -50,6 +58,7 @@ describe("moving a thread after its turn", () => {
       },
       stopWork: async () => ({ status: "stopped" }),
       source: {
+        isFrozen: () => false,
         measure: async () => ({ status: "unknown" }),
         // The start sees the turn running; the poll's read is held open.
         read: () => {
@@ -119,6 +128,7 @@ describe("holding a move for an owner phone", () => {
         redeem: async () => ({ status: "issued", ticketId: "ticket" }),
       },
       source: {
+        isFrozen: () => false,
         read: options.read ?? (async () => reading(options.busy ?? false)),
         measure: async () => ({ status: "unknown" }),
       },
@@ -455,7 +465,7 @@ describe("Stop and move", () => {
   function stopAndMoveHost(options: {
     readonly redeem?: "issued" | "refused";
     readonly stopTakes?: boolean;
-    readonly delegated?: boolean;
+    readonly limited?: boolean;
     readonly idle?: boolean;
   }) {
     const folder = mkdtempSync(join(tmpdir(), "octant-move-stop-"));
@@ -494,7 +504,8 @@ describe("Stop and move", () => {
         },
       },
       source: {
-        read: async () => ({ ...reading(running), delegated: options.delegated === true }),
+        isFrozen: () => false,
+        read: async () => ({ ...reading(running), limited: options.limited === true }),
         measure: async () => ({ status: "unknown" }),
       },
       stopWork,
@@ -561,7 +572,7 @@ describe("Stop and move", () => {
 
   it("stops each batch row set to Stop and move once the batch is unlocked, and no delegated one", async () => {
     const host = stopAndMoveHost({});
-    const delegatedHost = stopAndMoveHost({ delegated: true });
+    const delegatedHost = stopAndMoveHost({ limited: true });
 
     expect(
       await host.moves.shutdownStart({
@@ -666,7 +677,11 @@ describe("where a moved thread stands", () => {
         challenge: async () => ({ status: "refused", kind: "refused" }),
         redeem: async () => ({ status: "issued", ticketId: "ticket" }),
       },
-      source: { read: async () => reading(false), measure: async () => ({ status: "unknown" }) },
+      source: {
+        read: async () => reading(false),
+        measure: async () => ({ status: "unknown" }),
+        isFrozen: () => false,
+      },
       stopWork: async () => ({ status: "stopped" }),
       members: () => [],
       selfMemberId: () => "self",
@@ -723,6 +738,7 @@ describe("sizes before a move", () => {
         redeem: async () => ({ status: "issued", ticketId: "ticket" }),
       },
       source: {
+        isFrozen: () => false,
         read: async () => reading(false),
         measure: async (thread) => {
           if (thread.threadId === broken.threadId) throw new Error("The checkout is gone.");
@@ -811,5 +827,280 @@ describe("which threads Prepare to shut down lists", () => {
         rows: [{ thread: THREAD, title: shortened, busy: false, older: false, placements: [] }],
       }).rows[0]?.title,
     ).toBe(shortened);
+  });
+});
+
+describe("a move the thread's agent asks for", () => {
+  const OFFICE = {
+    memberId: DESKTOP as never,
+    name: "Office iMac",
+    role: "spoke" as const,
+    identityKeyFingerprint: "a".repeat(64),
+    listenerPin: "a".repeat(64),
+    privateNames: [],
+    addresses: ["100.64.0.1"],
+    owner: false,
+  };
+  const PROJECT = "22222222-2222-4222-8222-222222222222";
+
+  function requestedMoves(
+    options: {
+      readonly limited?: boolean;
+      readonly archived?: boolean;
+      readonly held?: boolean;
+    } = {},
+  ) {
+    const folder = mkdtempSync(join(tmpdir(), "octant-move-request-"));
+    folders.push(folder);
+    let running = true;
+    const recorded: string[] = [];
+    const state = createThreadMoveStateStore(folder);
+    const requests = new ThreadMoveRequests({
+      state,
+      record: { moveRequested: (input) => recorded.push(input.change) },
+      members: () => [OFFICE],
+      selfMemberId: () => "self",
+      now: Date.now,
+    });
+    const start = vi.fn(async (_input: unknown) => ({ status: "interrupted" as const }));
+    const redeem = vi.fn(async () => ({ status: "issued" as const, ticketId: "ticket" }));
+    const moves = new ThreadMovesFromWindow({
+      moves: {
+        askProjects: async () => "unreachable",
+        start,
+        cancel: async () => ({ status: "cancelled" }),
+        takeBack: async () => {},
+        activateAnyway: async () => ({ httpStatus: 409, body: {} }),
+        dismissFailure: () => {},
+        refuseBeforeStart: () => {},
+        rateTo: () => ({ basis: "assumed", bytesPerSecond: 1_048_576 }),
+      },
+      requests,
+      state,
+      tickets: { challenge: async () => ({ status: "refused", kind: "refused" }), redeem },
+      source: {
+        isFrozen: () => options.held === true,
+        read: async () =>
+          options.archived === true
+            ? { status: "missing" }
+            : { ...reading(running), limited: options.limited === true },
+        measure: async () => ({ status: "unknown" }),
+      },
+      stopWork: async () => ({ status: "stopped" }),
+      members: () => [OFFICE],
+      selfMemberId: () => "self",
+      listThreads: async () => [],
+      now: Date.now,
+      pollMs: 5,
+    });
+    return {
+      moves,
+      requests,
+      start,
+      redeem,
+      recorded,
+      endTurn: () => {
+        running = false;
+      },
+    };
+  }
+
+  it("an agent's request to move its thread moves nothing until the person accepts it", async () => {
+    const host = requestedMoves();
+    const asked = host.requests.request({
+      thread: THREAD,
+      memberId: DESKTOP,
+      projectId: PROJECT,
+      continuation: "Run the migration tests on the iMac.",
+    });
+    expect(asked.status).toBe("proposed");
+    host.endTurn();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(host.start).not.toHaveBeenCalled();
+    expect(host.requests.listed(THREAD)).toEqual([
+      expect.objectContaining({ memberName: "Office iMac", continuationCharacters: 36 }),
+    ]);
+
+    // The person accepts with no unlock: no ticket is asked for, and the
+    // move carries the agent's text.
+    const requestId = asked.status === "proposed" ? asked.requestId : undefined;
+    expect(
+      await host.moves.start({
+        thread: THREAD,
+        destinationMemberId: DESKTOP as never,
+        destinationProjectId: PROJECT as never,
+        timing: "after-turn",
+        ...(requestId === undefined ? {} : { requestId }),
+      }),
+    ).toEqual({ status: "started" });
+    await vi.waitFor(() => expect(host.start).toHaveBeenCalledTimes(1));
+    expect(host.redeem).not.toHaveBeenCalled();
+    expect(host.start.mock.calls[0]?.[0]).toMatchObject({
+      request: { continuation: "Run the migration tests on the iMac." },
+    });
+    expect(host.start.mock.calls[0]?.[0]).not.toHaveProperty("ticketId");
+    expect(host.recorded).toEqual(["requested", "accepted"]);
+    expect(host.requests.listed(THREAD)).toEqual([]);
+    host.moves.close();
+  });
+
+  it("refuses an agent's request for an archived, limited, held or idle thread, or an unknown computer, and shows no card", async () => {
+    const ask: {
+      readonly thread: typeof THREAD;
+      readonly memberId: string;
+      readonly projectId: string;
+    } = { thread: THREAD, memberId: DESKTOP, projectId: PROJECT };
+    const refusedWith = async (host: ReturnType<typeof requestedMoves>, input = ask) => {
+      const answer = await host.moves.requestMove(input);
+      expect(host.requests.listed(THREAD)).toEqual([]);
+      host.moves.close();
+      return answer;
+    };
+    expect(await refusedWith(requestedMoves({ archived: true }))).toEqual({
+      status: "refused",
+      reason: "archived",
+    });
+    expect(await refusedWith(requestedMoves({ limited: true }))).toEqual({
+      status: "refused",
+      reason: "limited",
+    });
+    expect(await refusedWith(requestedMoves({ held: true }))).toEqual({
+      status: "refused",
+      reason: "moving",
+    });
+    const idle = requestedMoves();
+    idle.endTurn();
+    expect(await refusedWith(idle)).toEqual({ status: "refused", reason: "no-running-turn" });
+    expect(
+      await refusedWith(requestedMoves(), {
+        ...ask,
+        memberId: "33333333-3333-4333-8333-333333333333",
+      }),
+    ).toEqual({ status: "refused", reason: "no-such-computer" });
+
+    const moving = requestedMoves();
+    await moving.moves.start({
+      thread: THREAD,
+      destinationMemberId: DESKTOP as never,
+      destinationProjectId: PROJECT as never,
+      timing: "after-turn",
+    });
+    expect(await moving.moves.requestMove(ask)).toEqual({ status: "refused", reason: "moving" });
+    moving.moves.close();
+
+    const running = requestedMoves();
+    expect(await running.moves.requestMove(ask)).toEqual({ status: "proposed" });
+    expect(running.requests.listed(THREAD)).toHaveLength(1);
+    running.moves.close();
+  });
+
+  it("a message written after the person accepted cancels a move waiting for the turn to end", async () => {
+    const host = requestedMoves();
+    host.requests.request({ thread: THREAD, memberId: DESKTOP, projectId: PROJECT });
+    expect(
+      await host.moves.start({
+        thread: THREAD,
+        destinationMemberId: DESKTOP as never,
+        destinationProjectId: PROJECT as never,
+        timing: "after-turn",
+      }),
+    ).toEqual({ status: "waiting-for-turn" });
+
+    host.moves.personWrote(THREAD);
+    host.endTurn();
+    await new Promise((resolve) => setTimeout(resolve, 30));
+
+    expect(host.start).not.toHaveBeenCalled();
+    expect(host.moves.status(THREAD).waiting).toBeUndefined();
+    host.moves.close();
+  });
+
+  it("a message leaves a move the person started without the agent waiting for the turn", async () => {
+    const host = requestedMoves();
+    await host.moves.start({
+      thread: THREAD,
+      destinationMemberId: DESKTOP as never,
+      destinationProjectId: PROJECT as never,
+      timing: "after-turn",
+    });
+    host.moves.personWrote(THREAD);
+    host.endTurn();
+    await vi.waitFor(() => expect(host.start).toHaveBeenCalledTimes(1));
+    host.moves.close();
+  });
+
+  it("a thread delegated from another computer can be moved unless it is fenced", async () => {
+    const delegated = requestedMoves();
+    delegated.endTurn();
+    expect(
+      await delegated.moves.start({
+        thread: THREAD,
+        destinationMemberId: DESKTOP as never,
+        destinationProjectId: PROJECT as never,
+        timing: "now",
+      }),
+    ).toEqual({ status: "started" });
+    delegated.moves.close();
+
+    const fenced = requestedMoves({ limited: true });
+    fenced.endTurn();
+    expect(
+      await fenced.moves.start({
+        thread: THREAD,
+        destinationMemberId: DESKTOP as never,
+        destinationProjectId: PROJECT as never,
+        timing: "now",
+      }),
+    ).toEqual({ status: "refused", reason: "delegated" });
+    fenced.moves.close();
+  });
+
+  it("a device that may answer the thread's approvals, a phone included, accepts its move card", async () => {
+    const host = requestedMoves();
+    const asked = host.requests.request({ thread: THREAD, memberId: DESKTOP, projectId: PROJECT });
+    if (asked.status !== "proposed") throw new Error("The request was refused.");
+    const start = vi.fn(async (request: ThreadMoveStartRequest) => host.moves.start(request));
+    const routes = createThreadMoveRequestRouteHandler({
+      windowAuthorityStore: {} as never,
+      requests: host.requests,
+      start,
+      arrivals: { limitedArrival: () => undefined, arrivalAdopted: () => {} },
+      memberName: () => "Office iMac",
+      authorizeThread: () => true,
+    });
+    const command = { kind: "accept", thread: THREAD, requestId: asked.requestId };
+    const from = (origin: string) => {
+      const request = new Request("http://127.0.0.1/api/thread-move-requests/commands", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(command),
+      });
+      bindPrincipalRouteContext(request, {
+        principal: createRemoteDevicePrincipal({
+          hostId: "local" as never,
+          deviceId: "33333333-3333-4333-8333-333333333333" as never,
+          credentialGeneration: 1,
+          origin,
+          protocolVersion: 1,
+          capabilityDigest: "b".repeat(64),
+          sessionId: "44444444-4444-4444-8444-444444444444" as never,
+          admittedBy: "host-person",
+        }),
+        scopeId: "33333333-3333-4333-8333-333333333333" as never,
+      });
+      return request;
+    };
+
+    // An agent's grant never answers a move card, as it never answers an approval.
+    expect((await routes(from(AGENT_ACCESS_ORIGIN)))?.status).toBe(401);
+    expect(start).not.toHaveBeenCalled();
+
+    const phone = await routes(from("https://octant.invalid"));
+    expect(await phone?.json()).toEqual({ status: "waiting-for-turn" });
+    expect(start).toHaveBeenCalledWith(
+      expect.objectContaining({ requestId: asked.requestId, timing: "after-turn" }),
+    );
+    expect(start.mock.calls[0]?.[0]).not.toHaveProperty("unlock");
+    host.moves.close();
   });
 });

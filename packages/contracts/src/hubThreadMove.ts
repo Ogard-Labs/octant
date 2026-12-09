@@ -14,6 +14,7 @@ import { UtcTimestamp } from "./events";
 import { HubMemberId } from "./hubAndSpokes";
 import { OctantMode } from "./modes";
 import { ProjectId } from "./projects";
+import { WorkAccess } from "./workThreads";
 
 const digest = Schema.String.check(Schema.isPattern(/^[0-9a-f]{64}$/));
 const NonNegativeInt = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0));
@@ -127,14 +128,32 @@ export const ThreadMoveManifest = Schema.Struct({
 });
 export type ThreadMoveManifest = typeof ThreadMoveManifest.Type;
 
+/** The most an agent may write of what is left to do, carried to the moved thread's first turn. */
+export const MAX_MOVE_CONTINUATION_CHARACTERS = 120_000;
+export const ThreadMoveContinuation = Schema.String.check(
+  Schema.isNonEmpty(),
+  Schema.isMaxLength(MAX_MOVE_CONTINUATION_CHARACTERS),
+);
+
 /**
- * The signed offer the source sends after the person's unlock. A Chat thread
- * may name no Project; Work and Code always name one on the destination.
+ * The signed offer the source sends. A Chat thread may name no Project; Work
+ * and Code always name one on the destination.
  */
+
 export const ThreadMoveOffer = Schema.Struct({
   moveId: ThreadMoveId,
   source: MovedThreadReference,
   title: bounded(256),
+  /**
+   * The thread's agent asked for this move, so the destination starts one
+   * turn once it commits. A person's own move starts none.
+   */
+  requested: Schema.optional(Schema.Literal(true)),
+  /**
+   * What the thread's agent wrote is left to do, which that turn starts
+   * with. Absent, it starts with a fixed sentence.
+   */
+  continuation: Schema.optional(ThreadMoveContinuation),
   destinationProjectId: Schema.optional(ProjectId),
   /** For Code: the remote URLs the source checkout has, to match the destination's clone. */
   repositoryRemotes: Schema.optional(Schema.Array(bounded(2_048)).check(Schema.isMaxLength(16))),
@@ -237,6 +256,9 @@ export type ShutdownChoice = typeof ShutdownChoice.Type;
 export const THREAD_MOVE_EVENT_NAMES = {
   moveStarted: "thread.move-started@1",
   movedIn: "thread.moved-in@1",
+  movedInLimited: "thread.moved-in@2",
+  moveRequested: "thread.move-requested@1",
+  arrivalAdopted: "thread.move-arrival-adopted@1",
   moveCommitted: "thread.move-committed@1",
   movedOut: "thread.moved-out@1",
   moveFailed: "thread.move-failed@1",
@@ -266,6 +288,86 @@ export const ThreadMovedIn = Schema.Struct({
   arrivedAt: UtcTimestamp,
 });
 export type ThreadMovedIn = typeof ThreadMovedIn.Type;
+
+/**
+ * Who a move arrived as: `own`, signed by an owner device's unlock as the
+ * person's own thread; `member`, on the sending member's Move in grant alone,
+ * at most at that grant's level and, below Full access, limited to that
+ * member until a person here adopts it.
+ */
+export const ThreadMoveArrival = Schema.Literals(["own", "member"]);
+export type ThreadMoveArrival = typeof ThreadMoveArrival.Type;
+
+/** `thread.moved-in@2`: as the first version, with how the move arrived. */
+export const ThreadMovedInV2 = Schema.Struct({
+  moveId: ThreadMoveId,
+  thread: MovedThreadReference,
+  origin: Schema.Struct({
+    memberId: HubMemberId,
+    thread: MovedThreadReference,
+  }),
+  /** The owner device whose unlock signed the move; absent for a member arrival. */
+  ownerMemberId: Schema.optional(HubMemberId),
+  arrival: ThreadMoveArrival,
+  /** For a limited arrival: the sending member's grant level here, which the thread runs at most at. */
+  level: Schema.optional(WorkAccess),
+  arrivedAt: UtcTimestamp,
+});
+export type ThreadMovedInV2 = typeof ThreadMovedInV2.Type;
+
+/** A person here took a limited arrival as their own thread, lifting its fence. */
+export const ThreadMoveArrivalAdopted = Schema.Struct({
+  moveId: ThreadMoveId,
+  thread: MovedThreadReference,
+  adoptedAt: UtcTimestamp,
+});
+export type ThreadMoveArrivalAdopted = typeof ThreadMoveArrivalAdopted.Type;
+
+/**
+ * An agent's request to move its own thread, and what became of it. Nothing
+ * moves on `requested`; the person accepts it by starting the move from the
+ * card, declines it, or it is cancelled when the thread stops waiting for it.
+ */
+export const ThreadMoveRequestId = Schema.String.pipe(
+  Schema.check(Schema.isGUID()),
+  Schema.brand("ThreadMoveRequestId"),
+);
+export type ThreadMoveRequestId = typeof ThreadMoveRequestId.Type;
+
+export const ThreadMoveRequestChange = Schema.Literals([
+  "requested",
+  "accepted",
+  "declined",
+  "cancelled",
+]);
+export type ThreadMoveRequestChange = typeof ThreadMoveRequestChange.Type;
+
+export const ThreadMoveRequested = Schema.Struct({
+  requestId: ThreadMoveRequestId,
+  thread: MovedThreadReference,
+  change: ThreadMoveRequestChange,
+  /** The computer the agent suggested; the person may pick another. */
+  memberId: Schema.optional(HubMemberId),
+  /** That computer's own id for the Project the agent suggested. */
+  projectId: Schema.optional(ProjectId),
+  /** Only on `requested`: what the agent wrote is left to do. */
+  continuation: Schema.optional(ThreadMoveContinuation),
+  occurredAt: UtcTimestamp,
+});
+export type ThreadMoveRequested = typeof ThreadMoveRequested.Type;
+
+/** A move request still waiting on the person, as a window or a phone reads it. */
+export const PendingThreadMoveRequest = Schema.Struct({
+  requestId: ThreadMoveRequestId,
+  thread: MovedThreadReference,
+  memberId: Schema.optional(HubMemberId),
+  memberName: Schema.optional(bounded(256)),
+  projectId: Schema.optional(ProjectId),
+  /** How long the agent's text is; the text itself is the thread's, shown in its transcript. */
+  continuationCharacters: Schema.optional(Schema.Number),
+  requestedAt: UtcTimestamp,
+});
+export type PendingThreadMoveRequest = typeof PendingThreadMoveRequest.Type;
 
 export const ThreadMoveCommittedEvent = Schema.Struct({
   moveId: ThreadMoveId,
@@ -481,11 +583,19 @@ export const ThreadMoveStartRequest = Schema.Struct({
   destinationMemberId: HubMemberId,
   destinationProjectId: Schema.optional(ProjectId),
   timing: ThreadMoveTiming,
-  /** The raw ES256 signature this Mac's unlock key made over the challenge. */
-  unlock: Schema.Struct({
-    challengeId: GuidString,
-    signature: Schema.String.check(Schema.isPattern(/^[A-Za-z0-9_-]{1,512}$/)),
-  }),
+  /**
+   * The raw ES256 signature this Mac's unlock key made over the challenge.
+   * Absent, the move goes on the source's Move in grant alone and arrives as
+   * that grant allows.
+   */
+  unlock: Schema.optional(
+    Schema.Struct({
+      challengeId: GuidString,
+      signature: Schema.String.check(Schema.isPattern(/^[A-Za-z0-9_-]{1,512}$/)),
+    }),
+  ),
+  /** The agent's move request this move accepts, which carries its text. */
+  requestId: Schema.optional(ThreadMoveRequestId),
 });
 export type ThreadMoveStartRequest = typeof ThreadMoveStartRequest.Type;
 
@@ -494,6 +604,52 @@ export const ThreadMoveStartOutcome = Schema.Union([
   Schema.Struct({ status: Schema.Literal("refused"), reason: ThreadMoveFailureReason }),
 ]);
 export type ThreadMoveStartOutcome = typeof ThreadMoveStartOutcome.Type;
+
+/**
+ * What a window or a paired device reads for one thread's move cards: the
+ * agent's requests still waiting on the person, and, for a thread that moved
+ * in limited, the member it is limited to until a person here adopts it.
+ */
+export const ThreadMoveRequestsRead = Schema.Struct({
+  status: Schema.Literal("read"),
+  requests: Schema.Array(PendingThreadMoveRequest).check(Schema.isMaxLength(1)),
+  limited: Schema.optional(
+    Schema.Struct({
+      memberName: bounded(256),
+      level: WorkAccess,
+    }),
+  ),
+});
+export type ThreadMoveRequestsRead = typeof ThreadMoveRequestsRead.Type;
+
+/**
+ * A person's answer on a move card: accept the agent's suggestion (the
+ * computer and Project it named; the move sheet chooses any other), decline
+ * it, or adopt a thread that moved in limited.
+ */
+export const ThreadMoveRequestCommand = Schema.Union([
+  Schema.Struct({
+    kind: Schema.Literals(["accept", "decline"]),
+    thread: MovedThreadReference,
+    requestId: ThreadMoveRequestId,
+  }),
+  Schema.Struct({ kind: Schema.Literal("adopt"), thread: MovedThreadReference }),
+]);
+export type ThreadMoveRequestCommand = typeof ThreadMoveRequestCommand.Type;
+
+export const ThreadMoveRequestOutcome = Schema.Union([
+  Schema.Struct({
+    status: Schema.Literals(["started", "waiting-for-turn", "declined", "adopted"]),
+  }),
+  Schema.Struct({
+    status: Schema.Literal("refused"),
+    reason: Schema.Union([
+      ThreadMoveFailureReason,
+      Schema.Literals(["no-such-request", "no-suggestion"]),
+    ]),
+  }),
+]);
+export type ThreadMoveRequestOutcome = typeof ThreadMoveRequestOutcome.Type;
 
 export const ThreadMoveControlRequest = Schema.Struct({
   moveId: ThreadMoveId,
@@ -1173,5 +1329,21 @@ export const decodeThreadMoveSizesRequest = Schema.decodeUnknownSync(
 );
 export const decodeThreadMoveSizes = Schema.decodeUnknownSync(
   ThreadMoveSizes,
+  STRICT_DECODE_OPTIONS,
+);
+export const decodeThreadMoveRequestsRead = Schema.decodeUnknownSync(
+  ThreadMoveRequestsRead,
+  STRICT_DECODE_OPTIONS,
+);
+export const decodeThreadMoveRequestCommand = Schema.decodeUnknownSync(
+  ThreadMoveRequestCommand,
+  STRICT_DECODE_OPTIONS,
+);
+export const decodeThreadMoveRequestOutcome = Schema.decodeUnknownSync(
+  ThreadMoveRequestOutcome,
+  STRICT_DECODE_OPTIONS,
+);
+export const decodeMovedThreadReference = Schema.decodeUnknownSync(
+  MovedThreadReference,
   STRICT_DECODE_OPTIONS,
 );

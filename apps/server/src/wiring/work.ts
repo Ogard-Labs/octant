@@ -3826,17 +3826,25 @@ export function wireWork(deps: WorkDependencies) {
         await threadMessageQueue.awaitIdle();
       }),
     );
+    const closeSecretCards = closeSecretCardsOnMessage({
+      service: threadSecretFacts.service,
+      threadProjectId: codeOrWorkThreadProjectId({
+        readCodeThread: (threadId) => persistence.readCodeThread(threadId),
+        readWorkThread: (threadId) => workThreadProjection.read(threadId),
+      }),
+      hubActScope: deps.hubActScopeSlot.current,
+    });
     const threadMessageQueueRoutes = createThreadMessageQueueRouteHandler({
       service: threadMessageQueue,
       windowAuthorityStore,
-      onMessageSent: closeSecretCardsOnMessage({
-        service: threadSecretFacts.service,
-        threadProjectId: codeOrWorkThreadProjectId({
-          readCodeThread: (threadId) => persistence.readCodeThread(threadId),
-          readWorkThread: (threadId) => workThreadProjection.read(threadId),
-        }),
-        hubActScope: deps.hubActScopeSlot.current,
-      }),
+      onMessageSent: (sent) => {
+        // A message cancels a move the thread's agent asked for that waits for its turn.
+        deps.threadMoveHolds.personWrote({
+          mode: sent.scope.mode,
+          threadId: String(sent.scope.threadId),
+        });
+        closeSecretCards(sent);
+      },
     });
     // A wake-up is read and cancelled where its thread can be opened: a
     // window holding the Work Project, or reaching the Code Project. A device

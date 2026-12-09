@@ -19,6 +19,7 @@ import {
   ProviderModelId,
   type CodeThread,
   type MovedThreadReference,
+  type WorkAccess,
 } from "@octant/contracts";
 import {
   mayRemoveMovedWorktree,
@@ -93,10 +94,12 @@ export interface CodeThreadMoveHostOptions {
   /** Whether a turn runs or the thread waits on the person. */
   readonly isBusy: (threadId: CodeThreadId) => boolean;
   /**
-   * Whether a peer delegated the thread to this host. A delegated thread stays
-   * where the delegating member's saved reference finds it.
+   * Whether the thread is limited to another member: started or delegated
+   * here by that member's agent below a Full access grant, or moved in from
+   * it without an owner's unlock and not adopted. It stays where its grant
+   * holds it.
    */
-  readonly isDelegated: (threadId: CodeThreadId) => boolean;
+  readonly isLimited: (threadId: CodeThreadId) => boolean;
   /** The folder the thread's checkout is, resolved under the host's own scope. */
   readonly checkoutRoot: (threadId: CodeThreadId) => Promise<string | undefined>;
   /** Whether the checkout is a managed worktree this host made for the thread. */
@@ -126,6 +129,11 @@ export interface CodeThreadMoveHostOptions {
     readonly head: string;
     readonly provider: { readonly providerInstanceId: string; readonly modelId: string };
     readonly files: { readonly worktree: string; readonly index: string };
+    /**
+     * A limited arrival's grant level. The thread opens at Ask first, or at
+     * Plan when the grant is Plan, so it never starts above that grant.
+     */
+    readonly limitedTo?: WorkAccess;
     /** Set when the source thread had read outside content; the new thread starts marked too. */
     readonly inheritedMark?: { readonly sourceLabel: string; readonly contentReference: string };
   }) => Promise<void>;
@@ -168,7 +176,7 @@ export function createCodeThreadMoveHost(options: CodeThreadMoveHostOptions): {
         status: "found",
         title: code.title,
         busy: options.isBusy(code.id),
-        delegated: options.isDelegated(code.id),
+        limited: options.isLimited(code.id),
         ...(isWorktreeSet(code) ? { worktreeSet: true } : {}),
         // Sent to other computers to ask which Project takes the thread, so
         // a token a clone's URL holds stays here.
@@ -314,7 +322,7 @@ export function createCodeThreadMoveHost(options: CodeThreadMoveHostOptions): {
         await repositoryRemotes(project.canonicalRoot),
       );
     },
-    arrive: async ({ thread: planned, offer, parts }) => {
+    arrive: async ({ thread: planned, offer, parts, limitedTo }) => {
       if (planned.mode !== "code" || offer.destinationProjectId === undefined) {
         return { status: "refused", reason: "transfer-failed" };
       }
@@ -388,6 +396,7 @@ export function createCodeThreadMoveHost(options: CodeThreadMoveHostOptions): {
           head: received.checkout.head,
           provider,
           files: { worktree: received.checkout.worktreeTree, index: received.checkout.indexTree },
+          ...(limitedTo === undefined ? {} : { limitedTo }),
           ...(moved.externalContentIngested
             ? {
                 inheritedMark: {

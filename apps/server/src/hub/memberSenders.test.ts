@@ -55,6 +55,7 @@ describe("hub member senders", () => {
       },
       spoke: {
         peerThreadActionLevel: () => undefined,
+        peerThreadLevel: () => undefined,
         authenticateMember: () => ({
           status: "member",
           principal: { kind: "peer", memberId: laptopId },
@@ -127,6 +128,7 @@ describe("hub member senders", () => {
       },
       spoke: {
         peerThreadActionLevel: () => undefined,
+        peerThreadLevel: () => undefined,
         authenticateMember: () => ({
           status: "member",
           principal: { kind: "peer", memberId: laptopId },

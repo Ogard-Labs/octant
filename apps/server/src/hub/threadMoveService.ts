@@ -8,9 +8,12 @@
 // destination answers `committed`. So at most one copy can take a turn unless
 // the person chose Take back here or Activate anyway.
 //
-// The destination's owner unlocks there first and gets a one-use ticket naming
-// the source (an own-unlock action, like a sign-in copy); the ticket, not the
-// sender, is what authorizes the move. Every later request names the move id
+// A move needs the destination's Move in for the sender. The destination's
+// owner may also unlock there first and get a one-use ticket naming the source
+// (an own-unlock action, like a sign-in copy); a move with that ticket arrives
+// as the person's own thread. One without it arrives as the sender's grant
+// allows: below Full access, limited to that grant's level and fenced to that
+// member until a person here adopts it. Every later request names the move id
 // and is idempotent, so a lost answer is asked again rather than repeated.
 
 import { createHash, randomUUID } from "node:crypto";
@@ -42,6 +45,7 @@ import {
   type ThreadMoveRate,
   type ThreadMoveSize,
   type UtcTimestamp,
+  type WorkAccess,
 } from "@octant/contracts";
 import { mayActivateAnyway, recoverSourceMove } from "@octant/domain";
 import { Schema } from "effect";
@@ -105,7 +109,12 @@ export type MovableThreadReading =
       readonly status: "found";
       readonly title: string;
       readonly busy: boolean;
-      readonly delegated: boolean;
+      /**
+       * Limited: started here by another computer's agent, or moved in
+       * without an owner's unlock, below a Full access grant and not adopted.
+       * Such a thread stays where its grant holds it.
+       */
+      readonly limited: boolean;
       /** True when the Code thread owns a multi-repository worktree set (not movable in v1). */
       readonly worktreeSet?: boolean;
       readonly repositoryRemotes: ReadonlyArray<string>;
@@ -203,7 +212,8 @@ export interface ThreadMoveDestinationHost {
     readonly offer: ThreadMoveOffer;
     readonly parts: ReadonlyMap<string, string>;
     readonly origin: { readonly memberId: HubMemberId; readonly thread: MovedThreadReference };
-    readonly ownerMemberId: HubMemberId;
+    /** A limited arrival opens at most at this level, and is fenced to the sending member. */
+    readonly limitedTo?: WorkAccess;
   }) => Promise<
     | { readonly status: "arrived"; readonly thread: MovedThreadReference }
     | {
@@ -228,7 +238,10 @@ export interface ThreadMoveRecorder {
     readonly moveId: ThreadMoveId;
     readonly thread: MovedThreadReference;
     readonly origin: { readonly memberId: HubMemberId; readonly thread: MovedThreadReference };
-    readonly ownerMemberId: HubMemberId;
+    /** The owner whose unlock signed the move; absent when it came on Move in alone. */
+    readonly ownerMemberId?: HubMemberId;
+    /** A limited arrival's level: below Full access, without an owner's unlock. */
+    readonly limitedTo?: WorkAccess;
   }) => void;
   readonly moveCommitted: (input: {
     readonly moveId: ThreadMoveId;
@@ -266,12 +279,32 @@ export interface ThreadMoveServiceOptions {
   readonly ownerIsCurrent: (ownerMemberId: string) => boolean;
   /** This host's active Projects of a mode, the candidates a move may name. */
   readonly projects: (mode: MovedThreadReference["mode"]) => ReadonlyArray<ThreadMoveProjectChoice>;
+  /**
+   * Starts the moved thread's first turn here once the move commits, with
+   * what the agent on the source wrote is left to do, or a fixed sentence.
+   * Only a move an agent asked for carries one; a person's own move starts no turn.
+   */
+  readonly continueMoved?: (input: {
+    readonly thread: MovedThreadReference;
+    readonly continuation: string | undefined;
+    readonly origin: { readonly memberId: HubMemberId; readonly moveId: ThreadMoveId };
+  }) => Promise<void>;
   readonly now: () => number;
   readonly uuid?: () => string;
 }
 
 export type MoveSender =
-  | { readonly status: "member"; readonly memberId: string; readonly moveIn: boolean }
+  | {
+      readonly status: "member";
+      readonly memberId: string;
+      readonly moveIn: boolean;
+      /**
+       * The highest level this host lets the member's agents run at in a
+       * Project, which a move without an owner's unlock arrives at most at;
+       * `full-access` arrives as an ordinary thread.
+       */
+      readonly levelIn: (projectId: string | undefined) => WorkAccess;
+    }
   | { readonly status: "refused" };
 
 export interface SignedRequest {
@@ -362,11 +395,11 @@ export class ThreadMoveService {
   async receiveOffer(request: SignedRequest): Promise<DestinationAnswer> {
     const sender = this.#authenticate(request);
     if (sender === undefined) return refusedAnswer(undefined, "refused");
-    let body: { ticketId: string; offer: ThreadMoveOffer };
+    let body: { ticketId: string | undefined; offer: ThreadMoveOffer };
     try {
       const parsed: unknown = JSON.parse(request.body);
       body = {
-        ticketId: stringField(parsed, "ticketId"),
+        ticketId: optionalStringField(parsed, "ticketId"),
         offer: decodeThreadMoveOffer(objectField(parsed, "offer")),
       };
     } catch {
@@ -380,36 +413,53 @@ export class ThreadMoveService {
       }
       return this.#stateAnswer(existing);
     }
-    // A one-move ticket is gone once any offer answers it. A batch ticket
-    // opens one move of each thread it names and nothing else, and is gone
-    // once the last of them is offered.
-    const ticket = this.#tickets.get(body.ticketId);
-    if (ticket?.threads === undefined) this.#tickets.delete(body.ticketId);
-    if (ticket === undefined || ticket.sourceMemberId !== sender.memberId) {
-      return refusedAnswer(offer.moveId, "refused");
-    }
-    if (ticket.threads !== undefined) {
-      const remaining = ticket.threads.filter((thread) => !sameThread(thread, offer.source));
-      if (remaining.length === ticket.threads.length) {
+    let ownerMemberId: string | undefined;
+    if (body.ticketId !== undefined) {
+      // A one-move ticket is gone once any offer answers it. A batch ticket
+      // opens one move of each thread it names and nothing else, and is gone
+      // once the last of them is offered.
+      const ticket = this.#tickets.get(body.ticketId);
+      if (ticket?.threads === undefined) this.#tickets.delete(body.ticketId);
+      if (ticket === undefined || ticket.sourceMemberId !== sender.memberId) {
         return refusedAnswer(offer.moveId, "refused");
       }
-      if (remaining.length === 0) this.#tickets.delete(body.ticketId);
-      else this.#tickets.set(body.ticketId, { ...ticket, threads: remaining });
+      if (ticket.threads !== undefined) {
+        const remaining = ticket.threads.filter((thread) => !sameThread(thread, offer.source));
+        if (remaining.length === ticket.threads.length) {
+          return refusedAnswer(offer.moveId, "refused");
+        }
+        if (remaining.length === 0) this.#tickets.delete(body.ticketId);
+        else this.#tickets.set(body.ticketId, { ...ticket, threads: remaining });
+      }
+      if (this.#options.now() > ticket.expiresAt) {
+        return refusedAnswer(offer.moveId, "unlock-required");
+      }
+      if (!this.#options.ownerIsCurrent(ticket.ownerMemberId)) {
+        return refusedAnswer(offer.moveId, "refused");
+      }
+      ownerMemberId = ticket.ownerMemberId;
     }
-    if (this.#options.now() > ticket.expiresAt) {
-      return refusedAnswer(offer.moveId, "unlock-required");
-    }
-    if (!sender.moveIn || !this.#options.ownerIsCurrent(ticket.ownerMemberId)) {
-      return refusedAnswer(offer.moveId, "refused");
-    }
+    if (!sender.moveIn) return refusedAnswer(offer.moveId, "refused");
     if (!(await this.#options.destination.acceptsProject(placementOf(offer)))) {
       return refusedAnswer(offer.moveId, "no-eligible-project");
     }
+    // Without an owner's unlock the thread arrives as the sender's grant
+    // allows. A Chat thread has no level and no other computer's agent
+    // reaches it, so it has nothing to limit.
+    const level =
+      ownerMemberId === undefined && offer.source.mode !== "chat"
+        ? sender.levelIn(
+            offer.destinationProjectId === undefined
+              ? undefined
+              : String(offer.destinationProjectId),
+          )
+        : undefined;
     const now = this.#timestamp();
     const move: ReceivedMove = {
       moveId: offer.moveId,
       senderMemberId: decodeMemberId(sender.memberId),
-      ownerMemberId: decodeMemberId(ticket.ownerMemberId),
+      ...(ownerMemberId === undefined ? {} : { ownerMemberId: decodeMemberId(ownerMemberId) }),
+      ...(level === undefined || level === "full-access" ? {} : { limitedTo: level }),
       offer,
       state: "receiving",
       chunks: Object.fromEntries(offer.manifest.parts.map((part) => [part.partId, 0])),
@@ -528,15 +578,22 @@ export class ThreadMoveService {
       offer: move.offer,
       parts,
       origin,
-      ownerMemberId: move.ownerMemberId,
+      ...(move.limitedTo === undefined ? {} : { limitedTo: move.limitedTo }),
     });
     if (arrival.status === "refused") return refusedAnswer(move.moveId, arrival.reason);
-    this.#options.record.movedIn({
-      moveId: move.moveId,
-      thread: arrival.thread,
-      origin,
-      ownerMemberId: move.ownerMemberId,
-    });
+    try {
+      this.#options.record.movedIn({
+        moveId: move.moveId,
+        thread: arrival.thread,
+        origin,
+        ...(move.ownerMemberId === undefined ? {} : { ownerMemberId: move.ownerMemberId }),
+        ...(move.limitedTo === undefined ? {} : { limitedTo: move.limitedTo }),
+      });
+    } catch {
+      // A limited arrival's fence is its record: the thread stays held and
+      // unrecorded as arrived, and the source's next finish tries again.
+      return refusedAnswer(move.moveId, "transfer-failed");
+    }
     const arrived: ReceivedMove = { ...move, state: "arrived", thread: arrival.thread };
     this.#saveReceived(arrived);
     return this.#stateAnswer(arrived);
@@ -611,8 +668,11 @@ export class ThreadMoveService {
   async start(input: {
     readonly thread: MovedThreadReference;
     readonly targetMemberId: string;
-    readonly ticketId: string;
+    /** The destination owner's ticket; absent, the move goes on Move in alone. */
+    readonly ticketId?: string;
     readonly destinationProjectId?: ThreadMoveOffer["destinationProjectId"];
+    /** For a move an agent asked for: what it wrote is left to do, if anything. */
+    readonly request?: { readonly continuation?: string };
     readonly principal: AuditActingPrincipal;
   }): Promise<MoveOutcome> {
     const target = this.#options.target(input.targetMemberId);
@@ -627,7 +687,7 @@ export class ThreadMoveService {
     }
     const reading = await this.#options.source.read(input.thread);
     if (reading.status === "missing") return this.#refuseUnfrozen(input.thread, "refused");
-    if (reading.delegated) return this.#refuseUnfrozen(input.thread, "delegated");
+    if (reading.limited) return this.#refuseUnfrozen(input.thread, "delegated");
     if (reading.busy) return this.#refuseUnfrozen(input.thread, "busy");
     // A second move of a thread already moving is refused without touching the first.
     if (this.#sentFor(input.thread) !== undefined) return { status: "failed", reason: "busy" };
@@ -659,6 +719,14 @@ export class ThreadMoveService {
         moveId,
         source: input.thread,
         title: reading.title,
+        ...(input.request === undefined
+          ? {}
+          : {
+              requested: true,
+              ...(input.request.continuation === undefined
+                ? {}
+                : { continuation: input.request.continuation }),
+            }),
         ...(input.destinationProjectId === undefined
           ? {}
           : { destinationProjectId: input.destinationProjectId }),
@@ -685,7 +753,7 @@ export class ThreadMoveService {
     };
     this.#saveSent(offered);
     const answer = await this.#send(offered, THREAD_MOVE_ROUTES.offer, {
-      ticketId: input.ticketId,
+      ...(input.ticketId === undefined ? {} : { ticketId: input.ticketId }),
       offer,
     });
     if (answer.status === "unreachable") return this.#fail(offered, "destination-unreachable");
@@ -1088,6 +1156,18 @@ export class ThreadMoveService {
       recursive: true,
       force: true,
     });
+    // The one turn an agent's move asked for starts after the commit is
+    // recorded, so a commit asked again answers from state and starts no second.
+    if (move.offer.requested === true && this.#options.continueMoved !== undefined) {
+      const thread = move.thread;
+      void this.#options
+        .continueMoved({
+          thread,
+          continuation: move.offer.continuation,
+          origin: { memberId: move.senderMemberId, moveId: move.moveId },
+        })
+        .catch(() => undefined);
+    }
     return this.#stateAnswer(committed);
   }
 
@@ -1154,10 +1234,9 @@ export class ThreadMoveService {
 
   #authenticate(
     request: SignedRequest,
-  ): { readonly memberId: string; readonly moveIn: boolean } | undefined {
+  ): Extract<MoveSender, { readonly status: "member" }> | undefined {
     const authenticated = this.#options.authenticate(request);
-    if (authenticated.status === "refused") return undefined;
-    return { memberId: authenticated.memberId, moveIn: authenticated.moveIn };
+    return authenticated.status === "refused" ? undefined : authenticated;
   }
 
   #namedMove(
@@ -1374,6 +1453,11 @@ function numberField(value: unknown, key: string): number {
   const field = (value as Record<string, unknown> | null)?.[key];
   if (typeof field !== "number") throw new Error(key);
   return field;
+}
+
+function optionalStringField(value: unknown, key: string): string | undefined {
+  if (typeof value !== "object" || value === null || !(key in value)) return undefined;
+  return stringField(value, key);
 }
 
 function objectField(value: unknown, key: string): unknown {

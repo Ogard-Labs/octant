@@ -143,7 +143,6 @@ describe("moving a Chat thread", () => {
       offer,
       parts: new Map(packed.parts.map((part) => [part.partId, part.path])),
       origin: { memberId: "x" as never, thread: { mode: "chat", threadId: THREAD } },
-      ownerMemberId: "y" as never,
     });
     expect(arrived.status).toBe("arrived");
 

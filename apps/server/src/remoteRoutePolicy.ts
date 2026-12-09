@@ -40,6 +40,7 @@ import { CANVAS_DESIGN_PAGE_POLICY } from "./canvas/canvasDesignPage";
 import { HUB_LINK_HEADER, HUB_PEER_KEY_HEADER } from "./hub/hubLink";
 import { ACTIVE_WORK_PATH } from "./activeWork/activeWorkRoutes";
 import { PENDING_REQUESTS_PATH } from "./pendingRequestRoutes";
+import { THREAD_MOVE_REQUEST_ROUTES } from "./hub/threadMoveRequestRoutes";
 import { NEW_DEVICE_ALERTS_PATH } from "./hub/newDeviceAlertRoutes";
 import { PAIRED_DEVICE_PROVIDER_CREDENTIAL_PATHS } from "./providers/providerCredentialRoutes";
 import { PAIRED_DEVICE_ADMINISTRATION_ROUTES } from "./remote/localDeviceAdministrationRoutes";
@@ -289,7 +290,9 @@ export const REMOTE_HUB_LINK_ROUTE_IDS = {
 
 /**
  * A thread move's member routes and the body each may carry. Only a chunk
- * carries part bytes (512 KiB base64 in JSON); the offer carries the manifest.
+ * carries part bytes (512 KiB base64 in JSON); the offer carries the manifest
+ * and an agent's continuation of up to 120,000 characters, each of which JSON
+ * may write as a six-byte escape.
  */
 const THREAD_MOVE_PEER_ROUTES: ReadonlyArray<{
   readonly id: (typeof REMOTE_HUB_LINK_ROUTE_IDS)[keyof typeof REMOTE_HUB_LINK_ROUTE_IDS];
@@ -299,7 +302,7 @@ const THREAD_MOVE_PEER_ROUTES: ReadonlyArray<{
   {
     id: REMOTE_HUB_LINK_ROUTE_IDS.threadMoveOffer,
     path: "/api/hub/peer/thread-moves",
-    maxBodyBytes: 262_144,
+    maxBodyBytes: 1_048_576,
   },
   {
     id: REMOTE_HUB_LINK_ROUTE_IDS.threadMoveChunk,
@@ -1583,6 +1586,24 @@ const DEFAULT_AUTHENTICATED_ROUTE_MATCHES = [
     methods: ["POST"] as const,
     allowedContentTypes: ["application/json"] as const,
     maxBodyBytes: 1_024,
+  },
+  // A thread's move cards: an agent's waiting move request and a limited
+  // arrival, read by `?mode=&threadId=` and answered on the commands route.
+  // Uncatalogued, so only the person's own Full devices reach them; the route
+  // refuses an agent's grant and holds adoption to a person here.
+  {
+    kind: "exact" as const,
+    path: THREAD_MOVE_REQUEST_ROUTES.read,
+    methods: ["GET"] as const,
+    allowedRequestHeaders: REMOTE_REQUEST_HEADERS,
+    allowQuery: true,
+  },
+  {
+    kind: "exact" as const,
+    path: THREAD_MOVE_REQUEST_ROUTES.commands,
+    methods: ["POST"] as const,
+    allowedContentTypes: ["application/json"] as const,
+    maxBodyBytes: 4_096,
   },
   {
     kind: "exact" as const,
