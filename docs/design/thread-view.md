@@ -1323,7 +1323,8 @@ WebAssembly is off so the policy needs no `wasm-unsafe-eval`. Its worker is a
 file the bundler emits on the app's own origin, which `worker-src 'self'`
 already admits, and the renderer and the worker load only when a PDF opens:
 the viewer's chunk is 448 KB (135 KB gzip) and the worker 1.18 MB, neither in
-the first load. Fonts a PDF does not embed are drawn with the computer's own,
+the first load. The bundler drops the library's licence header from both, so
+its Apache-2.0 licence ships as `apps/web/public/PDFJS-LICENSE.txt`. Fonts a PDF does not embed are drawn with the computer's own,
 and CJK text whose character maps are not embedded may not draw, since no
 character-map files are shipped. The same dialog says "This window
 can't read the file." where no route reads it. A file the host no longer has reads
