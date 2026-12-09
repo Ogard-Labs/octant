@@ -486,6 +486,7 @@ describe("createAutomationWorkDispatchPort", () => {
       uuid: () => AUTOMATION_TEST_IDS.run,
       prepareFileInput: async () => () => true,
       markFileInput: () => true,
+      readTurn: () => undefined,
     });
     await port.startOrRecoverFirstTurn({
       run,

@@ -121,9 +121,13 @@ function openedItemData(repository: string, item: GithubOpenedItem): string {
     });
   const whole = render(item.body, item.labels.length);
   if (whole.length <= AUTOMATION_EVENT_DATA_MAX_CHARS) return whole;
-  for (let labels = item.labels.length; labels >= 0; labels -= 1) {
-    const body = longestFitting(item.body, (prefix) => render(prefix, labels));
-    if (body !== undefined) return render(body, labels);
+  // The body goes first, then labels from the end, then the title: the
+  // title, author and first labels are what a filter matched on.
+  const body = longestFitting(item.body, (prefix) => render(prefix, item.labels.length));
+  if (body !== undefined) return render(body, item.labels.length);
+  for (let labels = item.labels.length - 1; labels >= 0; labels -= 1) {
+    const fitting = render("", labels);
+    if (fitting.length <= AUTOMATION_EVENT_DATA_MAX_CHARS) return fitting;
   }
   const title = longestFitting(item.title, (prefix) => render("", 0, prefix)) ?? "";
   return render("", 0, title);
