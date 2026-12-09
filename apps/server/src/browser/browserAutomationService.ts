@@ -1384,14 +1384,17 @@ export class BrowserAutomationService {
      */
     readonly startedBy?: "person";
     /**
-     * Set only by the action route, for the person's own relayed action: a
-     * window of this computer, or the paired device it came from. On a
-     * headless page a device holds, a window's action takes the page back and
-     * another paired device's action takes it over: both are the person.
+     * Set only by the action route, for a relayed action: a window of this
+     * computer, or the paired device it came from, and whether that device is
+     * the host's person (paired by them at Full). On a headless page a device
+     * holds, a window's action takes the page back and another device that is
+     * the person takes it over; any other device's action is refused while
+     * the hold lasts, since a phone or web client never exceeds what the
+     * person allowed on the host.
      */
     readonly relayedBy?:
       | { readonly kind: "local-window" }
-      | { readonly kind: "device"; readonly deviceId: string };
+      | { readonly kind: "device"; readonly deviceId: string; readonly asPerson: boolean };
   }): Promise<BrowserAutomationSnapshot> {
     const owned = this.#contexts.get(input.request.contextId);
     const foreign =
@@ -1431,6 +1434,18 @@ export class BrowserAutomationService {
       if (input.relayedBy.kind === "local-window") {
         this.#reclaimPairedLease(owned.record.contextId, "this-computer");
       } else if (input.relayedBy.deviceId !== heldBy.deviceId) {
+        if (!input.relayedBy.asPerson) {
+          if (input.releaseUpload !== undefined) void input.releaseUpload().catch(() => undefined);
+          // Answer the caller alone: the refusal is not the page's failure.
+          return failedSnapshot(
+            owned.threadId,
+            {
+              category: "unavailable",
+              message: "Another paired device holds this page, so this action did not run.",
+            },
+            owned.status,
+          );
+        }
         this.#reclaimPairedLease(owned.record.contextId, "another-device");
       }
     }

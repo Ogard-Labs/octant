@@ -689,7 +689,7 @@ describe("BrowserAutomationService", () => {
       }
     });
 
-    it("a window's or another paired device's action on a held headless page takes it from the holder and runs", async () => {
+    it("a window's or another Full device's action on a held headless page takes it from the holder and runs, and a device below Full is refused", async () => {
       const pairedControl = headlessControl();
       const f = harness({ pairedControl });
       const reclaimed: Array<readonly [string, string]> = [];
@@ -712,10 +712,20 @@ describe("BrowserAutomationService", () => {
           expiresAt: expiresAt(),
         });
         vi.mocked(f.runtime.act).mockClear();
+        const belowFull = await f.service.act({
+          windowId,
+          request: request(),
+          relayedBy: { kind: "device", deviceId: "device-3", asPerson: false },
+        });
+        expect(belowFull.failure).toMatchObject({ category: "unavailable" });
+        expect(f.runtime.act).not.toHaveBeenCalled();
+        expect(reclaimed).toEqual([]);
+        expect(f.service.inspectThread(windowId, threadOne).remoteHolder).toBeDefined();
+
         const elsewhere = await f.service.act({
           windowId,
           request: request(),
-          relayedBy: { kind: "device", deviceId: "device-2" },
+          relayedBy: { kind: "device", deviceId: "device-2", asPerson: true },
         });
         // Both devices are the person: the second takes the page over.
         expect(elsewhere.failure).toBeUndefined();

@@ -1466,9 +1466,15 @@ export function createBrowserAutomationRouteHandler(
                 windowId,
                 request: pictured,
                 actor,
+                // Only a device that is the host's person may take a held
+                // page over by acting on it; the service refuses any other.
                 relayedBy:
                   authenticatedPrincipal.kind === "remote-device"
-                    ? { kind: "device", deviceId: String(authenticatedPrincipal.deviceId) }
+                    ? {
+                        kind: "device",
+                        deviceId: String(authenticatedPrincipal.deviceId),
+                        asPerson: actsAsHostPerson,
+                      }
                     : { kind: "local-window" },
                 // The person's own typed address: a window of this computer,
                 // or a device the host's own person paired at Full, which is

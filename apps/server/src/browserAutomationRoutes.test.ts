@@ -742,7 +742,7 @@ describe("browser automation routes", () => {
     );
   });
 
-  it("names who relayed an action, so a window's click on a held headless page takes it back and another device's is refused", async () => {
+  it("names who relayed an action and whether the device is the host's person, so only a window or a Full device may take a held headless page by acting", async () => {
     const body = JSON.stringify({
       actionId: "70000000-0000-4000-8000-000000000001",
       contextId,
@@ -761,30 +761,71 @@ describe("browser automation routes", () => {
       expect.objectContaining({ relayedBy: { kind: "local-window" } }),
     );
 
-    const fromDevice = new Request("http://127.0.0.1/api/browser/actions", {
-      method: "POST",
-      headers: { "content-type": "application/json", "x-octant-window-capability": capability },
-      body,
-    });
-    bindPrincipalRouteContext(fromDevice, {
-      principal: createRemoteDevicePrincipal({
-        hostId: "local" as never,
-        deviceId: "90000000-0000-4000-8000-000000000001" as never,
-        credentialGeneration: 1,
-        origin: "https://octant.example",
-        protocolVersion: 1,
-        capabilityDigest: "a".repeat(64),
-        sessionId: "a1000000-0000-4000-8000-000000000001" as never,
-        admittedBy: "host-person",
-      }),
-      scopeId: windowId,
-    });
-    expect((await handler(fromDevice))?.status).toBe(200);
+    const fromDevice = (
+      admittedBy: "host-person" | "hub-roster",
+      accessLevel?: "approve-and-steer" | "read-only",
+    ) => {
+      const request = new Request("http://127.0.0.1/api/browser/actions", {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-octant-window-capability": capability },
+        body,
+      });
+      bindPrincipalRouteContext(request, {
+        principal: createRemoteDevicePrincipal({
+          hostId: "local" as never,
+          deviceId: "90000000-0000-4000-8000-000000000001" as never,
+          credentialGeneration: 1,
+          origin: "https://octant.example",
+          protocolVersion: 1,
+          capabilityDigest: "a".repeat(64),
+          sessionId: "a1000000-0000-4000-8000-000000000001" as never,
+          admittedBy,
+          ...(accessLevel === undefined ? {} : { accessLevel }),
+        }),
+        scopeId: windowId,
+      });
+      return request;
+    };
+    // A Full device the person paired is the person: its action may take a
+    // held page over.
+    expect((await handler(fromDevice("host-person")))?.status).toBe(200);
     expect(service.act).toHaveBeenLastCalledWith(
       expect.objectContaining({
-        relayedBy: { kind: "device", deviceId: "90000000-0000-4000-8000-000000000001" },
+        relayedBy: {
+          kind: "device",
+          deviceId: "90000000-0000-4000-8000-000000000001",
+          asPerson: true,
+        },
       }),
     );
+    // Approve and steer and a hub-introduced device are not, so the service
+    // refuses their action while another device holds the page.
+    for (const request of [
+      fromDevice("host-person", "approve-and-steer"),
+      fromDevice("hub-roster"),
+    ]) {
+      expect((await handler(request))?.status).toBe(200);
+      expect(service.act).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          relayedBy: {
+            kind: "device",
+            deviceId: "90000000-0000-4000-8000-000000000001",
+            asPerson: false,
+          },
+        }),
+      );
+    }
+    // No session and no window capability: refused before the service.
+    const calls = vi.mocked(service.act).mock.calls.length;
+    const unauthenticated = await handler(
+      new Request("http://127.0.0.1/api/browser/actions", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body,
+      }),
+    );
+    expect(unauthenticated?.status).toBe(401);
+    expect(vi.mocked(service.act).mock.calls.length).toBe(calls);
   });
 
   it("serves the watch to a local window and a person-paired device, and refuses a roster device, an agent grant, a device below Full and a caller with no session", async () => {

@@ -1367,7 +1367,10 @@ control path was removed with this build.
   carries the host Browser; [Agent access](agent-access.md)), a routine, a
   subagent, a terminal CLI and a caller with no session are refused
   `remote-control-not-person` (403) before any page is touched. The route,
-  not the client, decides.
+  not the client, decides. This holds with Strict off: it protects the hard
+  line that a phone or web client never exceeds what the person allowed on
+  the host, and a device below Full was allowed less than the page's
+  controls.
 - **One page, one lease.** Take over from a device opens a lease bound to the
   thread, the Browser context, the tab, the top document, the profile, the
   page's origin policy version and the device's id, session and credential
@@ -1393,8 +1396,12 @@ control path was removed with this build.
   action ends the lease `taken-over`, the holding device says "Another of your
   devices took over the page", and the action runs (maintainer decision,
   2026-12-09). Both devices are the person, so no hard line is involved and
-  nothing is refused. The toolbar there names the device holding the page
-  ("Held from" and the device's name).
+  nothing is refused. Any other device's relayed action (one paired below
+  Full, or a hub-introduced device) is refused while the hold lasts, and the
+  holder keeps the page: the route tells the service whether the device is
+  the host's person. That refusal holds with Strict off, since a phone or web
+  client never exceeds what the person allowed on the host. The toolbar there
+  names the device holding the page ("Held from" and the device's name).
 - **The agent stays paused while the lease is live.** The agent tool's next
   call does not take the page back from a live lease, unlike a window's
   take-over (2026-11-17 rule); it is refused `browser-person-took-over`, as
@@ -1419,7 +1426,10 @@ control path was removed with this build.
   - Pointer: touch `tap`, `long-press`, and `drag` (start, moves, end), with
     coordinates in the frame the device was shown; a paired browser with a
     mouse sends its clicks and drags as these. `scroll` carries deltas and is
-    dispatched as a touch scroll gesture.
+    dispatched as a touch scroll gesture on the desktop app's page and as a
+    wheel scroll gesture on a headless page: on hosted CI's Linux runner the
+    headless Browser finished a touch gesture without scrolling the page, and
+    a headless page has no `before-mouse-event` gate to trip.
   - Not offered: hover, a right or middle button and mouse-precise text
     selection, which only mouse events produce. A page that needs one shows
     "Finish this on the computer" on the device rather than falling back to
@@ -1465,8 +1475,9 @@ control path was removed with this build.
   outside Strict a watcher sees what the window shows. When the watch is
   refused or drops, the pane shows its still picture and tries again shortly.
   A native page is on screen at the window already and is not watched. A
-  hub-roster device, an agent grant and a caller with no session are refused
-  `remote-control-not-person`.
+  device below Full, a hub-roster device, an agent grant and a caller with no
+  session are refused `remote-control-not-person`, with Strict off too: a
+  phone or web client never exceeds what the person allowed on the host.
 - **Clipboard.** The host's clipboard is the person's at this computer and
   never reaches a device: a copy in the page stays on the host, and no device
   request reads it. A paste on the device is the device's own clipboard,
