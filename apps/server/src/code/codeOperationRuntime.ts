@@ -67,6 +67,9 @@ import {
   type AdoptCodeNativeSessionResult,
   type CodeNativeSessionId,
   type CodeNativeSessions,
+  type CodeNativeSessionsBefore,
+  type ImportCodeNativeSessionResult,
+  MAX_CODE_THREAD_TITLE_LENGTH,
   type CodeCheckoutId,
   type CodeCheckoutIdentity,
   type AppleActionRequest,
@@ -330,6 +333,8 @@ type Awaitable<T> = T | Promise<T>;
 export const UNCONFIRMED_STEP_SETTLEMENT_CONCURRENCY = 3;
 /** How long one unconfirmed step's reads may take before it is left unconfirmed. */
 const UNCONFIRMED_STEP_TIMEOUT_MS = 20_000;
+/** One page of outside sessions, as every driver offers it. */
+const MAX_LISTED_NATIVE_SESSIONS = 50;
 
 interface RuntimePersistence extends ReviewFindingPersistencePort {
   readonly readCodeRuntimeWorkAggregateVersion: (id: CodeRuntimeWorkId) => number;
@@ -1116,6 +1121,27 @@ export interface CodeOperationRuntimeOptions {
     ) => void | "answered" | "question-not-found" | "already-settled" | "invalid-answer";
   };
   readonly recordExternalContentIngestion?: CodeAppManagedToolsOptions["recordExternalContentIngestion"];
+  /**
+   * Starts a thread on a Code Project's current checkout at the Project's own
+   * level, as New thread does there, with the model named. An import of an
+   * outside session makes its thread through it; absent, nothing imports.
+   */
+  readonly startProjectThread?: (
+    windowId: WindowId,
+    input: {
+      readonly projectId: CodeThread["projectId"];
+      readonly title: string;
+      readonly model: {
+        readonly providerInstanceId: CodeThread["providerInstanceId"];
+        readonly modelId: CodeThread["modelId"];
+      };
+    },
+  ) => Promise<
+    | { readonly status: "started"; readonly thread: CodeThread }
+    | { readonly status: "refused"; readonly message: string }
+  >;
+  /** Archives a thread an import made and could not complete. */
+  readonly archiveThread?: (windowId: WindowId, thread: CodeThread) => Promise<void>;
   /** Marks a thread whose runtime read outside content with its own tools. */
   readonly outsideContentMarks?: RuntimeOutsideContentMarking;
   /** Journals the pushes and pull-request changes a runtime's own shell starts. */
@@ -1510,7 +1536,11 @@ export interface CodeOperationRuntime {
    * window's authority over the thread's Project and checkout.
    */
   readonly nativeSessions?: {
-    readonly list: (windowId: WindowId, threadId: CodeThreadId) => Promise<CodeNativeSessions>;
+    readonly list: (
+      windowId: WindowId,
+      threadId: CodeThreadId,
+      before?: CodeNativeSessionsBefore,
+    ) => Promise<CodeNativeSessions>;
     readonly adopt: (
       windowId: WindowId,
       threadId: CodeThreadId,
@@ -1518,6 +1548,17 @@ export interface CodeOperationRuntime {
       /** Who asked: the local person or the paired device; absent, the host. */
       actor?: EventActor,
     ) => Promise<AdoptCodeNativeSessionResult>;
+    /**
+     * Makes one of the Project's outside sessions a new thread of its own,
+     * asked from an empty thread on the Project's folder, on that thread's
+     * provider and model. A session a thread already holds is skipped.
+     */
+    readonly import: (
+      windowId: WindowId,
+      threadId: CodeThreadId,
+      nativeSessionId: CodeNativeSessionId,
+      actor?: EventActor,
+    ) => Promise<ImportCodeNativeSessionResult>;
   };
   close(): Promise<void>;
   reconcile?: () => Promise<void>;
@@ -2280,7 +2321,117 @@ export function createCodeOperationRuntime(
       ? forkPointFrom(captured.snapshot)
       : { status: "refused", reason: "unavailable" };
   };
-  return {
+  /**
+   * Finds a session in its driver's list for the thread's folder, paging past
+   * the first page until it is found or the list ends. A session no longer
+   * listed is gone or held by a thread.
+   */
+  const findListedSession = async (
+    target: { readonly thread: CodeThread; readonly projectRoot: string } & {
+      readonly nativeSessions: NonNullable<ProviderDriver["nativeSessions"]>;
+    },
+    nativeSessionId: string,
+  ): Promise<
+    | { readonly status: "listed"; readonly title: string | undefined }
+    | { readonly status: "absent" }
+    | { readonly status: "failed"; readonly message: string }
+  > => {
+    let before: CodeNativeSessionsBefore | undefined;
+    for (;;) {
+      const listed = await Effect.runPromise(
+        Effect.result(
+          target.nativeSessions.list({
+            instanceId: target.thread.providerInstanceId,
+            projectRoot: target.projectRoot,
+            ...(before === undefined ? {} : { before }),
+          }),
+        ),
+      );
+      if (listed._tag === "Failure") return { status: "failed", message: listed.failure.message };
+      const found = listed.success.find((session) => session.nativeSessionId === nativeSessionId);
+      if (found !== undefined) return { status: "listed", title: found.title };
+      const last = listed.success.at(-1);
+      if (listed.success.length < MAX_LISTED_NATIVE_SESSIONS || last === undefined)
+        return { status: "absent" };
+      // A driver that ignored the bound would answer the same page forever.
+      if (
+        before !== undefined &&
+        (last.lastModified > before.lastModified ||
+          (last.lastModified === before.lastModified &&
+            last.nativeSessionId <= before.nativeSessionId))
+      )
+        return { status: "absent" };
+      before = {
+        lastModified: last.lastModified,
+        nativeSessionId: decodeCodeNativeSessionId(last.nativeSessionId),
+      };
+    }
+  };
+  const importNativeSession = async (
+    windowId: WindowId,
+    threadId: CodeThreadId,
+    nativeSessionId: CodeNativeSessionId,
+    importingActor?: EventActor,
+  ): Promise<ImportCodeNativeSessionResult> => {
+    const refused = (message: string): ImportCodeNativeSessionResult => ({
+      kind: "code-native-session-refused",
+      message,
+    });
+    const skipped: ImportCodeNativeSessionResult = {
+      kind: "code-native-session-skipped",
+      nativeSessionId,
+    };
+    const startProjectThread = options.startProjectThread;
+    if (startProjectThread === undefined) return refused("This host cannot import sessions.");
+    const target = await adoptionTarget(windowId, threadId);
+    if (target.status === "refused") return refused(target.message);
+    // A new thread starts on the Project's own folder, so only sessions
+    // listed for that folder may be imported from here.
+    const checkout = options.persistence.readCodeCheckout(target.thread.checkoutId);
+    if (target.thread.workingFolderId !== undefined || checkout?.kind !== "existing-worktree")
+      return refused("Import sessions from a thread on the Project's own folder.");
+    const found = await findListedSession(target, nativeSessionId);
+    if (found.status === "failed") return refused(found.message);
+    if (found.status === "absent") return skipped;
+    const started = await startProjectThread(windowId, {
+      projectId: target.thread.projectId,
+      title: importedThreadTitle(found.title, nativeSessionId),
+      model: {
+        providerInstanceId: target.thread.providerInstanceId,
+        modelId: target.thread.modelId,
+      },
+    });
+    if (started.status === "refused") return refused(started.message);
+    const created = started.thread;
+    let kept = false;
+    try {
+      const changed = "The Project's folder changed during the import. Try again.";
+      if (String(created.checkoutId) !== String(target.thread.checkoutId)) return refused(changed);
+      const createdTarget = await adoptionTarget(windowId, created.id);
+      if (createdTarget.status === "refused") return refused(createdTarget.message);
+      if (createdTarget.projectRoot !== target.projectRoot) return refused(changed);
+      const adopted = await runtime.nativeSessions?.adopt(
+        windowId,
+        created.id,
+        nativeSessionId,
+        importingActor,
+      );
+      if (adopted === undefined) return refused("This host cannot import sessions.");
+      if (adopted.kind === "code-native-session-refused") {
+        // Another thread took the session meanwhile: that is a skip, not a failure.
+        const again = await findListedSession(createdTarget, nativeSessionId);
+        return again.status === "absent" ? skipped : refused(adopted.message);
+      }
+      kept = true;
+      return { kind: "code-native-session-imported", threadId: created.id, nativeSessionId };
+    } finally {
+      if (!kept)
+        await (options.archiveThread?.(windowId, created) ?? Promise.resolve()).catch(
+          () => undefined,
+        );
+    }
+  };
+  const runtime: CodeOperationRuntime = {
     ownerApprovals: () => turns.ownerApprovals(),
     terminals: terminal,
     readProviderFileReview,
@@ -2888,7 +3039,7 @@ export function createCodeOperationRuntime(
       },
     },
     nativeSessions: {
-      list: async (windowId, threadId) => {
+      list: async (windowId, threadId, before) => {
         const target = await adoptionTarget(windowId, threadId);
         if (target.status === "refused")
           return {
@@ -2904,6 +3055,7 @@ export function createCodeOperationRuntime(
             target.nativeSessions.list({
               instanceId: target.thread.providerInstanceId,
               projectRoot: target.projectRoot,
+              ...(before === undefined ? {} : { before }),
             }),
           ),
         );
@@ -2911,7 +3063,9 @@ export function createCodeOperationRuntime(
           return { threadId, sessions: [], unavailable: listed.failure.message };
         return {
           threadId,
-          sessions: listed.success.flatMap((session) => {
+          // A driver offers at most 50 a page; a full page may have more behind it.
+          more: listed.success.length >= MAX_LISTED_NATIVE_SESSIONS,
+          sessions: listed.success.slice(0, MAX_LISTED_NATIVE_SESSIONS).flatMap((session) => {
             try {
               return [
                 {
@@ -3076,6 +3230,8 @@ export function createCodeOperationRuntime(
           adoptingThreads.delete(key);
         }
       },
+      import: (windowId, threadId, nativeSessionId, actor) =>
+        importNativeSession(windowId, threadId, nativeSessionId, actor),
     },
     subscribe: (windowId, threadId, operationId, afterCursor, limit) =>
       service.subscribe(windowId, threadId, operationId, afterCursor, limit),
@@ -3280,6 +3436,7 @@ export function createCodeOperationRuntime(
       ]);
     },
   };
+  return runtime;
 }
 
 function terminalLiveFailure(error: unknown): Error {
@@ -10559,4 +10716,16 @@ function forkPointFrom(checkpoint: {
     head: checkpoint.head,
     files: { worktree: checkpoint.worktree, index: checkpoint.index },
   };
+}
+
+/**
+ * An imported thread's title: the runtime's own title for the session, or,
+ * when it has none, one that names the session.
+ */
+export function importedThreadTitle(title: string | undefined, nativeSessionId: string): string {
+  const own = Array.from(title?.trim() ?? "")
+    .slice(0, MAX_CODE_THREAD_TITLE_LENGTH)
+    .join("")
+    .trim();
+  return own.length > 0 ? own : `Imported session ${nativeSessionId.slice(0, 8)}`;
 }

@@ -20,6 +20,7 @@ import type {
 } from "@octant/provider-sdk/driver";
 import { Effect } from "effect";
 import { providerResumeBinding } from "./resumeBinding";
+import { compareNativeSessionsNewestFirst, isNativeSessionAfterBound } from "./nativeSessionPaging";
 
 const MAX_OFFERED_NATIVE_SESSIONS = 50;
 const MAX_SESSION_ID_CHARACTERS = 256;
@@ -290,7 +291,7 @@ export function makeAcpNativeSessions(options: {
       : failure("unavailable", fallback);
   };
   return {
-    list: ({ instanceId, projectRoot }) =>
+    list: ({ instanceId, projectRoot, before }) =>
       wrongInstance(instanceId)
         ? Effect.fail(failure("invalid-configuration", "Provider instance does not match driver."))
         : Effect.tryPromise({
@@ -310,7 +311,8 @@ export function makeAcpNativeSessions(options: {
                 });
               }
               return sessions
-                .sort((left, right) => right.lastModified - left.lastModified)
+                .filter((session) => isNativeSessionAfterBound(session, before))
+                .sort(compareNativeSessionsNewestFirst)
                 .slice(0, MAX_OFFERED_NATIVE_SESSIONS);
             },
             catch: (error) => asFailure(error, `${name}'s sessions could not be read.`),

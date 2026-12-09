@@ -109,4 +109,104 @@ describe("Code native session", () => {
     await waitFor(() => expect(listed).toHaveBeenCalled());
     expect(container.innerHTML).toBe("");
   });
+
+  describe("bulk import", () => {
+    const outside = (index: number) => ({
+      nativeSessionId: decodeCodeNativeSessionId(`outside-${String(index).padStart(3, "0")}`),
+      title: `Session ${String(index)}`,
+      lastModified: 10_000 - index,
+    });
+
+    /** A host holding `count` sessions, offered 50 a page, newest first. */
+    function host(count: number, answer: (id: string) => "imported" | "skipped" | string) {
+      const all = Array.from({ length: count }, (_, index) => outside(index));
+      const held = new Set<string>();
+      const nativeSessions = vi.fn<NonNullable<CodeSessionClient["nativeSessions"]>>(
+        async (_thread, before) => {
+          const offered = all.filter(
+            (session) =>
+              !held.has(session.nativeSessionId) &&
+              (before === undefined || session.lastModified < before.lastModified),
+          );
+          return { threadId, sessions: offered.slice(0, 50), more: offered.length > 50 };
+        },
+      );
+      const importNativeSession = vi.fn<NonNullable<CodeSessionClient["importNativeSession"]>>(
+        async (_thread, nativeSessionId) => {
+          const outcome = answer(nativeSessionId);
+          if (outcome === "imported") {
+            held.add(nativeSessionId);
+            return { kind: "code-native-session-imported", threadId, nativeSessionId };
+          }
+          if (outcome === "skipped")
+            return { kind: "code-native-session-skipped", nativeSessionId };
+          return { kind: "code-native-session-refused", message: outcome };
+        },
+      );
+      const value: CodeSessionClient = {
+        liveTasks: async () => ({ threadId, tasks: [], turnRunning: false }),
+        stopLiveTasks: async () => ({ kind: "code-live-tasks-stopped", stopped: false }),
+        nativeSessions,
+        adoptNativeSession: vi.fn(),
+        importNativeSession,
+      };
+      return { value, importNativeSession, nativeSessions };
+    }
+
+    it("imports every session of the Project with Import all, across pages, and reports the skipped and refused ones", async () => {
+      const user = userEvent.setup();
+      const { value, importNativeSession } = host(120, (id) =>
+        id === "outside-007"
+          ? "skipped"
+          : id === "outside-101"
+            ? "This session's folder is unavailable."
+            : "imported",
+      );
+      render(<CodeNativeSession threadId={threadId} threadHasTurns={false} client={value} />);
+      expect(
+        await screen.findByText("50+ sessions in this folder were started outside Octant"),
+      ).toBeTruthy();
+
+      await user.click(await screen.findByRole("button", { name: "Import all" }));
+
+      expect(await screen.findByText("118 imported, 1 skipped, 1 refused")).toBeTruthy();
+      expect(importNativeSession).toHaveBeenCalledTimes(120);
+      // One request at a time, newest first.
+      expect(importNativeSession.mock.calls.map(([, id]) => id)).toEqual(
+        Array.from({ length: 120 }, (_, index) => outside(index).nativeSessionId),
+      );
+      expect(screen.getByRole("list", { name: "Sessions not imported" }).textContent).toContain(
+        "Session 101: This session's folder is unavailable.",
+      );
+    });
+
+    it("ticks every session by default when choosing sessions", async () => {
+      const user = userEvent.setup();
+      const { value, importNativeSession } = host(60, () => "imported");
+      render(<CodeNativeSession threadId={threadId} threadHasTurns={false} client={value} />);
+
+      await user.click(await screen.findByRole("button", { name: "Choose sessions…" }));
+      const boxes = screen.getAllByRole("checkbox");
+      expect(boxes).toHaveLength(50);
+      expect(boxes.every((box) => (box as HTMLInputElement).checked)).toBe(true);
+
+      await user.click(screen.getByRole("button", { name: "Load more" }));
+      await waitFor(() => expect(screen.getAllByRole("checkbox")).toHaveLength(60));
+      expect(screen.queryByRole("button", { name: "Load more" })).toBeNull();
+      await user.click(screen.getByRole("checkbox", { name: "Session 3" }));
+      await user.click(screen.getByRole("button", { name: "Import 59 as threads" }));
+
+      expect(await screen.findByText("59 imported, 0 skipped, 0 refused")).toBeTruthy();
+      expect(importNativeSession.mock.calls.map(([, id]) => id)).not.toContain("outside-003");
+    });
+
+    it("offers no bulk import where the client cannot import, as in Work", async () => {
+      const { value } = host(5, () => "imported");
+      const { importNativeSession: _left, ...work } = value;
+      render(<CodeNativeSession threadId={threadId} threadHasTurns={false} client={work} />);
+      expect(await screen.findByRole("button", { name: "Continue one" })).toBeTruthy();
+      expect(screen.queryByRole("button", { name: "Import all" })).toBeNull();
+      expect(screen.queryByRole("button", { name: "Choose sessions…" })).toBeNull();
+    });
+  });
 });

@@ -151,6 +151,26 @@ describe("OpenCode's own sessions", () => {
     expect(starts.map((start) => start.cwd)).toEqual([projectRoot]);
   });
 
+  it("offers the sessions older than the last one listed", async () => {
+    // Sessions 49 and 50 share a time, so the first page ends between two tied sessions.
+    const ids = Array.from({ length: 60 }, (_, index) => `ses_${String(index).padStart(2, "0")}`);
+    const { driver } = fixture({
+      sessions: ids.map((id, index) => listed(id, 1000 - Math.floor((index + 1) / 2))),
+    });
+    const list = (before?: { lastModified: number; nativeSessionId: string }) =>
+      Effect.runPromise(
+        nativeSessions(driver).list({ instanceId, projectRoot, ...(before ? { before } : {}) }),
+      );
+    const first = await list();
+    expect(first.map((session) => session.nativeSessionId)).toEqual(ids.slice(0, 50));
+    const last = first.at(-1)!;
+    const second = await list({
+      lastModified: last.lastModified,
+      nativeSessionId: last.nativeSessionId,
+    });
+    expect(second.map((session) => session.nativeSessionId)).toEqual(ids.slice(50));
+  });
+
   it("takes up a session once: a second thread is refused until the claim is given back", async () => {
     const { driver } = fixture({ sessions: [listed("ses_person", 10)] });
     const native = nativeSessions(driver);

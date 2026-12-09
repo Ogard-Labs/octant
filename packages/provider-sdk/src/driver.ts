@@ -579,6 +579,16 @@ export type ProviderNativeSessionHistory =
   | { readonly status: "unsupported" };
 
 /**
+ * Where a page of a runtime's sessions ends: its oldest session. Drivers
+ * order sessions newest first, and by id among sessions written in the same
+ * millisecond, so a bound is never ambiguous.
+ */
+export interface ProviderNativeSessionsBound {
+  readonly lastModified: number;
+  readonly nativeSessionId: string;
+}
+
+/**
  * The runtime's own sessions a thread may be started from. `list` names the
  * sessions of the instance's account in one folder, newest first, leaving out
  * any an Octant thread already holds. `adopt` records that an Octant session
@@ -589,6 +599,12 @@ export interface ProviderNativeSessions {
   readonly list: (input: {
     readonly instanceId: ProviderInstanceId;
     readonly projectRoot: string;
+    /**
+     * The last session of the page before: the driver then offers only
+     * sessions older than it, so a caller pages past the first page it
+     * offers. Absent, the newest sessions.
+     */
+    readonly before?: ProviderNativeSessionsBound;
   }) => Effect.Effect<ReadonlyArray<ProviderNativeSession>, ProviderFailure>;
   readonly adopt: (input: {
     readonly instanceId: ProviderInstanceId;

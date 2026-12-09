@@ -43,6 +43,7 @@ import type {
   ProviderNativeSessionMessage,
 } from "@octant/provider-sdk/driver";
 import { Effect } from "effect";
+import { compareNativeSessionsNewestFirst, isNativeSessionAfterBound } from "./nativeSessionPaging";
 
 /** How many of the person's sessions in a folder a thread is offered to start from. */
 const MAX_OFFERED_NATIVE_SESSIONS = 50;
@@ -305,7 +306,7 @@ export function makePiNativeSessions(options: {
   const wrongInstance = (instanceId: ProviderInstanceId) =>
     String(instanceId) !== String(options.instanceId);
   return {
-    list: ({ instanceId, projectRoot }) =>
+    list: ({ instanceId, projectRoot, before }) =>
       wrongInstance(instanceId)
         ? Effect.fail(failure("invalid-configuration", "Provider instance does not match driver."))
         : Effect.try({
@@ -331,7 +332,8 @@ export function makePiNativeSessions(options: {
                 });
               }
               return sessions
-                .sort((left, right) => right.lastModified - left.lastModified)
+                .filter((session) => isNativeSessionAfterBound(session, before))
+                .sort(compareNativeSessionsNewestFirst)
                 .slice(0, MAX_OFFERED_NATIVE_SESSIONS);
             },
             catch: () => failure("unavailable", "Pi's sessions could not be read."),

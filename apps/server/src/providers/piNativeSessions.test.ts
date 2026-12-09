@@ -1,4 +1,11 @@
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  utimesSync,
+  writeFileSync,
+} from "node:fs";
 import * as fs from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -83,6 +90,29 @@ describe("Pi native sessions", () => {
     expect(listed.find((session) => session.nativeSessionId === "newer")?.title).toBe(
       "Refactor auth",
     );
+  });
+
+  it("offers the sessions older than the last one listed", async () => {
+    const fixture = piSessions();
+    // Sessions 49 and 50 share a time, so the first page ends between two tied sessions.
+    // Pi reads a session's time from its file, so each file's time is set directly.
+    const ids = Array.from({ length: 60 }, (_, index) => `s${String(index).padStart(2, "0")}`);
+    ids.forEach((id, index) => {
+      const path = fixture.write(projectRoot, id, undefined, "2026-11-01T10:00:00.000Z");
+      const seconds = 1_800_000_000 - Math.floor((index + 1) / 2);
+      utimesSync(path, seconds, seconds);
+    });
+    const first = await Effect.runPromise(fixture.sessions.list({ instanceId, projectRoot }));
+    expect(first.map((session) => session.nativeSessionId)).toEqual(ids.slice(0, 50));
+    const last = first.at(-1)!;
+    const second = await Effect.runPromise(
+      fixture.sessions.list({
+        instanceId,
+        projectRoot,
+        before: { lastModified: last.lastModified, nativeSessionId: last.nativeSessionId },
+      }),
+    );
+    expect(second.map((session) => session.nativeSessionId)).toEqual(ids.slice(50));
   });
 
   it("takes up a session as a copy under the Octant session and leaves the person's file unchanged", async () => {

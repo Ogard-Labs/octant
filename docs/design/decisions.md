@@ -377,6 +377,7 @@ An empty Work or Code thread can start from one of the person's own sessions of 
 - Only the person adopts one. A session an Octant thread holds is never offered, and two threads never drive one session.
 - The adoption is journaled, the thread is marked as carrying outside content from its start, and the first turn resumes only on the provider, model, binding and folder it was adopted under (maintainer request, 2026-11-15).
 - A Code fork or rewind on OpenCode and Pi continues their own copy of the session, never changing the source.
+- A Code Project's outside sessions import in one action, each as its own thread: Import all walks every page past the first 50, Choose sessions ticks every box, a session a thread holds is skipped, and each new thread takes the session's own title at the Project's own level, archived again if the import fails. Work keeps single adoption (maintainer decisions, 2026-12-07).
 - Imported earlier conversation is bounded, journaled once, marked as imported, and never sent back to the provider or billed (maintainer decision, 2026-11-20).
 
 Not built yet:

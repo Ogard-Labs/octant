@@ -50,6 +50,32 @@ describe("an ACP agent's own sessions", () => {
     ]);
   });
 
+  it("offers the sessions older than the last one listed", async () => {
+    // Sessions 49 and 50 share a time, so the first page ends between two tied sessions.
+    const ids = Array.from({ length: 60 }, (_, index) => `s${String(index).padStart(2, "0")}`);
+    const native = sessions(
+      ids.map((id, index) => ({
+        sessionId: id,
+        cwd: "/work/app",
+        updatedAt: new Date(
+          Date.UTC(2026, 10, 1) + (60 - Math.floor((index + 1) / 2)) * 1000,
+        ).toISOString(),
+      })),
+    );
+    const list = (before?: { lastModified: number; nativeSessionId: string }) =>
+      Effect.runPromise(
+        native.list({ instanceId, projectRoot: "/work/app", ...(before ? { before } : {}) }),
+      );
+    const first = await list();
+    expect(first.map((session) => session.nativeSessionId)).toEqual(ids.slice(0, 50));
+    const last = first.at(-1)!;
+    const second = await list({
+      lastModified: last.lastModified,
+      nativeSessionId: last.nativeSessionId,
+    });
+    expect(second.map((session) => session.nativeSessionId)).toEqual(ids.slice(50));
+  });
+
   it("adopts a listed session once, and refuses one another thread holds or one not listed", async () => {
     const native = sessions([{ sessionId: "s1", cwd: "/work/app" }]);
     const adopt = (nativeSessionId: string) =>

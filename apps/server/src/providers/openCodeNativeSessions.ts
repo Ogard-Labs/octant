@@ -28,6 +28,7 @@ import type {
 import { Effect } from "effect";
 import type { OpenCodeClientPort } from "./openCodeDriver";
 import { providerResumeBinding } from "./resumeBinding";
+import { compareNativeSessionsNewestFirst, isNativeSessionAfterBound } from "./nativeSessionPaging";
 
 /** How many of the person's sessions in a folder a thread is offered to start from. */
 const MAX_OFFERED_NATIVE_SESSIONS = 50;
@@ -131,7 +132,7 @@ export function makeOpenCodeNativeSessions(options: {
   const held = (sessionId: string) =>
     claims.has(sessionId) || options.heldSessions().has(sessionId);
   return {
-    list: ({ instanceId, projectRoot }) =>
+    list: ({ instanceId, projectRoot, before }) =>
       wrongInstance(instanceId)
         ? Effect.fail(failure("invalid-configuration", "Provider instance does not match driver."))
         : Effect.tryPromise({
@@ -166,7 +167,8 @@ export function makeOpenCodeNativeSessions(options: {
                 });
               }
               return sessions
-                .sort((left, right) => right.lastModified - left.lastModified)
+                .filter((session) => isNativeSessionAfterBound(session, before))
+                .sort(compareNativeSessionsNewestFirst)
                 .slice(0, MAX_OFFERED_NATIVE_SESSIONS);
             },
             catch: (error) =>

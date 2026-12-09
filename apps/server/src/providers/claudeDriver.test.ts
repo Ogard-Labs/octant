@@ -8377,6 +8377,31 @@ describe("Claude sessions started outside Octant", () => {
     await acquired.close();
   });
 
+  it("offers the sessions older than the last one listed", async () => {
+    const f = harness();
+    // Sessions 49 and 50 share a time, so the first page ends between two tied sessions.
+    const ids = Array.from({ length: 60 }, (_, index) => `s${String(index).padStart(2, "0")}`);
+    ids.forEach((id, index) =>
+      f.sessions.set(id, {
+        sessionId: id,
+        projectRoot,
+        lastModified: 1000 - Math.floor((index + 1) / 2),
+      }),
+    );
+    const list = (before?: { lastModified: number; nativeSessionId: string }) =>
+      Effect.runPromise(
+        f.driver.nativeSessions!.list({ instanceId, projectRoot, ...(before ? { before } : {}) }),
+      );
+    const first = await list();
+    expect(first.map((session) => session.nativeSessionId)).toEqual(ids.slice(0, 50));
+    const last = first.at(-1)!;
+    const second = await list({
+      lastModified: last.lastModified,
+      nativeSessionId: last.nativeSessionId,
+    });
+    expect(second.map((session) => session.nativeSessionId)).toEqual(ids.slice(50));
+  });
+
   it("takes up a session begun outside Octant so the thread's next turn resumes it", async () => {
     const f = harness();
     f.sessions.set(outside, { sessionId: outside, projectRoot, lastModified: 50 });
