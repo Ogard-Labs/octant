@@ -244,6 +244,7 @@ describe("shell settings policy", () => {
       siblingThreadReadsPerTurn: 8,
       siblingThreadWaitsPerTurn: 4,
       browserWaitLimitMinutes: 10,
+      browserRecordingFrameRate: 30,
       childRunWaitLimitSeconds: 120,
       shieldDenialsInARow: 3,
       shieldDenialsPerThread: 20,
