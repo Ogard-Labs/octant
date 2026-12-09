@@ -2245,21 +2245,57 @@ dies or loses power without warning hands nothing over; that would need a
 continuously updated copy on another member, and threads are in no replica
 log.
 
-**Who starts it.** Only a person, and for one thread only from that thread's
+**Who starts it.** A person, and for one thread only from that thread's
 Environment tool: its Computer card lists the member computers, and the move
 sheet states what moves, what stays, and that the source is erased
 ([Moving a thread: screens](#moving-a-thread-screens) shows the
 screens). No header menu, row menu, or command palette entry moves a thread.
 [Prepare to shut down](#prepare-to-shut-down) is the one host-wide entry,
 for many threads at once. An owner device acting on the source host uses the
-same Environment view. An agent, a routine, the hub, a standby, and a peer
-cannot start a move or a handover, and no tool offers either.
+same Environment view. A routine, the hub, a standby, and a peer cannot start
+a move or a handover.
 
-**Every move is an owner act on the destination** ([decision H20](#decisions)).
-The destination accepts a move only when it carries a fresh unlock, of the
-own-unlock class (an administration session never covers it), from an owner
-device on the destination's own owner list, and only when the destination's
-peer grant for the source has the **Move in** item. Move in is in the
+**An agent asks; the person moves.** A Work or Code thread's own running
+turn may ask to move its thread with `octant_threads` `move`, naming a member
+computer, that computer's Project, and what is left to do there (at most
+120,000 characters). It is offered while the host is in a hub with another
+member to move to, in Plan too, since asking moves nothing. The request is
+journaled as `thread.move-requested@1` and shown above the thread's composer
+as a proposal card, in a window and on a paired phone alike: **Move** accepts
+the agent's suggestion, **Keep here** declines it, and the move sheet chooses
+any other computer, which accepts the request too. An accepted move waits for
+the turn to end, and a message the person writes before then cancels it,
+since the person is still working with the thread here. The card shows the
+agent's text whole before the person accepts. Anyone who may answer the
+thread's approvals answers the card; an agent's grant never does. Once the
+move commits, the destination starts one turn with that text, or a fixed
+sentence when there is none, marked as external content. A person's own move
+starts no turn. The tool refuses a thread that is archived, limited to
+another computer (below), already moving or held, and any call but the
+thread's own running turn, a helper's included, since a helper has no thread of
+its own.
+
+**A move goes on Move in; an owner's unlock makes it the person's own**
+([decision H20](#decisions)). The destination accepts a move only when its
+peer grant for the source has the **Move in** item. With a fresh unlock, of
+the own-unlock class (an administration session never covers it), from an
+owner device on the destination's own owner list, the moved thread is the
+person's own thread there. Without one (**Move without unlock** in the move
+sheet, or an agent's request the person accepted), it arrives as the source's
+grant on the destination allows: under a Full access grant for its Project as
+an ordinary thread, and below Full access **limited** to the source member,
+journaled as `thread.moved-in@2` with that level before it opens. A limited
+Work thread opens at Ask first, and a Code thread approval-gated, or Plan
+under a Plan grant; it carries [the fence](#the-fence) exactly as a thread
+the source's agents started there, so only the source's agents act on it.
+Its cards say which computer it works for and at what level, and **Make it
+mine**, from a person on the destination (never an agent's grant, and never
+a device another computer's person reached it with), lifts the fence. A
+limited thread cannot move on to a third computer; the refusal is
+`delegated` (hard line: a remote client never exceeds what the person
+allowed). A Chat thread has no level and no other computer's agent reaches
+it, so it always arrives as an ordinary thread. A person on the destination
+can still raise a limited thread's level, as on any thread there. Move in is in the
 full-member grant ([decision H2](#decisions)); a destination with Owners
 unticked refuses every move. Usually the source is itself an owner device, so
 the person touches Touch ID on the laptop they are leaving; a phone that is an
@@ -3121,7 +3157,11 @@ this is how it looks.
   Touch ID, **Confirm on your phone** is an outline button, and one sentence
   above the buttons names the phone it means (one that is an owner on the
   destination). A browser passkey does not unlock a move, so no **Move with
-  passkey** button is offered. Cancel sits beside them, and a Code thread has
+  passkey** button is offered. **Move without unlock** is an outline button
+  after Cancel; the same sentence says that without an unlock the thread moves
+  only if the destination takes threads from this computer and, for Work and
+  Code below Full access, works only for this computer's agents there until a
+  person there makes it theirs. Cancel sits beside them, and a Code thread has
   **Hand over instead** as a quiet text button at the sheet's start edge. Focus
   lands on the primary button, Escape cancels, and the unlock prompt is the
   platform's own.
@@ -4226,7 +4266,7 @@ choice to the design, the design's recommendation was taken.
 | H16 | Do spokes honor owner devices by default?                                                                       | Yes: ticked at join, clearly labeled, and untickable                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
 | H17 | How long does one unlock last?                                                                                  | One Face ID, Touch ID, passcode, or passkey check covers five minutes of the hub's owner administration; credential copy, owner changes and a thread move's ticket need their own. A device paired with a host needs no unlock there for Full access, merge or approval answers (maintainer decision, 2026-11-12; built; an owner device on a host that lists it acts as the person with no unlock, decision H38; for one the person requires an unlock of, Full access and merge need their own unlock and approval answers ride the session)                                                                                                                                                                                                                                                                                                                                                                   |
 | H19 | Which thread moves are in scope?                                                                                | Planned moves only. A computer that dies without warning hands nothing over; a continuously updated copy on another member is not designed                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
-| H20 | What authorizes a move on the destination?                                                                      | An owner device's own fresh unlock for every move, and the destination's Move in peer-grant item, which is in the full-member grant. The moved thread is the person's own thread there                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| H20 | What authorizes a move on the destination?                                                                      | The destination's Move in peer-grant item, which is in the full-member grant. With an owner device's own fresh unlock the moved thread is the person's own thread there; without one it arrives as the source's grant allows, below Full access limited to the source member until a person there makes it theirs (maintainer decision, 2026-12-08)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
 | H21 | What happens to the source's copy?                                                                              | It is erased through the ordinary thread purge once the destination commits, and its tombstone points to the destination                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
 | H22 | Is a move limited in size?                                                                                      | No. Attachments, original inputs, captures, owned Canvases, and a Code thread's whole branch and uncommitted work travel whatever their size; ignored files never do                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
 | H23 | What happens when a move cannot finish?                                                                         | There is no file export. A Code thread hands over: everything is committed to its branch with a generated note, pushed when there is a remote, and continued from that branch on another computer. Chat and Work threads stay where they are, and every failed move shows an explicit error with its reason                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |

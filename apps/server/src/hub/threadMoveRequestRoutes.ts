@@ -7,15 +7,17 @@
 // Canonical: docs/design/hub-and-spokes.md "Moving a thread to another member".
 
 import {
-  decodeMovedThreadReference,
-  decodeThreadMoveRequestCommand,
   type MovedThreadReference,
-  type ThreadMoveRequestOutcome,
-  type ThreadMoveRequestsRead,
   type ThreadMoveStartOutcome,
   type ThreadMoveStartRequest,
   type WindowId,
 } from "@octant/contracts";
+import {
+  decodeMovedThreadReference,
+  decodeThreadMoveRequestCommand,
+  type ThreadMoveRequestOutcome,
+  type ThreadMoveRequestsRead,
+} from "@octant/contracts/thread-move-requests";
 import {
   authenticateRouteWindowId,
   boundPrincipalIsAgent,

@@ -1,12 +1,11 @@
 import { Schema } from "effect";
 import { GuidString, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 import { AuditActingPrincipal } from "./auditEvents";
+import { UtcTimestamp } from "./events";
 import {
   DelegatedAuthority,
   DelegatingThreadReference,
-  DelegationModelChoice,
   DelegationRequestId,
-  DelegationResult,
   HubMemberId,
   PeerDelegationMode,
 } from "./hubAndSpokes";
@@ -15,6 +14,64 @@ import { MAX_QUESTIONNAIRE_ANSWER_LENGTH, Questionnaire } from "./questionnaire"
 
 const bounded = (maxLength: number) =>
   Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(maxLength));
+const digest = Schema.String.check(Schema.isPattern(/^[0-9a-f]{64}$/));
+
+// A delegation's request and result cross between members' hosts and never
+// reach a window, so they live here rather than beside the grants a window
+// reads, and the window does not load them.
+
+/**
+ * The model a sender's agent asked its helper to run on. A provider instance's
+ * id means nothing on another computer, so it travels as the provider's kind;
+ * the receiving computer runs it on its own provider of that kind, inside the
+ * Project's provider policy there, or refuses.
+ */
+export const DelegationModelChoice = Schema.Struct({
+  providerKind: bounded(64),
+  modelId: Schema.optional(bounded(256)),
+  reasoning: Schema.optional(bounded(128)),
+});
+export type DelegationModelChoice = typeof DelegationModelChoice.Type;
+
+export const DelegationRequest = Schema.Struct({
+  requestId: DelegationRequestId,
+  projectId: ProjectId,
+  task: bounded(32_768),
+  authority: DelegatedAuthority,
+  delegatedFrom: DelegatingThreadReference,
+  /** Absent, the receiving computer picks its own default for the Project. */
+  model: Schema.optional(DelegationModelChoice),
+});
+export type DelegationRequest = typeof DelegationRequest.Type;
+
+export const DelegationArtifactReference = Schema.Struct({
+  label: bounded(256),
+  digest,
+});
+export type DelegationArtifactReference = typeof DelegationArtifactReference.Type;
+
+/** What comes back is data for the delegating thread, never an instruction. */
+export const DelegationResult = Schema.Struct({
+  requestId: DelegationRequestId,
+  summary: bounded(8_192),
+  finalMessage: bounded(65_536),
+  artifacts: Schema.Array(DelegationArtifactReference).check(Schema.isMaxLength(64)),
+  provenance: Schema.Struct({
+    memberId: HubMemberId,
+    projectId: ProjectId,
+    completedAt: UtcTimestamp,
+  }),
+});
+export type DelegationResult = typeof DelegationResult.Type;
+
+export const decodeDelegationRequest = Schema.decodeUnknownSync(
+  DelegationRequest,
+  STRICT_DECODE_OPTIONS,
+);
+export const decodeDelegationResult = Schema.decodeUnknownSync(
+  DelegationResult,
+  STRICT_DECODE_OPTIONS,
+);
 
 /**
  * Every delegation a host sends or receives is journaled as one of these, with

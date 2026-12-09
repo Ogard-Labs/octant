@@ -52,6 +52,7 @@
     "./work-promotion": "./src/workPromotion.ts",
     "./work-requests": "./src/workRequests.ts",
     "./pending-requests": "./src/pendingRequests.ts",
+    "./thread-move-requests": "./src/threadMoveRequests.ts",
     "./agent-access": "./src/agentAccess.ts",
     "./fleet-activity": "./src/fleetActivity.ts",
     "./active-work": "./src/activeWork.ts",

@@ -1475,6 +1475,8 @@ export function createThreadsTools(input: {
    * Search and paged reads come with the actions, so it gets neither.
    */
   readonly deviceRestricted?: boolean;
+  /** A helper standing for its parent thread: it asks no move of that thread. */
+  readonly helper?: boolean;
   /**
    * The other mode's thread actions for this same turn. A thread of the
    * other mode always stands in another Project; an action on it goes there.
@@ -1519,7 +1521,8 @@ export function createThreadsTools(input: {
       ...(level === undefined ? {} : { coordinatorLevel: level }),
       profileAllowsStart: allows(THREADS_TOOL_START_ALLOWLIST_ENTRY),
       worktreeMoveOffered: input.worktreeMove !== undefined,
-      threadMoveOffered: !restricted && input.source.requestMove !== undefined,
+      threadMoveOffered:
+        !restricted && input.helper !== true && input.source.requestMove !== undefined,
       ...(actions === undefined ? {} : { extendedLifecycleOffered: true }),
       ...(workReads === undefined ? {} : { searchOffered: true }),
       ...(input.hostConversation === true ? { hostConversation: true } : {}),
@@ -2233,7 +2236,8 @@ export function createThreadsTools(input: {
         });
       }
       if (operation === "move") {
-        const requestMove = restricted ? undefined : input.source.requestMove;
+        const requestMove =
+          restricted || input.helper === true ? undefined : input.source.requestMove;
         if (requestMove === undefined || input.mode === "chat") {
           return policy("This thread cannot move to another computer from here.");
         }

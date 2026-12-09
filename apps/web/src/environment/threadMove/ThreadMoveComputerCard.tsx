@@ -734,6 +734,32 @@ function ThreadMoveSheet(props: {
     }
   };
 
+  // Without an owner's unlock the move goes on the Move in grant that
+  // computer gave this one, and arrives as that grant allows.
+  const moveOnGrant = async () => {
+    setWorking(true);
+    setProblem(undefined);
+    try {
+      const started = await props.client.start({
+        thread: props.thread,
+        destinationMemberId: member.memberId,
+        ...(props.projectId === undefined
+          ? {}
+          : { destinationProjectId: decodeProjectId(props.projectId) }),
+        timing: props.busy ? whenBusy : "now",
+      });
+      if (started.status === "refused") {
+        setProblem(FAILURE_SENTENCES[started.reason]);
+        return;
+      }
+      props.onStarted();
+    } catch {
+      setProblem("This computer could not start the move.");
+    } finally {
+      setWorking(false);
+    }
+  };
+
   const moveWithUnlock = async () => {
     if (props.unlock === undefined) return;
     setWorking(true);
@@ -899,7 +925,10 @@ function ThreadMoveSheet(props: {
       <p className="thread-move-sheet__consequence">
         {props.unlock === undefined
           ? `This window has no Touch ID key, so a phone that is an owner on ${member.name} confirms the move.`
-          : `Or confirm on a phone that is an owner on ${member.name}.`}
+          : `Or confirm on a phone that is an owner on ${member.name}.`}{" "}
+        {props.thread.mode === "chat"
+          ? `Without an unlock, it moves if ${member.name} accepts threads from this computer.`
+          : `Without an unlock, it moves if ${member.name} accepts threads from this computer, and below Full access only this computer's agents act on it there until a person there makes it their own.`}
       </p>
       <footer className="thread-move-sheet__foot">
         {props.onHandOver === undefined ? null : (
@@ -913,6 +942,9 @@ function ThreadMoveSheet(props: {
         )}
         <OctantButton onClick={props.onClose} variant="outline">
           Cancel
+        </OctantButton>
+        <OctantButton disabled={working} onClick={() => void moveOnGrant()} variant="outline">
+          Move without unlock
         </OctantButton>
         {props.unlock === undefined ? (
           <OctantButton disabled={working} onClick={() => void confirmOnPhone()} ref={primary}>

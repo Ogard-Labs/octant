@@ -140,6 +140,8 @@ interface HarnessOptions {
   readonly threadLevel?: SiblingThreadSource["threadLevel"];
   /** An agent's request to move its own thread to another computer. */
   readonly requestMove?: SiblingThreadSource["requestMove"];
+  /** The caller is a helper standing for its parent thread. */
+  readonly helper?: boolean;
 }
 
 function harness(options: HarnessOptions = {}) {
@@ -267,6 +269,7 @@ function harness(options: HarnessOptions = {}) {
       ...(options.workReads === undefined ? {} : { workReads: options.workReads }),
       ...(options.lifecycle === undefined ? {} : { lifecycle: options.lifecycle }),
       ...(options.callerAccess === undefined ? {} : { callerAccess: options.callerAccess }),
+      ...(options.helper === undefined ? {} : { helper: options.helper }),
     });
   const tools = newTurn();
   const call = async (input: unknown, signal?: AbortSignal, turn = tools) =>
@@ -1381,6 +1384,10 @@ describe("asking to move the caller's own thread to another computer", () => {
   it("hands the request to the person as a card and moves nothing itself", async () => {
     expect(operationsOf(harness().tools)).not.toContain("move");
     const requestMove = vi.fn(async () => ({ status: "proposed" as const }));
+    // A helper stands for its parent thread, whose own turn alone asks to move it.
+    const helper = harness({ requestMove, helper: true });
+    expect(operationsOf(helper.tools)).not.toContain("move");
+    expect((await helper.call({ operation: "move" })).isError).toBe(true);
     const h = harness({ requestMove });
     expect(operationsOf(h.tools)).toContain("move");
 

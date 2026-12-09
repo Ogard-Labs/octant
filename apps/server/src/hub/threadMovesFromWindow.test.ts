@@ -918,7 +918,10 @@ describe("a move the thread's agent asks for", () => {
     await new Promise((resolve) => setTimeout(resolve, 20));
     expect(host.start).not.toHaveBeenCalled();
     expect(host.requests.listed(THREAD)).toEqual([
-      expect.objectContaining({ memberName: "Office iMac", continuationCharacters: 36 }),
+      expect.objectContaining({
+        memberName: "Office iMac",
+        continuation: "Run the migration tests on the iMac.",
+      }),
     ]);
 
     // The person accepts with no unlock: no ticket is asked for, and the

@@ -12,10 +12,12 @@ import {
   ThreadMoveRequestId,
   UtcTimestamp,
   type MovedThreadReference,
-  type PendingThreadMoveRequest,
   type RosterMember,
-  type ThreadMoveRequestChange,
 } from "@octant/contracts";
+import {
+  type PendingThreadMoveRequest,
+  type ThreadMoveRequestChange,
+} from "@octant/contracts/thread-move-requests";
 import { Schema } from "effect";
 import type { StoredMoveRequest, ThreadMoveStatePort } from "./threadMoveStateStore";
 
@@ -114,9 +116,7 @@ export class ThreadMoveRequests {
         ...(request.memberId === undefined ? {} : { memberId: request.memberId }),
         ...(name === undefined ? {} : { memberName: name.slice(0, 256) }),
         ...(request.projectId === undefined ? {} : { projectId: request.projectId }),
-        ...(request.continuation === undefined
-          ? {}
-          : { continuationCharacters: request.continuation.length }),
+        ...(request.continuation === undefined ? {} : { continuation: request.continuation }),
         requestedAt: request.requestedAt,
       },
     ];

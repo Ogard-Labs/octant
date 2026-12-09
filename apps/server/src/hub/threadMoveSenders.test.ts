@@ -48,11 +48,10 @@ const request = { header: "v1.x", publicKey: null, method: "POST", path: "/", bo
 describe("thread move senders", () => {
   it("lets a spoke's peer grant decide a move in while its hub role is off", () => {
     const senders = createThreadMoveSenders({ spoke, hub: hubWith(false), now: Date.now });
-    expect(senders.authenticate(request)).toEqual({
-      status: "member",
-      memberId: String(laptopId),
-      moveIn: true,
-    });
+    const sender = senders.authenticate(request);
+    expect(sender).toMatchObject({ status: "member", memberId: String(laptopId), moveIn: true });
+    // A Chat thread names no Project, so it arrives at Ask first.
+    expect(sender.status === "member" && sender.levelIn(undefined)).toBe("ask-first");
     expect(senders.target(String(laptopId)).status).toBe("member");
     expect(senders.ownerIsCurrent(String(laptopId))).toBe(true);
   });

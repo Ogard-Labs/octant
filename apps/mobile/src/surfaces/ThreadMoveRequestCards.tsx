@@ -1,0 +1,195 @@
+import { useCallback, useMemo, useState } from "react";
+import { Pressable, StyleSheet, View } from "react-native";
+import type { MobileRemoteTransport } from "@octant/client-runtime";
+import { createMobileThreadMoveRequestClient } from "@octant/client-runtime/thread-move-request-client";
+import type { MovedThreadReference, WorkAccess } from "@octant/contracts";
+import type { ThreadMoveRequestCommand } from "@octant/contracts/thread-move-requests";
+import { radii, useTheme } from "../../design-system";
+import { ApprovalDecisionButtons } from "../approvals/ApprovalDecisionButtons";
+import { usePolledResource } from "../runtime/usePolledResource";
+import { decideWithConfirmation, type BiometricAuthenticator } from "../security/BiometricGate";
+import { createExpoBiometricAuthenticator } from "../security/expoBiometricAuthenticator";
+import { mobileSpacing, mobileTypography } from "../theme/tokens";
+import { Text } from "../ui/Text";
+import { AskSlot } from "./AskSlot";
+
+const LEVEL: Readonly<Record<WorkAccess, string>> = {
+  plan: "Plan",
+  "ask-first": "Ask first",
+  "auto-accept-edits": "Accept edits",
+  auto: "Auto",
+  "full-access": "Full access",
+};
+
+/**
+ * A Work or Code thread's move cards, as the desktop draws them above its
+ * composer: the move the thread's agent asks for, which moves nothing until
+ * the person accepts it, and a thread that moved in limited to the computer
+ * that sent it, which the person may make their own. Moving or taking the
+ * thread is confirmed on this phone first.
+ */
+export function ThreadMoveRequestCards(props: {
+  readonly transport: MobileRemoteTransport;
+  readonly thread: MovedThreadReference;
+  readonly watchingOnly?: boolean;
+  readonly authenticator?: BiometricAuthenticator;
+  readonly refreshIntervalMs?: number;
+}) {
+  const { colors } = useTheme();
+  const client = useMemo(
+    () => createMobileThreadMoveRequestClient(props.transport),
+    [props.transport],
+  );
+  const deviceAuthenticator = useMemo(() => createExpoBiometricAuthenticator(), []);
+  const { mode, threadId } = props.thread;
+  const load = useCallback(async () => {
+    const read = await client.read({ mode, threadId });
+    if (read === "unavailable") throw new Error("The move cards could not be read.");
+    return read;
+  }, [client, mode, threadId]);
+  const resource = usePolledResource(load, { intervalMs: props.refreshIntervalMs ?? 3_000 });
+  const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState<string>();
+
+  const answer = async (command: ThreadMoveRequestCommand, confirm: boolean) => {
+    if (busy) return;
+    setBusy(true);
+    setNote(undefined);
+    try {
+      const send = () => client.answer(command);
+      const result = confirm
+        ? await decideWithConfirmation({
+            authenticator: props.authenticator ?? deviceAuthenticator,
+            reason: "approve",
+            send,
+          })
+        : { status: "sent" as const, value: await send() };
+      if (result.status === "blocked") setNote(result.message);
+      else if (result.value === "unavailable") setNote("Couldn't reach that computer. Try again.");
+      else if (result.value.status === "refused") setNote(refusalNote(result.value.reason));
+    } finally {
+      setBusy(false);
+      void resource.reload();
+    }
+  };
+
+  const request = resource.value?.requests[0];
+  const limited = resource.value?.limited;
+  const text = [mobileTypography.body, { color: colors.textSecondary }];
+  const title = [mobileTypography.body, { color: colors.textPrimary }];
+  const canAccept =
+    request?.memberId !== undefined && (mode === "chat" || request.projectId !== undefined);
+  return (
+    <>
+      {request === undefined ? null : (
+        <AskSlot>
+          <View
+            style={[styles.card, { borderColor: colors.border }]}
+            testID="mobile-thread-move-request"
+          >
+            <Text style={title}>
+              {request.memberName === undefined
+                ? "The agent asks to move this thread to another computer."
+                : `Move this thread to ${request.memberName}?`}
+            </Text>
+            <Text style={text}>
+              {canAccept
+                ? "It moves when this turn ends. A message you write here keeps it here."
+                : "Choose where it goes from Move on your computer."}
+            </Text>
+            {request.continuation === undefined ? null : (
+              <Text numberOfLines={12} selectable style={text}>
+                {request.continuation}
+              </Text>
+            )}
+            {note === undefined ? null : <Text style={text}>{note}</Text>}
+            {props.watchingOnly === true ? null : (
+              <ApprovalDecisionButtons
+                allowDisabled={!canAccept}
+                allowLabel="Move"
+                busy={busy}
+                denyLabel="Keep here"
+                onAllow={() =>
+                  void answer(
+                    { kind: "accept", thread: props.thread, requestId: request.requestId },
+                    true,
+                  )
+                }
+                onDeny={() =>
+                  void answer(
+                    { kind: "decline", thread: props.thread, requestId: request.requestId },
+                    false,
+                  )
+                }
+              />
+            )}
+          </View>
+        </AskSlot>
+      )}
+      {limited === undefined ? null : (
+        // Not an ask in the one-at-a-time stack: it stands for as long as the
+        // thread stays limited, and the asks behind it must still show.
+        <View
+          style={[styles.card, { borderColor: colors.border }]}
+          testID="mobile-thread-move-limited"
+        >
+          <Text style={title}>{`This thread moved here from ${limited.memberName}.`}</Text>
+          <Text style={text}>
+            {`Only ${limited.memberName}'s agents act on it, at ${LEVEL[limited.level]} at most, until you make it your own.`}
+          </Text>
+          {request === undefined && note !== undefined ? <Text style={text}>{note}</Text> : null}
+          {props.watchingOnly === true ? null : (
+            <Pressable
+              accessibilityLabel="Make it mine"
+              accessibilityRole="button"
+              accessibilityState={{ disabled: busy, busy }}
+              disabled={busy}
+              onPress={() => void answer({ kind: "adopt", thread: props.thread }, true)}
+              style={[styles.button, { backgroundColor: colors.send }, busy ? styles.busy : null]}
+            >
+              <Text style={[mobileTypography.section, { color: colors.sendLabel }]}>
+                Make it mine
+              </Text>
+            </Pressable>
+          )}
+        </View>
+      )}
+    </>
+  );
+}
+
+function refusalNote(reason: string): string {
+  switch (reason) {
+    case "no-such-request":
+      return "That request is no longer waiting.";
+    case "no-suggestion":
+      return "The agent named no computer and Project. Choose them from Move on your computer.";
+    case "unlock-required":
+      return "That computer asks for its owner's unlock. Move it from your computer.";
+    case "busy":
+      return "The thread is busy with another move.";
+    default:
+      return "That computer refused the move.";
+  }
+}
+
+const styles = StyleSheet.create({
+  card: {
+    marginHorizontal: mobileSpacing.md,
+    marginBottom: mobileSpacing.sm,
+    padding: mobileSpacing.md,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: radii.md,
+    gap: mobileSpacing.xs,
+  },
+  button: {
+    minHeight: 44,
+    alignSelf: "stretch",
+    alignItems: "center",
+    justifyContent: "center",
+    marginTop: mobileSpacing.xs,
+    paddingHorizontal: mobileSpacing.md,
+    borderRadius: radii.sm,
+  },
+  busy: { opacity: 0.5 },
+});

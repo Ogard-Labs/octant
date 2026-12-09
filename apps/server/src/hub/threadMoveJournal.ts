@@ -15,10 +15,7 @@ import {
   ThreadMoveCommittedEvent,
   ThreadMoveFailed,
   ThreadMoveStarted,
-  ThreadMoveArrivalAdopted,
-  ThreadMoveRequested,
   ThreadMovedIn,
-  ThreadMovedInV2,
   ThreadMovedOut,
   ThreadMovedOutWorktreeRemoved,
   UtcTimestamp,
@@ -28,6 +25,11 @@ import {
   type ThreadMoveId,
   type WorkAccess,
 } from "@octant/contracts";
+import {
+  ThreadMoveArrivalAdopted,
+  ThreadMoveRequested,
+  ThreadMovedInV2,
+} from "@octant/contracts/thread-move-requests";
 import { Schema } from "effect";
 import type { EventRegistry } from "../persistence/eventRegistry";
 import type { Journal } from "../persistence/journal";

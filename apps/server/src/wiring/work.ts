@@ -3105,6 +3105,7 @@ export function wireWork(deps: WorkDependencies) {
       return createThreadsTools({
         mode: "work",
         windowId,
+        ...(caller.helper === true ? { helper: true } : {}),
         service: siblingThreadsService,
         messaging: agentMessageService,
         source:
