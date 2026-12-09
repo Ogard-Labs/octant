@@ -155,6 +155,14 @@ function readable(value: unknown): ReadableError | undefined {
   return typeof value === "object" && value !== null ? (value as ReadableError) : undefined;
 }
 
+/**
+ * A reason is printed as is in the report, so one that came from another
+ * process or the host is kept only when it is a plain code.
+ */
+function plainCode(value: unknown): string | undefined {
+  return typeof value === "string" && /^[a-z][a-z-]{0,63}$/.test(value) ? value : undefined;
+}
+
 function isStage(value: unknown): value is HostConnectionStage {
   return (
     typeof value === "string" && (HOST_CONNECTION_STAGES as ReadonlyArray<string>).includes(value)
@@ -168,13 +176,13 @@ function isStage(value: unknown): value is HostConnectionStage {
  */
 function ownFailure(error: ReadableError): HostConnectionFailure | undefined {
   const failure = readable(error.failure);
-  if (failure !== undefined && isStage(failure.stage) && typeof failure.reason === "string") {
-    return { stage: failure.stage, reason: failure.reason };
+  if (failure !== undefined && isStage(failure.stage)) {
+    return { stage: failure.stage, reason: plainCode(failure.reason) ?? "unrecognized" };
   }
   if (error.name === "ListenerTrustRefused" && typeof error.reason === "string") {
     return {
       stage: error.reason === "not-private-address" ? "address" : "certificate",
-      reason: error.reason,
+      reason: plainCode(error.reason) ?? "unrecognized",
     };
   }
   if (error.name === "ListenerUnreachable") {
@@ -189,7 +197,7 @@ function ownFailure(error: ReadableError): HostConnectionFailure | undefined {
     return undefined;
   }
   if (error.name === "RemoteConnectionError" && typeof error.category === "string") {
-    const reason = typeof error.reasonCode === "string" ? error.reasonCode : error.category;
+    const reason = plainCode(error.reasonCode) ?? plainCode(error.category) ?? "unrecognized";
     if (isStage(error.stage)) return { stage: error.stage, reason };
     if (error.category === "host-changed" || error.category === "incompatible") {
       return { stage: "identity", reason };
@@ -203,28 +211,35 @@ function ownFailure(error: ReadableError): HostConnectionFailure | undefined {
   return undefined;
 }
 
-/**
- * The failure that stopped a connection and the error that carried it. A
- * transport failure inside a cause wins over the connection error that
- * wrapped it, because it names the earlier stage.
- */
-function findFailure(error: unknown): {
-  readonly failure: HostConnectionFailure | undefined;
-  readonly carrier: unknown;
-} {
+function causeChain(error: unknown): ReadonlyArray<ReadableError> {
   const chain: Array<ReadableError> = [];
   let current = readable(error);
   while (current !== undefined && chain.length < 8 && !chain.includes(current)) {
     chain.push(current);
     current = readable(current.cause);
   }
+  return chain;
+}
+
+/**
+ * The failure that stopped a connection and the errors whose detail the
+ * report keeps. A transport failure inside a cause wins over the connection
+ * error that wrapped it, because it names the earlier stage. When no error
+ * names a stage, the whole cause chain is kept: the wrapper's message is
+ * generic, and the reset or refusal underneath is what says what happened.
+ */
+function findFailure(error: unknown): {
+  readonly failure: HostConnectionFailure | undefined;
+  readonly carriers: ReadonlyArray<unknown>;
+} {
+  const chain = causeChain(error);
   for (let index = chain.length - 1; index >= 0; index -= 1) {
     const each = chain[index];
     if (each === undefined) continue;
     const failure = ownFailure(each);
-    if (failure !== undefined) return { failure, carrier: each };
+    if (failure !== undefined) return { failure, carriers: [each] };
   }
-  return { failure: undefined, carrier: error };
+  return { failure: undefined, carriers: chain.length === 0 ? [error] : chain.slice(0, 4) };
 }
 
 /** The stage and code a failed attempt stopped at, for passing across a process boundary. */
@@ -297,9 +312,15 @@ export function redactConnectionDetail(
       .replace(/\b(?:[0-9a-f]{2}:){7,}[0-9a-f]{2}\b/gi, "[fingerprint]")
       // UUIDs, as device, key and session ids are.
       .replace(/\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/gi, "[id]")
-      // IPv6 addresses, bracketed or not, with an optional zone.
-      .replace(/\[?\b(?:[0-9a-f]{0,4}:){2,7}[0-9a-f]{0,4}(?:%[\w.]+)?\]?/gi, (match) =>
-        /[0-9a-f]/i.test(match) ? "[address]" : match,
+      // IPv6 addresses, bracketed or not, with an optional zone or an
+      // embedded IPv4 tail (`::ffff:192.0.2.1`). One counts only with `::` or
+      // at least three colons, so a time such as `12:30:45` is left alone.
+      .replace(
+        /(?<![0-9a-z:])\[?(?:[0-9a-f]{0,4}:){2,7}(?:\d{1,3}(?:\.\d{1,3}){3}|[0-9a-f]{0,4})(?:%[\w.]+)?\]?/gi,
+        (match) =>
+          /[0-9a-f]/i.test(match) && (match.includes("::") || match.split(":").length > 3)
+            ? "[address]"
+            : match,
       )
       // IPv4 addresses, with an optional port.
       .replace(/\b\d{1,3}(?:\.\d{1,3}){3}(?::\d{1,5})?\b/g, "[address]")
@@ -343,7 +364,7 @@ export function diagnoseConnectionFailure(
   route: HostConnectionRoute = "direct",
   context: { readonly origin?: string } = {},
 ): HostConnectionDiagnosis {
-  const { failure, carrier } = findFailure(error);
+  const { failure, carriers } = findFailure(error);
   const effectiveRoute: HostConnectionRoute =
     failure?.stage === "relay" || chainCarriedByRelay(error) ? "relay" : route;
   const order = stagesFor(effectiveRoute);
@@ -365,7 +386,10 @@ export function diagnoseConnectionFailure(
     route: effectiveRoute,
     stages,
     nextSteps: nextSteps.slice(0, 3),
-    errorDetail: errorDetailOf(carrier, context.origin),
+    errorDetail: carriers
+      .map((each) => errorDetailOf(each, context.origin))
+      .filter((each, index, all) => all.indexOf(each) === index)
+      .join("; caused by "),
     addressClass: addressClassOf(context.origin),
   };
 }

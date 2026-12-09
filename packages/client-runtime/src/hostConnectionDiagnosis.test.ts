@@ -5,6 +5,7 @@ import {
   hostConnectionFailureOf,
   hostConnectionStoppedAt,
   HostTransportFailed,
+  redactConnectionDetail,
 } from "./hostConnectionDiagnosis";
 import { createRelayFallbackFetch } from "./pairedHostRelay";
 import { RemoteConnectionError } from "./remoteConnection";
@@ -191,6 +192,54 @@ describe("a connection diagnosis", () => {
     expect(report).toContain("Time: 2026-12-08T12:00:00.000Z");
     expect(report).toContain("Address class: tailscale");
     expect(report).toContain("Route: direct");
+  });
+
+  it("a failure with no step keeps the redacted reset underneath the wrapper", () => {
+    const reset = Object.assign(new Error("read ECONNRESET from 192.168.1.20:8443"), {
+      code: "ECONNRESET",
+    });
+    const diagnosis = diagnoseConnectionFailure(
+      new RemoteConnectionError(
+        "unavailable",
+        "Remote host is unavailable.",
+        undefined,
+        undefined,
+        {
+          cause: reset,
+        },
+      ),
+      "direct",
+      { origin: "https://192.168.1.20:8443" },
+    );
+    expect(diagnosis.stages.every((each) => each.outcome === "unknown")).toBe(true);
+    const report = formatHostConnectionReport(diagnosis, {
+      appVersion: "0.9.4",
+      at: new Date("2026-12-08T12:00:00.000Z"),
+    });
+    expect(report).toContain("ECONNRESET");
+    expect(report).toContain("read ECONNRESET from [address]");
+    expect(report).not.toContain("192.168.1.20");
+  });
+
+  it("prints a code from another process only when it is a plain code", () => {
+    const failure = new HostTransportFailed("Octant couldn't reach that computer.", {
+      stage: "reach",
+      reason: "studio.local said no",
+    });
+    expect(diagnoseConnectionFailure(failure).stages[1]).toEqual({
+      stage: "reach",
+      outcome: "failed",
+      reason: "unrecognized",
+    });
+  });
+
+  it("redacts an IPv6 address that starts with :: and leaves a time of day alone", () => {
+    expect(redactConnectionDetail("connect to ::ffff:192.0.2.1 at 12:30:45")).toBe(
+      "connect to [address] at 12:30:45",
+    );
+    expect(redactConnectionDetail("dial [::1]:8443 and fe80::1%en0 failed")).toBe(
+      "dial [address]:8443 and [address] failed",
+    );
   });
 
   it("the error detail keeps the error's code and drops every address and name", () => {
