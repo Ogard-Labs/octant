@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseGithubRemote, remoteHostOf } from "./githubRemoteIdentity";
+import { parseGithubRemote, remoteHostOf, remoteNamedHost } from "./githubRemoteIdentity";
 
 describe("GitHub remote identity", () => {
   it("resolves HTTPS, SCP-style, and ssh:// github.com remotes to owner and repository", () => {
@@ -159,5 +159,18 @@ describe("GitHub remote identity", () => {
     expect(remoteHostOf("git@ghe.example.com:acme/app.git")).toBe("ghe.example.com");
     expect(remoteHostOf("https://token@ghe.example.com/acme/app.git")).toBeUndefined();
     expect(remoteHostOf("/srv/git/app.git")).toBeUndefined();
+  });
+
+  it("names the host of any remote that has one, so none of them reads as github.com", () => {
+    expect(remoteNamedHost("https://token@ghe.example.com/acme/app.git")).toBe("ghe.example.com");
+    expect(remoteNamedHost("http://ghe.example.com/acme/app.git")).toBe("ghe.example.com");
+    expect(remoteNamedHost("git@gitserver:acme/app.git")).toBe("gitserver");
+    expect(remoteNamedHost("deploy@10.0.0.5:acme/app.git")).toBe("10.0.0.5");
+    expect(remoteNamedHost("https://ghe.example.com./acme/app.git")).toBe("ghe.example.com");
+    expect(remoteNamedHost("git@github.com:acme/app.git")).toBe("github.com");
+    expect(remoteNamedHost("/srv/git/app.git")).toBeUndefined();
+    expect(remoteNamedHost("file:///srv/git/app.git")).toBeUndefined();
+    expect(remoteNamedHost("C:\\repos\\app")).toBeUndefined();
+    expect(remoteNamedHost("../app.git")).toBeUndefined();
   });
 });

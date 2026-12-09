@@ -495,6 +495,7 @@ describe("CodeHomeActivityService", () => {
   ): CodeHomeActivityForgeRecord => ({
     projectId: projectOverride,
     repositoryKey,
+    accessAccount: "henrik",
     repositoryEpoch,
     record: {
       kind: "prs-merged",

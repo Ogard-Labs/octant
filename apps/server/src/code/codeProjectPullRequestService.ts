@@ -61,7 +61,7 @@ import { Schema } from "effect";
 import type { CacheStatsRecorder } from "../cacheStatsProjection";
 import type { Journal } from "../persistence/journal";
 import { OCTANT_LOCAL_ACTOR_ID } from "../shellService";
-import { remoteHostOf } from "@octant/domain/github-remote-identity";
+import { remoteHostOf, remoteNamedHost } from "@octant/domain/github-remote-identity";
 import type { ProjectForgeHost } from "../github/projectForgeHost";
 import { parseConnectedGitHubRemotes } from "./connectedRepository";
 import { mapConcurrentOrdered } from "./boundedReads";
@@ -971,8 +971,9 @@ export class CodeProjectPullRequestService {
     const revocationGeneration = this.#revocationGeneration;
     try {
       const login = await this.#detail.observeViewerLogin(host, signal);
+      // The host's own sign-out, seen by a refresh while this read flew, ends it too.
       if (
-        this.#githubRevoked ||
+        this.connectionRevoked(host) ||
         this.#revocationGeneration !== revocationGeneration ||
         signal.aborted
       ) {
@@ -1905,6 +1906,9 @@ export class CodeProjectPullRequestService {
           | { readonly host: string; readonly owner: string; readonly name: string }
           | undefined;
         let remotes: Awaited<ReturnType<CodeProjectPullRequestRemoteSource["remotes"]>> = [];
+        // Remotes that could not be read say nothing about where the
+        // repository lives: never that it is on github.com.
+        let unread = false;
         if (project.connectedRepository !== undefined) {
           identity = {
             host: project.connectedRepository.host,
@@ -1912,7 +1916,9 @@ export class CodeProjectPullRequestService {
             name: project.connectedRepository.repository,
           };
         } else if (project.binding !== undefined) {
-          remotes = (await this.#rememberedRemotes(project.binding.canonicalRoot)) ?? [];
+          const read = await this.#rememberedRemotes(project.binding.canonicalRoot);
+          if (read === undefined) unread = true;
+          remotes = read ?? [];
           identity = await this.#resolveRepositoryFromRemotes(project.id, remotes, options);
         }
         if (identity !== undefined) {
@@ -1924,6 +1930,15 @@ export class CodeProjectPullRequestService {
         if (identity !== undefined) {
           this.#hostByProject.set(String(project.id), identity.host);
           this.#unconnectedByProject.delete(String(project.id));
+        } else if (unread) {
+          // A failed read keeps the host the Project last resolved; with none
+          // known, the Project's host is unresolved until a read succeeds.
+          if (!this.#hostByProject.has(String(project.id))) {
+            this.#unconnectedByProject.set(String(project.id), {
+              atMs: Date.parse(this.#clock()),
+              host: { status: "unresolved" },
+            });
+          }
         } else {
           // A remote that moved or was removed stops naming its old host.
           this.#hostByProject.delete(String(project.id));
@@ -2055,10 +2070,14 @@ export class CodeProjectPullRequestService {
     }
     const remotes = this.#remotes.remotes(root);
     this.#remotesByRoot.set(root, { computedAtMs: nowMs, remotes });
-    // A read that failed is not an answer; the next read asks again.
-    remotes.catch(() => {
+    // A read that failed, or answered nothing (git timed out, the volume is
+    // not mounted), is not an answer; the next read asks again.
+    const forget = () => {
       if (this.#remotesByRoot.get(root)?.remotes === remotes) this.#remotesByRoot.delete(root);
-    });
+    };
+    remotes.then((answer) => {
+      if (answer === undefined) forget();
+    }, forget);
     return remotes;
   }
 
@@ -3331,16 +3350,23 @@ export type ProjectRepositoryHost =
 function unconnectedHost(
   remotes: ReadonlyArray<{ readonly fetchUrl: string; readonly pushUrl: string }>,
 ): ProjectRepositoryHost {
-  const hosts = new Set<string>();
+  // "none" only when no remote names any host but github.com: a remote whose
+  // host is malformed, credentialed, plain http or one label still names a
+  // host other than github.com, and is unresolved, not placed on github.com.
+  const named = new Set<string>();
+  const wellFormed = new Set<string>();
   for (const remote of remotes) {
     for (const url of [remote.fetchUrl, remote.pushUrl]) {
-      const host = remoteHostOf(url);
-      if (host !== undefined && host !== "github.com") hosts.add(host);
+      const host = remoteNamedHost(url);
+      if (host === undefined || host === "github.com") continue;
+      named.add(host);
+      const formed = remoteHostOf(url);
+      if (formed !== undefined) wellFormed.add(formed);
     }
   }
-  if (hosts.size === 0) return { status: "none" };
-  const [only] = hosts;
-  return hosts.size === 1 && only !== undefined
+  if (named.size === 0) return { status: "none" };
+  const [only] = wellFormed;
+  return named.size === 1 && wellFormed.size === 1 && only !== undefined
     ? { status: "unresolved", host: only }
     : { status: "unresolved" };
 }

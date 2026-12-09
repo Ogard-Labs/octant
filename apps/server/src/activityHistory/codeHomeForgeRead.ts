@@ -95,14 +95,19 @@ export function createCodeHomeForgeRead(ports: CodeHomeForgeReadPorts): {
   readonly forgeAccount: NonNullable<CodeHomeActivityServicePorts["forgeAccount"]>;
   readonly forgeRepositoryEpoch: NonNullable<CodeHomeActivityServicePorts["forgeRepositoryEpoch"]>;
 } {
+  // Rows are cached per host sign-in, never per window: two windows that
+  // read different Projects share the rows of a repository both read.
   const cache = new Map<string, CachedRepositoryRead>();
-  let cacheAccount: string | undefined;
+  // The sign-ins each window's last read stood on. A window's own binding
+  // changing ends its snapshots; it never ends another window's read.
+  const bindingByWindow = new Map<string, string>();
   // Rows belong to the provider instance that gathered them, not merely its
   // account: a re-registered source starts with an empty cache.
   let cacheSource: IntegrationActivitySource | undefined;
-  // Confirmed access losses, per account|repository: a snapshot or an
-  // in-flight read built on since-purged rows must still notice even though
-  // the rows are gone.
+  // Confirmed access losses, per host sign-in|repository, so a loss one
+  // window's read confirms retires every window's rows of that repository:
+  // a snapshot or an in-flight read built on since-purged rows must still
+  // notice even though the rows are gone.
   const epochs = new Map<string, number>();
 
   /**
@@ -154,7 +159,7 @@ export function createCodeHomeForgeRead(ports: CodeHomeForgeReadPorts): {
       if (connection.status === "unavailable") return undefined;
       if (connection.status === "insecure-storage") {
         cache.clear();
-        cacheAccount = undefined;
+        bindingByWindow.clear();
         return undefined;
       }
       const github = connection.status === "connected" ? connection.account : undefined;
@@ -166,23 +171,21 @@ export function createCodeHomeForgeRead(ports: CodeHomeForgeReadPorts): {
         ((await ports.listSignedOutHosts?.(windowId)) ?? []).length === 0
       ) {
         cache.clear();
-        cacheAccount = undefined;
+        bindingByWindow.clear();
         return undefined;
       }
       const binding = await bindingOf(source, github, repositories, signal);
       if (ports.source() !== source) return undefined;
-      // A different sign-in observed here ends every row the previous one
-      // read, even if a concurrent forge read still believes it is current.
-      if (binding.key !== cacheAccount) {
-        cache.clear();
-        cacheAccount = binding.key;
-      }
+      // A different sign-in observed here ends this window's rows read under
+      // the previous one, even if its concurrent read still believes it current.
+      bindingByWindow.set(String(windowId), binding.key);
       return binding.key;
     } catch {
       return undefined;
     }
   };
 
+  /** `account` is a host sign-in as records carry it in `accessAccount`. */
   const forgeRepositoryEpoch = (account: string, repositoryKey: string): number =>
     epochs.get(`${account}|${repositoryKey}`) ?? 0;
 
@@ -220,7 +223,7 @@ export function createCodeHomeForgeRead(ports: CodeHomeForgeReadPorts): {
       fallback: "insecure-github-storage" | "no-github-connection",
     ): CodeHomeActivityForgeResult => {
       cache.clear();
-      cacheAccount = undefined;
+      bindingByWindow.clear();
       return { status: "fallback", fallback };
     };
     if (connection.status === "insecure-storage") return noConnection("insecure-github-storage");
@@ -251,12 +254,11 @@ export function createCodeHomeForgeRead(ports: CodeHomeForgeReadPorts): {
     if (cacheSource !== source) {
       cache.clear();
       cacheSource = source;
-      cacheAccount = undefined;
+      bindingByWindow.clear();
     }
-    if (cacheAccount !== account) {
-      cache.clear();
-      cacheAccount = account;
-    }
+    const windowKey = String(input.windowId);
+    bindingByWindow.set(windowKey, account);
+    const bindingHolds = () => bindingByWindow.get(windowKey) === account;
 
     // The read's lower bound is the earlier window start, floored to the
     // second GitHub qualifiers use; an unbounded window walks back without
@@ -308,11 +310,12 @@ export function createCodeHomeForgeRead(ports: CodeHomeForgeReadPorts): {
         partial = true;
         continue;
       }
-      const epochKey = `${account}|${repositoryKey}`;
-      // Two hosts' same-named repositories hold different rows.
-      const cacheKey = `${epochKey}|${input.card}|${since ?? "all"}|${until ?? "open"}${
-        host === "github.com" ? "" : `|${host}`
-      }`;
+      // The sign-in this repository is read under: the login alone on
+      // github.com, as before, and host=login on another host, so two hosts'
+      // same-named repositories hold different rows.
+      const accessAccount = host === "github.com" ? readAs : `${host}=${readAs}`;
+      const epochKey = `${accessAccount}|${repositoryKey}`;
+      const cacheKey = `${epochKey}|${input.card}|${since ?? "all"}|${until ?? "open"}`;
       const cached = cache.get(cacheKey);
       const fresh =
         cached !== undefined && !input.refresh && ports.now() - cached.storedAtMs < CACHE_TTL_MS
@@ -342,7 +345,7 @@ export function createCodeHomeForgeRead(ports: CodeHomeForgeReadPorts): {
           // authorized rather than escaping to the caller.
           result = { status: "unavailable", reason: "read-failed" };
         }
-        if (ports.source() !== source || cacheAccount !== account) return sourceLost();
+        if (ports.source() !== source || !bindingHolds()) return sourceLost();
         if (result.status === "repository-missing") {
           // A confirmed access loss invalidates this repository's rows for
           // every window, so the purge and epoch bump run even when this
@@ -403,6 +406,7 @@ export function createCodeHomeForgeRead(ports: CodeHomeForgeReadPorts): {
           record,
           projectId: String(repository.projectId),
           repositoryKey,
+          accessAccount,
           repositoryEpoch,
         });
       }
@@ -438,12 +442,15 @@ export function createCodeHomeForgeRead(ports: CodeHomeForgeReadPorts): {
       // the view this result may be served under.
       queriedScope: repositories.map(activityRepositoryScope),
       records,
-      ...(signedOutHosts.size === 0 ? {} : { signedOutHosts: [...signedOutHosts].sort() }),
+      // The view names at most 32; the rest are still left out, and partial.
+      ...(signedOutHosts.size === 0
+        ? {}
+        : { signedOutHosts: [...signedOutHosts].sort().slice(0, 32) }),
       // The binding this read's rows stand on. A view or page built on them
       // fails closed when the source was released or swapped, or another
       // caller confirmed a different account. It outlives this request's
       // signal on a snapshot, so cancellation stays with the caller.
-      current: () => ports.source() === source && cacheAccount === account,
+      current: () => ports.source() === source && bindingHolds(),
     };
   };
 

@@ -177,7 +177,8 @@ describe("fake-gh project pull-request port", () => {
       readonly read?: () => Promise<void>;
     } = { hosts: () => new Set(["code.example.com"]) },
     overrides: {
-      readonly remote?: (root: string) => string;
+      /** Undefined is a remote read that failed, as a git timeout does. */
+      readonly remote?: (root: string) => string | undefined;
       readonly clock?: () => string;
       readonly withoutProjectB?: () => boolean;
       readonly enterpriseHost?: string;
@@ -218,9 +219,10 @@ describe("fake-gh project pull-request port", () => {
         }),
       },
       remotes: {
-        remotes: async (root) => [
-          { name: "origin", fetchUrl: remote(root), pushUrl: remote(root) },
-        ],
+        remotes: async (root) => {
+          const url = remote(root);
+          return url === undefined ? undefined : [{ name: "origin", fetchUrl: url, pushUrl: url }];
+        },
       },
       // The person's gh is signed in to this Enterprise host.
       admittedHosts: admitted.hosts,
@@ -522,6 +524,51 @@ describe("fake-gh project pull-request port", () => {
     // Past both the memory and the remembered remotes, the remote is read again.
     clockMs += 60_000;
     await expect(service.resolveRepositoryHost(projectB)).resolves.toBe("code.example.com");
+  });
+
+  it("keeps a Project's Enterprise host through a failed remote read, and never places an unread or oddly written remote on github.com", async () => {
+    let remoteB: string | undefined = "git@code.example.com:octant/r2.git";
+    let clockMs = Date.parse(now);
+    const { service, calls } = enterpriseBoard(
+      () => ({ exitCode: 0, stdout: activeListJson(2, "code.example.com") }),
+      undefined,
+      undefined,
+      {
+        remote: (root) => (root === "/repos/1" ? "https://github.com/octant/r1.git" : remoteB),
+        clock: () => new Date(clockMs).toISOString(),
+      },
+    );
+    await expect(service.resolveRepositoryHost(projectB)).resolves.toBe("code.example.com");
+
+    remoteB = undefined;
+    clockMs += 120_000;
+    await service.refresh(windowId, { kind: "refresh-all" }, new AbortController().signal);
+    await expect(service.forgeHost(projectB)).resolves.toEqual({
+      status: "host",
+      host: "code.example.com",
+    });
+
+    // A Project whose remote was never read, or names a host only loosely, is signed out.
+    const fresh = enterpriseBoard(
+      () => ({ exitCode: 0, stdout: activeListJson(2, "code.example.com") }),
+      undefined,
+      undefined,
+      { remote: (root) => (root === "/repos/1" ? "https://github.com/octant/r1.git" : undefined) },
+    );
+    await expect(fresh.service.forgeHost(projectB)).resolves.toEqual({ status: "signed-out" });
+    const loose = enterpriseBoard(
+      () => ({ exitCode: 0, stdout: activeListJson(2, "code.example.com") }),
+      undefined,
+      { hosts: () => new Set() },
+      {
+        remote: (root) =>
+          root === "/repos/1"
+            ? "https://github.com/octant/r1.git"
+            : "https://token@ghe.corp.example/octant/r2.git",
+      },
+    );
+    await expect(loose.service.forgeHost(projectB)).resolves.toEqual({ status: "signed-out" });
+    expect([...calls, ...loose.calls].flat().join(" ")).not.toContain("github.com/octant/r2");
   });
 
   it("lists each connected repository with its own host, so Home reads none on another host", async () => {

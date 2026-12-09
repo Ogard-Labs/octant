@@ -98,6 +98,10 @@ function fixture(options: {
   readonly results?: ReadonlyArray<GhHomeActivityResult>;
   readonly observe?: ObserveCall;
   readonly signedOutHosts?: ReadonlyArray<string>;
+  /** Repositories a given window admits; overrides `repositories` when given. */
+  readonly repositoriesFor?: (
+    windowId: WindowId,
+  ) => ReadonlyArray<typeof repository & { readonly host?: string }>;
 }) {
   const queue = [...(options.results ?? [{ status: "ready", rows: [mergedRow] }])];
   const observe = vi.fn<ObserveCall>(
@@ -124,8 +128,10 @@ function fixture(options: {
     });
   const registration = contribute(observe);
   const denied = options.denied ?? new Set<string>();
-  const listRepositories = vi.fn(async () =>
-    (options.repositories ?? [repository]).filter((entry) => !denied.has(String(entry.projectId))),
+  const listRepositories = vi.fn(async (asked: WindowId) =>
+    (options.repositoriesFor?.(asked) ?? options.repositories ?? [repository]).filter(
+      (entry) => !denied.has(String(entry.projectId)),
+    ),
   );
   const { forgeRead, forgeAccount, forgeRepositoryEpoch } = createCodeHomeForgeRead({
     source: slot.current,
@@ -396,6 +402,49 @@ describe("createCodeHomeForgeRead", () => {
       status: "partial",
       signedOutHosts: ["github.acme.example"],
     });
+  });
+
+  it("lets two windows that read different Projects read side by side, and retires both windows' rows on an access loss either confirms", async () => {
+    const otherWindow = "83000000-0000-4000-8000-0000000000bb" as WindowId;
+    const host = "github.acme.example";
+    const gate = deferred<GhHomeActivityResult>();
+    let calls = 0;
+    const { forgeRead, forgeRepositoryEpoch } = fixture({
+      repositoriesFor: (asked) =>
+        asked === otherWindow
+          ? [repository, { ...repository, repositoryName: "Widgets", host }]
+          : [repository],
+      hostProfile: async () => ({ host, login: "mona", active: true }),
+      observe: async () => {
+        calls += 1;
+        // The first window's read is held while the other window reads.
+        if (calls === 1) return gate.promise;
+        if (calls > 3) return { status: "partial", reason: "repository-missing", rows: [] };
+        return { status: "ready", rows: [mergedRow] };
+      },
+    });
+
+    const first = forgeRead({ windowId, card: "prs-merged", current, refresh: false });
+    const second = await forgeRead({
+      windowId: otherWindow,
+      card: "prs-merged",
+      current,
+      refresh: true,
+    });
+    gate.resolve({ status: "ready", rows: [mergedRow] });
+    const firstResult = await first;
+
+    expect(second.status).toBe("ready");
+    expect(firstResult).toMatchObject({ status: "ready" });
+    if (firstResult.status !== "ready") return;
+    const [row] = firstResult.records;
+    expect(row?.accessAccount).toBe("henrik");
+
+    // The other window's refresh confirms the repository is gone: the first
+    // window's rows, read under the same github.com sign-in, retire too.
+    expect(forgeRepositoryEpoch("henrik", "octant-dev/octant")).toBe(row?.repositoryEpoch);
+    await forgeRead({ windowId: otherWindow, card: "prs-merged", current, refresh: true });
+    expect(forgeRepositoryEpoch("henrik", "octant-dev/octant")).not.toBe(row?.repositoryEpoch);
   });
 
   it("reads an Enterprise repository again once the login on its host changes", async () => {

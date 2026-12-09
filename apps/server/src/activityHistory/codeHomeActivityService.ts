@@ -133,6 +133,12 @@ export interface CodeHomeActivityForgeRecord {
   /** Normalized `owner/name`; authority is the projectId|repositoryKey pair. */
   readonly repositoryKey: string;
   /**
+   * The host sign-in the row was read under (the login on github.com,
+   * `host=login` elsewhere); its access epoch is kept per this and the
+   * repository, so a loss any window confirms retires the row everywhere.
+   */
+  readonly accessAccount: string;
+  /**
    * The account's access epoch the row was captured under. A repository-missing
    * that lands after the read began still retires the row at view time.
    */
@@ -178,6 +184,12 @@ export type CodeHomeActivityForgeResult =
       readonly current?: () => boolean;
     }>;
 
+interface WitnessedRepository {
+  readonly accessAccount: string;
+  readonly repositoryKey: string;
+  readonly epoch: number;
+}
+
 interface ThreadWitness {
   readonly mode: OctantMode;
   /** Absent on forge-resolved rows, which witness a Project, not a thread. */
@@ -194,7 +206,7 @@ interface ActivitySnapshot {
   /** The forge account a github view was read as; octant snapshots carry none. */
   readonly forgeKey: string | undefined;
   /** Access epochs of the repositories a github snapshot's records came from. */
-  readonly forgeEpochs: ReadonlyMap<string, number> | undefined;
+  readonly forgeEpochs: ReadonlyMap<string, WitnessedRepository> | undefined;
   /** Liveness of the binding a github snapshot's records were read under. */
   readonly bindingCurrent?: () => boolean;
   readonly all: ReadonlyArray<ActivityRecord>;
@@ -456,20 +468,27 @@ export class CodeHomeActivityService {
     // Every repository the view's records rest on, current and comparison,
     // with the access epoch its rows were captured under: an access loss on
     // any one of them retires this view and the snapshot's later pages.
-    const witnessedRepositories = new Map<string, number>();
+    const witnessedRepositories = new Map<string, WitnessedRepository>();
+    const witness = (row: CodeHomeActivityForgeRecord) =>
+      witnessedRepositories.set(`${row.accessAccount}|${row.repositoryKey}`, {
+        accessAccount: row.accessAccount,
+        repositoryKey: row.repositoryKey,
+        epoch: row.repositoryEpoch,
+      });
     // A row accepted under one epoch must not outlive a revocation that
     // landed before this view was built. Each accepted row is checked
     // itself: two Projects sharing a remote can report different epochs for
     // it, and only the freshest write in a summary map would hide that.
     const staleEpoch = (row: CodeHomeActivityForgeRecord) =>
       this.#ports.forgeRepositoryEpoch !== undefined &&
-      this.#ports.forgeRepositoryEpoch(forge.account, row.repositoryKey) !== row.repositoryEpoch;
+      this.#ports.forgeRepositoryEpoch(row.accessAccount, row.repositoryKey) !==
+        row.repositoryEpoch;
     const byId = new Map<string, CodeHomeActivityForgeRecord>();
     for (const row of forge.records) {
       if (!inWindow(row) || byId.has(row.record.id)) continue;
       if (!admittedSet.has(scopeOf(row))) continue;
       if (staleEpoch(row)) return this.#unavailable("github", "authorization-changed");
-      witnessedRepositories.set(row.repositoryKey, row.repositoryEpoch);
+      witness(row);
       byId.set(row.record.id, row);
     }
     const records = [...byId.values()]
@@ -497,7 +516,7 @@ export class CodeHomeActivityService {
       for (const row of forge.records) {
         if (!inComparison(row) || !admittedSet.has(scopeOf(row))) continue;
         if (staleEpoch(row)) return this.#unavailable("github", "authorization-changed");
-        witnessedRepositories.set(row.repositoryKey, row.repositoryEpoch);
+        witness(row);
         comparisonIds.add(row.record.id);
       }
       comparisonCount = comparisonIds.size;
@@ -591,13 +610,9 @@ export class CodeHomeActivityService {
     // A repository whose access epoch moved since the read was confirmed
     // lost underneath the snapshot — its rows are purged, so the frozen
     // view must end rather than page them.
-    if (
-      snapshot.forgeEpochs !== undefined &&
-      snapshot.forgeKey !== undefined &&
-      this.#ports.forgeRepositoryEpoch !== undefined
-    ) {
-      for (const [repositoryKey, epoch] of snapshot.forgeEpochs) {
-        if (this.#ports.forgeRepositoryEpoch(snapshot.forgeKey, repositoryKey) !== epoch) {
+    if (snapshot.forgeEpochs !== undefined && this.#ports.forgeRepositoryEpoch !== undefined) {
+      for (const { accessAccount, repositoryKey, epoch } of snapshot.forgeEpochs.values()) {
+        if (this.#ports.forgeRepositoryEpoch(accessAccount, repositoryKey) !== epoch) {
           this.#snapshots.delete(query.snapshotId);
           return this.#unavailable(snapshot.source, "authorization-changed");
         }

@@ -111,8 +111,8 @@ hold for every action in it:
   IDN) and no `github` `com` label pair stands anywhere but at its end: a
   look-alike such as `github.com.evil.com` is never offered a sign-in line, and
   an SSH alias such as `github.com-work` stays unconnected unless `gh` holds a
-  profile for it. A trailing dot is dropped. An HTTPS remote's port stays part
-  of the host. Every forge call for the Project names
+  profile for it. A name written with a trailing dot (`github.com.`) is not
+  recognised from its name. An HTTPS remote's port stays part of the host. Every forge call for the Project names
   that host (`--repo HOST/OWNER/NAME`, `--hostname HOST`), never a window's or
   a tool argument's, so a same-named repository on another host is never
   reached. A host whose `gh` login is signed out quiets that host's Projects
@@ -121,7 +121,13 @@ hold for every action in it:
   `unauthenticated`, and the view names `gh auth login --hostname HOST`. A
   `gh` profile keeps the port it was signed in with, so a `host:port` remote
   matches it. A Project whose remote names a host that does not connect has no
-  forge host: nothing is asked of any forge for it, least of all `github.com`,
+  forge host, and so does one whose remotes could not be read (git timed out,
+  a volume is not mounted) and whose host is not already known; a failed read
+  keeps a host the Project already resolved. A remote counts by the host it
+  names in any form (credentialed, plain `http`, one label, a trailing dot),
+  so one that names any host but `github.com` is never read as `github.com`.
+  Nothing is asked of any forge for such a
+  Project, least of all `github.com`,
   where a same-named repository is someone else's. Watch, Auto-fix, Merge when
   ready, turning auto-merge off, CI logs and reruns, the reviewer, the
   coordinator's evidence and the agent's pull-request calls answer
