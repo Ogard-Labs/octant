@@ -2039,7 +2039,10 @@ items still match the earlier full-member grant, the rule Move in already
 follows; an explicit empty list is off. B's person narrows or removes either
 per member in Settings → Hub, and the hub has its own switch for its members,
 **Agents from other computers**, on by default, under which they act at Ask
-first and fenced.
+first and fenced. A spoke keeps no grant for the hub until its person shares
+something with it, as with thread reads: turning Start and steer threads on
+for the hub there lets the hub's agents act at Ask first, with no level to
+pick, since the level belongs to the delegation item the hub never holds.
 
 **The ceiling.** The grant's level is any level a thread runs at: Plan, Ask
 first, Accept edits, Auto or Full access, where Full access names Projects or
@@ -2055,7 +2058,8 @@ started thread's own aggregate, with `fenced`, before the thread's first
 message, and reads the fence from that record; a start B cannot record sends
 no message. Reads are not fenced. A thread started under a fence works for A
 alone: on B its own `octant_threads` changes and messages only threads A's
-agents started there and launches none, and it reaches no third computer, so
+agents started there, and only while B's grant still names their Project, and
+launches and forks none, and it reaches no third computer, so
 neither its `octant_threads` nor its helpers go to a member other than A. A
 Full access grant is not fenced. Rationale: a limited grant says which of B's
 threads A may change; without the fence, A could steer every thread the

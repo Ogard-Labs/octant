@@ -73,8 +73,10 @@ export interface HostSiblingThreadsSlot {
   readonly onRemoteBound: (listener: () => void) => () => void;
 }
 
-/** The journal side of thread actions between members, as the sending computer uses it. */
-export type PeerActionsRecord = Pick<PeerThreadActionsJournal, "recordSent" | "startedBy">;
+/** The journal side of thread actions between members, and whether a member's grant still covers a Project. */
+export type PeerActionsRecord = Pick<PeerThreadActionsJournal, "recordSent" | "startedBy"> & {
+  readonly threadActionsCover: (memberId: string, projectId: string) => boolean;
+};
 
 export function createHostSiblingThreadsSlot(): HostSiblingThreadsSlot {
   let host: HostSiblingThreadsDependencies | undefined;
@@ -207,7 +209,12 @@ export function hostSiblingThreadSource(input: HostSiblingThreadSourceInput): Si
     ...(remoteActions === undefined ? {} : { remoteActions }),
     // Held for every turn, wider view or not: a thread another member's agent
     // started works for that member alone.
-    ...(actionsRecord === undefined ? {} : { memberStart: actionsRecord.startedBy }),
+    ...(actionsRecord === undefined
+      ? {}
+      : {
+          memberStart: actionsRecord.startedBy,
+          memberActs: actionsRecord.threadActionsCover,
+        }),
     thread: lookupThread,
     project: (projectId) => {
       const project = host.readProject(projectId);

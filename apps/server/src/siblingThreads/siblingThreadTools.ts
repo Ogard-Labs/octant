@@ -222,6 +222,11 @@ export interface SiblingThreadSource {
   readonly memberStart?: (
     threadId: string,
   ) => { readonly memberId: string; readonly fenced: boolean } | undefined;
+  /**
+   * Whether that member's grant still lets its agents act in a Project here,
+   * read on every action, so turning it off holds the threads they started.
+   */
+  readonly memberActs?: (memberId: string, projectId: string) => boolean;
   readTranscript(
     threadId: SiblingThreadId,
     options?: {
@@ -460,7 +465,11 @@ export class SiblingThreadsService {
     // A thread another member's agent started here below Full access works
     // for that member only: it reaches no third computer.
     const fencedTo = heldTo(call.source, call.callerThreadId);
-    if (fencedTo !== undefined && fencedTo !== String(call.memberId)) {
+    if (
+      fencedTo !== undefined &&
+      (fencedTo !== String(call.memberId) ||
+        call.source.memberActs?.(fencedTo, String(caller.projectId)) !== true)
+    ) {
       return refusedAs(refused("unauthorized", SIBLING_THREAD_UNREACHABLE));
     }
     const sent = await actions.act(
@@ -1601,12 +1610,13 @@ export function createThreadsTools(input: {
        * changes only threads that member's agents started (hard line: a
        * remote client never exceeds what the person allowed).
        */
-      const heldMayChange = (targetThreadId: SiblingThreadId): boolean => {
+      const heldMayChange = (target: SiblingThreadSnapshot): boolean => {
         const held = heldTo(input.source, callerThreadId);
         return (
           held === undefined ||
-          String(targetThreadId) === String(callerThreadId) ||
-          input.source.memberStart?.(String(targetThreadId))?.memberId === held
+          String(target.threadId) === String(callerThreadId) ||
+          (input.source.memberStart?.(String(target.threadId))?.memberId === held &&
+            input.source.memberActs?.(held, String(target.projectId)) === true)
         );
       };
       /** One action on a thread, or a launch, on another member's computer. */
@@ -1673,7 +1683,7 @@ export function createThreadsTools(input: {
           return read ? actions : "refused";
         }
         if (!read && !siblingThreadActionable(caller, target)) return "refused";
-        if (!read && !heldMayChange(target.threadId)) return "refused";
+        if (!read && !heldMayChange(target)) return "refused";
         return target.mode === input.mode ? actions : otherModeActions?.();
       };
       const admitSiblingContentRead = async (
@@ -1922,9 +1932,12 @@ export function createThreadsTools(input: {
               : { connectorSource: admitted.connectorSource }),
           };
         }
-        // It would start threads no record holds to that member, outside the
-        // Projects its grant names.
-        if (operation === "launch" && heldTo(input.source, callerThreadId) !== undefined) {
+        // A launch or a fork would make threads no record holds to that
+        // member, outside the Projects its grant names.
+        if (
+          heldTo(input.source, callerThreadId) !== undefined &&
+          (operation === "launch" || (operation === "transfer" && fields.action !== "status"))
+        ) {
           return policy(HELD_LAUNCH_REFUSED);
         }
         let port: ThreadLifecycleToolPort | undefined = lifecycle;
@@ -2055,7 +2068,7 @@ export function createThreadsTools(input: {
           const blocked = recipients.some((recipient: unknown) => {
             if (typeof recipient !== "string") return false;
             const target = actionTargetOf(recipient);
-            return target !== undefined && !heldMayChange(target.threadId);
+            return target !== undefined && !heldMayChange(target);
           });
           if (blocked) return unactionable();
           return await messaging.send(fields);
@@ -2546,7 +2559,7 @@ function heldTo(source: SiblingThreadSource, threadId: SiblingThreadId): string 
 }
 
 const HELD_LAUNCH_REFUSED =
-  "Another computer's agent started this thread, so it starts no threads here; ask from that computer.";
+  "Another computer's agent started this thread, so it starts and moves no threads here; ask from that computer.";
 
 export async function executeLifecycleOperation(input: {
   readonly operation:

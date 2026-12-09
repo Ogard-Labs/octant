@@ -300,6 +300,8 @@ export type SpokeLinkStatus =
         readonly projects: "all" | ReadonlyArray<ProjectId>;
         readonly level: "plan" | "approval-gated" | "auto-accept-edits" | "auto";
         readonly fullAccess?: "all" | ReadonlyArray<ProjectId>;
+        /** The grant holds no delegation, so its agents act at Ask first and no level is offered. */
+        readonly levelFixed?: true;
       }>;
       /** This host's own owner list, by name and fingerprint. */
       readonly owners: ReadonlyArray<OwnerListEntry>;
@@ -563,6 +565,7 @@ export class SpokeLinkService {
             ...(delegation?.fullAccess === undefined
               ? {}
               : { fullAccess: delegation.fullAccess.projects }),
+            ...(delegation === undefined ? { levelFixed: true as const } : {}),
           },
         ];
       }),
@@ -1102,7 +1105,24 @@ export class SpokeLinkService {
         ...grant,
         threadActions: { projects: input.projects === "all" ? "all" : [...input.projects] },
       }),
+      // This computer keeps no grant for the hub until its person shares
+      // something with it, as thread reads do; its agents then act at Ask first.
+      { createForHub: true },
     );
+  }
+
+  /**
+   * The Projects where a member's agents may still start and steer threads
+   * here, or undefined when none: read again for every action a thread they
+   * started takes, so turning the grant off holds those threads too.
+   */
+  peerThreadActionProjects(memberId: string): "all" | ReadonlyArray<ProjectId> | undefined {
+    const link = this.#options.state.load().link;
+    if (link === undefined || link.removed === true) return undefined;
+    const member = link.roster.roster.members.find((entry) => String(entry.memberId) === memberId);
+    const grant = link.peerGrants.find((entry) => String(entry.memberId) === memberId);
+    if (member === undefined || grant === undefined) return undefined;
+    return peerGrantThreadActionProjects({ member, grant });
   }
 
   /**
@@ -1153,6 +1173,7 @@ export class SpokeLinkService {
     change: "peer-thread-actions-changed" | "peer-grant-level-changed",
     principal: AuditActingPrincipal,
     next: (grant: PeerGrant, member: RosterMember) => PeerGrant | "no-delegation",
+    options?: { readonly createForHub?: boolean },
   ): PeerGrantItemOutcome {
     const state = this.#options.state.load();
     const link = state.link;
@@ -1163,21 +1184,25 @@ export class SpokeLinkService {
       return { status: "refused", kind: "not-in-roster" };
     }
     if (member.role === "guest") return { status: "refused", kind: "guest-not-allowed" };
-    const existing = link.peerGrants.find(
+    const stored = link.peerGrants.find(
       (grant) => String(grant.memberId) === String(member.memberId),
     );
-    if (existing === undefined || holdsOnlyStatusGrant(existing)) {
+    const mayCreate = options?.createForHub === true && member.role === "hub";
+    if (stored === undefined ? !mayCreate : holdsOnlyStatusGrant(stored)) {
       return { status: "refused", kind: "awaiting-confirmation" };
     }
-    const updated = next(existing, member);
+    const updated = next(stored ?? { memberId: member.memberId, readStatus: true }, member);
     if (updated === "no-delegation") return { status: "refused", kind: "no-delegation" };
     this.#options.state.save({
       ...state,
       link: {
         ...link,
-        peerGrants: link.peerGrants.map((grant) =>
-          String(grant.memberId) === String(member.memberId) ? updated : grant,
-        ),
+        peerGrants:
+          stored === undefined
+            ? [...link.peerGrants, updated]
+            : link.peerGrants.map((grant) =>
+                String(grant.memberId) === String(member.memberId) ? updated : grant,
+              ),
       },
     });
     this.#options.record({ change, actingPrincipal: principal, memberId: member.memberId });

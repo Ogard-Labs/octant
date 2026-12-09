@@ -1664,11 +1664,8 @@ export function pairLaunchModels<Spec extends ThreadLaunchSpec>(
  * start one that reads as the host's.
  */
 export function plainComputerName(name: string): string {
-  return Array.from(name, (char) => {
-    const code = char.codePointAt(0) ?? 0;
-    return code < 0x20 || code === 0x7f || `"'\`/\\`.includes(char) ? " " : char;
-  })
-    .join("")
+  return name
+    .replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Pi}\p{Pf}"'`/\\]+/gu, " ")
     .replace(/\s+/g, " ")
     .trim();
 }

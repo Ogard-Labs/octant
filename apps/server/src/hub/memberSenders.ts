@@ -61,6 +61,8 @@ export interface HubMemberSenders {
     readonly memberId: HubMemberId;
     readonly name: string;
   }>;
+  /** Whether a member's agents may still start and steer threads in a Project here. */
+  readonly threadActionsCover: (memberId: string, projectId: string) => boolean;
 }
 
 function threadActionsUnder(
@@ -74,7 +76,10 @@ function threadActionsUnder(
 }
 
 export function createHubMemberSenders(options: {
-  readonly spoke: Pick<SpokeLinkService, "authenticateMember" | "memberTarget" | "status">;
+  readonly spoke: Pick<
+    SpokeLinkService,
+    "authenticateMember" | "memberTarget" | "status" | "peerThreadActionProjects"
+  >;
   readonly hub: Pick<
     HubService,
     | "status"
@@ -155,6 +160,21 @@ export function createHubMemberSenders(options: {
         self: decodeMemberId(options.hub.hubMemberId()),
         member,
       };
+    },
+    threadActionsCover: (memberId, projectId) => {
+      if (hubRoleOn()) {
+        const member = hubRoster()?.members.find((entry) => String(entry.memberId) === memberId);
+        return (
+          member !== undefined &&
+          (member.role === "spoke" || member.role === "standby-hub") &&
+          options.hub.acceptsThreadActions()
+        );
+      }
+      const scope = options.spoke.peerThreadActionProjects(memberId);
+      return (
+        scope === "all" ||
+        (scope !== undefined && scope.some((entry) => String(entry) === projectId))
+      );
     },
     listFullMembers: () => {
       if (hubRoleOn()) {

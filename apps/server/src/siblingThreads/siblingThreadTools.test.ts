@@ -134,6 +134,7 @@ interface HarnessOptions {
   readonly callerAccess?: Parameters<typeof createThreadsTools>[0]["callerAccess"];
   /** Which member's agent started each thread here. */
   readonly memberStart?: SiblingThreadSource["memberStart"];
+  readonly memberActs?: SiblingThreadSource["memberActs"];
 }
 
 function harness(options: HarnessOptions = {}) {
@@ -194,6 +195,7 @@ function harness(options: HarnessOptions = {}) {
       ? {}
       : { widerView: true, remoteActions: options.remoteActions }),
     ...(options.memberStart === undefined ? {} : { memberStart: options.memberStart }),
+    ...(options.memberActs === undefined ? {} : { memberActs: options.memberActs }),
   };
   const navigatorConversation = {
     id: String(ids.caller) as never,
@@ -1442,6 +1444,7 @@ describe("acting on another computer's threads", () => {
 
   it("holds a thread another computer's agent started here to the threads that agent's computer started, and starts none", async () => {
     const steered: string[] = [];
+    let grantOn = true;
     const h = harness({
       lifecycle: {
         sendDirect: async (call: { readonly reference: string }) => {
@@ -1456,6 +1459,7 @@ describe("acting on another computer's threads", () => {
         threadId === String(ids.caller) || threadId === String(ids.working)
           ? { memberId: memberX, fenced: true }
           : undefined,
+      memberActs: () => grantOn,
     });
 
     const own = await h.call({
@@ -1477,6 +1481,16 @@ describe("acting on another computer's threads", () => {
 
     const launched = await h.call({ operation: "launch", title: "More help" });
     expect(launched.isError).toBe(true);
-    expect(JSON.stringify(launched.result)).toContain("starts no threads here");
+    expect(JSON.stringify(launched.result)).toContain("no threads here");
+
+    // Turning that computer's grant off holds the threads it started too.
+    grantOn = false;
+    const revoked = await h.call({
+      operation: "send",
+      reference: String(ids.working),
+      message: "Carry on.",
+    });
+    expect(revoked.isError).toBe(true);
+    expect(steered).toHaveLength(1);
   });
 });

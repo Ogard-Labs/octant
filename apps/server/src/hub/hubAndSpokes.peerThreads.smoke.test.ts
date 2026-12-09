@@ -242,6 +242,7 @@ function makeAskerService(
       recordSent: host.peerThreadActions.recordSent,
     },
     memberStart: host.peerThreadActions.startedBy,
+    memberActs: () => true,
     thread: (id) =>
       String(id) === String(callerThreadId)
         ? {
@@ -927,5 +928,35 @@ describe("another computer's agents starting and steering threads here", () => {
       expect(row.payload_json).not.toContain("Run the tests.");
       expect(row.payload_json).not.toContain("Also check lint.");
     }
+
+    // A spoke keeps no grant for the hub until its person shares something
+    // with it; the hub's agents then act at Ask first, and no level is set.
+    network.start("100.64.0.3");
+    const hubAsker = makeAskerService(hub);
+    const hubLaunch = () =>
+      hubAsker.service.actRemote({
+        callerThreadId,
+        source: hubAsker.source,
+        memberId: spokeB.hostId as never,
+        projectId: grantedProjectId,
+        operation: "launch",
+        fields: { title: "From the hub" },
+        callerLevel: "auto",
+      });
+    expect((await hubLaunch()).result).toEqual(fenced.result);
+    expect(
+      spokeB.spoke.setPeerThreadActions(
+        { memberId: hub.hostId, projects: [grantedProjectId] },
+        { kind: "local-window" },
+      ).status,
+    ).toBe("changed");
+    expect(
+      spokeB.spoke.setPeerGrantLevel(
+        { memberId: hub.hostId, level: "auto" },
+        { kind: "local-window" },
+      ),
+    ).toEqual({ status: "refused", kind: "no-delegation" });
+    expect((await hubLaunch()).isError).toBe(false);
+    expect(actions.runs.at(-1)?.ceiling).toBe("ask-first");
   });
 });

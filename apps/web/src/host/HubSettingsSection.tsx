@@ -300,6 +300,8 @@ interface ThreadActionsScope {
 
 interface PeerThreadActionsEntry extends ThreadActionsScope {
   readonly memberId: string;
+  /** No delegation here for this member, so its agents act at Ask first. */
+  readonly levelFixed: boolean;
 }
 
 const PEER_LEVEL_OPTIONS: ReadonlyArray<{ readonly id: PeerLevel; readonly label: string }> = [
@@ -855,15 +857,17 @@ export function HubSettingsSection({
     name: string,
     saved: ThreadActionsScope | undefined,
     scope: ThreadActionsScope,
+    levelFixed: boolean,
   ) => {
     const failed = `Octant could not save what ${name}'s agents may do here.`;
     const projectsChanged =
       saved === undefined || JSON.stringify(saved.projects) !== JSON.stringify(scope.projects);
     const levelChanged =
-      saved === undefined ||
-      saved.level !== scope.level ||
-      (scope.level === "full-access" &&
-        JSON.stringify(saved.fullAccess) !== JSON.stringify(scope.fullAccess));
+      !levelFixed &&
+      (saved === undefined ||
+        saved.level !== scope.level ||
+        (scope.level === "full-access" &&
+          JSON.stringify(saved.fullAccess) !== JSON.stringify(scope.fullAccess)));
     const projectsSaved = projectsChanged
       ? await act("peer-thread-actions", { memberId, projects: scope.projects }, "changed", failed)
       : true;
@@ -2226,6 +2230,9 @@ export function HubSettingsSection({
                     (entry) => entry.memberId === member.memberId,
                   );
                   const draftEntry = peerActionDrafts[member.memberId];
+                  // The hub keeps no delegation here until one is given, so
+                  // its agents act at Ask first.
+                  const levelFixed = saved?.levelFixed ?? member.role === "hub";
                   const current: ThreadActionsScope = draftEntry ??
                     saved ?? { projects: [], level: "approval-gated", fullAccess: [] };
                   const change = (next: Partial<ThreadActionsScope>) =>
@@ -2241,16 +2248,20 @@ export function HubSettingsSection({
                         `Projects ${member.name}'s agents may start and steer threads in`,
                         (projects) => change({ projects }),
                       )}
-                      <OctantSelectField
-                        aria-label={`Level for ${member.name}'s agents`}
-                        disabled={busy}
-                        onValueChange={(level) => {
-                          const found = PEER_LEVEL_OPTIONS.find((option) => option.id === level);
-                          if (found !== undefined) change({ level: found.id });
-                        }}
-                        options={PEER_LEVEL_OPTIONS}
-                        value={current.level}
-                      />
+                      {levelFixed ? (
+                        <p className="settings-section-line">Its agents act at Ask first here.</p>
+                      ) : (
+                        <OctantSelectField
+                          aria-label={`Level for ${member.name}'s agents`}
+                          disabled={busy}
+                          onValueChange={(level) => {
+                            const found = PEER_LEVEL_OPTIONS.find((option) => option.id === level);
+                            if (found !== undefined) change({ level: found.id });
+                          }}
+                          options={PEER_LEVEL_OPTIONS}
+                          value={current.level}
+                        />
+                      )}
                       {current.level !== "full-access"
                         ? null
                         : scopeEditor(
@@ -2267,7 +2278,13 @@ export function HubSettingsSection({
                             (current.level === "full-access" && scopeIsEmpty(current.fullAccess))
                           }
                           onClick={() =>
-                            void savePeerThreadActions(member.memberId, member.name, saved, current)
+                            void savePeerThreadActions(
+                              member.memberId,
+                              member.name,
+                              saved,
+                              current,
+                              levelFixed,
+                            )
                           }
                           size="sm"
                           type="button"
@@ -2808,6 +2825,7 @@ function readPeerThreadActions(value: unknown): ReadonlyArray<PeerThreadActionsE
         projects: readProjectScope(field(item, "projects")),
         level: fullAccess === undefined ? posture.id : "full-access",
         fullAccess: fullAccess === undefined ? [] : readProjectScope(fullAccess),
+        levelFixed: field(item, "levelFixed") === true,
       },
     ];
   });

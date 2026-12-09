@@ -2742,7 +2742,11 @@ export function wireRemote(deps: RemoteDependencies) {
     transport: hubTransport,
     now: Date.now,
   });
-  deps.hostSiblingThreadsSlot?.bindRemote(remoteThreadsClient, peerThreadActionsJournal);
+  deps.hostSiblingThreadsSlot?.bindRemote(remoteThreadsClient, {
+    recordSent: peerThreadActionsJournal.recordSent,
+    startedBy: peerThreadActionsJournal.startedBy,
+    threadActionsCover: hubMemberSenders.threadActionsCover,
+  });
   // A person at a window starts a move from the thread's Environment tool.
   // Stop and move: the same Stop a person presses in each mode, then every
   // child run the thread started here and every child it delegated elsewhere.
