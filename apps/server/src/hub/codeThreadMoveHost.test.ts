@@ -238,7 +238,10 @@ describe("moving a Code thread", () => {
     expect(JSON.stringify(read.repositoryRemotes)).not.toMatch(/s3cr3t|x-access-token|ref=1|#top/);
     const packed = await moveHost.source.pack({ mode: "code", threadId: THREAD }, parts, MOVE);
     if (packed.status !== "packed") throw new Error("Nothing was packed.");
-    const upstreamOnly = read.repositoryRemotes.filter((remote) => remote.includes("github.com"));
+    const upstreamOnly = read.repositoryRemotes.filter(
+      (remote) => URL.parse(remote)?.hostname === "github.com",
+    );
+    expect(upstreamOnly).toEqual(["https://github.com/Owner/Repo.git"]);
     expect(
       await moveHost.destination.acceptsProject(placementOf(offerFor(packed.parts, upstreamOnly))),
     ).toBe(true);
