@@ -133,7 +133,11 @@ export interface CreatePullRequestReviewHostRuntimeOptions {
   readonly ghExecutable?: string | undefined;
   readonly ghCommand?: GhCommandPort | undefined;
   /** The GitHub host a Project's repository lives on; github.com when absent. */
-  readonly repositoryHost?: (projectId: ProjectId) => Promise<string>;
+  /**
+   * The Project's repository host; undefined when it does not resolve, and
+   * the reviewer then reads and posts nothing anywhere. Absent: github.com.
+   */
+  readonly repositoryHost?: (projectId: ProjectId) => Promise<string | undefined>;
   readonly providerDataDirectory: string;
   readonly connection: SqliteConnection;
   readonly journal: Journal;
@@ -202,11 +206,16 @@ export function createPullRequestReviewHostRuntime(
       ? undefined
       : new GhPullRequestPort({ command: ghCommand, resolveTarget: async () => undefined });
 
+  const hostOf = async (projectId: ProjectId): Promise<string | undefined> =>
+    options.repositoryHost === undefined ? "github.com" : await options.repositoryHost(projectId);
+
   const readPullRequestSummary = async (target: PullRequestReviewTarget, signal: AbortSignal) => {
     if (ghActions === undefined) return undefined;
+    const host = await hostOf(target.projectId);
+    if (host === undefined) return undefined;
     const summary = await ghActions.summary(
       {
-        host: (await options.repositoryHost?.(target.projectId)) ?? "github.com",
+        host,
         owner: String(target.repositoryOwner),
         name: String(target.repositoryName),
         number: target.number,
@@ -338,9 +347,11 @@ export function createPullRequestReviewHostRuntime(
       }
 
       if (ghPullRequest === undefined) return { status: "unavailable" };
+      const host = await hostOf(input.target.projectId);
+      if (host === undefined) return { status: "unavailable" };
       const observed = await ghPullRequest.observeReviewByIdentity(
         {
-          host: (await options.repositoryHost?.(input.target.projectId)) ?? "github.com",
+          host,
           owner: String(input.target.repositoryOwner),
           name: String(input.target.repositoryName),
           number: input.target.number,
@@ -485,9 +496,11 @@ export function createPullRequestReviewHostRuntime(
       if (ghActions === undefined) {
         return { status: "unavailable", reason: "unavailable" };
       }
+      const host = await hostOf(target.projectId);
+      if (host === undefined) return { status: "unavailable", reason: "unavailable" };
       const result = await ghActions.comment(
         {
-          host: (await options.repositoryHost?.(target.projectId)) ?? "github.com",
+          host,
           owner: String(target.repositoryOwner),
           name: String(target.repositoryName),
           number: target.number,

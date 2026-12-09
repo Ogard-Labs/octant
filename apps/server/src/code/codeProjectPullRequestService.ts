@@ -61,6 +61,7 @@ import { Schema } from "effect";
 import type { CacheStatsRecorder } from "../cacheStatsProjection";
 import type { Journal } from "../persistence/journal";
 import { OCTANT_LOCAL_ACTOR_ID } from "../shellService";
+import { remoteHostOf } from "@octant/domain/github-remote-identity";
 import { parseConnectedGitHubRemotes } from "./connectedRepository";
 import { mapConcurrentOrdered } from "./boundedReads";
 import type {
@@ -103,6 +104,8 @@ const NAVIGATION_SNAPSHOT_MAX_AGE_MS = 10_000;
  * to build its profile.
  */
 const REMOTES_MAX_AGE_MS = 60_000;
+/** How long a Project found unconnected answers so without its remotes being read again. */
+const UNCONNECTED_MEMORY_MS = 30_000;
 
 export interface CodeProjectPullRequestAuthorizedProject {
   readonly id: ProjectId;
@@ -347,6 +350,15 @@ export class CodeProjectPullRequestService {
    * it. Every forge request names it; a caller never does.
    */
   readonly #hostByProject = new Map<string, string>();
+  /**
+   * Projects the last resolution found unconnected, with when and the host
+   * their remotes name, so a switch tick does not re-read their remotes on
+   * every fold.
+   */
+  readonly #unconnectedByProject = new Map<
+    string,
+    { readonly atMs: number; readonly host: ProjectRepositoryHost }
+  >();
   // The server reads a Project's host for itself, not for any renderer window;
   // `bootstrap` does not branch on the window, so no window's authority is borrowed.
   readonly #hostReadWindowId = decodeWindowId(randomUUID());
@@ -470,17 +482,38 @@ export class CodeProjectPullRequestService {
    * The host of a Project's repository for a forge call made outside a
    * window's read: a restart empties the remembered hosts, and an agent's or
    * watch's call that ran before any window read the Project would otherwise
-   * name github.com for an Enterprise repository. github.com only when the
-   * Project's remotes resolve to no admitted host at all.
+   * name github.com for an Enterprise repository. Undefined when the Project
+   * resolves to no repository: the caller answers unavailable rather than
+   * reaching github.com for a repository that lives elsewhere.
    */
-  async resolveRepositoryHost(projectId: ProjectId): Promise<string> {
+  async resolveRepositoryHost(projectId: ProjectId): Promise<string | undefined> {
+    const resolved = await this.projectHost(projectId);
+    return resolved.status === "resolved" ? resolved.host : undefined;
+  }
+
+  /**
+   * Where a Project's repository lives: resolved to a host; unresolved, when
+   * its remotes name a host other than github.com that does not connect (the
+   * host when exactly one is named, for the sign-in line); or none, when no
+   * remote names any host but github.com.
+   */
+  async projectHost(projectId: ProjectId): Promise<ProjectRepositoryHost> {
     const known = this.#hostByProject.get(String(projectId));
-    if (known !== undefined) return known;
+    if (known !== undefined) return { status: "resolved", host: known };
+    const unconnected = this.#unconnectedByProject.get(String(projectId));
+    if (
+      unconnected !== undefined &&
+      Date.parse(this.#clock()) - unconnected.atMs < UNCONNECTED_MEMORY_MS
+    ) {
+      return unconnected.host;
+    }
     // After a restart the Enterprise hosts gh is signed in to are not read
     // yet; until they are, an Enterprise remote would not resolve at all.
     await this.#admittedHostsRead?.();
     await this.#resolveProjects(this.#hostReadWindowId, { projectId });
-    return this.repositoryHost(projectId);
+    const host = this.#hostByProject.get(String(projectId));
+    if (host !== undefined) return { status: "resolved", host };
+    return this.#unconnectedByProject.get(String(projectId))?.host ?? { status: "none" };
   }
 
   /**
@@ -652,6 +685,7 @@ export class CodeProjectPullRequestService {
       >,
     ) => boolean,
   ): ReadonlyArray<{
+    readonly host: string;
     readonly baseRepository: string;
     readonly number: number;
   }> {
@@ -664,10 +698,19 @@ export class CodeProjectPullRequestService {
           delivers(row),
       )
       .map((row) => this.#canonicalizeRow(row))
-      .map((row) => ({
-        baseRepository: `${row.repositoryOwner}/${row.repositoryName}`,
-        number: row.number,
-      }));
+      .flatMap((row) => {
+        // A row whose Project no longer resolves has no host to link to.
+        const host = this.#hostByProject.get(String(row.projectId));
+        return host === undefined
+          ? []
+          : [
+              {
+                host,
+                baseRepository: `${row.repositoryOwner}/${row.repositoryName}`,
+                number: row.number,
+              },
+            ];
+      });
   }
 
   /**
@@ -893,12 +936,12 @@ export class CodeProjectPullRequestService {
    * failing closed to `undefined` when GitHub is revoked, aborted, or unreadable.
    */
   async observeViewerLogin(projectId: ProjectId, signal: AbortSignal): Promise<string | undefined> {
-    if (this.#githubRevoked || this.#detail.observeViewerLogin === undefined || signal.aborted) {
-      return undefined;
-    }
+    if (this.#detail.observeViewerLogin === undefined || signal.aborted) return undefined;
+    const host = this.#hostByProject.get(String(projectId));
+    if (host === undefined || this.connectionRevoked(host)) return undefined;
     const revocationGeneration = this.#revocationGeneration;
     try {
-      const login = await this.#detail.observeViewerLogin(this.repositoryHost(projectId), signal);
+      const login = await this.#detail.observeViewerLogin(host, signal);
       if (
         this.#githubRevoked ||
         this.#revocationGeneration !== revocationGeneration ||
@@ -1799,6 +1842,7 @@ export class CodeProjectPullRequestService {
         let identity:
           | { readonly host: string; readonly owner: string; readonly name: string }
           | undefined;
+        let remotes: Awaited<ReturnType<CodeProjectPullRequestRemoteSource["remotes"]>> = [];
         if (project.connectedRepository !== undefined) {
           identity = {
             host: project.connectedRepository.host,
@@ -1806,7 +1850,7 @@ export class CodeProjectPullRequestService {
             name: project.connectedRepository.repository,
           };
         } else if (project.binding !== undefined) {
-          const remotes = (await this.#rememberedRemotes(project.binding.canonicalRoot)) ?? [];
+          remotes = (await this.#rememberedRemotes(project.binding.canonicalRoot)) ?? [];
           identity = await this.#resolveRepositoryFromRemotes(project.id, remotes, options);
         }
         if (identity !== undefined) {
@@ -1815,7 +1859,17 @@ export class CodeProjectPullRequestService {
             identity = { host: identity.host, owner: canonical.owner, name: canonical.name };
           }
         }
-        if (identity !== undefined) this.#hostByProject.set(String(project.id), identity.host);
+        if (identity !== undefined) {
+          this.#hostByProject.set(String(project.id), identity.host);
+          this.#unconnectedByProject.delete(String(project.id));
+        } else {
+          // A remote that moved or was removed stops naming its old host.
+          this.#hostByProject.delete(String(project.id));
+          this.#unconnectedByProject.set(String(project.id), {
+            atMs: Date.parse(this.#clock()),
+            host: unconnectedHost(remotes),
+          });
+        }
         return identity === undefined
           ? { kind: "unconnected", projectId: project.id, projectName: project.name }
           : {
@@ -3180,6 +3234,34 @@ function deliveryOccurredAt(value: string): string | undefined {
 }
 
 /** The host a journal record names: absent for github.com, as every record was before. */
+/** Where a Project's repository lives; see `CodeProjectPullRequestService.projectHost`. */
+export type ProjectRepositoryHost =
+  | { readonly status: "resolved"; readonly host: string }
+  | { readonly status: "unresolved"; readonly host?: string }
+  | { readonly status: "none" };
+
+/**
+ * An unconnected Project's remotes, read for the host they name: one other
+ * than github.com makes the Project unresolved, so nothing reaches github.com
+ * for it.
+ */
+function unconnectedHost(
+  remotes: ReadonlyArray<{ readonly fetchUrl: string; readonly pushUrl: string }>,
+): ProjectRepositoryHost {
+  const hosts = new Set<string>();
+  for (const remote of remotes) {
+    for (const url of [remote.fetchUrl, remote.pushUrl]) {
+      const host = remoteHostOf(url);
+      if (host !== undefined && host !== "github.com") hosts.add(host);
+    }
+  }
+  if (hosts.size === 0) return { status: "none" };
+  const [only] = hosts;
+  return hosts.size === 1 && only !== undefined
+    ? { status: "unresolved", host: only }
+    : { status: "unresolved" };
+}
+
 function enterpriseHost(host: string): { readonly repositoryHost?: string } {
   return host === "github.com" ? {} : { repositoryHost: host };
 }

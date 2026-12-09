@@ -1135,7 +1135,7 @@ export interface CodeOperationRuntimeOptions {
    */
   readonly resolveStrict?: (threadId: CodeThreadId) => boolean;
   /** The GitHub host a Project's repository lives on; github.com when absent. */
-  readonly repositoryHost?: (projectId: CodeThread["projectId"]) => Promise<string>;
+  readonly repositoryHost?: (projectId: CodeThread["projectId"]) => Promise<string | undefined>;
   /** Enterprise hosts the person's `gh` is signed in to. */
   readonly admittedGithubHosts?: () => ReadonlySet<string>;
   /**

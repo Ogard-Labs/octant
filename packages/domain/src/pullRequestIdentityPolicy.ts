@@ -282,13 +282,6 @@ function forgeIdCompatible(
   return true;
 }
 
-/**
- * Resolves a pull request to its single active canonical link in `projectId`:
- * forge node ID first, then active display coordinates, then historical display
- * aliases (for renamed or transferred repositories and merged duplicate links).
- * Never matches a link whose recorded forge node ID or base repository node ID
- * differs from a supplied one.
- */
 /** The host every active link of a Project shares, or undefined when they share none. */
 export function projectLinkHost(
   state: PullRequestLinkRegistryState,
@@ -303,6 +296,13 @@ export function projectLinkHost(
   return host;
 }
 
+/**
+ * Resolves a pull request to its single active canonical link in `projectId`:
+ * forge node ID first, then active display coordinates, then historical display
+ * aliases (for renamed or transferred repositories and merged duplicate links).
+ * Never matches a link whose recorded forge node ID or base repository node ID
+ * differs from a supplied one.
+ */
 export function resolvePullRequestLink(
   state: PullRequestLinkRegistryState,
   query: {

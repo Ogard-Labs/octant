@@ -176,6 +176,10 @@ describe("fake-gh project pull-request port", () => {
       readonly hosts: () => ReadonlySet<string>;
       readonly read?: () => Promise<void>;
     } = { hosts: () => new Set(["code.example.com"]) },
+    overrides: {
+      readonly remote?: (root: string) => string;
+      readonly clock?: () => string;
+    } = {},
   ) {
     const calls: string[][] = [];
     const command: GhCommandPort = {
@@ -193,10 +197,12 @@ describe("fake-gh project pull-request port", () => {
       }),
     };
     const port = new GhPullRequestPort({ command, resolveTarget: async () => undefined });
-    const remote = (root: string) =>
-      root === "/repos/1"
-        ? "https://github.com/octant/r1.git"
-        : "git@code.example.com:octant/r2.git";
+    const remote =
+      overrides.remote ??
+      ((root: string) =>
+        root === "/repos/1"
+          ? "https://github.com/octant/r1.git"
+          : "git@code.example.com:octant/r2.git");
     const service = new CodeProjectPullRequestService({
       projects: {
         bootstrap: async () => ({
@@ -217,7 +223,7 @@ describe("fake-gh project pull-request port", () => {
       list: port,
       detail: port,
       threads: { list: async () => [] },
-      clock: () => now,
+      clock: overrides.clock ?? (() => now),
     });
     return { calls, service };
   }
@@ -350,6 +356,63 @@ describe("fake-gh project pull-request port", () => {
     await expect(service.resolveRepositoryHost(projectB)).resolves.toBe("code.example.com");
     expect(service.repositoryHost(projectB)).toBe("code.example.com");
     expect(calls).toEqual([]);
+  });
+
+  it("names no host for a Project whose remote is on a host nobody is signed in to, so nothing reaches github.com", async () => {
+    const { calls, service } = enterpriseBoard(
+      () => ({ exitCode: 0, stdout: activeListJson(2, "ghe.example.com") }),
+      undefined,
+      { hosts: () => new Set() },
+      {
+        remote: (root) =>
+          root === "/repos/1"
+            ? "https://github.com/octant/r1.git"
+            : "git@ghe.example.com:octant/r2.git",
+      },
+    );
+
+    await expect(service.resolveRepositoryHost(projectB)).resolves.toBeUndefined();
+    await expect(service.projectHost(projectB)).resolves.toEqual({
+      status: "unresolved",
+      host: "ghe.example.com",
+    });
+    await expect(service.projectHost(projectA)).resolves.toEqual({
+      status: "resolved",
+      host: "github.com",
+    });
+    expect(
+      await service.observeViewerLogin(projectB, new AbortController().signal),
+    ).toBeUndefined();
+    expect(calls).toEqual([]);
+  });
+
+  it("forgets a Project's host once its remote moves off it, after the unconnected memory runs out", async () => {
+    let remoteB = "git@code.example.com:octant/r2.git";
+    let clockMs = Date.parse(now);
+    const { service } = enterpriseBoard(
+      () => ({ exitCode: 0, stdout: activeListJson(2, "code.example.com") }),
+      undefined,
+      undefined,
+      {
+        remote: (root) => (root === "/repos/1" ? "https://github.com/octant/r1.git" : remoteB),
+        clock: () => new Date(clockMs).toISOString(),
+      },
+    );
+    await expect(service.resolveRepositoryHost(projectB)).resolves.toBe("code.example.com");
+
+    remoteB = "/srv/git/r2.git";
+    clockMs += 120_000;
+    await service.refresh(windowId, { kind: "refresh-all" }, new AbortController().signal);
+    expect(service.knownRepositoryHost(projectB)).toBeUndefined();
+    await expect(service.projectHost(projectB)).resolves.toEqual({ status: "none" });
+
+    // Within the memory the remotes are not read again.
+    remoteB = "git@code.example.com:octant/r2.git";
+    clockMs += 10_000;
+    await expect(service.resolveRepositoryHost(projectB)).resolves.toBeUndefined();
+    // Past both the memory and the remembered remotes, the remote is read again.
+    clockMs += 60_000;
+    await expect(service.resolveRepositoryHost(projectB)).resolves.toBe("code.example.com");
   });
 
   it("waits for gh's first profile read before naming an Enterprise Project's host after a restart", async () => {

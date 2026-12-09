@@ -126,6 +126,7 @@ function fixture(
     readonly threadPullRequests?: ReadonlyArray<typeof target>;
     readonly pullRequestLinks?: (journal: Journal) => PullRequestLinkOwner;
     readonly onWaitResumed?: () => void;
+    readonly resolveRepositoryHost?: PullRequestSwitchAuthority["resolveRepositoryHost"];
   } = {},
 ) {
   let authority: "authorized" | "not-authorized" | "disconnected" = "authorized";
@@ -200,6 +201,9 @@ function fixture(
               : { status: authority }),
         linkedPullRequests: async () => options.threadPullRequests ?? [target],
         connectionRevoked: () => authority === "disconnected",
+        ...(options.resolveRepositoryHost === undefined
+          ? {}
+          : { resolveRepositoryHost: options.resolveRepositoryHost }),
       },
       forge,
       threads,
@@ -1824,6 +1828,30 @@ describe("CI logs and reruns for the thread's own pull request", () => {
       status: "refused",
       reason: "ambiguous-pull-request",
     });
+  });
+
+  it("asks no forge for a pull request whose Project's host does not resolve", async () => {
+    const f = fixture({ resolveRepositoryHost: async () => undefined });
+    expect(await f.service.ciLogs({ windowId, threadId, tailLines: 200, signal })).toEqual({
+      status: "unavailable",
+      reason: "disconnected",
+    });
+    expect(await f.service.ciRerun({ windowId, threadId, signal })).toEqual({
+      status: "unavailable",
+      reason: "disconnected",
+    });
+    expect(
+      await f.service.setMergeWhenReady(
+        windowId,
+        { kind: "enable", target, headSha: "a1" },
+        "local-window",
+        signal,
+      ),
+    ).toEqual({ status: "unavailable", reason: "disconnected" });
+    expect(f.forge.readCiLogs).not.toHaveBeenCalled();
+    expect(f.forge.planCiRerun).not.toHaveBeenCalled();
+    expect(f.forge.readAutoMergeSettings).not.toHaveBeenCalled();
+    expect(f.forge.enableAutoMerge).not.toHaveBeenCalled();
   });
 
   it("refuses CI reads and reruns for a thread that is archived or gone", async () => {

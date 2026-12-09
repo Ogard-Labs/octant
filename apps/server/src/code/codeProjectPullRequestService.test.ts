@@ -963,7 +963,7 @@ describe("CodeProjectPullRequestService", () => {
       expect.any(AbortSignal),
     );
     expect(service.mergedPullRequestsForThread(String(threadId), () => true)).toEqual([
-      { baseRepository: "octant/octant", number: 11 },
+      { host: "github.com", baseRepository: "octant/octant", number: 11 },
     ]);
     expect(
       service.mergedPullRequestsForThread("20000000-0000-4000-8000-0000000000ff", () => true),
@@ -2454,6 +2454,11 @@ describe("CodeProjectPullRequestService", () => {
   it("reads the signed-in viewer login from the pull request detail port and fails closed when unavailable", async () => {
     const observeViewerLogin = vi.fn(async () => "  henrik  ");
     const { service } = serviceFixture({ observeViewerLogin });
+    // Before the Project's host is resolved, no host is asked.
+    expect(
+      await service.observeViewerLogin(projectA, new AbortController().signal),
+    ).toBeUndefined();
+    await service.resolveRepositoryHost(projectA);
     expect(await service.observeViewerLogin(projectA, new AbortController().signal)).toBe("henrik");
 
     const aborted = new AbortController();

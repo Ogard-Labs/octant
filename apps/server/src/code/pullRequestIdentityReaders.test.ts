@@ -822,7 +822,7 @@ describe("pull request readers use the single forge identity owner", () => {
     expect(merges()).toEqual([]);
     forge.repo.pullRequests.set(42, defaultPr({ state: "MERGED" }));
     await pullRequestService.refresh(windowId, { kind: "refresh-all" }, signal);
-    expect(merges()).toEqual([{ baseRepository: "acme/app", number: 42 }]);
+    expect(merges()).toEqual([{ host: "github.com", baseRepository: "acme/app", number: 42 }]);
   });
 
   it("keeps an unlinked pull request off the thread across a repository rename, until the thread touches it again", async () => {

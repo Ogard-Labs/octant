@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseGithubRemote } from "./githubRemoteIdentity";
+import { parseGithubRemote, remoteHostOf } from "./githubRemoteIdentity";
 
 describe("GitHub remote identity", () => {
   it("resolves HTTPS, SCP-style, and ssh:// github.com remotes to owner and repository", () => {
@@ -119,5 +119,45 @@ describe("GitHub remote identity", () => {
       status: "unconnected",
     });
     expect(parseGithubRemote("https://ghe.com/acme/app.git")).toEqual({ status: "unconnected" });
+  });
+  it("offers no sign-in to a look-alike of github.com or an SSH alias, unless gh is signed in to it", () => {
+    for (const remote of [
+      "https://github.com.evil.com/acme/app.git",
+      "git@github.com.evil.com:acme/app.git",
+      "git@github.com-work:acme/app.git",
+      "ssh://git@github.com-work/acme/app.git",
+      "https://github.acme.example-alias/acme/app.git",
+    ]) {
+      expect(parseGithubRemote(remote)).toEqual({ status: "unconnected" });
+    }
+    expect(
+      parseGithubRemote("git@github.com-work:acme/app.git", new Set(["github.com-work"])),
+    ).toEqual({
+      status: "resolved",
+      identity: { host: "github.com-work", owner: "acme", name: "app" },
+    });
+    expect(parseGithubRemote("https://api.github.com/acme/app")).toEqual({
+      status: "resolved",
+      identity: { host: "api.github.com", owner: "acme", name: "app" },
+    });
+  });
+
+  it("leaves a trailing-dot or internationalised look-alike host unconnected", () => {
+    expect(parseGithubRemote("https://github.com./acme/app.git")).toEqual({
+      status: "unconnected",
+    });
+    expect(parseGithubRemote("git@github.com.:acme/app.git")).toEqual({ status: "unconnected" });
+    expect(parseGithubRemote("https://gíthub.com/acme/app.git")).toEqual({ status: "unconnected" });
+    expect(parseGithubRemote("https://github.xn--p1ai/acme/app.git")).toEqual({
+      status: "resolved",
+      identity: { host: "github.xn--p1ai", owner: "acme", name: "app" },
+    });
+  });
+
+  it("names the host of a remote that is not connected", () => {
+    expect(remoteHostOf("https://ghe.example.com:8443/acme/app.git")).toBe("ghe.example.com:8443");
+    expect(remoteHostOf("git@ghe.example.com:acme/app.git")).toBe("ghe.example.com");
+    expect(remoteHostOf("https://token@ghe.example.com/acme/app.git")).toBeUndefined();
+    expect(remoteHostOf("/srv/git/app.git")).toBeUndefined();
   });
 });

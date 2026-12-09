@@ -1650,7 +1650,11 @@ export interface CodeOperationServiceOptions {
    * The GitHub host a Project's repository lives on, resolved from its
    * remotes. Absent, or before the Project resolves: github.com.
    */
-  readonly repositoryHost?: (projectId: CodeThread["projectId"]) => Promise<string>;
+  /**
+   * The Project's repository host; undefined when it does not resolve, and no
+   * forge is asked for it. Absent: github.com.
+   */
+  readonly repositoryHost?: (projectId: CodeThread["projectId"]) => Promise<string | undefined>;
   /**
    * Enterprise hosts the person's `gh` is signed in to, so a checkout whose
    * only remote is on one counts as having a GitHub remote.
@@ -6330,10 +6334,12 @@ export class CodeOperationService {
         )
           continue;
         const signal = stepSignal?.() ?? new AbortController().signal;
+        const commentHost = await this.#repositoryHost(thread.projectId);
+        if (commentHost === undefined) continue;
         const matches = await untilAborted(
           signal,
           this.#ownMatchingComments(
-            { ...step.pullRequest, host: await this.#repositoryHost(thread.projectId) },
+            { ...step.pullRequest, host: commentHost },
             step.commentDigest,
             step.reviewThreadId,
             signal,
@@ -7456,12 +7462,10 @@ export class CodeOperationService {
       new AbortController().signal,
       checkoutId,
     );
-    if (located?.status === "found") {
-      const thread = this.#options.authority.readThread(threadId);
-      const target = pullRequestTargetOf(
-        located.pullRequest,
-        thread === undefined ? "github.com" : await this.#repositoryHost(thread.projectId),
-      );
+    const thread = this.#options.authority.readThread(threadId);
+    const host = thread === undefined ? undefined : await this.#repositoryHost(thread.projectId);
+    if (located?.status === "found" && host !== undefined) {
+      const target = pullRequestTargetOf(located.pullRequest, host);
       if (target !== undefined)
         return { status: "found", pullRequest: located.pullRequest, target };
     }
@@ -7634,10 +7638,12 @@ export class CodeOperationService {
     const lookup =
       splitRepositoryName(pr.baseRepository) ??
       splitRepositoryName(thread.deliveryTarget.proposedBaseRepository);
+    const host = await this.#repositoryHost(thread.projectId);
+    if (host === undefined) return;
     await this.#options.pullRequestLinks
       .recordObservation({
         projectId: thread.projectId,
-        host: await this.#repositoryHost(thread.projectId),
+        host,
         repositoryOwner: repo.owner,
         repositoryName: repo.name,
         ...(lookup !== undefined &&
@@ -7659,8 +7665,10 @@ export class CodeOperationService {
       .catch(() => undefined);
   }
 
-  async #repositoryHost(projectId: CodeThread["projectId"]): Promise<string> {
-    return (await this.#options.repositoryHost?.(projectId)) ?? "github.com";
+  async #repositoryHost(projectId: CodeThread["projectId"]): Promise<string | undefined> {
+    return this.#options.repositoryHost === undefined
+      ? "github.com"
+      : await this.#options.repositoryHost(projectId);
   }
 
   /** github.com, a recognised GitHub host, or an Enterprise host `gh` admits. */

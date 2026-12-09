@@ -469,7 +469,7 @@ import {
   createServerRepositoryTests,
   type ServerRepositoryTests,
 } from "../serverProjects/serverTests";
-import { serverPullRequestRepository } from "../serverProjects/serverWorktrees";
+import { serverPullRequestTarget } from "../serverProjects/serverWorktrees";
 import { ServerRuntimeRecords } from "../serverProjects/serverRuntimeRecords";
 import { privateListenerHostId } from "../remote/privateListenerHostIdentity";
 
@@ -800,6 +800,25 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
     personMemoryAccess,
     octantInstructions,
   } = deps;
+  /**
+   * A thread's pull-request repository with its host, from one source; undefined
+   * when that host does not resolve, so nothing reaches github.com for a
+   * repository that lives elsewhere.
+   */
+  const pullRequestTargetOnHost = async (
+    thread: Parameters<typeof serverPullRequestTarget>[1],
+  ): Promise<{ readonly repository: string; readonly host: string } | undefined> => {
+    const target = await serverPullRequestTarget(
+      { store: serverProjectStore, connection: serverConnection },
+      thread,
+      githubAdmittedHosts.current(),
+    );
+    const host =
+      target.source === "remote"
+        ? target.host
+        : await projectPullRequestService.resolveRepositoryHost(thread.projectId);
+    return host === undefined ? undefined : { repository: target.repository, host };
+  };
   return Effect.gen(function* () {
     const readCodeTranscript = (
       targetThreadId: CodeThreadId,
@@ -3018,20 +3037,22 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
                 link.headBranch !== undefined &&
                 link.headBranch === thread.deliveryTarget.branchIntent,
             ) ?? (threadLinks.length === 1 ? threadLinks[0] : undefined);
-          const baseRepository =
+          // Host and repository come from one source: the link, the
+          // thread's delivery remote, or the Project the thread proposes.
+          const target =
             matchingLink !== undefined
-              ? `${matchingLink.repositoryOwner}/${matchingLink.repositoryName}`
-              : await serverPullRequestRepository(
-                  { store: serverProjectStore, connection: serverConnection },
-                  thread,
-                );
+              ? {
+                  repository: `${matchingLink.repositoryOwner}/${matchingLink.repositoryName}`,
+                  host: matchingLink.host,
+                }
+              : await pullRequestTargetOnHost(thread);
+          if (target === undefined) return undefined;
+          const baseRepository = target.repository;
           const owner = matchingLink?.headOwner ?? baseRepository.split("/")[0];
           if (owner === undefined || owner.length === 0) return undefined;
           return {
             authorization: "confirmed-delivery-target",
-            host:
-              matchingLink?.host ??
-              (await projectPullRequestService.resolveRepositoryHost(thread.projectId)),
+            host: target.host,
             baseRepository,
             baseBranch: thread.deliveryTarget.proposedBaseBranch,
             head: `${owner}:${thread.deliveryTarget.branchIntent}`,
@@ -3381,7 +3402,7 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
                 ? undefined
                 : {
                     state: "merged",
-                    url: `https://${await projectPullRequestService.resolveRepositoryHost(thread.projectId)}/${merged.baseRepository}/pull/${String(merged.number)}`,
+                    url: `https://${merged.host}/${merged.baseRepository}/pull/${String(merged.number)}`,
                     number: merged.number,
                     baseRepository: merged.baseRepository,
                   };
@@ -3755,9 +3776,11 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
       wakes: coordinatorWakes,
       observePullRequest: async (target, readOptions) => {
         if (pullRequestSwitchForge === undefined) return { status: "unavailable" };
+        const host = await projectPullRequestService.resolveRepositoryHost(target.projectId);
+        if (host === undefined) return { status: "unavailable" };
         return await pullRequestSwitchForge.observePullRequestCondition(
           {
-            host: await projectPullRequestService.resolveRepositoryHost(target.projectId),
+            host,
             owner: target.repositoryOwner,
             name: target.repositoryName,
             number: target.number,
@@ -4441,17 +4464,11 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
     pullRequestExtendedPort = createPullRequestExtendedPort({
       readThread: (threadId) => persistence.readCodeThread(threadId),
       resolveRepository: async (thread) => {
-        const repo = await serverPullRequestRepository(
-          { store: serverProjectStore, connection: serverConnection },
-          thread,
-        );
-        const [owner, name] = repo.split("/");
+        const target = await pullRequestTargetOnHost(thread);
+        if (target === undefined) return undefined;
+        const [owner, name] = target.repository.split("/");
         return owner !== undefined && name !== undefined && owner !== "local"
-          ? {
-              host: await projectPullRequestService.resolveRepositoryHost(thread.projectId),
-              owner,
-              name,
-            }
+          ? { host: target.host, owner, name }
           : undefined;
       },
       refreshBoard: (windowId, projectId, signal) =>

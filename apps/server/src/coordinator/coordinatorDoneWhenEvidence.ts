@@ -32,7 +32,8 @@ export interface CoordinatorThreadDoneEvidencePorts {
   readonly readCheckout: (checkoutId: CodeThread["checkoutId"]) => CodeCheckoutIdentity | undefined;
   readonly projectExists: (projectId: CodeThread["projectId"]) => boolean;
   /** The GitHub host the Project's repository lives on; github.com when absent. */
-  readonly repositoryHost?: (projectId: CodeThread["projectId"]) => Promise<string>;
+  /** The Project's repository host; undefined when it does not resolve. Absent: github.com. */
+  readonly repositoryHost?: (projectId: CodeThread["projectId"]) => Promise<string | undefined>;
   readonly resolveCheckoutRoot: (
     thread: CodeThread,
     checkout: CodeCheckoutIdentity,
@@ -151,10 +152,13 @@ export function createCoordinatorThreadDoneEvaluator(
         if (ports.observePullRequest === undefined) return { status: "unavailable" };
         const thread = ports.readThread(threadId);
         const targetRepo = splitRepositoryName(deliveryTarget.proposedBaseRepository);
+        if (thread === undefined) return { status: "unavailable" };
         const host =
-          thread === undefined
+          ports.repositoryHost === undefined
             ? "github.com"
-            : ((await ports.repositoryHost?.(thread.projectId)) ?? "github.com");
+            : await ports.repositoryHost(thread.projectId);
+        // A Project that resolves to no host is never read on github.com.
+        if (host === undefined) return { status: "unavailable" };
         const candidates: Array<{
           readonly owner: string;
           readonly name: string;
