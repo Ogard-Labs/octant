@@ -330,6 +330,12 @@ export function codeThreadSecrets(
     readonly operationId?: string | undefined;
     /** A routine's turn has nobody at a window to answer a card. */
     readonly routineRun: boolean;
+    /**
+     * True only for local host-owned coordinator/worker starts, wakes, and
+     * continuations (never routines, peer-member thread actions, PR review
+     * wakes, or benchmarks).
+     */
+    readonly coordinatorHostTurn?: boolean | undefined;
     readonly hasHandleConsumer?:
       | ((purpose: ThreadSecretPurpose | undefined) => boolean)
       | undefined;
@@ -343,7 +349,8 @@ export function codeThreadSecrets(
     const now = input.readThread();
     return now !== undefined &&
       !lifetime.signal.aborted &&
-      (facts.windowCurrent(windowId) || isCoordinatorHostTurn(windowId, now)) &&
+      (facts.windowCurrent(windowId) ||
+        (input.coordinatorHostTurn === true && isCoordinatorHostTurn(windowId, now))) &&
       now.lifecycle === "active" &&
       String(now.projectId) === String(thread.projectId) &&
       String(now.checkoutId) === String(thread.checkoutId) &&

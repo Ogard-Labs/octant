@@ -38,7 +38,6 @@ import {
   redactDiagnosticText,
   subagentReasoningValues,
 } from "@octant/domain";
-import { MAX_LEAD_STEER_MESSAGE_LENGTH } from "./agentRunSessionRuntime";
 import type {
   ExternalContentIngestionResult,
   RecordExternalContentIngestionInput,
@@ -382,6 +381,10 @@ export interface AgentRunDelegationRouting {
     decision: NativeHarnessRouteDecision,
   ) => void;
 }
+
+export const LEAD_STEER_PREFIX = "[From parent lead]\n\n";
+export const MAX_STEER_DELIVERED_LENGTH = 4096;
+export const MAX_LEAD_STEER_MESSAGE_LENGTH = MAX_STEER_DELIVERED_LENGTH - LEAD_STEER_PREFIX.length;
 
 export interface AgentRunDelegationOptions {
   readonly admission: AgentRunControlAdmissionDependencies;

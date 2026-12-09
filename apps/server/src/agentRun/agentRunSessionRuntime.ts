@@ -42,15 +42,12 @@ import {
   type ProviderApprovalCall,
 } from "@octant/contracts";
 import { accumulateTurnUsage, defaultAgentRunAuthorityCeilingForMode } from "@octant/domain";
-
-export const LEAD_STEER_PREFIX = "[From parent lead]\n\n";
-export const MAX_STEER_DELIVERED_LENGTH = 4096;
-export const MAX_LEAD_STEER_MESSAGE_LENGTH = MAX_STEER_DELIVERED_LENGTH - LEAD_STEER_PREFIX.length;
 import {
   AgentRunPolicyRejected,
   clampAgentRunAuthority,
   effectiveAgentRunExecutionTarget,
 } from "@octant/domain/agent-run-policy";
+import { LEAD_STEER_PREFIX, MAX_STEER_DELIVERED_LENGTH } from "./agentRunDelegation";
 import type { ProviderConnection, ProviderDriver } from "@octant/provider-sdk/driver";
 import { Cause, Deferred, Effect, Exit, Fiber, Option, Scope, Stream } from "effect";
 import {

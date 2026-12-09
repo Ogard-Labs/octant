@@ -320,9 +320,12 @@
     item), including a decline reason the agent's runtime took. That message is never read for a value; the agent is told one was
     sent, and where the runtime does not steer it, it is the next turn. The agent asks with `octant_request_secret` in a Code
     or Work turn started at a window here or at a device this host's person
-    paired at Full, in a non-routine host-started turn on a coordinator or
-    worker thread (worker starts, wakes, and continuations — never a routine
-    run), and in an attended Code or Work child run outside
+    paired at Full, in a local host-started turn on a coordinator or worker
+    thread (worker starts, coordinator/worker wakes, child and side-task
+    deliveries, plan/worktree/restart continuations, and usage-limit resumes —
+    never a routine run, peer-member thread action, automated PR
+    review/auto-merge wake, or benchmark), and in an attended Code or Work child
+    run outside
     Plan (where the card appears on the parent thread and Needs you labelled
     for the subagent, granted secrets stay isolated to the child's run id and
     revoke when the child settles or loses authority, journal records stay on

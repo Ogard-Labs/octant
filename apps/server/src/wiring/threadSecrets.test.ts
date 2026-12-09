@@ -377,11 +377,24 @@ describe("coordinator workers and attended children", () => {
       readThread: () => worker,
       folders: ["/project"],
       routineRun: false,
+      coordinatorHostTurn: true,
     });
     expect(workerOps).toBeDefined();
     workerOps?.close();
 
-    // A routine run on a coordinator worker is still refused.
+    // A non-admitted host-scope turn (e.g. a peer-member thread action) on a
+    // coordinator worker stays refused.
+    expect(
+      codeThreadSecrets(facts, {
+        windowId: ROUTINE_HOST_SCOPE_ID,
+        thread: worker,
+        readThread: () => worker,
+        folders: ["/project"],
+        routineRun: false,
+      }),
+    ).toBeUndefined();
+
+    // A routine run on a coordinator worker is still refused even if flagged.
     expect(
       codeThreadSecrets(facts, {
         windowId: ROUTINE_HOST_SCOPE_ID,
@@ -389,6 +402,7 @@ describe("coordinator workers and attended children", () => {
         readThread: () => worker,
         folders: ["/project"],
         routineRun: true,
+        coordinatorHostTurn: true,
       }),
     ).toBeUndefined();
 
@@ -401,6 +415,7 @@ describe("coordinator workers and attended children", () => {
         readThread: () => ordinary,
         folders: ["/project"],
         routineRun: false,
+        coordinatorHostTurn: true,
       }),
     ).toBeUndefined();
   });

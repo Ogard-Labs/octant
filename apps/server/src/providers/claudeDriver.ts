@@ -1849,6 +1849,12 @@ interface SessionState {
   reportsSessionState: boolean;
   /** Active-turn steers sent since the last held completion, waiting to fold or start a follow-on turn. */
   pendingMidTurnSteers: number;
+  /**
+   * Mid-turn steers whose `UserPromptSubmit` hook already fired (proving they
+   * started a follow-on turn rather than folding) before the driver opened
+   * that turn.
+   */
+  startedSteerTurns: number;
   heldTurn?: ClaudeHeldTurn | undefined;
   /** The person's turn's latest usage report as published, for a held turn to build on. */
   turnUsage?: ClaudeUsageEvent | undefined;
@@ -1965,10 +1971,17 @@ interface ClaudeHeldTurn {
   /**
    * A steer was delivered while a turn was running, so a follow-on turn that
    * starts before the runtime goes `idle` answers it as `person-message`; once
-   * the runtime goes `idle`, the steer folded into the finished turn and this
-   * flag clears so later background wakes still count as background work.
+   * the runtime goes `idle` without a pending `UserPromptSubmit` match, the
+   * steer folded into the finished turn and this flag clears so later
+   * background wakes still count as background work.
    */
   midTurnSteer: boolean;
+  /**
+   * `UserPromptSubmit` already matched a mid-turn steer, so a follow-on turn
+   * is guaranteed to arrive even if a stale `session-state: idle` from the
+   * previous result reaches the driver first.
+   */
+  awaitingSteerTurn: boolean;
   /**
    * What the person's turn used up to the last result, the runtime's earlier
    * turns included. Each runtime turn counts only its own requests and cost,
@@ -3613,6 +3626,8 @@ function makeConnection(
     ) => {
       const previous = state.context;
       if (previous === undefined) return;
+      const awaitingSteerTurn = state.startedSteerTurns > 0;
+      if (awaitingSteerTurn) state.startedSteerTurns -= 1;
       const { sequence, occurredAt: _unsent, ...completion } = completed;
       state.heldTurn = {
         completion,
@@ -3622,7 +3637,8 @@ function makeConnection(
         runtimeTurnOpen: false,
         runtimeTurns: state.heldTurn?.runtimeTurns ?? 0,
         steered: false,
-        midTurnSteer,
+        midTurnSteer: midTurnSteer || awaitingSteerTurn,
+        awaitingSteerTurn,
         usageBase: state.turnUsage,
       };
       state.context = continueEventContext(state, previous, previous.claudeSessionId, sequence);
@@ -3633,6 +3649,7 @@ function makeConnection(
       state.turnUsage = undefined;
       state.startedBackgroundWork = false;
       state.pendingMidTurnSteers = 0;
+      state.startedSteerTurns = 0;
       state.runtimeTurn = undefined;
       const context = state.context;
       if (context === undefined) return;
@@ -3664,6 +3681,7 @@ function makeConnection(
       if (
         held === undefined ||
         held.runtimeTurnOpen ||
+        held.awaitingSteerTurn ||
         (!state.outlivesTurn && state.backgroundTasks.size > 0) ||
         !held.idle
       ) {
@@ -3671,15 +3689,27 @@ function makeConnection(
       }
       releaseHeldTurn(state, held);
     };
+    const noteSteerStartedTurn = (state: SessionState) => {
+      if (state.terminal || state.released) return;
+      if (state.heldTurn !== undefined && !state.heldTurn.runtimeTurnOpen) {
+        state.heldTurn.midTurnSteer = true;
+        state.heldTurn.awaitingSteerTurn = true;
+        state.heldTurn.idle = false;
+        return;
+      }
+      state.startedSteerTurns += 1;
+    };
     /**
      * Delivers a person's message into a held turn (maintainer decision,
-     * 2026-11-14: a held turn takes messages rather than refusing them). The
-     * runtime answers it in a turn of its own, which is folded into the
-     * person's turn as any runtime turn is, opened as `person-message`, so the
-     * held completion waits for that answer. A message sent while a turn
-     * the runtime started is still open marks nothing: that turn was opened
-     * and counted as background work, and marking the next one would label
-     * a later background start as the person's and leave it uncounted.
+     * 2026-11-14: a held turn takes messages rather than refusing them). When
+     * the held turn is idle, the runtime answers it in a turn opened as
+     * `person-message` (never counted) and the held completion waits for that
+     * answer. When a runtime turn is already open and the runtime reports
+     * `session-state`, the message is tracked as a mid-turn steer: if it runs
+     * as a follow-on turn before `idle` (or matches `UserPromptSubmit`), that
+     * turn opens as `person-message`; if it folds into the open turn and the
+     * runtime goes `idle`, the steer flag clears so later background wakes
+     * remain labelled and counted as `background-task`.
      */
     const steerHeldTurn = (state: SessionState, held: ClaudeHeldTurn, text: string) => {
       const midTurn = held.runtimeTurnOpen;
@@ -3691,7 +3721,16 @@ function makeConnection(
       }
       held.idle = false;
       return state.query
-        .send({ text, keepAppTools: true, ...(midTurn ? { midTurnSteer: true } : {}) })
+        .send({
+          text,
+          keepAppTools: true,
+          ...(midTurn
+            ? {
+                midTurnSteer: true,
+                onSteerStartedTurn: () => noteSteerStartedTurn(state),
+              }
+            : {}),
+        })
         .pipe(
           Effect.as("steered" as const),
           Effect.tapError(() =>
@@ -3712,6 +3751,7 @@ function makeConnection(
       const trigger = held.steered || held.midTurnSteer ? "person-message" : "background-task";
       held.steered = false;
       held.midTurnSteer = false;
+      held.awaitingSteerTurn = false;
       // A runtime that keeps waking itself ends with the person's turn: the
       // completion goes out, and the session, with its background work, is
       // stopped rather than left running turns nobody reads. The count is
@@ -3775,9 +3815,11 @@ function makeConnection(
         overflowed: false,
         opened: deferred<boolean>(),
       };
+      const trigger = state.startedSteerTurns > 0 ? "person-message" : "background-task";
+      if (state.startedSteerTurns > 0) state.startedSteerTurns -= 1;
       publish({
         kind: "runtime-turn-started",
-        trigger: "background-task",
+        trigger,
         instanceId: options.instanceId,
         sessionId: state.sessionId,
         correlationId: state.correlationId,
@@ -3846,7 +3888,7 @@ function makeConnection(
         if (held !== undefined) {
           if (message.state === "idle") {
             held.idle = true;
-            held.midTurnSteer = false;
+            if (!held.awaitingSteerTurn) held.midTurnSteer = false;
             settleHeldTurn(state);
           } else if (!held.runtimeTurnOpen) {
             openRuntimeTurn(state, held);
@@ -3922,7 +3964,7 @@ function makeConnection(
           });
           return;
         }
-        const holdForSteer = state.pendingMidTurnSteers > 0;
+        const holdForSteer = state.pendingMidTurnSteers > 0 || state.startedSteerTurns > 0;
         const holdForBackground =
           !state.outlivesTurn &&
           (state.heldTurn !== undefined ||
@@ -3933,7 +3975,7 @@ function makeConnection(
           state.pendingTurns > 0 &&
           (holdForSteer || holdForBackground)
         ) {
-          const wasSteered = state.pendingMidTurnSteers > 0;
+          const wasSteered = state.pendingMidTurnSteers > 0 || state.startedSteerTurns > 0;
           state.pendingMidTurnSteers = 0;
           holdTurn(state, mapped.event, wasSteered);
           continue;
@@ -5568,6 +5610,7 @@ function makeConnection(
           startedBackgroundWork: false,
           reportsSessionState: false,
           pendingMidTurnSteers: 0,
+          startedSteerTurns: 0,
           outlivesTurn: input.outlivesTurn === true && input.singleUse !== true,
           runtimeIdle: true,
           backgroundWatchers: new Set(),
@@ -5817,6 +5860,13 @@ function makeConnection(
           return Effect.succeed("unsupported" as const);
         }
         if (state.heldTurn !== undefined) {
+          if (
+            state.heldTurn.runtimeTurnOpen &&
+            state.backgroundTasks.size === 0 &&
+            state.query.isResultSettling?.() === true
+          ) {
+            return Effect.succeed("unsupported" as const);
+          }
           return steerHeldTurn(state, state.heldTurn, message);
         }
         // Only an active turn whose runtime reports `session-state` accepts a
@@ -5828,20 +5878,28 @@ function makeConnection(
         if (
           state.pendingTurns === 0 ||
           !state.reportsSessionState ||
+          state.query.isResultSettling?.() === true ||
           (state.runtimeTurn !== undefined && !state.runtimeTurn.attached)
         ) {
           return Effect.succeed("unsupported" as const);
         }
         state.pendingMidTurnSteers += 1;
-        return state.query.send({ text: message, keepAppTools: true, midTurnSteer: true }).pipe(
-          Effect.as("steered" as const),
-          Effect.tapError(() =>
-            Effect.sync(() => {
-              state.pendingMidTurnSteers = Math.max(0, state.pendingMidTurnSteers - 1);
-              settleHeldTurn(state);
-            }),
-          ),
-        );
+        return state.query
+          .send({
+            text: message,
+            keepAppTools: true,
+            midTurnSteer: true,
+            onSteerStartedTurn: () => noteSteerStartedTurn(state),
+          })
+          .pipe(
+            Effect.as("steered" as const),
+            Effect.tapError(() =>
+              Effect.sync(() => {
+                state.pendingMidTurnSteers = Math.max(0, state.pendingMidTurnSteers - 1);
+                settleHeldTurn(state);
+              }),
+            ),
+          );
       },
       send: (input) => {
         const state = sessions.get(input.sessionId);
@@ -5856,10 +5914,13 @@ function makeConnection(
         // A message steered into a held turn goes in as text alone, so one
         // that carries images is refused rather than sent without them.
         if (state.heldTurn !== undefined && input.attachments.length > 0) {
+          const heldForBackground = state.backgroundTasks.size > 0 || state.startedBackgroundWork;
           return Effect.fail(
             failure(
               "unavailable",
-              "Claude is still finishing background work in this turn. Send the images once the turn ends.",
+              heldForBackground
+                ? "Claude is still finishing background work in this turn. Send the images once the turn ends."
+                : "Claude is still finishing the steered message in this turn. Send the images once the turn ends.",
             ),
           );
         }

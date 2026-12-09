@@ -1252,6 +1252,7 @@ export function startOctantServer(
       workArtifactProjection,
       workThreadProjection,
     });
+    let hasUnattendedHostTurn: ((threadId: string) => boolean) | undefined;
     const {
       browserCredentialUseService,
       browserSessionGrants,
@@ -1302,6 +1303,7 @@ export function startOctantServer(
       shellService,
       windowAuthorityStore,
       workThreadProjection,
+      hasUnattendedHostTurn: (threadId) => hasUnattendedHostTurn?.(threadId) === true,
     });
     const {
       androidToolchainService,
@@ -1538,6 +1540,8 @@ export function startOctantServer(
       threadMentionService: (): ThreadMentionService => threadMentionService,
       threadOutsideContentMarks,
     });
+    hasUnattendedHostTurn = (threadId) =>
+      codeOperationRuntime?.hasUnattendedHostTurn?.(threadId) === true;
     // Octant Shield's decisions show on the transcript beside the tool rows:
     // a Code thread's operation, or a Work thread's running turn, which takes
     // a decision only when it carries the call it was for. The runtimes that
@@ -3021,91 +3025,96 @@ export function startOctantServer(
     });
     // One credential tool, composed from two sides that each keep their own
     // authority check: registered integration operations and saved commands.
-    contributeCodeTools(({ windowId, thread, readThread, folders, operationId, routineRun }) => {
-      const providerVersion = persistence.readProviderInstance(thread.providerInstanceId)?.version;
-      const windowCurrent = () =>
-        windowAuthorityStore.listWindowIds().some((id) => String(id) === String(windowId));
-      return createCredentialTool({
-        secrets: codeThreadSecrets(threadSecretFacts, {
-          windowId,
-          thread,
-          readThread,
-          folders,
-          operationId,
-          routineRun: routineRun !== undefined,
-          hasHandleConsumer: codeThreadUsesHandle({
-            service: threadSecretFacts.service,
-            toolConstraints: () => readThread()?.toolConstraints ?? thread.toolConstraints ?? [],
-            desktopBound: threadDesktopDestination(thread) !== undefined,
-            // As the Code routine tool decides whether it may spend a card's handle.
-            spendsWebhookHandle:
-              routineRun === undefined &&
-              !isRoutineHostScope(windowId) &&
-              operationId !== undefined,
+    contributeCodeTools(
+      ({ windowId, thread, readThread, folders, operationId, routineRun, coordinatorHostTurn }) => {
+        const providerVersion = persistence.readProviderInstance(
+          thread.providerInstanceId,
+        )?.version;
+        const windowCurrent = () =>
+          windowAuthorityStore.listWindowIds().some((id) => String(id) === String(windowId));
+        return createCredentialTool({
+          secrets: codeThreadSecrets(threadSecretFacts, {
+            windowId,
+            thread,
+            readThread,
+            folders,
+            operationId,
+            routineRun: routineRun !== undefined,
+            coordinatorHostTurn: coordinatorHostTurn === true,
+            hasHandleConsumer: codeThreadUsesHandle({
+              service: threadSecretFacts.service,
+              toolConstraints: () => readThread()?.toolConstraints ?? thread.toolConstraints ?? [],
+              desktopBound: threadDesktopDestination(thread) !== undefined,
+              // As the Code routine tool decides whether it may spend a card's handle.
+              spendsWebhookHandle:
+                routineRun === undefined &&
+                !isRoutineHostScope(windowId) &&
+                operationId !== undefined,
+            }),
           }),
-        }),
-        registered: registeredCredentialOperations({
-          service: credentialRequests,
-          windowId: String(windowId),
-          thread,
-          readThread,
-          operations: credentialOperations,
-          windowCurrent,
-        }),
-        saved: savedCredentialCommands({
-          service: commands,
-          windowId: String(windowId),
-          threadId: String(thread.id),
-          projectId: String(thread.projectId),
-          current: () => {
-            try {
-              const current = readThread();
-              return (
-                current !== undefined &&
-                providerVersion !== undefined &&
-                persistence.readProviderInstance(current.providerInstanceId)?.enabled === true &&
-                persistence.readProviderInstance(current.providerInstanceId)?.version ===
-                  providerVersion &&
-                isCodeProviderModelAllowed(current) &&
-                windowCurrent() &&
-                isToolAllowedByAllowlist(
-                  current.toolConstraints ?? [],
-                  OCTANT_CREDENTIAL_TOOL.name,
-                ) &&
-                JSON.stringify([
-                  current.checkoutId,
-                  current.bindingRevisionId,
-                  current.providerInstanceId,
-                  current.modelId,
-                  current.profileId,
-                  current.toolConstraints,
-                ]) ===
+          registered: registeredCredentialOperations({
+            service: credentialRequests,
+            windowId: String(windowId),
+            thread,
+            readThread,
+            operations: credentialOperations,
+            windowCurrent,
+          }),
+          saved: savedCredentialCommands({
+            service: commands,
+            windowId: String(windowId),
+            threadId: String(thread.id),
+            projectId: String(thread.projectId),
+            current: () => {
+              try {
+                const current = readThread();
+                return (
+                  current !== undefined &&
+                  providerVersion !== undefined &&
+                  persistence.readProviderInstance(current.providerInstanceId)?.enabled === true &&
+                  persistence.readProviderInstance(current.providerInstanceId)?.version ===
+                    providerVersion &&
+                  isCodeProviderModelAllowed(current) &&
+                  windowCurrent() &&
+                  isToolAllowedByAllowlist(
+                    current.toolConstraints ?? [],
+                    OCTANT_CREDENTIAL_TOOL.name,
+                  ) &&
                   JSON.stringify([
-                    thread.checkoutId,
-                    thread.bindingRevisionId,
-                    thread.providerInstanceId,
-                    thread.modelId,
-                    thread.profileId,
-                    thread.toolConstraints,
-                  ]) &&
-                current.lifecycle === "active" &&
-                commandCredentialPostureAllowed(
-                  (
-                    codeOperationRuntime?.threadWithActiveTurnPosture?.(
-                      codeSessionAuthority.effectiveThread(windowId, current),
-                    ) ?? codeSessionAuthority.effectiveThread(windowId, current)
-                  ).executionPolicy,
-                ) &&
-                canAccessCodeProject(windowId, current.projectId) &&
-                String(current.projectId) === String(thread.projectId)
-              );
-            } catch {
-              return false;
-            }
-          },
-        }),
-      });
-    });
+                    current.checkoutId,
+                    current.bindingRevisionId,
+                    current.providerInstanceId,
+                    current.modelId,
+                    current.profileId,
+                    current.toolConstraints,
+                  ]) ===
+                    JSON.stringify([
+                      thread.checkoutId,
+                      thread.bindingRevisionId,
+                      thread.providerInstanceId,
+                      thread.modelId,
+                      thread.profileId,
+                      thread.toolConstraints,
+                    ]) &&
+                  current.lifecycle === "active" &&
+                  commandCredentialPostureAllowed(
+                    (
+                      codeOperationRuntime?.threadWithActiveTurnPosture?.(
+                        codeSessionAuthority.effectiveThread(windowId, current),
+                      ) ?? codeSessionAuthority.effectiveThread(windowId, current)
+                    ).executionPolicy,
+                  ) &&
+                  canAccessCodeProject(windowId, current.projectId) &&
+                  String(current.projectId) === String(thread.projectId)
+                );
+              } catch {
+                return false;
+              }
+            },
+          }),
+        });
+      },
+    );
     const admittedInputReceipt = async (
       windowId: WindowId,
       query: ConversationInputQuery,

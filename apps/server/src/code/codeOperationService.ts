@@ -1313,6 +1313,12 @@ export interface CodeOperationTurnPort {
     /** The routine run this turn was started for, from the dispatcher only. */
     readonly routineRun?: AutomationRunReference;
     /**
+     * Set only by local host-owned coordinator/worker starts, wakes, and
+     * continuations (never routines, peer-member thread actions, PR review
+     * wakes, or benchmarks).
+     */
+    readonly coordinatorHostTurn?: true;
+    /**
      * Set when what started this turn holds it without Auto (a held turn's
      * usage-limit continuation, or a recovered start, that ran without it):
      * what the running turn reads stays without Auto whatever the thread's,
@@ -1558,6 +1564,12 @@ export interface CodeOperationExecuteOptions {
    * wire command cannot carry it.
    */
   readonly routineRun?: CodeRoutineRun;
+  /**
+   * Set only by local host-owned coordinator/worker turn starts, wakes, and
+   * continuations (never routines, peer-member thread actions, PR review
+   * wakes, or benchmarks). Host-only: the wire command cannot carry it.
+   */
+  readonly coordinatorHostTurn?: true;
 }
 
 /**
@@ -2452,6 +2464,7 @@ export class CodeOperationService {
             deliveredResult(this.#providerResult(command.operationId, { state: "interrupted" })),
             options.admissionCurrent,
             options.routineRun,
+            options.coordinatorHostTurn === true && options.routineRun === undefined,
           ),
         );
       }
@@ -2923,6 +2936,7 @@ export class CodeOperationService {
                           : undefined,
                         startWithoutAuto,
                         options.pushesNamedHead === true && initiator === "agent",
+                        options.coordinatorHostTurn === true && options.routineRun === undefined,
                       );
               } catch (error) {
                 const category =
@@ -3049,6 +3063,7 @@ export class CodeOperationService {
     stopped: CodeOperationResult,
     admissionCurrent?: () => boolean,
     routineRun?: CodeRoutineRun,
+    coordinatorHostTurn = false,
   ): Promise<CodeOperationResult> {
     // A stale turn can be resumed long after the Project's provider policy
     // changed, and this path starts a real provider session. The policy admits
@@ -3124,6 +3139,7 @@ export class CodeOperationService {
         false,
         undefined,
         recordedTurnAutoApprove(frames) === false,
+        coordinatorHostTurn && routineRun === undefined,
       );
       // Stopped before the runtime took it on: whatever the preparation then
       // answered (the admission refusal, or a failure of its own), the start
@@ -4932,6 +4948,7 @@ export class CodeOperationService {
     connectorTransferSignal?: AbortSignal,
     withoutAuto = false,
     pushesNamedHead = false,
+    coordinatorHostTurn = false,
   ): Promise<CodeOperationResult> {
     const workingDirectory = root.workingDirectory ?? root.checkoutRoot;
     // What this request journals on another operation (a Stop's marker or an
@@ -5884,6 +5901,7 @@ export class CodeOperationService {
           includeProductFeedback,
           connectorTransferSignal,
           withoutAuto,
+          coordinatorHostTurn && routineRun === undefined,
         );
       case "answer-provider-input":
         return this.#providerInput(command, thread, root.checkoutRoot, initiator);
@@ -8003,6 +8021,7 @@ export class CodeOperationService {
     connectorTransferSignal?: AbortSignal,
     /** The turn runs without Auto whatever its thread's, for its whole run. */
     withoutAuto = false,
+    coordinatorHostTurn = false,
   ): Promise<CodeOperationResult> {
     // `thread` carries the level this turn runs at: the composer's, a
     // recorded start's, or a Strict coordinator's Plan, clamped to the
@@ -8384,6 +8403,9 @@ export class CodeOperationService {
       ...(admissionCurrent === undefined ? {} : { admissionCurrent }),
       ...(connectorTransferSignal === undefined ? {} : { connectorTransferSignal }),
       ...(routineRun === undefined ? {} : { routineRun }),
+      ...(coordinatorHostTurn && routineRun === undefined
+        ? { coordinatorHostTurn: true as const }
+        : {}),
       // A message is delivered when a provider has it, not when the turn was
       // taken on: the runtime launches after this call returns, and a host
       // that stopped in between would have journaled a delivery, dropped the

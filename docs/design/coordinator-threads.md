@@ -153,13 +153,16 @@ make changes itself.
   2026-11-15; [Workspace: Coordinators](workspace.md#coordinators)). A worker is
   still an ordinary Code thread on its own worktree, with its own delivery
   target, review, and Done, and a person can open, stop, or archive it from the
-  panel or from the worker itself. On non-routine host-started turns of a
-  coordinator or worker thread (worker starts, wakes, and continuations — never
-  scheduled or webhook routine runs), the thread may open `octant_request_secret`
-  cards (answered from any local window for that Project, Needs you, the
-  coordinator's Worker requests stack, or a person-paired Full device) and use
-  signed-in `octant_browser` (`sign-in`, `type-secret`, and stored profiles;
-  page scripts stay refused on host-scope turns).
+  panel or from the worker itself. On local host-started turns of a
+  coordinator or worker thread (worker starts, coordinator/worker wakes, child
+  and side-task deliveries, plan/worktree/restart continuations, and
+  usage-limit resumes — never scheduled or webhook routine runs, peer-member
+  thread actions, automated PR review/auto-merge wakes, or benchmarks), the
+  thread may open `octant_request_secret` cards (answered from any local window
+  for that Project, Needs you, the coordinator's Worker requests stack, or a
+  person-paired Full device) and use signed-in `octant_browser` (`sign-in`,
+  `type-secret`, and stored profiles; page scripts, saved-flow custody, and
+  recorded sessions stay refused on host-scope turns).
 
 Rationale: a thread that may start other threads without asking, whose context
 keeps growing and keeps reading what its workers wrote, is the worst place to
