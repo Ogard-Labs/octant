@@ -7,6 +7,7 @@ import {
   decodeWindowId,
   type MovedThreadReference,
   type ThreadMoveStartRequest,
+  type EventActor,
 } from "@octant/contracts";
 import { decodeAgentRunParentThreadId } from "@octant/contracts/agent-run";
 import { LOCAL_HOST_ID } from "@octant/contracts/host";
@@ -874,10 +875,17 @@ describe("a move the thread's agent asks for", () => {
     folders.push(folder);
     let running = true;
     const recorded: string[] = [];
+    // Who each change names in the journal; undefined is this host.
+    const recordedActors: Array<EventActor | undefined> = [];
     const state = createThreadMoveStateStore(folder);
     const requests = new ThreadMoveRequests({
       state,
-      record: { moveRequested: (input) => recorded.push(input.change) },
+      record: {
+        moveRequested: (input) => {
+          recorded.push(input.change);
+          recordedActors.push(input.actor);
+        },
+      },
       members: () => [OFFICE],
       selfMemberId: () => "self",
       now: Date.now,
@@ -932,6 +940,7 @@ describe("a move the thread's agent asks for", () => {
       start,
       redeem,
       recorded,
+      recordedActors,
       endTurn: () => {
         running = false;
       },
@@ -1292,7 +1301,9 @@ describe("a move the thread's agent asks for", () => {
     const host = requestedMoves();
     const asked = host.requests.request({ thread: THREAD, memberId: DESKTOP, projectId: PROJECT });
     if (asked.status !== "proposed") throw new Error("The request was refused.");
-    const start = vi.fn(async (request: ThreadMoveStartRequest) => host.moves.start(request));
+    const start = vi.fn(async (request: ThreadMoveStartRequest, actor: EventActor) =>
+      host.moves.start(request, actor),
+    );
     const routes = createThreadMoveRequestRouteHandler({
       windowAuthorityStore: {} as never,
       requests: host.requests,
@@ -1303,11 +1314,11 @@ describe("a move the thread's agent asks for", () => {
       authorizeThread: () => true,
     });
     const command = { kind: "accept", thread: THREAD, requestId: asked.requestId };
-    const from = (origin: string) => {
+    const from = (origin: string, body: unknown = command) => {
       const request = new Request("http://127.0.0.1/api/thread-move-requests/commands", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify(command),
+        body: JSON.stringify(body),
       });
       bindPrincipalRouteContext(request, {
         principal: createRemoteDevicePrincipal({
@@ -1331,10 +1342,27 @@ describe("a move the thread's agent asks for", () => {
 
     const phone = await routes(from("https://octant.invalid"));
     expect(await phone?.json()).toEqual({ status: "waiting-for-turn" });
-    expect(start).toHaveBeenCalledWith(
+    expect(start.mock.calls[0]?.[0]).toEqual(
       expect.objectContaining({ requestId: asked.requestId, timing: "after-turn" }),
     );
     expect(start.mock.calls[0]?.[0]).not.toHaveProperty("unlock");
+    // The journal records who allowed the move: the phone, never the person here.
+    const phoneActor = {
+      kind: "remote-device",
+      actorId: "33333333-3333-4333-8333-333333333333",
+      deviceId: "33333333-3333-4333-8333-333333333333",
+    };
+    expect(host.recorded.at(-1)).toBe("accepted");
+    expect(host.recordedActors.at(-1)).toEqual(phoneActor);
+
+    const declined = host.requests.request({ thread: THREAD, memberId: DESKTOP });
+    if (declined.status !== "proposed") throw new Error("The request was refused.");
+    const decline = { kind: "decline", thread: THREAD, requestId: declined.requestId };
+    expect(await (await routes(from("https://octant.invalid", decline)))?.json()).toEqual({
+      status: "declined",
+    });
+    expect(host.recorded.at(-1)).toBe("declined");
+    expect(host.recordedActors.at(-1)).toEqual(phoneActor);
     host.moves.close();
   });
 
@@ -1370,7 +1398,7 @@ describe("a move the thread's agent asks for", () => {
       windowAuthorityStore: {} as never,
       requests: host.requests,
       shownRequests: (thread) => host.moves.shownRequests(thread),
-      start: (request) => host.moves.start(request),
+      start: (request, actor) => host.moves.start(request, actor),
       arrivals: {
         limitedArrival: () => ({ moveId: "move" as never, memberId: DESKTOP, level: "ask-first" }),
         arrivalAdopted: adopted,
@@ -1428,6 +1456,11 @@ describe("a move the thread's agent asks for", () => {
       status: "adopted",
     });
     expect(adopted).toHaveBeenCalledOnce();
+    expect(adopted).toHaveBeenCalledWith(
+      expect.objectContaining({
+        actor: { kind: "remote-device", actorId: device, deviceId: device },
+      }),
+    );
     host.moves.close();
   });
 });

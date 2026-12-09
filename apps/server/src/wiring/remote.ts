@@ -3316,7 +3316,7 @@ export function wireRemote(deps: RemoteDependencies) {
     windowAuthorityStore,
     requests: threadMoveRequests,
     shownRequests: (thread) => threadMovesFromWindow.shownRequests(thread),
-    start: (request) => threadMovesFromWindow.start(request),
+    start: (request, actor) => threadMovesFromWindow.start(request, actor),
     arrivals: threadMoveJournal,
     continuations: {
       continuationOf: (threadId) => threadMoves.continuationOf(threadId),

@@ -7,6 +7,7 @@
 
 import { randomUUID } from "node:crypto";
 import {
+  type EventActor,
   HubMemberId,
   ProjectId,
   ThreadMoveRequestId,
@@ -36,6 +37,8 @@ export interface ThreadMoveRequestRecorder {
     readonly memberId?: HubMemberId;
     readonly projectId?: ProjectId;
     readonly continuation?: string;
+    /** Who accepted or declined it; absent, this host. */
+    readonly actor?: EventActor;
   }) => void;
 }
 
@@ -134,12 +137,16 @@ export class ThreadMoveRequests {
    * its card or from the move sheet: the move carries the agent's text.
    * With a request id, only that request is accepted.
    */
-  accept(thread: MovedThreadReference, requestId?: string): StoredMoveRequest | undefined {
-    return this.#close(thread, "accepted", requestId);
+  accept(
+    thread: MovedThreadReference,
+    requestId?: string,
+    actor?: EventActor,
+  ): StoredMoveRequest | undefined {
+    return this.#close(thread, "accepted", requestId, actor);
   }
 
-  decline(thread: MovedThreadReference, requestId: string): boolean {
-    return this.#close(thread, "declined", requestId) !== undefined;
+  decline(thread: MovedThreadReference, requestId: string, actor?: EventActor): boolean {
+    return this.#close(thread, "declined", requestId, actor) !== undefined;
   }
 
   /** Withdraws the thread's waiting request: replaced, or the thread is gone. */
@@ -162,11 +169,17 @@ export class ThreadMoveRequests {
     thread: MovedThreadReference,
     change: "accepted" | "declined" | "cancelled",
     requestId?: string,
+    actor?: EventActor,
   ): StoredMoveRequest | undefined {
     const request = this.pending(thread);
     if (request === undefined) return undefined;
     if (requestId !== undefined && String(request.requestId) !== requestId) return undefined;
-    this.#options.record.moveRequested({ requestId: request.requestId, thread, change });
+    this.#options.record.moveRequested({
+      requestId: request.requestId,
+      thread,
+      change,
+      ...(actor === undefined ? {} : { actor }),
+    });
     this.#save(
       this.#requests().filter((entry) => String(entry.requestId) !== String(request.requestId)),
     );

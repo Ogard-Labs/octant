@@ -8,6 +8,7 @@
 // Canonical: docs/design/hub-and-spokes.md "Moving a thread to another member".
 
 import {
+  type EventActor,
   type MovedThreadReference,
   type ThreadMoveStartOutcome,
   type ThreadMoveStartRequest,
@@ -20,8 +21,9 @@ import {
   type ThreadMoveRequestOutcome,
   type ThreadMoveRequestsRead,
 } from "@octant/contracts/thread-move-requests";
+import { eventActorForPrincipal } from "../principalEventActor";
 import {
-  authenticateRouteWindowId,
+  authenticateRoutePrincipal,
   boundPrincipalIsAgent,
   boundPrincipalIsHubIntroduced,
   boundPrincipalIsRestricted,
@@ -45,12 +47,17 @@ export interface ThreadMoveRequestRouteOptions {
   readonly shownRequests: (
     thread: MovedThreadReference,
   ) => Promise<ReadonlyArray<PendingThreadMoveRequest>>;
-  readonly start: (request: ThreadMoveStartRequest) => Promise<ThreadMoveStartOutcome>;
+  /** `actor` is who answered the card, journaled on the request it accepts. */
+  readonly start: (
+    request: ThreadMoveStartRequest,
+    actor: EventActor,
+  ) => Promise<ThreadMoveStartOutcome>;
   readonly arrivals: {
     readonly limitedArrival: (threadId: string) => LimitedArrival | undefined;
     readonly arrivalAdopted: (input: {
       readonly moveId: LimitedArrival["moveId"];
       readonly thread: MovedThreadReference;
+      readonly actor: EventActor;
     }) => void;
   };
   /** The agent's note a moved thread here carries while its first turn waits or after it was refused. */
@@ -96,12 +103,17 @@ export function createThreadMoveRequestRouteHandler(options: ThreadMoveRequestRo
       return respond({ error: "Move card request is unauthorized." }, 401, origin);
     }
     let windowId: WindowId;
+    // The journal names who answered a card: a paired device by its id, so its
+    // accept, decline or adoption is never recorded as the person here.
+    let actor: EventActor;
     try {
-      windowId = authenticateRouteWindowId({
+      const context = authenticateRoutePrincipal({
         request,
         store: options.windowAuthorityStore,
         now: (options.now ?? Date.now)(),
       });
+      windowId = context.scopeId;
+      actor = eventActorForPrincipal(context.principal);
     } catch (error) {
       return respond(
         { error: "Move card request is unauthorized." },
@@ -172,7 +184,11 @@ export function createThreadMoveRequestRouteHandler(options: ThreadMoveRequestRo
       const limited = options.arrivals.limitedArrival(command.thread.threadId);
       if (limited === undefined) return refused("no-such-request");
       try {
-        options.arrivals.arrivalAdopted({ moveId: limited.moveId, thread: command.thread });
+        options.arrivals.arrivalAdopted({
+          moveId: limited.moveId,
+          thread: command.thread,
+          actor,
+        });
       } catch {
         return respond({ error: "The thread could not be adopted." }, 503, origin);
       }
@@ -184,7 +200,7 @@ export function createThreadMoveRequestRouteHandler(options: ThreadMoveRequestRo
         : refused("no-such-request");
     }
     if (command.kind === "decline") {
-      return options.requests.decline(command.thread, String(command.requestId))
+      return options.requests.decline(command.thread, String(command.requestId), actor)
         ? respond({ status: "declined" } satisfies ThreadMoveRequestOutcome, 200, origin)
         : refused("no-such-request");
     }
@@ -200,13 +216,16 @@ export function createThreadMoveRequestRouteHandler(options: ThreadMoveRequestRo
     ) {
       return refused("no-suggestion");
     }
-    const started = await options.start({
-      thread: command.thread,
-      destinationMemberId: pending.memberId,
-      ...(pending.projectId === undefined ? {} : { destinationProjectId: pending.projectId }),
-      timing: "after-turn",
-      requestId: pending.requestId,
-    });
+    const started = await options.start(
+      {
+        thread: command.thread,
+        destinationMemberId: pending.memberId,
+        ...(pending.projectId === undefined ? {} : { destinationProjectId: pending.projectId }),
+        timing: "after-turn",
+        requestId: pending.requestId,
+      },
+      actor,
+    );
     return respond(started satisfies ThreadMoveRequestOutcome, 200, origin);
   };
 }

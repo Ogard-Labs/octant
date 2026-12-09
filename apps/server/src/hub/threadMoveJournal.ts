@@ -4,6 +4,7 @@
 // took effect is reported, never undone, when the journal cannot take it.
 
 import {
+  type EventActor,
   ActorId,
   AggregateId,
   AggregateVersion,
@@ -89,6 +90,8 @@ export interface ThreadMoveArrivals {
   readonly arrivalAdopted: (input: {
     readonly moveId: ThreadMoveId;
     readonly thread: MovedThreadReference;
+    /** Who adopted it; absent, this host. */
+    readonly actor?: EventActor;
   }) => void;
 }
 
@@ -123,6 +126,9 @@ export function createThreadMoveJournal(
     payload: unknown,
     required = false,
     eventVersion = 1,
+    // The person's own act names who allowed it: a paired device by its id.
+    // Every other step is this host's own.
+    actor: EventActor = { kind: "system", actorId: decodeActorId(options.localActorId) },
   ) => {
     const head = selectHead.get(THREAD_MOVE_AGGREGATE, moveId) as
       | { readonly aggregate_version: number }
@@ -137,7 +143,7 @@ export function createThreadMoveJournal(
             eventName: decodeEventName(eventName),
             eventVersion,
             correlationId: decodeCorrelationId(options.uuid()),
-            actor: { kind: "system", actorId: decodeActorId(options.localActorId) },
+            actor,
             occurredAt: decodeTimestamp(options.clock()),
             payload,
           },
@@ -201,12 +207,14 @@ export function createThreadMoveJournal(
         return undefined;
       }
     },
-    arrivalAdopted: (input) =>
+    arrivalAdopted: ({ actor, ...input }) =>
       append(
         String(input.moveId),
         THREAD_MOVE_EVENT_NAMES.arrivalAdopted,
         { ...input, adoptedAt: now() },
         true,
+        1,
+        actor,
       ),
     moveCommitted: (input) =>
       append(String(input.moveId), THREAD_MOVE_EVENT_NAMES.moveCommitted, {
@@ -233,11 +241,15 @@ export function createThreadMoveJournal(
         ...input,
         startedAt: now(),
       }),
-    moveRequested: (input) =>
-      append(String(input.requestId), THREAD_MOVE_EVENT_NAMES.moveRequested, {
-        ...input,
-        occurredAt: now(),
-      }),
+    moveRequested: ({ actor, ...input }) =>
+      append(
+        String(input.requestId),
+        THREAD_MOVE_EVENT_NAMES.moveRequested,
+        { ...input, occurredAt: now() },
+        false,
+        1,
+        actor,
+      ),
     keptWorktreeRemoved: (input) =>
       append(String(input.moveId), THREAD_MOVE_EVENT_NAMES.keptWorktreeRemoved, {
         ...input,

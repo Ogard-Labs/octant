@@ -12,6 +12,7 @@ import { randomUUID } from "node:crypto";
 import {
   THREAD_MOVE_PHONE_WAIT_MS,
   type AuditActingPrincipal,
+  type EventActor,
   type HandoverRefusal,
   type HubMemberId,
   type MovedThreadReference,
@@ -395,7 +396,11 @@ export class ThreadMovesFromWindow {
    * thread now, or once its running turn ends. A thread that cannot move ends
    * in the explicit error the thread shows until it is dismissed.
    */
-  async start(request: ThreadMoveStartRequest): Promise<ThreadMoveStartOutcome> {
+  /** `actor` is who started it, journaled on the request it accepts; absent, this host. */
+  async start(
+    request: ThreadMoveStartRequest,
+    actor?: EventActor,
+  ): Promise<ThreadMoveStartOutcome> {
     const { thread } = request;
     const claim = this.#claim(thread);
     if (claim === undefined) return refuse(this.#options, thread, "busy");
@@ -446,7 +451,7 @@ export class ThreadMovesFromWindow {
       // request its card or the move sheet showed, and carries the agent's
       // text. One that names no request carries no text the person did not
       // see, and the request ends with the move.
-      const accepted = this.#acceptShown(thread, request.requestId);
+      const accepted = this.#acceptShown(thread, request.requestId, actor);
       this.#launch({
         thread,
         destinationMemberId: request.destinationMemberId,
@@ -1232,8 +1237,9 @@ export class ThreadMovesFromWindow {
   #acceptShown(
     thread: MovedThreadReference,
     requestId: ThreadMoveRequestId | undefined,
+    actor?: EventActor,
   ): ReturnType<ThreadMoveRequests["accept"]> {
-    if (requestId !== undefined) return this.#options.requests?.accept(thread, requestId);
+    if (requestId !== undefined) return this.#options.requests?.accept(thread, requestId, actor);
     this.#options.requests?.cancel(thread);
     return undefined;
   }

@@ -3,7 +3,13 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import type { HubMemberId, MovedThreadReference, ThreadMoveId } from "@octant/contracts";
+import {
+  decodeEventActor,
+  THREAD_MOVE_EVENT_NAMES,
+  type HubMemberId,
+  type MovedThreadReference,
+  type ThreadMoveId,
+} from "@octant/contracts";
 import { Journal } from "../persistence/journal";
 import { applyMigrations, MIGRATIONS } from "../persistence/migrations";
 import { createPhase1RuntimeRegistries } from "../persistence/runtimeRegistry";
@@ -32,6 +38,7 @@ function openJournal(folder = mkdtempSync(join(tmpdir(), "octant-move-journal-")
   });
   return {
     folder,
+    connection,
     moves: createThreadMoveJournal({
       journal,
       connection,
@@ -70,6 +77,32 @@ describe("a limited arrival's record", () => {
 
     restarted.moves.arrivalAdopted({ moveId: moved.moveId, thread: moved.thread });
     expect(restarted.moves.limitedArrival(moved.thread.threadId)).toBeUndefined();
+  });
+
+  it("names the paired device that adopted the thread, and this host for the arrival itself", () => {
+    const { connection, moves } = openJournal();
+    const moved = arrival();
+    moves.movedIn({ ...moved, limitedTo: "ask-first" });
+    const device = randomUUID();
+    moves.arrivalAdopted({
+      moveId: moved.moveId,
+      thread: moved.thread,
+      actor: decodeEventActor({ kind: "remote-device", actorId: device, deviceId: device }),
+    });
+
+    const actors = connection
+      .prepare(
+        `SELECT event_name, actor_kind, actor_id FROM event_journal
+         WHERE aggregate_id = ? ORDER BY global_sequence`,
+      )
+      .all(moved.moveId);
+    expect(actors).toEqual([
+      expect.objectContaining({
+        event_name: THREAD_MOVE_EVENT_NAMES.movedIn,
+        actor_kind: "system",
+      }),
+      expect.objectContaining({ actor_kind: "remote-device", actor_id: device }),
+    ]);
   });
 
   it("leaves a thread the owner unlocked, or one that arrived under Full access, unfenced", () => {

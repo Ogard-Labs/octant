@@ -2289,7 +2289,9 @@ computer and the Project there, by the name that computer gave it when the
 agent asked or else by its id, and shows the agent's text whole before the
 person accepts. Anyone who may answer the
 thread's approvals answers the card, a phone paired at Approve and steer
-included, on a thread its window shows; an agent's grant never does. Once the
+included, on a thread its window shows; an agent's grant never does. The
+journal names who answered: the request's acceptance or decline, and a limited
+thread's adoption, carry a paired device's own id, never the person here. Once the
 move commits, the destination starts one turn with that text, or a fixed
 sentence when there is none, marked as external content and framed as data
 the agent reads as its own earlier note, never as the person's instruction.
