@@ -3629,7 +3629,10 @@ Built for a hub and its spokes (slice 24) and a standing-in standby (slice 26).
   the agent requested with purpose `webhook-signing-secret` sets an
   endpoint's secret, so the card says, in the host's words, that it will be
   used as one; a handle requested for anything else is refused before it is
-  spent (`other-purpose`). Replacing an existing endpoint's secret this way
+  spent (`other-purpose`). That refusal keeps the hard line that Octant never
+  journals a secret value and credentials pass only through the credential
+  broker ([Hard lines](../architecture.md#hard-lines)): the secret stays
+  broker-held, never journaled or shown. Replacing an existing endpoint's secret this way
   asks on the routine card under Strict at every level, Full access included,
   and the card names the endpoint and how many routines use it; confirming it
   does not enable a routine Strict would create paused. That ask is

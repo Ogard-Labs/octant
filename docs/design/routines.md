@@ -227,7 +227,11 @@ Chat still take no app-managed tools.
   ones, one list the entrance itself reads), a header that only proves a
   delivery (`webhook-id`, `webhook-timestamp`, `webhook-signature`,
   `x-hub-signature-256`, `x-github-delivery`, `stripe-signature`), or a
-  header or query name that marks a credential. Every other header the
+  header or query name that marks a credential. That refusal keeps two hard
+  lines ([Hard lines](../architecture.md#hard-lines)): providers report
+  capabilities honestly and fail closed, since such a condition could never
+  match, and Octant never journals a secret value, so a credential never
+  reaches a run. Every other header the
   sender sent (up to 64, each value up to 4,096 characters) and the query
   (up to 4,096 characters, the first value of a repeated name) reach the
   routine. A longer query, a longer header value, a header past the 64th
