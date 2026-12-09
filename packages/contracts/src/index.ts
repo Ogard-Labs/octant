@@ -218,6 +218,7 @@ export * from "./agentRunCreationRequest";
 export * from "./automation";
 export * from "./automationWebhookDeliveries";
 export * from "./automationEventSourceChoices";
+export * from "./automationQueryResponses";
 export * from "./automationNotifications";
 export * from "./linkedThread";
 export * from "./linkedThreadPrompt";

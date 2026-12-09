@@ -1,6 +1,7 @@
 import { Schema } from "effect";
 import { AutomationEventSourceWindow, AutomationIntegrationEventTrigger } from "./automationEvents";
 import { AutomationEventSourceChoice } from "./automationEventSourceChoices";
+import { decodeAutomationQueryResponse } from "./automationQueryResponses";
 import { describe, expect, it } from "vitest";
 import {
   AutomationDefinition,
@@ -10,7 +11,6 @@ import {
   decodeAutomationDefinition,
   decodeAutomationEvent,
   decodeAutomationQuery,
-  decodeAutomationQueryResponse,
   decodeAutomationRun,
   decodeAutomationRunReportedResult,
   decodeAutomationThreadRoutineRequest,
