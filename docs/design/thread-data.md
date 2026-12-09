@@ -858,5 +858,9 @@ under the same setting, because it holds the call's input and result.
   note from the same call replaces it and an empty one deletes it. A note is
   kept whatever `keepToolCallRecords` says, because the model reads it on
   every later turn; a purged or deleting thread keeps none. Delete and purge
-  remove the notes with the apps, host import copies them, and a Chat branch
-  or Code fork carries them under the same turn mapping as the app rows.
+  remove the notes with the apps, and a Chat branch or Code fork carries them
+  under the same turn mapping as the app rows. Host import copies them with
+  the thread; on a later import a thread that comes over takes Octant's notes
+  whole, replacing and removing Nightly's rows, because a note is revised in
+  place and add-only copying would keep stale text. A held-back thread keeps
+  its own.
