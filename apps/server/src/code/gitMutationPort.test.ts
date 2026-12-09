@@ -202,7 +202,9 @@ describe("GitMutationPort", () => {
 
     // Someone else moved the remote branch first.
     const elsewhere = join(root, "elsewhere");
-    execFileSync("git", ["clone", "--quiet", "--branch", "main", remote, elsewhere], { stdio: "ignore" });
+    execFileSync("git", ["clone", "--quiet", "--branch", "main", remote, elsewhere], {
+      stdio: "ignore",
+    });
     git(
       elsewhere,
       "-c",
