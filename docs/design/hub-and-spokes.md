@@ -1840,11 +1840,14 @@ with the level it allows, which A tells the agent; a named level is never run
 lower. Without one the helper takes the parent's level, and A lowers it once
 to the level B says its grant allows. Both level refusals hold the hard line
 that a remote client never exceeds what the person allowed. A provider's id means nothing on B, so A
-sends its kind: B runs the helper on its first turned-on provider of that kind
-in its person's order whose catalog holds the model (or, with none named, any
-model) the Project's provider policy allows, with the reasoning level as that
-model's option, and refuses (`provider-unavailable`) when none may (hard
-line: providers fail closed). A Code
+sends its kind. The grant's default profile is the provider a new thread in
+the Project starts on there, so B runs the helper on that provider, at the
+named model when its catalog holds it and the Project's provider policy allows
+it (or, with none named, its first such model), with the reasoning level as
+that model's option. A model only another provider on B offers is refused
+(`profile-not-granted`, hard line: a remote client never exceeds what the
+person allowed), and one no provider there may run is refused
+(`provider-unavailable`, hard line: providers fail closed). A Code
 helper may name no Project: A sends B the remotes of the parent's checkout
 with the Project list request, B marks each Code Project whose checkout shares
 one (`sameRepository`), and A sends the helper to the one marked Project,

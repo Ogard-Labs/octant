@@ -188,6 +188,7 @@ export type StartedThread =
         | "mode-unavailable"
         | "posture-unavailable"
         | "provider-unavailable"
+        | "profile-not-granted"
         | "start-failed";
     };
 

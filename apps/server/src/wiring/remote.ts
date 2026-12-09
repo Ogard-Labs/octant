@@ -2017,7 +2017,7 @@ export function wireRemote(deps: RemoteDependencies) {
           scope: ROUTINE_HOST_SCOPE_ID,
           helperRunRefusal: (providerInstanceId) =>
             personalSignInRefusals(providerInstanceNamed(providerInstanceId))?.refusesHelperRuns,
-          chooseProvider: (projectId, choice) => {
+          chooseProvider: (projectId, choice, instanceId) => {
             const project = persistence.readProject(projectId);
             return project === undefined
               ? undefined
@@ -2027,6 +2027,7 @@ export function wireRemote(deps: RemoteDependencies) {
                   providerOrder: persistence.readProviderDefaults().providerOrder ?? [],
                   catalogs: persistence.readProviderCatalogs?.() ?? [],
                   choice,
+                  ...(instanceId === undefined ? {} : { instanceId }),
                 });
           },
           strict: (projectId) => deps.resolveProjectStrict(String(projectId)),

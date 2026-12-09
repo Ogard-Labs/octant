@@ -91,12 +91,13 @@ export interface WorkDelegationServices {
   readonly helperRunRefusal: (providerInstanceId: string) => string | undefined;
   /**
    * This host's provider of the kind the sender named, at the model it named
-   * or the first the Project's provider policy allows. Undefined when none
-   * here may run it in the Project.
+   * or the first the Project's provider policy allows; only `instanceId`
+   * when given. Undefined when none here may run it in the Project.
    */
   readonly chooseProvider?: (
     projectId: ProjectId,
     choice: DelegationModelChoice,
+    instanceId?: string,
   ) => ChosenProvider | undefined;
   /** Whether Strict is on for the Project; there a peer's work asks first at most. */
   readonly strict?: (projectId: ProjectId) => boolean;
@@ -135,6 +136,30 @@ export interface ChosenProvider {
   readonly providerInstanceId: string;
   readonly modelId: string;
   readonly modelOptionValues?: Readonly<Record<string, string>>;
+}
+
+/**
+ * The provider a helper runs on under the grant's default profile, which is
+ * the Project's default provider here: that provider at the model the sender
+ * named, or the default itself when it named none. A model only another
+ * provider here offers is refused as outside the grant, never run on that
+ * provider instead (hard line: a remote client never exceeds what the person
+ * allowed).
+ */
+export function namedOnDefault(
+  fallback: ChosenProvider | undefined,
+  model: DelegationModelChoice | undefined,
+  choose: (choice: DelegationModelChoice, instanceId?: string) => ChosenProvider | undefined,
+):
+  | { readonly status: "chosen"; readonly provider: ChosenProvider | undefined }
+  | { readonly status: "refused"; readonly kind: "profile-not-granted" } {
+  if (model === undefined) return { status: "chosen", provider: fallback };
+  if (fallback === undefined) return { status: "chosen", provider: undefined };
+  const onDefault = choose(model, fallback.providerInstanceId);
+  if (onDefault !== undefined) return { status: "chosen", provider: onDefault };
+  return choose(model) === undefined
+    ? { status: "chosen", provider: undefined }
+    : { status: "refused", kind: "profile-not-granted" };
 }
 
 /** The Work level a delegated authority's level stands for. */
@@ -186,10 +211,11 @@ export function createWorkDelegationHost(services: WorkDelegationServices): Peer
       }
       const level = workAccessOfDelegation(input.authority.posture);
       const binding = project.bindingHistory?.at(-1);
-      const provider =
-        input.model === undefined
-          ? await defaultProvider()
-          : services.chooseProvider?.(input.projectId, input.model);
+      const chosen = namedOnDefault(await defaultProvider(), input.model, (choice, instanceId) =>
+        services.chooseProvider?.(input.projectId, choice, instanceId),
+      );
+      if (chosen.status === "refused") return chosen;
+      const provider = chosen.provider;
       if (
         binding === undefined ||
         provider === undefined ||

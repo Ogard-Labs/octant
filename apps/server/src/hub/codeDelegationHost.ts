@@ -19,7 +19,7 @@ import {
 } from "@octant/contracts";
 import { delegationPostureWithin, type DelegationProjectAuthority } from "@octant/domain";
 import { Schema } from "effect";
-import type { ChosenProvider } from "./workDelegationHost";
+import { namedOnDefault, type ChosenProvider } from "./workDelegationHost";
 import type {
   ChildReading,
   ContinuedThread,
@@ -57,12 +57,13 @@ export interface CodeDelegationServices {
   readonly helperRunRefusal: (providerInstanceId: string) => string | undefined;
   /**
    * This host's provider of the kind the sender named, at the model it named
-   * or the first the Project's provider policy allows. Undefined when none
-   * here may run it in the Project.
+   * or the first the Project's provider policy allows; only `instanceId`
+   * when given. Undefined when none here may run it in the Project.
    */
   readonly chooseProvider?: (
     projectId: ProjectId,
     choice: DelegationModelChoice,
+    instanceId?: string,
   ) => ChosenProvider | undefined;
   /** Whether Strict is on for the Project; there a peer's work asks first at most. */
   readonly strict?: (projectId: ProjectId) => boolean;
@@ -190,10 +191,13 @@ export function createCodeDelegationHost(services: CodeDelegationServices): Peer
         return { status: "refused", kind: "provider-unavailable" };
       }
       const binding = project.bindingHistory?.at(-1);
-      const provider: ChosenProvider | undefined =
-        input.model === undefined
-          ? services.defaultProvider(input.projectId)
-          : services.chooseProvider?.(input.projectId, input.model);
+      const chosen = namedOnDefault(
+        services.defaultProvider(input.projectId),
+        input.model,
+        (choice, instanceId) => services.chooseProvider?.(input.projectId, choice, instanceId),
+      );
+      if (chosen.status === "refused") return chosen;
+      const provider = chosen.provider;
       if (
         binding === undefined ||
         provider === undefined ||

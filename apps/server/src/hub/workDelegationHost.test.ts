@@ -242,6 +242,47 @@ describe("the Work thread a delegation becomes on the receiving spoke", () => {
     expect(plan.firstTurns[0]?.options).toMatchObject({ accessCeiling: "plan" });
   });
 
+  it("runs a named model only on the default provider the grant's default profile names, and refuses one only another provider here offers", async () => {
+    // The Work default is a Claude instance offering model-a and model-c; a
+    // second provider here is Codex, offering model-x.
+    const offered: Record<string, { readonly kind: string; readonly models: string[] }> = {
+      "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa": { kind: "claude", models: ["model-a", "model-c"] },
+      "abababab-abab-4bab-8bab-abababababab": { kind: "codex", models: ["model-x"] },
+    };
+    const { host, executed } = services({
+      chooseProvider: (_projectId, choice, instanceId) => {
+        const match = Object.entries(offered).find(
+          ([id, provider]) =>
+            (instanceId === undefined || id === instanceId) &&
+            provider.kind === choice.providerKind &&
+            (choice.modelId === undefined || provider.models.includes(choice.modelId)),
+        );
+        return match === undefined
+          ? undefined
+          : { providerInstanceId: match[0], modelId: choice.modelId ?? match[1].models[0] ?? "" };
+      },
+    });
+    const run = (model: { readonly providerKind: string; readonly modelId: string }) =>
+      host.startThread({ ...input, authority: { mode: "work", posture: "auto" }, model });
+
+    expect(await run({ providerKind: "claude", modelId: "model-c" })).toMatchObject({
+      status: "started",
+    });
+    expect(executed[0]).toMatchObject({
+      providerInstanceId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      modelId: "model-c",
+    });
+    expect(await run({ providerKind: "codex", modelId: "model-x" })).toEqual({
+      status: "refused",
+      kind: "profile-not-granted",
+    });
+    expect(await run({ providerKind: "claude", modelId: "model-z" })).toEqual({
+      status: "refused",
+      kind: "provider-unavailable",
+    });
+    expect(executed).toHaveLength(1);
+  });
+
   it("refuses what Work cannot run: a named profile, a Code request, a model no provider here may run, or no default provider", async () => {
     const { host, executed } = services({ chooseProvider: () => undefined });
 

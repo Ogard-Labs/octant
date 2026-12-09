@@ -53,11 +53,14 @@ export function providerForDelegatedModel(input: {
   readonly providerOrder: ProviderDefaults["providerOrder"];
   readonly catalogs: ReadonlyArray<ProviderCatalogSnapshot>;
   readonly choice: DelegationModelChoice;
+  /** Only this provider instance; absent, the first of the kind in the person's order. */
+  readonly instanceId?: string;
 }): ChosenProvider | undefined {
   const { project, choice } = input;
   if (project.type === "chat") return undefined;
   for (const instance of orderProviderInstances(input.instances, input.providerOrder ?? [])) {
     if (!instance.enabled || instance.driverKind !== choice.providerKind) continue;
+    if (input.instanceId !== undefined && String(instance.id) !== input.instanceId) continue;
     const catalog = input.catalogs.find((each) => String(each.instanceId) === String(instance.id));
     if (catalog === undefined) continue;
     const allowed = orderProviderModels(catalog.models, catalog.manualModelOrder).filter(
@@ -146,7 +149,7 @@ export function createCodeDelegationServices(input: {
       }
       return undefined;
     },
-    chooseProvider: (projectId, choice) => {
+    chooseProvider: (projectId, choice, instanceId) => {
       const project = input.readProject(projectId);
       return project === undefined
         ? undefined
@@ -156,6 +159,7 @@ export function createCodeDelegationServices(input: {
             providerOrder: input.readProviderDefaults().providerOrder ?? [],
             catalogs: input.readProviderCatalogs(),
             choice,
+            ...(instanceId === undefined ? {} : { instanceId }),
           });
     },
     ...(input.strict === undefined ? {} : { strict: input.strict }),

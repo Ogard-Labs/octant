@@ -265,6 +265,26 @@ describe("a delegated Code thread", () => {
     ).toEqual({ status: "refused", kind: "provider-unavailable" });
     expect(unmarked.createThread).not.toHaveBeenCalled();
     expect(marked.createThread).not.toHaveBeenCalled();
+    // A model only another provider here offers is outside a grant whose
+    // default profile is the Project's default provider.
+    const elsewhere = fixture(codeProject(), { name: "acme/widget" }, () => undefined, {
+      chooseProvider: (_projectId, _choice, instanceId) =>
+        instanceId === undefined
+          ? { providerInstanceId: "provider-2", modelId: "model-x" }
+          : undefined,
+    });
+    expect(
+      await elsewhere.host.startThread({
+        requestId: REQUEST,
+        senderName: "Studio",
+        projectId: PROJECT,
+        task: "Fix the flaky login test",
+        authority: CODE,
+        model: { providerKind: "codex", modelId: "model-x" },
+        admissionCurrent: () => true,
+      }),
+    ).toEqual({ status: "refused", kind: "profile-not-granted" });
+    expect(elsewhere.createThread).not.toHaveBeenCalled();
   });
 
   it("starts no thread when the Project's first provider refuses helper runs, as Google Antigravity does", async () => {
