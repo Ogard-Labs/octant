@@ -87,6 +87,7 @@ const MCP_APP_PERMISSIONS: ReadonlyArray<McpAppPermission> = [
  * held to. The page bound itself is checked on the decoded content.
  */
 const MAX_MCP_APP_READ_MESSAGE_BYTES = 16 * 1024 * 1024;
+const MAX_INTERRUPTED_LARGE_REPLIES = 4;
 
 export interface AgentPluginMcpSession {
   readonly transport: "stdio" | "streamable-http";
@@ -445,6 +446,12 @@ class StdioJsonRpcTransport implements JsonRpcTransport {
     number,
     { resolve: (value: unknown) => void; reject: (error: Error) => void; maxBytes: number }
   >();
+  /**
+   * Requests interrupted while a reply larger than the usual bound may still
+   * be arriving, with that bound. Their reply line is read to its end and
+   * dropped rather than failing the session.
+   */
+  readonly #interrupted = new Map<number, number>();
   #nextId = 1;
   #closed = false;
   #lineBuffer = "";
@@ -499,6 +506,7 @@ class StdioJsonRpcTransport implements JsonRpcTransport {
   #messageLimit(): number {
     let limit = MAX_STDIO_MCP_MESSAGE_BYTES;
     for (const pending of this.#pending.values()) limit = Math.max(limit, pending.maxBytes);
+    for (const interrupted of this.#interrupted.values()) limit = Math.max(limit, interrupted);
     return limit;
   }
 
@@ -525,6 +533,15 @@ class StdioJsonRpcTransport implements JsonRpcTransport {
     return await new Promise<unknown>((resolve, reject) => {
       const onAbort = () => {
         this.#pending.delete(id);
+        if (maxBytes > MAX_STDIO_MCP_MESSAGE_BYTES) {
+          // Bounded so a session that keeps interrupting large reads cannot
+          // hold the larger bound for good; the oldest is forgotten first.
+          if (this.#interrupted.size >= MAX_INTERRUPTED_LARGE_REPLIES) {
+            const oldest = this.#interrupted.keys().next().value;
+            if (oldest !== undefined) this.#interrupted.delete(oldest);
+          }
+          this.#interrupted.set(id, maxBytes);
+        }
         reject(new DOMException("MCP request was interrupted.", "AbortError"));
       };
       signal?.addEventListener("abort", onAbort, { once: true });
@@ -586,6 +603,7 @@ class StdioJsonRpcTransport implements JsonRpcTransport {
       return;
     }
     const id = (message as { id: number }).id;
+    this.#interrupted.delete(id);
     const pending = this.#pending.get(id);
     if (pending === undefined) return;
     this.#pending.delete(id);

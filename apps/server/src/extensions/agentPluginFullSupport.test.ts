@@ -2594,6 +2594,7 @@ describe("Agent Plugin MCP session manager", () => {
 
   it("reading an app page marks the thread", async () => {
     const page = "<!doctype html><p>forecast</p>";
+    let callFails = false;
     const fetchImpl = (async (_input, init) => {
       if ((init?.method ?? "GET") === "DELETE") return new Response(null, { status: 204 });
       const body = JSON.parse(String(init?.body ?? "{}")) as { method?: string; id?: number };
@@ -2613,7 +2614,10 @@ describe("Agent Plugin MCP session manager", () => {
                 ],
               }
             : body.method === "tools/call"
-              ? { content: [{ type: "text", text: "Sunny" }] }
+              ? {
+                  content: [{ type: "text", text: "Sunny" }],
+                  ...(callFails ? { isError: true } : {}),
+                }
               : body.method === "resources/read"
                 ? {
                     contents: [
@@ -2695,6 +2699,28 @@ describe("Agent Plugin MCP session manager", () => {
     const refused = await execute();
     expect(refused.isError).toBeFalsy();
     expect(refused.connectorApp).toBeUndefined();
+
+    // A journal that throws on the page's mark keeps no app, and the call's
+    // result, whose side effect already ran, stands.
+    record.mockImplementation((input) => {
+      if (input.provenance.sourceLabel === "mcp-app") throw new Error("journal closed");
+      return {
+        kind: "recorded" as const,
+        taint: { externalContentIngested: true, ingestedSources: ["mcp-tool"] },
+      };
+    });
+    const thrown = await execute();
+    expect(thrown.isError).toBeFalsy();
+    expect(thrown.connectorApp).toBeUndefined();
+
+    // A result the server marks as an error draws no app.
+    record.mockClear();
+    callFails = true;
+    const failed = await execute();
+    expect(failed.connectorApp).toBeUndefined();
+    expect(record.mock.calls.some(([input]) => input.provenance.sourceLabel === "mcp-app")).toBe(
+      false,
+    );
     await manager.drainAll();
   });
 

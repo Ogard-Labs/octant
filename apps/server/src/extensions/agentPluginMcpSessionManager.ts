@@ -670,10 +670,18 @@ export class AgentPluginMcpSessionManager {
             return { ...framed, isError: true };
           // The app is read inside the call's own timeout; a page that cannot
           // be read or kept leaves the call's result as it is.
+          // Only a call that succeeded keeps its app: a result the server
+          // marked as an error draws nothing.
+          const resultIsError =
+            typeof result === "object" &&
+            result !== null &&
+            "isError" in result &&
+            result.isError === true;
           const connectorApp =
-            framed.isError === true || tool.listed.app === undefined
+            framed.isError === true || resultIsError || tool.listed.app === undefined
               ? undefined
               : await this.#readConnectorApp({
+                  sessionKey: indexed.sessionKey,
                   thread,
                   record,
                   tool: tool.listed,
@@ -746,6 +754,7 @@ export class AgentPluginMcpSessionManager {
    * keeps no app.
    */
   async #readConnectorApp(input: {
+    readonly sessionKey: string;
     readonly thread: ExtensionToolThread;
     readonly record: AgentPluginMcpSessionRecord;
     readonly tool: McpToolDefinition;
@@ -764,6 +773,13 @@ export class AgentPluginMcpSessionManager {
       return undefined;
     }
     if (read.status !== "read") return undefined;
+    // The session may have retired, or its connector been switched off,
+    // while the page was read; then nothing it returned is kept.
+    if (
+      !this.#currentRecord(input.sessionKey, input.record) ||
+      (await this.#connectorCallsOff?.(input.record)) === true
+    )
+      return undefined;
     let resultJson: string | undefined;
     try {
       resultJson = JSON.stringify(input.result);
@@ -772,17 +788,26 @@ export class AgentPluginMcpSessionManager {
     }
     if (typeof resultJson !== "string") return undefined;
     const pageDigest = connectorAppPageDigest(read.html);
-    const ingested = record({
-      threadId: input.thread.id,
-      provenance: {
-        origin: "tool-result",
-        sourceLabel: "mcp-app",
-        ...(input.connectorSource === undefined ? {} : { connectorSource: input.connectorSource }),
-      },
-      contentReference: `mcp-app-${pageDigest}`,
-      correlationId: this.#uuid(),
-      authorized: true,
-    });
+    // A journal that cannot take the mark keeps no app, and the call's own
+    // result, whose side effect already ran, stands.
+    let ingested: ReturnType<typeof record>;
+    try {
+      ingested = record({
+        threadId: input.thread.id,
+        provenance: {
+          origin: "tool-result",
+          sourceLabel: "mcp-app",
+          ...(input.connectorSource === undefined
+            ? {}
+            : { connectorSource: input.connectorSource }),
+        },
+        contentReference: `mcp-app-${pageDigest}`,
+        correlationId: this.#uuid(),
+        authorized: true,
+      });
+    } catch {
+      return undefined;
+    }
     if (ingested.kind === "refused") return undefined;
     return {
       pageDigest,

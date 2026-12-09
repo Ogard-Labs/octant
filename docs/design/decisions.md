@@ -2130,7 +2130,7 @@ A connector's tool that names an interactive app (a `ui://` page of the MCP Apps
 - The page is read only from an address a listed tool named, of type `text/html;profile=mcp-app`, at most 5 MiB, inside the call's timeout; it is its own page kind and never passes the HTML import (maintainer decision, 2026-12-07).
 - The journal carries only the page digest on the step; the page, input and result live in the host's store under the tool-call records setting. An input over 512 KiB or a result over 2 MiB is left out alone and the app kept.
 - Reading the page marks the thread as outside content; a refused ingestion keeps no app.
-- A Chat branch and a Code fork carry the apps of the calls they carry (decision 13, settled 2026-12-07); delete and purge remove them; host import copies them.
+- A Chat branch and a Code fork carry the apps of the calls they carry (maintainer decision, 2026-12-07); delete and purge remove them; host import copies them.
 
 Not built yet:
 
