@@ -242,6 +242,8 @@ export interface SiblingThreadSource {
 
 /** Thread actions on another member's computer, and this computer's record of them. */
 export interface SiblingRemoteActions {
+  readonly members: RemoteThreadsPort["members"];
+  readonly grant: RemoteThreadsPort["grant"];
   readonly act: RemoteThreadsPort["act"];
   readonly recordSent: (callerThreadId: string, entry: MemberActionSent) => void;
 }
@@ -369,16 +371,23 @@ export class SiblingThreadsService {
           ? []
           : source.projectThreads(projectId);
     // Each connected computer is named with whether it answered just now, so
-    // the agent sees one that is asleep instead of losing it from the list.
-    const remote = caller.widerView === true ? source.remote : undefined;
+    // the agent sees one that is asleep instead of losing it from the list,
+    // and with what its grant lets this computer's agents do there, so a turn
+    // that may act there chooses a Project, level and profile it will get.
+    // A member from before that answer stays listed without it.
+    const remote = caller.widerView === true ? (source.remoteActions ?? source.remote) : undefined;
     const members =
       remote === undefined
         ? []
         : await Promise.all(
-            remote.members().map(async (member) => ({
-              ...member,
-              reachable: await remote.reachable(member.memberId),
-            })),
+            remote.members().map(async (member) => {
+              const grant = await remote.grant(member.memberId);
+              return {
+                ...member,
+                reachable: grant.status === "granted" || grant.kind !== "unreachable",
+                ...(grant.status === "granted" ? { mayDo: grant.response } : {}),
+              };
+            }),
           );
     if (signal?.aborted === true) return refused("policy", CANCELLED);
     const liveCaller = callerOf(source, caller.threadId);

@@ -2156,7 +2156,15 @@ own read-threads list when B is the hub), dropping any Project that carries a
 provider rule because B cannot verify the remote asking thread's model. Rows
 use the shared active-work row builder (at most 32, newest first, no PR or
 issue titles) and remote references `<thread id>@<project id>@<member id>`.
-`list` without `member` names each member and whether it answered. With depth
+`list` without `member`, on any turn with the wider view, names each member,
+whether it answered just now, and `mayDo`: what B's grant lets A's agents do
+on B, as B answers it (`POST /api/hub/peer/threads/grant`): Read threads with
+its Projects and depth, Start and steer threads with its Projects, level and
+the Projects where it is Full access, and the agent profiles a helper there may
+run. B answers from A's own grant only and names no thread and no other
+member's grant. A member from before that route stays listed without `mayDo`,
+so the agent can choose a Project, level and profile B will take before it
+sends. With depth
 `status-and-text`, A may also `read` a remote reference via
 `POST /api/hub/peer/threads/read` (A marks the calling thread with
 `thread.external-content-ingested@1` and frames the body as data before

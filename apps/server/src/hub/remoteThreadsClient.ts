@@ -7,12 +7,14 @@ import {
   decodePeerThreadActResponse,
   decodePeerThreadReadResponse,
   decodePeerThreadStateResponse,
+  decodePeerThreadsGrantResponse,
   decodePeerThreadsListResponse,
   type HubMemberId,
   type PeerThreadActRequest,
   type PeerThreadActResponse,
   type PeerThreadReadResponse,
   type PeerThreadStateResponse,
+  type PeerThreadsGrantResponse,
   type PeerThreadsListResponse,
   type ProjectId,
   type SiblingThreadId,
@@ -76,6 +78,11 @@ export interface RemoteThreadsPort {
    */
   readonly reachable: (memberId: HubMemberId) => Promise<boolean>;
   readonly list: (memberId: HubMemberId) => Promise<RemoteThreadsListResult>;
+  /**
+   * What that member's grant lets this computer's agents do there. A member
+   * from before the route answers `unsupported`; it stays listed without it.
+   */
+  readonly grant: (memberId: HubMemberId) => Promise<RemoteThreadsGrantResult>;
   readonly read: (
     memberId: HubMemberId,
     projectId: ProjectId,
@@ -107,6 +114,18 @@ export interface RemoteThreadsClientOptions {
   /** Only tests shorten it; absent, {@link PEER_THREAD_ACT_TIMEOUT_MS}. */
   readonly actTimeoutMs?: number;
 }
+
+export type RemoteThreadsGrantResult =
+  | { readonly status: "granted"; readonly response: PeerThreadsGrantResponse }
+  | {
+      readonly status: "refused";
+      readonly kind:
+        | "unreachable"
+        | "unsupported"
+        | "unauthorized"
+        | "rate-limited"
+        | "unavailable";
+    };
 
 type SendOutcome<TTransport extends "unreachable" | "unavailable"> =
   | { readonly status: "ok"; readonly body: string }
@@ -203,6 +222,18 @@ export function createRemoteThreadsClient(options: RemoteThreadsClientOptions): 
         });
         if (!allMatch) return { status: "refused", kind: "unavailable" };
         return { status: "listed", response };
+      } catch {
+        return { status: "refused", kind: "unavailable" };
+      }
+    },
+    grant: async (memberId) => {
+      const sent = await send(memberId, PEER_THREADS_ROUTES.grant, {}, "unreachable");
+      if (sent.status === "refused") return sent;
+      try {
+        return {
+          status: "granted",
+          response: decodePeerThreadsGrantResponse(JSON.parse(sent.body)),
+        };
       } catch {
         return { status: "refused", kind: "unavailable" };
       }

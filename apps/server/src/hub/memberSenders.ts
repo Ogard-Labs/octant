@@ -15,7 +15,9 @@ import {
 } from "@octant/contracts";
 import {
   fullMemberPeerGrant,
+  peerAgentsMayDo,
   peerGrantThreadActionLevel,
+  type PeerAgentsMayDo,
   peerGrantAllowsMoveIn,
   peerThreadActionAllowed,
   type EffectiveReadThreadsScope,
@@ -45,6 +47,8 @@ export type AuthenticatedMemberSender =
       readonly actingPrincipal: AuditActingPrincipal;
       readonly moveIn: boolean;
       readonly readThreads: EffectiveReadThreadsScope | undefined;
+      /** What this member's agents may do here, as this computer tells them. */
+      readonly mayDo: PeerAgentsMayDo;
       /** Whether this member's agent may take a thread action here, and at most at what level. */
       readonly threadActions: (input: {
         readonly projectId: ProjectId;
@@ -114,6 +118,10 @@ export function createHubMemberSenders(options: {
           actingPrincipal: verified.principal,
           moveIn: verified.grant !== undefined && peerGrantAllowsMoveIn(verified.grant),
           readThreads: verified.readThreads,
+          mayDo:
+            verified.grant === undefined
+              ? {}
+              : peerAgentsMayDo({ member: verified.member, grant: verified.grant }),
           threadActions: threadActionsUnder(verified.member, verified.grant),
         };
       }
@@ -147,7 +155,11 @@ export function createHubMemberSenders(options: {
         moveIn: options.hub.acceptsMovedThreads(),
         readThreads: options.hub.ownReadThreads(),
         // The hub keeps no peer grants: its own switch stands for a
-        // full-member grant to every member, at Ask first and fenced.
+        // full-member grant to every member, at Ask first and fenced, with
+        // no helpers through it.
+        mayDo: options.hub.acceptsThreadActions()
+          ? peerAgentsMayDo({ member, grant: fullMemberPeerGrant(member) })
+          : {},
         threadActions: threadActionsUnder(
           member,
           options.hub.acceptsThreadActions() ? fullMemberPeerGrant(member) : undefined,

@@ -14,12 +14,14 @@ import {
   decodePeerThreadStateRequest,
   decodePeerThreadStateResponse,
   decodePeerThreadActRequest,
+  decodePeerThreadsGrantResponse,
   decodePeerThreadsListRequest,
   decodePeerThreadsListResponse,
   type HubThreadActionPayload,
   type HubThreadsReadPayload,
   type PeerThreadActOperation,
   type PeerThreadActResponse,
+  type PeerThreadsGrantResponse,
   type WorkAccess,
   type PeerThreadReadResponse,
   type PeerThreadState,
@@ -153,6 +155,10 @@ export type PeerThreadsReadOutcome =
 
 export type PeerThreadsActOutcome =
   | { readonly status: "acted"; readonly response: PeerThreadActResponse }
+  | PeerThreadsRefusal;
+
+export type PeerThreadsGrantOutcome =
+  | { readonly status: "granted"; readonly response: PeerThreadsGrantResponse }
   | PeerThreadsRefusal;
 
 export type PeerThreadsStateOutcome =
@@ -306,6 +312,28 @@ export class PeerThreadsService {
     });
     if (!recorded) return { status: "refused", kind: "unavailable" };
     return { status: "state", response };
+  }
+
+  /**
+   * What the asking member's agents may do here: its own grant's Read threads,
+   * Start and steer threads with its level, and helpers' provider profiles.
+   * It names nothing about any thread and nothing of any other member's grant.
+   */
+  grant(signed: MemberSignedRequest): PeerThreadsGrantOutcome {
+    const sender = this.#authenticateAndRateLimit(signed);
+    if (sender.status === "refused") return sender;
+    const response = decodePeerThreadsGrantResponse({
+      ...(sender.readThreads === undefined
+        ? {}
+        : {
+            readThreads: {
+              projects: sender.readThreads.projects,
+              depth: sender.readThreads.depth,
+            },
+          }),
+      ...sender.mayDo,
+    });
+    return { status: "granted", response };
   }
 
   /**

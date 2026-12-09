@@ -13,6 +13,8 @@ export const PEER_THREADS_ROUTES = {
   state: "/api/hub/peer/threads/state",
   /** One thread action from another member's agent: start, send, steer, stop, and the rest. */
   act: "/api/hub/peer/threads/act",
+  /** What the asking member's agents may do here: its own grant's items, never another's. */
+  grant: "/api/hub/peer/threads/grant",
 } as const;
 
 type RouteValue = (typeof PEER_THREADS_ROUTES)[keyof typeof PEER_THREADS_ROUTES];
@@ -85,6 +87,12 @@ export function createPeerThreadsRouteHandler(
     if (route === PEER_THREADS_ROUTES.act) {
       const outcome = await options.peerThreads.act(signed);
       return outcome.status === "acted"
+        ? Response.json(outcome.response, { headers: NO_STORE })
+        : refusedWith(outcome);
+    }
+    if (route === PEER_THREADS_ROUTES.grant) {
+      const outcome = options.peerThreads.grant(signed);
+      return outcome.status === "granted"
         ? Response.json(outcome.response, { headers: NO_STORE })
         : refusedWith(outcome);
     }

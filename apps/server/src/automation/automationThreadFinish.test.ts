@@ -1845,6 +1845,7 @@ describe("thread-finished follow-ups and routine waits", () => {
     const listed = await listRemoteFinishWaitTargets({
       members: () => [{ memberId: memberId as never, name: "Workstation" }],
       reachable: async () => true,
+      grant: async () => ({ status: "refused", kind: "unsupported" }),
       list: async () => ({
         status: "listed",
         response: {

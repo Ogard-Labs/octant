@@ -11,6 +11,7 @@ import {
   SiblingThreadId,
   SiblingThreadRow,
   SiblingThreadState,
+  SiblingThreadMemberMayDo,
 } from "./siblingThreads";
 import {
   MAX_THREAD_MENTION_TRANSCRIPT_ENTRIES,
@@ -162,6 +163,18 @@ export const PeerThreadActResponse = Schema.Struct({
   isError: Schema.Boolean,
 });
 export type PeerThreadActResponse = typeof PeerThreadActResponse.Type;
+
+/**
+ * `POST /api/hub/peer/threads/grant`: what the asking member's agents may do
+ * on the answering computer, under the grant it gives the asker. `readThreads`
+ * and `threadActions` are absent when off. `threadActions.level` is the level
+ * below Full access, and `fullAccess` the Projects where it is Full access;
+ * `providerProfiles` names the agent profiles a helper there may run, absent
+ * when the grant gives no helpers. Project ids are the answering computer's.
+ */
+export const PeerThreadsGrantResponse = SiblingThreadMemberMayDo;
+export type PeerThreadsGrantResponse = typeof PeerThreadsGrantResponse.Type;
+export const decodePeerThreadsGrantResponse = decodeHostAnswer(PeerThreadsGrantResponse);
 
 export const decodePeerThreadActRequest = Schema.decodeUnknownSync(
   PeerThreadActRequest,

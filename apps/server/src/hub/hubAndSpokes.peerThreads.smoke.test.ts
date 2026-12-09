@@ -250,6 +250,8 @@ function makeAskerService(
     widerView: true,
     remote: host.remoteThreads,
     remoteActions: {
+      members: host.remoteThreads.members,
+      grant: host.remoteThreads.grant,
       act: host.remoteThreads.act,
       recordSent: host.peerThreadActions.recordSent,
     },
@@ -833,6 +835,25 @@ describe("another computer's agents starting and steering threads here", () => {
               : {},
         callerLevel,
       });
+
+    // A turn that may act there, though it does not read other computers'
+    // threads, lists each one with what this computer's agents may do there,
+    // from that computer's own answer; an older one stays listed without it.
+    const { remote: _reads, ...actingOnly } = asker.source;
+    const listed = await asker.service.answer({
+      callerThreadId,
+      source: actingOnly,
+      call: { operation: "list" },
+    });
+    if (listed.answer.status !== "listed") throw new Error("expected listed");
+    const members = listed.answer.members ?? [];
+    expect(members.find((m) => String(m.memberId) === spokeB.hostId)).toMatchObject({
+      reachable: true,
+      mayDo: { threadActions: { projects: "all", level: "ask-first" } },
+    });
+    const olderListed = members.find((m) => String(m.memberId) === olderSpoke.hostId);
+    expect(olderListed?.reachable).toBe(true);
+    expect(olderListed?.mayDo).toBeUndefined();
 
     // A full member starts threads here by default, at the lower of its turn's
     // level and the grant's (Ask first), held to the threads it started.

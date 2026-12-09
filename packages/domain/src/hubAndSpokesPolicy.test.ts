@@ -9,6 +9,7 @@ import {
   type HubRoster,
   type NewMemberConfirmation,
   type PeerGrant,
+  type ProjectId,
   type RosterMember,
   type SignedHubRoster,
 } from "@octant/contracts";
@@ -45,6 +46,7 @@ import {
   ownerUnlockSigningPayload,
   peerGrantReadThreadsScope,
   peerGrantThreadActionProjects,
+  peerAgentsMayDo,
   peerThreadActionAllowed,
   readThreadsScopeAllowsProject,
   reconcileHeldGrants,
@@ -1585,9 +1587,9 @@ describe("another computer's agents starting and steering threads here", () => {
       depth: "status-and-text",
     });
     expect(peerGrantThreadActionProjects({ member: spoke, grant: lowered })).toBe("all");
-    expect(peerGrantThreadActionLevel({ member: spoke, grant: lowered }, otherProject)).toBe(
-      "plan",
-    );
+    expect(
+      peerGrantThreadActionLevel({ member: spoke, grant: lowered }, otherProject as ProjectId),
+    ).toBe("plan");
   });
 
   it("a swapped identity key ends Start and steer threads, granted or only inferred from an older grant", () => {
@@ -1607,6 +1609,37 @@ describe("another computer's agents starting and steering threads here", () => {
     // Under the key it was granted to, a grant still acts; a stranger's does not.
     expect(peerGrantThreadActionProjects({ member: spoke, grant: granted })).toBe("all");
     expect(peerGrantThreadActionProjects({ member: swapped, grant: granted })).toBeUndefined();
+  });
+
+  it("tells a member's agents the level, Projects and helper profiles its grant gives them, and nothing a guest or a swapped key lacks", () => {
+    const full = fullMemberPeerGrant(spoke);
+    const auto = decodePeerGrant({
+      ...full,
+      delegation: {
+        ...full.delegation,
+        posture: "auto",
+        fullAccess: { chosenBy: hub, chosenAt: "2026-12-09T00:00:00.000Z", projects: "all" },
+      },
+    });
+    expect(peerAgentsMayDo({ member: spoke, grant: full })).toEqual({
+      threadActions: { projects: "all", level: "ask-first" },
+      providerProfiles: {
+        allowDefault: full.delegation?.providerProfiles.allowDefault,
+        profileIds: [],
+      },
+    });
+    expect(peerAgentsMayDo({ member: spoke, grant: auto }).threadActions).toEqual({
+      projects: "all",
+      level: "auto",
+      fullAccess: "all",
+    });
+    expect(
+      peerAgentsMayDo({ member: { ...spoke, identityKeyFingerprint: key(9) }, grant: full })
+        .threadActions,
+    ).toBeUndefined();
+    expect(
+      peerAgentsMayDo({ member: { ...spoke, role: "guest" }, grant: full }).providerProfiles,
+    ).toBeUndefined();
   });
 
   it("a grant may let another computer's agents run at any level, and Full access may cover every Project in one choice", () => {

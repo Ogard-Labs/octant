@@ -2712,7 +2712,9 @@ export function wireRemote(deps: RemoteDependencies) {
       },
       mayShareText: (projectId, threadId) => {
         const host = deps.hostSiblingThreadsSlot?.currentHost();
-        return host !== undefined && createPeerThreadsHostPort(host).mayShareText(projectId, threadId);
+        return (
+          host !== undefined && createPeerThreadsHostPort(host).mayShareText(projectId, threadId)
+        );
       },
       readThreadState: (projectId, threadId) => {
         const host = deps.hostSiblingThreadsSlot?.currentHost();

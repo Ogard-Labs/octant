@@ -378,7 +378,7 @@ function unframe(result: unknown): Record<string, unknown> {
 }
 
 describe("the sibling threads tool", () => {
-  it("a list on a person's turn names each connected computer and whether it answered", async () => {
+  it("a list on a person's turn names each connected computer, whether it answered, and what this computer's agents may do there", async () => {
     const desk = "d0000000-0000-4000-8000-000000000001";
     const laptop = "d0000000-0000-4000-8000-000000000002";
     const { call, marks } = harness({
@@ -388,6 +388,16 @@ describe("the sibling threads tool", () => {
           { memberId: laptop as never, name: "Laptop" },
         ],
         reachable: async (memberId) => String(memberId) === desk,
+        grant: async (memberId) =>
+          String(memberId) === desk
+            ? {
+                status: "granted",
+                response: {
+                  threadActions: { projects: "all", level: "auto-accept-edits" },
+                  providerProfiles: { allowDefault: true, profileIds: [] },
+                },
+              }
+            : { status: "refused", kind: "unreachable" },
         list: async () => ({ status: "refused", kind: "unreachable" }),
         read: async () => ({ status: "refused", kind: "unavailable" }),
         state: async () => ({ status: "refused", kind: "unavailable" }),
@@ -399,7 +409,15 @@ describe("the sibling threads tool", () => {
 
     expect(isError).toBe(false);
     expect(unframe(result).members).toEqual([
-      { memberId: desk, name: "Desk", reachable: true },
+      {
+        memberId: desk,
+        name: "Desk",
+        reachable: true,
+        mayDo: {
+          threadActions: { projects: "all", level: "auto-accept-edits" },
+          providerProfiles: { allowDefault: true, profileIds: [] },
+        },
+      },
       { memberId: laptop, name: "Laptop", reachable: false },
     ]);
     // Their names are another computer's text: the caller is marked first.
@@ -1372,6 +1390,8 @@ describe("acting on another computer's threads", () => {
       lifecycle: {} as never,
       callerAccess: () => "auto",
       remoteActions: {
+        members: () => [],
+        grant: async () => ({ status: "refused", kind: "unsupported" }),
         act: async (memberId, request) => {
           asked.push({ memberId: String(memberId), request });
           return answer;

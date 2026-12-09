@@ -147,7 +147,12 @@ export function hostSiblingThreadSource(input: HostSiblingThreadSourceInput): Si
   const remoteActions =
     actingRemote === undefined || actionsRecord === undefined
       ? undefined
-      : { act: actingRemote.act, recordSent: actionsRecord.recordSent };
+      : {
+          members: actingRemote.members,
+          grant: actingRemote.grant,
+          act: actingRemote.act,
+          recordSent: actionsRecord.recordSent,
+        };
 
   const projectAdmission = (projectId: ProjectId) => {
     const project = host.readProject(projectId);

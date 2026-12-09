@@ -663,6 +663,54 @@ export function peerGrantThreadLevel(grant: PeerGrant, projectId: ProjectId): Wo
   return posture === undefined || posture === "approval-gated" ? "ask-first" : posture;
 }
 
+/** What a member's agents may do on the computer that gives this grant, as that computer tells them. */
+export interface PeerAgentsMayDo {
+  readonly threadActions?: {
+    readonly projects: PeerProjectScope;
+    /** The level below Full access. */
+    readonly level: WorkAccess;
+    /** The Projects where it is Full access instead. */
+    readonly fullAccess?: PeerProjectScope;
+  };
+  /** The agent profiles a helper there may run; absent when the grant gives no helpers. */
+  readonly providerProfiles?: {
+    readonly allowDefault: boolean;
+    readonly profileIds: ReadonlyArray<string>;
+  };
+}
+
+/**
+ * What this grant lets a member's agents do here, for the member's own asking
+ * agent to choose well before it sends: Start and steer threads with its
+ * Projects and level, and the provider profiles helpers may run.
+ */
+export function peerAgentsMayDo(peer: AuthorizedPeer): PeerAgentsMayDo {
+  const projects = peerGrantThreadActionProjects(peer);
+  const levels = peer.grant.delegation ?? peer.grant.threadActions;
+  const posture =
+    levels === undefined ? undefined : "posture" in levels ? levels.posture : levels.level;
+  const delegation = peer.member.role === "guest" ? undefined : peer.grant.delegation;
+  return {
+    ...(projects === undefined
+      ? {}
+      : {
+          threadActions: {
+            projects,
+            level: posture === undefined || posture === "approval-gated" ? "ask-first" : posture,
+            ...(levels?.fullAccess === undefined ? {} : { fullAccess: levels.fullAccess.projects }),
+          },
+        }),
+    ...(delegation === undefined
+      ? {}
+      : {
+          providerProfiles: {
+            allowDefault: delegation.providerProfiles.allowDefault,
+            profileIds: delegation.providerProfiles.profileIds.map(String),
+          },
+        }),
+  };
+}
+
 /** What the receiving computer knows of the thread an action names, when it names one. */
 export interface PeerThreadActionTarget {
   /** The thread's level now. */
