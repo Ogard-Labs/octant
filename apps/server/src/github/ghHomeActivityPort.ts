@@ -4,6 +4,10 @@ import {
   validRepository,
 } from "../code/ghPullRequestPort";
 import { sanitizedEnvironment } from "./ghAuthenticationPort";
+import {
+  prepareGhProfileEnvironment,
+  type ResolvedGithubProfileTarget,
+} from "./ghProfileEnvironment";
 
 /**
  * Bounded read-only GitHub history for the Code Home forge seam. Every row
@@ -95,6 +99,13 @@ interface ObserveInput {
    */
   readonly until: string | undefined;
   readonly signal: AbortSignal;
+  /** The host every call of this read names, and the environment it runs in. */
+  readonly scope: ReadScope;
+}
+
+interface ReadScope {
+  readonly host: string;
+  readonly environment: NodeJS.ProcessEnv;
 }
 
 interface DecodedPage {
@@ -128,7 +139,8 @@ export class GhHomeActivityPort {
   }
 
   /**
-   * Reads one card's history for one repository on github.com. A missing
+   * Reads one card's history for one repository: on github.com, or with
+   * `profile` on that profile's host as its signed-in account. A missing
    * repository answers partial with no rows — never fabricated history.
    */
   async observe(input: {
@@ -138,13 +150,29 @@ export class GhHomeActivityPort {
     readonly since: string | undefined;
     readonly until: string | undefined;
     readonly signal: AbortSignal;
+    readonly profile?: ResolvedGithubProfileTarget | undefined;
   }): Promise<GhHomeActivityResult> {
     if (!validRepository(`${input.owner}/${input.name}`)) {
       return { status: "unavailable", reason: "read-failed" };
     }
-    if (input.card === "prs-merged") return this.#mergedPullRequests(input);
-    if (input.card === "issues-closed") return this.#closedIssues(input);
-    return this.#releases(input);
+    // An active profile runs in the person's own gh configuration, so no
+    // temporary directory is made and the viewer is gh's own for that host.
+    const prepared = prepareGhProfileEnvironment(this.#environment, input.profile);
+    if (prepared === undefined || prepared.requiresViewerCheck) {
+      prepared?.cleanup();
+      return { status: "unavailable", reason: "read-failed" };
+    }
+    try {
+      const read = {
+        ...input,
+        scope: { host: prepared.host, environment: prepared.environment },
+      };
+      if (input.card === "prs-merged") return await this.#mergedPullRequests(read);
+      if (input.card === "issues-closed") return await this.#closedIssues(read);
+      return await this.#releases(read);
+    } finally {
+      prepared.cleanup();
+    }
   }
 
   /**
@@ -186,7 +214,7 @@ export class GhHomeActivityPort {
           `q=${q}`,
           ...(cursor === undefined ? [] : ["-f", `after=${cursor}`]),
         ],
-        input.signal,
+        input,
         (data) => decode(data),
         rows,
       );
@@ -236,8 +264,8 @@ export class GhHomeActivityPort {
           `name=${input.name}`,
           ...(cursor === undefined ? [] : ["-f", `after=${cursor}`]),
         ],
-        input.signal,
-        (data) => decodeReleasesPage(data, input.owner, input.name),
+        input,
+        (data) => decodeReleasesPage(data, input.owner, input.name, input.scope.host),
         rows,
       );
       if (decoded.kind === "outcome") return decoded.outcome;
@@ -264,14 +292,14 @@ export class GhHomeActivityPort {
    */
   async #graphqlPage(
     arguments_: readonly string[],
-    signal: AbortSignal,
+    read: { readonly signal: AbortSignal; readonly scope: ReadScope },
     decode: (data: unknown) => DecodedPage | undefined,
     rows: GhHomeActivityRow[],
   ): Promise<
     | { readonly kind: "page"; readonly page: DecodedPage }
     | { readonly kind: "outcome"; readonly outcome: GhHomeActivityResult }
   > {
-    const result = await this.#run(arguments_, signal);
+    const result = await this.#run(arguments_, read.signal, read.scope);
     const fail = (outcome: GhHomeActivityResult) => ({ kind: "outcome" as const, outcome });
     if (result === undefined) {
       return fail({ status: "unavailable", reason: "read-failed" });
@@ -296,16 +324,16 @@ export class GhHomeActivityPort {
   async #run(
     arguments_: readonly string[],
     signal: AbortSignal,
+    scope: ReadScope,
   ): Promise<GhCommandResult | undefined> {
     if (signal.aborted || !this.#isEffective()) return undefined;
     try {
-      // The allowlisted environment carries no GH_HOST, so the hostname is
-      // pinned on the command line: an ambient enterprise host could
-      // otherwise redirect this read at the wrong GitHub.
+      // The hostname is pinned on the command line: an ambient enterprise
+      // host could otherwise redirect this read at the wrong GitHub.
       return await this.#command.run(
-        [...arguments_, "--hostname", "github.com"],
+        [...arguments_, "--hostname", scope.host],
         {
-          environment: this.#environment,
+          environment: scope.environment,
           stdin: undefined,
         },
         signal,
@@ -481,7 +509,12 @@ function decodeClosedIssuePage(data: unknown): DecodedPage | undefined {
   };
 }
 
-function decodeReleasesPage(data: unknown, owner: string, name: string): DecodedPage | undefined {
+function decodeReleasesPage(
+  data: unknown,
+  owner: string,
+  name: string,
+  host: string,
+): DecodedPage | undefined {
   if (!isRecord(data) || !isRecord(data.repository) || !isRecord(data.repository.releases)) {
     return undefined;
   }
@@ -520,7 +553,7 @@ function decodeReleasesPage(data: unknown, owner: string, name: string): Decoded
     // a navigable record.
     const url = typeof node.url === "string" ? node.url : "";
     const tag = clampText(node.tagName, 256);
-    if (!isCanonicalReleaseHref(url, owner, name) || tag === "") continue;
+    if (!isCanonicalReleaseHref(url, owner, name, host) || tag === "") continue;
     rows.push({
       kind: "releases-published",
       releaseId: node.databaseId,
@@ -541,7 +574,7 @@ function decodeReleasesPage(data: unknown, owner: string, name: string): Decoded
   };
 }
 
-function isCanonicalReleaseHref(url: string, owner: string, name: string): boolean {
+function isCanonicalReleaseHref(url: string, owner: string, name: string, host: string): boolean {
   let parsed: URL;
   try {
     parsed = new URL(url);
@@ -550,7 +583,7 @@ function isCanonicalReleaseHref(url: string, owner: string, name: string): boole
   }
   if (
     parsed.protocol !== "https:" ||
-    parsed.hostname !== "github.com" ||
+    parsed.host !== host ||
     parsed.username !== "" ||
     parsed.password !== ""
   ) {

@@ -90,8 +90,11 @@ const deferred = <T>() => {
 function fixture(options: {
   readonly snapshot?: GithubAuthenticationSnapshot | (() => GithubAuthenticationSnapshot);
   readonly effective?: boolean;
-  readonly repositories?: ReadonlyArray<typeof repository>;
+  readonly repositories?: ReadonlyArray<typeof repository & { readonly host?: string }>;
   readonly denied?: ReadonlySet<string>;
+  readonly hostProfile?: (
+    host: string,
+  ) => Promise<{ host: string; login: string; active: boolean } | undefined>;
   readonly results?: ReadonlyArray<GhHomeActivityResult>;
   readonly observe?: ObserveCall;
 }) {
@@ -116,6 +119,7 @@ function fixture(options: {
       capabilitySnapshot,
       effective: () => effective,
       observe: observePort,
+      ...(options.hostProfile === undefined ? {} : { hostProfile: options.hostProfile }),
     });
   const registration = contribute(observe);
   const denied = options.denied ?? new Set<string>();
@@ -287,6 +291,30 @@ describe("createCodeHomeForgeRead", () => {
       "octant-dev/octant#42",
       "octant-dev/octant#8",
     ]);
+  });
+
+  it("reads an Enterprise repository as the account signed in on its host and counts only that account's merges", async () => {
+    const host = "github.acme.example";
+    const { forgeRead, observe } = fixture({
+      repositories: [{ ...repository, host }],
+      hostProfile: async (asked) =>
+        asked === host ? { host, login: "Mona", active: true } : undefined,
+      results: [
+        {
+          status: "ready",
+          rows: [mergedRow, { ...mergedRow, number: 9, mergedBy: "mona" }],
+        },
+      ],
+    });
+
+    const result = await read(forgeRead);
+
+    expect(observe).toHaveBeenCalledWith(
+      expect.objectContaining({ profile: { host, login: "Mona", active: true } }),
+    );
+    expect(result).toMatchObject({ status: "ready" });
+    if (result.status !== "ready") return;
+    expect(result.records.map((entry) => entry.record.id)).toEqual(["octant-dev/octant#9"]);
   });
 
   it("counts only the signed-in person's own closures and releases", async () => {

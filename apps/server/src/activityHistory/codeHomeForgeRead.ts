@@ -53,6 +53,8 @@ export interface CodeHomeForgeReadPorts {
       readonly projectId: ProjectId;
       readonly repositoryOwner: string;
       readonly repositoryName: string;
+      /** The repository's GitHub host; github.com when absent. */
+      readonly host?: string;
     }>
   >;
   /** Milliseconds now, for the cache lifetime and observation times. */
@@ -214,8 +216,12 @@ export function createCodeHomeForgeRead(ports: CodeHomeForgeReadPorts): {
     for (const repository of repositories) {
       if (!admitted()) return { status: "unavailable", reason: "read-failed" };
       const repositoryKey = `${repository.repositoryOwner.toLowerCase()}/${repository.repositoryName.toLowerCase()}`;
+      const host = repository.host?.toLowerCase() ?? "github.com";
       const epochKey = `${account}|${repositoryKey}`;
-      const cacheKey = `${epochKey}|${input.card}|${since ?? "all"}|${until ?? "open"}`;
+      // Two hosts' same-named repositories hold different rows.
+      const cacheKey = `${epochKey}|${input.card}|${since ?? "all"}|${until ?? "open"}${
+        host === "github.com" ? "" : `|${host}`
+      }`;
       const cached = cache.get(cacheKey);
       const fresh =
         cached !== undefined && !input.refresh && ports.now() - cached.storedAtMs < CACHE_TTL_MS
@@ -230,6 +236,7 @@ export function createCodeHomeForgeRead(ports: CodeHomeForgeReadPorts): {
         let result: IntegrationActivityObservation;
         try {
           result = await source.readRepository({
+            ...(host === "github.com" ? {} : { host }),
             owner: repository.repositoryOwner,
             name: repository.repositoryName,
             card: input.card,

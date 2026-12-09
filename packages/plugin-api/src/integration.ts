@@ -152,6 +152,14 @@ export interface IntegrationActivitySource {
     signal: AbortSignal,
   ) => Promise<IntegrationActivityAccount>;
   readonly readRepository: (input: {
+    /**
+     * The forge host the repository lives on, such as an Enterprise host.
+     * Absent for a repository on github.com, so a source written before hosts
+     * were passed keeps reading the same repositories. On another host
+     * `account` names the github.com account; the source reads, and counts
+     * the deliveries of, the account it is signed in as on that host.
+     */
+    readonly host?: string;
     readonly owner: string;
     readonly name: string;
     readonly card: IntegrationActivityCard;

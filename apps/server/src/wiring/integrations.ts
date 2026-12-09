@@ -459,6 +459,7 @@ export function wireIntegrations(deps: IntegrationsDependencies) {
       capabilitySnapshot: (signal) => githubCapabilityService.snapshot(signal),
       effective: githubIntegrationIsEffective,
       observe: githubActivityPort?.observe.bind(githubActivityPort),
+      hostProfile: (host, signal) => githubCapabilityService.activeProfileOn(host, signal),
     });
     yield* Effect.addFinalizer(() =>
       Effect.sync(() => {

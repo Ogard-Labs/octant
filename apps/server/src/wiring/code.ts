@@ -2053,14 +2053,9 @@ export function wireCode(deps: CodeDependencies) {
       isCodeProviderModelAllowed,
       // The host-owned repository scope a Code Home activity read may draw
       // from: connected repositories of Projects the window admits now.
-      // Home's activity source reads as github.com's signed-in account, so an
-      // Enterprise Project's repository is left out rather than read on
-      // github.com, where a same-named repository would count instead.
       listActivityRepositories: async (windowId: WindowId) =>
-        (await projectPullRequestService.listConnectedRepositories(windowId)).filter(
-          (repository) =>
-            repository.host === "github.com" &&
-            canAccessCodeProject(windowId, repository.projectId),
+        (await projectPullRequestService.listConnectedRepositories(windowId)).filter((repository) =>
+          canAccessCodeProject(windowId, repository.projectId),
         ),
       onPullRequestSnapshotRefreshed,
       bindPullRequestSwitchReconciler,

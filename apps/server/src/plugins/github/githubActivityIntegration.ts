@@ -8,6 +8,7 @@ import type { GithubAuthenticationSnapshot, GithubCapabilityKind } from "@octant
 import { decideGithubCatalogueRead } from "@octant/domain";
 import { decodeActivityRecord, type ActivityRecord } from "@octant/contracts/code-home-activity";
 import type { GhHomeActivityPort, GhHomeActivityRow } from "../../github/ghHomeActivityPort";
+import type { ResolvedGithubProfileTarget } from "../../github/ghProfileEnvironment";
 
 type ActivityDelivery = Exclude<ActivityRecord, { kind: "runs" }>;
 
@@ -33,6 +34,11 @@ export function contributeGithubActivity(
     readonly capabilitySnapshot: (signal: AbortSignal) => Promise<GithubAuthenticationSnapshot>;
     readonly effective: () => boolean;
     readonly observe: Pick<GhHomeActivityPort, "observe">["observe"] | undefined;
+    /** The active signed-in profile on a GitHub host other than github.com. */
+    readonly hostProfile?: (
+      host: string,
+      signal: AbortSignal,
+    ) => Promise<ResolvedGithubProfileTarget | undefined>;
   },
 ) {
   const account = async (
@@ -83,6 +89,22 @@ export function contributeGithubActivity(
       return { status: "unavailable", reason: "not-connected" };
     }
     if (ports.observe === undefined) return { status: "unavailable", reason: "not-checked" };
+    // A repository on another GitHub host is read there, as the account gh
+    // is signed in as on that host, and only that account's deliveries count.
+    const host = input.host?.toLowerCase() ?? "github.com";
+    let profile: ResolvedGithubProfileTarget | undefined;
+    if (host !== "github.com") {
+      try {
+        profile = await ports.hostProfile?.(host, input.signal);
+      } catch {
+        profile = undefined;
+      }
+      if (profile === undefined) return { status: "unavailable", reason: "not-connected" };
+      if (!ports.effective() || input.signal.aborted) {
+        return { status: "unavailable", reason: "read-failed" };
+      }
+    }
+    const account = profile === undefined ? input.account : profile.login.toLowerCase();
     const result = await ports.observe({
       owner: input.owner,
       name: input.name,
@@ -90,6 +112,7 @@ export function contributeGithubActivity(
       since: input.since,
       until: input.until,
       signal: input.signal,
+      ...(profile === undefined ? {} : { profile }),
     });
     // Rows gathered before a mid-read disable or abort never leave the source.
     if (!ports.effective() || input.signal.aborted) {
@@ -114,8 +137,8 @@ export function contributeGithubActivity(
           : row.kind === "issues-closed"
             ? row.closedBy
             : row.publishedBy;
-      if (actor.toLowerCase() !== input.account) continue;
-      const record = forgeRecordOf(row, repositoryKey);
+      if (actor.toLowerCase() !== account) continue;
+      const record = forgeRecordOf(row, repositoryKey, host);
       if (record !== undefined) records.push(record);
     }
     if (result.status === "ready") return { status: "ready", records };
@@ -138,6 +161,7 @@ export function contributeGithubActivity(
 function forgeRecordOf(
   row: GhHomeActivityRow,
   repositoryKey: string,
+  host: string,
 ): ActivityDelivery | undefined {
   const [repositoryOwner, repositoryName] = repositoryKey.split("/");
   if (repositoryOwner === undefined || repositoryName === undefined) return undefined;
@@ -172,7 +196,7 @@ function forgeRecordOf(
         number: row.number,
       });
     }
-    if (!isCanonicalReleaseHref(row.url, repositoryKey)) return undefined;
+    if (!isCanonicalReleaseHref(row.url, repositoryKey, host)) return undefined;
     return deliver({
       kind: "releases-published",
       occurredAt: instant(row.publishedAt),
@@ -187,12 +211,12 @@ function forgeRecordOf(
 }
 
 /**
- * A release link is trusted only when it is a canonical github.com release
- * tag URL for the authorized repository: exact https host, no credentials,
+ * A release link is trusted only when it is a canonical release tag URL on
+ * the repository's own GitHub host: exact https host, no credentials,
  * and an `/{owner}/{repo}/releases/tag/…` path. Anything else — an
  * attacker-influenced or third-party URL — is dropped, never shown.
  */
-function isCanonicalReleaseHref(url: string, repositoryKey: string): boolean {
+function isCanonicalReleaseHref(url: string, repositoryKey: string, host: string): boolean {
   let parsed: URL;
   try {
     parsed = new URL(url);
@@ -201,7 +225,7 @@ function isCanonicalReleaseHref(url: string, repositoryKey: string): boolean {
   }
   if (
     parsed.protocol !== "https:" ||
-    parsed.hostname !== "github.com" ||
+    parsed.host !== host ||
     parsed.username !== "" ||
     parsed.password !== ""
   ) {
