@@ -24,24 +24,28 @@ vi.mock("./ConnectorAppPage", () => ({
 }));
 
 const PAGE = `/api/canvas/design-page?ticket=${"T".repeat(43)}`;
-const authenticatedFetch = vi.fn(async (request: { readonly body?: string }) => {
-  const asked = JSON.parse(request.body ?? "{}") as { readonly run?: boolean };
-  return new Response(
-    JSON.stringify({
-      kind: "ready",
-      serverName: "weather",
-      resourceUri: "ui://weather/forecast",
-      pageBytes: 1_024,
-      leftOut: [],
-      strict: false,
-      permissions: [],
-      hosts: [],
-      frameOrigins: [],
-      ...(asked.run === true ? { page: PAGE } : {}),
-    }),
-    { headers: { "content-type": "application/json" } },
-  );
-});
+const authenticatedFetch = vi.fn(
+  async (request: Parameters<MobileRemoteTransport["authenticatedFetch"]>[0]) => {
+    const asked = JSON.parse(typeof request.body === "string" ? request.body : "{}") as {
+      readonly run?: boolean;
+    };
+    return new Response(
+      JSON.stringify({
+        kind: "ready",
+        serverName: "weather",
+        resourceUri: "ui://weather/forecast",
+        pageBytes: 1_024,
+        leftOut: [],
+        strict: false,
+        permissions: [],
+        hosts: [],
+        frameOrigins: [],
+        ...(asked.run === true ? { page: PAGE } : {}),
+      }),
+      { headers: { "content-type": "application/json" } },
+    );
+  },
+);
 const transport: MobileRemoteTransport = {
   hostId: "11111111-1111-4111-8111-111111111111",
   authenticatedFetch,
