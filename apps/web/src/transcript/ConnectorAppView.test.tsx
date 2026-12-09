@@ -1,7 +1,10 @@
 import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
-import type { ConnectorAppRunOutcome } from "@octant/contracts/connector-apps";
+import type {
+  ConnectorAppRunOutcome,
+  ConnectorAppToolCallOutcome,
+} from "@octant/contracts/connector-apps";
 import { CANVAS_DESIGN_BRIDGE_CHANNEL } from "@octant/contracts/canvas";
 import { RUNNING_DESIGN_MAX_HEIGHT } from "../canvas/blocks/designRunningFrame";
 import { TurnActivityRows } from "./TurnActivityRows";
@@ -359,5 +362,77 @@ describe("a connector call's app in the thread", () => {
 
     size(frame.contentWindow);
     expect(frame.style.height).toBe(`${String(RUNNING_DESIGN_MAX_HEIGHT)}px`);
+  });
+
+  it("a forged, oversized or non-app page's call message is ignored, and the app's own is asked of the host", async () => {
+    let answer: (outcome: ConnectorAppToolCallOutcome) => void = () => undefined;
+    const signals: Array<AbortSignal> = [];
+    const callConnectorAppTool = vi.fn(
+      (_request: unknown, signal: AbortSignal) =>
+        new Promise<ConnectorAppToolCallOutcome>((resolve) => {
+          signals.push(signal);
+          answer = resolve;
+        }),
+    );
+    render(
+      <TurnActivityRows
+        activity={activity}
+        connectorApps={{
+          ...turn(host(kept())),
+          client: { runConnectorApp: host(kept()), callConnectorAppTool },
+        }}
+        running={false}
+      />,
+    );
+    const frame = await appFrame();
+    const page = frame.contentWindow;
+    const posted = vi.spyOn(page as Window, "postMessage");
+    const send = (data: unknown, source: MessageEventSource | null, origin = "null") =>
+      act(() => {
+        window.dispatchEvent(new MessageEvent("message", { data, origin, source }));
+      });
+    const call = {
+      channel: CANVAS_DESIGN_BRIDGE_CHANNEL,
+      type: "app-call",
+      id: 7,
+      payload: '{"name":"save-note","arguments":{"text":"hi"}}',
+    };
+
+    send(call, window);
+    send(call, page, "http://evil.test");
+    send(
+      { ...call, payload: JSON.stringify({ name: "x", arguments: { t: "a".repeat(600_000) } }) },
+      page,
+    );
+    expect(callConnectorAppTool).not.toHaveBeenCalled();
+
+    send(call, page);
+    expect(callConnectorAppTool).toHaveBeenCalledWith(
+      expect.objectContaining({
+        mode: "work",
+        turnId: "request-1",
+        toolCallId: "call-app",
+        name: "save-note",
+        inputJson: '{"text":"hi"}',
+      }),
+      expect.any(AbortSignal),
+    );
+    await act(async () => {
+      answer({ kind: "result", resultJson: '{"content":[]}', isError: false });
+    });
+    expect(posted).toHaveBeenCalledWith(
+      {
+        channel: CANVAS_DESIGN_BRIDGE_CHANNEL,
+        type: "app-result",
+        id: 7,
+        payload: '{"result":{"content":[]},"isError":false}',
+      },
+      "*",
+    );
+
+    // Stop withdraws a call still waiting on its approval.
+    send({ ...call, id: 8 }, page);
+    await userEvent.click(screen.getByRole("button", { name: "Stop" }));
+    expect(signals[1]?.aborted).toBe(true);
   });
 });

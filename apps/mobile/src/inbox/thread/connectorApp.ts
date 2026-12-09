@@ -1,9 +1,12 @@
 import type { MobileRemoteTransport } from "@octant/client-runtime";
 import { decodeHostAnswer } from "@octant/contracts";
+import type { ConnectorAppCall } from "@octant/client-runtime/connector-app-calls";
 import {
   ConnectorAppRunOutcome,
+  ConnectorAppToolCallOutcome,
   type ConnectorAppPermission,
   type ConnectorAppRunRequest,
+  type ConnectorAppToolCallRequest,
 } from "@octant/contracts/connector-apps";
 
 /*
@@ -57,6 +60,39 @@ export async function askForConnectorApp(
     return decodeHostAnswer(ConnectorAppRunOutcome)(await response.json());
   } catch {
     return { kind: "unavailable", reason: UNREACHABLE };
+  }
+}
+
+/**
+ * Asks the computer for a tool call the app's page made. The answer waits
+ * while the computer asks a person; aborting (Stop, or the view going away)
+ * withdraws the ask. A computer that cannot be reached is a refusal.
+ */
+export async function askForConnectorAppCall(
+  turn: ConnectorAppTurn,
+  toolCallId: string,
+  call: ConnectorAppCall,
+  signal: AbortSignal,
+): Promise<ConnectorAppToolCallOutcome> {
+  const request: ConnectorAppToolCallRequest = {
+    mode: turn.mode,
+    threadId: turn.threadId,
+    turnId: turn.turnId,
+    toolCallId,
+    name: call.name,
+    inputJson: call.inputJson,
+  };
+  try {
+    const response = await turn.transport.authenticatedFetch({
+      method: "POST",
+      path: "/api/extensions/app-tool-calls",
+      body: JSON.stringify(request),
+      signal,
+    });
+    if (!response.ok) return { kind: "refused", reason: "failed" };
+    return decodeHostAnswer(ConnectorAppToolCallOutcome)(await response.json());
+  } catch {
+    return { kind: "refused", reason: "failed" };
   }
 }
 

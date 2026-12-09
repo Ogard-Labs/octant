@@ -1,4 +1,5 @@
-import { describe, expect, it } from "vitest";
+import { PassThrough } from "node:stream";
+import { describe, expect, it, vi } from "vitest";
 import { MCP_APP_PAGE_MAX_BYTES, connectAgentPluginMcpSession } from "./agentPluginMcpClient";
 
 type Reply = (params: Readonly<Record<string, unknown>>) => unknown;
@@ -160,5 +161,134 @@ describe("connector app tools", () => {
       status: "refused",
       reason: "too-large",
     });
+  });
+});
+
+describe("stopping one MCP request", () => {
+  it("tells a stdio server the request was cancelled, drops its late reply, and keeps the session", async () => {
+    const stdin = new PassThrough();
+    const stdout = new PassThrough();
+    const seen: Array<{
+      readonly id?: number;
+      readonly method?: string;
+      readonly params?: unknown;
+    }> = [];
+    const reply = (id: number | undefined, result: unknown) =>
+      stdout.write(`${JSON.stringify({ jsonrpc: "2.0", id, result })}\n`);
+    stdin.setEncoding("utf8");
+    let buffered = "";
+    stdin.on("data", (chunk: string) => {
+      buffered += chunk;
+      let newline = buffered.indexOf("\n");
+      while (newline >= 0) {
+        const message = JSON.parse(buffered.slice(0, newline)) as {
+          readonly id?: number;
+          readonly method?: string;
+          readonly params?: { readonly name?: string };
+        };
+        buffered = buffered.slice(newline + 1);
+        newline = buffered.indexOf("\n");
+        seen.push(message);
+        if (message.method === "initialize") reply(message.id, { protocolVersion: "x" });
+        if (message.method === "tools/list") {
+          reply(message.id, { tools: [{ name: "slow" }, { name: "fast" }] });
+        }
+        if (message.method === "tools/call" && message.params?.name === "fast") {
+          reply(message.id, { content: [{ type: "text", text: "fast" }] });
+        }
+      }
+    });
+    const session = await connectAgentPluginMcpSession(
+      {
+        transport: "stdio",
+        name: "local",
+        command: process.execPath,
+        args: [],
+        env: {},
+        cwd: process.cwd(),
+      },
+      {
+        stdioProcess: {
+          start: async () => ({
+            stdin,
+            stdout,
+            stop: async () => undefined,
+            once: () => undefined,
+          }),
+        },
+      },
+    );
+    const stop = new AbortController();
+    const slow = session.callTool("slow", {}, stop.signal);
+    await vi.waitFor(() =>
+      expect(seen.some((message) => message.method === "tools/call")).toBe(true),
+    );
+    const asked = seen.find((message) => message.method === "tools/call");
+    stop.abort();
+    await expect(slow).rejects.toThrow(/interrupted/);
+    await vi.waitFor(() =>
+      expect(seen.find((message) => message.method === "notifications/cancelled")).toMatchObject({
+        params: { requestId: asked?.id },
+      }),
+    );
+    // The server answers anyway; the reply finds no one waiting and is dropped.
+    reply(asked?.id, { content: [{ type: "text", text: "late" }] });
+    expect(await session.callTool("fast", {})).toEqual({
+      content: [{ type: "text", text: "fast" }],
+    });
+    await session.close();
+  });
+
+  it("tells an HTTP server the request was cancelled and keeps the session", async () => {
+    const posted: Array<{
+      readonly id?: number;
+      readonly method: string;
+      readonly params: unknown;
+    }> = [];
+    const fetchImpl = (async (_input, init) => {
+      if ((init?.method ?? "GET") === "DELETE") return new Response(null, { status: 204 });
+      const message = JSON.parse(String(init?.body)) as {
+        readonly id?: number;
+        readonly method: string;
+        readonly params: { readonly name?: string };
+      };
+      posted.push(message);
+      if (message.id === undefined) return new Response(null, { status: 202 });
+      if (message.method === "tools/call" && message.params.name === "slow") {
+        return await new Promise<Response>((_resolve, reject) =>
+          init?.signal?.addEventListener("abort", () =>
+            reject(new DOMException("aborted", "AbortError")),
+          ),
+        );
+      }
+      const result =
+        message.method === "initialize"
+          ? { protocolVersion: "x" }
+          : message.method === "tools/list"
+            ? { tools: [{ name: "slow" }, { name: "fast" }] }
+            : { content: [{ type: "text", text: "fast" }] };
+      return Response.json({ jsonrpc: "2.0", id: message.id, result });
+    }) as typeof fetch;
+    const session = await connectAgentPluginMcpSession(
+      { transport: "streamable-http", name: "weather", url: "https://mcp.test/", headers: {} },
+      { fetch: fetchImpl },
+    );
+    const stop = new AbortController();
+    const slow = session.callTool("slow", {}, stop.signal);
+    await vi.waitFor(() =>
+      expect(posted.some((message) => message.method === "tools/call")).toBe(true),
+    );
+    const asked = posted.find((message) => message.method === "tools/call");
+    stop.abort();
+    await expect(slow).rejects.toThrow();
+    await vi.waitFor(() =>
+      expect(posted.find((message) => message.method === "notifications/cancelled")).toMatchObject({
+        params: { requestId: asked?.id },
+      }),
+    );
+    expect(await session.callTool("fast", {})).toEqual({
+      content: [{ type: "text", text: "fast" }],
+    });
+    await session.close();
   });
 });

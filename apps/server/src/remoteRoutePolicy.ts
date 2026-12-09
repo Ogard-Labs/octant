@@ -4,6 +4,7 @@ import {
 } from "@octant/contracts/person-memory";
 import { AGENT_PROOF_HEADER } from "@octant/contracts/agent-access";
 import { CANVAS_DESIGN_PAGE_PATH } from "@octant/contracts/canvas";
+import { CONNECTOR_APP_CALL_PAYLOAD_MAX_BYTES } from "@octant/contracts/connector-apps";
 import {
   CODE_OWNER_UNLOCKED_MERGE_PATHS,
   ATTACHMENT_MEDIA_TYPE_PATTERN,
@@ -1420,6 +1421,20 @@ const DEFAULT_AUTHENTICATED_ROUTE_MATCHES = [
     allowedRequestHeaders: REMOTE_REQUEST_HEADERS,
     allowedContentTypes: ["application/json"] as const,
     maxBodyBytes: 4_096,
+  },
+  {
+    // A connector app's tool call from a paired device's page. The route
+    // admits only the host's own person and asks the same approval a
+    // model's call does; the answer stays open while that approval waits.
+    kind: "exact" as const,
+    path: "/api/extensions/app-tool-calls",
+    methods: ["POST"] as const,
+    allowedRequestHeaders: REMOTE_REQUEST_HEADERS,
+    allowedContentTypes: ["application/json"] as const,
+    // The call's JSON text is itself escaped inside the body, which can
+    // triple it; the route reads the same bound, so a call a local window
+    // may make is never cut off on a paired device.
+    maxBodyBytes: 3 * CONNECTOR_APP_CALL_PAYLOAD_MAX_BYTES,
   },
   // Each mode's own attachment route, under that thread's authority, for the
   // media types that mode takes. Matched before the mode's prefix, which keeps

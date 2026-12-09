@@ -885,6 +885,7 @@ describe("desktop preload bridge", () => {
       "acknowledgeWhatsNew",
       "addProviderApiKey",
       "agentAccessRequest",
+      "answerCanvasPrototypeAppCall",
       "answerPairedComputerRelaySigning",
       "approveRemotePairingRequest",
       "attachBrowserSurface",

@@ -1,5 +1,9 @@
 import { readFileSync } from "node:fs";
 import { CANVAS_DESIGN_BRIDGE_CHANNEL } from "@octant/contracts/canvas";
+import {
+  CONNECTOR_APP_CALL_PAYLOAD_MAX_BYTES,
+  CONNECTOR_APP_RESULT_PAYLOAD_MAX_BYTES,
+} from "@octant/contracts/connector-apps";
 import { describe, expect, it, vi } from "vitest";
 import {
   admittedConnectorAppHosts,
@@ -11,6 +15,7 @@ import {
 import {
   CANVAS_PROTOTYPE_HOST_CHROMIUM_SWITCHES,
   canvasPrototypeHostChromiumSwitches,
+  CANVAS_PROTOTYPE_APP_RESULT_CHANNEL,
   CANVAS_PROTOTYPE_PAGE_BRIDGE_CHANNEL,
   CANVAS_PROTOTYPE_SCHEME,
   createCanvasPrototypeHost,
@@ -94,6 +99,7 @@ function fakePage() {
     refuseNonProxiedUdp: vi.fn(),
     refuseUnloadPrompts: vi.fn(),
     load: vi.fn(),
+    answerAppCall: vi.fn<CanvasPrototypeHostPagePort["answerAppCall"]>(),
     input: (input: CanvasPrototypeInput) => inputs.push(input),
     setSize: vi.fn(),
     close: vi.fn(),
@@ -626,6 +632,49 @@ describe("the page's preload", () => {
     const source = readFileSync(new URL("./canvasPrototypePreload.ts", import.meta.url), "utf8");
     expect(source).toContain(`const PAGE_CHANNEL = "${CANVAS_DESIGN_BRIDGE_CHANNEL}";`);
     expect(source).toContain(`const HOST_CHANNEL = "${CANVAS_PROTOTYPE_PAGE_BRIDGE_CHANNEL}";`);
+    expect(source).toContain(
+      `const APP_RESULT_CHANNEL = "${CANVAS_PROTOTYPE_APP_RESULT_CHANNEL}";`,
+    );
+    expect(source).toContain(
+      `const MAX_CALL_BYTES = ${String(CONNECTOR_APP_CALL_PAYLOAD_MAX_BYTES / 1024)} * 1024;`,
+    );
+  });
+});
+
+describe("a connector app page's tool calls", () => {
+  const call = { channel: CANVAS_DESIGN_BRIDGE_CHANNEL, type: "app-call", id: 1, payload: "{}" };
+
+  it("a forged, oversized or non-app page's call message is ignored", async () => {
+    const { host: started, sent, pages } = host();
+    await started.start();
+    // A design page is not an app: its call never leaves the host, and an
+    // answer sent for it reaches nothing.
+    started.receive(open);
+    sent.length = 0;
+    pages[0]?.bridge(call);
+    started.receive({ kind: "app-result", surfaceId, id: 1, payload: '{"refused":"declined"}' });
+    expect(sent).toEqual([]);
+    expect(pages[0]?.port.answerAppCall).not.toHaveBeenCalled();
+    started.receive({ kind: "close", surfaceId });
+
+    started.receive({ ...open, connectorApp: true });
+    sent.length = 0;
+    pages[1]?.bridge(call);
+    expect(sent).toEqual([{ kind: "bridge", surfaceId, payload: call }]);
+    // An answer over the bound, or with a forged id, is not posted into the page.
+    started.receive({ kind: "app-result", surfaceId, id: -1, payload: "{}" });
+    started.receive({
+      kind: "app-result",
+      surfaceId,
+      id: 2,
+      payload: "x".repeat(CONNECTOR_APP_RESULT_PAYLOAD_MAX_BYTES + 1),
+    });
+    expect(pages[1]?.port.answerAppCall).not.toHaveBeenCalled();
+    started.receive({ kind: "app-result", surfaceId, id: 1, payload: '{"refused":"declined"}' });
+    expect(pages[1]?.port.answerAppCall).toHaveBeenCalledWith({
+      id: 1,
+      payload: '{"refused":"declined"}',
+    });
   });
 });
 

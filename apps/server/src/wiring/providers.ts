@@ -206,6 +206,11 @@ import {
 import { redactProviderRuntimeSecrets } from "../providers/secretRedactingDriver";
 import { withRecordedApprovalAnswers } from "../toolEffects/recordedApprovalAnswers";
 import type { ToolEffectLedger } from "../toolEffects/toolEffectLedger";
+import {
+  connectorAppCallThread,
+  createConnectorAppToolCalls,
+  type ConnectorAppReadsSlot,
+} from "../extensions/connectorAppToolCalls";
 import { OCTANT_LOCAL_ACTOR_ID } from "../shellService";
 import { NativeHarnessLeadFallbackService } from "../harness/nativeHarnessLeadFallback";
 import { GeneratedImageStore } from "../image/generatedImageStore";
@@ -276,6 +281,7 @@ import type {
 import { LocalPluginImportReceiptStore } from "../extensions/localPluginImportReceiptStore";
 import {
   askForGoogleToolApproval,
+  createConnectorAppToolCallAuthorizer,
   createExtensionToolCallAuthorizer,
 } from "../extensions/extensionToolCallAuthorizer";
 import {
@@ -830,7 +836,9 @@ export type ProvidersDependencies = Pick<
   > & {
     /** The member's Act item for its hub, bound by the hub side after this is built. */
     readonly hubActScopeSlot: HubActScopeSlot;
-    readonly toolEffectLedger: Pick<ToolEffectLedger, "approvalAnswered">;
+    readonly toolEffectLedger: Pick<ToolEffectLedger, "approvalAnswered" | "forTurn">;
+    /** A connector app's thread reads, bound once the Canvas routes are built. */
+    readonly connectorAppReads: ConnectorAppReadsSlot;
     /** Marks a thread's running turn as answered from outside a local window. */
     readonly answeredElsewhere: (threadId: string) => void;
   };
@@ -1416,6 +1424,11 @@ export function wireProviders(deps: ProvidersDependencies) {
         },
         authorizeGoogleToolCall: (call, approval) =>
           askForGoogleToolApproval(extensionToolApprovalService, call, approval),
+        authorizeAppToolCall: createConnectorAppToolCallAuthorizer({
+          approvals: extensionToolApprovalService,
+          connectorAccess: (call) => connectorAccess.modeFor(call),
+          threadStrict: (threadId) => deps.resolveThreadStrict(threadId),
+        }),
         authorizeToolCall: createExtensionToolCallAuthorizer({
           grants: extensionToolGrantStore,
           approvals: extensionToolApprovalService,
@@ -1810,6 +1823,21 @@ export function wireProviders(deps: ProvidersDependencies) {
         },
       },
       toolApprovals: extensionToolApprovalService,
+      appToolCalls: createConnectorAppToolCalls({
+        mayDrive: async (scopeId, thread) =>
+          (await deps.connectorAppReads.current?.mayDrive(scopeId, thread)) === true,
+        findApp: async (scopeId, request) =>
+          await deps.connectorAppReads.current?.findApp(scopeId, request),
+        thread: (mode, threadId) =>
+          connectorAppCallThread(mode, threadId, {
+            readChatThread: (id) => persistence.readChatThread(decodeChatThreadId(id)),
+            readWorkThread: (id) => workThreadProjection.read(decodeWorkThreadId(id)),
+            readCodeThread: (id) => persistence.readCodeThread(decodeCodeThreadId(id)),
+          }),
+        sessions: agentPluginMcpSessionManager,
+        ledger: deps.toolEffectLedger,
+        uuid: randomUUID,
+      }),
       toolGrants: extensionToolGrantStore,
       hubActScope: hubActScopeSlot.current,
       codeOrWorkThreadProjectId: codeOrWorkThreadProjectId({

@@ -33,6 +33,8 @@ export interface ConnectorAppCapture {
   readonly extensionId: string;
   readonly componentId: string;
   readonly packageVersion: string;
+  /** The package digest the call ran under; an app's own calls go only to that package. */
+  readonly packageDigest?: string;
   readonly serverName: string;
   readonly toolName: string;
   readonly resourceUri: string;
@@ -71,6 +73,8 @@ export interface StoredConnectorApp {
   readonly extensionId: string;
   readonly componentId: string;
   readonly packageVersion: string;
+  /** Absent for an app kept before digests were stored; such an app asks for no call. */
+  readonly packageDigest?: string;
   readonly serverName: string;
   readonly toolName: string;
   readonly resourceUri: string;
@@ -158,8 +162,8 @@ export function writeThreadConnectorApp(
         `INSERT OR REPLACE INTO thread_connector_app_store (
           mode, thread_id, turn_id, tool_call_id, page_digest, input_json, result_json,
           left_out_json, extension_id, component_id, package_version, server_name, tool_name,
-          resource_uri, domains_json, permissions_json, stored_bytes, recorded_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          resource_uri, domains_json, permissions_json, stored_bytes, recorded_at, package_digest
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
       .run(
         input.mode,
@@ -180,6 +184,7 @@ export function writeThreadConnectorApp(
         JSON.stringify(input.app.permissions),
         storedBytes,
         input.recordedAt,
+        input.app.packageDigest ?? null,
       );
     // A rewrite that names another page would otherwise leave the old one
     // stored with no call to draw it, counted against the thread's total.
@@ -262,6 +267,7 @@ interface Row {
   readonly extension_id: string;
   readonly component_id: string;
   readonly package_version: string;
+  readonly package_digest: string | null;
   readonly server_name: string;
   readonly tool_name: string;
   readonly resource_uri: string;
@@ -340,6 +346,7 @@ export function readThreadConnectorApp(
     extensionId: row.extension_id,
     componentId: row.component_id,
     packageVersion: row.package_version,
+    ...(row.package_digest === null ? {} : { packageDigest: row.package_digest }),
     serverName: row.server_name,
     toolName: row.tool_name,
     resourceUri: row.resource_uri,
@@ -371,13 +378,13 @@ export function copyThreadConnectorApps(
         `INSERT OR IGNORE INTO thread_connector_app_store (
           mode, thread_id, turn_id, tool_call_id, page_digest, input_json, result_json,
           left_out_json, extension_id, component_id, package_version, server_name, tool_name,
-          resource_uri, domains_json, permissions_json, stored_bytes, recorded_at
+          resource_uri, domains_json, permissions_json, stored_bytes, recorded_at, package_digest
         )
         SELECT app.mode, ?, carried.value ->> '$[1]', app.tool_call_id, app.page_digest,
           app.input_json, app.result_json, app.left_out_json, app.extension_id,
           app.component_id, app.package_version, app.server_name, app.tool_name,
           app.resource_uri, app.domains_json, app.permissions_json, app.stored_bytes,
-          app.recorded_at
+          app.recorded_at, app.package_digest
         FROM thread_connector_app_store AS app
         JOIN json_each(?) AS carried ON carried.value ->> '$[0]' = app.turn_id
         WHERE app.mode = ? AND app.thread_id = ?`,

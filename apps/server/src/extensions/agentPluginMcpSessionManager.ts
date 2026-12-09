@@ -19,6 +19,11 @@ import {
   type ShieldWatcherLabel,
   type WindowId,
 } from "@octant/contracts";
+import {
+  CONNECTOR_APP_TOOL_RESULT_MAX_BYTES,
+  type ConnectorAppToolCallOutcome,
+  type ConnectorAppToolCallRefusal,
+} from "@octant/contracts/connector-apps";
 import type { ExtensionToolReach } from "@octant/domain/extension-tool-grant-policy";
 import { watchedTextOf, watchOutsideContent } from "@octant/domain/shield-watcher-policy";
 import {
@@ -101,6 +106,8 @@ export interface ExtensionToolCall {
   readonly reach: ExtensionToolReach;
   /** True when the catalog lists this tool as ask-every-call. */
   readonly askEveryCall?: boolean;
+  /** The tool marks itself read-only; only an app's call reads it. */
+  readonly readOnly?: true;
   readonly providerToolName: string;
   readonly mcpToolName: string;
   readonly inputJson: string;
@@ -173,6 +180,8 @@ export interface AgentPluginMcpSessionManagerOptions {
   /** The host platform; the macOS profile is the one that cannot run a launcher script. */
   readonly platform?: NodeJS.Platform;
   readonly authorizeToolCall?: (call: ExtensionToolCall) => Promise<boolean>;
+  /** Decides a call a connector app's page asked for; without it every such call is declined. */
+  readonly authorizeAppToolCall?: (call: ExtensionToolCall) => Promise<boolean>;
   readonly authorizeGoogleToolCall?: (
     call: ExtensionToolCall,
     approval: GoogleToolApproval,
@@ -221,6 +230,7 @@ export class AgentPluginMcpSessionManager {
   readonly #baseEnv: Readonly<Record<string, string>>;
   readonly #platform: NodeJS.Platform;
   readonly #authorizeToolCall: AgentPluginMcpSessionManagerOptions["authorizeToolCall"];
+  readonly #authorizeAppToolCall: AgentPluginMcpSessionManagerOptions["authorizeAppToolCall"];
   readonly #authorizeGoogleToolCall: AgentPluginMcpSessionManagerOptions["authorizeGoogleToolCall"];
   readonly #connectorCallsOff: AgentPluginMcpSessionManagerOptions["connectorCallsOff"];
   readonly #connectorResultSource: AgentPluginMcpSessionManagerOptions["connectorResultSource"];
@@ -302,6 +312,7 @@ export class AgentPluginMcpSessionManager {
     this.#baseEnv = options.baseEnv ?? approvedAgentPluginMcpBaseEnvironment();
     this.#platform = options.platform ?? process.platform;
     this.#authorizeToolCall = options.authorizeToolCall;
+    this.#authorizeAppToolCall = options.authorizeAppToolCall;
     this.#authorizeGoogleToolCall = options.authorizeGoogleToolCall;
     this.#connectorCallsOff = options.connectorCallsOff;
     this.#connectorResultSource = options.connectorResultSource;
@@ -720,21 +731,7 @@ export class AgentPluginMcpSessionManager {
               isError: true,
             };
           }
-          if (controller.signal.aborted) {
-            await this.#close(indexed.sessionKey, record);
-            const desired = this.#desired.get(indexed.sessionKey);
-            if (
-              desired !== undefined &&
-              record.authenticationGeneration === this.#authenticationGeneration(record) &&
-              !this.#sessions.has(indexed.sessionKey)
-            ) {
-              this.#failures.set(indexed.sessionKey, {
-                target: desired,
-                reason: "MCP tool transport closed; authority reconciliation is required.",
-                at: this.#now().toISOString(),
-              });
-            }
-          }
+          if (controller.signal.aborted) await this.#retireAborted(indexed.sessionKey, record);
           return {
             result: {
               error: timedOut ? "MCP tool call timed out." : "MCP tool call failed.",
@@ -747,6 +744,207 @@ export class AgentPluginMcpSessionManager {
         }
       },
     };
+  }
+
+  /**
+   * A call whose transport was aborted leaves the session in an unknown
+   * state: it is closed, and comes back only through reconciliation.
+   */
+  async #retireAborted(sessionKey: string, record: AgentPluginMcpSessionRecord): Promise<void> {
+    await this.#close(sessionKey, record);
+    const desired = this.#desired.get(sessionKey);
+    if (
+      desired !== undefined &&
+      record.authenticationGeneration === this.#authenticationGeneration(record) &&
+      !this.#sessions.has(sessionKey)
+    ) {
+      this.#failures.set(sessionKey, {
+        target: desired,
+        reason: "MCP tool transport closed; authority reconciliation is required.",
+        at: this.#now().toISOString(),
+      });
+    }
+  }
+
+  /**
+   * A tool call a connector app's page asked for, on the live session of the
+   * thread's scope that runs the package version and digest the app came
+   * from. The host never connects for an app. The call is judged by
+   * `authorizeAppToolCall`, checked for connection access and authentication
+   * as a model's call is, and dispatched under the same timeout. Its result
+   * marks the thread and passes the Watcher, and goes back to the page as the
+   * server sent it: it never reaches the model.
+   */
+  async callToolForApp(input: {
+    readonly windowId: WindowId;
+    readonly thread: ExtensionToolThread;
+    readonly extensionId: string;
+    readonly componentId: string;
+    readonly version: string;
+    readonly digest: string;
+    readonly name: string;
+    readonly inputJson: string;
+    readonly signal?: AbortSignal;
+  }): Promise<ConnectorAppToolCallOutcome> {
+    const refused = (reason: ConnectorAppToolCallRefusal): ConnectorAppToolCallOutcome => ({
+      kind: "refused",
+      reason,
+    });
+    const { thread, signal } = input;
+    const found = [...this.#sessions].find(
+      ([key, candidate]) =>
+        candidate.extensionId === input.extensionId &&
+        candidate.componentId === input.componentId &&
+        candidate.version === input.version &&
+        candidate.digest === input.digest &&
+        String(candidate.scope.threadId) === String(thread.id) &&
+        String(candidate.scope.projectId ?? "") === String(thread.projectId ?? "") &&
+        this.#currentRecord(key, candidate),
+    );
+    if (found === undefined) return refused("connector-not-connected");
+    const [sessionKey, record] = found;
+    const tool = record.tools.find((candidate) => candidate.listed.name === input.name);
+    if (tool === undefined || !offeredTo(tool.listed, "app")) {
+      return refused("tool-not-offered-to-apps");
+    }
+    let args: unknown;
+    try {
+      args = input.inputJson.trim() === "" ? {} : JSON.parse(input.inputJson);
+    } catch {
+      return refused("input-invalid");
+    }
+    if (!tool.validateInput(args)) return refused("input-invalid");
+    const definitionDigest = record.toolDefinitionDigests.get(input.name);
+    const authorize = this.#authorizeAppToolCall;
+    if (authorize === undefined || definitionDigest === undefined) return refused("declined");
+    const call: ExtensionToolCall = {
+      thread,
+      windowId: input.windowId,
+      extensionId: record.extensionId,
+      packageId: record.packageId,
+      componentId: record.componentId,
+      serverName: record.serverName,
+      version: record.version,
+      digest: record.digest,
+      definitionDigest,
+      reach: record.reach,
+      ...(tool.listed.readOnly === true ? { readOnly: true } : {}),
+      providerToolName: tool.providerDefinition.name,
+      mcpToolName: input.name,
+      inputJson: input.inputJson,
+      ...(signal === undefined ? {} : { signal }),
+    };
+    const approved = await this.#whileAuthorizing(sessionKey, record, authorize, call);
+    if (!this.#currentRecord(sessionKey, record)) return refused("connector-not-connected");
+    if (!approved || signal?.aborted) return refused("declined");
+    if (record.authentication !== undefined) {
+      const authentication = await record.authentication
+        .check()
+        .catch(() => "unavailable" as const);
+      if (authentication !== "unchanged") {
+        if (this.#currentRecord(sessionKey, record))
+          await this.invalidateAuthentication(record.extensionId, record.componentId);
+        return refused("connector-not-connected");
+      }
+    }
+    if (
+      (await this.#connectorCallsOff?.(record)) === true ||
+      !this.#currentRecord(sessionKey, record)
+    )
+      return refused("connector-not-connected");
+    this.#touchIdle(sessionKey);
+    const controller = new AbortController();
+    const onCallerAbort = () => controller.abort();
+    if (signal?.aborted) controller.abort();
+    else signal?.addEventListener("abort", onCallerAbort, { once: true });
+    let timedOut = false;
+    const timeout = setTimeout(() => {
+      timedOut = true;
+      controller.abort();
+    }, this.#toolCallTimeoutMs);
+    timeout.unref?.();
+    try {
+      const connectorSource = await this.#connectorResultSource?.(record);
+      if (controller.signal.aborted) return refused("declined");
+      const result = await record.session.callTool(input.name, args, controller.signal);
+      if (!this.#currentRecord(sessionKey, record) || isMcpInputRequired(result)) {
+        return refused("failed");
+      }
+      const resultJson = JSON.stringify(result);
+      if (typeof resultJson !== "string") return refused("failed");
+      if (Buffer.byteLength(resultJson, "utf8") > CONNECTOR_APP_TOOL_RESULT_MAX_BYTES) {
+        return refused("result-too-large");
+      }
+      if (!this.#markAppCallResult(thread.id, result, resultJson, connectorSource)) {
+        return refused("failed");
+      }
+      const isError =
+        typeof result === "object" && result !== null && "isError" in result
+          ? result.isError === true
+          : false;
+      return { kind: "result", resultJson, isError };
+    } catch (error) {
+      if (error instanceof McpHttpStatusError && error.status === 401) {
+        const rejected = record.authentication?.rejected().catch(() => undefined);
+        await this.invalidateAuthentication(record.extensionId, record.componentId);
+        await rejected;
+        return refused("connector-not-connected");
+      }
+      // Stopping the app's call (Stop, its view closing, its request
+      // withdrawn) sent the server `notifications/cancelled` for that request
+      // alone, so the thread's session keeps serving the model. A call the
+      // server left unanswered past the timeout retires the session, as a
+      // model's call does: a server that stopped answering is not trusted on.
+      if (timedOut && !(error instanceof McpJsonRpcError)) {
+        await this.#retireAborted(sessionKey, record);
+      }
+      return refused(timedOut ? "timed-out" : "failed");
+    } finally {
+      clearTimeout(timeout);
+      signal?.removeEventListener("abort", onCallerAbort);
+    }
+  }
+
+  /**
+   * An app call's result is outside content although the model never reads
+   * it: it is recorded as an ingestion and read by the Watcher, as a model's
+   * call's result is. False when the journal refused either mark.
+   */
+  #markAppCallResult(
+    threadId: ExtensionToolThread["id"],
+    result: unknown,
+    body: string,
+    connectorSource: ContentProvenance["connectorSource"],
+  ): boolean {
+    const record = this.#recordExternalContentIngestion;
+    if (record === undefined) return false;
+    const digest = createHash("sha256")
+      .update(connectorSource === undefined ? body : JSON.stringify([connectorSource, body]))
+      .digest("hex");
+    try {
+      const ingested = record({
+        threadId,
+        provenance: {
+          origin: "tool-result",
+          sourceLabel: "mcp-app-call",
+          ...(connectorSource === undefined ? {} : { connectorSource }),
+        },
+        contentReference: `mcp-app-call-${digest}`,
+        correlationId: this.#uuid(),
+        authorized: true,
+      });
+      if (ingested.kind === "refused") return false;
+    } catch {
+      return false;
+    }
+    const labels = watchOutsideContent(watchedTextOf(result));
+    return recordShieldWatcherLabels({
+      record,
+      threadId,
+      uuid: () => this.#uuid(),
+      labels,
+      digest,
+    });
   }
 
   /**
@@ -817,6 +1015,7 @@ export class AgentPluginMcpSessionManager {
       extensionId: input.record.extensionId,
       componentId: input.record.componentId,
       packageVersion: input.record.version,
+      packageDigest: input.record.digest,
       serverName: input.record.serverName,
       toolName: input.tool.name,
       resourceUri: app.resourceUri,

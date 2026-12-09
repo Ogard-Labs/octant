@@ -307,6 +307,11 @@ export interface OctantHostBridge {
   readonly closeCanvasPrototype: (surfaceId: string) => Promise<void>;
   /** Says the window drew a prototype's last frame, so the host sends the next. */
   readonly acknowledgeCanvasPrototypeFrame: (surfaceId: string) => Promise<void>;
+  readonly answerCanvasPrototypeAppCall: (
+    surfaceId: string,
+    id: number,
+    payload: string,
+  ) => Promise<void>;
   /**
    * What the prototypes this window opened report: painted pixels, bridge
    * messages, cursor, and a page that went away. Each is a claim the renderer
@@ -798,6 +803,9 @@ export function createHostBridge(
     },
     acknowledgeCanvasPrototypeFrame: async (surfaceId: string) => {
       await ipc.invoke(IPC_CHANNELS.canvasPrototypeDrawn, surfaceId);
+    },
+    answerCanvasPrototypeAppCall: async (surfaceId: string, id: number, payload: string) => {
+      await ipc.invoke(IPC_CHANNELS.canvasPrototypeAppResult, surfaceId, id, payload);
     },
     presentBrowser: async (request: HumanBrowserRequest) =>
       decodeHumanBrowserIpcResult(

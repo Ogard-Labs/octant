@@ -552,6 +552,7 @@ class StdioJsonRpcTransport implements JsonRpcTransport {
           this.#interrupted.set(id, maxBytes);
         }
         reject(new DOMException("MCP request was interrupted.", "AbortError"));
+        if (cancellable(method)) this.#cancel(id);
       };
       signal?.addEventListener("abort", onAbort, { once: true });
       this.#pending.set(id, {
@@ -582,6 +583,21 @@ class StdioJsonRpcTransport implements JsonRpcTransport {
     await new Promise<void>((resolve, reject) => {
       this.#child.stdin.write(`${payload}\n`, (error) => (error ? reject(error) : resolve()));
     });
+  }
+
+  /**
+   * Tells the server the client stopped waiting for `id`. Its pending entry is
+   * already gone, so a reply that still arrives is read and dropped, and the
+   * session keeps serving other requests.
+   */
+  #cancel(id: number): void {
+    if (this.#closed) return;
+    const payload = JSON.stringify({
+      jsonrpc: "2.0",
+      method: "notifications/cancelled",
+      params: { requestId: id, reason: "The request was stopped." },
+    });
+    this.#child.stdin.write(`${payload}\n`, () => undefined);
   }
 
   async close(): Promise<void> {
@@ -671,7 +687,13 @@ class StreamableHttpJsonRpcTransport implements JsonRpcTransport {
     maxBytes = MAX_STDIO_MCP_MESSAGE_BYTES,
   ): Promise<unknown> {
     const id = this.#nextId++;
-    const response = await this.#post({ jsonrpc: "2.0", id, method, params }, signal);
+    let response: Response;
+    try {
+      response = await this.#post({ jsonrpc: "2.0", id, method, params }, signal);
+    } catch (error) {
+      if (signal?.aborted === true) this.#cancel(id, method);
+      throw error;
+    }
     let payload: { readonly result?: unknown; readonly error?: unknown };
     try {
       const contentType = response.headers.get("content-type") ?? "";
@@ -687,6 +709,12 @@ class StreamableHttpJsonRpcTransport implements JsonRpcTransport {
             ),
           );
     } catch (error) {
+      // Each request has a response of its own, so stopping one leaves the
+      // session in step; only a broken or oversized reply retires it.
+      if (signal?.aborted === true) {
+        this.#cancel(id, method);
+        throw new DOMException("MCP request was interrupted.", "AbortError");
+      }
       this.#fail();
       throw error;
     }
@@ -697,6 +725,16 @@ class StreamableHttpJsonRpcTransport implements JsonRpcTransport {
 
   async notify(method: string, params: unknown, signal?: AbortSignal): Promise<void> {
     await this.#post({ jsonrpc: "2.0", method, params }, signal);
+  }
+
+  /** Best effort, and bounded as closing is: the request already stopped waiting. */
+  #cancel(id: number, method: string): void {
+    if (this.#closed || !cancellable(method)) return;
+    void this.notify(
+      "notifications/cancelled",
+      { requestId: id, reason: "The request was stopped." },
+      AbortSignal.timeout(this.#cleanupTimeoutMs),
+    ).catch(() => undefined);
   }
 
   async #post(message: Readonly<Record<string, unknown>>, signal?: AbortSignal): Promise<Response> {
@@ -714,7 +752,8 @@ class StreamableHttpJsonRpcTransport implements JsonRpcTransport {
         ...(signal === undefined ? {} : { signal }),
       });
     } catch (error) {
-      this.#fail();
+      // A request stopped on purpose is not a lost response.
+      if (signal?.aborted !== true) this.#fail();
       throw error;
     }
     if (this.#closed) throw new Error("MCP HTTP session is closed.");
@@ -818,6 +857,11 @@ async function readMatchingSseResponse(
     signal?.removeEventListener("abort", abort);
     reader.releaseLock();
   }
+}
+
+/** MCP forbids cancelling `initialize`; every other request may be. */
+function cancellable(method: string): boolean {
+  return method !== "initialize";
 }
 
 function mcpJsonRpcError(error: unknown): McpJsonRpcError {

@@ -76,3 +76,70 @@ export const decodeConnectorAppRunOutcome = Schema.decodeUnknownSync(
   ConnectorAppRunOutcome,
   STRICT_DECODE_OPTIONS,
 );
+
+/*
+ * A tool call a connector app's page asks for. The page posts an `app-call`
+ * on the Canvas bridge channel (`{ type: "app-call", id, payload }`, the
+ * payload JSON text of `{ name, arguments }`); the surface that draws the page
+ * asks the host, and posts the answer back as an `app-result` with the same
+ * id (the payload JSON text of `{ result, isError }` or `{ refused }`). Only a
+ * page run from a connector-app ticket is listened to.
+ */
+/**
+ * The Canvas bridge channel (`CANVAS_DESIGN_BRIDGE_CHANNEL`), repeated so the
+ * phone need not load the Canvas schemas for one string; a test holds the two
+ * equal.
+ */
+export const CONNECTOR_APP_BRIDGE_CHANNEL = "octant-design-frame@1";
+export const CONNECTOR_APP_CALL_PAYLOAD_MAX_BYTES = 512 * 1024;
+export const CONNECTOR_APP_RESULT_PAYLOAD_MAX_BYTES = 2 * 1024 * 1024;
+/** The calls one page may have waiting; the next is refused at once. */
+export const CONNECTOR_APP_CALLS_IN_FLIGHT_MAX = 16;
+/** Room the answer's envelope takes beside the tool's own result in an `app-result`. */
+export const CONNECTOR_APP_TOOL_RESULT_MAX_BYTES = CONNECTOR_APP_RESULT_PAYLOAD_MAX_BYTES - 1024;
+
+export const ConnectorAppToolCallRequest = Schema.Struct({
+  mode: Schema.Literals(["chat", "work", "code"]),
+  threadId: GuidString,
+  turnId: boundedNonEmptyText(255),
+  /** The call whose kept app asks. */
+  toolCallId: boundedNonEmptyText(255),
+  /** The tool's name as its server lists it. */
+  name: boundedNonEmptyText(255),
+  inputJson: Schema.String.check(Schema.isMaxLength(CONNECTOR_APP_CALL_PAYLOAD_MAX_BYTES)),
+});
+export type ConnectorAppToolCallRequest = typeof ConnectorAppToolCallRequest.Type;
+
+export const ConnectorAppToolCallRefusal = Schema.Literals([
+  "not-allowed",
+  "app-unavailable",
+  "connector-not-connected",
+  "tool-not-offered-to-apps",
+  "input-invalid",
+  "declined",
+  "timed-out",
+  "failed",
+  "result-too-large",
+  "too-many-at-once",
+]);
+export type ConnectorAppToolCallRefusal = typeof ConnectorAppToolCallRefusal.Type;
+
+/** The tool's result as its server sent it, never framed for a model, or why the host refused. */
+export const ConnectorAppToolCallOutcome = Schema.Union([
+  Schema.Struct({
+    kind: Schema.Literal("result"),
+    resultJson: Schema.String.check(Schema.isMaxLength(CONNECTOR_APP_TOOL_RESULT_MAX_BYTES)),
+    isError: Schema.Boolean,
+  }),
+  Schema.Struct({ kind: Schema.Literal("refused"), reason: ConnectorAppToolCallRefusal }),
+]);
+export type ConnectorAppToolCallOutcome = typeof ConnectorAppToolCallOutcome.Type;
+
+export const decodeConnectorAppToolCallRequest = Schema.decodeUnknownSync(
+  ConnectorAppToolCallRequest,
+  STRICT_DECODE_OPTIONS,
+);
+export const decodeConnectorAppToolCallOutcome = Schema.decodeUnknownSync(
+  ConnectorAppToolCallOutcome,
+  STRICT_DECODE_OPTIONS,
+);

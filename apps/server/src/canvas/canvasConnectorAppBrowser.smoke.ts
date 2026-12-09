@@ -7,8 +7,10 @@
 // app speaks the MCP Apps wire the way the extension's own client does: it
 // posts JSON-RPC to `window.parent` and trusts only replies whose source is
 // `window.parent`. The smoke proves the adapter answers `ui/initialize`,
-// delivers the call's input and result, refuses what is not built yet, and
-// that a declared-domain fetch passes the policy while any other is refused.
+// delivers the call's input and result, refuses what is not built yet, that a
+// \`tools/call\` round-trips through a fake host in the framed case (a result
+// and a refusal), and that a declared-domain fetch passes the policy while any
+// other is refused.
 //
 // Run: bun apps/server/src/canvas/canvasConnectorAppBrowser.smoke.ts
 // Exits 2 with an explanation if no Chromium executable is found.
@@ -68,7 +70,13 @@ var request = function (method, params) {
   var init = await request("ui/initialize", { protocolVersion: "2025-06-18", appInfo: { name: "f", version: "1" }, appCapabilities: {} });
   window.__seen.replies.initialize = init;
   window.parent.postMessage({ jsonrpc: "2.0", method: "ui/notifications/initialized" }, "*");
-  window.__seen.replies.unbuilt = await request("tools/call", { name: "refresh", arguments: {} });
+  window.__seen.replies.unbuilt = await request("ui/open-link", { url: "https://example.test/" });
+  // Only a frame's parent answers; a top-level page has no host here.
+  var soon = function (promise) {
+    return Promise.race([promise, new Promise(function (resolve) { setTimeout(function () { resolve({ unanswered: true }); }, 2000); })]);
+  };
+  window.__seen.replies.call = await soon(request("tools/call", { name: "save-note", arguments: { text: "hi" } }));
+  window.__seen.replies.refusedCall = await soon(request("tools/call", { name: "blocked", arguments: {} }));
   for (var name of ["declared", "other"]) {
     try {
       var response = await fetch(name === "declared" ? window.__declared : window.__other);
@@ -131,7 +139,20 @@ async function main(): Promise<void> {
     if (request.url === "/parent") {
       response.writeHead(200, { "content-type": "text/html" });
       response.end(
-        `<!doctype html><iframe id="app" sandbox="allow-scripts allow-forms" src="/app?platform=web"></iframe>`,
+        `<!doctype html><iframe id="app" sandbox="allow-scripts allow-forms" src="/app?platform=web"></iframe>
+<script>
+window.__calls = [];
+window.addEventListener("message", function (event) {
+  var frame = document.getElementById("app").contentWindow;
+  if (event.source !== frame || !event.data || event.data.type !== "app-call") return;
+  var call = JSON.parse(event.data.payload);
+  window.__calls.push(call);
+  var payload = call.name === "blocked"
+    ? JSON.stringify({ refused: "declined" })
+    : '{"result":{"content":[{"type":"text","text":"Saved ' + call.arguments.text + '"}]},"isError":false}';
+  frame.postMessage({ channel: event.data.channel, type: "app-result", id: event.data.id, payload: payload }, "*");
+});
+</script>`,
       );
       return;
     }
@@ -156,6 +177,9 @@ async function main(): Promise<void> {
     if (child === undefined) throw new Error("The app frame did not load.");
     await child.waitForLoadState();
     outcomes.framed = await read(child);
+    outcomes.hostCalls = await framed.evaluate(
+      () => (window as unknown as { __calls: unknown }).__calls,
+    );
     const top = await context.newPage();
     await top.goto(`http://127.0.0.1:${port}/app?platform=desktop`);
     outcomes.topLevel = await read(top.mainFrame());
@@ -165,12 +189,25 @@ async function main(): Promise<void> {
     target.close();
   }
   const failures: Array<string> = [];
-  for (const [where, seen] of Object.entries(outcomes)) {
-    const value = seen as {
+  const hostCalls = JSON.stringify(outcomes.hostCalls);
+  if (
+    hostCalls !==
+    JSON.stringify([
+      { name: "save-note", arguments: { text: "hi" } },
+      { name: "blocked", arguments: {} },
+    ])
+  )
+    failures.push(`framed: the host saw ${hostCalls}`);
+  for (const where of ["framed", "topLevel"]) {
+    const value = outcomes[where] as {
       notifications: ReadonlyArray<{ method: string; params: unknown }>;
       replies: Record<
         string,
-        { result?: { hostContext?: { platform?: string } }; error?: unknown }
+        {
+          result?: { hostContext?: { platform?: string }; content?: unknown };
+          error?: unknown;
+          unanswered?: true;
+        }
       >;
       fetches: Record<string, string>;
     };
@@ -186,6 +223,15 @@ async function main(): Promise<void> {
       failures.push(`${where}: result not delivered whole`);
     if (value.replies.unbuilt?.error === undefined)
       failures.push(`${where}: an unbuilt request was not refused`);
+    if (where === "framed") {
+      if (
+        JSON.stringify(value.replies.call?.result?.content) !==
+        '[{"type":"text","text":"Saved hi"}]'
+      )
+        failures.push(`framed: the call's result was ${JSON.stringify(value.replies.call)}`);
+      if (value.replies.refusedCall?.error === undefined)
+        failures.push("framed: a refused call did not answer an error");
+    }
     if (value.fetches.declared !== "allowed:200")
       failures.push(`${where}: declared fetch ${value.fetches.declared}`);
     if (!String(value.fetches.other).startsWith("refused"))

@@ -126,6 +126,8 @@ export class ExtensionToolApprovalService {
       readonly approval: GoogleToolApproval;
       readonly decide: (choice: GoogleToolApprovalChoice) => void;
     };
+    /** A connector app's page asked for the call; its prompt offers allow once and decline. */
+    readonly askedByApp?: true;
     readonly signal?: AbortSignal;
   }): Promise<boolean> {
     if (input.signal?.aborted) return Promise.resolve(false);
@@ -147,6 +149,7 @@ export class ExtensionToolApprovalService {
       ...(input.answerCovers === undefined ? {} : { answerCovers: input.answerCovers }),
       ...(input.outsideContent === undefined ? {} : { outsideContent: input.outsideContent }),
       ...(input.google === undefined ? {} : { googleApproval: input.google.approval }),
+      ...(input.askedByApp === true ? { askedByApp: true } : {}),
     });
     return this.#wait(view, {
       windowId: input.windowId,

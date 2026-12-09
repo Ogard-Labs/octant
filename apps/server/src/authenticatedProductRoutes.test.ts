@@ -462,6 +462,34 @@ describe("authenticated product route dispatch", () => {
     expect(dispatch).toHaveBeenCalledTimes(3);
   });
 
+  it("a device paired read-only is refused an app's tool call before the route runs", async () => {
+    const dispatch = vi.fn(async () => Response.json({ ok: true }));
+    const product = createAuthenticatedProductDispatch({ dispatch });
+    const path = "/api/extensions/app-tool-calls";
+    // An app's call can change things through its connector, and the route
+    // admits only the host's own person; no narrower device reaches it.
+    expect(
+      classifyProductAction(new Request(`https://octant.example${path}`, { method: "POST" })),
+    ).toBeUndefined();
+    for (const device of [pairedAt("read-only"), pairedAt("approve-and-steer"), principal]) {
+      const refused = await product({ ...handoff(path, "POST"), principal: device });
+      expect(refused?.status).toBe(403);
+    }
+    expect(dispatch).not.toHaveBeenCalled();
+    const full = createRemoteDevicePrincipal({
+      hostId: principal.hostId,
+      deviceId: principal.deviceId,
+      credentialGeneration: 1,
+      origin: principal.origin,
+      protocolVersion: 1,
+      capabilityDigest: principal.capabilityDigest,
+      sessionId: principal.sessionId,
+      admittedBy: "host-person",
+    });
+    expect((await product({ ...handoff(path, "POST"), principal: full }))?.status).toBe(200);
+    expect(dispatch).toHaveBeenCalledOnce();
+  });
+
   it("lets Approve and steer drive a thread's Simulator and confirm its own actions, and Read only only watch", async () => {
     const dispatch = vi.fn(async () => Response.json({ ok: true }));
     const product = createAuthenticatedProductDispatch({ dispatch });

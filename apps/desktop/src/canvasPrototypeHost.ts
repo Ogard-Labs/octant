@@ -12,7 +12,10 @@ import type {
   WebContents,
 } from "electron";
 import { CANVAS_PROTOTYPE_NETWORK_RELAY_PREFIX } from "@octant/contracts/canvas-network";
-import type { ConnectorAppPermission } from "@octant/contracts/connector-apps";
+import {
+  CONNECTOR_APP_RESULT_PAYLOAD_MAX_BYTES,
+  type ConnectorAppPermission,
+} from "@octant/contracts/connector-apps";
 import {
   CANVAS_NETWORK_MAX_REQUEST_BODY_BYTES,
   type CanvasNetworkResource,
@@ -189,6 +192,11 @@ const CANVAS_PROTOTYPE_PARTITION = "octant-canvas-prototype";
  * in `canvasPrototypePreload.ts`, which a test holds equal.
  */
 export const CANVAS_PROTOTYPE_PAGE_BRIDGE_CHANNEL = "octant-canvas-prototype-bridge";
+/**
+ * What the host sends a connector app page's preload the answer to one of its
+ * tool calls on. It repeats the string in `canvasPrototypePreload.ts`.
+ */
+export const CANVAS_PROTOTYPE_APP_RESULT_CHANNEL = "octant-canvas-prototype-app-result";
 
 const SURFACE_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 /** A prototype paints at most this often; each paint crosses two processes. */
@@ -284,6 +292,15 @@ export type CanvasPrototypeHostCommand =
        * grants that page and no other. Absent for every other page.
        */
       readonly permissions?: ReadonlyArray<ConnectorAppPermission>;
+      /** A page run from a connector-app ticket, whose tool calls are passed on. */
+      readonly connectorApp?: true;
+    }
+  | {
+      /** The host's answer to one of a connector app page's tool calls. */
+      readonly kind: "app-result";
+      readonly surfaceId: string;
+      readonly id: number;
+      readonly payload: string;
     }
   | {
       readonly kind: "relayed";
@@ -386,6 +403,8 @@ export interface CanvasPrototypeHostPagePort {
   readonly onPaint: (listener: (paint: CanvasPrototypePaint) => void) => void;
   readonly onCursor: (listener: (cursor: string) => void) => void;
   readonly onBridge: (listener: (payload: unknown) => void) => void;
+  /** Hands the page's preload the answer to one of the page's tool calls. */
+  readonly answerAppCall: (answer: { readonly id: number; readonly payload: string }) => void;
   readonly onGone: (listener: () => void) => void;
   readonly onNavigation: (listener: (event: CanvasPrototypeCancellable) => void) => void;
   readonly refuseNewWindows: () => void;
@@ -515,6 +534,12 @@ function paceFrames(
       if (timer !== undefined) clearTimeout(timer);
     },
   };
+}
+
+function isAppCall(payload: unknown): boolean {
+  return typeof payload === "object" && payload !== null && "type" in payload
+    ? payload.type === "app-call"
+    : false;
 }
 
 /** Passes on at most so many of a page's bridge messages in each second. */
@@ -686,6 +711,8 @@ export function createCanvasPrototypeHost(options: CanvasPrototypeHostOptions) {
 
   // The surfaces the app said have a network, and what their pages wait on.
   const networked = new Set<string>();
+  // Pages run from a connector-app ticket: only theirs pass on a tool call.
+  const apps = new Set<string>();
   const relays = new Map<
     number,
     { readonly surfaceId: string; readonly settle: (response: Response) => void }
@@ -758,6 +785,7 @@ export function createCanvasPrototypeHost(options: CanvasPrototypeHostOptions) {
 
   const close = (surfaceId: string) => {
     networked.delete(surfaceId);
+    apps.delete(surfaceId);
     for (const [requestId, relay] of relays) {
       if (relay.surfaceId !== surfaceId) continue;
       relays.delete(requestId);
@@ -792,7 +820,11 @@ export function createCanvasPrototypeHost(options: CanvasPrototypeHostOptions) {
     page.onPaint(pacer.painted);
     page.onCursor((cursor) => options.send({ kind: "cursor", surfaceId, cursor }));
     page.onBridge(
-      capBridgeMessages((payload) => options.send({ kind: "bridge", surfaceId, payload })),
+      capBridgeMessages((payload) => {
+        // Another page's call is dropped here, before it crosses a process.
+        if (isAppCall(payload) && !apps.has(surfaceId)) return;
+        options.send({ kind: "bridge", surfaceId, payload });
+      }),
     );
     page.onGone(() => {
       close(surfaceId);
@@ -800,6 +832,7 @@ export function createCanvasPrototypeHost(options: CanvasPrototypeHostOptions) {
     });
     unserved.set(surfaceId, command.page);
     if (command.network === true) networked.add(surfaceId);
+    if (command.connectorApp === true) apps.add(surfaceId);
     if (command.permissions !== undefined && command.permissions.length > 0) {
       permits.set(page.contentsId, command.permissions);
     }
@@ -886,6 +919,19 @@ export function createCanvasPrototypeHost(options: CanvasPrototypeHostOptions) {
           relay.settle(relayedResponse(command.answer));
           return;
         }
+        case "app-result":
+          if (
+            apps.has(command.surfaceId) &&
+            Number.isSafeInteger(command.id) &&
+            command.id >= 0 &&
+            typeof command.payload === "string" &&
+            Buffer.byteLength(command.payload, "utf8") <= CONNECTOR_APP_RESULT_PAYLOAD_MAX_BYTES
+          ) {
+            pages
+              .get(command.surfaceId)
+              ?.answerAppCall({ id: command.id, payload: command.payload });
+          }
+          return;
         case "close":
           close(command.surfaceId);
           return;
@@ -1128,6 +1174,10 @@ export async function runCanvasPrototypeHost(): Promise<void> {
             onCursor: (listener) => contents.on("cursor-changed", (_event, type) => listener(type)),
             onBridge: (listener) => {
               bridges.set(id, listener);
+            },
+            answerAppCall: (answer) => {
+              if (!contents.isDestroyed())
+                contents.send(CANVAS_PROTOTYPE_APP_RESULT_CHANNEL, answer);
             },
             onGone: (listener) => {
               contents.on("render-process-gone", () => listener());

@@ -1,7 +1,13 @@
 import type { CanvasClient } from "@octant/client-runtime/canvas-client";
-import type {
-  ConnectorAppPermission,
-  ConnectorAppRunOutcome,
+import {
+  relayConnectorAppCalls,
+  type ConnectorAppCall,
+} from "@octant/client-runtime/connector-app-calls";
+import {
+  CONNECTOR_APP_BRIDGE_CHANNEL,
+  type ConnectorAppPermission,
+  type ConnectorAppRunOutcome,
+  type ConnectorAppToolCallOutcome,
 } from "@octant/contracts/connector-apps";
 import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
 import { workspaceScheme } from "../canvas/blocks/designDocument";
@@ -15,6 +21,7 @@ import {
   type DesignBridgeMessage,
 } from "../canvas/blocks/designRunningFrame";
 import { DesktopPrototypeSurface } from "../canvas/blocks/DesktopPrototypeSurface";
+import { getInjectedHostBridge } from "../shell/hostBridge";
 import { OctantButton } from "../ui/base/OctantButton";
 import { Play, Square } from "../ui/icons";
 
@@ -25,7 +32,7 @@ import { Play, Square } from "../ui/icons";
  */
 export interface ConnectorAppTurn {
   /** Absent where the window has no Canvas client; the app is then unavailable. */
-  readonly client: Pick<CanvasClient, "runConnectorApp"> | undefined;
+  readonly client: Pick<CanvasClient, "runConnectorApp" | "callConnectorAppTool"> | undefined;
   readonly mode: "chat" | "work" | "code";
   readonly threadId: string;
   /** A Chat attempt id, a Work turn's request id, or a Code operation id. */
@@ -127,6 +134,60 @@ async function askForApp(
 }
 
 /**
+ * Asks the host for a tool call the app's page made, under the call that kept
+ * the app. The host checks and asks; a host that cannot be reached or does not
+ * take app calls is a refusal, never a throw.
+ */
+async function askForAppCall(
+  turn: ConnectorAppTurn,
+  toolCallId: string,
+  call: ConnectorAppCall,
+  signal: AbortSignal,
+): Promise<ConnectorAppToolCallOutcome> {
+  const callConnectorAppTool = turn.client?.callConnectorAppTool;
+  if (callConnectorAppTool === undefined) return { kind: "refused", reason: "app-unavailable" };
+  try {
+    return await callConnectorAppTool.call(
+      turn.client,
+      {
+        mode: turn.mode,
+        threadId: turn.threadId,
+        turnId: turn.turnId,
+        toolCallId,
+        name: call.name,
+        inputJson: call.inputJson,
+      },
+      signal,
+    );
+  } catch {
+    return { kind: "refused", reason: "failed" };
+  }
+}
+
+/**
+ * The page's tool calls while it runs, each answered into the page with
+ * `post`. Stopping the page or closing the view withdraws every call still
+ * waiting, and with it the ask.
+ */
+function useAppCalls(
+  ask: (call: ConnectorAppCall, signal: AbortSignal) => Promise<ConnectorAppToolCallOutcome>,
+  post: (id: number, payload: string) => void,
+) {
+  const relay = useRef<ReturnType<typeof relayConnectorAppCalls> | undefined>(undefined);
+  const latestPost = useRef(post);
+  latestPost.current = post;
+  useEffect(() => {
+    const relayed = relayConnectorAppCalls({
+      ask,
+      post: (id, payload) => latestPost.current(id, payload),
+    });
+    relay.current = relayed;
+    return () => relayed.close();
+  }, [ask]);
+  return useCallback((data: unknown) => relay.current?.take(data) === true, []);
+}
+
+/**
  * The interactive app a connector's tool named, drawn under its call. The host
  * serves the page under its own policy with the bridge and the app adapter
  * already in it, so this view only asks for the page, frames it, and listens
@@ -213,6 +274,12 @@ export default function ConnectorAppView(props: {
     };
   }, [start, toolCallId]);
 
+  const askCall = useCallback(
+    (call: ConnectorAppCall, signal: AbortSignal) =>
+      askForAppCall(turn.current, toolCallId, call, signal),
+    [toolCallId],
+  );
+
   const stopButton = useRef<HTMLButtonElement | null>(null);
   const stop = useCallback((note?: string) => {
     generation.current += 1;
@@ -277,6 +344,7 @@ export default function ConnectorAppView(props: {
       {state.kind === "running" ? (
         runsInDesktopApp() ? (
           <ConnectorAppSurface
+            ask={askCall}
             hosts={app.hosts}
             // A new ticket is a new page: the surface and its counts start over.
             key={state.page}
@@ -288,6 +356,7 @@ export default function ConnectorAppView(props: {
           />
         ) : (
           <ConnectorAppFrame
+            ask={askCall}
             // A new ticket is a new page: the frame and its counts start over.
             key={state.page}
             permissions={app.permissions}
@@ -367,6 +436,10 @@ function AppErrors(props: { readonly errors: ReadonlyArray<string> }) {
  * The reserved shortcut moves focus to Stop.
  */
 function ConnectorAppSurface(props: {
+  readonly ask: (
+    call: ConnectorAppCall,
+    signal: AbortSignal,
+  ) => Promise<ConnectorAppToolCallOutcome>;
   readonly src: string;
   readonly title: string;
   readonly hosts: ReadonlyArray<string>;
@@ -396,9 +469,23 @@ function ConnectorAppSurface(props: {
     return () => observer.disconnect();
   }, []);
 
+  // The surface's page posts its calls through the prototype host; each
+  // answer goes back through the main process to that page alone.
+  const surfaceId = useRef<string | undefined>(undefined);
+  const takeCall = useAppCalls(props.ask, (id, payload) => {
+    const target = surfaceId.current;
+    if (target === undefined) return;
+    void getInjectedHostBridge()
+      ?.answerCanvasPrototypeAppCall?.(target, id, payload)
+      .catch(() => undefined);
+  });
   const onBridge = useCallback(
-    (payload: unknown) => take(() => readDesignBridgePayload(payload)),
-    [take],
+    (payload: unknown, surface: string) => {
+      surfaceId.current = surface;
+      take(() => readDesignBridgePayload(payload));
+      takeCall(payload);
+    },
+    [take, takeCall],
   );
   const onGone = useCallback(() => stop("The app's page went away, so it was stopped."), [stop]);
   const onLeave = useCallback(() => stopButton.current?.focus(), [stopButton]);
@@ -430,6 +517,10 @@ function ConnectorAppSurface(props: {
  * page it navigated to, which is removed.
  */
 function ConnectorAppFrame(props: {
+  readonly ask: (
+    call: ConnectorAppCall,
+    signal: AbortSignal,
+  ) => Promise<ConnectorAppToolCallOutcome>;
   readonly src: string;
   readonly title: string;
   readonly permissions: ReadonlyArray<ConnectorAppPermission>;
@@ -439,16 +530,23 @@ function ConnectorAppFrame(props: {
   const loads = useRef(0);
   const { stop } = props;
   const { height, errors, take } = useAppBridge(stop);
+  const takeCall = useAppCalls(props.ask, (id, payload) => {
+    frame.current?.contentWindow?.postMessage(
+      { channel: CONNECTOR_APP_BRIDGE_CHANNEL, type: "app-result", id, payload },
+      "*",
+    );
+  });
 
   useEffect(() => {
     const onMessage = (event: MessageEvent) => {
       const page = frame.current?.contentWindow;
       if (page === null || page === undefined || event.source !== page) return;
       take(() => readDesignBridgeMessage(event, page));
+      if (event.origin === "null") takeCall(event.data);
     };
     window.addEventListener("message", onMessage);
     return () => window.removeEventListener("message", onMessage);
-  }, [take]);
+  }, [take, takeCall]);
 
   const countLoad = useCallback(() => {
     loads.current += 1;

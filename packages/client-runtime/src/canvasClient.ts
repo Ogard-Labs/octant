@@ -63,6 +63,8 @@ import { DesignSystemList } from "@octant/contracts/design-systems";
 import type {
   ConnectorAppRunOutcome,
   ConnectorAppRunRequest,
+  ConnectorAppToolCallOutcome,
+  ConnectorAppToolCallRequest,
 } from "@octant/contracts/connector-apps";
 import {
   type CanvasExportFolderCommand,
@@ -167,6 +169,14 @@ export interface CanvasClient {
    * its page. A host without the route omits it and no app is drawn.
    */
   runConnectorApp?(input: ConnectorAppRunRequest): Promise<ConnectorAppRunOutcome>;
+  /**
+   * Asks the host for a tool call a connector app's page made. The answer
+   * waits while the host asks a person; aborting withdraws the ask.
+   */
+  callConnectorAppTool?(
+    input: ConnectorAppToolCallRequest,
+    signal: AbortSignal,
+  ): Promise<ConnectorAppToolCallOutcome>;
   /** Lists bundled offline fonts and curated/cached Google Fonts on the host. */
   listDesignFonts?(): Promise<CanvasDesignFontCatalogOutcome>;
   /** Downloads (or returns cached) WOFF2 faces for a Google Font on the host. */
@@ -474,6 +484,21 @@ export function createCanvasClient(
       return outcome.kind === "ready" && outcome.page !== undefined
         ? { ...outcome, page: new URL(outcome.page, options.baseUrl).toString() }
         : outcome;
+    },
+    async callConnectorAppTool(input, signal) {
+      const { ConnectorAppToolCallOutcome } = await import("@octant/contracts/connector-apps");
+      return await request(
+        options.fetch,
+        new URL("/api/extensions/app-tool-calls", options.baseUrl).toString(),
+        {
+          method: "POST",
+          headers: { ...headers, "content-type": "application/json" },
+          cache: "no-store",
+          body: JSON.stringify(input),
+          signal,
+        },
+        decodeHostAnswer(ConnectorAppToolCallOutcome),
+      );
     },
     async runPublishedSnapshot(input) {
       const outcome = await request(

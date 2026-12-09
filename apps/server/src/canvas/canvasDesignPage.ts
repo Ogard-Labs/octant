@@ -18,6 +18,7 @@ import {
   type CanvasVersionId,
 } from "@octant/contracts/canvas";
 import { CANVAS_NETWORK_PROXY_PATH_PREFIX } from "@octant/contracts/canvas-network";
+import { CONNECTOR_APP_CALL_PAYLOAD_MAX_BYTES } from "@octant/contracts/connector-apps";
 import type { CanvasStaticExportDocument } from "@octant/contracts/canvas-share";
 import {
   DESIGN_FRAME_KIT,
@@ -1084,8 +1085,11 @@ export const CONNECTOR_APP_DATA_ISLAND_ID = "octant-connector-app-data";
  * real parent, so this script makes the page its own parent, as it is in the
  * desktop's prototype host, and reads every JSON-RPC message the app posts to
  * itself before the app's own listeners can. It answers `ui/initialize`
- * itself, delivers the call's input and result from the data island, and
- * answers every other request "not supported". Replies are dispatched as
+ * itself, delivers the call's input and result from the data island, sends a
+ * `tools/call` to the host it captured as an `app-call` on the bridge (on the
+ * phone, the WebView's message channel), and answers every other request "not
+ * supported". An `app-result` from that host becomes the request's reply: the
+ * tool's result, or an error naming the host's refusal. Replies are dispatched as
  * message events from the page's own window, which is what the app's
  * `event.source === window.parent` check expects. The page gains nothing
  * here: the adapter holds no credential and reaches only the bridge.
@@ -1095,6 +1099,10 @@ const CONNECTOR_APP_ADAPTER_SCRIPT = `(function () {
   var channel = ${JSON.stringify(CANVAS_DESIGN_BRIDGE_CHANNEL)};
   var host = window.parent;
   var page = window;
+  var native = window.ReactNativeWebView && typeof window.ReactNativeWebView.postMessage === "function"
+    ? window.ReactNativeWebView.postMessage.bind(window.ReactNativeWebView)
+    : undefined;
+  var toHost = host.postMessage.bind(host);
   try { Object.defineProperty(window, "parent", { value: page, configurable: true }); } catch (_) {
     try { window.parent = page; } catch (_) {}
   }
@@ -1151,6 +1159,38 @@ const CONNECTOR_APP_ADAPTER_SCRIPT = `(function () {
     var result = parsed(read().resultJson);
     if (result !== undefined) notify("ui/notifications/tool-result", result);
   };
+  var waiting = {};
+  var lastCall = 0;
+  var call = function (id, params) {
+    var name = params && typeof params.name === "string" ? params.name : "";
+    var args = params && params.arguments !== undefined ? params.arguments : {};
+    var payload;
+    try { payload = JSON.stringify({ name: name, arguments: args }); } catch (_) { payload = undefined; }
+    if (name === "" || typeof payload !== "string") { refuse(id, -32602, "The call names no tool."); return; }
+    if (new Blob([payload]).size > ${String(CONNECTOR_APP_CALL_PAYLOAD_MAX_BYTES)}) { refuse(id, -32602, "The call is too large."); return; }
+    lastCall += 1;
+    waiting[lastCall] = id;
+    var message = { channel: channel, type: "app-call", id: lastCall, payload: payload };
+    try {
+      if (host === page && native && read().platform === "mobile") native(JSON.stringify(message));
+      else toHost(message, "*");
+    } catch (_) {
+      delete waiting[lastCall];
+      refuse(id, -32603, "Octant could not reach the host.");
+    }
+  };
+  var settle = function (data) {
+    if (typeof data === "string") { try { data = JSON.parse(data); } catch (_) { return; } }
+    if (!data || data.channel !== channel || data.type !== "app-result" || typeof data.payload !== "string") return;
+    if (!Object.prototype.hasOwnProperty.call(waiting, data.id)) return;
+    var id = waiting[data.id];
+    delete waiting[data.id];
+    var outcome;
+    try { outcome = JSON.parse(data.payload); } catch (_) { outcome = undefined; }
+    if (outcome && typeof outcome.refused === "string") refuse(id, -32000, "Octant refused the call: " + outcome.refused.slice(0, 64));
+    else if (outcome && outcome.result && typeof outcome.result === "object") answer(id, outcome.result);
+    else refuse(id, -32603, "Octant could not read the call's result.");
+  };
   var handle = function (message) {
     var method = message.method;
     var id = message.id;
@@ -1170,6 +1210,7 @@ const CONNECTOR_APP_ADAPTER_SCRIPT = `(function () {
     }
     if (method === "ui/notifications/initialized") { deliverCall(); return; }
     if (method === "ping" && request) { answer(id, {}); return; }
+    if (method === "tools/call" && request) { call(id, message.params); return; }
     if (request) refuse(id, -32601, "Octant does not support " + method.slice(0, 64) + " for this app yet.");
   };
   page.addEventListener("message", function (event) {
@@ -1179,6 +1220,13 @@ const CONNECTOR_APP_ADAPTER_SCRIPT = `(function () {
     event.stopImmediatePropagation();
     handle(message);
   }, true);
+  window.addEventListener("message", function (event) {
+    // Beside a frame's real parent, the desktop's preload posts the answer as
+    // the page itself, and the phone's WebView with no source; a page that
+    // forges one only answers itself.
+    if (event.source === host && host !== page) settle(event.data);
+    else if (host === page && (event.source === page || event.source === null)) settle(event.data);
+  });
   window.addEventListener("message", function (event) {
     if (event.source !== host || host === page || !event.data || event.data.channel !== channel) return;
     if (event.data.type !== "theme") return;

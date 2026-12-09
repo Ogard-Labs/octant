@@ -123,6 +123,11 @@ export const ExtensionToolApproval = Schema.Struct({
   /** Present when the thread has taken in outside content; see `ApprovalOutsideContent`. */
   outsideContent: Schema.optional(ApprovalOutsideContent),
   googleApproval: Schema.optional(GoogleToolApproval),
+  /**
+   * A connector app's page asked for this call, not the model. Its answer
+   * covers this call alone: allow once or decline.
+   */
+  askedByApp: Schema.optional(Schema.Literal(true)),
 }).annotate(personDecides);
 export type ExtensionToolApproval = typeof ExtensionToolApproval.Type;
 

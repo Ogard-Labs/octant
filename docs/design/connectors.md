@@ -123,7 +123,9 @@
   vendor-specific cause. Every Streamable HTTP POST and session cleanup DELETE
   goes only to the configured address and refuses redirects, so a server cannot
   forward a request body, configured header, or session id to another address.
-  A normal JSON-RPC application refusal keeps the healthy session. Cleanup is
+  A normal JSON-RPC application refusal keeps the healthy session, and so does
+  a request the host stopped on purpose: it sends `notifications/cancelled`
+  for that request id and drops its response. Cleanup is
   best effort, bounded and idempotent; a late call from the old transport cannot
   evict a replacement session.
 
@@ -440,8 +442,9 @@ with the call and draws it under the tool row
 - **Drawing.** The page is served as stored with the bridge, a host-written
   adapter that answers `ui/initialize` with the theme, the inline and
   full-screen display modes, the frame's width, the platform and the locale,
-  delivers the call's input and result (none for a part left out), and
-  answers every request a later step builds "not supported"; and an inert
+  delivers the call's input and result (none for a part left out), passes
+  the app's `tools/call` to the host (below), and answers every other request
+  "not supported"; and an inert
   island holding the input and result. The sandbox is
   `allow-scripts allow-forms`; the policy adds the declared domains and
   nothing else, and in Strict no network
@@ -470,24 +473,69 @@ with the call and draws it under the tool row
 - **Phone.** The phone draws a Work or Code call's app under the turn's calls
   in a `react-native-webview` WebView, asked for through the gateway with
   `platform: "mobile"`, under the same policy and gate, once the turn's run
-  of calls is open, so a settled turn's folded calls start no WebView. The page is the
-  WebView's own document (the adapter makes it its own parent), so the phone
-  injects no script and reads no message from it, and the page route admits a
-  document load only for a ticket asked for by the phone. The WebView's own
-  frame loads only the one ticketed page and `about:blank`, and the app stops
-  when it tries to leave; a subframe (iOS asks for each) may also load
-  `blob:`, `about:srcdoc` and the declared frame origins the host names with
-  the app (`frameOrigins`), which its policy already admits. It shares no cookies, keeps a private store, has no file
+  of calls is open, so a settled turn's folded calls start no WebView. The
+  page is the WebView's own document (the adapter makes it its own parent).
+  The phone reads only an `app-call` message from the ticketed page's own
+  address, and answers it by dispatching the `app-result` into the page as a
+  JSON literal; it injects nothing else. The page route admits a document load
+  only for a ticket asked for by the phone. The WebView's own frame loads only
+  the one ticketed page and `about:blank`, and the app stops when it tries to
+  leave; a subframe (iOS asks for each) may also load `blob:`, `about:srcdoc`
+  and the declared frame origins the host names with the app (`frameOrigins`),
+  which its policy already admits. It shares no cookies, keeps a private store, has no file
   access and opens no windows. It asks for the camera or microphone only when
   the app declared one and enables location only when declared (the app holds
   no location permission, so location stays unavailable). The page is 360pt
   tall and scrolls inside. **Stop** is a native control outside the WebView.
 
+- **An app's tool calls.** The adapter turns the app's `tools/call` into an
+  `app-call` message `{ id, payload }` (payload at most 512 KiB) and the
+  surface answers it with `app-result` `{ id, payload }` (at most 2 MiB). A
+  page may have at most 16 calls waiting; the 17th is answered
+  `too-many-at-once`. The browser takes a call only from its app frame, the
+  desktop's preload forwards it only from a page opened as a connector app,
+  and the phone as above. The surface asks
+  `POST /api/extensions/app-tool-calls`
+  `{ mode, threadId, turnId, toolCallId, name, inputJson }`, which the remote
+  gateway forwards as it forwards `connector-app-run`. Unlike that read, the
+  call can change things through its connector, so it carries no catalogued
+  remote action: a device paired at Approve and steer or Read only, a
+  hub-introduced device and an agent grant are refused before the route runs.
+  The host checks, in order, and refuses with the first that fails:
+  `not-allowed` (a local window or a device the host's own person paired at
+  Full, that may read the thread; never an agent grant), `app-unavailable`
+  (the step carries no kept app), `connector-not-connected` (no live session
+  of the same package version and digest), `tool-not-offered-to-apps`,
+  `input-invalid` (the tool's input schema), `declined`, `timed-out`,
+  `failed`, and `result-too-large` (a result over 2 MiB less room for its
+  wrapping).
+- **Approval.** A tool that marks itself read-only runs. Otherwise the call
+  asks in a Plan turn, when the connector's access is Ask, in Strict, and
+  below Full access; in Full access it runs. An app's call never inherits a
+  thread or connector "always allow": the page's script can click for itself,
+  and the host cannot tell a person's click from the page's, so it asks per
+  call under the hard line "Authority is checked on the host before any side
+  effect", and asks in Plan under "Plan mode is read-only". The card, in a
+  window and on the phone, says the app asked, not the model, and offers only
+  **Allow once** and **Decline**.
+- **Stopping.** When the app's caller stops waiting (Stop, the view closing,
+  the request withdrawn), the host sends the server MCP
+  `notifications/cancelled` for that request id alone and keeps the thread's
+  connector session for the model's calls. Over stdio the request's waiter is
+  dropped, so a reply that still comes is read and discarded; over HTTP the
+  request's own response is dropped, and every other request keeps its own.
+  No transport needs closing for it. A call the server leaves unanswered past
+  the tool timeout still retires the session, as a model's call does.
+- **Record.** Each call runs under a fresh turn id in the tool effect ledger,
+  as a model call does. Its result is outside content: it records an
+  ingestion (`sourceLabel: "mcp-app-call"`) and the Watcher reads it; a
+  refused ingestion answers `failed` although the call ran.
+
 Not built yet:
 
-- **Requests.** An app's own tool calls and its other requests (posting to
-  the thread, a note for the model, opening a link, saving a file, reading its
-  server's resources, full screen) are answered "not supported".
+- **Requests.** An app's other requests (posting to the thread, a note for
+  the model, opening a link, saving a file, reading its server's resources,
+  full screen) are answered "not supported".
 
 ## Connectors and user-added MCP servers
 

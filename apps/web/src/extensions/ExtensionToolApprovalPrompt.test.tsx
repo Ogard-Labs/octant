@@ -132,6 +132,31 @@ describe("ExtensionToolApprovalPrompt", () => {
     });
   });
 
+  it("an app's call card offers allow once and decline only", async () => {
+    const user = userEvent.setup();
+    const extensionClient = client([
+      approval({ answerCovers: "call", rememberable: false, askedByApp: true }),
+    ]);
+    renderPrompt(extensionClient);
+    const card = await screen.findByRole("group", { name: "Connector app tool approval" });
+    // The plugin's name comes from a package snapshot that resolves after the
+    // card first renders with the unnamed fallback.
+    await waitFor(() =>
+      expect(card).toHaveTextContent("The app asks to run read_file from Project files"),
+    );
+    expect(card).toHaveTextContent("asked for this call, not the model");
+    expect(
+      within(card)
+        .getAllByRole("button")
+        .map((button) => button.textContent),
+    ).toEqual(["Decline", "Allow once"]);
+    await user.click(within(card).getByRole("button", { name: "Allow once" }));
+    expect(extensionClient.decideToolApproval).toHaveBeenCalledWith({
+      approvalId,
+      decision: "approved",
+    });
+  });
+
   it("says why a marked thread's server is asked about again and names what marked it", async () => {
     renderPrompt(
       client([

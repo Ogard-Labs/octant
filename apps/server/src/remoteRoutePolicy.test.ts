@@ -1,3 +1,4 @@
+import { CONNECTOR_APP_CALL_PAYLOAD_MAX_BYTES } from "@octant/contracts/connector-apps";
 import { describe, expect, it, vi } from "vitest";
 import { REMOTE_SERVER_PROXY_RELAYED, REMOTE_SERVER_PROXY_RELAYED_HEADER } from "@octant/contracts";
 import { REPOSITORY_BOOTSTRAP_LAND_FILES_MAX_BODY_BYTES } from "@octant/contracts/repository-bootstrap";
@@ -2007,6 +2008,25 @@ describe("remote route policy", () => {
 
     expect(next.status).toBe(200);
     expect(product).toHaveBeenCalledTimes(2);
+  });
+
+  it("carries a connector app's largest call from a paired device as far as the route reads it", () => {
+    const policy = createRemoteRoutePolicy({ origin });
+    const appCall = policy.inspect(
+      request("/api/extensions/app-tool-calls", {
+        method: "POST",
+        headers: {
+          origin,
+          "sec-fetch-site": "same-origin",
+          "content-type": "application/json",
+          "content-length": String(1_500_000),
+        },
+      }),
+    );
+    expect(appCall).toMatchObject({
+      kind: "allow",
+      maxBodyBytes: 3 * CONNECTOR_APP_CALL_PAYLOAD_MAX_BYTES,
+    });
   });
 
   it("preserves explicit high body and response budgets and allows queries on sandbox-restrictions and todos/changes", () => {

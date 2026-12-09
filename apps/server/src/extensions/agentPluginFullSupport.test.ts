@@ -23,6 +23,8 @@ import {
   AGENT_PLUGINS_PLUGIN_SCHEMA,
 } from "@octant/plugin-host/agent-plugins";
 import { loadAgentPluginDirectory, readVerifiedPluginFile } from "./agentPluginFilesystem";
+import { createConnectorAppToolCalls } from "./connectorAppToolCalls";
+import { createConnectorAppToolCallAuthorizer } from "./extensionToolCallAuthorizer";
 import { connectAgentPluginMcpSession } from "./agentPluginMcpClient";
 import {
   EXTERNAL_CONTENT_FRAME_CLOSE,
@@ -2799,6 +2801,259 @@ describe("Agent Plugin MCP session manager", () => {
     }
     expect(methods).not.toContain("tools/call");
     await manager.drainAll();
+  });
+
+  describe("a tool call a connector app's page asks for", () => {
+    const threadId = "17000000-0000-4000-8000-000000000199";
+    const windowId = "17000000-0000-4000-8000-000000000197" as never;
+    const request = {
+      mode: "chat" as const,
+      threadId,
+      turnId: "attempt-1",
+      toolCallId: "call-1",
+      name: "save-note",
+      inputJson: '{"text":"hi"}',
+    };
+
+    async function appServer(options: {
+      readonly authorizeAppToolCall?: (call: never) => Promise<boolean>;
+      readonly record?: ReturnType<typeof vi.fn>;
+      /** The app's `save-note` call waits until its request is aborted. */
+      readonly holdAppCall?: true;
+    }) {
+      const methods: Array<string> = [];
+      const messages: Array<{ method?: string; id?: number; params?: unknown }> = [];
+      const fetchImpl = (async (_input, init) => {
+        if ((init?.method ?? "GET") === "DELETE") return new Response(null, { status: 204 });
+        const body = JSON.parse(String(init?.body ?? "{}")) as {
+          method?: string;
+          id?: number;
+          params?: { name?: string };
+        };
+        if (body.method !== undefined) methods.push(body.method);
+        messages.push(body);
+        if (
+          body.method === "notifications/initialized" ||
+          body.method === "notifications/cancelled"
+        )
+          return new Response(null, { status: 202 });
+        if (
+          options.holdAppCall === true &&
+          body.method === "tools/call" &&
+          body.params?.name === "save-note"
+        ) {
+          return await new Promise<Response>((_resolve, reject) => {
+            init?.signal?.addEventListener("abort", () =>
+              reject(new DOMException("The operation was aborted.", "AbortError")),
+            );
+          });
+        }
+        return Response.json({
+          jsonrpc: "2.0",
+          id: body.id,
+          result:
+            body.method === "tools/list"
+              ? {
+                  tools: [
+                    { name: "forecast", inputSchema: { type: "object" } },
+                    {
+                      name: "save-note",
+                      inputSchema: { type: "object" },
+                      _meta: { ui: { visibility: ["app"] } },
+                    },
+                  ],
+                }
+              : body.method === "tools/call"
+                ? { content: [{ type: "text", text: "Saved" }] }
+                : { protocolVersion: "2025-03-26", capabilities: {} },
+        });
+      }) as typeof fetch;
+      const record =
+        options.record ??
+        vi.fn(
+          (): ExternalContentIngestionResult => ({
+            kind: "recorded",
+            taint: { externalContentIngested: true, ingestedSources: ["mcp-app-call"] },
+          }),
+        );
+      const manager = new AgentPluginMcpSessionManager({
+        store: {
+          contentRoot: () => "/tmp/plugin",
+          pluginDataRoot: () => "/tmp/plugin-data",
+          readVerifiedConfiguration: async () =>
+            JSON.stringify({
+              $schema: AGENT_PLUGINS_MCP_SCHEMA,
+              mcpServers: { notes: { type: "streamable-http", url: "https://example.test/mcp" } },
+            }),
+        },
+        fetch: fetchImpl,
+        authorizeToolCall: async () => true,
+        authorizeAppToolCall: options.authorizeAppToolCall ?? (async () => true),
+        recordExternalContentIngestion: record,
+        uuid: () => "17000000-0000-4000-8000-000000000188",
+      } as never);
+      await manager.reconcile(
+        effectiveMcpSnapshot("mcp-notes", "notes", { mode: "chat", threadId: threadId as never }),
+      );
+      const [session] = manager.sessions();
+      const app = {
+        extensionId: String(session!.extensionId),
+        componentId: String(session!.componentId),
+        packageVersion: session!.version,
+        packageDigest: session!.digest,
+      };
+      const turns: Array<string> = [];
+      const calls = (overrides: { readonly app?: Partial<typeof app> } = {}) =>
+        createConnectorAppToolCalls({
+          mayDrive: async () => true,
+          findApp: async (_scope, asked) =>
+            asked.threadId === threadId
+              ? ({ app: { ...app, ...overrides.app }, strict: false } as never)
+              : undefined,
+          thread: (_mode, id) => ({ id }),
+          sessions: manager,
+          ledger: {
+            forTurn: (turn) => {
+              turns.push(turn.turnId);
+              return { tools: (set) => set, observe: () => undefined };
+            },
+          },
+          uuid: () => `app-call-${String(turns.length)}`,
+        });
+      return { manager, methods, messages, record, calls, turns, app };
+    }
+
+    it("stopping an app's call cancels that request and keeps the thread's connector session", async () => {
+      const { manager, messages, app } = await appServer({ holdAppCall: true });
+      const [session] = manager.sessions();
+      const stop = new AbortController();
+      const pending = manager.callToolForApp({
+        windowId,
+        thread: { id: threadId } as never,
+        extensionId: app.extensionId,
+        componentId: app.componentId,
+        version: app.packageVersion,
+        digest: app.packageDigest,
+        name: "save-note",
+        inputJson: "{}",
+        signal: stop.signal,
+      });
+      await vi.waitFor(() =>
+        expect(messages.some((message) => message.method === "tools/call")).toBe(true),
+      );
+      const asked = messages.find((message) => message.method === "tools/call");
+      stop.abort();
+      expect(await pending).toMatchObject({ kind: "refused" });
+      await vi.waitFor(() =>
+        expect(messages.filter((message) => message.method === "notifications/cancelled")).toEqual([
+          expect.objectContaining({
+            params: expect.objectContaining({ requestId: asked?.id }),
+          }),
+        ]),
+      );
+      // The thread's session is the same one, and the model's next call runs on it.
+      expect(manager.sessions()).toEqual([session]);
+      const [forecast] = manager.toolDefinitions().map((definition) => definition.name);
+      const outcome = await manager.createToolExecutionPort().execute({
+        windowId,
+        thread: { id: threadId } as never,
+        name: forecast!,
+        inputJson: "{}",
+      });
+      expect(outcome.isError).not.toBe(true);
+      expect(manager.sessions()).toEqual([session]);
+      await manager.drainAll();
+    });
+
+    it("an app's call is refused for a device that is not person-paired, for another thread's app, for another server's tool, and when its connector is not connected", async () => {
+      const { manager, methods, calls } = await appServer({});
+      const call = calls();
+      const host = { scopeId: windowId, actsAsHostPerson: true };
+      expect(await call({ ...host, actsAsHostPerson: false }, request)).toEqual({
+        kind: "refused",
+        reason: "not-allowed",
+      });
+      expect(
+        await call(host, { ...request, threadId: "17000000-0000-4000-8000-000000000198" }),
+      ).toEqual({ kind: "refused", reason: "app-unavailable" });
+      expect(await call(host, { ...request, name: "send-email" })).toEqual({
+        kind: "refused",
+        reason: "tool-not-offered-to-apps",
+      });
+      expect(
+        await calls({ app: { packageDigest: `sha256:${"e".repeat(64)}` } })(host, request),
+      ).toEqual({ kind: "refused", reason: "connector-not-connected" });
+      expect(await call(host, { ...request, inputJson: "[" })).toEqual({
+        kind: "refused",
+        reason: "input-invalid",
+      });
+      expect(methods).not.toContain("tools/call");
+      await manager.drainAll();
+    });
+
+    it("nothing reaches the server before the approval is given", async () => {
+      let answer: (approved: boolean) => void = () => undefined;
+      const asked: Array<Record<string, unknown>> = [];
+      const { manager, methods, calls } = await appServer({
+        authorizeAppToolCall: createConnectorAppToolCallAuthorizer({
+          approvals: {
+            request: (input) => {
+              asked.push(input as never);
+              return new Promise<boolean>((resolve) => {
+                answer = resolve;
+              });
+            },
+          },
+          threadStrict: () => false,
+        }) as never,
+      });
+      const pending = calls()({ scopeId: windowId, actsAsHostPerson: true }, request);
+      await vi.waitFor(() => expect(asked).toHaveLength(1));
+      expect(asked[0]).toMatchObject({ askedByApp: true, answerCovers: "call" });
+      expect(asked[0]).not.toHaveProperty("remember");
+      expect(methods).not.toContain("tools/call");
+      answer(true);
+      expect(await pending).toMatchObject({ kind: "result", isError: false });
+      expect(methods).toContain("tools/call");
+      await manager.drainAll();
+    });
+
+    it("an app-only tool is not offered to the model", async () => {
+      const { manager } = await appServer({});
+      const names = manager.toolDefinitions().map((definition) => definition.name);
+      expect(names).toHaveLength(1);
+      expect(names[0]).toContain("forecast");
+      const outcome = await manager.createToolExecutionPort().execute({
+        windowId,
+        thread: { id: threadId } as never,
+        name: names[0]!.replace("forecast", "save-note"),
+        inputJson: "{}",
+      });
+      expect(outcome).toEqual({ result: { error: "extension-tool-unavailable" }, isError: true });
+      await manager.drainAll();
+    });
+
+    it("an app call's result marks the thread and stays out of the model's context", async () => {
+      const { manager, record, calls, turns } = await appServer({});
+      const outcome = await calls()({ scopeId: windowId, actsAsHostPerson: true }, request);
+      // The page gets the server's result as it was sent, never framed for a model.
+      expect(outcome).toEqual({
+        kind: "result",
+        resultJson: JSON.stringify({ content: [{ type: "text", text: "Saved" }] }),
+        isError: false,
+      });
+      expect(record).toHaveBeenCalledWith(
+        expect.objectContaining({
+          threadId,
+          provenance: { origin: "tool-result", sourceLabel: "mcp-app-call" },
+          contentReference: expect.stringMatching(/^mcp-app-call-[a-f0-9]{64}$/),
+        }),
+      );
+      // Recorded on a turn record of its own, never the turn that kept the app.
+      expect(turns).toEqual(["app-call-0"]);
+      expect(turns).not.toContain(request.turnId);
+      await manager.drainAll();
+    });
   });
 
   it("retires idle scope-owned MCP sessions and reconnects them on demand", async () => {
