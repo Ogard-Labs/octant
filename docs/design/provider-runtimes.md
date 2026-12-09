@@ -4556,7 +4556,9 @@ first run. Discovery still never installs anything; only that click does.
   `https://chatgpt.com/codex/install.sh` (`install.ps1` on Windows) for Codex.
   The host fetches it over HTTPS only, following each redirect itself and
   refusing one that leaves HTTPS, at most 1 MiB within a minute, into a fresh folder under
-  Octant's data folder. It runs that file with `bash` (Claude Code) or `sh`
+  Octant's data folder. These two limits protect no hard line: they keep a
+  wrong or hostile answer from filling the host's memory or disk and a stalled
+  download from holding the runtime's one install slot. It runs that file with `bash` (Claude Code) or `sh`
   (Codex), or `powershell.exe -NoProfile -NonInteractive -ExecutionPolicy
 Bypass -File` on Windows: no shell command string, no pipe, stdin closed.
   Codex's script gets `CODEX_NON_INTERACTIVE=1` so it never prompts. The
@@ -4571,19 +4573,29 @@ Bypass -File` on Windows: no shell command string, no pipe, stdin closed.
 - **How it runs.** Like the runtime's own updater, the installer runs
   unconfined as the person, with the home folder as its working folder and
   the host environment, because it writes its own installation tree. It has
-  15 minutes; **Stop** ends its process tree. Its output is read and dropped
-  and never reaches a client. One install per runtime runs at a time; a
-  second **Install** waits on the first. The host answers within two minutes,
+  15 minutes, which protects no hard line either: it keeps a stuck installer
+  from holding the runtime's one install slot, and the host's processes and
+  disk, for good. **Stop** ends its process tree, and so does the host
+  closing. Its output is read and dropped and never reaches a client. One
+  install per runtime runs at a time. A plain **Install** joins the install
+  that is running or starts one, and never answers an earlier outcome, so
+  **Try again** really retries. The host answers within two minutes,
   "installing" while it still runs, so no connection idles out, and the
-  window asks again.
+  window then asks again, as a waiting ask: it joins the running install or
+  answers how the last one ended, which the host keeps for five minutes and
+  every client may read, and it never starts one (with none running and
+  nothing kept, the answer is that no install is running). When the host
+  cannot confirm a stopped installer's process tree ended, it refuses a new
+  install of that runtime until Octant restarts, so two installers never
+  write one installation tree.
 - **When it is done.** Only when a scan finds the runtime. The catalog then
   adds it as a found runtime is added, which switches it on; first run
   looks again first, so the scan points a provider whose saved runtime is gone
   at the new one, then switches its row on. A runtime the scan already finds runs
   no installer. A failure says why in one sentence (fetches off, no program
   to run the installer, download failed, stopped, timed out, installer did
-  not finish, not found after the install, or a stop Octant could not
-  confirm) with **Try again**.
+  not finish, not found after the install, a stop Octant could not
+  confirm, or no install running) with **Try again**.
 - **Who may.** The host person: a local window, or a device they paired at
   Full. Every other device and every agent is refused before anything is
   fetched.

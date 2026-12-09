@@ -803,7 +803,7 @@ function CurrentStep(
           />
         );
       }
-      sentence = `${name} is not in the places Octant looks. Octant does not install runtimes: install it from its maker, then look again. If it is installed somewhere unusual, add it with its path on Providers & Models.`;
+      sentence = `${name} is not in the places Octant looks. Octant installs only Claude Code and Codex itself, so install this one from its maker, then look again. If it is installed somewhere unusual, add it with its path on Providers & Models.`;
       action = scan("Look again");
       secondary = openProviders;
       break;

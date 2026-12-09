@@ -192,25 +192,96 @@ describe("installing a missing Claude Code or Codex", () => {
       driverKind: "codex",
       status: "installing",
     });
-    const again = installer.install("codex");
+    const again = installer.install("codex", { waiting: true });
     finish({ status: "exited", exitCode: 1 });
     expect(await again).toMatchObject({ status: "failed", reason: "installer-failed" });
     expect(mocks.run).toHaveBeenCalledTimes(1);
     expect(mocks.fetchScript).toHaveBeenCalledTimes(1);
   });
 
-  it("says how an install that finished between two asks ended instead of starting another", async () => {
+  it("tells every client that waits how an install that finished between two asks ended", async () => {
     let finish: (run: InstallerRun) => void = () => undefined;
+    let clock = 0;
     const { ports: installPorts, mocks } = ports({
       answerWithinMs: 10,
+      now: () => clock,
       run: vi.fn(() => new Promise<InstallerRun>((resolve) => (finish = resolve))),
     });
     const installer = makeProviderCliInstaller(installPorts);
     expect(await installer.install("claude")).toMatchObject({ status: "installing" });
     finish({ status: "exited", exitCode: 2 });
     await vi.waitFor(() => expect(mocks.log).toHaveBeenCalled());
-    expect(await installer.install("claude")).toMatchObject({ reason: "installer-failed" });
+    const waiting = { waiting: true };
+    expect(await installer.install("claude", waiting)).toMatchObject({
+      reason: "installer-failed",
+    });
+    // A second client, such as a phone, sees the same outcome: reading does not consume it.
+    expect(await installer.install("claude", waiting)).toMatchObject({
+      reason: "installer-failed",
+    });
+    clock = 5 * 60_000 + 1;
+    expect(await installer.install("claude", waiting)).toMatchObject({
+      status: "refused",
+      reason: "not-running",
+      message: "No install of this runtime is running.",
+    });
     expect(mocks.run).toHaveBeenCalledTimes(1);
+  });
+
+  it("starts a new install when Try again asks after a failure instead of answering the old outcome", async () => {
+    const run = vi.fn<ProviderCliInstallPorts["run"]>(async () => ({
+      status: "exited",
+      exitCode: 1,
+    }));
+    const { ports: installPorts } = ports({ run });
+    const installer = makeProviderCliInstaller(installPorts);
+    expect(await installer.install("codex")).toMatchObject({ reason: "installer-failed" });
+    expect(await installer.install("codex")).toMatchObject({ reason: "installer-failed" });
+    expect(run).toHaveBeenCalledTimes(2);
+  });
+
+  it("refuses a waiting ask when nothing runs and nothing ended", async () => {
+    const { ports: installPorts, mocks } = ports();
+    expect(
+      await makeProviderCliInstaller(installPorts).install("codex", { waiting: true }),
+    ).toMatchObject({ status: "refused", reason: "not-running" });
+    expect(mocks.run).not.toHaveBeenCalled();
+  });
+
+  it("refuses to install a runtime again after an installer could not be confirmed stopped", async () => {
+    const run = vi.fn<ProviderCliInstallPorts["run"]>(async () => ({
+      status: "cleanup-unconfirmed",
+    }));
+    const { ports: installPorts } = ports({ run });
+    const installer = makeProviderCliInstaller(installPorts);
+    expect(await installer.install("codex")).toMatchObject({ reason: "cleanup-unconfirmed" });
+    expect(await installer.install("codex")).toMatchObject({
+      status: "refused",
+      reason: "cleanup-unconfirmed",
+      message:
+        "Octant could not confirm the installer stopped. Restart Octant before trying again.",
+    });
+    expect(run).toHaveBeenCalledTimes(1);
+    expect(await installer.install("claude")).toMatchObject({ reason: "cleanup-unconfirmed" });
+    expect(run).toHaveBeenCalledTimes(2);
+  });
+
+  it("stops every running install when the host closes", async () => {
+    const run = vi.fn(
+      (input: { readonly signal: AbortSignal }) =>
+        new Promise<InstallerRun>((resolve) =>
+          input.signal.addEventListener("abort", () => resolve({ status: "stopped" })),
+        ),
+    );
+    const { ports: installPorts } = ports({ run });
+    const installer = makeProviderCliInstaller(installPorts);
+    const codex = installer.install("codex");
+    const claude = installer.install("claude");
+    await vi.waitFor(() => expect(run).toHaveBeenCalledTimes(2));
+    await installer.stopAll();
+    expect(await codex).toMatchObject({ reason: "stopped" });
+    expect(await claude).toMatchObject({ reason: "stopped" });
+    expect(installer.stop("codex")).toBe(false);
   });
 
   it("stops the installer and its children when the person stops it", async () => {

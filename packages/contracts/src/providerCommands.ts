@@ -132,6 +132,7 @@ export const ProviderCliInstallFailureReason = Schema.Literals([
   "installer-failed",
   "not-found-after-install",
   "cleanup-unconfirmed",
+  "not-running",
 ]);
 export type ProviderCliInstallFailureReason = typeof ProviderCliInstallFailureReason.Type;
 
@@ -457,11 +458,14 @@ export const ProviderRegistryCommand = Schema.Union([
   /**
    * The person installs a missing Claude Code or Codex through its maker's
    * installer script. No address, package, version, path or argument comes
-   * from a client: the host knows them.
+   * from a client: the host knows them. A plain ask joins the install that
+   * is running or starts one; `waiting` only asks how the running one is
+   * going, or how the last one ended, and never starts one.
    */
   Schema.Struct({
     kind: Schema.Literal("install-provider-cli"),
     driverKind: ProviderCliInstallDriverKind,
+    waiting: Schema.optionalKey(Schema.Boolean),
   }),
   Schema.Struct({
     kind: Schema.Literal("stop-provider-cli-install"),

@@ -13,7 +13,7 @@
  * folder and a 15-minute limit; its output is read and dropped, and never
  * reaches a client. The install is done only when a scan finds the runtime.
  * The host answers within two minutes, `installing` if it is still running,
- * and a client asks again to wait on the same installer.
+ * and a client asks again, waiting, on the same installer.
  * Nothing is journaled; one log line names the runtime and the outcome.
  */
 import type {
@@ -100,6 +100,7 @@ const SENTENCES: Record<ProviderCliInstallFailureReason, string> = {
     "The installer finished, but Octant cannot find the runtime yet. Look again, or restart Octant.",
   "cleanup-unconfirmed":
     "Octant could not confirm the installer stopped. Restart Octant before trying again.",
+  "not-running": "No install of this runtime is running.",
 };
 
 const NAMES: Record<ProviderCliInstallDriverKind, string> = {
@@ -109,12 +110,20 @@ const NAMES: Record<ProviderCliInstallDriverKind, string> = {
 
 export interface ProviderCliInstaller {
   /**
-   * Starts an install, or waits on the one already running for that runtime,
-   * and answers its outcome or, past the answer deadline, `installing`.
+   * A plain ask joins the install already running for that runtime or starts
+   * one, never answering an earlier outcome, so Try again really retries. A
+   * `waiting` ask never starts one: it joins the running install or answers
+   * the last outcome, which is kept for every client that asks. Either answers
+   * its outcome or, past the answer deadline, `installing`.
    */
-  readonly install: (driverKind: ProviderCliInstallDriverKind) => Promise<InstallResult>;
+  readonly install: (
+    driverKind: ProviderCliInstallDriverKind,
+    options?: { readonly waiting?: boolean },
+  ) => Promise<InstallResult>;
   /** Ends a running install's process tree; false when none runs. */
   readonly stop: (driverKind: ProviderCliInstallDriverKind) => boolean;
+  /** Ends every running install's process tree and waits, within a bound, for each to end. */
+  readonly stopAll: () => Promise<void>;
 }
 
 export function makeProviderCliInstaller(ports: ProviderCliInstallPorts): ProviderCliInstaller {
@@ -192,16 +201,22 @@ export function makeProviderCliInstaller(ports: ProviderCliInstallPorts): Provid
     ProviderCliInstallDriverKind,
     { readonly controller: AbortController; readonly outcome: Promise<InstallResult> }
   >();
-  // An outcome nobody was waiting for when it came: the next ask gets it, so a
-  // failure is said rather than silently retried, unless it is stale.
+  // The last outcome of each runtime, kept so a client that asks again after
+  // the install ended, a second window or a phone among them, is told how it
+  // ended rather than that nothing runs. Only a plain ask replaces it.
   const finished = new Map<
     ProviderCliInstallDriverKind,
     { readonly result: InstallResult; readonly at: number }
   >();
+  // A run whose process tree could not be confirmed ended may still be
+  // writing the runtime's install tree; no new install starts until the host
+  // restarts, as the CLI update holds its claim on the executable.
+  const unconfirmed = new Set<ProviderCliInstallDriverKind>();
   const now = ports.now ?? Date.now;
 
   const start = (driverKind: ProviderCliInstallDriverKind) => {
     const controller = new AbortController();
+    finished.delete(driverKind);
     const entry = {
       controller,
       // A port that throws (a full disk, a scan that cannot run) ends the
@@ -211,6 +226,8 @@ export function makeProviderCliInstaller(ports: ProviderCliInstallPorts): Provid
         .then((result) => {
           running.delete(driverKind);
           finished.set(driverKind, { result, at: now() });
+          if ("reason" in result && result.reason === "cleanup-unconfirmed")
+            unconfirmed.add(driverKind);
           ports.log(
             `Installing ${NAMES[driverKind]}: ${"reason" in result ? `${result.status} (${result.reason})` : result.status}.`,
           );
@@ -222,13 +239,19 @@ export function makeProviderCliInstaller(ports: ProviderCliInstallPorts): Provid
   };
 
   return {
-    install: async (driverKind) => {
-      const kept = finished.get(driverKind);
-      finished.delete(driverKind);
-      if (running.get(driverKind) === undefined && kept !== undefined) {
-        if (now() - kept.at <= FINISHED_OUTCOME_KEPT_MS) return kept.result;
+    install: async (driverKind, options) => {
+      let entry = running.get(driverKind);
+      if (entry === undefined) {
+        if (options?.waiting === true) {
+          const kept = finished.get(driverKind);
+          if (kept !== undefined && now() - kept.at <= FINISHED_OUTCOME_KEPT_MS) return kept.result;
+          finished.delete(driverKind);
+          return unsuccessful(driverKind, "refused", "not-running");
+        }
+        if (unconfirmed.has(driverKind))
+          return unsuccessful(driverKind, "refused", "cleanup-unconfirmed");
+        entry = start(driverKind);
       }
-      const entry = running.get(driverKind) ?? start(driverKind);
       const wait = new AbortController();
       const deadline = delay(
         ports.answerWithinMs ?? PROVIDER_CLI_INSTALL_ANSWER_WITHIN_MS,
@@ -239,7 +262,6 @@ export function makeProviderCliInstaller(ports: ProviderCliInstallPorts): Provid
         const result = await Promise.race([entry.outcome, deadline]);
         if (result === undefined)
           return { kind: "provider-cli-installed", driverKind, status: "installing" };
-        finished.delete(driverKind);
         return result;
       } finally {
         wait.abort();
@@ -251,8 +273,19 @@ export function makeProviderCliInstaller(ports: ProviderCliInstallPorts): Provid
       entry.controller.abort();
       return true;
     },
+    stopAll: async () => {
+      const entries = [...running.values()];
+      for (const entry of entries) entry.controller.abort();
+      await Promise.race([
+        Promise.allSettled(entries.map((entry) => entry.outcome)),
+        delay(STOP_ALL_WAIT_MS),
+      ]);
+    },
   };
 }
+
+/** A host closing waits this long for installers to end before it goes on. */
+const STOP_ALL_WAIT_MS = 10_000;
 
 const MAX_REDIRECTS = 5;
 /** A download that stalls ends here rather than holding the install open. */
@@ -356,10 +389,7 @@ export function makeProviderCliInstallLivePorts(options: {
         if (isProviderCliUpdateTerminationUnconfirmed(error))
           return { status: "cleanup-unconfirmed" };
         if (input.signal.aborted) return { status: "stopped" };
-        const diagnostic =
-          typeof error === "object" && error !== null && "diagnostic" in error
-            ? (error.diagnostic as { readonly kind?: string; readonly exitCode?: number })
-            : undefined;
+        const diagnostic = installerDiagnostic(error);
         if (diagnostic?.kind === "timed-out") return { status: "timed-out" };
         if (diagnostic?.kind === "spawn-failed") return { status: "failed-to-start" };
         return { status: "exited", exitCode: diagnostic?.exitCode ?? 1 };
@@ -367,5 +397,22 @@ export function makeProviderCliInstallLivePorts(options: {
     },
     scan: options.scan,
     log: options.log,
+  };
+}
+
+/** The update runner's diagnostic on a failure: what ended it and, if it ran, its exit code. */
+function installerDiagnostic(
+  error: unknown,
+): { readonly kind?: string; readonly exitCode?: number } | undefined {
+  if (typeof error !== "object" || error === null || !("diagnostic" in error)) return undefined;
+  const diagnostic = error.diagnostic;
+  if (typeof diagnostic !== "object" || diagnostic === null) return undefined;
+  return {
+    ...("kind" in diagnostic && typeof diagnostic.kind === "string"
+      ? { kind: diagnostic.kind }
+      : {}),
+    ...("exitCode" in diagnostic && typeof diagnostic.exitCode === "number"
+      ? { exitCode: diagnostic.exitCode }
+      : {}),
   };
 }

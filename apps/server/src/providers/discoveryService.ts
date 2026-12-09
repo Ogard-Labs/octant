@@ -112,6 +112,8 @@ export interface DiscoveryServiceOptions {
   readonly now?: () => number;
   readonly hostId?: string;
   readonly admittedDriverKinds?: ReadonlySet<ProviderDriverKind>;
+  /** The host's platform; Windows looks for `.exe` launchers. Defaults to this process's. */
+  readonly platform?: NodeJS.Platform;
 }
 
 // ── Service ─────────────────────────────────────────────────────────────────
@@ -147,6 +149,7 @@ export function makeDiscoveryService(options: DiscoveryServiceOptions = {}): Dis
   const explicitEnvironment = options.environment;
   const admittedDriverKinds = options.admittedDriverKinds ?? admittedBundledProviderDriverKinds();
   const versionProbeConfinement = options.versionProbeConfinement;
+  const platform = options.platform ?? process.platform;
   const resolveEnvironment = async (): Promise<NodeJS.ProcessEnv> => {
     if (explicitEnvironment !== undefined) return explicitEnvironment;
     return await snapshotClaudeHostEnvironment();
@@ -174,8 +177,11 @@ export function makeDiscoveryService(options: DiscoveryServiceOptions = {}): Dis
     const pathDirs = [
       ...new Set([
         ...sanitizedPathDirs(environment.PATH ?? ""),
-        ...approvedHomeBinDirs(environment.HOME),
-        ...windowsInstallerBinDirs(environment),
+        // Windows has no HOME; the maker's installer puts Claude Code under the profile folder.
+        ...approvedHomeBinDirs(
+          environment.HOME ?? (platform === "win32" ? environment.USERPROFILE : undefined),
+        ),
+        ...windowsInstallerBinDirs(environment, platform),
       ]),
     ];
     const aliasTargets = await readAliasTargets(fs, environment.HOME, environment.SHELL, pathDirs);
@@ -198,6 +204,7 @@ export function makeDiscoveryService(options: DiscoveryServiceOptions = {}): Dis
             now,
             startTime,
             versionProbeConfinement,
+            platform,
             signal,
           );
         } catch {
@@ -327,6 +334,7 @@ async function scanDescriptor(
   now: () => number,
   startTime: number,
   versionProbeConfinement: ProcessConfinementPort | undefined,
+  platform: NodeJS.Platform,
   signal?: AbortSignal,
 ): Promise<{
   readonly candidates: DiscoveryCandidate[];
@@ -349,9 +357,15 @@ async function scanDescriptor(
     if (isAbsolute(target)) return [{ path: target, execName }];
     return pathDirs.map((dir) => ({ path: join(dir, target), execName }));
   });
+  // The makers' Windows installers put a native `claude.exe` / `codex.exe`;
+  // a bare name never exists there, so the scan after an install would miss it.
+  const fileName = (execName: string) => (platform === "win32" ? `${execName}.exe` : execName);
   const candidatePaths = [
     ...searchDirs.flatMap((dir) =>
-      descriptor.executableNames.map((execName) => ({ path: join(dir, execName), execName })),
+      descriptor.executableNames.map((execName) => ({
+        path: join(dir, fileName(execName)),
+        execName,
+      })),
     ),
     ...aliasPaths,
   ];
@@ -628,7 +642,7 @@ function sanitizedPathDirs(pathValue: string): string[] {
       if (dir.length === 0) return false;
       if (!isAbsolute(dir)) return false;
       // Reject paths with shell metacharacters
-      if (/[`$(){}|;&<>!#*?[\]'"]/g.test(dir)) return false;
+      if (/[`$(){}|;&<>!#*?[\]'"]/.test(dir)) return false;
       return true;
     })
     .map((dir) => resolve(dir));
@@ -641,7 +655,7 @@ function sanitizedPathDirs(pathValue: string): string[] {
  */
 export function approvedHomeBinDirs(home: string | undefined): string[] {
   if (home === undefined || !isAbsolute(home)) return [];
-  if (/[`$(){}|;&<>!#*?[\]'"]/g.test(home)) return [];
+  if (/[`$(){}|;&<>!#*?[\]'"]/.test(home)) return [];
   const canonicalHome = resolve(home);
   if (canonicalHome === dirname(canonicalHome)) return [];
   return APPROVED_HOME_BIN_DIRECTORIES.map((relative) => join(canonicalHome, relative));
@@ -658,7 +672,7 @@ export function windowsInstallerBinDirs(
 ): string[] {
   const localAppData = environment.LOCALAPPDATA;
   if (platform !== "win32" || localAppData === undefined || !isAbsolute(localAppData)) return [];
-  if (/[`$(){}|;&<>!#*?[\]'"]/g.test(localAppData)) return [];
+  if (/[`$(){}|;&<>!#*?[\]'"]/.test(localAppData)) return [];
   return [join(resolve(localAppData), "Programs", "OpenAI", "Codex", "bin")];
 }
 

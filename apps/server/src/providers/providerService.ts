@@ -904,7 +904,10 @@ export class ProviderService implements ProviderServiceApi {
       if (this.#cliInstaller === undefined)
         throw this.#unsupported("This host cannot install runtimes.");
       return decodeProviderRegistryCommandResult(
-        await this.#cliInstaller.install(command.driverKind),
+        await this.#cliInstaller.install(
+          command.driverKind,
+          command.waiting === true ? { waiting: true } : undefined,
+        ),
       );
     }
     if (command.kind === "stop-provider-cli-install") {

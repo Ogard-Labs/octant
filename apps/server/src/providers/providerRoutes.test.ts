@@ -368,6 +368,14 @@ describe("ProviderRoutes", () => {
       { kind: "install-provider-cli", driverKind: "codex" },
       expect.objectContaining({ kind: "remote-device" }),
     );
+    expect(
+      (await route(pairedDevice({ ...installBodies[0], waiting: true }, "full")))?.status,
+    ).toBe(200);
+    expect(execute).toHaveBeenLastCalledWith(
+      expect.anything(),
+      { kind: "install-provider-cli", driverKind: "codex", waiting: true },
+      expect.objectContaining({ kind: "remote-device" }),
+    );
     // Nothing a client names reaches the install: no address, path or argument.
     expect(
       (

@@ -2352,16 +2352,19 @@ export function wireProviders(deps: ProvidersDependencies) {
       confinement: makeProcessConfinementLive(),
       clock: () => new Date().toISOString(),
     });
+    const cliInstaller = makeProviderCliInstaller(
+      makeProviderCliInstallLivePorts({
+        dataDirectory: providerDataDirectory,
+        isFetchAllowed: isMarketplaceFetchAllowed,
+        scan: async () => (await discoveryService.scan()).candidates,
+        log: (line) => console.info(`[providers] ${line}`),
+      }),
+    );
+    // A host that closes mid-install must not leave the installer running.
+    yield* Effect.addFinalizer(() => Effect.promise(() => cliInstaller.stopAll()));
     const providerService = new ProviderService({
       latestNpmVersion: createProviderLatestVersionCheck({ isAllowed: isMarketplaceFetchAllowed }),
-      cliInstaller: makeProviderCliInstaller(
-        makeProviderCliInstallLivePorts({
-          dataDirectory: providerDataDirectory,
-          isFetchAllowed: isMarketplaceFetchAllowed,
-          scan: async () => (await discoveryService.scan()).candidates,
-          log: (line) => console.info(`[providers] ${line}`),
-        }),
-      ),
+      cliInstaller,
       acpAgentInstall: {
         install: (instance) =>
           installAcpAgent(

@@ -24,9 +24,14 @@ describe("installing a missing runtime from a window", () => {
       message: "The installer did not finish. Try again, or install it from its maker.",
     });
     expect(execute).toHaveBeenCalledTimes(2);
+    expect(execute).toHaveBeenNthCalledWith(1, {
+      kind: "install-provider-cli",
+      driverKind: "codex",
+    });
     expect(execute).toHaveBeenNthCalledWith(2, {
       kind: "install-provider-cli",
       driverKind: "codex",
+      waiting: true,
     });
   });
 

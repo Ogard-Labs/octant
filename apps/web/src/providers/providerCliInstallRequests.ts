@@ -15,10 +15,10 @@ export async function installProviderCli(
 ): Promise<ProviderCliInstallOutcome> {
   try {
     // The host answers "installing" before a connection could idle out;
-    // asking again waits on the same installer, it never starts another.
+    // asking again, waiting, joins the same installer and never starts another.
     let result = await client.execute({ kind: "install-provider-cli", driverKind });
     while (result.kind === "provider-cli-installed" && result.status === "installing") {
-      result = await client.execute({ kind: "install-provider-cli", driverKind });
+      result = await client.execute({ kind: "install-provider-cli", driverKind, waiting: true });
     }
     if (result.kind !== "provider-cli-installed") {
       throw new Error("Provider returned an invalid install result.");
