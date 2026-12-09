@@ -33,6 +33,7 @@ import {
   decodeSiblingThreadsToolInput,
   decodeSiblingThreadsToolResult,
   type HubMemberId,
+  type PeerThreadActOperation,
   type ProjectId,
   type ProviderExecutionPolicy,
   type ProviderInstanceId,
@@ -48,6 +49,7 @@ import {
   type ThreadMentionTranscriptEntry,
   type ThreadsToolOperation,
   type WindowId,
+  type WorkAccess,
 } from "@octant/contracts";
 import {
   MAX_AGENT_MESSAGE_RECIPIENTS,
@@ -67,11 +69,13 @@ import {
   siblingThreadReference,
   siblingThreadWaitMs,
   threadsToolOperations,
+  workAccessOfPosture,
   type SiblingThreadCaller,
   type SiblingThreadFacts,
   type SiblingThreadReadDepth,
 } from "@octant/domain";
 import { Schema } from "effect";
+import type { MemberActionSent } from "../hub/peerThreadActionsJournal";
 import type { RemoteThreadsPort } from "../hub/remoteThreadsClient";
 import { frameExternalContentForModel } from "../context/externalContentFraming";
 import type {
@@ -204,12 +208,28 @@ export interface SiblingThreadSource {
    * person started or a coordinator's own turn.
    */
   readonly remote?: RemoteThreadsPort;
+  /**
+   * Thread actions on hub members' computers, for every running turn with the
+   * wider view. The member's grant to this computer decides each one there.
+   */
+  readonly remoteActions?: SiblingRemoteActions;
   readTranscript(
     threadId: SiblingThreadId,
     options?: {
       readonly observeAnswerProvider: (providerInstanceId: ProviderInstanceId | undefined) => void;
     },
   ): Promise<ReadonlyArray<ThreadMentionTranscriptEntry> | undefined>;
+}
+
+/** Thread actions on another member's computer, and this computer's record of them. */
+export interface SiblingRemoteActions {
+  readonly act: RemoteThreadsPort["act"];
+  readonly recordSent: (callerThreadId: string, entry: MemberActionSent) => void;
+  /**
+   * The member a thread here is held to: one that member's agent started
+   * below Full access acts on no other computer.
+   */
+  readonly fencedTo: (threadId: string) => string | undefined;
 }
 
 interface SiblingConnectorSharing {
@@ -403,6 +423,99 @@ export class SiblingThreadsService {
       truncated: fetched.response.truncated,
     });
     return this.#deliverIngested(liveCaller, "list", answer);
+  }
+
+  /**
+   * One thread action on another member's computer. It goes at once and is
+   * never queued: a member that does not answer is refused as unreachable. The
+   * answer is text that computer wrote, so the caller is marked as holding
+   * outside content before it reads it, and it arrives framed as data.
+   */
+  async actRemote(call: {
+    readonly callerThreadId: SiblingThreadId;
+    readonly source: SiblingThreadSource;
+    readonly memberId: HubMemberId;
+    readonly projectId: ProjectId;
+    readonly threadId?: SiblingThreadId;
+    readonly operation: PeerThreadActOperation;
+    readonly fields: Readonly<Record<string, unknown>>;
+    readonly callerLevel: WorkAccess;
+    readonly signal?: AbortSignal;
+  }): Promise<ThreadLifecycleToolOutcome> {
+    const refusedAs = (outcome: SiblingThreadOutcome): ThreadLifecycleToolOutcome => ({
+      result: outcome.providerResult,
+      isError: true,
+    });
+    if (call.signal?.aborted === true) return refusedAs(refused("policy", CANCELLED));
+    const caller = callerOf(call.source, call.callerThreadId);
+    if (caller === undefined) return refusedAs(refused("policy", CALLER_REFUSAL));
+    const actions = call.source.remoteActions;
+    if (caller.widerView !== true || actions === undefined) {
+      return refusedAs(refused("unauthorized", SIBLING_THREAD_UNREACHABLE));
+    }
+    // A thread another member's agent started here below Full access works
+    // for that member only: it reaches no third computer.
+    const fencedTo = actions.fencedTo(String(call.callerThreadId));
+    if (fencedTo !== undefined && fencedTo !== String(call.memberId)) {
+      return refusedAs(refused("unauthorized", SIBLING_THREAD_UNREACHABLE));
+    }
+    const sent = await actions.act(
+      call.memberId,
+      {
+        operation: call.operation,
+        projectId: call.projectId,
+        ...(call.threadId === undefined ? {} : { threadId: call.threadId }),
+        callerThreadId: call.callerThreadId,
+        callerLevel: call.callerLevel,
+        fields: call.fields,
+      },
+      call.signal === undefined ? undefined : { signal: call.signal },
+    );
+    const outcome =
+      sent.status === "acted"
+        ? sent.response.isError
+          ? "failed"
+          : "done"
+        : sent.kind === "unreachable" || sent.kind === "unsupported"
+          ? sent.kind
+          : sent.kind === "unauthorized"
+            ? "refused"
+            : "failed";
+    try {
+      actions.recordSent(String(call.callerThreadId), {
+        memberId: String(call.memberId),
+        projectId: String(call.projectId),
+        ...(call.threadId === undefined ? {} : { targetThreadId: String(call.threadId) }),
+        action: call.operation,
+        outcome,
+      });
+    } catch {
+      return refusedAs(refused("unavailable", UNJOURNALED));
+    }
+    if (sent.status === "refused") {
+      return refusedAs(
+        sent.kind === "unreachable"
+          ? refused("unavailable", REMOTE_UNAVAILABLE)
+          : remoteRefusal(sent.kind),
+      );
+    }
+    const marked = this.#recordExternalContentIngestion({
+      threadId: String(call.callerThreadId),
+      provenance: { origin: "external-content", sourceLabel: SOURCE_LABEL },
+      contentReference: `${SOURCE_LABEL}-${this.#uuid()}`,
+      correlationId: this.#uuid(),
+      authorized: true,
+    });
+    if (marked.kind !== "recorded" && marked.kind !== "already-recorded") {
+      return refusedAs(refused("unavailable", UNMARKED));
+    }
+    const framed = frameExternalContentForModel({
+      origin: "external-content",
+      sourceLabel: SOURCE_LABEL,
+      body: JSON.stringify(sent.response.result),
+      section: "tool-results",
+    });
+    return { result: framed.text, isError: sent.response.isError };
   }
 
   async #read(call: TargetCall): Promise<SiblingThreadOutcome> {
@@ -857,7 +970,7 @@ const HELP_LINES: Readonly<Record<ThreadsToolOperation, string>> = {
   wait: `wait blocks until a thread stops working or timeoutMs passes (default ${String(DEFAULT_SIBLING_THREAD_WAIT_MS / 1_000)}s, max ${String(MAX_SIBLING_THREAD_WAIT_MS / 1_000)}s; pass untilOutput to also wait for octant_submit_output), returning state only; working means timed out. Under Strict, capped by Settings (default ${String(MAX_SIBLING_THREAD_WAITS_PER_TURN)}).`,
   search:
     "search finds active threads by title, branch, PR, project, or message text (query, optional limit and projectId). Plan-safe.",
-  send: "send takes recipients (up to 4 references) and message for agent handoff notes, or reference + message + mode (auto, queue, steer, restart) with optional freshContext and outputSchema to start/steer/queue a turn on a target thread.",
+  send: "send takes recipients (up to 4 references) and message for agent handoff notes, or reference + message + mode (auto, queue, steer, restart) with optional freshContext and outputSchema to start/steer/queue a turn on a target thread. A reference from another computer acts there and fails at once when it does not answer.",
   acknowledge:
     "acknowledge takes messageIds from messages delivered to this thread and reports that you received them; it does not say you understood or acted on them.",
   receipts:
@@ -865,7 +978,7 @@ const HELP_LINES: Readonly<Record<ThreadsToolOperation, string>> = {
   board:
     "board reads this Project's task board as its designated planner: each task's state, delivery evidence, checks, and helper-agent activity, at most 100 tasks with truncated stated. It changes nothing; offer new work with octant_offer_side_task and target board.",
   launch:
-    "launch creates and optionally starts 1 to 20 top-level threads in this Project, or in the Project projectId names (title, optional message, in Code workspaceStrategy {type: root|worktree|existing_worktree, baseRef?, branch?, startFromOrigin?, worktreePath?} and outputSchema, modelId, providerInstanceId, level, or threads array). level is approval-gated, auto-accept-edits or full-access in Code, ask-first, auto-accept-edits, auto or full-access in Work; omitted, a thread starts at your level (in another Project, the lower of yours and a new thread's there), and one above yours asks the person first. Use only when the person asks for new top-level threads.",
+    "launch creates and optionally starts 1 to 20 top-level threads in this Project, or in the Project projectId names (title, optional message, in Code workspaceStrategy {type: root|worktree|existing_worktree, baseRef?, branch?, startFromOrigin?, worktreePath?} and outputSchema, modelId, providerInstanceId, level, or threads array). level is approval-gated, auto-accept-edits or full-access in Code, ask-first, auto-accept-edits, auto or full-access in Work; omitted, a thread starts at your level (in another Project, the lower of yours and a new thread's there), and one above yours asks the person first. With member and projectId it starts them on that computer. Use only when the person asks for new top-level threads.",
   interrupt:
     "interrupt stops a top-level thread's active turn (optional reference, defaults to this thread, optional reason).",
   organize:
@@ -964,7 +1077,8 @@ export function threadsToolDefinition(
               member: {
                 type: "string",
                 format: "uuid",
-                description: "For list: another hub computer's member id from list's members.",
+                description:
+                  "For list and launch: another hub computer's member id from list's members.",
               },
               reference: {
                 type: "string",
@@ -1194,7 +1308,7 @@ export function createThreadsTools(input: {
     Partial<
       Pick<
         SiblingThreadsService,
-        "admitTargetRead" | "admitSearchCandidate" | "deliverStructuredRead"
+        "admitTargetRead" | "admitSearchCandidate" | "deliverStructuredRead" | "actRemote"
       >
     >;
   readonly source: SiblingThreadSource;
@@ -1205,6 +1319,12 @@ export function createThreadsTools(input: {
   readonly profileDisplayName: string;
   /** The turn's access posture now, never wider than the one it started with; absent where the mode has no Plan. */
   readonly readPosture?: () => ProviderExecutionPolicy;
+  /**
+   * The calling turn's level now in the Work vocabulary, Auto included. An
+   * action on another member's computer carries it, and that computer holds
+   * the action to the lower of it and the level its grant gives this one.
+   */
+  readonly callerAccess?: () => WorkAccess;
   /** The host's message delivery, where this mode's turns carry messages. */
   readonly messaging?: Pick<
     AgentMessageService,
@@ -1472,6 +1592,36 @@ export function createThreadsTools(input: {
         return parsedRef !== undefined && String(parsedRef.threadId) === String(callerThreadId);
       };
       const unactionable = () => answered(refused("unauthorized", SIBLING_THREAD_UNACTIONABLE));
+      /** One action on a thread, or a launch, on another member's computer. */
+      const actOnMember = async (
+        operation: PeerThreadActOperation,
+        target: {
+          readonly memberId: HubMemberId;
+          readonly projectId: ProjectId;
+          readonly threadId?: SiblingThreadId;
+        },
+      ) => {
+        const actRemote = input.service.actRemote;
+        if (actRemote === undefined) return answered(refused("unauthorized", SIBLING_THREAD_UNREACHABLE));
+        const { reference: _reference, member: _member, ...rest } = fields;
+        return await actRemote.call(input.service, {
+          callerThreadId,
+          source: input.source,
+          memberId: target.memberId,
+          projectId: target.projectId,
+          ...(target.threadId === undefined ? {} : { threadId: target.threadId }),
+          operation,
+          fields: rest,
+          callerLevel: input.callerAccess?.() ?? workAccessOfPosture(currentPosture()),
+          ...(signal === undefined ? {} : { signal }),
+        });
+      };
+      /** The member, Project and thread a reference names on another computer, if it does. */
+      const remoteTarget = (ref: string | undefined) => {
+        if (ref === undefined) return undefined;
+        const parsed = parseAnySiblingThreadReference(ref);
+        return parsed?.kind === "remote" ? parsed : undefined;
+      };
       const actionTargetOf = (ref: string): SiblingThreadSnapshot | undefined => {
         const named = parseSiblingThreadReference(ref);
         let threadId: SiblingThreadId;
@@ -1687,6 +1837,29 @@ export function createThreadsTools(input: {
           (operation === "configure" && fields.modelSelection === undefined) ||
           (operation === "transfer" && fields.action === "status");
         const lifecycleRef = typeof fields.reference === "string" ? fields.reference : undefined;
+        // A thread on another member's computer, or a launch there: that
+        // computer decides under the grant it gave this one.
+        const remote = remoteTarget(lifecycleRef);
+        if (remote !== undefined) {
+          if (operation === "transfer" || operation === "attach" || operation === "launch") {
+            return policy(`Operation "${operation}" cannot act on a thread on another computer.`);
+          }
+          return await actOnMember(operation, remote);
+        }
+        if (operation === "launch" && typeof fields.member === "string") {
+          if (typeof fields.projectId !== "string") {
+            return policy("A launch on another computer names its projectId there.");
+          }
+          let memberId: HubMemberId;
+          let projectId: ProjectId;
+          try {
+            memberId = decodeHubMemberId(fields.member);
+            projectId = decodeProjectId(fields.projectId);
+          } catch {
+            return policy("A launch on another computer names a member and a Project there.");
+          }
+          return await actOnMember("launch", { memberId, projectId });
+        }
         let admittedLifecycleRead:
           | {
               readonly targetThreadId: SiblingThreadId;
@@ -1826,6 +1999,8 @@ export function createThreadsTools(input: {
             !Array.isArray(fields.outputSchema)
               ? (fields.outputSchema as Readonly<Record<string, unknown>>)
               : undefined;
+          const remoteSend = remoteTarget(fields.reference);
+          if (remoteSend !== undefined) return await actOnMember("send", remoteSend);
           const sendPort = actionPortFor(fields.reference, false);
           if (sendPort === "refused") return unactionable();
           if (sendPort === undefined) return policy("send is unavailable for that thread.");

@@ -4060,6 +4060,7 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
         toolConstraints: thread.toolConstraints ?? [],
         profileDisplayName: thread.profileDisplayName ?? "the bound profile",
         readPosture,
+        callerAccess,
         messaging: agentMessageService,
         ...(ownTurn?.planner === undefined ? {} : { planner: ownTurn.planner }),
         ...(ownTurn === undefined ? {} : { coordinator: coordinatorToolPort }),

@@ -3158,6 +3158,7 @@ export function wireWork(deps: WorkDependencies) {
         }),
         // Plan reads its siblings and sends them nothing.
         readPosture: caller.readPosture,
+        ...(caller.callerAccess === undefined ? {} : { callerAccess: caller.callerAccess }),
         strict: () => resolveThreadStrict(String(thread.id)),
         readsPerTurn: () =>
           (persistence.readShellSettings()?.settings ?? defaultShellSettings())

@@ -53,16 +53,22 @@ export interface PeerThreadStart {
   readonly fenced: boolean;
 }
 
+/** One action the calling thread asked another member for, before it is decoded. */
+export interface MemberActionSent {
+  readonly memberId: string;
+  readonly projectId: string;
+  readonly targetThreadId?: string;
+  readonly action: ThreadMemberActionSentPayload["action"];
+  readonly outcome: ThreadMemberActionSentPayload["outcome"];
+}
+
 export interface PeerThreadActionsJournal {
   /** Receiving computer: one action another member's agent asked for. */
   readonly recordReceived: (entry: Omit<HubThreadActionPayload, "occurredAt">) => void;
   /** Receiving computer: the member whose agent started this thread here, if one did. */
   readonly startedBy: (threadId: string) => PeerThreadStart | undefined;
   /** Sending computer: one action the calling thread asked another member for. */
-  readonly recordSent: (
-    callerThreadId: string,
-    entry: Omit<ThreadMemberActionSentPayload, "occurredAt">,
-  ) => void;
+  readonly recordSent: (callerThreadId: string, entry: MemberActionSent) => void;
 }
 
 export function createPeerThreadActionsJournal(

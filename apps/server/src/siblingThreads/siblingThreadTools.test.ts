@@ -368,6 +368,7 @@ describe("the sibling threads tool", () => {
         list: async () => ({ status: "refused", kind: "unreachable" }),
         read: async () => ({ status: "refused", kind: "unavailable" }),
         state: async () => ({ status: "refused", kind: "unavailable" }),
+        act: async () => ({ status: "refused", kind: "unreachable" }),
       },
     });
 

@@ -34,6 +34,7 @@ import type {
   PeerThreadsOpenRow,
   PeerThreadsStateSummary,
 } from "../hub/peerThreadsService";
+import type { PeerThreadActionsJournal } from "../hub/peerThreadActionsJournal";
 import type { RemoteThreadsPort } from "../hub/remoteThreadsClient";
 import { ROUTINE_HOST_SCOPE_ID } from "../routineHostScope";
 import { codeSiblingThreadState, type CodeSiblingThreadEvidence } from "./codeSiblingThreadSource";
@@ -64,27 +65,34 @@ export interface HostSiblingThreadsDependencies {
  */
 export interface HostSiblingThreadsSlot {
   readonly bindHost: (deps: HostSiblingThreadsDependencies) => void;
-  readonly bindRemote: (remote: RemoteThreadsPort) => void;
+  readonly bindRemote: (remote: RemoteThreadsPort, actions?: PeerActionsRecord) => void;
   readonly currentHost: () => HostSiblingThreadsDependencies | undefined;
   readonly currentRemote: () => RemoteThreadsPort | undefined;
+  readonly currentRemoteActions: () => PeerActionsRecord | undefined;
   /** Runs when `bindRemote` attaches the hub remote-threads client (or immediately if already bound). */
   readonly onRemoteBound: (listener: () => void) => () => void;
 }
 
+/** The journal side of thread actions between members, as the sending computer uses it. */
+export type PeerActionsRecord = Pick<PeerThreadActionsJournal, "recordSent" | "startedBy">;
+
 export function createHostSiblingThreadsSlot(): HostSiblingThreadsSlot {
   let host: HostSiblingThreadsDependencies | undefined;
   let remote: RemoteThreadsPort | undefined;
+  let remoteActions: PeerActionsRecord | undefined;
   const remoteListeners = new Set<() => void>();
   return {
     bindHost: (deps) => {
       host = deps;
     },
-    bindRemote: (port) => {
+    bindRemote: (port, actions) => {
       remote = port;
+      remoteActions = actions;
       for (const listener of remoteListeners) listener();
     },
     currentHost: () => host,
     currentRemote: () => remote,
+    currentRemoteActions: () => remoteActions,
     onRemoteBound: (listener) => {
       remoteListeners.add(listener);
       if (remote !== undefined) listener();
@@ -129,6 +137,21 @@ export function hostSiblingThreadSource(input: HostSiblingThreadSourceInput): Si
   const host = input.slot.currentHost();
   if (host === undefined) return input.fallback;
   const remote = input.hubReads ? input.slot.currentRemote() : undefined;
+  // Acting on another member's threads is open to every turn with the wider
+  // view; the member's grant, its level and its fence decide there.
+  const actingRemote = input.widerView ? input.slot.currentRemote() : undefined;
+  const actionsRecord = input.slot.currentRemoteActions();
+  const remoteActions =
+    actingRemote === undefined || actionsRecord === undefined
+      ? undefined
+      : {
+          act: actingRemote.act,
+          recordSent: actionsRecord.recordSent,
+          fencedTo: (threadId: string) => {
+            const start = actionsRecord.startedBy(threadId);
+            return start?.fenced === true ? start.memberId : undefined;
+          },
+        };
 
   const projectAdmission = (projectId: ProjectId) => {
     const project = host.readProject(projectId);
@@ -188,6 +211,7 @@ export function hostSiblingThreadSource(input: HostSiblingThreadSourceInput): Si
   return {
     widerView: input.widerView,
     ...(remote === undefined ? {} : { remote }),
+    ...(remoteActions === undefined ? {} : { remoteActions }),
     thread: lookupThread,
     project: (projectId) => {
       const project = host.readProject(projectId);

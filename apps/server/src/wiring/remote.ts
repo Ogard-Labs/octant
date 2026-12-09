@@ -2663,6 +2663,14 @@ export function wireRemote(deps: RemoteDependencies) {
     uuid: randomUUID,
     clock: () => new Date().toISOString(),
   });
+  const peerThreadActionsJournal = createPeerThreadActionsJournal({
+    journal: persistence.journal,
+    connection: persistence.connection,
+    hostId: () => String(resolveHubIdentity().hostId),
+    localActorId: OCTANT_LOCAL_ACTOR_ID,
+    uuid: randomUUID,
+    clock: () => new Date().toISOString(),
+  });
   const peerThreadsService = new PeerThreadsService({
     authenticate: hubMemberSenders.authenticate,
     host: {
@@ -2702,14 +2710,7 @@ export function wireRemote(deps: RemoteDependencies) {
     actions: createPeerThreadActionsHost({
       readCodeThread: (threadId) => persistence.readCodeThread(decodeCodeThreadId(threadId)),
       readWorkThread: (threadId) => workThreadProjection.read(decodeWorkThreadId(threadId)),
-      journal: createPeerThreadActionsJournal({
-        journal: persistence.journal,
-        connection: persistence.connection,
-        hostId: () => String(resolveHubIdentity().hostId),
-        localActorId: OCTANT_LOCAL_ACTOR_ID,
-        uuid: randomUUID,
-        clock: () => new Date().toISOString(),
-      }),
+      journal: peerThreadActionsJournal,
       code: () => deps.codeThreadActionsFor,
       work: () => deps.workThreadActionsSlot?.current,
       strict: (threadId) => deps.resolveThreadStrict(threadId ?? ""),
@@ -2728,7 +2729,7 @@ export function wireRemote(deps: RemoteDependencies) {
     transport: hubTransport,
     now: Date.now,
   });
-  deps.hostSiblingThreadsSlot?.bindRemote(remoteThreadsClient);
+  deps.hostSiblingThreadsSlot?.bindRemote(remoteThreadsClient, peerThreadActionsJournal);
   // A person at a window starts a move from the thread's Environment tool.
   // Stop and move: the same Stop a person presses in each mode, then every
   // child run the thread started here and every child it delegated elsewhere.

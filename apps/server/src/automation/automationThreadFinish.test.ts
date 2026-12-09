@@ -1873,6 +1873,7 @@ describe("thread-finished follow-ups and routine waits", () => {
       }),
       read: async () => ({ status: "refused", kind: "unavailable" }),
       state: async () => ({ status: "refused", kind: "unavailable" }),
+      act: async () => ({ status: "refused", kind: "unavailable" }),
     });
     expect(listed.targets).toHaveLength(2);
     expect(listed.targets[0]).toMatchObject({

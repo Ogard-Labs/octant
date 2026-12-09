@@ -3,10 +3,13 @@
 // move; nothing from a remote host is cached.
 
 import {
+  decodePeerThreadActResponse,
   decodePeerThreadReadResponse,
   decodePeerThreadStateResponse,
   decodePeerThreadsListResponse,
   type HubMemberId,
+  type PeerThreadActRequest,
+  type PeerThreadActResponse,
   type PeerThreadReadResponse,
   type PeerThreadStateResponse,
   type PeerThreadsListResponse,
@@ -49,6 +52,18 @@ export type RemoteThreadsStateResult =
       readonly kind: "unsupported" | "unauthorized" | "rate-limited" | "unavailable";
     };
 
+export type RemoteThreadsActResult =
+  | { readonly status: "acted"; readonly response: PeerThreadActResponse }
+  | {
+      readonly status: "refused";
+      readonly kind:
+        | "unreachable"
+        | "unsupported"
+        | "unauthorized"
+        | "rate-limited"
+        | "unavailable";
+    };
+
 export interface RemoteThreadsPort {
   readonly members: () => ReadonlyArray<{ readonly memberId: HubMemberId; readonly name: string }>;
   /**
@@ -69,6 +84,16 @@ export interface RemoteThreadsPort {
     threadId: SiblingThreadId,
     options?: { readonly signal?: AbortSignal },
   ) => Promise<RemoteThreadsStateResult>;
+  /**
+   * Asks a member to run one thread action there under the grant it gave this
+   * computer. Nothing is queued: a member that does not answer is
+   * `unreachable` at once, and one that does not know the route `unsupported`.
+   */
+  readonly act: (
+    memberId: HubMemberId,
+    request: PeerThreadActRequest,
+    options?: { readonly signal?: AbortSignal },
+  ) => Promise<RemoteThreadsActResult>;
 }
 
 export interface RemoteThreadsClientOptions {
@@ -179,6 +204,21 @@ export function createRemoteThreadsClient(options: RemoteThreadsClientOptions): 
           return { status: "refused", kind: "unavailable" };
         }
         return { status: "read", response };
+      } catch {
+        return { status: "refused", kind: "unavailable" };
+      }
+    },
+    act: async (memberId, request, callOptions) => {
+      const sent = await send(
+        memberId,
+        PEER_THREADS_ROUTES.act,
+        request,
+        "unreachable",
+        callOptions?.signal,
+      );
+      if (sent.status === "refused") return sent;
+      try {
+        return { status: "acted", response: decodePeerThreadActResponse(JSON.parse(sent.body)) };
       } catch {
         return { status: "refused", kind: "unavailable" };
       }
