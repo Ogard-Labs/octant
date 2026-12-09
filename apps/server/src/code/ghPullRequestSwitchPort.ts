@@ -294,7 +294,7 @@ export class GhPullRequestSwitchPort implements ForgePullRequestSwitchPort {
         : undefined;
     const baseRepository =
       typeof pullRequest.url === "string"
-        ? repositoryFromPullRequestUrl(pullRequest.url)
+        ? repositoryFromPullRequestUrl(pullRequest.url, host)
         : undefined;
     const base = {
       status: "observed" as const,
@@ -1649,13 +1649,15 @@ export class GhPullRequestSwitchPort implements ForgePullRequestSwitchPort {
       if (name === "") continue;
       const bucket = String(entry.bucket);
       if (!["pass", "pending", "fail", "cancel", "skipping"].includes(bucket)) continue;
-      // Only a job in this repository's Actions is this pull request's to
-      // read or rerun; any other link is treated as an outside service's.
+      // Only a job in this repository's Actions, on the pull request's own
+      // host, is this pull request's to read or rerun; any other link is
+      // treated as an outside service's.
       const ids =
         typeof entry.link === "string"
-          ? /^https:\/\/github\.com\/([^/]+)\/([^/]+)\/actions\/runs\/(\d+)\/job\/(\d+)(?:[/?#].*)?$/.exec(
-              entry.link,
-            )
+          ? new RegExp(
+              `^https://${hostPattern(host)}/([^/]+)/([^/]+)/actions/runs/(\\d+)/job/(\\d+)(?:[/?#].*)?$`,
+              "i",
+            ).exec(entry.link)
           : null;
       const sameRepository =
         ids !== null &&
@@ -2060,8 +2062,19 @@ function tailBytes(value: string, maxBytes: number): string {
     : `…${bytes.subarray(bytes.byteLength - maxBytes).toString("utf8")}`;
 }
 
-function repositoryFromPullRequestUrl(url: string): string | undefined {
-  const match = /^https:\/\/github\.com\/([^/]+)\/([^/]+)\/pull\/\d+(?:\/.*)?$/.exec(url);
+/**
+ * A host as it appears in a link, matched literally. Host names compare
+ * without case, so callers match with the `i` flag.
+ */
+function hostPattern(host: string): string {
+  return host.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function repositoryFromPullRequestUrl(url: string, host: string): string | undefined {
+  const match = new RegExp(
+    `^https://${hostPattern(host)}/([^/]+)/([^/]+)/pull/\\d+(?:/.*)?$`,
+    "i",
+  ).exec(url);
   if (match === null) return undefined;
   const full = `${match[1]}/${match[2]}`;
   return validRepository(full) ? full : undefined;
