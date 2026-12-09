@@ -188,7 +188,15 @@ window.addEventListener("message", function (event) {
     // page, which asks the host to return it inline.
     await child.click("#out");
     await framed.keyboard.press("Escape");
-    await framed.waitForTimeout(300);
+    // A fixed pause missed the call on a loaded machine; wait for it instead,
+    // and let a call that never comes fail the check below.
+    await framed
+      .waitForFunction(
+        () => ((window as { __calls?: ReadonlyArray<unknown> }).__calls?.length ?? 0) > 3,
+        undefined,
+        { timeout: 5_000 },
+      )
+      .catch(() => undefined);
     outcomes.escapeCalls = await framed.evaluate(() =>
       (window as { __calls?: ReadonlyArray<unknown> }).__calls?.slice(3),
     );
