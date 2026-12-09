@@ -86,15 +86,25 @@ const UNREACHABLE = "Octant could not reach the host for this app.";
 
 /**
  * Asks the host for the app one call kept: its row facts, and with `run` a
- * one-load ticket for its page. The desktop app still draws the page in a
- * frame for now; it is named so the page lays itself out for the window it
- * is in. A host that cannot be reached is an unavailable app, never a throw.
+ * one-load ticket for its page. A host that cannot be reached is an
+ * unavailable app, never a throw.
+ *
+ * The desktop app asks for nothing: a running page there must run in the
+ * prototype host, never in a frame of the app's own renderer (a page policy
+ * does not cover WebRTC or the app's resolver), and that host does not draw
+ * app pages yet.
  */
 async function askForApp(
   turn: ConnectorAppTurn,
   toolCallId: string,
   run: boolean,
 ): Promise<ConnectorAppRunOutcome> {
+  if (runsInDesktopApp()) {
+    return {
+      kind: "unavailable",
+      reason: "Connector apps do not run in the desktop app yet. Open this thread in a browser.",
+    };
+  }
   const runConnectorApp = turn.client?.runConnectorApp;
   if (runConnectorApp === undefined) {
     return { kind: "unavailable", reason: "This host does not serve connector apps." };
@@ -106,7 +116,7 @@ async function askForApp(
       turnId: turn.turnId,
       toolCallId,
       run,
-      platform: runsInDesktopApp() ? "desktop" : "web",
+      platform: "web",
       ...(run ? { scheme: workspaceScheme(document) } : {}),
     });
   } catch {

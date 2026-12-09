@@ -419,9 +419,44 @@ with the call and draws it under the tool row
   marks the thread, although the model never reads the page. A refused
   ingestion keeps no app.
 
-Not built yet: the app is not drawn yet, and the client does not yet declare
-the MCP Apps capability, so a server that offers its app only to a client that
-declares it keeps none.
+- **Capability.** The client declares the MCP Apps extension
+  (`io.modelcontextprotocol/ui`, `text/html;profile=mcp-app`) when it
+  initializes a session, so a server that offers its app only to such a
+  client names it.
+- **Who sees it.** `POST /api/canvas/connector-app-run`
+  `{ mode, threadId, turnId, toolCallId, run, platform, scheme? }` answers a
+  local window or a paired device that may read the thread, checked as the
+  thread's transcript read is, and only where the call's step carries the
+  stored page's digest. It answers the row's facts (server, address, size,
+  left-out parts, Strict, permissions, declared hosts) and, with `run`, a
+  single-use ticket for the page on the `design-page` path the gateway already
+  forwards. The request names a step; it never carries a page.
+- **Drawing.** The page is served as stored with the bridge, a host-written
+  adapter that answers `ui/initialize` with the theme, the inline and
+  full-screen display modes, the frame's width, the platform and the locale,
+  delivers the call's input and result (none for a part left out), and
+  answers every request a later step builds "not supported"; and an inert
+  island holding the input and result. The sandbox is
+  `allow-scripts allow-forms`; the policy adds the declared domains and
+  nothing else, and in Strict no network
+  ([Canvas HTML frames threat model](../security/canvas-html-frames-threat-model.md#frame-tiers)).
+  The frame's `allow` attribute names exactly the declared permissions.
+- **Gate.** The app runs as soon as its page loads (maintainer decision,
+  2026-12-07). In Strict it waits behind **Run** and has no network. **Stop**
+  sits outside the frame. The row names the server and says the app is
+  outside content.
+
+Not built yet:
+
+- **Desktop app.** A running page on desktop runs only in the prototype host
+  ([Canvas](canvas.md)), and that host does not draw app pages yet: one with
+  declared domains needs a host process whose resolver answers only those
+  hosts. Until it does, the desktop app asks for no app and says to open the
+  thread in a browser.
+- **Phone.** The WebView surface in `apps/mobile` that draws the app.
+- **Requests.** An app's own tool calls and its other requests (posting to
+  the thread, a note for the model, opening a link, saving a file, reading its
+  server's resources, full screen) are answered "not supported".
 
 ## Connectors and user-added MCP servers
 

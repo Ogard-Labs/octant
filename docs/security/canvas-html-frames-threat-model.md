@@ -67,6 +67,22 @@ agent-authored frame does not.
 | Flow Play's design screen                       | `srcdoc`                                          | `allow-same-origin` only, on an unthemed device frame for the click-through only                                                                     | Same policy as the tier above: the frame runs nothing, so F2's analysis holds unchanged. Same-origin exists so the player can read the page's own `#octant-flow:<screen>` hash and follow the author's anchors; the board and the exported site keep the empty sandbox.              |
 | Running                                         | Served by the host route with a single-use ticket | `allow-scripts` only, in the response's `sandbox` directive, and in the parent frame in a browser; on desktop a surface of its own with no route out | `default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; media-src data: blob:; connect-src 'none'; frame-src 'none'; form-action 'none'; base-uri 'none'`                                                                   |
 
+A connector app's page ([Connectors: connector apps](../design/connectors.md#connector-apps))
+is its own kind on the running tier. It is served as the server sent it,
+never through the HTML import, with the bridge, a host-written adapter and an
+inert JSON island holding the call's input and result at the start of its
+`<head>`; the island escapes `<`, `>`, `&`, U+2028 and U+2029, so no text in
+a result ends the element. Its sandbox is `allow-scripts allow-forms`, never
+`allow-same-origin`. Its policy is the running policy with the app's declared
+resource origins added to `script-src`, `style-src`, `img-src`, `font-src`
+and `media-src`, its connect origins as `connect-src`, and its frame origins
+beside `blob:` in `frame-src`; only `https:` and `wss:` origins of at most 256
+characters pass, and `form-action 'none'` and `base-uri 'none'` stay. In
+Strict the page gets the running policy with `allow-forms` and no origin at
+all. The frame's `allow` attribute names exactly the declared permissions. The
+adapter makes the page its own `window.parent` and answers the app's JSON-RPC
+itself, so the page reaches nothing beyond the bridge it already had.
+
 The static frame policy is today's: `default-src 'none'; style-src
 'unsafe-inline'; img-src data:; font-src data:; base-uri 'none';
 form-action 'none'`. The app policy's `frame-src` admits `'self'` and the

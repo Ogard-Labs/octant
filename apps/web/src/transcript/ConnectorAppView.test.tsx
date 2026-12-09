@@ -8,6 +8,12 @@ import { TurnActivityRows } from "./TurnActivityRows";
 import type { TurnActivity } from "./turnActivity";
 import type { ConnectorAppTurn } from "./ConnectorAppView";
 
+const desktop = vi.hoisted(() => ({ on: false }));
+vi.mock("../canvas/blocks/designRunningFrame", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../canvas/blocks/designRunningFrame")>()),
+  runsInDesktopApp: () => desktop.on,
+}));
+
 const PAGE = "http://127.0.0.1:4000/api/canvas/design-page?ticket=abc";
 
 const activity: TurnActivity = {
@@ -163,6 +169,23 @@ describe("a connector call's app in the thread", () => {
     render(<TurnActivityRows activity={activity} connectorApps={turn(run)} running={false} />);
     expect(await screen.findByText("That app is not kept in this thread.")).toBeTruthy();
     expect(document.querySelector("iframe")).toBeNull();
+  });
+
+  it("asks for no app in the desktop app, whose prototype host does not draw one yet", async () => {
+    desktop.on = true;
+    try {
+      const run = vi.fn<RunConnectorApp>();
+      render(<TurnActivityRows activity={activity} connectorApps={turn(run)} running={false} />);
+      expect(
+        await screen.findByText(
+          "Connector apps do not run in the desktop app yet. Open this thread in a browser.",
+        ),
+      ).toBeTruthy();
+      expect(run).not.toHaveBeenCalled();
+      expect(document.querySelector("iframe")).toBeNull();
+    } finally {
+      desktop.on = false;
+    }
   });
 
   it("sizes the frame only from its own page's bridge, within the running bounds", async () => {

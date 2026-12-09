@@ -2131,10 +2131,11 @@ A connector's tool that names an interactive app (a `ui://` page of the MCP Apps
 - The journal carries only the page digest on the step; the page, input and result live in the host's store under the tool-call records setting. An input over 512 KiB or a result over 2 MiB is left out alone and the app kept; a thread's apps hold at most 64 MiB together, and past that its oldest calls lose their apps.
 - Reading the page marks the thread as outside content; a refused ingestion keeps no app.
 - A Chat branch and a Code fork carry the apps of the calls they carry (maintainer decision, 2026-12-07); delete and purge remove them; host import copies them.
+- The app is drawn under its tool row in a browser window or paired browser that may read the thread, from a single-use ticket, with `allow-scripts allow-forms`, only its declared domains (none in Strict) and permissions; it runs on open and waits for Run in Strict (maintainer decisions, 2026-12-07). The client declares the MCP Apps capability.
 
 Not built yet:
 
-- Drawing the app under its tool row, its declared domains and permissions, and the client's MCP Apps capability: the page kind and frame are built next.
+- Drawing the app in the desktop app's prototype host (with a resolver for the declared hosts) and on the phone; the desktop app says to open the thread in a browser.
 - An app's own tool calls and its other requests (messages, notes, links, saves, full screen, resource reads).
 
 Status: Partly built. Since: 2026-12-07. Detail: [Connector apps](connectors.md#connector-apps); [Thread data: connector apps](thread-data.md#connector-apps).
