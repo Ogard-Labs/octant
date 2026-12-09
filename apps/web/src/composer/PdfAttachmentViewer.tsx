@@ -6,15 +6,18 @@ import { openPdf, type PdfPages } from "./pdfDocument";
  * past 8 MiB. A PDF's pages are decoded in this window, so its size bounds
  * the memory the window gives it.
  */
-export const MAX_PDF_ATTACHMENT_BYTES = 8 * 1024 * 1024;
+const MAX_PDF_ATTACHMENT_BYTES = 8 * 1024 * 1024;
 
 /** Pages past this are not drawn: the host's PDF preview reads no more. */
-export const MAX_PDF_ATTACHMENT_PAGES = 10_000;
+const MAX_PDF_ATTACHMENT_PAGES = 10_000;
 
 /** The width a page is drawn at, in CSS pixels: the text dialog's measure. */
 const PAGE_WIDTH = 672;
 
-export type PdfViewerFailure = "too-large" | "password" | "damaged" | "unreadable";
+/** How far outside the scrolling region a page is drawn ahead of being seen. */
+const DRAW_AHEAD = "600px 0px";
+
+type PdfViewerFailure = "too-large" | "password" | "damaged" | "unreadable";
 
 type Opening =
   | { readonly status: "reading" }
@@ -30,9 +33,11 @@ const FAILURE_COPY: Readonly<Record<PdfViewerFailure, string>> = {
 
 /**
  * A PDF attachment's pages, drawn in this window from the bytes an authorized
- * read returned. Each page is drawn only as it scrolls into view. A file that
- * is too large, asks for a password or cannot be parsed says which, and the
- * dialog around it keeps Download.
+ * read returned. A page is drawn while it is in or near view and its canvas is
+ * let go when it leaves, so a long document holds only the pages around the
+ * reader: keeping every page seen held up to 64 MB a page in the window's
+ * memory. A file that is too large, asks for a password or cannot be parsed
+ * says which, and the dialog around it keeps Download.
  */
 export default function PdfAttachmentViewer(props: {
   readonly name: string;
@@ -44,6 +49,7 @@ export default function PdfAttachmentViewer(props: {
   const [opening, setOpening] = useState<Opening>(
     tooLarge ? { status: "failed", reason: "too-large" } : { status: "reading" },
   );
+  const [region, setRegion] = useState<HTMLDivElement | null>(null);
 
   useEffect(() => {
     if (tooLarge) return;
@@ -63,7 +69,7 @@ export default function PdfAttachmentViewer(props: {
         if (!cancelled) setOpening({ status: "failed", reason: "unreadable" });
         return;
       }
-      const outcome = await openPdf(data);
+      const outcome = await openPdf(data).catch(() => ({ status: "unreadable" as const }));
       if (outcome.status !== "open") {
         if (!cancelled) setOpening({ status: "failed", reason: outcome.status });
         return;
@@ -102,14 +108,23 @@ export default function PdfAttachmentViewer(props: {
       <div
         aria-label={`${props.name}, ${pages.pageCount === 1 ? "1 page" : `${String(pages.pageCount)} pages`}`}
         className="pdf-attachment"
+        ref={setRegion}
         role="region"
         // The pages scroll inside the dialog, so the keyboard needs a stop
         // here to scroll them.
         tabIndex={0}
       >
-        {Array.from({ length: shown }, (_, index) => (
-          <PdfPage key={index} pageCount={pages.pageCount} pageNumber={index + 1} pages={pages} />
-        ))}
+        {region === null
+          ? null
+          : Array.from({ length: shown }, (_, index) => (
+              <PdfPage
+                key={index}
+                pageCount={pages.pageCount}
+                pageNumber={index + 1}
+                pages={pages}
+                region={region}
+              />
+            ))}
       </div>
       <p className="attachment-file-dialog__note">
         {pages.pageCount === 1 ? "1 page" : `${String(pages.pageCount)} pages`}
@@ -125,12 +140,17 @@ function PdfPage(props: {
   readonly pages: PdfPages;
   readonly pageNumber: number;
   readonly pageCount: number;
+  /** The scrolling region, which clips the pages: what "near view" is measured against. */
+  readonly region: HTMLElement;
 }) {
-  const { pages, pageNumber } = props;
+  const { pages, pageNumber, region } = props;
   const frame = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
-  const [visible, setVisible] = useState(false);
+  const [near, setNear] = useState(false);
   const [state, setState] = useState<PageState>("waiting");
+  // The page's width over its height once drawn, so a released page keeps its
+  // room and the scroll does not jump.
+  const [aspect, setAspect] = useState<number>();
   const [words, setWords] = useState("");
 
   useEffect(() => {
@@ -138,41 +158,59 @@ function PdfPage(props: {
     if (element === null) return;
     // Without an observer (a test's document) every page is drawn.
     if (typeof IntersectionObserver === "undefined") {
-      setVisible(true);
+      setNear(true);
       return;
     }
     const observer = new IntersectionObserver(
       (entries) => {
-        if (entries.some((entry) => entry.isIntersecting)) {
-          setVisible(true);
-          observer.disconnect();
-        }
+        const last = entries.at(-1);
+        if (last !== undefined) setNear(last.isIntersecting);
       },
-      { rootMargin: "400px 0px" },
+      { root: region, rootMargin: DRAW_AHEAD },
     );
     observer.observe(element);
     return () => observer.disconnect();
-  }, []);
+  }, [region]);
 
   useEffect(() => {
     const target = canvas.current;
-    if (!visible || target === null) return;
-    let cancelled = false;
-    void pages.draw(pageNumber, target, PAGE_WIDTH).then((outcome) => {
-      if (cancelled) return;
+    if (!near || target === null) return;
+    const drawing = pages.draw(pageNumber, target, PAGE_WIDTH);
+    let current = true;
+    void drawing.done.then((outcome) => {
+      if (!current || outcome.status === "cancelled") return;
+      if (outcome.status === "drawn") setAspect(outcome.aspect);
       setState(outcome.status);
     });
+    return () => {
+      current = false;
+      drawing.cancel();
+      // Letting go of the pixels: a zero-sized canvas holds no backing store.
+      target.width = 0;
+      target.height = 0;
+      setState("waiting");
+    };
+  }, [near, pages, pageNumber]);
+
+  useEffect(() => {
+    if (!near || words !== "") return;
+    let current = true;
     void pages.text(pageNumber).then((text) => {
-      if (!cancelled) setWords(text);
+      if (current) setWords(text);
     });
     return () => {
-      cancelled = true;
+      current = false;
     };
-  }, [visible, pages, pageNumber]);
+  }, [near, pages, pageNumber, words]);
 
   const label = `Page ${String(pageNumber)} of ${String(props.pageCount)}`;
   return (
-    <div className="pdf-attachment__page" data-state={state} ref={frame}>
+    <div
+      className="pdf-attachment__page"
+      data-state={state}
+      ref={frame}
+      style={aspect === undefined ? undefined : { aspectRatio: String(aspect) }}
+    >
       <canvas aria-label={label} className="pdf-attachment__canvas" ref={canvas} role="img" />
       {state === "failed" ? (
         <p className="pdf-attachment__failed">{label} couldn&apos;t be drawn.</p>

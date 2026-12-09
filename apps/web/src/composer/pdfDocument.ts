@@ -1,11 +1,12 @@
 import {
   getDocument,
-  GlobalWorkerOptions,
   PasswordException,
+  PDFWorker,
   type PDFDocumentLoadingTask,
   type PDFDocumentProxy,
+  type RenderTask,
 } from "pdfjs-dist";
-import PdfWorker from "pdfjs-dist/build/pdf.worker.min.mjs?worker";
+import { startPdfWorker } from "./pdfWorkerPort";
 
 /**
  * The PDF renderer of an attachment, loaded only in the chunk a PDF's viewer
@@ -24,53 +25,108 @@ import PdfWorker from "pdfjs-dist/build/pdf.worker.min.mjs?worker";
 /** Pictures inside a page larger than this are not drawn, as with attachment pictures. */
 const MAX_IMAGE_PIXELS = 24_000_000;
 
-let worker: Worker | undefined;
+/** The largest canvas a page is drawn into, in device pixels. */
+const MAX_CANVAS_PIXELS = 16_000_000;
 
-function sharedWorker(): Worker {
-  // Built by the bundler as a file of the app's own origin, like the
-  // editor's workers, so `worker-src 'self'` admits it with no CDN or blob.
-  worker ??= new PdfWorker();
-  GlobalWorkerOptions.workerPort = worker;
-  return worker;
+/**
+ * How long an open or one page's drawing may take. A worker script that never
+ * loads never answers, and a crafted PDF can keep the worker busy for good;
+ * past this the PDF reads as unreadable and the worker is replaced, so the
+ * next PDF does not wait behind it.
+ */
+export const PDF_WORK_TIMEOUT_MS = 20_000;
+
+interface SharedWorker {
+  readonly port: Worker;
+  readonly pdfWorker: PDFWorker;
+  /** Set by a fatal worker error or a timeout: the next open starts a new one. */
+  broken: boolean;
+}
+
+// One worker for every document, passed to each by `worker:` so that no
+// document's loading task owns it. Letting each task make its own from a
+// shared port meant closing one PDF while it loaded tore the worker down under
+// the next, which then read as damaged.
+let shared: SharedWorker | undefined;
+
+function workerForOpen(): PDFWorker {
+  if (shared !== undefined && !shared.broken) return shared.pdfWorker;
+  retireWorker();
+  const port = startPdfWorker();
+  const next: SharedWorker = { port, pdfWorker: PDFWorker.create({ port }), broken: false };
+  port.addEventListener("error", () => {
+    next.broken = true;
+  });
+  shared = next;
+  return next.pdfWorker;
+}
+
+function retireWorker(): void {
+  const old = shared;
+  shared = undefined;
+  if (old === undefined) return;
+  old.pdfWorker.destroy();
+  old.port.terminate();
+}
+
+function markBroken(): void {
+  if (shared !== undefined) shared.broken = true;
+}
+
+type Bounded<T> = { readonly status: "done"; readonly value: T } | { readonly status: "timed-out" };
+
+async function bounded<T>(work: Promise<T>): Promise<Bounded<T>> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<{ readonly status: "timed-out" }>((resolve) => {
+    timer = setTimeout(() => resolve({ status: "timed-out" }), PDF_WORK_TIMEOUT_MS);
+  });
+  try {
+    return await Promise.race([
+      work.then((value) => ({ status: "done" as const, value })),
+      timeout,
+    ]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+export interface PdfDrawing {
+  readonly done: Promise<PdfDrawOutcome>;
+  /** Stops a drawing still in progress; its outcome is then `cancelled`. */
+  readonly cancel: () => void;
 }
 
 export interface PdfPages {
   readonly pageCount: number;
   /** Draws one page at the given CSS width into `canvas`. */
-  readonly draw: (
-    pageNumber: number,
-    canvas: HTMLCanvasElement,
-    cssWidth: number,
-  ) => Promise<PdfDrawOutcome>;
+  readonly draw: (pageNumber: number, canvas: HTMLCanvasElement, cssWidth: number) => PdfDrawing;
   /** The page's words, for a screen reader; empty where it has none. */
   readonly text: (pageNumber: number) => Promise<string>;
   readonly close: () => void;
 }
 
-export type PdfDrawOutcome = { readonly status: "drawn" } | { readonly status: "failed" };
+export type PdfDrawOutcome =
+  | { readonly status: "drawn"; readonly aspect: number }
+  | { readonly status: "cancelled" }
+  | { readonly status: "failed" };
 
 export type PdfOpenOutcome =
   | { readonly status: "open"; readonly pages: PdfPages }
   | { readonly status: "password" }
-  | { readonly status: "damaged" };
-
-/** The largest canvas a page is drawn into, in device pixels. */
-const MAX_CANVAS_PIXELS = 16_000_000;
-
-// The shared worker refuses a new document while the last one is still being
-// let go of, so an open waits for the last close to finish.
-let closing: Promise<void> = Promise.resolve();
+  | { readonly status: "damaged" }
+  /** The worker would not start or did not answer in time. */
+  | { readonly status: "unreadable" };
 
 export async function openPdf(bytes: Uint8Array): Promise<PdfOpenOutcome> {
-  await closing;
-  sharedWorker();
   let task: PDFDocumentLoadingTask;
   try {
     task = getDocument({
       data: bytes,
+      worker: workerForOpen(),
       enableXfa: false,
       useWasm: false,
       isOffscreenCanvasSupported: true,
+      disableWorkerRendering: true,
       maxImageSize: MAX_IMAGE_PIXELS,
       // Nothing is fetched on the document's behalf: the bytes are all there is.
       disableRange: true,
@@ -79,24 +135,33 @@ export async function openPdf(bytes: Uint8Array): Promise<PdfOpenOutcome> {
       useWorkerFetch: false,
     });
   } catch {
-    return { status: "damaged" };
+    markBroken();
+    return { status: "unreadable" };
   }
-  let pdf: PDFDocumentProxy;
+  let opened: Bounded<PDFDocumentProxy>;
   try {
-    pdf = await task.promise;
+    opened = await bounded(task.promise);
   } catch (error) {
-    closing = task.destroy().catch(() => undefined);
+    void task.destroy().catch(() => undefined);
     return error instanceof PasswordException ? { status: "password" } : { status: "damaged" };
   }
-  return { status: "open", pages: pagesOf(pdf) };
+  if (opened.status === "timed-out") {
+    void task.destroy().catch(() => undefined);
+    retireWorker();
+    return { status: "unreadable" };
+  }
+  return { status: "open", pages: pagesOf(opened.value) };
 }
 
 function pagesOf(pdf: PDFDocumentProxy): PdfPages {
   return {
     pageCount: pdf.numPages,
-    async draw(pageNumber, canvas, cssWidth) {
-      try {
+    draw(pageNumber, canvas, cssWidth) {
+      let cancelled = false;
+      let rendering: RenderTask | undefined;
+      const work = (async (): Promise<PdfDrawOutcome> => {
         const page = await pdf.getPage(pageNumber);
+        if (cancelled) return { status: "cancelled" };
         const unit = page.getViewport({ scale: 1 });
         const ratio = Math.max(1, window.devicePixelRatio || 1);
         const wanted = (cssWidth / unit.width) * ratio;
@@ -104,17 +169,32 @@ function pagesOf(pdf: PDFDocumentProxy): PdfPages {
         const viewport = page.getViewport({ scale: Math.min(wanted, fits) });
         canvas.width = Math.floor(viewport.width);
         canvas.height = Math.floor(viewport.height);
-        await page.render({ canvas, viewport }).promise;
-        return { status: "drawn" };
-      } catch {
-        return { status: "failed" };
-      }
+        rendering = page.render({ canvas, viewport });
+        await rendering.promise;
+        return { status: "drawn", aspect: unit.width / unit.height };
+      })();
+      const done = bounded(work).then(
+        (outcome): PdfDrawOutcome => {
+          if (outcome.status === "done") return outcome.value;
+          rendering?.cancel();
+          markBroken();
+          return { status: "failed" };
+        },
+        (): PdfDrawOutcome => (cancelled ? { status: "cancelled" } : { status: "failed" }),
+      );
+      return {
+        done,
+        cancel() {
+          cancelled = true;
+          rendering?.cancel();
+        },
+      };
     },
     async text(pageNumber) {
       try {
-        const page = await pdf.getPage(pageNumber);
-        const content = await page.getTextContent();
-        return content.items
+        const read = await bounded(pdf.getPage(pageNumber).then((page) => page.getTextContent()));
+        if (read.status === "timed-out") return "";
+        return read.value.items
           .map((item) => ("str" in item ? item.str : ""))
           .join(" ")
           .replace(/\s+/g, " ")
@@ -124,7 +204,7 @@ function pagesOf(pdf: PDFDocumentProxy): PdfPages {
       }
     },
     close() {
-      closing = pdf.loadingTask.destroy().catch(() => undefined);
+      void pdf.loadingTask.destroy().catch(() => undefined);
     },
   };
 }

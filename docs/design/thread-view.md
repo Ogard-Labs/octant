@@ -1296,13 +1296,19 @@ opens its pages in the same dialog, with **Download** beside them (maintainer
 decision, 2026-12-09: real pages must show). Its bytes come through the same
 authorized read as any other file of its mode, and the pages are drawn in this
 window by PDF.js (`pdfjs-dist` 6.5.438, Apache-2.0, pinned exactly), each into
-a canvas only as it scrolls into view, named "Page N of M", with the page's
-words beside it for a screen reader. The pages scroll in one focusable region
-named for the file and its page count. A PDF past 8 MiB (the host's file
-preview limit), one that asks for a password, and one that cannot be parsed
-each say so and keep **Download**; past 10,000 pages (the host's PDF preview
-limit) the rest are not drawn. Any other kind opens a dialog that says Octant
-can't show it here and offers **Download** when the bytes can be read.
+a canvas while it is in or near the scrolling region's view and let go when
+it leaves, keeping its room so the scroll does not jump (holding every page
+once seen cost up to 64 MB a page), named "Page N of M", with the page's words
+beside it for a screen reader. The pages scroll in one focusable region named
+for the file and its page count. A PDF past 8 MiB (the host's file preview
+limit), one that asks for a password, and one that cannot be parsed each say
+so and keep **Download**; past 10,000 pages (the host's PDF preview limit) the
+rest are not drawn. One worker serves every PDF. An open that takes longer
+than 20 seconds reads as unreadable, with **Download**, and a page that takes
+as long says it couldn't be drawn; either way the next PDF gets a new worker,
+so a file that never finishes cannot hold the next one. Any other kind opens a
+dialog that says Octant can't show it here and offers **Download** when the
+bytes can be read.
 
 Rationale for PDF.js over the platform's viewer: Chromium's PDF viewer is a
 plugin. It needs `plugins` on the app's window, an `object-src` the app's

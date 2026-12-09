@@ -14,7 +14,10 @@ function openedPdf(pageCount: number): PdfOpenOutcome {
     status: "open",
     pages: {
       pageCount,
-      draw: vi.fn(async () => ({ status: "drawn" as const })),
+      draw: vi.fn(() => ({
+        done: Promise.resolve({ status: "drawn" as const, aspect: 0.75 }),
+        cancel: vi.fn(),
+      })),
       text: vi.fn(async (page: number) => `Words on page ${String(page)}`),
       close: vi.fn(),
     },
