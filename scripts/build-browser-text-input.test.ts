@@ -6,6 +6,8 @@ import { expect, it } from "vitest";
 
 it.skipIf(process.platform !== "darwin")(
   "accepts only the host selection start and exact selected span",
+  // Compiling allows 20 s and running 3 s; the default 5 s cut it off at 6,294 ms on a loaded macOS runner.
+  { timeout: 60_000 },
   async () => {
     const directory = await mkdtemp(resolve(tmpdir(), "octant-caret-range-"));
     const executable = resolve(directory, "range-policy");
