@@ -35,6 +35,7 @@ import {
   type ThreadMovePhoneAskOutcome,
   type ThreadMovePhoneAskRequest,
   type ThreadMovePhoneConfirmations,
+  type ThreadMoveRequestId,
   type ThreadMoveSize,
   type ThreadMoveSizes,
   type ThreadMoveSizesRequest,
@@ -244,7 +245,12 @@ interface Waiting {
 /** The most moves held for a phone at once; each names up to a batch of threads. */
 const MAX_PHONE_WAITS = 16;
 
-type HeldRow = ShutdownBatchRow & { readonly title: string; readonly claim: symbol };
+type HeldRow = ShutdownBatchRow & {
+  readonly title: string;
+  readonly claim: symbol;
+  /** The agent's move request the sheet showed when the phone was asked. */
+  readonly requestId?: ThreadMoveRequestId;
+};
 
 /** A move held until an owner phone hands over the destination's ticket. */
 interface PhoneWait {
@@ -411,9 +417,11 @@ export class ThreadMovesFromWindow {
       if (stopping && (await this.#options.stopWork(thread)).status === "refused") {
         return refused("busy");
       }
-      // A move the person starts while the agent's request waits accepts it,
-      // from its card or from the move sheet, and carries the agent's text.
-      const accepted = this.#options.requests?.accept(thread, request.requestId);
+      // A move the person starts while the agent's request waits accepts the
+      // request its card or the move sheet showed, and carries the agent's
+      // text. One that names no request carries no text the person did not
+      // see, and the request ends with the move.
+      const accepted = this.#acceptShown(thread, request.requestId);
       this.#launch({
         thread,
         destinationMemberId: request.destinationMemberId,
@@ -463,6 +471,12 @@ export class ThreadMovesFromWindow {
     if (reading.limited) return refused("delegated");
     if (reading.worktreeSet === true) return refused("worktree-set");
     if (reading.busy && request.timing === "now") return refused("busy");
+    if (
+      request.requestId !== undefined &&
+      this.#options.requests?.pending(thread)?.requestId !== request.requestId
+    ) {
+      return refused("refused");
+    }
     return this.#holdForPhone(request.destinationMemberId, [
       {
         thread,
@@ -472,6 +486,7 @@ export class ThreadMovesFromWindow {
           : { destinationProjectId: request.destinationProjectId }),
         title: shortenedForListing(reading.title),
         claim,
+        ...(request.requestId === undefined ? {} : { requestId: request.requestId }),
       },
     ]);
   }
@@ -991,9 +1006,17 @@ export class ThreadMovesFromWindow {
       const stopped = await this.#options.stopWork(row.thread).catch(() => undefined);
       if (stopped === undefined || stopped.status === "refused") return endsHere("busy");
     }
-    // A move confirmed on the phone, or in Prepare to shut down, accepts the
-    // agent's waiting request as the move sheet does, and carries its text.
-    const accepted = this.#options.requests?.accept(row.thread);
+    // A move confirmed on the phone accepts the agent's request the sheet
+    // showed, as a move the sheet starts does; one the agent replaced while
+    // the phone was asked ends the move. Prepare to shut down shows no
+    // request, so its move carries no agent text.
+    if (
+      row.requestId !== undefined &&
+      this.#options.requests?.pending(row.thread)?.requestId !== row.requestId
+    ) {
+      return endsHere("refused");
+    }
+    const accepted = this.#acceptShown(row.thread, row.requestId);
     this.#launch({
       thread: row.thread,
       destinationMemberId: input.destinationMemberId,
@@ -1176,6 +1199,16 @@ export class ThreadMovesFromWindow {
   }
 
   /** Where one thread stands, for its Environment tool, its bar, and its notice. */
+  /** Accepts the request the person saw, or withdraws a waiting one they did not. */
+  #acceptShown(
+    thread: MovedThreadReference,
+    requestId: ThreadMoveRequestId | undefined,
+  ): ReturnType<ThreadMoveRequests["accept"]> {
+    if (requestId !== undefined) return this.#options.requests?.accept(thread, requestId);
+    this.#options.requests?.cancel(thread);
+    return undefined;
+  }
+
   status(thread: MovedThreadReference): ThreadMoveThreadStatus {
     const state = this.#options.state.load();
     const memberOf = (memberId: string) =>
@@ -1192,8 +1225,10 @@ export class ThreadMovesFromWindow {
     this.#expirePhoneWaits();
     const phoneWait = this.#phoneWaitFor(thread)?.wait;
     const settledAt = this.#settledAt.get(key(thread));
+    const asked = this.#options.requests?.pending(thread);
     const status: ThreadMoveThreadStatus = {
       status: "read",
+      ...(asked === undefined ? {} : { request: { requestId: asked.requestId } }),
       ...(sent === undefined
         ? {}
         : {

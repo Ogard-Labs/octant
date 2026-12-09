@@ -28,9 +28,11 @@ function fakeClient(initial: unknown) {
       read = decodeThreadMoveRequestsRead({ status: "read", requests: [] });
       return command.kind === "adopt"
         ? { status: "adopted" }
-        : command.kind === "decline"
-          ? { status: "declined" }
-          : { status: "waiting-for-turn" };
+        : command.kind === "dismiss-continuation"
+          ? { status: "dismissed" }
+          : command.kind === "decline"
+            ? { status: "declined" }
+            : { status: "waiting-for-turn" };
     },
   };
   return { client, answered };
@@ -98,6 +100,35 @@ describe("a thread's move cards", () => {
     expect(screen.getByText(/at Ask first at most/)).toBeTruthy();
     await userEvent.click(screen.getByRole("button", { name: "Make it mine" }));
     expect(answered).toEqual([{ kind: "adopt", thread: THREAD }]);
+  });
+
+  it("keeps the agent's note from the computer it moved from while its turn waits, and after this computer refused it", async () => {
+    const waiting = fakeClient({
+      status: "read",
+      requests: [],
+      continuation: { memberName: "Laptop", status: "waiting", text: "Run the migration tests." },
+    });
+    const { unmount } = render(
+      <ThreadMoveRequestCards client={waiting.client} serverUrl="" thread={THREAD} />,
+    );
+    expect(
+      await screen.findByText("The agent's next step from Laptop waits for this thread."),
+    ).toBeTruthy();
+    expect(screen.getByText("Run the migration tests.")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Dismiss" })).toBeNull();
+    unmount();
+
+    const refused = fakeClient({
+      status: "read",
+      requests: [],
+      continuation: { memberName: "Laptop", status: "refused", text: "Run the migration tests." },
+    });
+    render(<ThreadMoveRequestCards client={refused.client} serverUrl="" thread={THREAD} />);
+    expect(
+      await screen.findByText("This computer did not start the agent's next step from Laptop."),
+    ).toBeTruthy();
+    await userEvent.click(screen.getByRole("button", { name: "Dismiss" }));
+    expect(refused.answered).toEqual([{ kind: "dismiss-continuation", thread: THREAD }]);
   });
 
   it("shows nothing when nothing waits", async () => {

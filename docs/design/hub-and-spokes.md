@@ -2276,7 +2276,10 @@ member to move to, in Plan too, since asking moves nothing. The request is
 journaled as `thread.move-requested@1` and shown above the thread's composer
 as a proposal card, in a window and on a paired phone alike: **Move** accepts
 the agent's suggestion, **Keep here** declines it, and the move sheet chooses
-any other computer, which accepts the request too. An accepted move waits for
+any other computer, which accepts the request too. Each names the request
+the card showed, and a request the agent has since replaced is refused, so
+the destination never runs text the person did not see; a move that names
+none, as Prepare to shut down's, carries no agent text and ends the request. An accepted move waits for
 the turn to end, and a message the person writes before then cancels it,
 since the person is still working with the thread here. The card names the
 computer and the Project there, by the name that computer gave it when the
@@ -2285,7 +2288,14 @@ person accepts. Anyone who may answer the
 thread's approvals answers the card, a phone paired at Approve and steer
 included, on a thread its window shows; an agent's grant never does. Once the
 move commits, the destination starts one turn with that text, or a fixed
-sentence when there is none, marked as external content. The offer carries
+sentence when there is none, marked as external content and framed as data
+the agent reads as its own earlier note, never as the person's instruction.
+The note stays with the move until a turn is admitted, since the source has
+already erased the thread: a busy thread is offered it again every 15
+seconds and at the next start, and when this host will not start the turn
+(Work turned off, say) the thread's card keeps the note for the person until
+they dismiss it. Either outcome is journaled as `thread.move-continued@1`,
+naming the sending member's move as its cause. The offer carries
 the thread's level on the source, and the thread opens there no higher than
 that level and, when limited, its grant's: in Plan when either is Plan, else
 at Ask first (hard line: a remote client never exceeds what the person

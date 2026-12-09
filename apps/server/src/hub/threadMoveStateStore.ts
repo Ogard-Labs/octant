@@ -55,6 +55,12 @@ export const ReceivedMove = Schema.Struct({
   receivedAt: UtcTimestamp,
   /** Updated on every request from the source, so Activate anyway can tell silence. */
   lastHeardAt: UtcTimestamp,
+  /**
+   * A committed move an agent asked for: its first turn here still `waiting`
+   * for the thread to be free, or `refused` by this host, so the agent's note
+   * stays with the thread for the person.
+   */
+  continuation: Schema.optional(Schema.Literals(["waiting", "refused"])),
 });
 export type ReceivedMove = typeof ReceivedMove.Type;
 

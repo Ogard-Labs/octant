@@ -2721,6 +2721,8 @@ export function wireRemote(deps: RemoteDependencies) {
     // A move an agent asked for starts one host turn in the moved thread, at
     // its own level, with what that agent wrote is left to do. The text was
     // written on another computer, so the thread is marked before it reads it.
+    // A busy thread is offered it again after its turn; a refusal leaves the
+    // note on the thread's card.
     continueMoved: async ({ thread, continuation, origin }) => {
       const port =
         thread.mode === "work"
@@ -2728,7 +2730,7 @@ export function wireRemote(deps: RemoteDependencies) {
           : thread.mode === "code"
             ? deps.codeThreadWakeupPort
             : undefined;
-      if (port === undefined) return;
+      if (port === undefined) return { status: "refused" };
       const marked = externalContentIngestionStore.record({
         threadId: thread.threadId,
         provenance: { origin: "tool-result", sourceLabel: "moved-thread-continuation" },
@@ -2736,15 +2738,18 @@ export function wireRemote(deps: RemoteDependencies) {
         correlationId: randomUUID(),
         authorized: true,
       });
-      if (marked.kind !== "recorded" && marked.kind !== "already-recorded") return;
+      if (marked.kind !== "recorded" && marked.kind !== "already-recorded") {
+        return { status: "refused" };
+      }
       const computer = hubMemberSenders
         .listFullMembers()
         .find((member) => String(member.memberId) === String(origin.memberId))?.name;
-      await port.startTurn(
+      const started = await port.startTurn(
         thread.threadId,
         movedThreadContinuationPrompt({ computer, continuation }),
         `${String(origin.moveId)}`,
       );
+      return started.status === "refused" ? { status: "refused" } : started;
     },
     now: Date.now,
   });
@@ -3303,6 +3308,10 @@ export function wireRemote(deps: RemoteDependencies) {
     shownRequests: (thread) => threadMovesFromWindow.shownRequests(thread),
     start: (request) => threadMovesFromWindow.start(request),
     arrivals: threadMoveJournal,
+    continuations: {
+      continuationOf: (threadId) => threadMoves.continuationOf(threadId),
+      dismissContinuation: (threadId) => threadMoves.dismissContinuation(threadId),
+    },
     memberName: (memberId) =>
       hubMemberSenders.listFullMembers().find((member) => String(member.memberId) === memberId)
         ?.name,
@@ -3345,6 +3354,7 @@ export function wireRemote(deps: RemoteDependencies) {
   // A move that was under way when this host stopped resumes from what its
   // destination holds; only a committed move erases the thread here.
   void threadMoves.recover().catch(() => undefined);
+  threadMoves.resumeContinuations();
   // A continued handover's report waits here until its source confirms the
   // erase, so a source that was offline still lets go of its frozen copy.
   void handoverExchange.deliverPendingReports().catch(() => undefined);

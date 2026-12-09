@@ -53,6 +53,17 @@ export interface ThreadMoveRequestRouteOptions {
       readonly thread: MovedThreadReference;
     }) => void;
   };
+  /** The agent's note a moved thread here carries while its first turn waits or after it was refused. */
+  readonly continuations?: {
+    readonly continuationOf: (threadId: string) =>
+      | {
+          readonly memberId: string;
+          readonly status: "waiting" | "refused";
+          readonly text?: string;
+        }
+      | undefined;
+    readonly dismissContinuation: (threadId: string) => boolean;
+  };
   readonly memberName: (memberId: string) => string | undefined;
   /** Whether the caller may see and answer the thread's cards. */
   readonly authorizeThread: (input: {
@@ -117,18 +128,22 @@ export function createThreadMoveRequestRouteHandler(options: ThreadMoveRequestRo
         );
       }
       const limited = options.arrivals.limitedArrival(thread.threadId);
+      const continuation = options.continuations?.continuationOf(thread.threadId);
+      const nameOf = (memberId: string) =>
+        (options.memberName(memberId) ?? "another computer").slice(0, 256);
       const answer: ThreadMoveRequestsRead = {
         status: "read",
         requests: await options.shownRequests(thread),
         ...(limited === undefined
           ? {}
+          : { limited: { memberName: nameOf(limited.memberId), level: limited.level } }),
+        ...(continuation === undefined
+          ? {}
           : {
-              limited: {
-                memberName: (options.memberName(limited.memberId) ?? "another computer").slice(
-                  0,
-                  256,
-                ),
-                level: limited.level,
+              continuation: {
+                memberName: nameOf(continuation.memberId),
+                status: continuation.status,
+                ...(continuation.text === undefined ? {} : { text: continuation.text }),
               },
             }),
       };
@@ -162,6 +177,11 @@ export function createThreadMoveRequestRouteHandler(options: ThreadMoveRequestRo
         return respond({ error: "The thread could not be adopted." }, 503, origin);
       }
       return respond({ status: "adopted" } satisfies ThreadMoveRequestOutcome, 200, origin);
+    }
+    if (command.kind === "dismiss-continuation") {
+      return options.continuations?.dismissContinuation(command.thread.threadId) === true
+        ? respond({ status: "dismissed" } satisfies ThreadMoveRequestOutcome, 200, origin)
+        : refused("no-such-request");
     }
     if (command.kind === "decline") {
       return options.requests.decline(command.thread, String(command.requestId))

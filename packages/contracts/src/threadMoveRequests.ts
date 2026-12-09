@@ -56,6 +56,22 @@ export const ThreadMoveArrivalAdopted = Schema.Struct({
 });
 export type ThreadMoveArrivalAdopted = typeof ThreadMoveArrivalAdopted.Type;
 
+/**
+ * The one turn an agent's move asked for, started here once the move
+ * committed: `started` names the turn, caused by the sending member's move;
+ * `refused` means this host would not start it, so the agent's note stays on
+ * the thread's card for the person.
+ */
+export const ThreadMoveContinued = Schema.Struct({
+  moveId: ThreadMoveId,
+  thread: MovedThreadReference,
+  memberId: HubMemberId,
+  outcome: Schema.Literals(["started", "refused"]),
+  turnId: Schema.optional(bounded(128)),
+  continuedAt: UtcTimestamp,
+});
+export type ThreadMoveContinued = typeof ThreadMoveContinued.Type;
+
 export const ThreadMoveRequestChange = Schema.Literals([
   "requested",
   "accepted",
@@ -110,13 +126,26 @@ export const ThreadMoveRequestsRead = Schema.Struct({
       level: WorkAccess,
     }),
   ),
+  /**
+   * The agent's note from the computer the thread moved from, while the turn
+   * it asked for waits for the thread here to be free, or after this host
+   * refused to start it.
+   */
+  continuation: Schema.optional(
+    Schema.Struct({
+      memberName: bounded(256),
+      status: Schema.Literals(["waiting", "refused"]),
+      text: Schema.optional(ThreadMoveContinuation),
+    }),
+  ),
 });
 export type ThreadMoveRequestsRead = typeof ThreadMoveRequestsRead.Type;
 
 /**
  * A person's answer on a move card: accept the agent's suggestion (the
  * computer and Project it named; the move sheet chooses any other), decline
- * it, or adopt a thread that moved in limited.
+ * it, adopt a thread that moved in limited, or put away the agent's note
+ * whose turn this host refused to start.
  */
 export const ThreadMoveRequestCommand = Schema.Union([
   Schema.Struct({
@@ -124,13 +153,16 @@ export const ThreadMoveRequestCommand = Schema.Union([
     thread: MovedThreadReference,
     requestId: ThreadMoveRequestId,
   }),
-  Schema.Struct({ kind: Schema.Literal("adopt"), thread: MovedThreadReference }),
+  Schema.Struct({
+    kind: Schema.Literals(["adopt", "dismiss-continuation"]),
+    thread: MovedThreadReference,
+  }),
 ]);
 export type ThreadMoveRequestCommand = typeof ThreadMoveRequestCommand.Type;
 
 export const ThreadMoveRequestOutcome = Schema.Union([
   Schema.Struct({
-    status: Schema.Literals(["started", "waiting-for-turn", "declined", "adopted"]),
+    status: Schema.Literals(["started", "waiting-for-turn", "declined", "adopted", "dismissed"]),
   }),
   Schema.Struct({
     status: Schema.Literal("refused"),

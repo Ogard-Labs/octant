@@ -241,6 +241,19 @@ export interface ThreadMoveDestinationHost {
 }
 
 /** What each step records; the wiring writes these to the journal. */
+/**
+ * What starting a moved thread's first turn came to: `busy` while a turn
+ * runs or waits on the person there, so it is offered again after it, and
+ * `refused` when this host will not start it.
+ */
+export type ContinuationStart =
+  | { readonly status: "started"; readonly turnId: string }
+  | { readonly status: "busy" }
+  | { readonly status: "refused" };
+
+/** How long a moved thread's first turn waits before it is offered again to a busy thread. */
+export const CONTINUATION_RETRY_MS = 15_000;
+
 export interface ThreadMoveRecorder {
   readonly moveStarted: (input: {
     readonly moveId: ThreadMoveId;
@@ -272,6 +285,14 @@ export interface ThreadMoveRecorder {
     readonly thread: MovedThreadReference;
     readonly reason: ThreadMoveFailureReason;
   }) => void;
+  /** The moved thread's first turn started, or was refused, for the sending member's move. */
+  readonly moveContinued: (input: {
+    readonly moveId: ThreadMoveId;
+    readonly thread: MovedThreadReference;
+    readonly memberId: HubMemberId;
+    readonly outcome: "started" | "refused";
+    readonly turnId?: string;
+  }) => void;
 }
 
 export interface ThreadMoveServiceOptions {
@@ -301,7 +322,7 @@ export interface ThreadMoveServiceOptions {
     readonly thread: MovedThreadReference;
     readonly continuation: string | undefined;
     readonly origin: { readonly memberId: HubMemberId; readonly moveId: ThreadMoveId };
-  }) => Promise<void>;
+  }) => Promise<ContinuationStart>;
   readonly now: () => number;
   readonly uuid?: () => string;
 }
@@ -374,9 +395,66 @@ export class ThreadMoveService {
   // Kept for the life of this process: a rate from another day or network
   // would mislead more than the stated default does.
   readonly #chunkTimings = new Map<string, ReadonlyArray<ChunkTiming>>();
+  // Moved threads whose first turn waits for the thread to be free, by move.
+  readonly #continuationRetries = new Map<string, ReturnType<typeof setTimeout>>();
 
   constructor(options: ThreadMoveServiceOptions) {
     this.#options = options;
+  }
+
+  /**
+   * Starts every moved thread's first turn this host kept when it stopped
+   * before the turn was admitted: the agent's note is kept until it is.
+   */
+  resumeContinuations(): void {
+    for (const move of this.#options.state.load().received) {
+      if (move.state === "committed" && move.continuation === "waiting") {
+        void this.#startContinuation(move);
+      }
+    }
+  }
+
+  /** The agent's note a moved thread here still carries, and whether its turn waits or was refused. */
+  continuationOf(threadId: string):
+    | {
+        readonly memberId: HubMemberId;
+        readonly status: "waiting" | "refused";
+        readonly text?: string;
+      }
+    | undefined {
+    const move = this.#options.state
+      .load()
+      .received.find(
+        (entry) =>
+          entry.state === "committed" &&
+          entry.continuation !== undefined &&
+          entry.thread?.threadId === threadId,
+      );
+    if (move?.continuation === undefined) return undefined;
+    return {
+      memberId: move.senderMemberId,
+      status: move.continuation,
+      ...(move.offer.continuation === undefined ? {} : { text: move.offer.continuation }),
+    };
+  }
+
+  /** Puts away the note of a moved thread whose first turn this host refused. */
+  dismissContinuation(threadId: string): boolean {
+    const move = this.#options.state
+      .load()
+      .received.find(
+        (entry) => entry.continuation === "refused" && entry.thread?.threadId === threadId,
+      );
+    if (move === undefined) return false;
+    const { continuation: _refused, ...rest } = move;
+    this.#saveReceived(rest);
+    return true;
+  }
+
+  /** Stops offering kept first turns again; their notes stay for the next start. */
+  close(): void {
+    for (const timer of this.#continuationRetries.values()) clearTimeout(timer);
+    this.#continuationRetries.clear();
   }
 
   // ── Destination ────────────────────────────────────────────────────────
@@ -1182,18 +1260,50 @@ export class ThreadMoveService {
       force: true,
     });
     // The one turn an agent's move asked for starts after the commit is
-    // recorded, so a commit asked again answers from state and starts no second.
+    // recorded, so a commit asked again answers from state and starts no
+    // second. Its note is kept with the move until a turn is admitted: the
+    // source has already erased the thread, so nothing else holds it.
     if (move.offer.requested === true && this.#options.continueMoved !== undefined) {
-      const thread = move.thread;
-      void this.#options
-        .continueMoved({
-          thread,
-          continuation: move.offer.continuation,
-          origin: { memberId: move.senderMemberId, moveId: move.moveId },
-        })
-        .catch(() => undefined);
+      const kept: ReceivedMove = { ...committed, continuation: "waiting" };
+      this.#saveReceived(kept);
+      void this.#startContinuation(kept);
+      return this.#stateAnswer(kept);
     }
     return this.#stateAnswer(committed);
+  }
+
+  async #startContinuation(move: ReceivedMove): Promise<void> {
+    const continueMoved = this.#options.continueMoved;
+    const thread = move.thread;
+    if (continueMoved === undefined || thread === undefined) return;
+    const key = String(move.moveId);
+    clearTimeout(this.#continuationRetries.get(key));
+    this.#continuationRetries.delete(key);
+    const started = await continueMoved({
+      thread,
+      continuation: move.offer.continuation,
+      origin: { memberId: move.senderMemberId, moveId: move.moveId },
+    }).catch((): ContinuationStart => ({ status: "busy" }));
+    const current = this.#received(key);
+    if (current?.continuation !== "waiting") return;
+    if (started.status === "busy") {
+      const timer = setTimeout(() => {
+        const waiting = this.#received(key);
+        if (waiting?.continuation === "waiting") void this.#startContinuation(waiting);
+      }, CONTINUATION_RETRY_MS);
+      timer.unref?.();
+      this.#continuationRetries.set(key, timer);
+      return;
+    }
+    const { continuation: _kept, ...rest } = current;
+    this.#saveReceived(started.status === "started" ? rest : { ...rest, continuation: "refused" });
+    this.#options.record.moveContinued({
+      moveId: move.moveId,
+      thread,
+      memberId: move.senderMemberId,
+      outcome: started.status,
+      ...(started.status === "started" ? { turnId: started.turnId } : {}),
+    });
   }
 
   async #discardReceived(move: ReceivedMove): Promise<void> {

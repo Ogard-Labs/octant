@@ -75,6 +75,7 @@ export function ThreadMoveRequestCards(props: {
 
   const request = resource.value?.requests[0];
   const limited = resource.value?.limited;
+  const continuation = resource.value?.continuation;
   const text = [mobileTypography.body, { color: colors.textSecondary }];
   const title = [mobileTypography.body, { color: colors.textPrimary }];
   // The Project there by the name that computer gave it, or else its id.
@@ -162,6 +163,45 @@ export function ThreadMoveRequestCards(props: {
               </Text>
             </Pressable>
           )}
+        </View>
+      )}
+      {continuation === undefined ? null : (
+        // The note the agent wrote on the computer the thread moved from,
+        // kept here while its turn waits or after this computer refused it.
+        <View
+          style={[styles.card, { borderColor: colors.border }]}
+          testID="mobile-thread-move-continuation"
+        >
+          <Text style={title}>
+            {continuation.status === "waiting"
+              ? `The agent's next step from ${continuation.memberName} waits for this thread.`
+              : `This computer did not start the agent's next step from ${continuation.memberName}.`}
+          </Text>
+          {continuation.text === undefined ? null : (
+            <ScrollView
+              accessibilityLabel="What the agent wrote is left to do"
+              nestedScrollEnabled
+              style={[styles.continuation, { borderColor: colors.border }]}
+            >
+              <Text selectable style={text}>
+                {continuation.text}
+              </Text>
+            </ScrollView>
+          )}
+          {continuation.status === "refused" && props.watchingOnly !== true ? (
+            <Pressable
+              accessibilityLabel="Dismiss"
+              accessibilityRole="button"
+              accessibilityState={{ disabled: busy, busy }}
+              disabled={busy}
+              onPress={() =>
+                void answer({ kind: "dismiss-continuation", thread: props.thread }, false)
+              }
+              style={[styles.button, { borderColor: colors.border }, busy ? styles.busy : null]}
+            >
+              <Text style={title}>Dismiss</Text>
+            </Pressable>
+          ) : null}
         </View>
       )}
     </>

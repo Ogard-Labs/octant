@@ -139,6 +139,7 @@ function harness(
     movedOut: () => into.push({ name: "moved-out" }),
     moveFailed: (input: { reason: ThreadMoveFailureReason }) =>
       into.push({ name: "move-failed", reason: input.reason }),
+    moveContinued: () => into.push({ name: "move-continued" }),
   });
   const identity = (): HubHostIdentity => ({
     hostId: "host" as HubHostIdentity["hostId"],

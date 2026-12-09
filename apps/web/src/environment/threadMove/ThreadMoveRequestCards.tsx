@@ -79,7 +79,8 @@ export function ThreadMoveRequestCards(props: {
 
   const request = read?.requests[0];
   const limited = read?.limited;
-  if (request === undefined && limited === undefined) return null;
+  const continuation = read?.continuation;
+  if (request === undefined && limited === undefined && continuation === undefined) return null;
   const canAccept =
     request?.memberId !== undefined && (mode === "chat" || request.projectId !== undefined);
   return (
@@ -157,6 +158,43 @@ export function ThreadMoveRequestCards(props: {
           kind="permission"
           label="Thread limited to another computer"
           summary={`This thread moved here from ${limited.memberName}.`}
+        />
+      )}
+      {continuation === undefined ? null : (
+        <OctantApprovalCard
+          {...(continuation.status === "refused"
+            ? {
+                actions: (
+                  <AskAnswer
+                    disabled={busy}
+                    onClick={() =>
+                      void answer({ kind: "dismiss-continuation", thread: props.thread })
+                    }
+                    tone="way-out"
+                  >
+                    Dismiss
+                  </AskAnswer>
+                ),
+              }
+            : {})}
+          context={
+            continuation.text === undefined ? undefined : (
+              <AskWell label="What the agent wrote is left to do" text={continuation.text} />
+            )
+          }
+          detail={
+            continuation.status === "waiting"
+              ? "It starts when this thread's turn ends."
+              : "Send it on in a message if the work should go on here."
+          }
+          error={request === undefined && limited === undefined ? error : undefined}
+          kind="proposal"
+          label="Next step from another computer"
+          summary={
+            continuation.status === "waiting"
+              ? `The agent's next step from ${continuation.memberName} waits for this thread.`
+              : `This computer did not start the agent's next step from ${continuation.memberName}.`
+          }
         />
       )}
     </>

@@ -27,6 +27,7 @@ import {
 } from "@octant/contracts";
 import {
   ThreadMoveArrivalAdopted,
+  ThreadMoveContinued,
   ThreadMoveRequested,
   ThreadMovedInV2,
 } from "@octant/contracts/thread-move-requests";
@@ -52,7 +53,8 @@ export function registerThreadMoveEvents(registry: EventRegistry): EventRegistry
     .register(THREAD_MOVE_EVENT_NAMES.movedOut, 1, ThreadMovedOut)
     .register(THREAD_MOVE_EVENT_NAMES.moveFailed, 1, ThreadMoveFailed)
     .register(THREAD_MOVE_EVENT_NAMES.handoverStarted, 1, ThreadHandoverStarted)
-    .register(THREAD_MOVE_EVENT_NAMES.keptWorktreeRemoved, 1, ThreadMovedOutWorktreeRemoved);
+    .register(THREAD_MOVE_EVENT_NAMES.keptWorktreeRemoved, 1, ThreadMovedOutWorktreeRemoved)
+    .register(THREAD_MOVE_EVENT_NAMES.moveContinued, 1, ThreadMoveContinued);
 }
 
 const decodeActorId = Schema.decodeUnknownSync(ActorId);
@@ -215,6 +217,11 @@ export function createThreadMoveJournal(
       append(String(input.moveId), THREAD_MOVE_EVENT_NAMES.movedOut, {
         ...input,
         movedOutAt: now(),
+      }),
+    moveContinued: (input) =>
+      append(String(input.moveId), THREAD_MOVE_EVENT_NAMES.moveContinued, {
+        ...input,
+        continuedAt: now(),
       }),
     moveFailed: (input) =>
       append(String(input.moveId), THREAD_MOVE_EVENT_NAMES.moveFailed, {

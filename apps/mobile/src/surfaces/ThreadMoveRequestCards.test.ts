@@ -117,3 +117,23 @@ it("says which computer a limited thread works for, and makes it the person's ow
     card.close();
   }
 });
+
+it("keeps the agent's note after this computer refused its turn, and puts it away on Dismiss", async () => {
+  const card = await shown({
+    status: "read",
+    requests: [],
+    continuation: { memberName: "Laptop", status: "refused", text: "Run the migration tests." },
+  });
+  try {
+    expect(card.node.textContent).toContain(
+      "This computer did not start the agent's next step from Laptop.",
+    );
+    expect(card.node.textContent).toContain("Run the migration tests.");
+    await card.press("Dismiss");
+    expect(card.sent.map((body) => JSON.parse(body))).toEqual([
+      { kind: "dismiss-continuation", thread },
+    ]);
+  } finally {
+    card.close();
+  }
+});

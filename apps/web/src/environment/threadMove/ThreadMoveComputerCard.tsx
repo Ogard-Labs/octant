@@ -7,6 +7,7 @@ import {
   type ThreadMoveDestinations,
   type ThreadMoveFailureReason,
   type ThreadMovePartKind,
+  type ThreadMoveRequestId,
   type ThreadMoveSizes,
   type ThreadMoveThreadStatus,
   type ThreadMoveUnlockChallenge,
@@ -318,6 +319,7 @@ function MovableComputerCard(props: ThreadMoveComputerCardProps & { client: Thre
                   },
                 }
               : {})}
+            {...(status?.request === undefined ? {} : { requestId: status.request.requestId })}
             projectTitle={projectChoices.find((choice) => choice.id === project)?.label}
             projectId={project === NO_PROJECT ? undefined : project}
             thread={props.thread}
@@ -696,8 +698,15 @@ function ThreadMoveSheet(props: {
   readonly onStarted: () => void;
   /** For a Code thread: Hand over instead, a quiet button at the sheet's start edge. */
   readonly onHandOver?: () => void;
+  /** The agent's move request its card showed as the sheet opened. */
+  readonly requestId?: ThreadMoveRequestId;
 }) {
   const titleId = useId();
+  // The move accepts the request the person saw, not one the agent sends
+  // while the sheet is open; the host refuses a request since replaced.
+  const [accepts] = useState(() =>
+    props.requestId === undefined ? {} : { requestId: props.requestId },
+  );
   const primary = useRef<HTMLButtonElement>(null);
   const [working, setWorking] = useState(false);
   const [problem, setProblem] = useState<string | undefined>(undefined);
@@ -721,6 +730,7 @@ function ThreadMoveSheet(props: {
           ? {}
           : { destinationProjectId: decodeProjectId(props.projectId) }),
         timing: props.busy ? whenBusy : "now",
+        ...accepts,
       });
       if (asked.status === "refused") {
         setProblem(FAILURE_SENTENCES[asked.reason]);
@@ -747,6 +757,7 @@ function ThreadMoveSheet(props: {
           ? {}
           : { destinationProjectId: decodeProjectId(props.projectId) }),
         timing: props.busy ? whenBusy : "now",
+        ...accepts,
       });
       if (started.status === "refused") {
         setProblem(FAILURE_SENTENCES[started.reason]);
@@ -787,6 +798,7 @@ function ThreadMoveSheet(props: {
           ? {}
           : { destinationProjectId: decodeProjectId(props.projectId) }),
         timing: props.busy ? whenBusy : "now",
+        ...accepts,
         unlock: { challengeId: asked.challenge.challengeId, signature: signed.signature },
       });
       if (started.status === "refused") {

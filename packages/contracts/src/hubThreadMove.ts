@@ -268,6 +268,7 @@ export const THREAD_MOVE_EVENT_NAMES = {
   moveFailed: "thread.move-failed@1",
   handoverStarted: "thread.handover-started@1",
   keptWorktreeRemoved: "thread.moved-out-worktree-removed@1",
+  moveContinued: "thread.move-continued@1",
 } as const;
 
 /** The source froze the thread; nothing left the source before this was recorded. */
@@ -529,7 +530,11 @@ export const ThreadMoveStartRequest = Schema.Struct({
       signature: Schema.String.check(Schema.isPattern(/^[A-Za-z0-9_-]{1,512}$/)),
     }),
   ),
-  /** The agent's move request this move accepts, which carries its text. */
+  /**
+   * The agent's move request this move accepts, which carries its text: the
+   * one its card showed. One the agent has since replaced is refused, and a
+   * move that names none carries no agent text and withdraws the request.
+   */
   requestId: Schema.optional(ThreadMoveRequestId),
 });
 export type ThreadMoveStartRequest = typeof ThreadMoveStartRequest.Type;
@@ -673,6 +678,11 @@ export const ThreadMoveThreadStatus = Schema.Struct({
    * thread reads that it ended even after its failure notice is put away.
    */
   settled: Schema.optional(Schema.Struct({ settledAt: UtcTimestamp })),
+  /**
+   * The agent's move request its card shows. A move the sheet starts names
+   * it, so it accepts the request the person saw and carries its text.
+   */
+  request: Schema.optional(Schema.Struct({ requestId: ThreadMoveRequestId })),
   /** Arrived here and not yet committed by its source. */
   arriving: Schema.optional(
     Schema.Struct({
@@ -832,6 +842,8 @@ export const ThreadMovePhoneAskRequest = Schema.Struct({
   destinationMemberId: HubMemberId,
   destinationProjectId: Schema.optional(ProjectId),
   timing: ThreadMoveTiming,
+  /** The agent's move request the sheet showed, as {@link ThreadMoveStartRequest} names it. */
+  requestId: Schema.optional(ThreadMoveRequestId),
 });
 export type ThreadMovePhoneAskRequest = typeof ThreadMovePhoneAskRequest.Type;
 

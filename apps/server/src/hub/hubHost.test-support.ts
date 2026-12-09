@@ -1119,6 +1119,7 @@ export async function startHubTestHost(input: {
       moveCommitted: recordStep("move-committed"),
       movedOut: recordStep("moved-out"),
       moveFailed: recordStep("move-failed"),
+      moveContinued: recordStep("move-continued"),
     },
     identity: () => identity,
     target: threadMoveSenders.target,
