@@ -41,7 +41,8 @@ export type ConnectorAppPermission = typeof ConnectorAppPermission.Type;
  * A kept app's row facts and, when asked to run, its page. `strict` says the
  * page waits for Run and has no network; `hosts` are the declared hosts its
  * page may reach outside Strict, which the desktop's prototype host resolves
- * and nothing else.
+ * and nothing else; `frameOrigins` are the origins its policy lets it frame,
+ * the only outside documents the phone's WebView lets a subframe load.
  */
 export const ConnectorAppRunOutcome = Schema.Union([
   Schema.Struct({
@@ -53,6 +54,7 @@ export const ConnectorAppRunOutcome = Schema.Union([
     strict: Schema.Boolean,
     permissions: Schema.Array(ConnectorAppPermission),
     hosts: Schema.Array(boundedNonEmptyText(256)),
+    frameOrigins: Schema.Array(boundedNonEmptyText(512)),
     page: Schema.optional(
       Schema.String.check(
         Schema.isPattern(/^\/api\/canvas\/design-page\?ticket=[A-Za-z0-9_-]{43}$/),

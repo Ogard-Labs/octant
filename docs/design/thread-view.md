@@ -696,7 +696,13 @@ follows the page's own size messages within the running tier's bounds; a page
 that loads a second page or floods the window stops with a note. A host that
 cannot serve the app shows its reason as a quiet note. The view is loaded
 only when a row draws one. The desktop app draws the page in its prototype host,
-on a canvas in the same place, with Stop outside it.
+on a canvas in the same place, with Stop outside it. The phone draws a Work or
+Code turn's apps in a WebView 360pt tall under the turn's calls once their run
+is open (a live run, one the reply-detail level opens, or one the person
+opens), so opening a long thread on the phone starts no WebView for a settled
+turn's folded calls, with the same quiet line, notes,
+Run and a native Stop; a page that tries to open another page, fails to load or
+goes away stops with a note.
 
 ## Outside content on tool rows
 

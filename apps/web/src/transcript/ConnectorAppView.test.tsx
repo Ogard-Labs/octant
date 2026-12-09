@@ -42,6 +42,7 @@ function kept(
     strict: false,
     permissions: [],
     hosts: [],
+    frameOrigins: [],
     ...overrides,
   };
 }

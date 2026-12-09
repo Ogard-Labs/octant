@@ -431,8 +431,9 @@ with the call and draws it under the tool row
   left-out parts, Strict, permissions, declared hosts) and, with `run`, a
   single-use ticket for the page on the `design-page` path the gateway already
   forwards. The request names a step; it never carries a page. Only a remote
-  device's session may ask with `platform: "mobile"`; a local window or an
-  agent grant asking that way is answered unavailable. Outside Strict, an app whose connect,
+  device's session may ask with `platform: "mobile"`, the one ticket whose
+  page loads as a top-level document; a local window or an agent grant asking
+  that way is answered unavailable. Outside Strict, an app whose connect,
   resource and frame domains name more than 32 distinct hosts is answered
   unavailable on every platform, since the desktop routes at most 32 and a
   policy that named more would run the page everywhere but there.
@@ -466,10 +467,24 @@ with the call and draws it under the tool row
   nothing else, and its proxy is direct for them alone. The host grants only
   the declared permissions
   ([Canvas: design block](canvas.md#design-block)).
+- **Phone.** The phone draws a Work or Code call's app under the turn's calls
+  in a `react-native-webview` WebView, asked for through the gateway with
+  `platform: "mobile"`, under the same policy and gate, once the turn's run
+  of calls is open, so a settled turn's folded calls start no WebView. The page is the
+  WebView's own document (the adapter makes it its own parent), so the phone
+  injects no script and reads no message from it, and the page route admits a
+  document load only for a ticket asked for by the phone. The WebView's own
+  frame loads only the one ticketed page and `about:blank`, and the app stops
+  when it tries to leave; a subframe (iOS asks for each) may also load
+  `blob:`, `about:srcdoc` and the declared frame origins the host names with
+  the app (`frameOrigins`), which its policy already admits. It shares no cookies, keeps a private store, has no file
+  access and opens no windows. It asks for the camera or microphone only when
+  the app declared one and enables location only when declared (the app holds
+  no location permission, so location stays unavailable). The page is 360pt
+  tall and scrolls inside. **Stop** is a native control outside the WebView.
 
 Not built yet:
 
-- **Phone.** The WebView surface in `apps/mobile` that draws the app.
 - **Requests.** An app's own tool calls and its other requests (posting to
   the thread, a note for the model, opening a link, saving a file, reading its
   server's resources, full screen) are answered "not supported".

@@ -39,6 +39,7 @@ import { ThreadWorkShelf } from "../../ui/ThreadWorkShelf";
 import { placeAttachments } from "./attachmentPlacement";
 import { SentAttachments, type SentAttachmentSource } from "./SentAttachments";
 import type { useChatThread } from "./useChatThread";
+import type { ConnectorAppTurn } from "./connectorApp";
 
 type ChatThread = ReturnType<typeof useChatThread>;
 
@@ -70,6 +71,8 @@ export interface ThreadTranscriptProps {
   readonly focus?: { readonly turnId: string };
   /** Where the thread's attachments are read for their pictures; absent, each shows its name. */
   readonly attachments?: SentAttachmentSource | undefined;
+  /** The computer and thread a call's connector app is asked from; absent, no app is drawn. */
+  readonly connectorApps?: Pick<ConnectorAppTurn, "transport" | "origin" | "threadId"> | undefined;
 }
 
 export interface TranscriptRow {
@@ -219,6 +222,9 @@ export function useThreadTranscriptRows(
   const hasOpenReview = props.onOpenReview !== undefined;
   const hasOpenCitedFile = props.onOpenCitedFile !== undefined;
   const focusTurnId = props.focus?.turnId;
+  const appTransport = props.connectorApps?.transport;
+  const appOrigin = props.connectorApps?.origin;
+  const appThreadId = props.connectorApps?.threadId;
   const attachmentsTransport = props.attachments?.transport;
   const attachmentsMode = props.attachments?.mode;
   const attachmentsThreadId = props.attachments?.threadId;
@@ -350,6 +356,14 @@ export function useThreadTranscriptRows(
           user
         />
       );
+    const appsFor = (
+      mode: ConnectorAppTurn["mode"],
+      threadId: string,
+      turnId: string,
+    ): ConnectorAppTurn | undefined =>
+      appTransport === undefined || appOrigin === undefined
+        ? undefined
+        : { transport: appTransport, origin: appOrigin, mode, threadId, turnId };
     const stableOpenReview = hasOpenReview ? () => onOpenReviewRef.current?.() : undefined;
     const stableOpenCitedFile = hasOpenCitedFile
       ? (path: string) => onOpenCitedFileRef.current?.(path)
@@ -388,6 +402,7 @@ export function useThreadTranscriptRows(
             {sentWithTurn(turn.attachments)}
             <TurnActivityView
               activity={workTurnActivity(turn)}
+              connectorApps={appsFor("work", String(turn.threadId), String(turn.requestId))}
               live={isLiveWorkTurn(turn)}
               replyDetail={replyDetail}
               testID={`mobile-work-activity-${String(turn.turnId)}`}
@@ -462,6 +477,11 @@ export function useThreadTranscriptRows(
             {sentWithTurn(turn.attachments)}
             <TurnActivityView
               activity={codeTurnActivity(turn)}
+              connectorApps={
+                appThreadId === undefined
+                  ? undefined
+                  : appsFor("code", appThreadId, turn.operationId)
+              }
               live={turn.status === "waiting"}
               replyDetail={replyDetail}
               testID={`mobile-code-activity-${turn.operationId}`}
@@ -692,6 +712,9 @@ export function useThreadTranscriptRows(
   }, [
     activeAttempt,
     allowProductMutations,
+    appOrigin,
+    appThreadId,
+    appTransport,
     attachmentSource,
     attachmentsByMessage,
     chatAnnotations,

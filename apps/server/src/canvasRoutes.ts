@@ -148,7 +148,9 @@ import {
   issueSharedDesignRun,
   CONNECTOR_APP_MAX_DECLARED_HOSTS,
   connectorAppDeclaredHosts,
+  connectorAppFrameOrigins,
   connectorAppPagePolicy,
+  connectorAppPermissionsPolicy,
   isConnectorAppRunGrant,
   renderCanvasDesignPage,
   renderConnectorAppPage,
@@ -3610,6 +3612,7 @@ async function issueConnectorAppRun(
     strict,
     permissions: app.permissions,
     hosts: strict || declared.kind !== "declared" ? [] : declared.hosts,
+    frameOrigins: strict ? [] : connectorAppFrameOrigins(app.domains),
     ...(page === undefined ? {} : { page }),
   };
 }
@@ -3644,22 +3647,35 @@ async function serveDesignPage(
   if (keys.length !== 1 || ticket === null || !/^[A-Za-z0-9_-]{43}$/.test(ticket)) {
     return refuse(400);
   }
-  // A browser names what it is loading; the page is only ever a frame.
+  // A browser names what it is loading; the page is a frame, except a
+  // connector app's page asked for by the phone, which its WebView loads as
+  // its own document (the page is its own parent there).
   const destination = request.headers.get("sec-fetch-dest");
-  if (destination !== null && destination !== "iframe") return refuse(403);
+  if (destination !== null && destination !== "iframe" && destination !== "document") {
+    return refuse(403);
+  }
   const redeemed = dependencies.designRunTickets?.redeem(ticket);
   if (redeemed === undefined) return refuse(403);
+  if (
+    destination === "document" &&
+    !(isConnectorAppRunGrant(redeemed) && redeemed.platform === "mobile")
+  ) {
+    return refuse(403);
+  }
   // A connector app's page is its own kind: served as its server wrote it,
   // never through the design importer, under a policy of its own.
   if (isConnectorAppRunGrant(redeemed)) {
     const rendered = renderConnectorAppPage(redeemed);
     return new Response(rendered.html, {
       status: 200,
-      headers: canvasDesignPageHeaders(
-        "text/html; charset=utf-8",
-        undefined,
-        connectorAppPagePolicy(redeemed.strict ? undefined : redeemed.domains),
-      ),
+      headers: {
+        ...canvasDesignPageHeaders(
+          "text/html; charset=utf-8",
+          undefined,
+          connectorAppPagePolicy(redeemed.strict ? undefined : redeemed.domains),
+        ),
+        "permissions-policy": connectorAppPermissionsPolicy(redeemed.permissions),
+      },
     });
   }
   const grant = redeemed;

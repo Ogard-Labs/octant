@@ -2170,9 +2170,14 @@ images stay within the design's 5 MiB as base64, after which it draws a
 placeholder, so the page fits the remote gateway's 8 MiB rather than arriving
 cut short. The remote gateway forwards that one path as a pre-auth route,
 because a frame's load carries neither the session proof nor Octant's
-headers and the ticket is its whole authority, and keeps the page's policy in
-place of its own; its document policy adds `frame-src` for that path on its
-own origin. The renderer's policy adds `frame-src 'self'` and the loopback
+headers and the ticket is its whole authority, and serves the page under the
+running policy in place of its own. The one exception is a connector app's
+page: the gateway keeps its served policy, and its `Permissions-Policy`, only
+when that policy is exactly one the host writes for an app, the Strict policy
+or one rebuilt from the sources it names (`isConnectorAppPagePolicy`), so a
+phone or a browser frame reached remotely keeps the app's declared sources and
+forms and no answer can widen its own policy. Its document policy adds
+`frame-src` for that path on its own origin. The renderer's policy adds `frame-src 'self'` and the loopback
 design-page path, which the packaged `file://` and Vite renderers reach on the
 loopback host. The host writes a bridge script first in the page; it posts the
 page's height (including root vertical padding and re-measuring on DOM or

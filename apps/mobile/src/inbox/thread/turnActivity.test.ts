@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 import type { WorkTurnState } from "@octant/contracts";
 import type { MobileCodeConversationTurn } from "@octant/client-runtime";
+import {
+  connectorAppAllowsLoad,
+  connectorAppOpening,
+  connectorAppPageUrl,
+  connectorAppWebViewGrants,
+} from "./connectorApp";
 import { codeTurnActivity, turnSubagents, workTurnActivity } from "./turnActivity";
 
 const tool = (toolName: string, state: "running" | "completed" | "failed", summary?: string) => ({
@@ -102,5 +108,100 @@ describe("what a turn did", () => {
       }),
     );
     expect(agents.map((agent) => agent.working)).toEqual([true, false, true]);
+  });
+
+  it("a tool step with a kept app runs on the phone, and waits for Run in Strict", () => {
+    const app = { connectorApp: { pageDigest: "a".repeat(64) } };
+    const workActivity = workTurnActivity(
+      work({
+        toolSteps: [tool("Read", "completed"), { ...tool("forecast", "completed"), ...app }],
+      }),
+    );
+    expect(workActivity.apps).toEqual([{ toolCallId: "forecast", toolName: "forecast" }]);
+    const codeActivity = codeTurnActivity(
+      code({
+        steps: [
+          { kind: "tool", ...tool("forecast", "completed"), ...app },
+          { kind: "review", summary: "Run npm test", decision: "approved" },
+        ] as never,
+      }),
+    );
+    expect(codeActivity.apps).toEqual([{ toolCallId: "forecast", toolName: "forecast" }]);
+    expect(connectorAppOpening({ strict: false })).toBe("run");
+    expect(connectorAppOpening({ strict: true })).toBe("wait");
+  });
+
+  it("loads only the ticketed page on the paired computer's address, and refuses any other", () => {
+    const page = `/api/canvas/design-page?ticket=${"T".repeat(43)}`;
+    const url = connectorAppPageUrl("https://Mac.tail1.ts.net:443/", page);
+    expect(url).toBe(`https://mac.tail1.ts.net${page}`);
+    expect(connectorAppPageUrl("https://mac.tail1.ts.net", "/api/canvas/get?ticket=x")).toBe(
+      undefined,
+    );
+    expect(connectorAppPageUrl("https://user@evil.test", page)).toBe(undefined);
+    if (url === undefined) throw new Error("expected a page address");
+    const shown = { url, frameOrigins: [] };
+    const top = (requested: string) => ({ url: requested, isTopFrame: true });
+    expect(connectorAppAllowsLoad(shown, top(url))).toBe(true);
+    expect(connectorAppAllowsLoad(shown, top("about:blank"))).toBe(true);
+    for (const elsewhere of [
+      "https://evil.test/",
+      `https://mac.tail1.ts.net/api/canvas/design-page?ticket=${"U".repeat(43)}`,
+      "https://mac.tail1.ts.net/",
+      "tel:123",
+      "file:///etc/hosts",
+    ]) {
+      expect(connectorAppAllowsLoad(shown, top(elsewhere))).toBe(false);
+      expect(connectorAppAllowsLoad(shown, { url: elsewhere, isTopFrame: false })).toBe(false);
+    }
+  });
+
+  it("a declared frame and a blob subframe may load on the phone, and the page itself may not navigate away", () => {
+    const url = `https://mac.tail1.ts.net/api/canvas/design-page?ticket=${"T".repeat(43)}`;
+    const shown = {
+      url,
+      frameOrigins: ["https://embed.example.com", "https://maps.example.com:8443"],
+    };
+    const frame = (requested: string) => ({ url: requested, isTopFrame: false });
+    for (const allowed of [
+      "https://embed.example.com/player?id=1",
+      "https://EMBED.example.com:443/",
+      "https://maps.example.com:8443/tiles",
+      "blob:https://mac.tail1.ts.net/0b6f2d4e",
+      // A sandboxed page's origin is opaque, so its own blobs name none.
+      "blob:null/0b6f2d4e",
+      "about:blank",
+      "about:srcdoc",
+    ]) {
+      expect(connectorAppAllowsLoad(shown, frame(allowed))).toBe(true);
+    }
+    for (const refused of [
+      "https://evil.test/",
+      "https://maps.example.com/tiles",
+      "https://embed.example.com.evil.test/",
+      "https://user@embed.example.com/",
+      "http://embed.example.com/",
+      "javascript:alert(1)",
+    ]) {
+      expect(connectorAppAllowsLoad(shown, frame(refused))).toBe(false);
+    }
+    for (const away of [
+      "https://embed.example.com/",
+      "blob:https://mac.tail1.ts.net/0b6f2d4e",
+      "about:srcdoc",
+    ]) {
+      expect(connectorAppAllowsLoad(shown, { url: away, isTopFrame: true })).toBe(false);
+    }
+  });
+
+  it("grants the page only the permissions its app declared", () => {
+    expect(connectorAppWebViewGrants([])).toEqual({
+      mediaCapturePermissionGrantType: "deny",
+      geolocationEnabled: false,
+    });
+    expect(connectorAppWebViewGrants(["microphone", "geolocation"])).toEqual({
+      mediaCapturePermissionGrantType: "prompt",
+      geolocationEnabled: true,
+    });
   });
 });

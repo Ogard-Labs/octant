@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { ActivityIndicator, Pressable, StyleSheet, View } from "react-native";
 import { Text } from "./Text";
 import { Icon } from "./Icon";
@@ -21,6 +21,8 @@ export interface ToolActivityProps {
   readonly defaultOpen: boolean;
   /** Whether a finished call starts with its summary showing (Reply detail High). */
   readonly defaultDetailOpen: boolean;
+  /** Told whether the run is open: when drawn, and when the person opens it. */
+  readonly onOpenChange?: (open: boolean) => void;
   readonly testID?: string;
 }
 
@@ -203,6 +205,8 @@ export function ToolActivity(props: ToolActivityProps) {
   const [open, setOpen] = useState(!settled || props.defaultOpen);
   const [showEarlier, setShowEarlier] = useState(false);
   const failed = props.calls.filter((call) => call.status === "failed").length;
+  const { onOpenChange } = props;
+  useEffect(() => onOpenChange?.(open), [onOpenChange, open]);
 
   if (!open) {
     const label =
