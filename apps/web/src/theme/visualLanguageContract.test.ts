@@ -1085,17 +1085,46 @@ describe("the public-block visual language", () => {
     expect(css).toMatch(/\.thread-composer__surface > \.composer-row\s*\{/);
   });
 
-  it("draws the outside-content mark as a neutral bordered pill in the row and a meta row in Environment, with the strong ink only while it has effect and no amber", () => {
+  it("draws the outside-content mark as the neutral status chip in the row and a meta row in Environment, with the strong ink only on the row while it has effect and no amber", () => {
     const css = readFileSync(join(webRoot, "composer/outside-content-notice.css"), "utf8");
-    expect(css).toMatch(/\.outside-content-mark__icon\s*\{[^}]*color:\s*var\(--oct-fg-strong\)/);
-    expect(css).toMatch(
-      /\.composer-row \.outside-content-mark,\s*\.outside-content-mark\s*\{[^}]*border:\s*1px solid var\(--oct-hairline\)/,
-    );
+    const chip =
+      /\.composer-row \.outside-content-mark,\s*\.outside-content-mark\s*\{([^}]*)\}/.exec(
+        css,
+      )?.[1] ?? "";
+    expect(chip).toMatch(/height:\s*20px/);
+    expect(chip).toMatch(/background:\s*var\(--oct-fg-soft\)/);
+    expect(chip).toMatch(/color:\s*var\(--oct-fg-2\)/);
+    expect(chip).not.toMatch(/border:/);
+    const tsx = readFileSync(join(webRoot, "composer/OutsideContentNotice.tsx"), "utf8");
+    expect(tsx).toMatch(/className="octant-status-chip outside-content-mark"/);
     expect(css).toMatch(/\.outside-content-row\s*\{[^}]*color:\s*var\(--oct-meta\)/);
     expect(css).not.toMatch(/--octant-warning|--oct-held/);
     expect(css).toMatch(
       /\.outside-content-row\[data-effective="true"\] \.outside-content-row__icon\s*\{[^}]*color:\s*var\(--oct-fg-strong\)/,
     );
+  });
+
+  it("keeps the ask card's outside-content source rows plain before and after the Review dialog has opened", () => {
+    // The note in the ask card and the Review dialog share the list classes,
+    // and the dialog's sheet loads with the dialog: an unscoped rule there boxed
+    // the card's rows from the first time the dialog opened.
+    const unscoped = cssFiles(webRoot).flatMap((path) =>
+      [
+        ...readFileSync(path, "utf8")
+          .replace(/\/\*[\s\S]*?\*\//g, "")
+          .matchAll(/(^|[{}])\s*([^{}@;]+)\{/g),
+      ]
+        .map((match) => match[2]?.trim() ?? "")
+        .flatMap((selectors) => selectors.split(","))
+        .map((selector) => selector.trim())
+        .filter(
+          (selector) =>
+            selector.includes(".outside-content-sources") &&
+            !selector.startsWith(".outside-content-dialog "),
+        )
+        .map((selector) => `${relative(webRoot, path)}: ${selector}`),
+    );
+    expect(unscoped).toEqual([]);
   });
 
   it("lets a Project overview's actions drop below the name so a half-width pane never draws the name field over its kind chip", () => {

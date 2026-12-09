@@ -1302,6 +1302,24 @@ export function useChatController(options: ChatControllerOptions) {
     [client, refreshTail],
   );
 
+  // A sent attachment's bytes, for its chip to open. A failure belongs to the
+  // chip that asked, not to the thread's error line.
+  const readAttachment = useCallback(
+    (attachment: {
+      readonly id: ChatAttachmentDiscard["attachmentId"];
+      readonly threadId: ChatAttachmentDiscard["threadId"];
+    }) => client.attachment({ threadId: attachment.threadId, attachmentId: attachment.id }),
+    [client],
+  );
+  const readAttachmentThumbnail = useCallback(
+    (attachment: {
+      readonly id: ChatAttachmentDiscard["attachmentId"];
+      readonly threadId: ChatAttachmentDiscard["threadId"];
+    }) =>
+      client.attachmentThumbnail({ threadId: attachment.threadId, attachmentId: attachment.id }),
+    [client],
+  );
+
   const discard = useCallback(
     async (input: ChatAttachmentDiscard) => {
       setErrorMessage(undefined);
@@ -1844,6 +1862,8 @@ export function useChatController(options: ChatControllerOptions) {
     // caller acting on a thread it just created reads the reason here.
     lastExecuteError,
     discard,
+    readAttachment,
+    readAttachmentThumbnail,
     execute,
     markThreadRead,
     navigation,

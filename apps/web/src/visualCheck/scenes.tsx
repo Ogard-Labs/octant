@@ -2,6 +2,7 @@ import { githubPullRequestUrl } from "../threadBoard/githubPullRequestUrl";
 import { ACCESS_LEVEL_RENDERERS } from "./accessLevelScenes";
 import { COORDINATOR_RENDERERS } from "./coordinatorScenes";
 import { askRenderers } from "./askScenes";
+import { composerRenderers } from "./composerScenes";
 import { DEFAULT_THEME_SETTINGS, type ThemeSettings } from "@octant/contracts/theme";
 import type { AutomationEventSourceChoice } from "@octant/contracts";
 import type { ProjectId } from "@octant/contracts/projects";
@@ -401,6 +402,10 @@ function ThreadScene(props: {
   readonly picker?: ReactNode;
   readonly asks?: ReactNode;
   readonly prompt?: string;
+  /** What the composer holds above its prompt: an attachment strip. */
+  readonly chips?: ReactNode;
+  /** What the sent message carried under its words. */
+  readonly sent?: ReactNode;
 }) {
   return (
     <section aria-label="Code thread" className="code-thread-workspace">
@@ -409,6 +414,7 @@ function ThreadScene(props: {
           <article aria-label="Your message" className="code-thread-workspace__message turn-user">
             <div className="bubble">
               <p>The composer loses focus after I send. Find the cause and fix it.</p>
+              {props.sent}
             </div>
           </article>
           <article className="code-thread-workspace__message turn-agent">
@@ -437,6 +443,7 @@ function ThreadScene(props: {
       </PendingRequests>
       <ThreadComposer
         className="thread-composer code-thread-workspace__composer thread-column"
+        {...(props.chips === undefined ? {} : { chips: props.chips })}
         input={
           <ComposerInput
             aria-label="Follow-up message"
@@ -1128,6 +1135,7 @@ const RENDERERS: ReadonlyArray<SceneRenderer> = [
   { id: "questionnaire-card", render: () => <QuestionnaireCardScene /> },
   { id: "questionnaire-card-paged", render: () => <QuestionnaireCardPagedScene /> },
   ...askRenderers((asks) => <ThreadScene asks={asks} />),
+  ...composerRenderers((parts) => <ThreadScene asks={null} {...parts} />),
   ...SURFACE_RENDERERS,
   ...COORDINATOR_RENDERERS,
   // The rail with the pointer resting on Home: the compact tooltip beside the

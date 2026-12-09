@@ -178,6 +178,18 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
   { id: "cards-ground-none-subtle", tolerance: GROUND_TOLERANCE },
   { id: "ground-reduced-transparency", tolerance: GROUND_TOLERANCE },
   { id: "ground-increased-contrast", tolerance: GROUND_TOLERANCE },
+  // The composer's Outside content mark at rest in the plain window, under
+  // Glass and in Mono, its review, and the attachment strip in a composer and
+  // on the message it sent; see composerScenes.tsx.
+  { id: "composer-outside-mark", narrow: true },
+  { id: "composer-outside-mark-glass" },
+  { id: "composer-outside-mark-mono" },
+  { id: "outside-content-dialog" },
+  { id: "composer-attachments", narrow: true },
+  // A PDF attachment open in its dialog: its pages drawn by the PDF renderer,
+  // and a file cut short, which the dialog calls damaged.
+  { id: "attachment-pdf" },
+  { id: "attachment-pdf-damaged" },
   { id: "questionnaire-card", narrow: true },
   { id: "questionnaire-card-paged", narrow: true },
   // The cards that ask, in the stack above a thread's composer; see askScenes.tsx.

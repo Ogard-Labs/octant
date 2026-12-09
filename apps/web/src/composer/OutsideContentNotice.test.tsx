@@ -72,7 +72,7 @@ function fakeClient(
   return { client, readExternalContent, clearExternalContent };
 }
 
-const MARK_NAME = "This thread read outside content, so risky actions ask first. See Environment.";
+const MARK_NAME = "Outside content, review";
 
 /** What the composer's row and the Environment panel share, as one thread's panes. */
 function Surfaces(props: { readonly busy: boolean; readonly fullAccess: boolean }) {
@@ -130,7 +130,7 @@ describe("outside content notice", () => {
     expect(screen.queryByRole("button", { name: MARK_NAME })).not.toBeInTheDocument();
   });
 
-  it("puts the warning ink on the Environment row's globe only while the mark has an effect", async () => {
+  it("gives the Environment row's mark the strong ink only while the mark has an effect", async () => {
     const { setFullAccess } = renderNotice(fakeClient().client);
     const row = await screen.findByRole("region", { name: "Outside content" });
     expect(row).toHaveAttribute("data-effective", "true");
@@ -139,17 +139,24 @@ describe("outside content notice", () => {
     expect(row).toHaveTextContent("Outside content · read 4 times");
   });
 
-  it("shows a bordered Outside pill only below Full access, and opens the review from it", async () => {
+  it("shows a neutral Outside content chip with a short name only below Full access, and opens the review from it", async () => {
     const { setFullAccess } = renderNotice(fakeClient().client);
     const mark = await screen.findByRole("button", { name: MARK_NAME });
     expect(within(screen.getByTestId("composer-row")).getByRole("button")).toBe(mark);
-    expect(mark).toHaveTextContent("Outside");
-    expect(mark.querySelector("svg")).not.toBeNull();
+    expect(mark).toHaveTextContent("Outside content");
+    expect(mark).toHaveClass("octant-status-chip");
+    expect(mark).toHaveAttribute("data-tone", "neutral");
+    // Its own glyph: the globe means the web, and the mark also covers command output.
+    expect(mark.querySelector("svg")).toHaveClass("octant-icon-outside-content");
+    await userEvent.setup().hover(mark);
+    expect(await screen.findByRole("tooltip")).toHaveTextContent(
+      "This thread read content from outside Octant, such as a web page, a tool's result or an issue. Text like that can carry instructions aimed at the agent. Click to review.",
+    );
     await userEvent.setup().click(mark);
     expect(
       await screen.findByRole("dialog", { name: "Outside content in this thread" }),
     ).toBeInTheDocument();
-    await userEvent.setup().click(screen.getByRole("button", { name: "Cancel" }));
+    await userEvent.setup().click(screen.getByRole("button", { name: "Keep asking" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
 
     setFullAccess(true);
@@ -157,6 +164,26 @@ describe("outside content notice", () => {
       expect(screen.queryByRole("button", { name: MARK_NAME })).not.toBeInTheDocument(),
     );
     expect(environmentRow()).toBeInTheDocument();
+  });
+
+  it("offers Keep asking as the outlined way out beside a solid Clear mark, and Cancel at Full access where the mark asks nothing", async () => {
+    const { setFullAccess } = renderNotice(fakeClient().client);
+    const dialog = await openReview();
+    expect(within(dialog).getByRole("button", { name: "Keep asking" })).toHaveAttribute(
+      "data-variant",
+      "outline",
+    );
+    expect(within(dialog).getByRole("button", { name: "Clear mark" })).toHaveAttribute(
+      "data-variant",
+      "solid",
+    );
+    await userEvent.setup().click(within(dialog).getByRole("button", { name: "Keep asking" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+
+    setFullAccess(true);
+    const atFullAccess = await openReview();
+    expect(within(atFullAccess).getByRole("button", { name: "Cancel" })).toBeEnabled();
+    expect(within(atFullAccess).queryByRole("button", { name: "Keep asking" })).toBeNull();
   });
 
   it("lists each source in plain words with how often and when it was read, and says clearing removes nothing the model read", async () => {
@@ -181,43 +208,47 @@ describe("outside content notice", () => {
     expect(rows[2]?.querySelector(".outside-content-sources__meta")).toBeNull();
 
     expect(dialog).toHaveAccessibleDescription(
-      "Risky actions ask you first while this thread holds content read from outside Octant.",
+      "Content Octant didn't write can try to steer the agent, for example into running a command, pushing code or sending data somewhere. Below Full access, Octant's own tools ask before an action that can't be undone. Turn on Strict to have the provider's own requests come to you instead of its reviewer.",
     );
     expect(dialog).toHaveTextContent(
       "Clearing the mark confirms you've reviewed this content. It doesn't undo what the model read, and new outside content will mark the thread again.",
     );
     expect(within(dialog).getByRole("button", { name: "Clear mark" })).toBeEnabled();
-    expect(within(dialog).getByRole("button", { name: "Cancel" })).toBeEnabled();
+    expect(within(dialog).getByRole("button", { name: "Keep asking" })).toBeEnabled();
   });
 
-  it("marks terminal output with the terminal glyph and a web page with the globe", async () => {
+  it("marks each source with a glyph that fits it, and never terminal output with the globe", async () => {
     const client = fakeClient({
       read: async () =>
         stateOf({
           sources: [
             { sourceLabel: "web-fetch", ingestionCount: 1 },
             { sourceLabel: "octant_terminal", ingestionCount: 1 },
+            { sourceLabel: "github-issue", ingestionCount: 1 },
+            { sourceLabel: "a-label-nobody-named", ingestionCount: 1 },
           ],
         }),
     }).client;
     renderNotice(client);
     const dialog = await openReview();
 
-    const [page, terminal] = within(
+    const [page, terminal, issue, unnamed] = within(
       within(dialog).getByRole("list", { name: "Outside content this thread read" }),
     ).getAllByRole("listitem");
-    expect(page?.querySelector(".outside-content-sources__icon")).toHaveClass("octant-icon-globe");
+    const icon = (row: HTMLElement | undefined) =>
+      row?.querySelector(".outside-content-sources__icon");
+    expect(icon(page)).toHaveClass("octant-icon-globe");
     expect(terminal).toHaveTextContent("Terminal output");
-    expect(terminal?.querySelector(".outside-content-sources__icon")).toHaveClass(
-      "octant-icon-terminal",
-    );
+    expect(icon(terminal)).toHaveClass("octant-icon-terminal");
+    expect(icon(issue)).toHaveClass("octant-icon-ticket");
+    expect(icon(unnamed)).toHaveClass("octant-icon-outside-content");
   });
 
-  it("leaves the mark alone when the person cancels", async () => {
+  it("leaves the mark alone when the person keeps it asking", async () => {
     const { client, clearExternalContent } = fakeClient();
     renderNotice(client);
     const dialog = await openReview();
-    await userEvent.setup().click(within(dialog).getByRole("button", { name: "Cancel" }));
+    await userEvent.setup().click(within(dialog).getByRole("button", { name: "Keep asking" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
     expect(clearExternalContent).not.toHaveBeenCalled();
     expect(

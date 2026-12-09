@@ -71,6 +71,8 @@ function queuedWorkClients(status: "running" | "completed" = "running") {
     lookupFirstTurn: vi.fn(),
     cancelFirstTurn: vi.fn(),
     subscribe: vi.fn(),
+    attachmentPicture: vi.fn(async () => new Blob()),
+    attachmentFile: vi.fn(async () => new Blob(["Draft notes"])),
     putAttachment: vi.fn(async (input) =>
       decodeWorkAttachmentReference({
         attachmentId: input.attachmentId,
@@ -360,6 +362,79 @@ describe("WorkThreadWorkspace", () => {
 
     expect(await screen.findByRole("log", { name: "Work transcript" })).toBeInTheDocument();
     expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
+  });
+
+  it("shows a sent message's files as chips: its picture opens in the viewer, and a text file opens as text", async () => {
+    const user = userEvent.setup();
+    vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:work-picture");
+    vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => undefined);
+    const { threadClient, turnClient } = queuedWorkClients("completed");
+    const sent = workTurn({
+      attachments: [
+        {
+          attachmentId: "cccccccc-cccc-4ccc-8ccc-cccccccccc01",
+          displayName: "shot.png",
+          mediaType: "image/png",
+          byteLength: 4,
+          digest: "e".repeat(64),
+        },
+        {
+          attachmentId: "cccccccc-cccc-4ccc-8ccc-cccccccccc02",
+          displayName: "notes.txt",
+          mediaType: "text/plain",
+          byteLength: 4,
+          digest: "f".repeat(64),
+        },
+      ],
+    });
+    vi.mocked(turnClient.transcript).mockResolvedValue(
+      decodeWorkThreadTranscript({ threadId, turns: [sent] }),
+    );
+    vi.mocked(turnClient.transcriptWindow).mockResolvedValue(
+      decodeWorkThreadTranscriptWindow({
+        version: 1,
+        threadId,
+        turns: [sent],
+        liveCursor: 0,
+        hasEarlier: false,
+        hasLater: false,
+      }),
+    );
+    render(
+      <WorkThreadWorkspace
+        initialThread={workThread()}
+        threadClient={threadClient}
+        turnClient={turnClient}
+        threadId={threadId}
+        title="Draft brief"
+      />,
+    );
+
+    const picture = await screen.findByRole("button", { name: "Open shot.png" });
+    await waitFor(() =>
+      expect(picture.querySelector("img")).toHaveAttribute("src", "blob:work-picture"),
+    );
+    // The chip is drawn from the host's small picture; the large one is read
+    // only when the chip opens.
+    const shot = expect.objectContaining({ displayName: "shot.png" });
+    expect(turnClient.attachmentPicture).toHaveBeenCalledExactlyOnceWith(threadId, shot, "small");
+    await user.click(picture);
+    expect(await screen.findByRole("dialog", { name: "Preview shot.png" })).toBeVisible();
+    expect(turnClient.attachmentPicture).toHaveBeenLastCalledWith(threadId, shot, "large");
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+
+    // A text file is read as data through the thread's own check and shown
+    // as text in the read-only preview.
+    await user.click(screen.getByRole("button", { name: "Open notes.txt" }));
+    const notes = await screen.findByRole("dialog", { name: "notes.txt" }, { timeout: 10_000 });
+    expect(await within(notes).findByText("Draft notes")).toBeVisible();
+    expect(turnClient.attachmentFile).toHaveBeenCalledExactlyOnceWith(
+      threadId,
+      expect.objectContaining({ displayName: "notes.txt" }),
+    );
+    expect(within(notes).queryByRole("button", { name: "Download" })).toBeNull();
+    vi.restoreAllMocks();
   });
 
   it("shows the thread's guardrail level in its info panel", async () => {

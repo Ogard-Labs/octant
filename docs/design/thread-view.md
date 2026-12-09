@@ -715,21 +715,44 @@ Neither prompts.
 
 The thread itself says it is marked in two places, with no popover (a
 maintainer's choice, 2026-11-14). The Environment panel carries a calm row,
-"Outside content · read N times", with Review; its globe is in the strong ink
-only while the mark has effect, which is below Full access. In the composer's
-trailing control cluster a quiet neutral **Outside** pill (a hairline, the chip
-fill and no amber: it is a standing note, not a wait on the person) with a globe
-icon sits beside the context gauge, only below Full access, named "This thread
-read outside content, so risky actions ask first. See Environment."; it appears
-and goes with the mode or a clear, never while the person types. Both open one
-dialog, "Outside content in this thread": a neutral globe badge beside the title
-and single-sentence lead ("Risky actions ask you first while this thread holds
-content read from outside Octant."), structured source cards naming each source
-with its recorded timestamps and a read-count pill (`1 read`, `2 reads`), a
-concise secondary caveat that clearing confirms review without undoing what the
-model read and that new outside content marks the thread again, and a footer
-band with ghost **Cancel** and solid **Clear mark**. The mark stays
-server-owned: the renderer shows it and sends the existing clear.
+"Outside content · read N times", with Review; its outside-content glyph is in
+the strong ink only while the mark has effect, which is below Full access. In
+the composer's trailing control cluster the neutral status chip **Outside
+content** (20px tall, the soft fill, no border and no amber: it is a standing
+note, not a wait on the person) with the outside-content glyph, an arrow into a
+box, sits beside the context gauge, only below Full access. Its name is
+"Outside content, review" and its tooltip says what it is: "This thread read
+content from outside Octant, such as a web page, a tool's result or an issue.
+Text like that can carry instructions aimed at the agent. Click to review."
+(maintainer decision, 2026-12-09: exact over reassuring, so it promises no
+ask); it appears and goes
+with the mode or a clear, never while the person types. Both open one dialog,
+"Outside content in this thread": a neutral badge with the same glyph beside
+the title and a lead that says what the mark does and does not do ("Content
+Octant didn't write can try to steer the agent, for example into running a
+command, pushing code or sending data somewhere. Below Full access, Octant's
+own tools ask before an action that can't be undone. Turn on Strict to have
+the provider's own requests come to you instead of its reviewer."). Each
+sentence is a host rule: the taint gate asks for Octant's irreversible tools
+([Thread data](thread-data.md#untrusted-content-taint)), and only under Strict
+is the provider's own reviewer withdrawn on a marked thread
+([Approvals](approvals.md#guardrail-levels-and-strict)); a provider's tool
+that runs without asking is never gated, so the lead does not say the
+provider's tools all ask. Below it come structured source cards
+naming each source with its own glyph (the globe only for the web, a terminal
+for command output, a ticket for issues, and the outside-content glyph for a
+source with none), its recorded timestamps and a read-count pill (`1 read`,
+`2 reads`), a concise secondary caveat that clearing confirms review without
+undoing what the model read and that new outside content marks the thread
+again, and a footer band with an outlined way out and solid **Clear mark**.
+The way out reads **Keep asking** while the mark has effect and **Cancel** at
+Full access, where nothing asks. An approval's outside-content note names its
+sources in the same words; it sits inside a locked card
+([DESIGN.md](../../DESIGN.md#cards-above-the-composer)) and is drawn as it
+was, its source rows plain text whether or not the Review dialog has opened
+(maintainer request, 2026-12-09: the dialog's boxed rows had reached the card
+once the dialog had loaded). The mark stays server-owned: the renderer shows it and sends the existing
+clear.
 
 ## Choosing a subagent model in a prompt
 
@@ -1236,14 +1259,92 @@ interface text, and model choices stay in a bounded scrollable popup.
 Sent messages do not repeat an access caption; the underlying history remains
 authoritative.
 
-In desktop and web composers, staged file chips show a 12px file-type glyph
-beside the filename in Chat, Work, and Code. Use the document, code,
+In desktop and web composers, Chat, Work, and Code (new thread and follow-up)
+draw staged files in one attachment strip, and a sent message in each mode
+draws its files in the same strip. Each chip is a button named "Open <name>":
+a 16px file-type glyph or a 16px thumbnail beside the filename, 24px tall with
+an 8px inline inset in a composer, where a remove control named "Remove
+<name>" follows it. On a sent message a chip is 32px tall with a 24px
+thumbnail or glyph box and no remove control. Use the document, code,
 spreadsheet, archive, or image glyph for known filename extensions and the
 plain file glyph otherwise. Composers recognize the Code file explorer's
 code, document, and image extensions. The generic glyph fills the same space
-while the file-type glyph loads. An available image thumbnail takes the glyph's
-place. Long filenames truncate within the chip so its remove control stays
-reachable.
+while the file-type glyph loads. Long filenames truncate within the chip so
+its remove control stays reachable.
+
+Opening a chip reads the file through a route that checks the thread first:
+the staged file itself, the Chat or Code attachment read, and for a sent Work
+file the picture read for a picture and, for any other file, the file read
+(`GET /api/work/attachments/file`, maintainer decision, 2026-12-09). The file
+read is the picture read's authority exactly: the window or paired device must
+be able to read the thread (a paired device's Work read is
+`project.overview.read`), and the bytes must match the size and digest the
+thread recorded. It answers the bytes as data only: `application/octet-stream`
+whatever the file is, `nosniff`, `Content-Security-Policy: default-src 'none';
+sandbox`, `Content-Disposition: attachment`, and `Cache-Control: private,
+no-store`, so a file is never rendered as a page with the app's origin and is
+not kept in the HTTP cache. It serves the sent file's original bytes, a
+picture's metadata included, unlike the picture read, whose pictures carry
+none. The Chat and Code attachment reads never answer with a type the
+caller names: Code serves an allow-listed picture or video type, PDF or plain
+text as itself and anything else as `application/octet-stream` with
+`Content-Disposition: attachment`; Chat serves the types its models take
+natively (plain text, PNG, JPEG, WebP, GIF and PDF) as themselves and anything
+else as `application/octet-stream`. Each sends `nosniff` and
+`Content-Security-Policy: default-src 'none'; sandbox`. A sent picture's chip is drawn from the host's small picture in Chat and
+Work, and from the file in Code, read once for each file and not again when
+the thread refreshes; the viewer reads the file (in Work the host's large
+picture) when a chip opens, together with the strip's other pictures so it can
+step through them. A picture or video opens in the image viewer below. A text,
+code or Markdown file opens in the shared text or Markdown preview, cut at its
+first 200 KB and always drawn as text, never as HTML. One recorded as larger
+than the file preview's limit (`MAX_PREVIEW_EDITOR_BYTES`, 5 MiB) is not read:
+it says "This file is too large to preview." and offers **Download**. A PDF
+opens its pages in the same dialog, with **Download** beside them (maintainer
+decision, 2026-12-09: real pages must show). For a PDF the dialog takes a
+reading size: the surface reading measure (`--oct-surface-measure`, 880px)
+wide and the window's height, each inside the 24px margin every dialog keeps.
+The title, page count, **Close** and **Download** always show; the pages take
+the height left and scroll inside it, so the dialog itself never scrolls. Its bytes come through the same
+authorized read as any other file of its mode, and the pages are drawn in this
+window by PDF.js (`pdfjs-dist` 6.5.438, Apache-2.0, pinned exactly), each into
+a canvas at the width it is shown, times the screen's pixel ratio, and
+drawn again when that width changes, while it is in or near the scrolling
+region's view and let go when it leaves, keeping its room so the scroll does not jump (holding every page
+once seen cost up to 64 MB a page), named "Page N of M", with the page's words
+beside it for a screen reader. The pages scroll in one focusable region named
+for the file and its page count. A PDF past 8 MiB (the host's file preview
+limit), one that asks for a password, and one that cannot be parsed each say
+so and keep **Download**; past 10,000 pages (the host's PDF preview limit) the
+rest are not drawn. One worker serves every PDF. An open that takes longer
+than 20 seconds reads as unreadable, with **Download**, and a page that takes
+as long says it couldn't be drawn; either way the next PDF gets a new worker,
+so a file that never finishes cannot hold the next one, and the old worker
+ends once no PDF still open is on it. A drawing let go of while it waited is
+not counted against its worker. Any other kind opens a
+dialog that says Octant can't show it here and offers **Download** when the
+bytes can be read.
+
+Rationale for PDF.js over the platform's viewer: Chromium's PDF viewer is a
+plugin. It needs `plugins` on the app's window, an `object-src` the app's
+policy refuses, and a frame that is not sandboxed, and a PDF served in such a
+frame would sit beside the renderer's authority; none of that is allowed. PDF.js
+draws pages as pixels and runs nothing from the file: version 6 has no `eval`
+path, its scripting lives in a separate viewer sandbox Octant does not load, no
+annotation layer is drawn so no link is followed, XFA stays off, and
+WebAssembly is off so the policy needs no `wasm-unsafe-eval`. Its worker is a
+file the bundler emits on the app's own origin, which `worker-src 'self'`
+already admits, and the renderer and the worker load only when a PDF opens:
+the viewer's chunk is 448 KB (135 KB gzip) and the worker 1.18 MB, neither in
+the first load. The bundler drops the library's licence header from both, so
+its Apache-2.0 licence ships as `apps/web/public/PDFJS-LICENSE.txt`. Fonts a PDF does not embed are drawn with the computer's own,
+and CJK text whose character maps are not embedded may not draw, since no
+character-map files are shipped. The same dialog says "This window
+can't read the file." where no route reads it. A file the host no longer has reads
+"(unavailable)" on its chip and in the chip's name and opens to "Octant no
+longer has this file."; one whose read failed opens to "Octant couldn't read
+this file.". Neither says anything about the file's kind. No route opens an
+attachment in the system's default app, so none is offered.
 
 ### Quotes, recalled prompts and large pastes
 
@@ -1393,8 +1494,8 @@ there. See [Start screen: New thread](start-screen.md#new-thread).
 
 ## Image preview
 
-An image attached in a composer, and an image on a sent message, is a button
-named "Preview <name>". It opens a modal lightbox on the shared dialog: one
+An image or video attached in a composer, and one on a sent message, is a
+button named "Open <name>". It opens a modal lightbox on the shared dialog: one
 frame 32px inside the window for every image, the image fitted inside it, its
 filename and size beneath, with "n of m" when the message has several. Arrow
 keys step between the images of that message or composer; Escape or a press

@@ -532,7 +532,7 @@ describe("ThreadComposer", () => {
     );
   });
 
-  it("shows a marked thread's mark as an Outside pill among the composer's trailing controls, only below Full access, and holds the clear while the thread is busy", async () => {
+  it("shows a marked thread's mark as the Outside content chip among the composer's trailing controls, only below Full access, and holds the clear while the thread is busy", async () => {
     const threadId = "40000000-0000-4000-8000-000000000001";
     const marked = decodeThreadExternalContentState({
       threadId,
@@ -565,23 +565,25 @@ describe("ThreadComposer", () => {
     const { container, rerender } = render(composerAt("ask-first"));
 
     const mark = await screen.findByRole("button", {
-      name: "This thread read outside content, so risky actions ask first. See Environment.",
+      name: "Outside content, review",
     });
-    // The Outside pill sits in the trailing cluster of the unified composer
+    // The Outside content chip sits in the trailing cluster of the unified composer
     // bar, never as a notice card above the box.
     expect(container.querySelector(".composer-actions")).toContainElement(mark);
-    expect(mark).toHaveTextContent("Outside");
+    expect(mark).toHaveTextContent("Outside content");
     expect(container.querySelector(".composer-notices")).toBeEmptyDOMElement();
     const user = userEvent.setup();
     await user.click(mark);
     expect(await screen.findByRole("button", { name: "Clear mark" })).toBeDisabled();
     await waitFor(() => expect(client.readExternalContent).toHaveBeenCalled());
-    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    await user.click(screen.getByRole("button", { name: "Keep asking" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
 
     rerender(composerAt("full-access"));
     await waitFor(() =>
-      expect(screen.queryByRole("button", { name: /See Environment/ })).not.toBeInTheDocument(),
+      expect(
+        screen.queryByRole("button", { name: "Outside content, review" }),
+      ).not.toBeInTheDocument(),
     );
   });
 

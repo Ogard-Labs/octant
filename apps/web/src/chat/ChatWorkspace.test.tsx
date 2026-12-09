@@ -2961,7 +2961,7 @@ describe("ChatWorkspace", () => {
     await user.upload(screen.getByLabelText("Choose attachment file"), secondImage);
     finishUpload();
     await screen.findByText("second.png");
-    await user.click(screen.getByRole("button", { name: "Remove second.png attachment" }));
+    await user.click(screen.getByRole("button", { name: "Remove second.png" }));
     expect(controller.discard).toHaveBeenCalledWith({
       threadId: controller.activeView!.thread.id,
       attachmentId: expect.any(String),
@@ -3658,7 +3658,7 @@ describe("ChatWorkspace", () => {
       new File(["image"], "keep.png", { type: "image/png" }),
     );
     await screen.findByText("keep.png");
-    await user.click(screen.getByRole("button", { name: "Remove keep.png attachment" }));
+    await user.click(screen.getByRole("button", { name: "Remove keep.png" }));
 
     expect(await screen.findByText("keep.png could not be removed. Try again.")).toBeVisible();
     expect(screen.getByRole("list", { name: "Attached files" })).toHaveTextContent("keep.png");

@@ -552,6 +552,70 @@ describe("ChatTranscript", () => {
     expect(screen.getByText(/<script>alert\('unsafe'\)<\/script>/)).toBeVisible();
   });
 
+  it("opens a sent message's picture in the viewer and its text file in the text preview", async () => {
+    const user = userEvent.setup();
+    vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:diagram");
+    vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => undefined);
+    const base = viewFixture();
+    const textId = "00000000-0000-4000-8000-000000000808";
+    const view = decodeChatThreadView({
+      ...base,
+      turns: base.turns.map((turn, index) =>
+        index === 0 ? { ...turn, attachmentIds: [...turn.attachmentIds, textId] } : turn,
+      ),
+      attachments: [
+        ...base.attachments,
+        { ...base.attachments[0], id: textId, displayName: "notes.txt", mediaType: "text/plain" },
+      ],
+    });
+    const readAttachment = vi.fn(async (attachment: { readonly displayName: string }) =>
+      attachment.displayName === "notes.txt"
+        ? new Blob(["sent words"], { type: "text/plain" })
+        : new Blob([new Uint8Array(4)], { type: "image/png" }),
+    );
+    const readAttachmentThumbnail = vi.fn(
+      async () => new Blob([new Uint8Array(1)], { type: "image/png" }),
+    );
+    const { rerender } = render(
+      <ChatTranscript
+        readAttachment={readAttachment}
+        readAttachmentThumbnail={readAttachmentThumbnail}
+        view={view}
+      />,
+    );
+
+    const picture = screen.getByRole("button", { name: "Open diagram.png" });
+    await waitFor(() =>
+      expect(picture.querySelector("img")).toHaveAttribute("src", "blob:diagram"),
+    );
+    // The chip is drawn from the host's small picture, never from the file.
+    expect(readAttachmentThumbnail).toHaveBeenCalledOnce();
+    expect(readAttachment).not.toHaveBeenCalled();
+    // A refresh hands over the same thread decoded again: nothing is read twice.
+    rerender(
+      <ChatTranscript
+        readAttachment={readAttachment}
+        readAttachmentThumbnail={readAttachmentThumbnail}
+        view={decodeChatThreadView(JSON.parse(JSON.stringify(view)))}
+      />,
+    );
+    expect(picture.querySelector("img")).toHaveAttribute("src", "blob:diagram");
+    expect(readAttachmentThumbnail).toHaveBeenCalledOnce();
+
+    await user.click(picture);
+    expect(await screen.findByRole("dialog", { name: "Preview diagram.png" })).toBeVisible();
+    expect(readAttachment).toHaveBeenCalledOnce();
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+
+    await user.click(screen.getByRole("button", { name: "Open notes.txt" }));
+    const preview = await screen.findByRole("dialog", { name: "notes.txt" }, { timeout: 10_000 });
+    expect(await within(preview).findByTestId("preview-viewer-text")).toHaveTextContent(
+      "sent words",
+    );
+    vi.restoreAllMocks();
+  });
+
   it("renders the durable historical attachment handoff warning without a managed path", () => {
     const current = viewFixture();
     render(

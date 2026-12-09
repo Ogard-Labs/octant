@@ -1,9 +1,10 @@
 /*
  * The mark that a thread read outside content is a row in the Environment
  * panel and, while it asks something of the person (below Full access), a
- * quiet neutral "Outside" pill in the composer's trailing cluster. It was amber
- * once, which read as a wait on the person; it is a standing note, so it takes
- * the neutral inks, and the strong ink only while it has effect.
+ * neutral "Outside content" chip in the composer's trailing cluster. It was
+ * amber once, which read as a wait on the person; it is a standing note, so it
+ * takes the neutral inks, and the Environment row's mark takes the strong ink
+ * only while it has effect.
  */
 .outside-content-row {
   display: flex;
@@ -32,37 +33,31 @@
   flex: none;
 }
 
+/* The composer's mark is the neutral status chip (`.octant-status-chip` in
+   components.css: 20px, the small corner, the soft fill, no edge, the word in
+   the second ink); this only lets it be pressed. The chip stays 20px inside
+   the row's 28px cells, so its target reaches the cell's height. */
 .composer-row .outside-content-mark,
 .outside-content-mark {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  gap: var(--oct-space-1);
-  height: var(--oct-composer-cell);
-  min-height: var(--oct-composer-cell);
+  position: relative;
+  height: 20px;
+  min-height: 20px;
   padding: 0 var(--oct-space-2);
-  border: 1px solid var(--oct-hairline);
   border-radius: var(--oct-radius-sm);
   background: var(--oct-fg-soft);
-  color: var(--oct-fg);
-  font-size: var(--oct-text-xs);
-  font-weight: var(--oct-weight-regular);
-  white-space: nowrap;
+  color: var(--oct-fg-2);
+}
+
+.outside-content-mark::before {
+  content: "";
+  position: absolute;
+  inset: -4px 0;
 }
 
 .composer-row .outside-content-mark:hover,
 .outside-content-mark:hover {
-  border-color: var(--octant-border-strong);
-  background: var(--oct-fill-1);
-}
-
-.outside-content-mark__icon {
-  flex: none;
-  color: var(--oct-fg-strong);
-}
-
-.outside-content-mark__label {
-  line-height: 1;
+  background: var(--oct-fill-2);
+  color: var(--oct-fg);
 }
 
 /* Inside an approval row: a full-width line under the request sentence, so

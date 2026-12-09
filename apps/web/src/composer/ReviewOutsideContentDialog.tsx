@@ -5,28 +5,21 @@ import type {
   ThreadExternalContentState,
 } from "@octant/contracts/content-provenance";
 import { describeSource } from "@octant/domain";
-import { Globe, Terminal, type IconComponent } from "../ui/icons";
+import { OutsideContent } from "../ui/icons";
 import { useId, useRef, useState } from "react";
 import { absoluteTimeFormatter } from "../lib/relativeTime";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantDialog } from "../ui/base/OctantDialog";
 import type { OutsideContentThread } from "./OutsideContentNotice";
+import { outsideContentSourceIcon } from "./outsideContentSourceIcon";
 import "./outside-content-dialog.css";
-
-/**
- * A source's own mark. The globe means a web page, so a command's output wears
- * the terminal glyph; every other source keeps the outside mark's globe.
- */
-const TERMINAL_SOURCES: ReadonlySet<string> = new Set(["bash", "octant_terminal"]);
-
-function sourceIcon(sourceLabel: string): IconComponent<16> {
-  return TERMINAL_SOURCES.has(sourceLabel) ? Terminal : Globe;
-}
 
 export function ReviewOutsideContentDialog(
   props: OutsideContentThread & {
     readonly busy: boolean;
+    /** Whether the mark asks anything: below Full access. */
+    readonly effective: boolean;
     readonly initial: ThreadExternalContentState;
     readonly onClose: () => void;
     readonly onSettled: (state: ThreadExternalContentState) => void;
@@ -100,14 +93,24 @@ export function ReviewOutsideContentDialog(
       <div className="outside-content-dialog__body">
         <div className="outside-content-dialog__head">
           <span aria-hidden="true" className="outside-content-dialog__badge">
-            <Globe size={16} />
+            <OutsideContent size={16} />
           </span>
           <div className="outside-content-dialog__heading">
             <h2 className="octant-confirmation__title" id={titleId}>
               Outside content in this thread
             </h2>
             <p className="outside-content-dialog__desc" id={descriptionId}>
-              Risky actions ask you first while this thread holds content read from outside Octant.
+              {/* Each claim is the host's rule: below Full access the taint gate
+                  (`resolveThreadElevation`) asks before Octant's own irreversible
+                  tools run, and only under Strict is the provider's own reviewer
+                  withdrawn on a marked thread (`harnessAutoReviewEffective`), so
+                  its requests reach the person. A provider's tools that it runs
+                  without asking are never gated, so the dialog does not say they
+                  all ask. */}
+              Content Octant didn&apos;t write can try to steer the agent, for example into running
+              a command, pushing code or sending data somewhere. Below Full access, Octant&apos;s
+              own tools ask before an action that can&apos;t be undone. Turn on Strict to have the
+              provider&apos;s own requests come to you instead of its reviewer.
             </p>
           </div>
         </div>
@@ -115,7 +118,7 @@ export function ReviewOutsideContentDialog(
           <ul aria-label="Outside content this thread read" className="outside-content-sources">
             {shown.sources.map((source) => {
               const timestamp = describeReadTimes(source);
-              const SourceIcon = sourceIcon(source.sourceLabel);
+              const SourceIcon = outsideContentSourceIcon(source.sourceLabel);
               return (
                 <li className="outside-content-sources__row" key={source.sourceLabel}>
                   <div className="outside-content-sources__left">
@@ -170,7 +173,9 @@ export function ReviewOutsideContentDialog(
           type="button"
           variant="outline"
         >
-          Cancel
+          {/* "Keep asking" is true only while the mark asks something; at Full
+              access, reached from the Environment row, the mark asks nothing. */}
+          {props.effective ? "Keep asking" : "Cancel"}
         </OctantButton>
         <OctantButton
           disabled={pending || props.busy}

@@ -410,7 +410,7 @@ describe("ChatWelcome", () => {
     const file = new File(["notes"], "notes.txt", { type: "text/plain" });
 
     await user.upload(screen.getByLabelText("Choose attachment file"), file);
-    await user.click(screen.getByRole("button", { name: "Remove notes.txt attachment" }));
+    await user.click(screen.getByRole("button", { name: "Remove notes.txt" }));
     await user.type(screen.getByRole("textbox", { name: "First message" }), "Hello{Enter}");
 
     expect(onCreateChat).toHaveBeenCalledWith("Hello");

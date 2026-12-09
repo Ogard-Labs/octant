@@ -1918,6 +1918,8 @@ export function ChatWorkspace(props: ChatWorkspaceProps) {
               />
             )}
             <ChatTranscript
+              readAttachment={props.controller.readAttachment}
+              readAttachmentThumbnail={props.controller.readAttachmentThumbnail}
               serverUrl={props.serverUrl}
               windowCapability={props.windowCapability}
               {...(props.onReturnSideChatReply === undefined

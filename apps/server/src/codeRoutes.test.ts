@@ -3003,6 +3003,52 @@ describe("Code routes", () => {
     expect(read?.status).toBe(400);
   });
 
+  it("never serves an attachment as an active type, whatever type the caller names", async () => {
+    const stored = new TextEncoder().encode("<svg onload=alert(1)>");
+    const readAttachment = vi.fn(async () => stored);
+    const route = routeFixture({
+      readAttachment,
+      discardAttachment: vi.fn(),
+      stageAttachment: vi.fn(),
+    });
+    const attachmentId = "00000000-0000-4000-8000-000000000910";
+    const read = (mediaType: string) =>
+      route(
+        request(
+          `/api/code/attachments?thread=${threadId}&attachment=${attachmentId}&mediaType=${encodeURIComponent(mediaType)}&byteLength=${String(stored.byteLength)}&digest=${digest}`,
+        ),
+      );
+
+    for (const active of ["text/html", "image/svg+xml", "application/javascript"]) {
+      const response = await read(active);
+      expect(response?.status).toBe(200);
+      expect(response?.headers.get("content-type")).toBe("application/octet-stream");
+      expect(response?.headers.get("content-disposition")).toBe("attachment");
+      expect(response?.headers.get("x-content-type-options")).toBe("nosniff");
+      expect(response?.headers.get("content-security-policy")).toBe("default-src 'none'; sandbox");
+      expect(response?.headers.get("cache-control")).toBe("private, no-store");
+      expect(new Uint8Array(await response!.arrayBuffer())).toEqual(stored);
+    }
+
+    // A picture or a video the renderer shows keeps its type and its cache:
+    // the address names its digest.
+    const picture = await read("image/png");
+    expect(picture?.headers.get("content-type")).toBe("image/png");
+    expect(picture?.headers.get("content-disposition")).toBeNull();
+    expect(picture?.headers.get("x-content-type-options")).toBe("nosniff");
+    expect(picture?.headers.get("content-security-policy")).toBe("default-src 'none'; sandbox");
+    expect(picture?.headers.get("cache-control")).toBe("private, max-age=31536000, immutable");
+    expect((await read("video/mp4"))?.headers.get("content-type")).toBe("video/mp4");
+    const pdf = await read("application/pdf");
+    expect(pdf?.headers.get("content-type")).toBe("application/pdf");
+    expect(pdf?.headers.get("cache-control")).toBe("private, no-store");
+    expect(readAttachment).toHaveBeenCalledWith(windowId, threadId, {
+      attachmentId,
+      byteLength: stored.byteLength,
+      digest,
+    });
+  });
+
   it("answers a smaller picture of an attachment only through the read its thread allows", async () => {
     const stored = new Uint8Array([1, 2, 3]);
     const readAttachment = vi.fn(async () => stored);

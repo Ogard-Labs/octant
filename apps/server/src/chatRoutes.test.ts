@@ -467,6 +467,8 @@ describe("Chat routes", () => {
     const image = await served("image/png");
     expect(image?.get("content-type")).toBe("image/png");
     expect(image?.get("x-content-type-options")).toBe("nosniff");
+    // Opened directly, the bytes run nothing with any origin.
+    expect(image?.get("content-security-policy")).toBe("default-src 'none'; sandbox");
   });
 
   it("answers a smaller picture of an attachment only through the read its thread allows", async () => {

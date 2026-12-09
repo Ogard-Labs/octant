@@ -275,7 +275,6 @@
   text-align: end;
 }
 
-.chat-transcript__attachments,
 .chat-transcript__citations,
 .thread-work-shelf ol {
   padding: 0;
@@ -492,24 +491,6 @@
   border-radius: 0;
   font-size: inherit;
   white-space: pre;
-}
-
-.chat-transcript__attachments {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--oct-space-1);
-  padding-top: var(--oct-space-2);
-  margin-top: var(--oct-space-2);
-  border-top: 1px solid var(--oct-border-soft);
-}
-
-.chat-transcript__attachments li {
-  max-width: 100%;
-  overflow: hidden;
-  color: var(--oct-muted);
-  font-size: var(--oct-text-xs);
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .chat-transcript__quoteable {

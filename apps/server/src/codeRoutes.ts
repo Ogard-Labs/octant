@@ -3165,10 +3165,8 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
             status: 200,
             headers: {
               ...Object.fromEntries(corsHeaders(origin).entries()),
-              "content-type": identity.mediaType,
+              ...attachmentReadHeaders(identity.mediaType),
               "content-length": String(bytes.byteLength),
-              // The bytes are pinned by digest, so a cache can keep them.
-              "cache-control": "private, max-age=31536000, immutable",
             },
           });
         }
@@ -3418,6 +3416,44 @@ function readAttachmentPictureSize(url: URL): AttachmentPictureSize {
   } catch {
     throw new CodeRouteRejected("Code attachment reference is invalid.", 400);
   }
+}
+
+/**
+ * Types a Code attachment's bytes are served as, because the renderer draws,
+ * plays or reads them as themselves. The type is the caller's own query, so
+ * echoing it served an attached `text/html` or `image/svg+xml` as an active
+ * page; anything else is handed back as a download of bytes.
+ */
+const CODE_ATTACHMENT_SERVED_TYPES: ReadonlySet<string> = new Set([
+  "image/png",
+  "image/jpeg",
+  "image/gif",
+  "image/webp",
+  "video/mp4",
+  "video/webm",
+  "video/quicktime",
+  "application/pdf",
+  "text/plain",
+]);
+
+/**
+ * The renderer reads these bytes with `fetch` and wraps them in a blob of the
+ * recorded type, so the answer's own type never decides how they show. The
+ * headers make opening this address directly safe as well: never sniffed,
+ * sandboxed with no origin, and a download unless the type is one the
+ * renderer shows. Pictures and videos stay cacheable, since the address names
+ * their digest; other files are not kept.
+ */
+function attachmentReadHeaders(mediaType: string): Readonly<Record<string, string>> {
+  const shown = CODE_ATTACHMENT_SERVED_TYPES.has(mediaType);
+  const media = shown && (mediaType.startsWith("image/") || mediaType.startsWith("video/"));
+  return {
+    "content-type": shown ? mediaType : "application/octet-stream",
+    "x-content-type-options": "nosniff",
+    "content-security-policy": "default-src 'none'; sandbox",
+    ...(shown ? {} : { "content-disposition": "attachment" }),
+    "cache-control": media ? "private, max-age=31536000, immutable" : "private, no-store",
+  };
 }
 
 function readAttachmentIdentity(url: URL): {

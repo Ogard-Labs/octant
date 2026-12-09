@@ -37,14 +37,14 @@ it("keeps the staged attachment removable after dismissing an unavailable image 
     new File(["image"], "first.png", { type: "image/png" }),
   );
 
-  await user.click(screen.getByRole("button", { name: "Preview first.png" }));
+  await user.click(screen.getByRole("button", { name: "Open first.png" }));
   expect(
     await screen.findByRole("dialog", { name: "Image preview unavailable" }),
   ).toHaveTextContent("Reload Octant to try opening the image again.");
   await user.keyboard("{Escape}");
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
 
-  expect(screen.getByRole("button", { name: "Preview first.png" })).toBeVisible();
+  expect(screen.getByRole("button", { name: "Open first.png" })).toBeVisible();
   await user.click(screen.getByRole("button", { name: "Remove first.png" }));
-  expect(screen.queryByRole("button", { name: "Preview first.png" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Open first.png" })).toBeNull();
 });

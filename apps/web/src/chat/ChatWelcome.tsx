@@ -16,7 +16,7 @@ import type { ExtensionClient } from "@octant/client-runtime/extension-client";
 import type { ExtensionSelection } from "@octant/contracts/extensions";
 import { useNewTaskPrompt, useNewTaskTypedScope } from "../composer/useNewTaskPrompt";
 import { pastedImageName } from "./composerImagePaste";
-import { useCallback, useRef, useState, type KeyboardEvent } from "react";
+import { useCallback, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import type { ChatControllerStatus } from "./useChatController";
 import { HostSelector } from "../shell/HostSelector";
 import type { HostId, HostIdentity } from "@octant/contracts/host";
@@ -34,7 +34,8 @@ import { OctantButton } from "../ui/base/OctantButton";
 import { X } from "../ui/icons";
 import { ChatStarterIdeas } from "./ChatStarterIdeas";
 import { ComposerAttachButton } from "../composer/ComposerAttachButton";
-import { ComposerAttachmentIcon } from "../composer/ComposerAttachmentIcon";
+import { AttachmentStrip } from "../composer/AttachmentStrip";
+import { useStagedFileAttachments } from "../composer/useStagedFileAttachments";
 import { ComposerModelPicker } from "../providers/ComposerModelPicker";
 import { ComposerStartTray } from "../composer/ComposerStartTray";
 import { StartPlanUsageStrip } from "../usage/ComposerPlanUsage";
@@ -381,32 +382,12 @@ export function ChatWelcome(props: ChatWelcomeProps) {
             chips={
               extensionDraft.receipts.length > 0 || stagedFiles.length > 0 ? (
                 <>
-                  {stagedFiles.length === 0 ? null : (
-                    <ul aria-label="Attachments" className="composer-chips">
-                      {stagedFiles.map((file, index) => {
-                        const name = pastedImageName(file);
-                        return (
-                          <li className="chip min-w-0" key={`${file.name}-${index}`}>
-                            <ComposerAttachmentIcon name={name} />
-                            <span className="truncate">{name}</span>
-                            <OctantButton
-                              aria-label={`Remove ${name} attachment`}
-                              className="chip-x shrink-0 window-no-drag"
-                              onClick={() =>
-                                setStagedFiles((current) =>
-                                  current.filter((staged) => staged !== file),
-                                )
-                              }
-                              type="button"
-                              variant="bare"
-                            >
-                              <X aria-hidden="true" size={12} />
-                            </OctantButton>
-                          </li>
-                        );
-                      })}
-                    </ul>
-                  )}
+                  <StagedChatAttachments
+                    files={stagedFiles}
+                    onRemove={(removed) =>
+                      setStagedFiles((current) => current.filter((staged) => staged !== removed))
+                    }
+                  />
                   {extensionDraft.receipts.length === 0 ? null : (
                     <ul aria-label="Selected extensions" className="composer-chips">
                       {extensionDraft.receipts.map((receipt) => (
@@ -509,5 +490,34 @@ export function ChatWelcome(props: ChatWelcomeProps) {
         {props.foot === undefined ? null : <NewThreadFoot {...props.foot} />}
       </div>
     </section>
+  );
+}
+
+/** The files a new Chat holds before its first send, each a chip that opens what it names. */
+function StagedChatAttachments(props: {
+  readonly files: ReadonlyArray<File>;
+  readonly onRemove: (file: File) => void;
+}) {
+  const { files, onRemove } = props;
+  const staged = useMemo(
+    () =>
+      files.map((file, index) => ({
+        id: `${file.name}-${index}`,
+        name: pastedImageName(file),
+        file,
+      })),
+    [files],
+  );
+  const entries = useStagedFileAttachments(staged);
+  return (
+    <AttachmentStrip
+      attachments={entries}
+      label="Attachments"
+      onRemove={(id) => {
+        const removed = staged.find((entry) => entry.id === id);
+        if (removed !== undefined) onRemove(removed.file);
+      }}
+      placement="composer"
+    />
   );
 }

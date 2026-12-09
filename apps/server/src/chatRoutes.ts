@@ -629,6 +629,9 @@ export function createChatRouteHandler(dependencies: ChatRouteDependencies) {
                 ? metadata.mediaType
                 : "application/octet-stream",
             "x-content-type-options": "nosniff",
+            // The renderer reads these bytes into a blob, so a sandbox with no
+            // origin costs it nothing and keeps a direct open inert.
+            "content-security-policy": "default-src 'none'; sandbox",
             "content-length": String(bytes.byteLength),
           },
         });

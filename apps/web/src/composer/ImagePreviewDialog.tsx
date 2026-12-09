@@ -1,7 +1,6 @@
 import { lazy, Suspense } from "react";
 import { OctantDialog } from "../ui/base/OctantDialog";
 import type { ImagePreviewDialogProps } from "./ImagePreviewLightbox";
-import "./image-preview-trigger.css";
 
 const ImagePreviewLightbox = lazy(() =>
   import("./ImagePreviewLightbox").catch(() => ({ default: ImagePreviewUnavailable })),

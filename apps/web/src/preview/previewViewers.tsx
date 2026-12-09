@@ -34,22 +34,39 @@ export function selectPreviewViewer(kind: PreviewKind): PreviewViewerEntry | und
 }
 
 function renderText(props: PreviewViewerProps): ReactNode {
-  const text = collectText(props.chunks);
+  return <PreviewTextBody message={props.message} text={collectText(props.chunks)} />;
+}
+
+function renderMarkdown(props: PreviewViewerProps): ReactNode {
+  return <PreviewMarkdownBody message={props.message} text={collectText(props.chunks)} />;
+}
+
+/**
+ * The text viewer's body on its own, for text the renderer already holds (an
+ * attachment's bytes) rather than a host preview's chunks.
+ */
+export function PreviewTextBody(props: {
+  readonly text: string;
+  readonly message?: string | undefined;
+}): ReactNode {
   return (
     <pre className="preview-viewer preview-viewer--text" data-testid="preview-viewer-text">
-      {text === "" ? (props.message ?? "Nothing to show.") : text}
+      {props.text === "" ? (props.message ?? "Nothing to show.") : props.text}
     </pre>
   );
 }
 
-function renderMarkdown(props: PreviewViewerProps): ReactNode {
-  const text = collectText(props.chunks);
+/** The markdown viewer's body on its own, as {@link PreviewTextBody}. */
+export function PreviewMarkdownBody(props: {
+  readonly text: string;
+  readonly message?: string | undefined;
+}): ReactNode {
   return (
     <div className="preview-viewer preview-viewer--markdown" data-testid="preview-viewer-markdown">
-      {text === "" ? (
+      {props.text === "" ? (
         <p role="status">{props.message ?? "Nothing to show."}</p>
       ) : (
-        <Markdown body={text} />
+        <Markdown body={props.text} />
       )}
     </div>
   );

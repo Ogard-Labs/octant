@@ -6,12 +6,14 @@ import {
   useComposerAtMenu,
 } from "../composer/useComposerAtMenu";
 import { ComposerAttachButton } from "../composer/ComposerAttachButton";
-import { ComposerAttachmentIcon } from "../composer/ComposerAttachmentIcon";
+import { AttachmentStrip } from "../composer/AttachmentStrip";
+import { useStagedFileAttachments } from "../composer/useStagedFileAttachments";
 import type { ComposerStashBinding } from "../composer/useComposerStash";
 import {
   useId,
   useCallback,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
   type ClipboardEvent,
@@ -193,6 +195,8 @@ export interface ChatComposerProps {
   readonly pendingAttachments?: ReadonlyArray<{
     readonly id: ChatAttachmentId;
     readonly displayName: string;
+    /** The file as the person attached it, which its chip opens. */
+    readonly file?: File;
   }>;
   readonly attachmentRemovalDisabled?: boolean;
   readonly onRemoveAttachment?: (attachmentId: ChatAttachmentId) => void;
@@ -582,31 +586,11 @@ export function ChatComposer(props: ChatComposerProps) {
           </li>
         </ul>
       )}
-      {(props.pendingAttachments ?? []).length > 0 ? (
-        <ul aria-label="Attached files" className="composer-chips chat-composer__selections">
-          {(props.pendingAttachments ?? []).map((attachmentSelection) => (
-            <li
-              key={String(attachmentSelection.id)}
-              className="chip chat-composer__selection min-w-0"
-            >
-              <ComposerAttachmentIcon name={attachmentSelection.displayName} />
-              <span className="truncate">{attachmentSelection.displayName}</span>
-              {props.onRemoveAttachment === undefined ? null : (
-                <OctantButton
-                  aria-label={`Remove ${attachmentSelection.displayName} attachment`}
-                  disabled={props.attachmentRemovalDisabled}
-                  className="chip-x shrink-0 window-no-drag"
-                  onClick={() => props.onRemoveAttachment?.(attachmentSelection.id)}
-                  type="button"
-                  variant="bare"
-                >
-                  <X aria-hidden="true" size={12} />
-                </OctantButton>
-              )}
-            </li>
-          ))}
-        </ul>
-      ) : null}
+      <ChatPendingAttachments
+        attachments={props.pendingAttachments ?? []}
+        removeDisabled={props.attachmentRemovalDisabled}
+        {...(props.onRemoveAttachment === undefined ? {} : { onRemove: props.onRemoveAttachment })}
+      />
       {(props.pendingPreviewSelections ?? []).length > 0 ? (
         <ul
           aria-label="Attached preview selections"
@@ -1044,6 +1028,41 @@ export function ChatComposer(props: ChatComposerProps) {
         },
       }}
       typeahead={atMenu.open ? <ComposerAtTypeahead controller={atMenu} /> : typeahead}
+    />
+  );
+}
+
+/** The files a Chat composer holds, each a chip that opens what it names. */
+function ChatPendingAttachments(props: {
+  readonly attachments: NonNullable<ChatComposerProps["pendingAttachments"]>;
+  readonly removeDisabled: boolean | undefined;
+  readonly onRemove?: (attachmentId: ChatAttachmentId) => void;
+}) {
+  const { attachments, onRemove } = props;
+  const staged = useMemo(
+    () =>
+      attachments.map((attachment) => ({
+        id: String(attachment.id),
+        name: attachment.displayName,
+        ...(attachment.file === undefined ? {} : { file: attachment.file }),
+      })),
+    [attachments],
+  );
+  const entries = useStagedFileAttachments(staged);
+  return (
+    <AttachmentStrip
+      attachments={entries}
+      label="Attached files"
+      {...(onRemove === undefined
+        ? {}
+        : {
+            onRemove: (id: string) => {
+              const removed = attachments.find((attachment) => String(attachment.id) === id);
+              if (removed !== undefined) onRemove(removed.id);
+            },
+          })}
+      placement="composer"
+      {...(props.removeDisabled === undefined ? {} : { removeDisabled: props.removeDisabled })}
     />
   );
 }

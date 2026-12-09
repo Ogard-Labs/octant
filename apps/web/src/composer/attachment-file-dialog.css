@@ -1,0 +1,101 @@
+/* An attachment opened from its chip. Text takes the reading measure and
+   scrolls inside the dialog; the edge is the shared float's. Loaded with the
+   dialog's own chunk. */
+.attachment-file-dialog--text {
+  --octant-dialog-width: 720px;
+}
+
+.attachment-file-dialog__title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.attachment-file-dialog__body {
+  display: grid;
+  gap: var(--oct-space-2);
+  min-height: 0;
+  margin-top: var(--oct-space-3);
+}
+
+.attachment-file-dialog__body > .preview-viewer {
+  max-height: min(480px, calc(100dvh - 240px));
+  margin: 0;
+  overflow: auto;
+  padding: var(--oct-space-3);
+  border-radius: var(--oct-radius-md);
+  background: var(--oct-fg-soft);
+}
+
+.attachment-file-dialog__body > .preview-viewer--text {
+  font-family: var(--oct-font-mono);
+  font-size: var(--oct-text-xs);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.attachment-file-dialog__note {
+  margin: 0;
+  color: var(--oct-meta);
+  font-size: var(--oct-text-xs);
+}
+
+/* A PDF reads at a page's size: the dialog takes the surface's reading
+   measure and the window's height, inside the viewport's 24px margin every
+   dialog keeps. The title, the page count and the actions stay; the pages take
+   the height left and scroll inside it, so the dialog itself never scrolls.
+   At the text preview's 480px a page at 1280×800 showed less than a page. */
+.attachment-file-dialog--pdf {
+  --octant-dialog-width: var(--oct-surface-measure);
+  --octant-dialog-height: 100dvh;
+
+  display: flex;
+  flex-direction: column;
+}
+
+.attachment-file-dialog--pdf > .attachment-file-dialog__body {
+  flex: 1 1 auto;
+  grid-template-rows: minmax(0, 1fr) auto;
+}
+
+/* Only the pages give way. The title clips its own overflow, so as a flex
+   item it could shrink to nothing, and it did: the first capture at this size
+   drew the dialog with no title. */
+.attachment-file-dialog--pdf > :not(.attachment-file-dialog__body) {
+  flex: none;
+}
+
+/* A page keeps a page's room until it is drawn, so the scroll does not jump
+   as pages arrive. */
+.attachment-file-dialog__body > .pdf-attachment {
+  display: grid;
+  gap: var(--oct-space-3);
+  min-height: 0;
+  overflow: auto;
+  padding: var(--oct-space-3);
+  border-radius: var(--oct-radius-md);
+  background: var(--oct-fg-soft);
+}
+
+.pdf-attachment__page {
+  position: relative;
+  min-width: 0;
+}
+
+.pdf-attachment__page[data-state="waiting"] {
+  aspect-ratio: 8.5 / 11;
+}
+
+.pdf-attachment__canvas {
+  display: block;
+  width: 100%;
+  height: auto;
+  background: var(--oct-surface);
+  box-shadow: 0 0 0 1px var(--oct-hairline);
+}
+
+.pdf-attachment__failed {
+  margin: 0;
+  color: var(--oct-meta);
+  font-size: var(--oct-text-xs);
+}

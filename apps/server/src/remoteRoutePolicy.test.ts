@@ -68,6 +68,7 @@ describe("remote route policy", () => {
       "/api/chat/attachments/00000000-0000-4000-8000-000000000001/picture?size=small",
       "/api/work/attachments/picture?thread=t&attachment=a&size=small",
       "/api/code/attachments/picture?thread=t&attachment=a&size=large",
+      "/api/work/attachments/file?thread=t&attachment=a&byteLength=1&digest=d",
     ]) {
       expect(remote.inspect(request(path))).toMatchObject({
         kind: "allow",
@@ -946,6 +947,50 @@ describe("remote route policy", () => {
     expect(response.status).toBe(200);
     expect(authenticatedProduct).toHaveBeenCalledOnce();
     expect(response.headers.get("content-security-policy")).toContain("frame-ancestors 'none'");
+  });
+
+  it("delivers an attachment file read's sandbox policy to a paired device beside the app's own", async () => {
+    const sandbox = "default-src 'none'; sandbox";
+    const authenticatedProduct = vi.fn(
+      async () =>
+        new Response("%PDF-1.7", {
+          headers: {
+            "content-type": "application/octet-stream",
+            "content-security-policy": sandbox,
+            "x-content-type-options": "nosniff",
+          },
+        }),
+    );
+    const { route } = handler({ authenticatedProduct });
+
+    for (const path of [
+      "/api/chat/attachments/att_1",
+      "/api/work/attachments/file?threadId=thread-1&attachmentId=att_1",
+    ]) {
+      const response = await route(
+        request(path, { headers: { origin, "sec-fetch-site": "same-origin" } }),
+      );
+      expect(response.status).toBe(200);
+      const policies = response.headers.get("content-security-policy") ?? "";
+      expect(policies).toContain(sandbox);
+      expect(policies).toContain("frame-ancestors 'none'");
+      expect(await response.text()).toBe("%PDF-1.7");
+    }
+    expect(authenticatedProduct).toHaveBeenCalledTimes(2);
+  });
+
+  it("gives an ordinary paired-device answer the app's policy alone", async () => {
+    const { route } = handler();
+    const response = await route(
+      request("/api/chat/attachments/att_1", {
+        headers: { origin, "sec-fetch-site": "same-origin" },
+      }),
+    );
+    expect(response.status).toBe(200);
+    expect(response.headers.get("content-security-policy")).toBe(
+      "default-src 'self'; img-src 'self' data: blob:; base-uri 'none'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; media-src 'self' blob:",
+    );
+    await response.arrayBuffer();
   });
 
   it("releases the concurrency slot after request-body overflow", async () => {

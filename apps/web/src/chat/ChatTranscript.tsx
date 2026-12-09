@@ -1,12 +1,15 @@
 import type { ResultQuoteSource } from "../composer/resultQuoteDraft";
 import { AgentTurnSender, useAgentTurnSenders } from "../agentAccess/agentThreadAttribution";
 import { DescribedImagesNote } from "../harness/DescribedImagesNote";
+import { SentAttachmentStrip, type SentAttachment } from "../composer/SentAttachmentStrip";
 import { useRetainQuestionnaireDrafts } from "../transcript/questionnaireDrafts";
 import { ResultSourceNotice } from "../transcript/ResultQuoteScope";
 import { ConversationInputs } from "../continuity/ConversationInputs";
 import { QuestionnaireSummary } from "../transcript/QuestionnaireSummary";
 import { threadCompactionSubject } from "../context/CompactionDivider";
 import type {
+  ChatAttachment,
+  ChatAttachmentId,
   ChatAttempt,
   ChatAttemptOutcome,
   ChatAttemptAnsweredQuestion,
@@ -79,6 +82,9 @@ import type { ChatTranscriptWindowState, ChatWindowPageState } from "./chatTrans
 
 export interface ChatTranscriptProps {
   readonly readOnly?: boolean;
+  /** A sent attachment's bytes, through the thread's own attachment route. */
+  readonly readAttachment?: (attachment: ChatAttachment) => Promise<Blob>;
+  readonly readAttachmentThumbnail?: (attachment: ChatAttachment) => Promise<Blob>;
   readonly serverUrl?: string | undefined;
   readonly windowCapability?: string | undefined;
   /** The decoded, authoritative transcript projection. */
@@ -551,13 +557,13 @@ export function ChatTranscript(props: ChatTranscriptProps) {
         const routeDecision = routeDecisionByTurn.get(String(turn.id));
         const attachmentList =
           attachments.length > 0 ? (
-            <ul aria-label="Attachments" className="chat-transcript__attachments">
-              {attachments.map((attachment, index) => (
-                <li key={attachment?.id ?? `${turn.id}-${index}`}>
-                  {attachment === undefined ? "Attachment is unavailable." : attachment.displayName}
-                </li>
-              ))}
-            </ul>
+            <ChatSentAttachments
+              attachmentById={attachmentById}
+              ids={turn.attachmentIds}
+              read={props.readAttachment}
+              readThumbnail={props.readAttachmentThumbnail}
+              turnId={String(turn.id)}
+            />
           ) : null;
 
         const turnCitations = turn.attempts.flatMap(
@@ -1627,4 +1633,38 @@ function turnEndedAt(turn: ChatThreadView["turns"][number]): string {
         : attempt.updatedAt;
     return candidate > latest ? candidate : latest;
   }, turn.createdAt);
+}
+
+/**
+ * A sent Chat message's files, each a chip that opens what it names. It printed
+ * their names as text before, and nothing opened.
+ */
+function ChatSentAttachments(props: {
+  readonly ids: ReadonlyArray<ChatAttachmentId>;
+  readonly attachmentById: ReadonlyMap<string, ChatAttachment>;
+  readonly read: ((attachment: ChatAttachment) => Promise<Blob>) | undefined;
+  readonly readThumbnail: ((attachment: ChatAttachment) => Promise<Blob>) | undefined;
+  readonly turnId: string;
+}) {
+  const { attachmentById, ids, read, readThumbnail, turnId } = props;
+  const entries = useMemo(
+    () =>
+      ids.map((id, index): SentAttachment => {
+        const attachment = attachmentById.get(String(id));
+        if (attachment === undefined) {
+          return { id: `${turnId}-${index}`, name: "Attachment", unavailable: "gone" };
+        }
+        return {
+          id: String(attachment.id),
+          name: attachment.displayName,
+          mediaType: attachment.mediaType,
+          bytes: attachment.byteLength,
+          unavailable: attachment.status === "purged" ? "gone" : undefined,
+          read: read === undefined ? undefined : () => read(attachment),
+          thumbnail: readThumbnail === undefined ? undefined : () => readThumbnail(attachment),
+        };
+      }),
+    [attachmentById, ids, read, readThumbnail, turnId],
+  );
+  return <SentAttachmentStrip attachments={entries} />;
 }

@@ -256,6 +256,69 @@ describe("createWorkTurnClient", () => {
     );
   });
 
+  it("asks for a sent image's picture by the reference the thread recorded, at the size named", async () => {
+    const fetch = vi.fn(async () => new Response(new Uint8Array([1, 2, 3])));
+    const client = createWorkTurnClient({
+      baseUrl: "http://127.0.0.1:3773",
+      fetch,
+      windowCapability: "cap",
+    });
+    const attachmentId = "22222222-2222-4222-8222-222222222222";
+    const digest = "f".repeat(64);
+
+    const picture = await client.attachmentPicture(
+      ids.thread,
+      {
+        attachmentId,
+        displayName: "shot.png",
+        mediaType: "image/png",
+        byteLength: 4,
+        digest,
+      } as never,
+      "small",
+    );
+
+    expect(picture.size).toBe(3);
+    expect(fetch).toHaveBeenCalledWith(
+      `http://127.0.0.1:3773/api/work/attachments/picture?thread=${ids.thread}&attachment=${attachmentId}&mediaType=image%2Fpng&byteLength=4&digest=${digest}&size=small`,
+      { method: "GET", headers: { "x-octant-window-capability": "cap" } },
+    );
+
+    fetch.mockResolvedValueOnce(new Response("Not found", { status: 404 }));
+    await expect(
+      client.attachmentPicture(ids.thread, { attachmentId, digest } as never, "large"),
+    ).rejects.toMatchObject({ status: 404 });
+  });
+
+  it("asks for a sent file's bytes by the reference the thread recorded", async () => {
+    const fetch = vi.fn(async () => new Response("first line\n"));
+    const client = createWorkTurnClient({
+      baseUrl: "http://127.0.0.1:3773",
+      fetch,
+      windowCapability: "cap",
+    });
+    const attachmentId = "22222222-2222-4222-8222-222222222222";
+    const digest = "e".repeat(64);
+    const reference = {
+      attachmentId,
+      displayName: "notes.txt",
+      mediaType: "text/plain",
+      byteLength: 11,
+      digest,
+    } as never;
+
+    expect(await (await client.attachmentFile(ids.thread, reference)).text()).toBe("first line\n");
+    expect(fetch).toHaveBeenCalledWith(
+      `http://127.0.0.1:3773/api/work/attachments/file?thread=${ids.thread}&attachment=${attachmentId}&byteLength=11&digest=${digest}`,
+      { method: "GET", headers: { "x-octant-window-capability": "cap" } },
+    );
+
+    fetch.mockResolvedValueOnce(new Response("Unauthorized", { status: 401 }));
+    await expect(client.attachmentFile(ids.thread, reference)).rejects.toMatchObject({
+      status: 401,
+    });
+  });
+
   it("reports the host's status when it has no transcript window route", async () => {
     const fetch = vi.fn(async () => new Response("Not found", { status: 404 }));
     const client = createWorkTurnClient({
