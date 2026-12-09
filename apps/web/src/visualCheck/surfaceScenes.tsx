@@ -26,7 +26,8 @@ import {
   type ActivityView,
 } from "@octant/contracts/code-home-activity";
 import type { CodeTurnChangedFiles } from "@octant/contracts/code-operations";
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
+import { BrowserCaptureList } from "../browser/BrowserCaptureList";
 import { BrowserWorkspace } from "../browser/BrowserWorkspace";
 import { CodeDiffPane } from "../code/CodeDiffPane";
 import { CodeProjectPullRequests } from "../code/CodeProjectPullRequests";
@@ -58,7 +59,9 @@ import type { TurnActivity } from "../transcript/turnActivity";
 import { PlanUsageProvider } from "../usage/PlanUsageContext";
 import { planUsageClient, RAIL_ACCOUNTS, VISUAL_NOW } from "./fixtures";
 import {
+  BROWSER_CAPTURES,
   BROWSER_TAB,
+  browserCapturesClient,
   browserClient,
   browserFindHostBridge,
   browserLivePageClient,
@@ -1375,6 +1378,28 @@ function BrowserFindScene() {
   );
 }
 
+/**
+ * A thread's Browser captures: a recording's tile shows its poster, an older
+ * recording kept before posters shows the play mark alone, and a screenshot
+ * shows its picture.
+ */
+function BrowserCapturesScene() {
+  const [client] = useState(browserCapturesClient);
+  return (
+    <section aria-label="Code thread" className="code-thread-workspace">
+      <div className="code-thread-workspace__conversation transcript-scroll">
+        <div className="code-thread-workspace__transcript thread-column">
+          <BrowserCaptureList
+            className="thread-column"
+            client={client}
+            threadId={BROWSER_CAPTURES.threadId}
+          />
+        </div>
+      </div>
+    </section>
+  );
+}
+
 /** Resolves once `selector` is drawn, or rejects after ten seconds. */
 export function drawn(selector: string): () => Promise<void> {
   return async () => {
@@ -1469,5 +1494,12 @@ export const SURFACE_RENDERERS: ReadonlyArray<SurfaceRenderer> = [
     id: "browser-find",
     render: () => <BrowserFindScene />,
     settled: drawn(".browser-find"),
+  },
+  {
+    id: "browser-captures",
+    render: () => <BrowserCapturesScene />,
+    settled: drawn(
+      '.browser-captures__list:has(img[alt="Recording of Checkout"]):has(img[alt="Capture of Order placed"])',
+    ),
   },
 ];

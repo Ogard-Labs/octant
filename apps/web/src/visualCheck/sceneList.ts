@@ -257,6 +257,8 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
   { id: "pull-requests-signed-out-host" },
   { id: "browser-pane", narrow: true },
   { id: "browser-find", narrow: true },
+  // A recording's poster, an older recording's play mark alone, a screenshot.
+  { id: "browser-captures" },
   { id: "tooltip-rail", hover: "button[aria-label='Home']", waitFor: ".rail-usage-ring" },
   // The whole window, once in each state its frame takes; see shellScenes.tsx.
   { id: "shell-open", full: true, waitFor: ".rail-usage-ring" },
