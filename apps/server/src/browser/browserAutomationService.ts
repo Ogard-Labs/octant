@@ -2254,7 +2254,13 @@ export class BrowserAutomationService {
     const forgetFailedStart = () => {
       if (startingRecording !== undefined && owned.agentRecording === startingRecording)
         owned.agentRecording = undefined;
-      if (pendingRecording !== undefined && owned.recording === pendingRecording)
+      // An end reported, or a hand-off, while the start was awaited replaced
+      // the pending recording with an ended copy of it: that copy goes too.
+      if (
+        pendingRecording !== undefined &&
+        owned.recording?.by === pendingRecording.by &&
+        owned.recording.startedAt === pendingRecording.startedAt
+      )
         owned.recording = undefined;
     };
     try {

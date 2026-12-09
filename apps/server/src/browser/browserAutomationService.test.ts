@@ -3424,6 +3424,41 @@ describe("BrowserAutomationService", () => {
         });
       });
 
+      it("shows no recording once a start that was reported ended then fails", async () => {
+        let ended: BrowserRecordingEndedListener | undefined;
+        let answerStart: (() => void) | undefined;
+        const { runtime, service } = harness({
+          wrapRuntime: (base) => ({
+            ...base,
+            onRecordingEnded: (listener) => {
+              ended = listener;
+              return () => {
+                ended = undefined;
+              };
+            },
+          }),
+        });
+        await service.create({ windowId, threadId: threadOne, action: action(), policy });
+        vi.mocked(runtime.act).mockImplementationOnce(async () => {
+          await new Promise<void>((resolve) => {
+            answerStart = resolve;
+          });
+          throw new BrowserRecordingUnavailableError();
+        });
+        const starting = service.act({
+          windowId,
+          request: request({ kind: "record-start" }),
+          capturedBy: "agent",
+        });
+        await vi.waitFor(() => expect(answerStart).toBeDefined());
+        const recordingId = vi.mocked(runtime.act).mock.calls.at(-1)?.[1].recording?.id;
+        ended?.(contextOne, "size-limit", recordingId);
+        answerStart?.();
+        await starting;
+
+        expect(service.inspectThread(windowId, threadOne)?.recording).toBeUndefined();
+      });
+
       it("lets one recording start at a time when the agent and the person start together", async () => {
         const { runtime, service } = harness({ captures: { keep: keep() } });
         await service.create({ windowId, threadId: threadOne, action: action(), policy });
