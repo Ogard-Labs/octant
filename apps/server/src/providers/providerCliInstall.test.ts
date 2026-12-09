@@ -290,6 +290,32 @@ describe("installing a missing Claude Code or Codex", () => {
     expect(run).toHaveBeenCalledTimes(2);
   });
 
+  it("closes at once when no install runs, and as soon as a running one ends, leaving no timer to hold the process", async () => {
+    // A ten-second timer left behind kept every closing host process alive.
+    const timers = () =>
+      process.getActiveResourcesInfo().filter((resource) => resource === "Timeout").length;
+    const idle = makeProviderCliInstaller(ports({}).ports);
+    const before = timers();
+    await idle.stopAll();
+    expect(timers()).toBe(before);
+
+    const run = vi.fn(
+      (input: { readonly signal: AbortSignal }) =>
+        new Promise<InstallerRun>((resolve) =>
+          input.signal.addEventListener("abort", () => resolve({ status: "stopped" })),
+        ),
+    );
+    const installer = makeProviderCliInstaller(ports({ run }).ports);
+    void installer.install("codex");
+    await vi.waitFor(() => expect(run).toHaveBeenCalled());
+    const started = performance.now();
+    const running = timers();
+    await installer.stopAll();
+    // The installer ended on the abort; the ten-second bound was neither waited out nor left behind.
+    expect(performance.now() - started).toBeLessThan(5_000);
+    expect(timers()).toBeLessThanOrEqual(running);
+  });
+
   it("stops the installer and its children when the person stops it", async () => {
     const { ports: installPorts } = ports({
       run: vi.fn(

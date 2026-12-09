@@ -4587,7 +4587,15 @@ Bypass -File` on Windows: no shell command string, no pipe, stdin closed.
   nothing kept, the answer is that no install is running). When the host
   cannot confirm a stopped installer's process tree ended, it refuses a new
   install of that runtime until Octant restarts, so two installers never
-  write one installation tree.
+  write one installation tree. The host closing waits at most ten seconds for
+  running installers to end, returns as soon as they have, and waits not at
+  all when none runs.
+- **Bounds kept by the maintainer (ruling, 2026-12-09).** The 15-minute run
+  limit, the 60-second download limit, the 1 MiB script limit and the
+  `cleanup-unconfirmed` lock until restart stay as they are. None protects a
+  hard line; each is kept for the reasons given beside it above, and none
+  holds anything once the person or the host acts: **Stop** and the host
+  closing end a running install at once.
 - **When it is done.** Only when a scan finds the runtime. The catalog then
   adds it as a found runtime is added, which switches it on; first run
   looks again first, so the scan points a provider whose saved runtime is gone

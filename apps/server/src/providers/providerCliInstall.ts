@@ -279,11 +279,22 @@ export function makeProviderCliInstaller(ports: ProviderCliInstallPorts): Provid
     stopAll: async () => {
       closing = true;
       const entries = [...running.values()];
+      if (entries.length === 0) return;
       for (const entry of entries) entry.controller.abort();
-      await Promise.race([
-        Promise.allSettled(entries.map((entry) => entry.outcome)),
-        delay(STOP_ALL_WAIT_MS),
-      ]);
+      // The bound must neither hold the closing process open (the Windows
+      // package proof timed out on an owned process exit while an idle host
+      // waited the full ten seconds) nor outlast the installers it waits on.
+      const wait = new AbortController();
+      try {
+        await Promise.race([
+          Promise.allSettled(entries.map((entry) => entry.outcome)),
+          delay(STOP_ALL_WAIT_MS, undefined, { signal: wait.signal, ref: false }).catch(
+            () => undefined,
+          ),
+        ]);
+      } finally {
+        wait.abort();
+      }
     },
   };
 }
