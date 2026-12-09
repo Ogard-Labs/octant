@@ -2739,7 +2739,11 @@ export function createRemoteRouteHandler(
         response.headers.get("content-type")?.split(";", 1)[0]?.trim().toLowerCase() ?? "",
       )
     ) {
-      const headers = withSecurityHeaders(response.headers, decision.headers);
+      const headers = withSecurityHeaders(
+        response.headers,
+        decision.headers,
+        decision.route?.responsePolicy !== undefined,
+      );
       headers.delete("content-length");
       return withAdmissionRelease(
         new Response(response.body, {
@@ -2755,6 +2759,7 @@ export function createRemoteRouteHandler(
       securityHeadersFor(decision.route, decision.headers, response),
       decision.maxResponseBytes,
       release,
+      decision.route?.responsePolicy !== undefined,
     );
   }
 }
@@ -3204,12 +3209,25 @@ function remoteHeaders(
  * both, so it can only narrow what the page may do. Replacing it dropped the
  * `default-src 'none'; sandbox` on the Chat and Work attachment file reads, so
  * a file opened from a paired device ran under the app's own policy.
+ *
+ * A route that declares its own response policy has already chosen between
+ * that policy and the one the answer carries, so its choice stands alone: a
+ * running design's page answers with a policy naming this computer's address,
+ * and that must not reach a paired device beside the route's.
  */
-function withSecurityHeaders(own: Headers, securityHeaders: Headers): Headers {
+function withSecurityHeaders(
+  own: Headers,
+  securityHeaders: Headers,
+  routeChoosesPolicy: boolean,
+): Headers {
   const headers = new Headers(own);
   const ownPolicy = own.get("content-security-policy");
   for (const [name, value] of securityHeaders) headers.set(name, value);
-  if (ownPolicy !== null && ownPolicy !== headers.get("content-security-policy")) {
+  if (
+    !routeChoosesPolicy &&
+    ownPolicy !== null &&
+    ownPolicy !== headers.get("content-security-policy")
+  ) {
     headers.append("content-security-policy", ownPolicy);
   }
   return headers;
@@ -3220,8 +3238,9 @@ function limitResponse(
   securityHeaders: Headers,
   maxBytes: number,
   release: () => void,
+  routeChoosesPolicy: boolean,
 ): Response {
-  const headers = withSecurityHeaders(response.headers, securityHeaders);
+  const headers = withSecurityHeaders(response.headers, securityHeaders, routeChoosesPolicy);
   if (response.body === null) {
     release();
     return new Response(null, {
