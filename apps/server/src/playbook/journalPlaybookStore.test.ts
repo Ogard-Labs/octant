@@ -18,6 +18,7 @@ import { applyMigrations, MIGRATIONS } from "../persistence/migrations";
 import { createPhase1RuntimeRegistries } from "../persistence/runtimeRegistry";
 import { openSqlite, type SqliteConnection } from "../persistence/sqlitePort";
 import { erasePurgedThread } from "../persistence/threadPurge";
+import { eventActorForPrincipal } from "../principalEventActor";
 import { JournalPlaybookStore } from "./journalPlaybookStore";
 
 const now = "2026-12-09T09:00:00.000Z" as UtcTimestamp;
@@ -211,8 +212,12 @@ describe("playbook limits", () => {
     expect(store.limits()).toEqual({ limits: DEFAULT_PLAYBOOK_LIMITS, version: 0 });
 
     const raised = { stepsPerPlaybook: 500, playbooksPerProject: 10_000, resultBytes: 1_000_000 };
-    expect(store.writeLimits(raised, now, 0)).toEqual({ status: "stored" });
-    expect(store.writeLimits(DEFAULT_PLAYBOOK_LIMITS, now, 0).status).toBe("conflict");
+    expect(store.writeLimits(raised, now, 0, eventActorForPrincipal(undefined))).toEqual({
+      status: "stored",
+    });
+    expect(
+      store.writeLimits(DEFAULT_PLAYBOOK_LIMITS, now, 0, eventActorForPrincipal(undefined)).status,
+    ).toBe("conflict");
     first.connection.close();
 
     const restarted = new JournalPlaybookStore({ journal: openJournal(path).journal });

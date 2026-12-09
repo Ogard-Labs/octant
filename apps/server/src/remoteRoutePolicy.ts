@@ -1801,6 +1801,30 @@ const DEFAULT_AUTHENTICATED_ROUTE_MATCHES = [
     path: "/api/agent-run-settings/resources",
     methods: ["GET"] as const,
   },
+  // A coordinator's playbook runs and its Project's playbooks, and the
+  // playbook limits, read and changed by a device the host's own person
+  // paired as a local window does; the route refuses every other device
+  // session and journals the device as the actor.
+  {
+    kind: "exact" as const,
+    path: "/api/playbooks",
+    methods: ["GET"] as const,
+    // `?threadId=`; the route reads only that key.
+    allowQuery: true,
+  },
+  {
+    kind: "exact" as const,
+    path: "/api/playbooks/limits",
+    methods: ["GET"] as const,
+  },
+  {
+    kind: "exact" as const,
+    path: "/api/playbooks/commands",
+    methods: ["POST"] as const,
+    allowedRequestHeaders: REMOTE_REQUEST_HEADERS,
+    allowedContentTypes: ["application/json"] as const,
+    maxBodyBytes: 64 * 1_024,
+  },
   // Safe networks and the Network limits switch, read and changed by a device
   // the host's own person paired; the route refuses a change from every other
   // device session and journals the device as the actor.

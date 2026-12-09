@@ -1,4 +1,4 @@
-import type { UtcTimestamp } from "@octant/contracts";
+import type { EventActor, UtcTimestamp } from "@octant/contracts";
 import {
   decodeAgentRunId,
   decodeCodeThreadId,
@@ -115,8 +115,12 @@ export class PlaybookService {
   }
 
   /** Only the person's route calls this; the server reads the stored value on every save and result. */
-  setLimits(limits: PlaybookLimits, expectedVersion: number): PlatformPlaybookOutcome {
-    const written = this.#options.store.writeLimits(limits, this.#at(), expectedVersion);
+  setLimits(
+    limits: PlaybookLimits,
+    expectedVersion: number,
+    actor: EventActor,
+  ): PlatformPlaybookOutcome {
+    const written = this.#options.store.writeLimits(limits, this.#at(), expectedVersion, actor);
     if (written.status !== "stored") return refused(written.status, written.message);
     return { status: "ok", result: { limits, version: expectedVersion + 1 } };
   }
@@ -413,7 +417,8 @@ export class PlaybookService {
     };
   }
 
-  deletePlaybook(projectId: string, name: string): PlatformPlaybookOutcome {
+  /** Deletes a playbook; `actor` names the person or device, and is the service itself for the tool. */
+  deletePlaybook(projectId: string, name: string, actor?: EventActor): PlatformPlaybookOutcome {
     const outcome = applyPlaybookCommand(
       this.#options.store.playbooks(projectId),
       { kind: "delete", name },
@@ -426,6 +431,7 @@ export class PlaybookService {
       projectId,
       { kind: "deleted", playbookId: outcome.playbookId },
       this.#at(),
+      ...(actor === undefined ? [] : [actor]),
     );
     if (written.status !== "stored") return refused(written.status, written.message);
     return { status: "ok", result: { deleted: name } };
@@ -444,6 +450,7 @@ export class PlaybookService {
           readonly reason?: string;
         }
       | { readonly kind: "withdraw"; readonly step: number },
+    actor: EventActor,
   ): PlatformPlaybookOutcome {
     const at = this.#at();
     const command: PlaybookRunCommand =
@@ -461,7 +468,7 @@ export class PlaybookService {
               source: "person",
               at,
             };
-    const outcome = this.#apply(threadId, playbookRunId, command);
+    const outcome = this.#apply(threadId, playbookRunId, command, actor);
     if (outcome.status === "ok") this.#changed.add(threadId);
     return outcome;
   }
@@ -612,8 +619,9 @@ export class PlaybookService {
     threadId: string,
     playbookRunId: string,
     command: PlaybookRunCommand,
+    actor?: EventActor,
   ): PlatformPlaybookOutcome {
-    const outcome = this.#applyWithErrors(threadId, playbookRunId, command);
+    const outcome = this.#applyWithErrors(threadId, playbookRunId, command, actor);
     if (outcome.status !== "refused" || outcome.error !== "result-mismatch") return outcome;
     const count = outcome.details?.length ?? 0;
     return refused(
@@ -627,6 +635,7 @@ export class PlaybookService {
     threadId: string,
     playbookRunId: string,
     command: PlaybookRunCommand,
+    actor?: EventActor,
   ): PlatformPlaybookOutcome {
     const run = this.#ownRun(threadId, playbookRunId);
     if (run === undefined) return unknownRun();
@@ -634,7 +643,11 @@ export class PlaybookService {
     if (outcome.status === "refused") {
       return refused(outcome.reason, outcome.message, outcome.errors);
     }
-    const written = this.#options.store.writeRun(playbookRunId, outcome.events);
+    const written = this.#options.store.writeRun(
+      playbookRunId,
+      outcome.events,
+      ...(actor === undefined ? [] : [actor]),
+    );
     if (written.status !== "stored") return refused(written.status, written.message);
     const after = this.#options.store.run(playbookRunId);
     return { status: "ok", result: { run: after === undefined ? undefined : runReceipt(after) } };
@@ -772,7 +785,7 @@ function runRead(run: PlaybookRun): Readonly<Record<string, unknown>> {
     ...runView(run),
     steps: run.steps.map((_, index) => runStepRead(run, index + 1)),
   };
-  if (JSON.stringify(whole).length <= MAX_RUN_READ_CHARACTERS) return whole;
+  if (fitsOneRunRead(whole)) return whole;
   return {
     ...runView(run),
     steps: run.stepStates.map((state) => ({
@@ -801,7 +814,7 @@ function runStepRead(
   // out: the result setting has no ceiling, and a cut-off answer must not lose
   // the step the run started with.
   const whole = { definition, ...state };
-  if (JSON.stringify(whole).length <= MAX_RUN_READ_CHARACTERS) return whole;
+  if (fitsOneRunRead(whole)) return whole;
   const { result: _result, ...withoutResult } = state;
   return {
     definition,
@@ -811,7 +824,15 @@ function runStepRead(
 }
 
 /** Room left in one tool result for a run read, below the provider's limit. */
-const MAX_RUN_READ_CHARACTERS = MAX_PROVIDER_TOOL_RESULT_BYTES - 4_096;
+const MAX_RUN_READ_BYTES = MAX_PROVIDER_TOOL_RESULT_BYTES - 4_096;
+
+/**
+ * Counted in UTF-8 bytes, as the tool result's limit is: a step written in a
+ * language outside ASCII takes two or three bytes a character.
+ */
+function fitsOneRunRead(read: unknown): boolean {
+  return Buffer.byteLength(JSON.stringify(read), "utf8") <= MAX_RUN_READ_BYTES;
+}
 
 function settledRunLine(run: PlaybookRun): Readonly<Record<string, unknown>> {
   return {

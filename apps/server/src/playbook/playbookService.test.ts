@@ -21,6 +21,7 @@ import { createPhase1RuntimeRegistries } from "../persistence/runtimeRegistry";
 import { openSqlite, type SqliteConnection } from "../persistence/sqlitePort";
 import { StructuredOutputStore } from "../structuredOutput/structuredOutputService";
 import { JournalPlaybookStore } from "./journalPlaybookStore";
+import { eventActorForPrincipal } from "../principalEventActor";
 import { PlaybookService } from "./playbookService";
 
 const directories: Array<string> = [];
@@ -301,8 +302,30 @@ describe("PlaybookService", () => {
       }),
     );
     const read = ok(await port().read({ playbookRunId: runId, step: 1 }));
-    expect(JSON.stringify(read).length).toBeLessThanOrEqual(MAX_PROVIDER_TOOL_RESULT_BYTES);
+    expect(Buffer.byteLength(JSON.stringify(read))).toBeLessThanOrEqual(
+      MAX_PROVIDER_TOOL_RESULT_BYTES,
+    );
     expect((read.step as { readonly definition?: unknown }).definition).toEqual(steps[0]);
+
+    // Two and three bytes a character: few enough characters to pass a
+    // character count, more bytes than one tool result holds.
+    const wide = [{ ...steps[0], instructions: "ø".repeat(4_000) }];
+    const wideRunId = await startRun(port(), wide);
+    ok(
+      await port().complete({
+        playbookRunId: wideRunId,
+        step: 1,
+        json: JSON.stringify({ notes: "€".repeat(20_000) }),
+      }),
+    );
+    for (const answer of [
+      ok(await port().read({ playbookRunId: wideRunId, step: 1 })),
+      ok(await port().read({ playbookRunId: wideRunId })),
+    ]) {
+      expect(Buffer.byteLength(JSON.stringify(answer))).toBeLessThanOrEqual(
+        MAX_PROVIDER_TOOL_RESULT_BYTES,
+      );
+    }
   });
 
   it("refuses a result that misfits its step without quoting the step's schema", async () => {
@@ -643,12 +666,17 @@ describe("PlaybookService", () => {
     });
 
     ok(
-      service.actAsPerson(ids.coordinator, runId, {
-        kind: "answer",
-        step: 2,
-        choice: "Ship",
-        reason: "Checks are green.",
-      }),
+      service.actAsPerson(
+        ids.coordinator,
+        runId,
+        {
+          kind: "answer",
+          step: 2,
+          choice: "Ship",
+          reason: "Checks are green.",
+        },
+        eventActorForPrincipal(undefined),
+      ),
     );
     expect(stepOf(service, ids.coordinator, 2)).toMatchObject({
       status: "done",
@@ -730,7 +758,14 @@ describe("PlaybookService", () => {
     const second = await startRun(other.port());
     ok(await other.port().complete({ playbookRunId: second, step: 1, json: '{"verdict":"hold"}' }));
     ok(await other.port().ask({ playbookRunId: second, step: 2 }));
-    ok(other.service.actAsPerson(ids.coordinator, second, { kind: "withdraw", step: 2 }));
+    ok(
+      other.service.actAsPerson(
+        ids.coordinator,
+        second,
+        { kind: "withdraw", step: 2 },
+        eventActorForPrincipal(undefined),
+      ),
+    );
     expect(stepOf(other.service, ids.coordinator, 2)).toMatchObject({
       status: "unanswered",
       unanswered: "withdrawn",

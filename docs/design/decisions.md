@@ -1280,7 +1280,7 @@ A person may ask a coordinator to save a multi-step plan as a playbook, journale
 - An ask step asks at every level; the person answers or withdraws it, or an agent at Full access where its author allowed it. A timeout or withdrawal records it unanswered.
 - A coordinator may have several live runs. After a restart, and when a step changes, the host wakes an idle coordinator under its hourly wake bound and switch, not the rounds (a run is finite; the rounds stop agents waking each other), keeping a held-back change queued; each turn carries the runs' states as host facts only.
 - Steps per playbook, playbooks per Project and bytes per result are settings with defaults and no ceiling, kept in a host-wide settings document of their own (not the agent run settings the window reads at start) that the server reads on every save and result.
-- The person stops runs, answers or withdraws ask steps and deletes playbooks from a Playbooks dialog opened from the coordinator's Workers panel; only a session acting as the person may.
+- The person stops runs, answers or withdraws ask steps and deletes playbooks from a Playbooks dialog opened beside Workers in the coordinator's pane header; only a session acting as the person may: a local window, or a device the host's person paired (reported to the maintainer for veto, 2026-12-09), each command journaled as its sender.
 
 Not built yet:
 

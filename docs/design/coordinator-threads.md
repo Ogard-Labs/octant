@@ -711,14 +711,24 @@ a way to keep a plan and see it resume. Journaling the plan and its results, and
 leaving the running to the coordinator, keeps authority where it was: the host
 never starts work the coordinator's agent did not start.
 
-- **The person's side.** The **Playbooks** button in the coordinator's Workers
-  panel ([Workspace: Coordinators](workspace.md#coordinators)) shows each live
-  run and the Project's playbooks, and the person stops a run, answers or
-  withdraws a waiting step, and deletes a playbook there; the three limits sit
-  in Settings › Octant Harness. Its routes (`/api/playbooks`) take only a
-  window's session acting as the person: an agent's grant session and a
-  session that does not act as the person are refused, and a window reads
-  only the runs of a thread it holds.
+- **The person's side.** The **Playbooks** button beside **Workers** in the
+  coordinator's pane header ([Workspace: Coordinators](workspace.md#coordinators))
+  shows each live run and the Project's playbooks, and the person stops a
+  run, answers or withdraws a waiting step, and deletes a playbook there; the
+  three limits sit in Settings › Octant Harness. Its routes (`/api/playbooks`)
+  take only a session acting as the person: a local window, which reads only
+  the runs of a thread in a Project it holds, or a device the host's person
+  paired, which reaches every active coordinator thread as it does the rest of
+  the host
+  ([Remote client authority](remote-client-authority.md#remote-client-authority-and-pairing)).
+  An agent's grant session, a device another person paired, and any other
+  session that does not act as the person are refused. Every command is
+  journaled with the principal that sent it: the local person for a window,
+  the device for a paired device. Opening the routes to a person-paired
+  device is a ruling reported to the maintainer for veto (2026-12-09). The
+  paired browser and the phone do not show Playbooks yet; the client takes
+  either the paired browser's session port or the phone's authenticated
+  transport.
 
 Not built yet:
 

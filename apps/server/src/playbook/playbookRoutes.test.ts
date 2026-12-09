@@ -23,6 +23,7 @@ const ids = {
   project: "7d000000-0000-4000-8000-000000000001",
   coordinator: "7d000000-0000-4000-8000-000000000002",
   otherThread: "7d000000-0000-4000-8000-000000000003",
+  otherProject: "7d000000-0000-4000-8000-000000000004",
 } as const;
 
 const directories: Array<string> = [];
@@ -58,19 +59,31 @@ function setup() {
   });
   const windowAuthorityStore = new WindowAuthorityStore();
   windowAuthorityStore.register({ windowId, capability, now: 0 });
+  const actors: Array<{ readonly eventName: string; readonly actor: unknown }> = [];
+  journal.subscribeCommitted((append) => {
+    for (const event of append.events)
+      actors.push({ eventName: event.eventName, actor: event.actor });
+  });
+  // The window's Code workspace holds the coordinator's Project, not the other one.
+  const threads = new Map<string, string>([
+    [ids.coordinator, ids.project],
+    [ids.otherThread, ids.otherProject],
+  ]);
   const route = createPlaybookRouteHandler({
     service,
     windowAuthorityStore,
-    authorizeThread: ({ threadId }) => threadId === ids.coordinator,
-    projectOfThread: (threadId) => (threadId === ids.coordinator ? ids.project : undefined),
+    readCodeThread: (threadId) => {
+      const projectId = threads.get(threadId);
+      return projectId === undefined ? undefined : { projectId, lifecycle: "active" };
+    },
+    windowHoldsCodeProject: (id, projectId) =>
+      String(id) === String(windowId) && projectId === ids.project,
     now: () => 1,
   });
-  const port = service.portFor({
-    threadId: ids.coordinator,
-    projectId: ids.project,
-    stillCoordinator: () => true,
-  });
-  return { service, route, port };
+  const portOf = (threadId: string, projectId: string) =>
+    service.portFor({ threadId, projectId, stillCoordinator: () => true });
+  const port = portOf(ids.coordinator, ids.project);
+  return { service, route, port, portOf, actors };
 }
 
 function windowRequest(path: string, body?: unknown): Request {
@@ -188,6 +201,100 @@ describe("playbook routes", () => {
       deviceRequest("agent-grant", `/api/playbooks?threadId=${ids.coordinator}`),
     );
     expect(agent?.status).toBe(403);
+  });
+
+  it("a device the person paired reads runs, withdraws a step, stops a run and deletes a playbook, each journaled as that device", async () => {
+    const { route, port, service, actors } = setup();
+    const runId = await liveRun(port);
+    const read = await route(
+      deviceRequest("host-person", `/api/playbooks?threadId=${ids.coordinator}`),
+    );
+    expect(read?.status).toBe(200);
+    await port.complete({ playbookRunId: runId, step: 1, json: "{}" });
+    await port.ask({ playbookRunId: runId, step: 2 });
+    actors.length = 0;
+    const send = (body: unknown) =>
+      route(deviceRequest("host-person", "/api/playbooks/commands", body));
+    expect(
+      (
+        await send({
+          kind: "withdraw-step",
+          threadId: ids.coordinator,
+          playbookRunId: runId,
+          step: 2,
+        })
+      )?.status,
+    ).toBe(200);
+    expect(service.runsOf(ids.coordinator)[0]?.stepStates[1]).toMatchObject({
+      status: "unanswered",
+      unanswered: "withdrawn",
+    });
+    // Withdrawing its last open step settled that run, so stop a second one.
+    const second = await port.run({ name: "Release" });
+    if (second.status !== "ok") throw new Error(second.message);
+    const secondRunId = String(second.result.playbookRunId);
+    expect(
+      (
+        await send({
+          kind: "stop-playbook-run",
+          threadId: ids.coordinator,
+          playbookRunId: secondRunId,
+        })
+      )?.status,
+    ).toBe(200);
+    expect(
+      (await send({ kind: "delete-playbook", threadId: ids.coordinator, name: "Release" }))?.status,
+    ).toBe(200);
+    expect(service.playbooksOf(ids.project)).toEqual([]);
+    // The coordinator's own run start is the service's; each command is the device's.
+    const commands = actors.filter((entry) => !entry.eventName.includes("run-started"));
+    expect(commands.map((entry) => entry.eventName)).toEqual(
+      expect.arrayContaining([
+        expect.stringContaining("deleted"),
+        expect.stringContaining("settled"),
+      ]),
+    );
+    for (const { actor } of commands) {
+      expect(actor).toMatchObject({ kind: "remote-device", actorId: deviceId, deviceId });
+    }
+  });
+
+  it("journals a window's command as the local person, never as the playbook service", async () => {
+    const { route, actors } = setup();
+    const set = {
+      kind: "set-playbook-limits",
+      limits: { ...DEFAULT_PLAYBOOK_LIMITS, stepsPerPlaybook: 20 },
+      expectedVersion: 0,
+    };
+    expect((await route(windowRequest("/api/playbooks/commands", set)))?.status).toBe(200);
+    expect(actors.map((entry) => entry.actor)).toEqual([
+      expect.objectContaining({ kind: "local-user" }),
+    ]);
+  });
+
+  it("refuses a window a thread in a Project its workspace does not hold, and a paired device reaches it", async () => {
+    const { route, portOf } = setup();
+    await liveRun(portOf(ids.otherThread, ids.otherProject));
+    const path = `/api/playbooks?threadId=${ids.otherThread}`;
+    const fromWindow = await route(windowRequest(path));
+    expect(fromWindow?.status).toBe(403);
+    expect(await fromWindow?.json()).toMatchObject({ status: "refused", error: "not-held" });
+    expect((await route(deviceRequest("host-person", path)))?.status).toBe(200);
+    for (const admission of ["hub-roster", "agent-grant"] as const) {
+      expect((await route(deviceRequest(admission, path)))?.status).toBe(403);
+    }
+  });
+
+  it("answers a command too large to read with a refused value", async () => {
+    const { route } = setup();
+    const huge = await route(
+      windowRequest("/api/playbooks/commands", {
+        kind: "delete-playbook",
+        name: "é".repeat(40_000),
+      }),
+    );
+    expect(huge?.status).toBe(413);
+    expect(await huge?.json()).toMatchObject({ status: "refused", error: "too-large" });
   });
 
   it("the person raises a playbook limit with no ceiling; a session not acting as the person cannot", async () => {
