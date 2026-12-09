@@ -2726,8 +2726,7 @@ export function createRemoteRouteHandler(
         response.headers.get("content-type")?.split(";", 1)[0]?.trim().toLowerCase() ?? "",
       )
     ) {
-      const headers = new Headers(response.headers);
-      for (const [name, value] of decision.headers) headers.set(name, value);
+      const headers = withSecurityHeaders(response.headers, decision.headers);
       headers.delete("content-length");
       return withAdmissionRelease(
         new Response(response.body, {
@@ -3186,14 +3185,30 @@ function remoteHeaders(
   return headers;
 }
 
+/**
+ * The listener's security headers over a product answer's own. A policy the
+ * answer already carries is kept beside the listener's, and a browser enforces
+ * both, so it can only narrow what the page may do. Replacing it dropped the
+ * `default-src 'none'; sandbox` on the Chat and Work attachment file reads, so
+ * a file opened from a paired device ran under the app's own policy.
+ */
+function withSecurityHeaders(own: Headers, securityHeaders: Headers): Headers {
+  const headers = new Headers(own);
+  const ownPolicy = own.get("content-security-policy");
+  for (const [name, value] of securityHeaders) headers.set(name, value);
+  if (ownPolicy !== null && ownPolicy !== headers.get("content-security-policy")) {
+    headers.append("content-security-policy", ownPolicy);
+  }
+  return headers;
+}
+
 function limitResponse(
   response: Response,
   securityHeaders: Headers,
   maxBytes: number,
   release: () => void,
 ): Response {
-  const headers = new Headers(response.headers);
-  for (const [name, value] of securityHeaders) headers.set(name, value);
+  const headers = withSecurityHeaders(response.headers, securityHeaders);
   if (response.body === null) {
     release();
     return new Response(null, {
