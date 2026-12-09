@@ -1,5 +1,7 @@
 import { execFile, execFileSync } from "node:child_process";
+import { createServer } from "node:http";
 import {
+  chmodSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -160,21 +162,30 @@ describe("GitMutationPort", () => {
         checkoutRoot: repository,
         remote: "origin",
         branch,
+        expectedHeadOid: gitOutput(repository, "rev-parse", "HEAD").trim(),
         git: "host",
         timeoutMs: 60_000,
       });
 
-    // A background fetch writes the remote-tracking ref and nothing else.
+    // A background fetch writes the remote-tracking ref and nothing else, and
+    // runs no hook the repository names.
+    const marker = join(root, "hook-ran");
+    const hook = join(repository, ".git", "hooks", "reference-transaction");
+    writeFileSync(hook, `#!/bin/sh\ntouch '${marker}'\n`);
+    chmodSync(hook, 0o755);
     await expect(
       port.fetchRemote({
         checkoutRoot: repository,
         remote: "origin",
         git: "host",
         timeoutMs: 60_000,
+        background: true,
       }),
     ).resolves.toEqual({ status: "fetched" });
     expect(gitOutput(repository, "rev-parse", "refs/remotes/origin/main").trim()).toBe(published);
     expect(existsSync(join(repository, ".git", "FETCH_HEAD"))).toBe(false);
+    expect(existsSync(marker)).toBe(false);
+    rmSync(hook);
     expect(gitOutput(repository, "rev-parse", "HEAD").trim()).not.toBe(published);
 
     await expect(pull()).resolves.toEqual({ status: "applied", oid: published });
@@ -191,6 +202,90 @@ describe("GitMutationPort", () => {
     const local = gitOutput(repository, "rev-parse", "HEAD").trim();
     await expect(pull()).resolves.toEqual({ status: "rejected", reason: "not-fast-forward" });
     expect(gitOutput(repository, "rev-parse", "HEAD").trim()).toBe(local);
+  });
+
+  it("tells refused credentials and a missing branch apart from what Git really prints", async () => {
+    const root = temporaryDirectory();
+    const repository = createRepository(root);
+    const remote = join(root, "remote.git");
+    execFileSync("git", ["init", "--bare", "--initial-branch=main", remote], { stdio: "ignore" });
+    git(repository, "remote", "add", "origin", remote);
+    git(repository, "push", "--quiet", "origin", "main");
+    const port = new GitMutationPort(undefined, confinedOptions());
+    await expect(
+      port.fetchRemote({
+        checkoutRoot: repository,
+        remote: "origin",
+        branch: "absent",
+        git: "host",
+        timeoutMs: 60_000,
+      }),
+    ).resolves.toEqual({ status: "failed", reason: "no-remote-branch" });
+
+    // A remote that asks for a sign-in Git cannot give without a prompt.
+    const server = createServer((_request, response) => {
+      response.writeHead(401, { "WWW-Authenticate": 'Basic realm="octant"' });
+      response.end();
+    });
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    try {
+      const address = server.address();
+      const port80 = typeof address === "object" && address !== null ? address.port : 0;
+      git(repository, "remote", "add", "guarded", `http://127.0.0.1:${port80}/repo.git`);
+      await expect(
+        port.fetchRemote({
+          checkoutRoot: repository,
+          remote: "guarded",
+          git: "host",
+          timeoutMs: 60_000,
+        }),
+      ).resolves.toEqual({ status: "failed", reason: "auth-failed" });
+    } finally {
+      await new Promise((resolve) => server.close(resolve));
+    }
+  });
+
+  it("moves nothing when the checkout changed branch while the pull was fetching", async () => {
+    const root = temporaryDirectory();
+    const repository = createRepository(root);
+    const remote = join(root, "remote.git");
+    execFileSync("git", ["init", "--bare", "--initial-branch=main", remote], { stdio: "ignore" });
+    git(repository, "remote", "add", "origin", remote);
+    git(repository, "push", "--quiet", "origin", "main");
+    const other = join(root, "other");
+    execFileSync("git", ["clone", "--quiet", remote, other], { stdio: "ignore" });
+    git(other, "config", "user.name", "Octant Test");
+    git(other, "config", "user.email", "test@octant.local");
+    git(other, "commit", "--allow-empty", "--message", "From elsewhere");
+    git(other, "push", "--quiet", "origin", "main");
+    // `main` and `feature` start at the same commit; the switch lands while
+    // the fetch is on the network.
+    const start = gitOutput(repository, "rev-parse", "HEAD").trim();
+    git(repository, "branch", "feature");
+    const port = new GitMutationPort(
+      {
+        execFile: async (file, args, environment, signal) => {
+          const result = await liveExecFile(file, args, environment, signal);
+          if (args.includes("fetch")) git(repository, "switch", "--quiet", "feature");
+          return result;
+        },
+        pathExists: async (path) => existsSync(path),
+      },
+      confinedOptions(),
+    );
+
+    await expect(
+      port.fastForward({
+        checkoutRoot: repository,
+        remote: "origin",
+        branch: "main",
+        expectedHeadOid: start,
+        git: "host",
+        timeoutMs: 60_000,
+      }),
+    ).resolves.toEqual({ status: "rejected", reason: "stale-state" });
+    expect(gitOutput(repository, "rev-parse", "refs/heads/feature").trim()).toBe(start);
+    expect(gitOutput(repository, "rev-parse", "refs/heads/main").trim()).toBe(start);
   });
 
   it("reports a push whose connection broke as unconfirmed rather than failed", async () => {

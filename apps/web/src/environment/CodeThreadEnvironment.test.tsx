@@ -535,6 +535,28 @@ describe("CodeThreadEnvironment", () => {
     expect(vi.mocked(client.environmentForThread).mock.calls.length).toBeGreaterThan(1);
   });
 
+  it("says so, and sent nothing, when Pull could not load", async () => {
+    const onPull = vi.fn(async () => {
+      throw new Error("Failed to fetch dynamically imported module");
+    });
+    render(
+      <CodeThreadEnvironment
+        environmentOpen
+        onPull={onPull}
+        project={codeProject()}
+        projectClient={projectClient({ ...readyObservation(), commitsBehind: 1 })}
+        tab={codeTab()}
+      >
+        <div />
+      </CodeThreadEnvironment>,
+    );
+    await openEnvironment();
+    fireEvent.click(screen.getByRole("button", { name: "Pull" }));
+    expect(
+      await screen.findByText("Pull could not load. Check the connection and try again."),
+    ).toBeVisible();
+  });
+
   it("names a paused background fetch, and draws no behind row when nothing is behind", async () => {
     render(
       <CodeThreadEnvironment

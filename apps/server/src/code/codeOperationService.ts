@@ -857,8 +857,10 @@ export interface CodeOperationGitPort {
     readonly expectedStateToken: string;
     readonly git: "host" | "confined";
     readonly timeoutMs: number;
-    readonly executionPolicy: CodeThread["executionPolicy"];
+    /** Absent for the host's own automatic pull, which no thread's level narrows. */
+    readonly executionPolicy?: CodeThread["executionPolicy"];
     readonly current?: () => boolean;
+    readonly fetched?: true;
   }) => Promise<GitMutationOutcome>;
   readonly push: (input: {
     readonly checkoutId: string;
@@ -1394,6 +1396,12 @@ export interface CodeOperationTurnPort {
     checkoutRoot: string,
     exceptThreadId: CodeThreadId,
   ) => ReadonlyArray<CodeThread>;
+  /**
+   * Whether any turn, Plan included, is live in this checkout root. A port
+   * that cannot say answers true, so the host's automatic pull never moves
+   * files under a turn it cannot see.
+   */
+  readonly turnRunningIn?: (checkoutRoot: string) => boolean;
 }
 
 /** One approval or question a running turn is parked on, as its stream journaled it. */
@@ -2052,6 +2060,53 @@ export class CodeOperationService {
 
   constructor(options: CodeOperationServiceOptions) {
     this.#options = options;
+  }
+
+  /**
+   * The host's automatic pull of a Project's own folder after a background
+   * fetch. It takes the same per-checkout Git queue as the person's Pull and
+   * registers as an overwrite of the folder, so a switch, restore or Pull
+   * waits for it or is refused while it runs, and it never starts while
+   * another overwrite runs. It waits while any turn in that folder runs, Plan
+   * included: a turn that read a file before the pull would write its stale
+   * copy back. The next fetch tries again. The remote branch was fetched just
+   * before, so it is not fetched again.
+   */
+  async pullProjectFolder(
+    input: {
+      readonly checkoutId: string;
+      readonly checkoutRoot: string;
+      readonly remote: string;
+      readonly expectedHeadOid: string;
+      readonly expectedStateToken: string;
+      readonly git: "host" | "confined";
+      readonly timeoutMs: number;
+    },
+    signal?: AbortSignal,
+  ): Promise<{
+    readonly status: "applied" | "rejected" | "failed" | "unavailable" | "turn-running" | "busy";
+  }> {
+    const pull = this.#options.git.pull;
+    if (pull === undefined) return { status: "unavailable" };
+    const turnRunning =
+      [...this.#startingTurns].some((turn) => turn.checkoutRoot === input.checkoutRoot) ||
+      (this.#options.turns.turnRunningIn?.(input.checkoutRoot) ?? true);
+    if (turnRunning) return { status: "turn-running" };
+    if (this.#overwriteInFlight(input.checkoutRoot) !== undefined) return { status: "busy" };
+    const outcome = await this.#overwriteCheckout(
+      input.checkoutRoot,
+      pull({
+        ...input,
+        // The person's own setting, on their own folder: no thread's level
+        // narrows it, and Strict already chose the confined Git.
+        fetched: true,
+        current: () =>
+          !signal?.aborted &&
+          ![...this.#startingTurns].some((turn) => turn.checkoutRoot === input.checkoutRoot) &&
+          this.#options.turns.turnRunningIn?.(input.checkoutRoot) === false,
+      }),
+    );
+    return { status: outcome.status };
   }
 
   async execute(

@@ -1034,6 +1034,8 @@ export function wireCode(deps: CodeDependencies) {
     // The Code runtime is built after this area, so the turn check reads the
     // runtime the service is built with; before that no turn can run.
     let archivedWorktreeTurns: CodeOperationRuntime | undefined;
+    // The runtime that owns the person's Pull; set once it exists.
+    let projectFolderPull: CodeOperationRuntime | undefined;
     // Everything the host tracks that may be working in a thread's folder is
     // wired after this, so until it is the answer is that work is going on.
     let threadWorkCheck:
@@ -1330,13 +1332,18 @@ export function wireCode(deps: CodeDependencies) {
     // The host's background fetch of each active local Code Project's
     // repository. It writes remote-tracking refs only; a Project whose person
     // turned auto-pull on also has its own folder fast-forwarded on its
-    // default branch. A server Project's folder is not reached from here.
+    // default branch, through the same Git queue and overwrite registry as
+    // the person's own Pull. A server Project's folder is not reached from
+    // here. The fetch itself is read-only on the checkout, so it needs no
+    // queue and uses its own Git service.
     const checkoutFetchGit = new GitService(new GitObservationPort(), new GitMutationPort());
     const checkoutFetchCadence = new CodeCheckoutFetchCadence({
       intervalSeconds: () =>
         persistence.readCodeSettings()?.settings.worktrees?.backgroundFetchSeconds,
       targets: () => {
-        const threads = persistence.readCodeThreads();
+        const threads = persistence
+          .readCodeThreads()
+          .filter((thread) => thread.lifecycle !== "archived");
         return persistence
           .readProjects({ type: "code", lifecycle: "active" })
           .filter((project) => project.type === "code" && !isServerCodeProject(project.id))
@@ -1364,9 +1371,26 @@ export function wireCode(deps: CodeDependencies) {
                 persistence.readCodeSettings()?.settings.worktrees,
                 project.id,
               ).autoPullDefaultBranch === true;
+            // The person's Pull of the Project folder queues under the
+            // folder's checkout id, which every thread bound to the folder
+            // shares; with none bound, nothing else queues there.
+            const checkoutId =
+              projectThreads.find(
+                (thread) =>
+                  String(thread.checkoutId) ===
+                  String(
+                    deriveExistingWorktreeCheckoutId({
+                      projectId: thread.projectId,
+                      bindingRevisionId: thread.bindingRevisionId,
+                      repositoryId: thread.repositoryId,
+                      canonicalRoot: project.binding.canonicalRoot,
+                    }),
+                  ),
+              )?.checkoutId ?? project.binding.canonicalRoot;
             return [...remotes].map((remote) => ({
               projectId: project.id,
               checkoutRoot: project.binding.canonicalRoot,
+              checkoutId: String(checkoutId),
               remote,
               git: strict ? ("confined" as const) : ("host" as const),
               autoPull,
@@ -1380,6 +1404,7 @@ export function wireCode(deps: CodeDependencies) {
             remote: target.remote,
             git: target.git,
             timeoutMs: target.timeoutMs,
+            background: true,
           },
           signal,
         ),
@@ -1393,6 +1418,7 @@ export function wireCode(deps: CodeDependencies) {
         if (observed.head.kind !== "branch") return undefined;
         return {
           branch: observed.head.name,
+          upstreamRemote: observed.upstream?.remote,
           defaultBranch,
           clean: environment.changes === "clean",
           commitsAhead: environment.commitsAhead,
@@ -1406,10 +1432,10 @@ export function wireCode(deps: CodeDependencies) {
           headOid: observed.head.oid,
         };
       },
-      pull: (target, folder, signal) =>
-        checkoutFetchGit.pull(
+      pull: async (target, folder, signal) =>
+        (await projectFolderPull?.pullProjectFolder?.(
           {
-            checkoutId: target.checkoutRoot,
+            checkoutId: target.checkoutId,
             checkoutRoot: target.checkoutRoot,
             remote: target.remote,
             expectedHeadOid: folder.headOid,
@@ -1418,7 +1444,7 @@ export function wireCode(deps: CodeDependencies) {
             timeoutMs: target.timeoutMs,
           },
           signal,
-        ),
+        )) ?? { status: "unavailable" },
       log: (message) => console.warn(message),
     });
     checkoutFetchCadence.start();
@@ -1585,6 +1611,7 @@ export function wireCode(deps: CodeDependencies) {
       threadsWaitingSince?: (threadIds?: ReadonlyArray<string>) => ReadonlyMap<string, string>,
     ) => {
       archivedWorktreeTurns = codeOperationRuntime;
+      projectFolderPull = codeOperationRuntime;
       const codeService =
         options.codeService ??
         new CodeService({

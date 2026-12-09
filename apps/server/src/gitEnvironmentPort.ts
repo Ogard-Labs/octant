@@ -1,4 +1,4 @@
-import { execFile as nodeExecFile } from "node:child_process";
+import { execFile as nodeExecFile, spawn } from "node:child_process";
 import { realpath, stat } from "node:fs/promises";
 import { isAbsolute } from "node:path";
 import {
@@ -127,11 +127,75 @@ const GIT_ENVIRONMENT_ALLOWLIST = [
  * person's own `git pull` makes fails as refused credentials.
  */
 export function createHostGitEnvironment(inherited: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+  // An IDE terminal that started the host can hand down its own askpass,
+  // which would open a window on an unattended fetch.
+  const {
+    GIT_ASKPASS: _gitAskpass,
+    SSH_ASKPASS: _sshAskpass,
+    ...rest
+  } = childProcessEnvironment(inherited);
   return {
-    ...childProcessEnvironment(inherited),
+    ...rest,
     GIT_TERMINAL_PROMPT: "0",
     GCM_INTERACTIVE: "Never",
+    SSH_ASKPASS_REQUIRE: "never",
   };
+}
+
+/**
+ * Run the host's Git in a session of its own, so it has no controlling
+ * terminal for SSH to prompt on, and stop the whole process group when the
+ * signal fires: a timed-out fetch leaves no `ssh` or `git-remote-https`
+ * behind it. Output past 1 MB stops the command.
+ */
+export function runHostGit(
+  args: readonly string[],
+  environment: NodeJS.ProcessEnv,
+  signal: AbortSignal,
+): Promise<{ readonly exitCode: number; readonly stdout: string; readonly stderr: string }> {
+  return new Promise((resolve) => {
+    if (signal.aborted) {
+      resolve({ exitCode: 1, stdout: "", stderr: "" });
+      return;
+    }
+    const child = spawn("git", [...args], {
+      env: environment,
+      shell: false,
+      detached: true,
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+    const stopGroup = () => {
+      try {
+        if (child.pid !== undefined) process.kill(-child.pid, "SIGKILL");
+      } catch {
+        child.kill("SIGKILL");
+      }
+    };
+    signal.addEventListener("abort", stopGroup, { once: true });
+    const out: Buffer[] = [];
+    const err: Buffer[] = [];
+    let size = 0;
+    const collect = (into: Buffer[]) => (chunk: Buffer) => {
+      size += chunk.byteLength;
+      if (size > 1024 * 1024) {
+        stopGroup();
+        return;
+      }
+      into.push(chunk);
+    };
+    child.stdout.on("data", collect(out));
+    child.stderr.on("data", collect(err));
+    const finish = (exitCode: number) => {
+      signal.removeEventListener("abort", stopGroup);
+      resolve({
+        exitCode,
+        stdout: Buffer.concat(out).toString("utf8"),
+        stderr: Buffer.concat(err).toString("utf8"),
+      });
+    };
+    child.on("error", () => finish(1));
+    child.on("close", (code) => finish(typeof code === "number" ? code : 1));
+  });
 }
 
 export function createGitCommandEnvironment(inherited: NodeJS.ProcessEnv): NodeJS.ProcessEnv {

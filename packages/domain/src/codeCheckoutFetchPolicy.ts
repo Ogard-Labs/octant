@@ -5,8 +5,10 @@ import { cacheBackoffHolds, extendCacheBackoff, type CacheBackoff } from "./cach
  * repository, and the rule for when a Project's own folder may be pulled
  * after it. On by default (maintainer decision, 2026-12-07): the fetch writes
  * remote-tracking refs only, so it changes no branch the person works on.
- * The bounds here are resource bounds on host background work, not refusals:
- * a failure backs off instead of retrying hot, and nothing here is journaled.
+ * The bounds here (two fetches at once, the five-minute limit, the backoff)
+ * are resource bounds on a background job the host starts by itself, not
+ * refusals: they limit no action of the person, whose own Pull is not paced
+ * by them. Nothing here is journaled.
  */
 
 /** The interval when the person never chose one, as the reference product uses. */
@@ -103,6 +105,7 @@ export type AutoPullDecision =
       readonly reason:
         | "off"
         | "not-default-branch"
+        | "other-remote"
         | "changes"
         | "commits-to-push"
         | "up-to-date"
@@ -113,11 +116,16 @@ export type AutoPullDecision =
  * Whether a Project's own folder is pulled after a background fetch
  * (maintainer decision, 2026-12-07). Off unless the person turned it on. Only
  * a clean folder on the repository's default branch, with nothing to push and
- * something to take, is fast-forwarded; anything the host could not read
- * leaves the folder as it is.
+ * something to take, is fast-forwarded, and only from the remote its branch
+ * tracks: a fetch of another remote (a fork's `upstream`) never moves it.
+ * Anything the host could not read leaves the folder as it is.
  */
 export function decideAutoPull(input: {
   readonly enabled: boolean;
+  /** The remote just fetched. */
+  readonly remote: string;
+  /** The remote the folder's branch tracks, when it tracks one. */
+  readonly upstreamRemote: string | undefined;
   readonly branch: string | undefined;
   readonly defaultBranch: string | undefined;
   readonly clean: boolean | undefined;
@@ -137,6 +145,7 @@ export function decideAutoPull(input: {
   if (input.branch !== input.defaultBranch) {
     return { decision: "leave", reason: "not-default-branch" };
   }
+  if (input.upstreamRemote !== input.remote) return { decision: "leave", reason: "other-remote" };
   if (!input.clean) return { decision: "leave", reason: "changes" };
   if (input.commitsAhead > 0) return { decision: "leave", reason: "commits-to-push" };
   if (input.commitsBehind === 0) return { decision: "leave", reason: "up-to-date" };

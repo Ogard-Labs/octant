@@ -1278,6 +1278,8 @@ export interface CodeOperationRuntime {
     command: unknown,
     options?: CodeOperationExecuteOptions,
   ): Promise<CodeOperationResult>;
+  /** The host's automatic pull of a Project's own folder; see `CodeOperationService`. */
+  pullProjectFolder?: CodeOperationService["pullProjectFolder"];
   inspectTerminal(
     windowId: WindowId,
     input: import("@octant/contracts").CodeTerminalInspectionRequest,
@@ -2521,6 +2523,7 @@ export function createCodeOperationRuntime(
       });
     },
     revokeApprovals: (windowId) => approvalStore?.revokeWindow(windowId),
+    pullProjectFolder: (input, signal) => service.pullProjectFolder(input, signal),
     execute: async (windowId, rawCommand, executeOptions) => {
       // A turn counts as running for a compaction from the moment it passes the
       // compaction check until it is launched or refused, because it reads the
@@ -6050,6 +6053,18 @@ class RuntimeTurnController implements CodeOperationTurnPort {
    * checkout root. `executionPolicy` on a live turn's thread is its clamped
    * posture, so a Plan turn is not reported.
    */
+  /** Whether any turn, at any level, is running or waiting in this checkout root. */
+  turnRunningIn(checkoutRoot: string): boolean {
+    for (const active of this.#active.values()) {
+      if (
+        active.checkoutRoot === checkoutRoot &&
+        (active.state === "running" || active.state === "waiting")
+      )
+        return true;
+    }
+    return false;
+  }
+
   threadsWritingIn(checkoutRoot: string, exceptThreadId: CodeThreadId): ReadonlyArray<CodeThread> {
     const writing: CodeThread[] = [];
     for (const active of this.#active.values()) {

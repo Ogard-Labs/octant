@@ -12,10 +12,14 @@ const projectA = decodeProjectId("11111111-1111-4111-8111-111111111111");
 const projectB = decodeProjectId("22222222-2222-4222-8222-222222222222");
 const projectC = decodeProjectId("33333333-3333-4333-8333-333333333333");
 
-function target(projectId: typeof projectA, overrides: Partial<CheckoutFetchTarget> = {}) {
+function target(
+  projectId: typeof projectA,
+  overrides: Partial<CheckoutFetchTarget> = {},
+): CheckoutFetchTarget {
   return {
     projectId,
     checkoutRoot: `/repos/${String(projectId)}`,
+    checkoutId: `checkout-${String(projectId)}`,
     remote: "origin",
     git: "host" as const,
     autoPull: false,
@@ -25,6 +29,7 @@ function target(projectId: typeof projectA, overrides: Partial<CheckoutFetchTarg
 
 const behindFolder: CheckoutFetchFolder = {
   branch: "main",
+  upstreamRemote: "origin",
   defaultBranch: "main",
   clean: true,
   commitsAhead: 0,
@@ -147,6 +152,9 @@ describe("CodeCheckoutFetchCadence", () => {
       { ...behindFolder, commitsAhead: 1 },
       { ...behindFolder, commitsBehind: 0 },
       { ...behindFolder, defaultBranch: undefined },
+      // A fetch of a fork's other remote never moves a branch that tracks origin.
+      { ...behindFolder, upstreamRemote: "upstream" },
+      { ...behindFolder, upstreamRemote: undefined },
     ]) {
       const left = cadence({
         targets: () => [target(projectA, { autoPull: true })],
@@ -156,6 +164,61 @@ describe("CodeCheckoutFetchCadence", () => {
       await left.instance.settled();
       expect(left.pull).not.toHaveBeenCalled();
     }
+  });
+
+  it("fetches the most overdue repository first, so slow ones cannot starve the rest", async () => {
+    const release = new Map<string, () => void>();
+    const fetch = vi.fn(
+      (input: CheckoutFetchTarget) =>
+        new Promise<RemoteFetchResult>((resolve) => {
+          release.set(String(input.projectId), () => resolve({ status: "fetched" }));
+        }),
+    );
+    const now = { ms: 1_000_000 };
+    const { instance } = cadence({
+      targets: () => [target(projectA), target(projectB), target(projectC)],
+      fetch,
+      now,
+    });
+    await instance.pass();
+    expect(fetch.mock.calls.map(([input]) => input.projectId)).toEqual([projectA, projectB]);
+    // A and B finish long after their interval; C has waited since the start.
+    now.ms += 60_000;
+    release.get(String(projectA))?.();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    await instance.pass();
+    expect(fetch.mock.calls.at(-1)?.[0].projectId).toBe(projectC);
+    for (const done of release.values()) done();
+    await instance.settled();
+  });
+
+  it("reads no Project while both fetch slots are busy", async () => {
+    const release: Array<() => void> = [];
+    const targets = vi.fn(() => [target(projectA), target(projectB), target(projectC)]);
+    const { instance } = cadence({
+      targets,
+      fetch: vi.fn(
+        () =>
+          new Promise<RemoteFetchResult>((resolve) => {
+            release.push(() => resolve({ status: "fetched" }));
+          }),
+      ),
+    });
+    await instance.pass();
+    await instance.pass();
+    expect(targets).toHaveBeenCalledTimes(1);
+    for (const done of release.splice(0)) done();
+    await instance.settled();
+  });
+
+  it("leaves the folder for the next fetch while a turn runs in it", async () => {
+    const { instance, log } = cadence({
+      targets: () => [target(projectA, { autoPull: true })],
+      pull: vi.fn(async () => ({ status: "turn-running" as const })),
+    });
+    await instance.pass();
+    await instance.settled();
+    expect(log).toHaveBeenCalledWith(expect.stringContaining("turn-running"));
   });
 
   it("logs a refused auto-pull on the host and leaves the folder as it was", async () => {

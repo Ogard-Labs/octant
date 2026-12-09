@@ -1,6 +1,7 @@
 import type { ProjectId } from "@octant/contracts";
 import {
   BACKGROUND_FETCH_TIME_LIMIT_MS,
+  backgroundFetchIntervalMs,
   backgroundFetchStopReason,
   decideAutoPull,
   decideBackgroundFetch,
@@ -16,6 +17,8 @@ export interface CheckoutFetchTarget {
   readonly projectId: ProjectId;
   /** The Project's own folder, where the fetch and any auto-pull run. */
   readonly checkoutRoot: string;
+  /** The key the person's own Pull of that folder queues under. */
+  readonly checkoutId: string;
   readonly remote: string;
   readonly git: RemoteGit;
   /** The person turned on auto-pull for this Project, or for every Project. */
@@ -25,6 +28,8 @@ export interface CheckoutFetchTarget {
 /** What the Project's own folder showed just after a fetch, for the auto-pull rule. */
 export interface CheckoutFetchFolder {
   readonly branch: string | undefined;
+  /** The remote the branch tracks, when it tracks one. */
+  readonly upstreamRemote: string | undefined;
   readonly defaultBranch: string | undefined;
   readonly clean: boolean | undefined;
   readonly commitsAhead: number | undefined;
@@ -51,7 +56,9 @@ export interface CodeCheckoutFetchCadenceOptions {
     target: CheckoutFetchTarget & { readonly timeoutMs: number },
     folder: CheckoutFetchFolder,
     signal: AbortSignal,
-  ) => Promise<{ readonly status: "applied" | "rejected" | "failed" | "unavailable" }>;
+  ) => Promise<{
+    readonly status: "applied" | "rejected" | "failed" | "unavailable" | "turn-running" | "busy";
+  }>;
   /** Host log for a failed auto-pull; nothing about it is journaled. */
   readonly log?: (message: string) => void;
   readonly clock?: () => number;
@@ -120,30 +127,45 @@ export class CodeCheckoutFetchCadence {
     return undefined;
   }
 
-  /** Start every fetch that is due, up to the host's limit of fetches at once. */
+  /**
+   * Start every fetch that is due, most overdue first, up to the host's limit
+   * of fetches at once. While every slot is busy, or fetch is off, it reads
+   * nothing: the target list walks every Project and thread.
+   */
   async pass(): Promise<void> {
     if (this.#stopped) return;
+    if (this.#inFlight.size >= MAX_CONCURRENT_BACKGROUND_FETCHES) return;
+    const intervalSeconds = this.#options.intervalSeconds();
+    if (backgroundFetchIntervalMs(intervalSeconds) === undefined) return;
     let targets: ReadonlyArray<CheckoutFetchTarget>;
     try {
       targets = await this.#options.targets();
     } catch {
       return;
     }
-    const intervalSeconds = this.#options.intervalSeconds();
+    const nowMs = this.#clock();
     const seen = new Set<string>();
+    const due: Array<{ readonly key: string; readonly target: CheckoutFetchTarget }> = [];
     for (const target of targets) {
       const key = `${target.checkoutRoot}\0${target.remote}`;
       if (seen.has(key)) continue;
       seen.add(key);
       this.#projectOf.set(key, String(target.projectId));
       if (this.#inFlight.has(key)) continue;
-      if (this.#inFlight.size >= MAX_CONCURRENT_BACKGROUND_FETCHES) continue;
       const decision = decideBackgroundFetch({
         intervalSeconds,
         state: this.#states.get(key) ?? {},
-        nowMs: this.#clock(),
+        nowMs,
       });
-      if (decision.kind !== "fetch") continue;
+      if (decision.kind === "fetch") due.push({ key, target });
+    }
+    // Most overdue first, so slow repositories that hold both slots cannot
+    // keep the others from ever being fetched.
+    const lastStarted = (key: string) =>
+      this.#states.get(key)?.lastStartedAtMs ?? Number.NEGATIVE_INFINITY;
+    due.sort((a, b) => lastStarted(a.key) - lastStarted(b.key));
+    for (const { key, target } of due) {
+      if (this.#inFlight.size >= MAX_CONCURRENT_BACKGROUND_FETCHES) break;
       const running = this.#fetch(key, target).finally(() => this.#inFlight.delete(key));
       this.#inFlight.set(key, running);
     }
@@ -181,6 +203,8 @@ export class CodeCheckoutFetchCadence {
       const folder = await this.#options.readFolder(target, signal);
       const decision = decideAutoPull({
         enabled: target.autoPull,
+        remote: target.remote,
+        upstreamRemote: folder?.upstreamRemote,
         branch: folder?.branch,
         defaultBranch: folder?.defaultBranch,
         clean: folder?.clean,

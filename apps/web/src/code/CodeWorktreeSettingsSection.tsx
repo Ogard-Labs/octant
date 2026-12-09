@@ -762,7 +762,7 @@ function WorktreeSettingsControls(
             />
           </SettingRow>
           <SettingRow
-            description="After a background fetch, fast-forward the Project's own folder when it is on the default branch, has no changes and nothing to push."
+            description="After a background fetch, fast-forward the Project folder on its default branch if it is clean with nothing to push."
             focused={props.focusedSetting === "code-auto-pull-default-branch"}
             label="Pull the default branch"
             more="Fast-forward only: a branch that has diverged is left as it is. Worktrees and other branches are never pulled."

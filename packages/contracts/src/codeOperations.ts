@@ -782,7 +782,7 @@ const SwitchGitBranch = Schema.Struct({
  * same name. The host fetches that branch first and refuses a branch that has
  * diverged; it never merges or rebases. Only the person, or a device paired as
  * the person, sends it; no agent tool does. The state token and head bind the
- * pull to the checkout the person saw.
+ * pull to the checkout as it was read when the person clicked.
  */
 const PullGit = Schema.Struct({
   kind: Schema.Literal("pull-git"),

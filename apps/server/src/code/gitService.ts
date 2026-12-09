@@ -788,8 +788,9 @@ export class GitService {
 
   /**
    * Fast-forward the checked-out branch to the remote's branch of the same
-   * name, against the observation the person saw: a changed state token or
-   * head refuses it as stale, and a branch that diverged is left as it was.
+   * name, against the checkout as it was read when the pull was sent: a
+   * changed state token or head refuses it as stale, before the fetch and
+   * again after it, and a branch that diverged is left as it was.
    */
   pull(
     input: {
@@ -803,6 +804,8 @@ export class GitService {
       readonly executionPolicy?: ProviderExecutionPolicy;
       /** The request's live admission, asked again once the queue reaches it. */
       readonly current?: () => boolean;
+      /** The remote branch was fetched just now; the pull does not fetch it again. */
+      readonly fetched?: true;
     },
     signal?: AbortSignal,
   ): Promise<GitServiceResult> {
@@ -819,13 +822,29 @@ export class GitService {
       if (!current.remotes.some((remote) => remote.name === input.remote))
         return { status: "rejected", reason: "remote-unavailable" };
       if (this.#mutation.fastForward === undefined) return { status: "unavailable" };
+      const branch = current.head.name;
       return this.#mutation.fastForward(
         {
           checkoutRoot: current.checkoutRoot,
           remote: input.remote,
-          branch: current.head.name,
+          branch,
+          expectedHeadOid: input.expectedHeadOid,
           git: input.git,
           timeoutMs: input.timeoutMs,
+          ...(input.fetched === true ? { fetched: true as const } : {}),
+          // Read again after the fetch: the token covers the index and the
+          // files as well as the branch and head.
+          stillCurrent: async () => {
+            if (input.current?.() === false) return false;
+            const after = await this.#ready(input.checkoutRoot, signal);
+            return (
+              after !== undefined &&
+              after.stateToken === input.expectedStateToken &&
+              after.head.kind === "branch" &&
+              after.head.name === branch &&
+              after.head.oid === input.expectedHeadOid
+            );
+          },
           ...mutationPolicy(input.executionPolicy),
         },
         signal,

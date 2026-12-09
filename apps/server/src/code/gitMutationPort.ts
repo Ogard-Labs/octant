@@ -17,7 +17,11 @@ import { MAX_CODE_GIT_HUNK_PATCH_BYTES, type ProviderExecutionPolicy } from "@oc
  * stash plainly rather than claiming a complete snapshot it cannot vouch for.
  */
 const MAX_SWITCH_MANIFEST_BYTES = 512 * 1024;
-import { createGitCommandEnvironment, createHostGitEnvironment } from "../gitEnvironmentPort";
+import {
+  createGitCommandEnvironment,
+  createHostGitEnvironment,
+  runHostGit,
+} from "../gitEnvironmentPort";
 import {
   createGitSeatbeltConfinement,
   gitLinkedWorktreeMetadataRules,
@@ -70,6 +74,15 @@ export interface GitMutationDependencies {
     stdin?: string,
   ) => Promise<CommandResult>;
   readonly pathExists: (path: string) => Promise<boolean>;
+  /**
+   * The host's own Git for a fetch or a pull outside Strict, in a session of
+   * its own. Absent, `execFile` runs it (tests that script Git's answers).
+   */
+  readonly execHostGit?: (
+    args: readonly string[],
+    environment: NodeJS.ProcessEnv,
+    signal: AbortSignal,
+  ) => Promise<CommandResult>;
 }
 
 /**
@@ -195,6 +208,7 @@ const liveDependencies: GitMutationDependencies = {
       }
     });
   },
+  execHostGit: runHostGit,
   pathExists: async (path) => {
     try {
       await access(path);
@@ -596,6 +610,13 @@ export class GitMutationPort {
       readonly branch?: string;
       readonly git: RemoteGit;
       readonly timeoutMs: number;
+      /**
+       * The host's own fetch, which nobody asked for: no hook, file monitor
+       * or automatic maintenance the repository names runs from it. The
+       * credential helpers, `core.sshCommand` and URL rewrites stay, because
+       * the fetch cannot reach the remote without them.
+       */
+      readonly background?: true;
     } & GitMutationPolicy,
     signal?: AbortSignal,
   ): Promise<RemoteFetchResult> {
@@ -612,7 +633,11 @@ export class GitMutationPort {
       [
         "-C",
         input.checkoutRoot,
+        ...(input.background === true
+          ? ["-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false"]
+          : []),
         "fetch",
+        ...(input.background === true ? ["--no-auto-maintenance"] : []),
         "--quiet",
         "--no-tags",
         "--no-recurse-submodules",
@@ -642,16 +667,24 @@ export class GitMutationPort {
 
   /**
    * Bring the checkout's branch up to the remote's branch of the same name,
-   * fast-forward only: the branch is fetched first, and a branch that has
-   * diverged is refused and left as it was. It never merges or rebases.
+   * fast-forward only: the branch is fetched first (unless the caller just
+   * fetched it), and a branch that has diverged is refused and left as it
+   * was. It never merges or rebases. The fetch takes network time, and the
+   * person, a terminal or an agent's shell can switch branches meanwhile, so
+   * after it the checkout must still be on `branch` at `expectedHeadOid` and
+   * `stillCurrent` must agree, or nothing moves: otherwise another branch
+   * would be fast-forwarded to this one's remote.
    */
   async fastForward(
     input: {
       readonly checkoutRoot: string;
       readonly remote: string;
       readonly branch: string;
+      readonly expectedHeadOid: string;
       readonly git: RemoteGit;
       readonly timeoutMs: number;
+      readonly fetched?: true;
+      readonly stillCurrent?: () => Promise<boolean>;
     } & GitMutationPolicy,
     signal?: AbortSignal,
   ): Promise<GitMutationResult> {
@@ -662,7 +695,22 @@ export class GitMutationPort {
     const lock = await this.#lockState(input.checkoutRoot, signal, input.executionPolicy);
     if (lock === "failed") return { status: "failed" };
     if (lock === "locked") return { status: "rejected", reason: "index-locked" };
-    const fetched = await this.fetchRemote(input, signal);
+    const fetched =
+      input.fetched === true
+        ? ({ status: "fetched" } as const)
+        : await this.fetchRemote(
+            {
+              checkoutRoot: input.checkoutRoot,
+              remote: input.remote,
+              branch: input.branch,
+              git: input.git,
+              timeoutMs: input.timeoutMs,
+              ...(input.executionPolicy === undefined
+                ? {}
+                : { executionPolicy: input.executionPolicy }),
+            },
+            signal,
+          );
     if (fetched.status === "failed") {
       return fetched.reason === "no-remote-branch"
         ? { status: "rejected", reason: "no-remote-branch" }
@@ -672,10 +720,23 @@ export class GitMutationPort {
               fetched.reason === "auth-failed"
                 ? "The remote refused the credentials Git has for it."
                 : fetched.reason === "timeout"
-                  ? "Fetching the branch took longer than its time limit."
+                  ? `Git did not finish fetching the branch in ${Math.round(input.timeoutMs / 60_000)} minutes, so it was stopped and nothing moved. Pull can be run again.`
                   : "The branch could not be fetched.",
           };
     }
+    if (input.stillCurrent !== undefined && !(await input.stillCurrent()))
+      return { status: "rejected", reason: "stale-state" };
+    const [symbolic, current] = await Promise.all([
+      this.#runRemote(input, ["-C", input.checkoutRoot, "symbolic-ref", "-q", "HEAD"], signal),
+      this.#runRemote(input, ["-C", input.checkoutRoot, "rev-parse", "--verify", "HEAD"], signal),
+    ]);
+    if (
+      symbolic.exitCode !== 0 ||
+      symbolic.stdout.trim() !== `refs/heads/${input.branch}` ||
+      current.exitCode !== 0 ||
+      current.stdout.trim() !== input.expectedHeadOid
+    )
+      return { status: "rejected", reason: "stale-state" };
     const tracking = `refs/remotes/${input.remote}/${input.branch}`;
     const ancestor = await this.#runRemote(
       input,
@@ -702,7 +763,8 @@ export class GitMutationPort {
   /**
    * One Git command of a fetch or a pull, on the Git the caller chose. Host
    * Git keeps the person's configuration and credentials with prompts off,
-   * and stops at `timeoutMs`; confined Git is the ordinary confined run.
+   * in a session of its own whose process group stops at `timeoutMs`;
+   * confined Git is the ordinary confined run under the same deadline.
    * Neither runs on a server Project's folder, which this does not reach yet.
    */
   async #runRemote(
@@ -711,21 +773,32 @@ export class GitMutationPort {
     signal?: AbortSignal,
   ): Promise<CommandResult & { readonly timedOut: boolean }> {
     if (this.#onServer) return { exitCode: 1, stdout: "", stderr: "", timedOut: false };
-    if (input.git === "confined") {
-      return {
-        ...(await this.#run(args, signal, undefined, input.executionPolicy)),
-        timedOut: false,
-      };
-    }
     const timeout = AbortSignal.timeout(input.timeoutMs);
     const combined = signal === undefined ? timeout : AbortSignal.any([signal, timeout]);
     try {
-      const result = await this.#dependencies.execFile(
-        "git",
-        args,
-        createHostGitEnvironment(process.env),
-        combined,
-      );
+      const result =
+        input.git === "confined"
+          ? await this.#run(
+              args,
+              combined,
+              undefined,
+              input.executionPolicy,
+              undefined,
+              undefined,
+              input.timeoutMs,
+            )
+          : this.#dependencies.execHostGit === undefined
+            ? await this.#dependencies.execFile(
+                "git",
+                args,
+                createHostGitEnvironment(process.env),
+                combined,
+              )
+            : await this.#dependencies.execHostGit(
+                args,
+                createHostGitEnvironment(process.env),
+                combined,
+              );
       return { ...result, timedOut: timeout.aborted };
     } catch {
       return { exitCode: 1, stdout: "", stderr: "", timedOut: timeout.aborted };
@@ -1757,13 +1830,14 @@ export class GitMutationPort {
   async #confined(
     parentSignal: AbortSignal | undefined,
     run: (signal: AbortSignal, withinDeadline: () => boolean) => Promise<CommandResult>,
+    timeoutMs: number = this.#commandTimeoutMs,
   ): Promise<CommandResult> {
     const controller = new AbortController();
     const abort = () => controller.abort();
     parentSignal?.addEventListener("abort", abort, { once: true });
     if (parentSignal?.aborted) controller.abort();
-    const deadline = performance.now() + this.#commandTimeoutMs;
-    const timeout = setTimeout(abort, this.#commandTimeoutMs);
+    const deadline = performance.now() + timeoutMs;
+    const timeout = setTimeout(abort, timeoutMs);
     try {
       if (controller.signal.aborted) throw new Error("Git mutation aborted.");
       return await run(
@@ -1853,52 +1927,57 @@ export class GitMutationPort {
     executionPolicy?: ProviderExecutionPolicy,
     stdin?: string,
     beforeLaunch?: () => boolean,
+    timeoutMs?: number,
   ): Promise<CommandResult> {
-    return this.#confined(parentSignal, async (signal, withinDeadline) => {
-      const checkoutRoot = args[0] === "-C" ? args[1] : undefined;
-      if (checkoutRoot === undefined || !isAbsolute(checkoutRoot)) {
-        return { exitCode: 1, stdout: "", stderr: "" };
-      }
-      if (this.#onServer) {
-        if (executionPolicy === "plan") return PLAN_ON_SERVER;
+    return this.#confined(
+      parentSignal,
+      async (signal, withinDeadline) => {
+        const checkoutRoot = args[0] === "-C" ? args[1] : undefined;
+        if (checkoutRoot === undefined || !isAbsolute(checkoutRoot)) {
+          return { exitCode: 1, stdout: "", stderr: "" };
+        }
+        if (this.#onServer) {
+          if (executionPolicy === "plan") return PLAN_ON_SERVER;
+          if (signal.aborted || beforeLaunch?.() === false || !withinDeadline())
+            return { exitCode: 1, stdout: "", stderr: "" };
+          return await this.#dependencies.execFile(
+            "git",
+            args,
+            { ...createGitCommandEnvironment(process.env), ...environment },
+            signal,
+            stdin,
+          );
+        }
+        const launch = prepareGitSeatbeltLaunch({
+          confinement:
+            executionPolicy === "plan"
+              ? planGitMutationConfinement(this.#confinement.confinement)
+              : this.#confinement.confinement,
+          platform: this.#confinement.platform,
+          gitExecutable: this.#confinement.gitExecutable,
+          checkoutRoot,
+          args,
+          temporaryDirectory: this.#confinement.temporaryDirectory,
+          networkEgress: this.#confinement.networkEgress,
+          // Plan is read-only, so it must not receive the out-of-root write
+          // grant either: `planGitMutationConfinement` clears `writeBoundRoot`,
+          // but the launch's own appended rules would otherwise outrank it.
+          writable: executionPolicy !== "plan",
+        });
         if (signal.aborted || beforeLaunch?.() === false || !withinDeadline())
           return { exitCode: 1, stdout: "", stderr: "" };
         return await this.#dependencies.execFile(
-          "git",
-          args,
-          { ...createGitCommandEnvironment(process.env), ...environment },
+          launch.command,
+          launch.args,
+          // The overlay is named by this port, never inherited, so widening it
+          // cannot leak a caller's environment past the allowlist.
+          { ...createGitCommandEnvironment(process.env), ...environment, ...launch.environment },
           signal,
           stdin,
         );
-      }
-      const launch = prepareGitSeatbeltLaunch({
-        confinement:
-          executionPolicy === "plan"
-            ? planGitMutationConfinement(this.#confinement.confinement)
-            : this.#confinement.confinement,
-        platform: this.#confinement.platform,
-        gitExecutable: this.#confinement.gitExecutable,
-        checkoutRoot,
-        args,
-        temporaryDirectory: this.#confinement.temporaryDirectory,
-        networkEgress: this.#confinement.networkEgress,
-        // Plan is read-only, so it must not receive the out-of-root write
-        // grant either: `planGitMutationConfinement` clears `writeBoundRoot`,
-        // but the launch's own appended rules would otherwise outrank it.
-        writable: executionPolicy !== "plan",
-      });
-      if (signal.aborted || beforeLaunch?.() === false || !withinDeadline())
-        return { exitCode: 1, stdout: "", stderr: "" };
-      return await this.#dependencies.execFile(
-        launch.command,
-        launch.args,
-        // The overlay is named by this port, never inherited, so widening it
-        // cannot leak a caller's environment past the allowlist.
-        { ...createGitCommandEnvironment(process.env), ...environment, ...launch.environment },
-        signal,
-        stdin,
-      );
-    });
+      },
+      timeoutMs,
+    );
   }
 }
 

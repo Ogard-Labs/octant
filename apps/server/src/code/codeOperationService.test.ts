@@ -5007,6 +5007,7 @@ describe("CodeOperationService pull", () => {
         cancel: vi.fn(),
         holdsTurn: () => input.runningTurn === true,
         threadsWritingIn: () => [],
+        turnRunningIn: () => input.runningTurn === true,
       },
       evidence: { put: vi.fn(), read: vi.fn(async () => "prompt") } as never,
       events: {
@@ -5054,6 +5055,46 @@ describe("CodeOperationService pull", () => {
       approved.service.execute(ids.window, pullCommand, { initiator: "user" }),
     ).resolves.toMatchObject({ kind: "git-mutation-state", mutation: "pull", state: "completed" });
     expect(approved.pull).toHaveBeenCalledWith(expect.objectContaining({ git: "confined" }));
+  });
+
+  const folderPull = {
+    checkoutId: String(ids.checkout),
+    checkoutRoot: "/tmp/repo",
+    remote: "origin",
+    expectedHeadOid: "a".repeat(40),
+    expectedStateToken: "f".repeat(64),
+    git: "host" as const,
+    timeoutMs: 1_000,
+  };
+
+  it("leaves the Project folder for the next fetch while any turn runs in it", async () => {
+    const { service, pull } = pullFixture({ runningTurn: true, executionPolicy: "plan" });
+    await expect(service.pullProjectFolder(folderPull)).resolves.toEqual({
+      status: "turn-running",
+    });
+    expect(pull).not.toHaveBeenCalled();
+  });
+
+  it("takes the person's Pull queue without fetching again, and refuses the person's Pull while it runs", async () => {
+    const { service, pull } = pullFixture({ strict: false });
+    let finish: (() => void) | undefined;
+    pull.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finish = () => resolve({ status: "applied", oid: "b".repeat(40) });
+        }),
+    );
+    const automatic = service.pullProjectFolder(folderPull);
+    await Promise.resolve();
+    expect(pull).toHaveBeenCalledWith(
+      expect.objectContaining({ checkoutId: String(ids.checkout), fetched: true }),
+    );
+    await expect(
+      service.execute(ids.window, pullCommand, { initiator: "user" }),
+    ).resolves.toMatchObject({ kind: "operation-failed", failure: { category: "conflict" } });
+    await expect(service.pullProjectFolder(folderPull)).resolves.toEqual({ status: "busy" });
+    finish?.();
+    await expect(automatic).resolves.toEqual({ status: "applied" });
   });
 
   it("refuses a pull an agent sends, and any pull in Plan", async () => {
