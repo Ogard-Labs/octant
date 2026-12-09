@@ -522,16 +522,18 @@ Keep the computer awake while agents work`). Changes are journaled with who,
   `/usr/bin/caffeinate -i -w <host pid>`, which ends with the host. On Linux it
   runs `systemd-inhibit --what=sleep --mode=block` around a `cat` that reads a
   pipe, and release closes the pipe. It passes no `--no-ask-password`, which
-  systemd 252 and 255 (Debian 12, Ubuntu 24.04) refuse. The default polkit
-  policy grants a sleep lock to an active local session without asking; a
-  service outside a session has no agent to ask, so logind refuses the lock and
-  the holder reads `unavailable`. The inhibitor's stderr is kept (at most 2 KB)
-  and written to the host's log when a hold fails or ends on its own. Inside WSL (a kernel release naming
+  systemd 252 and 255 (Debian 12, Ubuntu 24.04) refuse. It runs with no
+  terminal and no polkit agent, so nothing can prompt; if logind refuses the
+  lock, `systemd-inhibit` exits and the holder reads `unavailable` and backs
+  off. The inhibitor's stderr, and any stdout it printed before holding, is
+  kept (at most 2 KB each) and written to the host's log when a hold fails or
+  ends on its own. Inside WSL (a kernel release naming
   Microsoft, read from `/proc/sys/kernel/osrelease`, not the environment, since
   a systemd unit lacks the WSL variables) logind cannot keep Windows awake, so
   the host runs the Windows hold through `powershell.exe` by WSL interop on
   `PATH`. On Windows the host runs Windows' own PowerShell by absolute path from
-  `SystemRoot`, which calls `SetThreadExecutionState(ES_CONTINUOUS |
+  `SystemRoot`, with Windows' own system variables (as the full-access shell
+  gets them) and none of Octant's secrets, which calls `SetThreadExecutionState(ES_CONTINUOUS |
 ES_SYSTEM_REQUIRED)` (never `ES_DISPLAY_REQUIRED`), says it holds, and waits
   for the host's process to exit; release ends that PowerShell, and Windows
   drops the hold when it exits, so a host that dies releases it too. Under WSL

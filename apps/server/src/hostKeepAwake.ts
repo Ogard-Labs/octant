@@ -1,4 +1,4 @@
-import { execFile, spawn, type ChildProcess } from "node:child_process";
+import { spawn, type ChildProcess } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { readdir, readFile } from "node:fs/promises";
 import { win32 } from "node:path";
@@ -16,6 +16,7 @@ import {
   type KeepAwakeDemand,
 } from "@octant/domain";
 import type { HostRuntimeServiceMode } from "@octant/host-runtime";
+import { WINDOWS_PROCESS_ENVIRONMENT_NAMES } from "./process/windowsEnvironment";
 
 /** How often the host rereads its running work, as the desktop app polls it. */
 export const HOST_KEEP_AWAKE_CHECK_INTERVAL_MS = 5_000;
@@ -36,8 +37,14 @@ const READY_LINE_TIMEOUT_MS = 15_000;
 /** How long a released Windows hold may take to exit before it is killed. */
 const RELEASE_GRACE_MS = 2_000;
 const BATTERY_READ_TIMEOUT_MS = 10_000;
-/** How much of a failed inhibitor's stderr is kept for the warning. */
+/** How much of a failed inhibitor's stderr, and of its stdout, is kept for the warning. */
 const STDERR_LIMIT_BYTES = 2_048;
+/**
+ * How long after a child exits its last stderr may still arrive. A grandchild
+ * that inherited the pipe (the `cat` under `systemd-inhibit`) can hold it open,
+ * so the exit is not held up longer than this.
+ */
+const EXIT_DRAIN_MS = 500;
 
 /**
  * Whether this host process holds its own keep-awake inhibitor. A host the
@@ -118,45 +125,27 @@ function encodePowerShell(script: string): string {
 
 type Environment = Readonly<Record<string, string | undefined>>;
 
-/** Windows' own PowerShell by absolute path, or `undefined` when `SystemRoot` is not a drive path. */
+/**
+ * Windows' own PowerShell by absolute path, or `undefined` when `SystemRoot`
+ * is not a drive path. Its environment is Windows' own system variables,
+ * copied as the full-access shell copies them, so Octant's broker secrets and
+ * the person's other variables stay out. A narrower set with a replaced
+ * `PSModulePath` never printed within 15 s on the Windows CI runner, where
+ * shells given these variables start in under a second.
+ */
 function windowsPowerShell(environment: Environment):
   | {
       readonly path: string;
       readonly env: Readonly<Record<string, string>>;
     }
   | undefined {
-  const systemRoot = environment.SystemRoot ?? "";
-  if (!/^[A-Za-z]:\\/.test(systemRoot)) return undefined;
-  const system32 = win32.join(systemRoot, "System32");
-  const env: Record<string, string> = {
-    SystemRoot: systemRoot,
-    windir: systemRoot,
-    // `Add-Type` runs the C# compiler, which looks for Windows' own tools on PATH.
-    PATH: [
-      system32,
-      systemRoot,
-      win32.join(system32, "Wbem"),
-      win32.join(system32, "WindowsPowerShell", "v1.0"),
-    ].join(";"),
-    // Only Windows' own modules, so start-up does not search the person's module folders.
-    PSModulePath: win32.join(system32, "WindowsPowerShell", "v1.0", "Modules"),
-  };
-  for (const key of [
-    "TEMP",
-    "TMP",
-    "LOCALAPPDATA",
-    "APPDATA",
-    "USERPROFILE",
-    "SystemDrive",
-    "ProgramData",
-    "ProgramFiles",
-    "PROCESSOR_ARCHITECTURE",
-    "COMPUTERNAME",
-    "USERNAME",
-  ]) {
-    const value = environment[key];
-    if (value !== undefined) env[key] = value;
+  const env: Record<string, string> = {};
+  for (const [key, value] of Object.entries(environment)) {
+    const name = key.toUpperCase();
+    if (value !== undefined && WINDOWS_PROCESS_ENVIRONMENT_NAMES.has(name)) env[name] = value;
   }
+  const systemRoot = env.SYSTEMROOT ?? "";
+  if (!/^[A-Za-z]:\\/.test(systemRoot)) return undefined;
   return {
     path: win32.join(systemRoot, "System32", "WindowsPowerShell", "v1.0", "powershell.exe"),
     env,
@@ -217,12 +206,11 @@ export function keepAwakeInhibitorCommand(
     };
   }
   if (platform === "linux") {
-    // A sleep lock, held while `cat` waits on the pipe. If logind refuses it,
-    // the child exits and the holder tries again. No `--no-ask-password`:
+    // A sleep lock, held while `cat` waits on the pipe. No `--no-ask-password`:
     // systemd 252 and 255 (Debian 12, Ubuntu 24.04) refuse that option and
-    // exit at once. The default polkit policy grants the lock to an active
-    // local session without asking; a service outside a session has no agent
-    // to ask, so logind refuses it rather than prompting.
+    // exit at once. With no terminal and no polkit agent there is nothing to
+    // prompt on; if logind refuses the lock, the child exits and the holder
+    // backs off and tries again.
     return {
       kind: "spawn",
       command: "systemd-inhibit",
@@ -302,6 +290,7 @@ export function createProcessKeepAwakeInhibitor(
         };
         const exited = () => child.exitCode !== null || child.signalCode !== null;
         let stderr = "";
+        let stdout = "";
         child.stderr?.setEncoding("utf8");
         child.stderr?.on("error", () => undefined);
         child.stderr?.on("data", (chunk: string) => {
@@ -309,10 +298,16 @@ export function createProcessKeepAwakeInhibitor(
             stderr = (stderr + chunk).slice(0, STDERR_LIMIT_BYTES);
           }
         });
+        // Reported at once, with whatever the child printed, so a caller that
+        // sees no hold already has the reason.
         const report = (fallback: string) => {
-          const detail = stderr.trim().replace(/\s+/g, " ");
+          const parts = [fallback];
+          const printedErr = stderr.trim().replace(/\s+/g, " ");
+          const printedOut = stdout.trim().replace(/\s+/g, " ");
+          if (printedErr !== "") parts.push(`stderr: ${printedErr}`);
+          if (printedOut !== "") parts.push(`stdout: ${printedOut}`);
           try {
-            reportFailure(detail === "" ? fallback : detail);
+            reportFailure(parts.join("; "));
           } catch {
             // A report is best-effort.
           }
@@ -341,8 +336,7 @@ export function createProcessKeepAwakeInhibitor(
           if (settled) return;
           settled = true;
           release();
-          // The child's last stderr can arrive just after it exits.
-          setImmediate(() => report(fallback));
+          report(fallback);
           resolve(undefined);
         };
         const markHeld = () => {
@@ -359,22 +353,28 @@ export function createProcessKeepAwakeInhibitor(
           }
           if (released || lostReported) return;
           lostReported = true;
-          setImmediate(() => report(fallback));
+          report(fallback);
           onLost();
         };
         child.on("error", (error) => ended(`could not start: ${error.message}`));
-        child.once("exit", (code, signal) =>
-          ended(`exited with ${code === null ? String(signal) : `code ${String(code)}`}`),
-        );
+        child.once("exit", (code, signal) => {
+          const fallback = `exited with ${code === null ? String(signal) : `code ${String(code)}`}`;
+          // Its last stderr can arrive just after it exits; the pipes close once it has.
+          const drained = setTimeout(() => ended(fallback), EXIT_DRAIN_MS);
+          drained.unref?.();
+          child.once("close", () => {
+            clearTimeout(drained);
+            ended(fallback);
+          });
+        });
         child.stdin?.on("error", () => undefined);
         child.stdout?.on("error", () => undefined);
         if (command.readyLine) {
-          let seen = "";
           child.stdout?.setEncoding("utf8");
           child.stdout?.on("data", (chunk: string) => {
             if (held) return;
-            seen += chunk;
-            if (seen.includes("\n")) markHeld();
+            stdout = (stdout + chunk).slice(0, STDERR_LIMIT_BYTES);
+            if (stdout.includes("\n")) markHeld();
           });
           readyTimer = setTimeout(
             () => fail("did not say it held within 15 seconds"),
@@ -388,22 +388,64 @@ export function createProcessKeepAwakeInhibitor(
   };
 }
 
+/**
+ * Runs a short read with stdin closed, so Windows PowerShell never waits on
+ * it, and gives up after the read timeout.
+ */
 function runForText(
   file: string,
   args: ReadonlyArray<string>,
   env?: Readonly<Record<string, string>>,
 ): Promise<string> {
   return new Promise((resolve, reject) => {
-    execFile(
-      file,
-      [...args],
-      {
-        timeout: BATTERY_READ_TIMEOUT_MS,
+    let child: ChildProcess;
+    try {
+      child = spawn(file, [...args], {
+        stdio: ["ignore", "pipe", "pipe"],
+        shell: false,
         windowsHide: true,
-        maxBuffer: 64 * 1024,
         ...(env === undefined ? {} : { env: { ...env } }),
-      },
-      (error, stdout) => (error === null ? resolve(String(stdout)) : reject(error)),
+      });
+    } catch (error) {
+      reject(error);
+      return;
+    }
+    let stdout = "";
+    let stderr = "";
+    let settled = false;
+    const finish = (outcome: () => void) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      outcome();
+    };
+    const timer = setTimeout(() => {
+      child.kill();
+      finish(() =>
+        reject(new Error(`${file} did not answer within ${BATTERY_READ_TIMEOUT_MS} ms`)),
+      );
+    }, BATTERY_READ_TIMEOUT_MS);
+    child.stdout?.setEncoding("utf8");
+    child.stderr?.setEncoding("utf8");
+    child.stdout?.on("error", () => undefined);
+    child.stderr?.on("error", () => undefined);
+    child.stdout?.on("data", (chunk: string) => {
+      if (stdout.length < 64 * 1024) stdout += chunk;
+    });
+    child.stderr?.on("data", (chunk: string) => {
+      stderr = (stderr + chunk).slice(0, STDERR_LIMIT_BYTES);
+    });
+    child.on("error", (error) => finish(() => reject(error)));
+    child.once("close", (code, signal) =>
+      finish(() =>
+        code === 0
+          ? resolve(stdout)
+          : reject(
+              new Error(
+                `${file} exited with ${code === null ? String(signal) : `code ${String(code)}`}: ${stderr.trim()}`,
+              ),
+            ),
+      ),
     );
   });
 }

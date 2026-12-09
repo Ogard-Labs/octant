@@ -340,6 +340,29 @@ describe("the keep-awake inhibitor command", () => {
     expect(keepAwakeInhibitorCommand("freebsd", 1, {}, false)).toEqual({ kind: "unavailable" });
   });
 
+  it("gives Windows PowerShell Windows' own system variables and none of Octant's secrets", () => {
+    const windows = keepAwakeInhibitorCommand(
+      "win32",
+      4242,
+      {
+        SystemRoot: "C:\\Windows",
+        Path: "C:\\Windows\\System32;C:\\Tools",
+        PSModulePath: "C:\\Program Files\\WindowsPowerShell\\Modules",
+        ComSpec: "C:\\Windows\\System32\\cmd.exe",
+        OCTANT_BROKER_TOKEN: "secret",
+        GH_TOKEN: "secret",
+      },
+      false,
+    );
+    if (windows.kind !== "spawn") throw new Error("expected a Windows command");
+    expect(windows.env).toEqual({
+      SYSTEMROOT: "C:\\Windows",
+      PATH: "C:\\Windows\\System32;C:\\Tools",
+      PSMODULEPATH: "C:\\Program Files\\WindowsPowerShell\\Modules",
+      COMSPEC: "C:\\Windows\\System32\\cmd.exe",
+    });
+  });
+
   it("under WSL the hold goes through Windows PowerShell, not logind", () => {
     expect(isWslKernelRelease("5.15.167.4-microsoft-standard-WSL2\n")).toBe(true);
     expect(isWslKernelRelease("4.4.0-19041-Microsoft")).toBe(true);
@@ -374,7 +397,7 @@ describe("the keep-awake inhibitor command", () => {
         {
           kind: "spawn",
           command: "/bin/sh",
-          args: ["-c", "echo 'Failed to inhibit: Access denied' >&2; exit 1"],
+          args: ["-c", "printf 'Loading'; echo 'Failed to inhibit: Access denied' >&2; exit 1"],
           stdin: "pipe",
           readyLine: true,
           release: "close-stdin-then-terminate",
@@ -383,7 +406,10 @@ describe("the keep-awake inhibitor command", () => {
         (detail) => failures.push(detail),
       );
       await expect(inhibitor.acquire(() => undefined)).resolves.toBeUndefined();
-      await vi.waitFor(() => expect(failures).toEqual(["Failed to inhibit: Access denied"]));
+      // Reported before the hold resolves, with everything the child printed.
+      expect(failures).toEqual([
+        "exited with code 1; stderr: Failed to inhibit: Access denied; stdout: Loading",
+      ]);
     },
   );
 
