@@ -3008,6 +3008,7 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
             const expectedRepo = `${primaryGitHub.owner}/${primaryGitHub.repository}`.toLowerCase();
             threadLinks = allThreadLinks.filter(
               (link) =>
+                link.host === primaryGitHub.host &&
                 `${link.repositoryOwner}/${link.repositoryName}`.toLowerCase() === expectedRepo,
             );
           }
