@@ -71,6 +71,8 @@ export function BrowserSurfacePanel(props: BrowserSurfacePanelProps) {
   const { colors } = useTheme();
   const [view, setView] = useState<MobileBrowserSurfaceView | undefined>();
   const [busy, setBusy] = useState(false);
+  // A take-over waits for the agent's running step before the page is held.
+  const [takingOver, setTakingOver] = useState(false);
   const [message, setMessage] = useState<string | undefined>();
   const [frame, setFrame] = useState<{ readonly width: number; readonly height: number }>();
   const [pairedLease, setPairedLease] = useState<MobileBrowserSurfaceView["pairedLease"]>();
@@ -191,6 +193,7 @@ export function BrowserSurfacePanel(props: BrowserSurfacePanelProps) {
   const takeOver = useCallback(async () => {
     if (props.actsAsHostPerson !== true) return;
     setBusy(true);
+    setTakingOver(true);
     setMessage(undefined);
     try {
       const next = await takeOverMobileBrowserSurface({
@@ -212,6 +215,7 @@ export function BrowserSurfacePanel(props: BrowserSurfacePanelProps) {
       );
     } finally {
       setBusy(false);
+      setTakingOver(false);
     }
   }, [props.actsAsHostPerson, props.threadId, props.transport, view?.action?.authority]);
 
@@ -342,8 +346,10 @@ export function BrowserSurfacePanel(props: BrowserSurfacePanelProps) {
 
   const status = view?.status ?? "waiting";
   const unavailable = status === "unavailable";
-  // Login permission belongs to a Work or Code task's page.
-  const savedLoginMode = props.mode === "chat" ? undefined : props.mode;
+  // Login permission belongs to a Work or Code task's page in the desktop's
+  // own Browser: the host has no brokered fill on a headless page.
+  const savedLoginMode =
+    props.mode === "chat" || view?.presentation === "headless" ? undefined : props.mode;
   const canHold =
     props.actsAsHostPerson === true &&
     props.compact === undefined &&
@@ -589,6 +595,11 @@ export function BrowserSurfacePanel(props: BrowserSurfacePanelProps) {
         </Text>
       )}
       {busy ? <ActivityIndicator color={colors.accent} /> : null}
+      {takingOver ? (
+        <Text style={styles.status} testID="mobile-browser-surface-taking-over">
+          Taking over after the agent's current step
+        </Text>
+      ) : null}
       {message === undefined ? null : <Text style={styles.message}>{message}</Text>}
       <Pressable onPress={() => void refresh()} testID="mobile-browser-surface-refresh">
         <Text style={styles.refresh}>Refresh</Text>

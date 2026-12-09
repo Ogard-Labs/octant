@@ -202,6 +202,8 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
   const [scope, setScope] = useState<BrowserThreadScope>();
   const [snapshot, setSnapshot] = useState<BrowserAutomationSnapshot>();
   const [pairedLease, setPairedLease] = useState<BrowserAutomationSnapshot["pairedLease"]>();
+  // A take-over waits for the agent's running step before the page is held.
+  const [takingOver, setTakingOver] = useState(false);
   const [agentRead, setAgentRead] = useState<{
     readonly client: BrowserAutomationClient;
     readonly threadId: string;
@@ -840,21 +842,23 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
   // The person holds the page: every agent Browser call on it is refused until
   // they hand it back. The server decides; this only shows it.
   const personHasPage = activeContext && snapshot?.waitingForPerson === "take-over";
-  const driverLabel = personHasPage
-    ? snapshot?.remoteHolder === undefined
-      ? "You have the page"
-      : `Held from ${snapshot.remoteHolder.deviceName}`
-    : snapshot?.waitingForPerson === "sign-in" && snapshot.remoteHolder !== undefined
-      ? `Held from ${snapshot.remoteHolder.deviceName}`
-      : !nativeContext
-        ? "Preview"
-        : nativeSurface.failed
-          ? "Live page unavailable"
-          : nativeState?.control === "agent"
-            ? "Agent active"
-            : nativeState?.control === "user"
-              ? "You control"
-              : "Shared live page";
+  const driverLabel = takingOver
+    ? "Taking over after the agent's current step"
+    : personHasPage
+      ? snapshot?.remoteHolder === undefined
+        ? "You have the page"
+        : `Held from ${snapshot.remoteHolder.deviceName}`
+      : snapshot?.waitingForPerson === "sign-in" && snapshot.remoteHolder !== undefined
+        ? `Held from ${snapshot.remoteHolder.deviceName}`
+        : !nativeContext
+          ? "Preview"
+          : nativeSurface.failed
+            ? "Live page unavailable"
+            : nativeState?.control === "agent"
+              ? "Agent active"
+              : nativeState?.control === "user"
+                ? "You control"
+                : "Shared live page";
   // While the agent drives a signed-in page the indicator names the profile, so
   // it is plain whose account the agent is acting as.
   const drivenProfile = storedProfileOf(snapshot?.context?.policy.profile);
@@ -1441,6 +1445,7 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
     if (ask === undefined) return;
     const generation = actionScopeGeneration.current;
     localFailure.current = false;
+    if (hold === "take-over") setTakingOver(true);
     try {
       const next = await ask.call(props.client, {
         threadId: activeThreadId,
@@ -1460,6 +1465,8 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
       localFailure.current = true;
       localFailureRevision.current = currentSnapshotRevision.current ?? snapshotRevision(snapshot);
       applyFailure(error, setStatus, setMessage);
+    } finally {
+      if (hold === "take-over") setTakingOver(false);
     }
   }
 
@@ -1989,10 +1996,12 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
   });
   const chromeWidth = useElementWidth(chrome);
   // One predicate for the more menu's Login permission item and the control that
-  // answers it: a live native page or a person-paired device holding the page in
-  // a Work or Code thread has a review to open.
+  // answers it: a live native page or a person-paired device holding a native
+  // page in a Work or Code thread has a review to open. A headless page has no
+  // brokered fill, so the host refuses it there.
   const credentialContext =
-    (nativeContext || pairedLease !== undefined) &&
+    (nativeContext ||
+      (pairedLease !== undefined && snapshot?.context?.presentation !== "headless")) &&
     activeContext &&
     props.client.manageCredentialUse !== undefined &&
     snapshot?.context !== undefined &&

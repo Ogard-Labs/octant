@@ -63,7 +63,12 @@ afterEach(() => {
   document.body.replaceChildren();
 });
 
-function createTransport(options?: { readonly waitingForPerson?: "sign-in" | "take-over" }) {
+function createTransport(options?: {
+  readonly waitingForPerson?: "sign-in" | "take-over";
+  readonly presentation?: "native-live" | "headless";
+  /** Holds the take-over answer until this settles, as the agent's running step does. */
+  readonly takeOverAfter?: Promise<void>;
+}) {
   const sentInputs: Array<unknown> = [];
   const credentialCommands: Array<unknown> = [];
   let handedBack = false;
@@ -87,7 +92,7 @@ function createTransport(options?: { readonly waitingForPerson?: "sign-in" | "ta
       correlationId,
       authority,
       state: "active",
-      presentation: "native-live",
+      presentation: options?.presentation ?? "native-live",
       policy: {
         profileMode: "isolated",
         allowedOrigins: ["https://example.com"],
@@ -125,6 +130,7 @@ function createTransport(options?: { readonly waitingForPerson?: "sign-in" | "ta
         return Response.json(baseSnapshot);
       }
       if (path === "/api/browser/contexts/take-over") {
+        await options?.takeOverAfter;
         return Response.json({
           ...baseSnapshot,
           waitingForPerson: options?.waitingForPerson ?? "take-over",
@@ -325,5 +331,54 @@ describe("BrowserSurfacePanel paired hold", () => {
         mode: "code",
       }),
     );
+  });
+
+  it("holds a headless page from the phone without offering a saved login", async () => {
+    const { transport, emitStream } = createTransport({ presentation: "headless" });
+    const container = await mountPanel({ transport, actsAsHostPerson: true });
+    await act(async () => {
+      container
+        .querySelector('[data-testid="mobile-browser-surface-take-over"]')
+        ?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    });
+    await act(async () => {
+      emitStream({
+        kind: "frame",
+        frameId: 1,
+        documentVersion: "a".repeat(64),
+        viewport: { width: 1280, height: 720 },
+        devicePixelRatio: 1,
+        jpegBase64: "QkJC",
+      });
+      await Promise.resolve();
+    });
+    expect(
+      container.querySelector('[data-testid="mobile-browser-surface-hand-back"]'),
+    ).not.toBeNull();
+    expect(
+      container.querySelector('[data-testid="mobile-browser-surface-saved-login"]'),
+    ).toBeNull();
+  });
+
+  it("says a take-over waits for the agent's current step", async () => {
+    const step = Promise.withResolvers<void>();
+    const { transport } = createTransport({ takeOverAfter: step.promise });
+    const container = await mountPanel({ transport, actsAsHostPerson: true });
+    const note = () =>
+      container.querySelector('[data-testid="mobile-browser-surface-taking-over"]');
+    await act(async () => {
+      container
+        .querySelector('[data-testid="mobile-browser-surface-take-over"]')
+        ?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    });
+    expect(note()?.textContent).toBe("Taking over after the agent's current step");
+    await act(async () => {
+      step.resolve();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    expect(note()).toBeNull();
+    expect(
+      container.querySelector('[data-testid="mobile-browser-surface-hand-back"]'),
+    ).not.toBeNull();
   });
 });
