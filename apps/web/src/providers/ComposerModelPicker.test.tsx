@@ -2,7 +2,6 @@ import { requestThreadControl } from "../composer/threadControlNavigation";
 import {
   ComposerControlProvider,
   useComposerControlRegistry,
-  useComposerControlShortcuts,
 } from "../composer/composerControlShortcuts";
 import { KEYBINDINGS_STORAGE_KEY } from "../keybindings/useKeybindings";
 import {
@@ -911,9 +910,8 @@ describe("ComposerModelPicker", () => {
       { id: "effort", displayName: "Effort", values: ["low", "medium", "high"], value: "medium" },
     ];
 
-    /** The picker inside a composer's surface, with the window chords mounted. */
+    /** The picker inside a composer's surface, which mounts the window chords. */
     function ComposerWithPicker(props: Partial<ComponentProps<typeof ComposerModelPicker>>) {
-      useComposerControlShortcuts(false);
       const root = useRef<HTMLDivElement>(null);
       const registry = useComposerControlRegistry(root);
       return (

@@ -1,5 +1,5 @@
 import { useThreadControlNavigation } from "../composer/threadControlNavigation";
-import { useComposerControl } from "../composer/composerControlShortcuts";
+import { useComposerControl } from "../composer/composerControl";
 import { useKeybindings } from "../keybindings/useKeybindings";
 import type {
   ProviderInstanceId,

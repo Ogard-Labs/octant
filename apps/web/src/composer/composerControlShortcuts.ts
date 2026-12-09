@@ -1,25 +1,25 @@
-import { matchKeybinding, type OctantKeybindingActionId } from "@octant/domain";
-import { createContext, useContext, useEffect, useMemo, useRef, type RefObject } from "react";
+import {
+  matchKeybinding,
+  type OctantKeybindingActionId,
+  type OctantKeybindings,
+} from "@octant/domain";
+import { useEffect, useMemo, type RefObject } from "react";
 import { useKeybindings } from "../keybindings/useKeybindings";
 import { isApplePlatform } from "../platform";
 import { TERMINAL_SURFACE_ATTRIBUTE } from "../shell/terminalSlot";
+import {
+  isWorkspaceCovered,
+  type ComposerControl,
+  type ComposerControlAction,
+  type ComposerControlRegistry,
+} from "./composerControl";
 
-/**
- * The composer controls a window chord reaches: the five pickers, and the two
- * effort steps. A picker's chord only opens it; the person still picks. The
- * effort steps send the command a pick in the Reasoning row sends.
- */
-export type ComposerControl =
-  | "model"
-  | "effort"
-  | "access"
-  | "where"
-  | "branch"
-  | "effort-up"
-  | "effort-down";
-
-/** Answers whether the control acted; a missing, disabled or locked one does not. */
-type ComposerControlAction = () => boolean;
+export {
+  ComposerControlProvider,
+  noteWorkspaceCovered,
+  useComposerControl,
+} from "./composerControl";
+export type { ComposerControl } from "./composerControl";
 
 const CONTROL_OF: Partial<Record<OctantKeybindingActionId, ComposerControl>> = {
   "composer-model-picker": "model",
@@ -67,23 +67,63 @@ function targetComposer(covered: boolean): ComposerEntry | undefined {
   return shown.length === 1 ? shown[0] : undefined;
 }
 
-interface ComposerControlRegistry {
-  readonly register: (control: ComposerControl, action: ComposerControlAction) => () => void;
+let keybindingsNow: OctantKeybindings | undefined;
+
+function onFocusIn(event: FocusEvent): void {
+  const entry = composerHolding(event.target instanceof Element ? event.target : null);
+  if (entry !== undefined) focusedLast = entry;
 }
 
-const ComposerControlContext = createContext<ComposerControlRegistry | undefined>(undefined);
-export const ComposerControlProvider = ComposerControlContext.Provider;
+/**
+ * The window listener for the composer chords, installed once while any
+ * composer is mounted. It skips a press another surface already took (a
+ * paired Browser page prevents what it forwards), one that commits an input
+ * method's text, a held key's repeat, and any press in the code editor or a
+ * terminal, which keep their own keys.
+ */
+function onKeyDown(event: KeyboardEvent): void {
+  if (keybindingsNow === undefined) return;
+  if (event.defaultPrevented || event.isComposing || event.repeat) return;
+  const target = event.target instanceof Element ? event.target : null;
+  if (target?.closest(`.monaco-editor, [${TERMINAL_SURFACE_ATTRIBUTE}]`) != null) return;
+  const actionId = matchKeybinding(keybindingsNow, event, isApplePlatform());
+  const control = actionId === undefined ? undefined : CONTROL_OF[actionId];
+  if (control === undefined) return;
+  const actions = targetComposer(isWorkspaceCovered())?.controls.get(control);
+  for (const action of actions ?? []) {
+    if (action()) {
+      event.preventDefault();
+      return;
+    }
+  }
+}
 
-/** A composer's surface: its root, and the registry its pickers join. */
+/**
+ * A composer's surface: its root, and the registry its pickers join. The
+ * first composer to mount installs the window listener and the last to leave
+ * removes it, so the window carries none of this until a composer is drawn.
+ */
 export function useComposerControlRegistry(
   root: RefObject<HTMLElement | null>,
 ): ComposerControlRegistry {
+  const { keybindings } = useKeybindings();
+  useEffect(() => {
+    keybindingsNow = keybindings;
+  }, [keybindings]);
   const entry = useMemo<ComposerEntry>(() => ({ root, controls: new Map() }), [root]);
   useEffect(() => {
+    if (composers.size === 0) {
+      document.addEventListener("focusin", onFocusIn);
+      window.addEventListener("keydown", onKeyDown);
+    }
     composers.add(entry);
     return () => {
       composers.delete(entry);
       if (focusedLast === entry) focusedLast = undefined;
+      if (composers.size === 0) {
+        document.removeEventListener("focusin", onFocusIn);
+        window.removeEventListener("keydown", onKeyDown);
+      }
     };
   }, [entry]);
   return useMemo(
@@ -100,55 +140,4 @@ export function useComposerControlRegistry(
     }),
     [entry],
   );
-}
-
-/** A picker joins the composer around it, so the chord for `control` reaches it. */
-export function useComposerControl(control: ComposerControl, action: ComposerControlAction): void {
-  const registry = useContext(ComposerControlContext);
-  const latest = useRef(action);
-  latest.current = action;
-  useEffect(() => {
-    if (registry === undefined) return;
-    return registry.register(control, () => latest.current());
-  }, [registry, control]);
-}
-
-/**
- * The window listener for the composer chords, mounted once. It skips a press
- * another surface already took (a paired Browser page prevents what it
- * forwards), one that commits an input method's text, a held key's repeat, and
- * any press in the code editor or a terminal, which keep their own keys.
- * `covered` is the test the reply detail chord uses for a hidden workspace.
- */
-export function useComposerControlShortcuts(covered: boolean): void {
-  const { keybindings } = useKeybindings();
-  const coveredNow = useRef(covered);
-  coveredNow.current = covered;
-  useEffect(() => {
-    function onFocusIn(event: FocusEvent): void {
-      const entry = composerHolding(event.target instanceof Element ? event.target : null);
-      if (entry !== undefined) focusedLast = entry;
-    }
-    function onKeyDown(event: KeyboardEvent): void {
-      if (event.defaultPrevented || event.isComposing || event.repeat) return;
-      const target = event.target instanceof Element ? event.target : null;
-      if (target?.closest(`.monaco-editor, [${TERMINAL_SURFACE_ATTRIBUTE}]`) != null) return;
-      const actionId = matchKeybinding(keybindings, event, isApplePlatform());
-      const control = actionId === undefined ? undefined : CONTROL_OF[actionId];
-      if (control === undefined) return;
-      const actions = targetComposer(coveredNow.current)?.controls.get(control);
-      for (const action of actions ?? []) {
-        if (action()) {
-          event.preventDefault();
-          return;
-        }
-      }
-    }
-    document.addEventListener("focusin", onFocusIn);
-    window.addEventListener("keydown", onKeyDown);
-    return () => {
-      document.removeEventListener("focusin", onFocusIn);
-      window.removeEventListener("keydown", onKeyDown);
-    };
-  }, [keybindings]);
 }

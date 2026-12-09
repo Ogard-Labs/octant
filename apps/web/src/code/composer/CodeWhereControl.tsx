@@ -2,7 +2,7 @@ import { DEFAULT_CODE_NEW_THREAD_WORKSPACE } from "@octant/contracts/projects";
 import type { CodeNewThreadWorkspace } from "@octant/contracts/projects";
 import { Check, ChevronDown, ChevronRight, GitBranch, Worktree } from "../../ui/icons";
 import { createContext, useId, useRef, useState, type ReactNode } from "react";
-import { useComposerControl } from "../../composer/composerControlShortcuts";
+import { useComposerControl } from "../../composer/composerControl";
 import { OctantButton } from "../../ui/base/OctantButton";
 import { OctantDialog } from "../../ui/base/OctantDialog";
 import { OctantPopover } from "../../ui/base/OctantPopover";

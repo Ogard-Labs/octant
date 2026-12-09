@@ -1,6 +1,6 @@
 import type { CodeWorktreeRef } from "@octant/contracts/code";
 import { fireEvent, render, screen } from "@testing-library/react";
-import { useRef, type ReactNode } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { CodeBranchSelector } from "../code/composer/CodeBranchSelector";
 import { CodeWhereControl } from "../code/composer/CodeWhereControl";
@@ -9,11 +9,14 @@ import {
   ComposerControlProvider,
   useComposerControl,
   useComposerControlRegistry,
-  useComposerControlShortcuts,
+  noteWorkspaceCovered,
   type ComposerControl,
 } from "./composerControlShortcuts";
 
-afterEach(() => localStorage.removeItem(KEYBINDINGS_STORAGE_KEY));
+afterEach(() => {
+  localStorage.removeItem(KEYBINDINGS_STORAGE_KEY);
+  noteWorkspaceCovered(false);
+});
 
 const refs: ReadonlyArray<CodeWorktreeRef> = [
   { name: "main", kind: "local", isCurrent: true },
@@ -21,7 +24,7 @@ const refs: ReadonlyArray<CodeWorktreeRef> = [
 ] as never;
 
 function Shortcuts(props: { readonly covered?: boolean }) {
-  useComposerControlShortcuts(props.covered === true);
+  useEffect(() => noteWorkspaceCovered(props.covered === true), [props.covered]);
   return null;
 }
 
