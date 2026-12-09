@@ -573,8 +573,9 @@
     **Submit sign-in form** is a separate explicit action. Only one unambiguous
     top-frame form with fixed username/password fields, HTTPS action, POST
     method and same-tab target is supported. Changed fields, document, owner,
-    profile or item refuse; MFA, CAPTCHA, passkeys and ambiguous forms remain
-    manual.
+    profile or item refuse; MFA, CAPTCHA and ambiguous forms remain manual; a
+    [passkey](browser-profiles.md#passkeys) is finished by the person at the
+    macOS prompt.
     The broker's private consumer resolves only the selected Login item's fixed
     username/password fields from the same versioned result. Values stay in
     host memory between that consumer and the native form effect, never in a

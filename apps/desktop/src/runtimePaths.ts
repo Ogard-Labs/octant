@@ -14,6 +14,8 @@ import {
 import { resolveHostOwningStartup, type HostOwningStartup } from "./nightlyTestData";
 
 export const BROWSER_EDITABLE_PRELOAD_FILENAME = "browserEditablePreload.cjs" as const;
+/** The top-frame bridge to the system passkey sheet, on Stable window pages only. */
+export const BROWSER_PASSKEY_BRIDGE_PRELOAD_FILENAME = "browserPasskeyBridgePreload.cjs" as const;
 export const DESKTOP_PRELOAD_FILENAME = "preload.cjs" as const;
 export const CODE_APPROVAL_PRELOAD_FILENAME = "codeOperationApprovalViewPreload.cjs" as const;
 export const CANVAS_PROTOTYPE_PRELOAD_FILENAME = "canvasPrototypePreload.cjs" as const;

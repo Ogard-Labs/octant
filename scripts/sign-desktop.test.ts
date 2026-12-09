@@ -3,6 +3,7 @@ import { packagedNativePath } from "./desktop-client-runtime";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { desktopIdentity } from "@octant/host-runtime";
 import { describe, expect, it } from "vitest";
 import {
@@ -17,6 +18,7 @@ import {
   findMachOFiles,
   MANAGED_TOOLS_PATH,
   parseNotarizationSubmission,
+  passkeyKeychainGroupFromProfile,
   requireSigned,
   resolveSigningCredentials,
   SANDBOX_SCOPE_SIGNING_PATH,
@@ -28,6 +30,7 @@ import {
   PACKAGED_ARM64_FILES,
   PACKAGED_EXECUTABLE_FILES,
   REQUIRED_DARWIN_HELPER_FILES,
+  resolvePackagePasskeys,
   signPackagedDesktop,
 } from "./package-desktop";
 
@@ -548,5 +551,276 @@ describe("hardened runtime entitlements", () => {
     expect(createNotarizeArgv({ archivePath: "/a/Octant.zip", notaryProfile: "p" })).toContain(
       "json",
     );
+  });
+});
+
+describe("passkey signing", () => {
+  const repositoryRoot = fileURLToPath(new URL("..", import.meta.url));
+  const teamId = "TEAMID1234";
+  const group = `${teamId}.app.octant.desktop.webauthn`;
+  const appPath = "/repo/out/Octant.app";
+
+  /** A profile's entitlements as Apple issues them for Stable's App ID. */
+  const issued = (entitlements: Record<string, unknown>) => ({
+    "com.apple.application-identifier": `${teamId}.app.octant.desktop`,
+    "com.apple.developer.team-identifier": teamId,
+    ...entitlements,
+  });
+
+  /** Signs Stable through the packaging entry point and records every command. */
+  async function sign(input: {
+    readonly profile?: string;
+    readonly profileEntitlements?: unknown;
+    /** The profile's other fields as `plutil` prints them; a fitting Developer ID profile by default. */
+    readonly profileFields?: Partial<
+      Record<"ExpirationDate" | "Platform" | "ProvisionsAllDevices", string>
+    >;
+    /** The profile file's digest at each read; the same file by default. */
+    readonly profileDigests?: ReadonlyArray<string>;
+  }) {
+    const digests = [...(input.profileDigests ?? [])];
+    const argv: string[][] = [];
+    const entitlementsFor = new Map<string, string>();
+    const fields: Record<string, string> = {
+      Entitlements: JSON.stringify(input.profileEntitlements ?? {}),
+      ExpirationDate: "2027-12-09T10:00:00Z",
+      Platform: '["OSX"]',
+      ProvisionsAllDevices: "true",
+      ...input.profileFields,
+    };
+    const run = async (command: ReadonlyArray<string>) => {
+      argv.push([...command]);
+      const flag = command.indexOf("--entitlements");
+      const file = command[flag + 1];
+      const target = command.at(-1);
+      if (flag !== -1 && file !== undefined && target !== undefined)
+        entitlementsFor.set(target, await readFile(file, "utf8"));
+    };
+    const runForOutput = async (command: ReadonlyArray<string>) => {
+      argv.push([...command]);
+      if (command[0] === "/usr/bin/shasum")
+        return {
+          exitCode: 0,
+          stdout: `${digests.shift() ?? "a".repeat(64)}  ${command.at(-1)}\n`,
+          stderr: "",
+        };
+      if (command[0] === "/usr/bin/plutil") {
+        const value = fields[command[2] ?? ""];
+        return value === undefined
+          ? { exitCode: 1, stdout: "", stderr: "No value at that key path" }
+          : { exitCode: 0, stdout: value, stderr: "" };
+      }
+      return {
+        exitCode: 0,
+        stdout: JSON.stringify({ id: "submission-id", status: "Accepted" }),
+        stderr: "",
+      };
+    };
+    const environment = {
+      ...credentials,
+      ...(input.profile === undefined
+        ? {}
+        : { OCTANT_PASSKEY_PROVISIONING_PROFILE: input.profile }),
+    };
+    // Packaging reads the profile once, before staging, and signing reuses it.
+    const passkeys = await resolvePackagePasskeys({
+      environment,
+      identity: desktopIdentity("stable"),
+      run,
+      runForOutput,
+      now: new Date("2026-12-09T00:00:00Z"),
+    });
+    const readsBeforeSigning = argv.length;
+    const refusal = await signPackagedDesktop({
+      repositoryRoot,
+      appPath,
+      environment,
+      run,
+      runForOutput,
+      ...(passkeys === undefined ? {} : { passkeys }),
+    }).then(
+      () => undefined,
+      (error: unknown) => error,
+    );
+    const base = await readFile(join(repositoryRoot, ENTITLEMENTS_PATH), "utf8");
+    return {
+      argv,
+      entitlementsFor,
+      base,
+      passkeys,
+      refusal,
+      signingArgv: argv.slice(readsBeforeSigning),
+    };
+  }
+
+  it("signs exactly as before when no passkey profile is given", async () => {
+    const { argv, entitlementsFor, base } = await sign({});
+
+    expect(argv.some((command) => command[0] === "/usr/bin/security")).toBe(false);
+    expect(argv.some((command) => command[0] === "/bin/cp")).toBe(false);
+    expect(
+      argv.some(
+        (command) =>
+          command.includes("--entitlements") &&
+          !command.includes(join(repositoryRoot, ENTITLEMENTS_PATH)),
+      ),
+    ).toBe(false);
+    for (const text of entitlementsFor.values()) expect(text).toBe(base);
+    expect(entitlementsFor.get(appPath)).toBe(base);
+  });
+
+  it("embeds the profile before signing the app and gives the Keychain group to the app alone", async () => {
+    const { argv, entitlementsFor, base } = await sign({
+      profile: "/secrets/octant.provisionprofile",
+      profileEntitlements: issued({ "keychain-access-groups": [`${teamId}.*`] }),
+    });
+
+    const copy = argv.findIndex(
+      (command) =>
+        command[0] === "/bin/cp" &&
+        command[1] === "/secrets/octant.provisionprofile" &&
+        command[2] === `${appPath}/Contents/embedded.provisionprofile`,
+    );
+    const firstSignature = argv.findIndex((command) => command.includes("--sign"));
+    expect(copy).toBeGreaterThan(-1);
+    expect(copy).toBeLessThan(firstSignature);
+
+    const app = entitlementsFor.get(appPath) ?? "";
+    expect(app).toContain("<key>keychain-access-groups</key>");
+    expect(app).toContain(`<string>${group}</string>`);
+    expect(app).toContain(`<string>${teamId}.app.octant.desktop</string>`);
+    expect(app).toContain("<key>com.apple.developer.team-identifier</key>");
+    for (const key of [
+      "com.apple.security.cs.allow-jit",
+      "com.apple.security.cs.allow-unsigned-executable-memory",
+      "com.apple.security.device.audio-input",
+    ])
+      expect(app).toContain(`<key>${key}</key>`);
+    // Every nested payload keeps the shared file.
+    for (const [target, text] of entitlementsFor) if (target !== appPath) expect(text).toBe(base);
+  });
+
+  it("signs with the passkey signing the manifest was staged from, without reading the profile again", async () => {
+    const { signingArgv, passkeys, entitlementsFor } = await sign({
+      profile: "/secrets/octant.provisionprofile",
+      profileEntitlements: issued({ "keychain-access-groups": [group] }),
+    });
+
+    expect(passkeys?.keychainGroup).toBe(group);
+    expect(signingArgv.some((command) => command[0] === "/usr/bin/security")).toBe(false);
+    expect(signingArgv.some((command) => command[0] === "/usr/bin/plutil")).toBe(false);
+    expect(signingArgv.some((command) => command[0] === "/bin/cp")).toBe(true);
+    expect(entitlementsFor.get(appPath)).toContain(`<string>${group}</string>`);
+  });
+
+  it("refuses to embed a profile file that changed after packaging read it", async () => {
+    const { refusal, signingArgv } = await sign({
+      profile: "/secrets/octant.provisionprofile",
+      profileEntitlements: issued({ "keychain-access-groups": [group] }),
+      profileDigests: ["a".repeat(64), "b".repeat(64)],
+    });
+
+    expect(refusal).toBeInstanceOf(Error);
+    expect(signingArgv.some((command) => command[0] === "/bin/cp")).toBe(false);
+    expect(signingArgv.some((command) => command.includes("--sign"))).toBe(false);
+  });
+
+  it("keeps passkeys off for a profile that has expired, is for another platform, or is not a Developer ID profile", async () => {
+    for (const profileFields of [
+      { ExpirationDate: "2026-12-08T23:59:59Z" },
+      { ExpirationDate: "not a date" },
+      { Platform: '["iOS"]' },
+      { ProvisionsAllDevices: "false" },
+    ]) {
+      const { argv, entitlementsFor, base, passkeys } = await sign({
+        profile: "/secrets/octant.provisionprofile",
+        profileEntitlements: issued({ "keychain-access-groups": [group] }),
+        profileFields,
+      });
+      expect(passkeys).toBe(undefined);
+      expect(argv.some((command) => command[0] === "/bin/cp")).toBe(false);
+      expect(entitlementsFor.get(appPath)).toBe(base);
+    }
+  });
+
+  it("gives Apple's browser passkey entitlement to the app alone, and only when the profile grants it", async () => {
+    const entitlement = "<key>com.apple.developer.web-browser.public-key-credential</key>";
+    const granted = await sign({
+      profile: "/secrets/octant.provisionprofile",
+      profileEntitlements: issued({
+        "keychain-access-groups": [group],
+        "com.apple.developer.web-browser.public-key-credential": true,
+      }),
+    });
+    expect(granted.entitlementsFor.get(appPath)).toContain(entitlement);
+    for (const [target, text] of granted.entitlementsFor)
+      if (target !== appPath) expect(text).not.toContain(entitlement);
+
+    for (const value of [false, "true", undefined]) {
+      const withheld = await sign({
+        profile: "/secrets/octant.provisionprofile",
+        profileEntitlements: issued({
+          "keychain-access-groups": [group],
+          "com.apple.developer.web-browser.public-key-credential": value,
+        }),
+      });
+      expect(withheld.entitlementsFor.get(appPath)).toContain("keychain-access-groups");
+      expect(withheld.entitlementsFor.get(appPath)).not.toContain(entitlement);
+    }
+  });
+
+  it("signs as before and names no Keychain group when the profile does not authorize it", async () => {
+    for (const profileEntitlements of [
+      {},
+      issued({ "keychain-access-groups": ["OTHERTEAM1.*"] }),
+      issued({ "keychain-access-groups": [`${teamId}.app.octant.desktop.other`] }),
+      // A profile for another App ID would stop the signed app from launching.
+      {
+        "com.apple.application-identifier": `${teamId}.app.octant.desktop.nightly`,
+        "com.apple.developer.team-identifier": teamId,
+        "keychain-access-groups": [group],
+      },
+      {
+        "com.apple.application-identifier": `${teamId}.app.octant.desktop`,
+        "com.apple.developer.team-identifier": "OTHERTEAM1",
+        "keychain-access-groups": [group],
+      },
+      { "keychain-access-groups": [group] },
+    ]) {
+      const { argv, entitlementsFor, base } = await sign({
+        profile: "/secrets/octant.provisionprofile",
+        profileEntitlements,
+      });
+      expect(argv.some((command) => command[0] === "/bin/cp")).toBe(false);
+      expect(entitlementsFor.get(appPath)).toBe(base);
+    }
+
+    const app = { teamId, bundleId: "app.octant.desktop" };
+    expect(
+      passkeyKeychainGroupFromProfile(issued({ "keychain-access-groups": [group] }), app),
+    ).toBe(group);
+    expect(passkeyKeychainGroupFromProfile(issued({ "keychain-access-groups": ["*"] }), app)).toBe(
+      group,
+    );
+    expect(
+      passkeyKeychainGroupFromProfile(
+        {
+          "com.apple.application-identifier": `${teamId}.*`,
+          "com.apple.developer.team-identifier": teamId,
+          "keychain-access-groups": [group],
+        },
+        app,
+      ),
+    ).toBe(group);
+    expect(
+      passkeyKeychainGroupFromProfile(issued({ "keychain-access-groups": [group] }), {
+        ...app,
+        teamId: "team",
+      }),
+    ).toBe(undefined);
+    expect(passkeyKeychainGroupFromProfile(issued({ "keychain-access-groups": group }), app)).toBe(
+      undefined,
+    );
+    expect(passkeyKeychainGroupFromProfile(null, app)).toBe(undefined);
   });
 });

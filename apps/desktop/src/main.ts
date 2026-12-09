@@ -112,7 +112,9 @@ import {
   shell,
   systemPreferences,
   Tray,
+  webContents as electronWebContents,
   WebContentsView,
+  webFrameMain,
   type IpcMainInvokeEvent,
   type MenuItemConstructorOptions,
   type WebContents,
@@ -219,6 +221,16 @@ import {
   type BrowserSurfaceViewPort,
   type ReturnTypeOfBrowserSurfaceHost,
 } from "./browserSurfaceHost";
+import {
+  answerPasskeyAccounts,
+  choosePasskeyAccount,
+  passkeyPlatformOptions,
+} from "./browserPasskeyCeremony";
+import {
+  serveSystemPasskeys,
+  browserPageView,
+  systemPasskeyCeremonies,
+} from "./browserSystemPasskeys";
 import { startBrowserRuntimeBroker, type BrowserRuntimeBroker } from "./browserRuntimeBroker";
 import { createBrowserProfileStore } from "./browserProfileStore";
 import {
@@ -368,6 +380,7 @@ import {
   CODE_FILE_HELPER_FILENAME,
   SANDBOX_SCOPE_FILENAME,
   SPEECH_HELPER_FILENAME,
+  BROWSER_PASSKEY_BRIDGE_PRELOAD_FILENAME,
   CODE_APPROVAL_PRELOAD_FILENAME,
   DESKTOP_PRELOAD_FILENAME,
   EXTENSION_BRIDGE_PRELOAD_FILENAME,
@@ -1389,10 +1402,12 @@ function readStoredDesktopBridgeSecret(directory: string): string | undefined {
   }
 }
 
+/** The packaged app's runtime manifest; a development run has none. */
+const packagedRuntimeManifest: unknown = app.isPackaged
+  ? JSON.parse(readFileSync(join(app.getAppPath(), "package.json"), "utf8"))
+  : undefined;
 const applicationIdentity = app.isPackaged
-  ? desktopIdentityForPackage(
-      JSON.parse(readFileSync(join(app.getAppPath(), "package.json"), "utf8")),
-    )
+  ? desktopIdentityForPackage(packagedRuntimeManifest)
   : desktopIdentity("stable");
 app.setName(applicationIdentity.productName);
 isolateEachCanvasFrameDocument(app.commandLine);
@@ -1643,6 +1658,7 @@ let browserRuntimeBroker: BrowserRuntimeBroker | undefined;
 let computerUseService: ComputerUseDesktopService | undefined;
 let managedToolService: ManagedToolService | undefined;
 let browserSurfaceHost: ReturnTypeOfBrowserSurfaceHost | undefined;
+let browserSystemPasskeyCeremonies: ReturnType<typeof systemPasskeyCeremonies> | undefined;
 // Stores, native sessions and their owner survive a backend restart together.
 let browserProfileStore: ReturnType<typeof createBrowserProfileStore> | undefined;
 let browserExtensionPopupHost: ReturnType<typeof createExtensionPopupHost> | undefined;
@@ -1705,6 +1721,47 @@ interface DesktopWindowContext extends DesktopWindowIdentity {
   readonly refreshAuthorityAfterHostRestart: (host: LocalHostDescriptor) => Promise<void>;
 }
 const desktopWindows = createDesktopWindowContextRegistry<BrowserWindow, DesktopWindowContext>();
+
+/**
+ * The passkey account choice on one Browser partition's session. Electron
+ * reports the frame that asked; it is resolved here to the Browser page and,
+ * for a page in a visible Stable window, to that window as the choice's parent.
+ */
+function guardBrowserPasskeys(partition: string): void {
+  answerPasskeyAccounts(session.fromPartition(partition), {
+    pageOf: (frame) => {
+      const live = liveWebFrame(frame);
+      const contents = live === undefined ? null : electronWebContents.fromFrame(live);
+      return contents === null || contents === undefined
+        ? undefined
+        : browserSurfaceHost?.passkeyPageOf(contents.id);
+    },
+    chooseAccount: (request) =>
+      choosePasskeyAccount(request, {
+        windowOf: (windowId) => {
+          const window = desktopWindows
+            .active()
+            .find((context) => context.windowId === windowId)?.window;
+          return window?.isVisible() === true ? window : undefined;
+        },
+        show: (parent, choice) => {
+          const options = { ...choice, buttons: [...choice.buttons], type: "none" as const };
+          return parent === undefined
+            ? dialog.showMessageBox(options)
+            : dialog.showMessageBox(parent, options);
+        },
+      }),
+  });
+}
+
+/** Electron's frame, looked up again by its ids so a gone frame reads as gone. */
+function liveWebFrame(frame: unknown) {
+  if (typeof frame !== "object" || frame === null) return undefined;
+  const { processId, routingId } = frame as { processId?: unknown; routingId?: unknown };
+  return typeof processId === "number" && typeof routingId === "number"
+    ? webFrameMain.fromId(processId, routingId)
+    : undefined;
+}
 /**
  * The unsaved-Files close exchange every owned window shares. Ordinary window
  * closes ask the window's own renderer; an interactive Quit asks every window
@@ -2258,6 +2315,8 @@ async function startDesktopOwnedHost(): Promise<LocalHostDescriptor> {
       isOwnerWindowAvailable: (windowId) =>
         desktopWindows.hasWindowId(windowId) || nightlyWindowLeases?.hasWindow(windowId) === true,
       isEmbeddedOwner: (windowId) => nightlyWindowLeases?.hasWindow(windowId) === true,
+      // macOS only: elsewhere Chromium hands passkeys to the system itself.
+      ...(process.platform === "darwin" ? { guardPasskeySession: guardBrowserPasskeys } : {}),
       clipboard: { writeText: (text) => clipboard.writeText(text) },
       createView: (options) => {
         const stored = storedBrowserProfileOfPartitionFolder(
@@ -2265,14 +2324,46 @@ async function startDesktopOwnedHost(): Promise<LocalHostDescriptor> {
         );
         if (stored?.kind === "account" && !profileStore.hasAccountProfile(stored.profileId))
           throw new Error("The named account profile is not registered on this host.");
-        if (
-          options.owner.kind === "execution" ||
-          nightlyWindowLeases?.hasWindow(options.owner.windowId) === true
-        )
+        const pageView = browserPageView({
+          manifest: packagedRuntimeManifest,
+          platform: process.platform,
+          owner: options.owner.kind === "execution" ? "execution" : "window",
+          shownInNightly:
+            options.owner.kind !== "execution" &&
+            nightlyWindowLeases?.hasWindow(options.owner.windowId) === true,
+        });
+        if (pageView.kind === "offscreen" || options.owner.kind === "execution")
           return createOffscreenBrowserSurface(options);
-        return new WebContentsView({
-          webPreferences: { partition: options.partition, ...options.webPreferences },
-        }) as unknown as BrowserSurfaceViewPort;
+        const windowId = options.owner.windowId;
+        // A Stable window's page in an entitled macOS build: its top frame
+        // (subframes run no preload) gets the bridge to the system sheet.
+        const systemPasskeys = pageView.systemPasskeys;
+        const view = new WebContentsView({
+          webPreferences: {
+            partition: options.partition,
+            ...options.webPreferences,
+            ...(systemPasskeys
+              ? {
+                  preload: resolve(
+                    dirname(fileURLToPath(import.meta.url)),
+                    BROWSER_PASSKEY_BRIDGE_PRELOAD_FILENAME,
+                  ),
+                }
+              : {}),
+          },
+        });
+        if (systemPasskeys) {
+          const stopServing = serveSystemPasskeys(view.webContents, {
+            windowOf: () =>
+              desktopWindows
+                .active()
+                .find((context) => context.windowId === windowId)
+                ?.window.getNativeWindowHandle(),
+            ceremonies: (browserSystemPasskeyCeremonies ??= systemPasskeyCeremonies()),
+          });
+          view.webContents.once("destroyed", stopServing);
+        }
+        return view as unknown as BrowserSurfaceViewPort;
       },
     });
     const surfaceHost = browserSurfaceHost;
@@ -6370,6 +6461,11 @@ function startDesktopInstance(): void {
   void app
     .whenReady()
     .then(async () => {
+      // Touch ID with Octant's Keychain group alone, and only in a macOS build
+      // signed with that group; without the call no platform passkey request
+      // is served.
+      const passkeys = passkeyPlatformOptions(packagedRuntimeManifest, process.platform);
+      if (passkeys !== undefined) app.configureWebAuthn(passkeys);
       systemShuttingDown = watchSystemShutdown({
         powerMonitor,
         onSessionEnd: (listener) =>

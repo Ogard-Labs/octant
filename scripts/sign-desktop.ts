@@ -19,7 +19,8 @@ import {
   DESKTOP_NODE_RUNTIME_NAME,
 } from "../apps/desktop/src/runtimePaths";
 import { packagedNativePath } from "./desktop-client-runtime";
-import { open, readdir } from "node:fs/promises";
+import { mkdtemp, open, readFile, readdir, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
 export const ENTITLEMENTS_PATH = "apps/desktop/resources/entitlements.plist";
@@ -50,6 +51,7 @@ export const SIGNING_ORDER = [
   "Contents/Resources/native/octant-window-glass.node",
   "Contents/Resources/app/apps/desktop/node_modules/@trycua/cua-driver-darwin-arm64/libcua_driver_sdk.dylib",
   "Contents/Resources/app/apps/desktop/node_modules/@trycua/cua-driver-darwin-arm64/cua_driver_node_runtime.node",
+  "Contents/Resources/app/apps/desktop/node_modules/objc-js/prebuilds/darwin-arm64/node.napi.armv8.node",
   "Contents/Resources/app/apps/server/node_modules/better-sqlite3/build/Release/better_sqlite3.node",
   "Contents/Resources/app/apps/server/node_modules/node-pty/build/Release/pty.node",
   "Contents/Resources/app/apps/server/node_modules/node-pty/build/Release/spawn-helper",
@@ -151,6 +153,12 @@ export interface SigningCredentials {
   /** A `notarytool` keychain profile the maintainer stored ahead of time. */
   readonly notaryProfile: string;
   readonly teamId: string;
+  /**
+   * The Developer ID provisioning profile that authorizes Octant's passkey
+   * Keychain group, as a file path. Optional: without it Stable signs exactly
+   * as before and serves no passkeys.
+   */
+  readonly passkeyProfile?: string;
 }
 
 export type SigningCredentialsResolution =
@@ -162,6 +170,9 @@ export const SIGNING_ENVIRONMENT_VARIABLES = [
   "OCTANT_NOTARY_PROFILE",
   "OCTANT_SIGNING_TEAM_ID",
 ] as const;
+
+/** Optional; see `SigningCredentials.passkeyProfile`. */
+export const PASSKEY_PROFILE_ENVIRONMENT_VARIABLE = "OCTANT_PASSKEY_PROVISIONING_PROFILE";
 
 /**
  * Read signing credentials from the environment, reporting exactly what is
@@ -178,12 +189,14 @@ export function resolveSigningCredentials(
   const read = (name: string): string => (environment[name] ?? "").trim();
   const missing = SIGNING_ENVIRONMENT_VARIABLES.filter((name) => read(name) === "");
   if (missing.length > 0) return { kind: "absent", missing };
+  const passkeyProfile = read(PASSKEY_PROFILE_ENVIRONMENT_VARIABLE);
   return {
     kind: "available",
     credentials: {
       identity: read("OCTANT_SIGNING_IDENTITY"),
       notaryProfile: read("OCTANT_NOTARY_PROFILE"),
       teamId: read("OCTANT_SIGNING_TEAM_ID"),
+      ...(passkeyProfile === "" ? {} : { passkeyProfile }),
     },
   };
 }
@@ -278,6 +291,281 @@ export function createArchiveArgv(input: {
   ];
 }
 
+/**
+ * Where macOS looks for the profile that authorizes a provisioning-backed
+ * entitlement. Without it macOS ignores `keychain-access-groups`, or refuses
+ * to launch an app that claims the group.
+ */
+export const EMBEDDED_PROVISIONING_PROFILE_PATH = "Contents/embedded.provisionprofile";
+
+/** Decode a provisioning profile's signed envelope into its plist. */
+export function createProvisioningProfileDecodeArgv(input: {
+  readonly profilePath: string;
+  readonly outputPath: string;
+}): ReadonlyArray<string> {
+  return ["/usr/bin/security", "cms", "-D", "-i", input.profilePath, "-o", input.outputPath];
+}
+
+/** Reads one top-level field of a decoded profile onto standard output. */
+export function createProfileFieldArgv(
+  plistPath: string,
+  key: "Entitlements" | "ExpirationDate" | "Platform" | "ProvisionsAllDevices",
+  format: "json" | "raw",
+): ReadonlyArray<string> {
+  return ["/usr/bin/plutil", "-extract", key, format, "-o", "-", plistPath];
+}
+
+/**
+ * True for a Developer ID profile for macOS that has not expired. macOS
+ * refuses to launch an app whose embedded profile has expired, names another
+ * platform, or lists devices (a development profile), so a profile like that
+ * would turn a signed release into one that never opens.
+ */
+export function passkeyProfileFits(
+  profile: {
+    /** `ExpirationDate` as `plutil -extract … raw` prints it (ISO 8601). */
+    readonly expiration: string;
+    /** `Platform`, as JSON. */
+    readonly platforms: unknown;
+    /** `ProvisionsAllDevices` as `plutil -extract … raw` prints it. */
+    readonly allDevices: string;
+  },
+  now: Date,
+): boolean {
+  const expires = Date.parse(profile.expiration.trim());
+  return (
+    Number.isFinite(expires) &&
+    expires > now.getTime() &&
+    Array.isArray(profile.platforms) &&
+    profile.platforms.includes("OSX") &&
+    profile.allDevices.trim() === "true"
+  );
+}
+
+export function createCopyArgv(input: {
+  readonly from: string;
+  readonly to: string;
+}): ReadonlyArray<string> {
+  return ["/bin/cp", input.from, input.to];
+}
+
+/** The profile file's SHA-256, as `shasum` prints it (`<hex>  <path>`). */
+export function createProfileDigestArgv(profilePath: string): ReadonlyArray<string> {
+  return ["/usr/bin/shasum", "-a", "256", profilePath];
+}
+
+async function profileDigest(
+  runForOutput: CommandOutputRunner,
+  profilePath: string,
+): Promise<string | undefined> {
+  const read = await runForOutput(createProfileDigestArgv(profilePath));
+  const digest = read.exitCode === 0 ? read.stdout.trim().split(/\s+/)[0] : undefined;
+  return digest !== undefined && /^[0-9a-f]{64}$/.test(digest) ? digest : undefined;
+}
+
+/** Octant's own passkey Keychain group for a team and bundle. */
+function passkeyKeychainGroup(app: { readonly teamId: string; readonly bundleId: string }) {
+  return `${app.teamId}.${app.bundleId}.webauthn`;
+}
+
+const TEAM_ID = /^[A-Z0-9]{10}$/;
+
+/** True when a profile entry names the value exactly or by a prefix ending in `*`. */
+function profileEntryCovers(entry: unknown, value: string): boolean {
+  return (
+    typeof entry === "string" &&
+    (entry === value || (entry.endsWith("*") && value.startsWith(entry.slice(0, -1))))
+  );
+}
+
+/**
+ * The Keychain group passkeys are kept in, when the profile authorizes it,
+ * or undefined. A profile lists groups exactly or by a prefix ending in `*`.
+ * The profile must also be issued to this team and this App ID: macOS refuses
+ * to launch an app whose embedded profile names another one, so a profile
+ * for a different App ID would turn a signed release into one that never opens.
+ */
+export function passkeyKeychainGroupFromProfile(
+  entitlements: unknown,
+  app: { readonly teamId: string; readonly bundleId: string },
+): string | undefined {
+  if (!TEAM_ID.test(app.teamId) || typeof entitlements !== "object" || entitlements === null)
+    return undefined;
+  const profile = entitlements as {
+    readonly "keychain-access-groups"?: unknown;
+    readonly "com.apple.application-identifier"?: unknown;
+    readonly "com.apple.developer.team-identifier"?: unknown;
+  };
+  if (profile["com.apple.developer.team-identifier"] !== app.teamId) return undefined;
+  if (
+    !profileEntryCovers(
+      profile["com.apple.application-identifier"],
+      `${app.teamId}.${app.bundleId}`,
+    )
+  )
+    return undefined;
+  const listed = profile["keychain-access-groups"];
+  if (!Array.isArray(listed)) return undefined;
+  const group = passkeyKeychainGroup(app);
+  return listed.some((entry: unknown) => profileEntryCovers(entry, group)) ? group : undefined;
+}
+
+/** Apple's entitlement for a browser that asks for passkeys on a site's behalf. */
+export const BROWSER_PASSKEY_ENTITLEMENT = "com.apple.developer.web-browser.public-key-credential";
+
+/** True only when the profile grants Apple's browser passkey entitlement. */
+export function browserPasskeysGrantedByProfile(entitlements: unknown): boolean {
+  return (
+    typeof entitlements === "object" &&
+    entitlements !== null &&
+    (entitlements as { readonly [BROWSER_PASSKEY_ENTITLEMENT]?: unknown })[
+      BROWSER_PASSKEY_ENTITLEMENT
+    ] === true
+  );
+}
+
+/**
+ * The app bundle's own entitlements when it keeps passkeys: the shared file's
+ * keys plus the application and team identifiers and the one Keychain group.
+ * Nested payloads keep the shared file; only the app reads the Keychain.
+ */
+export function createPasskeyEntitlements(
+  baseText: string,
+  app: {
+    readonly teamId: string;
+    readonly bundleId: string;
+    readonly keychainGroup: string;
+    /** Apple's browser passkey entitlement, only when the profile grants it. */
+    readonly browserPasskeys?: boolean;
+  },
+): string {
+  const close = baseText.lastIndexOf("</dict>");
+  if (close === -1) throw new Error("The entitlements file has no top-level dict.");
+  const keys = [
+    "    <!-- Passkeys: added for the app bundle alone, from the provisioning profile. -->",
+    "    <key>com.apple.application-identifier</key>",
+    `    <string>${app.teamId}.${app.bundleId}</string>`,
+    "    <key>com.apple.developer.team-identifier</key>",
+    `    <string>${app.teamId}</string>`,
+    "    <key>keychain-access-groups</key>",
+    "    <array>",
+    `      <string>${app.keychainGroup}</string>`,
+    "    </array>",
+    ...(app.browserPasskeys === true
+      ? [`    <key>${BROWSER_PASSKEY_ENTITLEMENT}</key>`, "    <true/>"]
+      : []),
+  ];
+  const line = baseText.lastIndexOf("\n", close) + 1;
+  return `${baseText.slice(0, line)}${keys.join("\n")}\n${baseText.slice(line)}`;
+}
+
+/** What a Stable build signed for passkeys carries. */
+export interface PasskeySigning {
+  readonly profilePath: string;
+  /**
+   * The SHA-256 of the profile file that was checked. Signing copies the file
+   * into the app only while it still has this digest, so the embedded profile
+   * is the one the manifest was written for.
+   */
+  readonly profileSha256: string;
+  readonly keychainGroup: string;
+  /** The profile grants Apple's browser passkey entitlement: system passkeys are served. */
+  readonly systemPasskeys: boolean;
+}
+
+export type PasskeySigningResolution =
+  | { readonly kind: "on"; readonly signing: PasskeySigning }
+  | {
+      readonly kind: "off";
+      readonly reason:
+        | "no-profile"
+        | "not-stable"
+        | "profile-unreadable"
+        | "profile-unfit"
+        | "not-authorized";
+    };
+
+/**
+ * Read the passkey profile with macOS's own tools and decide whether this
+ * Stable build keeps passkeys. Off is the answer for every doubt: the build
+ * then signs as before and its manifest names no group.
+ */
+export async function resolvePasskeySigning(input: {
+  readonly credentials: SigningCredentials;
+  readonly identity: DesktopIdentity;
+  readonly run: CommandRunner;
+  readonly runForOutput: CommandOutputRunner;
+  readonly now?: Date;
+}): Promise<PasskeySigningResolution> {
+  const profilePath = input.credentials.passkeyProfile;
+  if (profilePath === undefined) return { kind: "off", reason: "no-profile" };
+  if (input.identity.flavor !== "stable") return { kind: "off", reason: "not-stable" };
+  const directory = await mkdtemp(join(tmpdir(), "octant-passkey-profile-"));
+  try {
+    const decoded = join(directory, "profile.plist");
+    let entitlements: unknown;
+    let fits: boolean;
+    let profileSha256: string | undefined;
+    try {
+      profileSha256 = await profileDigest(input.runForOutput, profilePath);
+      if (profileSha256 === undefined) return { kind: "off", reason: "profile-unreadable" };
+      await input.run(createProvisioningProfileDecodeArgv({ profilePath, outputPath: decoded }));
+      const field = async (
+        key: Parameters<typeof createProfileFieldArgv>[1],
+        format: Parameters<typeof createProfileFieldArgv>[2],
+      ): Promise<string | undefined> => {
+        const read = await input.runForOutput(createProfileFieldArgv(decoded, key, format));
+        return read.exitCode === 0 ? read.stdout : undefined;
+      };
+      const read = await field("Entitlements", "json");
+      if (read === undefined) return { kind: "off", reason: "profile-unreadable" };
+      entitlements = JSON.parse(read);
+      const platforms = await field("Platform", "json");
+      fits = passkeyProfileFits(
+        {
+          expiration: (await field("ExpirationDate", "raw")) ?? "",
+          platforms: platforms === undefined ? undefined : JSON.parse(platforms),
+          allDevices: (await field("ProvisionsAllDevices", "raw")) ?? "",
+        },
+        input.now ?? new Date(),
+      );
+    } catch {
+      return { kind: "off", reason: "profile-unreadable" };
+    }
+    if (!fits) return { kind: "off", reason: "profile-unfit" };
+    const keychainGroup = passkeyKeychainGroupFromProfile(entitlements, {
+      teamId: input.credentials.teamId,
+      bundleId: input.identity.bundleId,
+    });
+    return keychainGroup === undefined
+      ? { kind: "off", reason: "not-authorized" }
+      : {
+          kind: "on",
+          signing: {
+            profilePath,
+            profileSha256,
+            keychainGroup,
+            systemPasskeys: browserPasskeysGrantedByProfile(entitlements),
+          },
+        };
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+}
+
+/** The one line a build prints when a passkey profile was given but is not used. */
+export function passkeysOffMessage(resolution: PasskeySigningResolution): string | undefined {
+  if (resolution.kind === "on" || resolution.reason === "no-profile") return undefined;
+  const why = {
+    "not-stable": "only Stable keeps passkeys",
+    "profile-unreadable": "the provisioning profile could not be read",
+    "profile-unfit":
+      "the provisioning profile has expired, is not for macOS, or is not a Developer ID profile",
+    "not-authorized": "the provisioning profile does not authorize Octant's Keychain group",
+  }[resolution.reason];
+  return `Passkeys are off in this build: ${why}.`;
+}
+
 export type CommandRunner = (argv: ReadonlyArray<string>) => Promise<void>;
 export interface CommandOutput {
   readonly exitCode: number;
@@ -327,11 +615,60 @@ export async function signAndNotarizeDesktop(input: {
   readonly archivePath: string;
   readonly credentials: SigningCredentials;
   readonly identity?: DesktopIdentity;
+  /** Stable only; absent, the app is signed exactly as before. */
+  readonly passkeys?: PasskeySigning;
   readonly run: CommandRunner;
   readonly runForOutput: CommandOutputRunner;
 }): Promise<void> {
-  const entitlements = resolve(input.repositoryRoot, ENTITLEMENTS_PATH);
   const identity = input.identity ?? desktopIdentity("stable");
+  if (input.passkeys !== undefined && identity.flavor !== "stable")
+    throw new Error("Only Stable keeps passkeys.");
+  const temporary =
+    input.passkeys === undefined
+      ? undefined
+      : await mkdtemp(join(tmpdir(), "octant-passkey-entitlements-"));
+  try {
+    await signAndNotarizeBundle(input, identity, temporary);
+  } finally {
+    if (temporary !== undefined) await rm(temporary, { recursive: true, force: true });
+  }
+}
+
+async function signAndNotarizeBundle(
+  input: Parameters<typeof signAndNotarizeDesktop>[0],
+  identity: DesktopIdentity,
+  temporary: string | undefined,
+): Promise<void> {
+  const entitlements = resolve(input.repositoryRoot, ENTITLEMENTS_PATH);
+  // The app bundle alone gets the passkey keys; the profile that authorizes
+  // them is in place before anything is sealed.
+  let appEntitlements = entitlements;
+  if (input.passkeys !== undefined && temporary !== undefined) {
+    if (
+      (await profileDigest(input.runForOutput, input.passkeys.profilePath)) !==
+      input.passkeys.profileSha256
+    )
+      throw new Error(
+        "The passkey provisioning profile changed after packaging read it. Package again.",
+      );
+    await input.run(
+      createCopyArgv({
+        from: input.passkeys.profilePath,
+        to: `${input.appPath}/${EMBEDDED_PROVISIONING_PROFILE_PATH}`,
+      }),
+    );
+    appEntitlements = join(temporary, "entitlements.plist");
+    await writeFile(
+      appEntitlements,
+      createPasskeyEntitlements(await readFile(entitlements, "utf8"), {
+        teamId: input.credentials.teamId,
+        bundleId: identity.bundleId,
+        keychainGroup: input.passkeys.keychainGroup,
+        browserPasskeys: input.passkeys.systemPasskeys,
+      }),
+      "utf8",
+    );
+  }
   // Both apps carry the worker runtime; it is signed before the app that seals it.
   {
     const runtime = `${input.appPath}/${DESKTOP_NODE_RUNTIME_APP}`;
@@ -394,7 +731,7 @@ export async function signAndNotarizeDesktop(input: {
     createCodesignArgv({
       identity: input.credentials.identity,
       target: input.appPath,
-      entitlements,
+      entitlements: appEntitlements,
     }),
   );
   await input.run(createVerifyArgv(input.appPath));

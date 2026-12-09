@@ -63,7 +63,7 @@ The former decision archive is history in `docs/legacy/` and has no authority.
 | [Start screen](#start-screen)                                                         | 5         | 4       | 1            | 0                   |
 | [Canvas](#canvas)                                                                     | 12        | 7       | 5            | 0                   |
 | [Artifact sync](#artifact-sync)                                                       | 5         | 5       | 0            | 0                   |
-| [Browser](#browser)                                                                   | 11        | 8       | 3            | 0                   |
+| [Browser](#browser)                                                                   | 12        | 8       | 4            | 0                   |
 | [Provider runtimes](#provider-runtimes)                                               | 7         | 5       | 1            | 1                   |
 | [Model endpoints and organization sign-in](#model-endpoints-and-organization-sign-in) | 6         | 4       | 2            | 0                   |
 | [Outside provider drivers](#outside-provider-drivers)                                 | 4         | 3       | 1            | 0                   |
@@ -73,7 +73,7 @@ The former decision archive is history in `docs/legacy/` and has no authority.
 | [Disposable desktops](#disposable-desktops)                                           | 4         | 1       | 3            | 0                   |
 | [Bots](#bots)                                                                         | 1         | 0       | 1            | 0                   |
 | [To-dos](#to-dos)                                                                     | 1         | 1       | 0            | 0                   |
-| **All areas**                                                                         | **334**   | **234** | **97**       | **3**               |
+| **All areas**                                                                         | **335**   | **234** | **98**       | **3**               |
 
 ## Principles and hard lines
 
@@ -3723,7 +3723,7 @@ The agent's Browser tool reads a page as an outline with element refs and acts b
 - `sign-in` hands the page to the person with no expiry and widens no origin approval. Routine, subagent, terminal-grant and restricted device turns are refused it.
 - A window or Full device manages flows; a routine may run but not save one. Flows are never exported or synced.
 - The person's input reaches the page while the agent acts and is never dropped. **Take over** gives the person the page until **Hand back** or the agent's next call (maintainer decision, 2026-11-17).
-- No password saving.
+- No password saving. A passkey a site makes lives in macOS (Octant's Keychain group or the system's passkeys), never in Octant's storage ([Passkeys in the Browser](#passkeys-in-the-browser)).
 - The bounded script operation runs in Work and Code at Full access (maintainer request, 2026-11-12); below it a local Code or Work task asks for one exact-source permission, never remembered. Plan and credential fields refuse.
 - An address the person types, at a window or a Full device, is their own browsing: its redirects are followed, a site a redirect reaches outside the approved origins shows only to the person, and the agent gains nothing there. A restricted or hub-introduced device's navigation keeps the approved-origin rule (maintainer decision, 2026-11-26). The headless Browser holds the typed sites (maintainer decision, 2026-11-17).
 - A site the person types that the page does not admit joins that page's own sites, checked on the server, so the address loads in the same page; the agent may then act there, with a Project or Personal page's sign-in and no site approval. A redirect's final site is never added. A headless page that accepts a local server's own certificate gains no site; there the address replaces the page in the same tab, without the certificate exception (maintainer decision, 2026-12-04).
@@ -3846,6 +3846,18 @@ At a desktop window the person finds text on their Browser page and zooms it in,
 - A maintainer live check is still owed: in the packaged app on macOS and Windows, find and zoom from More and from the chords inside a page, the View menu's zoom with the page not focused, Pick element at 150%, and a phone's tap on a zoomed page.
 
 Status: Built. Since: 2026-12-07. Detail: [Workspace: Browser toolbar](workspace.md#browser-toolbar).
+
+### Passkeys in the Browser
+
+On macOS a site signs in with a passkey on any Browser page, whoever drives the page; a prompt macOS owns is the person's consent: Touch ID or the login password for Octant's group, and the system passkey sheet (Touch ID, the login password, a security key or a phone) for the system's passkeys (maintainer decisions, 2026-12-07).
+
+- No card, ask or closed-list entry at any guardrail level, and no check on who drives the page. No passkey, account or site is journaled, logged or shown to an agent.
+- Octant's Keychain group serves every Browser page with Touch ID once a signed Stable build's provisioning profile authorizes it; only Browser sessions get the account choice, so Octant's own window cancels a discoverable sign-in.
+- Where the profile grants Apple's browser passkey entitlement, a Stable window's top page uses the system passkey sheet through a top-frame bridge the main process admits; other frames and Nightly-shown pages keep Octant's group. The admission rules mirror the browser's and the WebAuthn standard's own and add no Octant limit.
+- macOS only; Windows leaves passkeys to the system. Clearing a profile may leave its passkeys in the Keychain.
+- Not built: turning it on in a release, which waits for the maintainer's provisioning profile, Apple's entitlement and live checks; removing a profile's passkeys.
+
+Status: Partly built. Since: 2026-12-09. Detail: [Browser profiles: Passkeys](browser-profiles.md#passkeys) and [Release engineering: Stable artifacts and signed feeds](release-engineering.md#stable-artifacts-and-signed-feeds).
 
 ## Provider runtimes
 

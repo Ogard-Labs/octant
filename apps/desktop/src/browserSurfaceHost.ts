@@ -109,6 +109,7 @@ import {
 } from "@octant/domain";
 import { DESKTOP_IPC_CHANNELS } from "./ipcChannels";
 import { DesktopDownloadHold, type DesktopDownloadItemPort } from "./browserDownloadHold";
+import type { PasskeyPage } from "./browserPasskeyCeremony";
 import {
   FAVICON_MIN_INTERVAL_MS,
   fetchFaviconDataUrl,
@@ -480,6 +481,13 @@ export interface BrowserSurfaceHostOptions {
     };
   }) => BrowserSurfaceViewPort;
   readonly isEmbeddedOwner?: (windowId: string) => boolean;
+  /**
+   * Called once for each Browser partition's session, beside the download
+   * block, with that partition's name. On macOS it puts the passkey account
+   * choice on the session; absent, a session gets none and a discoverable
+   * passkey sign-in is cancelled.
+   */
+  readonly guardPasskeySession?: (partition: string) => void;
   /** Stable's system clipboard, for a person's Copy Link or Copy Image Address. */
   readonly clipboard?: { readonly writeText: (text: string) => Promise<void> };
   readonly stateChannel?: string;
@@ -1837,12 +1845,13 @@ export function createBrowserSurfaceHost(options: BrowserSurfaceHostOptions) {
     owned: OwnedSurface,
     tabId: string,
   ): OwnedTab => {
+    // A Private page keeps a partition of its own context; a stored profile
+    // keeps one persistent partition that every page of the profile shares,
+    // which is what makes a sign-in carry from one page to the next.
+    const partition = browserProfilePartition(owned.policy.profile, contextId);
     const view = options.createView({
       owner: owned.owner,
-      // A Private page keeps a partition of its own context; a stored profile
-      // keeps one persistent partition that every page of the profile shares,
-      // which is what makes a sign-in carry from one page to the next.
-      partition: browserProfilePartition(owned.policy.profile, contextId),
+      partition,
       webPreferences: {
         allowRunningInsecureContent: false,
         contextIsolation: true,
@@ -1904,6 +1913,7 @@ export function createBrowserSurfaceHost(options: BrowserSurfaceHostOptions) {
             : undefined,
         );
       });
+      options.guardPasskeySession?.(partition);
     }
     // `policy.acceptsLocalCertificate` relaxes nothing here. That acceptance
     // is bounded to the one origin this surface opened, and Electron's
@@ -2971,6 +2981,21 @@ export function createBrowserSurfaceHost(options: BrowserSurfaceHostOptions) {
 
   return Object.freeze({
     available: (): boolean => true,
+    /**
+     * The Browser page a passkey ceremony came from, or undefined when the
+     * contents are not a live Browser page. Who drives the page is not part of
+     * it: any page may start a ceremony, and the macOS prompt is the consent.
+     */
+    passkeyPageOf: (webContentsId: number): PasskeyPage | undefined => {
+      const owned = surfaceByWebContents.get(webContentsId);
+      if (owned === undefined) return undefined;
+      const owner = owned.owner;
+      if (owner.kind === "execution") return { owner: "execution", embedded: false };
+      const embedded = embeddedOwner(owner);
+      return embedded
+        ? { owner: "window", embedded }
+        : { owner: "window", embedded, windowId: owner.windowId };
+    },
     /** The held file for a download the agent asked to save, or undefined. */
     claimDownload: (contextId: BrowserContextId | string, downloadId: string): string | undefined =>
       surfaces.get(contextId)?.downloads.claim(downloadId),
