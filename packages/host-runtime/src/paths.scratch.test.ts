@@ -79,30 +79,56 @@ describe.runIf(process.platform !== "win32")("preparing the scratch root on disk
   it("makes each missing folder private to the person", async () => {
     const root = join(base, "home", ".octant", "scratch");
     await mkdir(join(base, "home"), { mode: 0o700 });
-    await expect(prepareScratchRoot(root, uid)).resolves.toEqual({ status: "ready", root });
+    await expect(prepareScratchRoot(root, uid, join(base, "home"))).resolves.toEqual({
+      status: "ready",
+      root,
+    });
     expect((await lstat(root)).mode & 0o777).toBe(0o700);
     expect((await lstat(join(base, "home", ".octant"))).mode & 0o777).toBe(0o700);
   });
 
-  it("refuses a symbolic link anywhere on the path", async () => {
+  it("refuses a symbolic link anywhere below the home folder", async () => {
     await mkdir(join(base, "elsewhere"), { mode: 0o700 });
     await symlink(join(base, "elsewhere"), join(base, ".octant"));
-    await expect(prepareScratchRoot(join(base, ".octant", "scratch"), uid)).resolves.toMatchObject({
+    await expect(
+      prepareScratchRoot(join(base, ".octant", "scratch"), uid, base),
+    ).resolves.toMatchObject({
       status: "refused",
       reason: "unsafe-symlink",
     });
+  });
+
+  it("accepts a home folder reached through a link, as /home is on some Linux systems, and names the root by its real path", async () => {
+    await mkdir(join(base, "var", "home", "ada"), { recursive: true, mode: 0o700 });
+    await symlink(join(base, "var", "home"), join(base, "home"));
+    const linkedHome = join(base, "home", "ada");
+    await expect(
+      prepareScratchRoot(join(linkedHome, ".octant", "scratch"), uid, linkedHome),
+    ).resolves.toEqual({
+      status: "ready",
+      root: join(base, "var", "home", "ada", ".octant", "scratch"),
+    });
+  });
+
+  it("still refuses a link on the path to a root outside the home folder", async () => {
+    await mkdir(join(base, "real-data"), { mode: 0o700 });
+    await symlink(join(base, "real-data"), join(base, "data"));
+    await mkdir(join(base, "home"), { mode: 0o700 });
+    await expect(
+      prepareScratchRoot(join(base, "data", "scratch-folders"), uid, join(base, "home")),
+    ).resolves.toMatchObject({ status: "refused", reason: "unsafe-symlink" });
   });
 
   it("refuses a root others can write to, or one owned by someone else", async () => {
     const root = join(base, ".octant", "scratch");
     await mkdir(root, { recursive: true, mode: 0o700 });
     await chmod(root, 0o777);
-    await expect(prepareScratchRoot(root, uid)).resolves.toMatchObject({
+    await expect(prepareScratchRoot(root, uid, base)).resolves.toMatchObject({
       status: "refused",
       reason: "unsafe-mode",
     });
     await chmod(root, 0o700);
-    await expect(prepareScratchRoot(root, uid + 1)).resolves.toMatchObject({
+    await expect(prepareScratchRoot(root, uid + 1, base)).resolves.toMatchObject({
       status: "refused",
       reason: "unsafe-owner",
     });
@@ -149,25 +175,32 @@ describe.runIf(process.platform !== "win32")("making a scratch folder", () => {
 
   it("makes a new private folder and never reuses one that exists", async () => {
     const name = "2026-12-09-plan-1a2b3c4d";
-    await expect(createScratchFolder(root, name)).resolves.toEqual({
+    await expect(createScratchFolder(root, name, uid)).resolves.toEqual({
       status: "created",
       path: join(root, name),
     });
     expect((await lstat(join(root, name))).mode & 0o777).toBe(0o700);
-    await expect(createScratchFolder(root, name)).resolves.toEqual({ status: "exists" });
+    await expect(createScratchFolder(root, name, uid)).resolves.toEqual({ status: "exists" });
   });
 
   it("does not follow a link left where the folder would go", async () => {
     const name = "2026-12-09-plan-1a2b3c4d";
     await mkdir(join(root, "..", `${name}-target`), { recursive: true });
     await symlink(join(root, "..", `${name}-target`), join(root, name));
-    await expect(createScratchFolder(root, name)).resolves.toEqual({ status: "exists" });
+    await expect(createScratchFolder(root, name, uid)).resolves.toEqual({ status: "exists" });
     await rm(join(root, "..", `${name}-target`), { recursive: true, force: true });
+  });
+
+  it("checks the new folder's owner again once it is made", async () => {
+    await expect(createScratchFolder(root, "2026-12-09-plan-1a2b3c4d", uid + 1)).resolves.toEqual({
+      status: "refused",
+      reason: "unsafe-owner",
+    });
   });
 
   it("refuses a name that is not a scratch folder's", async () => {
     for (const name of ["../escape", "a/b", "", ".", "2026-12-09-Plan-1a2b3c4d"]) {
-      await expect(createScratchFolder(root, name)).resolves.toMatchObject({
+      await expect(createScratchFolder(root, name, uid)).resolves.toMatchObject({
         status: "refused",
         reason: "invalid-name",
       });

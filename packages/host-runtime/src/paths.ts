@@ -1,8 +1,8 @@
 import { createHash } from "node:crypto";
 import { constants, lstatSync, mkdirSync, realpathSync, type Stats } from "node:fs";
-import { lstat, mkdir, open } from "node:fs/promises";
+import { lstat, mkdir, open, realpath } from "node:fs/promises";
 import { homedir } from "node:os";
-import { isAbsolute, join, parse, resolve, sep } from "node:path";
+import { isAbsolute, join, parse, relative, resolve, sep } from "node:path";
 
 const MAX_SOCKET_PATH_BYTES = 103;
 
@@ -258,17 +258,33 @@ export type ScratchRootPreparation =
 
 /**
  * Makes the scratch root if it is missing and checks it before any folder is
- * made in it: no symbolic link anywhere on the path, and the root and its
- * parent are real directories the person owns that nobody else can write to.
- * A linked or shared root would bind a folder nobody chose, which the host
- * refuses before any side effect. Folders it makes are private (0700).
+ * made in it: no symbolic link on the path below the person's home folder,
+ * and the root and its parent are real directories the person owns that
+ * nobody else can write to. A linked or shared root would bind a folder nobody
+ * chose, which the host refuses before any side effect. The home folder is
+ * resolved first, as the Project service resolves it, because on some Linux
+ * systems it is itself reached through a link (`/home` to `/var/home`); the
+ * ready root is named by that real path. A root outside the home folder is
+ * checked along its whole path. Folders it makes are private (0700).
  */
 export async function prepareScratchRoot(
-  root: string,
+  requestedRoot: string,
   uid: number,
+  home: string,
 ): Promise<ScratchRootPreparation> {
+  let root = resolve(requestedRoot);
   try {
-    await assertNoSymlinkComponents(root);
+    const below = relative(resolve(home), root);
+    const underHome =
+      below !== "" && below !== ".." && !below.startsWith(`..${sep}`) && !isAbsolute(below);
+    let checkedFrom: string | undefined;
+    if (underHome) {
+      checkedFrom = await realpath(home).catch((error: unknown) => {
+        throw new HostRuntimePathError("invalid-path", safeError(error), home);
+      });
+      root = join(checkedFrom, below);
+    }
+    await assertNoSymlinkComponents(root, checkedFrom);
     try {
       await mkdir(root, { recursive: true, mode: 0o700 });
     } catch (error) {
@@ -278,7 +294,7 @@ export async function prepareScratchRoot(
         root,
       );
     }
-    await assertNoSymlinkComponents(root);
+    await assertNoSymlinkComponents(root, checkedFrom);
     for (const path of [resolve(root, ".."), root]) {
       await assertOwnedNotShared(path, uid);
     }
@@ -361,18 +377,24 @@ export type ScratchFolderCreation =
   | { readonly status: "exists" }
   | {
       readonly status: "refused";
-      readonly reason: "invalid-name" | "unsafe-symlink" | "outside-root" | "unavailable";
+      readonly reason:
+        | "invalid-name"
+        | "unsafe-symlink"
+        | "unsafe-owner"
+        | "outside-root"
+        | "unavailable";
     };
 
 /**
  * Makes one new scratch folder in a prepared root. The make is not recursive,
  * so a name that already exists (a folder, a file, or a link) is reported as
  * `exists` and never reused or followed. The made folder is checked again: a
- * real directory whose real path is directly inside the root.
+ * real directory the person owns whose real path is directly inside the root.
  */
 export async function createScratchFolder(
   root: string,
   name: string,
+  uid: number,
 ): Promise<ScratchFolderCreation> {
   if (!SCRATCH_FOLDER_NAME.test(name)) return { status: "refused", reason: "invalid-name" };
   const path = join(root, name);
@@ -387,6 +409,7 @@ export async function createScratchFolder(
     if (metadata.isSymbolicLink() || !metadata.isDirectory()) {
       return { status: "refused", reason: "unsafe-symlink" };
     }
+    if (metadata.uid !== uid) return { status: "refused", reason: "unsafe-owner" };
     if (realpathSync.native(path) !== join(realpathSync.native(root), name)) {
       return { status: "refused", reason: "outside-root" };
     }
@@ -629,9 +652,13 @@ async function assertPrivateDirectory(
   }
 }
 
-async function assertNoSymlinkComponents(path: string): Promise<void> {
+/**
+ * Refuses a symbolic link on the path. With `trustedBase` (a real path the
+ * path lies below) only the components below it are checked.
+ */
+async function assertNoSymlinkComponents(path: string, trustedBase?: string): Promise<void> {
   const absolute = resolve(path);
-  const root = parse(absolute).root;
+  const root = trustedBase ?? parse(absolute).root;
   const segments = absolute.slice(root.length).split(sep).filter(Boolean);
   let current = root;
   for (const segment of segments) {
