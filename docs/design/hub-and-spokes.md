@@ -1845,13 +1845,18 @@ refusals hold the hard line that a remote client never exceeds what the person
 allowed. Every refusal from B reaches the agent in the same words, whatever
 its reason, except that B is not accepting new work, which changes no
 grant. A provider's id means nothing on B, so A
-sends its kind. The grant's default profile is the provider a new thread in
-the Project starts on there, so B runs the helper on that provider, at the
-named model when its catalog holds it and the Project's provider policy allows
-it (or, with none named, its first such model), with the reasoning level as
-that model's option. A model only another provider on B offers is refused
-(`profile-not-granted`, hard line: a remote client never exceeds what the
-person allowed), and one no provider there may run is refused
+sends its kind. With no provider named, B runs the helper on the Project's
+default provider, as a new thread there starts. A named provider kind runs on
+the first enabled provider of that kind in B's person's provider order whose
+catalog holds the named model, or any model when none is named, and whose
+Project provider policy allows it, at that model (or its first allowed one)
+with the reasoning level as the model's option, so a helper may run on another
+provider than the default (maintainer decision, 2026-12-09). That provider
+must still take helper runs. Only a grant that names the provider profiles A's
+work may use keeps the helper on the Project's default provider, and a model
+only another provider offers is then refused (`profile-not-granted`, hard
+line: a remote client never exceeds what the person allowed). A model no
+provider there may run is refused
 (`provider-unavailable`, hard line: providers fail closed). A Code
 helper may name no Project: A sends B the remotes of the parent's checkout
 with the Project list request, B marks each Code Project whose checkout shares

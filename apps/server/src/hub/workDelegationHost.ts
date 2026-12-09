@@ -139,21 +139,29 @@ export interface ChosenProvider {
 }
 
 /**
- * The provider a helper runs on under the grant's default profile, which is
- * the Project's default provider here: that provider at the model the sender
- * named, or the default itself when it named none. A model only another
- * provider here offers is refused as outside the grant, never run on that
- * provider instead (hard line: a remote client never exceeds what the person
- * allowed).
+ * The provider a helper runs on. With no model named it is the Project's
+ * default provider here. A named model runs on the first provider of the named
+ * kind in this computer's person order whose catalog holds it and whose
+ * Project provider policy allows it (maintainer decision, 2026-12-09). Only a
+ * grant that names the provider profiles its work may use keeps the helper on
+ * the default provider, and refuses a model only another provider here offers
+ * as outside the grant (hard line: a remote client never exceeds what the
+ * person allowed).
  */
-export function namedOnDefault(
-  fallback: ChosenProvider | undefined,
-  model: DelegationModelChoice | undefined,
-  choose: (choice: DelegationModelChoice, instanceId?: string) => ChosenProvider | undefined,
-):
+export function providerForHelper(input: {
+  readonly fallback: ChosenProvider | undefined;
+  readonly model: DelegationModelChoice | undefined;
+  readonly profilesRestricted: boolean;
+  readonly choose: (
+    choice: DelegationModelChoice,
+    instanceId?: string,
+  ) => ChosenProvider | undefined;
+}):
   | { readonly status: "chosen"; readonly provider: ChosenProvider | undefined }
   | { readonly status: "refused"; readonly kind: "profile-not-granted" } {
+  const { fallback, model, choose } = input;
   if (model === undefined) return { status: "chosen", provider: fallback };
+  if (!input.profilesRestricted) return { status: "chosen", provider: choose(model) };
   if (fallback === undefined) return { status: "chosen", provider: undefined };
   const onDefault = choose(model, fallback.providerInstanceId);
   if (onDefault !== undefined) return { status: "chosen", provider: onDefault };
@@ -211,9 +219,13 @@ export function createWorkDelegationHost(services: WorkDelegationServices): Peer
       }
       const level = workAccessOfDelegation(input.authority.posture);
       const binding = project.bindingHistory?.at(-1);
-      const chosen = namedOnDefault(await defaultProvider(), input.model, (choice, instanceId) =>
-        services.chooseProvider?.(input.projectId, choice, instanceId),
-      );
+      const chosen = providerForHelper({
+        fallback: await defaultProvider(),
+        model: input.model,
+        profilesRestricted: input.profilesRestricted,
+        choose: (choice, instanceId) =>
+          services.chooseProvider?.(input.projectId, choice, instanceId),
+      });
       if (chosen.status === "refused") return chosen;
       const provider = chosen.provider;
       if (

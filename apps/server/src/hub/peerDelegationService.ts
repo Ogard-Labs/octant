@@ -80,6 +80,12 @@ export interface PeerDelegationHost {
     /** The model the sender asked for; absent, the host's own default for the Project. */
     readonly model?: DelegationModelChoice;
     /**
+     * Whether the sender's grant names the provider profiles its work may use.
+     * The full-member grant names none, so a named model runs on any provider
+     * here that may run it.
+     */
+    readonly profilesRestricted: boolean;
+    /**
      * Reads the sender's grant afresh: false once the sender left the roster or
      * its grant no longer allows this request. The host checks it before it
      * creates anything and again before any provider work runs.
@@ -414,7 +420,16 @@ export class PeerDelegationService {
       return { ...refusal("above-granted-authority"), allowedPosture: clamp.authority.posture };
     }
 
-    const outcome = this.#start(request, peer.member.name, principal, clamp.authority);
+    const profiles = peer.grant.delegation?.providerProfiles;
+    const profilesRestricted =
+      profiles === undefined || !profiles.allowDefault || profiles.profileIds.length > 0;
+    const outcome = this.#start(
+      request,
+      peer.member.name,
+      principal,
+      clamp.authority,
+      profilesRestricted,
+    );
     this.#starting.set(requestKey, { senderMemberId: String(principal.memberId), outcome });
     try {
       return await outcome;
@@ -428,6 +443,7 @@ export class PeerDelegationService {
     senderName: string,
     principal: PeerPrincipal,
     authority: DelegatedAuthority,
+    profilesRestricted: boolean,
   ): Promise<DelegationReceipt> {
     if (!(await this.#makeRoom())) return refusal("too-many-open-delegations");
     const admissionCurrent = this.#admission(request, principal, authority);
@@ -440,6 +456,7 @@ export class PeerDelegationService {
       task: request.task,
       authority,
       ...(request.model === undefined ? {} : { model: request.model }),
+      profilesRestricted,
       admissionCurrent,
     });
     if (started.status === "refused") {

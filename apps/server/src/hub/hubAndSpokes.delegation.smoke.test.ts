@@ -12,6 +12,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Schema } from "effect";
 import {
+  decodeAgentProfileId,
   DelegationRequestId,
   ProjectId,
   UtcTimestamp,
@@ -359,6 +360,8 @@ describe("a spoke delegating work to another spoke", () => {
       senderName: "Laptop A",
       projectId: PROJECT,
       authority: { mode: "work", posture: "approval-gated" },
+      // The full-member grant names no provider profiles.
+      profilesRestricted: false,
     });
     expect(b.delegationRecords).toEqual([
       expect.objectContaining({
@@ -407,6 +410,29 @@ describe("a spoke delegating work to another spoke", () => {
     // Handing the text on again marks the parent again; the result stays one record.
     expect(parent.ingested).toHaveLength(2);
     expect(a.delegationRecords.map((entry) => entry.change)).toEqual(["sent", "result-recorded"]);
+  });
+
+  it("tells B's host the helper is held to the default provider once B's grant names the provider profiles A's work may use", async () => {
+    const { a, b, child } = await threeHosts();
+    setGrantHeldBy(b, a, (grant) =>
+      grant.delegation === undefined
+        ? grant
+        : {
+            ...grant,
+            delegation: {
+              ...grant.delegation,
+              providerProfiles: {
+                allowDefault: true,
+                profileIds: [decodeAgentProfileId("44444444-4444-4444-8444-444444444444")],
+              },
+            },
+          },
+    );
+
+    const delegated = await a.delegating.delegate(startCommand(b), { windowId: "window-a" });
+
+    if (delegated.status !== "delegated") throw new Error(JSON.stringify(delegated));
+    expect(child.started[0]).toMatchObject({ profilesRestricted: true });
   });
 
   it("still returns the framed result to a later read after the background poll recorded it", async () => {

@@ -114,6 +114,7 @@ const input: Parameters<PeerDelegationHost["startThread"]>[0] = {
   projectId: PROJECT,
   task: "Summarize the notes.\nThen list the open questions.",
   authority,
+  profilesRestricted: false,
   admissionCurrent: () => true,
 };
 
@@ -242,7 +243,7 @@ describe("the Work thread a delegation becomes on the receiving spoke", () => {
     expect(plan.firstTurns[0]?.options).toMatchObject({ accessCeiling: "plan" });
   });
 
-  it("runs a named model only on the default provider the grant's default profile names, and refuses one only another provider here offers", async () => {
+  it("runs a named model on whichever provider here offers it under the full-member grant, and keeps a grant that names its profiles on the default provider", async () => {
     // The Work default is a Claude instance offering model-a and model-c; a
     // second provider here is Codex, offering model-x.
     const offered: Record<string, { readonly kind: string; readonly models: string[] }> = {
@@ -262,8 +263,16 @@ describe("the Work thread a delegation becomes on the receiving spoke", () => {
           : { providerInstanceId: match[0], modelId: choice.modelId ?? match[1].models[0] ?? "" };
       },
     });
-    const run = (model: { readonly providerKind: string; readonly modelId: string }) =>
-      host.startThread({ ...input, authority: { mode: "work", posture: "auto" }, model });
+    const run = (
+      model: { readonly providerKind: string; readonly modelId: string },
+      profilesRestricted = false,
+    ) =>
+      host.startThread({
+        ...input,
+        authority: { mode: "work", posture: "auto" },
+        model,
+        profilesRestricted,
+      });
 
     expect(await run({ providerKind: "claude", modelId: "model-c" })).toMatchObject({
       status: "started",
@@ -272,7 +281,16 @@ describe("the Work thread a delegation becomes on the receiving spoke", () => {
       providerInstanceId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
       modelId: "model-c",
     });
-    expect(await run({ providerKind: "codex", modelId: "model-x" })).toEqual({
+    // The full-member grant names no profiles: the Codex provider here runs it.
+    expect(await run({ providerKind: "codex", modelId: "model-x" })).toMatchObject({
+      status: "started",
+    });
+    expect(executed[1]).toMatchObject({
+      providerInstanceId: "abababab-abab-4bab-8bab-abababababab",
+      modelId: "model-x",
+    });
+    // A grant that names its provider profiles keeps the helper on the default.
+    expect(await run({ providerKind: "codex", modelId: "model-x" }, true)).toEqual({
       status: "refused",
       kind: "profile-not-granted",
     });
@@ -280,7 +298,7 @@ describe("the Work thread a delegation becomes on the receiving spoke", () => {
       status: "refused",
       kind: "provider-unavailable",
     });
-    expect(executed).toHaveLength(1);
+    expect(executed).toHaveLength(2);
   });
 
   it("refuses what Work cannot run: a named profile, a Code request, a model no provider here may run, or no default provider", async () => {

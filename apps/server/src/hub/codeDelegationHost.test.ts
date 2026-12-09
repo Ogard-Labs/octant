@@ -75,6 +75,7 @@ function start(host: PeerDelegationHost, overrides: { authority?: DelegatedAutho
     projectId: PROJECT,
     task: "Fix the flaky login test\nIt fails one run in ten.",
     authority: overrides.authority ?? CODE,
+    profilesRestricted: false,
     admissionCurrent: () => true,
   });
 }
@@ -226,6 +227,7 @@ describe("a delegated Code thread", () => {
       task: "Fix the flaky login test",
       authority: { mode: "code", posture: "plan" },
       model: { providerKind: "claude", modelId: "model-b", reasoning: "high" },
+      profilesRestricted: false,
       admissionCurrent: () => true,
     });
     expect(createThread.mock.calls[1]?.[0]).toMatchObject({
@@ -250,6 +252,7 @@ describe("a delegated Code thread", () => {
         task: "Fix the flaky login test",
         authority: CODE,
         model: { providerKind: "claude", modelId: "model-z" },
+        profilesRestricted: false,
         admissionCurrent: () => true,
       }),
     ).toEqual({ status: "refused", kind: "provider-unavailable" });
@@ -265,26 +268,61 @@ describe("a delegated Code thread", () => {
     ).toEqual({ status: "refused", kind: "provider-unavailable" });
     expect(unmarked.createThread).not.toHaveBeenCalled();
     expect(marked.createThread).not.toHaveBeenCalled();
-    // A model only another provider here offers is outside a grant whose
-    // default profile is the Project's default provider.
-    const elsewhere = fixture(codeProject(), { name: "acme/widget" }, () => undefined, {
-      chooseProvider: (_projectId, _choice, instanceId) =>
-        instanceId === undefined
-          ? { providerInstanceId: "provider-2", modelId: "model-x" }
-          : undefined,
-    });
-    expect(
-      await elsewhere.host.startThread({
+  });
+
+  it("runs a named model on whichever provider here offers it under the full-member grant, and keeps a grant that names its profiles on the default provider", async () => {
+    // provider-1 is the Project's default; only provider-2 offers model-x.
+    const chooseProvider: CodeDelegationServices["chooseProvider"] = (
+      _projectId,
+      _choice,
+      instanceId,
+    ) =>
+      instanceId === undefined || instanceId === "provider-2"
+        ? { providerInstanceId: "provider-2", modelId: "model-x" }
+        : undefined;
+    const run = (host: PeerDelegationHost, profilesRestricted: boolean) =>
+      host.startThread({
         requestId: REQUEST,
         senderName: "Studio",
         projectId: PROJECT,
         task: "Fix the flaky login test",
         authority: CODE,
         model: { providerKind: "codex", modelId: "model-x" },
+        profilesRestricted,
         admissionCurrent: () => true,
-      }),
-    ).toEqual({ status: "refused", kind: "profile-not-granted" });
-    expect(elsewhere.createThread).not.toHaveBeenCalled();
+      });
+
+    const full = fixture(codeProject(), { name: "acme/widget" }, () => undefined, {
+      chooseProvider,
+    });
+    expect(await run(full.host, false)).toMatchObject({ status: "started" });
+    expect(full.createThread.mock.calls[0]?.[0]).toMatchObject({
+      providerInstanceId: "provider-2",
+      modelId: "model-x",
+    });
+
+    // That provider still has to take helper runs.
+    const refusesHelpers = fixture(
+      codeProject(),
+      { name: "acme/widget" },
+      (id) => (id === "provider-2" ? "No helper runs." : undefined),
+      { chooseProvider },
+    );
+    expect(await run(refusesHelpers.host, false)).toEqual({
+      status: "refused",
+      kind: "provider-unavailable",
+    });
+    expect(refusesHelpers.createThread).not.toHaveBeenCalled();
+
+    // A grant that names its provider profiles keeps the helper on the default.
+    const named = fixture(codeProject(), { name: "acme/widget" }, () => undefined, {
+      chooseProvider,
+    });
+    expect(await run(named.host, true)).toEqual({
+      status: "refused",
+      kind: "profile-not-granted",
+    });
+    expect(named.createThread).not.toHaveBeenCalled();
   });
 
   it("starts no thread when the Project's first provider refuses helper runs, as Google Antigravity does", async () => {
@@ -331,6 +369,7 @@ describe("a delegated Code thread", () => {
         projectId: PROJECT,
         task: "Fix the flaky login test",
         authority: CODE,
+        profilesRestricted: false,
         admissionCurrent: () => granted,
       }),
     ).toEqual({ status: "refused", kind: "delegation-not-granted" });

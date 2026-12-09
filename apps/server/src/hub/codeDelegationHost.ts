@@ -19,7 +19,7 @@ import {
 } from "@octant/contracts";
 import { delegationPostureWithin, type DelegationProjectAuthority } from "@octant/domain";
 import { Schema } from "effect";
-import { namedOnDefault, type ChosenProvider } from "./workDelegationHost";
+import { providerForHelper, type ChosenProvider } from "./workDelegationHost";
 import type {
   ChildReading,
   ContinuedThread,
@@ -191,11 +191,13 @@ export function createCodeDelegationHost(services: CodeDelegationServices): Peer
         return { status: "refused", kind: "provider-unavailable" };
       }
       const binding = project.bindingHistory?.at(-1);
-      const chosen = namedOnDefault(
-        services.defaultProvider(input.projectId),
-        input.model,
-        (choice, instanceId) => services.chooseProvider?.(input.projectId, choice, instanceId),
-      );
+      const chosen = providerForHelper({
+        fallback: services.defaultProvider(input.projectId),
+        model: input.model,
+        profilesRestricted: input.profilesRestricted,
+        choose: (choice, instanceId) =>
+          services.chooseProvider?.(input.projectId, choice, instanceId),
+      });
       if (chosen.status === "refused") return chosen;
       const provider = chosen.provider;
       if (
