@@ -923,6 +923,7 @@ export function startOctantServer(
       finishedReceiptRoutes,
       hostShield,
       observeTurnEnded,
+      observeEveryTurnEnd,
       threadWork,
     } = wireHarness({
       turnsAnsweredElsewhere,
@@ -2209,6 +2210,7 @@ export function startOctantServer(
       isPairedDeviceSessionCurrent,
       nativeHarnessHooks,
       observeTurnEnded,
+      observeEveryTurnEnd,
       persistence,
       projectService,
       providerRuntimeRegistry,
