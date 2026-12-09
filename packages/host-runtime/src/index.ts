@@ -351,6 +351,8 @@ export {
   type GithubActionsSourceOwner,
   type GithubActionsRepository,
   type GithubActionsCompletedRun,
+  type GithubOpenedItem,
+  type GithubOpenedItemKind,
 } from "./githubActionsSource";
 
 export * from "./browserPointCapture";
