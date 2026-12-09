@@ -1890,12 +1890,12 @@ export function makeCodexProcessLive(options: CodexProcessOptions = {}): CodexPr
                     executionPolicy: keepsSandbox ? "auto-accept-edits" : runtimePolicy,
                     environment: appServerEnvironment,
                   });
-            // Outside Octant's profile the person's own SSH setup is in reach,
-            // as in Codex on its own, so a native-sandbox launch needs no
-            // server folder.
+            // Below Full access a native-sandbox launch uses the person's own
+            // SSH setup; at Full access, registered aliases still route through
+            // Octant's scoped signer while unregistered hosts keep ~/.ssh/config.
             const servers =
               authority.kind === "thread" &&
-              !threadRunsNativeSandbox(authority) &&
+              (!threadRunsNativeSandbox(authority) || runtimePolicy === "full-access") &&
               windowsLaunch === undefined
                 ? yield* acquireProviderServerAccess(
                     authority.kind === "thread" &&

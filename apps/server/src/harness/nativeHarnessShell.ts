@@ -82,6 +82,12 @@ export interface NativeHarnessShellOptions {
     command: string,
     scriptFolder: string,
   ) => Promise<HarnessServerAccess | undefined>;
+  /**
+   * Opens Full access scoped SSH wrappers (registered aliases via Octant's
+   * host-key-bound signer, falling back to `~/.ssh/config` and preserving
+   * `SSH_AUTH_SOCK` for unregistered hosts) when a command runs unconfined.
+   */
+  readonly fullAccessServerAccess?: (cwd: string) => Promise<HarnessServerAccess | undefined>;
 }
 
 /** A command's open way to its servers, closed when the command ends. */
@@ -169,7 +175,9 @@ async function runScript(
   // Opened in the command's own script folder, which it reads and cannot write.
   const servers: HarnessServerAccess | undefined =
     egressProxy === undefined
-      ? undefined
+      ? sandboxPolicy === undefined
+        ? await options.fullAccessServerAccess?.(input.cwd).catch(() => undefined)
+        : undefined
       : sandboxPolicy?.policy.hostServices === "blocked"
         ? undefined
         : await options.serverAccess?.(input.command, directory).catch(() => undefined);
@@ -224,9 +232,14 @@ async function runScript(
                 ...(servers.relaySockets === undefined
                   ? {}
                   : { relaySockets: servers.relaySockets }),
-                socketDirectory: servers.socketDirectory,
-                agentSocket: servers.agentSocket,
+                ...(servers.socketDirectory === undefined
+                  ? {}
+                  : { socketDirectory: servers.socketDirectory }),
+                ...(servers.agentSocket === undefined ? {} : { agentSocket: servers.agentSocket }),
                 ...(servers.keySockets === undefined ? {} : { keySockets: servers.keySockets }),
+                ...(servers.preservePersonAuthSock === true
+                  ? { preservePersonAuthSock: true }
+                  : {}),
               },
             }),
       },

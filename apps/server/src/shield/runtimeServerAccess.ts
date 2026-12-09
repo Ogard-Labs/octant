@@ -33,8 +33,14 @@ export interface RuntimeServerAccess {
   readonly folder: string;
   /** The wrappers, to go first on the launch's `PATH`. */
   readonly binDirectory: string;
-  /** The launch's `SSH_AUTH_SOCK`. */
+  /** The launch's `SSH_AUTH_SOCK` when confined. */
   readonly agentSocket: string;
+  /**
+   * Set in `"full-access"` mode: registered aliases pin `IdentityAgent` in
+   * their own `Host` blocks, while `SSH_AUTH_SOCK` stays untouched so
+   * unregistered hosts and `git` over SSH still reach the person's agent.
+   */
+  readonly preservePersonAuthSock?: boolean | undefined;
   readonly close: () => Promise<void>;
 }
 
@@ -47,6 +53,13 @@ export interface RuntimeServerAccessOptions {
     files: ReadonlyArray<string>,
   ) => Promise<ReadonlyArray<string>>;
   readonly socketParent?: string;
+  /**
+   * `"confined"` (default) restricts SSH config to registered servers alone.
+   * `"full-access"` puts registered `Host` blocks first and appends
+   * `Host * !<alias>...` + `Include ~/.ssh/config` so unregistered hosts and
+   * `git` over SSH continue using the person's config and agent.
+   */
+  readonly mode?: "confined" | "full-access" | undefined;
 }
 
 type AccessServer = Pick<ShieldServer, "serverId" | "alias" | "user" | "signIn">;
@@ -63,6 +76,7 @@ export async function openRuntimeServerAccess(
   servers: () => ReadonlyArray<AccessServer>,
   options: RuntimeServerAccessOptions,
 ): Promise<RuntimeServerAccess | undefined> {
+  const mode = options.mode ?? "confined";
   const now = servers();
   if (now.length === 0) return undefined;
   const resolve = options.resolve ?? resolveWithPersonConfig;
@@ -150,17 +164,25 @@ export async function openRuntimeServerAccess(
       }),
     );
     await writeFile(join(folder, "known_hosts"), `${knownHosts.join("\n")}\n`, { mode: 0o600 });
-    await writeFile(
-      join(folder, "config"),
-      `${prepared
-        .map(({ server, resolved }) =>
-          sshConfigEntry(server, resolved.hostname, resolved.port, folder, agent.socketPath),
-        )
-        .join("\n")}\n`,
-      { mode: 0o600 },
+    const entries = prepared.map(({ server, resolved }) =>
+      sshConfigEntry(server, resolved.hostname, resolved.port, folder, agent.socketPath),
     );
+    if (mode === "full-access") {
+      // Unregistered hosts and `git` over SSH fall through to the person's own
+      // config; negating registered aliases keeps `~/.ssh/config` directives
+      // (such as `IdentityFile`) from leaking into registered server entries.
+      const exclusions = prepared.map(({ server }) => `!${server.alias}`).join(" ");
+      entries.push(`Host * ${exclusions}\n  Include ~/.ssh/config`);
+    }
+    await writeFile(join(folder, "config"), `${entries.join("\n")}\n`, { mode: 0o600 });
     await writeSshWrappers(binDirectory, join(folder, "config"));
-    return { folder, binDirectory, agentSocket: agent.socketPath, close: agent.close };
+    return {
+      folder,
+      binDirectory,
+      agentSocket: agent.socketPath,
+      ...(mode === "full-access" ? { preservePersonAuthSock: true } : {}),
+      close: agent.close,
+    };
   } catch {
     await agent.close();
     return undefined;

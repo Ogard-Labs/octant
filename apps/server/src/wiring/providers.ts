@@ -943,11 +943,13 @@ export function wireProviders(deps: ProvidersDependencies) {
             token: options.credentialBrokerToken,
           });
     const serverAccess: ProviderServerAccessPort = {
-      open: (root) => {
+      open: (root, openOptions) => {
+        if (process.platform === "win32") return Promise.resolve(undefined);
         const projectId = resolveRuntimeProject(persistence, root);
         return openRuntimeServerAccess(() => serverRegistry.serversFor?.(projectId) ?? [], {
           personAgentSocket: () => resolvePersonSshAgent().socket,
           keys: serverSshKeys,
+          ...(openOptions?.mode === undefined ? {} : { mode: openOptions.mode }),
         });
       },
     };
