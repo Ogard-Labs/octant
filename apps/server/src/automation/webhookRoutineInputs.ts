@@ -6,6 +6,8 @@
 import {
   AUTOMATION_WEBHOOK_CONDITION_FILTER_PREFIX,
   AUTOMATION_WEBHOOK_CONDITIONS_MAX,
+  AUTOMATION_WEBHOOK_FOLD_SECONDS_MAX,
+  AUTOMATION_WEBHOOK_MAX_AGE_MINUTES_MAX,
   AUTOMATION_WEBHOOK_FOLD_BY_FILTER,
   AUTOMATION_WEBHOOK_FOLD_SECONDS_FILTER,
   AUTOMATION_WEBHOOK_MAX_AGE_FILTER,
@@ -51,9 +53,17 @@ export function webhookRoutineInputProperties(clearable: boolean): Record<string
       description:
         '"<expr> is a, b|is-not a, b|starts-with x|exists"; expr body.a.b (b[] each) or headers.x; all must hold',
     },
-    webhookFoldSeconds: { type: "integer", minimum: 10, maximum: 3_600 },
+    webhookFoldSeconds: {
+      type: "integer",
+      minimum: 1,
+      maximum: AUTOMATION_WEBHOOK_FOLD_SECONDS_MAX,
+    },
     webhookFoldBy: { type: "string" },
-    webhookMaxAgeMinutes: { type: "integer", minimum: 1, maximum: 1_440 },
+    webhookMaxAgeMinutes: {
+      type: "integer",
+      minimum: 1,
+      maximum: AUTOMATION_WEBHOOK_MAX_AGE_MINUTES_MAX,
+    },
     webhookReplayKey: { type: "string", description: "{{body.id}}; seen in 7d: no run" },
   };
 }

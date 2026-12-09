@@ -2814,7 +2814,7 @@ describe("webhook routines an agent proposes", () => {
     });
     expect(JSON.stringify(unreadable)).toContain("webhookConditions[0]");
     expect(
-      await call({ webhookConditions: Array.from({ length: 17 }, () => "body.a exists") }),
+      await call({ webhookConditions: Array.from({ length: 33 }, () => "body.a exists") }),
     ).toMatchObject({ isError: true, result: { reason: "invalid-routine-input" } });
     expect(
       await tools.execute({

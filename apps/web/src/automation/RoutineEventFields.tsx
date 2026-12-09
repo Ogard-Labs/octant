@@ -13,7 +13,7 @@ const key = (source: Pick<AutomationEventSourceChoice, "integrationId" | "source
 
 /**
  * A Webhook condition (`when-2`) shows once the one before it is filled, so
- * the sixteen conditions open as one empty field. Every other field, of this
+ * the conditions open as one empty field. Every other field, of this
  * source or any other, shows as it always has.
  */
 function shown(

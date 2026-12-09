@@ -385,7 +385,7 @@ describe("a webhook routine's conditions and the bodies it reads", () => {
     expect(read.events.map((event) => event.id)).toEqual([`${created.endpointId}:fresh`]);
     expect(read.window).toEqual([`${created.endpointId}:old`, `${created.endpointId}:fresh`]);
     await expect(
-      readEvents(service, created.endpointId, { "max-age-minutes": "1441" }),
+      readEvents(service, created.endpointId, { "max-age-minutes": "10081" }),
     ).rejects.toThrow("did not bind");
   });
 
@@ -429,7 +429,7 @@ describe("a webhook routine's conditions and the bodies it reads", () => {
     const choices = Schema.decodeUnknownSync(AutomationEventSourceChoices)(
       await service.eventSources().choices(),
     );
-    expect(choices[0]?.fields).toHaveLength(21);
+    expect(choices[0]?.fields).toHaveLength(37);
     // Every condition's example saves as typed and is one condition.
     for (const field of choices[0]?.fields ?? []) {
       if (!field.id.startsWith("when-") || field.placeholder === undefined) continue;

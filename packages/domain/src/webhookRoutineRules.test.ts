@@ -79,7 +79,10 @@ describe("webhook routine conditions", () => {
       kind: "unknown-key",
       key: "pass-1",
     });
-    expect(readWebhookRoutineRules({ "when-17": "body.action exists" })).toMatchObject({
+    expect(readWebhookRoutineRules({ "when-32": "body.action exists" })).toMatchObject({
+      status: "read",
+    });
+    expect(readWebhookRoutineRules({ "when-33": "body.action exists" })).toMatchObject({
       status: "refused",
       kind: "unknown-key",
     });
@@ -147,7 +150,10 @@ describe("folding a burst of webhook deliveries", () => {
     expect(readWebhookRoutineRules({ "fold-by": "body.pr" })).toMatchObject({
       rules: { fold: { seconds: 120 } },
     });
-    for (const seconds of ["9", "3601", "1.5", "soon"])
+    expect(readWebhookRoutineRules({ "fold-seconds": "604800" })).toMatchObject({
+      rules: { fold: { seconds: 604_800 } },
+    });
+    for (const seconds of ["0", "604801", "1.5", "soon"])
       expect(readWebhookRoutineRules({ "fold-seconds": seconds })).toMatchObject({
         status: "refused",
         kind: "unreadable-value",

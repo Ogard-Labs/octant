@@ -163,7 +163,7 @@ Chat still take no app-managed tools.
   and then present to produce another assignment occurrence.
   The Webhook source a spoke contributes for its own endpoints
   ([Webhook triggers](hub-and-spokes.md#webhook-triggers)) reads an
-  endpoint's unread deliveries. Its optional keys `when-1` to `when-16` are
+  endpoint's unread deliveries. Its optional keys `when-1` to `when-32` are
   conditions, each `<expression> <test>`. An expression is `body.<path>` or
   `headers.<name>` (lower case) for a header the hub carries to a routine,
   which is `content-type` or `x-github-event`: the hub forwards only the
@@ -178,7 +178,7 @@ Chat still take no app-managed tools.
   scalar is compared as text, and an object or array passes only `exists`.
   A missing path, or a body that is neither, fails every test but `is-not`.
   A delivery that does not match is covered by the read and left out of its
-  events. `fold-seconds` (10 to 3,600) and an optional `fold-by` expression
+  events. `fold-seconds` (1 to 604,800, seven days) and an optional `fold-by` expression
   make a burst one run (`fold-by` alone folds over 120 seconds): a group is
   the matching deliveries the hub received within the window of the group's
   first, with the same `fold-by` text when it is set (a delivery with no
@@ -194,8 +194,12 @@ Chat still take no app-managed tools.
   routine's first look was already there, so it never starts that routine's
   run; the source names such held-back deliveries apart from its events and
   window. Runs are fewer and later by up
-  to the window plus one look. `max-age-minutes` (1 to 1,440) leaves out a
-  delivery the hub received longer ago. `replay-key` is a template with at
+  to the window plus one look. `max-age-minutes` (1 to 10,080, seven days) leaves out a
+  delivery the hub received longer ago. Neither has a product ceiling: the
+  spoke keeps a delivery, and the records folding and replay keys read, for
+  seven days, so no delivery a routine reads is older and a longer window or
+  age would never act. Each floor is the smallest whole unit; zero would
+  fold nothing, which an empty key already says, or skip every delivery. `replay-key` is a template with at
   least one placeholder in the same grammar, other text allowed
   (`pr-{{body.number}}`); a delivery whose filled key the endpoint saw in the
   last seven days starts nothing. The first delivery, in the order received,
@@ -228,10 +232,14 @@ Chat still take no app-managed tools.
   waiting to run is judged again under the edited rules when it is claimed,
   and one they no longer take starts nothing and is counted with those that
   did not start a run. A changed endpoint needs Review and re-arm.
-  A trigger holds at most 21 filter keys and a source offers at most 21
-  fields, for every source: that fits a webhook routine's 16 conditions
+  A trigger holds at most 37 filter keys and a source offers at most 37
+  fields, for every source: that fits a webhook routine's 32 conditions
   beside its endpoint, folding, maximum age and replay keys, and it bounds
-  the size of every trigger the journal keeps. An older build or paired
+  the size of every trigger the journal keeps. The 32 is no product ceiling
+  but the bound on one routine definition, which is journaled on every edit
+  and sent whole to every client: 32 conditions of at most 256 characters
+  hold 8,192 characters, the bound on a routine's task, and 32 is the count
+  the contract's other lists on one routine keep. An older build or paired
   client refuses a trigger with more than 16 keys, and with it the whole
   routine list or detail that holds one: the phone app's routines panel
   keeps its last answer, or shows none, until the app is updated.

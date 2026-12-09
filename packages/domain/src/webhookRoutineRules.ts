@@ -8,6 +8,8 @@
 import {
   AUTOMATION_WEBHOOK_CONDITION_FILTER_PREFIX,
   AUTOMATION_WEBHOOK_CONDITIONS_MAX,
+  AUTOMATION_WEBHOOK_FOLD_SECONDS_MAX,
+  AUTOMATION_WEBHOOK_MAX_AGE_MINUTES_MAX,
   AUTOMATION_WEBHOOK_ENDPOINT_FILTER,
   AUTOMATION_WEBHOOK_FOLD_BY_FILTER,
   AUTOMATION_WEBHOOK_FOLD_SECONDS_FILTER,
@@ -209,7 +211,7 @@ export function readWebhookRoutineRules(
     if (key === AUTOMATION_WEBHOOK_ENDPOINT_FILTER) continue;
     if (key === AUTOMATION_WEBHOOK_FOLD_SECONDS_FILTER) {
       if (value === "") continue;
-      foldSeconds = wholeNumber(value, 10, 3_600);
+      foldSeconds = wholeNumber(value, 1, AUTOMATION_WEBHOOK_FOLD_SECONDS_MAX);
       if (foldSeconds === undefined) return { status: "refused", kind: "unreadable-value", key };
       continue;
     }
@@ -228,7 +230,7 @@ export function readWebhookRoutineRules(
     }
     if (key === AUTOMATION_WEBHOOK_MAX_AGE_FILTER) {
       if (value === "") continue;
-      maxAgeMinutes = wholeNumber(value, 1, 1_440);
+      maxAgeMinutes = wholeNumber(value, 1, AUTOMATION_WEBHOOK_MAX_AGE_MINUTES_MAX);
       if (maxAgeMinutes === undefined) return { status: "refused", kind: "unreadable-value", key };
       continue;
     }

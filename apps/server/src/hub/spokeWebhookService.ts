@@ -737,7 +737,7 @@ export class SpokeWebhookService {
               })),
               {
                 id: AUTOMATION_WEBHOOK_FOLD_SECONDS_FILTER,
-                label: "Fold a burst into one run (seconds, 10–3600)",
+                label: "Fold a burst into one run (seconds, up to seven days)",
                 required: false,
                 placeholder: "60",
               },
@@ -749,7 +749,7 @@ export class SpokeWebhookService {
               },
               {
                 id: AUTOMATION_WEBHOOK_MAX_AGE_FILTER,
-                label: "Skip deliveries older than (minutes, 1–1440)",
+                label: "Skip deliveries older than (minutes, up to seven days)",
                 required: false,
                 placeholder: "60",
               },

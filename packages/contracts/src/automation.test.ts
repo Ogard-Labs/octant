@@ -1,5 +1,11 @@
 import { Schema } from "effect";
-import { AutomationEventSourceWindow, AutomationIntegrationEventTrigger } from "./automationEvents";
+import {
+  AUTOMATION_WEBHOOK_MAX_AGE_MINUTES_MAX,
+  AUTOMATION_WEBHOOK_FOLD_SECONDS_MAX,
+  AutomationEventSourceWindow,
+  AutomationIntegrationEventTrigger,
+} from "./automationEvents";
+import { WEBHOOK_DEDUPE_RETENTION_MS } from "./hubPublic";
 import { AutomationEventSourceChoice } from "./automationEventSourceChoices";
 import { decodeAutomationQueryResponse } from "./automationQueryResponses";
 import { describe, expect, it } from "vitest";
@@ -1682,7 +1688,7 @@ describe("integration source coverage receipts", () => {
       expect(() => decode(window)).toThrow();
   });
 
-  it("accepts a trigger with twenty-one filter keys and a source with twenty-one fields, and refuses twenty-two", () => {
+  it("accepts a trigger with thirty-seven filter keys and a source with thirty-seven fields, and refuses thirty-eight", () => {
     const trigger = (count: number) => ({
       kind: "integration-event",
       integrationId: "octant.webhooks",
@@ -1705,10 +1711,15 @@ describe("integration source coverage receipts", () => {
     });
     const decodeTrigger = Schema.decodeUnknownSync(AutomationIntegrationEventTrigger);
     const decodeChoice = Schema.decodeUnknownSync(AutomationEventSourceChoice);
-    expect(Object.keys(decodeTrigger(trigger(21)).filters)).toHaveLength(21);
-    expect(decodeChoice(choice(21)).fields).toHaveLength(21);
-    expect(() => decodeTrigger(trigger(22))).toThrow();
-    expect(() => decodeChoice(choice(22))).toThrow();
+    expect(Object.keys(decodeTrigger(trigger(37)).filters)).toHaveLength(37);
+    expect(decodeChoice(choice(37)).fields).toHaveLength(37);
+    expect(() => decodeTrigger(trigger(38))).toThrow();
+    expect(() => decodeChoice(choice(38))).toThrow();
+  });
+
+  it("lets a webhook routine fold and age deliveries over the seven days a spoke keeps one", () => {
+    expect(AUTOMATION_WEBHOOK_FOLD_SECONDS_MAX * 1_000).toBe(WEBHOOK_DEDUPE_RETENTION_MS);
+    expect(AUTOMATION_WEBHOOK_MAX_AGE_MINUTES_MAX * 60_000).toBe(WEBHOOK_DEDUPE_RETENTION_MS);
   });
 });
 
