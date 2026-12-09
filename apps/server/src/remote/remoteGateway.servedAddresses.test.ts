@@ -227,16 +227,16 @@ describe("RemoteGateway — a device on a second served address", () => {
     await device.connect();
     const read = await device.authenticatedFetch({ method: "GET", path: "/api/projects" });
     expect(read.status).toBe(200);
-    expect(reads).toEqual(["/api/projects"]);
+    const again = await device.authenticatedFetch({ method: "GET", path: "/api/projects" });
+    expect(again.status).toBe(200);
+    expect(reads).toEqual(["/api/projects", "/api/projects"]);
 
     // Once the host no longer serves that address, the session made there no longer reads.
     await gateway.setRoutes([]);
-    const after = await device.authenticatedFetch({ method: "GET", path: "/api/projects" }).then(
-      (response) => response.status,
-      () => "refused",
-    );
-    expect(after).not.toBe(200);
-    expect(reads).toEqual(["/api/projects"]);
+    const after = await device.authenticatedFetch({ method: "GET", path: "/api/projects" });
+    expect(after.status).toBe(401);
+    expect(await after.json()).toMatchObject({ status: "rejected", category: "unauthorized" });
+    expect(reads).toEqual(["/api/projects", "/api/projects"]);
     device.disconnect();
     await gateway.stop();
   });
