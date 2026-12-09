@@ -6869,6 +6869,11 @@ function LaunchedShell(
       if (url !== undefined) openExternalUrl(props.hostBridge, url);
     },
     copyLink: copyPullRequestLink,
+    addressOf: (identity) =>
+      githubPullRequestUrl(
+        identity,
+        projectRepositoryHost(projectController.allProjects, identity.projectId),
+      ),
     unlinkFromThread: codeController.unlinkPullRequest,
   };
 

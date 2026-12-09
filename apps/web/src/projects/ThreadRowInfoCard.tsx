@@ -230,10 +230,13 @@ function ThreadRowPullRequests(props: {
           const number = String(summary.identity.number);
           const repo = `${summary.identity.repositoryOwner}/${summary.identity.repositoryName}`;
           const meta = [repo, ...describePullRequestSummary(summary)].join(" · ");
-          // Only whether Open on GitHub is offered: the action builds the
-          // address on the Project's host.
+          // Open on GitHub is offered only where the action would open
+          // something: on the Project's host, never a guessed github.com.
           const offersGithub =
-            openOnGithub === undefined || !pullRequestIdentityIsAddressable(summary.identity)
+            openOnGithub === undefined ||
+            (pullRequestActions === undefined
+              ? !pullRequestIdentityIsAddressable(summary.identity)
+              : pullRequestActions.addressOf(summary.identity) === undefined)
               ? undefined
               : true;
           const mark = pullRequestStateMark(summary.state);

@@ -10,7 +10,7 @@ const HOST =
 /**
  * The GitHub host a Project's remotes name: its connected repository's, or the
  * one host a fork's remotes share. Undefined while the server has not
- * resolved one (right after a restart, before \`gh\` admits an Enterprise
+ * resolved one (right after a restart, before `gh` admits an Enterprise
  * host; a remote that could not be read), so no address is drawn on a
  * guessed github.com.
  */

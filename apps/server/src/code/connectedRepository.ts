@@ -1,5 +1,10 @@
 import type { ConnectedGitHubRepository } from "@octant/contracts/projects";
-import { parseGithubRemote } from "@octant/domain/github-remote-identity";
+import {
+  isRecognisedGithubHost,
+  parseGithubRemote,
+  remoteHostOf,
+  remoteNamedHost,
+} from "@octant/domain/github-remote-identity";
 
 /**
  * Parse every observed Git remote into its unique GitHub repository identities,
@@ -57,24 +62,46 @@ export function resolveConnectedGitHubRepository(
 }
 
 /**
- * The one GitHub host every observed remote names, when they name more than
- * one repository there (a fork's \`origin\` and \`upstream\`); undefined when any
- * remote fails to parse, or they name repositories on two hosts.
+ * Where a Code Project's remotes place it when they connect no single
+ * repository. Remotes that all name github.com, or none at all, are on
+ * github.com, as every Project was before Enterprise hosts: a fork's `origin`
+ * and `upstream` name no single repository but stay there. Remotes that all
+ * name one other GitHub host (recognised by its name or admitted by `gh`),
+ * each well formed, are on that host: an Enterprise fork. Anything else is
+ * unresolved and names no host, so nothing reaches github.com for it and
+ * nobody is told to sign in to GitLab, a look-alike such as
+ * `github.com.evil.com` or an SSH alias such as `github.com-work`.
  */
-export function connectedGitHubRemotesHost(
-  remotes: ReadonlyArray<{
-    readonly name: string;
-    readonly fetchUrl: string;
-    readonly pushUrl: string;
-    readonly credentialed?: boolean;
-  }>,
-  admittedHosts?: ReadonlySet<string>,
-): string | undefined {
-  const identities = parseConnectedGitHubRemotes(remotes, admittedHosts);
-  const host = identities?.[0]?.host;
-  return host !== undefined && identities?.every((identity) => identity.host === host)
-    ? host
-    : undefined;
+export function unconnectedRemotesHost(
+  remotes: ReadonlyArray<{ readonly fetchUrl: string; readonly pushUrl: string }>,
+  admittedHosts: ReadonlySet<string>,
+):
+  | { readonly status: "resolved"; readonly host: string }
+  | { readonly status: "unresolved" }
+  | { readonly status: "none" } {
+  // A remote counts by the host it names however it is written: credentialed,
+  // plain http, one label or a trailing dot still names a host, and one other
+  // than github.com is never read as github.com.
+  const named = new Set<string>();
+  const formed = new Set<string | undefined>();
+  for (const remote of remotes) {
+    for (const url of [remote.fetchUrl, remote.pushUrl]) {
+      const host = remoteNamedHost(url);
+      if (host === undefined) continue;
+      named.add(host);
+      formed.add(remoteHostOf(url));
+    }
+  }
+  if (named.size === 0 || (named.size === 1 && named.has("github.com"))) {
+    return { status: "none" };
+  }
+  const [only] = formed;
+  return named.size === 1 &&
+    formed.size === 1 &&
+    only !== undefined &&
+    (isRecognisedGithubHost(only) || admittedHosts.has(only))
+    ? { status: "resolved", host: only }
+    : { status: "unresolved" };
 }
 
 type ParsedIdentity = ConnectedGitHubRepository;

@@ -1,3 +1,4 @@
+import { githubPullRequestUrl } from "../threadBoard/githubPullRequestUrl";
 import {
   AutomationSummary,
   decodeCodeBranchesToPushView,
@@ -1215,6 +1216,7 @@ const SCENE_PULL_REQUEST_ACTIONS: PullRequestActions = {
   openInBrowser: noop,
   openInSystemBrowser: noop,
   copyLink: noop,
+  addressOf: (identity) => githubPullRequestUrl(identity, "github.com"),
   unlinkFromThread: async () => ({ status: "ok" }),
 };
 

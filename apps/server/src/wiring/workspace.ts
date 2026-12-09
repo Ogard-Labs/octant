@@ -30,8 +30,8 @@ import { JournalGoalStore } from "../goal/journalGoalStore";
 import { ThemeService } from "../theme/themeService";
 import { effectiveContributedThemes } from "@octant/plugin-host/themes";
 import {
-  connectedGitHubRemotesHost,
   resolveConnectedGitHubRepository,
+  unconnectedRemotesHost,
 } from "../code/connectedRepository";
 import { createCodeBoardPlanProgressSource } from "../code/codeBoardPlanProgress";
 import { ContextHarnessService } from "../context/contextHarnessService";
@@ -464,8 +464,10 @@ export function wireWorkspace(deps: WorkspaceDependencies) {
         const admitted = githubAdmittedHosts.current();
         const connectedRepository = resolveConnectedGitHubRepository(remotes, admitted);
         if (connectedRepository !== undefined) return { connectedRepository };
-        const repositoryHost = connectedGitHubRemotesHost(remotes, admitted);
-        return repositoryHost === undefined ? undefined : { repositoryHost };
+        // The renderer builds addresses on the host the server would use.
+        const placed = unconnectedRemotesHost(remotes, admitted);
+        if (placed.status === "unresolved") return undefined;
+        return { repositoryHost: placed.status === "resolved" ? placed.host : "github.com" };
       },
       seedWorkProjectStatusFile: async (canonicalRoot, name, today) => {
         await workProjectStatusFiles.seed(canonicalRoot, name, today);

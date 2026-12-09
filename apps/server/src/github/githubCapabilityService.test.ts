@@ -290,7 +290,11 @@ describe("GithubCapabilityService", () => {
       observeProfiles: async () => ({
         kind: "observed",
         externalToken: true,
-        profiles: [stored("github.com", "personal"), stored("ghe.acme.internal", "corp")],
+        profiles: [
+          stored("github.com", "personal"),
+          stored("ghe.acme.internal", "corp"),
+          { ...stored("plain.github.example", "plain"), source: "/home/me/.config/gh/hosts.yml" },
+        ],
       }),
     } as never);
     const signal = new AbortController().signal;
@@ -305,5 +309,16 @@ describe("GithubCapabilityService", () => {
       login: "corp",
       active: true,
     });
+    // A login in plain-text storage reads as gh would, but never where only a
+    // ready one may stand in, as github.com's does beside an exported token.
+    await expect(service.activeProfileOn("plain.github.example", signal)).resolves.toMatchObject({
+      login: "plain",
+    });
+    await expect(
+      service.activeProfileOn("plain.github.example", signal, { readyOnly: true }),
+    ).resolves.toBeUndefined();
+    await expect(
+      service.activeProfileOn("github.com", signal, { readyOnly: true }),
+    ).resolves.toMatchObject({ login: "personal" });
   });
 });

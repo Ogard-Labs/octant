@@ -151,7 +151,7 @@ export type AgentMemoryCommand = Exclude<MemoryCommand, { readonly kind: "transf
 /**
  * What a Code Project's remotes say about its GitHub repository: the one
  * repository they name, or, when they name several on one host (a fork's
- * \`origin\` and \`upstream\`), only that host.
+ * `origin` and `upstream`), only that host.
  */
 export interface CodeProjectRepositoryObservation {
   readonly connectedRepository?: ConnectedGitHubRepository;

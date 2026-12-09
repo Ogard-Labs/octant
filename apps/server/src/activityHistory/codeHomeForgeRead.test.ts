@@ -95,6 +95,10 @@ function fixture(options: {
   readonly hostProfile?: (
     host: string,
   ) => Promise<{ host: string; login: string; active: boolean } | undefined>;
+  /** The active profile in state ready alone; see `readyProfile`. */
+  readonly readyProfile?: (
+    host: string,
+  ) => Promise<{ host: string; login: string; active: boolean } | undefined>;
   readonly results?: ReadonlyArray<GhHomeActivityResult>;
   readonly observe?: ObserveCall;
   /** Repositories a given window admits; overrides `repositories` when given. */
@@ -124,6 +128,7 @@ function fixture(options: {
       effective: () => effective,
       observe: observePort,
       ...(options.hostProfile === undefined ? {} : { hostProfile: options.hostProfile }),
+      ...(options.readyProfile === undefined ? {} : { readyProfile: options.readyProfile }),
     });
   const registration = contribute(observe);
   const denied = options.denied ?? new Set<string>();
@@ -178,10 +183,12 @@ describe("createCodeHomeForgeRead", () => {
     expect(observe).not.toHaveBeenCalled();
   });
 
-  it("treats an external token with no stored github.com login as insecure storage, not a connection", async () => {
+  it("treats an external token with no ready stored github.com login as insecure storage, not a connection", async () => {
     const { forgeRead, observe } = fixture({
       snapshot: { state: "external-token", capabilities: [] },
-      hostProfile: async () => undefined,
+      // A stored login in plain-text storage is no ready profile.
+      readyProfile: async () => undefined,
+      hostProfile: async (asked) => ({ host: asked, login: "plain", active: true }),
     });
     expect(await read(forgeRead)).toEqual({
       status: "fallback",
@@ -195,22 +202,18 @@ describe("createCodeHomeForgeRead", () => {
     const { forgeRead, observe } = fixture({
       snapshot: { state: "external-token", capabilities: [] },
       repositories: [repository, { ...repository, repositoryName: "Widgets", host: enterprise }],
+      readyProfile: async (asked) =>
+        asked === "github.com" ? { host: "github.com", login: "Henrik", active: true } : undefined,
       hostProfile: async (asked) =>
-        asked === "github.com"
-          ? { host: "github.com", login: "Henrik", active: true }
-          : asked === enterprise
-            ? { host: enterprise, login: "Mona", active: true }
-            : undefined,
+        asked === enterprise ? { host: enterprise, login: "Mona", active: true } : undefined,
     });
 
     const result = await read(forgeRead);
 
     expect(result).toMatchObject({ status: "ready" });
     expect(observe).toHaveBeenCalledTimes(2);
-    expect(observe.mock.calls.map(([input]) => input.profile?.host ?? "github.com")).toEqual([
-      "github.com",
-      enterprise,
-    ]);
+    // github.com is read as its stored login, the Enterprise host as its own.
+    expect(observe.mock.calls.map(([input]) => input.name)).toEqual(["Octant", "Widgets"]);
   });
 
   it("refuses a disconnected account as a labeled fallback", async () => {

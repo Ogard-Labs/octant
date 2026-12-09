@@ -39,6 +39,15 @@ export function contributeGithubActivity(
       host: string,
       signal: AbortSignal,
     ) => Promise<ResolvedGithubProfileTarget | undefined>;
+    /**
+     * The active profile on a host in state ready alone. Beside an exported
+     * token, github.com's stored login must pass what it passes without one:
+     * a login in plain-text storage is refused either way.
+     */
+    readonly readyProfile?: (
+      host: string,
+      signal: AbortSignal,
+    ) => Promise<ResolvedGithubProfileTarget | undefined>;
   },
 ) {
   const account = async (
@@ -67,7 +76,7 @@ export function contributeGithubActivity(
       // the github.com login gh holds. With none stored, nothing is read.
       let stored: ResolvedGithubProfileTarget | undefined;
       try {
-        stored = await ports.hostProfile?.("github.com", signal);
+        stored = await ports.readyProfile?.("github.com", signal);
       } catch {
         stored = undefined;
       }

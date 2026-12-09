@@ -179,7 +179,7 @@ describe("fake-gh project pull-request port", () => {
     overrides: {
       /**
        * Undefined is a remote read that failed, as a git timeout does; a list
-       * is several remotes, such as a fork's \`origin\` and \`upstream\`.
+       * is several remotes, such as a fork's `origin` and `upstream`.
        */
       readonly remote?: (root: string) => string | ReadonlyArray<string> | undefined;
       readonly clock?: () => string;
@@ -523,8 +523,10 @@ describe("fake-gh project pull-request port", () => {
       },
     );
 
-    // The pull-request tool, link recording and the watch all take this host.
+    // The pull-request tool, link recording and the watch all take this host,
+    // and so do the thread's touched issues, which read the known host.
     await expect(service.resolveRepositoryHost(projectA)).resolves.toBe("github.com");
+    expect(service.knownRepositoryHost(projectA)).toBe("github.com");
     await expect(service.forgeHost(projectA)).resolves.toEqual({
       status: "host",
       host: "github.com",
@@ -548,6 +550,8 @@ describe("fake-gh project pull-request port", () => {
     );
 
     await expect(service.resolveRepositoryHost(projectB)).resolves.toBe("code.example.com");
+    expect(service.knownRepositoryHost(projectB)).toBe("code.example.com");
+    expect(service.repositoryHost(projectB)).toBe("code.example.com");
     await expect(service.forgeHost(projectB)).resolves.toEqual({
       status: "host",
       host: "code.example.com",
@@ -595,7 +599,7 @@ describe("fake-gh project pull-request port", () => {
     remoteB = "/srv/git/r2.git";
     clockMs += 120_000;
     await service.refresh(windowId, { kind: "refresh-all" }, new AbortController().signal);
-    expect(service.knownRepositoryHost(projectB)).toBeUndefined();
+    expect(service.knownRepositoryHost(projectB)).toBe("github.com");
     await expect(service.projectHost(projectB)).resolves.toEqual({ status: "none" });
 
     // Within the memory the remotes are not read again: a local path names no

@@ -61,13 +61,8 @@ import { Schema } from "effect";
 import type { CacheStatsRecorder } from "../cacheStatsProjection";
 import type { Journal } from "../persistence/journal";
 import { OCTANT_LOCAL_ACTOR_ID } from "../shellService";
-import {
-  isRecognisedGithubHost,
-  remoteHostOf,
-  remoteNamedHost,
-} from "@octant/domain/github-remote-identity";
 import type { ProjectForgeHost } from "../github/projectForgeHost";
-import { parseConnectedGitHubRemotes } from "./connectedRepository";
+import { parseConnectedGitHubRemotes, unconnectedRemotesHost } from "./connectedRepository";
 import { mapConcurrentOrdered } from "./boundedReads";
 import type {
   CodeProjectPullRequestSnapshotStore,
@@ -494,7 +489,7 @@ export class CodeProjectPullRequestService {
    * window's read: a restart empties the remembered hosts, and an agent's or
    * watch's call that ran before any window read the Project would otherwise
    * name github.com for an Enterprise repository. A Project whose remotes name
-   * no host but github.com (a fork with \`origin\` and \`upstream\`, or no remote
+   * no host but github.com (a fork with `origin` and `upstream`, or no remote
    * at all) is on github.com, as it always was. Undefined when its remotes name
    * another host that does not connect, or could not be read: the caller
    * answers unavailable rather than reaching github.com for a repository that
@@ -513,14 +508,16 @@ export class CodeProjectPullRequestService {
    * remote names any host but github.com.
    */
   async projectHost(projectId: ProjectId): Promise<ProjectRepositoryHost> {
-    const known = this.#hostByProject.get(String(projectId));
-    if (known !== undefined) return { status: "resolved", host: known };
+    // An unconnected Project's placement is remembered for a while, then its
+    // remotes are read again even though its host is recorded meanwhile.
     const unconnected = this.#unconnectedByProject.get(String(projectId));
-    if (
-      unconnected !== undefined &&
-      Date.parse(this.#clock()) - unconnected.atMs < UNCONNECTED_MEMORY_MS
-    ) {
-      return unconnected.host;
+    if (unconnected !== undefined) {
+      if (Date.parse(this.#clock()) - unconnected.atMs < UNCONNECTED_MEMORY_MS) {
+        return unconnected.host;
+      }
+    } else {
+      const known = this.#hostByProject.get(String(projectId));
+      if (known !== undefined) return { status: "resolved", host: known };
     }
     // After a restart the Enterprise hosts gh is signed in to are not read
     // yet; until they are, an Enterprise remote would not resolve at all.
@@ -1942,11 +1939,21 @@ export class CodeProjectPullRequestService {
             });
           }
         } else {
-          // A remote that moved or was removed stops naming its old host.
-          this.#hostByProject.delete(String(project.id));
+          // A remote that moved or was removed stops naming its old host. A
+          // fork's remotes, or none at all, still place the Project on one
+          // GitHub host, which every host lookup then agrees on.
+          const placed = unconnectedRemotesHost(remotes, this.#admittedHosts());
+          const host =
+            placed.status === "resolved"
+              ? placed.host
+              : placed.status === "none"
+                ? "github.com"
+                : undefined;
+          if (host === undefined) this.#hostByProject.delete(String(project.id));
+          else this.#hostByProject.set(String(project.id), host);
           this.#unconnectedByProject.set(String(project.id), {
             atMs: Date.parse(this.#clock()),
-            host: unconnectedHost(remotes, this.#admittedHosts()),
+            host: placed,
           });
         }
         return identity === undefined
@@ -3342,46 +3349,6 @@ export type ProjectRepositoryHost =
   | { readonly status: "resolved"; readonly host: string }
   | { readonly status: "unresolved" }
   | { readonly status: "none" };
-
-/**
- * An unconnected Project's remotes, read for where its repository lives.
- * Remotes that all name github.com, or none at all, are github.com, as every
- * Project was before Enterprise hosts: a fork's \`origin\` and \`upstream\`
- * name no single repository but stay there. Remotes that all name one other
- * GitHub host (recognised by its name or admitted by \`gh\`), each well formed,
- * are that host: an Enterprise fork. Anything else is unresolved and names no
- * host, so nothing reaches github.com for it and nobody is told to sign in to
- * GitLab, a look-alike such as \`github.com.evil.com\` or an SSH alias such as
- * \`github.com-work\`.
- */
-function unconnectedHost(
-  remotes: ReadonlyArray<{ readonly fetchUrl: string; readonly pushUrl: string }>,
-  admitted: ReadonlySet<string>,
-): ProjectRepositoryHost {
-  // A remote counts by the host it names however it is written: credentialed,
-  // plain http, one label or a trailing dot still names a host, and one other
-  // than github.com is never read as github.com.
-  const named = new Set<string>();
-  const formed = new Set<string | undefined>();
-  for (const remote of remotes) {
-    for (const url of [remote.fetchUrl, remote.pushUrl]) {
-      const host = remoteNamedHost(url);
-      if (host === undefined) continue;
-      named.add(host);
-      formed.add(remoteHostOf(url));
-    }
-  }
-  if (named.size === 0 || (named.size === 1 && named.has("github.com"))) {
-    return { status: "none" };
-  }
-  const [only] = formed;
-  return named.size === 1 &&
-    formed.size === 1 &&
-    only !== undefined &&
-    (isRecognisedGithubHost(only) || admitted.has(only))
-    ? { status: "resolved", host: only }
-    : { status: "unresolved" };
-}
 
 /** The host a journal record names: absent for github.com, as every record was before. */
 function enterpriseHost(host: string): { readonly repositoryHost?: string } {

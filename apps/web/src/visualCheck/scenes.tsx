@@ -1,3 +1,4 @@
+import { githubPullRequestUrl } from "../threadBoard/githubPullRequestUrl";
 import { ACCESS_LEVEL_RENDERERS } from "./accessLevelScenes";
 import { askRenderers } from "./askScenes";
 import { DEFAULT_THEME_SETTINGS, type ThemeSettings } from "@octant/contracts/theme";
@@ -622,6 +623,7 @@ const RENDERERS: ReadonlyArray<SceneRenderer> = [
         openInBrowser: noop,
         openInSystemBrowser: noop,
         copyLink: noop,
+        addressOf: (identity) => githubPullRequestUrl(identity, "github.com"),
       };
       return (
         <Pane>
