@@ -5989,6 +5989,58 @@ ever stored that switch on with Git not required, so on-and-on never existed;
 an install that had Git off and the switch off now also offers the Code
 default Project, which is the one combination the single choice cannot keep.
 
+### Scratch folders
+
+A thread started with **No project** runs in a **scratch folder**: a new folder
+the host makes for that one thread, bound as a Work Project marked
+`origin: "scratch"`. The command is `create-scratch-project` (a title, no
+path); it journals the existing `project.created@1`. The thread is an ordinary
+Work thread rooted at its folder: the same file and shell tools at its level and
+nothing wider. Git branch, worktree and diff controls stay hidden for it, and
+lists group these threads under the one **No Project** row rather than offering
+their folders where real Projects are. Existing threads in the default Work
+Project stay where they are; `ensure-default-project` is unchanged.
+
+- **Where.** `~/.octant/scratch/<date>-<slug>-<id>` on macOS and Linux while
+  the data directory is the platform's usual one (maintainer decision,
+  2026-12-09). A host whose data directory is elsewhere (a test or Nightly
+  host) uses `<data directory>/scratch-folders` instead, so it never writes
+  into the person's home; the desktop passes `OCTANT_DATA_DIR` to every host,
+  so the test is the directory, not the variable. Never `<data
+directory>/scratch`, which Chat empties. Windows is designed, not built (see
+  [Windows](windows-platform.md)).
+- **Names.** `<date>` is the host's local date, `<slug>` is the title folded to
+  ASCII letters and digits joined by `-` (at most 32, else `thread`), `<id>` is
+  the first 8 hex digits of the Project id, 12 on a clash, then refused. A
+  folder is made new and private (0700) and never reused or followed when its
+  name already exists.
+- **Refusals.** The host refuses a scratch root with a symbolic link anywhere
+  on its path, owned by another user, or writable by others, and accepts the
+  commands only from a local window, not a paired device, an agent or a routine.
+  Both protect the hard line "Authority is checked on the host before any side
+  effect; a phone or web client never exceeds what the person allowed on the
+  host" ([architecture](../architecture.md#hard-lines)): a linked or shared
+  root would bind a folder nobody chose. Work switched off refuses, as for any
+  Work Project. A scratch root inside a Git repository protects no hard line,
+  so only Strict (Work's Settings default) refuses it; otherwise the thread
+  starts and the result carries a warning New thread shows.
+- **Turn into project.** `promote-scratch-project` turns the Project into an
+  ordinary Work Project where it stands: the folder, binding, threads, trust,
+  hooks and access stay; the scratch mark goes and the Project takes the new
+  name, journaled as `project.scratch-promoted@1`. With **Initialise Git** the
+  host runs `git init` in the bound folder first and journals nothing if that
+  fails. The Project and its threads stay Work (kinds never convert); the
+  window then turns the Project's Developer tools on so Git panels show.
+- **Retention.** Deleting the thread leaves its folder. The person's worktree
+  cleanup choices for inactivity and settled threads (off by default) also
+  remove scratch folders nobody uses: every thread deleted, idle or settled
+  past the count, none working, no enabled routine on the Project, no `.git`
+  within four levels, and the folder a real directory the person owns directly
+  inside the scratch root. Removal is permanent (a scratch folder has no branch
+  to restore from) and the Project is archived with the system as actor. A
+  promoted Project is never a candidate. The number of scratch folders is not
+  capped.
+
 Code task creation accepts a plain-folder checkout when the server admits it under
 Code settings. The renderer preserves its proposed branch as delivery intent without
 claiming a checked-out branch; detached Git checkouts remain refused. Git-dependent

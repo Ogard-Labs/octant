@@ -41,6 +41,11 @@ window ([DESIGN.md: Translucency](../../DESIGN.md#translucency)).
 
 ## Windows sequence
 
+[Scratch folders](workspace.md#scratch-folders) are designed, not built, on
+Windows: `%USERPROFILE%\.octant\scratch` from the Profile known folder, never an
+environment string, with an owner-plus-SYSTEM ACL and reparse points refused,
+as for the Windows profile directories. Until then No project is refused there.
+
 **Windows sequence** (maintainer decision, 2026-11-14). Each step is its own
 deliverable and keeps every gate above:
 

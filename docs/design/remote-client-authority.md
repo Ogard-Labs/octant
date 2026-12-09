@@ -286,7 +286,9 @@
     session.
   - **What a person-paired device does.** As a local window does, with no
     owner unlock: sets a thread, a Project, or the default to Full access and
-    starts a Work or Code thread there; changes a Project's access, actions,
+    starts a Work or Code thread there (not yet one with No project: making or
+    promoting a [scratch folder](workspace.md#scratch-folders) is a local
+    window's for now); changes a Project's access, actions,
     Developer tools, desktop recipe, provider trust, "Agents may merge",
     coordinator and wake switches, and Shield model; remembers a tool approval
     and reads and revokes remembered ones; installs, updates, trusts, enables,
