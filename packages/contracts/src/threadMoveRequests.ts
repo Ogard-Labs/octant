@@ -85,6 +85,8 @@ export const PendingThreadMoveRequest = Schema.Struct({
   memberId: Schema.optional(HubMemberId),
   memberName: Schema.optional(bounded(256)),
   projectId: Schema.optional(ProjectId),
+  /** That Project's name, as the computer answered when the agent asked; absent when it did not. */
+  projectName: Schema.optional(bounded(256)),
   /**
    * What the agent wrote is left to do on arrival, word for word, so the
    * person reads what they accept on the card itself, a phone included.

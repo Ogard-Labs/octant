@@ -307,9 +307,11 @@ export type MoveSender =
       /**
        * The highest level this host lets the member's agents run at in a
        * Project, which a move without an owner's unlock arrives at most at;
-       * `full-access` arrives as an ordinary thread.
+       * `full-access` arrives as an ordinary thread. Undefined where the
+       * member's Start and steer threads item does not name the Project and
+       * no Full access grant covers it: such a move has nowhere to arrive.
        */
-      readonly levelIn: (projectId: string | undefined) => WorkAccess;
+      readonly levelIn: (projectId: string | undefined) => WorkAccess | undefined;
     }
   | { readonly status: "refused" };
 
@@ -452,14 +454,18 @@ export class ThreadMoveService {
     // Without an owner's unlock the thread arrives as the sender's grant
     // allows. A Chat thread has no level and no other computer's agent
     // reaches it, so it has nothing to limit.
-    const level =
-      ownerMemberId === undefined && offer.source.mode !== "chat"
-        ? sender.levelIn(
-            offer.destinationProjectId === undefined
-              ? undefined
-              : String(offer.destinationProjectId),
-          )
-        : undefined;
+    const limitable = ownerMemberId === undefined && offer.source.mode !== "chat";
+    const level = limitable
+      ? sender.levelIn(
+          offer.destinationProjectId === undefined ? undefined : String(offer.destinationProjectId),
+        )
+      : undefined;
+    // A limited thread is one only the sender's agents act on, so it lands
+    // only in a Project where Start and steer threads lets them act (hard
+    // line: a remote client never exceeds what the person allowed).
+    if (limitable && level === undefined) {
+      return refusedAnswer(offer.moveId, "no-eligible-project");
+    }
     const now = this.#timestamp();
     const move: ReceivedMove = {
       moveId: offer.moveId,

@@ -848,6 +848,8 @@ describe("a move the thread's agent asks for", () => {
       readonly limited?: boolean;
       readonly archived?: boolean;
       readonly held?: boolean;
+      /** The Projects the Office iMac answers it would take the thread in. */
+      readonly projects?: ReadonlyArray<{ readonly projectId: string; readonly title: string }>;
     } = {},
   ) {
     const folder = mkdtempSync(join(tmpdir(), "octant-move-request-"));
@@ -866,7 +868,17 @@ describe("a move the thread's agent asks for", () => {
     const redeem = vi.fn(async () => ({ status: "issued" as const, ticketId: "ticket" }));
     const moves = new ThreadMovesFromWindow({
       moves: {
-        askProjects: async () => "unreachable",
+        askProjects: async () =>
+          options.projects === undefined
+            ? "unreachable"
+            : {
+                status: "listed",
+                projects: options.projects.map((project) => ({
+                  projectId: project.projectId as never,
+                  title: project.title,
+                })),
+                noProjectAllowed: false,
+              },
         start,
         cancel: async () => ({ status: "cancelled" }),
         takeBack: async () => {},
@@ -904,6 +916,24 @@ describe("a move the thread's agent asks for", () => {
       },
     };
   }
+
+  it("names the Project on the card as that computer named it, and by its id when it does not answer", async () => {
+    const named = requestedMoves({ projects: [{ projectId: PROJECT, title: "Migrations" }] });
+    expect(
+      await named.moves.requestMove({ thread: THREAD, memberId: DESKTOP, projectId: PROJECT }),
+    ).toEqual({ status: "proposed" });
+    expect(await named.moves.shownRequests(THREAD)).toEqual([
+      expect.objectContaining({ projectId: PROJECT, projectName: "Migrations" }),
+    ]);
+
+    const silent = requestedMoves();
+    expect(
+      await silent.moves.requestMove({ thread: THREAD, memberId: DESKTOP, projectId: PROJECT }),
+    ).toEqual({ status: "proposed" });
+    const [shown] = await silent.moves.shownRequests(THREAD);
+    expect(shown?.projectId).toBe(PROJECT);
+    expect(shown?.projectName).toBeUndefined();
+  });
 
   it("an agent's request to move its thread moves nothing until the person accepts it", async () => {
     const host = requestedMoves();

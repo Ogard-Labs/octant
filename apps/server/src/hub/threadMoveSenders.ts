@@ -9,8 +9,13 @@
 // one without arrives as the sender's grant level allows. Canonical:
 // docs/design/hub-and-spokes.md "Moving a thread to another member".
 
-import { HubMemberId, ProjectId } from "@octant/contracts";
-import { peerGrantAllowsMoveIn, peerGrantThreadLevel } from "@octant/domain";
+import { HubMemberId, ProjectId, type WorkAccess } from "@octant/contracts";
+import {
+  type AuthorizedPeer,
+  peerGrantAllowsMoveIn,
+  peerGrantThreadActionLevel,
+  peerGrantThreadLevel,
+} from "@octant/domain";
 import { Schema } from "effect";
 import { HubLinkVerifier } from "./hubLink";
 import type { HubService } from "./hubService";
@@ -30,6 +35,24 @@ export interface ThreadMoveSenders {
 interface OwnerListing {
   readonly owners: ReadonlyArray<{ readonly memberId: unknown }>;
   readonly inactiveDeviceMemberIds: ReadonlyArray<string>;
+}
+
+/**
+ * The level a move without an owner's unlock arrives at in a Project on a
+ * spoke: Full access for that Project arrives as an ordinary thread; below
+ * it, the level of Start and steer threads, which must name the Project, since
+ * only the sender's agents act on a limited thread. Undefined where neither
+ * does, and for a move that names no Project: it has nowhere to arrive limited.
+ */
+export function moveArrivalLevel(
+  peer: AuthorizedPeer,
+  projectId: string | undefined,
+): WorkAccess | undefined {
+  const project = projectId === undefined ? undefined : decodeProjectId(projectId);
+  if (project === undefined || project._tag === "None") return undefined;
+  return peerGrantThreadLevel(peer.grant, project.value) === "full-access"
+    ? "full-access"
+    : peerGrantThreadActionLevel(peer, project.value);
 }
 
 export function createThreadMoveSenders(options: {
@@ -55,18 +78,11 @@ export function createThreadMoveSenders(options: {
         if (peer.status === "refused" || peer.peer.member.role === "guest") {
           return { status: "refused" };
         }
-        const grant = peer.peer.grant;
         return {
           status: "member",
           memberId: String(peer.peer.member.memberId),
-          moveIn: peerGrantAllowsMoveIn(grant),
-          // A move that names no Project (a Chat thread) arrives at Ask first.
-          levelIn: (projectId) => {
-            const project = projectId === undefined ? undefined : decodeProjectId(projectId);
-            return project === undefined || project._tag === "None"
-              ? "ask-first"
-              : peerGrantThreadLevel(grant, project.value);
-          },
+          moveIn: peerGrantAllowsMoveIn(peer.peer.grant),
+          levelIn: (projectId) => moveArrivalLevel(peer.peer, projectId),
         };
       }
       const roster = hubRoster();

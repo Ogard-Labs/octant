@@ -80,6 +80,7 @@ it("shows the agent's request with its text and moves the thread only once the p
           memberId: "00000000-0000-4000-8000-000000000031",
           memberName: "Office iMac",
           projectId: "00000000-0000-4000-8000-000000000032",
+          projectName: "Migrations",
           continuation: "Run the migration tests there.",
           requestedAt: "2026-12-09T10:00:00.000Z",
         },
@@ -88,7 +89,7 @@ it("shows the agent's request with its text and moves the thread only once the p
     authenticate,
   );
   try {
-    expect(card.node.textContent).toContain("Move this thread to Office iMac?");
+    expect(card.node.textContent).toContain("Move this thread to Migrations on Office iMac?");
     expect(card.node.textContent).toContain("Run the migration tests there.");
     await card.press("Move");
     expect(card.sent).toEqual([]);

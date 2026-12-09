@@ -13,7 +13,7 @@ import {
   type ThreadMovePartLeftBehind,
   type WorkAccess,
 } from "@octant/contracts";
-import { peerGrantThreadLevel } from "@octant/domain";
+import { moveArrivalLevel } from "./threadMoveSenders";
 import type { HubHostIdentity } from "./hubService";
 import type { HubTransport } from "./pinnedHubTransport";
 import type { MemberTarget } from "./spokeLinkService";
@@ -150,7 +150,7 @@ function harness(
       memberId: String(laptopId),
       moveIn: grant.moveIn === true,
       levelIn: (projectId) =>
-        projectId === undefined ? "ask-first" : peerGrantThreadLevel(grant, projectId as ProjectId),
+        moveArrivalLevel({ member: member(laptopId, 3, "spoke"), grant }, projectId),
     };
   };
 
@@ -616,17 +616,39 @@ describe("a move without the destination owner's unlock", () => {
     providerProfiles: { allowDefault: true, profileIds: [] },
   });
 
+  const startAndSteer: PeerGrant["threadActions"] = {
+    projects: [workProject],
+    identityKeyFingerprint: key(3),
+  };
+
   it("arrives limited to the level the sender's grant allows below Full access", async () => {
-    const h = harness({ acceptsWork: true, grant: { delegation: delegation(false) } });
+    const h = harness({
+      acceptsWork: true,
+      grant: { delegation: delegation(false), threadActions: startAndSteer },
+    });
     expect((await startWorkWithoutUnlock(h)).status).toBe("moved");
     expect(h.arrivedLimits).toEqual(["auto-accept-edits"]);
     expect(h.records.mini[0]).toEqual({ name: "moved-in", limitedTo: "auto-accept-edits" });
   });
 
-  it("arrives at Ask first when the grant lets the sender's agents start nothing here", async () => {
-    const h = harness({ acceptsWork: true });
-    expect((await startWorkWithoutUnlock(h)).status).toBe("moved");
-    expect(h.arrivedLimits).toEqual(["ask-first"]);
+  it("refuses a limited arrival in a Project the sender's agents may not start and steer threads in", async () => {
+    const elsewhere = harness({
+      acceptsWork: true,
+      grant: {
+        delegation: delegation(false),
+        threadActions: { ...startAndSteer, projects: [id(8) as ProjectId] },
+      },
+    });
+    expect(await startWorkWithoutUnlock(elsewhere)).toEqual({
+      status: "failed",
+      reason: "no-eligible-project",
+    });
+    const none = harness({ acceptsWork: true });
+    expect(await startWorkWithoutUnlock(none)).toEqual({
+      status: "failed",
+      reason: "no-eligible-project",
+    });
+    expect([...elsewhere.arrived, ...none.arrived]).toEqual([]);
   });
 
   it("arrives as an ordinary thread under a Full access grant for its Project", async () => {

@@ -159,6 +159,7 @@ export const StoredMoveRequest = Schema.Struct({
   thread: MovedThreadReference,
   memberId: Schema.optional(HubMemberId),
   projectId: Schema.optional(ProjectId),
+  projectName: Schema.optional(Schema.String.check(Schema.isMaxLength(256))),
   continuation: Schema.optional(ThreadMoveContinuation),
   requestedAt: UtcTimestamp,
 });

@@ -42,6 +42,7 @@ const request = (fields: Record<string, unknown> = {}) => ({
   memberId: OFFICE,
   memberName: "Office iMac",
   projectId: PROJECT,
+  projectName: "Migrations",
   continuation: "Run the migration tests on the iMac.",
   requestedAt: "2026-12-09T10:00:00.000Z",
   ...fields,
@@ -52,19 +53,30 @@ describe("a thread's move cards", () => {
     const { client, answered } = fakeClient({ status: "read", requests: [request()] });
     render(<ThreadMoveRequestCards client={client} serverUrl="" thread={THREAD} />);
 
-    expect(await screen.findByText("Move this thread to Office iMac?")).toBeTruthy();
+    expect(await screen.findByText("Move this thread to Migrations on Office iMac?")).toBeTruthy();
     expect(screen.getByText("Run the migration tests on the iMac.")).toBeTruthy();
     expect(answered).toEqual([]);
 
     await userEvent.click(screen.getByRole("button", { name: "Move" }));
     expect(answered).toEqual([{ kind: "accept", thread: THREAD, requestId: REQUEST }]);
-    await waitFor(() => expect(screen.queryByText("Move this thread to Office iMac?")).toBeNull());
+    await waitFor(() =>
+      expect(screen.queryByText("Move this thread to Migrations on Office iMac?")).toBeNull(),
+    );
+  });
+
+  it("names the Project by its id when that computer gave no name", async () => {
+    const { client } = fakeClient({
+      status: "read",
+      requests: [request({ projectName: undefined })],
+    });
+    render(<ThreadMoveRequestCards client={client} serverUrl="" thread={THREAD} />);
+    expect(await screen.findByText(`Move this thread to ${PROJECT} on Office iMac?`)).toBeTruthy();
   });
 
   it("keeps the thread here on Keep here, and offers no Move when the agent named no Project", async () => {
     const { client, answered } = fakeClient({
       status: "read",
-      requests: [request({ projectId: undefined })],
+      requests: [request({ projectId: undefined, projectName: undefined })],
     });
     render(<ThreadMoveRequestCards client={client} serverUrl="" thread={THREAD} />);
 

@@ -692,7 +692,10 @@ export class ThreadMovesFromWindow {
       return { status: "refused", reason: "moving" };
     }
     if (!reading.busy) return { status: "refused", reason: "no-running-turn" };
-    const requested = requests.request(input);
+    const requested = requests.request({
+      ...input,
+      ...(await this.#projectNameFor(input, reading.repositoryRemotes)),
+    });
     return requested.status === "proposed"
       ? { status: "proposed" }
       : { status: "refused", reason: requested.reason };
@@ -730,6 +733,31 @@ export class ThreadMovesFromWindow {
       this.#reserved.has(key(thread)) ||
       this.#phoneWaitFor(thread) !== undefined
     );
+  }
+
+  /**
+   * The name the named computer gives the Project the agent named, so the
+   * person's card says where the thread goes. A computer that does not
+   * answer, or does not list that Project, leaves the card with its id.
+   */
+  async #projectNameFor(
+    input: {
+      readonly thread: MovedThreadReference;
+      readonly memberId?: string;
+      readonly projectId?: string;
+    },
+    repositoryRemotes: ReadonlyArray<string>,
+  ): Promise<{ readonly projectName?: string }> {
+    const { memberId, projectId } = input;
+    if (memberId === undefined || projectId === undefined) return {};
+    if (!this.#candidates().some((member) => String(member.memberId) === memberId)) return {};
+    const answer = await this.#options.moves.askProjects(memberId, {
+      mode: input.thread.mode,
+      ...(input.thread.mode === "code" ? { repositoryRemotes } : {}),
+    });
+    if (answer === "unreachable" || answer === "refused") return {};
+    const title = answer.projects.find((project) => String(project.projectId) === projectId)?.title;
+    return title === undefined ? {} : { projectName: title };
   }
 
   #nameOf(memberId: string): string {

@@ -4,6 +4,7 @@ import {
   type ThreadMoveRequestClient,
 } from "@octant/client-runtime/thread-move-request-client";
 import type {
+  PendingThreadMoveRequest,
   ThreadMoveRequestCommand,
   ThreadMoveRequestsRead,
 } from "@octant/contracts/thread-move-requests";
@@ -133,7 +134,7 @@ export function ThreadMoveRequestCards(props: {
           summary={
             request.memberName === undefined
               ? "The agent asks to move this thread to another computer."
-              : `Move this thread to ${request.memberName}?`
+              : `Move this thread to ${destinationOf(request)}?`
           }
           {...(canAccept || request.memberName === undefined
             ? {}
@@ -160,6 +161,13 @@ export function ThreadMoveRequestCards(props: {
       )}
     </>
   );
+}
+
+/** The computer, and the Project there by its name or else its id. */
+function destinationOf(request: PendingThreadMoveRequest): string {
+  const project = request.projectName ?? request.projectId;
+  const member = request.memberName ?? "another computer";
+  return project === undefined ? member : `${project} on ${member}`;
 }
 
 function refusalMessage(reason: string): string {

@@ -68,6 +68,8 @@ export class ThreadMoveRequests {
     readonly thread: MovedThreadReference;
     readonly memberId?: string;
     readonly projectId?: string;
+    /** The Project's name as that computer answered, kept for the card. */
+    readonly projectName?: string;
     readonly continuation?: string;
   }): MoveRequestOutcome {
     if (
@@ -82,6 +84,9 @@ export class ThreadMoveRequests {
       thread: input.thread,
       ...(input.memberId === undefined ? {} : { memberId: decodeMemberId(input.memberId) }),
       ...(input.projectId === undefined ? {} : { projectId: decodeProjectId(input.projectId) }),
+      ...(input.projectId === undefined || input.projectName === undefined
+        ? {}
+        : { projectName: input.projectName.slice(0, 256) }),
       ...(input.continuation === undefined ? {} : { continuation: input.continuation }),
       requestedAt: decodeTimestamp(new Date(this.#options.now()).toISOString()),
     };
@@ -116,6 +121,7 @@ export class ThreadMoveRequests {
         ...(request.memberId === undefined ? {} : { memberId: request.memberId }),
         ...(name === undefined ? {} : { memberName: name.slice(0, 256) }),
         ...(request.projectId === undefined ? {} : { projectId: request.projectId }),
+        ...(request.projectName === undefined ? {} : { projectName: request.projectName }),
         ...(request.continuation === undefined ? {} : { continuation: request.continuation }),
         requestedAt: request.requestedAt,
       },

@@ -77,6 +77,8 @@ export function ThreadMoveRequestCards(props: {
   const limited = resource.value?.limited;
   const text = [mobileTypography.body, { color: colors.textSecondary }];
   const title = [mobileTypography.body, { color: colors.textPrimary }];
+  // The Project there by the name that computer gave it, or else its id.
+  const project = request?.projectName ?? request?.projectId;
   const canAccept =
     request?.memberId !== undefined && (mode === "chat" || request.projectId !== undefined);
   return (
@@ -90,7 +92,7 @@ export function ThreadMoveRequestCards(props: {
             <Text style={title}>
               {request.memberName === undefined
                 ? "The agent asks to move this thread to another computer."
-                : `Move this thread to ${request.memberName}?`}
+                : `Move this thread to ${project === undefined ? "" : `${project} on `}${request.memberName}?`}
             </Text>
             <Text style={text}>
               {canAccept
