@@ -173,7 +173,7 @@ window.addEventListener("message", function (event) {
       await frame.waitForFunction(() => (window as { __seen?: { done?: boolean } }).__seen?.done, {
         timeout: 15_000,
       });
-      return frame.evaluate(() => (window as unknown as { __seen: unknown }).__seen);
+      return frame.evaluate(() => (window as { __seen?: unknown }).__seen);
     };
     const framed = await context.newPage();
     await framed.goto(`http://127.0.0.1:${port}/parent`);
@@ -181,9 +181,7 @@ window.addEventListener("message", function (event) {
     if (child === undefined) throw new Error("The app frame did not load.");
     await child.waitForLoadState();
     outcomes.framed = await read(child);
-    outcomes.hostCalls = await framed.evaluate(
-      () => (window as unknown as { __calls: unknown }).__calls,
-    );
+    outcomes.hostCalls = await framed.evaluate(() => (window as { __calls?: unknown }).__calls);
     // Escape pressed while the app's frame has the keyboard reaches only the
     // page, which asks the host to return it inline.
     await child.click("#out");

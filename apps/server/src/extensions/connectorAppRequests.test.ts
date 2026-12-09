@@ -342,6 +342,28 @@ describe("a connector app's requests", () => {
     });
   });
 
+  it("a saved file's name cannot hide its type, name a Windows device, or end in a dot", async () => {
+    const { ask } = requests();
+    const outcome = await ask(
+      host,
+      asking({
+        kind: "save-files",
+        files: [
+          { name: "invoice\u202Etxt.exe", text: "a" },
+          { name: "CON.txt", text: "b" },
+          { name: "lpt1", text: "c" },
+          { name: "report.exe. . ", text: "d" },
+        ],
+      }),
+    );
+    expect(outcome.kind === "files" ? outcome.files.map((file) => file.name) : outcome).toEqual([
+      "invoicetxt.exe",
+      "_CON.txt",
+      "_lpt1",
+      "report.exe",
+    ]);
+  });
+
   it("a thread's app notes reach the model within a total, newest first", () => {
     const connection = open();
     const write = (toolCallId: string, text: string, recordedAt: string) =>

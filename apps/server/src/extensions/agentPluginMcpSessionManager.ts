@@ -933,6 +933,18 @@ export class AgentPluginMcpSessionManager {
     );
     if (found === undefined) return refused("connector-not-connected");
     const [sessionKey, record] = found;
+    // As for an app's tool call: a connection whose account changed or whose
+    // sign-in lapsed reads nothing until it is signed in again.
+    if (record.authentication !== undefined) {
+      const authentication = await record.authentication
+        .check()
+        .catch(() => "unavailable" as const);
+      if (authentication !== "unchanged") {
+        if (this.#currentRecord(sessionKey, record))
+          await this.invalidateAuthentication(record.extensionId, record.componentId);
+        return refused("connector-not-connected");
+      }
+    }
     if (
       (await this.#connectorCallsOff?.(record)) === true ||
       !this.#currentRecord(sessionKey, record)
