@@ -249,7 +249,12 @@ export function createRoutineManagementOperations(
           sourceId: built.sourceId,
           filters: built.filters,
           pollMinutes: current.trigger.pollMinutes,
-          automaticStartLimit: current.trigger.automaticStartLimit,
+          ...(current.trigger.automaticStartLimit === undefined
+            ? {}
+            : { automaticStartLimit: current.trigger.automaticStartLimit }),
+          ...(current.trigger.pendingLimit === undefined
+            ? {}
+            : { pendingLimit: current.trigger.pendingLimit }),
         };
         // The filters were merged into the routine as read above; a save
         // made while the account was looked up would be overwritten.

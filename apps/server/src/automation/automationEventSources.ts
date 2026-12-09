@@ -197,7 +197,14 @@ export class AutomationEventSources {
     if (!current()) return;
     const complete =
       source !== undefined && source.identity === trigger.sourceIdentity && source.current();
-    const result = complete ? await source.read(signal) : undefined;
+    const result = complete
+      ? await source.read(
+          signal,
+          previous.baselineReady && previous.observedWindow !== undefined
+            ? { previousWindow: previous.observedWindow }
+            : {},
+        )
+      : undefined;
     if (!current()) return;
     const unavailable = (reason: "source-unavailable" | "source-limit" | "source-changed") => {
       this.#options.scheduler.commitEventObservation({
@@ -280,6 +287,7 @@ export class AutomationEventSources {
             ...(observed.held === undefined ? {} : { held: observed.held }),
             semantics: source.semantics,
             ...(source.judgesWaitingAgain === true ? { judgesWaitingAgain: true } : {}),
+            ...(source.readsBack === true ? { readsBack: true } : {}),
             observedAt: this.#options.now(),
             coverageGap: gap,
             missedRunPolicy: definition.missedRunPolicy,

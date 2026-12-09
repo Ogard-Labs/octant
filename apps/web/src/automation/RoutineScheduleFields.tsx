@@ -38,6 +38,8 @@ export interface RoutineScheduleFormState {
   readonly fileExclusions: string;
   readonly settleSeconds: string;
   readonly automaticStartLimit: string;
+  /** Events that may wait before the routine needs Review; empty means no limit. */
+  readonly pendingLimit: string;
 }
 
 export function utcInstantFromLocalInput(value: string): string | undefined {
@@ -88,6 +90,7 @@ export function initialRoutineScheduleState(
     fileExclusions: "",
     settleSeconds: "5",
     automaticStartLimit: String(DEFAULT_AUTOMATION_FILE_START_LIMIT),
+    pendingLimit: "",
     onceLocal: "",
     anchorLocal: "",
     intervalMinutes: "60",
@@ -108,7 +111,9 @@ export function initialRoutineScheduleState(
         sourceIdentity: initial.sourceIdentity ?? "",
         eventFilters: initial.filters,
         pollMinutes: String(initial.pollMinutes),
-        automaticStartLimit: String(initial.automaticStartLimit),
+        automaticStartLimit:
+          initial.automaticStartLimit === undefined ? "" : String(initial.automaticStartLimit),
+        pendingLimit: initial.pendingLimit === undefined ? "" : String(initial.pendingLimit),
       };
     case "file-arrival":
       return {
@@ -157,7 +162,13 @@ export function routineScheduleFormValue(
         sourceId: trigger.sourceId,
         filters: trigger.eventFilters,
         pollMinutes: Number(trigger.pollMinutes),
-        automaticStartLimit: Number(trigger.automaticStartLimit),
+        // An empty field is no limit.
+        ...(trigger.automaticStartLimit.trim() === ""
+          ? {}
+          : { automaticStartLimit: Number(trigger.automaticStartLimit) }),
+        ...(trigger.pendingLimit.trim() === ""
+          ? {}
+          : { pendingLimit: Number(trigger.pendingLimit) }),
         ...(trigger.sourceIdentity === "" ? {} : { sourceIdentity: trigger.sourceIdentity }),
         ...(trigger.sourceLabel === "" ? {} : { sourceLabel: trigger.sourceLabel }),
       };

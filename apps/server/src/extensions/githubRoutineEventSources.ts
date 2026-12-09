@@ -9,7 +9,11 @@ import {
   type AutomationIntegrationEventTrigger,
   type UtcTimestamp,
 } from "@octant/contracts";
-import type { GithubOpenedItem, GithubOpenedItemKind } from "@octant/host-runtime";
+import {
+  GITHUB_OPENED_ITEMS_PAGE_SIZE,
+  type GithubOpenedItem,
+  type GithubOpenedItemKind,
+} from "@octant/host-runtime";
 import type { GithubActionsSource, McpServerSignIn } from "./mcpServerSignIn";
 
 type GithubSignIns = Pick<McpServerSignIn, "githubActionsConnections" | "bindGithubActionsSource">;
@@ -193,31 +197,54 @@ async function bindOpenedItems(
     identity,
     label: `Newly opened ${selected.kind === "issues" ? "issues" : "pull requests"} in ${source.repository.owner}/${source.repository.name}`,
     semantics: "append",
+    readsBack: true,
     current: () => signIns() === host && source.current(),
-    read: async (pollSignal) => {
-      if (pollSignal.aborted || !source.current())
-        return { kind: "unavailable", reason: "source-unavailable" };
-      const result = await source.openedItems({ items: selected.kind });
-      if (result.kind !== "opened-items")
-        return {
-          kind: "unavailable",
-          reason: "source-unavailable",
-          ...(result.kind === "refused" && result.retryAfterSeconds !== undefined
-            ? { retryAfterSeconds: result.retryAfterSeconds }
-            : {}),
-        };
+    read: async (pollSignal, context) => {
+      const id = (item: GithubOpenedItem) => `${source.repository.id}:${item.number}`;
+      const previousWindow =
+        context?.previousWindow === undefined ? undefined : new Set(context.previousWindow);
+      // The window the next look compares against holds at most 256 ids, the
+      // contract's bound: two pages of issues or five of pull requests.
+      const lastPage = Math.floor(256 / GITHUB_OPENED_ITEMS_PAGE_SIZE[selected.kind]);
+      const items: GithubOpenedItem[] = [];
+      let atLimit = false;
+      for (let page = 1; page <= lastPage; page += 1) {
+        if (pollSignal.aborted || !source.current())
+          return { kind: "unavailable", reason: "source-unavailable" };
+        const result = await source.openedItems({ items: selected.kind, page });
+        // A failed later page fails the look, so the previous window stays
+        // and the next look starts over from page 1.
+        if (result.kind !== "opened-items")
+          return {
+            kind: "unavailable",
+            reason: "source-unavailable",
+            ...(result.kind === "refused" && result.retryAfterSeconds !== undefined
+              ? { retryAfterSeconds: result.retryAfterSeconds }
+              : {}),
+          };
+        // An item opened while the pages were read pushes older ones down a
+        // page, so one may show twice.
+        const known = new Set(items.map((item) => item.number));
+        items.push(...result.items.filter((item) => !known.has(item.number)));
+        atLimit = result.atLimit;
+        // The first look reads one page: it is a quiet baseline.
+        if (previousWindow === undefined || !result.atLimit) break;
+        if (result.items.some((item) => previousWindow.has(id(item)))) {
+          atLimit = false;
+          break;
+        }
+      }
       // Open or closed alike: an item opened and closed between two looks
       // still starts a run the first time it is seen.
-      const events = result.items
+      const events = items
         .filter((item) => matches(item, selected))
         .map((item) => openedItemEvent(source, item, selected.holdOwnPullRequests));
       return {
         kind: "complete",
         events,
-        window: {
-          ids: result.items.map((item) => `${source.repository.id}:${item.number}`),
-          atLimit: result.atLimit,
-        },
+        // Still at the limit only when the last page read did not reach the
+        // previous window: more new items arrived than the window holds.
+        window: { ids: items.map(id), atLimit },
       };
     },
   };
@@ -375,6 +402,7 @@ export function githubRoutineEventSources(
             integrationId: connection.extensionId,
             sourceId: `${connection.componentId}${OPENED_SOURCE_SUFFIX}`,
             label: `GitHub newly opened issues and pull requests (account ${connection.account})`,
+            readsBack: true as const,
             fields: [
               { id: "owner", label: "Repository owner", required: true },
               { id: "repository", label: "Repository name", required: true },

@@ -385,6 +385,40 @@ describe("AutomationDefinitionEditor creation", () => {
     expect(draft.runLevel).toBe("ask-first");
   });
 
+  it("starts an opened-item routine with no limit on automatic runs and saves one the person types", async () => {
+    const props = editorProps({
+      catalog: catalog({
+        eventSources: [
+          {
+            integrationId: "repo-connector",
+            sourceId: "repository.opened",
+            label: "GitHub newly opened issues and pull requests",
+            readsBack: true,
+            fields: [{ id: "repository", label: "Repository name", required: true }],
+          },
+        ],
+      }),
+    });
+    render(<AutomationDefinitionEditor {...props} />);
+    await fillWorkRoutine();
+    await chooseLabeledOption("Schedule", "When an integration event arrives");
+    await chooseLabeledOption("Event source", "GitHub newly opened issues and pull requests");
+    fireEvent.change(screen.getByLabelText("Repository name"), { target: { value: "project" } });
+    expect(screen.getByLabelText("Automatic runs per arm")).toHaveValue(null);
+    expect(screen.getByLabelText("Waiting events before review")).toHaveValue(null);
+    fireEvent.change(screen.getByLabelText("Automatic runs per arm"), { target: { value: "50" } });
+    const draft = await savedDraft(props);
+    expect(draft.trigger).toEqual({
+      kind: "integration-event",
+      integrationId: "repo-connector",
+      sourceId: "repository.opened",
+      sourceLabel: "GitHub newly opened issues and pull requests",
+      filters: { repository: "project" },
+      pollMinutes: 1,
+      automaticStartLimit: 50,
+    });
+  });
+
   it("shows a webhook routine's next condition only once the one before it is filled, and saves them", async () => {
     const props = editorProps({
       catalog: catalog({

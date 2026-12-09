@@ -98,9 +98,10 @@ export interface GithubActionsSource {
     readonly workflowId?: number;
     readonly branch?: string;
   }) => Promise<GithubActionsSourceResult>;
-  /** The newest issues or pull requests the broker lists; the caller names only the kind. */
+  /** The newest issues or pull requests the broker lists; the caller names only the kind and page. */
   readonly openedItems: (input: {
     readonly items: GithubOpenedItemKind;
+    readonly page?: number;
   }) => Promise<GithubActionsSourceResult>;
 }
 
@@ -2038,8 +2039,14 @@ export class McpServerSignIn {
           ...(input?.workflowId === undefined ? {} : { workflowId: input.workflowId }),
           ...(input?.branch === undefined ? {} : { branch: input.branch }),
         }),
-      openedItems: (input: { readonly items: GithubOpenedItemKind }) =>
-        read({ ...owner, kind: "opened-items", repository, items: input.items }),
+      openedItems: (input: { readonly items: GithubOpenedItemKind; readonly page?: number }) =>
+        read({
+          ...owner,
+          kind: "opened-items",
+          repository,
+          items: input.items,
+          page: input.page ?? 1,
+        }),
     });
   }
 

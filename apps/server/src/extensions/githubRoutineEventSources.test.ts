@@ -174,13 +174,20 @@ const pull = (number: number, extra: Partial<GithubOpenedItem> = {}) =>
 
 /** A provider over one connection whose broker returns `items`, recording each bind. */
 function openedProvider(
-  items: () => ReadonlyArray<GithubOpenedItem> | GithubActionsSourceResult,
-  atLimit = false,
+  items: (page: number) => ReadonlyArray<GithubOpenedItem> | GithubActionsSourceResult,
+  atLimit: boolean | ((page: number) => boolean) = false,
 ) {
-  const openedItems = vi.fn<GithubActionsSource["openedItems"]>(async () => {
-    const result = items();
+  const openedItems = vi.fn<GithubActionsSource["openedItems"]>(async (input) => {
+    const page = input.page ?? 1;
+    const result = items(page);
     return Array.isArray(result)
-      ? { kind: "opened-items", accountId: "42", repository, items: result, atLimit }
+      ? {
+          kind: "opened-items",
+          accountId: "42",
+          repository,
+          items: result,
+          atLimit: typeof atLimit === "boolean" ? atLimit : atLimit(page),
+        }
       : (result as GithubActionsSourceResult);
   });
   const bind = vi.fn(async () => ({
@@ -200,10 +207,16 @@ function openedProvider(
     provider,
     bind,
     openedItems,
-    read: async (selection: AutomationIntegrationEventTrigger) => {
+    read: async (
+      selection: AutomationIntegrationEventTrigger,
+      previousWindow?: ReadonlyArray<string>,
+    ) => {
       const source = await provider.bind(selection, new AbortController().signal);
       if (source === undefined) throw new Error("Expected a bound source");
-      return source.read(new AbortController().signal);
+      return source.read(
+        new AbortController().signal,
+        previousWindow === undefined ? {} : { previousWindow },
+      );
     },
   };
 }
@@ -227,6 +240,9 @@ describe("newly opened issues and pull requests", () => {
       ["opened-by", false],
       ["hold-own-pull-requests", false],
     ]);
+    // It reads back to its last look, so its routines start with no limits;
+    // the CI source keeps its allowance.
+    expect(choices.map((choice) => choice.readsBack)).toEqual([undefined, true]);
     const many = githubRoutineEventSources(() => ({
       bindGithubActionsSource: vi.fn(),
       githubActionsConnections: async () =>
@@ -247,7 +263,7 @@ describe("newly opened issues and pull requests", () => {
       owner: "example",
       name: "project",
     });
-    expect(host.openedItems).toHaveBeenCalledWith({ items: "issues" });
+    expect(host.openedItems).toHaveBeenCalledWith({ items: "issues", page: 1 });
     expect(eventIds(observed)).toEqual(["123:3", "123:1"]);
     expect(observed).toMatchObject({
       events: [
@@ -316,12 +332,14 @@ describe("newly opened issues and pull requests", () => {
     expect(
       outputs(await on.read(opened({ kind: "pull-requests", "hold-own-pull-requests": "yes" }))),
     ).toEqual([true, false, false]);
-    expect(on.openedItems).toHaveBeenCalledWith({ items: "pull-requests" });
+    expect(on.openedItems).toHaveBeenCalledWith({ items: "pull-requests", page: 1 });
   });
 
   it("cuts the body, then drops labels, rather than exceed the event data bound", async () => {
-    const body = `${"line\n".repeat(1_000)}end`;
-    const labels = Array.from({ length: 60 }, (_, index) => `label-${index}-${"x".repeat(40)}`);
+    // Each line break doubles in the event's JSON, so GitHub's longest body
+    // passes the bound; three thousand long labels pass it with no body.
+    const body = `${"\n".repeat(65_535)}e`;
+    const labels = Array.from({ length: 3_000 }, (_, index) => `label-${index}-${"x".repeat(40)}`);
     const host = openedProvider(() => [
       item(3, { body, labels: ["bug"] }),
       item(2, { body, labels }),
@@ -336,9 +354,9 @@ describe("newly opened issues and pull requests", () => {
     });
     expect(cutBody).toMatchObject({ labels: ["bug"], bodyTruncated: true });
     expect(body.startsWith(cutBody.body)).toBe(true);
-    expect(cutBody.body.length).toBeGreaterThan(1_000);
+    expect(cutBody.body.length).toBeGreaterThan(50_000);
     expect(droppedLabels).toMatchObject({ body: "", bodyTruncated: true });
-    expect(droppedLabels.labels.length + droppedLabels.omittedLabels).toBe(60);
+    expect(droppedLabels.labels.length + droppedLabels.omittedLabels).toBe(3_000);
     expect(droppedLabels.labels).toEqual(labels.slice(0, droppedLabels.labels.length));
     expect(whole).toEqual({
       repository: "example/project",
@@ -456,6 +474,56 @@ describe("newly opened issues and pull requests", () => {
     };
     expect(runs.events[0]?.occurredAt).toBe("2026-12-07T16:00:09.000Z");
     expect(() => decode(runs.events[0])).not.toThrow();
+  });
+
+  it("reads further pages until it reaches the previous window, and starts a run for every new item", async () => {
+    // A hundred and ninety issues opened since the last look, which saw 1 to 60.
+    const page = (number: number) =>
+      Array.from({ length: 100 }, (_, index) => item(250 - (number - 1) * 100 - index));
+    const ids = (from: number, to: number) =>
+      Array.from({ length: to - from + 1 }, (_, index) => `123:${to - index}`);
+    const host = openedProvider(page, true);
+    const source = await host.provider.bind(opened(), new AbortController().signal);
+    expect(source?.readsBack).toBe(true);
+    const observed = await host.read(opened(), ids(1, 60));
+    if (observed.kind !== "complete") throw new Error("Expected a complete look");
+    // Page 2 reached item 60, so nothing is lost: every item read is offered,
+    // and the routine's seen list passes over the ones it already had.
+    expect(host.openedItems.mock.calls.map(([input]) => input.page)).toEqual([1, 2]);
+    expect(observed.window).toEqual({ ids: ids(51, 250), atLimit: false });
+    expect(observed.events.map((event) => event.id)).toEqual(ids(51, 250));
+  });
+
+  it("stops at the window's bound and says it is still at the limit when the previous window is not reached", async () => {
+    const pages = openedProvider(
+      (page) => Array.from({ length: 100 }, (_, index) => item(1_000 - (page - 1) * 100 - index)),
+      true,
+    );
+    const observed = await pages.read(opened(), ["123:5"]);
+    if (observed.kind !== "complete") throw new Error("Expected a complete look");
+    expect(pages.openedItems).toHaveBeenCalledTimes(2);
+    expect(observed.window).toMatchObject({ atLimit: true });
+    expect(observed.window?.ids).toHaveLength(200);
+    // The first look, with no previous window, reads one page.
+    const first = openedProvider(() => [item(2), item(1)], true);
+    await first.read(opened());
+    expect(first.openedItems).toHaveBeenCalledTimes(1);
+  });
+
+  it("reports a rate limit on a later page as unavailable and keeps the previous window", async () => {
+    const host = openedProvider(
+      (page) =>
+        page === 1
+          ? Array.from({ length: 100 }, (_, index) => item(300 - index))
+          : { kind: "refused", reason: "rate-limited", retryAfterSeconds: 90 },
+      true,
+    );
+    expect(await host.read(opened(), ["123:1"])).toEqual({
+      kind: "unavailable",
+      reason: "source-unavailable",
+      retryAfterSeconds: 90,
+    });
+    expect(host.openedItems.mock.calls.map(([input]) => input.page)).toEqual([1, 2]);
   });
 
   it("reports a refused or rate-limited read as unavailable with its delay", async () => {

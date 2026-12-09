@@ -2273,7 +2273,9 @@ export function wireAutomation(deps: AutomationDependencies) {
           sourceId: trigger.sourceId,
           filters: trigger.filters,
           pollMinutes: input.pollMinutes,
-          automaticStartLimit: input.automaticStartLimit,
+          ...(input.automaticStartLimit === undefined
+            ? {}
+            : { automaticStartLimit: input.automaticStartLimit }),
         },
         missedRunPolicy: "skip",
         targetPolicy: "new-thread",

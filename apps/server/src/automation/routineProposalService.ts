@@ -167,7 +167,8 @@ export interface GithubOpenedRoutineCreateInput {
   /** The trigger fields as the agent gave them; the host builds the filters. */
   readonly request: GithubOpenedItemRequest;
   readonly pollMinutes: number;
-  readonly automaticStartLimit: number;
+  /** Absent: no allowance. */
+  readonly automaticStartLimit?: number;
   /** The level of the agent's turn that set it up, read by the host, never the agent's input. */
   readonly runLevel?: AutomationRunLevel;
   readonly active: boolean;

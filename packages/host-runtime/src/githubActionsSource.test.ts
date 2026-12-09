@@ -81,8 +81,8 @@ const owner = {
   secretRef: request.secretRef,
   accountId: request.accountId,
 };
-const openedRequest = (items: "issues" | "pull-requests") =>
-  ({ ...owner, kind: "opened-items", repository, items }) as const;
+const openedRequest = (items: "issues" | "pull-requests", page = 1) =>
+  ({ ...owner, kind: "opened-items", repository, items, page }) as const;
 const issueRow = (number: number, extra: Record<string, unknown> = {}) => ({
   number,
   state: "open",
@@ -149,7 +149,7 @@ describe("recently opened issues and pull requests through the broker", () => {
     for (const broadened of [
       { ...openedRequest("issues"), url: "https://api.github.com/repos/other/repo/issues" },
       { ...openedRequest("issues"), labels: "bug" },
-      { ...openedRequest("issues"), page: 2 },
+      { ...openedRequest("issues"), page: 6 },
       { ...openedRequest("issues"), query: "is:open" },
       { ...openedRequest("issues"), items: "commits" },
       { ...openedRequest("issues"), headers: { accept: "text/plain" } },
@@ -186,6 +186,31 @@ describe("recently opened issues and pull requests through the broker", () => {
       expect(decodeGithubActionsSourceResult(excess)).toBeUndefined();
   });
 
+  it("reads the page the caller names and still refuses any other caller value", async () => {
+    expect(decodeGithubActionsSourceRead(openedRequest("pull-requests", 5))).toEqual(
+      openedRequest("pull-requests", 5),
+    );
+    const { page: _page, ...withoutPage } = openedRequest("issues");
+    for (const refused of [
+      withoutPage,
+      openedRequest("issues", 0),
+      openedRequest("issues", 6),
+      { ...openedRequest("issues"), page: 1.5 },
+      { ...openedRequest("issues"), page: "2" },
+      { ...openedRequest("issues", 2), per_page: 500 },
+    ])
+      expect(decodeGithubActionsSourceRead(refused)).toBeUndefined();
+    const pulls = github(() => Response.json([pullRow(3)]));
+    await pulls.read(openedRequest("pull-requests", 3));
+    expect(Object.fromEntries(pulls.calls[2]?.searchParams ?? [])).toEqual({
+      state: "all",
+      sort: "created",
+      direction: "desc",
+      per_page: "50",
+      page: "3",
+    });
+  });
+
   it("asks for the hundred newest issues, or the fifty newest pull requests, after confirming account and repository", async () => {
     const issues = github(() => Response.json([issueRow(2), issueRow(1)]));
     expect(await issues.read(openedRequest("issues"))).toMatchObject({
@@ -203,6 +228,7 @@ describe("recently opened issues and pull requests through the broker", () => {
       sort: "created",
       direction: "desc",
       per_page: "100",
+      page: "1",
     });
     const pulls = github(() =>
       Response.json(Array.from({ length: 50 }, (_, index) => pullRow(100 - index))),

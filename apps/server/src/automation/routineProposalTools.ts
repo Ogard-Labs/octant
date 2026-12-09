@@ -117,7 +117,7 @@ export const routineProposalDefinition: ProviderToolDefinition = {
       holdOwnPullRequests: { type: "boolean" },
       githubAccount: { type: "string" },
       pollMinutes: { type: "integer", minimum: 1, maximum: 60 },
-      automaticStartLimit: { type: "integer", minimum: 1, maximum: 32 },
+      automaticStartLimit: { type: "integer", minimum: 1 },
       at: { type: "string" },
       everyMinutes: { type: "integer", minimum: 1, maximum: 43_200 },
       startAt: { type: "string" },
@@ -443,7 +443,9 @@ export function createRoutineProposalTools(input: {
           prompt: parsed.prompt,
           request: parsed.request,
           pollMinutes: parsed.pollMinutes,
-          automaticStartLimit: parsed.automaticStartLimit,
+          ...(parsed.automaticStartLimit === undefined
+            ? {}
+            : { automaticStartLimit: parsed.automaticStartLimit }),
           ...(runLevel === undefined ? {} : { runLevel }),
           active,
           ...(signal === undefined ? {} : { signal }),
@@ -996,7 +998,8 @@ type ParsedInput =
         readonly items: "issues" | "pull-requests";
       };
       readonly pollMinutes: number;
-      readonly automaticStartLimit: number;
+      /** Absent: no allowance, so every matching item starts a run. */
+      readonly automaticStartLimit?: number;
     }
   | { readonly kind: "invalid"; readonly message: string };
 
@@ -1101,7 +1104,7 @@ function parseGithubOpened(fields: ReadonlyMap<string, unknown>, name: string): 
   const hold = fields.get("holdOwnPullRequests");
   const account = fields.get("githubAccount");
   const poll = fields.get("pollMinutes") ?? 1;
-  const limit = fields.get("automaticStartLimit") ?? 8;
+  const limit = fields.get("automaticStartLimit");
   if (labels === null || openedBy === null)
     return { kind: "invalid", message: "labels and openedBy are lists of strings." };
   if (
@@ -1116,8 +1119,8 @@ function parseGithubOpened(fields: ReadonlyMap<string, unknown>, name: string): 
     };
   if (typeof poll !== "number" || !Number.isInteger(poll) || poll < 1 || poll > 60)
     return { kind: "invalid", message: "pollMinutes is a whole number from 1 to 60." };
-  if (typeof limit !== "number" || !Number.isInteger(limit) || limit < 1 || limit > 32)
-    return { kind: "invalid", message: "automaticStartLimit is a whole number from 1 to 32." };
+  if (limit !== undefined && (typeof limit !== "number" || !Number.isInteger(limit) || limit < 1))
+    return { kind: "invalid", message: "automaticStartLimit is a whole number of at least 1." };
   return {
     kind: "github-opened",
     name,
@@ -1134,7 +1137,7 @@ function parseGithubOpened(fields: ReadonlyMap<string, unknown>, name: string): 
       ...(typeof account === "string" ? { githubAccount: account.trim() } : {}),
     },
     pollMinutes: poll,
-    automaticStartLimit: limit,
+    ...(limit === undefined ? {} : { automaticStartLimit: limit }),
   };
 }
 

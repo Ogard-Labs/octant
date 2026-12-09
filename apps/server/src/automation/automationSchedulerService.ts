@@ -295,7 +295,8 @@ export class AutomationSchedulerService {
       checkpoint.observationRevision !== input.previousObservationRevision + 1 ||
       checkpoint.automaticStarts !==
         (previous?.automaticStarts ?? 0) + (input.decision.kind === "claim" ? 1 : 0) ||
-      checkpoint.automaticStarts > definition.trigger.automaticStartLimit
+      (definition.trigger.automaticStartLimit !== undefined &&
+        checkpoint.automaticStarts > definition.trigger.automaticStartLimit)
     )
       return "stale";
     const at = this.#now();

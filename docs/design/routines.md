@@ -165,9 +165,10 @@ Chat still take no app-managed tools.
   empty list matches anyone), and a switch that holds the routine's own pull
   requests. Labels, title text and logins compare without regard to case and
   are matched on the host. After its account and repository checks the broker
-  lists the 100 newest issues or the 50 newest pull requests by creation time,
-  open and closed alike; a page of 100 pull requests from a large repository
-  measured near the 2 MiB read bound. It fails the whole read closed on a row
+  lists a page of 100 issues or 50 pull requests, newest first by creation
+  time, open and closed alike, the page named by the caller (1 to 5); a page
+  of 100 pull requests from a large repository measured near the 2 MiB read
+  bound. It fails the whole read closed on a row
   from another repository or a malformed number, address or time, and cleans
   and cuts the title, login, labels and body (at most 65,536 characters,
   GitHub's own maximum) a stranger wrote instead of failing. The identity is
@@ -175,8 +176,13 @@ Chat still take no app-managed tools.
   that fails a filter still proves overlap. An item starts one run the first
   time it is seen matching inside the window, open or closed: one opened and
   closed between two looks starts a run, and so does one that gains a listed
-  label while it is still in the window. More new items than one page between
-  two looks need review. The event carries the item's repository, kind,
+  label while it is still in the window. The source reads back: page by page
+  until a page holds an item of the previous look's window, so every item
+  opened between two looks is seen. The window holds at most 256 ids (two
+  pages of issues, five of pull requests); only a burst larger than that
+  between two looks needs review. A failed or rate-limited page fails the
+  look, which keeps the previous window, and the next look starts over. The
+  first look reads one page. The event carries the item's repository, kind,
   number, title, author, labels and body as framed untrusted data, fitted to
   the event data bound by cutting the body first and then dropping labels from
   the end. With the hold switch on (off by default) a pull request from a
@@ -298,7 +304,12 @@ Chat still take no app-managed tools.
   stage bound. Rate-limited sources preserve their cursor and honor a bounded
   retry delay. Incomplete, malformed, over-limit or revoked observations never
   replace the baseline. The first complete observation is a quiet baseline.
-  The journal retains at most 256 seen identities and 32 pending events. Loss
+  The journal retains at most 256 seen identities. A source that reads back
+  keeps only the ids still in its window, so a long-lived routine never fills
+  the list; any other source keeps every id until re-arm. At most 32 events
+  wait to be claimed unless the routine sets `pendingLimit`; a source that
+  reads back has no such limit unless the person sets one. A waiting event's
+  data is journaled once. Loss
   of the entire full CI window requires explicit review, rather than assuming
   every visible old run is new. The source supplies bounded window identities
   before conclusion filtering, so an unmatched run can prove overlap and a
@@ -313,12 +324,17 @@ Chat still take no app-managed tools.
   also require review.
   Each automatic claim first commits its deterministic ordinary run, then its
   source/occurrence ledger; recovery completes the same claim and allowance
-  debit. The finite allowance is 1–32 starts per explicit arm, default 8.
-  Events arriving while a run is active, CI from the routine's reserved
-  `automation/` branches, and, with its switch on, an opened-item routine's
-  own pull requests are held for review. This conservative attribution
-  and the finite allowance bound feedback without claiming to identify every
-  outside writer. The activity check retains 64 owned runs by default,
+  debit. The allowance of automatic starts per explicit arm is optional, at
+  least 1 with no maximum; without one every matching event starts a run. The
+  editor sets 8 for a source and leaves it empty for one that reads back (the
+  GitHub opened-item source), and an agent's routine on that source has none
+  unless the agent names one (maintainer decision, 2026-12-07: every new item
+  starts a run). Events arriving while a run is active wait for the next free
+  look on a source that reads back and are held for review on any other. CI
+  from the routine's reserved `automation/` branches, and, with its switch
+  on, an opened-item routine's own pull requests, are held for review. This
+  conservative attribution and an allowance, when set, bound feedback without
+  claiming to identify every outside writer. The activity check retains 64 owned runs by default,
   including cancelled runs whose ordinary turn or children remain active; the
   person may raise the window up to 1,024 runs or clear it on the routine's
   detail ([Octant's own limits become settings](approvals.md#approval-policies);

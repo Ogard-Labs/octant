@@ -557,6 +557,28 @@ describe("automation contracts", () => {
     expect(persists({ ...opened, runLevel: "ask-first" })).toBeDefined();
   });
 
+  it("accepts an event trigger with no allowance or one above thirty-two", () => {
+    const decode = Schema.decodeUnknownSync(AutomationIntegrationEventTrigger);
+    const base = {
+      kind: "integration-event",
+      integrationId: "repo-connector",
+      sourceId: "repository.opened",
+      filters: { owner: "example", repository: "project", kind: "issues" },
+      pollMinutes: 1,
+    };
+    expect(decode(base)).toEqual(base);
+    expect(decode({ ...base, automaticStartLimit: 500, pendingLimit: 1_000 })).toMatchObject({
+      automaticStartLimit: 500,
+      pendingLimit: 1_000,
+    });
+    for (const refused of [
+      { ...base, automaticStartLimit: 0 },
+      { ...base, automaticStartLimit: 2.5 },
+      { ...base, pendingLimit: 0 },
+    ])
+      expect(() => decode(refused)).toThrow();
+  });
+
   it("validates definitions embedded in every persisted definition event", () => {
     const validEvents = [
       {

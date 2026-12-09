@@ -167,6 +167,8 @@ export function reconcileAutomationEventObservation(input: {
   readonly semantics: "assignment-set" | "append";
   /** See `IntegrationEventSource.judgesWaitingAgain`. */
   readonly judgesWaitingAgain?: boolean;
+  /** See `IntegrationEventSource.readsBack`. */
+  readonly readsBack?: boolean;
   readonly observedAt: UtcTimestamp;
   readonly coverageGap: boolean;
   readonly missedRunPolicy: "skip" | "run-once";
@@ -218,9 +220,17 @@ export function reconcileAutomationEventObservation(input: {
   // An event the source held back at the first look was already there, so it
   // stays seen while it is held and is no new event once it is shown.
   const keptHeld = (input.held ?? []).filter((id) => !previous.baselineReady || seenBefore.has(id));
+  // A source that reads back to its previous window never shows an id that
+  // left it again, so only the ids it still shows need remembering: a
+  // long-lived routine never fills its seen list, and a waiting event that
+  // left the window keeps waiting without one.
   const seen = [
     ...new Set([
-      ...(input.semantics === "assignment-set" ? [] : previous.seen),
+      ...(input.semantics === "assignment-set"
+        ? []
+        : input.readsBack === true && input.window !== undefined
+          ? previous.seen.filter((id) => currentWindow.has(id))
+          : previous.seen),
       ...input.events.map((event) => event.id),
       ...keptHeld,
     ]),
@@ -247,10 +257,18 @@ export function reconcileAutomationEventObservation(input: {
   const pending = [...stillOffered, ...fresh].sort(
     (a, b) => a.occurredAt.localeCompare(b.occurredAt) || a.id.localeCompare(b.id),
   );
-  if (pending.length > 32) return checkpoint({ phase: "needs-rearm", reason: "source-limit" });
+  // Thirty-two waiting events is the bound for a source that does not read
+  // back, set before a waiting event's data was journaled once; a source that
+  // reads back keeps every new event unless the person set a limit, as each
+  // newly opened item is meant to start a run (maintainer decision, 2026-12-07).
+  const pendingLimit = input.trigger.pendingLimit ?? (input.readsBack === true ? undefined : 32);
+  if (pendingLimit !== undefined && pending.length > pendingLimit)
+    return checkpoint({ phase: "needs-rearm", reason: "source-limit" });
   if (pending.some((event) => event.routineOutput))
     return checkpoint({ seen, pending, phase: "held", reason: "routine-output" });
-  if (input.busy && fresh.length > 0)
+  // A source that reads back queues what arrives during a run, which the
+  // next free look claims; any other source holds it for Review.
+  if (input.busy && fresh.length > 0 && input.readsBack !== true)
     return checkpoint({ seen, pending, phase: "held", reason: "busy-input" });
   let droppedIds: ReadonlyArray<string> = [];
   if (input.coverageGap) {
@@ -262,7 +280,10 @@ export function reconcileAutomationEventObservation(input: {
     }
     droppedIds = pending.splice(0, Math.max(0, pending.length - 1)).map((event) => event.id);
   }
-  if (previous.automaticStarts >= input.trigger.automaticStartLimit)
+  if (
+    input.trigger.automaticStartLimit !== undefined &&
+    previous.automaticStarts >= input.trigger.automaticStartLimit
+  )
     return checkpoint(
       { seen, pending, phase: "needs-rearm", reason: "automatic-start-limit" },
       droppedIds,

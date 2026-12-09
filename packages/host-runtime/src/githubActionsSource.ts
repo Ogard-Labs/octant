@@ -26,6 +26,8 @@ export type GithubActionsSourceRead = GithubActionsSourceOwner &
         readonly kind: "opened-items";
         readonly repository: GithubActionsRepository;
         readonly items: GithubOpenedItemKind;
+        /** 1 to 5, newest first; a source reads on while it has not reached its last look. */
+        readonly page: number;
       }
   );
 /** Which list an opened-items read asks for; the broker builds the request itself. */
@@ -231,9 +233,17 @@ export function decodeGithubActionsSourceRead(value: unknown): GithubActionsSour
     value.kind === "opened-items" &&
     selected !== undefined &&
     (value.items === "issues" || value.items === "pull-requests") &&
-    keys(value, [...common, "repository", "items"])
+    ID(value.page) &&
+    value.page <= 5 &&
+    keys(value, [...common, "repository", "items", "page"])
   )
-    return { ...owner, kind: "opened-items", repository: selected, items: value.items };
+    return {
+      ...owner,
+      kind: "opened-items",
+      repository: selected,
+      items: value.items,
+      page: value.page,
+    };
   if (
     value.kind !== "runs" ||
     selected === undefined ||
@@ -460,6 +470,7 @@ export async function readGithubActionsSource(input: {
       url.searchParams.set("sort", "created");
       url.searchParams.set("direction", "desc");
       url.searchParams.set("per_page", String(size));
+      url.searchParams.set("page", String(request.page));
       const response = await get(url);
       if (!Array.isArray(response.body) || response.body.length > size) fail("source-unavailable");
       const opened = response.body.map((row) => openedItem(row, observed, items));
