@@ -1,11 +1,21 @@
-import { Compass, Folders, House, Settings, type IconComponent } from "../ui/icons";
+import {
+  Code,
+  Compass,
+  Folders,
+  House,
+  MessageSquare,
+  Settings,
+  type IconComponent,
+} from "../ui/icons";
 import type { ReactNode } from "react";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantContextMenu } from "../ui/base/OctantContextMenu";
 import { OctantTooltip } from "../ui/base/OctantTooltip";
+import { modeLabels } from "./ModeSwitcher";
 import { navigationIcon } from "./SidebarNavigation";
 import { ProjectIcon } from "../projects/ProjectIcon";
 import type { SidebarNavigationDescriptorId } from "./navigationModel";
+import type { VisibleMode } from "./workKind";
 import { botAccessibleName, type BotActivity } from "../bots/botStatus";
 import { BotStatusMark } from "../bots/BotStatusMark";
 
@@ -22,10 +32,21 @@ export interface SidebarRailProps {
    * `beside` stands next to the open sidebar; `collapsed` is what a hidden one
    * leaves. It is the same rail, so a place never moves when the sidebar is
    * hidden or shown: `collapsed` only adds, at the end, the Projects that the
-   * hidden list would have offered. The mode switch is the window's, in its
-   * own row, in both states.
+   * hidden list would have offered.
    */
   readonly placement?: "collapsed" | "beside";
+  /**
+   * The mode switch, first in the rail, above Home: the rail's places change
+   * with the mode (Code adds Issues, Pull requests and Linear), so the switch
+   * heads the column it changes (maintainer decision, 2026-12-09). Given only
+   * while the rail stands in both sidebar states, so the switch never moves
+   * when the sidebar is hidden; absent, the window's own row draws it.
+   */
+  readonly modes?: {
+    readonly active: VisibleMode;
+    readonly enabled: ReadonlyArray<VisibleMode>;
+    readonly onSelect: (mode: VisibleMode) => void;
+  };
   /**
    * Navigator, the lead bot, anchored in the lower rail directly above the
    * account face and its usage ring. Its icon opens and closes Navigator's
@@ -136,8 +157,9 @@ function railProjectTiles(
 }
 
 /**
- * The window's places, as one column of icons at its left edge: Home and the
- * places at the top, then Projects and More, and in the foot Navigator (and
+ * The window's places, as one column of icons at its left edge: the mode
+ * switch when it is given, then Home and the places at the top, then Projects
+ * and More, and in the foot Navigator (and
  * future pinned bots) above the account face, which carries the one usage ring. It is one
  * rail in both sidebar states. With a rail of its own for each, every icon
  * stood at two heights, and the eye had to find it again each time the sidebar
@@ -165,6 +187,24 @@ export function SidebarRail(props: SidebarRailProps) {
         className="sidebar-rail__column"
       >
         <div className="sidebar-rail__scroll">
+          {props.modes === undefined || props.modes.enabled.length < 2 ? null : (
+            // A tray, as the window's own switch is: drawn bare among the
+            // places, the chosen mode read as a second current place beside
+            // the one that was showing.
+            <div aria-label="Workspace mode" className="sidebar-rail__modes" role="group">
+              {props.modes.enabled.map((mode) => (
+                <RailButton
+                  active={mode === props.modes?.active}
+                  icon={RAIL_MODE_ICONS[mode]}
+                  key={mode}
+                  label={modeLabels[mode]}
+                  onSelect={() => {
+                    if (mode !== props.modes?.active) props.modes?.onSelect(mode);
+                  }}
+                />
+              ))}
+            </div>
+          )}
           {props.home === undefined ? null : (
             <RailButton
               active={props.home.active}
@@ -247,6 +287,12 @@ export function SidebarRail(props: SidebarRailProps) {
     </aside>
   );
 }
+
+/** A mode's glyph at the rail's size: the conversation mark for Work, as the window's switch draws it. */
+const RAIL_MODE_ICONS: Readonly<Record<VisibleMode, IconComponent<20>>> = {
+  work: MessageSquare,
+  code: Code,
+};
 
 function RailProject(props: { readonly project: SidebarRailProject }) {
   const { project } = props;

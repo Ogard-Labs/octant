@@ -23,8 +23,9 @@ export interface WindowControlsProps {
   /** Present only while Zen needs recovery. */
   readonly onRecoverZen?: () => void;
   /**
-   * The mode switch, after Forward in both sidebar states. Absent, or with
-   * one mode enabled, there is nothing to switch and nothing is drawn.
+   * The mode switch, after Forward in both sidebar states. Absent while the
+   * rail heads with it; with one mode enabled there is nothing to switch and
+   * nothing is drawn.
    */
   readonly modes?: {
     readonly active: OctantMode;
@@ -42,12 +43,14 @@ export interface WindowControlsProps {
  * its own and the app's name among them there: Back stood at x 110 over an open
  * sidebar and at x 220 beside a hidden one (measured 2026-12-03).
  *
- * The mode switch follows Forward in both sidebar states. It stood in the
- * sidebar's head, which took a second row for it, and in the collapsed rail
- * stood on end, so it moved each time the sidebar was hidden (maintainer
- * decision, 2026-12-07). Search and New thread stand in the list's own head, so
- * they join the cluster only while the list is hidden, after the mode switch,
- * and nothing before them moves.
+ * The mode switch follows Forward unless the icon rail stands in both sidebar
+ * states, where it heads the rail instead (maintainer decision, 2026-12-09).
+ * It once stood in the sidebar's head, which took a second row for it, and on
+ * end in the collapsed rail, so it moved each time the sidebar was hidden; it
+ * came here on 2026-12-07, and wherever it stands now it stays put in both
+ * states. Search and New thread stand in the list's own head, so they join the
+ * cluster only while the list is hidden, after the mode switch, and nothing
+ * before them moves.
  *
  * Where the cluster starts is the stylesheet's business: after the window
  * buttons while the page carries their mark, at the window's inset without it.

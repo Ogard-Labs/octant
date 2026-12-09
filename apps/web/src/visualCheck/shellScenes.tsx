@@ -540,6 +540,7 @@ function ShellWindowScene(props: {
   const settings = { ...STORED_SETTINGS, sidebarCollapsedPresentation: iconRail };
   const sidebarRail = sidebarHidden && iconRail !== "hidden";
   const sidebarRailBeside = !sidebarHidden && iconRail === "always";
+  const modeSwitchInRail = iconRail === "always" && settings.modeSwitcherPresentation === "buttons";
   const bridge = desktop ? { hostBridge: SHELL_HOST_BRIDGE } : {};
 
   // Environment is a card over the stage, so it never gives way to a tool.
@@ -616,6 +617,7 @@ function ShellWindowScene(props: {
               activeMode="code"
               chatEnabled={settings.chatEnabled}
               modeSwitcherPresentation={settings.modeSwitcherPresentation}
+              modeSwitchInRail={modeSwitchInRail}
               presentedSidebarCollapsed={sidebarHidden}
               setSidebarCollapsed={noop}
               windowHistory={SHELL_WINDOW_CONTROLS.history}
@@ -682,6 +684,15 @@ function ShellWindowScene(props: {
                   }
                 : {})}
               railBeside={sidebarRailBeside}
+              {...(modeSwitchInRail
+                ? {
+                    railModes: {
+                      active: "code" as const,
+                      enabled: ["work", "code"] as const,
+                      onSelect: noop,
+                    },
+                  }
+                : {})}
               settings={settings}
               threadSearch={shellSearch(props.window.search === true ? SHELL_SEARCH_QUERY : "")}
               todosCount={2}

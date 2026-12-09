@@ -83,7 +83,12 @@ import {
   CalendarClock20Filled,
 } from "@fluentui/react-icons/headless/svg/calendar-clock";
 import { Camera16Regular } from "@fluentui/react-icons/headless/svg/camera";
-import { Chat12Regular, Chat16Regular } from "@fluentui/react-icons/headless/svg/chat";
+import {
+  Chat12Regular,
+  Chat16Regular,
+  Chat20Filled,
+  Chat20Regular,
+} from "@fluentui/react-icons/headless/svg/chat";
 import { ChatAdd16Regular } from "@fluentui/react-icons/headless/svg/chat-add";
 import { ChatMultiple16Regular } from "@fluentui/react-icons/headless/svg/chat-multiple";
 import {
@@ -124,7 +129,11 @@ import { ClockAlarm16Regular } from "@fluentui/react-icons/headless/svg/clock-al
 import { ClockPause16Regular } from "@fluentui/react-icons/headless/svg/clock-pause";
 import { Cloud16Regular } from "@fluentui/react-icons/headless/svg/cloud";
 import { CloudOff16Regular } from "@fluentui/react-icons/headless/svg/cloud-off";
-import { Code16Regular } from "@fluentui/react-icons/headless/svg/code";
+import {
+  Code16Regular,
+  Code20Filled,
+  Code20Regular,
+} from "@fluentui/react-icons/headless/svg/code";
 import { CodeBlock16Regular } from "@fluentui/react-icons/headless/svg/code-block";
 import { Color16Regular } from "@fluentui/react-icons/headless/svg/color";
 import { Comment16Regular } from "@fluentui/react-icons/headless/svg/comment";
@@ -518,7 +527,11 @@ export const Cloud = /* @__PURE__ */ makeIcon("cloud", { 16: Cloud16Regular });
 export const CloudOff = /* @__PURE__ */ makeIcon("cloud-off", {
   16: CloudOff16Regular,
 });
-export const Code = /* @__PURE__ */ makeIcon("code", { 16: Code16Regular });
+export const Code = /* @__PURE__ */ makeIcon(
+  "code",
+  { 16: Code16Regular, 20: Code20Regular },
+  { 20: Code20Filled },
+);
 export const Compass = /* @__PURE__ */ makeIcon(
   "compass",
   { 16: CompassNorthwest16Regular, 20: CompassNorthwest20Regular },
@@ -741,10 +754,11 @@ export const Menu = /* @__PURE__ */ makeIcon("menu", {
 export const MessageCircle = /* @__PURE__ */ makeIcon("message-circle", {
   16: Comment16Regular,
 });
-export const MessageSquare = /* @__PURE__ */ makeIcon("message-square", {
-  12: Chat12Regular,
-  16: Chat16Regular,
-});
+export const MessageSquare = /* @__PURE__ */ makeIcon(
+  "message-square",
+  { 12: Chat12Regular, 16: Chat16Regular, 20: Chat20Regular },
+  { 20: Chat20Filled },
+);
 export const MessageSquarePlus = /* @__PURE__ */ makeIcon("message-square-plus", {
   16: ChatAdd16Regular,
 });

@@ -3700,7 +3700,7 @@ function SidebarSection({ focusedSetting, props, capabilities }: AppearanceSecti
           ) : null}
           {isAvailable("mode-switcher") ? (
             <SettingRow
-              description="Two icon buttons, or a dropdown showing the current mode."
+              description="Two icon buttons, at the top of the icon rail when it always shows, or a dropdown showing the current mode."
               focused={focusedSetting === settingId("mode-switcher")}
               label="Mode switcher"
               scope="app"

@@ -1300,14 +1300,21 @@ window shows the buttons more than 1px off the headers' line, the two tokens
 move, not the buttons; their position is not set without a click test in the
 packaged app and the maintainer's yes.
 
-**The window's controls.** Hide or Show sidebar, Back, Forward and the mode
-switch are one cluster (`WindowControls`, a group named "Window controls") at the
-window's top-left corner. The shell owns it, and it stands at the same window
-coordinates in both sidebar states and under every Icon rail choice. The mode
-switch stands 8px after Forward and keeps its own width (maintainer decision,
-2026-12-07; it was the list head's second row and, while the sidebar was hidden,
-a tray on the rail). While the sidebar is hidden, Search and New thread follow
-the mode switch, because the list that offers them is away.
+**The window's controls.** Hide or Show sidebar, Back, Forward and, where the
+rail does not carry it, the mode switch are one cluster (`WindowControls`, a
+group named "Window controls") at the window's top-left corner. The shell owns
+it, and it stands at the same window coordinates in both sidebar states and
+under every Icon rail choice. Where the icon rail stands in both sidebar states
+(Icon rail: Always, in a window that is neither narrow nor showing the sidebar
+as a drawer) and the Mode switcher is Buttons, the switch heads the rail
+(**Icon rail** below;
+[Workspace](docs/design/workspace.md#icon-rail-and-window-controls)) and the cluster holds no
+switch. Otherwise the switch stands 8px after Forward and keeps its own width.
+Either way it never moves when the sidebar is hidden or shown (maintainer
+decisions: the window's controls 2026-12-07; the rail where it stands in both
+states 2026-12-09). While the sidebar is hidden, Search and New thread follow
+Forward, or the mode switch where the cluster holds it, because the list that
+offers them is away.
 The Zen recovery notice is the cluster's last item in both states: one icon button
 in the warning ink, "Recover Zen", in a status region that says "Zen needs
 recovery." The cluster comes before the rail and the list in the document, so focus
@@ -1319,9 +1326,10 @@ moves through the window in reading order. Each control is 28px
 | A Mac window with its window buttons                            | x 80                 | 108  | 136     | 172         |
 | No window buttons: macOS full screen, Windows, Linux, a browser | x 8                  | 52   | 80      | 116         |
 
-Search and New thread, while the sidebar is hidden, follow the mode switch at
-the control's 28px pitch, so where they stand depends on the switch's
-presentation (two segments, or the dropdown's trigger).
+The Mode switch column holds only where the cluster carries the switch. Search
+and New thread, while the sidebar is hidden, follow the last of these at the
+control's 28px pitch, so where they stand depends on whether the cluster holds
+the switch and on its presentation (two segments, or the dropdown's trigger).
 
 - On a Mac window the controls touch. The renderer keeps
   `--octant-native-traffic-light-leading-width` (80px) clear before them, which
@@ -1343,7 +1351,8 @@ A control pressed twice in a row has to stay under the pointer.
 **The notch.** With the sidebar hidden on a Mac window that draws its buttons, the
 sheet's top-left corner steps aside for the window's controls by one header row.
 The step runs from the sheet's left edge to 8px after the last control and is 32px
-deep; it is measured from the cluster, so it grows with the mode switch, and with
+deep; it is measured from the cluster, so it grows with the mode switch where
+the cluster holds it, and with
 Icon rail: Never it starts at the sheet's own left edge 4px inside the window. It follows the
 cluster's measured width. Its corners are the sheet's 12px: a round one where the
 top edge turns down, a hollow one at the bottom of the step, and a round one onto
@@ -1412,8 +1421,18 @@ it on the same grid. The current face takes
 A control whose menu is open keeps the active face treatment. A count is a 12px badge (14px over the 24px glyphs)
 tucked inside the face's top right (`top: 0; right: 0`) with a 2px ring of the ground round it, leaving generous margin inside the rail's right edge. It is
 neutral in every style: `--oct-fill-1` on the ground with the digits in the
-strong ink, as a count is in the list (maintainer decision, 2026-12-07). The rail
-holds no mode switch. The foot is Navigator over a divider, then the person's
+strong ink, as a count is in the list (maintainer decision, 2026-12-07). Where
+the rail stands in both sidebar states and the Mode switcher is Buttons, it is
+headed by the mode switch, first in the rail and above Home: a tray 36px wide
+on `--octant-well` at `--oct-radius-md`, its faces that corner less 2px, holding one rail
+button per mode (Work: the conversation glyph; Code: the code glyph) whose faces
+stand on the places' column, so the tray is 72px tall at x 8, y 38 in both
+states (measured in a 1600px window, 2026-12-09). The chosen face takes
+`--oct-fill-2` and no hairline, as a segment of the window's tray does: drawn
+bare among the places, the chosen mode read as a second current place. The
+rail's places change with the mode, so the switch heads the column it changes
+(maintainer decision, 2026-12-09). With fewer than two modes on there is no
+tray. The foot is Navigator over a divider, then the person's
 account face, a round 32px face holding their 20px avatar. Plan usage shows
 there as the person chooses in Settings › Sidebar › Plan usage (maintainer
 request, 2026-12-09): one usage ring round the avatar, the default (maintainer
@@ -1446,7 +1465,7 @@ leaves the row at rest, so the next Tab reaches the scope. An empty field that
 loses focus returns the row to rest. Nothing in the head comes or goes
 with what the list holds, so the first row under it does not move.
 It replaces two rows, the second of which held the scope and the mode switch;
-the switch is among the window's controls.
+the switch heads the rail or stands among the window's controls.
 
 **New thread.** Mod+N by default and bindable; every New thread button shows
 the chord as a quiet key cap in its tooltip.

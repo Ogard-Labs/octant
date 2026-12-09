@@ -43,6 +43,11 @@ export interface ModeSwitcherProps {
  * compact icon pair; dropdown still names the current mode. The active
  * surface is marked with `aria-current="page"` in both, so what a screen
  * reader announces never depends on which presentation is on.
+ *
+ * This is the switch the window's row and the remote client draw. Where the
+ * icon rail stands in both sidebar states, Buttons heads the rail instead
+ * (`SidebarRail`), with the same names, group name and current mark
+ * (maintainer decision, 2026-12-09); the dropdown stays in the window's row.
  */
 export function ModeSwitcher(props: ModeSwitcherProps) {
   const separate = props.separateChat === true;

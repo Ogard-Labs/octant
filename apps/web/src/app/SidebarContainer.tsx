@@ -58,6 +58,8 @@ import {
 } from "../shell/pluginSidebarDestinationRegistry";
 import type { projectThreadsAccessForMode } from "../shell/shellModeRouting";
 import { ShellSidebar, type ShellSidebarProps } from "../shell/ShellSidebar";
+import { visibleModeOf, visibleModes } from "../shell/workKind";
+import { enabledModes } from "@octant/domain/mode-policy";
 import { resolveRailPins } from "../shell/SidebarRail";
 import { useRailPinSetter } from "../shell/useRailPinSetter";
 import { githubPullRequestUrl, projectRepositoryHost } from "../threadBoard/githubPullRequestUrl";
@@ -103,6 +105,7 @@ export interface SidebarContainerProps {
     | "openAutomationCenter"
     | "openCoordinatorDraftInProject"
     | "startNewThreadDraft"
+    | "handleSelectVisibleMode"
     | "openDraftInProject"
     | "openGithubIssues"
     | "openHome"
@@ -210,6 +213,11 @@ export interface SidebarContainerProps {
   };
   readonly sidebarRail: boolean;
   readonly sidebarRailBeside: boolean;
+  /**
+   * The rail heads with the mode switch, because it stands in both sidebar
+   * states and the style is Buttons; the window's own row then leaves it out.
+   */
+  readonly modeSwitchInRail: boolean;
   /** The update card at the sidebar's foot; the rail never draws it. */
   readonly whatsNew: WhatsNewController;
   readonly threadErrorMessage?: string;
@@ -279,6 +287,7 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
     sidebarListRequest,
     sidebarRail,
     sidebarRailBeside,
+    modeSwitchInRail,
     homeActive,
     whatsNew,
     threadErrorMessage,
@@ -873,6 +882,15 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
             }
           : {})}
         railBeside={sidebarRailBeside}
+        {...(modeSwitchInRail
+          ? {
+              railModes: {
+                active: visibleModeOf(activeMode),
+                enabled: visibleModes(enabledModes(settings)),
+                onSelect: actions.handleSelectVisibleMode,
+              },
+            }
+          : {})}
         {...(settingsShortcut === undefined ? {} : { settingsShortcut })}
         {...(whatsNew.card === undefined
           ? {}

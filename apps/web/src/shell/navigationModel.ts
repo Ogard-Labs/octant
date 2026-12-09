@@ -560,10 +560,21 @@ export function sidebarDestinationOrder(
   ];
 }
 
+/**
+ * Inbox is never hidden (maintainer decision, 2026-12-09): its count is the
+ * one sign on the rail that an agent waits on the person, in every mode. A
+ * store from before still decodes with Inbox hidden; that entry is read as
+ * shown and dropped the next time the customization is saved.
+ */
+export function sidebarDestinationAlwaysShown(id: SidebarDestinationId): boolean {
+  return id === "inbox";
+}
+
 export function sidebarDestinationVisibility(
   customization: SidebarDestinationCustomization,
   id: SidebarDestinationId,
 ): SidebarDestinationPlacementVisibility {
+  if (sidebarDestinationAlwaysShown(id)) return "shown";
   const entry = customization.visibility.find((candidate) => candidate.id === id);
   if (entry !== undefined) return entry.visibility;
   return defaultPlacement(id) === "menu" ? "menu" : "shown";
@@ -572,16 +583,23 @@ export function sidebarDestinationVisibility(
 /**
  * Records only deviations from the untouched shell: a primary destination is
  * shown until hidden, and a workspace destination is in the menu until
- * promoted. Returning to the default removes the stored entry entirely.
+ * promoted. Returning to the default removes the stored entry entirely, and
+ * an always-shown destination keeps no entry at all.
  */
 export function setSidebarDestinationVisibility(
   customization: SidebarDestinationCustomization,
   id: SidebarDestinationId,
   visibility: SidebarDestinationPlacementVisibility,
 ): SidebarDestinationCustomization {
-  const rest = customization.visibility.filter((entry) => entry.id !== id);
+  const rest = customization.visibility.filter(
+    (entry) => entry.id !== id && !sidebarDestinationAlwaysShown(entry.id),
+  );
   const defaultVisibility = defaultPlacement(id) === "menu" ? "menu" : "shown";
-  if (visibility === defaultVisibility || visibility === "menu") {
+  if (
+    visibility === defaultVisibility ||
+    visibility === "menu" ||
+    sidebarDestinationAlwaysShown(id)
+  ) {
     return { ...customization, visibility: rest };
   }
   return { ...customization, visibility: [...rest, { id, visibility }] };
@@ -606,7 +624,12 @@ export function moveSidebarDestination(
   const swapped = [...order];
   swapped[index] = neighbour;
   swapped[target] = current;
-  return { ...customization, order: trimCanonicalSuffix(swapped) };
+  return {
+    order: trimCanonicalSuffix(swapped),
+    visibility: customization.visibility.filter(
+      (entry) => !sidebarDestinationAlwaysShown(entry.id),
+    ),
+  };
 }
 
 /**

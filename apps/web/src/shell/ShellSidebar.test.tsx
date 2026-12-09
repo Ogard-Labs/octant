@@ -405,7 +405,8 @@ describe("ShellSidebar", () => {
         />,
       );
 
-      // The mode switch stands in the window's own row, not the list's head.
+      // The list's head draws no mode switch: the window's row or the rail
+      // holds it.
       expect(screen.queryByRole("group", { name: "Workspace mode" })).toBeNull();
       const head = container.querySelector<HTMLElement>(".sidebar__head");
       const projects = screen.getByRole("navigation", { name: "Projects" });
@@ -489,7 +490,7 @@ describe("ShellSidebar", () => {
     expect(onOpenSettings).toHaveBeenCalledOnce();
   });
 
-  it("puts the search, New chat and the list's view control in the head's one row, and leaves the mode switch to the window", () => {
+  it("puts the search, New chat and the list's view control in the head's one row, and draws no mode switch there", () => {
     window.localStorage.clear();
     const newChat = vi.fn();
     const { container } = render(
@@ -542,7 +543,7 @@ describe("ShellSidebar", () => {
     expect(container.querySelectorAll(".sidebar__head-row")).toHaveLength(1);
     expect(container.querySelector(".sidebar__head-row")).toContainElement(listView);
     expect(container.querySelector(".sidebar__head-row")).toContainElement(search);
-    // The window's own row holds the mode switch.
+    // The window's row or the rail holds the mode switch, never the list.
     expect(screen.queryByRole("group", { name: "Workspace mode" })).toBeNull();
   });
 
@@ -941,13 +942,18 @@ describe("ShellSidebar", () => {
     expect(screen.queryByText("All environments")).not.toBeInTheDocument();
   });
 
-  it("honours the persisted customization: hidden Inbox gone, promoted Automations a row", async () => {
+  it("honours the persisted customization: hidden Board gone, Inbox kept though stored hidden, promoted Automations a row", async () => {
     const user = userEvent.setup();
     const automations = vi.fn();
     render(
       <ShellSidebar
         codeNavigation={{
-          actions: { "new-code-thread": vi.fn(), inbox: vi.fn(), automations },
+          actions: {
+            "new-code-thread": vi.fn(),
+            inbox: vi.fn(),
+            "thread-board": vi.fn(),
+            automations,
+          },
         }}
         automationsEnabled
         onAddFolder={vi.fn()}
@@ -960,6 +966,7 @@ describe("ShellSidebar", () => {
             order: [],
             visibility: [
               { id: "inbox", visibility: "hidden" },
+              { id: "board", visibility: "hidden" },
               { id: "automations", visibility: "shown" },
             ],
           },
@@ -968,7 +975,9 @@ describe("ShellSidebar", () => {
       />,
     );
 
-    expect(screen.queryByRole("button", { name: "Inbox" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Board" })).not.toBeInTheDocument();
+    // Inbox is never hidden: its count is how the person learns an agent waits.
+    expect(screen.getByRole("button", { name: "Inbox" })).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Automations" }));
     expect(automations).toHaveBeenCalledOnce();
     await user.click(screen.getByRole("button", { name: "Account menu, Set your name" }));
@@ -1163,7 +1172,7 @@ describe("ShellSidebar", () => {
     expect(screen.queryByRole("button", { name: "More destinations" })).not.toBeInTheDocument();
   });
 
-  it("collapses to an icon rail that keeps the places, counts, and Projects in reach, and leaves the modes to the window", async () => {
+  it("collapses to an icon rail that keeps the places, counts, and Projects in reach, and draws no mode switch it was not given", async () => {
     const user = userEvent.setup();
     const openProject = vi.fn();
     const actions = {
@@ -1190,7 +1199,7 @@ describe("ShellSidebar", () => {
 
     const rail = screen.getByRole("complementary", { name: "Octant sidebar, collapsed" });
     expect(screen.queryByRole("complementary", { name: "Octant sidebar" })).toBeNull();
-    // The window's own row holds the mode switch in both sidebar states.
+    // Without the mode switch handed to it, the rail leaves it to the window's row.
     expect(within(rail).queryByRole("group", { name: "Workspace mode" })).toBeNull();
     expect(within(rail).queryByRole("button", { name: "Code" })).toBeNull();
     // The rail lists places: the Board stands for Running, To review and
@@ -1220,6 +1229,48 @@ describe("ShellSidebar", () => {
     fireEvent.keyDown(document.body, { key: "Tab" });
     more.focus();
     expect(await screen.findByRole("tooltip")).toHaveTextContent("More");
+  });
+
+  it("heads the rail with the mode switch, above Home, at the same place whether the sidebar is open or hidden", async () => {
+    const user = userEvent.setup();
+    const onSelect = vi.fn();
+    const sidebar = (hidden: boolean) => (
+      <ShellSidebar
+        codeNavigation={{ actions: { "new-code-thread": vi.fn(), inbox: vi.fn() } }}
+        home={{ active: false, onOpen: vi.fn() }}
+        onAddFolder={vi.fn()}
+        onOpenNavigator={vi.fn()}
+        onOpenSettings={vi.fn()}
+        projectSection={<nav aria-label="Projects">Project navigation</nav>}
+        {...(hidden ? { rail: { projects: [] } } : { railBeside: true })}
+        railModes={{ active: "code", enabled: ["work", "code"], onSelect }}
+        settings={defaultShellSettings()}
+        workspace={{ ...defaultWindowWorkspace(windowId), activeMode: "code" }}
+      />
+    );
+    const { rerender } = render(sidebar(false));
+
+    for (const [hidden, railName] of [
+      [false, "Destinations"],
+      [true, "Octant sidebar, collapsed"],
+    ] as const) {
+      rerender(sidebar(hidden));
+      const rail = screen.getByRole("complementary", { name: railName });
+      const modes = within(rail).getByRole("group", { name: "Workspace mode" });
+      // First in the rail, before Home and every place.
+      expect(rail.querySelector(".sidebar-rail__button")?.closest("[role=group]")).toBe(modes);
+      expect(
+        modes.compareDocumentPosition(within(rail).getByRole("button", { name: "Home" })) &
+          Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy();
+      expect(within(modes).getByRole("button", { name: "Code" })).toHaveAttribute(
+        "aria-current",
+        "page",
+      );
+      expect(screen.getAllByRole("group", { name: "Workspace mode" })).toHaveLength(1);
+    }
+    await user.click(screen.getByRole("button", { name: "Work" }));
+    expect(onSelect).toHaveBeenCalledExactlyOnceWith("work");
   });
 
   it("draws one account control beside the rail, its face, and returns focus there when the update card leaves", async () => {

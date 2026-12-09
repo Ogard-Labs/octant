@@ -3592,19 +3592,23 @@ The app has three server-enforced modes—Chat, Work, and Code—shown as two:
 **Work**, which lists Chat and Work threads together and whose new-thread
 composer opens with a Chat / In a folder switch in its context tray, and
 **Code**. Work reopens on the kind last used. Mode switching is two compact icon
-buttons among the window's own controls, after Forward, in both sidebar states,
-when Work and Code are both on: a conversation mark for Work and a code mark for
-Code (maintainer decision, 2026-12-07; until then it stood at the top of the
-sidebar, and on the rail while the sidebar was hidden, so it moved with the
-sidebar and took the head a second row).
+buttons when Work and Code are both on: a conversation mark for Work and a code
+mark for Code. Where the icon rail stands in both sidebar states (Icon rail:
+Always, in a window neither narrow nor showing the sidebar as a drawer), they
+head the rail ([Icon rail and window controls](#icon-rail-and-window-controls));
+otherwise they stand among the window's own controls, after Forward. Either way
+they never move when the sidebar is hidden or shown (maintainer decisions: the
+window's controls 2026-12-07; the rail where it stands in both states
+2026-12-09; before that the switch stood at the top of the sidebar and on the
+rail only while the sidebar was hidden, so it moved with the sidebar).
 A tooltip names the mode on hover and keyboard focus; the label is clipped
 from view and stays the button's accessible name. The active mode carries
 `aria-current="page"` and a fill plus hairline, not colour alone. The fill is
 the primary text at 12%, one step over the tray's 6%: the selection role drew
 as the tray itself (1.01:1 in light). With one
 mode enabled it is a single label and no control. Settings still
-offers a dropdown that names the current mode; a host that stored that choice
-keeps it. Code and Work keep separate Project View sets. The
+offers a dropdown that names the current mode, always among the window's
+controls; a host that stored that choice keeps it. Code and Work keep separate Project View sets. The
 sidebar keeps Projects as a first-class destination alongside the active mode's
 compact thread list. When Work has no Chat or Work Projects but Code does, the
 empty Projects line says "Your Projects are in Code." with a Switch to Code
@@ -3856,7 +3860,8 @@ Project Overview are real features, not
 decorative shortcuts.
 
 The sidebar starts under the window row, which holds the window's own controls
-(the mode switch among them) and none of the list's. Its head is one row
+(the mode switch among them where the rail does not head with it) and none of
+the list's. Its head is one row
 (maintainer decision, 2026-12-07): the Search threads field, then the list's own
 controls (the Project scope and the view-and-filter control), then New thread
 (New chat in Chat, New thread in Work and Code), the one such control in the
@@ -4008,16 +4013,20 @@ success ink after the PR number.
 ### Icon rail and window controls
 
 **Window controls.** Hide sidebar (Show sidebar while it is hidden), Back,
-Forward and the mode switch are one group named "Window controls" at the
-window's top-left corner. The mode switch stands 8px after Forward and keeps its
-own width; with one mode on it is the single label. The
+Forward and, where the rail does not head with it, the mode switch are one
+group named "Window controls" at the window's top-left corner. Where the rail
+stands in both sidebar states and the Mode switcher is Buttons, the switch
+heads the rail (below) and this group holds none; otherwise the switch stands
+8px after Forward and keeps its own width, and with one mode on it is the
+single label. The
 window places them, not the sidebar, the rail or the sheet, so they stand at one
 place whatever those are doing and under every Icon rail choice: after the window
 buttons on a Mac window, and at the window's inset where there are none (macOS full
 screen, Windows, Linux, a browser). While the sidebar is hidden, Search and New
-thread follow the mode switch, because the list that offers them is away; nothing
-before them moves. The group's width is measured, so the sheet's first header
-starts after the whole group whatever the mode switch's presentation. Search there opens the thread search overlay, and New thread starts one
+thread follow Forward, or the mode switch where the group holds it, because the
+list that offers them is away; nothing before them moves. The group's width is
+measured, so the sheet's first header starts after the whole group whatever it
+holds. Search there opens the thread search overlay, and New thread starts one
 in the current mode. While Zen needs recovery, **Recover Zen** is the group's last
 item in both sidebar states, announced as "Zen needs recovery.", and nothing
 else in the window repeats it. The group comes before the
@@ -4050,7 +4059,11 @@ unbroken from the window's top edge to its bottom edge (maintainer decision,
 while the sidebar is hidden.
 From the top the rail holds:
 
-1. Home, then the places.
+1. The mode switch, where the rail stands in both sidebar states, the Mode
+   switcher is Buttons and two modes are on:
+   a tray of one button per mode (Work: the conversation glyph; Code: the code
+   glyph), named by the mode, the chosen one marked current, in a group named
+   "Workspace mode". Then Home, then the places.
 2. Under a divider, Projects and More.
 3. Under a divider, a tile for each Project the person pinned, in both states.
 4. Only while the sidebar is hidden: the first Projects of the automatic list,
@@ -4058,12 +4071,22 @@ From the top the rail holds:
 5. The foot: Navigator over a divider, then plan usage and the account face.
 
 The pinned Projects come before the automatic ones because they stand in both
-states. The mode switch is not on the rail: it is among the window's controls in
-both states, so it never moves when the sidebar is hidden or shown (until
-2026-12-07 it stood on end here while the sidebar was hidden). New thread and
+states. The mode switch heads the rail only where the rail stands in both
+states, so it never moves when the sidebar is hidden or shown; the rail's places
+change with the mode (Code adds Issues, Pull requests and Linear), so the switch
+heads the column it changes, and the window's row keeps only window controls
+(maintainer decision, 2026-12-09). Under When hidden or Never, in a narrow
+window or a drawer, and with the dropdown, it stays among the window's controls
+(2026-12-07). The tray is 36px wide and 72px tall at x 8, y 38 in both sidebar
+states, its faces on the places' column; it stands on `--octant-well`, and the
+chosen face takes `--oct-fill-2` with no hairline
+([DESIGN.md: Window frame](../../DESIGN.md#window-frame)). New thread and
 Search are not on the rail: they are in the sidebar's head, and among the
 window's controls while it is hidden. A place the person has hidden is hidden on the rail in both
-states, Projects among them.
+states, Projects among them. Home, the account face, the mode switch (while two
+modes are on) and the Inbox are never hidden: the Inbox's count is the one sign
+on the rail that an agent waits on the person, in every mode (maintainer
+decision, 2026-12-09).
 
 Navigator, the first bot, stands at the rail's foot
 in both states, over a divider above plan usage and the account face, in every
@@ -4086,7 +4109,9 @@ The places are Home, the Inbox as an icon with its neutral count, the Board
 rail the busiest column in the window, maintainer request, 2026-11-17), and the
 destination
 rows the person keeps shown (Settings › Sidebar › Sidebar destinations decides
-which and in what order, for the rail as for the sidebar). More holds the menu-only
+which and in what order, for the rail as for the sidebar; the Inbox can move
+but not be hidden, and a stored choice to hide it from before is ignored and
+dropped on the next save). More holds the menu-only
 destinations and Customize sidebar. A Project tile shows its icon, or its initial
 outlined at icon size in the icons' muted ink, on the rail's own 32px squircle face; a
 context menu on a pinned one unpins it. The Activity feed is not a rail place: it is one of the list's three
@@ -4201,9 +4226,10 @@ being dropped. What is left is the Icon rail choice:
 - **Never**: the open sidebar is the one When hidden draws. Hidden, nothing stands
   before the sheet, which then keeps its 4px from the window's left edge too.
 
-The window's controls are the same in all three, so Show sidebar, Back, Forward,
-the mode switch, Search and New thread are always at hand while the sidebar is
-hidden. No rail
+The window's controls are the same in both sidebar states under each choice, so
+Show sidebar, Back, Forward, the mode switch (heading the rail under Always with
+Buttons, among the window's controls otherwise), Search and New thread are
+always at hand while the sidebar is hidden. No rail
 appears below the narrow-window breakpoint (960px): there the width belongs to
 the page, and below the drawer breakpoint a hidden sidebar is a closed
 drawer.

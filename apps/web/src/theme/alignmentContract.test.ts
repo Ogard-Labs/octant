@@ -473,9 +473,12 @@ describe("the shell's edges and gaps", () => {
     expect(octant).not.toContain("--oct-icon-rail");
     expect(shell).not.toContain(".sidebar-rail__face > svg");
     expect(source("shell/SidebarRail.tsx")).toMatch(/<Icon\s+size=\{20\}/);
-    // The rail holds no mode tray: the mode switch is in the window's own
-    // controls (2026-12-07).
-    expect(shell).not.toContain(".sidebar-rail__modes");
+    // The mode tray that heads the rail (2026-12-09) holds the rail's own
+    // buttons, so it sizes neither a glyph nor a face of its own and its faces
+    // stand on the places' column.
+    const tray = rule(shell, ".sidebar-rail__modes");
+    expect(tray).not.toMatch(/(^|[\s;])(width|height|padding):/);
+    expect(shell).not.toContain(".sidebar-rail__modes svg");
   });
 
   it("heads a Home tile on its rows' glyph column and ends its count on their status chip", () => {

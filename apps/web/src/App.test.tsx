@@ -1734,21 +1734,30 @@ describe("App", () => {
         within(cluster)
           .getAllByRole("button")
           .map((button) => button.getAttribute("aria-label"));
-      // The mode switch stands after Forward in both sidebar states.
-      const modes = within(within(cluster).getByRole("group", { name: "Workspace mode" }))
+      const modeSwitch = () => screen.getByRole("group", { name: "Workspace mode" });
+      const modes = within(modeSwitch())
         .getAllByRole("button")
         .map((button) => button.getAttribute("aria-label"));
       expect(modes.length).toBeGreaterThanOrEqual(2);
-      expect(names()).toEqual(["Hide sidebar", "Back", "Forward", ...modes]);
+      // The mode switch heads a rail that stands in both sidebar states, and
+      // otherwise stands after Forward; in neither case does it move when the
+      // sidebar is hidden.
+      const modesInRail = iconRail === "always";
+      const modesInRow = modesInRail ? [] : modes;
+      const modeSwitchHome = () =>
+        modesInRail ? document.querySelector(".sidebar-rail") : cluster;
+      expect(modeSwitchHome()).toContainElement(modeSwitch());
+      expect(names()).toEqual(["Hide sidebar", "Back", "Forward", ...modesInRow]);
 
       await user.click(within(cluster).getByRole("button", { name: "Hide sidebar" }));
       expect(document.querySelector(".sidebar-rail") !== null).toBe(rail);
       expect(screen.queryByRole("complementary", { name: "Octant sidebar" })).toBeNull();
+      expect(modeSwitchHome()).toContainElement(modeSwitch());
       expect(names()).toEqual([
         "Show sidebar",
         "Back",
         "Forward",
-        ...modes,
+        ...modesInRow,
         "Search",
         "New thread",
       ]);
@@ -1759,6 +1768,38 @@ describe("App", () => {
       expect(await screen.findByRole("dialog", { name: "Search threads" })).toBeVisible();
     },
   );
+
+  it("keeps the dropdown mode switch in the window's row, even where the rail stands in both sidebar states", async () => {
+    const shell = codeShellBootstrap();
+    render(
+      <App
+        chatClient={chats()}
+        codeClient={codes()}
+        isNarrow={false}
+        launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
+        projectClient={projects()}
+        projectWindowCapability={projectWindowCapability}
+        providerClient={providers()}
+        shellClient={client({
+          ...shell,
+          settings: {
+            ...shell.settings,
+            modeSwitcherPresentation: "dropdown",
+            sidebarCollapsedPresentation: "always",
+          },
+        })}
+      />,
+    );
+
+    expect(
+      await screen.findByRole("region", { name: "Code thread" }, { timeout: 5000 }),
+    ).toBeVisible();
+    const cluster = screen.getByRole("group", { name: "Window controls" });
+    expect(within(cluster).getByRole("button", { name: "Workspace mode, Code" })).toBeVisible();
+    const rail = document.querySelector<HTMLElement>(".sidebar-rail");
+    expect(rail).not.toBeNull();
+    expect(rail?.querySelector(".sidebar-rail__modes")).toBeNull();
+  });
 
   it("focuses the sidebar's thread search on Mod+Shift+K, and opens the full search while the sidebar is hidden", async () => {
     const user = userEvent.setup();

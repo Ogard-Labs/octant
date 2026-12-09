@@ -641,6 +641,34 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
   gap: var(--oct-space-2);
 }
 
+/* The window's mode tray, stood on end at the head of the rail. Its two faces
+   are one switch, so they share the tray's ground: drawn bare among the
+   places, the chosen mode read as a second current place beside the one that
+   was showing. The faces are the rail's own (32px, the 20px drawing) in their
+   36px buttons, so each stands on the column the places below it use and 2px
+   inside the tray. The tray takes the face's corner token and its faces that
+   less the 2px, as the window's tray and its segments do, because every
+   corner is a token or a token less a gap. */
+.sidebar-rail__modes {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  align-items: center;
+  border-radius: var(--oct-radius-md);
+  background: var(--octant-well);
+}
+
+.sidebar-rail__modes .sidebar-rail__face {
+  border-radius: calc(var(--oct-radius-md) - 2px);
+}
+
+/* The chosen mode takes the tray's chosen fill and no hairline, as a segment
+   of the window's tray does. */
+.sidebar-rail__modes .sidebar-rail__button[aria-current="page"] .sidebar-rail__face {
+  --sidebar-rail-fill: var(--oct-fill-2);
+  box-shadow: none;
+}
+
 /* The button stands 2px round its face, so the pressable box stays 36px when
    the painted face went to 32px with the 20px glyphs (maintainer decision,
    2026-12-09): only what is painted shrank, and the 8px gap between buttons

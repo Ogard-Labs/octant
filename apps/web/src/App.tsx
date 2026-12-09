@@ -1872,6 +1872,18 @@ function LaunchedShell(
   // the sidebar is left to threads and Projects.
   const sidebarRailBeside =
     !sidebarIsDrawer && !isNarrow && !sidebarCollapsed && railPresentation === "always";
+  // The rail heads with the mode switch only while it stands in both sidebar
+  // states, so the switch never moves when the sidebar is hidden or shown; the
+  // rail's places change with the mode, so the switch heads the column it
+  // changes (maintainer decision, 2026-12-09). A rail drawn only while the
+  // sidebar is hidden, a drawer or a narrow window leaves the switch in the
+  // window's row, and so does the dropdown, which names the mode in words.
+  const modeSwitchInRail =
+    !sidebarIsDrawer &&
+    !isNarrow &&
+    railPresentation === "always" &&
+    ((presentedShellSettings ?? controller.settings)?.modeSwitcherPresentation ?? "buttons") ===
+      "buttons";
   const setSidebarCollapsedPersistent = useCallback(
     (collapsed: boolean, options?: { readonly keepFocus?: boolean }) => {
       const label = collapsed ? "Show sidebar" : "Hide sidebar";
@@ -11193,6 +11205,7 @@ function LaunchedShell(
                 "buttons"
               }
               workEnabled={(presentedShellSettings ?? controller.settings)?.workEnabled ?? true}
+              modeSwitchInRail={modeSwitchInRail}
               presentedSidebarCollapsed={presentedSidebarCollapsed}
               setSidebarCollapsed={setSidebarCollapsedPersistent}
               windowHistory={windowHistory}
@@ -11291,6 +11304,7 @@ function LaunchedShell(
                   {...(sidebarListRequest === undefined ? {} : { sidebarListRequest })}
                   sidebarRail={sidebarRail}
                   sidebarRailBeside={sidebarRailBeside}
+                  modeSwitchInRail={modeSwitchInRail}
                   whatsNew={whatsNew}
                   {...(projectThreadsAccess.errorMessage === undefined
                     ? {}

@@ -16,6 +16,11 @@ export interface WindowControlsContainerProps {
   readonly chatEnabled: boolean;
   readonly workEnabled: boolean;
   readonly modeSwitcherPresentation: ModeSwitcherPresentation;
+  /**
+   * The rail heads with the mode switch (it stands in both sidebar states and
+   * the style is Buttons), so this row leaves it out.
+   */
+  readonly modeSwitchInRail?: boolean;
   readonly presentedSidebarCollapsed: boolean;
   readonly setSidebarCollapsed: (collapsed: boolean) => void;
   readonly zenRecoveryNeeded: boolean;
@@ -35,12 +40,19 @@ export const WindowControlsContainer = memo(function WindowControlsContainer(
   return (
     <WindowControls
       history={props.windowHistory}
-      modes={{
-        active: activeMode,
-        enabled: enabledModes({ chatEnabled: props.chatEnabled, workEnabled: props.workEnabled }),
-        onSelect: actions.handleSelectVisibleMode,
-        presentation: props.modeSwitcherPresentation,
-      }}
+      {...(props.modeSwitchInRail === true
+        ? {}
+        : {
+            modes: {
+              active: activeMode,
+              enabled: enabledModes({
+                chatEnabled: props.chatEnabled,
+                workEnabled: props.workEnabled,
+              }),
+              onSelect: actions.handleSelectVisibleMode,
+              presentation: props.modeSwitcherPresentation,
+            },
+          })}
       newThreadLabel={activeMode === "chat" ? "New chat" : "New thread"}
       onNewThread={() => actions.startNewThreadDraft(activeMode)}
       onOpenSearch={actions.openThreadSearch}
