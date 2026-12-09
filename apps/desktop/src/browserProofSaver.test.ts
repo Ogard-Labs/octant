@@ -5,7 +5,7 @@ import { BrowserProofSaverError, createBrowserProofSaver } from "./browserProofS
 const PNG = "data:image/png;base64,iVBORw0KGgo=";
 
 function saver(overrides: Record<string, unknown> = {}) {
-  const window = { isDestroyed: () => false };
+  const window = { isDestroyed: () => false, once: () => undefined };
   const write = vi.fn(async (_path: string, _bytes: Uint8Array) => undefined);
   const showOpenDialog = vi
     .fn()
@@ -135,8 +135,8 @@ describe("createBrowserProofSaver", () => {
   });
 
   it("writes only the files the person chose a folder for, of the type named, from the window that chose", async () => {
-    const owner = { isDestroyed: () => false };
-    const other = { isDestroyed: () => false };
+    const owner = { isDestroyed: () => false, once: () => undefined };
+    const other = { isDestroyed: () => false, once: () => undefined };
     const { saver: proof, write } = saver({
       resolveOwnedWindow: (sender: unknown) => (sender === "owner" ? owner : other),
     });
@@ -158,5 +158,26 @@ describe("createBrowserProofSaver", () => {
     await expect(
       proof.write({ sender: "owner" }, { saveId: chosen.saveId, fileNumber: 1, dataUrl: PNG }),
     ).rejects.toBeInstanceOf(BrowserProofSaverError);
+  });
+
+  it("forgets an unfinished save when its window closes", async () => {
+    const closed: Array<() => void> = [];
+    const owner = {
+      isDestroyed: () => false,
+      once: (_event: "closed", listener: () => void) => closed.push(listener),
+    };
+    const { saver: proof, write } = saver({ resolveOwnedWindow: () => owner });
+    const chosen = await proof.choose({ sender: "owner" }, [
+      { fileNumber: 1, mime: "image/png" },
+      { fileNumber: 2, mime: "image/png" },
+    ]);
+    if (chosen.kind !== "chosen") throw new Error(chosen.kind);
+    await proof.write({ sender: "owner" }, { saveId: chosen.saveId, fileNumber: 1, dataUrl: PNG });
+    expect(closed).toHaveLength(1);
+    for (const listener of closed) listener();
+    await expect(
+      proof.write({ sender: "owner" }, { saveId: chosen.saveId, fileNumber: 2, dataUrl: PNG }),
+    ).rejects.toBeInstanceOf(BrowserProofSaverError);
+    expect(write).toHaveBeenCalledTimes(1);
   });
 });

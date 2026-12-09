@@ -36,6 +36,8 @@ const EXTENSIONS = {
 
 interface OwnedWindowPort {
   readonly isDestroyed: () => boolean;
+  /** Electron's own: a window that closes says so once. */
+  readonly once: (event: "closed", listener: () => void) => unknown;
 }
 
 interface DialogPort<TWindow extends OwnedWindowPort> {
@@ -106,6 +108,12 @@ export function createBrowserProofSaver<TWindow extends OwnedWindowPort>(
     });
   // One save at a time per window: choosing again replaces an unfinished one.
   const saves = new Map<string, ChosenSave<TWindow>>();
+  // A window closed in the middle of a save leaves it unfinished; its entry,
+  // which holds the window, goes when the window does.
+  const watchedWindows = new WeakSet<TWindow>();
+  const forgetSavesOf = (window: TWindow) => {
+    for (const [saveId, chosen] of saves) if (chosen.window === window) saves.delete(saveId);
+  };
   const ownedWindow = (sender: unknown): TWindow => {
     const window = options.resolveOwnedWindow(sender);
     if (window === undefined || window.isDestroyed()) {
@@ -119,7 +127,7 @@ export function createBrowserProofSaver<TWindow extends OwnedWindowPort>(
   ): Promise<BrowserProofSaverChoice> => {
     const window = ownedWindow(event.sender);
     const named = decodeFileList(files);
-    for (const [saveId, chosen] of saves) if (chosen.window === window) saves.delete(saveId);
+    forgetSavesOf(window);
 
     let selection: { readonly canceled: boolean; readonly filePaths: readonly string[] };
     try {
@@ -148,6 +156,10 @@ export function createBrowserProofSaver<TWindow extends OwnedWindowPort>(
     }
     const saveId = randomUUID();
     saves.set(saveId, { window, folder, count: named.size, pending: named });
+    if (!watchedWindows.has(window)) {
+      watchedWindows.add(window);
+      window.once("closed", () => forgetSavesOf(window));
+    }
     return Object.freeze({ kind: "chosen", saveId });
   };
   const writeOne = async (
