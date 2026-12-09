@@ -283,6 +283,8 @@ const UNMARKED =
 const UNJOURNALED = "The host could not journal this call, so it returned nothing.";
 const REMOTE_UNSUPPORTED = "That computer does not answer this yet.";
 const REMOTE_UNAVAILABLE = "That computer is unreachable right now.";
+const REMOTE_NO_ANSWER =
+  "That computer gave no answer in time, and the action may have run there. List its threads before trying again.";
 const REMOTE_RATE_LIMITED = "Too many requests to that computer; wait a moment and try again.";
 
 /**
@@ -497,9 +499,11 @@ export class SiblingThreadsService {
           : "done"
         : sent.kind === "unreachable" || sent.kind === "unsupported"
           ? sent.kind
-          : sent.kind === "unauthorized"
-            ? "refused"
-            : "failed";
+          : sent.kind === "no-answer"
+            ? "failed"
+            : sent.kind === "unauthorized"
+              ? "refused"
+              : "failed";
     try {
       actions.recordSent(String(call.callerThreadId), {
         memberId: String(call.memberId),
@@ -515,7 +519,9 @@ export class SiblingThreadsService {
       return refusedAs(
         sent.kind === "unreachable"
           ? refused("unavailable", REMOTE_UNAVAILABLE)
-          : remoteRefusal(sent.kind),
+          : sent.kind === "no-answer"
+            ? refused("unavailable", REMOTE_NO_ANSWER)
+            : remoteRefusal(sent.kind),
       );
     }
     const marked = this.#recordExternalContentIngestion({

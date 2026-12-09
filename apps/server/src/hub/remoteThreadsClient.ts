@@ -3,6 +3,7 @@
 // move; nothing from a remote host is cached.
 
 import {
+  MAX_PEER_THREAD_ACT_BODY_BYTES,
   decodePeerThreadActResponse,
   decodePeerThreadReadResponse,
   decodePeerThreadStateResponse,
@@ -56,7 +57,9 @@ export type RemoteThreadsActResult =
   | { readonly status: "acted"; readonly response: PeerThreadActResponse }
   | {
       readonly status: "refused";
+      /** `no-answer`: the request went and no answer came in time; it may have run there. */
       readonly kind:
+        | "no-answer"
         | "unreachable"
         | "unsupported"
         | "unauthorized"
@@ -101,6 +104,8 @@ export interface RemoteThreadsClientOptions {
   readonly identity: () => HubHostIdentity;
   readonly transport: HubTransport;
   readonly now: () => number;
+  /** Only tests shorten it; absent, {@link PEER_THREAD_ACT_TIMEOUT_MS}. */
+  readonly actTimeoutMs?: number;
 }
 
 type SendOutcome<TTransport extends "unreachable" | "unavailable"> =
@@ -108,7 +113,16 @@ type SendOutcome<TTransport extends "unreachable" | "unavailable"> =
   | {
       readonly status: "refused";
       readonly kind: TTransport | "unsupported" | "unauthorized" | "rate-limited" | "unavailable";
+      /** The deadline passed after the request went: it may have run there. */
+      readonly timedOut?: true;
     };
+
+/**
+ * How long an action on another computer may take to answer. A launch of
+ * several worktree threads there takes far longer than the eight seconds a
+ * read gets, and an answer that comes after the deadline still ran.
+ */
+export const PEER_THREAD_ACT_TIMEOUT_MS = 120_000;
 
 export function createRemoteThreadsClient(options: RemoteThreadsClientOptions): RemoteThreadsPort {
   const send = async <TTransport extends "unreachable" | "unavailable">(
@@ -117,6 +131,7 @@ export function createRemoteThreadsClient(options: RemoteThreadsClientOptions): 
     body: unknown,
     onTransportFailure: TTransport,
     signal?: AbortSignal,
+    limits?: { readonly timeoutMs: number; readonly maxResponseBytes: number },
   ): Promise<SendOutcome<TTransport>> => {
     const resolved = options.senders.target(String(memberId));
     if (
@@ -143,9 +158,12 @@ export function createRemoteThreadsClient(options: RemoteThreadsClientOptions): 
       headers: { [HUB_PEER_KEY_HEADER]: identity.signing.hostPublicKey },
       now: options.now(),
       ...(signal === undefined ? {} : { signal }),
+      ...limits,
     });
     if (sent.status === "unreachable") {
-      return { status: "refused", kind: onTransportFailure };
+      return sent.timedOut === true
+        ? { status: "refused", kind: onTransportFailure, timedOut: true }
+        : { status: "refused", kind: onTransportFailure };
     }
     const statusCode = sent.response.status;
     if (statusCode === 404 || statusCode === 405) {
@@ -215,8 +233,16 @@ export function createRemoteThreadsClient(options: RemoteThreadsClientOptions): 
         request,
         "unreachable",
         callOptions?.signal,
+        // The answer may carry a queued message of 120,000 characters, so it
+        // gets the route's own 512 KiB rather than the transport's usual 256.
+        {
+          timeoutMs: options.actTimeoutMs ?? PEER_THREAD_ACT_TIMEOUT_MS,
+          maxResponseBytes: MAX_PEER_THREAD_ACT_BODY_BYTES,
+        },
       );
-      if (sent.status === "refused") return sent;
+      if (sent.status === "refused") {
+        return { status: "refused", kind: sent.timedOut === true ? "no-answer" : sent.kind };
+      }
       try {
         return { status: "acted", response: decodePeerThreadActResponse(JSON.parse(sent.body)) };
       } catch {

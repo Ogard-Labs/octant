@@ -36,7 +36,7 @@ import {
   type ThreadLifecycleToolOutcome,
   type ThreadLifecycleToolPort,
   type ThreadReadToolPort,
-  OutsideCaller,
+  type OutsideCaller,
 } from "./threadLifecyclePort";
 
 export { NOT_AVAILABLE_IN_WORK };

@@ -1058,6 +1058,63 @@ describe("another computer's agents starting and steering threads here", () => {
     expect(actions.runs).toHaveLength(2);
   });
 
+  it("says an action that outlasts the wait may have run there, rather than that the computer is unreachable", async () => {
+    const network = new HubTestNetwork();
+    const hub = await startHubTestHost({ name: "Hub", address: "100.64.0.1", network, cleanups });
+    hub.hub.enable({ kind: "local-window" });
+    const spokeA = await startHubTestHost({
+      name: "Laptop",
+      address: "100.64.0.2",
+      network,
+      cleanups,
+      remoteThreadsActTimeoutMs: 200,
+    });
+    const actions = fakeActionsHost();
+    let finish: () => void = () => undefined;
+    const slow: typeof actions.host = {
+      ...actions.host,
+      run: async (input) => {
+        await new Promise<void>((resolve) => {
+          finish = resolve;
+        });
+        return await actions.host.run(input);
+      },
+    };
+    const spokeB = await startHubTestHost({
+      name: "Workstation",
+      address: "100.64.0.3",
+      network,
+      cleanups,
+      peerThreadsHost: fakeAskedHost({ current: { state: "idle" } }),
+      peerThreadActionsHost: slow,
+    });
+    await joinSpoke(hub, spokeA);
+    await joinSpoke(hub, spokeB);
+    await vi.waitFor(() => {
+      const held = spokeA.spoke.status();
+      if (held.membership !== "member") throw new Error("not yet joined");
+      expect(held.acceptedMemberIds).toContain(spokeB.hostId);
+      expect(spokeB.spoke.status().membership).toBe("member");
+    });
+    const asker = makeAskerService(spokeA);
+
+    const late = await asker.service.actRemote({
+      callerThreadId,
+      source: asker.source,
+      memberId: spokeB.hostId as never,
+      projectId: grantedProjectId,
+      operation: "launch",
+      fields: { title: "Slow helper" },
+      callerLevel: "auto",
+    });
+    finish();
+
+    expect(late.isError).toBe(true);
+    expect(JSON.stringify(late.result)).toContain("may have run there");
+    expect(JSON.stringify(late.result)).not.toContain("unreachable");
+    await vi.waitFor(() => expect(actions.runs).toHaveLength(1));
+  });
+
   it("holds every thread a member's agents started to a lowered grant, a running turn and a queued send included", async () => {
     const network = new HubTestNetwork();
     const hub = await startHubTestHost({ name: "Hub", address: "100.64.0.1", network, cleanups });

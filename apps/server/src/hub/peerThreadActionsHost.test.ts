@@ -92,3 +92,49 @@ describe("another computer's agent launching threads here", () => {
     expect(h.started).toEqual([]);
   });
 });
+
+describe("another computer's agent sending to a Code thread here", () => {
+  it("carries the output schema it named to the thread's turn", async () => {
+    const threadId = "30000000-0000-4000-8000-000000000020";
+    const sends: Array<Readonly<Record<string, unknown>>> = [];
+    const port = createPeerThreadActionsHost({
+      readCodeThread: (id) =>
+        id === threadId
+          ? ({
+              id: threadId,
+              projectId,
+              executionPolicy: "approval-gated",
+              providerInstanceId: "p-1",
+            } as never)
+          : undefined,
+      readWorkThread: () => undefined,
+      journal: { startedBy: () => undefined, recordReceived: () => undefined },
+      code: () => () =>
+        ({
+          sendDirect: async (input: Readonly<Record<string, unknown>>) => {
+            sends.push(input);
+            return { result: { status: "sent" }, isError: false };
+          },
+        }) as never,
+      work: () => undefined,
+      strict: () => false,
+      recordExternalContentIngestion: () => ({ kind: "recorded", taint: {} as never }),
+      uuid: () => "00000000-0000-4000-8000-000000000001",
+      clock: () => "2026-12-09T12:00:00.000Z",
+    });
+    const schema = { type: "object", properties: { ok: { type: "boolean" } } };
+
+    const outcome = await port.run({
+      operation: "send",
+      projectId,
+      mode: "code",
+      threadId: threadId as never,
+      fields: { message: "Report back.", outputSchema: schema },
+      ceiling: "ask-first",
+      from: { memberId: "m-1", computer: "Laptop", callerThreadId: "c-1" },
+    });
+
+    expect(outcome.isError).toBe(false);
+    expect(sends[0]?.outputSchema).toEqual(schema);
+  });
+});

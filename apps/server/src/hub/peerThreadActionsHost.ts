@@ -187,6 +187,7 @@ export function createPeerThreadActionsHost(
           };
         }
         const mode = input.fields.mode;
+        const outputSchema = input.fields.outputSchema;
         return await port.sendDirect({
           windowId,
           callerThreadId,
@@ -196,6 +197,13 @@ export function createPeerThreadActionsHost(
           mode: mode === "queue" || mode === "steer" || mode === "restart" ? mode : "auto",
           ...(typeof input.fields.freshContext === "boolean"
             ? { freshContext: input.fields.freshContext }
+            : {}),
+          // Carried as a turn here takes it: a Code thread holds its reply to
+          // it, and a Work thread refuses it in its own words.
+          ...(typeof outputSchema === "object" &&
+          outputSchema !== null &&
+          !Array.isArray(outputSchema)
+            ? { outputSchema: outputSchema as Readonly<Record<string, unknown>> }
             : {}),
         });
       }

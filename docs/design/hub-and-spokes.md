@@ -2128,7 +2128,12 @@ only framed as data.
 **A member that does not answer.** A call to a member that does not answer
 returns `unreachable` at once, and nothing queues on either side. A member
 that does not know the route answers `"That computer does not answer this
-yet."`.
+yet."`. An action may take up to two minutes to answer, since a launch of
+several worktree threads there takes far longer than a read, and its answer
+may be up to 512 KiB, the route's own limit. When the request went and no
+answer came in time, A says the action may have run there and to list that
+computer's threads before trying again, never that it is unreachable, so an
+agent does not start the same threads twice.
 
 **Records.** B journals each action it was asked for as
 `hub-and-spokes.thread-action@1`: the member, the action, the Project and

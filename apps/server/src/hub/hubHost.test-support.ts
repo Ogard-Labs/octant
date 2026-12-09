@@ -461,6 +461,8 @@ export async function startHubTestHost(input: {
   readonly peerThreadsHost?: PeerThreadsHostPort;
   /** What this host does when another member's agent acts on a thread here. */
   readonly peerThreadActionsHost?: Pick<PeerThreadActionsHostPort, "thread" | "run">;
+  /** How long this host's agents wait for an action on another computer to answer. */
+  readonly remoteThreadsActTimeoutMs?: number;
   /** When true, omits `/api/hub/peer/threads*` so the host behaves like an older build (404). */
   readonly peerThreadsDisabled?: boolean;
   /** Optional rate limit override for `/api/hub/peer/threads*`. */
@@ -1238,6 +1240,9 @@ export async function startHubTestHost(input: {
     identity: () => identity,
     transport,
     now: input.now ?? Date.now,
+    ...(input.remoteThreadsActTimeoutMs === undefined
+      ? {}
+      : { actTimeoutMs: input.remoteThreadsActTimeoutMs }),
   });
   let memory: PersonMemoryStore | undefined;
   let memoryRoute: ReturnType<typeof createPersonMemorySyncTransport>["route"] | undefined;
