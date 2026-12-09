@@ -792,6 +792,30 @@
       from that computer."; an address outside the private network says
       "This computer's address isn't on a private network or Tailscale, so
       Octant stopped before sending anything."
+    - **Connection diagnosis.** A failed connection names the step that
+      stopped it. The client runtime orders the steps as address (resolving
+      and judging the name), reach (dialling), relay (only on a route through
+      the hub), certificate, identity (the signed hello) and session (signing
+      in), and marks each passed, failed, not reached or unknown. The
+      transports tag each failure with its step, and the tag survives every
+      wrapper, so the desktop window, the paired browser and the phone show
+      the same "Stopped at:" line, up to three fixed next steps for that step,
+      and a **Copy connection report** action. A session keeps only the
+      failure; the view that shows it reads the step from it, so the step
+      names, next steps and report load with that view, not with every
+      window. The desktop's main process
+      passes only the step and a short reason word across the bridge, never
+      the error text. A browser whose platform `fetch` failed cannot see which
+      transport step failed, so it says so rather than guessing; so does a
+      request that timed out or a host that is busy, since neither names a
+      step. A hello the host refused stops at identity. When the hub's relay
+      carried the request, the report names the relay route, so the direct
+      dial that failed first never reads as passed. The report
+      holds the time, app version, route, address class, each step's outcome
+      and a redacted error detail: origins, host names and addresses are
+      replaced, and it names neither the host nor this device. Rationale:
+      "Remote host is unavailable" gave no way to tell an address outside the
+      private network from a computer that was asleep.
     - **Node.** The Node implementation, a module the client runtime's
       barrel does not export so browser and phone bundles never load it,
       resolves and judges the address, dials it, judges the peer, and runs

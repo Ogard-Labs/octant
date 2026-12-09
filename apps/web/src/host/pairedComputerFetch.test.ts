@@ -1,3 +1,4 @@
+import { carriedByRelay } from "@octant/client-runtime/host-connection-failure";
 import { describe, expect, it, vi } from "vitest";
 import type { PairedComputerAnswer, PairedComputersBridge } from "../shell/hostBridge";
 import { createPairedComputerFetch } from "./pairedComputerFetch";
@@ -54,6 +55,35 @@ describe("a request to a computer paired through the desktop app", () => {
         "Octant isn't paired with that computer.",
       );
     }
+  });
+
+  it("keeps the stage an unreachable computer stopped at, as a network error", async () => {
+    const { fetch } = fetchOver({
+      status: "unreachable",
+      message: "Octant couldn't reach that computer.",
+      failure: { stage: "reach", reason: "no-answer" },
+    });
+    const attempt = fetch(`${ORIGIN}/api/remote/hello`);
+    await expect(attempt).rejects.toBeInstanceOf(TypeError);
+    await expect(attempt).rejects.toMatchObject({
+      failure: { stage: "reach", reason: "no-answer" },
+    });
+  });
+
+  it("keeps that the hub's relay carried an answer or a failure", async () => {
+    expect(carriedByRelay(await fetchOver({ ...ok, relayed: true }).fetch(`${ORIGIN}/x`))).toBe(
+      true,
+    );
+    expect(carriedByRelay(await fetchOver(ok).fetch(`${ORIGIN}/x`))).toBe(false);
+    const failed = await fetchOver({
+      status: "unreachable",
+      message: "Octant couldn't reach that computer.",
+      failure: { stage: "certificate", reason: "pin-mismatch" },
+      relayed: true,
+    })
+      .fetch(`${ORIGIN}/api/remote/hello`)
+      .catch((error: unknown) => error);
+    expect(carriedByRelay(failed)).toBe(true);
   });
 
   it("answers a bodyless status without a body and refuses a body it cannot send exactly", async () => {

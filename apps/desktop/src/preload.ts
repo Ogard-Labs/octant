@@ -75,6 +75,7 @@ import type {
   OpenInApplicationDescriptor,
   PairedComputer,
   PairedComputerAnswer,
+  PairedComputerFailure,
   PairedComputerOutcome,
   PairedComputerRequest,
   PairedComputerRelaySignature,
@@ -2152,13 +2153,46 @@ function decodeHubWindowIntroductionOutcome(value: unknown): HubWindowIntroducti
   throw new Error("Octant returned an invalid hub answer.");
 }
 
+const PAIRED_COMPUTER_FAILURE_STAGES: ReadonlySet<string> = new Set([
+  "address",
+  "reach",
+  "relay",
+  "certificate",
+  "identity",
+  "session",
+]);
+
+/** A stage and a short outcome code; anything else is dropped, never passed on. */
+function decodePairedComputerFailure(value: unknown): PairedComputerFailure | undefined {
+  if (typeof value !== "object" || value === null) return undefined;
+  const failure = value as Record<string, unknown>;
+  if (
+    typeof failure.stage !== "string" ||
+    !PAIRED_COMPUTER_FAILURE_STAGES.has(failure.stage) ||
+    typeof failure.reason !== "string" ||
+    !/^[a-z][a-z-]{0,39}$/.test(failure.reason)
+  ) {
+    return undefined;
+  }
+  return Object.freeze({
+    stage: failure.stage as PairedComputerFailure["stage"],
+    reason: failure.reason,
+  });
+}
+
 function decodePairedComputerAnswer(value: unknown): PairedComputerAnswer {
   if (typeof value === "object" && value !== null) {
     const answer = value as Record<string, unknown>;
-    if (
-      (answer.status === "refused" || answer.status === "unreachable") &&
-      typeof answer.message === "string"
-    ) {
+    if (answer.status === "unreachable" && typeof answer.message === "string") {
+      const failure = decodePairedComputerFailure(answer.failure);
+      return Object.freeze({
+        status: "unreachable",
+        message: answer.message,
+        ...(failure === undefined ? {} : { failure }),
+        ...(answer.relayed === true ? { relayed: true as const } : {}),
+      });
+    }
+    if (answer.status === "refused" && typeof answer.message === "string") {
       return Object.freeze({ status: answer.status, message: answer.message });
     }
     if (
@@ -2188,6 +2222,7 @@ function decodePairedComputerAnswer(value: unknown): PairedComputerAnswer {
         httpStatus: answer.httpStatus,
         headers: Object.freeze(headers),
         body: answer.body,
+        ...(answer.relayed === true ? { relayed: true as const } : {}),
       });
     }
   }

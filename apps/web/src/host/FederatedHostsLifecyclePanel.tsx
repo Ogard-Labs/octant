@@ -6,6 +6,7 @@ import type {
 import { LOCAL_HOST_ID } from "@octant/contracts/host";
 import { OctantButton } from "../ui/base/OctantButton";
 import { SettingsSection } from "../settings/primitives";
+import { ConnectionDiagnosisNote } from "./ConnectionDiagnosisNote";
 
 /**
  * Post-preview B6: Settings surface for per-host compatibility / auth /
@@ -159,6 +160,14 @@ export function FederatedHostsLifecyclePanel(props: FederatedHostsLifecyclePanel
                   <span className="federated-hosts-lifecycle__guidance">{snapshot.reason}</span>
                 ) : null}
               </p>
+              {snapshot.failedConnection !== undefined &&
+              (snapshot.state === "incompatible" ||
+                snapshot.state === "unauthorized" ||
+                snapshot.state === "unavailable") ? (
+                <div className="setrow-hint federated-hosts-lifecycle__diagnosis">
+                  <ConnectionDiagnosisNote failedConnection={snapshot.failedConnection} />
+                </div>
+              ) : null}
               <div className="setrow-control federated-hosts-lifecycle__actions">
                 {snapshot.actions.canReconnect ? (
                   <OctantButton

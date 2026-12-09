@@ -363,3 +363,15 @@ html[data-octant-increased-contrast="true"] .remote-shell__mode-panel,
 html[data-octant-increased-contrast="true"] .remote-shell__device-panel {
   border-color: var(--oct-fg-2);
 }
+
+/* A failed connection: the state, then the stage it stopped at and what to
+   try, in one centred column. */
+.remote-shell__failure {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+}
+
+.remote-shell__failure > .connection-diagnosis {
+  max-width: 480px;
+}
