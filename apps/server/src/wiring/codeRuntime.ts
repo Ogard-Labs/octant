@@ -63,7 +63,7 @@ import { decodeCodeOperationEventFrame } from "@octant/contracts/code-operation-
 import type { NativeHarnessEditDiagnosticsPort } from "../harness/nativeHarnessTools";
 import { Effect } from "effect";
 import { createProductFeedbackTurnPort } from "../browser/productFeedbackTurnPort";
-import { resolveThreadWorkingDirectory } from "../threadWorkingDirectoryAuthority";
+import { resolveBoundThreadWorkingDirectory } from "../threadWorkingDirectoryAuthority";
 import { attachWorkRequestRuntime } from "../work/workRequestRuntime";
 import { CodeService, CodeServiceError } from "../code/codeService";
 import { managedWorktreeHostScope } from "../code/managedWorktreeHostScope";
@@ -2001,7 +2001,7 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
             root.rootPath,
           );
           if (selectedRoot === undefined) return undefined;
-          const workingDirectory = await resolveThreadWorkingDirectory(
+          const workingDirectory = await resolveBoundThreadWorkingDirectory(
             selectedRoot,
             thread.workingDirectory ?? decodeThreadWorkingDirectory("."),
           );
@@ -5059,7 +5059,7 @@ export async function resolveCurrentCodeTurnRoot(input: {
   }
   const selected = approvedWorkingFolderRoot(project, current.workingFolderId, checkout);
   if (selected === undefined) return undefined;
-  const root = await resolveThreadWorkingDirectory(
+  const root = await resolveBoundThreadWorkingDirectory(
     selected,
     current.workingDirectory ?? decodeThreadWorkingDirectory("."),
   ).catch(() => undefined);

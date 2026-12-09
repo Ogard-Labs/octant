@@ -73,7 +73,7 @@ import {
 } from "@octant/provider-sdk";
 import { Effect, Schema } from "effect";
 import { admittedBundledProviderDriverKinds } from "@octant/plugin-host";
-import { resolveThreadWorkingDirectory } from "../threadWorkingDirectoryAuthority";
+import { resolveBoundThreadWorkingDirectory } from "../threadWorkingDirectoryAuthority";
 import { attachWorkRequestRuntime } from "../work/workRequestRuntime";
 import type {
   CodeWorktreeBranchNamesPort,
@@ -1091,7 +1091,7 @@ export function wireProviders(deps: ProvidersDependencies) {
         ...persistence.readCodeThreads().map((thread) => ({ ...thread, mode: "code" as const })),
         ...workThreadProjection.list().map((thread) => ({ ...thread, mode: "work" as const })),
       ],
-      resolveWorkingDirectory: resolveThreadWorkingDirectory,
+      resolveWorkingDirectory: resolveBoundThreadWorkingDirectory,
       userGlobalSkillsRoot,
     });
     const extensionSkillRoots: SkillDiscoveryRootProvider = options.extensionSkillRoots ?? {

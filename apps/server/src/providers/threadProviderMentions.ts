@@ -25,7 +25,7 @@ import { windowAdmitsProject } from "@octant/domain/shell-policy";
 import type { ProviderDriver } from "@octant/provider-sdk/driver";
 import { approvedWorkingFolderRoot } from "../approvedWorkingFolders";
 import { createHostPersonScopes, createPersonProjectReach } from "../hostPersonScope";
-import { resolveThreadWorkingDirectory } from "../threadWorkingDirectoryAuthority";
+import { resolveBoundThreadWorkingDirectory } from "../threadWorkingDirectoryAuthority";
 import { sessionNativeSetup } from "./providerNativeSetup";
 
 export type ThreadProviderMentionsRequest = Extract<
@@ -135,7 +135,8 @@ export async function readThreadProviderMentions(
   const accountOnly = (instanceId: ProviderInstanceId): ReadonlyArray<ProviderMention> =>
     (sources.observedMentions(instanceId) ?? []).filter((mention) => mention.scope !== "project");
   const isDirectory = sources.isDirectory ?? isRealDirectory;
-  const resolveWorkingDirectory = sources.resolveWorkingDirectory ?? resolveThreadWorkingDirectory;
+  const resolveWorkingDirectory =
+    sources.resolveWorkingDirectory ?? resolveBoundThreadWorkingDirectory;
   const verifiedDirectory = async (path: string | undefined): Promise<string | undefined> =>
     path !== undefined && (await isDirectory(path)) ? path : undefined;
 

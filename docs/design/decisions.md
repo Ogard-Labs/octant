@@ -241,6 +241,7 @@ Work and Code run under the same levels with the same capabilities. They differ 
 - Work hides developer surfaces until the person turns on Developer tools for that Project, except a local Work Project's terminal, which a Work window shows either way (maintainer decision, 2026-12-07), and a server Work Project's terminal, which needs it only under Strict (maintainer decision, 2026-12-08). Only a person sets it, from a window on this host or a device the host's own person paired (maintainer decision, 2026-11-12); no agent, routine or import does.
 - A thread keeps the kind it was created with.
 - An ACP agent whose shell runs in-process without a protocol request is refused below Full access.
+- A turn whose bound root is itself a symbolic link is refused, never followed; a link above the root still resolves ([Thread lifecycle](thread-lifecycle.md#mode-and-capability-invariants)).
 
 Status: Built. Since: 2026-10-31. Detail: [Architecture: Modes](thread-lifecycle.md#modes-chat-work-and-code) and [Overview and principles](../architecture.md#overview-and-principles).
 

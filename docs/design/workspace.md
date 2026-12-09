@@ -6030,9 +6030,9 @@ directory>/scratch`, which Chat empties. Windows is designed, not built (see
   Work switched off refuses, as for any Work Project. A scratch root inside a
   Git repository protects no hard line, so only Strict (Work's Settings
   default) refuses it; otherwise the thread starts and the result carries a
-  warning New thread shows. A turn starts only while the bound folder is still
-  its own real path: a folder an agent replaced with a symbolic link is
-  refused, never followed, as for every Work Project.
+  warning New thread shows. A folder an agent replaced with a symbolic link
+  is refused at the next turn, as for every bound root
+  ([Thread lifecycle](thread-lifecycle.md#mode-and-capability-invariants)).
 - **Turn into project.** `promote-scratch-project` turns the Project into an
   ordinary Work Project where it stands: the folder, binding, threads, trust,
   hooks and access stay; the scratch mark goes and the Project takes the new

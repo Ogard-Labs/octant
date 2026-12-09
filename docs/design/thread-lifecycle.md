@@ -602,6 +602,17 @@ marked source starts marked (label `work-fork`).
   scratch folders are outside like any other folder. **Turn into project**
   drops the scratch mark in place and changes neither the binding nor the
   thread's kind, so it is not a move. Chat is not widened.
+- **A bound root that became a link is refused.** A Work or Code turn, its
+  agent shell, and a change of working directory start only while the bound
+  root (the Project folder, checkout or extra folder the thread works in) is
+  not itself a symbolic link. An agent can write inside its own folder, so it
+  can remove the folder and leave a link to anywhere in its place; following
+  it would hand the next turn file and shell tools somewhere nobody chose.
+  This protects the hard line "Authority is checked on the host before any
+  side effect" ([architecture](../architecture.md#hard-lines)). A link above
+  the root, such as a folder of Projects the person moved to another disk,
+  or a parent renamed by case only, still resolves, since an agent cannot
+  replace a parent of its own root.
 - **Work and Code share one capability set.** Chat Projects are virtual,
   memory-scoped containers with no implicit filesystem or shell authority.
   Work binds one project root and Code binds one directory (each with any extra

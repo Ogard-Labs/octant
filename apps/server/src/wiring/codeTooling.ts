@@ -5,7 +5,6 @@ import { approvedWorkingFolderRoot } from "../approvedWorkingFolders";
 import { terminalShellFor } from "../code/terminalShell";
 import {
   resolveBoundThreadWorkingDirectory,
-  resolveThreadWorkingDirectory,
   threadWorkingDirectoryCurrent,
 } from "../threadWorkingDirectoryAuthority";
 import { decodeThreadWorkingDirectory } from "@octant/contracts";
@@ -653,7 +652,7 @@ export function wireCodeTooling(deps: CodeToolingDependencies) {
               const workingRoot =
                 thread.workingFolderId === undefined
                   ? rooted.rootPath
-                  : await resolveThreadWorkingDirectory(
+                  : await resolveBoundThreadWorkingDirectory(
                       selectedRoot,
                       thread.workingDirectory ?? decodeThreadWorkingDirectory("."),
                     );
