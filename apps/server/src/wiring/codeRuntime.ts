@@ -2200,8 +2200,9 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
         },
         // The agent's ask to plan, or to leave Plan, changes the level the way
         // the person's own level menu does, for the window that approved it.
-        // The person allowed an agent's move during its turn; it runs after
-        // the turn, and the thread says what happened either way.
+        // An agent scheduled the move during its turn (the person allowed it
+        // where Strict asks); it runs after the turn, and the thread says what
+        // happened either way.
         moveThreadToWorktree: (input) =>
           runAllowedWorktreeMove(input, {
             readThread: (threadId) => persistence.readCodeThread(threadId),
