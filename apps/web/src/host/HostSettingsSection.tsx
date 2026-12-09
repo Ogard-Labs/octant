@@ -913,6 +913,7 @@ function ThreadRetentionPanel({
             onClick={() => {
               const next = scope();
               if (next === undefined) return;
+              const known = state;
               setBusy(true);
               setPurgeFailure(undefined);
               void client
@@ -934,12 +935,20 @@ function ThreadRetentionPanel({
                       error instanceof Error ? error.message : "The purge could not be completed.",
                     );
                     // A purge stopped part way has erased the threads before
-                    // the stop; the host's tombstones name them, so their
-                    // drafts here go now rather than at the next purge.
+                    // the stop: the tombstones new since the last read name
+                    // them, so their drafts here go now rather than at the
+                    // next purge. An older tombstone may name a thread that
+                    // moved away and back, live again under the same id.
                     const retention = await client.readThreadRetention().catch(() => undefined);
                     if (retention === undefined) return;
                     setState(retention);
-                    await forgetHere(retention.tombstones);
+                    if (known === undefined) return;
+                    const before = new Set(known.tombstones.map(tombstoneKey));
+                    await forgetHere(
+                      retention.tombstones.filter(
+                        (tombstone) => !before.has(tombstoneKey(tombstone)),
+                      ),
+                    );
                   },
                 )
                 .finally(() => {
@@ -991,6 +1000,10 @@ function ThreadRetentionPanel({
       </div>
     </SettingsPanel>
   );
+}
+
+function tombstoneKey(tombstone: Pick<ThreadPurgeTombstone, "mode" | "threadId">): string {
+  return `${tombstone.mode}:${String(tombstone.threadId)}`;
 }
 
 /**

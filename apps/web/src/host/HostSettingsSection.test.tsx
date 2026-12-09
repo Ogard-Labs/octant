@@ -623,11 +623,17 @@ describe("HostSettingsSection", () => {
     expect(screen.queryByText(/Purged \d+ thread/)).toBeNull();
   });
 
-  it("removes this client's drafts for the threads a stopped purge already erased", async () => {
+  it("removes this client's drafts for the threads a stopped purge already erased, and no other's", async () => {
     const user = userEvent.setup();
     const erased = "00000000-0000-4000-8000-000000000911";
-    const reached = "00000000-0000-4000-8000-000000000912";
-    for (const threadId of [erased, reached]) {
+    // Purged here once, then moved away and back: live again under its id.
+    const returned = "00000000-0000-4000-8000-000000000912";
+    const returnedTombstone = {
+      mode: "chat" as const,
+      threadId: returned as never,
+      purgedAt: "2026-08-01T12:00:00.000Z" as never,
+    };
+    for (const threadId of [erased, returned]) {
       composerThreadDrafts.write("chat", threadId, {
         text: "draft",
         caretIndex: 0,
@@ -648,13 +654,14 @@ describe("HostSettingsSection", () => {
             windows: [],
             tombstones: stopped
               ? [
+                  returnedTombstone,
                   {
                     mode: "chat",
                     threadId: erased as never,
                     purgedAt: "2026-08-19T12:00:00.000Z" as never,
                   },
                 ]
-              : [],
+              : [returnedTombstone],
           }),
         }}
       />,
@@ -664,7 +671,7 @@ describe("HostSettingsSection", () => {
     await user.click(screen.getByRole("button", { name: "Purge" }));
     expect(await screen.findByText("The purge stopped before it finished.")).toBeVisible();
     await waitFor(() => expect(composerThreadDrafts.read("chat", erased)).toBeUndefined());
-    expect(composerThreadDrafts.read("chat", reached)).toBeDefined();
+    expect(composerThreadDrafts.read("chat", returned)).toBeDefined();
   });
 
   it("keeps a finished purge's report when the reload after it fails", async () => {
