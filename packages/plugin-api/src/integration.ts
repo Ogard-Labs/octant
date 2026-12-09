@@ -165,6 +165,12 @@ export interface IntegrationActivitySource {
 /** Reads merge facts for the single repository and pull request admitted by the host. */
 export interface IntegrationPullRequestMergeSource {
   readonly read: (input: {
+    /**
+     * The forge host the repository lives on, such as an Enterprise host.
+     * Absent for a repository on github.com, so a source written before hosts
+     * were passed keeps reading the same repositories.
+     */
+    readonly host?: string;
     readonly owner: string;
     readonly name: string;
     readonly number: number;
