@@ -8,10 +8,13 @@
 import { classifyRemoteListenerAddress } from "@octant/domain";
 import {
   chainCarriedByRelay,
+  hostRouteFailuresOf,
   type FailedHostConnection,
+  type HostAddressClass,
   type HostConnectionFailure,
   type HostConnectionRoute,
   type HostConnectionStage,
+  type HostRouteFailure,
 } from "./hostConnectionFailure";
 
 export * from "./hostConnectionFailure";
@@ -42,7 +45,9 @@ export interface HostConnectionDiagnosis {
   /** The failing error's name, code and message, with every origin, address, name, pin, fingerprint and id replaced by its kind. */
   readonly errorDetail: string;
   /** The class of the address dialled, never the address. */
-  readonly addressClass: "lan-private" | "tailscale" | "name" | "other" | "unknown";
+  readonly addressClass: HostAddressClass;
+  /** Where every route was tried and failed: each one's kind, address class and stop. */
+  readonly routes?: ReadonlyArray<HostRouteFailure>;
 }
 
 const STAGE_LABELS: Readonly<Record<HostConnectionStage, string>> = {
@@ -260,7 +265,8 @@ const TRANSPORT_STAGES: ReadonlySet<HostConnectionStage> = new Set([
   "certificate",
 ]);
 
-function addressClassOf(origin: string | undefined): HostConnectionDiagnosis["addressClass"] {
+/** The class of an origin's address, for a report that never names the address. */
+export function addressClassOfOrigin(origin: string | undefined): HostAddressClass {
   if (origin === undefined) return "unknown";
   let hostname: string;
   try {
@@ -365,6 +371,7 @@ export function diagnoseConnectionFailure(
   context: { readonly origin?: string } = {},
 ): HostConnectionDiagnosis {
   const { failure, carriers } = findFailure(error);
+  const routes = hostRouteFailuresOf(error);
   const effectiveRoute: HostConnectionRoute =
     failure?.stage === "relay" || chainCarriedByRelay(error) ? "relay" : route;
   const order = stagesFor(effectiveRoute);
@@ -390,7 +397,8 @@ export function diagnoseConnectionFailure(
       .map((each) => errorDetailOf(each, context.origin))
       .filter((each, index, all) => all.indexOf(each) === index)
       .join("; caused by "),
-    addressClass: addressClassOf(context.origin),
+    addressClass: addressClassOfOrigin(context.origin),
+    ...(routes === undefined ? {} : { routes }),
   };
 }
 
@@ -435,6 +443,19 @@ export function formatHostConnectionReport(
     "Next steps:",
     ...diagnosis.nextSteps.map((step) => `  - ${step}`),
     `Error detail: ${redactConnectionDetail(diagnosis.errorDetail)}`,
+    ...(diagnosis.routes === undefined
+      ? []
+      : [
+          "Routes tried:",
+          ...diagnosis.routes.map(
+            (each) =>
+              `  ${each.route} (${each.addressClass}): ${
+                each.failure === undefined
+                  ? "stopped at an unknown stage"
+                  : `${each.failure.stage} (${each.failure.reason})`
+              }`,
+          ),
+        ]),
   ];
   return lines.join("\n");
 }

@@ -27,6 +27,16 @@ export interface HostConnectionFailure {
   readonly reason: string;
 }
 
+export type HostAddressClass = "lan-private" | "tailscale" | "name" | "other" | "unknown";
+
+/** One route of a host that was tried and failed, as it crosses a process boundary. */
+export interface HostRouteFailure {
+  readonly route: HostConnectionRoute;
+  readonly addressClass: HostAddressClass;
+  /** Absent where the transport cannot tell which step failed. */
+  readonly failure?: HostConnectionFailure;
+}
+
 /**
  * A connection attempt that failed, as a session keeps it until a view
  * diagnoses it: the failure itself and the origin it dialled. Never sent
@@ -79,4 +89,42 @@ export function chainCarriedByRelay(error: unknown): boolean {
     current = (current as { readonly cause?: unknown }).cause;
   }
   return false;
+}
+
+const DIALLED_ORIGIN = new WeakMap<object, string>();
+
+/** Marks the origin a response came from, so the hello can be checked against the route dialled. */
+export function markDialledOrigin<T extends object>(value: T, origin: string): T {
+  DIALLED_ORIGIN.set(value, origin);
+  return value;
+}
+
+/** The origin a response came from, when a route choice dialled one. */
+export function dialledOriginOf(value: unknown): string | undefined {
+  return typeof value === "object" && value !== null ? DIALLED_ORIGIN.get(value) : undefined;
+}
+
+const ROUTE_FAILURES = new WeakMap<object, ReadonlyArray<HostRouteFailure>>();
+
+/** Marks a failure that ended an attempt over several routes with how each route failed. */
+export function markHostRouteFailures<T extends object>(
+  value: T,
+  routes: ReadonlyArray<HostRouteFailure>,
+): T {
+  ROUTE_FAILURES.set(value, routes);
+  return value;
+}
+
+/** How each route failed, when an attempt tried more than one. */
+export function hostRouteFailuresOf(error: unknown): ReadonlyArray<HostRouteFailure> | undefined {
+  const seen: Array<unknown> = [];
+  let current: unknown = error;
+  while (typeof current === "object" && current !== null && seen.length < 8) {
+    if (seen.includes(current)) return undefined;
+    const routes = ROUTE_FAILURES.get(current);
+    if (routes !== undefined) return routes;
+    seen.push(current);
+    current = (current as { readonly cause?: unknown }).cause;
+  }
+  return undefined;
 }

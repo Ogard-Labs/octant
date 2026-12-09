@@ -1,6 +1,8 @@
 import {
+  hostRoutesFromResponse,
   relayAddressFromResponse,
   REMOTE_RELAY_ADDRESS_PATH,
+  REMOTE_ROUTES_PATH,
   type RemoteSessionBridge,
 } from "@octant/client-runtime";
 import type { RelayChoiceStore } from "../hosts/relayChoiceStore";
@@ -33,6 +35,8 @@ export function createRelayAddressLookup(input: {
     readonly subscribe: (listener: () => void) => () => void;
   };
   readonly choices: RelayChoiceStore;
+  /** Keeps the private addresses a computer says it serves, asked at the same moments. */
+  readonly rememberRoutes?: (origin: string, routes: ReadonlyArray<string>) => Promise<void>;
 }): {
   /** The choices, with turning one on asking that computer at once. */
   readonly choices: RelayChoiceStore;
@@ -58,6 +62,19 @@ export function createRelayAddressLookup(input: {
           return undefined;
         }
         return input.choices.rememberAddress(origin, learned);
+      })
+      .catch(() => undefined);
+    const rememberRoutes = input.rememberRoutes;
+    if (rememberRoutes === undefined) return;
+    void connection
+      .authenticatedFetch({ method: "GET", path: REMOTE_ROUTES_PATH })
+      .then(hostRoutesFromResponse)
+      .then((learned) => {
+        if (learned === "unchanged" || latest.get(origin) !== turn) return undefined;
+        if (!input.hub.slots().some((held) => held.registration.origin === origin)) {
+          return undefined;
+        }
+        return rememberRoutes(origin, learned);
       })
       .catch(() => undefined);
   };
