@@ -1246,6 +1246,22 @@ export class PlaywrightBrowserRuntime implements BrowserRuntimePort {
     }
     if (signal.aborted || bytes.byteLength === 0) return { status: "unavailable" };
     if (custody()) return { status: "withheld", reason: "private-custody" };
+    // The page may have moved on while the picture was taken: a picture is
+    // sent only of the document both checks saw, and, under Strict, only when
+    // that document still holds no credential field after it, so a sign-in
+    // page reached between the first check and the capture is never sent.
+    const after = this.#pairedPageOf(contextId);
+    if (
+      after === undefined ||
+      after.target.documentVersion !== target.target.documentVersion ||
+      after.target.originPolicyVersion !== target.target.originPolicyVersion
+    ) {
+      return { status: "withheld", reason: "outside-document" };
+    }
+    if (input.protectCredentials && (await sensitiveDocument(page).catch(() => true))) {
+      return { status: "withheld", reason: "private-custody" };
+    }
+    if (custody()) return { status: "withheld", reason: "private-custody" };
     if (bytes.byteLength > MAX_PAIRED_BROWSER_FRAME_BYTES) return { status: "unavailable" };
     return {
       status: "frame",

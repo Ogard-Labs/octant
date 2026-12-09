@@ -1456,7 +1456,9 @@ control path was removed with this build.
   is not an agent action, the agent keeps acting, and any number of windows and
   devices watch the one shared picture alongside a lease. It reads the same
   frames as a hold under the same frame rules, withheld while a page script
-  holds the page and, under Strict, while the page shows a credential field;
+  holds the page and, under Strict, while the page shows a credential field,
+  checked before and again after each picture is taken; a picture is sent
+  only of the document both checks saw;
   outside Strict a watcher sees what the window shows. When the watch is
   refused or drops, the pane shows its still picture and tries again shortly.
   A native page is on screen at the window already and is not watched. A

@@ -1363,6 +1363,31 @@ describe("PlaywrightBrowserRuntime", () => {
         runtime.watchFrame(firstId, { protectCredentials: false }, signal),
       ).resolves.toMatchObject({ status: "frame" });
     });
+
+    it("withholds a watcher's picture under Strict when the page shows a credential field once it is taken", async () => {
+      const { pages, runtime } = await watchedPage();
+      let checks = 0;
+      // Clear before the capture, a sign-in form after it: the page moved on
+      // between the first check and the picture.
+      vi.mocked(pages[0]!.frames).mockReturnValue([
+        { evaluate: vi.fn(async () => (checks += 1) > 1), locator: pages[0]!.locator },
+      ] as any);
+      await expect(
+        runtime.watchFrame(firstId, { protectCredentials: true }, new AbortController().signal),
+      ).resolves.toEqual({ status: "withheld", reason: "private-custody" });
+      expect(pages[0]!.screenshot).toHaveBeenCalledTimes(1);
+    });
+
+    it("withholds a watcher's picture when the page navigated while it was taken", async () => {
+      const { pages, runtime } = await watchedPage();
+      vi.mocked(pages[0]!.screenshot).mockImplementationOnce(async () => {
+        vi.mocked(pages[0]!.url).mockReturnValue("https://example.com/sign-in");
+        return new Uint8Array([1, 2, 3]) as never;
+      });
+      await expect(
+        runtime.watchFrame(firstId, { protectCredentials: false }, new AbortController().signal),
+      ).resolves.toEqual({ status: "withheld", reason: "outside-document" });
+    });
   });
 });
 
