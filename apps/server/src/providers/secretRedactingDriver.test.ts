@@ -663,4 +663,154 @@ describe("secret redaction at the driver boundary", () => {
       releaseSecond();
     }
   });
+
+  it("redacts active secrets split across 2, 3, and single-character text-delta and reasoning-delta chunks", async () => {
+    const secret = "s3cret-Split-Value";
+    const hexLower = Buffer.from(secret, "utf8").toString("hex");
+    const release = holdSecretValue(secret);
+    try {
+      const twoChunk = await collect(
+        redactProviderRuntimeSecrets(
+          fixture([
+            event({ kind: "text-delta", sequence: 1, text: "Token is s3cret-" }),
+            event({ kind: "text-delta", sequence: 2, text: "Split-Value!" }),
+          ]),
+        ),
+      );
+      expect(twoChunk.map((item) => (item.kind === "text-delta" ? item.text : "")).join("")).toBe(
+        `Token is ${SECRET_REDACTION}!`,
+      );
+      expect(JSON.stringify(twoChunk)).not.toContain(secret);
+
+      const threeChunkReasoning = await collect(
+        redactProviderRuntimeSecrets(
+          fixture([
+            event({ kind: "reasoning-delta", sequence: 1, text: "Try s3" }),
+            event({ kind: "reasoning-delta", sequence: 2, text: "cret-Split" }),
+            event({ kind: "reasoning-delta", sequence: 3, text: "-Value next" }),
+          ]),
+        ),
+      );
+      expect(
+        threeChunkReasoning
+          .map((item) => (item.kind === "reasoning-delta" ? item.text : ""))
+          .join(""),
+      ).toBe(`Try ${SECRET_REDACTION} next`);
+      expect(JSON.stringify(threeChunkReasoning)).not.toContain(secret);
+
+      const charByChar = await collect(
+        redactProviderRuntimeSecrets(
+          fixture(
+            `key=${secret};hex=${hexLower}`
+              .split("")
+              .map((ch, idx) => event({ kind: "text-delta", sequence: idx + 1, text: ch })),
+          ),
+        ),
+      );
+      expect(charByChar.map((item) => (item.kind === "text-delta" ? item.text : "")).join("")).toBe(
+        `key=${SECRET_REDACTION};hex=${SECRET_REDACTION}`,
+      );
+      expect(JSON.stringify(charByChar)).not.toContain(secret);
+      expect(JSON.stringify(charByChar)).not.toContain(hexLower);
+    } finally {
+      release();
+    }
+  });
+
+  it("streams unrelated chunks immediately and flushes partial prefix tails on kind changes and terminal events", async () => {
+    const secret = "z9secret-Hold-Tail";
+    const release = holdSecretValue(secret);
+    try {
+      // Unrelated text on a live queue arrives without waiting for any following chunk.
+      await Effect.runPromise(
+        Effect.scoped(
+          Effect.gen(function* () {
+            const queue = yield* Queue.unbounded<ProviderRuntimeEvent>();
+            const liveDriver = {
+              kind: "codex",
+              probe: () => Effect.fail({ category: "unavailable", message: "not used" }),
+              acquire: () =>
+                Effect.succeed({
+                  subscribe: Effect.succeed(Stream.fromQueue(queue)),
+                  start: () => Effect.succeed({ sessionId }),
+                  resume: () => Effect.succeed({ sessionId }),
+                  send: () => Effect.void,
+                  interrupt: () => Effect.void,
+                  stop: () => Effect.void,
+                  answerApproval: () => Effect.void,
+                  answerUserInput: () => Effect.void,
+                  answerTool: () => Effect.void,
+                }),
+            } as unknown as ProviderDriver;
+            const connection = yield* redactProviderRuntimeSecrets(liveDriver).acquire({
+              instanceId,
+              projectRoot: "/tmp/octant-test",
+            });
+            const stream = yield* connection.subscribe;
+            const plain = event({ kind: "text-delta", sequence: 1, text: "ordinary output." });
+            yield* Queue.offer(queue, plain);
+            const [first] = yield* Stream.runCollect(Stream.take(stream, 1));
+            expect(first).toBe(plain);
+          }),
+        ),
+      );
+
+      // Partial prefix tails flush intact before kind transitions and terminal events.
+      const transitioned = await collect(
+        redactProviderRuntimeSecrets(
+          fixture([
+            event({ kind: "text-delta", sequence: 1, text: "See z9sec" }),
+            event({ kind: "tool-start", sequence: 2, toolCallId: "call-1", toolName: "bash" }),
+            event({ kind: "text-delta", sequence: 3, text: "next z9" }),
+            event({ kind: "reasoning-delta", sequence: 4, text: "think z9s" }),
+            event({ kind: "completed", sequence: 5 }),
+          ]),
+        ),
+      );
+      expect(transitioned.map((item) => item.kind)).toEqual([
+        "text-delta",
+        "text-delta",
+        "tool-start",
+        "text-delta",
+        "text-delta",
+        "reasoning-delta",
+        "reasoning-delta",
+        "completed",
+      ]);
+      const joinedText = transitioned
+        .filter((item) => item.kind === "text-delta")
+        .map((item) => item.text)
+        .join("");
+      expect(joinedText).toBe("See z9secnext z9");
+      const joinedReasoning = transitioned
+        .filter((item) => item.kind === "reasoning-delta")
+        .map((item) => item.text)
+        .join("");
+      expect(joinedReasoning).toBe("think z9s");
+
+      for (const terminal of [
+        event({ kind: "interrupted", sequence: 2, message: "stopped" }),
+        event({
+          kind: "failed",
+          sequence: 2,
+          failure: { category: "unavailable", message: "boom" },
+        }),
+      ]) {
+        const flushed = await collect(
+          redactProviderRuntimeSecrets(
+            fixture([event({ kind: "text-delta", sequence: 1, text: "tail z9sec" }), terminal]),
+          ),
+        );
+        expect(
+          flushed
+            .filter((item) => item.kind === "text-delta")
+            .map((item) => item.text)
+            .join(""),
+        ).toBe("tail z9sec");
+        expect(flushed.at(-1)?.kind).toBe(terminal.kind);
+      }
+    } finally {
+      release();
+    }
+  });
 });
