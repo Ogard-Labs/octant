@@ -33,6 +33,11 @@ export type WorktreeMoveAnswer =
  */
 export type ContinuationWithheld = "automation-run";
 
+/** Whether the follow-up turn started, or why the host did not start it. */
+export type ContinuationStart =
+  | { readonly status: "started" }
+  | { readonly status: "refused"; readonly reason: string };
+
 /** How long the move waits once for the agent's own turn to read as settled. */
 const SETTLE_RETRY_MS = 500;
 
@@ -78,7 +83,7 @@ export async function runAllowedWorktreeMove(
       threadId: CodeThread["id"],
       prompt: string,
       executionPolicy: ProviderExecutionPolicy,
-    ) => Promise<void>;
+    ) => Promise<ContinuationStart>;
     readonly sleep?: (ms: number) => Promise<void>;
   },
 ): Promise<void> {
@@ -135,29 +140,35 @@ export async function runAllowedWorktreeMove(
   const outcome = result.outcome;
   if (outcome.status === "moved") {
     const prompt = input.continuationPrompt?.trim();
-    const continues =
-      prompt !== undefined &&
-      prompt.length > 0 &&
-      input.continuationLevel !== undefined &&
-      input.continuationWithheld === undefined;
     const moved = `Moved to worktree ${outcome.branch}. This task's uncommitted changes were copied there; the Project's folder still has them.`;
-    await notify(
-      input.continuationWithheld === "automation-run"
-        ? `${moved} The follow-up turn the agent asked for was not started: an automation's run ends with its turn, so its instructions do not continue in a new one.`
-        : prompt !== undefined && prompt.length > 0 && !continues
-          ? `${moved} The follow-up turn the agent asked for was not started: the level of the turn that asked for it is not known.`
-          : moved,
-    );
-    if (
-      continues &&
-      prompt !== undefined &&
-      input.continuationLevel !== undefined &&
-      deps.startContinuationTurn !== undefined
-    ) {
-      await deps
-        .startContinuationTurn(input.windowId, input.threadId, prompt, input.continuationLevel)
-        .catch(() => undefined);
+    const notStarted = (why: string) =>
+      notify(`${moved} The follow-up turn the agent asked for was not started: ${why}`);
+    if (prompt === undefined || prompt.length === 0) {
+      await notify(moved);
+      return;
     }
+    if (input.continuationWithheld === "automation-run") {
+      await notStarted(
+        "an automation's run ends with its turn, so its instructions do not continue in a new one.",
+      );
+      return;
+    }
+    if (input.continuationLevel === undefined) {
+      await notStarted("the level of the turn that asked for it is not known.");
+      return;
+    }
+    if (deps.startContinuationTurn === undefined) {
+      await notStarted("the host cannot start a turn here.");
+      return;
+    }
+    // Started before the note, so the note can say when it did not start.
+    const started = await deps
+      .startContinuationTurn(input.windowId, input.threadId, prompt, input.continuationLevel)
+      .catch(
+        (): ContinuationStart => ({ status: "refused", reason: "the host could not start it." }),
+      );
+    if (started.status === "started") await notify(moved);
+    else await notStarted(started.reason);
     return;
   }
   await notify(

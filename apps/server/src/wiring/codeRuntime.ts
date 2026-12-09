@@ -2226,9 +2226,11 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
               const movedThread = persistence.readCodeThread(threadId);
               const stage = boardRouteCodeService.stageEvidence;
               const execute = boardRouteCodeService.executeOperation;
-              if (movedThread === undefined || stage === undefined || execute === undefined) return;
+              if (movedThread === undefined || stage === undefined || execute === undefined) {
+                return { status: "refused", reason: "the host cannot start a turn here." };
+              }
               const staged = await stage(windowId, threadId, promptText);
-              await execute(windowId, {
+              const result = await execute(windowId, {
                 kind: "start-provider-turn",
                 operationId: decodeCodeOperationId(randomUUID()),
                 threadId,
@@ -2239,6 +2241,15 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
                 // thread's grant, so it can only narrow.
                 executionPolicy,
               });
+              if (result.kind === "operation-failed") {
+                return { status: "refused", reason: result.failure.message };
+              }
+              return result.kind === "provider-turn-state" &&
+                (result.state === "running" ||
+                  result.state === "waiting" ||
+                  result.state === "completed")
+                ? { status: "started" }
+                : { status: "refused", reason: "the host did not start the turn." };
             },
           }),
         actsAsPerson: (windowId) =>

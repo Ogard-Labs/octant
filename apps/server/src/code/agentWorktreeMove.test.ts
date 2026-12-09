@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import type { CodeCommandResult, CodeThread } from "@octant/contracts";
-import { runAllowedWorktreeMove } from "./agentWorktreeMove";
+import { runAllowedWorktreeMove, type ContinuationStart } from "./agentWorktreeMove";
 
 const threadId = "20000000-0000-4000-8000-000000000001" as CodeThread["id"];
 const windowId = "10000000-0000-4000-8000-000000000001" as never;
@@ -143,7 +143,11 @@ describe("an agent's scheduled move into a worktree", () => {
 
   it("starts the follow-up turn at the level of the turn that scheduled the move", async () => {
     const fixture = deps([moved]);
-    const startContinuationTurn = vi.fn(async () => undefined);
+    const startContinuationTurn = vi.fn(
+      async (): Promise<ContinuationStart> => ({
+        status: "started",
+      }),
+    );
     await runAllowedWorktreeMove(
       {
         windowId,
@@ -168,7 +172,11 @@ describe("an agent's scheduled move into a worktree", () => {
       [{}, "level of the turn that asked for it is not known"],
     ] as const) {
       const fixture = deps([moved]);
-      const startContinuationTurn = vi.fn(async () => undefined);
+      const startContinuationTurn = vi.fn(
+        async (): Promise<ContinuationStart> => ({
+          status: "started",
+        }),
+      );
       await runAllowedWorktreeMove(
         {
           windowId,
@@ -186,5 +194,30 @@ describe("an agent's scheduled move into a worktree", () => {
       );
       expect(fixture.notify).toHaveBeenCalledWith(threadId, expect.stringContaining(reason));
     }
+  });
+
+  it("says the follow-up turn was not started, and why, when the host refuses it", async () => {
+    const fixture = deps([moved]);
+    await runAllowedWorktreeMove(
+      {
+        windowId,
+        threadId,
+        continuationPrompt: "Run the tests there.",
+        continuationLevel: "approval-gated",
+        turnCompleted: true,
+      },
+      {
+        ...fixture.deps,
+        startContinuationTurn: async () => ({
+          status: "refused",
+          reason: "the thread's session is being compacted.",
+        }),
+      },
+    );
+    expect(fixture.notify).toHaveBeenCalledOnce();
+    expect(fixture.notify).toHaveBeenCalledWith(
+      threadId,
+      expect.stringContaining("was not started: the thread's session is being compacted."),
+    );
   });
 });

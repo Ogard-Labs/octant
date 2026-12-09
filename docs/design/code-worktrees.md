@@ -92,13 +92,13 @@ it. An optional continuation prompt must fit whole on that card where one
 shows, and otherwise only within the bound any prompt that starts a Code turn
 meets (64 KiB). Its follow-up turn runs at no higher level than the turn that
 scheduled the move (the host clamps that level to the thread's grant, as for
-any turn), with the thread's own Auto as that turn had it: outside Strict
+any turn), with the thread's Auto as it stands then, which every turn but an automation's follows: outside Strict
 nobody reads those instructions, and a turn can run below its thread (an
 automation given a lower level, a level narrowed for one message), so the
 thread's own level is not the turn's to pass on. An automation's run ends
 with its turn and cannot continue as that run, so its move happens without
 the follow-up, and the thread's note says the follow-up was not started and
-why; a follow-up whose turn's level is not known is not started either. Strict is read on the host when the agent calls: a move scheduled with no
+why; a follow-up whose turn's level is not known, or that the host refuses to start, is not started either, and the note says so. Strict is read on the host when the agent calls: a move scheduled with no
 card still runs if Strict turns on before the turn ends, and a card still
 waits for its answer if Strict turns off meanwhile. It is offered to a turn a
 local window, a device the host's own person paired at Full, or the host
