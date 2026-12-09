@@ -425,3 +425,33 @@ function helperRead(
         : completed(progress.result, progress.framedText);
   }
 }
+
+/**
+ * Holds a thread another member's agent started here below Full access to
+ * that member: its helpers run on this computer or on that member, never on a
+ * third one. Without it, a limited grant on this computer would reach every
+ * computer that trusts this one (hard line: a remote client never exceeds what
+ * the person allowed).
+ */
+export function heldToStartingMember(
+  port: RemoteDelegationPort,
+  startedBy: (
+    threadId: string,
+  ) => { readonly memberId: string; readonly fenced: boolean } | undefined,
+): RemoteDelegationPort {
+  return {
+    ...port,
+    start: async (input) => {
+      const start = startedBy(input.parentThreadId);
+      if (start?.fenced === true && start.memberId !== input.targetMemberId) {
+        return {
+          status: "refused",
+          reason: "remote-delegation-held",
+          message:
+            "Another computer's agent started this thread, so its helpers run here or on that computer only.",
+        };
+      }
+      return await port.start(input);
+    },
+  };
+}

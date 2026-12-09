@@ -213,6 +213,15 @@ export interface SiblingThreadSource {
    * wider view. The member's grant to this computer decides each one there.
    */
   readonly remoteActions?: SiblingRemoteActions;
+  /**
+   * Which member's agent started a thread here, and whether below Full
+   * access. Such a thread works for that member only: on this computer it
+   * changes only threads that member's agents started and starts none, and it
+   * reaches no third computer.
+   */
+  readonly memberStart?: (
+    threadId: string,
+  ) => { readonly memberId: string; readonly fenced: boolean } | undefined;
   readTranscript(
     threadId: SiblingThreadId,
     options?: {
@@ -225,11 +234,6 @@ export interface SiblingThreadSource {
 export interface SiblingRemoteActions {
   readonly act: RemoteThreadsPort["act"];
   readonly recordSent: (callerThreadId: string, entry: MemberActionSent) => void;
-  /**
-   * The member a thread here is held to: one that member's agent started
-   * below Full access acts on no other computer.
-   */
-  readonly fencedTo: (threadId: string) => string | undefined;
 }
 
 interface SiblingConnectorSharing {
@@ -455,7 +459,7 @@ export class SiblingThreadsService {
     }
     // A thread another member's agent started here below Full access works
     // for that member only: it reaches no third computer.
-    const fencedTo = actions.fencedTo(String(call.callerThreadId));
+    const fencedTo = heldTo(call.source, call.callerThreadId);
     if (fencedTo !== undefined && fencedTo !== String(call.memberId)) {
       return refusedAs(refused("unauthorized", SIBLING_THREAD_UNREACHABLE));
     }
@@ -1592,6 +1596,19 @@ export function createThreadsTools(input: {
         return parsedRef !== undefined && String(parsedRef.threadId) === String(callerThreadId);
       };
       const unactionable = () => answered(refused("unauthorized", SIBLING_THREAD_UNACTIONABLE));
+      /**
+       * Below Full access, a thread another member's agent started here
+       * changes only threads that member's agents started (hard line: a
+       * remote client never exceeds what the person allowed).
+       */
+      const heldMayChange = (targetThreadId: SiblingThreadId): boolean => {
+        const held = heldTo(input.source, callerThreadId);
+        return (
+          held === undefined ||
+          String(targetThreadId) === String(callerThreadId) ||
+          input.source.memberStart?.(String(targetThreadId))?.memberId === held
+        );
+      };
       /** One action on a thread, or a launch, on another member's computer. */
       const actOnMember = async (
         operation: PeerThreadActOperation,
@@ -1656,6 +1673,7 @@ export function createThreadsTools(input: {
           return read ? actions : "refused";
         }
         if (!read && !siblingThreadActionable(caller, target)) return "refused";
+        if (!read && !heldMayChange(target.threadId)) return "refused";
         return target.mode === input.mode ? actions : otherModeActions?.();
       };
       const admitSiblingContentRead = async (
@@ -1904,6 +1922,11 @@ export function createThreadsTools(input: {
               : { connectorSource: admitted.connectorSource }),
           };
         }
+        // It would start threads no record holds to that member, outside the
+        // Projects its grant names.
+        if (operation === "launch" && heldTo(input.source, callerThreadId) !== undefined) {
+          return policy(HELD_LAUNCH_REFUSED);
+        }
         let port: ThreadLifecycleToolPort | undefined = lifecycle;
         let across: LaunchAcross | undefined;
         const strict = input.strict?.() ?? true;
@@ -2027,7 +2050,16 @@ export function createThreadsTools(input: {
         if (messaging === undefined) return policy(NOT_MESSAGING);
         const refusal = messagingRefusal();
         if (refusal !== undefined) return await messaging.refuse(operation, fields, refusal);
-        if (operation === "send") return await messaging.send(fields);
+        if (operation === "send") {
+          const recipients = Array.isArray(fields.recipients) ? fields.recipients : [];
+          const blocked = recipients.some((recipient: unknown) => {
+            if (typeof recipient !== "string") return false;
+            const target = actionTargetOf(recipient);
+            return target !== undefined && !heldMayChange(target.threadId);
+          });
+          if (blocked) return unactionable();
+          return await messaging.send(fields);
+        }
         if (operation === "receipts") return messaging.receipts(fields);
         return await messaging.acknowledge(
           fields,
@@ -2506,6 +2538,15 @@ export function parseLaunchSpecs(
   }
   return { status: "parsed", specs };
 }
+
+/** The member a thread here is held to: one its agent started below Full access. */
+function heldTo(source: SiblingThreadSource, threadId: SiblingThreadId): string | undefined {
+  const start = source.memberStart?.(String(threadId));
+  return start?.fenced === true ? start.memberId : undefined;
+}
+
+const HELD_LAUNCH_REFUSED =
+  "Another computer's agent started this thread, so it starts no threads here; ask from that computer.";
 
 export async function executeLifecycleOperation(input: {
   readonly operation:

@@ -129,6 +129,12 @@ export interface CrossProjectLaunchDeps {
   readonly askApproval?: AskPerson;
   /** Where a launched Code thread's structured result is expected and kept. */
   readonly structuredOutputs?: Pick<StructuredOutputStore, "expect" | "clear">;
+  /**
+   * Records who started a thread before its first message goes; false keeps
+   * that message back. Another member's launch records its start, and the
+   * fence with it, here, so the new thread's first turn is already held.
+   */
+  readonly onStarted?: (threadId: string) => boolean;
 }
 
 /**
@@ -239,6 +245,16 @@ export function createCrossProjectLaunch(deps: CrossProjectLaunchDeps): CrossPro
         continue;
       }
       const reference = `${started.threadId}@${input.projectId}`;
+      if (deps.onStarted !== undefined && !deps.onStarted(started.threadId)) {
+        launched.push({
+          title: spec.title,
+          status: "created",
+          reference,
+          level,
+          error: "Created the thread, but could not record who started it, so no message was sent.",
+        });
+        continue;
+      }
       // Expected before the first message, so a result submitted on the
       // thread's first turn is kept.
       const schema = spec.outputSchema;

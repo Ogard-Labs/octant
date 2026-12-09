@@ -42,8 +42,10 @@ export interface PeerThreadActionsHostDependencies {
         readonly launchHost: CrossProjectLaunchHost;
       }
     | undefined;
-  /** Strict for a thread here, or the host's own default for a launch. */
-  readonly strict: (threadId: string | undefined) => boolean;
+  /** Strict for a thread here, or for the Project a launch starts in. */
+  readonly strict: (
+    target: { readonly threadId: string } | { readonly projectId: string },
+  ) => boolean;
   readonly recordExternalContentIngestion: (
     input: RecordExternalContentIngestionInput,
   ) => ExternalContentIngestionResult;
@@ -116,7 +118,11 @@ export function createPeerThreadActionsHost(
       const windowId = ROUTINE_HOST_SCOPE_ID;
       const callerThreadId = input.from.callerThreadId;
       const fromComputer = input.from.computer;
-      const strict = deps.strict(input.threadId === undefined ? undefined : String(input.threadId));
+      const strict = deps.strict(
+        input.threadId === undefined
+          ? { projectId: String(input.projectId) }
+          : { threadId: String(input.threadId) },
+      );
       const ceiling = (): WorkAccess => input.ceiling;
 
       if (input.operation === "launch") {
@@ -128,6 +134,7 @@ export function createPeerThreadActionsHost(
           callerLevel: ceiling,
           ...launchHost,
           recordExternalContentIngestion: deps.recordExternalContentIngestion,
+          ...(input.onStarted === undefined ? {} : { onStarted: input.onStarted }),
         });
         const parsed = parseLaunchSpecs(input.fields, input.mode);
         if (parsed.status === "invalid") {

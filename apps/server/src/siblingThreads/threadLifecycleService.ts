@@ -1657,6 +1657,22 @@ export function pairLaunchModels<Spec extends ThreadLaunchSpec>(
  * using the same data-frame contract as `AgentMessageService.carryIntoTurn`.
  * Everything outside the frame is host-authored provenance metadata.
  */
+/**
+ * A member's roster name as one plain phrase. The name is another computer's
+ * text, and it sits outside the data frame in the host's own sentence, so a
+ * quote, slash or line break in it could otherwise end that sentence and
+ * start one that reads as the host's.
+ */
+export function plainComputerName(name: string): string {
+  return Array.from(name, (char) => {
+    const code = char.codePointAt(0) ?? 0;
+    return code < 0x20 || code === 0x7f || `"'\`/\\`.includes(char) ? " " : char;
+  })
+    .join("")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
 export function formatAgentAuthoredPrompt(input: {
   readonly callerThreadId: string;
   readonly callerProjectId: string;
@@ -1676,7 +1692,7 @@ export function formatAgentAuthoredPrompt(input: {
   // A sender in another Project is named by the reference a reply would use.
   const from =
     input.fromComputer !== undefined
-      ? `an agent's thread ${input.callerThreadId} on your computer "${input.fromComputer}"`
+      ? `an agent's thread ${input.callerThreadId} on your computer "${plainComputerName(input.fromComputer)}"`
       : input.callerProjectId === input.targetProjectId
         ? `thread ${input.callerThreadId} in this Project`
         : `thread ${input.callerThreadId}@${input.callerProjectId} in another Project`;

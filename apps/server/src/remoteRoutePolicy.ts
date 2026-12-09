@@ -984,7 +984,9 @@ const DEFAULT_PRE_AUTH_ROUTES: readonly RemoteRouteDefinition[] = [
     allowedRequestHeaders: ["content-type", HUB_LINK_HEADER, HUB_PEER_KEY_HEADER],
     allowedContentTypes: ["application/json"],
     maxBodyBytes: MAX_PEER_THREAD_ACT_BODY_BYTES,
-    maxResponseBytes: 65_536,
+    // A queue read answers up to 16,000 characters, which JSON escaping can
+    // grow sixfold; a cut answer would read as unavailable.
+    maxResponseBytes: MAX_PEER_THREAD_ACT_BODY_BYTES,
   },
   {
     id: REMOTE_HUB_LINK_ROUTE_IDS.personMemory,

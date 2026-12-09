@@ -3329,6 +3329,7 @@ export function startOctantServer(
       routeCodeService,
       onCodeTurnCancelled,
       resolveThreadStrict,
+      resolveProjectStrict,
       restartRecovery,
       agentGrantRouteSlot,
       pairedDeviceRouteSlot,

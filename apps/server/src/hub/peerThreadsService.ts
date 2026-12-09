@@ -117,6 +117,8 @@ export interface PeerThreadActionsHostPort {
       readonly computer: string;
       readonly callerThreadId: string;
     };
+    /** For a launch: records each thread's start before its first message; false holds that message back. */
+    readonly onStarted?: (threadId: string) => boolean;
   }) => Promise<{ readonly result: unknown; readonly isError: boolean }>;
   readonly record: (entry: Omit<HubThreadActionPayload, "occurredAt">) => void;
 }
@@ -358,6 +360,19 @@ export class PeerThreadsService {
           }),
     });
     if (decision.status === "refused") return refuse();
+    // A launched thread's start, and the fence with it, is recorded before its
+    // first message, so its first turn is already held to this member.
+    const startsRecorded = new Set<string>();
+    const recordStart = (threadId: string): boolean => {
+      const recorded = this.#recordAction(actions, {
+        ...entry,
+        targetThreadId: decodeAggregateId(threadId),
+        outcome: "done",
+        fenced: decision.fenced,
+      });
+      if (recorded) startsRecorded.add(threadId);
+      return recorded;
+    };
     let outcome: { readonly result: unknown; readonly isError: boolean };
     try {
       outcome = await actions.run({
@@ -372,6 +387,7 @@ export class PeerThreadsService {
           computer: sender.member.name,
           callerThreadId: String(request.callerThreadId),
         },
+        ...(launch ? { onStarted: recordStart } : {}),
       });
     } catch {
       outcome = {
@@ -382,14 +398,7 @@ export class PeerThreadsService {
     const started = launch ? startedThreadIds(outcome.result) : [];
     const recorded =
       started.length > 0
-        ? started.every((threadId) =>
-            this.#recordAction(actions, {
-              ...entry,
-              targetThreadId: decodeAggregateId(threadId),
-              outcome: "done",
-              fenced: decision.fenced,
-            }),
-          )
+        ? started.every((threadId) => startsRecorded.has(threadId) || recordStart(threadId))
         : this.#recordAction(actions, { ...entry, outcome: outcome.isError ? "failed" : "done" });
     if (!recorded) return { status: "refused", kind: "unavailable" };
     return {

@@ -144,14 +144,7 @@ export function hostSiblingThreadSource(input: HostSiblingThreadSourceInput): Si
   const remoteActions =
     actingRemote === undefined || actionsRecord === undefined
       ? undefined
-      : {
-          act: actingRemote.act,
-          recordSent: actionsRecord.recordSent,
-          fencedTo: (threadId: string) => {
-            const start = actionsRecord.startedBy(threadId);
-            return start?.fenced === true ? start.memberId : undefined;
-          },
-        };
+      : { act: actingRemote.act, recordSent: actionsRecord.recordSent };
 
   const projectAdmission = (projectId: ProjectId) => {
     const project = host.readProject(projectId);
@@ -212,6 +205,9 @@ export function hostSiblingThreadSource(input: HostSiblingThreadSourceInput): Si
     widerView: input.widerView,
     ...(remote === undefined ? {} : { remote }),
     ...(remoteActions === undefined ? {} : { remoteActions }),
+    // Held for every turn, wider view or not: a thread another member's agent
+    // started works for that member alone.
+    ...(actionsRecord === undefined ? {} : { memberStart: actionsRecord.startedBy }),
     thread: lookupThread,
     project: (projectId) => {
       const project = host.readProject(projectId);

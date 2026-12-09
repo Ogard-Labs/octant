@@ -136,7 +136,8 @@ import { appleSpeechOffered } from "../speech/appleSpeechEngine";
 import { HostMemoryLimitsService } from "../hostMemoryLimitsService";
 import { ThreadRetentionService } from "../threadRetentionService";
 import { createLiveHostExportService } from "../hostExportService";
-import { createAgentRemoteDelegation } from "../hub/agentRemoteDelegation";
+import { createAgentRemoteDelegation, heldToStartingMember } from "../hub/agentRemoteDelegation";
+import { plainComputerName } from "../siblingThreads/threadLifecycleService";
 import { createDelegationJournal } from "../hub/delegationJournal";
 import { createDelegationStateStore, delegationAcceptingSwitch } from "../hub/delegationStateStore";
 import { DelegatingSpokeService } from "../hub/delegatingSpokeService";
@@ -461,7 +462,11 @@ export type RemoteDependencies = {
   Pick<RoutesWiring, "authenticatedProductDispatch"> &
   Pick<
     FoundationsWiring,
-    "workThreadProjection" | "workTurnProjection" | "resolveThreadStrict" | "codeBoardEventStore"
+    | "workThreadProjection"
+    | "workTurnProjection"
+    | "resolveThreadStrict"
+    | "resolveProjectStrict"
+    | "codeBoardEventStore"
   > &
   Pick<FoundationsWiring, "hostMemoryGuard" | "personDevices" | "providerRuntimeRegistry"> &
   Pick<
@@ -2173,14 +2178,17 @@ export function wireRemote(deps: RemoteDependencies) {
   });
   delegationResultDelivery.start();
   // An agent's helper request that names a member starts the same delegation.
-  remoteDelegationHolder.port = createAgentRemoteDelegation({
-    delegation: delegatingSpoke,
-    readProject: (projectId) => persistence.readProject(decodeProjectId(projectId)),
-    isWorkEnabled: () =>
-      enabledModes(persistence.readShellSettings()?.settings ?? defaultShellSettings()).includes(
-        "work",
-      ),
-  });
+  remoteDelegationHolder.port = heldToStartingMember(
+    createAgentRemoteDelegation({
+      delegation: delegatingSpoke,
+      readProject: (projectId) => persistence.readProject(decodeProjectId(projectId)),
+      isWorkEnabled: () =>
+        enabledModes(persistence.readShellSettings()?.settings ?? defaultShellSettings()).includes(
+          "work",
+        ),
+    }),
+    (threadId) => peerThreadActionsJournal.startedBy(threadId),
+  );
   // A result arrives without anyone asking for it: the host reads each open
   // delegation now and then. With none sent, a pass reads nothing.
   scheduleBackgroundInterval(() => void delegatingSpoke.trackOpen().catch(() => undefined), 5_000);
@@ -2713,7 +2721,12 @@ export function wireRemote(deps: RemoteDependencies) {
       journal: peerThreadActionsJournal,
       code: () => deps.codeThreadActionsFor,
       work: () => deps.workThreadActionsSlot?.current,
-      strict: (threadId) => deps.resolveThreadStrict(threadId ?? ""),
+      // A launch reads the target Project's own Strict, as a launch from a
+      // turn here does; an action on a thread reads that thread's.
+      strict: (target) =>
+        "threadId" in target
+          ? deps.resolveThreadStrict(target.threadId)
+          : deps.resolveProjectStrict(target.projectId),
       recordExternalContentIngestion: (mark) => externalContentIngestionStore.record(mark),
       uuid: randomUUID,
       clock: () => new Date().toISOString(),
@@ -3438,7 +3451,7 @@ export function wireRemote(deps: RemoteDependencies) {
           // The name fits the attribution label: one line, no slashes, 64
           // characters in all; a name that does not would refuse the whole
           // answer, and every label with it.
-          const plain = name.replace(/[/\\\n\r]+/g, " ").trim();
+          const plain = plainComputerName(name);
           const fitted = plain.length > 52 ? `${plain.slice(0, 51).trimEnd()}…` : plain;
           return fitted === ""
             ? []

@@ -2051,12 +2051,16 @@ thread already above the ceiling is refused. Neither shows a card.
 
 **The fence.** Below Full access, A's agents change only threads A's agents
 started on B. B records each start as `hub-and-spokes.thread-action@1` on the
-started thread's own aggregate, with `fenced`, and reads the fence from that
-record. Reads are not fenced. A thread started under a fence acts on no third
-computer: its own `octant_threads` sends nothing to a member other than the
-one that started it. A Full access grant is not fenced. Rationale: a limited
-grant says which of B's threads A may change; without the fence, A could
-steer every thread the person runs there.
+started thread's own aggregate, with `fenced`, before the thread's first
+message, and reads the fence from that record; a start B cannot record sends
+no message. Reads are not fenced. A thread started under a fence works for A
+alone: on B its own `octant_threads` changes and messages only threads A's
+agents started there and launches none, and it reaches no third computer, so
+neither its `octant_threads` nor its helpers go to a member other than A. A
+Full access grant is not fenced. Rationale: a limited grant says which of B's
+threads A may change; without the fence, A could steer every thread the
+person runs there, directly or through a thread it started (hard line: a
+remote client never exceeds what the person allowed).
 
 **Acting.** `octant_threads` sends every action on a remote reference
 `<thread id>@<project id>@<member id>` (`send`, `interrupt`, `organize`,
@@ -2069,7 +2073,8 @@ script. A's host checks its own caller first (mode, Plan, the profile), and
 B checks the grant, the Project, the ceiling and the fence before any side
 effect, then runs the action through the same Work and Code thread actions a
 Work turn uses on a thread in another Project, as B's host scope. Strict on
-the target thread, or any other ask, is refused as not approved. A Project
+the target thread, or on the Project a launch starts in, or any other ask, is
+refused as not approved. A Project
 with a provider rule takes no action, as it answers no read.
 
 **What crosses back.** A message B delivers marks the receiving thread with
@@ -2077,8 +2082,11 @@ with a provider rule takes no action, as it answers no read.
 sentence that names an agent's thread on A. B's answer, with each reference
 rewritten so A can act on it next, is text another computer wrote: A marks the
 calling thread the same way before returning it, and frames it. Every
-refusal answers `unauthorized` in the same words, whatever the reason, so no
-refusal confirms a thread exists; B's own words never reach the model.
+refusal before the action runs (the grant, the Project, the ceiling, the
+fence, an unknown thread) answers `unauthorized` in the same words, so no
+refusal confirms a thread exists. An admitted action's answer, a refusal from
+B's own thread actions included, is B's host's answer and reaches the model
+only framed as data.
 
 **A member that does not answer.** A call to a member that does not answer
 returns `unreachable` at once, and nothing queues on either side. A member

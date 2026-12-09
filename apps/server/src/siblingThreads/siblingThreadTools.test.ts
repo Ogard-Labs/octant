@@ -26,7 +26,11 @@ import {
   type ThreadMentionTranscriptEntry,
   type WindowId,
 } from "@octant/contracts";
-import { SIBLING_THREAD_UNREACHABLE, remoteSiblingThreadReference } from "@octant/domain";
+import {
+  SIBLING_THREAD_UNACTIONABLE,
+  SIBLING_THREAD_UNREACHABLE,
+  remoteSiblingThreadReference,
+} from "@octant/domain";
 import { Schema } from "effect";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { EXTERNAL_CONTENT_FRAME_OPEN_PREFIX } from "../context/externalContentFraming";
@@ -128,6 +132,8 @@ interface HarnessOptions {
   readonly remoteActions?: SiblingThreadSource["remoteActions"];
   readonly lifecycle?: Parameters<typeof createThreadsTools>[0]["lifecycle"];
   readonly callerAccess?: Parameters<typeof createThreadsTools>[0]["callerAccess"];
+  /** Which member's agent started each thread here. */
+  readonly memberStart?: SiblingThreadSource["memberStart"];
 }
 
 function harness(options: HarnessOptions = {}) {
@@ -187,6 +193,7 @@ function harness(options: HarnessOptions = {}) {
     ...(options.remoteActions === undefined
       ? {}
       : { widerView: true, remoteActions: options.remoteActions }),
+    ...(options.memberStart === undefined ? {} : { memberStart: options.memberStart }),
   };
   const navigatorConversation = {
     id: String(ids.caller) as never,
@@ -1354,8 +1361,10 @@ describe("acting on another computer's threads", () => {
         recordSent: (_callerThreadId, entry) => {
           sent.push({ outcome: entry.outcome, action: entry.action });
         },
-        fencedTo: () => fencedTo,
       },
+      ...(fencedTo === undefined
+        ? {}
+        : { memberStart: () => ({ memberId: fencedTo, fenced: true }) }),
     });
     return { ...h, asked, sent };
   }
@@ -1429,5 +1438,45 @@ describe("acting on another computer's threads", () => {
     expect(isError).toBe(true);
     expect(JSON.stringify(result)).toContain(SIBLING_THREAD_UNREACHABLE);
     expect(h.asked).toHaveLength(0);
+  });
+
+  it("holds a thread another computer's agent started here to the threads that agent's computer started, and starts none", async () => {
+    const steered: string[] = [];
+    const h = harness({
+      lifecycle: {
+        sendDirect: async (call: { readonly reference: string }) => {
+          steered.push(call.reference);
+          return { result: { status: "sent" }, isError: false };
+        },
+      } as never,
+      callerAccess: () => "auto",
+      // The caller and the working thread were started by member X's agent;
+      // the idle thread is the person's own.
+      memberStart: (threadId) =>
+        threadId === String(ids.caller) || threadId === String(ids.working)
+          ? { memberId: memberX, fenced: true }
+          : undefined,
+    });
+
+    const own = await h.call({
+      operation: "send",
+      reference: String(ids.working),
+      message: "Carry on.",
+    });
+    expect(own.isError).toBe(false);
+    expect(steered).toEqual([String(ids.working)]);
+
+    const persons = await h.call({
+      operation: "send",
+      reference: String(ids.idle),
+      message: "Carry on.",
+    });
+    expect(persons.isError).toBe(true);
+    expect(JSON.stringify(persons.result)).toContain(SIBLING_THREAD_UNACTIONABLE);
+    expect(steered).toHaveLength(1);
+
+    const launched = await h.call({ operation: "launch", title: "More help" });
+    expect(launched.isError).toBe(true);
+    expect(JSON.stringify(launched.result)).toContain("starts no threads here");
   });
 });

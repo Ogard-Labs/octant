@@ -240,11 +240,8 @@ function makeAskerService(
     remoteActions: {
       act: host.remoteThreads.act,
       recordSent: host.peerThreadActions.recordSent,
-      fencedTo: (threadId) => {
-        const start = host.peerThreadActions.startedBy(threadId);
-        return start?.fenced === true ? start.memberId : undefined;
-      },
     },
+    memberStart: host.peerThreadActions.startedBy,
     thread: (id) =>
       String(id) === String(callerThreadId)
         ? {

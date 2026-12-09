@@ -425,7 +425,8 @@ export type PeerGrantItemOutcome =
         | "hub-revoked"
         | "not-in-roster"
         | "guest-not-allowed"
-        | "awaiting-confirmation";
+        | "awaiting-confirmation"
+        | "no-delegation";
     };
 
 export type PeerRequestOutcome =
@@ -553,7 +554,7 @@ export class SpokeLinkService {
         if (member === undefined || member.role === "guest" || holdsOnlyStatusGrant(grant)) {
           return [];
         }
-        const delegation = grant.delegation ?? fullMemberPeerGrant(member).delegation;
+        const delegation = grant.delegation;
         return [
           {
             memberId: member.memberId,
@@ -1123,37 +1124,35 @@ export class SpokeLinkService {
     principal: AuditActingPrincipal,
   ): PeerGrantItemOutcome {
     const self = this.#options.state.load().link?.selfMemberId;
-    return this.#changePeerGrant(
-      input.memberId,
-      "peer-grant-level-changed",
-      principal,
-      (grant, member) => {
-        const delegation = grant.delegation ?? fullMemberPeerGrant(member).delegation;
-        if (delegation === undefined || self === undefined) return grant;
-        const { fullAccess: _previous, ...rest } = delegation;
-        return {
-          ...grant,
-          delegation:
-            input.level === "full-access"
-              ? {
-                  ...rest,
-                  fullAccess: {
-                    chosenBy: self,
-                    chosenAt: decodeTimestamp(new Date(this.#options.now()).toISOString()),
-                    projects: input.projects === "all" ? "all" : [...input.projects],
-                  },
-                }
-              : { ...rest, posture: input.level },
-        };
-      },
-    );
+    return this.#changePeerGrant(input.memberId, "peer-grant-level-changed", principal, (grant) => {
+      // The level is the delegation item's. A grant without one, such as a
+      // grant made only to share threads, keeps Ask first: setting a level
+      // here must never hand that member delegation the person never gave.
+      const delegation = grant.delegation;
+      if (delegation === undefined || self === undefined) return "no-delegation";
+      const { fullAccess: _previous, ...rest } = delegation;
+      return {
+        ...grant,
+        delegation:
+          input.level === "full-access"
+            ? {
+                ...rest,
+                fullAccess: {
+                  chosenBy: self,
+                  chosenAt: decodeTimestamp(new Date(this.#options.now()).toISOString()),
+                  projects: input.projects === "all" ? "all" : [...input.projects],
+                },
+              }
+            : { ...rest, posture: input.level },
+      };
+    });
   }
 
   #changePeerGrant(
     memberId: string,
     change: "peer-thread-actions-changed" | "peer-grant-level-changed",
     principal: AuditActingPrincipal,
-    next: (grant: PeerGrant, member: RosterMember) => PeerGrant,
+    next: (grant: PeerGrant, member: RosterMember) => PeerGrant | "no-delegation",
   ): PeerGrantItemOutcome {
     const state = this.#options.state.load();
     const link = state.link;
@@ -1171,6 +1170,7 @@ export class SpokeLinkService {
       return { status: "refused", kind: "awaiting-confirmation" };
     }
     const updated = next(existing, member);
+    if (updated === "no-delegation") return { status: "refused", kind: "no-delegation" };
     this.#options.state.save({
       ...state,
       link: {
