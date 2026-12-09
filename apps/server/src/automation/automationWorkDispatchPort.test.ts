@@ -27,7 +27,6 @@ import {
   automationSourceSnapshotDigest,
   initialAutomationFileCheckpoint,
 } from "./automationFileSourceState";
-import { initialAutomationEventCheckpoint } from "./automationEventSourceState";
 import {
   createAutomationWorkDispatchPort,
   type AutomationWorkRouteService,
