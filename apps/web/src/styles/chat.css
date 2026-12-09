@@ -1252,6 +1252,7 @@ html[data-octant-reduced-motion="true"] .composer-voice__button[data-recording="
   padding: 0;
   overflow-y: auto;
   list-style: none;
+  /* A bar would cover the 24px of marks; the rail scrolls to the current one. */
   scrollbar-width: none;
 }
 
@@ -1271,7 +1272,6 @@ html[data-octant-reduced-motion="true"] .composer-voice__button[data-recording="
   padding: 0;
   border: 0;
   background: none;
-  cursor: pointer;
 }
 
 .transcript-outline__mark::before {
