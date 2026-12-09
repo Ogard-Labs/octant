@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { decodeStableHostId } from "@octant/contracts/remote-access";
 import { createInMemoryDeviceKeyStore } from "./remotePairingClient";
-import { diagnoseFailedConnection } from "./hostConnectionDiagnosis";
+import { diagnoseFailedConnection, markCarriedByRelay } from "./hostConnectionDiagnosis";
 import { createRemoteSessionBridge } from "./remoteSessionBridge";
 import { localHostDisplayName } from "./localHostDisplayName";
 import {
@@ -330,6 +330,38 @@ describe("RemoteSessionBridge", () => {
     await waitUntil(() => bridge.getState().kind === "unavailable");
     expect(bridge.getState()).toMatchObject({ kind: "unavailable", retryAfterMs: 42_000 });
     await expect(pairingStore.get(deviceKeyId)).resolves.toBeDefined();
+  });
+
+  it("a hello the hub's relay carried and the host then refused names the relay route", async () => {
+    const server = createFakeRemoteServer({});
+    const pairingStore = createInMemoryDeviceKeyStore();
+    const { deviceKeyId, deviceId } = await registerWebCryptoDevice(server, pairingStore);
+    await pairingStore.updateMetadata(deviceKeyId, {
+      deviceId,
+      credentialGeneration: 1,
+      hostKeyFingerprint: HOST_KEY_FINGERPRINT,
+      listenerTrust: PLATFORM_LISTENER_TRUST,
+    });
+    // The window's paired-computer fetch marks an answer the relay carried.
+    const bridge = createRemoteSessionBridge({
+      fetch: async () => markCarriedByRelay(new Response(null, { status: 503 })),
+      deviceKeyStore: pairingStore,
+    });
+
+    bridge.resume(ORIGIN);
+
+    await waitUntil(() => bridge.getState().kind === "unavailable");
+    const state = bridge.getState();
+    const failedConnection = "failedConnection" in state ? state.failedConnection : undefined;
+    const diagnosis =
+      failedConnection === undefined ? undefined : diagnoseFailedConnection(failedConnection);
+    expect(diagnosis?.route).toBe("relay");
+    expect(diagnosis?.stages).toEqual([
+      { stage: "relay", outcome: "passed" },
+      { stage: "certificate", outcome: "passed" },
+      { stage: "identity", outcome: "failed", reason: "unavailable" },
+      { stage: "session", outcome: "not-reached" },
+    ]);
   });
 
   it.each([

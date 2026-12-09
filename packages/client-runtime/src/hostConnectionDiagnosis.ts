@@ -96,7 +96,6 @@ const NEXT_STEPS_BY_REASON: Readonly<Record<string, ReadonlyArray<string>>> = {
   "session:remote-access-paused": [
     "Remote access is paused on that computer. Resume it in Settings there.",
   ],
-  "session:rate-limited": ["Wait a minute, then try again."],
 };
 
 const NEXT_STEPS_BY_STAGE: Readonly<Record<HostConnectionStage, ReadonlyArray<string>>> = {
@@ -115,6 +114,20 @@ const NEXT_STEPS_BY_STAGE: Readonly<Record<HostConnectionStage, ReadonlyArray<st
 };
 
 const UNKNOWN_NEXT_STEPS: ReadonlyArray<string> = [COMPUTER_ON, SAME_NETWORK, TRY_AGAIN];
+
+const BUSY_NEXT_STEPS: ReadonlyArray<string> = ["Wait a minute, then try again."];
+
+/** Whether the host, or an error it caused, asked this device to wait. */
+function hostAskedToWait(error: unknown): boolean {
+  const seen: Array<unknown> = [];
+  let current = readable(error);
+  while (current !== undefined && seen.length < 8 && !seen.includes(current)) {
+    if (typeof current.retryAfterMs === "number") return true;
+    seen.push(current);
+    current = readable(current.cause);
+  }
+  return false;
+}
 
 const LISTENER_UNREACHABLE_REASONS: Readonly<
   Record<"address" | "reach" | "relay" | "certificate", string>
@@ -176,17 +189,14 @@ function ownFailure(error: ReadableError): HostConnectionFailure | undefined {
     return undefined;
   }
   if (error.name === "RemoteConnectionError" && typeof error.category === "string") {
-    const reason =
-      typeof error.reasonCode === "string"
-        ? error.reasonCode
-        : typeof error.retryAfterMs === "number"
-          ? "rate-limited"
-          : error.category;
+    const reason = typeof error.reasonCode === "string" ? error.reasonCode : error.category;
     if (isStage(error.stage)) return { stage: error.stage, reason };
     if (error.category === "host-changed" || error.category === "incompatible") {
       return { stage: "identity", reason };
     }
-    if (error.category === "unauthorized" || typeof error.retryAfterMs === "number") {
+    // A host that asked this device to wait answered before judging any step,
+    // so a busy host names none.
+    if (error.category === "unauthorized" && typeof error.retryAfterMs !== "number") {
       return { stage: "session", reason };
     }
   }
@@ -346,7 +356,9 @@ export function diagnoseConnectionFailure(
   });
   const nextSteps =
     failure === undefined || failedIndex < 0
-      ? UNKNOWN_NEXT_STEPS
+      ? hostAskedToWait(error)
+        ? BUSY_NEXT_STEPS
+        : UNKNOWN_NEXT_STEPS
       : (NEXT_STEPS_BY_REASON[`${failure.stage}:${failure.reason}`] ??
         NEXT_STEPS_BY_STAGE[failure.stage]);
   return {

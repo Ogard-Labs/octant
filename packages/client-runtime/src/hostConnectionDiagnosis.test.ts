@@ -109,6 +109,15 @@ describe("a connection diagnosis", () => {
     ]);
   });
 
+  it("a busy host names no step and asks the device to wait", () => {
+    const diagnosis = diagnoseConnectionFailure(
+      new RemoteConnectionError("unavailable", "Wait.", undefined, 60_000),
+    );
+    expect(diagnosis.stages.every((stage) => stage.outcome === "unknown")).toBe(true);
+    expect(hostConnectionStoppedAt(diagnosis)).toMatch(/can't see which step/);
+    expect(diagnosis.nextSteps).toEqual(["Wait a minute, then try again."]);
+  });
+
   it("each failed stage offers next steps", () => {
     const failures = [
       new ListenerUnreachable("address"),

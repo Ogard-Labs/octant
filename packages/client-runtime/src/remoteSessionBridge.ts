@@ -15,7 +15,11 @@ import {
 } from "./hostHelloVerification";
 import { createPairingDeviceKeyAdapter } from "./pairingDeviceKeyAdapter";
 import type { ListenerOriginTrust } from "./remoteListenerTrust";
-import type { FailedHostConnection } from "./hostConnectionFailure";
+import {
+  carriedByRelay,
+  markCarriedByRelay,
+  type FailedHostConnection,
+} from "./hostConnectionFailure";
 import {
   atConnectionStage,
   createRemoteConnection,
@@ -306,39 +310,55 @@ export function createRemoteSessionBridge(
       globalThis.clearTimeout(helloTimer);
       if (pendingHelloController === helloController) pendingHelloController = undefined;
     }
-    if (operation !== bridgeGeneration) return;
-    if (helloResponse.status === HOST_HELLO_OUTDATED_STATUS) {
-      throw new RemoteConnectionError("incompatible", HOST_OUTDATED_MESSAGE, undefined, undefined, {
-        stage: "identity",
-      });
-    }
-    if (helloResponse.status === 429) {
-      throw rateLimitedConnectionError(helloResponse.headers.get("retry-after"));
-    }
-    if (!helloResponse.ok) {
-      throw new RemoteConnectionError(
-        "unavailable",
-        "Remote host hello failed.",
-        undefined,
-        undefined,
-        {
-          stage: "identity",
-        },
+    // A hello the hub's relay carried that this check then refuses keeps the
+    // relay mark, so its diagnosis names the relay route and never reads the
+    // direct dial that failed first as passed.
+    const carriedHello = carriedByRelay(helloResponse);
+    let hello: HostHelloV1;
+    try {
+      if (operation !== bridgeGeneration) return;
+      if (helloResponse.status === HOST_HELLO_OUTDATED_STATUS) {
+        throw new RemoteConnectionError(
+          "incompatible",
+          HOST_OUTDATED_MESSAGE,
+          undefined,
+          undefined,
+          {
+            stage: "identity",
+          },
+        );
+      }
+      if (helloResponse.status === 429) {
+        throw rateLimitedConnectionError(helloResponse.headers.get("retry-after"));
+      }
+      if (!helloResponse.ok) {
+        throw new RemoteConnectionError(
+          "unavailable",
+          "Remote host hello failed.",
+          undefined,
+          undefined,
+          {
+            stage: "identity",
+          },
+        );
+      }
+      hello = decodeHostAnswer(HostHelloV1)(await helloResponse.json());
+      if (operation !== bridgeGeneration) return;
+      // The display name shown while connecting comes from this hello, so it is
+      // checked against the key recorded at pairing before anything is shown.
+      // The connection below checks every hello it fetches again.
+      await atConnectionStage("identity", () =>
+        requireProvenHostHello(
+          hello,
+          { hostId: approval.hostId, hostKeyFingerprint: approval.hostKeyFingerprint },
+          Date.now(),
+          clientNonce,
+        ),
       );
+    } catch (error) {
+      if (carriedHello && typeof error === "object" && error !== null) markCarriedByRelay(error);
+      throw error;
     }
-    const hello = decodeHostAnswer(HostHelloV1)(await helloResponse.json());
-    if (operation !== bridgeGeneration) return;
-    // The display name shown while connecting comes from this hello, so it is
-    // checked against the key recorded at pairing before anything is shown.
-    // The connection below checks every hello it fetches again.
-    await atConnectionStage("identity", () =>
-      requireProvenHostHello(
-        hello,
-        { hostId: approval.hostId, hostKeyFingerprint: approval.hostKeyFingerprint },
-        Date.now(),
-        clientNonce,
-      ),
-    );
     if (operation !== bridgeGeneration) return;
     const facts = factsFromHello(hello);
     hostFacts = facts;
