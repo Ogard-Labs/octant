@@ -1,5 +1,11 @@
 import { requestThreadControl } from "../composer/threadControlNavigation";
 import {
+  ComposerControlProvider,
+  useComposerControlRegistry,
+  useComposerControlShortcuts,
+} from "../composer/composerControlShortcuts";
+import { KEYBINDINGS_STORAGE_KEY } from "../keybindings/useKeybindings";
+import {
   decodeProviderInstance,
   decodeBenchmarkAdviceResponse,
   decodeProjectId,
@@ -10,8 +16,17 @@ import {
   type ProviderObservedState,
 } from "@octant/contracts";
 import { buildModelPickerGroups } from "@octant/domain";
-import { act, render, renderHook, screen, waitFor, within } from "@testing-library/react";
+import {
+  act,
+  fireEvent,
+  render,
+  renderHook,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { useRef, type ComponentProps } from "react";
 import { beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { useDraftModelOptions } from "./useDraftModelOptions";
 import {
@@ -857,6 +872,145 @@ describe("ComposerModelPicker", () => {
     rerender(<ComposerModelPicker groups={groups({ degraded: true })} onSelect={onSelect} />);
     expect(within(menu).getByRole("option", { name: "Model Three" })).toBeVisible();
     expect(within(menu).queryByRole("option", { name: "Model One" })).not.toBeInTheDocument();
+  });
+
+  it("Mod+Shift+Down moves the open picker to the next provider and clears the search", async () => {
+    const user = userEvent.setup();
+    render(<ComposerModelPicker groups={groups()} onSelect={vi.fn()} />);
+
+    await user.click(screen.getByRole("button", { name: "Provider and model" }));
+    const menu = await screen.findByRole("dialog", { name: "Choose provider and model" });
+    const rail = within(menu).getByRole("listbox", { name: "Providers" });
+    const search = within(menu).getByRole("searchbox", { name: "Search models" });
+    await user.type(search, "two");
+    expect(search).toHaveValue("two");
+
+    await user.keyboard("{Meta>}{Shift>}{ArrowDown}{/Shift}{/Meta}");
+    expect(search).toHaveValue("");
+    expect(within(rail).getByRole("option", { name: "Remote Claude" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+    expect(within(menu).getByRole("option", { name: "Model Three" })).toBeVisible();
+
+    // The last provider wraps to the first, never stopping at Favorites or Recent.
+    await user.keyboard("{Meta>}{Shift>}{ArrowDown}{/Shift}{/Meta}");
+    expect(within(rail).getByRole("option", { name: "Local OpenCode" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+    await user.keyboard("{Meta>}{Shift>}{ArrowUp}{/Shift}{/Meta}");
+    expect(within(rail).getByRole("option", { name: "Remote Claude" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+  });
+
+  describe("opened from the keyboard", () => {
+    const levels = [
+      { id: "effort", displayName: "Effort", values: ["low", "medium", "high"], value: "medium" },
+    ];
+
+    /** The picker inside a composer's surface, with the window chords mounted. */
+    function ComposerWithPicker(props: Partial<ComponentProps<typeof ComposerModelPicker>>) {
+      useComposerControlShortcuts(false);
+      const root = useRef<HTMLDivElement>(null);
+      const registry = useComposerControlRegistry(root);
+      return (
+        <div ref={root}>
+          <ComposerControlProvider value={registry}>
+            <textarea aria-label="Prompt" />
+            <ComposerModelPicker
+              groups={groups()}
+              modelOptions={levels}
+              onModelOptionChange={vi.fn()}
+              onSelect={vi.fn()}
+              selectedModelId={modelOne}
+              selectedProviderInstanceId={providerA}
+              {...props}
+            />
+          </ComposerControlProvider>
+        </div>
+      );
+    }
+    const chord = (target: Element, key: string, init: KeyboardEventInit): boolean =>
+      !fireEvent.keyDown(target, { key, ...init });
+
+    it("the effort chord opens the picker on the reasoning level", async () => {
+      render(<ComposerWithPicker />);
+      const prompt = screen.getByLabelText("Prompt");
+      prompt.focus();
+      expect(screen.queryByRole("dialog", { name: "Choose provider and model" })).toBeNull();
+
+      expect(chord(prompt, "E", { metaKey: true, shiftKey: true })).toBe(true);
+      const menu = await screen.findByRole("dialog", { name: "Choose provider and model" });
+      const group = within(menu).getByRole("group", { name: "Effort level" });
+      await waitFor(() =>
+        expect(within(group).getByRole("button", { name: "Medium" })).toHaveFocus(),
+      );
+    });
+
+    it("the model chord opens the picker without moving focus to the reasoning level", async () => {
+      render(<ComposerWithPicker />);
+      const prompt = screen.getByLabelText("Prompt");
+      prompt.focus();
+
+      expect(chord(prompt, "M", { metaKey: true, shiftKey: true })).toBe(true);
+      const menu = await screen.findByRole("dialog", { name: "Choose provider and model" });
+      const group = within(menu).getByRole("group", { name: "Effort level" });
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      expect(within(group).getByRole("button", { name: "Medium" })).not.toHaveFocus();
+    });
+
+    it("a chord for the model picker of a disabled composer opens nothing", () => {
+      render(<ComposerWithPicker disabled />);
+      const prompt = screen.getByLabelText("Prompt");
+      prompt.focus();
+      expect(chord(prompt, "M", { metaKey: true, shiftKey: true })).toBe(false);
+      expect(chord(prompt, "E", { metaKey: true, shiftKey: true })).toBe(false);
+      expect(screen.queryByRole("dialog", { name: "Choose provider and model" })).toBeNull();
+    });
+
+    it("a recorded effort-up chord raises the target composer's reasoning level one step and stops at the top", () => {
+      localStorage.setItem(
+        KEYBINDINGS_STORAGE_KEY,
+        JSON.stringify({
+          "composer-effort-up": "Mod+Alt+ArrowUp",
+          "composer-effort-down": "Mod+Alt+ArrowDown",
+        }),
+      );
+      const onModelOptionChange = vi.fn();
+      const tree = (value: string) => (
+        <ComposerWithPicker
+          modelOptions={[{ ...levels[0]!, value }]}
+          onModelOptionChange={onModelOptionChange}
+        />
+      );
+      const view = render(tree("medium"));
+      const prompt = screen.getByLabelText("Prompt");
+      prompt.focus();
+      const up = { metaKey: true, altKey: true };
+
+      expect(chord(prompt, "ArrowUp", up)).toBe(true);
+      expect(onModelOptionChange).toHaveBeenCalledExactlyOnceWith("effort", "high");
+
+      // The top level has no step above it: the key keeps its own meaning.
+      view.rerender(tree("high"));
+      expect(chord(prompt, "ArrowUp", up)).toBe(false);
+      expect(onModelOptionChange).toHaveBeenCalledTimes(1);
+
+      expect(chord(prompt, "ArrowDown", up)).toBe(true);
+      expect(onModelOptionChange).toHaveBeenLastCalledWith("effort", "medium");
+    });
+
+    it("an effort-up chord left unrecorded changes nothing", () => {
+      const onModelOptionChange = vi.fn();
+      render(<ComposerWithPicker onModelOptionChange={onModelOptionChange} />);
+      const prompt = screen.getByLabelText("Prompt");
+      prompt.focus();
+      expect(chord(prompt, "ArrowUp", { metaKey: true, altKey: true })).toBe(false);
+      expect(onModelOptionChange).not.toHaveBeenCalled();
+    });
   });
 
   it("labels providers visibly and removes repeated provider text from their model rows", async () => {

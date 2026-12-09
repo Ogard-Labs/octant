@@ -19,7 +19,8 @@ import userEvent from "@testing-library/user-event";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { StrictMode, useState, type ReactElement } from "react";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { writeComposerSendKey } from "../composer/composerSendKey";
 import { AgentProfileNamesProvider } from "../agentProfile/AgentProfileNames";
 import { ThreadPlanProvider } from "../plan/ThreadPlanContext";
 import { CompactingThread } from "../context/compactionTestSupport";
@@ -43,6 +44,8 @@ async function chooseFromAddMenu(user: ReturnType<typeof userEvent.setup>, name:
   await user.click(await screen.findByRole("button", { name: /^Add attachment/ }));
   await user.click(await screen.findByRole("menuitem", { name }));
 }
+
+afterEach(() => writeComposerSendKey("enter"));
 
 describe("Babysitting a pull request", () => {
   it("requires an explicit PR when one thread is linked to two, and reads the selected target", async () => {
@@ -502,6 +505,68 @@ describe("Code host queue", () => {
     } finally {
       writeTurnSendPreference("steer");
     }
+  });
+
+  it("with ⌘↩ always, ⌘⇧↩ sends the opposite way to While a turn runs", async () => {
+    writeComposerSendKey("mod-enter");
+    writeTurnSendPreference("queue");
+    try {
+      const host = queueTestHost();
+      const user = userEvent.setup();
+      render(
+        <CodeThreadWorkspace
+          messageQueueClient={host}
+          controller={controller({ turnStatus: "running" })}
+          threadId={threadId}
+        />,
+      );
+      const composer = screen.getByLabelText("Follow-up message");
+      await user.type(composer, "Wait for the next turn");
+      // Enter breaks the line and sends nothing.
+      await user.keyboard("{Enter}");
+      expect(host.execute).not.toHaveBeenCalled();
+      await user.keyboard("{Meta>}{Enter}{/Meta}");
+      await waitFor(() => expect(host.execute).toHaveBeenCalledTimes(1));
+      await waitFor(() => expect(composer).toHaveValue(""));
+      await user.type(composer, "Steer this one");
+      await user.keyboard("{Meta>}{Shift>}{Enter}{/Shift}{/Meta}");
+      await waitFor(() => expect(host.execute).toHaveBeenCalledTimes(2));
+      expect(host.execute.mock.calls[0]?.[0]).toMatchObject({ timing: "next-turn" });
+      expect(host.execute.mock.calls[1]?.[0]).not.toHaveProperty("timing");
+    } finally {
+      writeTurnSendPreference("steer");
+    }
+  });
+
+  it("⌘⇧↩ sends the first queued message now, and with none queued sends the other way", async () => {
+    writeComposerSendKey("mod-enter");
+    const host = queueTestHost();
+    const user = userEvent.setup();
+    render(
+      <CodeThreadWorkspace
+        messageQueueClient={host}
+        controller={controller({ turnStatus: "running" })}
+        threadId={threadId}
+      />,
+    );
+    const composer = screen.getByLabelText("Follow-up message");
+    // Nothing is queued: ⌘⇧↩ is the other send, which queues for the next turn.
+    await user.type(composer, "Later");
+    await user.keyboard("{Meta>}{Shift>}{Enter}{/Shift}{/Meta}");
+    await waitFor(() => expect(host.execute).toHaveBeenCalledTimes(1));
+    expect(host.execute.mock.calls[0]?.[0]).toMatchObject({
+      kind: "enqueue",
+      timing: "next-turn",
+    });
+    const queued = host.snapshot({ mode: "code", threadId }).items[0]?.messageId;
+    await screen.findByRole("button", { name: "Send queued message 1 now" });
+
+    // With a message waiting, the same chord sends it now and keeps the draft.
+    await user.type(composer, "More");
+    await user.keyboard("{Meta>}{Shift>}{Enter}{/Shift}{/Meta}");
+    await waitFor(() => expect(host.execute).toHaveBeenCalledTimes(2));
+    expect(host.execute.mock.calls[1]?.[0]).toMatchObject({ kind: "send-now", messageId: queued });
+    expect(composer).toHaveValue("More");
   });
 
   it("queues a message on an idle thread with a paused queue without the running-turn choice", async () => {

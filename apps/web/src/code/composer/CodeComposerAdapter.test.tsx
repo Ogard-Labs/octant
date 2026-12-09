@@ -6,7 +6,8 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import { act, useState } from "react";
 import type { NewTaskCreateFromSelection } from "../../composer/useNewTaskPrompt";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { writeComposerSendKey } from "../../composer/composerSendKey";
 import { renderToStaticMarkup } from "react-dom/server";
 import { CodeComposerAdapter, type CodeComposerSubmitInput } from "./CodeComposerAdapter";
 import type { ProjectId } from "@octant/contracts/projects";
@@ -102,6 +103,8 @@ function twoModelGroup(): PickerGroup {
 }
 
 describe("CodeComposerAdapter", () => {
+  afterEach(() => writeComposerSendKey("enter"));
+
   it("attaches a 40 KiB paste on the Code start screen as a text file", async () => {
     render(<CodeComposerAdapter {...defaultProps} />);
     const prompt = screen.getByRole("textbox", { name: "First message" });
@@ -158,6 +161,31 @@ describe("CodeComposerAdapter", () => {
     expect(second?.deliveryTarget.branchIntent).not.toBe(first?.deliveryTarget.branchIntent);
     // Both starts are listed, not just the last.
     expect(await screen.findAllByText(/started\./)).toHaveLength(2);
+  });
+
+  it("with ⌘↩ always, ⌘⇧↩ starts the thread and stays", async () => {
+    writeComposerSendKey("mod-enter");
+    const user = userEvent.setup();
+    const onCreateThread = vi.fn((input: CodeComposerSubmitInput) => {
+      input.stay?.report({ status: "started", threadId: "thread-1" });
+      return true;
+    });
+    render(
+      <CodeComposerAdapter {...defaultProps} onCreateThread={onCreateThread} startsInBackground />,
+    );
+    const prompt = screen.getByRole("textbox", { name: "First message" });
+    await user.type(prompt, "Fix the login bug");
+    // Enter only breaks the line.
+    await user.keyboard("{Enter}");
+    expect(onCreateThread).not.toHaveBeenCalled();
+    await user.keyboard("{Meta>}{Shift>}{Enter}{/Shift}{/Meta}");
+
+    await waitFor(() => expect(onCreateThread).toHaveBeenCalledTimes(1));
+    expect(onCreateThread.mock.calls[0]?.[0]).toMatchObject({
+      prompt: "Fix the login bug",
+      stay: expect.anything(),
+    });
+    expect(prompt).toHaveValue("");
   });
 
   it("resolves semantic model branch names for ⌘↩ background starts and multi-model fan-out", async () => {
