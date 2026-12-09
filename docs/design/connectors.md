@@ -449,14 +449,16 @@ with the call and draws it under the tool row
   **Stop**
   sits outside the frame. The row names the server and says the app is
   outside content.
+- **Desktop app.** The page runs in the prototype host, never in a frame of
+  the app's renderer, and is asked for with `platform: "desktop"`. A page with
+  no declared host, and every page in Strict, runs in the no-route host; one
+  with declared hosts runs in a prototype host process started for those
+  hosts, whose resolver answers only them and whose proxy is direct for them
+  alone. The host grants only the declared permissions
+  ([Canvas: design block](canvas.md#design-block)).
 
 Not built yet:
 
-- **Desktop app.** A running page on desktop runs only in the prototype host
-  ([Canvas](canvas.md)), and that host does not draw app pages yet: one with
-  declared domains needs a host process whose resolver answers only those
-  hosts. Until it does, the desktop app asks for no app and says to open the
-  thread in a browser.
 - **Phone.** The WebView surface in `apps/mobile` that draws the app.
 - **Requests.** An app's own tool calls and its other requests (posting to
   the thread, a note for the model, opening a link, saving a file, reading its

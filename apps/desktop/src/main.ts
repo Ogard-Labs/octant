@@ -454,12 +454,16 @@ import {
 import {
   closeCanvasPrototypesWith,
   createCanvasPrototypeSurface,
+  createCanvasPrototypeSurfaces,
   spawnCanvasPrototypeHost,
   type CanvasPrototypeOwner,
   type CanvasPrototypeOwnerContentsPort,
-  type CanvasPrototypeSurface,
+  type CanvasPrototypeSurfaces,
 } from "./canvasPrototypeSurface";
-import { CANVAS_PROTOTYPE_HOST_SWITCH } from "./canvasPrototypeProtocol";
+import {
+  CANVAS_PROTOTYPE_HOST_SWITCH,
+  canvasPrototypeRoutesArguments,
+} from "./canvasPrototypeProtocol";
 import {
   createRemoteServerPages,
   validateRemotePortForwardOpenRequest,
@@ -1665,7 +1669,7 @@ let browserSystemPasskeyCeremonies: ReturnType<typeof systemPasskeyCeremonies> |
 let browserProfileStore: ReturnType<typeof createBrowserProfileStore> | undefined;
 let browserExtensionPopupHost: ReturnType<typeof createExtensionPopupHost> | undefined;
 let browserExtensionBridge: ReturnType<typeof createExtensionBridge> | undefined;
-let canvasPrototypeSurface: CanvasPrototypeSurface | undefined;
+let canvasPrototypeSurface: CanvasPrototypeSurfaces | undefined;
 let appUpdateService: ReturnType<typeof createAppUpdateService> | undefined;
 let nightlyInstallerInstance: ReturnType<typeof createNightlyInstaller> | undefined;
 let credentialBackendPromise: Promise<DesktopCredentialBackend> | undefined;
@@ -4945,9 +4949,12 @@ function installIpcHandlers(): void {
     ownedTopLevelWindowContext(event);
     await shell.openExternal(validateExternalBrowserUrl(value));
   });
-  ipcMain.handle(IPC_CHANNELS.canvasPrototypeSurface, async (event) => {
+  ipcMain.handle(IPC_CHANNELS.canvasPrototypeSurface, async (event, request: unknown) => {
     ownedTopLevelWindowContext(event);
-    return await desktopCanvasPrototypeSurface().prepare(canvasPrototypeOwner(event.sender));
+    return await desktopCanvasPrototypeSurface().prepare(
+      canvasPrototypeOwner(event.sender),
+      request,
+    );
   });
   ipcMain.handle(IPC_CHANNELS.canvasPrototypeOpen, async (event, request: unknown) => {
     ownedTopLevelWindowContext(event);
@@ -5634,25 +5641,33 @@ function canvasFrameGuardWebContents(window: BrowserWindow): CanvasFrameGuardWeb
 }
 
 /**
- * The prototype host, started when the first window prepares it. The packaged
- * app always runs its own entry, so the host is the same executable started
- * with the host's switch; unpackaged, Electron is told which entry to run.
+ * The prototype hosts, each started when the first window prepares it: the
+ * no-route host, and one for each set of hosts a connector app's page
+ * declared, started with the routes argument naming them. The packaged app
+ * always runs its own entry, so a host is the same executable started with
+ * the host's switch; unpackaged, Electron is told which entry to run.
  */
-function desktopCanvasPrototypeSurface(): CanvasPrototypeSurface {
+function desktopCanvasPrototypeSurface(): CanvasPrototypeSurfaces {
   if (canvasPrototypeSurface !== undefined) return canvasPrototypeSurface;
   const entry = fileURLToPath(new URL("./entry.mjs", import.meta.url));
-  const surface = createCanvasPrototypeSurface({
-    launchHost: () =>
-      spawnCanvasPrototypeHost({
-        executable: process.execPath,
-        args: app.isPackaged
-          ? [CANVAS_PROTOTYPE_HOST_SWITCH]
-          : [entry, CANVAS_PROTOTYPE_HOST_SWITCH],
+  const surface = createCanvasPrototypeSurfaces({
+    surfaceFor: (routes) =>
+      createCanvasPrototypeSurface({
+        routes,
+        launchHost: () =>
+          spawnCanvasPrototypeHost({
+            executable: process.execPath,
+            args: [
+              ...(app.isPackaged ? [] : [entry]),
+              CANVAS_PROTOTYPE_HOST_SWITCH,
+              ...canvasPrototypeRoutesArguments(routes),
+            ],
+          }),
+        serverUrl: () => activeServerUrl,
+        fetch: globalThis.fetch,
+        brokerHeaders: desktopBrokerHeaders,
+        platform: process.platform,
       }),
-    serverUrl: () => activeServerUrl,
-    fetch: globalThis.fetch,
-    brokerHeaders: desktopBrokerHeaders,
-    platform: process.platform,
   });
   app.on("will-quit", () => surface.stop());
   canvasPrototypeSurface = surface;

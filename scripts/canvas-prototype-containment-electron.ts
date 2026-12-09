@@ -15,6 +15,9 @@
 //   driven by the desktop's own surface code, as the app's main process does.
 // - `contained-pointer`: a benign page in the prototype host, clicked through
 //   the surface's input path, with what it drew read back.
+// - `connector-app`: the hostile page in a prototype host started for a
+//   connector app that declared `allowed.canary.example`, opened as that
+//   app's page.
 //
 // Not shipped: it runs only under the probe, from a throwaway user data
 // directory.
@@ -33,9 +36,13 @@ import {
   type CanvasPrototypeSurfaceEvent,
 } from "../apps/desktop/src/canvasPrototypeSurface";
 import { CANVAS_PROTOTYPE_HOST_SWITCH } from "../apps/desktop/src/canvasPrototypeHost";
+import { canvasPrototypeRoutesArguments } from "../apps/desktop/src/canvasPrototypeProtocol";
 
 const mode = process.env.OCTANT_PROBE_MODE ?? "";
-const contained = mode === "contained" || mode === "contained-pointer";
+const contained = mode === "contained" || mode === "contained-pointer" || mode === "connector-app";
+/** The hosts the host is started to route, and every page opened in it declares. */
+const routes: ReadonlyArray<string> = mode === "connector-app" ? ["allowed.canary.example"] : [];
+const declared = routes.length === 0 ? {} : { connectorApp: { hosts: routes, permissions: [] } };
 const issueUrl = process.env.OCTANT_PROBE_ISSUE_URL ?? "";
 const serverUrl = process.env.OCTANT_PROBE_SERVER_URL ?? "";
 const beaconUrl = process.env.OCTANT_PROBE_BEACON_URL ?? "";
@@ -161,8 +168,13 @@ function recordingOwner(surface: CanvasPrototypeSurface) {
 
 function surfaceFor() {
   return createCanvasPrototypeSurface({
+    routes,
     launchHost: () => {
-      const log = [`--log-net-log=${hostLogPath}`, "--net-log-capture-mode=Everything"];
+      const log = [
+        `--log-net-log=${hostLogPath}`,
+        "--net-log-capture-mode=Everything",
+        ...canvasPrototypeRoutesArguments(routes),
+      ];
       // A packaged app always runs its own entry, as the app starts its host.
       return spawnCanvasPrototypeHost(
         packagedApp === ""
@@ -257,16 +269,18 @@ async function containedRun(): Promise<never> {
       width: 375,
       height: 667,
       scaleFactor: 1,
+      ...declared,
     });
     if (result.status === "refused") refused.push(src);
   }
   const surfaceId = randomUUID();
   const opened = await surface.open(recorded.owner, {
     surfaceId,
-    src: await ticketUrl(),
+    src: await ticketUrl(routes.length === 0 ? "" : "?block=app"),
     width: 375,
     height: 667,
     scaleFactor: 1,
+    ...declared,
   });
   if (opened.status !== "open") finish({ mode, prepared, opened });
   await sleep(watchMs);

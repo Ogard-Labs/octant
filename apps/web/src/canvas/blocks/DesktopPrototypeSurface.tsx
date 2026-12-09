@@ -6,7 +6,7 @@ import {
   type KeyboardEvent,
   type MouseEvent,
 } from "react";
-import { getInjectedHostBridge } from "../../shell/hostBridge";
+import { getInjectedHostBridge, type CanvasPrototypeOpenRequest } from "../../shell/hostBridge";
 
 /**
  * A running prototype in the desktop app, drawn from the prototype host.
@@ -195,6 +195,7 @@ export function DesktopPrototypeSurface({
   style,
   title,
   captureWheel = true,
+  connectorApp,
   attach,
   onBridge,
   onGone,
@@ -209,6 +210,8 @@ export function DesktopPrototypeSurface({
   readonly title: string;
   /** Forward wheel input into the prototype instead of letting the surrounding thread scroll. */
   readonly captureWheel?: boolean;
+  /** A connector app's page: the hosts and permissions it declared, for the main process to check. */
+  readonly connectorApp?: CanvasPrototypeOpenRequest["connectorApp"];
   readonly attach: (node: HTMLElement | null) => void;
   readonly onBridge: (payload: unknown) => void;
   readonly onGone: () => void;
@@ -219,8 +222,8 @@ export function DesktopPrototypeSurface({
   const [surfaceId] = useState(() => crypto.randomUUID());
   const [cursor, setCursor] = useState("default");
   // The latest callbacks and size, so a new render does not reopen the page.
-  const latest = useRef({ onBridge, onGone, width, height });
-  latest.current = { onBridge, onGone, width, height };
+  const latest = useRef({ onBridge, onGone, width, height, connectorApp });
+  latest.current = { onBridge, onGone, width, height, connectorApp };
 
   // Opening redeems the page's single-use ticket, so the page is opened once
   // for this element. An effect that is cleaned up and run again at once, as
@@ -257,6 +260,9 @@ export function DesktopPrototypeSurface({
         width: Math.round(latest.current.width),
         height: Math.round(latest.current.height),
         scaleFactor,
+        ...(latest.current.connectorApp === undefined
+          ? {}
+          : { connectorApp: latest.current.connectorApp }),
       }).then(
         (result) => {
           if (!closing.current && result.status !== "open") latest.current.onGone();

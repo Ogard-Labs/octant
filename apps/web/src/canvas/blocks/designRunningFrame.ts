@@ -9,6 +9,7 @@ import {
 import {
   getInjectedHostBridge,
   type CanvasPrototypeSurfacePreparation,
+  type CanvasPrototypeSurfaceRequest,
 } from "../../shell/hostBridge";
 
 /**
@@ -182,7 +183,9 @@ export function publishedSnapshotRunRuntimeFor(
  * Asks the desktop to close the network of the surface a prototype is drawn
  * on. Any failure is a refusal with its reason; nothing falls back to a frame.
  */
-export async function prepareDesktopSurface(): Promise<CanvasPrototypeSurfacePreparation> {
+export async function prepareDesktopSurface(
+  request?: CanvasPrototypeSurfaceRequest,
+): Promise<CanvasPrototypeSurfacePreparation> {
   const unavailable = (reason: string): CanvasPrototypeSurfacePreparation => ({
     status: "unavailable",
     reason,
@@ -192,7 +195,7 @@ export async function prepareDesktopSurface(): Promise<CanvasPrototypeSurfacePre
     if (prepare === undefined) {
       return unavailable("This version of Octant cannot contain a prototype, so it does not run.");
     }
-    return await prepare();
+    return await (request === undefined ? prepare() : prepare(request));
   } catch {
     return unavailable("Octant could not start the prototype surface, so it does not run.");
   }

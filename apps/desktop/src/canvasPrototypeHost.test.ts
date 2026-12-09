@@ -2,7 +2,13 @@ import { readFileSync } from "node:fs";
 import { CANVAS_DESIGN_BRIDGE_CHANNEL } from "@octant/contracts/canvas";
 import { describe, expect, it, vi } from "vitest";
 import {
+  admittedConnectorAppHosts,
+  canvasPrototypeRoutesArguments,
+  canvasPrototypeRoutesFromArguments,
+} from "./canvasPrototypeProtocol";
+import {
   CANVAS_PROTOTYPE_HOST_CHROMIUM_SWITCHES,
+  canvasPrototypeHostChromiumSwitches,
   CANVAS_PROTOTYPE_PAGE_BRIDGE_CHANNEL,
   CANVAS_PROTOTYPE_SCHEME,
   createCanvasPrototypeHost,
@@ -25,6 +31,7 @@ function fakeSession(
   input: { readonly routes?: Record<string, string>; readonly resolves?: boolean } = {},
 ) {
   let serve: ((request: Request) => Promise<Response>) | undefined;
+  let permitted: Parameters<CanvasPrototypeHostSessionPort["answerAsked"]>[0] | undefined;
   const session = {
     setProxy: vi.fn<CanvasPrototypeHostSessionPort["setProxy"]>(async () => undefined),
     resolveProxy: vi.fn<CanvasPrototypeHostSessionPort["resolveProxy"]>(
@@ -34,21 +41,33 @@ function fakeSession(
       if (input.resolves === true) return { endpoints: [{ address: "127.0.0.1" }] };
       throw new Error("net::ERR_NAME_NOT_RESOLVED");
     }),
-    refuseEverythingAsked: vi.fn(),
+    answerAsked: vi.fn<CanvasPrototypeHostSessionPort["answerAsked"]>((answer) => {
+      permitted = answer;
+    }),
     serve: vi.fn((handler: (request: Request) => Promise<Response>) => {
       serve = handler;
     }),
   } satisfies CanvasPrototypeHostSessionPort;
-  return { session, answer: (request: Request) => serve?.(request) };
+  return {
+    session,
+    answer: (request: Request) => serve?.(request),
+    /** What the session answers a page that asks for a permission; refused before it is set. */
+    asks: (contentsId: number, permission: string, mediaTypes: ReadonlyArray<string> = []) =>
+      permitted?.(contentsId, permission, mediaTypes) ?? false,
+  };
 }
 
+let lastContentsId = 0;
+
 function fakePage() {
+  lastContentsId += 1;
   let navigate: ((event: CanvasPrototypeCancellable) => void) | undefined;
   let gone: (() => void) | undefined;
   let bridge: ((payload: unknown) => void) | undefined;
   let paint: ((paint: CanvasPrototypePaint) => void) | undefined;
   const inputs: Array<CanvasPrototypeInput> = [];
   const port = {
+    contentsId: lastContentsId,
     onPaint: (listener: (painted: CanvasPrototypePaint) => void) => {
       paint = listener;
     },
@@ -135,7 +154,7 @@ describe("the prototype host process", () => {
     expect(made.session.resolveProxy).toHaveBeenCalledWith("https://example.com/");
     expect(made.session.resolveProxy).toHaveBeenCalledWith("http://127.0.0.1:9/");
     expect(made.session.resolveHost).toHaveBeenCalledWith("localhost");
-    expect(made.session.refuseEverythingAsked).toHaveBeenCalledOnce();
+    expect(made.session.answerAsked).toHaveBeenCalledOnce();
     expect(sent).toEqual([{ kind: "ready" }]);
   });
 
@@ -166,6 +185,134 @@ describe("the prototype host process", () => {
       expect(leaking.sent[0]?.kind).toBe("unavailable");
       expect(routed.session.serve).not.toHaveBeenCalled();
     }
+  });
+});
+
+describe("a prototype host started for a connector app's declared hosts", () => {
+  const declared = ["api.example.com", "cdn.example.com"];
+
+  it("a connector app's page resolves only its declared hosts, and every other page still has no route", () => {
+    expect(canvasPrototypeHostChromiumSwitches([])).toBe(CANVAS_PROTOTYPE_HOST_CHROMIUM_SWITCHES);
+    expect(
+      canvasPrototypeHostChromiumSwitches(declared).map(([name, value]) => `--${name}=${value}`),
+    ).toEqual([
+      "--proxy-server=socks5://127.0.0.1:1",
+      "--proxy-bypass-list=<-loopback>;api.example.com;cdn.example.com",
+      "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE api.example.com, EXCLUDE cdn.example.com",
+      "--webrtc-ip-handling-policy=disable_non_proxied_udp",
+    ]);
+    // The app starts the host for those hosts with them, and every other host with none.
+    expect(canvasPrototypeRoutesArguments([])).toEqual([]);
+    expect(canvasPrototypeRoutesFromArguments(["--octant-canvas-prototype-host"])).toEqual([]);
+    const routed = ["entry.mjs", "--octant-canvas-prototype-host"];
+    routed.push(...canvasPrototypeRoutesArguments(declared));
+    expect(canvasPrototypeRoutesFromArguments(routed)).toEqual(declared);
+  });
+
+  it("refuses to route a host that is not a plain host name, or more than 32", () => {
+    expect(
+      admittedConnectorAppHosts(["cdn.example.com", "api.example.com", "api.example.com"]),
+    ).toEqual(declared);
+    for (const name of [
+      "*.example.com",
+      "example.com:443",
+      "https://example.com",
+      "Example.com",
+      "localhost",
+      "app.localhost",
+      "octant-no-route.invalid",
+      "127.0.0.1",
+      "[::1]",
+      "example",
+      "exa mple.com",
+      "-bad.example.com",
+      `${"a".repeat(64)}.example.com`,
+      `${"a.".repeat(127)}com`,
+    ]) {
+      expect(admittedConnectorAppHosts([name]), name).toBeUndefined();
+      expect(
+        canvasPrototypeRoutesFromArguments([`--octant-canvas-prototype-routes=${name}`]),
+        name,
+      ).toBeUndefined();
+    }
+    const many = Array.from({ length: 33 }, (_, index) => `h${String(index)}.example.com`);
+    expect(admittedConnectorAppHosts(many)).toBeUndefined();
+    expect(admittedConnectorAppHosts(many.slice(0, 32))).toHaveLength(32);
+    expect(admittedConnectorAppHosts("api.example.com")).toBeUndefined();
+    for (const argv of [
+      ["--octant-canvas-prototype-routes="],
+      ["--octant-canvas-prototype-routes"],
+      [
+        "--octant-canvas-prototype-routes=a.example.com",
+        "--octant-canvas-prototype-routes=b.example.com",
+      ],
+    ]) {
+      expect(canvasPrototypeRoutesFromArguments(argv)).toBeUndefined();
+    }
+  });
+
+  it("says it is ready only after reading back that its declared hosts go direct and nothing else does", async () => {
+    const made = fakeSession({
+      routes: { "https://api.example.com/": "DIRECT", "https://cdn.example.com/": "DIRECT" },
+    });
+    const sent: Array<CanvasPrototypeHostEvent> = [];
+    const started = createCanvasPrototypeHost({
+      session: made.session,
+      routes: declared,
+      send: (event) => sent.push(event),
+      createPage: () => fakePage().port,
+    });
+    await started.start();
+    expect(made.session.setProxy).toHaveBeenCalledWith({
+      proxyRules: "socks5://127.0.0.1:1",
+      proxyBypassRules: "<-loopback>,api.example.com,cdn.example.com",
+    });
+    expect(made.session.resolveProxy).toHaveBeenCalledWith("https://octant-no-route.invalid/");
+    expect(made.session.resolveProxy).toHaveBeenCalledWith("http://127.0.0.1:9/");
+    expect(made.session.resolveHost).toHaveBeenCalledWith("localhost");
+    expect(sent).toEqual([{ kind: "ready" }]);
+
+    // A declared host the proxy does not let through is a host that does not run.
+    const unrouted = fakeSession({ routes: { "https://api.example.com/": "DIRECT" } });
+    const refused: Array<CanvasPrototypeHostEvent> = [];
+    await createCanvasPrototypeHost({
+      session: unrouted.session,
+      routes: declared,
+      send: (event) => refused.push(event),
+      createPage: () => fakePage().port,
+    }).start();
+    expect(refused).toEqual([
+      { kind: "unavailable", reason: expect.stringMatching(/declared hosts/) },
+    ]);
+    expect(unrouted.session.serve).not.toHaveBeenCalled();
+  });
+});
+
+describe("a page's permissions in the prototype host", () => {
+  it("grants a connector app's page only the permissions it declared, and every other page none", async () => {
+    const made = fakeSession();
+    const { host: started, pages } = host(made.session);
+    await started.start();
+    started.receive({ ...open, permissions: ["camera", "clipboardWrite"] });
+    started.receive({ ...open, surfaceId: "22222222-2222-4222-8222-222222222222" });
+    const app = pages[0]?.port.contentsId ?? -1;
+    const design = pages[1]?.port.contentsId ?? -1;
+
+    expect(made.asks(app, "media", ["video"])).toBe(true);
+    expect(made.asks(app, "clipboard-sanitized-write")).toBe(true);
+    // A microphone it did not declare, alone or with the camera, is refused.
+    expect(made.asks(app, "media", ["audio"])).toBe(false);
+    expect(made.asks(app, "media", ["video", "audio"])).toBe(false);
+    expect(made.asks(app, "media", [])).toBe(false);
+    for (const permission of ["geolocation", "clipboard-read", "notifications", "openExternal"]) {
+      expect(made.asks(app, permission)).toBe(false);
+    }
+    expect(made.asks(design, "media", ["video"])).toBe(false);
+    expect(made.asks(design, "clipboard-sanitized-write")).toBe(false);
+
+    // A closed page's permissions go with it.
+    started.receive({ kind: "close", surfaceId });
+    expect(made.asks(app, "media", ["video"])).toBe(false);
   });
 });
 

@@ -4,6 +4,7 @@ import type { CanvasPrototypeHostCommand, CanvasPrototypeHostEvent } from "./can
 import {
   closeCanvasPrototypesWith,
   createCanvasPrototypeSurface,
+  createCanvasPrototypeSurfaces,
   decodeCanvasPrototypeInput,
   spawnCanvasPrototypeHost,
   designPageTicket,
@@ -256,6 +257,145 @@ describe("opening a prototype", () => {
       status: "refused",
     });
     expect(unreachable.host.sent).toEqual([]);
+  });
+});
+
+describe("a connector app's page", () => {
+  const declared = ["cdn.example.com", "api.example.com"];
+  const app = (hosts: ReadonlyArray<string>, permissions: ReadonlyArray<string> = []) =>
+    request({ connectorApp: { hosts, permissions } });
+
+  function surfaces() {
+    const launched: Array<{
+      readonly routes: ReadonlyArray<string>;
+      readonly host: ReturnType<typeof fakeHost>;
+    }> = [];
+    const made = createCanvasPrototypeSurfaces({
+      surfaceFor: (routes) =>
+        createCanvasPrototypeSurface({
+          routes,
+          launchHost: () => {
+            const host = fakeHost();
+            launched.push({ routes, host });
+            return host.connection;
+          },
+          serverUrl: () => server,
+          fetch: vi.fn<typeof fetch>(async () => new Response("page")),
+          platform: "darwin",
+          readyTimeoutMs: 50,
+        }),
+    });
+    const prepare = async (value: unknown) => {
+      const preparing = made.prepare(preparer, value);
+      launched.at(-1)?.host.emit({ kind: "ready" });
+      return await preparing;
+    };
+    return { made, launched, prepare };
+  }
+
+  it("with declared hosts runs in a host started for exactly those, and every other page in the no-route host", async () => {
+    const { made, launched, prepare } = surfaces();
+    await expect(prepare(undefined)).resolves.toEqual({ status: "ready" });
+    await expect(prepare({ connectorAppHosts: declared })).resolves.toEqual({ status: "ready" });
+    // The same hosts in another order are the same host.
+    await expect(prepare({ connectorAppHosts: [...declared].reverse() })).resolves.toEqual({
+      status: "ready",
+    });
+    expect(launched.map((entry) => entry.routes)).toEqual([
+      [],
+      ["api.example.com", "cdn.example.com"],
+    ]);
+    const [noRoute, routed] = launched;
+
+    const window = owner();
+    await expect(made.open(window.port, app(declared, ["camera"]))).resolves.toEqual({
+      status: "open",
+    });
+    await expect(made.open(window.port, request({ surfaceId: other }))).resolves.toEqual({
+      status: "open",
+    });
+    expect(routed?.host.sent).toEqual([
+      expect.objectContaining({ kind: "open", surfaceId, permissions: ["camera"] }),
+    ]);
+    expect(noRoute?.host.sent).toEqual([
+      expect.objectContaining({ kind: "open", surfaceId: other }),
+    ]);
+    expect(noRoute?.host.sent[0]).not.toHaveProperty("permissions");
+
+    // Input and close reach only the host the prototype opened in.
+    made.close(window.port, surfaceId);
+    expect(routed?.host.sent.at(-1)).toEqual({ kind: "close", surfaceId });
+    expect(noRoute?.host.sent).toHaveLength(1);
+
+    // Both hosts stop when the last window that used them goes.
+    await made.closeOwnedBy(window.port.id);
+    await expect(made.closeOwnedBy(preparer.id)).resolves.toEqual({ status: "stopped" });
+    expect(noRoute?.host.stop).toHaveBeenCalledOnce();
+    expect(routed?.host.stop).toHaveBeenCalledOnce();
+  });
+
+  it("with an app's permissions but no declared host runs in the no-route host, granted those alone", async () => {
+    const { made, launched, prepare } = surfaces();
+    await prepare({ connectorAppHosts: [] });
+    await expect(made.open(owner().port, app([], ["geolocation"]))).resolves.toEqual({
+      status: "open",
+    });
+    expect(launched.map((entry) => entry.routes)).toEqual([[]]);
+    expect(launched[0]?.host.sent).toEqual([
+      expect.objectContaining({ kind: "open", permissions: ["geolocation"] }),
+    ]);
+  });
+
+  it("is refused, and no host is started, for hosts Octant would not route or permissions it does not know", async () => {
+    const { made, launched, prepare } = surfaces();
+    await expect(prepare({ connectorAppHosts: ["*.example.com"] })).resolves.toMatchObject({
+      status: "unavailable",
+    });
+    await expect(
+      prepare({
+        connectorAppHosts: Array.from({ length: 33 }, (_, i) => `h${String(i)}.example.com`),
+      }),
+    ).resolves.toMatchObject({ status: "unavailable" });
+    expect(launched).toEqual([]);
+
+    await prepare(undefined);
+    for (const refused of [
+      app(["127.0.0.1"]),
+      app([], ["notifications"]),
+      request({ connectorApp: "api.example.com" }),
+      // Hosts whose host was never prepared have nowhere to run.
+      app(declared),
+    ]) {
+      await expect(made.open(owner().port, refused)).resolves.toMatchObject({ status: "refused" });
+    }
+    expect(launched[0]?.host.sent).toEqual([]);
+  });
+
+  it("never lands in a host routing other hosts than it declared", async () => {
+    const routed = createCanvasPrototypeSurface({
+      routes: ["api.example.com"],
+      launchHost: () => {
+        const host = fakeHost();
+        queueMicrotask(() => host.emit({ kind: "ready" }));
+        return host.connection;
+      },
+      serverUrl: () => server,
+      fetch: vi.fn<typeof fetch>(async () => new Response("page")),
+      platform: "darwin",
+    });
+    await expect(routed.prepare(preparer)).resolves.toEqual({ status: "ready" });
+    for (const elsewhere of [
+      request(),
+      app(["cdn.example.com"]),
+      app(["api.example.com", "cdn.example.com"]),
+    ]) {
+      await expect(routed.open(owner().port, elsewhere)).resolves.toMatchObject({
+        status: "refused",
+      });
+    }
+    await expect(routed.open(owner().port, app(["api.example.com"]))).resolves.toEqual({
+      status: "open",
+    });
   });
 });
 

@@ -2244,8 +2244,9 @@ answers every name with not-found among them:
   in-memory session at a SOCKS address that is never a proxy, with
   `<-loopback>` so loopback is not exempt, reads back that a public and a
   loopback address both resolve to it and neither to `DIRECT`, reads back that
-  `localhost` does not resolve, and refuses every permission, device, screen
-  capture, and download. When it cannot, the prototype reports why and does not
+  `localhost` does not resolve, and refuses every device, screen capture, and
+  download, and every permission but those a connector app's page declared
+  (below). When it cannot, the prototype reports why and does not
   run; it is never drawn in a frame instead, and the app window cancels any
   frame navigation to the design page. The app window has no `<webview>`.
 - **What may open.** The renderer names only the host's ticketed address and
@@ -2285,11 +2286,38 @@ answers every name with not-found among them:
   There is no window or origin to check because the page has no parent frame to
   post to.
 - **What the page may do.** The host refuses new windows, every navigation and
-  redirect, non-proxied UDP, and every permission. The renderer reads
+  redirect, non-proxied UDP, and every permission a connector app's page did
+  not declare. The renderer reads
   Command-Escape (Control-Escape elsewhere) before anything is forwarded and
   moves focus to the prototype's Stop; the main process also refuses to forward
   it. The page never holds the window's focus, so it cannot take the keyboard
   back.
+- **A connector app's page.** The desktop draws a connector app
+  ([Connectors: connector apps](connectors.md#connector-apps)) on the same
+  surface, asked for with `platform: "desktop"`, its Stop outside the canvas.
+  The window prepares the host for the app's declared hosts before it asks
+  for the page, and names those hosts and the declared permissions when it
+  opens it; the main process checks both again. A page with no declared host
+  (every page in Strict) runs in the no-route host above, unchanged. A page
+  with declared hosts runs in a second prototype host started for that set of
+  hosts, one process per distinct set, never in the no-route host: the same
+  executable, switch, data directory, lifetime, and stop rules, with a routes
+  argument (`--octant-canvas-prototype-routes=<hosts>`) that changes two
+  switches. Its resolver rule is `MAP * ~NOTFOUND, EXCLUDE <host>, ...`, so
+  those names resolve and every other answers not-found, and its proxy stays
+  the dead SOCKS address with a bypass list of `<-loopback>` and exactly those
+  hosts, so only they go direct. Before it is ready it reads back that a
+  `.invalid` name and a loopback address go to the dead proxy, that each
+  declared host goes `DIRECT`, and that `localhost` does not resolve. The main
+  process and that host each admit only plain lowercase host names of at most
+  253 characters, at most 32, with no wildcard, port, scheme, IP literal,
+  `localhost`, or `.invalid` name, and refuse the app otherwise. Pages that
+  declared the same hosts share that process; each page's origin is opaque, so
+  they share only the route. The main app's sessions never use it. Either host
+  grants a connector app's page only the permissions it declared (a camera or
+  microphone for each media type asked, a location, writing the clipboard), and
+  every other page none; reading the clipboard, notifications, and devices are
+  never granted.
 
 The app window still gives each sandboxed document its own process
 (`IsolateSandboxedIframes`, per-document grouping), because Electron 43 grouped
@@ -2300,7 +2328,11 @@ The containment probe (`bun run smoke:canvas-prototype-containment`) holds this:
 a hostile page in the prototype host reaches no UDP, TCP, HTTP, or host
 listener and asks the resolver for none of its names (`dns-prefetch` and
 `preconnect` links, STUN and TURN servers named by host name), while the same
-page in a frame of the app's own process does look them up.
+page in a frame of the app's own process does look them up. It also opens the
+hostile page, with its policy removed, as a connector app's page in a host
+started for one declared host that does not exist: the resolver is asked for
+that name and no other, and nothing reaches a listener (measured on macOS with
+the pinned Electron, 2026-12-09).
 
 ### Allow network
 

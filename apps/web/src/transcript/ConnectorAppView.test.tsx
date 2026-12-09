@@ -198,20 +198,93 @@ describe("a connector call's app in the thread", () => {
     expect(document.querySelector("iframe")).toBeNull();
   });
 
-  it("asks for no app in the desktop app, whose prototype host does not draw one yet", async () => {
+  it("on desktop asks for the app as the desktop and draws it in the prototype host, never in a frame", async () => {
     desktop.on = true;
+    const prepared: Array<unknown> = [];
+    const opened: Array<Record<string, unknown>> = [];
+    const closed: Array<string> = [];
+    (window as { octantHost?: unknown }).octantHost = {
+      setProviderCredential: () => undefined,
+      providerCredentialStatus: () => undefined,
+      clearProviderCredential: () => undefined,
+      listProviderApiKeys: () => undefined,
+      addProviderApiKey: () => undefined,
+      prepareCanvasPrototypeSurface: async (request?: unknown) => {
+        prepared.push(request);
+        return { status: "ready" };
+      },
+      openCanvasPrototype: async (request: Record<string, unknown>) => {
+        opened.push(request);
+        return { status: "open" };
+      },
+      subscribeCanvasPrototypeEvents: () => () => undefined,
+      resizeCanvasPrototype: async () => undefined,
+      closeCanvasPrototype: async (surfaceId: string) => {
+        closed.push(surfaceId);
+      },
+    };
     try {
-      const run = vi.fn<RunConnectorApp>();
+      const run = host(kept({ hosts: ["api.weather.example"], permissions: ["geolocation"] }));
+      render(<TurnActivityRows activity={activity} connectorApps={turn(run)} running={false} />);
+      const region = await screen.findByRole("region", { name: "App from Weather" });
+      const surface = await vi.waitFor(() => {
+        const found = region.querySelector("canvas");
+        if (found === null) throw new Error("No surface yet");
+        return found;
+      });
+
+      expect(region.querySelector("iframe")).toBeNull();
+      expect(surface.getAttribute("aria-roledescription")).toBe("running prototype");
+      expect(run).toHaveBeenCalledWith(
+        expect.objectContaining({ run: false, platform: "desktop" }),
+      );
+      expect(run).toHaveBeenCalledWith(expect.objectContaining({ run: true, platform: "desktop" }));
+      // The host that routes the app's declared hosts is ready before its page is asked for.
+      expect(prepared).toEqual([{ connectorAppHosts: ["api.weather.example"] }]);
+      await vi.waitFor(() => expect(opened).toHaveLength(1));
+      expect(opened[0]).toMatchObject({
+        src: PAGE,
+        connectorApp: { hosts: ["api.weather.example"], permissions: ["geolocation"] },
+      });
+
+      const stop = screen.getByRole("button", { name: "Stop" });
+      expect(surface.contains(stop)).toBe(false);
+      await userEvent.click(stop);
+      expect(region.querySelector("canvas")).toBeNull();
+      await vi.waitFor(() => expect(closed).toEqual([opened[0]?.surfaceId]));
+    } finally {
+      desktop.on = false;
+      delete (window as { octantHost?: unknown }).octantHost;
+    }
+  });
+
+  it("on desktop does not ask for the page when the prototype host cannot be made ready", async () => {
+    desktop.on = true;
+    (window as { octantHost?: unknown }).octantHost = {
+      setProviderCredential: () => undefined,
+      providerCredentialStatus: () => undefined,
+      clearProviderCredential: () => undefined,
+      listProviderApiKeys: () => undefined,
+      addProviderApiKey: () => undefined,
+      prepareCanvasPrototypeSurface: async () => ({
+        status: "unavailable",
+        reason: "Octant could not check the app's declared hosts, so it does not run.",
+      }),
+    };
+    try {
+      const run = host(kept());
       render(<TurnActivityRows activity={activity} connectorApps={turn(run)} running={false} />);
       expect(
         await screen.findByText(
-          "Connector apps do not run in the desktop app yet. Open this thread in a browser.",
+          "Octant could not check the app's declared hosts, so it does not run.",
         ),
       ).toBeTruthy();
-      expect(run).not.toHaveBeenCalled();
-      expect(document.querySelector("iframe")).toBeNull();
+      expect(run).not.toHaveBeenCalledWith(expect.objectContaining({ run: true }));
+      expect(screen.getByRole("button", { name: "Run" })).toBeTruthy();
+      expect(document.querySelector("canvas, iframe")).toBeNull();
     } finally {
       desktop.on = false;
+      delete (window as { octantHost?: unknown }).octantHost;
     }
   });
 

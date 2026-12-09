@@ -41,6 +41,7 @@ import type {
   CanvasPrototypeOpenRequest,
   CanvasPrototypeOpenResult,
   CanvasPrototypeSurfacePreparation,
+  CanvasPrototypeSurfaceRequest,
   CaptureWindowList,
   CaptureWindowPermissionOutcome,
   CaptureWindowResult,
@@ -103,6 +104,7 @@ export type {
   CanvasPrototypeOpenRequest,
   CanvasPrototypeOpenResult,
   CanvasPrototypeSurfacePreparation,
+  CanvasPrototypeSurfaceRequest,
   CaptureWindowList,
   CaptureWindowPermissionOutcome,
   CaptureWindowResult,
@@ -574,9 +576,12 @@ export interface OctantHostBridge
   /**
    * Closes the network of the surface a running Canvas prototype is drawn in.
    * A prototype runs in the desktop app only once this is ready, and nowhere
-   * else there. Absent outside the desktop app.
+   * else there. A connector app's page with declared hosts names them, and
+   * runs in a host that routes those alone. Absent outside the desktop app.
    */
-  readonly prepareCanvasPrototypeSurface?: () => Promise<CanvasPrototypeSurfacePreparation>;
+  readonly prepareCanvasPrototypeSurface?: (
+    request?: CanvasPrototypeSurfaceRequest,
+  ) => Promise<CanvasPrototypeSurfacePreparation>;
   /**
    * The prototype host: a running prototype is opened there under an id this
    * window chose, its pixels and bridge messages come back as events, and a
