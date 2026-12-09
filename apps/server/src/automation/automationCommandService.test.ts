@@ -542,7 +542,7 @@ describe("automation command service", () => {
         hostId: "local",
         projectId: base.projectId,
         projectVersion: 1,
-        bindingRevisionId: base.binding.bindingRevisionId,
+        bindingRevisionId: AUTOMATION_TEST_IDS.bindingRevision,
         repositoryId: `repo_${"a".repeat(64)}`,
         checkoutId: "aa000000-0000-4000-8000-0000000000d1",
         worktreeReceiptId: "aa000000-0000-4000-8000-0000000000d2",
