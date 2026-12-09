@@ -207,6 +207,46 @@ export function decideExtensionToolGrant(
   return { kind: "covered" };
 }
 
+/** The thread as it stands when a connector app asks for a tool call; no turn is running. */
+export interface ConnectorAppToolCallFacts {
+  /** The tool marks itself read-only (`annotations.readOnlyHint`). */
+  readonly readOnly: boolean;
+  readonly planThread: boolean;
+  readonly fullAccess: boolean;
+  readonly strict: boolean;
+  /** The owner's standing choice for this exact managed connection, when set. */
+  readonly connectorAccess?: "allow" | "ask";
+}
+
+export type ConnectorAppToolCallDecision =
+  | { readonly kind: "covered" }
+  | {
+      readonly kind: "ask";
+      readonly reason: "plan" | "connector-ask" | "strict" | "below-full-access";
+      /** An app's answer covers the call that asked and nothing after it. */
+      readonly answerCovers: "call";
+    };
+
+/**
+ * Whether a call a connector app's page asks for runs unasked. The host cannot
+ * tell a person's click in the page from the page's own script, so no
+ * remembered grant covers an app's call and an answer is never kept: below
+ * Full access every call that is not read-only asks, and Plan asks at every
+ * level, Full access included. A connection set to Ask and Strict keep asking.
+ * A tool that marks itself read-only runs unasked under every posture.
+ */
+export function decideConnectorAppToolCall(
+  facts: ConnectorAppToolCallFacts,
+): ConnectorAppToolCallDecision {
+  if (facts.readOnly) return { kind: "covered" };
+  const ask = (reason: Extract<ConnectorAppToolCallDecision, { kind: "ask" }>["reason"]) =>
+    ({ kind: "ask", reason, answerCovers: "call" }) as const;
+  if (facts.planThread) return ask("plan");
+  if (facts.connectorAccess === "ask") return ask("connector-ask");
+  if (facts.strict) return ask("strict");
+  return facts.fullAccess ? { kind: "covered" } : ask("below-full-access");
+}
+
 /**
  * Update rule. A grant is for the package the person approved. An update is
  * different code under the same name, so it asks again, unless the key that
