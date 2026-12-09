@@ -84,11 +84,11 @@ const IGNORED_DIRECTORIES = new Set([
 export const KNOWN_ISLANDS: ReadonlyMap<string, string> = new Map([
   [
     "apps/server/src/playbook/journalPlaybookStore.ts",
-    "Coordinator playbook records land before the playbook service that builds this store in wiring/workspace.ts; the service's change removes this entry.",
+    "Coordinator playbook records land one stack layer before the playbook service that builds this store in wiring/workspace.ts. Remove when that service is wired.",
   ],
   [
     "packages/domain/src/playbookPolicy.ts",
-    "Pure playbook transitions, read by the playbook store above until the playbook service reaches them from wiring/workspace.ts; the service's change removes this entry.",
+    "Pure playbook transitions, read only by the playbook store above until the playbook service reaches them from wiring/workspace.ts. Remove when that service is wired.",
   ],
   [
     "apps/desktop/src/browserDownloadSource.native-smoke.ts",
