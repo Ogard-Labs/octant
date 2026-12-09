@@ -574,6 +574,7 @@ describe("SettingsView", () => {
       "Pull requests",
       "Waiting",
       "Pick element",
+      "Browser recording",
       "Automations",
     ]);
   });
