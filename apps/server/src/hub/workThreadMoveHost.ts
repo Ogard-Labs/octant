@@ -379,7 +379,7 @@ export function createWorkThreadMoveHost(options: WorkThreadMoveHostOptions): {
       placement.mode === "work" &&
       placement.destinationProjectId !== undefined &&
       options.activeWorkProject(placement.destinationProjectId),
-    arrive: async ({ thread: planned, offer, parts, limitedTo }) => {
+    arrive: async ({ thread: planned, offer, parts, limitedTo, unlocked }) => {
       const id = idOf(planned);
       if (id === undefined || offer.destinationProjectId === undefined) {
         return { status: "refused", reason: "transfer-failed" };
@@ -467,7 +467,7 @@ export function createWorkThreadMoveHost(options: WorkThreadMoveHostOptions): {
           ...(workingDirectory === undefined ? {} : { workingDirectory }),
           ...(bindingRevisionId === undefined ? {} : { bindingRevisionId }),
           ...(limitedTo === undefined ? {} : { limitedTo }),
-          ...(moved.externalContentIngested
+          ...(moved.externalContentIngested || !unlocked
             ? {
                 inheritedMark: {
                   sourceLabel: "moved-thread",

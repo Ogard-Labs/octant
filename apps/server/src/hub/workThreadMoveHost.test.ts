@@ -116,6 +116,7 @@ const arriveWith = (
   moveHost: ReturnType<typeof host>["moveHost"],
   offer: ThreadMoveOffer,
   parts: ReadonlyMap<string, string>,
+  unlocked = true,
 ) => {
   const planned: MovedThreadReference = { mode: "work", threadId: ARRIVING };
   return moveHost.destination.arrive({
@@ -123,6 +124,7 @@ const arriveWith = (
     offer,
     parts,
     origin: { memberId: "x" as never, thread: { mode: "work", threadId: THREAD } },
+    unlocked,
   });
 };
 
@@ -172,6 +174,15 @@ describe("moving a Work thread", () => {
     const { moveHost, marks } = host({ externalContentIngested: () => true });
     const { offer, parts } = await packAndOffer(moveHost);
     await arriveWith(moveHost, offer, parts);
+    expect(marks).toEqual([
+      { sourceLabel: "moved-thread", contentReference: `moved-thread-${MOVE}` },
+    ]);
+  });
+
+  it("opens a thread that arrived without an owner's unlock marked, though its source had read nothing from outside", async () => {
+    const { moveHost, marks } = host({ externalContentIngested: () => false });
+    const { offer, parts } = await packAndOffer(moveHost);
+    await arriveWith(moveHost, offer, parts, false);
     expect(marks).toEqual([
       { sourceLabel: "moved-thread", contentReference: `moved-thread-${MOVE}` },
     ]);

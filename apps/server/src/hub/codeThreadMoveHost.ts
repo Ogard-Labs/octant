@@ -322,7 +322,7 @@ export function createCodeThreadMoveHost(options: CodeThreadMoveHostOptions): {
         await repositoryRemotes(project.canonicalRoot),
       );
     },
-    arrive: async ({ thread: planned, offer, parts, limitedTo }) => {
+    arrive: async ({ thread: planned, offer, parts, limitedTo, unlocked }) => {
       if (planned.mode !== "code" || offer.destinationProjectId === undefined) {
         return { status: "refused", reason: "transfer-failed" };
       }
@@ -397,7 +397,7 @@ export function createCodeThreadMoveHost(options: CodeThreadMoveHostOptions): {
           provider,
           files: { worktree: received.checkout.worktreeTree, index: received.checkout.indexTree },
           ...(limitedTo === undefined ? {} : { limitedTo }),
-          ...(moved.externalContentIngested
+          ...(moved.externalContentIngested || !unlocked
             ? {
                 inheritedMark: {
                   sourceLabel: "moved-thread",

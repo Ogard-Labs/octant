@@ -214,6 +214,12 @@ export interface ThreadMoveDestinationHost {
     readonly origin: { readonly memberId: HubMemberId; readonly thread: MovedThreadReference };
     /** A limited arrival opens at most at this level, and is fenced to the sending member. */
     readonly limitedTo?: WorkAccess;
+    /**
+     * Whether an owner's unlock made the thread the person's own. Without
+     * one, the thread opens marked as having read outside content, whatever
+     * the source's own mark said: another computer chose what it carries.
+     */
+    readonly unlocked: boolean;
   }) => Promise<
     | { readonly status: "arrived"; readonly thread: MovedThreadReference }
     | {
@@ -579,6 +585,7 @@ export class ThreadMoveService {
       parts,
       origin,
       ...(move.limitedTo === undefined ? {} : { limitedTo: move.limitedTo }),
+      unlocked: move.ownerMemberId !== undefined,
     });
     if (arrival.status === "refused") return refusedAnswer(move.moveId, arrival.reason);
     try {

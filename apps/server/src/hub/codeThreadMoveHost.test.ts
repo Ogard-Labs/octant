@@ -181,6 +181,7 @@ describe("moving a Code thread", () => {
       offer,
       parts: new Map(packed.parts.map((part) => [part.partId, part.path])),
       origin: { memberId: "x" as never, thread: source },
+      unlocked: true,
     });
 
     expect(arrival).toEqual({ status: "arrived", thread: planned });
@@ -211,6 +212,30 @@ describe("moving a Code thread", () => {
       offer,
       parts: new Map(packed.parts.map((part) => [part.partId, part.path])),
       origin: { memberId: "x" as never, thread: source },
+      unlocked: true,
+    });
+
+    expect(created[0]?.inheritedMark).toEqual({
+      sourceLabel: "moved-thread",
+      contentReference: `moved-thread-${MOVE}`,
+    });
+  });
+
+  it("starts a thread that arrived without an owner's unlock marked, though its source had read nothing from outside", async () => {
+    const { laptop, desktop, parts } = world();
+    writeFileSync(join(laptop, "app.ts"), "export const version = 2;\n");
+    const { moveHost, created } = host({ laptop, desktop });
+    const source: MovedThreadReference = { mode: "code", threadId: THREAD };
+    const packed = await moveHost.source.pack(source, parts, MOVE);
+    if (packed.status !== "packed") throw new Error("Nothing was packed.");
+    const offer = offerFor(packed.parts, [git(laptop, "remote", "get-url", "origin")]);
+
+    await moveHost.destination.arrive({
+      thread: { mode: "code", threadId: ARRIVING },
+      offer,
+      parts: new Map(packed.parts.map((part) => [part.partId, part.path])),
+      origin: { memberId: "x" as never, thread: source },
+      unlocked: false,
     });
 
     expect(created[0]?.inheritedMark).toEqual({
