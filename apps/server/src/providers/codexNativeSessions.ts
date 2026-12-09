@@ -34,12 +34,15 @@ import type {
   CodexThreadTurnsReadResult,
 } from "./codexProtocol";
 import { providerResumeBinding } from "./resumeBinding";
+import { compareNativeSessionsNewestFirst, isNativeSessionAfterBound } from "./nativeSessionPaging";
 
 /** How many of the person's sessions in a folder a thread is offered to start from. */
 const MAX_OFFERED_NATIVE_SESSIONS = 50;
 /** `thread/list` pages read before the list stops, newest first. */
 const MAX_LISTED_PAGES = 5;
 const LISTED_PAGE_SIZE = 100;
+/** Bounds how far a later page reads past sessions already offered: 20,000 sessions. */
+const MAX_SKIPPED_PAGES = 200;
 /** The `initialize` client name Octant's own app-server connections send. */
 export const CODEX_OCTANT_ORIGINATOR = "Octant";
 /** Codex's own interactive and scripted sessions; subagents' threads are left out. */
@@ -197,7 +200,7 @@ export function makeCodexNativeSessions(options: {
   const held = (threadId: string) => claims.has(threadId) || options.heldSessions().has(threadId);
   const key = (threadId: string) => `${String(options.instanceId)}\u0000${threadId}`;
   return {
-    list: ({ instanceId, projectRoot }) =>
+    list: ({ instanceId, projectRoot, before }) =>
       wrongInstance(instanceId)
         ? Effect.fail(failure("invalid-configuration", "Provider instance does not match driver."))
         : options
@@ -208,7 +211,20 @@ export function makeCodexNativeSessions(options: {
               const holds = options.heldSessions();
               const offered: ProviderNativeSession[] = [];
               let cursor: string | undefined;
-              for (let page = 0; page < MAX_LISTED_PAGES; page += 1) {
+              // Pages wholly newer than `before` were offered already; reading
+              // past them does not spend the budget for this page.
+              let pagesSpent = 0;
+              let full = false;
+              let ended = false;
+              // A page with nothing to offer yet keeps reading, so a folder
+              // whose sessions sit behind many of other folders' is still
+              // reached; the skip bound alone stops that walk.
+              for (
+                let page = 0;
+                (pagesSpent < MAX_LISTED_PAGES || offered.length === 0) && page < MAX_SKIPPED_PAGES;
+                page += 1
+              ) {
+                let reachedBound = before === undefined;
                 const listed = await threadList({
                   cwd: projectRoot,
                   limit: LISTED_PAGE_SIZE,
@@ -218,7 +234,22 @@ export function makeCodexNativeSessions(options: {
                   ...(cursor === undefined ? {} : { cursor }),
                 });
                 for (const thread of listed.data) {
-                  if (offered.length >= MAX_OFFERED_NATIVE_SESSIONS) break;
+                  const lastModified = Math.max(0, Math.trunc(thread.updatedAt * 1000));
+                  // Codex orders by whole seconds, so sessions tied with the
+                  // last one offered are all taken before the page is cut:
+                  // the next page's bound must not skip one of them.
+                  if (
+                    offered.length >= MAX_OFFERED_NATIVE_SESSIONS &&
+                    lastModified < (offered.at(-1)?.lastModified ?? 0)
+                  ) {
+                    full = true;
+                    break;
+                  }
+                  if (
+                    !isNativeSessionAfterBound({ lastModified, nativeSessionId: thread.id }, before)
+                  )
+                    continue;
+                  reachedBound = true;
                   if (
                     !personSessionIn(thread, projectRoot) ||
                     claims.has(thread.id) ||
@@ -229,16 +260,26 @@ export function makeCodexNativeSessions(options: {
                   const branch = thread.gitInfo?.branch?.trim();
                   offered.push({
                     nativeSessionId: thread.id,
-                    lastModified: Math.max(0, Math.trunc(thread.updatedAt * 1000)),
+                    lastModified,
                     ...(title === undefined ? {} : { title }),
                     ...(branch === undefined || branch.length === 0 ? {} : { gitBranch: branch }),
                   });
                 }
-                if (offered.length >= MAX_OFFERED_NATIVE_SESSIONS || listed.nextCursor === null)
+                if (reachedBound) pagesSpent += 1;
+                if (full) break;
+                if (listed.nextCursor === null) {
+                  ended = true;
                   break;
+                }
                 cursor = listed.nextCursor;
               }
-              return offered.sort((left, right) => right.lastModified - left.lastModified);
+              const sorted = offered.sort(compareNativeSessionsNewestFirst);
+              return {
+                sessions: sorted.slice(0, MAX_OFFERED_NATIVE_SESSIONS),
+                // Reading stopped on a full page or on the page bounds, with
+                // Codex's list going on: the person may have older sessions.
+                more: !ended || sorted.length > MAX_OFFERED_NATIVE_SESSIONS,
+              };
             })
             .pipe(Effect.mapError(passRefusal("Codex's sessions could not be read."))),
     adopt: (input) => {

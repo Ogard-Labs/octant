@@ -19,11 +19,18 @@ function setup(isPerson: (window: string) => boolean = () => true) {
     threadId,
     nativeSessionId: decodeCodeNativeSessionId("outside-session-1"),
   }));
+  const importSession = vi.fn(async () => ({
+    kind: "code-native-session-imported" as const,
+    threadId,
+    nativeSessionId: decodeCodeNativeSessionId("outside-session-1"),
+  }));
+  const list = vi.fn(async () => ({ threadId, sessions: [] }));
   const handle = createCodeSessionRouteHandler({
     isPerson: (window) => isPerson(String(window)),
     nativeSessions: () => ({
-      list: async () => ({ threadId, sessions: [] }),
+      list,
       adopt,
+      import: importSession,
     }),
     windowAuthorityStore: store,
     canOpenThread: (_window, thread) => String(thread) === String(threadId),
@@ -34,8 +41,20 @@ function setup(isPerson: (window: string) => boolean = () => true) {
     stopLiveTasks,
     now: () => 1,
   });
-  return { handle, stopLiveTasks, adopt };
+  return { handle, stopLiveTasks, adopt, importSession, list };
 }
+
+const importing = (headers: Record<string, string>, before?: unknown) =>
+  new Request("http://localhost/api/code-native-sessions/import", {
+    method: "POST",
+    headers: { ...headers, "content-type": "application/json" },
+    body: JSON.stringify({
+      kind: "import-code-native-session",
+      threadId,
+      nativeSessionId: "outside-session-1",
+      ...(before === undefined ? {} : { before }),
+    }),
+  });
 
 const adoption = (headers: Record<string, string>) =>
   new Request("http://localhost/api/code-native-sessions/adopt", {
@@ -98,6 +117,67 @@ describe("Code live task routes", () => {
     const { handle, adopt } = setup(() => false);
     expect((await handle(adoption(authorized)))?.status).toBe(403);
     expect(adopt).not.toHaveBeenCalled();
+  });
+
+  it("refuses an import from a client not paired with this host", async () => {
+    const { handle, importSession } = setup();
+    expect((await handle(importing({})))?.status).toBe(401);
+    expect(
+      (await handle(importing({ "x-octant-window-capability": `${"D".repeat(42)}A` })))?.status,
+    ).toBe(401);
+    expect(importSession).not.toHaveBeenCalled();
+  });
+
+  it("refuses an import the host would make for a routine", async () => {
+    const { handle, importSession } = setup(() => false);
+    expect((await handle(importing(authorized)))?.status).toBe(403);
+    expect(importSession).not.toHaveBeenCalled();
+  });
+
+  it("imports a session as a new thread at the person's request", async () => {
+    const { handle, importSession } = setup();
+    const answered = await handle(importing(authorized));
+    expect(await answered?.json()).toMatchObject({ kind: "code-native-session-imported" });
+    expect(importSession).toHaveBeenCalledWith(
+      windowId,
+      threadId,
+      "outside-session-1",
+      expect.objectContaining({ kind: "local-user" }),
+      undefined,
+    );
+    const hint = { lastModified: 1_700_000_000_000, nativeSessionId: "outside-session-0" };
+    await handle(importing(authorized, hint));
+    expect(importSession).toHaveBeenLastCalledWith(
+      windowId,
+      threadId,
+      "outside-session-1",
+      expect.objectContaining({ kind: "local-user" }),
+      hint,
+    );
+    expect((await handle(importing(authorized, { lastModified: -1 })))?.status).toBe(400);
+  });
+
+  it("lists the page of sessions older than the one named, and refuses a half-named bound", async () => {
+    const { handle, list } = setup();
+    const base = `http://localhost/api/code-native-sessions?threadId=${String(threadId)}`;
+    const paged = await handle(
+      new Request(`${base}&beforeLastModified=1700000000000&beforeSessionId=outside-session-9`, {
+        headers: authorized,
+      }),
+    );
+    expect(paged?.status).toBe(200);
+    expect(list).toHaveBeenCalledWith(windowId, threadId, {
+      lastModified: 1_700_000_000_000,
+      nativeSessionId: "outside-session-9",
+    });
+    for (const query of [
+      "&beforeLastModified=1",
+      "&beforeSessionId=x",
+      "&beforeLastModified=-1&beforeSessionId=x",
+    ])
+      expect((await handle(new Request(`${base}${query}`, { headers: authorized })))?.status).toBe(
+        400,
+      );
   });
 
   it("starts a thread from a session at the person's request", async () => {

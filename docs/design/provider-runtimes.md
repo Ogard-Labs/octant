@@ -1611,13 +1611,14 @@ outside Octant, in the same folder on the same account (maintainer decision,
 2026-11-14). The driver's `nativeSessions` lists the account's sessions
 whose own folder is the thread's (the SDK's `listSessions` under the
 account's configuration folder, as the resume lookup reads it), newest
-first, at most 50, leaving out any session an Octant thread already resumes:
+first, 50 a page, leaving out any session an Octant thread already resumes:
 adopting one would point its resume record at another thread and strand the
 first. The check and the resume record it then writes are one step for each
 session: two threads adopting the same session at once take turns, and the
 second is refused. Each carries its title (the name the person gave it, or the runtime's
-summary of its first prompt) and branch for the picker only; a resume lookup
-never reads the title, and nothing journals it. Adopting writes the same
+summary of its first prompt) and branch for the picker; a resume lookup
+never reads the title, and adopting into the open thread journals none, while
+an import makes it the new thread's title (below). Adopting writes the same
 resume record a session Octant started writes (`ClaudeResumeIdentity`, with
 the thread's new Octant session id, the folder, the model and the sign-in)
 and answers the bound resume cursor, so the thread's next turn resumes it
@@ -1649,6 +1650,47 @@ for a checkout the thread no longer has could be taken up by neither a send
 nor another adoption. A session still open in a terminal is not
 detected; continuing it in both places writes two branches of one
 conversation.
+
+A Code Project's outside sessions import in one action, each as a thread of
+its own (maintainer decisions, 2026-12-07). Every driver's list takes an
+optional `before` (the last listed session's time and id) and offers the 50
+older than it, newest first with ties broken by id, so the person reaches the
+whole history. The driver answers `more` with each page: true when sessions
+remain past it or the driver stopped reading the runtime's own list early
+(Codex's page budget, OpenCode's and an ACP agent's page caps), never
+inferred from a full page, since a page skips sessions Octant holds. A page
+promising more with no session on it is answered as unavailable with that
+reason, so no list ends silently. OpenCode's list follows its own cursor past
+100 sessions, up to 20 pages. From an empty, active thread on the Project's
+own folder (the import actions are not shown on a managed worktree or a
+working folder, and the host refuses them there), the picker
+offers **Import all**, which walks every page and imports each session one
+request at a time in order, and **Choose sessions…**, which lists them with
+every box ticked by default, **Load more** while `more`, and **Import N as
+threads**; progress is said in a polite live region, **Stop** ends the run
+after the request in flight, and the run ends with how many were imported,
+skipped and refused, with each refusal's sentence. Each import
+(`POST /api/code-native-sessions/import`, naming only the thread asked from
+and the session, with the session listed just before it as `before`) answers
+the person only, as adoption does. The host finds the session by listing that
+thread's folder again: first the page after `before`, so an import reads one
+page, then from the newest page on when it is not there; a wrong `before`
+costs a longer look, never a different session. A session no longer listed
+is held by a thread (or gone) and is skipped, not failed; one the list could
+not be followed to (a driver that ignored the bound, or promised more with
+nothing left) is refused with that reason, never counted as skipped. A page
+the host cannot list ends Import all with its reason among the refusals, and
+Load more says it. It then starts a thread as New thread starts one on the Project's
+current checkout, at the Project's own access level, on the asking thread's
+provider and model, checks that the new thread's folder is the asking
+thread's, and adopts the session into it as above, so the import journals
+adoption's events and the outside-content mark and nothing new. The new
+thread takes the session's own title, trimmed and cut to the title limit, or
+`Imported session` and the first 8 characters of its id when it has none. A
+check that fails after the thread is made, or an adoption refused, archives
+the new thread, so no active thread is left behind; an adoption refused
+because another thread took the session meanwhile answers skipped. Work keeps
+single adoption only.
 
 An empty Work thread can continue such a session the same way (maintainer
 request, 2026-11-15), under Work's own folder rules rather than a checkout:

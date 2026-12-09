@@ -1668,6 +1668,36 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
             })
           : undefined;
       codeOperationRuntime = createCodeOperationRuntime({
+        // An imported session's thread is made as New thread makes one on the
+        // Project's current checkout, at the Project's own level.
+        startProjectThread: async (windowId, input) => {
+          if (!(codeService instanceof CodeService))
+            return { status: "refused", message: "This host cannot import sessions." };
+          try {
+            return {
+              status: "started",
+              thread: await codeService.startProjectThread(windowId, input),
+            };
+          } catch (error) {
+            return {
+              status: "refused",
+              message:
+                error instanceof CodeServiceError
+                  ? error.message
+                  : "The thread for this session could not be started.",
+            };
+          }
+        },
+        archiveThread: async (windowId, thread) => {
+          // A failed adoption may have moved the thread on since it was made
+          // (its outside-content mark), so archive the version it is at now.
+          await codeService.execute(windowId, {
+            kind: "change-code-thread-lifecycle",
+            threadId: thread.id,
+            expectedVersion: persistence.readCodeThread(thread.id)?.version ?? thread.version,
+            lifecycle: "archived",
+          });
+        },
         repositoryHost: (projectId) => projectPullRequestService.resolveRepositoryHost(projectId),
         admittedGithubHosts: () => githubAdmittedHosts.current(),
         restartCutOffNotes: restartCutOffCodeTasks,

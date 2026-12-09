@@ -28,9 +28,8 @@ import type {
 import { Effect } from "effect";
 import type { OpenCodeClientPort } from "./openCodeDriver";
 import { providerResumeBinding } from "./resumeBinding";
+import { nativeSessionsPage } from "./nativeSessionPaging";
 
-/** How many of the person's sessions in a folder a thread is offered to start from. */
-const MAX_OFFERED_NATIVE_SESSIONS = 50;
 const SESSION_ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/u;
 
 /** Runs `use` against a server for the folder, started outside any thread. */
@@ -131,7 +130,7 @@ export function makeOpenCodeNativeSessions(options: {
   const held = (sessionId: string) =>
     claims.has(sessionId) || options.heldSessions().has(sessionId);
   return {
-    list: ({ instanceId, projectRoot }) =>
+    list: ({ instanceId, projectRoot, before }) =>
       wrongInstance(instanceId)
         ? Effect.fail(failure("invalid-configuration", "Provider instance does not match driver."))
         : Effect.tryPromise({
@@ -145,7 +144,7 @@ export function makeOpenCodeNativeSessions(options: {
               });
               const holds = options.heldSessions();
               const sessions: ProviderNativeSession[] = [];
-              for (const session of listed) {
+              for (const session of listed.sessions) {
                 // A subagent's or a fork's session belongs to the session it
                 // came from, which is the one offered.
                 if (
@@ -165,9 +164,7 @@ export function makeOpenCodeNativeSessions(options: {
                     : { title: Array.from(title).slice(0, 256).join("") }),
                 });
               }
-              return sessions
-                .sort((left, right) => right.lastModified - left.lastModified)
-                .slice(0, MAX_OFFERED_NATIVE_SESSIONS);
+              return nativeSessionsPage(sessions, before, !listed.complete);
             },
             catch: (error) =>
               refusalOr(error, failure("unavailable", "OpenCode's sessions could not be read.")),

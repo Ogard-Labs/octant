@@ -198,6 +198,7 @@ import {
   type CodeActiveTurns,
   codeSessionTerms,
   createCodeOperationRuntime,
+  importedThreadTitle,
   activeTurnLevel,
   threadWithActiveTurnPosture,
 } from "./codeOperationRuntime";
@@ -8494,7 +8495,11 @@ describe("CodeOperationRuntime", () => {
     const provider: ProviderDriver = {
       ...providerDriver(connection),
       nativeSessions: {
-        list: () => Effect.succeed([{ nativeSessionId: outside, lastModified: 5, title: "Login" }]),
+        list: () =>
+          Effect.succeed({
+            sessions: [{ nativeSessionId: outside, lastModified: 5, title: "Login" }],
+            more: false,
+          }),
         adopt,
       },
     };
@@ -8507,6 +8512,7 @@ describe("CodeOperationRuntime", () => {
       const sessions = fixture.runtime.nativeSessions!;
       expect(await sessions.list(windowId, threadId)).toEqual({
         threadId,
+        more: false,
         sessions: [{ nativeSessionId: outside, lastModified: 5, title: "Login" }],
       });
       expect(await sessions.adopt(windowId, threadId, outside)).toEqual({
@@ -8564,7 +8570,7 @@ describe("CodeOperationRuntime", () => {
       const provider: ProviderDriver = {
         ...providerDriver(providerConnection(queue)),
         nativeSessions: {
-          list: () => Effect.succeed([]),
+          list: () => Effect.succeed({ sessions: [], more: false }),
           adopt: () => Effect.succeed<ProviderResumeCursor>({ driverKind: "codex", value: "x" }),
           history: () =>
             Effect.succeed({
@@ -8615,7 +8621,7 @@ describe("CodeOperationRuntime", () => {
     const provider: ProviderDriver = {
       ...providerDriver(connection),
       nativeSessions: {
-        list: () => Effect.succeed([]),
+        list: () => Effect.succeed({ sessions: [], more: false }),
         adopt: () => Effect.succeed<ProviderResumeCursor>({ driverKind: "codex", value: outside }),
         history,
       },
@@ -8670,7 +8676,7 @@ describe("CodeOperationRuntime", () => {
     const provider: ProviderDriver = {
       ...providerDriver(providerConnection(queue)),
       nativeSessions: {
-        list: () => Effect.succeed([]),
+        list: () => Effect.succeed({ sessions: [], more: false }),
         adopt: () => Effect.succeed<ProviderResumeCursor>({ driverKind: "codex", value: outside }),
       },
     };
@@ -8702,7 +8708,7 @@ describe("CodeOperationRuntime", () => {
     const release = vi.fn((_input: { readonly sessionId: ProviderSessionId }) => Effect.void);
     const provider: ProviderDriver = {
       ...providerDriver(providerConnection(queue)),
-      nativeSessions: { list: () => Effect.succeed([]), adopt, release },
+      nativeSessions: { list: () => Effect.succeed({ sessions: [], more: false }), adopt, release },
     };
     const fixture = runtimeFixture({
       provider,
@@ -8745,7 +8751,7 @@ describe("CodeOperationRuntime", () => {
     const release = vi.fn((_input: { readonly sessionId: ProviderSessionId }) => Effect.void);
     const provider: ProviderDriver = {
       ...providerDriver(providerConnection(queue)),
-      nativeSessions: { list: () => Effect.succeed([]), adopt, release },
+      nativeSessions: { list: () => Effect.succeed({ sessions: [], more: false }), adopt, release },
     };
     // The thread cannot be marked as carrying outside content, so nothing is journaled.
     const fixture = runtimeFixture({
@@ -8770,6 +8776,327 @@ describe("CodeOperationRuntime", () => {
     }
   });
 
+  describe("importing a Project's outside sessions", () => {
+    const importFixture = (input: {
+      readonly listed: ReadonlyArray<{
+        readonly nativeSessionId: string;
+        readonly lastModified: number;
+        readonly title?: string;
+      }>;
+      readonly adopt?: NonNullable<ProviderDriver["nativeSessions"]>["adopt"];
+      readonly held?: Set<string>;
+      /** A driver whose own pages these are, in place of paging `listed`. */
+      readonly page?: NonNullable<ProviderDriver["nativeSessions"]>["list"];
+      readonly archiveFails?: true;
+    }) => {
+      const queue = Effect.runSync(Queue.unbounded<ProviderRuntimeEvent>());
+      const held = input.held ?? new Set<string>();
+      const list = vi.fn(
+        (request: {
+          readonly instanceId: CodeThread["providerInstanceId"];
+          readonly projectRoot: string;
+          readonly before?: { lastModified: number; nativeSessionId: string };
+        }) => {
+          if (input.page !== undefined) return input.page(request);
+          const after = input.listed
+            .filter((session) => !held.has(session.nativeSessionId))
+            .filter(
+              (session) =>
+                request.before === undefined ||
+                session.lastModified < request.before.lastModified ||
+                (session.lastModified === request.before.lastModified &&
+                  session.nativeSessionId > request.before.nativeSessionId),
+            );
+          return Effect.succeed({ sessions: after.slice(0, 50), more: after.length > 50 });
+        },
+      );
+      const adopt =
+        input.adopt ??
+        vi.fn((request: { readonly nativeSessionId: string }) => {
+          held.add(request.nativeSessionId);
+          return Effect.succeed<ProviderResumeCursor>({
+            driverKind: "codex",
+            value: `resumed-${request.nativeSessionId}`,
+          });
+        });
+      const provider: ProviderDriver = {
+        ...providerDriver(providerConnection(queue)),
+        nativeSessions: { list, adopt },
+      };
+      const recordExternalContentIngestion = vi.fn(() => ({
+        kind: "recorded" as const,
+        taint: { externalContentIngested: true, ingestedSources: [] },
+      }));
+      const created: CodeThread[] = [];
+      const archived: string[] = [];
+      let addThread: (next: CodeThread) => void = () => undefined;
+      const startProjectThread = vi.fn(
+        async (
+          _window: WindowId,
+          request: {
+            readonly title: string;
+            readonly model: {
+              readonly providerInstanceId: CodeThread["providerInstanceId"];
+              readonly modelId: CodeThread["modelId"];
+            };
+          },
+        ) => {
+          const next = decodeCodeThread({
+            ...thread(),
+            id: `95100000-0000-4000-8000-${String(created.length).padStart(12, "0")}`,
+            title: request.title,
+            ...request.model,
+          });
+          created.push(next);
+          addThread(next);
+          return { status: "started" as const, thread: next };
+        },
+      );
+      const fixture = runtimeFixture({
+        provider,
+        recordExternalContentIngestion,
+        startProjectThread,
+        archiveThread: async (_window, next) => {
+          archived.push(String(next.id));
+          if (input.archiveFails === true) throw new Error("The journal refused the archive.");
+        },
+      });
+      addThread = (next) => fixture.setOtherThread(next);
+      return {
+        fixture,
+        created,
+        archived,
+        startProjectThread,
+        recordExternalContentIngestion,
+        list,
+      };
+    };
+
+    it("imports a session into a new thread at the Project's own access level, marked as outside content", async () => {
+      const outside = decodeCodeNativeSessionId("outside-session-1");
+      const imported = importFixture({
+        listed: [{ nativeSessionId: outside, lastModified: 5, title: "Login" }],
+      });
+      try {
+        const answer = await imported.fixture.runtime.nativeSessions!.import(
+          windowId,
+          threadId,
+          outside,
+        );
+        const made = imported.created[0];
+        expect(answer).toEqual({
+          kind: "code-native-session-imported",
+          threadId: made?.id,
+          nativeSessionId: outside,
+        });
+        // Started as New thread starts one: the level is the Project's, not a caller's.
+        expect(imported.startProjectThread).toHaveBeenCalledWith(windowId, {
+          projectId: thread().projectId,
+          title: "Login",
+          model: { providerInstanceId: thread().providerInstanceId, modelId: thread().modelId },
+        });
+        expect(imported.recordExternalContentIngestion).toHaveBeenCalledWith(
+          expect.objectContaining({
+            threadId: String(made?.id),
+            provenance: { origin: "external-content", sourceLabel: "adopted-provider-session" },
+          }),
+        );
+        expect(imported.archived).toEqual([]);
+        // The thread it was asked from stays empty and can import again.
+        expect(
+          await imported.fixture.runtime.nativeSessions!.list(windowId, threadId),
+        ).toMatchObject({ sessions: [] });
+      } finally {
+        imported.fixture.close();
+      }
+    });
+
+    it("names an imported thread after the session's own title, or a host-made one when it has none", async () => {
+      expect(importedThreadTitle("  Fix the login flow  ", "abc")).toBe("Fix the login flow");
+      expect(importedThreadTitle("x".repeat(300), "abc")).toHaveLength(200);
+      expect(importedThreadTitle(undefined, "0123456789abcdef")).toBe("Imported session 01234567");
+      expect(importedThreadTitle("   ", "0123456789abcdef")).toBe("Imported session 01234567");
+      const imported = importFixture({
+        listed: [{ nativeSessionId: "0123456789abcdef", lastModified: 5 }],
+      });
+      try {
+        await imported.fixture.runtime.nativeSessions!.import(
+          windowId,
+          threadId,
+          decodeCodeNativeSessionId("0123456789abcdef"),
+        );
+        expect(imported.created[0]?.title).toBe("Imported session 01234567");
+      } finally {
+        imported.fixture.close();
+      }
+    });
+
+    it("leaves no active thread behind when the provider refuses the session", async () => {
+      const outside = decodeCodeNativeSessionId("outside-session-1");
+      const imported = importFixture({
+        listed: [{ nativeSessionId: outside, lastModified: 5 }],
+        adopt: () =>
+          Effect.fail({ category: "unavailable", message: "This session cannot be resumed." }),
+      });
+      try {
+        expect(
+          await imported.fixture.runtime.nativeSessions!.import(windowId, threadId, outside),
+        ).toEqual({
+          kind: "code-native-session-refused",
+          message: "This session cannot be resumed.",
+        });
+        expect(imported.archived).toEqual([String(imported.created[0]?.id)]);
+      } finally {
+        imported.fixture.close();
+      }
+    });
+
+    it("still answers the provider's refusal when the failed import's thread cannot be archived", async () => {
+      const outside = decodeCodeNativeSessionId("outside-session-1");
+      const imported = importFixture({
+        listed: [{ nativeSessionId: outside, lastModified: 5 }],
+        adopt: () =>
+          Effect.fail({ category: "unavailable", message: "This session cannot be resumed." }),
+        archiveFails: true,
+      });
+      try {
+        expect(
+          await imported.fixture.runtime.nativeSessions!.import(windowId, threadId, outside),
+        ).toEqual({
+          kind: "code-native-session-refused",
+          message: "This session cannot be resumed.",
+        });
+        expect(imported.archived).toEqual([String(imported.created[0]?.id)]);
+      } finally {
+        imported.fixture.close();
+      }
+    });
+
+    it("skips a session another thread already holds and leaves no thread behind", async () => {
+      const outside = decodeCodeNativeSessionId("outside-session-1");
+      const held = new Set<string>();
+      const imported = importFixture({
+        listed: [{ nativeSessionId: outside, lastModified: 5 }],
+        held,
+        // Another thread takes the session between the listing and the adoption.
+        adopt: (request) => {
+          held.add(request.nativeSessionId);
+          return Effect.fail({ category: "unavailable", message: "Another thread holds it." });
+        },
+      });
+      try {
+        expect(
+          await imported.fixture.runtime.nativeSessions!.import(windowId, threadId, outside),
+        ).toEqual({ kind: "code-native-session-skipped", nativeSessionId: outside });
+        expect(imported.archived).toEqual([String(imported.created[0]?.id)]);
+        // Held before the import is asked: skipped before any thread is made.
+        expect(
+          await imported.fixture.runtime.nativeSessions!.import(windowId, threadId, outside),
+        ).toEqual({ kind: "code-native-session-skipped", nativeSessionId: outside });
+        expect(imported.created).toHaveLength(1);
+      } finally {
+        imported.fixture.close();
+      }
+    });
+
+    it("imports a session listed after the first 50", async () => {
+      const listed = Array.from({ length: 120 }, (_, index) => ({
+        nativeSessionId: `outside-session-${String(index).padStart(3, "0")}`,
+        lastModified: 1_000 - index,
+      }));
+      const imported = importFixture({ listed });
+      try {
+        const sessions = imported.fixture.runtime.nativeSessions!;
+        const first = await sessions.list(windowId, threadId);
+        expect(first.sessions).toHaveLength(50);
+        expect(first.more).toBe(true);
+        const last = first.sessions.at(-1)!;
+        const second = await sessions.list(windowId, threadId, {
+          lastModified: last.lastModified,
+          nativeSessionId: last.nativeSessionId,
+        });
+        expect(second.sessions[0]?.nativeSessionId).toBe("outside-session-050");
+        const deep = decodeCodeNativeSessionId("outside-session-117");
+        expect(await sessions.import(windowId, threadId, deep)).toMatchObject({
+          kind: "code-native-session-imported",
+          nativeSessionId: deep,
+        });
+      } finally {
+        imported.fixture.close();
+      }
+    });
+
+    it("reads one page per import when told the session listed just before it", async () => {
+      const listed = Array.from({ length: 120 }, (_, index) => ({
+        nativeSessionId: `outside-session-${String(index).padStart(3, "0")}`,
+        lastModified: 1_000 - index,
+      }));
+      const imported = importFixture({ listed });
+      try {
+        const sessions = imported.fixture.runtime.nativeSessions!;
+        const deep = decodeCodeNativeSessionId("outside-session-117");
+        const before = {
+          lastModified: 1_000 - 116,
+          nativeSessionId: decodeCodeNativeSessionId("outside-session-116"),
+        };
+        imported.list.mockClear();
+        expect(await sessions.import(windowId, threadId, deep, undefined, before)).toMatchObject({
+          kind: "code-native-session-imported",
+        });
+        // One look before the thread is made; none after, since the adoption held.
+        expect(imported.list).toHaveBeenCalledTimes(1);
+        // A stale hint costs a longer look, never a wrong answer.
+        const stale = decodeCodeNativeSessionId("outside-session-010");
+        imported.list.mockClear();
+        expect(await sessions.import(windowId, threadId, stale, undefined, before)).toMatchObject({
+          kind: "code-native-session-imported",
+          nativeSessionId: stale,
+        });
+        expect(imported.list).toHaveBeenCalledTimes(2);
+      } finally {
+        imported.fixture.close();
+      }
+    });
+
+    it("refuses, rather than skips, a session the provider's list could not be followed to", async () => {
+      const first = Array.from({ length: 50 }, (_, index) => ({
+        nativeSessionId: `outside-session-${String(index).padStart(3, "0")}`,
+        lastModified: 1_000 - index,
+      }));
+      // A driver that promises more but answers its first page to every bound.
+      const imported = importFixture({
+        listed: [],
+        page: () => Effect.succeed({ sessions: first, more: true }),
+      });
+      try {
+        const answer = await imported.fixture.runtime.nativeSessions!.import(
+          windowId,
+          threadId,
+          decodeCodeNativeSessionId("outside-session-077"),
+        );
+        expect(answer).toMatchObject({ kind: "code-native-session-refused" });
+        expect(imported.created).toEqual([]);
+      } finally {
+        imported.fixture.close();
+      }
+    });
+
+    it("says why when a provider promises more sessions on a page with none", async () => {
+      const imported = importFixture({
+        listed: [],
+        page: () => Effect.succeed({ sessions: [], more: true }),
+      });
+      try {
+        const page = await imported.fixture.runtime.nativeSessions!.list(windowId, threadId);
+        expect(page.sessions).toEqual([]);
+        expect(page.more).toBeUndefined();
+        expect(page.unavailable).toMatch(/stopped reading/u);
+      } finally {
+        imported.fixture.close();
+      }
+    });
+  });
+
   it("refuses to start a thread from a session for a window that cannot open its Project", async () => {
     const adopt = vi.fn(() =>
       Effect.succeed<ProviderResumeCursor>({ driverKind: "codex", value: "x" }),
@@ -8777,7 +9104,7 @@ describe("CodeOperationRuntime", () => {
     const queue = Effect.runSync(Queue.unbounded<ProviderRuntimeEvent>());
     const provider: ProviderDriver = {
       ...providerDriver(providerConnection(queue)),
-      nativeSessions: { list: () => Effect.succeed([]), adopt },
+      nativeSessions: { list: () => Effect.succeed({ sessions: [], more: false }), adopt },
     };
     const fixture = runtimeFixture({ provider, projectAccess: false });
     try {
@@ -8812,7 +9139,7 @@ describe("CodeOperationRuntime", () => {
     );
     const provider: ProviderDriver = {
       ...providerDriver(connection),
-      nativeSessions: { list: () => Effect.succeed([]), adopt },
+      nativeSessions: { list: () => Effect.succeed({ sessions: [], more: false }), adopt },
     };
     const fixture = runtimeFixture({
       provider,
@@ -8878,7 +9205,7 @@ describe("CodeOperationRuntime", () => {
     );
     const provider: ProviderDriver = {
       ...providerDriver(connection),
-      nativeSessions: { list: () => Effect.succeed([]), adopt },
+      nativeSessions: { list: () => Effect.succeed({ sessions: [], more: false }), adopt },
     };
     const fixture = runtimeFixture({ provider });
     try {
@@ -15572,6 +15899,8 @@ function runtimeFixture(options: {
   >[0]["readThreadExternalContentTaint"];
   readProviderInstance?: Parameters<typeof createCodeOperationRuntime>[0]["readProviderInstance"];
   threads?: Parameters<typeof createCodeOperationRuntime>[0]["threads"];
+  startProjectThread?: Parameters<typeof createCodeOperationRuntime>[0]["startProjectThread"];
+  archiveThread?: Parameters<typeof createCodeOperationRuntime>[0]["archiveThread"];
   /** A second checkout the thread can be moved onto. */
   movedCheckout?: ReturnType<typeof decodeCodeCheckoutIdentity>;
   readThreadMove?: Parameters<typeof createCodeOperationRuntime>[0]["readThreadMove"];
@@ -16080,6 +16409,10 @@ function runtimeFixture(options: {
       ? {}
       : { readThreadExternalContentTaint: options.readThreadExternalContentTaint }),
     ...(options.threads === undefined ? {} : { threads: options.threads }),
+    ...(options.startProjectThread === undefined
+      ? {}
+      : { startProjectThread: options.startProjectThread }),
+    ...(options.archiveThread === undefined ? {} : { archiveThread: options.archiveThread }),
     ...(options.readThreadMove === undefined ? {} : { readThreadMove: options.readThreadMove }),
     ...(options.continueImportedThread === undefined
       ? {}

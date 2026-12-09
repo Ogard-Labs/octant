@@ -40,6 +40,8 @@ function fixture(
     readonly messages?: Readonly<Record<string, ReadonlyArray<string>>>;
     readonly held?: Set<string>;
     readonly forks?: false;
+    /** OpenCode's list went on past the pages the client read. */
+    readonly incomplete?: true;
     /** A message the source's own thread adds while the fork is being made. */
     readonly appendedDuringFork?: string;
   } = {},
@@ -57,7 +59,7 @@ function fixture(
       if (session === undefined) throw new Error("session not found");
       return { id: session.id, directory: session.directory };
     },
-    listSessions: async () => sessions,
+    listSessions: async () => ({ sessions, complete: options.incomplete !== true }),
     ...(options.forks === false
       ? {}
       : {
@@ -142,13 +144,45 @@ describe("OpenCode's own sessions", () => {
     const offered = await Effect.runPromise(
       nativeSessions(driver).list({ instanceId, projectRoot }),
     );
-    expect(offered).toEqual([
-      { nativeSessionId: "ses_new", lastModified: 30, title: "Newest work" },
-      { nativeSessionId: "ses_old", lastModified: 10, title: "Older work" },
-    ]);
+    expect(offered).toEqual({
+      sessions: [
+        { nativeSessionId: "ses_new", lastModified: 30, title: "Newest work" },
+        { nativeSessionId: "ses_old", lastModified: 10, title: "Older work" },
+      ],
+      more: false,
+    });
     // A server for the folder, outside any thread, reads the list.
     expect(roots).toEqual([projectRoot]);
     expect(starts.map((start) => start.cwd)).toEqual([projectRoot]);
+  });
+
+  it("says more sessions may follow when OpenCode's list went on past the pages read", async () => {
+    const { driver } = fixture({ sessions: [listed("ses_only", 5)], incomplete: true });
+    const page = await Effect.runPromise(nativeSessions(driver).list({ instanceId, projectRoot }));
+    expect(page.sessions.map((session) => session.nativeSessionId)).toEqual(["ses_only"]);
+    expect(page.more).toBe(true);
+  });
+
+  it("offers the sessions older than the last one listed", async () => {
+    // Sessions 49 and 50 share a time, so the first page ends between two tied sessions.
+    const ids = Array.from({ length: 60 }, (_, index) => `ses_${String(index).padStart(2, "0")}`);
+    const { driver } = fixture({
+      sessions: ids.map((id, index) => listed(id, 1000 - Math.floor((index + 1) / 2))),
+    });
+    const list = (before?: { lastModified: number; nativeSessionId: string }) =>
+      Effect.runPromise(
+        nativeSessions(driver).list({ instanceId, projectRoot, ...(before ? { before } : {}) }),
+      );
+    const first = await list();
+    expect(first.more).toBe(true);
+    expect(first.sessions.map((session) => session.nativeSessionId)).toEqual(ids.slice(0, 50));
+    const last = first.sessions.at(-1)!;
+    const second = await list({
+      lastModified: last.lastModified,
+      nativeSessionId: last.nativeSessionId,
+    });
+    expect(second.more).toBe(false);
+    expect(second.sessions.map((session) => session.nativeSessionId)).toEqual(ids.slice(50));
   });
 
   it("takes up a session once: a second thread is refused until the claim is given back", async () => {
@@ -160,7 +194,10 @@ describe("OpenCode's own sessions", () => {
       value: "ses_person",
       binding: { instanceId, sessionId, projectRoot, mode: "code", modelId },
     });
-    expect(await Effect.runPromise(native.list({ instanceId, projectRoot }))).toEqual([]);
+    expect(await Effect.runPromise(native.list({ instanceId, projectRoot }))).toEqual({
+      sessions: [],
+      more: false,
+    });
     const second = await Effect.runPromise(
       Effect.result(native.adopt(adoptInput("ses_person", otherSessionId))),
     );
@@ -173,12 +210,15 @@ describe("OpenCode's own sessions", () => {
       native.release?.({ instanceId, nativeSessionId: "ses_person", sessionId: otherSessionId }) ??
         Effect.void,
     );
-    expect(await Effect.runPromise(native.list({ instanceId, projectRoot }))).toEqual([]);
+    expect(await Effect.runPromise(native.list({ instanceId, projectRoot }))).toEqual({
+      sessions: [],
+      more: false,
+    });
     await Effect.runPromise(
       native.release?.({ instanceId, nativeSessionId: "ses_person", sessionId }) ?? Effect.void,
     );
     expect(
-      (await Effect.runPromise(native.list({ instanceId, projectRoot }))).map(
+      (await Effect.runPromise(native.list({ instanceId, projectRoot }))).sessions.map(
         (session) => session.nativeSessionId,
       ),
     ).toEqual(["ses_person"]);

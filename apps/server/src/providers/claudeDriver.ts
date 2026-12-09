@@ -158,6 +158,7 @@ import {
   withServerAccess,
   type ProviderServerAccessPort,
 } from "../network/providerRuntimeNetwork";
+import { compareNativeSessionsNewestFirst, isNativeSessionAfterBound } from "./nativeSessionPaging";
 
 /**
  * The releases measured to pass `UserPromptSubmit` hook context to the model
@@ -2953,20 +2954,23 @@ function makeClaudeNativeSessions(
       .lookup({ providerInstanceId: options.instanceId, sdkSessionId }, controller())
       .then((identity) => identity !== undefined);
   return {
-    list: ({ instanceId, projectRoot }) =>
+    list: ({ instanceId, projectRoot, before }) =>
       instanceId !== options.instanceId
         ? Effect.fail(failure("invalid-configuration", "Provider instance does not match driver."))
         : listSessions({ projectRoot, ...configDirectory }).pipe(
             Effect.flatMap((sessions) =>
               Effect.tryPromise({
                 try: async () => {
-                  const newest = [...sessions].sort(
-                    (left, right) => right.lastModified - left.lastModified,
-                  );
+                  const newest = sessions
+                    .map((session) => ({ ...session, nativeSessionId: session.sessionId }))
+                    .filter((session) => isNativeSessionAfterBound(session, before))
+                    .sort(compareNativeSessionsNewestFirst);
                   const offered: ProviderNativeSession[] = [];
                   for (const session of newest) {
-                    if (offered.length >= MAX_OFFERED_NATIVE_SESSIONS) break;
                     if (await heldByOctant(session.sessionId)) continue;
+                    // One more session the person may import is what `more` promises.
+                    if (offered.length >= MAX_OFFERED_NATIVE_SESSIONS)
+                      return { sessions: offered, more: true };
                     offered.push({
                       nativeSessionId: session.sessionId,
                       lastModified: session.lastModified,
@@ -2974,7 +2978,7 @@ function makeClaudeNativeSessions(
                       ...(session.gitBranch === undefined ? {} : { gitBranch: session.gitBranch }),
                     });
                   }
-                  return offered;
+                  return { sessions: offered, more: false };
                 },
                 catch: () => failure("unavailable", "Claude's sessions could not be read."),
               }),

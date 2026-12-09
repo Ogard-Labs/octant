@@ -53,7 +53,9 @@ export function historyProviderName(key: string, fallback = key): string {
       ? "Claude Code"
       : key === "opencode"
         ? "OpenCode"
-        : fallback;
+        : key === "pi"
+          ? "Pi"
+          : fallback;
 }
 
 /** The provider's own colour whenever its driver identity is known. */

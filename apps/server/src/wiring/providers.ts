@@ -222,6 +222,8 @@ import {
   createLocalUsageHistorySourceForDriver,
   localUsageHistorySourceKey,
 } from "../providers/providerUsageHistorySources";
+import { openCodeDataDirectory } from "../providers/openCodeUsageHistory";
+import { piPersonSessionDirectory } from "../providers/piNativeSessions";
 import { BUILTIN_PROVIDER_FOLDER_DISCOVERY_PORTS } from "../providers/providerFolderDiscoveryAdapters";
 import { createExtensionRouteHandler } from "../extensionRoutes";
 import { createProviderToolingRouteHandler } from "../providerToolingRoutes";
@@ -2701,6 +2703,12 @@ export function wireProviders(deps: ProvidersDependencies) {
           ...(claudeConfigDirectory === undefined ? {} : { claudeConfigDirectory }),
           ...(instance.driverKind === "codex" && instance.configuration.codexHome !== undefined
             ? { codexHome: instance.configuration.codexHome }
+            : {}),
+          ...(instance.driverKind === "pi"
+            ? { piRoots: [piPersonSessionDirectory(), dirname(piHome(instance.id))] }
+            : {}),
+          ...(instance.driverKind === "opencode"
+            ? { openCodeDataDirectory: openCodeDataDirectory() }
             : {}),
           checkpointStore: createLocalUsageHistoryCheckpointStore(
             join(persistence.dataDirectory, "local-usage-cache.sqlite3"),

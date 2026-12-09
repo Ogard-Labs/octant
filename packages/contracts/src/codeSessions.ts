@@ -65,8 +65,9 @@ export type StopCodeLiveTasksResult = typeof StopCodeLiveTasksResult.Type;
 /**
  * A session the thread's provider keeps for the same account and folder,
  * begun outside Octant, that the person may continue in this thread. Its
- * title is the runtime's own (a name the person gave it, or its summary) and
- * is shown, never journaled.
+ * title is the runtime's own (a name the person gave it, or its summary).
+ * Adopting it into the open thread shows it only; importing it makes it the
+ * new thread's title.
  */
 export const CodeNativeSession = Schema.Struct({
   nativeSessionId: CodeNativeSessionId,
@@ -97,10 +98,27 @@ export const CodeNativeSessions = Schema.Struct({
     }),
   ),
   sessions: Schema.Array(CodeNativeSession).check(Schema.isMaxLength(50)),
+  /**
+   * The provider may hold older sessions than this page: ask again with the
+   * last listed session as `before`. Fifty per page bound one answer, not
+   * what the person can reach.
+   */
+  more: Schema.optional(Schema.Boolean),
   /** Why the thread cannot start from a session, when it cannot. */
   unavailable: Schema.optional(Schema.String.check(Schema.isMaxLength(512))),
 });
 export type CodeNativeSessions = typeof CodeNativeSessions.Type;
+
+/** The last session of the page before, as `GET /api/code-native-sessions` takes it. */
+export const CodeNativeSessionsBefore = Schema.Struct({
+  lastModified: Schema.Number.check(Schema.isGreaterThanOrEqualTo(0), Schema.isFinite()),
+  nativeSessionId: CodeNativeSessionId,
+});
+export type CodeNativeSessionsBefore = typeof CodeNativeSessionsBefore.Type;
+export const decodeCodeNativeSessionsBefore = Schema.decodeUnknownSync(
+  CodeNativeSessionsBefore,
+  STRICT_DECODE_OPTIONS,
+);
 
 /**
  * The person starts an empty Code thread from a provider session begun
@@ -129,3 +147,44 @@ export const AdoptCodeNativeSessionResult = Schema.Union([
   }),
 ]);
 export type AdoptCodeNativeSessionResult = typeof AdoptCodeNativeSessionResult.Type;
+
+/**
+ * The person imports one of a Code Project's outside sessions as a thread of
+ * its own, asked from an empty thread on the Project's folder. The host
+ * finds the session by listing again; no folder comes from the client.
+ * `before` is the session listed just before it, where the host looks first
+ * so an import lists one page; a wrong hint costs a longer look, never a
+ * different session.
+ */
+export const ImportCodeNativeSession = Schema.Struct({
+  kind: Schema.Literal("import-code-native-session"),
+  threadId: CodeThreadId,
+  nativeSessionId: CodeNativeSessionId,
+  before: Schema.optional(CodeNativeSessionsBefore),
+});
+export type ImportCodeNativeSession = typeof ImportCodeNativeSession.Type;
+export const decodeImportCodeNativeSession = Schema.decodeUnknownSync(
+  ImportCodeNativeSession,
+  STRICT_DECODE_OPTIONS,
+);
+
+/**
+ * `imported` names the new thread. `skipped` means a thread already holds the
+ * session, which is not a failure: Import all passes over it.
+ */
+export const ImportCodeNativeSessionResult = Schema.Union([
+  Schema.Struct({
+    kind: Schema.Literal("code-native-session-imported"),
+    threadId: CodeThreadId,
+    nativeSessionId: CodeNativeSessionId,
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("code-native-session-skipped"),
+    nativeSessionId: CodeNativeSessionId,
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("code-native-session-refused"),
+    message: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(512)),
+  }),
+]);
+export type ImportCodeNativeSessionResult = typeof ImportCodeNativeSessionResult.Type;

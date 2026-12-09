@@ -377,6 +377,7 @@ An empty Work or Code thread can start from one of the person's own sessions of 
 - Only the person adopts one. A session an Octant thread holds is never offered, and two threads never drive one session.
 - The adoption is journaled, the thread is marked as carrying outside content from its start, and the first turn resumes only on the provider, model, binding and folder it was adopted under (maintainer request, 2026-11-15).
 - A Code fork or rewind on OpenCode and Pi continues their own copy of the session, never changing the source.
+- A Code Project's outside sessions import in one action, each as its own thread: Import all walks every page until the driver says no more remain, and a session it could not reach is refused, never skipped, Choose sessions ticks every box, a session a thread holds is skipped, and each new thread takes the session's own title at the Project's own level, archived again if the import fails. Work keeps single adoption (maintainer decisions, 2026-12-07).
 - Imported earlier conversation is bounded, journaled once, marked as imported, and never sent back to the provider or billed (maintainer decision, 2026-11-20).
 
 Not built yet:
@@ -1894,6 +1895,7 @@ Status: Built. Detail: [Architecture: Stop reasons](provider-usage.md#spend-ceil
 Local provider history is a read capability of the provider SDK; quota windows are a separate provider-reported snapshot.
 
 - History never reaches model tools or remote clients, and malformed input makes coverage partial, never a false zero.
+- Spending reads Claude Code, Codex, Pi and OpenCode. Pi's reader covers the person's sessions and Octant's Pi homes; OpenCode's opens its databases in SQLite's read-only mode with a short busy wait, reads only message tables in chunks that never stall the host, and refuses linked or oversized message files. Each uses the cost the runtime recorded, and an entry a fork, rewind or adoption copied counts once (maintainer decisions, 2026-12-07).
 
 Status: Built. Detail: [Architecture: Context and usage accounting](provider-usage.md#context-and-usage-accounting).
 

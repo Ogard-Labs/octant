@@ -1,11 +1,15 @@
 import {
   decodeAdoptCodeNativeSession,
+  decodeCodeNativeSessionsBefore,
   decodeCodeThreadId,
+  decodeImportCodeNativeSession,
   decodeStopCodeLiveTasks,
   type AdoptCodeNativeSessionResult,
   type CodeLiveTasks,
   type CodeNativeSessionId,
   type CodeNativeSessions,
+  type CodeNativeSessionsBefore,
+  type ImportCodeNativeSessionResult,
   type CodeThreadId,
   type EventActor,
   type WindowId,
@@ -21,12 +25,13 @@ const LIVE_TASKS_PATH = "/api/code-live-tasks";
 const STOP_LIVE_TASKS_PATH = "/api/code-live-tasks/stop";
 const NATIVE_SESSIONS_PATH = "/api/code-native-sessions";
 const ADOPT_NATIVE_SESSION_PATH = "/api/code-native-sessions/adopt";
-const PATHS = new Set([
-  LIVE_TASKS_PATH,
-  STOP_LIVE_TASKS_PATH,
+const IMPORT_NATIVE_SESSION_PATH = "/api/code-native-sessions/import";
+const NATIVE_SESSION_PATHS = new Set([
   NATIVE_SESSIONS_PATH,
   ADOPT_NATIVE_SESSION_PATH,
+  IMPORT_NATIVE_SESSION_PATH,
 ]);
+const PATHS = new Set([LIVE_TASKS_PATH, STOP_LIVE_TASKS_PATH, ...NATIVE_SESSION_PATHS]);
 
 export interface CodeSessionRouteDependencies {
   readonly windowAuthorityStore: WindowAuthorityStore;
@@ -42,13 +47,25 @@ export interface CodeSessionRouteDependencies {
   /** The runtime's sessions a thread may start from; absent, none are offered. */
   readonly nativeSessions: () =>
     | {
-        readonly list: (windowId: WindowId, threadId: CodeThreadId) => Promise<CodeNativeSessions>;
+        readonly list: (
+          windowId: WindowId,
+          threadId: CodeThreadId,
+          before?: CodeNativeSessionsBefore,
+        ) => Promise<CodeNativeSessions>;
         readonly adopt: (
           windowId: WindowId,
           threadId: CodeThreadId,
           nativeSessionId: CodeNativeSessionId,
           actor: EventActor,
         ) => Promise<AdoptCodeNativeSessionResult>;
+        /** Absent where the runtime offers no import (Work threads). */
+        readonly import?: (
+          windowId: WindowId,
+          threadId: CodeThreadId,
+          nativeSessionId: CodeNativeSessionId,
+          actor: EventActor,
+          before?: CodeNativeSessionsBefore,
+        ) => Promise<ImportCodeNativeSessionResult>;
       }
     | undefined;
   readonly now?: () => number;
@@ -62,16 +79,18 @@ export interface CodeSessionRouteDependencies {
  *
  * `GET /api/code-native-sessions?threadId=` lists the provider's own sessions
  * an empty Code thread may start from, and names the one it was started from;
- * `POST /api/code-native-sessions/adopt` starts the thread from one. Both
- * answer only the person, at a window here or on the host's paired device;
- * the runtime then checks the thread's Project and folder.
+ * `POST /api/code-native-sessions/adopt` starts the thread from one, and
+ * `POST /api/code-native-sessions/import` makes one a new thread of the
+ * thread's Project. The list pages with `before`: the last listed session's
+ * `beforeLastModified` and `beforeSessionId`. Each answers only the person,
+ * at a window here or on the host's paired device; the runtime then checks
+ * the thread's Project and folder.
  */
 export function createCodeSessionRouteHandler(deps: CodeSessionRouteDependencies) {
   return async (request: Request): Promise<Response | undefined> => {
     const url = new URL(request.url);
     if (!PATHS.has(url.pathname)) return undefined;
-    if (url.pathname === NATIVE_SESSIONS_PATH || url.pathname === ADOPT_NATIVE_SESSION_PATH)
-      return nativeSessionResponse(request, url, deps);
+    if (NATIVE_SESSION_PATHS.has(url.pathname)) return nativeSessionResponse(request, url, deps);
     const origin = request.headers.get("origin");
     if (!isLoopbackHostname(url.hostname) || !allowedOrigin(origin))
       return response({ error: "Live task request origin is not allowed." }, 400, null);
@@ -148,7 +167,9 @@ async function nativeSessionResponse(
     return new Response(null, { status: 204, headers: headers(origin) });
   const read = request.method === "GET" && url.pathname === NATIVE_SESSIONS_PATH;
   const adopt = request.method === "POST" && url.pathname === ADOPT_NATIVE_SESSION_PATH;
-  if (!read && !adopt) return response({ error: "Session method is not supported." }, 405, origin);
+  const importing = request.method === "POST" && url.pathname === IMPORT_NATIVE_SESSION_PATH;
+  if (!read && !adopt && !importing)
+    return response({ error: "Session method is not supported." }, 405, origin);
   let windowId: WindowId;
   let actor: EventActor;
   try {
@@ -173,23 +194,54 @@ async function nativeSessionResponse(
     return response({ error: "Sessions are not available yet." }, 503, origin);
   if (read) {
     let threadId: CodeThreadId;
+    let before: CodeNativeSessionsBefore | undefined;
     try {
-      if (url.searchParams.size !== 1) throw new Error();
+      const names = [...url.searchParams.keys()];
+      const paged = names.includes("beforeLastModified") || names.includes("beforeSessionId");
+      if (names.length !== (paged ? 3 : 1) || new Set(names).size !== names.length)
+        throw new Error();
       threadId = decodeCodeThreadId(url.searchParams.get("threadId"));
+      if (paged) {
+        const lastModified = url.searchParams.get("beforeLastModified") ?? "";
+        if (!/^\d{1,16}$/u.test(lastModified)) throw new Error();
+        before = decodeCodeNativeSessionsBefore({
+          lastModified: Number(lastModified),
+          nativeSessionId: url.searchParams.get("beforeSessionId"),
+        });
+      }
     } catch {
       return response({ error: "Session target is invalid." }, 400, origin);
     }
-    return response(await sessions.list(windowId, threadId), 200, origin);
+    return response(await sessions.list(windowId, threadId, before), 200, origin);
   }
   if (url.search !== "")
     return response({ error: "Session command target is invalid." }, 400, origin);
-  let command: ReturnType<typeof decodeAdoptCodeNativeSession>;
+  let command:
+    | ReturnType<typeof decodeAdoptCodeNativeSession>
+    | ReturnType<typeof decodeImportCodeNativeSession>;
   try {
     const text = await request.text();
     if (new TextEncoder().encode(text).byteLength > MAX_BODY_BYTES) throw new Error();
-    command = decodeAdoptCodeNativeSession(JSON.parse(text));
+    command = importing
+      ? decodeImportCodeNativeSession(JSON.parse(text))
+      : decodeAdoptCodeNativeSession(JSON.parse(text));
   } catch {
     return response({ error: "Session command is invalid." }, 400, origin);
+  }
+  if (command.kind === "import-code-native-session") {
+    if (sessions.import === undefined)
+      return response({ error: "This thread cannot import sessions." }, 404, origin);
+    return response(
+      await sessions.import(
+        windowId,
+        command.threadId,
+        command.nativeSessionId,
+        actor,
+        command.before,
+      ),
+      200,
+      origin,
+    );
   }
   return response(
     await sessions.adopt(windowId, command.threadId, command.nativeSessionId, actor),

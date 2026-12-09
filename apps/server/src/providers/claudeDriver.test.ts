@@ -8370,11 +8370,41 @@ describe("Claude sessions started outside Octant", () => {
       f.driver.nativeSessions!.list({ instanceId, projectRoot }),
     );
     // The session Octant started (sdk-session-1) is left out.
-    expect(listed).toEqual([
-      { nativeSessionId: outside, lastModified: 50, title: "Fix the login test" },
-      { nativeSessionId: "older-outside", lastModified: 20 },
-    ]);
+    expect(listed).toEqual({
+      sessions: [
+        { nativeSessionId: outside, lastModified: 50, title: "Fix the login test" },
+        { nativeSessionId: "older-outside", lastModified: 20 },
+      ],
+      more: false,
+    });
     await acquired.close();
+  });
+
+  it("offers the sessions older than the last one listed", async () => {
+    const f = harness();
+    // Sessions 49 and 50 share a time, so the first page ends between two tied sessions.
+    const ids = Array.from({ length: 60 }, (_, index) => `s${String(index).padStart(2, "0")}`);
+    ids.forEach((id, index) =>
+      f.sessions.set(id, {
+        sessionId: id,
+        projectRoot,
+        lastModified: 1000 - Math.floor((index + 1) / 2),
+      }),
+    );
+    const list = (before?: { lastModified: number; nativeSessionId: string }) =>
+      Effect.runPromise(
+        f.driver.nativeSessions!.list({ instanceId, projectRoot, ...(before ? { before } : {}) }),
+      );
+    const first = await list();
+    expect(first.more).toBe(true);
+    expect(first.sessions.map((session) => session.nativeSessionId)).toEqual(ids.slice(0, 50));
+    const last = first.sessions.at(-1)!;
+    const second = await list({
+      lastModified: last.lastModified,
+      nativeSessionId: last.nativeSessionId,
+    });
+    expect(second.more).toBe(false);
+    expect(second.sessions.map((session) => session.nativeSessionId)).toEqual(ids.slice(50));
   });
 
   it("takes up a session begun outside Octant so the thread's next turn resumes it", async () => {
@@ -8502,7 +8532,7 @@ describe("Claude sessions started outside Octant", () => {
     const listed = await Effect.runPromise(
       f.driver.nativeSessions!.list({ instanceId, projectRoot }),
     );
-    expect(listed.map((session) => session.nativeSessionId)).toEqual([outside]);
+    expect(listed.sessions.map((session) => session.nativeSessionId)).toEqual([outside]);
   });
 
   it("carries a session over from another account's directory and takes the copy back on discard", async () => {

@@ -6870,14 +6870,17 @@ describe("Codex sessions begun outside Octant, native copies, and skill and plug
 
     const listed = await Effect.runPromise(sessions.list({ instanceId, projectRoot }));
     // Octant's own thread and a subagent's are never offered.
-    expect(listed).toEqual([
-      {
-        nativeSessionId: "person-1",
-        title: "Fix the login form",
-        lastModified: 1_795_028_942_000,
-        gitBranch: "fix-login",
-      },
-    ]);
+    expect(listed).toEqual({
+      sessions: [
+        {
+          nativeSessionId: "person-1",
+          title: "Fix the login form",
+          lastModified: 1_795_028_942_000,
+          gitBranch: "fix-login",
+        },
+      ],
+      more: false,
+    });
     expect(
       processRecords(target.root).find(
         (record) => record.kind === "request" && record.method === "thread/list",
@@ -6924,7 +6927,10 @@ describe("Codex sessions begun outside Octant, native copies, and skill and plug
     expect(methods).not.toContain("thread/resume");
     expect(methods).not.toContain("thread/fork");
 
-    expect(await Effect.runPromise(sessions.list({ instanceId, projectRoot }))).toEqual([]);
+    expect(await Effect.runPromise(sessions.list({ instanceId, projectRoot }))).toEqual({
+      sessions: [],
+      more: false,
+    });
     expect(await adopt("person-1", secondSessionId)).toMatchObject({
       _tag: "Failure",
       failure: { message: "That Codex session already belongs to an Octant thread." },
@@ -6935,12 +6941,15 @@ describe("Codex sessions begun outside Octant, native copies, and skill and plug
       sessions.release?.({ instanceId, nativeSessionId: "person-1", sessionId: secondSessionId }) ??
         Effect.void,
     );
-    expect(await Effect.runPromise(sessions.list({ instanceId, projectRoot }))).toEqual([]);
+    expect(await Effect.runPromise(sessions.list({ instanceId, projectRoot }))).toEqual({
+      sessions: [],
+      more: false,
+    });
     await Effect.runPromise(
       sessions.release?.({ instanceId, nativeSessionId: "person-1", sessionId }) ?? Effect.void,
     );
     expect(
-      (await Effect.runPromise(sessions.list({ instanceId, projectRoot }))).map(
+      (await Effect.runPromise(sessions.list({ instanceId, projectRoot }))).sessions.map(
         (session) => session.nativeSessionId,
       ),
     ).toEqual(["person-1"]);
@@ -6977,7 +6986,7 @@ describe("Codex sessions begun outside Octant, native copies, and skill and plug
       failure: { message: "That Codex session already belongs to an Octant thread." },
     });
     expect(
-      (await Effect.runPromise(sessions.list({ instanceId, projectRoot }))).map(
+      (await Effect.runPromise(sessions.list({ instanceId, projectRoot }))).sessions.map(
         (session) => session.nativeSessionId,
       ),
     ).toEqual(["person-1"]);

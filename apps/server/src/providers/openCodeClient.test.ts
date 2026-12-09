@@ -605,7 +605,7 @@ describe("official OpenCode client routing", () => {
     expect(requests[0]?.headers.get("x-opencode-directory")).toBe("%2Ftmp%2Fproject");
   });
 
-  it("lists a folder's 2.x sessions, finds the message after a fork's anchor across pages, and forks before it", async () => {
+  it("lists a folder's 2.x sessions across pages, finds the message after a fork's anchor across pages, and forks before it", async () => {
     const requests: Request[] = [];
     const json = (body: unknown) =>
       new Response(JSON.stringify(body), { headers: { "content-type": "application/json" } });
@@ -615,7 +615,7 @@ describe("official OpenCode client routing", () => {
         const request = typeof input === "string" ? new Request(input, init) : input;
         requests.push(request.clone());
         const url = new URL(request.url);
-        if (url.pathname === "/api/session")
+        if (url.pathname === "/api/session" && url.searchParams.get("cursor") === null)
           return json({
             data: [
               {
@@ -624,6 +624,12 @@ describe("official OpenCode client routing", () => {
                 location: { directory: "/tmp/project" },
                 time: { created: 1, updated: 1_700_000_000_000 },
               },
+            ],
+            cursor: { next: "sessions-2" },
+          });
+        if (url.pathname === "/api/session")
+          return json({
+            data: [
               {
                 id: "ses_child",
                 parentID: "ses_person",
@@ -652,14 +658,22 @@ describe("official OpenCode client routing", () => {
       },
       "/tmp/project",
     );
-    expect(await client.listSessions?.()).toEqual([
-      {
-        id: "ses_person",
-        directory: "/tmp/project",
-        title: "Fix the build",
-        updated: 1_700_000_000_000,
-      },
-      { id: "ses_child", directory: "/tmp/project", updated: 2, parentId: "ses_person" },
+    expect(await client.listSessions?.()).toEqual({
+      sessions: [
+        {
+          id: "ses_person",
+          directory: "/tmp/project",
+          title: "Fix the build",
+          updated: 1_700_000_000_000,
+        },
+        { id: "ses_child", directory: "/tmp/project", updated: 2, parentId: "ses_person" },
+      ],
+      complete: true,
+    });
+    const nextPage = new URL(requests[1]?.url ?? "");
+    expect([nextPage.searchParams.get("cursor"), nextPage.searchParams.get("order")]).toEqual([
+      "sessions-2",
+      null,
     ]);
     expect(await client.messageAfter?.("ses_person", "msg_3")).toEqual({
       status: "found",

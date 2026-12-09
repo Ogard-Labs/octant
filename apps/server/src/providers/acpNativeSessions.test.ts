@@ -44,10 +44,38 @@ describe("an ACP agent's own sessions", () => {
       ["held"],
     );
     const listed = await Effect.runPromise(native.list({ instanceId, projectRoot: "/work/app" }));
-    expect(listed.map((session) => [session.nativeSessionId, session.title])).toEqual([
+    expect(listed.sessions.map((session) => [session.nativeSessionId, session.title])).toEqual([
       ["new", "New"],
       ["old", "Old"],
     ]);
+  });
+
+  it("offers the sessions older than the last one listed", async () => {
+    // Sessions 49 and 50 share a time, so the first page ends between two tied sessions.
+    const ids = Array.from({ length: 60 }, (_, index) => `s${String(index).padStart(2, "0")}`);
+    const native = sessions(
+      ids.map((id, index) => ({
+        sessionId: id,
+        cwd: "/work/app",
+        updatedAt: new Date(
+          Date.UTC(2026, 10, 1) + (60 - Math.floor((index + 1) / 2)) * 1000,
+        ).toISOString(),
+      })),
+    );
+    const list = (before?: { lastModified: number; nativeSessionId: string }) =>
+      Effect.runPromise(
+        native.list({ instanceId, projectRoot: "/work/app", ...(before ? { before } : {}) }),
+      );
+    const first = await list();
+    expect(first.more).toBe(true);
+    expect(first.sessions.map((session) => session.nativeSessionId)).toEqual(ids.slice(0, 50));
+    const last = first.sessions.at(-1)!;
+    const second = await list({
+      lastModified: last.lastModified,
+      nativeSessionId: last.nativeSessionId,
+    });
+    expect(second.more).toBe(false);
+    expect(second.sessions.map((session) => session.nativeSessionId)).toEqual(ids.slice(50));
   });
 
   it("adopts a listed session once, and refuses one another thread holds or one not listed", async () => {
@@ -147,7 +175,7 @@ describe("an ACP agent's own sessions", () => {
       },
     });
     const listed = await Effect.runPromise(native.list({ instanceId, projectRoot: "/work/app" }));
-    expect(listed.map((session) => session.nativeSessionId)).toEqual(["later"]);
+    expect(listed.sessions.map((session) => session.nativeSessionId)).toEqual(["later"]);
     const adopted = await Effect.runPromise(
       native.adopt({
         instanceId,
