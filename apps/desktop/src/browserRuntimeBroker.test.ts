@@ -860,6 +860,14 @@ describe("BrowserRuntimeBroker", () => {
         { kind: "resize", viewport: { width: 390, height: 844 }, deviceScaleFactor: 40 },
         { kind: "wait", waitFor: { conditions: [], match: "all" } },
         { kind: "wait", waitFor: { conditions: [{ kind: "text", text: "x" }], match: "all" } },
+        // A recording's settings ride only on its start, and never past the
+        // largest recording any store admits.
+        { kind: "record-stop", recording: { frameRate: 30, checksFrames: true } },
+        { kind: "screenshot", recording: { frameRate: 30, checksFrames: true } },
+        {
+          kind: "record-start",
+          recording: { frameRate: 30, checksFrames: true, maxBytes: 200 * 1024 * 1024 + 1 },
+        },
       ]) {
         const response = await broker.fetchForTest(
           request(broker.url, broker.token, { contextId, request: action }),
