@@ -493,6 +493,8 @@ interface StartingRecording {
 
 /** A device's hold and its watchers share one picture of the page for this long: 30 a second. */
 const PAIRED_FRAME_REUSE_MS = 1_000 / 30;
+/** The origin and policy version of a page whose origin cannot be told. */
+const UNKNOWN_PAIRED_ORIGIN = "unknown";
 
 /** How long starting a recording waits for the page's first frame. */
 const FIRST_FRAME_WAIT_MS = 2_000;
@@ -597,9 +599,11 @@ export class PlaywrightBrowserRuntime implements BrowserRuntimePort {
    * The device's own inputs and file choices on a page. The engine counts
    * them on the lease too, and a page whose count runs ahead of the lease's
    * was used by someone else: the server takes a headless page back for a
-   * window's action, so only the device moves this one.
+   * window's action, so only the device moves this one. They are kept per
+   * context, as the lease is: a tab the page opens then reads as a page
+   * outside the held document, not as a lease that silently stopped.
    */
-  readonly #pairedInputs = new WeakMap<PlaywrightPagePort, number>();
+  readonly #pairedInputs = new WeakMap<OwnedRuntimeContext, number>();
   /** One picture of a page at a time, shared by a device's hold and its watchers. */
   readonly #pairedFrames = new WeakMap<
     PlaywrightPagePort,
@@ -1080,10 +1084,21 @@ export class PlaywrightBrowserRuntime implements BrowserRuntimePort {
    * same engine and debugger commands as the desktop's native page. The
    * server decides who holds the page; this only serves the lease it names.
    */
-  pairedControl = (
+  pairedControl = async (
     command: PairedBrowserNativeCommand,
     signal: AbortSignal,
-  ): Promise<PairedBrowserNativeResult> => this.#paired.execute(command, signal);
+  ): Promise<PairedBrowserNativeResult> => {
+    // A page whose origin cannot be told (the browser's own error page) is
+    // never offered or held; a lease already held reads it as outside its
+    // document.
+    if (
+      (command.operation === "inspect" || command.operation === "claim") &&
+      this.#pairedPageOf(command.contextId)?.target.origin === UNKNOWN_PAIRED_ORIGIN
+    ) {
+      return { status: "refused" };
+    }
+    return this.#paired.execute(command, signal);
+  };
 
   #pairedPage(command: PairedBrowserNativeCommand): PairedControlPage | undefined {
     return this.#pairedPageOf(command.contextId);
@@ -1098,9 +1113,9 @@ export class PlaywrightBrowserRuntime implements BrowserRuntimePort {
     try {
       origin = new URL(page.url()).origin;
     } catch {
-      return undefined;
+      origin = UNKNOWN_PAIRED_ORIGIN;
     }
-    if (origin === "null") return undefined;
+    if (origin === "null") origin = UNKNOWN_PAIRED_ORIGIN;
     const size = page.viewportSize() ?? { width: 1280, height: 720 };
     const viewport = {
       width: Math.min(MAX_PAIRED_BROWSER_FRAME_WIDTH, Math.max(1, Math.round(size.width))),
@@ -1108,7 +1123,7 @@ export class PlaywrightBrowserRuntime implements BrowserRuntimePort {
     };
     const digest = (value: string) => createHash("sha256").update(value).digest("hex");
     return {
-      identity: page,
+      identity: owned,
       contextId: String(contextId),
       target: {
         tabId: tab.tabId,
@@ -1116,12 +1131,17 @@ export class PlaywrightBrowserRuntime implements BrowserRuntimePort {
           digest(`${tab.tabId}\n${tab.navigation.documentGeneration}\n${page.url()}`),
         ),
         origin,
-        originPolicyVersion: digest([...owned.allowedOrigins].sort().join("\n")).slice(0, 32),
+        // No real policy version equals the unknown one, so the engine
+        // withholds such a page as outside the held document.
+        originPolicyVersion:
+          origin === UNKNOWN_PAIRED_ORIGIN
+            ? UNKNOWN_PAIRED_ORIGIN
+            : digest([...owned.allowedOrigins].sort().join("\n")).slice(0, 32),
         viewport,
         devicePixelRatio: 1,
       },
       inputViewport: viewport,
-      personInputs: this.#pairedInputs.get(page) ?? 0,
+      personInputs: this.#pairedInputs.get(owned) ?? 0,
       privateCustody: this.#activeScriptPages.has(page),
       nativePromptOpen: false,
       capture: async () => {
@@ -1133,7 +1153,7 @@ export class PlaywrightBrowserRuntime implements BrowserRuntimePort {
         };
       },
       input: async (events, width, height, canContinue) => {
-        this.#pairedInputs.set(page, (this.#pairedInputs.get(page) ?? 0) + 1);
+        this.#pairedInputs.set(owned, (this.#pairedInputs.get(owned) ?? 0) + 1);
         const session = await this.#pairedSession(page);
         const send = (method: string, parameters?: Record<string, unknown>) =>
           session.send(method, parameters);
@@ -1146,6 +1166,9 @@ export class PlaywrightBrowserRuntime implements BrowserRuntimePort {
             if (!canContinue()) throw new Error("Paired Browser hold changed during input.");
             await dispatchPairedInputEvent(send, undefined, event, toPoint, canContinue);
           }
+          // A picture taken before the input may already be labelled with the
+          // document the input led to; the next frame is taken afresh.
+          this.#pairedFrames.delete(page);
         } catch (error) {
           await send("Input.dispatchTouchEvent", { type: "touchCancel", touchPoints: [] }).catch(
             () => undefined,
@@ -1171,8 +1194,11 @@ export class PlaywrightBrowserRuntime implements BrowserRuntimePort {
                   .filter((entry) => entry.length > 0),
                 multiple: chooser.isMultiple(),
                 resolve: async (paths) => {
-                  this.#pairedInputs.set(page, (this.#pairedInputs.get(page) ?? 0) + 1);
                   await chooser.setFiles(chooser.isMultiple() ? paths : paths.slice(0, 1));
+                  // Counted only once the files landed: the engine counts a
+                  // file choice only when it succeeds, and the two counts
+                  // must stay in step for the lease to stay live.
+                  this.#pairedInputs.set(owned, (this.#pairedInputs.get(owned) ?? 0) + 1);
                   return true;
                 },
               }),
@@ -1197,7 +1223,13 @@ export class PlaywrightBrowserRuntime implements BrowserRuntimePort {
   ): Promise<BrowserRuntimeWatchFrame> => {
     const target = this.#pairedPageOf(contextId);
     const page = this.#contexts.get(contextId)?.page;
-    if (target === undefined || page === undefined) return { status: "unavailable" };
+    if (
+      target === undefined ||
+      page === undefined ||
+      target.target.origin === UNKNOWN_PAIRED_ORIGIN
+    ) {
+      return { status: "unavailable" };
+    }
     const custody = () =>
       this.#activeScriptPages.has(page) || this.#quarantinedScriptPages.has(page);
     if (custody()) return { status: "withheld", reason: "private-custody" };

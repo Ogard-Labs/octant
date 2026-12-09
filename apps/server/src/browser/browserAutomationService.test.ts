@@ -470,19 +470,24 @@ describe("BrowserAutomationService", () => {
   );
 
   describe("a paired device's hold on a headless page", () => {
-    const headlessTarget = () =>
+    const headlessTarget = (documentVersion = "b".repeat(64)) =>
       Schema.decodeUnknownSync(PairedBrowserNativeTarget)({
         tabId: "tab-1",
-        documentVersion: "b".repeat(64),
+        documentVersion,
         origin: "https://example.com",
         originPolicyVersion: "policy-v1",
         viewport: { width: 1280, height: 800 },
         devicePixelRatio: 1,
       });
-    const headlessControl = () =>
+    /** A headless page whose document can move on, as the agent's navigation does. */
+    const headlessControl = (page = { documentVersion: "b".repeat(64) }) =>
       vi.fn<NonNullable<BrowserRuntimePort["pairedControl"]>>(async (command) => {
-        if (command.operation === "inspect") return { status: "target", target: headlessTarget() };
-        if (command.operation === "claim") return { status: "claimed" };
+        if (command.operation === "inspect")
+          return { status: "target", target: headlessTarget(page.documentVersion) };
+        if (command.operation === "claim")
+          return command.target.documentVersion === page.documentVersion
+            ? { status: "claimed" }
+            : { status: "refused", reason: "unavailable" };
         if (command.operation === "frame")
           return {
             status: "frame",
@@ -570,8 +575,9 @@ describe("BrowserAutomationService", () => {
       }
     });
 
-    it("a take-over asked while an agent action runs waits for it and then holds the page, and no new agent action starts in between", async () => {
-      const pairedControl = headlessControl();
+    it("a take-over asked while an agent action runs waits for it and then holds the page it moved to, and no new agent action starts in between", async () => {
+      const page = { documentVersion: "b".repeat(64) };
+      const pairedControl = headlessControl(page);
       const f = harness({ pairedControl });
       try {
         vi.mocked(f.runtime.createContext).mockImplementationOnce(async (id) => {
@@ -585,7 +591,10 @@ describe("BrowserAutomationService", () => {
         const step = Promise.withResolvers<void>();
         vi.mocked(f.runtime.act).mockImplementationOnce(async () => {
           await step.promise;
-          return { url: "https://example.com/start", title: "Thread one" };
+          // The agent's step navigates: the page the device asked for is
+          // now a new document in the same tab.
+          page.documentVersion = "c".repeat(64);
+          return { url: "https://example.com/next", title: "Thread one" };
         });
         const running = f.service.act({
           windowId,
@@ -626,6 +635,7 @@ describe("BrowserAutomationService", () => {
         expect(f.runtime.act).toHaveBeenCalledTimes(1);
         expect(await claiming).toBe(true);
         expect(pairedControl.mock.calls.map(([command]) => command.operation)).toEqual([
+          "inspect",
           "inspect",
           "claim",
         ]);
@@ -839,6 +849,46 @@ describe("BrowserAutomationService", () => {
         ).toEqual({ status: "refused" });
       } finally {
         await headless.service.close();
+      }
+    });
+
+    it("ends a watch as revoked once the watcher's session ends or it may no longer see the thread", async () => {
+      const watchFrame = vi.fn<NonNullable<BrowserRuntimePort["watchFrame"]>>(async () => ({
+        status: "frame",
+        frame: watchedFrame,
+      }));
+      const f = watchedHarness(watchFrame);
+      try {
+        await f.service.create({ windowId, threadId: threadOne, action: action(), policy });
+        let sessionCurrent = true;
+        let maySee = true;
+        const bySession = f.service.watchHeadlessPage(
+          threadOne,
+          () => true,
+          new AbortController().signal,
+          () => sessionCurrent,
+        );
+        const byAccess = f.service.watchHeadlessPage(
+          threadOne,
+          () => maySee,
+          new AbortController().signal,
+        );
+        if (bySession.status !== "watching" || byAccess.status !== "watching")
+          throw new Error("Expected both watches to open");
+        expect(await readEvents(bySession.stream, 1)).toMatchObject([{ kind: "frame" }]);
+        expect(await readEvents(byAccess.stream, 1)).toMatchObject([{ kind: "frame" }]);
+        sessionCurrent = false;
+        maySee = false;
+        expect((await readEvents(bySession.stream, 8)).at(-1)).toEqual({
+          kind: "ended",
+          reason: "revoked",
+        });
+        expect((await readEvents(byAccess.stream, 8)).at(-1)).toEqual({
+          kind: "ended",
+          reason: "revoked",
+        });
+      } finally {
+        await f.service.close();
       }
     });
 

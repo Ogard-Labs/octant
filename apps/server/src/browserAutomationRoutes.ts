@@ -9,7 +9,12 @@ import {
 } from "./clientPrincipal";
 import { hubActRefusal, type HubActScopePort } from "./hub/hubActScope";
 import { eventActorForPrincipal } from "./principalEventActor";
-import { boundPrincipalIsRestricted } from "./principalRouteContext";
+import {
+  authenticateRoutePrincipal,
+  boundPrincipalIsRestricted,
+  retainRouteAdmissionCurrent,
+  type PrincipalRouteContext,
+} from "./principalRouteContext";
 import {
   MAX_PAIRED_BROWSER_FILE_BYTES,
   decodePairedBrowserChooserId,
@@ -107,7 +112,6 @@ import {
   decodeBrowserProfilesResult,
 } from "@octant/contracts/browser-profiles";
 import { storedBrowserProfile } from "@octant/domain";
-import { authenticateRoutePrincipal } from "./principalRouteContext";
 import { isAllowedRendererOrigin, isLoopbackHostname } from "./shellRoutes";
 import {
   decodeBrowserCredentialCommand,
@@ -304,6 +308,7 @@ export function createBrowserAutomationRouteHandler(
     // device asked.
     let actor: EventActor;
     let sessionNow: (() => number) | undefined;
+    let routeContext: PrincipalRouteContext;
     try {
       const principal = authenticateRoutePrincipal({
         request,
@@ -318,6 +323,7 @@ export function createBrowserAutomationRouteHandler(
       hubIntroduced = principalIsHubIntroduced(principal.principal);
       actor = eventActorForPrincipal(principal.principal);
       sessionNow = principal.sessionNow;
+      routeContext = principal;
     } catch {
       if (
         url.pathname === "/api/browser/remote-control/input" ||
@@ -541,10 +547,21 @@ export function createBrowserAutomationRouteHandler(
           origin,
         );
       }
+      // A revoke or an ended session stops the frames at once, as it ends a
+      // device's hold, rather than when the connection next drops.
+      const admitted = retainRouteAdmissionCurrent({
+        request,
+        context: routeContext,
+        store: dependencies.windowAuthorityStore,
+        now: Date.now,
+      });
       const watched = dependencies.service.watchHeadlessPage?.(
         watchCommand.threadId,
         (mode) => dependencies.authority.canAccessWindow(windowId, watchCommand.threadId, mode),
-        request.signal,
+        routeContext.abortSignal === undefined
+          ? request.signal
+          : AbortSignal.any([request.signal, routeContext.abortSignal]),
+        () => admitted() && (remote === undefined || remote.current()),
       );
       if (watched === undefined || watched.status === "refused") {
         return pairedControlJson({ status: "refused", reason: "page-not-here" }, 404, origin);

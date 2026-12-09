@@ -95,6 +95,9 @@ const pages: Record<string, string> = {
     <input id="field" style="position:absolute;left:0;top:0;width:100%;height:100px;font-size:40px"
       oninput="document.title='typed:'+this.value">
     <a id="next" href="/held-next" style="position:absolute;left:0;top:300px;width:100%;height:100px;display:block">Next</a>`,
+  "/held-opener": `<!doctype html><title>Held opener</title>
+    <style>body{margin:0}</style>
+    <a id="open" href="/held" target="_blank" style="position:absolute;left:0;top:0;width:100%;height:200px;display:block">Open</a>`,
   "/held-next": `<!doctype html><title>Held next</title>
     <style>body{margin:0;height:5000px}</style>
     <script>addEventListener("scroll", () => { document.title = "scrolled:" + (scrollY > 0); });</script>
@@ -2110,6 +2113,47 @@ describe.skipIf(!available)("the agent's Browser tool on a real page", () => {
     ).toMatchObject({ status: "input" });
     await vi.waitFor(async () => expect(await title()).toBe("scrolled:true"));
 
+    expect(await host.release(inspected.target, leaseId, "hand-back")).toEqual({
+      status: "released",
+    });
+    await tool.stop();
+  });
+
+  it("withholds a held headless page's frames while a tab it opened is in front, even one the browser could not load", async () => {
+    const tool = agentTool();
+    await tool.call({ operation: "navigate", url: `${origin}/held-opener` });
+    const host = tool.service.pairedBrowserHost();
+    const inspected = await host.inspectThread(threadId);
+    if (inspected === undefined) throw new Error("Expected the headless page to be holdable");
+    const leaseId = decodePairedBrowserLeaseId(randomUUID());
+    expect(
+      await host.claim({
+        target: inspected.target,
+        nativeTarget: inspected.nativeTarget,
+        leaseId,
+        deviceId: "device-1",
+        deviceName: "Paired phone",
+        expiresAt: new Date(Date.now() + 30_000).toISOString() as never,
+      }),
+    ).toBe(true);
+    const first = await host.frame(inspected.target, leaseId);
+    if (first.status !== "frame") throw new Error(`Expected a frame, got ${first.status}`);
+    expect(
+      await host.input(inspected.target, leaseId, [
+        {
+          kind: "tap",
+          frameId: first.frame.frameId,
+          x: 0.5,
+          y: 50 / inspected.nativeTarget.viewport.height,
+        },
+      ]),
+    ).toMatchObject({ status: "input" });
+    await vi.waitFor(async () =>
+      expect(await host.frame(inspected.target, leaseId)).toEqual({
+        status: "withheld",
+        reason: "outside-document",
+      }),
+    );
     expect(await host.release(inspected.target, leaseId, "hand-back")).toEqual({
       status: "released",
     });

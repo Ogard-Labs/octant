@@ -4364,11 +4364,14 @@ export class BrowserAutomationService {
    * of watchers read the page's one shared picture; a watch neither claims
    * the page nor counts as an agent's action, so the agent keeps acting
    * while it is open. Frames go straight to the watcher and are never kept.
+   * `current` and `canSee` are asked again before every frame, so a watcher
+   * whose session ends or who may no longer see the thread stops at once.
    */
   watchHeadlessPage(
     threadId: BrowserThreadId,
     canSee: (mode: ToolActionAuthority["mode"]) => boolean,
     signal: AbortSignal,
+    current: () => boolean = () => true,
   ):
     | { readonly status: "watching"; readonly stream: ReadableStream<Uint8Array> }
     | { readonly status: "refused" } {
@@ -4397,7 +4400,8 @@ export class BrowserAutomationService {
     }
     const owned = found;
     const watchFrame = runtime.watchFrame.bind(runtime);
-    const stopped = AbortSignal.any([owned.abort.signal, signal]);
+    const cancelled = new AbortController();
+    const stopped = AbortSignal.any([owned.abort.signal, signal, cancelled.signal]);
     const encoder = new TextEncoder();
     const line = (event: PairedBrowserStreamEvent) => encoder.encode(`${JSON.stringify(event)}\n`);
     const interval = 1_000 / MAX_PAIRED_BROWSER_FPS;
@@ -4419,8 +4423,14 @@ export class BrowserAutomationService {
       {
         pull: async (controller) => {
           for (;;) {
+            if (!stopped.aborted && (!current() || !canSee(owned.record.authority.mode))) {
+              cancelled.abort();
+              controller.enqueue(line({ kind: "ended", reason: "revoked" }));
+              controller.close();
+              return;
+            }
             if (stopped.aborted || !live(owned)) {
-              if (!signal.aborted) {
+              if (!signal.aborted && !cancelled.signal.aborted) {
                 controller.enqueue(line({ kind: "ended", reason: "page-ended" }));
               }
               controller.close();
@@ -4454,6 +4464,9 @@ export class BrowserAutomationService {
             }
           }
         },
+        // A watcher that stops reading ends the watch even before its
+        // request's own signal says so.
+        cancel: () => cancelled.abort(),
       },
       { highWaterMark: 1 },
     );
@@ -4581,6 +4594,23 @@ export class BrowserAutomationService {
           undo();
           return false;
         }
+        // The agent's step may have moved the page on (a navigation, a link it
+        // followed), so the lease is bound to the page as it stands now. Only
+        // a different tab or origin policy is a different page to hold.
+        const current = await native(target, (resource) => ({
+          operation: "inspect",
+          contextId: target.contextId,
+          owner: { windowId: resource.windowId, threadId: resource.threadId },
+        }));
+        if (
+          current.status !== "target" ||
+          current.target.tabId !== nativeTarget.tabId ||
+          current.target.originPolicyVersion !== nativeTarget.originPolicyVersion ||
+          this.#pairedLeases.get(target.contextId) !== reservation
+        ) {
+          undo();
+          return false;
+        }
         owned.abort.signal.addEventListener(
           "abort",
           () => this.#notifyPairedPageEnded(owned.record.contextId),
@@ -4591,7 +4621,7 @@ export class BrowserAutomationService {
           contextId: target.contextId,
           owner: { windowId: resource.windowId, threadId: resource.threadId },
           leaseId,
-          target: nativeTarget,
+          target: current.target,
         }));
         if (result.status !== "claimed") {
           undo();
