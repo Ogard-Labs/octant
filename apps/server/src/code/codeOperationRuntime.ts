@@ -3689,7 +3689,7 @@ export type CodeActiveTurns = Map<string, ActiveTurn>;
  */
 export function threadWithActiveTurnPosture(
   thread: CodeThread,
-  activeTurns: ReadonlyMap<string, Pick<ActiveTurn, "thread" | "routineLevel">>,
+  activeTurns: ReadonlyMap<string, Pick<ActiveTurn, "thread" | "routineLevel" | "withoutAuto">>,
 ): CodeThread {
   const active = activeTurns.get(String(thread.id));
   if (active === undefined) return thread;
@@ -3699,11 +3699,14 @@ export function threadWithActiveTurnPosture(
   const keepsSandbox =
     active.thread.fullAccessSandbox === true && thread.fullAccessSandbox !== true;
   // A routine's turn keeps the Auto or Ask first it was given, which share a
-  // posture, as it keeps its level; Plan still wins.
+  // posture, as it keeps its level; Plan still wins. A turn started without
+  // the thread's Auto stays without it: Auto only ever narrows here.
   const autoApprove =
     active.routineLevel === true && thread.executionPolicy !== "plan"
       ? active.thread.autoApprove === true
-      : undefined;
+      : active.withoutAuto === true
+        ? false
+        : undefined;
   const keepsAuto = autoApprove !== undefined && (thread.autoApprove === true) !== autoApprove;
   if (executionPolicy === thread.executionPolicy && !keepsSandbox && !keepsAuto) return thread;
   return {
@@ -3803,6 +3806,12 @@ interface ActiveTurn {
    * given; the thread's level does not narrow it (see {@link activeTurnLevel}).
    */
   readonly routineLevel?: true;
+  /**
+   * Set when this turn started without the Auto its thread has (a usage-limit
+   * continuation or recovered start that ran without it); the thread's Auto
+   * does not reach it while it runs.
+   */
+  readonly withoutAuto?: true;
   readonly operationId: CodeOperationId;
   readonly sessionId: string;
   readonly requestedSessionId: string;
@@ -5119,6 +5128,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
       ...(input.routineRun !== undefined && command.executionPolicy !== undefined
         ? { routineLevel: true as const }
         : {}),
+      ...(input.withoutAuto === true ? { withoutAuto: true as const } : {}),
       operationId: command.operationId,
       sessionId:
         previous?.kind === "provider-session-ready" && providerSwitch === undefined

@@ -6111,6 +6111,17 @@ describe("CodeOperationRuntime", () => {
     ).toBe(true);
   });
 
+  it("keeps a turn held without its thread's Auto without it while it runs", () => {
+    const at = (autoApprove: boolean) =>
+      decodeCodeThread({ ...thread(), executionPolicy: "approval-gated", autoApprove });
+    expect(
+      threadWithActiveTurnPosture(
+        at(true),
+        new Map([[String(thread().id), { thread: at(false), withoutAuto: true as const }]]),
+      ).autoApprove,
+    ).toBe(false);
+  });
+
   it("narrows a routine's running turn to Plan when the person switches its thread to Plan", () => {
     const fullAccess = decodeCodeThread({ ...thread(), executionPolicy: "full-access" });
     expect(activeTurnLevel({ thread: fullAccess, routineLevel: true }, "plan")).toBe("plan");

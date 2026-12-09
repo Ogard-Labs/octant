@@ -1244,6 +1244,12 @@ export interface CodeOperationTurnPort {
     /** The routine run this turn was started for, from the dispatcher only. */
     readonly routineRun?: AutomationRunReference;
     /**
+     * Set when this turn runs without the Auto its thread has, because the
+     * turn it recovers or continues ran without it: what the running turn
+     * reads keeps it without Auto too (see `threadWithActiveTurnPosture`).
+     */
+    readonly withoutAuto?: true;
+    /**
      * Told once a provider has accepted this turn's prompt and context. A
      * start that returns `running` has only taken the turn on: the context is
      * still in memory, and a host that stops before the send has delivered
@@ -7983,9 +7989,16 @@ export class CodeOperationService {
     const attachmentsFolder = serverThread
       ? undefined
       : this.#options.attachments?.threadFolder(command.threadId);
+    // A turn held without the Auto its thread has (a usage-limit
+    // continuation or a recovered start that ran without it) stays without
+    // it while it runs, not only at launch.
+    const withoutAuto =
+      thread.autoApprove !== true &&
+      this.#options.authority.readThread(command.threadId)?.autoApprove === true;
     const turn = await this.#options.turns.start({
       windowId,
       thread,
+      ...(withoutAuto ? { withoutAuto: true as const } : {}),
       operationId: command.operationId,
       sessionId: command.sessionId,
       ...(providerRoot === undefined ? {} : { providerRoot }),

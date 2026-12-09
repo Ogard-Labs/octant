@@ -475,8 +475,9 @@ function workPort(deps: UsageResumePortDependencies): UsageResumeModePort {
  * have held below its thread's. The turn path clamps the level to the
  * thread's grant as it stands at the resume, and keeps Auto only while the
  * thread still grants it. A start recorded before Auto was journaled keeps
- * the thread's Auto unless the host started it (a routine's turn among
- * them), whose Auto cannot be told from the thread's; a start with no level
+ * the thread's Auto only when its journal names a person as its starter: a turn
+ * journaled as the host's (a routine's, a queued message's) may have run
+ * without the thread's Auto, which cannot be told from the record; a start with no level
  * at all reads as Ask first without Auto.
  */
 function stoppedCodeTurnLevel(

@@ -83,8 +83,9 @@ or a goal-loop round or delegation capped below its thread continues under the
 same cap rather than at the thread's level. A turn stopped before these facts
 were journaled is read on the narrow side: a Code turn with no recorded level
 continues at Ask first, one with a level but no Auto fact keeps the thread's
-Auto only when the person started it (a turn the host started, a routine's
-among them, continues without Auto), and a Work turn's coarse record reads as
+Auto only when its journal names a person as the one who started it (a turn
+journaled as the host's, such as a routine's or a queued message's, continues
+without Auto), and a Work turn's coarse record reads as
 Ask first where it cannot tell Ask first from Accept edits. That reading
 applies only to turns stopped before the change; it is not a standing cap.
 Any approval the resumed turn raises is offered the

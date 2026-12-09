@@ -4365,6 +4365,11 @@ describe("CodeOperationService", () => {
           thread: expect.objectContaining({ autoApprove: !withoutAuto }),
         }),
       );
+      // The running turn is told too, so what it reads mid-turn stays without Auto.
+      expect(
+        (fixture.turns.start.mock.calls.at(-1)?.[0] as { readonly withoutAuto?: true })
+          ?.withoutAuto,
+      ).toBe(withoutAuto ? true : undefined);
       expect(fixture.events.append).toHaveBeenCalledWith(
         expect.objectContaining({
           event: expect.objectContaining({
