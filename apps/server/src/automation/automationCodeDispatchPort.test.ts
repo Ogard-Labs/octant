@@ -444,6 +444,59 @@ describe("Code routine threads", () => {
     }
   });
 
+  it.each([
+    { state: "completed", title: "keeps the playbook run of a recovered turn that completed" },
+    {
+      state: "interrupted",
+      title: "keeps the playbook run of a recovered turn the person interrupted",
+    },
+  ] as const)("$title", async ({ state }) => {
+    const startPlaybookRun = vi.fn(() => ({
+      status: "started" as const,
+      playbookRunId: "pb-run-1",
+      steps: 3,
+    }));
+    const stopPlaybookRun = vi.fn();
+    const dispatch = createAutomationCodeDispatchPort({
+      codeService: {
+        execute: vi.fn() as never,
+        bootstrap: async () => ({
+          threads: [{ id: threadId, checkoutId: "checkout-1", executionPolicy: "approval-gated" }],
+        }),
+      },
+      operations: {
+        execute: vi.fn(async () => ({ kind: "provider-turn-state", state })),
+      } as never,
+      evidence: { put: (() => ({ contentId: "c", digest: "d", byteLength: 1 })) as never },
+      clock: () => "2026-08-10T12:00:00.000Z" as UtcTimestamp,
+      uuid: () => "aa000000-0000-4000-8000-0000000000fb",
+      projectLevel: () => "ask-first",
+      startPlaybookRun,
+      stopPlaybookRun,
+    });
+    const run = codeRun({
+      targetPolicy: "same-thread",
+      originThreadId: threadId as never,
+      trigger: {
+        kind: "interval",
+        anchorAt: "2026-08-10T12:00:00.000Z",
+        intervalMinutes: 60,
+      } as never,
+      nextDueAt: "2026-08-10T12:00:00.000Z" as never,
+      playbookName: "Nightly triage",
+    });
+    await dispatch.startOrRecoverFirstTurn({
+      run,
+      threadId,
+      firstTurnRequestId: run.firstTurnRequestId,
+      promptDigest: automationPromptDigest(automationDispatchPromptText(run)),
+      scopeId,
+    });
+    // The turn ran, so it may have begun steps: the run stays for the person.
+    expect(startPlaybookRun).toHaveBeenCalledTimes(1);
+    expect(stopPlaybookRun).not.toHaveBeenCalled();
+  });
+
   it("starts each fresh-session run on a clean provider session", async () => {
     expect((await startInThread({ sessionPolicy: "fresh-each-run" })).freshContext).toBe(true);
     expect((await startInThread({})).freshContext).toBeUndefined();

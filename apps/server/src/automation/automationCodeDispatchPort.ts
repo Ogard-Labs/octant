@@ -315,8 +315,8 @@ async function startOrRecover(
       sentNothing: true,
     };
   }
-  // A run this turn was to drive is stopped when the turn is not accepted, so
-  // no run is left that nothing drives; a later dispatch starts a fresh one.
+  // A run this turn was to drive is stopped when no turn ran, so no run is
+  // left that nothing drives; a later dispatch starts a fresh one.
   const turnNotAccepted = <T>(failure: T): T => {
     if (playbook !== undefined) {
       options.stopPlaybookRun?.({
@@ -390,11 +390,20 @@ async function startOrRecover(
         message: result.failure.message,
       });
     }
-    return turnNotAccepted({
+    const failure = {
       kind: "failed",
       reason: "provider-launch-failed",
       message: "Code provider turn did not accept the Automation first turn.",
-    });
+    } as const;
+    // A recovered turn that completed, or that the person interrupted, was
+    // accepted and may have begun steps, so its run stays for the person.
+    if (
+      result.kind === "provider-turn-state" &&
+      (result.state === "completed" || result.state === "interrupted")
+    ) {
+      return failure;
+    }
+    return turnNotAccepted(failure);
   } catch (error) {
     return turnNotAccepted({
       kind: "failed",

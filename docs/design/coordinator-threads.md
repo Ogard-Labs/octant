@@ -762,7 +762,9 @@ never starts work the coordinator's agent did not start.
   after the run started, the host stops that run, journaled as the host's
   with the reason `stopped-automation-turn-not-accepted`, so no run is left
   that nothing drives, and a later dispatch starts a fresh one (a ruling
-  reported to the maintainer for veto, 2026-12-09). The turn counts in the coordinator's hourly wake bound as any
+  reported to the maintainer for veto, 2026-12-09). A recovered turn that
+  completed, or that the person interrupted, was accepted and may have begun
+  steps, so its run stays as it is. The turn counts in the coordinator's hourly wake bound as any
   automation turn into a coordinator does, and every automation rule stays as
   it is ([Routines and the Automation Center](routines.md#routines-and-the-automation-center), "Follow-ups in the same thread").
 
