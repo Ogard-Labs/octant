@@ -39,6 +39,7 @@ import { createPhase1RuntimeRegistries } from "../persistence/runtimeRegistry";
 import { erasePurgedThread } from "../persistence/threadPurge";
 import { openSqlite } from "../persistence/sqlitePort";
 import type { CodePlannerToolPort } from "../code/codePlannerTools";
+import type { WorktreeMoveAnswer } from "../code/agentWorktreeMove";
 import { navigatorThreadSource } from "./navigatorThreadSource";
 import type { CoordinatorToolPort } from "./siblingThreadTools";
 import { createWorkThreadReadPort } from "./workThreadReadPort";
@@ -119,6 +120,7 @@ interface HarnessOptions {
   readonly readsPerTurn?: () => number;
   readonly waitsPerTurn?: () => number;
   readonly worktreeMove?: Parameters<typeof createThreadsTools>[0]["worktreeMove"];
+  readonly readPosture?: Parameters<typeof createThreadsTools>[0]["readPosture"];
   readonly workReads?: Parameters<typeof createThreadsTools>[0]["workReads"];
 }
 
@@ -234,6 +236,7 @@ function harness(options: HarnessOptions = {}) {
       ...(options.readsPerTurn === undefined ? {} : { readsPerTurn: options.readsPerTurn }),
       ...(options.waitsPerTurn === undefined ? {} : { waitsPerTurn: options.waitsPerTurn }),
       ...(options.worktreeMove === undefined ? {} : { worktreeMove: options.worktreeMove }),
+      ...(options.readPosture === undefined ? {} : { readPosture: options.readPosture }),
       ...(options.workReads === undefined ? {} : { workReads: options.workReads }),
     });
   const tools = newTurn();
@@ -1251,22 +1254,40 @@ describe("moving the caller's own thread into a worktree through the threads too
       | undefined;
     return schema?.properties.operation.enum ?? [];
   };
-  it("asks the person and moves only after the turn, offering the operation only where the host can", async () => {
+  it("schedules the move after the turn, says whether the person was asked, and refuses Plan, offering the operation only where the host can", async () => {
     const plain = harness();
     expect(operationsOf(plain.tools)).not.toContain("move-to-worktree");
 
-    const request = vi.fn(async () => "scheduled" as const);
+    const request = vi.fn(async (): Promise<WorktreeMoveAnswer> => "scheduled");
     const offered = harness({ worktreeMove: { request } });
     expect(operationsOf(offered.tools)).toContain("move-to-worktree");
     const answer = await offered.call({ operation: "move-to-worktree", branch: "octant/split" });
     expect(answer.isError).toBe(false);
+    expect(JSON.stringify(answer.result)).toContain("The move is scheduled");
     expect(JSON.stringify(answer.result)).toContain("after this turn");
     expect(request).toHaveBeenCalledWith("octant/split", undefined);
 
-    request.mockResolvedValueOnce("denied" as never);
+    request.mockResolvedValueOnce("allowed");
+    const allowed = await offered.call({ operation: "move-to-worktree" });
+    expect(allowed.isError).toBe(false);
+    expect(JSON.stringify(allowed.result)).toContain("The person allowed the move");
+
+    request.mockResolvedValueOnce("denied");
     const declined = await offered.call({ operation: "move-to-worktree" });
     expect(declined.isError).toBe(true);
     expect(JSON.stringify(declined.result)).toContain("declined");
     expect(request).toHaveBeenLastCalledWith(undefined, undefined);
+
+    request.mockResolvedValueOnce("unattended");
+    const unattended = await offered.call({ operation: "move-to-worktree" });
+    expect(unattended.isError).toBe(true);
+    expect(JSON.stringify(unattended.result)).toContain("nobody attends this turn");
+
+    request.mockClear();
+    const plan = harness({ worktreeMove: { request }, readPosture: () => "plan" });
+    const refused = await plan.call({ operation: "move-to-worktree" });
+    expect(refused.isError).toBe(true);
+    expect(JSON.stringify(refused.result)).toContain("Plan mode is read-only");
+    expect(request).not.toHaveBeenCalled();
   });
 });

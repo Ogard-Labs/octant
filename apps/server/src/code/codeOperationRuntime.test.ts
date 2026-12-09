@@ -17068,16 +17068,23 @@ describe("the threads tool on Code turns", () => {
     }
   });
 
-  it("asks the person before an agent moves its thread into a worktree, even at Full access, and moves only after the turn ends", async () => {
+  /** A turn whose agent can call the threads tool's move-to-worktree. */
+  async function worktreeMoveTurn(options: {
+    readonly executionPolicy: CodeThread["executionPolicy"];
+    readonly strict: () => boolean;
+    readonly turnWindow?: WindowId;
+    readonly actsAsPerson?: (windowId: WindowId) => boolean;
+    readonly operation: number;
+  }) {
     const queue = Effect.runSync(Queue.unbounded<ProviderRuntimeEvent>());
     const connection = providerConnection(queue);
     const moveThreadToWorktree = vi.fn(async () => undefined);
-    const hubWindow = "10000000-0000-4000-8000-0000000000aa" as WindowId;
     const fixture = runtimeFixture({
       provider: providerDriver(connection),
       supportsAppManagedTools: true,
       moveThreadToWorktree,
-      actsAsPerson: (candidate) => String(candidate) !== String(hubWindow),
+      resolveStrict: options.strict,
+      actsAsPerson: options.actsAsPerson ?? (() => true),
       threads: ({ windowId: turnWindowId, thread: caller, readPosture, worktreeMove }) =>
         createThreadsTools({
           mode: "code",
@@ -17091,32 +17098,91 @@ describe("the threads tool on Code turns", () => {
           ...(worktreeMove === undefined ? {} : { worktreeMove }),
         }),
     });
-    fixture.setThread(decodeCodeThread({ ...thread(), executionPolicy: "full-access" }));
-    const startOperation = operationId(1301);
-    try {
-      await fixture.runtime.execute(windowId, {
-        kind: "start-provider-turn",
-        operationId: startOperation,
-        threadId,
-        checkoutId,
-        sessionId,
-        prompt: fixture.prompt,
-      });
-      await vi.waitFor(() => expect(connection.send).toHaveBeenCalledOnce());
-      await Effect.runPromise(
+    fixture.setThread(decodeCodeThread({ ...thread(), executionPolicy: options.executionPolicy }));
+    const startOperation = operationId(options.operation);
+    await fixture.runtime.execute(options.turnWindow ?? windowId, {
+      kind: "start-provider-turn",
+      operationId: startOperation,
+      threadId,
+      checkoutId,
+      sessionId,
+      prompt: fixture.prompt,
+    });
+    await vi.waitFor(() => expect(connection.send).toHaveBeenCalledOnce());
+    const callMove = (requestId: string) =>
+      Effect.runPromise(
         Queue.offer(
           queue,
           providerEvent({
             kind: "tool-request",
-            requestId: "move-1",
+            requestId,
             toolName: SIBLING_THREADS_TOOL_NAME,
             inputJson: JSON.stringify({ operation: "move-to-worktree" }),
           }),
         ),
       );
+    const frames = () =>
+      fixture.runtime.subscribe(options.turnWindow ?? windowId, threadId, startOperation, 0, 50);
+    const complete = () =>
+      Effect.runPromise(Queue.offer(queue, providerEvent({ kind: "completed" })));
+    return { fixture, connection, moveThreadToWorktree, callMove, frames, complete };
+  }
+
+  it("moves an agent's thread into a worktree with no card at Full access and outside Strict, only after the turn ends", async () => {
+    const cases = [
+      { executionPolicy: "full-access", strict: true },
+      { executionPolicy: "full-access", strict: false },
+      { executionPolicy: "approval-gated", strict: false },
+    ] as const;
+    for (const [index, { executionPolicy, strict }] of cases.entries()) {
+      const turn = await worktreeMoveTurn({
+        executionPolicy,
+        strict: () => strict,
+        operation: 1301 + index,
+      });
+      try {
+        await turn.callMove("move-1");
+        await vi.waitFor(() =>
+          expect(turn.connection.answerTool).toHaveBeenCalledWith(
+            expect.objectContaining({
+              requestId: "move-1",
+              isError: false,
+              resultJson: expect.stringContaining("The move is scheduled"),
+            }),
+          ),
+        );
+        expect(
+          (await turn.frames()).some((frame) => frame.event.kind === "approval-requested"),
+        ).toBe(false);
+        expect(turn.moveThreadToWorktree).not.toHaveBeenCalled();
+        await turn.complete();
+        await vi.waitFor(() =>
+          expect(turn.moveThreadToWorktree).toHaveBeenCalledWith({
+            windowId,
+            threadId,
+            turnCompleted: true,
+          }),
+        );
+      } finally {
+        await turn.fixture.runtime.close();
+        turn.fixture.close();
+      }
+    }
+  });
+
+  it("asks the person before an agent moves its thread into a worktree under Strict below Full access, and only the person may allow it", async () => {
+    const hubWindow = "10000000-0000-4000-8000-0000000000aa" as WindowId;
+    const turn = await worktreeMoveTurn({
+      executionPolicy: "approval-gated",
+      strict: () => true,
+      actsAsPerson: (candidate) => String(candidate) !== String(hubWindow),
+      operation: 1310,
+    });
+    try {
+      await turn.callMove("move-1");
       let frames: readonly OperationFrame[] = [];
       await vi.waitFor(async () => {
-        frames = await fixture.runtime.subscribe(windowId, threadId, startOperation, 0, 50);
+        frames = await turn.frames();
         expect(frames.some((frame) => frame.event.kind === "approval-requested")).toBe(true);
       });
       const approval = frames.find(
@@ -17131,9 +17197,9 @@ describe("the threads tool on Code turns", () => {
       // A device the hub introduced cannot allow it in the person's place.
       expect(
         JSON.stringify(
-          await fixture.runtime.execute(hubWindow, {
+          await turn.fixture.runtime.execute(hubWindow, {
             kind: "answer-provider-approval",
-            operationId: operationId(1303),
+            operationId: operationId(1313),
             threadId,
             checkoutId,
             approvalId: approval.event.approvalId,
@@ -17141,28 +17207,142 @@ describe("the threads tool on Code turns", () => {
           }),
         ),
       ).toContain("Only you");
-      expect(connection.answerTool).not.toHaveBeenCalled();
-      await fixture.runtime.execute(windowId, {
+      expect(turn.connection.answerTool).not.toHaveBeenCalled();
+      await turn.fixture.runtime.execute(windowId, {
         kind: "answer-provider-approval",
-        operationId: operationId(1302),
+        operationId: operationId(1312),
         threadId,
         checkoutId,
         approvalId: approval.event.approvalId,
         decision: "approved",
       });
-      await vi.waitFor(() => expect(connection.answerTool).toHaveBeenCalled());
-      expect(moveThreadToWorktree).not.toHaveBeenCalled();
-      await Effect.runPromise(Queue.offer(queue, providerEvent({ kind: "completed" })));
       await vi.waitFor(() =>
-        expect(moveThreadToWorktree).toHaveBeenCalledWith({
+        expect(turn.connection.answerTool).toHaveBeenCalledWith(
+          expect.objectContaining({
+            requestId: "move-1",
+            resultJson: expect.stringContaining("The person allowed the move"),
+          }),
+        ),
+      );
+      expect(turn.moveThreadToWorktree).not.toHaveBeenCalled();
+      await turn.complete();
+      await vi.waitFor(() =>
+        expect(turn.moveThreadToWorktree).toHaveBeenCalledWith({
           windowId,
           threadId,
           turnCompleted: true,
         }),
       );
     } finally {
-      await fixture.runtime.close();
-      fixture.close();
+      await turn.fixture.runtime.close();
+      turn.fixture.close();
+    }
+  });
+
+  it("keeps a worktree move card waiting for the person's answer when Strict turns off, and moves nothing they decline", async () => {
+    let strict = true;
+    const turn = await worktreeMoveTurn({
+      executionPolicy: "approval-gated",
+      strict: () => strict,
+      operation: 1315,
+    });
+    try {
+      await turn.callMove("move-1");
+      let frames: readonly OperationFrame[] = [];
+      await vi.waitFor(async () => {
+        frames = await turn.frames();
+        expect(frames.some((frame) => frame.event.kind === "approval-requested")).toBe(true);
+      });
+      const approval = frames.find(
+        (
+          frame,
+        ): frame is OperationFrame & {
+          event: { kind: "approval-requested"; approvalId: string };
+        } => frame.event.kind === "approval-requested",
+      );
+      if (approval === undefined) throw new Error("expected an approval");
+      strict = false;
+      await turn.fixture.runtime.execute(windowId, {
+        kind: "answer-provider-approval",
+        operationId: operationId(1316),
+        threadId,
+        checkoutId,
+        approvalId: approval.event.approvalId,
+        decision: "denied",
+      });
+      await vi.waitFor(() =>
+        expect(turn.connection.answerTool).toHaveBeenCalledWith(
+          expect.objectContaining({
+            requestId: "move-1",
+            isError: true,
+            resultJson: expect.stringContaining("declined"),
+          }),
+        ),
+      );
+      await turn.complete();
+      await vi.waitFor(async () =>
+        expect(
+          (await turn.frames()).some(
+            (frame) => frame.event.kind === "operation-state" && frame.event.state === "completed",
+          ),
+        ).toBe(true),
+      );
+      expect(turn.moveThreadToWorktree).not.toHaveBeenCalled();
+    } finally {
+      await turn.fixture.runtime.close();
+      turn.fixture.close();
+    }
+  });
+
+  it("lets a turn the host started move its thread with no card outside Strict, and refuses it under Strict below Full access", async () => {
+    for (const strict of [false, true]) {
+      const turn = await worktreeMoveTurn({
+        executionPolicy: "approval-gated",
+        strict: () => strict,
+        turnWindow: ROUTINE_HOST_SCOPE_ID,
+        actsAsPerson: () => false,
+        operation: strict ? 1318 : 1317,
+      });
+      try {
+        await turn.callMove("move-1");
+        await vi.waitFor(() =>
+          expect(turn.connection.answerTool).toHaveBeenCalledWith(
+            expect.objectContaining({
+              requestId: "move-1",
+              isError: strict,
+              resultJson: expect.stringContaining(
+                strict ? "nobody attends this turn" : "The move is scheduled",
+              ),
+            }),
+          ),
+        );
+        expect(
+          (await turn.frames()).some((frame) => frame.event.kind === "approval-requested"),
+        ).toBe(false);
+        await turn.complete();
+        if (strict) {
+          await vi.waitFor(async () =>
+            expect(
+              (await turn.frames()).some(
+                (frame) =>
+                  frame.event.kind === "operation-state" && frame.event.state === "completed",
+              ),
+            ).toBe(true),
+          );
+          expect(turn.moveThreadToWorktree).not.toHaveBeenCalled();
+        } else {
+          await vi.waitFor(() =>
+            expect(turn.moveThreadToWorktree).toHaveBeenCalledWith({
+              windowId: ROUTINE_HOST_SCOPE_ID,
+              threadId,
+              turnCompleted: true,
+            }),
+          );
+        }
+      } finally {
+        await turn.fixture.runtime.close();
+        turn.fixture.close();
+      }
     }
   });
 
@@ -17368,7 +17548,7 @@ describe("the threads tool on Code turns", () => {
     }
   });
 
-  it("includes continuationPrompt and automatic restart in the worktree move approval and refuses oversized prompts", async () => {
+  it("includes continuationPrompt and automatic restart in the worktree move approval under Strict and refuses oversized prompts", async () => {
     const queue = Effect.runSync(Queue.unbounded<ProviderRuntimeEvent>());
     const connection = providerConnection(queue);
     const moveThreadToWorktree = vi.fn(async () => undefined);
@@ -17390,7 +17570,7 @@ describe("the threads tool on Code turns", () => {
           ...(worktreeMove === undefined ? {} : { worktreeMove }),
         }),
     });
-    fixture.setThread(decodeCodeThread({ ...thread(), executionPolicy: "full-access" }));
+    fixture.setThread(decodeCodeThread({ ...thread(), executionPolicy: "approval-gated" }));
     const startOperation = operationId(1304);
     try {
       await fixture.runtime.execute(windowId, {

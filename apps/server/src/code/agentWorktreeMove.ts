@@ -6,12 +6,28 @@ import type {
   WindowId,
 } from "@octant/contracts";
 
+/**
+ * What an agent's request to move its thread into a worktree came to:
+ * `scheduled` with no card, `allowed` by the person under Strict below Full
+ * access, `unattended` under Strict on a turn nobody attends, or the card's
+ * other outcomes.
+ */
+export type WorktreeMoveAnswer =
+  | "scheduled"
+  | "allowed"
+  | "denied"
+  | "cancelled"
+  | "expired"
+  | "unavailable"
+  | "too-large"
+  | "unattended";
+
 /** How long the move waits once for the agent's own turn to read as settled. */
 const SETTLE_RETRY_MS = 500;
 
 /**
- * Runs the move into a worktree that the person allowed during an agent's
- * turn, once that turn has ended, and tells the person on the thread what
+ * Runs the move into a worktree that an agent scheduled during its turn,
+ * once that turn has ended, and tells the person on the thread what
  * happened either way: the agent's turn is over, so nobody else would.
  * A turn that did not complete (stopped, interrupted, failed) does not move:
  * stopping is the person changing course.
@@ -50,7 +66,7 @@ export async function runAllowedWorktreeMove(
   const notify = (text: string) => deps.notify(input.threadId, text).catch(() => undefined);
   if (!input.turnCompleted) {
     await notify(
-      "The move to a new worktree you allowed did not happen, because the turn stopped first. Nothing was moved.",
+      "The move to a new worktree did not happen, because the turn stopped first. Nothing was moved.",
     );
     return;
   }
@@ -93,7 +109,7 @@ export async function runAllowedWorktreeMove(
   }
   if (result instanceof Error || result.kind !== "thread-moved-to-worktree") {
     await notify(
-      "The move to a new worktree you allowed did not happen: the host could not carry it out. Nothing was moved.",
+      "The move to a new worktree did not happen: the host could not carry it out. Nothing was moved.",
     );
     return;
   }
@@ -114,7 +130,7 @@ export async function runAllowedWorktreeMove(
     return;
   }
   await notify(
-    `The move to a new worktree you allowed did not happen: ${worktreeMoveRefusalText(
+    `The move to a new worktree did not happen: ${worktreeMoveRefusalText(
       outcome.reason,
       outcome.paths,
       {

@@ -136,6 +136,7 @@ import type { DelegationResultAdmission } from "../hub/delegationResultAdmission
 import type { OutlivingSessions } from "../providers/outlivingSessions";
 import { createGhPullRequestPort } from "./ghPullRequestActionPort";
 import type { PullRequestLinkReader, PullRequestLinkRecorder } from "./pullRequestLinkService";
+import type { WorktreeMoveAnswer } from "./agentWorktreeMove";
 import { createGhCommandPort, type GhDeliveryTarget } from "./ghPullRequestPort";
 import { GitMutationPort } from "./gitMutationPort";
 import {
@@ -874,13 +875,14 @@ export interface CodeOperationRuntimeOptions {
           readonly runSetupScript?: boolean;
           readonly continuationPrompt?: string;
         },
-      ) => Promise<"scheduled" | "denied" | "cancelled" | "expired" | "unavailable" | "too-large">;
+      ) => Promise<WorktreeMoveAnswer>;
     };
   }) => AppManagedToolSet | undefined;
   /**
-   * Moves a thread into a worktree of its own, after a turn in which the
-   * person allowed its agent's request. The host's own move command decides
-   * and journals it; absent, the agent is never offered the move.
+   * Moves a thread into a worktree of its own, after a turn in which its
+   * agent scheduled the move (and, under Strict below Full access, the person
+   * allowed it). The host's own move command decides and journals it; absent,
+   * the agent is never offered the move.
    */
   readonly moveThreadToWorktree?: (input: {
     readonly windowId: WindowId;
@@ -3746,8 +3748,8 @@ export function threadOfActiveSession(
 
 interface ActiveTurn {
   /**
-   * A move into a worktree the person allowed during this turn. It runs when
-   * the turn ends, never under it: the move ends the session the turn is in.
+   * A move into a worktree this turn's agent scheduled. It runs when the turn
+   * ends, never under it: the move ends the session the turn is in.
    */
   pendingWorktreeMove?: {
     readonly branchName?: string;
@@ -6115,16 +6117,22 @@ class RuntimeTurnController implements CodeOperationTurnPort {
   }
 
   /**
-   * Whether this turn's agent may ask to move its thread into a worktree: a
-   * turn a person attends, on the checkout the thread shares with its
-   * Project. A turn the host started on its own has nobody to ask.
+   * Whether this turn's agent may move its thread into a worktree: a turn on
+   * the checkout the thread shares with its Project, started by the person
+   * (a local window or a device the person paired at Full) or by the host on
+   * its own (a routine, a usage-limit resume, a helper's result). A turn a
+   * device held below the person's grant started (one the hub introduced, or
+   * one paired below Full) takes no thread action at all
+   * (`deviceRestricted`), so it is never offered the move either.
    */
   #worktreeMoveOffered(active: ActiveTurn): boolean {
     if (this.#options.moveThreadToWorktree === undefined) return false;
-    if (isRoutineHostScope(active.windowId)) return false;
-    // A device the hub introduced could start the turn and allow the ask
-    // itself, so the move is offered only to a turn the person started.
-    if (this.#options.actsAsPerson?.(active.windowId) !== true) return false;
+    if (
+      !isRoutineHostScope(active.windowId) &&
+      this.#options.actsAsPerson?.(active.windowId) !== true
+    ) {
+      return false;
+    }
     return (
       this.#options.persistence.readCodeCheckout(active.thread.checkoutId)?.kind ===
       "existing-worktree"
@@ -6132,9 +6140,15 @@ class RuntimeTurnController implements CodeOperationTurnPort {
   }
 
   /**
-   * Asks the person, at every level, to move this thread into a worktree of
-   * its own once the turn ends. The move ends the session and changes the
-   * checkout, so even Full access asks (maintainer decision, 2026-11-26).
+   * Schedules the move of this thread into a worktree of its own for when the
+   * turn ends. Octant's own tools ask only under Strict (maintainer decision,
+   * 2026-12-07), so it asks the person only under Strict below Full access,
+   * read when the agent calls; a Strict that cannot be read counts as Strict.
+   * A turn the host started has nobody to ask, so there it is refused instead.
+   * The move is decided at the call, as the other no-card tools' deferred
+   * effects are: a Strict turned on before the turn ends does not undo a move
+   * already scheduled, and a card that waits keeps waiting for the person's
+   * answer if Strict turns off meanwhile.
    */
   async #requestWorktreeMove(
     active: ActiveTurn,
@@ -6146,7 +6160,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
       readonly runSetupScript?: boolean;
       readonly continuationPrompt?: string;
     },
-  ): Promise<"scheduled" | "denied" | "cancelled" | "expired" | "unavailable" | "too-large"> {
+  ): Promise<WorktreeMoveAnswer> {
     if (!this.#worktreeMoveOffered(active)) return "unavailable";
     if (
       options?.baseRef !== undefined ||
@@ -6168,14 +6182,26 @@ class RuntimeTurnController implements CodeOperationTurnPort {
             branchName === undefined ? "" : ` on branch ${branchName}`
           } when this turn ends, and automatically start a new turn in that worktree? Its uncommitted changes are copied there and the Project's folder keeps them; the session ends and the next turn starts automatically with these instructions:\n${continuationPrompt}`;
     const summary = boundProviderSummary(shown);
+    // Kept outside Strict too, so the continuation behaves the same whether or
+    // not a card shows it.
     if (summary === undefined || summary !== shown.trim()) return "too-large";
-    const answer = await this.#askToolApproval(active, summary, undefined, signal, true);
-    if (answer !== "approved") return answer;
+    const posture = activeTurnLevel(
+      active,
+      this.#effectiveThread(active.windowId, active.thread.id)?.executionPolicy ??
+        active.thread.executionPolicy,
+    );
+    if (posture === "plan") return "unavailable";
+    const asks = decidesCodeEffectsByApproval(posture) && this.#strict(active.thread.id);
+    if (asks && isRoutineHostScope(active.windowId)) return "unattended";
+    if (asks) {
+      const answer = await this.#askToolApproval(active, summary, undefined, signal, true);
+      if (answer !== "approved") return answer;
+    }
     active.pendingWorktreeMove = {
       ...(branchName === undefined ? {} : { branchName }),
       ...(continuationPrompt === undefined ? {} : { continuationPrompt }),
     };
-    return "scheduled";
+    return asks ? "allowed" : "scheduled";
   }
 
   async #askPullRequestApproval(
@@ -8173,8 +8199,8 @@ class RuntimeTurnController implements CodeOperationTurnPort {
             })
             .catch(() => undefined);
         }
-        // The move the person allowed during the turn runs now that its
-        // session is over; the host's move command decides it afresh.
+        // The move scheduled during the turn runs now that its session is
+        // over; the host's move command decides it afresh.
         const move = active.pendingWorktreeMove;
         if (move !== undefined) {
           void this.#options
