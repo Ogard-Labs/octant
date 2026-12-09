@@ -74,7 +74,6 @@ const STRUCTURE = [
 const isForgeReference = Schema.is(ThreadForgeReference);
 const REDACTED_FALLBACK = "[redacted secret]";
 const QUESTION_OPTION_LABEL_MAX_LENGTH = 512;
-const MAX_STREAM_SECRET_HOLD = 4_096;
 
 type StreamedDeltaEvent = Extract<
   ProviderRuntimeEvent,
@@ -148,10 +147,13 @@ function processStreamedDelta(
   if (secrets.length > 0 && redacted.length > 0) {
     const markerIndex = redacted.lastIndexOf(REDACTED_FALLBACK);
     const tailStart = markerIndex === -1 ? 0 : markerIndex + REDACTED_FALLBACK.length;
-    const candidateTail = redacted.slice(
-      Math.max(tailStart, redacted.length - MAX_STREAM_SECRET_HOLD),
-    );
-    withheld = longestWithheldPrefix(candidateTail, secrets, 1, 0);
+    // Size the lookback to the longest active secret form (URL, base64, and
+    // JSON encodings of a valid 4,096-character secret exceed 4,096 chars).
+    const maxHold = secrets.reduce((widest, secret) => Math.max(widest, secret.length - 1), 0);
+    if (maxHold > 0) {
+      const candidateTail = redacted.slice(Math.max(tailStart, redacted.length - maxHold));
+      withheld = longestWithheldPrefix(candidateTail, secrets, 1, 0);
+    }
   }
   if (withheld === 0) {
     const emitted =

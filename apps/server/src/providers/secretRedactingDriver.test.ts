@@ -746,6 +746,40 @@ describe("secret redaction at the driver boundary", () => {
     }
   });
 
+  it("redacts streamed encoded secret forms longer than 4,096 characters across chunks", async () => {
+    const longSecret = `${"a/b?c=d&e+f ".repeat(200)}end1234567`;
+    expect(longSecret.length).toBeLessThanOrEqual(4_096);
+    const encodedUrl = encodeURIComponent(longSecret);
+    expect(encodedUrl.length).toBeGreaterThan(4_096);
+    const release = holdSecretValue(longSecret);
+    try {
+      const payload = `url=${encodedUrl};done`;
+      const deltas: ProviderRuntimeEvent[] = [];
+      let sequence = 1;
+      for (let offset = 0; offset < payload.length; offset += 100) {
+        deltas.push(
+          event({
+            kind: "text-delta",
+            sequence,
+            text: payload.slice(offset, offset + 100),
+          }),
+        );
+        sequence += 1;
+      }
+      const streamed = await collect(redactProviderRuntimeSecrets(fixture(deltas)));
+      expect(streamed.map((item) => (item.kind === "text-delta" ? item.text : "")).join("")).toBe(
+        `url=${SECRET_REDACTION};done`,
+      );
+      expect(JSON.stringify(streamed)).not.toContain(encodedUrl);
+      const sequences = streamed.map((item) => item.sequence);
+      for (let i = 1; i < sequences.length; i += 1) {
+        expect(sequences[i]).toBeGreaterThan(sequences[i - 1] ?? 0);
+      }
+    } finally {
+      release();
+    }
+  });
+
   it("streams unrelated chunks immediately and flushes partial prefix tails on kind changes and terminal events without duplicating sequences", async () => {
     const secret = "z9secret-Hold-Tail";
     const release = holdSecretValue(secret);
