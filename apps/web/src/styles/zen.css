@@ -407,11 +407,17 @@ img.zen-appearance__thumb {
 /* ─── the glass ────────────────────────────────────────────────────────
    Every pane on the desk is one material: clear glass standing on the
    ground. The ground reads through it blurred and a little richer in colour;
-   its edge is the in-page card's one hairline outline, drawn inside the edge
+   its edge is one outline, as the in-page card's is, drawn inside the edge
    so it follows the corner; a sheen runs corner to corner; and a long soft
    shadow lifts it off the picture. A rim lit along every side, with a glow
    inside it and a brighter border, read as the glass the menus and cards had
    dropped (maintainer request, 2026-12-09).
+
+   The outline is the ink at 20%, not the card's 8% hairline. A card stands on
+   the app's own surface; a pane stands on a picture, and there the hairline
+   measured 1.00 to 1.06:1 against a bright picture in light and was lost
+   over a mid-tone one in dark, so the pane's shape was its shadow alone
+   (maintainer decision, 2026-12-09).
 
    The pane's own body keeps a floor under its text whatever the picture is.
    A window carries a transcript and takes the fuller pour; the dock and the
@@ -422,6 +428,11 @@ img.zen-appearance__thumb {
 .zen-surface {
   --zen-glass-fill: var(--oct-glass-pane);
   --zen-glass-fill-clear: var(--oct-glass-pane-clear);
+  --zen-glass-edge: color-mix(
+    in oklab,
+    var(--octant-text-strong) calc(20% * var(--oct-contrast-scale, 1)),
+    transparent
+  );
   --zen-glass-sheen: linear-gradient(
     135deg,
     color-mix(in srgb, var(--oct-glass-specular) 20%, transparent),
@@ -453,9 +464,9 @@ img.zen-appearance__thumb {
   box-shadow: var(--zen-glass-lift);
 }
 
-/* The pane's edge is the card's hairline. It weighs nothing, so a window the
+/* The pane's edge is one outline. It weighs nothing, so a window the
    keyboard is on (it takes focus to move and size it) wears the shared focus
-   edge in its place: at the weight of the rule above, the hairline would
+   edge in its place: at the weight of the rule above, the outline would
    have replaced that edge. */
 :where(.zen-surface)
   :where(
@@ -466,7 +477,7 @@ img.zen-appearance__thumb {
     .zen-surface__empty,
     [data-slot="card"][data-variant="glass"]
   ) {
-  outline: 1px solid var(--oct-hairline);
+  outline: 1px solid var(--zen-glass-edge);
   outline-offset: -1px;
 }
 

@@ -528,8 +528,9 @@ under the fill).
   maintainer saw menus and popovers that "still had glass" (a white ring, a lit
   top line and a drop) beside cards that wear one outline. The surfaces that
   kept a glass rim after that wear the same outline: the activity
-  picture-in-picture (its own drop under it), Zen's panes and bars (their long
-  soft shadow under it) and a composer notice (its soft float shadow under it).
+  picture-in-picture (its own drop under it), Zen's panes and bars (one outline
+  at the ink's 20%, their long soft shadow under it) and a composer notice (its
+  soft float shadow under it).
   None draws a lit inner line or a brighter border, under Glass or anywhere
   else (maintainer request, 2026-12-09).
 - **Why floats are dense on glass.** A frosted menu works over an opaque
@@ -619,9 +620,14 @@ under the fill).
   the desk (a window, the docked browser, a sheet, the dock, the collapsed bar,
   the spaces bar, the empty desk's line) is one material: the ground reads
   through it blurred, brighter (140%) and richer in colour (190%), under the
-  pane's own fill, a corner-to-corner sheen, the in-page card's one hairline
-  outline (no lit rim, glow or brighter border; the pane in front says so
-  with a stronger shadow alone) and a long soft shadow. Windows, sheets and bars take
+  pane's own fill, a corner-to-corner sheen, one outline drawn as the in-page
+  card's is (no lit rim, glow or brighter border; the pane in front says so
+  with a stronger shadow alone) and a long soft shadow. The outline is the ink
+  at 20% (`--zen-glass-edge`), not the card's 8% hairline: a pane stands on a
+  picture, and there the hairline measured 1.00 to 1.06:1 against a bright
+  picture in light and was lost over a mid-tone one in dark, so the shadow
+  alone gave the pane its shape (maintainer decision, 2026-12-09). Menus, cards
+  and every other surface keep the hairline. Windows, sheets and bars take
   the 20px radius, which at a bar's height is all but a capsule. In a browser the pane frosts what is
   behind it with a backdrop filter. The desktop app's window draws none, so
   there the pane paints the ground behind itself: over a picture, a small
@@ -3255,5 +3261,6 @@ work, verify rendered at the relevant width and material.
 **Exceptions.** Feature styles position surfaces and adapters paint controls;
 when migrating an old control, delete the replaced paint. Blur is limited to the
 surfaces listed in [Translucency](#translucency). No surface draws a lit rim
-or an inset top highlight: Zen's panes, the activity picture-in-picture and a
-composer notice wear the card's hairline as the floats do.
+or an inset top highlight: the activity picture-in-picture and a composer
+notice wear the card's hairline as the floats do, and Zen's panes wear the same
+one outline at the ink's 20%.
