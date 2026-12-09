@@ -157,6 +157,7 @@ import { turnTakesHelperQuestion } from "../agentRun/helperQuestionDeliveryServi
 import { journalThreadMessageSteered } from "../messageQueue/threadMessageSteeredRecord";
 import type { CodeRouteService } from "../codeRoutes";
 import { createHubAdministrationRouteHandler } from "../hub/hubAdministrationRoutes";
+import { holdMemberThreadsToGrant as holdThreadsToPeerGrant } from "../hub/peerGrantHold";
 import { createHubLinkRouteHandler } from "../hub/hubLinkRoutes";
 import { AgentAccessService } from "../agentAccess/agentAccessService";
 import { createAgentAccessAdministrationRouteHandler } from "../agentAccess/agentAccessAdministrationRoutes";
@@ -1819,7 +1820,10 @@ export function wireRemote(deps: RemoteDependencies) {
   };
   scheduleBackgroundInterval(reconcilePublicEntrance, PUBLIC_ENTRANCE_LOOK_MS);
   scheduleBackgroundTimeout(reconcilePublicEntrance, 0);
+  // Bound below, once the thread actions journal and the stop exist.
+  let holdMemberThreadsToGrant: ((memberId: string) => Promise<void>) | undefined;
   const hubAdministrationRoutes = createHubAdministrationRouteHandler({
+    peerGrantChanged: async (memberId) => await holdMemberThreadsToGrant?.(memberId),
     // Read at each request: the delegation state is opened below.
     delegationAccepting: {
       read: () => delegationAcceptingSwitch(delegationState).read(),
@@ -2745,7 +2749,7 @@ export function wireRemote(deps: RemoteDependencies) {
   deps.hostSiblingThreadsSlot?.bindRemote(remoteThreadsClient, {
     recordSent: peerThreadActionsJournal.recordSent,
     startedBy: peerThreadActionsJournal.startedBy,
-    threadActionsCover: hubMemberSenders.threadActionsCover,
+    threadActionsLevel: hubMemberSenders.threadActionsLevel,
   });
   // A person at a window starts a move from the thread's Environment tool.
   // Stop and move: the same Stop a person presses in each mode, then every
@@ -2809,6 +2813,66 @@ export function wireRemote(deps: RemoteDependencies) {
       // A stop the mode refused leaves the turn as it was; the move does not start.
       return { status: "refused" };
     }
+  };
+  // A lowered grant holds every thread that member's agents started here to it.
+  holdMemberThreadsToGrant = async (memberId) => {
+    const actor = { kind: "system" as const, actorId: OCTANT_LOCAL_ACTOR_ID };
+    await holdThreadsToPeerGrant(
+      {
+        startedThreads: peerThreadActionsJournal.startedThreads,
+        thread: (threadId) => {
+          const code = persistence.readCodeThread(decodeCodeThreadId(threadId));
+          if (code !== undefined) {
+            return {
+              threadId,
+              mode: "code",
+              projectId: code.projectId,
+              level: workThreadAccessOfMode(permissionModeOf(code)),
+            };
+          }
+          const work = workThreadProjection.read(decodeWorkThreadId(threadId));
+          return work === undefined
+            ? undefined
+            : { threadId, mode: "work", projectId: work.projectId, level: work.access };
+        },
+        grantLevel: hubMemberSenders.threadActionsLevel,
+        setLevel: async (thread, level) => {
+          if (thread.mode === "code") {
+            const code = persistence.readCodeThread(decodeCodeThreadId(thread.threadId));
+            if (code === undefined) return;
+            await deps.codeService.execute(
+              ROUTINE_HOST_SCOPE_ID,
+              {
+                kind: "change-code-thread-access",
+                threadId: code.id,
+                expectedVersion: code.version,
+                permissionPersistence: code.permissionPersistence,
+                ...threadAccessOf(permissionModeOfWorkAccess(level)),
+              },
+              undefined,
+              { actor },
+            );
+            return;
+          }
+          const work = workThreadProjection.read(decodeWorkThreadId(thread.threadId));
+          if (work === undefined) return;
+          await workThreadService.execute(
+            ROUTINE_HOST_SCOPE_ID,
+            {
+              kind: "change-work-thread-access",
+              threadId: work.id,
+              expectedVersion: work.version,
+              access: level,
+            },
+            { actor },
+          );
+        },
+        stop: async (thread) => {
+          await stopThreadWork({ mode: thread.mode, threadId: thread.threadId });
+        },
+      },
+      memberId,
+    );
   };
   if (deps.navigatorStopSlot !== undefined) {
     deps.navigatorStopSlot.current = async (thread) =>

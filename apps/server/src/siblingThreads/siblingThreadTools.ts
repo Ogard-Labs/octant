@@ -70,6 +70,7 @@ import {
   siblingThreadWaitMs,
   threadsToolOperations,
   workAccessOfPosture,
+  workAccessWithin,
   type SiblingThreadCaller,
   type SiblingThreadFacts,
   type SiblingThreadReadDepth,
@@ -223,10 +224,13 @@ export interface SiblingThreadSource {
     threadId: string,
   ) => { readonly memberId: string; readonly fenced: boolean } | undefined;
   /**
-   * Whether that member's grant still lets its agents act in a Project here,
-   * read on every action, so turning it off holds the threads they started.
+   * The highest level that member's grant still lets its agents act at in a
+   * Project here, or undefined where it no longer names the Project. Read on
+   * every action, so lowering or ending the grant holds the threads they started.
    */
-  readonly memberActs?: (memberId: string, projectId: string) => boolean;
+  readonly memberActs?: (memberId: string, projectId: ProjectId) => WorkAccess | undefined;
+  /** A Work or Code thread's level now, where the source can read it. */
+  readonly threadLevel?: (threadId: SiblingThreadId) => WorkAccess | undefined;
   readTranscript(
     threadId: SiblingThreadId,
     options?: {
@@ -468,7 +472,8 @@ export class SiblingThreadsService {
     if (
       fencedTo !== undefined &&
       (fencedTo !== String(call.memberId) ||
-        call.source.memberActs?.(fencedTo, String(caller.projectId)) !== true)
+        caller.projectId === undefined ||
+        call.source.memberActs?.(fencedTo, caller.projectId) === undefined)
     ) {
       return refusedAs(refused("unauthorized", SIBLING_THREAD_UNREACHABLE));
     }
@@ -1612,11 +1617,17 @@ export function createThreadsTools(input: {
        */
       const heldMayChange = (target: SiblingThreadSnapshot): boolean => {
         const held = heldTo(input.source, callerThreadId);
+        if (held === undefined || String(target.threadId) === String(callerThreadId)) return true;
+        if (input.source.memberStart?.(String(target.threadId))?.memberId !== held) return false;
+        // The grant's level now, not the one the thread started at: a
+        // target above a lowered grant takes no write from a held thread.
+        const level =
+          target.projectId === undefined
+            ? undefined
+            : input.source.memberActs?.(held, target.projectId);
+        const targetLevel = input.source.threadLevel?.(target.threadId);
         return (
-          held === undefined ||
-          String(target.threadId) === String(callerThreadId) ||
-          (input.source.memberStart?.(String(target.threadId))?.memberId === held &&
-            input.source.memberActs?.(held, String(target.projectId)) === true)
+          level !== undefined && targetLevel !== undefined && workAccessWithin(targetLevel, level)
         );
       };
       /** One action on a thread, or a launch, on another member's computer. */

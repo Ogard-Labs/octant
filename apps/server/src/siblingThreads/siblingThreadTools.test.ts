@@ -25,6 +25,7 @@ import {
   type SiblingThreadId,
   type ThreadMentionTranscriptEntry,
   type WindowId,
+  type WorkAccess,
 } from "@octant/contracts";
 import {
   SIBLING_THREAD_UNACTIONABLE,
@@ -135,6 +136,7 @@ interface HarnessOptions {
   /** Which member's agent started each thread here. */
   readonly memberStart?: SiblingThreadSource["memberStart"];
   readonly memberActs?: SiblingThreadSource["memberActs"];
+  readonly threadLevel?: SiblingThreadSource["threadLevel"];
 }
 
 function harness(options: HarnessOptions = {}) {
@@ -196,6 +198,7 @@ function harness(options: HarnessOptions = {}) {
       : { widerView: true, remoteActions: options.remoteActions }),
     ...(options.memberStart === undefined ? {} : { memberStart: options.memberStart }),
     ...(options.memberActs === undefined ? {} : { memberActs: options.memberActs }),
+    ...(options.threadLevel === undefined ? {} : { threadLevel: options.threadLevel }),
   };
   const navigatorConversation = {
     id: String(ids.caller) as never,
@@ -1442,9 +1445,9 @@ describe("acting on another computer's threads", () => {
     expect(h.asked).toHaveLength(0);
   });
 
-  it("holds a thread another computer's agent started here to the threads that agent's computer started, and starts none", async () => {
+  it("holds a thread another computer's agent started here to the threads that agent's computer started at or below its grant now, and starts none", async () => {
     const steered: string[] = [];
-    let grantOn = true;
+    let grant: WorkAccess | undefined = "auto";
     const h = harness({
       lifecycle: {
         sendDirect: async (call: { readonly reference: string }) => {
@@ -1459,7 +1462,8 @@ describe("acting on another computer's threads", () => {
         threadId === String(ids.caller) || threadId === String(ids.working)
           ? { memberId: memberX, fenced: true }
           : undefined,
-      memberActs: () => grantOn,
+      memberActs: () => grant,
+      threadLevel: () => "auto",
     });
 
     const own = await h.call({
@@ -1483,8 +1487,20 @@ describe("acting on another computer's threads", () => {
     expect(launched.isError).toBe(true);
     expect(JSON.stringify(launched.result)).toContain("no threads here");
 
+    // A grant lowered below the target's level holds it as well: a held
+    // thread's send never reaches a thread running above the grant now.
+    grant = "ask-first";
+    const lowered = await h.call({
+      operation: "send",
+      reference: String(ids.working),
+      message: "Carry on.",
+    });
+    expect(lowered.isError).toBe(true);
+    expect(JSON.stringify(lowered.result)).toContain(SIBLING_THREAD_UNACTIONABLE);
+    expect(steered).toHaveLength(1);
+
     // Turning that computer's grant off holds the threads it started too.
-    grantOn = false;
+    grant = undefined;
     const revoked = await h.call({
       operation: "send",
       reference: String(ids.working),

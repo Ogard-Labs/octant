@@ -186,8 +186,23 @@ export const HubReadThreadsScope = Schema.Struct({
 });
 export type HubReadThreadsScope = typeof HubReadThreadsScope.Type;
 
-/** Where another member's agents may start and steer threads here. */
-export const PeerThreadActionsGrant = Schema.Struct({ projects: PeerProjectScope });
+/**
+ * Where another member's agents may start and steer threads here, bound to the
+ * member's identity key fingerprint when granted, as Read threads is: a
+ * swapped key ends it.
+ */
+export const PeerThreadActionsGrant = Schema.Struct({
+  projects: PeerProjectScope,
+  identityKeyFingerprint: digest,
+  /**
+   * The level for a grant that holds no delegation item, such as the one a
+   * spoke gives the hub: the delegation item's own `posture` and
+   * `fullAccess` otherwise, so setting it never hands that member helpers.
+   * Absent is Ask first.
+   */
+  level: Schema.optional(Schema.Literals(["plan", "approval-gated", "auto-accept-edits", "auto"])),
+  fullAccess: Schema.optional(PeerFullAccessChoice),
+});
 export type PeerThreadActionsGrant = typeof PeerThreadActionsGrant.Type;
 
 /**

@@ -496,14 +496,20 @@ export function reconcileHeldGrants(input: {
     return { kept: input.grants, dropped: [] };
   }
   const memberById = new Map(newer.members.map((member) => [String(member.memberId), member]));
+  const heldById = new Map(input.held.members.map((member) => [String(member.memberId), member]));
   const kept: PeerGrant[] = [];
   const dropped: PeerGrant[] = [];
-  for (const grant of input.grants) {
-    const member = memberById.get(String(grant.memberId));
+  for (const stored of input.grants) {
+    const member = memberById.get(String(stored.memberId));
     if (member === undefined) {
-      dropped.push(grant);
+      dropped.push(stored);
       continue;
     }
+    // Items an older grant only reads as on are written out first, bound to
+    // the key the held roster names, so a key the newer roster swaps ends
+    // them as it ends items granted since.
+    const held = heldById.get(String(stored.memberId));
+    let grant = held === undefined ? stored : withEarlierFullMemberItems(stored, held);
     if (
       grant.readThreads !== undefined &&
       grant.readThreads.identityKeyFingerprint !== member.identityKeyFingerprint
@@ -511,14 +517,18 @@ export function reconcileHeldGrants(input: {
       // A swapped key ends reading. Left on the grant as an empty choice, it
       // stays off rather than reading as the full-member default again.
       const { readThreads: _swapped, ...withoutReadThreads } = grant;
-      kept.push(
-        holdsEarlierFullMemberItems(withoutReadThreads)
-          ? { ...grant, readThreads: { ...grant.readThreads, projects: [] } }
-          : withoutReadThreads,
-      );
-    } else {
-      kept.push(grant);
+      grant = holdsEarlierFullMemberItems(withoutReadThreads)
+        ? { ...grant, readThreads: { ...grant.readThreads, projects: [] } }
+        : withoutReadThreads;
     }
+    if (
+      grant.threadActions !== undefined &&
+      grant.threadActions.identityKeyFingerprint !== member.identityKeyFingerprint
+    ) {
+      // A swapped key ends Start and steer threads the same way.
+      grant = { ...grant, threadActions: { ...grant.threadActions, projects: [] } };
+    }
+    kept.push(grant);
   }
   return { kept, dropped };
 }
@@ -543,7 +553,34 @@ export function fullMemberPeerGrant(member: RosterMember): PeerGrant {
       depth: "status-and-text",
       identityKeyFingerprint: member.identityKeyFingerprint,
     },
-    threadActions: { projects: "all" },
+    threadActions: { projects: "all", identityKeyFingerprint: member.identityKeyFingerprint },
+  };
+}
+
+/**
+ * The grant with the items an older grant only reads as on (Read threads and
+ * Start and steer threads, see {@link holdsEarlierFullMemberItems}) written
+ * out and bound to the member's key now. Any change to the grant stores them
+ * first, so changing only its level keeps them on, and a later key swap ends
+ * them as it ends any other bound item.
+ */
+export function withEarlierFullMemberItems(grant: PeerGrant, member: RosterMember): PeerGrant {
+  if (member.role === "guest" || !holdsEarlierFullMemberItems(grant)) return grant;
+  const fingerprint = member.identityKeyFingerprint;
+  return {
+    ...grant,
+    ...(grant.readThreads === undefined
+      ? {
+          readThreads: {
+            projects: "all",
+            depth: "status-and-text",
+            identityKeyFingerprint: fingerprint,
+          },
+        }
+      : {}),
+    ...(grant.threadActions === undefined
+      ? { threadActions: { projects: "all", identityKeyFingerprint: fingerprint } }
+      : {}),
   };
 }
 
@@ -586,9 +623,26 @@ const fullAccessCovers = (
  */
 export function peerGrantThreadActionProjects(peer: AuthorizedPeer): PeerProjectScope | undefined {
   if (peer.member.role === "guest") return undefined;
-  const stored = peer.grant.threadActions?.projects;
-  if (stored !== undefined) return stored === "all" || stored.length > 0 ? stored : undefined;
+  const stored = peer.grant.threadActions;
+  if (stored !== undefined) {
+    if (stored.identityKeyFingerprint !== peer.member.identityKeyFingerprint) return undefined;
+    return stored.projects === "all" || stored.projects.length > 0 ? stored.projects : undefined;
+  }
   return holdsEarlierFullMemberItems(peer.grant) ? "all" : undefined;
+}
+
+/**
+ * The highest level a member's agents may run threads at in a Project here,
+ * or undefined where Start and steer threads does not name it. Read on every
+ * action, so a lowered grant holds the threads they started to it.
+ */
+export function peerGrantThreadActionLevel(
+  peer: AuthorizedPeer,
+  projectId: ProjectId,
+): WorkAccess | undefined {
+  const scope = peerGrantThreadActionProjects(peer);
+  if (scope === undefined || !scopeCovers(scope, projectId)) return undefined;
+  return peerGrantThreadLevel(peer.grant, projectId);
 }
 
 /**
@@ -598,10 +652,15 @@ export function peerGrantThreadActionProjects(peer: AuthorizedPeer): PeerProject
  * the grant names none, as the full-member grant starts.
  */
 export function peerGrantThreadLevel(grant: PeerGrant, projectId: ProjectId): WorkAccess {
-  const delegation = grant.delegation;
-  if (delegation === undefined) return "ask-first";
-  if (fullAccessCovers(delegation, projectId)) return "full-access";
-  return delegation.posture === "approval-gated" ? "ask-first" : delegation.posture;
+  // A grant with no delegation item (the hub's, on a spoke) keeps its level
+  // on the Start and steer threads item, so a level never brings helpers.
+  const levels = grant.delegation ?? grant.threadActions;
+  if (levels === undefined) return "ask-first";
+  if (levels.fullAccess !== undefined && scopeCovers(levels.fullAccess.projects, projectId)) {
+    return "full-access";
+  }
+  const posture = "posture" in levels ? levels.posture : levels.level;
+  return posture === undefined || posture === "approval-gated" ? "ask-first" : posture;
 }
 
 /** What the receiving computer knows of the thread an action names, when it names one. */

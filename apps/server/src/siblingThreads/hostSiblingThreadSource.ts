@@ -20,11 +20,12 @@ import {
   type SiblingThreadKind,
   type SiblingThreadState,
   type WindowId,
+  type WorkAccess,
   type WorkThread,
   type WorkThreadId,
 } from "@octant/contracts";
 import type { ActiveWorkRow } from "@octant/contracts/active-work";
-import { crossProjectThreadsOpen } from "@octant/domain";
+import { crossProjectThreadsOpen, permissionModeOf, workThreadAccessOfMode } from "@octant/domain";
 import { Schema } from "effect";
 import { activeWorkRow, type ActiveWorkFacts } from "../activeWork/activeWorkRow";
 
@@ -75,7 +76,7 @@ export interface HostSiblingThreadsSlot {
 
 /** The journal side of thread actions between members, and whether a member's grant still covers a Project. */
 export type PeerActionsRecord = Pick<PeerThreadActionsJournal, "recordSent" | "startedBy"> & {
-  readonly threadActionsCover: (memberId: string, projectId: string) => boolean;
+  readonly threadActionsLevel: (memberId: string, projectId: ProjectId) => WorkAccess | undefined;
 };
 
 export function createHostSiblingThreadsSlot(): HostSiblingThreadsSlot {
@@ -213,9 +214,14 @@ export function hostSiblingThreadSource(input: HostSiblingThreadSourceInput): Si
       ? {}
       : {
           memberStart: actionsRecord.startedBy,
-          memberActs: actionsRecord.threadActionsCover,
+          memberActs: actionsRecord.threadActionsLevel,
         }),
     thread: lookupThread,
+    threadLevel: (threadId) => {
+      const code = host.code.thread(decodeCodeThreadId(String(threadId)));
+      if (code !== undefined) return workThreadAccessOfMode(permissionModeOf(code));
+      return host.work.thread(decodeWorkThreadId(String(threadId)))?.access;
+    },
     project: (projectId) => {
       const project = host.readProject(projectId);
       return project === undefined || project.type === "chat"

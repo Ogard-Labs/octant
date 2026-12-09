@@ -126,13 +126,13 @@ describe("a spoke accepting the guests a verified roster lists", () => {
           posture: "approval-gated",
           providerProfiles: { allowDefault: true, profileIds: [] },
         },
-        // Reads are bound to the key the member joined with.
+        // Reads and thread actions are bound to the key the member joined with.
         readThreads: {
           projects: "all",
           depth: "status-and-text",
           identityKeyFingerprint: digest,
         },
-        threadActions: { projects: "all" },
+        threadActions: { projects: "all", identityKeyFingerprint: digest },
       },
     ]);
   });

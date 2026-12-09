@@ -2033,16 +2033,31 @@ nothing goes through a relay or any service Octant runs.
 this: **Read threads** (`readThreads`: its Projects or all of them, and depth
 `status` or `status-and-text`) and **Start and steer threads**
 (`threadActions`: its Projects or all of them). The full-member grant
-(decision H2) holds both, in every Project, with depth `status-and-text`. A
-grant stored before the two items existed reads them as on while its other
-items still match the earlier full-member grant, the rule Move in already
-follows; an explicit empty list is off. B's person narrows or removes either
+(decision H2) holds both, in every Project, with depth `status-and-text`. Both
+items are bound to the member's identity key fingerprint when granted, and
+a swapped key ends them. A grant stored before the two items existed reads
+them as on while its other items still match the earlier full-member grant,
+the rule Move in already follows; an explicit empty list is off. Any change
+B's person makes to such a grant, and the first roster B installs after it,
+first writes both items out, bound to the key the held roster names: so
+changing only the level keeps them on, and a newer roster that swaps the key
+ends them as it ends items granted since. B's person narrows or removes either
 per member in Settings → Hub, and the hub has its own switch for its members,
 **Agents from other computers**, on by default, under which they act at Ask
 first and fenced. A spoke keeps no grant for the hub until its person shares
 something with it, as with thread reads: turning Start and steer threads on
-for the hub there lets the hub's agents act at Ask first, with no level to
-pick, since the level belongs to the delegation item the hub never holds.
+for the hub there lets the hub's agents act at Ask first, and the person
+sets their level as for any member (decision 4 lets the grant hold any
+level). A grant with no delegation item, as the hub's is, keeps that level
+on the Start and steer threads item, so setting it never gives the hub
+helpers there. Rolling back: a build from before Start and steer threads
+existed reads the hub state strictly and cannot read a grant that holds it,
+so moving back to such a build drops the link, the roster and the grants,
+and the computer joins again. No later build can change how an older one
+reads its state. From this build on, the state loader drops a peer grant
+item, or a Start and steer threads field, it does not know before decoding,
+as it drops an unknown hub grant item, so a later rollback to this build
+keeps the link and loses only what it cannot enforce.
 
 **The ceiling.** The grant's level is any level a thread runs at: Plan, Ask
 first, Accept edits, Auto or Full access, where Full access names Projects or
@@ -2050,7 +2065,14 @@ covers all of them in one choice. The full-member grant starts at Ask first. A
 thread A's agent starts or acts on runs at most at the lower of the calling
 turn's level, which A sends, and the grant's level for that Project. A launch
 naming a higher level is refused, since nobody on B can be asked, and a target
-thread already above the ceiling is refused. Neither shows a card.
+thread already above the ceiling is refused. Neither shows a card. After B's
+person lowers the grant, nothing A's agents started on B runs above it: each
+such thread above the grant's new level for its Project is set to that level
+at once, as the person's own change on the thread applies, and then any turn
+running on it is stopped, because a turn keeps the level it started with. The
+level changes first, so a send A queued runs at the new level when that turn
+ends. A thread whose Project the grant no longer names is held by the check
+every action takes, as when the grant is turned off.
 
 **The fence.** Below Full access, A's agents change only threads A's agents
 started on B. B records each start as `hub-and-spokes.thread-action@1` on the
@@ -2058,7 +2080,8 @@ started thread's own aggregate, with `fenced`, before the thread's first
 message, and reads the fence from that record; a start B cannot record sends
 no message. Reads are not fenced. A thread started under a fence works for A
 alone: on B its own `octant_threads` changes and messages only threads A's
-agents started there, and only while B's grant still names their Project, and
+agents started there, and only while B's grant still names their Project and
+the target runs at or below the grant's level there now, and
 launches and forks none, and it reaches no third computer, so
 neither its `octant_threads` nor its helpers go to a member other than A. A
 Full access grant is not fenced. Rationale: a limited grant says which of B's
@@ -2079,7 +2102,10 @@ effect, then runs the action through the same Work and Code thread actions a
 Work turn uses on a thread in another Project, as B's host scope. Strict on
 the target thread, or on the Project a launch starts in, or any other ask, is
 refused as not approved. A Project
-with a provider rule takes no action, as it answers no read.
+with a provider rule takes no action, as it answers no read: B cannot verify
+which model A's thread runs, and what the action returns would leave for a
+provider the Project's rule does not name (hard line: nothing leaves unless
+the person sent it or chose where it goes).
 
 **What crosses back.** A message B delivers marks the receiving thread with
 `thread.external-content-ingested@1` and arrives framed as data, under a host

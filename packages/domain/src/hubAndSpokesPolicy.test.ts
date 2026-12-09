@@ -48,6 +48,8 @@ import {
   peerThreadActionAllowed,
   readThreadsScopeAllowsProject,
   reconcileHeldGrants,
+  withEarlierFullMemberItems,
+  peerGrantThreadActionLevel,
   memberThreadPage,
   rosterMemberWebOrigin,
   type StandInMembershipChanges,
@@ -675,13 +677,13 @@ describe("reconcileHeldGrants", () => {
     expect(result.dropped).toEqual([]);
   });
 
-  it("keeps the grants of members a newer roster still lists", () => {
+  it("keeps the grants of members a newer roster still lists, the items an older grant reads as on written out under the held key", () => {
     const result = reconcileHeldGrants({
       grants: [laptopGrant],
       held,
       newer: roster(6, baseMembers),
     });
-    expect(result.kept).toEqual([laptopGrant]);
+    expect(result.kept).toEqual([withEarlierFullMemberItems(laptopGrant, member(3, "spoke"))]);
   });
 });
 
@@ -1563,9 +1565,48 @@ describe("another computer's agents starting and steering threads here", () => {
     expect(peerGrantThreadActionProjects({ member: spoke, grant: narrowed })).toBeUndefined();
 
     // Turned off on its own, an item stays off with the rest left as it was.
-    const off = decodePeerGrant({ ...stored, threadActions: { projects: [] } });
+    const off = decodePeerGrant({
+      ...stored,
+      threadActions: { projects: [], identityKeyFingerprint: spoke.identityKeyFingerprint },
+    });
     expect(peerGrantThreadActionProjects({ member: spoke, grant: off })).toBeUndefined();
     expect(allow(off)).toEqual({ status: "refused" });
+  });
+
+  it("changing only the level of a grant stored before these items keeps reading and acting on", () => {
+    const { readThreads: _read, threadActions: _act, ...stored } = fullMemberPeerGrant(spoke);
+    const written = withEarlierFullMemberItems(stored, spoke);
+    const lowered = decodePeerGrant({
+      ...written,
+      delegation: { ...written.delegation, posture: "plan" },
+    });
+    expect(peerGrantReadThreadsScope({ member: spoke, grant: lowered })).toEqual({
+      projects: "all",
+      depth: "status-and-text",
+    });
+    expect(peerGrantThreadActionProjects({ member: spoke, grant: lowered })).toBe("all");
+    expect(peerGrantThreadActionLevel({ member: spoke, grant: lowered }, otherProject)).toBe(
+      "plan",
+    );
+  });
+
+  it("a swapped identity key ends Start and steer threads, granted or only inferred from an older grant", () => {
+    const swapped = { ...spoke, identityKeyFingerprint: key(9) };
+    const { readThreads: _read, threadActions: _act, ...stored } = fullMemberPeerGrant(spoke);
+    const granted = fullMemberPeerGrant(spoke);
+    const { kept } = reconcileHeldGrants({
+      grants: [stored, granted],
+      held: roster(5, [member(1, "hub"), spoke]),
+      newer: roster(6, [member(1, "hub"), swapped]),
+    });
+    expect(kept).toHaveLength(2);
+    for (const grant of kept) {
+      expect(peerGrantThreadActionProjects({ member: swapped, grant })).toBeUndefined();
+      expect(peerGrantReadThreadsScope({ member: swapped, grant })).toBeUndefined();
+    }
+    // Under the key it was granted to, a grant still acts; a stranger's does not.
+    expect(peerGrantThreadActionProjects({ member: spoke, grant: granted })).toBe("all");
+    expect(peerGrantThreadActionProjects({ member: swapped, grant: granted })).toBeUndefined();
   });
 
   it("a grant may let another computer's agents run at any level, and Full access may cover every Project in one choice", () => {

@@ -122,6 +122,40 @@ describe("the stored hub state", () => {
     expect(loaded.hub?.provision?.offers[0]?.mirrorFeed?.release.product).toBe("octant");
   });
 
+  it("keeps a spoke's hub link and every peer grant when a newer build saved a peer grant item this build does not know", () => {
+    const base = spokeStateWithGrantItems(["roster"]);
+    const memberId = "33333333-3333-4333-8333-333333333333";
+    const raw = {
+      ...base,
+      link: {
+        ...base.link,
+        peerGrants: [
+          {
+            memberId,
+            readStatus: true,
+            futureItem: { on: true },
+            threadActions: {
+              projects: "all",
+              identityKeyFingerprint: "d".repeat(64),
+              futureField: 1,
+            },
+          },
+        ],
+      },
+    };
+
+    const loaded = storeHolding(raw).load();
+
+    expect(loaded.link?.hubName).toBe("Home hub");
+    expect(loaded.link?.peerGrants).toEqual([
+      {
+        memberId,
+        readStatus: true,
+        threadActions: { projects: "all", identityKeyFingerprint: "d".repeat(64) },
+      },
+    ]);
+  });
+
   it("keeps a spoke's hub link and known grant items on the file store when a newer build saved an unknown grant item", () => {
     const raw = spokeStateWithGrantItems(["roster", "future-capability", "status"]);
     const dataDirectory = mkdtempSync(join(tmpdir(), "octant-hub-state-"));

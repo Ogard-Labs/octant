@@ -244,6 +244,11 @@ export interface HubAdministrationRouteOptions {
   /** The hub's device relay and this host's own relay list; absent, their routes answer unavailable. */
   readonly relay?: Pick<HubRelayService, "status" | "setEnabled">;
   readonly spokeRelay?: Pick<SpokeRelayService, "view" | "allow">;
+  /**
+   * Runs once a member's level or Projects for its agents changed here: holds
+   * each thread its agents started to the grant as it now stands.
+   */
+  readonly peerGrantChanged?: (memberId: string) => Promise<void>;
   readonly maxRequestBodySize?: number;
   readonly now?: () => number;
 }
@@ -550,23 +555,25 @@ export function createHubAdministrationRouteHandler(
         }
         case HUB_ADMINISTRATION_ROUTES.peerThreadActions: {
           const value = decodePeerThreadActionsRequest(parseJson(request, body.text));
-          return outcome(
-            options.spoke.setPeerThreadActions(
-              { memberId: String(value.memberId), projects: value.projects },
-              WINDOW_PRINCIPAL,
-            ),
+          const changed = options.spoke.setPeerThreadActions(
+            { memberId: String(value.memberId), projects: value.projects },
+            WINDOW_PRINCIPAL,
           );
+          if (changed.status === "changed")
+            await options.peerGrantChanged?.(String(value.memberId));
+          return outcome(changed);
         }
         case HUB_ADMINISTRATION_ROUTES.peerGrantLevel: {
           const value = decodePeerGrantLevelRequest(parseJson(request, body.text));
-          return outcome(
-            options.spoke.setPeerGrantLevel(
-              value.level === "full-access"
-                ? { memberId: String(value.memberId), level: value.level, projects: value.projects }
-                : { memberId: String(value.memberId), level: value.level },
-              WINDOW_PRINCIPAL,
-            ),
+          const changed = options.spoke.setPeerGrantLevel(
+            value.level === "full-access"
+              ? { memberId: String(value.memberId), level: value.level, projects: value.projects }
+              : { memberId: String(value.memberId), level: value.level },
+            WINDOW_PRINCIPAL,
           );
+          if (changed.status === "changed")
+            await options.peerGrantChanged?.(String(value.memberId));
+          return outcome(changed);
         }
         case HUB_ADMINISTRATION_ROUTES.acceptThreadActions: {
           const value = decodeHubAcceptThreadActionsRequest(parseJson(request, body.text));

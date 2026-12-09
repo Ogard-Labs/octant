@@ -54,7 +54,7 @@ describe("hub member senders", () => {
         ownReadThreads: () => undefined,
       },
       spoke: {
-        peerThreadActionProjects: () => undefined,
+        peerThreadActionLevel: () => undefined,
         authenticateMember: () => ({
           status: "member",
           principal: { kind: "peer", memberId: laptopId },
@@ -124,7 +124,7 @@ describe("hub member senders", () => {
         ownReadThreads: () => ({ projects: [projectId], depth: "status" }),
       },
       spoke: {
-        peerThreadActionProjects: () => undefined,
+        peerThreadActionLevel: () => undefined,
         authenticateMember: () => ({
           status: "member",
           principal: { kind: "peer", memberId: laptopId },

@@ -15,6 +15,7 @@ import {
 } from "@octant/contracts";
 import {
   fullMemberPeerGrant,
+  peerGrantThreadActionLevel,
   peerGrantAllowsMoveIn,
   peerThreadActionAllowed,
   type EffectiveReadThreadsScope,
@@ -61,8 +62,11 @@ export interface HubMemberSenders {
     readonly memberId: HubMemberId;
     readonly name: string;
   }>;
-  /** Whether a member's agents may still start and steer threads in a Project here. */
-  readonly threadActionsCover: (memberId: string, projectId: string) => boolean;
+  /**
+   * The highest level a member's agents may still run threads at in a Project
+   * here, or undefined where they may no longer act there.
+   */
+  readonly threadActionsLevel: (memberId: string, projectId: ProjectId) => WorkAccess | undefined;
 }
 
 function threadActionsUnder(
@@ -78,7 +82,7 @@ function threadActionsUnder(
 export function createHubMemberSenders(options: {
   readonly spoke: Pick<
     SpokeLinkService,
-    "authenticateMember" | "memberTarget" | "status" | "peerThreadActionProjects"
+    "authenticateMember" | "memberTarget" | "status" | "peerThreadActionLevel"
   >;
   readonly hub: Pick<
     HubService,
@@ -161,20 +165,16 @@ export function createHubMemberSenders(options: {
         member,
       };
     },
-    threadActionsCover: (memberId, projectId) => {
+    threadActionsLevel: (memberId, projectId) => {
       if (hubRoleOn()) {
         const member = hubRoster()?.members.find((entry) => String(entry.memberId) === memberId);
-        return (
-          member !== undefined &&
+        return member !== undefined &&
           (member.role === "spoke" || member.role === "standby-hub") &&
           options.hub.acceptsThreadActions()
-        );
+          ? peerGrantThreadActionLevel({ member, grant: fullMemberPeerGrant(member) }, projectId)
+          : undefined;
       }
-      const scope = options.spoke.peerThreadActionProjects(memberId);
-      return (
-        scope === "all" ||
-        (scope !== undefined && scope.some((entry) => String(entry) === projectId))
-      );
+      return options.spoke.peerThreadActionLevel(memberId, projectId);
     },
     listFullMembers: () => {
       if (hubRoleOn()) {
