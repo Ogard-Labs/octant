@@ -20,6 +20,7 @@ import { useMobileThreads } from "./MobileThreadsContext";
 import { ThreadListNotices } from "./ThreadListNotices";
 import { ThreadGroup } from "./ThreadGroup";
 import { LARGE_TEXT } from "./ThreadRow";
+import { threadRowInk } from "./threadRowPresentation";
 import { ScreenBody } from "../navigation/ScreenBody";
 import { SkeletonRows } from "../ui/SkeletonRows";
 
@@ -231,7 +232,7 @@ export function HomeScreen(props: HomeScreenProps) {
                 />
                 <CountTile
                   count={counts.working}
-                  hue={colors.paletteOrange}
+                  hue={threadRowInk("working", colors)}
                   icon="play-circle"
                   label={MOBILE_COPY.working}
                   onPress={() => props.onOpenCounted("working")}
