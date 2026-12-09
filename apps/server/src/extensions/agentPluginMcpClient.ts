@@ -30,17 +30,75 @@ export class McpJsonRpcError extends Error {
   }
 }
 
+/** Who a tool is offered to under the MCP Apps extension: the model, its app, or both. */
+export type McpToolAudience = "model" | "app";
+
+/** The interactive app a tool names: a `ui://` page on the same server. */
+export interface McpToolApp {
+  readonly resourceUri: string;
+  readonly offeredTo: ReadonlyArray<McpToolAudience>;
+}
+
 export interface McpToolDefinition {
   readonly name: string;
   readonly description?: string;
   readonly inputSchema?: unknown;
+  readonly app?: McpToolApp;
+  /** Only a tool that says so itself (`annotations.readOnlyHint`) is read-only. */
+  readonly readOnly?: true;
 }
+
+/** The hosts an app page declares it reaches, each list bounded. */
+export interface McpAppPageDomains {
+  readonly connect: ReadonlyArray<string>;
+  readonly resource: ReadonlyArray<string>;
+  readonly frame: ReadonlyArray<string>;
+}
+
+export type McpAppPermission = "camera" | "microphone" | "geolocation" | "clipboardWrite";
+
+export type McpAppPageRead =
+  | {
+      readonly status: "read";
+      readonly html: string;
+      readonly domains: McpAppPageDomains;
+      readonly permissions: ReadonlyArray<McpAppPermission>;
+    }
+  | {
+      readonly status: "refused";
+      readonly reason: "not-an-app-address" | "not-an-app-page" | "too-large";
+    };
+
+/** A connector app page is its own page kind, bounded apart from design imports. */
+export const MCP_APP_PAGE_MAX_BYTES = 5 * 1024 * 1024;
+const MCP_APP_ADDRESS_MAX_BYTES = 4_096;
+const MCP_APP_DOMAINS_MAX = 32;
+const MCP_APP_DOMAIN_MAX_CHARS = 256;
+const MCP_APP_MIME_TYPE = "text/html;profile=mcp-app";
+const MCP_APP_PERMISSIONS: ReadonlyArray<McpAppPermission> = [
+  "camera",
+  "microphone",
+  "geolocation",
+  "clipboardWrite",
+];
+/**
+ * A 5 MiB page arrives base64-encoded or JSON-escaped inside one JSON-RPC
+ * message, so a page read may carry more than the 4 MiB other messages are
+ * held to. The page bound itself is checked on the decoded content.
+ */
+const MAX_MCP_APP_READ_MESSAGE_BYTES = 16 * 1024 * 1024;
 
 export interface AgentPluginMcpSession {
   readonly transport: "stdio" | "streamable-http";
   readonly name: string;
   readonly tools: ReadonlyArray<McpToolDefinition>;
   readonly googleApproval?: true;
+  /**
+   * Read the app page a listed tool names. Only an address one of `tools`
+   * names is read, so the session never fetches a resource for an app the
+   * server did not offer.
+   */
+  readAppPage(uri: string, signal?: AbortSignal): Promise<McpAppPageRead>;
   callTool(
     name: string,
     args: unknown,
@@ -113,6 +171,7 @@ async function connectStdio(
       transport: "stdio",
       name: launch.name,
       tools,
+      readAppPage: (uri, readSignal) => readMcpAppPage(transport, tools, uri, readSignal),
       callTool: (name, args, callSignal) =>
         transport.request("tools/call", { name, arguments: args ?? {} }, callSignal),
       close: async () => transport.close(),
@@ -154,6 +213,7 @@ async function connectStreamableHttp(
       name: launch.name,
       tools,
       ...(google ? { googleApproval: true as const } : {}),
+      readAppPage: (uri, readSignal) => readMcpAppPage(transport, tools, uri, readSignal),
       callTool: (name, args, callSignal, continuation) =>
         transport.request(
           "tools/call",
@@ -211,7 +271,7 @@ async function listMcpTools(
   signal: AbortSignal | undefined,
   metadata?: Readonly<Record<string, unknown>>,
 ): Promise<McpToolDefinition[]> {
-  const tools: Array<{ name?: unknown; description?: unknown; inputSchema?: unknown }> = [];
+  const tools: Array<ListedMcpTool> = [];
   const seenCursors = new Set<string>();
   let cursor: string | undefined;
   for (let page = 0; page < MAX_MCP_TOOL_PAGES; page += 1) {
@@ -223,7 +283,7 @@ async function listMcpTools(
       },
       signal,
     )) as {
-      tools?: Array<{ name?: unknown; description?: unknown; inputSchema?: unknown }>;
+      tools?: Array<ListedMcpTool>;
       nextCursor?: unknown;
     };
     if (Array.isArray(listed.tools)) tools.push(...listed.tools);
@@ -247,11 +307,132 @@ async function listMcpTools(
       name: tool.name as string,
       ...(typeof tool.description === "string" ? { description: tool.description } : {}),
       ...(tool.inputSchema === undefined ? {} : { inputSchema: tool.inputSchema }),
+      ...toolAppFields(tool),
     }));
 }
 
+interface ListedMcpTool {
+  readonly name?: unknown;
+  readonly description?: unknown;
+  readonly inputSchema?: unknown;
+  readonly annotations?: unknown;
+  readonly _meta?: unknown;
+}
+
+function recordField(value: unknown, key: string): unknown {
+  return typeof value === "object" && value !== null && !Array.isArray(value)
+    ? (value as Readonly<Record<string, unknown>>)[key]
+    : undefined;
+}
+
+function toolAppFields(tool: ListedMcpTool): {
+  readonly app?: McpToolApp;
+  readonly readOnly?: true;
+} {
+  const ui = recordField(tool._meta, "ui");
+  const resourceUri = recordField(ui, "resourceUri");
+  const visibility = recordField(ui, "visibility");
+  const app =
+    typeof resourceUri === "string" &&
+    resourceUri.startsWith("ui://") &&
+    Buffer.byteLength(resourceUri, "utf8") <= MCP_APP_ADDRESS_MAX_BYTES
+      ? {
+          resourceUri,
+          offeredTo: Array.isArray(visibility)
+            ? (["model", "app"] as const).filter((audience) => visibility.includes(audience))
+            : (["model", "app"] as const),
+        }
+      : undefined;
+  return {
+    ...(app === undefined ? {} : { app }),
+    ...(recordField(tool.annotations, "readOnlyHint") === true ? { readOnly: true as const } : {}),
+  };
+}
+
+async function readMcpAppPage(
+  transport: JsonRpcTransport,
+  tools: ReadonlyArray<McpToolDefinition>,
+  uri: string,
+  signal?: AbortSignal,
+): Promise<McpAppPageRead> {
+  if (!tools.some((tool) => tool.app?.resourceUri === uri)) {
+    return { status: "refused", reason: "not-an-app-address" };
+  }
+  const read = await transport.request(
+    "resources/read",
+    { uri },
+    signal,
+    MAX_MCP_APP_READ_MESSAGE_BYTES,
+  );
+  const contents = recordField(read, "contents");
+  const page = Array.isArray(contents)
+    ? contents.find((content) => {
+        const mimeType = recordField(content, "mimeType");
+        return (
+          typeof mimeType === "string" &&
+          mimeType.replace(/\s+/g, "").toLowerCase() === MCP_APP_MIME_TYPE
+        );
+      })
+    : undefined;
+  if (page === undefined) return { status: "refused", reason: "not-an-app-page" };
+  const text = recordField(page, "text");
+  const blob = recordField(page, "blob");
+  let html: string;
+  if (typeof text === "string") {
+    // UTF-8 takes at least one byte per UTF-16 unit, so a long string is over before encoding.
+    if (text.length > MCP_APP_PAGE_MAX_BYTES) return { status: "refused", reason: "too-large" };
+    html = text;
+  } else if (typeof blob === "string") {
+    // Base64 holds three bytes in four characters; refuse before decoding a page that cannot fit.
+    if (Math.floor((blob.length * 3) / 4) > MCP_APP_PAGE_MAX_BYTES + 2) {
+      return { status: "refused", reason: "too-large" };
+    }
+    html = Buffer.from(blob, "base64").toString("utf8");
+  } else {
+    return { status: "refused", reason: "not-an-app-page" };
+  }
+  if (Buffer.byteLength(html, "utf8") > MCP_APP_PAGE_MAX_BYTES) {
+    return { status: "refused", reason: "too-large" };
+  }
+  const pageUi = recordField(recordField(page, "_meta"), "ui");
+  const csp = recordField(pageUi, "csp");
+  const permissions = recordField(pageUi, "permissions");
+  return {
+    status: "read",
+    html,
+    domains: {
+      connect: declaredDomains(recordField(csp, "connectDomains")),
+      resource: declaredDomains(recordField(csp, "resourceDomains")),
+      frame: declaredDomains(recordField(csp, "frameDomains")),
+    },
+    permissions: MCP_APP_PERMISSIONS.filter((permission) =>
+      Array.isArray(permissions)
+        ? permissions.includes(permission)
+        : recordField(permissions, permission) !== undefined,
+    ),
+  };
+}
+
+function declaredDomains(value: unknown): ReadonlyArray<string> {
+  if (!Array.isArray(value)) return [];
+  return value
+    .filter(
+      (domain): domain is string =>
+        typeof domain === "string" &&
+        domain.length > 0 &&
+        domain.length <= MCP_APP_DOMAIN_MAX_CHARS,
+    )
+    .slice(0, MCP_APP_DOMAINS_MAX);
+}
+
 interface JsonRpcTransport {
-  request(method: string, params: unknown, signal?: AbortSignal): Promise<unknown>;
+  /** `maxBytes` lets one request's reply exceed the usual message bound. */
+  request(
+    method: string,
+    params: unknown,
+    signal?: AbortSignal,
+    maxBytes?: number,
+  ): Promise<unknown>;
   notify(method: string, params: unknown, signal?: AbortSignal): Promise<void>;
   close(): Promise<void>;
   setProtocolVersion?(protocolVersion: string): void;
@@ -262,7 +443,7 @@ class StdioJsonRpcTransport implements JsonRpcTransport {
   readonly #onTransportClosed: (() => void) | undefined;
   readonly #pending = new Map<
     number,
-    { resolve: (value: unknown) => void; reject: (error: Error) => void }
+    { resolve: (value: unknown) => void; reject: (error: Error) => void; maxBytes: number }
   >();
   #nextId = 1;
   #closed = false;
@@ -297,7 +478,7 @@ class StdioJsonRpcTransport implements JsonRpcTransport {
   #onData(chunk: string): void {
     if (this.#closed) return;
     this.#lineBuffer += chunk;
-    if (Buffer.byteLength(this.#lineBuffer, "utf8") > MAX_STDIO_MCP_MESSAGE_BYTES) {
+    if (Buffer.byteLength(this.#lineBuffer, "utf8") > this.#messageLimit()) {
       this.#fail(new Error("MCP stdio message exceeded the protocol limit."));
       return;
     }
@@ -306,12 +487,19 @@ class StdioJsonRpcTransport implements JsonRpcTransport {
       const line = this.#lineBuffer.slice(0, newline).replace(/\r$/, "");
       this.#lineBuffer = this.#lineBuffer.slice(newline + 1);
       this.#onLine(line);
-      if (Buffer.byteLength(this.#lineBuffer, "utf8") > MAX_STDIO_MCP_MESSAGE_BYTES) {
+      if (Buffer.byteLength(this.#lineBuffer, "utf8") > this.#messageLimit()) {
         this.#fail(new Error("MCP stdio message exceeded the protocol limit."));
         return;
       }
       newline = this.#lineBuffer.indexOf("\n");
     }
+  }
+
+  /** A line may be as large as the largest bound any waiting request allows. */
+  #messageLimit(): number {
+    let limit = MAX_STDIO_MCP_MESSAGE_BYTES;
+    for (const pending of this.#pending.values()) limit = Math.max(limit, pending.maxBytes);
+    return limit;
   }
 
   #fail(error: Error): void {
@@ -323,7 +511,12 @@ class StdioJsonRpcTransport implements JsonRpcTransport {
     void this.#child.stop().catch(() => undefined);
   }
 
-  async request(method: string, params: unknown, signal?: AbortSignal): Promise<unknown> {
+  async request(
+    method: string,
+    params: unknown,
+    signal?: AbortSignal,
+    maxBytes = MAX_STDIO_MCP_MESSAGE_BYTES,
+  ): Promise<unknown> {
     await this.#ready;
     if (this.#closed) throw new Error("MCP stdio session is closed.");
     if (signal?.aborted) throw new DOMException("MCP request was interrupted.", "AbortError");
@@ -344,6 +537,7 @@ class StdioJsonRpcTransport implements JsonRpcTransport {
           signal?.removeEventListener("abort", onAbort);
           reject(error);
         },
+        maxBytes,
       });
       this.#child.stdin.write(`${payload}\n`, (error) => {
         if (error) {
@@ -443,19 +637,24 @@ class StreamableHttpJsonRpcTransport implements JsonRpcTransport {
     };
   }
 
-  async request(method: string, params: unknown, signal?: AbortSignal): Promise<unknown> {
+  async request(
+    method: string,
+    params: unknown,
+    signal?: AbortSignal,
+    maxBytes = MAX_STDIO_MCP_MESSAGE_BYTES,
+  ): Promise<unknown> {
     const id = this.#nextId++;
     const response = await this.#post({ jsonrpc: "2.0", id, method, params }, signal);
     let payload: { readonly result?: unknown; readonly error?: unknown };
     try {
       const contentType = response.headers.get("content-type") ?? "";
       payload = contentType.includes("text/event-stream")
-        ? await readMatchingSseResponse(response, id, signal)
+        ? await readMatchingSseResponse(response, id, signal, maxBytes)
         : JSON.parse(
             new TextDecoder().decode(
               await readBoundedResponseBody(
                 response,
-                MAX_STDIO_MCP_MESSAGE_BYTES,
+                maxBytes,
                 "MCP HTTP JSON response exceeds the message limit.",
               ),
             ),
@@ -541,7 +740,8 @@ class StreamableHttpJsonRpcTransport implements JsonRpcTransport {
 async function readMatchingSseResponse(
   response: Response,
   requestId: number,
-  signal?: AbortSignal,
+  signal: AbortSignal | undefined,
+  maxBytes: number,
 ): Promise<{ readonly result?: unknown; readonly error?: unknown }> {
   if (response.body === null) throw new Error("MCP HTTP SSE response was empty.");
   const reader = response.body.getReader();
@@ -556,7 +756,7 @@ async function readMatchingSseResponse(
       const chunk = await reader.read();
       if (chunk.done) break;
       bytes += chunk.value.byteLength;
-      if (bytes > MAX_STDIO_MCP_MESSAGE_BYTES) {
+      if (bytes > maxBytes) {
         throw new Error("MCP HTTP SSE response exceeds the message limit.");
       }
       buffer += decoder.decode(chunk.value, { stream: true });

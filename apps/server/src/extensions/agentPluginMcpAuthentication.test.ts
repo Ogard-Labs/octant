@@ -111,6 +111,10 @@ function session(): AgentPluginMcpSession {
     transport: "streamable-http",
     name: "remote",
     tools: [{ name: "lookup", inputSchema: { type: "object" } }],
+    readAppPage: vi.fn(async () => ({
+      status: "refused" as const,
+      reason: "not-an-app-address" as const,
+    })),
     callTool: vi.fn(async () => ({ content: [{ type: "text", text: "fixture result" }] })),
     close: vi.fn(async () => undefined),
   };
