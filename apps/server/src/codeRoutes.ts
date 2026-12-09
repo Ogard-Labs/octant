@@ -1225,7 +1225,8 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
             );
           }
           // Moving a thread into a worktree ends its session and changes its
-          // checkout, so it is the person's act; an agent asks through its tool.
+          // checkout, so from a route it is the person's act; an agent
+          // schedules it through its own tool, which asks only under Strict.
           if (
             callerAuthority !== "local-window" &&
             command?.kind === "move-code-thread-to-worktree"
