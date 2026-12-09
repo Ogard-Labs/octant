@@ -719,6 +719,15 @@ describe("connector app page", () => {
     expect(bodyFirst.endsWith("</head><p>Sunny</p><textarea><head></textarea>")).toBe(true);
   });
 
+  it("a page with only a doctype keeps its doctype first and gets the bridge right after it", () => {
+    // A head put before the doctype would drop the page into quirks mode.
+    const html = renderConnectorAppPage(
+      app({ html: "<!doctype html>\n<!-- app -->\n<div>Sunny</div>" }),
+    ).html;
+    expect(html.startsWith("<!doctype html>\n<!-- app --><head><script>")).toBe(true);
+    expect(html.endsWith("</head>\n<div>Sunny</div>")).toBe(true);
+  });
+
   it("an app's page may reach only the domains it declares, and none in Strict", () => {
     const open = connectorAppPagePolicy(app().domains);
     expect(open).toContain("sandbox allow-scripts allow-forms;");

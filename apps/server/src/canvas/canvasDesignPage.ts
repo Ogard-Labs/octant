@@ -1134,25 +1134,32 @@ function connectorAppDataIsland(value: Readonly<Record<string, unknown>>): strin
  * otherwise take the bridge out of the page. Any other tag or text before a
  * `<head>` (a `<script>`, `<title>` or `<body>`, or body text) means the page
  * wrote no head of its own: the browser opens one there, so the bridge goes in
- * a head of its own just after `<html>`, or first, ahead of all page script.
+ * a head of its own just after `<html>`, or ahead of all page script. With
+ * no `<html>` either, it goes just past the doctype and leading comments: a
+ * head ahead of the doctype would put the page in quirks mode.
  */
-function pageHeadStart(
-  html: string,
-): { readonly kind: "head" | "root"; readonly at: number } | { readonly kind: "none" } {
+function pageHeadStart(html: string): {
+  readonly kind: "head" | "root" | "none";
+  readonly at: number;
+} {
   let root: number | undefined;
   let at = 0;
+  // The end of the last doctype or comment, before the whitespace after it.
+  let preamble = 0;
   for (;;) {
     while (at < html.length && /\s/.test(html.charAt(at))) at += 1;
     if (html.startsWith("<!--", at)) {
       const close = html.indexOf("-->", at + 4);
       if (close === -1) break;
       at = close + 3;
+      preamble = at;
       continue;
     }
     if (html.startsWith("<!", at) || html.startsWith("<?", at)) {
       const close = html.indexOf(">", at);
       if (close === -1) break;
       at = close + 1;
+      preamble = at;
       continue;
     }
     const tag = /^<([a-z][^\s/>]*)/i.exec(html.slice(at, at + 64));
@@ -1164,7 +1171,7 @@ function pageHeadStart(
     root ??= end;
     at = end;
   }
-  return root === undefined ? { kind: "none" } : { kind: "root", at: root };
+  return root === undefined ? { kind: "none", at: preamble } : { kind: "root", at: root };
 }
 
 /** The index just past a start tag's `>`, passing over quoted attribute values. */
@@ -1214,8 +1221,7 @@ export function renderConnectorAppPage(grant: CanvasConnectorAppRunGrant): {
     if (start.kind === "head") {
       return `${grant.html.slice(0, start.at)}${injected}${grant.html.slice(start.at)}`;
     }
-    const at = start.kind === "root" ? start.at : 0;
-    return `${grant.html.slice(0, at)}<head>${injected}</head>${grant.html.slice(at)}`;
+    return `${grant.html.slice(0, start.at)}<head>${injected}</head>${grant.html.slice(start.at)}`;
   };
   let html = render();
   while (Buffer.byteLength(html, "utf8") > DESIGN_PAGE_MAX_BYTES) {
