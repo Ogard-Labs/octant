@@ -469,7 +469,6 @@ export function startOctantServer(
       spendCeiling,
       spendCeilingHolder,
       structuredOutputs,
-      playbookLimits,
       threadAwaitsHarnessApproval,
       threadFollowUpSuggestions,
       turnMetrics,
@@ -678,7 +677,6 @@ export function startOctantServer(
       workProjectStatusReader,
     } = yield* wireWorkspace({
       agentRunPersistence,
-      playbookLimits,
       structuredOutputs,
       imageGenerationOffers,
       videoOffers,

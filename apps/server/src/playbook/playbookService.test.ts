@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { DEFAULT_PLAYBOOK_LIMITS } from "@octant/contracts";
+import { DEFAULT_PLAYBOOK_LIMITS } from "@octant/contracts/playbook";
 import type {
   PlatformPlaybookOutcome,
   PlatformPlaybooksHostPort,

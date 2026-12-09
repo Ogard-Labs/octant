@@ -1,4 +1,5 @@
-import type { PlaybookLimits, UtcTimestamp } from "@octant/contracts";
+import type { UtcTimestamp } from "@octant/contracts";
+import type { PlaybookLimits } from "@octant/contracts/playbook";
 import {
   decodePlaybookStep,
   MAX_PLAYBOOK_FAILURE_DETAIL_LENGTH,

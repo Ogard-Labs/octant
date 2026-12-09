@@ -657,10 +657,14 @@ each step's helper through `octant_agents` and drives the run with
   switch; each wake is journaled as other coordinator wakes are. A change while
   the coordinator works waits until it is idle.
 - **Bounds are settings.** Steps per playbook (16), playbooks per Project (32)
-  and bytes per step result (32,768) are Settings › Limits values with those
-  defaults and no ceiling. Each save and result reads the current value;
-  lowering one keeps what is stored. A helper's result still cannot pass the
-  most a helper may submit.
+  and bytes per step result (32,768) are settings with those defaults and no
+  ceiling. They are a host-wide settings document of their own, journaled as
+  `playbook.limits-set@1` on the `playbook-limits` aggregate and absent until
+  the person sets them, not part of the agent run settings: the window decodes
+  those when it starts, and nothing there needs these. The server reads the
+  stored value on every save and result, never one sent with a call; lowering
+  one keeps what is stored. A helper's result still cannot pass the most a
+  helper may submit.
 - **Fixed sizes and their reasons.** Each protects stored data or the turn's
   context, not a hard line: a name and a step title are at most 60 characters
   and a choice 256, because they are shown in a card and a panel row; step

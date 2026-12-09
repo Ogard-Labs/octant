@@ -81,7 +81,7 @@ export type WorkspaceDependencies = Pick<ServerStart, "options" | "persistence">
     | "windowAuthorityStore"
     | "agentRunPersistence"
   > &
-  Pick<AgentRunsWiring, "spendCeilingHolder" | "structuredOutputs" | "playbookLimits"> &
+  Pick<AgentRunsWiring, "spendCeilingHolder" | "structuredOutputs"> &
   Pick<
     IntegrationsWiring,
     "githubCapabilityService" | "githubExtensionSnapshot" | "githubIntegrationIsEffective"
@@ -388,9 +388,14 @@ export function wireWorkspace(deps: WorkspaceDependencies) {
     const codeBoardPlanProgressSource = createCodeBoardPlanProgressSource(planService);
     // A coordinator's playbooks, per Project, and its runs. The service starts
     // no helper or turn; a helper's accepted output becomes its step's result.
+    const playbookStore = new JournalPlaybookStore({
+      journal: persistence.journal,
+      uuid: randomUUID,
+    });
     const playbookService = new PlaybookService({
-      store: new JournalPlaybookStore({ journal: persistence.journal, uuid: randomUUID }),
-      limits: deps.playbookLimits,
+      store: playbookStore,
+      // Read on every save and result, so a changed limit applies at once.
+      limits: () => playbookStore.limits().limits,
       isOwnHelper: (helperRunId, threadId) => {
         try {
           const run = deps.agentRunPersistence.getById(decodeAgentRunId(helperRunId));
