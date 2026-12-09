@@ -425,20 +425,32 @@ the page, the workspace, or the person is reached.
 
 ## Actions
 
-- `type-secret` fills a verified editable input (including password and login
-  fields, on both desktop and headless pages) with a one-use secret handle
-  returned by `octant_request_secret` (`delivery: "handle"`), without returning
-  the value, a screenshot, or page text to the model (maintainer decision,
-  2026-12-04). Available in attended Work and Code turns outside Plan; Chat,
-  Plan, routines, child runs, and terminal grants refuse it, and `steps` batches
-  refuse it. The host validates the handle and the target input before asking or
-  redeeming; under Strict each `type-secret` asks the
-  person once naming the site origin and secret label (never remembered);
-  outside Strict, at every level but Plan (maintainer decision, 2026-12-07), no second typing prompt is required beyond the
-  person's secret-card answer and any profile site approval. The value is
-  redeemed once immediately before dispatch, never journaled or returned, and
-  released on completion. Notice: as with any website form, the page's own
-  scripts receive what is typed into its DOM.
+- `type-secret` fills a verified input (on both desktop and headless pages) with
+  a one-use `browser-type-secret` handle returned by `octant_request_secret`
+  (`delivery: "handle"`, `purpose: "browser-type-secret"`), without returning
+  the value, a screenshot, or page text to the model (maintainer decisions,
+  2026-12-04 and 2026-12-09). Available in attended Work and Code turns outside
+  Plan; Chat, Plan, routines, child runs, and terminal grants refuse it, and
+  `steps` batches refuse it. Each Browser handle is bound to the exact HTTP(S)
+  origin shown on the secret card; `type-secret` refuses any other origin
+  (`origin-mismatch`) and refuses handles issued for another consumer
+  (`other-purpose`). For masked fields (`secret: true`), both desktop and
+  headless runtimes admit only visible, enabled, non-readonly
+  `<input type="password">` or `<input type="text"|"tel"|"number">` carrying an
+  explicit credential `autocomplete` token (`current-password`, `new-password`,
+  `one-time-code`, `cc-number`, `cc-csc`) and refuse `<textarea>`,
+  `contenteditable`, `<input type="search">`, and plain `<input type="text">`
+  (re-checking immediately before typing on desktop as well as during
+  inspection). For explicitly non-secret fields (`secret: false`, such as an
+  email field in a multi-field card), visible enabled non-button `<input>`
+  controls are admitted while `<textarea>` and `contenteditable` remain
+  refused. Under Strict each `type-secret` asks the person once naming the site
+  origin and secret label (never remembered); outside Strict, at every level but
+  Plan (maintainer decision, 2026-12-07), no second typing prompt is required
+  beyond the person's secret-card answer and any profile site approval. The
+  value is redeemed once immediately before dispatch, never journaled or
+  returned, and released on completion. Notice: as with any website form, the
+  page's own scripts receive what is typed into its DOM.
 - `hover` moves the pointer over an element, for menus that open on hover.
 - `select` chooses one option of a list by its value or its label. A list with
   no such option refuses at once instead of waiting.
@@ -1176,14 +1188,18 @@ needed.
   items saved for other sites. At most 20 are listed, with a mark when more
   exist, and only while the store is linked and unlocked; a locked or
   unlinked store is refused as such. A window may instead type the item's
-  three immutable ids. The review names the exact HTTPS origin and port, top
-  frame, profile, Project/task scope and the eight-hour end before **Allow
-  selected item** records permission.
-  **Revoke permission** removes it. This records no authentication result,
-  grants no iframe or script access. Saving permission fills nothing.
-  **Review login form** names the selected fields and exact submission/return
-  sites before separate **Fill selected fields** and **Submit sign-in form**
-  actions. Filled/authentication-required outcomes do not mean signed-in.
+  three immutable ids. Outside Strict (maintainer decision, 2026-12-09),
+  picking a matching login (or opening the dialog when one matches and no grant
+  exists yet) inspects the active top-frame form immediately and offers one
+  reviewed **Fill login** action (naming the exact HTTPS origin and port, top
+  frame, profile, scope, selected fields, and submission/return sites) that
+  atomically saves the eight-hour permission and fills under observation
+  exclusion, followed by **Submit sign-in form** (or **Allow without filling**
+  when no password form is visible yet). Under Strict, the separate item review
+  (**Allow selected item**), form review (**Review login form**), **Fill
+  selected fields**, and **Submit sign-in form** actions remain unchanged.
+  **Revoke permission** removes any saved grant. Saving permission records no
+  authentication result and grants no iframe or script access. Filled/authentication-required outcomes do not mean signed-in.
   MFA, CAPTCHA and ambiguous forms remain manual; a
   [passkey](browser-profiles.md#passkeys) is finished by the person at the
   macOS prompt. Cancellation before
