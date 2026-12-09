@@ -119,7 +119,6 @@ import {
 } from "../harness/modelRoleOptions";
 import { TabActivationProvider, type TabActivationRegistry } from "./TabActivation";
 import type { WorkspaceSurfaceDragHandle } from "./useWorkspaceTabDrag";
-import { observeCodeBranchState, switchCodeBranch } from "../code/switchCodeBranch";
 import { nativeCodeWorkspaceApprovals } from "../code/codeWorkspaceApprovals";
 import type { ThreadMoveRequest } from "../app/shellActions";
 import {
@@ -2270,49 +2269,40 @@ function renderCodeTab(
               {...(project === undefined || activeThread === undefined
                 ? {}
                 : {
+                    // The branch actions load on first use, so the first window
+                    // load carries none of them.
                     onObserveBranchState: () =>
-                      observeCodeBranchState(
-                        codeController.client,
-                        () => globalThis.crypto.randomUUID(),
-                        { threadId: tab.threadId, checkoutId: activeThread.checkoutId },
+                      import("../code/switchCodeBranch").then((loaded) =>
+                        loaded.observeCodeBranchState(
+                          codeController.client,
+                          () => globalThis.crypto.randomUUID(),
+                          { threadId: tab.threadId, checkoutId: activeThread.checkoutId },
+                        ),
                       ),
-                    // Loaded on the first Pull, so the first window load carries none of it.
-                    onPull: async () => {
-                      const loaded = await import("../code/pullCodeBranch").catch(() => undefined);
-                      if (loaded === undefined)
-                        return {
-                          status: "refused",
-                          message: "Pull could not load. Check the connection and try again.",
-                        } as const;
-                      return loaded.pullCodeBranch(
-                        codeController.client,
-                        () => globalThis.crypto.randomUUID(),
-                        { threadId: tab.threadId, checkoutId: activeThread.checkoutId },
-                        {
-                          executionPolicy: activeThread.executionPolicy,
-                          strict: resolveStrict({
-                            thread: activeThread,
-                            project: project?.type === "code" ? project : undefined,
-                            settings: codeController.bootstrap?.settings,
-                          }),
-                          ...(workspaceGitApproval === undefined
-                            ? {}
-                            : { requestApproval: workspaceGitApproval }),
-                        },
-                      );
-                    },
+                    onPull: () =>
+                      import("../code/pullCodeBranch").then((loaded) =>
+                        loaded.pullCodeBranch(
+                          codeController.client,
+                          activeThread,
+                          project,
+                          codeController.bootstrap?.settings,
+                          workspaceGitApproval,
+                        ),
+                      ),
                     onSwitchBranch: (request) =>
-                      switchCodeBranch(
-                        codeController.client,
-                        () => globalThis.crypto.randomUUID(),
-                        { threadId: tab.threadId, checkoutId: activeThread.checkoutId },
-                        request,
-                        {
-                          executionPolicy: activeThread.executionPolicy,
-                          ...(workspaceGitApproval === undefined
-                            ? {}
-                            : { requestApproval: workspaceGitApproval }),
-                        },
+                      import("../code/switchCodeBranch").then((loaded) =>
+                        loaded.switchCodeBranch(
+                          codeController.client,
+                          () => globalThis.crypto.randomUUID(),
+                          { threadId: tab.threadId, checkoutId: activeThread.checkoutId },
+                          request,
+                          {
+                            executionPolicy: activeThread.executionPolicy,
+                            ...(workspaceGitApproval === undefined
+                              ? {}
+                              : { requestApproval: workspaceGitApproval }),
+                          },
+                        ),
                       ),
                   })}
               {...(project === undefined || props.onRequestMoveToProject === undefined

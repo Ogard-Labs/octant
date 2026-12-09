@@ -212,7 +212,10 @@
   font-size: var(--oct-text-xs);
 }
 
-.environment-pull-requests__empty {
+/* A refused pull or a paused background fetch says why in the same muted
+   line as an empty pull-request list. */
+.environment-pull-requests__empty,
+.environment-row__note {
   margin: 0;
   padding: var(--oct-space-1) var(--environment-row-inset);
   color: var(--oct-meta);
@@ -358,15 +361,6 @@ button.environment-link:active {
 
 .environment-group__title {
   flex: 0 1 auto;
-}
-
-/* A pull that was refused, or a background fetch that paused, says why in
-   one muted line under the rows it concerns. */
-.environment-row__note {
-  margin: 0;
-  padding-inline: var(--oct-space-2);
-  color: var(--oct-meta);
-  font-size: var(--oct-text-xs);
 }
 
 /* The path follows the name on its line and is cut before the name is. It

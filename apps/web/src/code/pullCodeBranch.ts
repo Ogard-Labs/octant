@@ -1,7 +1,8 @@
 import type { CodeClient } from "@octant/client-runtime/code-client";
 import type { CodeApprovalId, CodeCheckoutId, CodeThreadId } from "@octant/contracts";
 import type { ProviderExecutionPolicy } from "@octant/contracts/providers";
-import { decidesCodeEffectsByApproval } from "@octant/domain";
+import type { ProjectSummary } from "@octant/contracts/projects";
+import { decidesCodeEffectsByApproval, resolveStrict } from "@octant/domain";
 
 export type PullCodeBranchOutcome =
   | { readonly status: "ok" }
@@ -16,17 +17,26 @@ export type PullCodeBranchOutcome =
  */
 export async function pullCodeBranch(
   client: Pick<CodeClient, "executeOperation">,
-  nextUuid: () => string,
-  scope: { readonly threadId: CodeThreadId; readonly checkoutId: CodeCheckoutId },
-  authority: {
+  /** The thread, whose own Strict choice comes first. */
+  thread: Parameters<typeof resolveStrict>[0]["thread"] & {
+    readonly id: CodeThreadId;
+    readonly checkoutId: CodeCheckoutId;
     readonly executionPolicy: ProviderExecutionPolicy;
-    readonly strict: boolean;
-    readonly requestApproval?: (
-      command: Parameters<CodeClient["executeOperation"]>[0],
-    ) => Promise<CodeApprovalId | undefined>;
   },
+  project: ProjectSummary | undefined,
+  settings: Parameters<typeof resolveStrict>[0]["settings"],
+  requestApproval:
+    | ((
+        command: Parameters<CodeClient["executeOperation"]>[0],
+      ) => Promise<CodeApprovalId | undefined>)
+    | undefined,
+  // Positional, so the first window load, which builds this call, carries
+  // no property names for it.
+  nextUuid: () => string = () => globalThis.crypto.randomUUID(),
 ): Promise<PullCodeBranchOutcome> {
-  if (authority.executionPolicy === "plan")
+  const { executionPolicy } = thread;
+  const scope = { threadId: thread.id, checkoutId: thread.checkoutId };
+  if (executionPolicy === "plan")
     return { status: "refused", message: "Plan mode is read-only; pulling is unavailable." };
   try {
     const observed = await client.executeOperation({
@@ -53,10 +63,15 @@ export async function pullCodeBranch(
       expectedStateToken: observed.stateToken,
       expectedHeadOid: observed.head.oid,
     };
-    if (authority.strict && decidesCodeEffectsByApproval(authority.executionPolicy)) {
+    const strict = resolveStrict({
+      thread,
+      project: project?.type === "code" ? project : undefined,
+      settings,
+    });
+    if (strict && decidesCodeEffectsByApproval(executionPolicy)) {
       let approvalId: CodeApprovalId | undefined;
       try {
-        approvalId = await authority.requestApproval?.(command);
+        approvalId = await requestApproval?.(command);
       } catch {
         approvalId = undefined;
       }
