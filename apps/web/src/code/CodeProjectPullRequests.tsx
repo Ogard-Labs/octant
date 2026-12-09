@@ -820,10 +820,12 @@ export function CodeProjectPullRequests(props: CodeProjectPullRequestsProps) {
               title="No pull requests match these filters"
             />
           ) : null}
+          {/* A stale list's count line already says nothing is cached. */}
           {visibleRows.length === 0 &&
           normalizedSearch === "" &&
           filterCount === 0 &&
-          !showGroups ? (
+          !showGroups &&
+          (scopedFreshness ?? view.freshness).status !== "stale" ? (
             <p className="code-project-pull-requests__empty">
               {listEmptyCopy(scopedFreshness ?? view.freshness)}
             </p>
@@ -911,8 +913,8 @@ export function CodeProjectPullRequests(props: CodeProjectPullRequestsProps) {
           {dock || staleProjects === 0 ? null : (
             <p className="pr-page__soft-note" role="note">
               {staleProjects === 1
-                ? "1 Project repository could not be refreshed. Its cached pull requests are still shown."
-                : `${String(staleProjects)} Project repositories could not be refreshed. Their cached pull requests are still shown.`}
+                ? "1 Project repository could not be refreshed."
+                : `${String(staleProjects)} Project repositories could not be refreshed.`}
             </p>
           )}
           {neverRefreshed.length === 0 ? null : (
@@ -1846,7 +1848,6 @@ function listEmptyCopy(freshness: CodeProjectPullRequestFreshness): string {
   if (freshness.status === "empty" && freshness.lastSuccessfulRefreshAt === undefined) {
     return "Open and draft pull requests will list here once a Project is refreshed.";
   }
-  if (freshness.status === "stale") return "No cached pull requests to show.";
   return "No open or draft pull requests.";
 }
 

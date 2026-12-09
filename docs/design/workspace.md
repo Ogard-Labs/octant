@@ -2691,7 +2691,9 @@ Status; each counts the rows the list would hold under every other choice, so a
 chip never promises rows the list lacks); a **Repository** control beside the
 count (below); then the rows and, once more than 50 are listed, a quiet **Show more**.
 A soft one-line note at the foot says when some Project repositories could not
-be refreshed and that their cached pull requests are still shown. The pane is
+be refreshed; it says nothing about cached rows, because the count already says
+how many are cached, and with none cached the list adds no empty line of its own.
+The pane is
 described under **The Pull requests reading pane** below. Before any Project has been
 refreshed (while the first-visit fetch runs, or when it cannot start) the page is one
 centred empty state, a single sentence and a **Refresh** button,

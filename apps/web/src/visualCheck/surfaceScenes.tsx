@@ -1456,7 +1456,9 @@ export const SURFACE_RENDERERS: ReadonlyArray<SurfaceRenderer> = [
   {
     id: "pull-requests-signed-out-host",
     render: () => <SignedOutHostPullRequestsScene />,
-    settled: drawn(".code-project-pull-requests__empty"),
+    // The foot note is drawn once the stale view has loaded; a stale list
+    // draws no empty line of its own, so it cannot be waited on.
+    settled: drawn(".pr-page__soft-note"),
   },
   {
     id: "browser-pane",

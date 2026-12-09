@@ -1125,6 +1125,11 @@ describe("CodeProjectPullRequests", () => {
         "Not signed in to github.acme.example. Run gh auth login --hostname github.acme.example, then refresh.",
       ),
     ).toBeVisible();
+    // Nothing is cached, so the board says so once and claims nothing is shown.
+    expect(screen.getAllByText(/No cached pull requests/)).toHaveLength(1);
+    expect(screen.getByRole("note")).toHaveTextContent(
+      /^1 Project repository could not be refreshed\.$/,
+    );
   });
 
   it("does not show an untouched connected Project as confirmed empty", async () => {
