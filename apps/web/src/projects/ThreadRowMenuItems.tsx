@@ -24,7 +24,7 @@ import {
   Hash,
   Mail,
   MailOpen,
-  Pencil,
+  Rename,
   Pin,
   PinOff,
   RotateCcw,
@@ -156,7 +156,7 @@ export function ThreadRowMenu(props: {
               label="Rename"
               onClick={() => props.actions.onStartRenameThread?.(threadId)}
             >
-              <MenuContent icon={Pencil}>Rename</MenuContent>
+              <MenuContent icon={Rename}>Rename</MenuContent>
             </OctantContextMenuItem>
           )}
         </OctantContextMenuGroup>

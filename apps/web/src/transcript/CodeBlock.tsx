@@ -53,9 +53,9 @@ export const CodeBlock = memo(function CodeBlock(props: CodeBlockProps) {
           variant="ghost"
         >
           {state === "copied" ? (
-            <Check aria-hidden="true" className="size-(--oct-icon-xs)" />
+            <Check aria-hidden="true" size={16} />
           ) : (
-            <Copy aria-hidden="true" className="size-(--oct-icon-xs)" />
+            <Copy aria-hidden="true" size={16} />
           )}
           <span>{copyLabel(state)}</span>
         </OctantButton>

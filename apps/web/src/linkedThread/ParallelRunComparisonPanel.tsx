@@ -102,7 +102,7 @@ export function ParallelRunComparisonPanel(props: ParallelRunComparisonPanelProp
                 type="button"
                 variant="ghost"
               >
-                <GitMerge aria-hidden="true" size={12} />
+                <GitMerge aria-hidden="true" size={16} />
                 Bring it home
               </OctantButton>
             )}

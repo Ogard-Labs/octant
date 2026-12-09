@@ -682,13 +682,12 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
 }
 
 /* The shared button recipe sizes every glyph inside a button to 1rem, which
-   drew the rail's icons at 13px; the rail renders its icons 1:1 at 18px inside
-   the 36px face with geometricPrecision so strokes stay crisp and uncrowded
-   (maintainer request, 2026-12-06). */
+   drew the rail's icons at 13px. The rail draws the icon family's own 24px
+   drawings 1:1 inside the 36px face; a CSS size other than the drawing's
+   would scale it and soften its line. */
 .sidebar-rail__face > svg {
   width: var(--oct-icon-rail);
   height: var(--oct-icon-rail);
-  shape-rendering: geometricPrecision;
 }
 
 .sidebar-rail__button:hover .sidebar-rail__face,
@@ -1701,9 +1700,10 @@ html[data-octant-density="compact"] .sidebar-navigation__thread {
 
 /* The Project's mark on a row is 12px, the size of the line's other glyphs, so
    the quiet line reads as one run of small marks and words under the title.
-   Its two letters are decoration beside the name that follows them. */
+   Its two letters are decoration beside the name that follows them. The
+   neutral folder is a glyph, which is never scaled, so it keeps its 16px. */
 :is(.sidebar-navigation__thread-context, .sidebar-navigation__thread-line)
-  :is(.project-mark, .project-icon) {
+  :is(.project-mark:not([data-neutral="true"]), .project-icon) {
   width: 12px;
   height: 12px;
   border-radius: 3px;
@@ -1936,8 +1936,10 @@ html[data-octant-density="compact"] .sidebar-navigation__thread {
   --project-mark-ink: oklch(0.38 0.1 var(--project-mark-hue));
 }
 
+/* A thread with no Project draws the folder glyph alone: a 16px drawing fills
+   the tile, so the tile would only be an edge around it. */
 .project-mark[data-neutral="true"] {
-  background: var(--oct-fg-soft);
+  background: transparent;
   color: var(--oct-meta);
 }
 

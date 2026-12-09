@@ -385,7 +385,7 @@ export function GitHubConnectionSettings({
             variant="ghost"
           >
             Advanced diagnostics
-            <ChevronDown aria-hidden="true" size={14} />
+            <ChevronDown aria-hidden="true" size={16} />
           </OctantButton>
         }
         title="GitHub diagnostics"

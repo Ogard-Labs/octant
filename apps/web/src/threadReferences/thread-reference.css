@@ -34,11 +34,6 @@
   color: var(--oct-meta);
 }
 
-.inline-reference .thread-reference-state > svg {
-  width: 1em;
-  height: 1em;
-}
-
 .thread-reference-state[data-tone="held"] {
   color: var(--octant-warning-text);
 }

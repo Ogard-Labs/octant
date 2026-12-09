@@ -6,6 +6,7 @@ import {
 } from "@octant/contracts/zen";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantInput } from "../ui/base/OctantInput";
+import { X } from "../ui/icons";
 
 export interface ZenSpaceSwitcherProps {
   readonly zone: ZenFocusZone;
@@ -105,7 +106,7 @@ export function ZenSpaceSwitcher(props: ZenSpaceSwitcherProps) {
                 type="button"
                 variant="ghost"
               >
-                ×
+                <X aria-hidden="true" size={16} />
               </OctantButton>
             ) : null}
           </div>

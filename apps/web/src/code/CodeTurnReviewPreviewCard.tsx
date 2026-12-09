@@ -16,8 +16,8 @@ export function CodeTurnReviewPreviewCard(props: {
           reply, so they are not mistaken for part of the answer. */}
       <details className="turn-activity__disclosure code-turn-capture">
         <summary>
-          <ChevronRight aria-hidden="true" className="turn-activity__chevron" size={14} />
-          <Camera aria-hidden="true" className="turn-activity__kind-icon" size={14} />
+          <ChevronRight aria-hidden="true" className="turn-activity__chevron" size={16} />
+          <Camera aria-hidden="true" className="turn-activity__kind-icon" size={16} />
           <span className="turn-activity__name">
             Checkout capture
             {capture === undefined ? null : (

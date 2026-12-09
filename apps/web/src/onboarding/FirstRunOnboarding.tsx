@@ -39,7 +39,6 @@ import type { FirstRunOnboardingController } from "./useFirstRunOnboardingContro
 // nothing else pays for the import.
 import "../styles/settings.css";
 import "./first-run.css";
-import { MARK_TICK_STROKE_WIDTH } from "../ui/IconDefaults";
 
 export interface FirstRunModelChoice {
   readonly providerInstanceId: ProviderInstanceId;
@@ -390,7 +389,7 @@ export function FirstRunOnboarding(props: FirstRunOnboardingProps) {
                 >
                   <span className="first-run__rail-marker" aria-hidden>
                     {descriptor.progress === "completed" ? (
-                      <Check size={12} strokeWidth={MARK_TICK_STROKE_WIDTH} />
+                      <Check size={12} weight="fill" />
                     ) : (
                       String(index + 1)
                     )}

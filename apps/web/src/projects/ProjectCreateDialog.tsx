@@ -4,7 +4,7 @@ import type { GithubCloneClient } from "@octant/client-runtime/github-clone-clie
 import type { GithubRepositoryRow } from "@octant/contracts";
 import type { OctantMode } from "@octant/contracts/modes";
 import { decodeProjectId, type ProjectId } from "@octant/contracts/projects";
-import { FolderOpen, FolderGit2 } from "../ui/icons";
+import { FolderOpen, Folder, X } from "../ui/icons";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import type { GithubCloneDestinationChoice } from "../code/GitHubRepositoryOnboarding";
 import type { OctantHostBridge } from "../shell/hostBridge";
@@ -137,7 +137,7 @@ function ChatProjectCreateDialog(props: ProjectCreateDialogProps) {
           type="button"
           variant="ghost"
         >
-          ×
+          <X aria-hidden="true" size={20} />
         </OctantButton>
       </div>
       <p>A virtual space for approved memory. No filesystem or shell access.</p>
@@ -490,7 +490,7 @@ function BoundProjectAddFolderDialog(props: ProjectCreateDialogProps) {
               type="button"
               variant="ghost"
             >
-              ×
+              <X aria-hidden="true" size={20} />
             </OctantButton>
           </div>
           <p>
@@ -538,7 +538,7 @@ function BoundProjectAddFolderDialog(props: ProjectCreateDialogProps) {
             type="button"
             variant="ghost"
           >
-            ×
+            <X aria-hidden="true" size={20} />
           </OctantButton>
         </div>
         <OctantAlert tone="warning">
@@ -585,7 +585,7 @@ function BoundProjectAddFolderDialog(props: ProjectCreateDialogProps) {
             type="button"
             variant="ghost"
           >
-            ×
+            <X aria-hidden="true" size={20} />
           </OctantButton>
         </div>
         <div className="project-dialog__source">
@@ -602,11 +602,11 @@ function BoundProjectAddFolderDialog(props: ProjectCreateDialogProps) {
             value={[source]}
           >
             <OctantToggleGroupItem className="segment" value="folder">
-              <FolderOpen aria-hidden="true" size={14} />
+              <FolderOpen aria-hidden="true" size={16} />
               Folder
             </OctantToggleGroupItem>
             <OctantToggleGroupItem className="segment" value="github">
-              <FolderGit2 aria-hidden="true" size={14} />
+              <Folder aria-hidden="true" size={16} />
               GitHub
             </OctantToggleGroupItem>
           </OctantToggleGroup>

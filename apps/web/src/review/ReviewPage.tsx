@@ -117,7 +117,7 @@ function useLoaded<T>(
   return state.key === key ? state.loaded : { status: "loading" };
 }
 
-const CHECK_ICONS: Readonly<Record<ReviewCheckKind, IconComponent>> = {
+const CHECK_ICONS: Readonly<Record<ReviewCheckKind, IconComponent<12>>> = {
   passed: Check,
   failing: X,
   pending: Clock,
@@ -586,7 +586,7 @@ export function ReviewPage(props: ReviewPageProps) {
                     type="button"
                     variant="outline"
                   >
-                    <Check aria-hidden="true" size={14} />
+                    <Check aria-hidden="true" size={16} />
                     Settle <OctantKbd>{chord("review-complete")}</OctantKbd>
                   </OctantButton>
                   <OctantButton
@@ -610,7 +610,7 @@ export function ReviewPage(props: ReviewPageProps) {
                     type="button"
                     variant="outline"
                   >
-                    <CornerUpLeft aria-hidden="true" size={14} />
+                    <CornerUpLeft aria-hidden="true" size={16} />
                     Send back <OctantKbd>{chord("review-send-back")}</OctantKbd>
                   </OctantButton>
                   <OctantPopover
@@ -619,7 +619,7 @@ export function ReviewPage(props: ReviewPageProps) {
                     title={`Snooze ${selected.title}`}
                     trigger={
                       <>
-                        <Clock aria-hidden="true" size={14} />
+                        <Clock aria-hidden="true" size={16} />
                         Snooze <OctantKbd>{chord("review-snooze")}</OctantKbd>
                       </>
                     }

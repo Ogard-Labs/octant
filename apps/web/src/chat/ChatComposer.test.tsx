@@ -62,9 +62,9 @@ describe("ChatComposer", () => {
     const user = userEvent.setup();
     const files = [
       { displayName: "notes.md", icon: "file-text" },
-      { displayName: "Script.TS", icon: "code-xml" },
-      { displayName: "theme.scss", icon: "code-xml" },
-      { displayName: "config.cjs", icon: "code-xml" },
+      { displayName: "Script.TS", icon: "code" },
+      { displayName: "theme.scss", icon: "code" },
+      { displayName: "config.cjs", icon: "code" },
       { displayName: "manual.rst", icon: "file-text" },
       { displayName: "favicon.ico", icon: "image" },
       { displayName: "budget.xlsx", icon: "file-spreadsheet" },

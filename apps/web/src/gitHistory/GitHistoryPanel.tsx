@@ -177,7 +177,7 @@ function BoundHistory(props: GitHistoryPanelProps) {
           }}
         >
           <label className="git-history__search-field">
-            <Search aria-hidden="true" size={14} />
+            <Search aria-hidden="true" size={16} />
             <OctantInput
               aria-label="Search commit history"
               placeholder="Search message, author or SHA"
@@ -200,7 +200,7 @@ function BoundHistory(props: GitHistoryPanelProps) {
                 }}
                 size="icon-sm"
               >
-                <X aria-hidden="true" size={14} />
+                <X aria-hidden="true" size={16} />
               </OctantIconButton>
             )}
           </label>

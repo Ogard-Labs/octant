@@ -16,7 +16,7 @@ import {
 } from "@octant/contracts";
 import { Schema } from "effect";
 import type { DesktopOwnerUnlockPort } from "@octant/client-runtime";
-import { ArrowRight, ChevronRight, Globe, Laptop, Server } from "../../ui/icons";
+import { ArrowRight, ChevronRight, HostTower, Share2 } from "../../ui/icons";
 import { lazy, Suspense, useEffect, useId, useMemo, useRef, useState } from "react";
 import {
   getInjectedHostBridge,
@@ -89,7 +89,7 @@ export function ThreadMoveComputerCard(props: ThreadMoveComputerCardProps) {
     return (
       <EnvironmentCard caption="Computer">
         <div className="environment-move__row environment-move__row--static">
-          <EnvironmentTile icon={Laptop} />
+          <EnvironmentTile icon={HostTower} />
           <span className="environment-move__name">{props.hostName}</span>
           {/* This computer's own name is "This computer": the badge would say it twice. */}
           {!props.isThisComputer || props.hostName !== "This computer" ? (
@@ -156,12 +156,12 @@ function MovableComputerCard(props: ThreadMoveComputerCardProps & { client: Thre
             type="button"
             variant="bare"
           >
-            <EnvironmentTile icon={Laptop} />
+            <EnvironmentTile icon={HostTower} />
             <span className="environment-move__name">{props.hostName}</span>
             {pill.label === props.hostName ? null : (
               <OctantStatusChip tone={pill.tone}>{pill.label}</OctantStatusChip>
             )}
-            <ChevronRight aria-hidden="true" className="environment-group__chevron" size={14} />
+            <ChevronRight aria-hidden="true" className="environment-group__chevron" size={16} />
           </OctantButton>
           {open ? (
             <div className="environment-move__content" id={contentId}>
@@ -214,7 +214,7 @@ function MovableComputerCard(props: ThreadMoveComputerCardProps & { client: Thre
               type="button"
               variant="bare"
             >
-              <EnvironmentTile icon={Globe} />
+              <EnvironmentTile icon={Share2} />
               <span className="environment-move__name">Share with visitor…</span>
             </OctantButton>
           )}
@@ -474,7 +474,7 @@ function DestinationPicker(props: {
                 disabled={!eligible(entry)}
                 value={String(entry.memberId)}
               >
-                <EnvironmentTile icon={entry.role === "hub" ? Server : Laptop} />
+                <EnvironmentTile icon={HostTower} />
                 <span className="environment-move__name">{entry.name}</span>
                 <OctantStatusChip tone={eligible(entry) ? "positive" : "neutral"}>
                   {memberPill(entry, props.mode)}
@@ -832,12 +832,12 @@ function ThreadMoveSheet(props: {
       </header>
       <p className="thread-move-sheet__route">
         <span className="thread-move-sheet__host">
-          <EnvironmentTile icon={Laptop} />
+          <EnvironmentTile icon={HostTower} />
           {props.hostName}
         </span>
-        <ArrowRight aria-label="to" size={14} />
+        <ArrowRight aria-label="to" size={16} />
         <span className="thread-move-sheet__host">
-          <EnvironmentTile icon={member.role === "hub" ? Server : Laptop} />
+          <EnvironmentTile icon={HostTower} />
           {member.name}
           {props.projectTitle === undefined || props.projectId === undefined
             ? null

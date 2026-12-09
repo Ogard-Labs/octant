@@ -39,17 +39,17 @@ import { useEffect, useId, useState, type DragEvent, type RefObject } from "reac
 import {
   Activity,
   Bot,
-  CircleDot,
-  Clock3,
+  Clock,
   Cpu,
   Folder,
   GitBranch,
   GitPullRequest,
   GripVertical,
-  Laptop,
+  HostTower,
   Plus,
   Square,
   Terminal,
+  Ticket,
   Type,
   X,
   type IconComponent,
@@ -84,13 +84,13 @@ const FIELD_META: Readonly<
   Record<SidebarRowFieldId, { readonly label: string; readonly Icon: IconComponent }>
 > = {
   title: { label: "Thread title", Icon: Type },
-  "time-and-status": { label: "Time and status", Icon: Clock3 },
+  "time-and-status": { label: "Time and status", Icon: Clock },
   "project-icon": { label: "Project icon", Icon: Square },
   "project-name": { label: "Project name", Icon: Folder },
-  environment: { label: "Environment", Icon: Laptop },
+  environment: { label: "Environment", Icon: HostTower },
   branch: { label: "Branch", Icon: GitBranch },
   "pull-request": { label: "Pull request", Icon: GitPullRequest },
-  "linked-issues": { label: "Linked issues", Icon: CircleDot },
+  "linked-issues": { label: "Linked issues", Icon: Ticket },
   "running-terminals": { label: "Running terminals", Icon: Terminal },
   "running-subagents": { label: "Running agents", Icon: Bot },
   provider: { label: "Provider", Icon: Cpu },
@@ -927,8 +927,8 @@ export function SidebarRowLayoutEditor(props: SidebarRowLayoutEditorProps) {
         onDragStart={(event) => handleDragStart({ zone: line, index }, event)}
         onDrop={(event) => handleDropOnChip(line, index, event)}
       >
-        <GripVertical aria-hidden="true" className="sidebar-row-layout-chip__grip" size={12} />
-        <Icon aria-hidden="true" className="sidebar-row-layout-chip__icon" size={12} />
+        <GripVertical aria-hidden="true" className="sidebar-row-layout-chip__grip" size={16} />
+        <Icon aria-hidden="true" className="sidebar-row-layout-chip__icon" size={16} />
         <span className="sidebar-row-layout-chip__label">{meta.label}</span>
         {renderFieldDisplaySelect(item.field, item)}
         <span className="sidebar-row-layout-chip__actions">
@@ -1165,9 +1165,9 @@ export function SidebarRowLayoutEditor(props: SidebarRowLayoutEditorProps) {
                     <GripVertical
                       aria-hidden="true"
                       className="sidebar-row-layout-chip__grip"
-                      size={12}
+                      size={16}
                     />
-                    <Icon aria-hidden="true" className="sidebar-row-layout-chip__icon" size={12} />
+                    <Icon aria-hidden="true" className="sidebar-row-layout-chip__icon" size={16} />
                     <span className="sidebar-row-layout-chip__label">{meta.label}</span>
                     {renderFieldDisplaySelect(field, undefined)}
                     <span className="sidebar-row-layout-chip__actions">

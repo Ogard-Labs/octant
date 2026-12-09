@@ -42,7 +42,7 @@ import {
   type CreateHostViewScope,
   type PickerGroup,
 } from "@octant/domain";
-import { FolderOpen, AlertTriangle } from "../../ui/icons";
+import { Folder, TriangleAlert, X } from "../../ui/icons";
 import {
   useCallback,
   useContext,
@@ -403,12 +403,12 @@ export function WorkComposerAdapter(props: WorkComposerAdapterProps) {
       props.folderControl
     ) : hasFolder && props.projectName !== undefined ? (
       <span className="composer-tray__item" title={props.projectRoot}>
-        <FolderOpen aria-hidden="true" size={12} />
+        <Folder aria-hidden="true" size={16} />
         <span>{props.projectName}</span>
       </span>
     ) : (
       <span className="composer-tray__item">
-        <AlertTriangle aria-hidden="true" size={12} />
+        <TriangleAlert aria-hidden="true" size={16} />
         <span>No folder</span>
         {props.onAttachFolder !== undefined ? (
           <OctantButton
@@ -537,7 +537,7 @@ export function WorkComposerAdapter(props: WorkComposerAdapterProps) {
                           type="button"
                           variant="bare"
                         >
-                          ×
+                          <X aria-hidden="true" size={12} />
                         </OctantButton>
                       </li>
                     ))}

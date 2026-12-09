@@ -198,8 +198,8 @@
 }
 
 .dock-tool-strip__select > svg {
-  width: var(--oct-icon-sm);
-  height: var(--oct-icon-sm);
+  width: var(--oct-icon-md);
+  height: var(--oct-icon-md);
 }
 
 /* In the overflow menu there is no tab to hover, so the control that closes a

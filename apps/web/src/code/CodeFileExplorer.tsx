@@ -435,7 +435,7 @@ export function CodeFileExplorer(props: CodeFileExplorerProps) {
       <div className="code-file-explorer__head">
         <label className="code-file-explorer__search">
           <span className="sr-only">Filter files</span>
-          <Search aria-hidden="true" size={14} />
+          <Search aria-hidden="true" size={16} />
           <OctantInput
             aria-label="Filter files"
             onChange={(event) => setQuery(event.currentTarget.value)}
@@ -456,7 +456,7 @@ export function CodeFileExplorer(props: CodeFileExplorerProps) {
               type="button"
               variant="ghost"
             >
-              <X aria-hidden="true" size={14} />
+              <X aria-hidden="true" size={16} />
             </OctantButton>
           )}
         </label>
@@ -468,7 +468,7 @@ export function CodeFileExplorer(props: CodeFileExplorerProps) {
             onClick={props.onRefresh}
             type="button"
           >
-            <RefreshCw aria-hidden="true" size={14} />
+            <RefreshCw aria-hidden="true" size={20} />
           </OctantIconButton>
         )}
       </div>

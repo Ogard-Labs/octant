@@ -72,7 +72,7 @@ export function useSubagentProviders(
 export function SubagentProviderMark(props: {
   readonly providerName: string;
   readonly driverKind: string | undefined;
-  readonly size: 12 | 14;
+  readonly size: 12 | 16;
   readonly className?: string;
 }) {
   const showMarks = useContext(SubagentProvidersContext).showMarks;

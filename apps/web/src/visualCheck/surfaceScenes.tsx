@@ -465,15 +465,6 @@ function ControlRecipesScene() {
         <OctantButton type="button" variant="ghost">
           More
         </OctantButton>
-        <OctantTooltip
-          label="Moves the thread, its checkout and its uncommitted work to the other computer, and keeps a copy here until the move is confirmed."
-          align="start"
-          side="right"
-        >
-          <OctantButton data-recipe="wrapped-tooltip" type="button" variant="secondary">
-            Move thread
-          </OctantButton>
-        </OctantTooltip>
       </div>
       <div className="flex flex-wrap items-center gap-2">
         <OctantStatusChip glyph="check" tone="positive">
@@ -500,6 +491,20 @@ function ControlRecipesScene() {
           A card in the page wears the composer's surface, edge and corner.
         </OctantCardContent>
       </OctantCard>
+      {/* Last, in a row of its own and opening downward: beside the buttons
+          above, the open tooltip wrapped down over the fifth status chip, so the
+          picture hid a chip behind the recipe it was meant to show. */}
+      <div className="flex items-center gap-2">
+        <OctantTooltip
+          label="Moves the thread, its checkout and its uncommitted work to the other computer, and keeps a copy here until the move is confirmed."
+          align="start"
+          side="bottom"
+        >
+          <OctantButton data-recipe="wrapped-tooltip" type="button" variant="secondary">
+            Move thread
+          </OctantButton>
+        </OctantTooltip>
+      </div>
     </section>
   );
 }

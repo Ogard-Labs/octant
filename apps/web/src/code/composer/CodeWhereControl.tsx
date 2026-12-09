@@ -1,6 +1,6 @@
 import { DEFAULT_CODE_NEW_THREAD_WORKSPACE } from "@octant/contracts/projects";
 import type { CodeNewThreadWorkspace } from "@octant/contracts/projects";
-import { Check, ChevronDown, ChevronRight, GitBranch, GitFork } from "../../ui/icons";
+import { Check, ChevronDown, ChevronRight, GitBranch, Worktree } from "../../ui/icons";
 import { useId, useRef, useState, type ReactNode } from "react";
 import { OctantButton } from "../../ui/base/OctantButton";
 import { OctantDialog } from "../../ui/base/OctantDialog";
@@ -76,7 +76,7 @@ export function CodeWhereControl(props: CodeWhereControlProps) {
     ...(subfolder === "" ? [] : [subfolder]),
     ...(subfolderUsable ? [] : ["subfolder not usable"]),
   ].join(" · ");
-  const TriggerIcon = worktree ? GitFork : GitBranch;
+  const TriggerIcon = worktree ? Worktree : GitBranch;
   const remembered = props.remembered;
   const chip = useRef<HTMLSpanElement>(null);
   // The dialog opens from a row in this menu, and the menu closes as it
@@ -105,7 +105,7 @@ export function CodeWhereControl(props: CodeWhereControlProps) {
         titledBy={headingId}
         trigger={
           <span className="code-where__chip" ref={chip}>
-            <TriggerIcon aria-hidden="true" size={14} />
+            <TriggerIcon aria-hidden="true" size={16} />
             <span className="code-where__label">{label}</span>
             <ChevronDown aria-hidden="true" className="code-where__chevron" size={12} />
           </span>
@@ -220,7 +220,7 @@ export function CodeWhereControl(props: CodeWhereControlProps) {
           >
             <span className="code-where__row-name">
               <span aria-hidden="true" className="code-where__tick">
-                {rememberedHere ? <Check size={14} /> : null}
+                {rememberedHere ? <Check size={12} /> : null}
               </span>
               Remember for this Project
             </span>

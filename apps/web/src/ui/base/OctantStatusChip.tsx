@@ -30,7 +30,7 @@ export function OctantStatusChip({
       data-tone={tone}
       {...rest}
     >
-      {glyph === undefined ? null : <StatusGlyph glyph={glyph} size={12} />}
+      {glyph === undefined ? null : <StatusGlyph glyph={glyph} size={16} />}
       {children}
     </span>
   );

@@ -202,7 +202,7 @@ export function ProjectPullRequestStack(props: ProjectPullRequestStackProps) {
                 data-pr-state={mark.tone}
                 role="img"
               >
-                <mark.Icon aria-hidden="true" size={14} />
+                <mark.Icon aria-hidden="true" size={16} />
               </span>
               <span className="code-pr-stack__number">#{layer.number}</span>
               <span className="code-pr-stack__title" title={layer.title}>

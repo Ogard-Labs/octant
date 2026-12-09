@@ -1,5 +1,5 @@
 import "../styles/surface-table.css";
-import { Inbox, Play, Settings as SettingsIcon, SquareTerminal } from "../ui/icons";
+import { Inbox, Play, Settings as SettingsIcon, Terminal } from "../ui/icons";
 import { useState } from "react";
 import { SettingGroup, SettingRow, SettingsPageScope } from "../settings/primitives";
 import { SidebarCountTiles } from "../shell/SidebarCountTiles";
@@ -278,7 +278,7 @@ export function PatternSections() {
             </OctantButton>
           }
           detail="Open one from the dock."
-          icon={<SquareTerminal aria-hidden="true" size={20} />}
+          icon={<Terminal aria-hidden="true" size={20} />}
           layout="line"
           title="No terminals open"
         />
@@ -289,7 +289,7 @@ export function PatternSections() {
       >
         <div className="project-action-buttons">
           <OctantButton size="sm" type="button" variant="ghost">
-            <Play aria-hidden="true" size={12} />
+            <Play aria-hidden="true" size={16} />
             Run
           </OctantButton>
           <OctantButton size="sm" type="button" variant="ghost">

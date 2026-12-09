@@ -1,6 +1,6 @@
 import { OctantCollapsible } from "../ui/base/OctantCollapsible";
 import { useId, useRef, useState } from "react";
-import { Check, Eye, EyeOff, LockKeyhole } from "../ui/icons";
+import { Check, Eye, EyeOff, Lock } from "../ui/icons";
 import type {
   CredentialRequestAnswer,
   CredentialRequestFailure,
@@ -59,7 +59,7 @@ export function CredentialRequestResult({ card }: { readonly card: SettledCreden
       {card.state === "used" ? (
         <Check size={16} aria-hidden="true" />
       ) : (
-        <LockKeyhole size={16} aria-hidden="true" />
+        <Lock size={16} aria-hidden="true" />
       )}
       <span>
         {card.label} ·{" "}
@@ -189,7 +189,7 @@ function PendingCredentialRequest(props: Parameters<typeof CredentialRequestCard
               disabled={busy || accepted || !secret}
               onClick={() => setRevealed(!revealed)}
             >
-              {revealed ? <EyeOff size={14} /> : <Eye size={14} />}
+              {revealed ? <EyeOff size={16} /> : <Eye size={16} />}
             </OctantIconButton>
           )}
         </div>

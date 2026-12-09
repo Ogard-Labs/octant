@@ -4,7 +4,7 @@ import type { GithubCatalogueReadResponse } from "@octant/contracts";
 import type { PendingRequest, WaitingAsk } from "@octant/contracts/pending-requests";
 import type { GithubAssignedWorkPage } from "@octant/contracts";
 import type { AssignedLinearIssuesList } from "./loadAssignedLinearIssues";
-import { CircleDot, Folder, ListTodo, RefreshCw } from "../ui/icons";
+import { Folder, RefreshCw, Ticket } from "../ui/icons";
 import { pullRequestStateMark } from "../code/pullRequestState";
 import { useEffect, useId, useState, type ReactNode } from "react";
 import type { ThreadAttentionSignal } from "../notifications/threadAttention";
@@ -15,7 +15,6 @@ import {
   isFindOnlyPendingRequest,
   isLeadApprovalPendingRequest,
   isLeadQuestionPendingRequest,
-  pendingRequestKey,
 } from "../pendingRequests/pendingRequests";
 import {
   usePendingRequestRows,
@@ -260,7 +259,7 @@ export function InboxView(props: InboxViewProps) {
                       title=""
                       type="button"
                     >
-                      <RefreshCw aria-hidden="true" size={16} />
+                      <RefreshCw aria-hidden="true" size={20} />
                     </OctantIconButton>
                   </OctantTooltip>
                 ),
@@ -328,12 +327,12 @@ export function InboxView(props: InboxViewProps) {
               >
                 <h3 className="inbox-group__head">
                   {group.projectKey === "" ? (
-                    <Folder aria-hidden="true" className="icon" size={14} />
+                    <Folder aria-hidden="true" className="icon" size={16} />
                   ) : (
                     <ProjectIcon
-                      fallback={<Folder aria-hidden="true" className="icon" size={14} />}
+                      fallback={<Folder aria-hidden="true" className="icon" size={16} />}
                       projectId={group.projectKey}
-                      size={14}
+                      size={16}
                     />
                   )}
                   <span className="oct-row-label">{group.name}</span>
@@ -428,9 +427,7 @@ export function InboxView(props: InboxViewProps) {
                       const key = assignedWorkSeenKey(item);
                       const state = assignedWorkState(item);
                       const Icon =
-                        item.category === "issue"
-                          ? CircleDot
-                          : pullRequestStateMark(state.tone).Icon;
+                        item.category === "issue" ? Ticket : pullRequestStateMark(state.tone).Icon;
                       return (
                         <li
                           className="surface-row inbox-row"
@@ -520,7 +517,7 @@ export function InboxView(props: InboxViewProps) {
                           >
                             {seenKeys.has(key) ? null : <span className="sr-only">Unseen</span>}
                             <span aria-hidden="true" className="work-list__state">
-                              <ListTodo aria-hidden="true" size={16} />
+                              <Ticket aria-hidden="true" size={16} />
                             </span>
                             <span className="surface-row__copy">
                               <span className="oct-row-label">{row.title}</span>

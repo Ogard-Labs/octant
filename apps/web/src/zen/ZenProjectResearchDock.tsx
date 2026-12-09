@@ -236,7 +236,7 @@ export function ZenProjectResearchDock(props: ZenProjectResearchDockProps) {
           type="button"
           variant="secondary"
         >
-          <ChevronRight aria-hidden="true" size={14} />
+          <ChevronRight aria-hidden="true" size={16} />
         </OctantButton>
       </aside>
     );
@@ -262,7 +262,7 @@ export function ZenProjectResearchDock(props: ZenProjectResearchDockProps) {
             type="button"
             variant="ghost"
           >
-            <ArrowLeft aria-hidden="true" size={14} />
+            <ArrowLeft aria-hidden="true" size={20} />
           </OctantButton>
           <OctantButton
             size="icon"
@@ -272,7 +272,7 @@ export function ZenProjectResearchDock(props: ZenProjectResearchDockProps) {
             type="button"
             variant="ghost"
           >
-            <ArrowRight aria-hidden="true" size={14} />
+            <ArrowRight aria-hidden="true" size={20} />
           </OctantButton>
           <OctantButton
             size="icon"
@@ -281,7 +281,7 @@ export function ZenProjectResearchDock(props: ZenProjectResearchDockProps) {
             type="button"
             variant="ghost"
           >
-            <RotateCw aria-hidden="true" size={14} />
+            <RotateCw aria-hidden="true" size={20} />
           </OctantButton>
         </>
       ) : null}
@@ -335,7 +335,7 @@ export function ZenProjectResearchDock(props: ZenProjectResearchDockProps) {
           type="button"
           variant="ghost"
         >
-          <ChevronRight aria-hidden="true" size={14} />
+          <ChevronRight aria-hidden="true" size={20} />
         </OctantButton>
         <OctantButton
           size="icon"
@@ -347,7 +347,7 @@ export function ZenProjectResearchDock(props: ZenProjectResearchDockProps) {
           type="button"
           variant="ghost"
         >
-          <X aria-hidden="true" size={14} />
+          <X aria-hidden="true" size={20} />
         </OctantButton>
       </header>
       <ProjectAgentPageStrip

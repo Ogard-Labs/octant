@@ -10,7 +10,7 @@ export function PullRequestStatePill(props: { readonly state: PullRequestStateKi
   const { Icon, label, tone } = pullRequestStateMark(props.state);
   return (
     <span className="pr-state-pill" data-pr-state={tone}>
-      <Icon aria-hidden="true" size={14} />
+      <Icon aria-hidden="true" size={16} />
       {label}
     </span>
   );

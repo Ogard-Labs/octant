@@ -82,7 +82,7 @@ export function ZenCanvasCard(props: ZenCanvasCardProps) {
           type="button"
           variant="ghost"
         >
-          <RotateCw aria-hidden="true" size={12} />
+          <RotateCw aria-hidden="true" size={16} />
         </OctantButton>
         {notice === undefined ? null : (
           // The last good reading stays on screen; saying it is old is more

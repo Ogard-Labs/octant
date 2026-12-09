@@ -54,15 +54,15 @@ import {
   ArrowLeft,
   ArrowRight,
   Camera,
-  Globe2,
+  Globe,
   History,
   ExternalLink,
   Ellipsis,
   Eye,
   Hand,
   KeyRound,
-  Laptop,
-  LockKeyhole,
+  HostTower,
+  Lock,
   LogOut,
   MessageSquarePlus,
   Minus,
@@ -71,9 +71,9 @@ import {
   PenLine,
   Plus,
   Radio,
-  RefreshCcw,
+  RefreshCw,
   Square,
-  SquareTerminal,
+  Terminal,
   Type,
   RotateCcw,
   RotateCw,
@@ -1932,7 +1932,7 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
                 (feedbackPointing.pointing
                   ? "Finish or cancel pointing at an element first"
                   : "Adds the element's selector, markup and style to the message")),
-            icon: <MousePointerClick aria-hidden="true" size={16} />,
+            icon: <MousePointerClick aria-hidden="true" size={20} />,
             pressed: elementPicking.pointing,
             disabled:
               !elementPicking.pointing &&
@@ -1959,7 +1959,7 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
               : elementPicking.pointing
                 ? "Finish or stop picking an element first"
                 : (feedbackSelectionUnavailable ?? "Leaves a note on it for your next message"),
-            icon: <MessageSquarePlus aria-hidden="true" size={16} />,
+            icon: <MessageSquarePlus aria-hidden="true" size={20} />,
             pressed: feedbackPointing.pointing,
             disabled:
               feedback.busy ||
@@ -1972,9 +1972,9 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
       : []),
     ...(canDraw
       ? [
-          drawTool("pen", "Draw on page", <PenLine aria-hidden="true" size={16} />),
-          drawTool("box", "Box on page", <Square aria-hidden="true" size={16} />),
-          drawTool("text", "Text on page", <Type aria-hidden="true" size={16} />),
+          drawTool("pen", "Draw on page", <PenLine aria-hidden="true" size={20} />),
+          drawTool("box", "Box on page", <Square aria-hidden="true" size={20} />),
+          drawTool("text", "Text on page", <Type aria-hidden="true" size={20} />),
         ]
       : []),
     ...(showFeedback
@@ -1982,7 +1982,7 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
           {
             id: "refresh",
             label: "Refresh notes",
-            icon: <RefreshCcw aria-hidden="true" size={16} />,
+            icon: <RefreshCw aria-hidden="true" size={20} />,
             disabled: feedback.busy || feedbackPointing.pointing,
             onPress: () => void feedback.refresh(),
             group: "notes",
@@ -2000,7 +2000,7 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
             id: "end",
             label: drawing ? "Discard the drawing" : "Cancel",
             hint: armed ? undefined : "Nothing is armed",
-            icon: <X aria-hidden="true" size={16} />,
+            icon: <X aria-hidden="true" size={20} />,
             disabled: !armed,
             onPress: () => {
               if (feedbackPointing.pointing) feedbackPointing.toggle();
@@ -2077,13 +2077,14 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
                   title: "Use the page yourself. The agent can take it back when it needs it",
                 } as const)
               : undefined;
-  const holdIcon = (hold: "hand-back" | "take-over" | "reclaim") =>
+  // 16 in the more menu's rows; 20 on the toolbar, whose buttons are 28px.
+  const holdIcon = (hold: "hand-back" | "take-over" | "reclaim", size: 16 | 20 = 16) =>
     hold === "hand-back" ? (
-      <Undo2 aria-hidden="true" size={16} />
+      <Undo2 aria-hidden="true" size={size} />
     ) : hold === "reclaim" ? (
-      <Laptop aria-hidden="true" size={16} />
+      <HostTower aria-hidden="true" size={size} />
     ) : (
-      <Hand aria-hidden="true" size={16} />
+      <Hand aria-hidden="true" size={size} />
     );
   const showStatus =
     activeContext ||
@@ -2234,7 +2235,7 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
       ? [
           {
             description: agentNote.message,
-            icon: <Globe2 aria-hidden="true" size={16} />,
+            icon: <Globe aria-hidden="true" size={16} />,
             label: agentNote.remedy,
             value: "recover",
           },
@@ -2526,19 +2527,17 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
           disabled={!nativeContext || !nativeState?.canGoBack}
           label="Back"
           onClick={() => nativeCommand("back")}
-          size="icon-sm"
           type="button"
         >
-          <ArrowLeft aria-hidden="true" size={14} />
+          <ArrowLeft aria-hidden="true" size={20} />
         </OctantIconButton>
         <OctantIconButton
           disabled={!nativeContext || !nativeState?.canGoForward}
           label="Forward"
           onClick={() => nativeCommand("forward")}
-          size="icon-sm"
           type="button"
         >
-          <ArrowRight aria-hidden="true" size={14} />
+          <ArrowRight aria-hidden="true" size={20} />
         </OctantIconButton>
         <OctantIconButton
           disabled={!activeContext}
@@ -2554,13 +2553,12 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
               }
             }
           }}
-          size="icon-sm"
           type="button"
         >
           {nativeState?.loading ? (
-            <X aria-hidden="true" size={14} />
+            <X aria-hidden="true" size={20} />
           ) : (
-            <RotateCw aria-hidden="true" size={14} />
+            <RotateCw aria-hidden="true" size={20} />
           )}
         </OctantIconButton>
         <div className="browser-workspace__field">
@@ -2572,9 +2570,9 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
               title={secureAddress ? "Secure HTTPS connection" : "HTTP connection is not secure"}
             >
               {secureAddress ? (
-                <LockKeyhole aria-hidden="true" size={14} />
+                <Lock aria-hidden="true" size={16} />
               ) : (
-                <Globe2 aria-hidden="true" size={14} />
+                <Globe aria-hidden="true" size={16} />
               )}
             </span>
           )}
@@ -2634,9 +2632,9 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
             title={statusText}
           >
             {nativeState?.loading || agentDriving ? (
-              <OctantSpinner />
+              <OctantSpinner size={20} />
             ) : (
-              <Eye aria-hidden="true" size={16} />
+              <Eye aria-hidden="true" size={20} />
             )}
           </span>
         )}
@@ -2650,7 +2648,7 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
             title={holdAction.title}
             type="button"
           >
-            {holdIcon(holdAction.hold)}
+            {holdIcon(holdAction.hold, 20)}
           </OctantIconButton>
         )}
         {!showsTrailing("extensions") ? null : (
@@ -2712,7 +2710,7 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
                 moreShift.current = false;
               }}
               selectionMode="action"
-              trigger={<Ellipsis aria-hidden="true" size={14} />}
+              trigger={<Ellipsis aria-hidden="true" size={20} />}
               triggerClassName={`${octantButtonClassName({ variant: "ghost", size: "icon-sm" })} shell-icon-button`}
               triggerLabel="More Browser actions"
               triggerTitle="More Browser actions"
@@ -2861,7 +2859,7 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
                 <section aria-label="Recent pages" className="browser-workspace__local">
                   <header className="browser-workspace__local-header">
                     <h2>
-                      <History aria-hidden="true" size={14} />
+                      <History aria-hidden="true" size={16} />
                       <span>Recently used</span>
                     </h2>
                   </header>
@@ -2891,10 +2889,10 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
                               <span className="browser-workspace__item-icon" aria-hidden="true">
                                 <PageFavicon
                                   fallback={
-                                    <Globe2
+                                    <Globe
                                       aria-hidden="true"
                                       className="browser-workspace__recent-icon"
-                                      size={14}
+                                      size={16}
                                     />
                                   }
                                   src={
@@ -2933,7 +2931,7 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
                 <section aria-label="Local servers" className="browser-workspace__local">
                   <header className="browser-workspace__local-header">
                     <h2>
-                      <Radio aria-hidden="true" size={14} />
+                      <Radio aria-hidden="true" size={16} />
                       <span>Local servers</span>
                     </h2>
                     <OctantButton
@@ -2943,7 +2941,7 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
                       type="button"
                       variant="ghost"
                     >
-                      <RotateCw aria-hidden="true" size={14} />
+                      <RotateCw aria-hidden="true" size={16} />
                     </OctantButton>
                   </header>
                   <ul aria-label="Running servers" className="browser-workspace__servers">
@@ -2962,10 +2960,10 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
                           >
                             <span className="browser-workspace__server">
                               <span className="browser-workspace__item-icon" aria-hidden="true">
-                                <SquareTerminal
+                                <Terminal
                                   aria-hidden="true"
                                   className="browser-workspace__recent-icon"
-                                  size={14}
+                                  size={16}
                                 />
                               </span>
                               <span className="browser-workspace__server-text">

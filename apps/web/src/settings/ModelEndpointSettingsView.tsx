@@ -465,7 +465,7 @@ export function ModelEndpointSettingsView(props: ModelEndpointSettingsViewProps)
             type="button"
             variant="ghost"
           >
-            <Plus aria-hidden="true" size={14} />
+            <Plus aria-hidden="true" size={16} />
             Add endpoint
           </OctantButton>
         }

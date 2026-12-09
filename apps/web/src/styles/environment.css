@@ -276,7 +276,7 @@
   }
 }
 
-/* The summary ends where the rows' own values end: past the 14px slot their
+/* The summary ends where the rows' own values end: past the 16px slot their
    trailing chevron takes and the gap before it. */
 .environment-card__summary {
   display: inline-flex;
@@ -284,7 +284,7 @@
   align-items: center;
   gap: var(--oct-space-2);
   margin-inline-start: auto;
-  padding-inline-end: calc(var(--oct-icon-sm) + var(--oct-space-2));
+  padding-inline-end: calc(var(--oct-icon-md) + var(--oct-space-2));
   color: var(--oct-meta);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
@@ -398,8 +398,8 @@ button.environment-link:active {
 .environment-group__chevron,
 .environment-row__trailing {
   flex: none;
-  width: var(--oct-icon-sm);
-  height: var(--oct-icon-sm);
+  width: var(--oct-icon-md);
+  height: var(--oct-icon-md);
   color: var(--oct-muted);
   opacity: 0;
   transition: transform var(--oct-motion-fast) ease;
@@ -425,7 +425,7 @@ button.environment-link:hover .environment-row__trailing {
 }
 
 .environment-group__header--static::after {
-  width: var(--oct-icon-sm);
+  width: var(--oct-icon-md);
   flex: none;
   content: "";
 }
@@ -467,7 +467,7 @@ button.environment-link:hover .environment-row__trailing {
    the summary beside it ends on the value edge every row ends on. Beside the
    chevron's own slot it stood 3px right of that column and pushed
    "1 automation" 32px left of the values above and below (seen 2026-11-29).
-   The 24px trigger is centred on the 14px column, so its end inset and the
+   The 24px trigger is centred on the 16px column, so its end inset and the
    header's are each the row inset or gap less half the difference. The hover
    chevron gives way to the action; the hover fill still says the row opens. */
 .environment-group__head:has(> .environment-group__head-action .environment-menu-trigger) {
@@ -476,7 +476,7 @@ button.environment-link:hover .environment-row__trailing {
 
 .environment-group__head:has(> .environment-group__head-action .environment-menu-trigger)
   > .environment-group__header {
-  padding-inline-end: calc(var(--oct-space-2) - (var(--oct-space-6) - var(--oct-icon-sm)) / 2);
+  padding-inline-end: calc(var(--oct-space-2) - (var(--oct-space-6) - var(--oct-icon-md)) / 2);
 }
 
 .environment-group__head:has(> .environment-group__head-action .environment-menu-trigger)
@@ -486,7 +486,7 @@ button.environment-link:hover .environment-row__trailing {
 
 .environment-group__head-action:has(.environment-menu-trigger) {
   padding-inline-end: calc(
-    var(--environment-row-inset) - (var(--oct-space-6) - var(--oct-icon-sm)) / 2
+    var(--environment-row-inset) - (var(--oct-space-6) - var(--oct-icon-md)) / 2
   );
 }
 
@@ -494,7 +494,7 @@ button.environment-link:hover .environment-row__trailing {
    anything, so every value ends on one edge. Without it a row with nothing to
    open ("Main folder", Computer use's "None") ended 22px past the others. */
 .environment-row:not(:has(> .environment-row__trailing, > .environment-row__action))::after {
-  width: var(--oct-icon-sm);
+  width: var(--oct-icon-md);
   flex: none;
   content: "";
 }

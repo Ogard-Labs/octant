@@ -85,7 +85,7 @@ export function HomeWidgetGallery(props: HomeWidgetGalleryProps) {
         />
       </header>
       <div className="home-gallery__search">
-        <Search aria-hidden="true" className="home-gallery__search-glyph" size={14} />
+        <Search aria-hidden="true" className="home-gallery__search-glyph" size={16} />
         <OctantInput
           aria-label="Search widgets"
           className="home-gallery__search-field"

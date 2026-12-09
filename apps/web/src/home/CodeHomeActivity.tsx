@@ -22,6 +22,7 @@ import { OctantButton, octantButtonClassName } from "../ui/base/OctantButton";
 import { OctantDialog } from "../ui/base/OctantDialog";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
 import { OctantSwitch } from "../ui/base/OctantSwitch";
+import { X } from "../ui/icons";
 import { ActivityRangeField, activityRangeLabel } from "./ActivityRangeField";
 import {
   HOME_COUNT_CAPTIONS,
@@ -639,7 +640,7 @@ function ActivityRecordsDialog(props: {
           type="button"
           variant="ghost"
         >
-          ×
+          <X aria-hidden="true" size={20} />
         </OctantButton>
       </div>
       {props.input.card === "runs" && finished !== undefined ? (

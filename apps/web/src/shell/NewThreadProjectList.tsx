@@ -11,7 +11,7 @@ import {
   OctantListboxOption,
   useOctantListbox,
 } from "../ui/base/OctantListbox";
-import { CircleDashed, CornerDownLeft, Plus, Search } from "../ui/icons";
+import { CircleDashed, Plus, Search } from "../ui/icons";
 
 /** One Project New thread can start in: its name, the computer it is on and its folder. */
 export interface NewThreadProjectChoice {
@@ -159,7 +159,7 @@ export function NewThreadProjectList(props: NewThreadProjectListProps) {
       popupId="new-thread-projects-dialog"
     >
       <div className="command-palette__field">
-        <Search aria-hidden="true" size={14} />
+        <Search aria-hidden="true" size={16} />
         <OctantListboxInput
           activeDescendantId={active >= 0 && rows.length > 0 ? optionId(active) : undefined}
           aria-label="Search Projects"
@@ -260,7 +260,7 @@ export function NewThreadProjectList(props: NewThreadProjectListProps) {
                   className="command-palette__result-hint"
                   data-visible={index === active}
                 >
-                  <CornerDownLeft aria-hidden="true" size={12} />
+                  <span>Enter</span>
                 </span>
               </span>
             </OctantListboxOption>

@@ -6,7 +6,7 @@ import type {
   ProjectTerminalResult,
   ProjectTerminalView,
 } from "@octant/contracts/project-terminals";
-import { MoreHorizontal } from "../ui/icons";
+import { Ellipsis } from "../ui/icons";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useProjectFileView } from "../code/projectFileView";
 import { useTerminalEditor } from "../code/terminalEditor";
@@ -400,7 +400,7 @@ export function ZenProjectTerminalCard(props: ZenProjectTerminalCardProps) {
               else void stop();
             }}
             selectionMode="action"
-            trigger={<MoreHorizontal aria-hidden="true" size={16} />}
+            trigger={<Ellipsis aria-hidden="true" size={16} />}
             triggerClassName="code-terminal-pane__actions-trigger"
             triggerLabel="More terminal actions"
             value="stop"

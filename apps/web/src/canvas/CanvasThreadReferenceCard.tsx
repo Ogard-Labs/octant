@@ -152,7 +152,7 @@ export function CanvasThreadReferenceCard({
             type="button"
             variant="ghost"
           >
-            <RotateCcw aria-hidden="true" size={14} />
+            <RotateCcw aria-hidden="true" size={16} />
           </OctantButton>
         </OctantTooltip>
       )}
@@ -167,7 +167,7 @@ export function CanvasThreadReferenceCard({
             type="button"
             variant="ghost"
           >
-            <Maximize2 aria-hidden="true" size={14} />
+            <Maximize2 aria-hidden="true" size={16} />
           </OctantButton>
         </OctantTooltip>
       )}

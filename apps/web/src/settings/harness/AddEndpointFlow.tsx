@@ -14,7 +14,7 @@ import {
   type NativeHarnessClient,
 } from "@octant/client-runtime/native-harness-client";
 import { ollamaAddressWarning } from "@octant/domain";
-import { Cloud, Globe, MessagesSquare, X } from "../../ui/icons";
+import { Cloud, Link, MessagesSquare, X } from "../../ui/icons";
 import {
   useEffect,
   useId,
@@ -316,7 +316,7 @@ function KindMark(props: { readonly kind: EndpointKind }) {
   return (
     <span aria-hidden="true" className="endpoint-mark">
       {props.kind === "openai-compatible" ? (
-        <Globe size={16} />
+        <Link size={16} />
       ) : props.kind === "amazon-bedrock" ? (
         <Cloud size={16} />
       ) : props.kind === "anthropic-compatible" ? (

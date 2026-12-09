@@ -24,7 +24,8 @@ import { threadRowActivity, type ChatThreadNavigationItem } from "../shell/navig
 import { describePullRequestSummary } from "../threadBoard/ThreadBoardPullRequestSummaries";
 import { pullRequestIdentityIsAddressable } from "../threadBoard/githubPullRequestUrl";
 import { OctantButton, OctantIconButton } from "../ui/base/OctantButton";
-import { CircleCheck, CircleDot, Cpu, ExternalLink, GitBranch, GitFork } from "../ui/icons";
+import { CircleCheck, CircleDot, Cpu, ExternalLink, GitFork } from "../ui/icons";
+import { CheckoutGlyph } from "./CheckoutGlyph";
 import { useContext, type ReactNode } from "react";
 import { ProjectMark } from "./ProjectMark";
 import { SidebarRequestActions } from "./SidebarRequestActions";
@@ -106,7 +107,7 @@ function threadLiveFact(thread: ChatThreadNavigationItem):
         ? liveStepLine({ kind: "waiting", reason: thread.awaitingKind }).text
         : undefined;
   return {
-    mark: <StatusGlyph glyph={state.glyph} size={14} />,
+    mark: <StatusGlyph glyph={state.glyph} size={16} />,
     status: state.status,
     label: state.text,
     ...(step === undefined ? {} : { step }),
@@ -138,7 +139,7 @@ function threadRowFacts(props: {
   }
   if (props.thread.checkoutChip !== undefined) {
     facts.push({
-      mark: <GitBranch aria-hidden="true" size={14} />,
+      mark: <CheckoutGlyph checkout={props.thread.checkoutChip} />,
       key: "checkout",
       label: props.thread.checkoutChip.label,
     });
@@ -148,12 +149,12 @@ function threadRowFacts(props: {
     facts.push({
       mark:
         props.thread.provider === undefined ? (
-          <Cpu aria-hidden="true" size={14} />
+          <Cpu aria-hidden="true" size={16} />
         ) : (
           <ProviderGlyph
             displayName={props.thread.provider.displayName}
             driverKind={props.thread.provider.driverKind}
-            size={14}
+            size={16}
           />
         ),
       key: "provider",
@@ -162,13 +163,13 @@ function threadRowFacts(props: {
   }
   if (props.lineageParentTitle !== undefined) {
     facts.push({
-      mark: <GitFork aria-hidden="true" size={14} />,
+      mark: <GitFork aria-hidden="true" size={16} />,
       key: "lineage",
       label: `Forked from ${props.lineageParentTitle}`,
     });
   } else if (props.thread.lineageParentThreadId !== undefined) {
     facts.push({
-      mark: <GitFork aria-hidden="true" size={14} />,
+      mark: <GitFork aria-hidden="true" size={16} />,
       key: "lineage",
       label: "Forked from a thread no longer available",
     });
@@ -244,7 +245,7 @@ function ThreadRowPullRequests(props: {
           const reference = (
             <>
               <span className="thread-row-info-card__pr-state" data-pr-state={mark.tone}>
-                <mark.Icon aria-hidden="true" size={14} />
+                <mark.Icon aria-hidden="true" size={16} />
               </span>
               {/* The dot's slot is kept on every line so numbers align down
                   the list whether or not a pull request still has checks. */}
@@ -334,7 +335,7 @@ function ThreadRowPullRequests(props: {
                   type="button"
                   variant="bare"
                 >
-                  <ExternalLink aria-hidden="true" size={14} />
+                  <ExternalLink aria-hidden="true" size={16} />
                 </OctantIconButton>
               )}
             </>
@@ -419,7 +420,7 @@ function ThreadRowIssueList(props: {
                 title={line.name}
               >
                 <span className="thread-row-info-card__pr-state" data-pr-state={state}>
-                  <Icon aria-hidden="true" size={14} />
+                  <Icon aria-hidden="true" size={16} />
                 </span>
                 <span className="thread-row-info-card__pr-number">{reference}</span>
                 {line.kind === "linked" ? null : (

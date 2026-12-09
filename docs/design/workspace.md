@@ -3997,9 +3997,10 @@ maintainer request, 2026-11-25). The sidebar keeps its two-row head (the filter
 field and New thread; then the Project scope, the view-and-filter control and the
 mode switch, [DESIGN.md: Window frame](../../DESIGN.md#window-frame)) and the
 threads; its profile row is not drawn beside the rail, whose account face is
-the same control, so nothing is offered twice. Rail icons are 18px on a 36px squircle face (20px for Project icons),
-larger than the 16px of a row's icon, which has a label beside it, with 8px
-between faces for crisp spacing (maintainer request, 2026-12-07). A
+the same control, so nothing is offered twice. Rail icons are 24px drawings shown 1:1 on a 36px squircle face (20px for Project icons),
+Regular at rest and Filled when selected, larger than the 16px of a row's icon,
+which has a label beside it; the mode tray's faces draw at 16px. Faces sit 8px
+apart for crisp spacing (maintainer request, 2026-12-07). A
 selected place keeps its glyph and takes the
 face's fill, a subtle inset hairline, and the primary ink; a count is a small filled badge tucked inside the face's
 upper trailing corner (14px tall, `--oct-text-2xs`, tabular figures, 99+ past
@@ -4008,12 +4009,11 @@ with the digits in the ground's colour, a 2px ring of the ground and no border. 
 numeral of 2026-11-28, whose two digits were drawn across the glyph's own
 strokes ("32" over the Inbox tray, maintainer request, 2026-11-30); every rail control names itself in its accessible name and in a
 label that opens beside the rail on hover or keyboard focus. Destinations
-have their own marks: Inbox a tray, Running a spinner, To review a checked
-clipboard, Done today a double check, Board a kanban, Issues the issue dot,
-Pull requests the pull-request arrow, Linear a checklist, Projects stacked
-folders, Agents a bot, Automations a calendar clock, Artifacts layers, Image
-generator images, and Plugins blocks.
-To-dos is a circle whose check runs out past it, so it does not read as the
+have their own marks: Inbox a tray, Running a play circle, To review an eye,
+Done today a ticked circle, Board a kanban, Issues and Linear the ticket, Pull
+requests the pull-request mark, Projects stacked folders, Agents a bot,
+Automations a calendar clock, Artifacts layers, Image generator images, and
+Plugins a puzzle piece. To-dos is a checked box, so it does not read as the
 ticked circle of Done today ([To-dos](todos.md#the-to-dos-destination)).
 
 **Sidebar header width.** The mode tray never shrinks. Where the sidebar header

@@ -142,7 +142,7 @@ export function SelectionThreadSurface(props: {
         items={quote.map(({ label }) => ({
           value: label,
           label,
-          icon: <MessageSquarePlus size={14} />,
+          icon: <MessageSquarePlus size={16} />,
           disabled: menuText === "",
         }))}
         onValueChange={(value) =>

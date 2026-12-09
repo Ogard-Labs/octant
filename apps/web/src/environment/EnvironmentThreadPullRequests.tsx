@@ -14,7 +14,7 @@ import { CHECK_PRESENTATION, REVIEW_PRESENTATION } from "@octant/theme/status-pr
 import { pullRequestStateMark } from "../code/pullRequestState";
 import { stackJoin, stackPlaceSentence, stackPlaceWords, type StackJoin } from "../code/stackPlace";
 import { githubPullRequestUrl } from "../threadBoard/githubPullRequestUrl";
-import { ArrowUpRight, MoreHorizontal } from "../ui/icons";
+import { ArrowUpRight, Ellipsis } from "../ui/icons";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantMenu } from "../ui/base/OctantMenu";
 
@@ -458,7 +458,7 @@ function ThreadPullRequestRow(props: {
               else if (value === "copy" && url !== undefined) void copyText(url);
             }}
             selectionMode="action"
-            trigger={<MoreHorizontal aria-hidden="true" size={16} />}
+            trigger={<Ellipsis aria-hidden="true" size={16} />}
             triggerClassName="environment-menu-trigger"
             triggerLabel={`More for pull request #${number}`}
             value=""

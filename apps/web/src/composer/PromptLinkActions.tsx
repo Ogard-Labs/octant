@@ -75,7 +75,7 @@ export function usePromptLinkActions(binding: ComposerStashBinding): {
   function action(label: string, input: PromptLinkInput) {
     return {
       label,
-      icon: <Link size={14} />,
+      icon: <Link size={16} />,
       disabled: input.words.trim().length === 0,
       onSelect: () => void copy(input),
     };

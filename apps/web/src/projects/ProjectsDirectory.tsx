@@ -2,7 +2,7 @@ import "../styles/surface-table.css";
 import "../styles/projects-directory.css";
 import { OctantEmpty } from "../ui/base/OctantEmpty";
 import type { ProjectAvailability, ProjectId, ProjectSummary } from "@octant/contracts/projects";
-import { FolderGit2, FolderPlus, PanelLeftClose, Plus, Search } from "../ui/icons";
+import { Folder, FolderPlus, PanelLeftClose, Plus, Search } from "../ui/icons";
 import { useDeferredValue, useState } from "react";
 import { homeRelativePath } from "../lib/homeRelativePath";
 import { Surface, SurfaceHeader } from "../surface/SurfaceHeader";
@@ -61,13 +61,13 @@ export function ProjectsDirectory(props: ProjectsDirectoryProps) {
             type="button"
             variant="outline"
           >
-            <FolderGit2 aria-hidden="true" size={12} />
+            <Folder aria-hidden="true" size={16} />
             Clone repositories
           </OctantButton>
         )}
         {props.onAddProject === undefined ? null : (
           <OctantButton onClick={props.onAddProject} size="sm" type="button" variant="solid">
-            <Plus aria-hidden="true" size={12} />
+            <Plus aria-hidden="true" size={16} />
             Add Project
           </OctantButton>
         )}
@@ -134,7 +134,7 @@ export function ProjectsDirectory(props: ProjectsDirectoryProps) {
       {props.projects.length === 0 ? null : (
         <div className="surface-toolbar surface-toolbar--table">
           <label className="surface-toolbar__search">
-            <Search aria-hidden="true" size={14} />
+            <Search aria-hidden="true" size={16} />
             <span className="sr-only">Search Projects</span>
             <OctantInput
               aria-label="Search Projects"

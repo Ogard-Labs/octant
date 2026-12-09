@@ -80,7 +80,7 @@ export interface SidebarRailProps {
 }
 
 const TILE_RAIL: Readonly<
-  Record<SidebarTileId, { readonly label: string; readonly icon: IconComponent }>
+  Record<SidebarTileId, { readonly label: string; readonly icon: IconComponent<16 | 20 | 24> }>
 > = {
   inbox: { label: "Inbox", icon: TILE_ICONS.inbox },
   running: { label: "Running", icon: TILE_ICONS.running },
@@ -262,6 +262,7 @@ export function SidebarRail(props: SidebarRailProps) {
                 <RailButton
                   active={mode === activeMode}
                   icon={iconForVisibleMode(mode, false)}
+                  inTray
                   key={mode}
                   label={modeLabels[mode]}
                   onSelect={() => {
@@ -347,7 +348,12 @@ function RailDivider() {
  */
 function RailButton(props: {
   readonly label: string;
-  readonly icon?: IconComponent;
+  readonly icon?: IconComponent<16 | 24>;
+  /**
+   * A segment of the mode tray, whose 24px face draws the 16px glyph; the
+   * tray's own fill says which mode is on.
+   */
+  readonly inTray?: boolean;
   readonly badge?: number;
   readonly active?: boolean;
   /** For a control that opens and closes a panel: whether it is open. */
@@ -383,13 +389,15 @@ function RailButton(props: {
         variant="rail"
       >
         <span aria-hidden="true" className="sidebar-rail__face">
-          {/* Render rail glyphs 1:1 at 18px and step the active or expanded
-              destination up to the selected stroke weight so the current place
-              reads cleanly against resting rail marks. */}
-          {Icon === undefined ? null : (
+          {/* Rail glyphs are the family's 24px drawings, shown 1:1 in the
+              36px face: Regular at rest, Filled for the current or open
+              destination, so the place you are on reads as a solid shape. */}
+          {Icon === undefined ? null : props.inTray === true ? (
+            <Icon size={16} />
+          ) : (
             <Icon
-              size={18}
-              {...(props.active === true || props.expanded === true ? { weight: "fill" } : {})}
+              size={24}
+              weight={props.active === true || props.expanded === true ? "fill" : "regular"}
             />
           )}
           {props.children}

@@ -12,12 +12,12 @@ import type { WorktreeRemoteFacts } from "@octant/domain/code-worktree-source-po
 import {
   ArrowUpRight,
   GitBranch,
-  GitCompare,
   GitPullRequest,
   ListChecks,
   Pin,
   PinOff,
   RefreshCw,
+  ReviewDiff,
   Terminal,
 } from "../ui/icons";
 import { Fragment, useContext, useEffect, useRef, useState } from "react";
@@ -205,7 +205,7 @@ export function CodeOverview(props: CodeOverviewProps) {
 
         <div className="code-overview__signals">
           <article className="code-overview__signal">
-            <GitCompare aria-hidden="true" size={16} />
+            <ReviewDiff aria-hidden="true" size={16} />
             <div>
               <span>Changes</span>
               <strong>Review checkout changes</strong>
@@ -239,9 +239,9 @@ export function CodeOverview(props: CodeOverviewProps) {
               type="button"
               variant="secondary"
             >
-              <GitCompare aria-hidden="true" size={14} />
+              <ReviewDiff aria-hidden="true" size={16} />
               <span>View changes</span>
-              <ArrowUpRight aria-hidden="true" className="code-overview__action-arrow" size={14} />
+              <ArrowUpRight aria-hidden="true" className="code-overview__action-arrow" size={16} />
             </OctantButton>
           )}
           {props.onOpenSurface === undefined ? null : (
@@ -252,12 +252,12 @@ export function CodeOverview(props: CodeOverviewProps) {
                 type="button"
                 variant="secondary"
               >
-                <Terminal aria-hidden="true" size={14} />
+                <Terminal aria-hidden="true" size={16} />
                 <span>Open terminal</span>
                 <ArrowUpRight
                   aria-hidden="true"
                   className="code-overview__action-arrow"
-                  size={14}
+                  size={16}
                 />
               </OctantButton>
               <OctantButton
@@ -266,12 +266,12 @@ export function CodeOverview(props: CodeOverviewProps) {
                 type="button"
                 variant="secondary"
               >
-                <GitBranch aria-hidden="true" size={14} />
+                <GitBranch aria-hidden="true" size={16} />
                 <span>Open Git delivery</span>
                 <ArrowUpRight
                   aria-hidden="true"
                   className="code-overview__action-arrow"
-                  size={14}
+                  size={16}
                 />
               </OctantButton>
               <OctantButton
@@ -280,12 +280,12 @@ export function CodeOverview(props: CodeOverviewProps) {
                 type="button"
                 variant="secondary"
               >
-                <GitPullRequest aria-hidden="true" size={14} />
+                <GitPullRequest aria-hidden="true" size={16} />
                 <span>Open pull request</span>
                 <ArrowUpRight
                   aria-hidden="true"
                   className="code-overview__action-arrow"
-                  size={14}
+                  size={16}
                 />
               </OctantButton>
             </>
@@ -533,7 +533,7 @@ function CodeProjectSessions(props: {
         <OctantAlert
           action={
             <OctantButton onClick={props.onRetry} type="button" variant="secondary">
-              <RefreshCw aria-hidden="true" size={14} /> Retry
+              <RefreshCw aria-hidden="true" size={16} /> Retry
             </OctantButton>
           }
           className="code-project-overview__state"
@@ -648,9 +648,9 @@ function CodeProjectThreadRow(props: {
               variant="ghost"
             >
               {pinned ? (
-                <PinOff aria-hidden="true" size={14} />
+                <PinOff aria-hidden="true" size={16} />
               ) : (
-                <Pin aria-hidden="true" size={14} />
+                <Pin aria-hidden="true" size={16} />
               )}
             </OctantButton>
           )}

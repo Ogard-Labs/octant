@@ -91,7 +91,7 @@ export function ComposerAttachButton(props: ComposerAttachButtonProps) {
             actions={threadActions}
             items={[
               {
-                icon: <FolderOpen aria-hidden="true" size={14} />,
+                icon: <FolderOpen aria-hidden="true" size={16} />,
                 label: "Choose file…",
                 value: "file",
               },
@@ -99,7 +99,7 @@ export function ComposerAttachButton(props: ComposerAttachButtonProps) {
                 ? []
                 : [
                     {
-                      icon: <Camera aria-hidden="true" size={14} />,
+                      icon: <Camera aria-hidden="true" size={16} />,
                       label: "Capture window…",
                       value: "capture-window",
                     },

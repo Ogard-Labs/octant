@@ -1,7 +1,7 @@
 import {
   ArrowUpRight,
   MousePointer2,
-  Pencil,
+  PenLine,
   Redo2,
   Square,
   Trash2,
@@ -24,11 +24,11 @@ const TOOLS: ReadonlyArray<{
   readonly label: string;
   readonly icon: ReactNode;
 }> = [
-  { id: "select", label: "Select", icon: <MousePointer2 aria-hidden="true" size={16} /> },
-  { id: "pen", label: "Pen", icon: <Pencil aria-hidden="true" size={16} /> },
-  { id: "box", label: "Box", icon: <Square aria-hidden="true" size={16} /> },
-  { id: "arrow", label: "Arrow", icon: <ArrowUpRight aria-hidden="true" size={16} /> },
-  { id: "text", label: "Text", icon: <Type aria-hidden="true" size={16} /> },
+  { id: "select", label: "Select", icon: <MousePointer2 aria-hidden="true" size={20} /> },
+  { id: "pen", label: "Pen", icon: <PenLine aria-hidden="true" size={20} /> },
+  { id: "box", label: "Box", icon: <Square aria-hidden="true" size={20} /> },
+  { id: "arrow", label: "Arrow", icon: <ArrowUpRight aria-hidden="true" size={20} /> },
+  { id: "text", label: "Text", icon: <Type aria-hidden="true" size={20} /> },
 ];
 
 export interface BrowserMarkupBarProps {
@@ -152,7 +152,7 @@ export function BrowserMarkupBar(props: BrowserMarkupBarProps) {
           type="button"
           variant="bare"
         >
-          <Undo2 aria-hidden="true" size={16} />
+          <Undo2 aria-hidden="true" size={20} />
         </OctantButton>
         <OctantButton
           aria-label="Redo"
@@ -164,7 +164,7 @@ export function BrowserMarkupBar(props: BrowserMarkupBarProps) {
           type="button"
           variant="bare"
         >
-          <Redo2 aria-hidden="true" size={16} />
+          <Redo2 aria-hidden="true" size={20} />
         </OctantButton>
         <OctantButton
           aria-label="Delete"
@@ -176,7 +176,7 @@ export function BrowserMarkupBar(props: BrowserMarkupBarProps) {
           type="button"
           variant="bare"
         >
-          <Trash2 aria-hidden="true" size={16} />
+          <Trash2 aria-hidden="true" size={20} />
         </OctantButton>
       </div>
       <div className="browser-markup__group browser-markup__group--trailing">
@@ -198,7 +198,7 @@ export function BrowserMarkupBar(props: BrowserMarkupBarProps) {
           type="button"
           variant="bare"
         >
-          <X aria-hidden="true" size={16} />
+          <X aria-hidden="true" size={20} />
         </OctantButton>
       </div>
     </div>

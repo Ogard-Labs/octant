@@ -150,7 +150,7 @@ export function CodeNativeSession<Id extends string>(props: {
     return (
       <section aria-label="Thread details" className="code-native-session">
         <div className="code-native-session__row">
-          <History aria-hidden="true" size={14} className="code-native-session__icon" />
+          <History aria-hidden="true" size={16} className="code-native-session__icon" />
           <span className="code-native-session__label">
             Continues a session started outside Octant
           </span>
@@ -177,7 +177,7 @@ export function CodeNativeSession<Id extends string>(props: {
   return (
     <section aria-label="Sessions started outside Octant" className="code-native-session">
       <div className="code-native-session__row">
-        <History aria-hidden="true" size={14} className="code-native-session__icon" />
+        <History aria-hidden="true" size={16} className="code-native-session__icon" />
         <span className="code-native-session__label">
           {listed.sessions.length === 1
             ? "1 session in this folder was started outside Octant"

@@ -1264,7 +1264,7 @@ export function GitHubRepositoryOnboardingFlow(props: GitHubRepositoryOnboarding
                           type="button"
                           variant="ghost"
                         >
-                          <X aria-hidden="true" size={14} />
+                          <X aria-hidden="true" size={16} />
                         </OctantButton>
                       </div>
                       <div className="github-bulk__item-controls">
@@ -1294,7 +1294,7 @@ export function GitHubRepositoryOnboardingFlow(props: GitHubRepositoryOnboarding
                               type="button"
                               variant="outline"
                             >
-                              <FolderOpen aria-hidden="true" size={12} />
+                              <FolderOpen aria-hidden="true" size={16} />
                               <span>{targetLabel}</span>
                             </OctantButton>
                             {activeNamedFolders

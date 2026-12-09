@@ -7,14 +7,14 @@ import type {
 } from "@octant/contracts";
 import {
   CircleAlert,
+  CircleCheck,
   CircleHelp,
   Copy,
   Ellipsis,
   ExternalLink,
-  Globe2,
   Radio,
   ShieldAlert,
-  Square,
+  Stop,
 } from "../ui/icons";
 import { useEffect, useState } from "react";
 import { OctantButton } from "../ui/base/OctantButton";
@@ -104,7 +104,7 @@ export function LocalServersGroup(props: LocalServersGroupProps) {
     <div aria-label="Local servers" className="local-servers">
       {props.controller.failure === undefined ? null : (
         <OctantAlert className="local-servers__error" tone="danger">
-          <ShieldAlert aria-hidden="true" size={16} />
+          <CircleAlert aria-hidden="true" size={16} />
           {props.controller.failure.message}
         </OctantAlert>
       )}
@@ -245,7 +245,7 @@ function LocalServerRow(props: {
           {urls.length > 1 ? ` · ${String(urls.length)} addresses` : ""}
         </span>
         <span className="local-servers__meta">
-          <HealthIcon aria-hidden="true" size={14} />
+          <HealthIcon aria-hidden="true" size={16} />
           {health.label}
         </span>
       </div>
@@ -271,7 +271,7 @@ function LocalServerRow(props: {
             type="button"
             variant="ghost"
           >
-            <ExternalLink aria-hidden="true" size={14} />
+            <ExternalLink aria-hidden="true" size={16} />
             <span>Open</span>
           </OctantButton>
         ) : null}
@@ -285,7 +285,7 @@ function LocalServerRow(props: {
             title="Server details"
             trigger={
               <>
-                <Ellipsis aria-hidden="true" size={14} />
+                <Ellipsis aria-hidden="true" size={16} />
                 <span>More</span>
               </>
             }
@@ -294,7 +294,7 @@ function LocalServerRow(props: {
             triggerVariant="ghost"
           >
             <div className="local-servers__details">
-              <Radio aria-hidden="true" size={14} />
+              <Radio aria-hidden="true" size={16} />
               {bindScopeLabel(props.group.listeners)}
             </div>
             <div className="local-servers__details">{startSourceLabel(listener)}</div>
@@ -310,7 +310,7 @@ function LocalServerRow(props: {
               className="local-servers__more"
               aria-label={`More actions for ${name} on port ${String(listener.port)}`}
             >
-              <Ellipsis aria-hidden="true" size={14} />
+              <Ellipsis aria-hidden="true" size={16} />
               <span>More</span>
             </OctantMenuTrigger>
             <OctantMenuPortal>
@@ -335,13 +335,13 @@ function LocalServerRow(props: {
                         })()
                       }
                     >
-                      <Copy aria-hidden="true" size={14} />
+                      <Copy aria-hidden="true" size={16} />
                       <span>{urls.length === 1 ? "Copy URL" : `Copy ${url}`}</span>
                     </OctantMenuItem>
                   ))}
                   <OctantMenuGroup>
                     <OctantMenuGroupLabel className="local-servers__details">
-                      <Radio aria-hidden="true" size={14} />
+                      <Radio aria-hidden="true" size={16} />
                       {bindScopeLabel(props.group.listeners)}
                     </OctantMenuGroupLabel>
                     <OctantMenuGroupLabel className="local-servers__details">
@@ -382,12 +382,12 @@ function LocalServerRow(props: {
             type="button"
             variant="ghost"
           >
-            <Square aria-hidden="true" size={14} />
+            <Stop aria-hidden="true" size={16} weight="fill" />
             <span>Stop</span>
           </OctantButton>
         ) : (
           <span className="local-servers__stop-unavailable">
-            <ShieldAlert aria-hidden="true" size={14} />
+            <ShieldAlert aria-hidden="true" size={16} />
             {listener.stop.reason}
           </span>
         )}
@@ -428,7 +428,7 @@ function bindScopeLabel(listeners: ReadonlyArray<LocalServerListener>): string {
 function healthPresentation(listener: LocalServerListener) {
   switch (listener.health) {
     case "listening":
-      return { icon: Globe2, label: "Listening" };
+      return { icon: CircleCheck, label: "Listening" };
     case "unresponsive":
       return { icon: CircleAlert, label: "Alive, but not responding" };
     case "unknown":

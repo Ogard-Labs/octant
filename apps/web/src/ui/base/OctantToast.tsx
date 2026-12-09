@@ -92,7 +92,7 @@ export function OctantToast({
         size="icon-sm"
         type="button"
       >
-        <X aria-hidden="true" size={14} />
+        <X aria-hidden="true" size={16} />
       </OctantIconButton>
     </div>
   );

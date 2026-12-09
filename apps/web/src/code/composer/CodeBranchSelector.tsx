@@ -104,7 +104,7 @@ export function CodeBranchSelector(props: CodeBranchSelectorProps) {
           </>
         ) : (
           <>
-            <GitBranch aria-hidden="true" size={12} />
+            <GitBranch aria-hidden="true" size={16} />
             <span className="code-branch-selector__trigger-label">{triggerLabel}</span>
             <ChevronDown aria-hidden="true" className="code-branch-selector__chevron" size={12} />
           </>
@@ -119,7 +119,7 @@ export function CodeBranchSelector(props: CodeBranchSelectorProps) {
       {...(props.disabled === undefined ? {} : { triggerDisabled: props.disabled })}
     >
       <label className="octant-popover-search code-branch-selector__search">
-        <Search aria-hidden="true" size={14} />
+        <Search aria-hidden="true" size={16} />
         <OctantInput
           aria-activedescendant={activeOptionId}
           aria-controls={listId}

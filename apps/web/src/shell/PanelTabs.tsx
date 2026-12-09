@@ -40,6 +40,7 @@ export function PanelTabStrip(props: {
         <IconButton
           className="panel-tabs__new"
           icon={Plus}
+          iconSize={20}
           label={props.newTabLabel ?? "New tab"}
           onClick={props.onNewTab}
         />

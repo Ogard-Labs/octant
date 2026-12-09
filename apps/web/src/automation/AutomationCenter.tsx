@@ -359,13 +359,13 @@ export function AutomationCenter(props: AutomationCenterProps) {
                   value: "describe",
                   label: "Describe with Octant",
                   description: "Start with the work and schedule in your own words.",
-                  icon: <Sparkles aria-hidden="true" size={14} />,
+                  icon: <Sparkles aria-hidden="true" size={16} />,
                 },
                 {
                   value: "manual",
                   label: "Create manually",
                   description: "Configure the trigger, task, environment, and approval policy.",
-                  icon: <Pencil aria-hidden="true" size={14} />,
+                  icon: <Pencil aria-hidden="true" size={16} />,
                 },
               ]}
               onValueChange={(value) => {
@@ -379,7 +379,7 @@ export function AutomationCenter(props: AutomationCenterProps) {
               selectionMode="action"
               trigger={
                 <>
-                  <Plus aria-hidden="true" size={12} />
+                  <Plus aria-hidden="true" size={16} />
                   New automation
                 </>
               }
@@ -455,7 +455,7 @@ export function AutomationCenter(props: AutomationCenterProps) {
               >
                 <label className="surface-toolbar__search automation-center__search">
                   <span className="sr-only">Search automations</span>
-                  <Search aria-hidden="true" size={14} />
+                  <Search aria-hidden="true" size={16} />
                   <OctantInput
                     onChange={(event) => controller.setSearch(event.target.value)}
                     placeholder="Search automations"

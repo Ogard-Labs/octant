@@ -32,20 +32,21 @@ import {
   CalendarClock,
   ChartNoAxesColumn,
   ChevronRight,
-  CircleDot,
   CircleX,
   Clock,
-  FolderGit2,
+  Folder,
+  Forward,
   Gauge,
   GitBranch,
-  GitBranchPlus,
   GitPullRequest,
   History,
   List,
   MessageSquare,
-  Monitor,
   Pin,
-  Server,
+  HostTower,
+  Radio,
+  Ticket,
+  X,
   type IconComponent,
 } from "../../ui/icons";
 import { homeListMetaLine } from "../homeListModel";
@@ -73,15 +74,15 @@ export const HEAD_GLYPHS: { readonly [Glyph in HomeWidgetGlyph]: IconComponent }
   "pull-request": GitPullRequest,
   clock: Clock,
   history: History,
-  issue: CircleDot,
+  issue: Ticket,
   chart: ChartNoAxesColumn,
-  server: Server,
-  computer: Monitor,
+  server: Radio,
+  computer: HostTower,
   automation: CalendarClock,
-  handover: GitBranchPlus,
+  handover: Forward,
   "check-failed": CircleX,
   list: List,
-  repository: FolderGit2,
+  repository: Folder,
   branch: GitBranch,
   pin: Pin,
 };
@@ -89,13 +90,13 @@ export const HEAD_GLYPHS: { readonly [Glyph in HomeWidgetGlyph]: IconComponent }
 const KIND_GLYPHS: { readonly [Glyph in HomeBoardKindGlyph]: IconComponent } = {
   ask: BellRing,
   thread: MessageSquare,
-  issue: CircleDot,
-  service: Server,
-  computer: Monitor,
+  issue: Ticket,
+  service: Radio,
+  computer: HostTower,
   automation: CalendarClock,
-  handover: GitBranchPlus,
+  handover: Forward,
   "check-failed": CircleX,
-  repository: FolderGit2,
+  repository: Folder,
   branch: GitBranch,
   pin: Pin,
 };
@@ -716,7 +717,7 @@ export function HomeWholeList(props: {
           type="button"
           variant="ghost"
         >
-          ×
+          <X aria-hidden="true" size={20} />
         </OctantButton>
       </div>
       {reading.status !== "ready" || reading.rows.length === 0 ? (

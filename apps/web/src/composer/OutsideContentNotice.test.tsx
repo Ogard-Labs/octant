@@ -190,6 +190,29 @@ describe("outside content notice", () => {
     expect(within(dialog).getByRole("button", { name: "Cancel" })).toBeEnabled();
   });
 
+  it("marks terminal output with the terminal glyph and a web page with the globe", async () => {
+    const client = fakeClient({
+      read: async () =>
+        stateOf({
+          sources: [
+            { sourceLabel: "web-fetch", ingestionCount: 1 },
+            { sourceLabel: "octant_terminal", ingestionCount: 1 },
+          ],
+        }),
+    }).client;
+    renderNotice(client);
+    const dialog = await openReview();
+
+    const [page, terminal] = within(
+      within(dialog).getByRole("list", { name: "Outside content this thread read" }),
+    ).getAllByRole("listitem");
+    expect(page?.querySelector(".outside-content-sources__icon")).toHaveClass("octant-icon-globe");
+    expect(terminal).toHaveTextContent("Terminal output");
+    expect(terminal?.querySelector(".outside-content-sources__icon")).toHaveClass(
+      "octant-icon-terminal",
+    );
+  });
+
   it("leaves the mark alone when the person cancels", async () => {
     const { client, clearExternalContent } = fakeClient();
     renderNotice(client);

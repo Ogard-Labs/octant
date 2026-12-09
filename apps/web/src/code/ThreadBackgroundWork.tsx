@@ -388,7 +388,7 @@ export function ThreadBackgroundWork<Id extends string>(props: {
     <section aria-label="Background work" className="thread-background-work" ref={section}>
       {shown ? (
         <div className="thread-background-work__row">
-          <Terminal aria-hidden="true" size={14} className="thread-background-work__icon" />
+          <Terminal aria-hidden="true" size={16} className="thread-background-work__icon" />
           <div className="thread-background-work__summary">
             <span className="thread-background-work__state">
               {backgroundSummary(

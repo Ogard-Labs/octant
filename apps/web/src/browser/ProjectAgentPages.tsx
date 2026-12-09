@@ -170,7 +170,7 @@ export function ProjectAgentPageView(props: ProjectAgentPageViewProps) {
             type="button"
             variant="secondary"
           >
-            <ExternalLink aria-hidden="true" size={14} />
+            <ExternalLink aria-hidden="true" size={16} />
             Open thread
           </OctantButton>
         )}

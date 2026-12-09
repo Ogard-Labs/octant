@@ -239,7 +239,7 @@ export function NavigatorPanel(props: NavigatorPanelProps) {
           {/* Navigator's face: the first bot's own mark, round as a person's
               picture is, so it reads as someone and not as a place. */}
           <span aria-hidden="true" className="navigator-panel__face">
-            <Compass size={variant === "dock" ? 14 : 16} />
+            <Compass size={16} />
           </span>
           <div className="navigator-panel__about">
             <h2>Navigator</h2>
@@ -279,7 +279,7 @@ export function NavigatorPanel(props: NavigatorPanelProps) {
               }}
               type="button"
             >
-              <Volume2 aria-hidden="true" />
+              <Volume2 aria-hidden="true" size={20} />
             </OctantIconButton>
           ) : null}
           {state.kind === "ready" ? (
@@ -291,7 +291,7 @@ export function NavigatorPanel(props: NavigatorPanelProps) {
               }
               type="button"
             >
-              <Settings aria-hidden="true" />
+              <Settings aria-hidden="true" size={20} />
             </OctantIconButton>
           ) : null}
           {props.onClose === undefined ? null : (
@@ -301,7 +301,7 @@ export function NavigatorPanel(props: NavigatorPanelProps) {
               onClick={props.onClose}
               type="button"
             >
-              <X aria-hidden="true" />
+              <X aria-hidden="true" size={20} />
             </OctantIconButton>
           )}
         </div>

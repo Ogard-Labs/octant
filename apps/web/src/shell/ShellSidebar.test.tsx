@@ -590,7 +590,7 @@ describe("ShellSidebar", () => {
     expect(chrome).toContainElement(search);
     expect(chrome).toContainElement(create);
     expect(search).toHaveClass("shell-icon-button");
-    expect(search.querySelector("svg")).toHaveAttribute("width", "16");
+    expect(search.querySelector("svg")).toHaveAttribute("width", "20");
     // The header's button is the list's one New chat control: no row repeats it.
     expect(screen.getAllByRole("button", { name: "New chat" })).toHaveLength(1);
     fireEvent.click(create);

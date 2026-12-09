@@ -750,7 +750,7 @@ export function SettingsView(props: SettingsViewProps) {
               <span className="settings-view__saved window-no-drag">
                 {saved ? (
                   <span role="status">
-                    <Check aria-hidden="true" size={14} />
+                    <Check aria-hidden="true" size={16} />
                     Saved
                   </span>
                 ) : null}
@@ -787,7 +787,7 @@ export function SettingsView(props: SettingsViewProps) {
             <span className="settings-view__saved window-no-drag">
               {saved ? (
                 <span role="status">
-                  <Check aria-hidden="true" size={14} />
+                  <Check aria-hidden="true" size={16} />
                   Saved
                 </span>
               ) : null}
@@ -802,7 +802,7 @@ export function SettingsView(props: SettingsViewProps) {
                   type="button"
                   variant="ghost"
                 >
-                  <X aria-hidden="true" size={16} />
+                  <X aria-hidden="true" size={20} />
                 </OctantButton>
               </OctantTooltip>
             ) : null}
@@ -914,7 +914,7 @@ export function SettingsView(props: SettingsViewProps) {
                 ref={navigationClose}
                 type="button"
               >
-                <X aria-hidden="true" size={16} />
+                <X aria-hidden="true" size={20} />
               </OctantIconButton>
             </header>
             <div className="settings-view__drawer-body">{navigation}</div>
@@ -947,7 +947,7 @@ function SettingsSearchField(props: {
       <label className="settings-view__search-label" htmlFor={inputId}>
         Search settings
       </label>
-      <Search aria-hidden="true" className="settings-view__search-icon" size={14} />
+      <Search aria-hidden="true" className="settings-view__search-icon" size={16} />
       <OctantInput
         aria-keyshortcuts="Meta+F Control+F"
         className="settings-view__text-input"
@@ -993,7 +993,7 @@ function SettingsSearchField(props: {
           }}
           type="button"
         >
-          <X aria-hidden="true" size={14} />
+          <X aria-hidden="true" size={16} />
         </OctantIconButton>
       )}
     </div>
@@ -4136,7 +4136,7 @@ function SidebarBackgroundSettings({
                 >
                   {selected ? (
                     <span aria-hidden="true" className="settings-view__selection-mark">
-                      <Check size={14} />
+                      <Check size={16} />
                     </span>
                   ) : null}
                 </OctantRadioGroupItem>

@@ -131,7 +131,7 @@ export function ThreadSecretResult({ card }: { readonly card: Card }) {
   const saved = card.state === "saved";
   return (
     <div className="thread-secret-result" role="status" data-state={card.state}>
-      {saved ? <Check size={14} aria-hidden="true" /> : <Minus size={14} aria-hidden="true" />}
+      {saved ? <Check size={16} aria-hidden="true" /> : <Minus size={16} aria-hidden="true" />}
       <span>
         {card.label} ·{" "}
         {saved ? "Saved securely" : card.state === "declined" ? "Declined" : "Closed"}
@@ -307,7 +307,7 @@ function PendingCard({
       <div className="ask-card__foot">
         <div className="ask-card__where thread-secret-card__where">
           <p id={`${id}-privacy`} className="thread-secret-card__privacy">
-            <ShieldCheck size={14} aria-hidden="true" />
+            <ShieldCheck size={16} aria-hidden="true" />
             <span>{privacyNote(card, lifetime)}</span>
           </p>
           <OctantSelectField
@@ -464,7 +464,7 @@ function SecretField(props: {
                 disabled={props.disabled}
                 onClick={() => props.onChange({ text: "" })}
               >
-                <X size={12} />
+                <X aria-hidden="true" size={12} />
               </OctantIconButton>
             ) : typed && field.secret ? (
               <OctantIconButton
@@ -478,7 +478,7 @@ function SecretField(props: {
                 onMouseDown={(event) => event.preventDefault()}
                 onClick={() => setRevealed((current) => !current)}
               >
-                {revealed ? <EyeOff size={14} /> : <Eye size={14} />}
+                {revealed ? <EyeOff size={16} /> : <Eye size={16} />}
               </OctantIconButton>
             ) : null}
             {draft.source === "onepassword" && props.browse !== undefined ? (

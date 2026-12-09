@@ -12,7 +12,7 @@ interface OptionProps {
 function PlainOption({ candidate }: OptionProps) {
   return (
     <>
-      <Hash aria-hidden="true" size={12} />
+      <Hash aria-hidden="true" size={16} />
       <span>{candidate.title}</span>
       <span className="thread-mention__meta">
         {`${threadModeLabel(candidate.mode)} · ${threadPlacementLabel(candidate.placement)}`}

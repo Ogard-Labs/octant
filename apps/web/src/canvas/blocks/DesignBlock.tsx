@@ -17,10 +17,10 @@ import {
   ChevronRight,
   Maximize,
   Minimize,
-  PenLine,
+  Pencil,
   Play,
   RotateCcw,
-  Square,
+  Stop,
   X,
 } from "../../ui/icons";
 import {
@@ -564,7 +564,7 @@ function DesignDocumentBlock({
               type="button"
               variant="secondary"
             >
-              <PenLine aria-hidden="true" size={12} />
+              <Pencil aria-hidden="true" size={16} />
               Edit in Studio
             </OctantButton>
           )}
@@ -644,7 +644,7 @@ function DesignBoard({
               type="button"
               variant="secondary"
             >
-              <PenLine aria-hidden="true" size={12} />
+              <Pencil aria-hidden="true" size={16} />
               Edit in Studio
             </OctantButton>
           )}
@@ -655,7 +655,7 @@ function DesignBoard({
             type="button"
             variant="secondary"
           >
-            <Play aria-hidden="true" size={12} />
+            <Play aria-hidden="true" size={16} />
             {slides ? "Present" : "Play"}
           </OctantButton>
         </div>
@@ -867,7 +867,7 @@ function DesignPlayer({
                 type="button"
                 variant="ghost"
               >
-                <RotateCcw aria-hidden="true" size={12} />
+                <RotateCcw aria-hidden="true" size={16} />
                 Restart
               </OctantButton>
             )}
@@ -1458,7 +1458,7 @@ function RunningDesignBlock({
             type="button"
             variant={inlineVisual ? "ghost" : "secondary"}
           >
-            <Square aria-hidden="true" size={12} />
+            <Stop aria-hidden="true" size={16} weight="fill" />
             Stop
           </OctantButton>
         </>
@@ -1476,7 +1476,7 @@ function RunningDesignBlock({
               type="button"
               variant={inlineVisual ? "ghost" : "secondary"}
             >
-              <Play aria-hidden="true" size={12} />
+              <Play aria-hidden="true" size={16} />
               {state.kind === "stopped" ? "Run again" : "Run"}
             </OctantButton>
           )}

@@ -402,8 +402,10 @@ describe("the shell's edges and gaps", () => {
     expect(8 + 36 + 2 + 6).toBe(Number(/--oct-rail-w:\s*(\d+)px/.exec(octant)?.[1]));
   });
 
-  it("draws a rail glyph 1:1 at 18px in the 36px face, and a mode's at 16px in the tray", () => {
-    expect(octant).toMatch(/--oct-icon-rail:\s*18px;/);
+  it("draws a rail glyph 1:1 at 24px in the 36px face, and a mode's at 16px in the tray", () => {
+    // The icon family draws the rail's glyphs at 24; the CSS size must equal
+    // the drawing's, or the drawing is scaled and its line goes soft.
+    expect(octant).toMatch(/--oct-icon-rail:\s*24px;/);
     const glyph = rule(shell, ".sidebar-rail__face > svg");
     expect(glyph).toContain("width: var(--oct-icon-rail);");
     expect(glyph).toContain("height: var(--oct-icon-rail);");

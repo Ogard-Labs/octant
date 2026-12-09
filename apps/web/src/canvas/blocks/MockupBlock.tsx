@@ -51,7 +51,6 @@ import {
   type CanvasMockupBranch,
   type CanvasMockupFrame,
 } from "@octant/domain";
-import { MARK_TICK_STROKE_WIDTH } from "../../ui/IconDefaults";
 import {
   applyPreviewStressToMockupNode,
   type CanvasPreviewStressState,
@@ -825,7 +824,7 @@ function MockupGroup({
 function Glyph({ icon }: { readonly icon: CanvasMockupIcon | undefined }) {
   if (icon === undefined) return null;
   const Icon = ICON[icon];
-  return <Icon className="canvas-mockup__glyph" size={14} />;
+  return <Icon className="canvas-mockup__glyph" size={16} />;
 }
 
 function initials(label: string): string {
@@ -879,7 +878,7 @@ function Face({ branch }: { readonly branch: CanvasMockupBranch }) {
       return (
         <span className="canvas-mockup__field">
           <span className="canvas-mockup__label">{node.label}</span>
-          <ChevronDown className="canvas-mockup__glyph" size={14} />
+          <ChevronDown className="canvas-mockup__glyph" size={16} />
         </span>
       );
     case "footer":
@@ -927,7 +926,7 @@ function Face({ branch }: { readonly branch: CanvasMockupBranch }) {
           <span className="canvas-mockup__label">{node.label}</span>
           <span className="canvas-mockup__field-box canvas-mockup__field-box--select">
             <span className="canvas-mockup__value">{node.value ?? ""}</span>
-            <ChevronDown className="canvas-mockup__glyph" size={14} />
+            <ChevronDown className="canvas-mockup__glyph" size={16} />
           </span>
         </span>
       );
@@ -951,7 +950,7 @@ function Face({ branch }: { readonly branch: CanvasMockupBranch }) {
       return (
         <span className="canvas-mockup__check">
           <span className={`canvas-mockup__box${node.on === true ? " is-on" : ""}`}>
-            {node.on === true ? <Check size={12} strokeWidth={MARK_TICK_STROKE_WIDTH} /> : null}
+            {node.on === true ? <Check size={12} weight="fill" /> : null}
           </span>
           <span className="canvas-mockup__label">{node.label}</span>
         </span>

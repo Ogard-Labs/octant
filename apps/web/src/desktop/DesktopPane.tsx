@@ -18,7 +18,7 @@ import type {
   LeasableDesktopProvider,
 } from "@octant/contracts";
 import { decodeDesktopPaneRequest } from "@octant/contracts";
-import { Clock, Monitor, Power, RotateCw } from "../ui/icons";
+import { Clock, Keyboard, Power, RotateCw } from "../ui/icons";
 import { useDockBarControls, type DockBarItem } from "../shell/dockBarControls";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { samePollingData } from "../polling/samePollingData";
@@ -582,7 +582,7 @@ export function DesktopToolbar(props: {
           title={`Add ${extensionMinutes(lease)} minutes`}
           type="button"
         >
-          <Clock aria-hidden="true" size={16} />
+          <Clock aria-hidden="true" size={20} />
         </OctantIconButton>
       ) : null}
       {running ? (
@@ -593,7 +593,7 @@ export function DesktopToolbar(props: {
           title="Release desktop"
           type="button"
         >
-          <Power aria-hidden="true" size={16} />
+          <Power aria-hidden="true" size={20} />
         </OctantIconButton>
       ) : null}
     </PaneBar>
@@ -804,7 +804,7 @@ function DesktopCard(props: {
             size="sm"
             type="button"
           >
-            {props.action.icon === "reconnect" ? <RotateCw aria-hidden="true" size={14} /> : null}
+            {props.action.icon === "reconnect" ? <RotateCw aria-hidden="true" size={16} /> : null}
             {props.action.busy === true ? "Working…" : props.action.label}
           </OctantButton>
         </div>
@@ -1110,7 +1110,7 @@ function DesktopScreen(props: {
       <p className="device-stage__caption desktop-pane__caption" id={captionId}>
         {focused ? (
           <>
-            <Monitor aria-hidden="true" size={12} /> Keys go to the desktop. Press{" "}
+            <Keyboard aria-hidden="true" size={16} /> Keys go to the desktop. Press{" "}
             {isApple() ? "⌘" : "Ctrl"}+Esc to leave.
           </>
         ) : (

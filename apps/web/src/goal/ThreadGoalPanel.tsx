@@ -4,7 +4,14 @@ import { useEffect, useState } from "react";
 import type { GoalClient } from "@octant/client-runtime/goal-client";
 import type { GoalLoopClient } from "@octant/client-runtime/goal-loop-client";
 import type { ThreadGoalBudget } from "@octant/contracts";
-import { AlertTriangle, ChevronRight, CloudOff, Loader, ShieldAlert, Target } from "../ui/icons";
+import {
+  TriangleAlert,
+  ChevronRight,
+  CloudOff,
+  LoaderCircle,
+  ShieldAlert,
+  Target,
+} from "../ui/icons";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantInput } from "../ui/base/OctantInput";
 import { OctantPopover } from "../ui/base/OctantPopover";
@@ -119,7 +126,7 @@ export function ThreadGoalPanel(props: ThreadGoalPanelProps) {
               {budgetFromDraft(budgetDraft, budgetOpened).kind === "invalid" ? (
                 /* ui-boundary-exception: inline-field-error */
                 <p className="thread-goal__command-error" role="alert">
-                  <AlertTriangle aria-hidden="true" size={14} />
+                  <TriangleAlert aria-hidden="true" size={16} />
                   <span>Each budget must be a whole number above zero, or empty.</span>
                 </p>
               ) : null}
@@ -166,7 +173,7 @@ export function ThreadGoalPanel(props: ThreadGoalPanelProps) {
           }}
         >
           <p className="thread-goal__empty" role="note">
-            <Target aria-hidden="true" size={14} />
+            <Target aria-hidden="true" size={16} />
             <span>
               {goal === null
                 ? "No Goal is set for this thread."
@@ -191,7 +198,7 @@ export function ThreadGoalPanel(props: ThreadGoalPanelProps) {
       {controller.commandMessage === undefined ? null : (
         /* ui-boundary-exception: inline-field-error */
         <p className="thread-goal__command-error" role="alert">
-          <AlertTriangle aria-hidden="true" size={14} />
+          <TriangleAlert aria-hidden="true" size={16} />
           <span>{controller.commandMessage}</span>
         </p>
       )}
@@ -224,7 +231,7 @@ function GoalBudgetRow(props: {
         <>
           <span className="thread-goal__budget-label">Budget</span>
           <span className="thread-goal__budget-value">{value}</span>
-          <ChevronRight aria-hidden="true" className="thread-goal__budget-chevron" size={14} />
+          <ChevronRight aria-hidden="true" className="thread-goal__budget-chevron" size={16} />
         </>
       }
       triggerClassName="thread-goal__budget-row"
@@ -370,17 +377,17 @@ const STATUS_COPY: Record<Exclude<GoalStatus, "ready">, string> = {
 function StatusNote(props: { readonly status: Exclude<GoalStatus, "ready"> }) {
   const Icon =
     props.status === "loading"
-      ? Loader
+      ? LoaderCircle
       : props.status === "unauthorized"
         ? ShieldAlert
         : props.status === "unavailable"
           ? CloudOff
           : props.status === "failure"
-            ? AlertTriangle
+            ? TriangleAlert
             : Target;
   return (
     <p className="thread-goal__status" data-status={props.status} role="status">
-      <Icon aria-hidden="true" size={14} />
+      <Icon aria-hidden="true" size={16} />
       <span>{STATUS_COPY[props.status]}</span>
     </p>
   );
