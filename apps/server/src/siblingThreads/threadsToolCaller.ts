@@ -46,6 +46,11 @@ export interface ThreadsToolCaller<Thread extends CodeThread | WorkThread> {
     readonly providerInstanceId: ProviderInstanceId;
     readonly modelId: ProviderModelId;
   };
+  /**
+   * A helper standing for its parent thread. Only the thread's own turn asks
+   * to move the thread to another computer, so a helper is offered no `move`.
+   */
+  readonly helper?: true;
 }
 
 export type WorkThreadsToolCaller = ThreadsToolCaller<WorkThread>;

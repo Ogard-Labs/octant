@@ -40,7 +40,9 @@ export function newDevicePrivateAddress(addresses: ReadonlyArray<string>): strin
 const postureRank: Record<PeerDelegationPosture, number> = {
   plan: 0,
   "approval-gated": 1,
-  "full-access": 2,
+  "auto-accept-edits": 2,
+  auto: 3,
+  "full-access": 4,
 };
 
 const narrowerPosture = (
@@ -119,7 +121,7 @@ export type DelegationClamp =
  * The authority a delegated run gets: the request, narrowed to the smaller of
  * the peer grant and the receiving Project. It never widens. Full access needs
  * an owner's recorded choice for this Project on the peer grant and a Project
- * that allows it; either one missing narrows the run to approval-gated.
+ * that allows it; either one missing narrows the run to the grant's level.
  */
 export function clampDelegation(input: {
   readonly peer: AuthorizedPeer;
@@ -146,13 +148,12 @@ export function clampDelegation(input: {
       : includesId(delegation.providerProfiles.profileIds, profileId);
   if (!profileAllowed) return { status: "refused", kind: "profile-not-granted" };
 
-  // A grant above Ask first lets threads run higher, but a delegated helper
-  // still takes at most approval-gated from it.
+  // A helper takes at most the grant's delegation level, or Full access where
+  // the grant gives it for the Project; the Project's own ceiling and the
+  // level asked for lower it further.
   const grantCeiling: PeerDelegationPosture = fullAccessCovers(delegation, project.projectId)
     ? "full-access"
-    : delegation.posture === "plan"
-      ? "plan"
-      : "approval-gated";
+    : delegation.posture;
   const posture = narrowerPosture(
     request.authority.posture,
     narrowerPosture(grantCeiling, project.ceiling),

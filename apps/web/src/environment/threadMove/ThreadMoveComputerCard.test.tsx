@@ -517,6 +517,65 @@ describe("the Computer card", () => {
     expect(await screen.findByText("Stopping")).toBeInTheDocument();
   });
 
+  it("moves without an unlock on the destination's grant, and says how the thread arrives there", async () => {
+    const user = userEvent.setup();
+    const { client, started } = fakeClient({});
+    const sign = vi.fn(async () => ({ status: "done" as const, signature: "c2ln" }));
+    render(
+      <ThreadMoveComputerCard
+        client={client}
+        hostName="Laptop"
+        isThisComputer
+        thread={THREAD}
+        threadTitle="Add dark mode"
+        unlock={{ ownerUnlockSign: sign }}
+      />,
+    );
+    await user.click(screen.getByRole("button", { name: /Laptop/ }));
+    await user.click(await screen.findByRole("radio", { name: /Desktop/ }));
+    await user.click(screen.getByRole("button", { name: "Review move" }));
+    const sheet = await screen.findByRole("dialog");
+    expect(sheet).toHaveTextContent(
+      "below Full access only this computer's agents act on it there until a person there makes it their own",
+    );
+
+    await user.click(within(sheet).getByRole("button", { name: "Move without unlock" }));
+    await waitFor(() => expect(started).toHaveLength(1));
+    expect(sign).not.toHaveBeenCalled();
+    expect(started[0]).toEqual({
+      thread: THREAD,
+      destinationMemberId: DESKTOP,
+      destinationProjectId: PROJECT,
+      timing: "now",
+    });
+  });
+
+  it("accepts the agent's move request the card showed as the sheet opened", async () => {
+    const user = userEvent.setup();
+    const shown = "00000000-0000-4000-8000-000000000021";
+    const { client, started } = fakeClient({
+      status: { status: "read", request: { requestId: shown as never } },
+    });
+    render(
+      <ThreadMoveComputerCard
+        client={client}
+        hostName="Laptop"
+        isThisComputer
+        thread={THREAD}
+        threadTitle="Add dark mode"
+        unlock={{ ownerUnlockSign: vi.fn() }}
+      />,
+    );
+    await user.click(screen.getByRole("button", { name: /Laptop/ }));
+    await user.click(await screen.findByRole("radio", { name: /Desktop/ }));
+    await user.click(screen.getByRole("button", { name: "Review move" }));
+    const sheet = await screen.findByRole("dialog");
+
+    await user.click(within(sheet).getByRole("button", { name: "Move without unlock" }));
+    await waitFor(() => expect(started).toHaveLength(1));
+    expect(started[0]).toMatchObject({ thread: THREAD, requestId: shown });
+  });
+
   it("says plainly when this Mac is not an owner on the chosen computer, and moves nothing", async () => {
     const user = userEvent.setup();
     const { client, started } = fakeClient({});

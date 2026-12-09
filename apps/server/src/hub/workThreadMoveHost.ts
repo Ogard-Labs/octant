@@ -6,8 +6,8 @@
 // conversation travels as a moved transcript the new thread's first turn
 // carries once.
 //
-// A Work thread a peer delegated to this host belongs to that delegation and
-// never moves.
+// A Work thread limited to another member (started or delegated here below
+// Full access, or moved in without an owner's unlock) never moves on.
 
 import { readFile, rename, writeFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -17,6 +17,7 @@ import {
   WorkThreadId,
   type MovedThreadReference,
   type ThreadWorkingDirectory,
+  type WorkAccess,
 } from "@octant/contracts";
 import { Schema } from "effect";
 import {
@@ -103,6 +104,7 @@ const WORK_FILES_PART = "work-files";
 /** A Work thread as far as a move reads it. */
 export interface MovableWorkThread {
   readonly title: string;
+  readonly access: WorkAccess;
   readonly active: boolean;
   readonly providerInstanceId: string;
   readonly modelId: string;
@@ -111,8 +113,13 @@ export interface MovableWorkThread {
 export interface WorkThreadMoveHostOptions {
   readonly readThread: (threadId: WorkThreadId) => MovableWorkThread | undefined;
   readonly isBusy: (threadId: WorkThreadId) => boolean;
-  /** Whether a peer delegated the thread to this host. */
-  readonly isDelegated: (threadId: WorkThreadId) => boolean;
+  /**
+   * Whether the thread is limited to another member: started or delegated
+   * here by that member's agent below a Full access grant, or moved in from
+   * it without an owner's unlock and not adopted. It stays where its grant
+   * holds it.
+   */
+  readonly isLimited: (threadId: WorkThreadId) => boolean;
   /** Whether the thread is the only user of the folder it works in, judged now. */
   readonly ownFolder: (threadId: WorkThreadId) => WorkThreadFolder;
   /** Where this host keeps a move's parts: the folder `pack` is given. */
@@ -147,6 +154,12 @@ export interface WorkThreadMoveHostOptions {
      * that are not the moved ones; absent when no file landed.
      */
     readonly bindingRevisionId?: string;
+    /**
+     * The highest level the thread may open at: a limited arrival's grant
+     * level, lowered for an agent's move to the level it had on the source.
+     * The thread opens at Ask first, or at Plan when this is Plan.
+     */
+    readonly opensAt?: WorkAccess;
     /** Set when the source thread had read outside content; the new thread starts marked too. */
     readonly inheritedMark?: { readonly sourceLabel: string; readonly contentReference: string };
   }) => Promise<void>;
@@ -266,7 +279,8 @@ export function createWorkThreadMoveHost(options: WorkThreadMoveHostOptions): {
         status: "found",
         title: work.title,
         busy: options.isBusy(id),
-        delegated: options.isDelegated(id),
+        limited: options.isLimited(id),
+        level: work.access,
         repositoryRemotes: [],
       };
     },
@@ -368,7 +382,7 @@ export function createWorkThreadMoveHost(options: WorkThreadMoveHostOptions): {
       placement.mode === "work" &&
       placement.destinationProjectId !== undefined &&
       options.activeWorkProject(placement.destinationProjectId),
-    arrive: async ({ thread: planned, offer, parts }) => {
+    arrive: async ({ thread: planned, offer, parts, opensAt, unlocked }) => {
       const id = idOf(planned);
       if (id === undefined || offer.destinationProjectId === undefined) {
         return { status: "refused", reason: "transfer-failed" };
@@ -455,7 +469,8 @@ export function createWorkThreadMoveHost(options: WorkThreadMoveHostOptions): {
           provider,
           ...(workingDirectory === undefined ? {} : { workingDirectory }),
           ...(bindingRevisionId === undefined ? {} : { bindingRevisionId }),
-          ...(moved.externalContentIngested
+          ...(opensAt === undefined ? {} : { opensAt }),
+          ...(moved.externalContentIngested || !unlocked
             ? {
                 inheritedMark: {
                   sourceLabel: "moved-thread",

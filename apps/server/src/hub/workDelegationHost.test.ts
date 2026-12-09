@@ -114,6 +114,7 @@ const input: Parameters<PeerDelegationHost["startThread"]>[0] = {
   projectId: PROJECT,
   task: "Summarize the notes.\nThen list the open questions.",
   authority,
+  profilesRestricted: false,
   admissionCurrent: () => true,
 };
 
@@ -184,8 +185,13 @@ describe("the Work thread a delegation becomes on the receiving spoke", () => {
     expect(providerRuns).toBe(0);
   });
 
-  it("offers a Work Project only Work, and a Code Project no mode, so the clamp refuses Code", () => {
+  it("offers a Work Project only Work, up to Full access, and only asking first under Strict", () => {
     expect(services().host.projectAuthority(PROJECT)).toEqual({
+      projectId: PROJECT,
+      modes: ["work"],
+      ceiling: "full-access",
+    });
+    expect(services({ strict: () => true }).host.projectAuthority(PROJECT)).toEqual({
       projectId: PROJECT,
       modes: ["work"],
       ceiling: "approval-gated",
@@ -201,12 +207,106 @@ describe("the Work thread a delegation becomes on the receiving spoke", () => {
     ).toBeUndefined();
   });
 
-  it("refuses what Work cannot run: a read-only posture, a named profile, a Code request, or no default provider", async () => {
-    const { host, executed } = services();
+  it("runs at the level the grant allowed, on this host's provider of the kind the sender named", async () => {
+    const choices: unknown[] = [];
+    const { host, executed, firstTurns } = services({
+      chooseProvider: (_projectId, choice) => {
+        choices.push(choice);
+        return {
+          providerInstanceId: "abababab-abab-4bab-8bab-abababababab",
+          modelId: "model-b",
+          modelOptionValues: { effort: "high" },
+        };
+      },
+    });
+
+    const started = await host.startThread({
+      ...input,
+      authority: { mode: "work", posture: "auto" },
+      model: { providerKind: "claude", modelId: "model-b", reasoning: "high" },
+    });
+
+    expect(started).toMatchObject({ status: "started" });
+    expect(choices).toEqual([{ providerKind: "claude", modelId: "model-b", reasoning: "high" }]);
+    expect(executed[0]).toMatchObject({
+      kind: "create-work-thread",
+      access: "auto",
+      providerInstanceId: "abababab-abab-4bab-8bab-abababababab",
+      modelId: "model-b",
+      modelOptionValues: { effort: "high" },
+    });
+    expect(firstTurns[0]?.options).toMatchObject({ accessCeiling: "auto" });
+
+    const plan = services();
+    await plan.host.startThread({ ...input, authority: { mode: "work", posture: "plan" } });
+    expect(plan.executed[0]).toMatchObject({ access: "plan" });
+    expect(plan.firstTurns[0]?.options).toMatchObject({ accessCeiling: "plan" });
+  });
+
+  it("runs a named model on whichever provider here offers it under the full-member grant, and keeps a grant that names its profiles on the default provider", async () => {
+    // The Work default is a Claude instance offering model-a and model-c; a
+    // second provider here is Codex, offering model-x.
+    const offered: Record<string, { readonly kind: string; readonly models: string[] }> = {
+      "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa": { kind: "claude", models: ["model-a", "model-c"] },
+      "abababab-abab-4bab-8bab-abababababab": { kind: "codex", models: ["model-x"] },
+    };
+    const { host, executed } = services({
+      chooseProvider: (_projectId, choice, instanceId) => {
+        const match = Object.entries(offered).find(
+          ([id, provider]) =>
+            (instanceId === undefined || id === instanceId) &&
+            provider.kind === choice.providerKind &&
+            (choice.modelId === undefined || provider.models.includes(choice.modelId)),
+        );
+        return match === undefined
+          ? undefined
+          : { providerInstanceId: match[0], modelId: choice.modelId ?? match[1].models[0] ?? "" };
+      },
+    });
+    const run = (
+      model: { readonly providerKind: string; readonly modelId: string },
+      profilesRestricted = false,
+    ) =>
+      host.startThread({
+        ...input,
+        authority: { mode: "work", posture: "auto" },
+        model,
+        profilesRestricted,
+      });
+
+    expect(await run({ providerKind: "claude", modelId: "model-c" })).toMatchObject({
+      status: "started",
+    });
+    expect(executed[0]).toMatchObject({
+      providerInstanceId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      modelId: "model-c",
+    });
+    // The full-member grant names no profiles: the Codex provider here runs it.
+    expect(await run({ providerKind: "codex", modelId: "model-x" })).toMatchObject({
+      status: "started",
+    });
+    expect(executed[1]).toMatchObject({
+      providerInstanceId: "abababab-abab-4bab-8bab-abababababab",
+      modelId: "model-x",
+    });
+    // A grant that names its provider profiles keeps the helper on the default.
+    expect(await run({ providerKind: "codex", modelId: "model-x" }, true)).toEqual({
+      status: "refused",
+      kind: "profile-not-granted",
+    });
+    expect(await run({ providerKind: "claude", modelId: "model-z" })).toEqual({
+      status: "refused",
+      kind: "provider-unavailable",
+    });
+    expect(executed).toHaveLength(2);
+  });
+
+  it("refuses what Work cannot run: a named profile, a Code request, a model no provider here may run, or no default provider", async () => {
+    const { host, executed } = services({ chooseProvider: () => undefined });
 
     expect(
-      await host.startThread({ ...input, authority: { mode: "work", posture: "plan" } }),
-    ).toEqual({ status: "refused", kind: "posture-unavailable" });
+      await host.startThread({ ...input, model: { providerKind: "claude", modelId: "model-z" } }),
+    ).toEqual({ status: "refused", kind: "provider-unavailable" });
     expect(
       await host.startThread({
         ...input,
@@ -399,6 +499,7 @@ describe("the Work thread a delegation becomes on the receiving spoke", () => {
       threadId: THREAD,
       turnId: DELEGATED_TURN,
       message: "Now the April notes.",
+      authority: { mode: "work", posture: "approval-gated" } as const,
       sender,
       admissionCurrent: () => true,
       roomForTurn: async () => true,

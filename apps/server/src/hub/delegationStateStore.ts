@@ -14,6 +14,7 @@ import {
   DelegatedAuthority,
   DelegatingThreadReference,
   DelegationChildState,
+  DelegationModelChoice,
   DelegationRequestId,
   DelegationResult,
   HubMemberId,
@@ -69,6 +70,8 @@ export const SentDelegation = Schema.Struct({
     threadId: Schema.String.check(Schema.isGUID()),
   }),
   authority: DelegatedAuthority,
+  /** The model the start asked for, resent with a retried start. */
+  model: Schema.optional(DelegationModelChoice),
   /** The child's state as the target last reported it. */
   state: SentDelegationState,
   /**

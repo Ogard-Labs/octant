@@ -12,6 +12,7 @@ import {
   DelegationRequestId as DelegationRequestIdSchema,
   UtcTimestamp,
   decodeDelegationFollowUp,
+  decodeDelegationProjectsRequest,
   decodeDelegationQuestionAnswer,
   decodeDelegationReference,
   decodeDelegationRequest,
@@ -23,6 +24,7 @@ import {
   type DelegationChildState,
   type DelegationFollowUp,
   type DelegationFollowUpAnswer,
+  type DelegationModelChoice,
   type DelegationPendingRequest,
   type DelegationQuestionAnswered,
   type DelegationRequest,
@@ -75,6 +77,14 @@ export interface PeerDelegationHost {
     readonly projectId: ProjectId;
     readonly task: string;
     readonly authority: DelegatedAuthority;
+    /** The model the sender asked for; absent, the host's own default for the Project. */
+    readonly model?: DelegationModelChoice;
+    /**
+     * Whether the sender's grant names the provider profiles its work may use.
+     * The full-member grant names none, so a named model runs on any provider
+     * here that may run it.
+     */
+    readonly profilesRestricted: boolean;
     /**
      * Reads the sender's grant afresh: false once the sender left the roster or
      * its grant no longer allows this request. The host checks it before it
@@ -98,6 +108,8 @@ export interface PeerDelegationHost {
     readonly threadId: string;
     readonly turnId: string;
     readonly message: string;
+    /** The level the delegation was accepted at, which a new turn runs at and never above. */
+    readonly authority: DelegatedAuthority;
     /** The sender's agent, which a steered message is recorded as. */
     readonly sender: EventActor;
     readonly admissionCurrent: () => boolean;
@@ -182,6 +194,7 @@ export type StartedThread =
         | "mode-unavailable"
         | "posture-unavailable"
         | "provider-unavailable"
+        | "profile-not-granted"
         | "start-failed";
     };
 
@@ -236,6 +249,7 @@ export interface DelegationProjectList {
     readonly projectId: ProjectId;
     readonly name: string;
     readonly modes: ReadonlyArray<"work" | "code">;
+    readonly sameRepository?: true;
   }>;
 }
 export type DelegationStatusReceipt =
@@ -258,6 +272,14 @@ export interface PeerDelegationServiceOptions {
   readonly host: PeerDelegationHost;
   /** This host's active Projects by id and name, for the read-only list a peer asks for. */
   readonly projects?: () => ReadonlyArray<{ readonly projectId: ProjectId; readonly name: string }>;
+  /**
+   * Whether a Code Project's checkout shares a remote with the sender's
+   * repository. Read only for a sender that named its remotes.
+   */
+  readonly sharesRepository?: (
+    projectId: ProjectId,
+    repositoryRemotes: ReadonlyArray<string>,
+  ) => Promise<boolean>;
   readonly state: DelegationStatePort;
   /** This member's load level, reported with its list of Projects for placing work. */
   readonly load?: () => MemberLoadLevel;
@@ -398,7 +420,16 @@ export class PeerDelegationService {
       return { ...refusal("above-granted-authority"), allowedPosture: clamp.authority.posture };
     }
 
-    const outcome = this.#start(request, peer.member.name, principal, clamp.authority);
+    const profiles = peer.grant.delegation?.providerProfiles;
+    const profilesRestricted =
+      profiles === undefined || !profiles.allowDefault || profiles.profileIds.length > 0;
+    const outcome = this.#start(
+      request,
+      peer.member.name,
+      principal,
+      clamp.authority,
+      profilesRestricted,
+    );
     this.#starting.set(requestKey, { senderMemberId: String(principal.memberId), outcome });
     try {
       return await outcome;
@@ -412,6 +443,7 @@ export class PeerDelegationService {
     senderName: string,
     principal: PeerPrincipal,
     authority: DelegatedAuthority,
+    profilesRestricted: boolean,
   ): Promise<DelegationReceipt> {
     if (!(await this.#makeRoom())) return refusal("too-many-open-delegations");
     const admissionCurrent = this.#admission(request, principal, authority);
@@ -423,6 +455,8 @@ export class PeerDelegationService {
       projectId: request.projectId,
       task: request.task,
       authority,
+      ...(request.model === undefined ? {} : { model: request.model }),
+      profilesRestricted,
       admissionCurrent,
     });
     if (started.status === "refused") {
@@ -562,6 +596,7 @@ export class PeerDelegationService {
       threadId: delegation.threadId,
       turnId: delegation.turnId,
       message: followUp.message,
+      authority: delegation.authority,
       sender: decodeEventActor({
         kind: "peer-agent",
         actorId: (this.#options.uuid ?? randomUUID)(),
@@ -680,9 +715,19 @@ export class PeerDelegationService {
    * the sender. Names only, never a path, so a member learns where it may ask
    * and nothing about the folders behind it.
    */
-  listProjects(signed: SignedRequest): DelegationProjectList | DelegationRefusal {
+  async listProjects(signed: SignedRequest): Promise<DelegationProjectList | DelegationRefusal> {
     const authenticated = this.#options.authenticate(signed);
     if (authenticated.status === "refused") return refusal(authenticated.kind);
+    // An older sender sends an empty body, which reads as no remotes.
+    let repositoryRemotes: ReadonlyArray<string> | undefined;
+    try {
+      repositoryRemotes =
+        signed.body.trim() === ""
+          ? undefined
+          : decodeDelegationProjectsRequest(JSON.parse(signed.body)).repositoryRemotes;
+    } catch {
+      return refusal("invalid");
+    }
     const { peer } = authenticated;
     if (peer.member.role === "guest") return refusal("guest-cannot-delegate");
     const delegation = peer.grant.delegation;
@@ -704,9 +749,23 @@ export class PeerDelegationService {
         ? []
         : [{ projectId: project.projectId, name: listedName(project.name), modes }];
     });
+    const sharesRepository = this.#options.sharesRepository;
+    const marked =
+      repositoryRemotes === undefined ||
+      repositoryRemotes.length === 0 ||
+      sharesRepository === undefined
+        ? projects
+        : await Promise.all(
+            projects.map(async (project) =>
+              project.modes.includes("code") &&
+              (await sharesRepository(project.projectId, repositoryRemotes))
+                ? { ...project, sameRepository: true as const }
+                : project,
+            ),
+          );
     return {
       status: "listed",
-      projects: withinListingBudget(projects),
+      projects: withinListingBudget(marked),
       accepting: true,
       ...placement,
     };

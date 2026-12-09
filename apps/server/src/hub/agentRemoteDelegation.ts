@@ -2,19 +2,24 @@
 // delegating service the loopback administration routes use, so the parent
 // thread's rules, the peer grant on the target, the approvals there, the result
 // framed as outside content, and cancellation are one set of rules. The agent
-// supplies a task, a member and that member's own id for the Project; it never
-// supplies a posture. This host's Project id only identifies the parent's Project
-// here: Projects have their own ids on each host, so it is never sent on.
+// supplies a task, a member, that member's own id for the Project (or, for
+// Code, nothing: the member's one Project bound to the same repository), and
+// optionally a model and a level. This host's Project id only identifies the
+// parent's Project here: Projects have their own ids on each host, so it is
+// never sent on.
 
-import { validateQuestionnaireAnswer } from "@octant/domain";
+import { delegationPostureWithin, validateQuestionnaireAnswer } from "@octant/domain";
 import { Schema } from "effect";
 import {
   decodeDelegationStartCommand,
   DelegationQuestionAnswer,
+  type DelegationModelChoice,
   MAX_DELEGATION_ANSWER_BODY_BYTES,
   MAX_QUESTIONNAIRE_ANSWER_LENGTH,
   type DelegationResult,
+  type PeerDelegationPosture,
   type Project,
+  type SiblingThreadMemberMayDo,
 } from "@octant/contracts";
 import {
   HELPER_QUESTION_WORDS_BYTES,
@@ -31,6 +36,9 @@ import {
   type DelegationProgress,
 } from "./delegatingSpokeService";
 
+const LEVEL_ABOVE_PARENT_MESSAGE =
+  "A helper runs at most at this thread's own level; name a lower level or omit it.";
+
 const isQuestionId = Schema.is(DelegationQuestionAnswer.fields.questionId);
 
 export interface AgentRemoteDelegationOptions {
@@ -41,7 +49,9 @@ export interface AgentRemoteDelegationOptions {
     | "delegate"
     | "followUp"
     | "markParentForQuestion"
+    | "parentLevel"
     | "pendingFor"
+    | "listTargetFor"
     | "listTargets"
     | "listForParent"
     | "parentThreadOf"
@@ -50,7 +60,52 @@ export interface AgentRemoteDelegationOptions {
   >;
   readonly readProject: (projectId: string) => Pick<Project, "type"> | undefined;
   readonly isWorkEnabled: () => boolean;
+  /** The kind of one of this host's providers; a provider's id means nothing on another computer. */
+  readonly providerKindOf?: (providerInstanceId: string) => string | undefined;
+  /** The remotes of a Code Project's checkout here, to find the member's Project for the same repository. */
+  readonly repositoryRemotes?: (projectId: string) => Promise<ReadonlyArray<string>>;
+  /**
+   * What the member's grant lets this computer's agents do there, as that
+   * member answers; undefined when it does not say. This computer words a
+   * helper's level from it, since the member's refusal says the same for
+   * every reason.
+   */
+  readonly grantOf?: (memberId: string) => Promise<SiblingThreadMemberMayDo | undefined>;
 }
+
+/** The one sentence a member's refusal of a helper becomes, whatever its reason. */
+const TARGET_REFUSED_MESSAGE =
+  "That computer refused the helper. Its grant may not allow this Project, level or model there; check capabilities and try again.";
+
+/**
+ * The highest level the member's grant lets a helper run at in a Project
+ * there, read from what it told this computer, or undefined when it did not
+ * say. Ask first is the delegation's approval-gated.
+ */
+function grantedPosture(
+  mayDo: SiblingThreadMemberMayDo | undefined,
+  projectId: string,
+): PeerDelegationPosture | undefined {
+  const actions = mayDo?.threadActions;
+  if (actions === undefined) return undefined;
+  const fullAccess = actions.fullAccess;
+  if (
+    fullAccess === "all" ||
+    (fullAccess !== undefined && fullAccess.some((id) => String(id) === projectId))
+  ) {
+    return "full-access";
+  }
+  return actions.level === "ask-first" ? "approval-gated" : actions.level;
+}
+
+/** The levels an older member knows; it refuses a request naming any other as invalid. */
+const EARLIER_MEMBER_LEVELS: ReadonlySet<string> = new Set([
+  "plan",
+  "approval-gated",
+  "full-access",
+]);
+const EARLIER_MEMBER_MESSAGE =
+  "That computer does not answer this yet: it runs an earlier Octant, which takes a helper only at its default model and at Ask first or Plan.";
 
 const WORK_ONLY_MESSAGE =
   "Only a Work thread in a Work Project, or a Code thread in a Code Project, can start a helper on another member.";
@@ -333,22 +388,108 @@ export function createAgentRemoteDelegation(
       if (mode === "work" && !options.isWorkEnabled()) {
         return refusal("work-disabled", "Work is turned off on this host.");
       }
-      let command: ReturnType<typeof decodeDelegationStartCommand>;
-      try {
-        // Always approval-gated: the parent's ceiling and the member's grant
-        // clamp it further, and a request above either is refused, never run
-        // narrower.
-        command = decodeDelegationStartCommand({
-          parent: { mode, threadId: input.parentThreadId },
-          targetMemberId: input.targetMemberId,
-          projectId: input.targetProjectId,
-          task: input.task,
-          authority: { mode, posture: "approval-gated" },
-        });
-      } catch {
-        return refusal("not-in-roster", "No member of this hub has that id.");
+      let model: DelegationModelChoice | undefined;
+      if (input.providerInstanceId !== undefined) {
+        const providerKind = options.providerKindOf?.(input.providerInstanceId);
+        if (providerKind === undefined) {
+          return refusal(
+            "delegate-target-unavailable",
+            "No provider here has that id; pick one from capabilities.",
+          );
+        }
+        model = {
+          providerKind,
+          ...(input.modelId === undefined ? {} : { modelId: input.modelId }),
+          ...(input.reasoning === undefined ? {} : { reasoning: input.reasoning }),
+        };
       }
-      const outcome = await options.delegation.delegate(command, { windowId: input.windowId });
+      // A named level is sent as it is: above the parent's own it is refused
+      // here, before anything (even the repository's remotes) reaches the
+      // member, and above the member's grant there, never run as something
+      // lower. Without one the helper takes the parent's level, lowered once
+      // to what the member says its grant allows.
+      const parentCeiling = options.delegation.parentLevel({
+        mode,
+        threadId: input.parentThreadId,
+        windowId: input.windowId,
+      });
+      if (
+        input.level !== undefined &&
+        parentCeiling !== undefined &&
+        !delegationPostureWithin(input.level, parentCeiling)
+      ) {
+        return refusal("level-above-parent", LEVEL_ABOVE_PARENT_MESSAGE);
+      }
+      const targetProjectId =
+        input.targetProjectId ??
+        (await sameRepositoryProject(input.targetMemberId, input.projectId));
+      if (typeof targetProjectId !== "string") return targetProjectId.refusal;
+      // The member's grant, as it told this computer, sets the level: a
+      // named level above it is refused here in this computer's words, and
+      // without one the helper takes the lower of the parent's and the grant's.
+      const mayDo = await options.grantOf?.(input.targetMemberId);
+      if (mayDo !== undefined && mayDo.providerProfiles?.allowDefault !== true) {
+        return refusal(
+          "target-refused",
+          "That computer's grant gives this computer's agents no helpers there.",
+        );
+      }
+      const granted = grantedPosture(mayDo, targetProjectId);
+      if (
+        input.level !== undefined &&
+        granted !== undefined &&
+        !delegationPostureWithin(input.level, granted)
+      ) {
+        return refusal(
+          "target-refused",
+          `That computer's grant allows a helper at most ${granted} in that Project; name that level or omit it.`,
+        );
+      }
+      const parentLevel: PeerDelegationPosture =
+        granted === undefined || delegationPostureWithin(parentCeiling ?? "approval-gated", granted)
+          ? (parentCeiling ?? "approval-gated")
+          : granted;
+      const send = async (posture: string) => {
+        let command: ReturnType<typeof decodeDelegationStartCommand>;
+        try {
+          command = decodeDelegationStartCommand({
+            parent: { mode, threadId: input.parentThreadId },
+            targetMemberId: input.targetMemberId,
+            projectId: targetProjectId,
+            task: input.task,
+            authority: { mode, posture },
+            ...(model === undefined ? {} : { model }),
+          });
+        } catch {
+          return undefined;
+        }
+        return {
+          command,
+          outcome: await options.delegation.delegate(command, {
+            windowId: input.windowId,
+          }),
+        };
+      };
+      let sent = await send(input.level ?? parentLevel);
+      if (sent === undefined) return refusal("not-in-roster", "No member of this hub has that id.");
+      if (
+        input.level === undefined &&
+        sent.outcome.status === "refused-by-target" &&
+        sent.outcome.reason === "above-granted-authority" &&
+        sent.outcome.allowedPosture !== undefined
+      ) {
+        const lowered = await send(sent.outcome.allowedPosture);
+        if (lowered !== undefined) sent = lowered;
+      }
+      const { command, outcome } = sent;
+      // An older member decodes no field or level it does not know.
+      if (
+        outcome.status === "refused-by-target" &&
+        outcome.reason === "invalid" &&
+        (command.model !== undefined || !EARLIER_MEMBER_LEVELS.has(command.authority.posture))
+      ) {
+        return refusal("target-answers-not-yet", EARLIER_MEMBER_MESSAGE);
+      }
       switch (outcome.status) {
         case "delegated":
           return {
@@ -374,16 +515,66 @@ export function createAgentRemoteDelegation(
               "The member is not accepting new delegated work right now; its grant is unchanged.",
             );
           }
-          // The member's own words are outside content and stay out of the model's context.
-          return refusal(
-            "target-refused",
-            `The member refused the request (HTTP ${outcome.httpStatus}); its grant does not allow it.`,
-          );
+          // Every other refusal reads the same, whatever the member's reason,
+          // so no refusal tells the agent what exists there; the member's
+          // own words are outside content and stay out of the model's context.
+          return refusal("target-refused", TARGET_REFUSED_MESSAGE);
         case "refused":
-          return refusal(outcome.kind);
+          return outcome.kind === "authority-above-parent"
+            ? refusal("level-above-parent", LEVEL_ABOVE_PARENT_MESSAGE)
+            : refusal(outcome.kind);
       }
     },
   };
+
+  /**
+   * The member's one Code Project whose checkout shares a remote with the
+   * parent's Project here, or the refusal that says why there is none.
+   */
+  async function sameRepositoryProject(
+    targetMemberId: string,
+    projectId: string,
+  ): Promise<string | { readonly refusal: AgentRunDelegationResult }> {
+    const projectRequired = {
+      refusal: refusal(
+        "remote-delegation-project-required",
+        "Name the Project to run in on that member (targetProjectId): its Projects are listed in capabilities.",
+      ),
+    };
+    const remotes = (await options.repositoryRemotes?.(projectId)) ?? [];
+    if (remotes.length === 0) return projectRequired;
+    const listing = await options.delegation.listTargetFor(targetMemberId, remotes);
+    if (listing === undefined) {
+      return { refusal: refusal("not-in-roster", "No member of this hub has that id.") };
+    }
+    if (!listing.reachable) {
+      return {
+        refusal: refusal(
+          "target-unreachable",
+          "That member did not answer just now, so its Project for this repository is not known.",
+        ),
+      };
+    }
+    const matching = listing.projects.filter(
+      (project) => project.sameRepository === true && project.modes.includes("code"),
+    );
+    const [only, ...others] = matching;
+    if (only !== undefined && others.length === 0) return String(only.projectId);
+    return {
+      refusal: refusal(
+        "remote-delegation-project-required",
+        matching.length === 0
+          ? "None of that member's Code Projects that take your helpers has a checkout of this repository. Name the Project to run in (targetProjectId), from that member's Projects in capabilities, and ask again."
+          : // Project names are the member's own text, so only their ids are
+            // given here; capabilities marks the thread before it names them.
+            `More than one of that member's Code Projects has a checkout of this repository: ${matching
+              .map((project) => String(project.projectId))
+              .join(
+                ", ",
+              )}. Name one of these as targetProjectId (capabilities lists their names) and ask again.`,
+      ),
+    };
+  }
 }
 
 /** What the delegating service read, in the words `octant_agents` answers with. */

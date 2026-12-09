@@ -404,6 +404,11 @@ export async function startHubTestHost(input: {
     readonly projectId: ProjectId;
     readonly name: string;
   }>;
+  /** Whether a Project here shares a repository with a member's remotes. */
+  readonly delegationSharesRepository?: (
+    projectId: ProjectId,
+    repositoryRemotes: ReadonlyArray<string>,
+  ) => Promise<boolean>;
   /** The threads this host can send and receive in a move; absent, it holds none. */
   readonly threadMoveHosts?: {
     readonly source: ThreadMoveSourceHost;
@@ -412,6 +417,8 @@ export async function startHubTestHost(input: {
     readonly projects?: ThreadMoveServiceOptions["projects"];
     /** Every thread here as Prepare to shut down reads it; absent, none. */
     readonly listThreads?: ThreadMovesFromWindowOptions["listThreads"];
+    /** The turn a move an agent asked for starts here once it commits; absent, none. */
+    readonly continueMoved?: ThreadMoveServiceOptions["continueMoved"];
   };
   /** This host's own rules for a parent thread; absent, it has no parent thread to delegate for. */
   readonly parent?: DelegatingParentPort;
@@ -1112,6 +1119,7 @@ export async function startHubTestHost(input: {
       moveCommitted: recordStep("move-committed"),
       movedOut: recordStep("moved-out"),
       moveFailed: recordStep("move-failed"),
+      moveContinued: recordStep("move-continued"),
     },
     identity: () => identity,
     target: threadMoveSenders.target,
@@ -1119,6 +1127,9 @@ export async function startHubTestHost(input: {
     authenticate: threadMoveSenders.authenticate,
     ownerIsCurrent: threadMoveSenders.ownerIsCurrent,
     projects: input.threadMoveHosts?.projects ?? (() => []),
+    ...(input.threadMoveHosts?.continueMoved === undefined
+      ? {}
+      : { continueMoved: input.threadMoveHosts.continueMoved }),
     now: Date.now,
   });
   const threadMoveRoutes = createThreadMoveRouteHandler({ moves: threadMoves });
@@ -1170,6 +1181,9 @@ export async function startHubTestHost(input: {
       currentPeer: (memberId) => spoke.currentPeer(memberId),
       host: input.delegationHost ?? NO_DELEGATION_HOST,
       ...(input.delegationProjects === undefined ? {} : { projects: input.delegationProjects }),
+      ...(input.delegationSharesRepository === undefined
+        ? {}
+        : { sharesRepository: input.delegationSharesRepository }),
       ...(input.delegationRequests === undefined ? {} : { requests: input.delegationRequests }),
       load: () => "busy",
       state: delegationState,

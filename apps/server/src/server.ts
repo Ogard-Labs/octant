@@ -3300,6 +3300,7 @@ export function startOctantServer(
       personQuitRoutes,
       supportBundleRoutes,
       threadMoveAdministrationRoutes,
+      threadMoveRequestRoutes,
       hubAdministrationRoutes,
       newDeviceAlertRoutes,
       accessActivityRoutes,
@@ -3328,6 +3329,8 @@ export function startOctantServer(
       serverConnection,
       routeCodeService,
       onCodeTurnCancelled,
+      codeThreadWakeupPort,
+      workThreadWakeupPort,
       resolveThreadStrict,
       resolveProjectStrict,
       restartRecovery,
@@ -3571,6 +3574,7 @@ export function startOctantServer(
                 (await newDeviceAlertRoutes(request)) ??
                 (await accessActivityRoutes(request)) ??
                 (await threadMoveAdministrationRoutes(request)) ??
+                (await threadMoveRequestRoutes(request)) ??
                 (await providerCredentialRoutes(request)) ??
                 (await secretStoresRoutes(request)) ??
                 (await commandRoutes(request)) ??

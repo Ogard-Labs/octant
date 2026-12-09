@@ -71,6 +71,11 @@ export interface HubMemberSenders {
    * here, or undefined where they may no longer act there.
    */
   readonly threadActionsLevel: (memberId: string, projectId: ProjectId) => WorkAccess | undefined;
+  /**
+   * The highest level a member's agents may run a thread at in a Project
+   * here: the hub, which keeps no grants, holds every member at Ask first.
+   */
+  readonly threadLevelIn: (memberId: string, projectId: string) => WorkAccess | undefined;
 }
 
 function threadActionsUnder(
@@ -86,7 +91,7 @@ function threadActionsUnder(
 export function createHubMemberSenders(options: {
   readonly spoke: Pick<
     SpokeLinkService,
-    "authenticateMember" | "memberTarget" | "status" | "peerThreadActionLevel"
+    "authenticateMember" | "memberTarget" | "status" | "peerThreadActionLevel" | "peerThreadLevel"
   >;
   readonly hub: Pick<
     HubService,
@@ -188,6 +193,8 @@ export function createHubMemberSenders(options: {
       }
       return options.spoke.peerThreadActionLevel(memberId, projectId);
     },
+    threadLevelIn: (memberId, projectId) =>
+      hubRoleOn() ? "ask-first" : options.spoke.peerThreadLevel(memberId, projectId),
     listFullMembers: () => {
       if (hubRoleOn()) {
         const roster = hubRoster();

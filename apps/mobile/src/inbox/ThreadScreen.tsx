@@ -60,6 +60,7 @@ import { ServiceOfferCard } from "../surfaces/ServiceOfferCard";
 import { ThreadImageArtifacts } from "../surfaces/ThreadImageArtifacts";
 import { ThreadVideoClips } from "../surfaces/ThreadVideoClips";
 import { PendingQuestionCards } from "../surfaces/PendingQuestionCards";
+import { ThreadMoveRequestCards } from "../surfaces/ThreadMoveRequestCards";
 import { WorkRequestCards } from "../surfaces/WorkRequestCards";
 import {
   conversationComposerAccess,
@@ -1676,6 +1677,16 @@ export function ThreadScreen(props: ThreadScreenProps) {
                         actsAsHostPerson={standing.actsAsHostPerson}
                         key={`approvals:${selected.hostId}:${selected.threadId}`}
                         threadId={selected.threadId}
+                        transport={transport}
+                        watchingOnly={watchingOnly}
+                      />
+                    )}
+                    {offlineDemo ||
+                    transport === undefined ||
+                    (selected.mode !== "work" && selected.mode !== "code") ? null : (
+                      <ThreadMoveRequestCards
+                        key={`moves:${selected.hostId}:${selected.mode}:${selected.threadId}`}
+                        thread={{ mode: selected.mode, threadId: selected.threadId }}
                         transport={transport}
                         watchingOnly={watchingOnly}
                       />

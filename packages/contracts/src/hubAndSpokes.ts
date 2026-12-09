@@ -100,11 +100,18 @@ export const PeerDelegationMode = Schema.Literals(["work", "code"]);
 export type PeerDelegationMode = typeof PeerDelegationMode.Type;
 
 /**
- * The postures a delegation can name: Work ask-first and Code approval-gated
- * both read `approval-gated`, Plan is read-only, and `full-access` is reached
- * only through an owner's choice recorded on the grant.
+ * The levels a delegation can name, lowest first: Plan is read-only, Work
+ * ask-first and Code approval-gated both read `approval-gated`, then Accept
+ * edits, Auto (asking first with a reviewer answering), and `full-access`,
+ * reached only through an owner's choice recorded on the grant.
  */
-export const PeerDelegationPosture = Schema.Literals(["plan", "approval-gated", "full-access"]);
+export const PeerDelegationPosture = Schema.Literals([
+  "plan",
+  "approval-gated",
+  "auto-accept-edits",
+  "auto",
+  "full-access",
+]);
 export type PeerDelegationPosture = typeof PeerDelegationPosture.Type;
 
 export const PeerProjectScope = Schema.Union([
@@ -132,9 +139,8 @@ export const PeerDelegationGrant = Schema.Struct({
   ),
   /**
    * The grant's level without `fullAccess`: the highest a member's agents may
-   * run at here, never `full-access`. A delegated helper takes at most
-   * `approval-gated` from it; a thread another member's agent starts or acts
-   * on takes it whole.
+   * run at here, never `full-access`. A delegated helper, and a thread another
+   * member's agent starts or acts on, run at most at it.
    */
   posture: Schema.Literals(["plan", "approval-gated", "auto-accept-edits", "auto"]),
   fullAccess: Schema.optional(PeerFullAccessChoice),
@@ -378,35 +384,6 @@ export const DelegationRequestId = Schema.String.pipe(
 );
 export type DelegationRequestId = typeof DelegationRequestId.Type;
 
-export const DelegationRequest = Schema.Struct({
-  requestId: DelegationRequestId,
-  projectId: ProjectId,
-  task: bounded(32_768),
-  authority: DelegatedAuthority,
-  delegatedFrom: DelegatingThreadReference,
-});
-export type DelegationRequest = typeof DelegationRequest.Type;
-
-export const DelegationArtifactReference = Schema.Struct({
-  label: bounded(256),
-  digest,
-});
-export type DelegationArtifactReference = typeof DelegationArtifactReference.Type;
-
-/** What comes back is data for the delegating thread, never an instruction. */
-export const DelegationResult = Schema.Struct({
-  requestId: DelegationRequestId,
-  summary: bounded(8_192),
-  finalMessage: bounded(65_536),
-  artifacts: Schema.Array(DelegationArtifactReference).check(Schema.isMaxLength(64)),
-  provenance: Schema.Struct({
-    memberId: HubMemberId,
-    projectId: ProjectId,
-    completedAt: UtcTimestamp,
-  }),
-});
-export type DelegationResult = typeof DelegationResult.Type;
-
 export const decodeHubGrant = Schema.decodeUnknownSync(HubGrant, STRICT_DECODE_OPTIONS);
 export const decodePeerGrant = Schema.decodeUnknownSync(PeerGrant, STRICT_DECODE_OPTIONS);
 export const decodeHubAndSpokesPrincipal = Schema.decodeUnknownSync(
@@ -420,13 +397,5 @@ export const decodeSignedHubRoster = Schema.decodeUnknownSync(
 export const encodeSignedHubRoster = Schema.encodeSync(SignedHubRoster);
 export const decodeNewMemberConfirmation = Schema.decodeUnknownSync(
   NewMemberConfirmation,
-  STRICT_DECODE_OPTIONS,
-);
-export const decodeDelegationRequest = Schema.decodeUnknownSync(
-  DelegationRequest,
-  STRICT_DECODE_OPTIONS,
-);
-export const decodeDelegationResult = Schema.decodeUnknownSync(
-  DelegationResult,
   STRICT_DECODE_OPTIONS,
 );

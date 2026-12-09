@@ -349,6 +349,8 @@ describe("a helper's threads tool", () => {
     expect(caller !== undefined && "callerAccess" in caller && caller.callerAccess()).toBe(
       "auto-accept-edits",
     );
+    // Only the thread's own turn asks to move it to another computer.
+    expect(caller?.helper).toBe(true);
   });
 
   it("judges a Code helper's launch into another Project at the helper's own level, not its Auto parent's", async () => {

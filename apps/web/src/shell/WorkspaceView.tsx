@@ -179,6 +179,11 @@ const ThreadChildRunRequests = lazy(() =>
     default: module.ThreadChildRunRequests,
   })),
 );
+const ThreadMoveRequestCards = lazy(() =>
+  import("../environment/threadMove/ThreadMoveRequestCards").then((module) => ({
+    default: module.ThreadMoveRequestCards,
+  })),
+);
 const CoordinatorWorkerRequests = lazy(() =>
   import("../code/CoordinatorWorkerRequests").then((module) => ({
     default: module.CoordinatorWorkerRequests,
@@ -1559,7 +1564,21 @@ function threadAsksFor(surface: WorkspaceTab, props: WorkspaceViewProps): ReactN
         threadId={threadId}
       />
     );
-  if (harness === null && workerRequests === null && childRequests === null) return null;
+  // A Work or Code thread's move cards: its agent's request to move it, and a
+  // thread that moved in limited. Chat has neither.
+  const moveCards =
+    !ownHost || surface.kind === "chat-thread" ? null : (
+      <ThreadMoveRequestCards
+        serverUrl={props.projectServerUrl ?? globalThis.location.origin}
+        thread={{ mode: surface.kind === "work-thread" ? "work" : "code", threadId }}
+        {...(props.projectWindowCapability === undefined
+          ? {}
+          : { windowCapability: props.projectWindowCapability })}
+      />
+    );
+  if (harness === null && workerRequests === null && childRequests === null && moveCards === null) {
+    return null;
+  }
   // While a card's code loads the stack draws nothing for it, rather than
   // the whole thread view falling back to its loading state.
   return (
@@ -1567,6 +1586,7 @@ function threadAsksFor(surface: WorkspaceTab, props: WorkspaceViewProps): ReactN
       {harness}
       {workerRequests}
       {childRequests}
+      {moveCards}
     </Suspense>
   );
 }

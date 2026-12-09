@@ -12,6 +12,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Schema } from "effect";
 import {
+  decodeAgentProfileId,
   DelegationRequestId,
   ProjectId,
   UtcTimestamp,
@@ -19,6 +20,7 @@ import {
   type DelegationPendingRequest,
   type DelegationStartCommand,
   type EventActor,
+  type HubMemberId,
   type PeerGrant,
   MAX_DELEGATION_ANSWER_BODY_BYTES,
   MAX_DELEGATION_FOLLOW_UP_BODY_BYTES,
@@ -197,6 +199,9 @@ async function threeHosts(
     readonly bProductDispatch?: Parameters<typeof startHubTestHost>[0]["productDispatch"];
     readonly aTransport?: Parameters<typeof startHubTestHost>[0]["delegatingTransport"];
     readonly bProjects?: Parameters<typeof startHubTestHost>[0]["delegationProjects"];
+    readonly bSharesRepository?: Parameters<
+      typeof startHubTestHost
+    >[0]["delegationSharesRepository"];
     readonly aResultOwed?: (parentThreadId: string) => void;
     readonly bRequests?: DelegatedThreadRequests;
     readonly bDelegationNow?: () => number;
@@ -229,6 +234,9 @@ async function threeHosts(
     ...(options.bRequests === undefined ? {} : { delegationRequests: options.bRequests }),
     ...(options.bDelegationNow === undefined ? {} : { delegationNow: options.bDelegationNow }),
     ...(options.bProjects === undefined ? {} : { delegationProjects: options.bProjects }),
+    ...(options.bSharesRepository === undefined
+      ? {}
+      : { delegationSharesRepository: options.bSharesRepository }),
     ...(options.bProductDispatch === undefined
       ? {}
       : { productDispatch: options.bProductDispatch }),
@@ -352,6 +360,8 @@ describe("a spoke delegating work to another spoke", () => {
       senderName: "Laptop A",
       projectId: PROJECT,
       authority: { mode: "work", posture: "approval-gated" },
+      // The full-member grant names no provider profiles.
+      profilesRestricted: false,
     });
     expect(b.delegationRecords).toEqual([
       expect.objectContaining({
@@ -400,6 +410,29 @@ describe("a spoke delegating work to another spoke", () => {
     // Handing the text on again marks the parent again; the result stays one record.
     expect(parent.ingested).toHaveLength(2);
     expect(a.delegationRecords.map((entry) => entry.change)).toEqual(["sent", "result-recorded"]);
+  });
+
+  it("tells B's host the helper is held to the default provider once B's grant names the provider profiles A's work may use", async () => {
+    const { a, b, child } = await threeHosts();
+    setGrantHeldBy(b, a, (grant) =>
+      grant.delegation === undefined
+        ? grant
+        : {
+            ...grant,
+            delegation: {
+              ...grant.delegation,
+              providerProfiles: {
+                allowDefault: true,
+                profileIds: [decodeAgentProfileId("44444444-4444-4444-8444-444444444444")],
+              },
+            },
+          },
+    );
+
+    const delegated = await a.delegating.delegate(startCommand(b), { windowId: "window-a" });
+
+    if (delegated.status !== "delegated") throw new Error(JSON.stringify(delegated));
+    expect(child.started[0]).toMatchObject({ profilesRestricted: true });
   });
 
   it("still returns the framed result to a later read after the background poll recorded it", async () => {
@@ -1928,12 +1961,25 @@ describe("delegation memory limits", () => {
 describe("an agent's helper request that names another member", () => {
   function agentPort(
     a: HubTestHost,
-    options: { readonly workEnabled?: boolean; readonly projectType?: "work" | "code" } = {},
+    options: {
+      readonly workEnabled?: boolean;
+      readonly projectType?: "work" | "code";
+      /** The parent's clone's remotes; one plain GitHub URL when absent. */
+      readonly remotes?: ReadonlyArray<string>;
+    } = {},
   ) {
     return createAgentRemoteDelegation({
       delegation: a.delegating,
       readProject: () => ({ type: options.projectType ?? "work" }),
       isWorkEnabled: () => options.workEnabled ?? true,
+      providerKindOf: (providerInstanceId) =>
+        providerInstanceId === "claude-here" ? "claude" : undefined,
+      repositoryRemotes: async () => options.remotes ?? ["https://github.com/acme/widget.git"],
+      // What B's grant lets A's agents do, read over the real grant route.
+      grantOf: async (memberId) => {
+        const answer = await a.remoteThreads.grant(memberId as HubMemberId);
+        return answer.status === "granted" ? answer.response : undefined;
+      },
     });
   }
   const request = (
@@ -2141,7 +2187,7 @@ describe("an agent's helper request that names another member", () => {
     expect(child.started).toHaveLength(0);
   });
 
-  it("refuses a paused parent and never runs above the parent's own posture", async () => {
+  it("refuses a paused parent, and a helper takes the parent's level but never runs above it", async () => {
     const paused = await threeHosts({
       parent: parentRules({ status: "refused", kind: "session-paused" }),
     });
@@ -2150,12 +2196,123 @@ describe("an agent's helper request that names another member", () => {
     });
 
     const pausedAnswer = await agentPort(paused.a).start(request(paused.b));
-    const aboveParent = await agentPort(planOnly.a).start(request(planOnly.b));
+    const atParentLevel = await agentPort(planOnly.a).start(request(planOnly.b));
+    const aboveParent = await agentPort(planOnly.a).start({
+      ...request(planOnly.b),
+      level: "approval-gated",
+    });
 
     expect(pausedAnswer).toMatchObject({ status: "refused", reason: "session-paused" });
-    expect(aboveParent).toMatchObject({ status: "refused", reason: "authority-above-parent" });
+    expect(atParentLevel).toMatchObject({
+      status: "delegated-remote",
+      authority: { posture: "plan" },
+    });
+    expect(aboveParent).toMatchObject({ status: "refused", reason: "level-above-parent" });
     expect(paused.child.started).toHaveLength(0);
-    expect(planOnly.child.started).toHaveLength(0);
+    expect(planOnly.child.started.map((started) => started.authority.posture)).toEqual(["plan"]);
+  });
+
+  it("runs a helper on the named model, at the parent's level lowered to what the member's grant allows", async () => {
+    const { a, b, child } = await threeHosts({
+      child: fakeChildHost({ ceiling: "full-access" }),
+      parent: parentRules({ status: "allowed", ceiling: "auto" }),
+    });
+
+    const started = await agentPort(a).start({
+      ...request(b),
+      providerInstanceId: "claude-here",
+      modelId: "claude-sonnet",
+      reasoning: "high",
+    });
+    const named = await agentPort(a).start({ ...request(b), level: "auto" });
+
+    expect(started).toMatchObject({
+      status: "delegated-remote",
+      authority: { posture: "approval-gated" },
+    });
+    expect(child.started[0]).toMatchObject({
+      authority: { posture: "approval-gated" },
+      model: { providerKind: "claude", modelId: "claude-sonnet", reasoning: "high" },
+    });
+    // A level the agent named is refused above the grant, never run lower.
+    // B serves no grant answer here, so A cannot word it from B's grant: B's
+    // refusal reads as every refusal from another computer does.
+    expect(named).toMatchObject({
+      status: "refused",
+      reason: "target-refused",
+      message: expect.stringContaining("That computer refused the helper."),
+    });
+    expect(child.started).toHaveLength(1);
+  });
+
+  it("sends a Code helper with no named Project to the member's one Project for the same repository", async () => {
+    // The grant covers PROJECT; it is the Project here bound to the same repository.
+    const sameRepository = PROJECT;
+    const fork = decodeProjectId(randomUUID());
+    const asked: Array<ReadonlyArray<string>> = [];
+    const child = fakeChildHost();
+    const { a, b } = await threeHosts({
+      child: {
+        ...child,
+        host: {
+          ...child.host,
+          projectAuthority: (projectId) =>
+            String(projectId) === String(sameRepository) || String(projectId) === String(fork)
+              ? { projectId, modes: ["code"], ceiling: "approval-gated" }
+              : undefined,
+        },
+      },
+      parent: parentRules({ status: "allowed", ceiling: "approval-gated" }),
+      bProjects: () => [
+        { projectId: fork, name: "Widget fork" },
+        { projectId: sameRepository, name: "Widget" },
+      ],
+      bSharesRepository: async (projectId, remotes) => {
+        asked.push(remotes);
+        return String(projectId) === String(sameRepository);
+      },
+    });
+
+    const { targetProjectId: _named, ...unnamed } = request(b, { mode: "code" });
+    const started = await agentPort(a, { projectType: "code" }).start(unnamed);
+
+    expect(started).toMatchObject({ status: "delegated-remote" });
+    expect(String(child.started[0]?.projectId)).toBe(String(sameRepository));
+    expect(asked[0]).toEqual(["https://github.com/acme/widget.git"]);
+  });
+
+  it("asks the member which Project shares the clone without the token the clone's URL holds", async () => {
+    const sameRepository = decodeProjectId(randomUUID());
+    const asked: Array<ReadonlyArray<string>> = [];
+    const child = fakeChildHost();
+    const { a, b } = await threeHosts({
+      child: {
+        ...child,
+        host: {
+          ...child.host,
+          projectAuthority: (projectId) =>
+            String(projectId) === String(sameRepository)
+              ? { projectId, modes: ["code"], ceiling: "approval-gated" }
+              : undefined,
+        },
+      },
+      parent: parentRules({ status: "allowed", ceiling: "approval-gated" }),
+      bProjects: () => [{ projectId: sameRepository, name: "Widget" }],
+      bSharesRepository: async (_projectId, remotes) => {
+        asked.push(remotes);
+        return true;
+      },
+    });
+
+    const { targetProjectId: _named, ...unnamed } = request(b, { mode: "code" });
+    const started = await agentPort(a, {
+      projectType: "code",
+      remotes: ["https://x-access-token:s3cr3t@github.com/acme/widget.git?ref=main#top"],
+    }).start(unnamed);
+
+    expect(started).toMatchObject({ status: "delegated-remote" });
+    expect(asked[0]).toEqual(["https://github.com/acme/widget.git"]);
+    expect(JSON.stringify(asked)).not.toContain("s3cr3t");
   });
 
   it("refuses a Project the member does not have, including this host's own id for the parent's Project", async () => {

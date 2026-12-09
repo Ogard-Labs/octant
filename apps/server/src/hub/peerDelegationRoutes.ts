@@ -125,7 +125,7 @@ export function createPeerDelegationRouteHandler(
         : refusedWith(receipt);
     }
     if (route === PEER_DELEGATION_ROUTES.projects) {
-      const listed = options.delegation.listProjects(signed);
+      const listed = await options.delegation.listProjects(signed);
       return listed.status === "listed"
         ? Response.json(
             {

@@ -71,7 +71,12 @@ function world(
     body: JSON.stringify(body),
   });
   const base = (memberId: string): Omit<HandoverExchangeOptions, "state"> => ({
-    authenticate: () => ({ status: "member", memberId, moveIn: true }),
+    authenticate: () => ({
+      status: "member",
+      memberId,
+      moveIn: true,
+      levelIn: () => "full-access",
+    }),
     send: async () => ({ status: "unreachable" }),
     memberName: (id) => (id === LAPTOP ? "Laptop" : "Desktop"),
     codeProjects: () => [{ projectId: PROJECT as never, title: "octant" }],

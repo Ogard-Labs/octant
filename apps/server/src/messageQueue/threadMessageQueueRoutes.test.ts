@@ -32,6 +32,7 @@ function setup(
     requestId: command.requestId,
   }),
   onMessageSent?: (sent: ThreadMessageSentNow) => void,
+  onPersonWrote?: (scope: ThreadMessageQueueCommand["scope"]) => void,
 ) {
   const store = new WindowAuthorityStore();
   store.register({ windowId, capability, now: 0 });
@@ -47,6 +48,7 @@ function setup(
     windowAuthorityStore: store,
     now: () => 1,
     ...(onMessageSent === undefined ? {} : { onMessageSent }),
+    ...(onPersonWrote === undefined ? {} : { onPersonWrote }),
   });
   return { read, execute, handle };
 }
@@ -290,6 +292,29 @@ describe("message queue routes", () => {
       await handle(post(enqueueNow, devicePrincipal(device, { admittedBy: "hub-roster" })));
       await handle(post(enqueueNow, devicePrincipal(device, { agent: true })));
       expect(sent.map(({ hubIntroduced }) => hubIntroduced)).toEqual([false, false, false, true]);
+    });
+
+    it("tells a waiting move of every message a person writes, for now or a later turn, and none from an agent", async () => {
+      const wrote: unknown[] = [];
+      let answer = applied();
+      const { handle } = setup(
+        (command) => answer(command),
+        undefined,
+        (scope) => wrote.push(scope),
+      );
+      await handle(post(enqueueNow));
+      await handle(post({ ...enqueueNow, timing: "next-turn" }));
+      answer = applied({ paused: true });
+      await handle(post(enqueueNow));
+      answer = applied({ holdReason: "host-restart" });
+      await handle(post(enqueueNow));
+      answer = applied();
+      await handle(
+        post(enqueueNow, devicePrincipal("92000000-0000-4000-8000-0000000000e2", { agent: true })),
+      );
+      answer = applied({ status: "duplicate" });
+      await handle(post(enqueueNow));
+      expect(wrote).toEqual([code, code, code, code]);
     });
 
     it("answers the command although what it closes fails", async () => {

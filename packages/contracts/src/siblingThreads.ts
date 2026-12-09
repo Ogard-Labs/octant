@@ -55,6 +55,7 @@ export const ThreadsToolOperation = Schema.Literals([
   "worktree-status",
   "worktree-list",
   "move-to-worktree",
+  "move",
 ]);
 export type ThreadsToolOperation = typeof ThreadsToolOperation.Type;
 

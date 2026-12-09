@@ -578,10 +578,12 @@ waiting included) at 16 per parent and 32 per host as the runaway guard.
   helpers rather than its own. The refusal protects the hard line that
   authority is checked on the host before any side effect
   ([principles](../architecture.md#overview-and-principles)).
-  `level` on a helper on another
-  member is refused with `remote-delegation-options-unsupported`; a remote
-  helper is approval-gated at most. Absent, the helper runs at the parent's
-  level, as before. No level adds an ask.
+  A helper on another member takes `level` too, at most the parent's own and
+  the level that member's grant allows; absent, it runs at the parent's level
+  lowered to the grant's
+  ([Hub and spokes](hub-and-spokes.md#spoke-to-spoke-discovery-and-delegation)).
+  Absent on this host, the helper runs at the parent's level, as before. No
+  level adds an ask.
 - **Subagents.** Child runs receive equal-or-narrower authority, clamped
   server-side; Code children require a verified isolated worktree receipt.
   A managed child, whether driven by Octant's harness or a provider harness,

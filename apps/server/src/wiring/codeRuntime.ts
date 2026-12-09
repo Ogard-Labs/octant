@@ -3950,6 +3950,7 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
       callerAccess,
       reader,
       ownTurn,
+      helper,
     }) => {
       // The facts come from the host's own records on every call. The
       // Code runtime, the decision reader, and the mention directory are
@@ -4000,6 +4001,7 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
       return createThreadsTools({
         ...(ownTurn?.operationId === undefined ? {} : { operationId: ownTurn.operationId }),
         deviceRestricted: deps.isRestrictedDeviceScope(windowId),
+        ...(helper === true ? { helper: true } : {}),
         ...(ownTurn?.worktreeMove === undefined ? {} : { worktreeMove: ownTurn.worktreeMove }),
         ...(lifecycle === undefined ? {} : { lifecycle }),
         // A Code turn that searches and pages Code threads does the same for

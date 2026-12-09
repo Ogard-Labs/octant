@@ -55,7 +55,7 @@ const PLAIN_MOVE = "44444444-4444-4444-8444-444444444444";
 const OTHER_MOVE = "22222222-2222-4222-8222-222222222222";
 const KEPT_FOLDER = "/Users/person/.octant/worktrees/plan-moved-out-66666666";
 
-function setup(input: { readonly delegated?: boolean } = {}) {
+function setup(input: { readonly limited?: boolean } = {}) {
   const folder = mkdtempSync(join(tmpdir(), "octant-move-routes-"));
   folders.push(folder);
   const state = createThreadMoveStateStore(folder);
@@ -93,11 +93,12 @@ function setup(input: { readonly delegated?: boolean } = {}) {
       redeem: async () => ({ status: "refused", reason: "unlock-required" }),
     },
     source: {
+      isFrozen: () => false,
       read: async () => ({
         status: "found",
         title: "Plan the trip",
         busy: false,
-        delegated: input.delegated === true,
+        limited: input.limited === true,
         repositoryRemotes: ["git@github.com:Ogard-Labs/octant.git"],
       }),
       measure: async () => ({ status: "unknown" }),
@@ -327,7 +328,7 @@ describe("starting a thread move from a window", () => {
 
   it("refuses a shutdown handover for a thread the listing would not offer Hand over for", async () => {
     const { handle, handedOver } = setup();
-    const delegated = setup({ delegated: true });
+    const delegated = setup({ limited: true });
     const path = THREAD_MOVE_ADMINISTRATION_ROUTES.shutdownHandover;
     for (const [routes, body, reason] of [
       // The head's destination can take it, so it moves instead.

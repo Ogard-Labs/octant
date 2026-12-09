@@ -268,13 +268,13 @@ export const AGENTS_TOOL_DEFINITION = {
         type: "string",
         maxLength: 36,
         description:
-          "Run the child on another member of the person's hub instead of this host. Work and Code threads only (a Work thread sends Work, a Code thread sends Code to a Code Project that member marked for it), task only: no model, after, or parent context. The member's own grant decides what it may do, and its result comes back to this thread as outside content.",
+          "Run the child on another member of the person's hub instead of this host. Work and Code threads only (a Work thread sends Work, a Code thread sends Code). providerInstanceId, modelId and reasoning name this host's provider, which the member runs on its own provider of the same kind; level defaults to this thread's own, lowered to what the member allows. No after or parent context. The member's own grant decides what it may do, and its result comes back to this thread as outside content.",
       },
       targetProjectId: {
         type: "string",
         maxLength: 36,
         description:
-          "With targetMemberId: that member's own id for the Project to run in. Required there, since each host has its own Project ids; the member refuses one its grant does not cover.",
+          "With targetMemberId: that member's own id for the Project to run in, since each host has its own Project ids; the member refuses one its grant does not cover. Required for Work; omitted for Code, the member's one Code Project bound to this thread's repository.",
       },
       runId: {
         type: "string",

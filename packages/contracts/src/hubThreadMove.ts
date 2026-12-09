@@ -14,6 +14,7 @@ import { UtcTimestamp } from "./events";
 import { HubMemberId } from "./hubAndSpokes";
 import { OctantMode } from "./modes";
 import { ProjectId } from "./projects";
+import { WorkAccess } from "./workThreads";
 
 const digest = Schema.String.check(Schema.isPattern(/^[0-9a-f]{64}$/));
 const NonNegativeInt = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0));
@@ -127,14 +128,37 @@ export const ThreadMoveManifest = Schema.Struct({
 });
 export type ThreadMoveManifest = typeof ThreadMoveManifest.Type;
 
+/** The most an agent may write of what is left to do, carried to the moved thread's first turn. */
+export const MAX_MOVE_CONTINUATION_CHARACTERS = 120_000;
+export const ThreadMoveContinuation = Schema.String.check(
+  Schema.isNonEmpty(),
+  Schema.isMaxLength(MAX_MOVE_CONTINUATION_CHARACTERS),
+);
+
 /**
- * The signed offer the source sends after the person's unlock. A Chat thread
- * may name no Project; Work and Code always name one on the destination.
+ * The signed offer the source sends. A Chat thread may name no Project; Work
+ * and Code always name one on the destination.
  */
+
 export const ThreadMoveOffer = Schema.Struct({
   moveId: ThreadMoveId,
   source: MovedThreadReference,
   title: bounded(256),
+  /**
+   * The thread's agent asked for this move, so the destination starts one
+   * turn once it commits. A person's own move starts none.
+   */
+  requested: Schema.optional(Schema.Literal(true)),
+  /**
+   * What the thread's agent wrote is left to do, which that turn starts
+   * with. Absent, it starts with a fixed sentence.
+   */
+  continuation: Schema.optional(ThreadMoveContinuation),
+  /**
+   * The thread's level on the source when its agent asked for the move: it
+   * opens there no higher, so an agent's request never raises its own level.
+   */
+  sourceLevel: Schema.optional(WorkAccess),
   destinationProjectId: Schema.optional(ProjectId),
   /** For Code: the remote URLs the source checkout has, to match the destination's clone. */
   repositoryRemotes: Schema.optional(Schema.Array(bounded(2_048)).check(Schema.isMaxLength(16))),
@@ -237,11 +261,14 @@ export type ShutdownChoice = typeof ShutdownChoice.Type;
 export const THREAD_MOVE_EVENT_NAMES = {
   moveStarted: "thread.move-started@1",
   movedIn: "thread.moved-in@1",
+  moveRequested: "thread.move-requested@1",
+  arrivalAdopted: "thread.move-arrival-adopted@1",
   moveCommitted: "thread.move-committed@1",
   movedOut: "thread.moved-out@1",
   moveFailed: "thread.move-failed@1",
   handoverStarted: "thread.handover-started@1",
   keptWorktreeRemoved: "thread.moved-out-worktree-removed@1",
+  moveContinued: "thread.move-continued@1",
 } as const;
 
 /** The source froze the thread; nothing left the source before this was recorded. */
@@ -266,6 +293,17 @@ export const ThreadMovedIn = Schema.Struct({
   arrivedAt: UtcTimestamp,
 });
 export type ThreadMovedIn = typeof ThreadMovedIn.Type;
+
+/**
+ * An agent's request to move its own thread, and what became of it. Nothing
+ * moves on `requested`; the person accepts it by starting the move from the
+ * card, declines it, or it is cancelled when the thread stops waiting for it.
+ */
+export const ThreadMoveRequestId = Schema.String.pipe(
+  Schema.check(Schema.isGUID()),
+  Schema.brand("ThreadMoveRequestId"),
+);
+export type ThreadMoveRequestId = typeof ThreadMoveRequestId.Type;
 
 export const ThreadMoveCommittedEvent = Schema.Struct({
   moveId: ThreadMoveId,
@@ -481,11 +519,23 @@ export const ThreadMoveStartRequest = Schema.Struct({
   destinationMemberId: HubMemberId,
   destinationProjectId: Schema.optional(ProjectId),
   timing: ThreadMoveTiming,
-  /** The raw ES256 signature this Mac's unlock key made over the challenge. */
-  unlock: Schema.Struct({
-    challengeId: GuidString,
-    signature: Schema.String.check(Schema.isPattern(/^[A-Za-z0-9_-]{1,512}$/)),
-  }),
+  /**
+   * The raw ES256 signature this Mac's unlock key made over the challenge.
+   * Absent, the move goes on the source's Move in grant alone and arrives as
+   * that grant allows.
+   */
+  unlock: Schema.optional(
+    Schema.Struct({
+      challengeId: GuidString,
+      signature: Schema.String.check(Schema.isPattern(/^[A-Za-z0-9_-]{1,512}$/)),
+    }),
+  ),
+  /**
+   * The agent's move request this move accepts, which carries its text: the
+   * one its card showed. One the agent has since replaced is refused, and a
+   * move that names none carries no agent text and withdraws the request.
+   */
+  requestId: Schema.optional(ThreadMoveRequestId),
 });
 export type ThreadMoveStartRequest = typeof ThreadMoveStartRequest.Type;
 
@@ -628,6 +678,11 @@ export const ThreadMoveThreadStatus = Schema.Struct({
    * thread reads that it ended even after its failure notice is put away.
    */
   settled: Schema.optional(Schema.Struct({ settledAt: UtcTimestamp })),
+  /**
+   * The agent's move request its card shows. A move the sheet starts names
+   * it, so it accepts the request the person saw and carries its text.
+   */
+  request: Schema.optional(Schema.Struct({ requestId: ThreadMoveRequestId })),
   /** Arrived here and not yet committed by its source. */
   arriving: Schema.optional(
     Schema.Struct({
@@ -787,6 +842,8 @@ export const ThreadMovePhoneAskRequest = Schema.Struct({
   destinationMemberId: HubMemberId,
   destinationProjectId: Schema.optional(ProjectId),
   timing: ThreadMoveTiming,
+  /** The agent's move request the sheet showed, as {@link ThreadMoveStartRequest} names it. */
+  requestId: Schema.optional(ThreadMoveRequestId),
 });
 export type ThreadMovePhoneAskRequest = typeof ThreadMovePhoneAskRequest.Type;
 

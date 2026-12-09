@@ -47,6 +47,12 @@ export interface PeerThreadActionsJournalOptions {
   readonly localActorId: string;
   readonly uuid: () => string;
   readonly clock: () => string;
+  /**
+   * A thread that moved in from a member without an owner's unlock, below
+   * Full access, and that no person here adopted: limited to that member as
+   * a thread its agent started here is.
+   */
+  readonly limitedArrival?: (threadId: string) => { readonly memberId: string } | undefined;
 }
 
 /** Which member's agent started a thread here, and whether that thread is limited to it. */
@@ -142,7 +148,7 @@ export function createPeerThreadActionsJournal(
       );
     },
     startedBy: (threadId) => {
-      let events;
+      let events: ReturnType<typeof options.journal.replayAggregate> = [];
       try {
         events = options.journal.replayAggregate({
           aggregateType: HUB_THREAD_ACTION_AGGREGATE,
@@ -151,7 +157,7 @@ export function createPeerThreadActionsJournal(
           limit: STARTED_BY_SCAN_LIMIT,
         });
       } catch {
-        return undefined;
+        // An id the journal cannot name was started by no member here.
       }
       for (const event of events) {
         if (String(event.eventName) !== HUB_THREAD_ACTION) continue;
@@ -160,7 +166,8 @@ export function createPeerThreadActionsJournal(
           return { memberId: String(payload.memberId), fenced: payload.fenced === true };
         }
       }
-      return undefined;
+      const arrival = options.limitedArrival?.(threadId);
+      return arrival === undefined ? undefined : { memberId: arrival.memberId, fenced: true };
     },
     startedThreads: () => {
       const rows = selectStarted.all(

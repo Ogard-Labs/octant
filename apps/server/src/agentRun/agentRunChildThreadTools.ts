@@ -56,6 +56,7 @@ export function childThreadsTools(input: {
           hubReads,
           callerAccess,
           reader,
+          helper: true,
         }),
       );
     }
@@ -72,6 +73,7 @@ export function childThreadsTools(input: {
           hubReads,
           callerAccess,
           reader,
+          helper: true,
         }),
       );
     }

@@ -3105,6 +3105,7 @@ export function wireWork(deps: WorkDependencies) {
       return createThreadsTools({
         mode: "work",
         windowId,
+        ...(caller.helper === true ? { helper: true } : {}),
         service: siblingThreadsService,
         messaging: agentMessageService,
         source:
@@ -3826,17 +3827,21 @@ export function wireWork(deps: WorkDependencies) {
         await threadMessageQueue.awaitIdle();
       }),
     );
+    const closeSecretCards = closeSecretCardsOnMessage({
+      service: threadSecretFacts.service,
+      threadProjectId: codeOrWorkThreadProjectId({
+        readCodeThread: (threadId) => persistence.readCodeThread(threadId),
+        readWorkThread: (threadId) => workThreadProjection.read(threadId),
+      }),
+      hubActScope: deps.hubActScopeSlot.current,
+    });
     const threadMessageQueueRoutes = createThreadMessageQueueRouteHandler({
       service: threadMessageQueue,
       windowAuthorityStore,
-      onMessageSent: closeSecretCardsOnMessage({
-        service: threadSecretFacts.service,
-        threadProjectId: codeOrWorkThreadProjectId({
-          readCodeThread: (threadId) => persistence.readCodeThread(threadId),
-          readWorkThread: (threadId) => workThreadProjection.read(threadId),
-        }),
-        hubActScope: deps.hubActScopeSlot.current,
-      }),
+      // A message cancels a move the thread's agent asked for that waits for its turn.
+      onPersonWrote: (scope) =>
+        deps.threadMoveHolds.personWrote({ mode: scope.mode, threadId: String(scope.threadId) }),
+      onMessageSent: closeSecretCards,
     });
     // A wake-up is read and cancelled where its thread can be opened: a
     // window holding the Work Project, or reaching the Code Project. A device

@@ -418,7 +418,7 @@ describe("agents managed tools", () => {
     expect(calls).toEqual([]);
   });
 
-  it("refuses a target member where the host cannot reach members or the request names local choices", async () => {
+  it("refuses a target member where the host cannot reach members or the request names this host's context", async () => {
     const remote: RemoteDelegationPort = {
       start: async () => {
         throw new Error("must not be asked");
@@ -438,8 +438,7 @@ describe("agents managed tools", () => {
       task: "Look",
       targetMemberId: ids.member,
       targetProjectId: ids.targetProject,
-      providerInstanceId: String(ids.provider),
-      modelId: "gpt-4o",
+      after: ["11111111-1111-4111-8111-111111111111"],
     });
     const withContext = await call(withRemote.set, {
       operation: "delegate",
@@ -3138,29 +3137,68 @@ describe("a helper started at a chosen level", () => {
     });
   });
 
-  it("refuses a level on a helper on another member", async () => {
+  it("hands a helper on another member the level, provider, model and reasoning it names", async () => {
     const started: unknown[] = [];
     const remote: RemoteDelegationPort = {
       start: async (input) => {
         started.push(input);
-        return { status: "refused", reason: "unused", message: "unused" } as never;
+        return { status: "refused", reason: "unused", message: "unused" };
       },
     };
     const { set } = tool({ workspace, parent: at("full-access"), remote });
 
-    const result = await call(set, {
+    await call(set, {
       operation: "delegate",
       task: "Summarize",
       level: "plan",
+      providerInstanceId: String(ids.provider),
+      modelId: "gpt-4o",
+      reasoning: "high",
+      targetMemberId: ids.member,
+      targetProjectId: ids.targetProject,
+    });
+    const modelAlone = await call(set, {
+      operation: "delegate",
+      task: "Summarize",
+      modelId: "gpt-4o",
       targetMemberId: ids.member,
       targetProjectId: ids.targetProject,
     });
 
-    expect(result.result).toMatchObject({
-      status: "refused",
-      reason: "remote-delegation-options-unsupported",
+    expect(started).toEqual([
+      expect.objectContaining({
+        level: "plan",
+        providerInstanceId: String(ids.provider),
+        modelId: "gpt-4o",
+        reasoning: "high",
+        targetProjectId: ids.targetProject,
+      }),
+    ]);
+    // A model without its provider never reaches the member.
+    expect(modelAlone.result).not.toMatchObject({ status: "delegated-remote" });
+  });
+
+  it("asks a Code helper on another member for no Project, so the member's one for the same repository is found", async () => {
+    const started: Array<{ readonly targetProjectId?: string }> = [];
+    const remote: RemoteDelegationPort = {
+      start: async (input) => {
+        started.push(input);
+        return { status: "refused", reason: "unused" };
+      },
+    };
+    const code = tool({ workspace, parent: at("full-access"), remote, mode: "code" });
+    const work = tool({ workspace, parent: at("full-access"), remote, mode: "work" });
+
+    await call(code.set, { operation: "delegate", task: "Fix it", targetMemberId: ids.member });
+    const refused = await call(work.set, {
+      operation: "delegate",
+      task: "Fix it",
+      targetMemberId: ids.member,
     });
-    expect(started).toEqual([]);
+
+    expect(started).toHaveLength(1);
+    expect(started[0]?.targetProjectId).toBeUndefined();
+    expect(refused.result).toMatchObject({ reason: "remote-delegation-project-required" });
   });
 
   it("offers a helper only the targets that carry Octant's tools at its level", async () => {

@@ -143,9 +143,11 @@ describe("moving a Chat thread", () => {
       offer,
       parts: new Map(packed.parts.map((part) => [part.partId, part.path])),
       origin: { memberId: "x" as never, thread: { mode: "chat", threadId: THREAD } },
-      ownerMemberId: "y" as never,
+      unlocked: true,
     });
     expect(arrived.status).toBe("arrived");
+    // The person's own move keeps the source's mark, here none.
+    expect(imports[0]?.externalContentIngested).toBe(false);
 
     const [imported] = imports;
     const text = (bytes: Uint8Array) => new TextDecoder().decode(bytes);
@@ -165,6 +167,33 @@ describe("moving a Chat thread", () => {
     ].map((carried) => String(carried.attachmentId));
     expect(ids.some((id) => [SENT, DRAFT, ADMITTED].includes(id))).toBe(false);
     expect(asked.every((threadId) => threadId === THREAD)).toBe(true);
+  });
+
+  it("opens a Chat thread that arrived without an owner's unlock marked, though its source had read nothing from outside", async () => {
+    const { moveHost, imports } = host();
+    const folder = mkdtempSync(join(tmpdir(), "octant-chat-move-"));
+    folders.push(folder);
+    const packed = await moveHost.source.pack({ mode: "chat", threadId: THREAD }, folder, MOVE);
+    if (packed.status !== "packed") throw new Error("Nothing was packed.");
+    const offer = {
+      moveId: MOVE,
+      source: { mode: "chat", threadId: THREAD },
+      title: "Read the itinerary",
+      manifest: {
+        parts: packed.parts.map((part) => ({ ...part, bytes: 1, sha256: "a".repeat(64) })),
+      },
+    } as unknown as ThreadMoveOffer;
+
+    const arrived = await moveHost.destination.arrive({
+      thread: { mode: "chat", threadId: ARRIVING },
+      offer,
+      parts: new Map(packed.parts.map((part) => [part.partId, part.path])),
+      origin: { memberId: "x" as never, thread: { mode: "chat", threadId: THREAD } },
+      unlocked: false,
+    });
+
+    expect(arrived.status).toBe("arrived");
+    expect(imports[0]?.externalContentIngested).toBe(true);
   });
 
   it("leaves behind, and names, an admitted input whose source thread has moved to another Project", async () => {
