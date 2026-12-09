@@ -1075,22 +1075,21 @@ export function wireHarness(deps: HarnessDependencies) {
       hostDrain.turnEnded(scope);
       nativeHarnessObserver.turnEnded(scope, turn);
       nativeHarnessLeadFallback.turnEnded(scope);
-      turnEnds.ended(scope);
-      if (turn === undefined) return;
-      try {
-        sideTaskReportDetection.turnEnded(String(scope.threadId), {
-          stopReason: turn.stopReason,
-          endedAt: turn.endedAt,
-        });
-      } catch {
-        // A report the journal refused still leaves the turn ended.
-      }
-      try {
-        turnMetrics.record(toTurnMetricsRecord(scope, turn));
-      } catch {
-        // A turn whose figures the journal refused still ended for the user.
-      }
-      turnEnds.summarized(scope, turn);
+      turnEnds.ended(scope, turn, (summary) => {
+        try {
+          sideTaskReportDetection.turnEnded(String(scope.threadId), {
+            stopReason: summary.stopReason,
+            endedAt: summary.endedAt,
+          });
+        } catch {
+          // A report the journal refused still leaves the turn ended.
+        }
+        try {
+          turnMetrics.record(toTurnMetricsRecord(scope, summary));
+        } catch {
+          // A turn whose figures the journal refused still ended for the user.
+        }
+      });
     },
     turnCompleted: async (input: Parameters<NativeHarnessTurnObserver["turnCompleted"]>[0]) => {
       try {

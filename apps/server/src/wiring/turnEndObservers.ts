@@ -38,10 +38,21 @@ export function createTurnEndObservers() {
         summarizedEnd.delete(observer);
       };
     },
-    ended(scope: NativeHarnessTurnScope): void {
+    /**
+     * A turn ended. Every-end observers hear it first, with or without a
+     * summary; only then does a turn with no summary stop. The harness once
+     * returned before this when a turn had no summary, and the agent's
+     * recording outlived that turn. `withSummary` is the harness's own
+     * summary-reading work, run before the summary's observers hear it.
+     */
+    ended(
+      scope: NativeHarnessTurnScope,
+      turn: TurnEndSummary | undefined,
+      withSummary: (turn: TurnEndSummary) => void,
+    ): void {
       notify(everyEnd, scope);
-    },
-    summarized(scope: NativeHarnessTurnScope, turn: TurnEndSummary): void {
+      if (turn === undefined) return;
+      withSummary(turn);
       notify(summarizedEnd, scope, turn);
     },
   };
