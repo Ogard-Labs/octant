@@ -39,6 +39,7 @@ import {
   CODE_APPROVAL_PRELOAD_FILENAME,
   DESKTOP_PRELOAD_FILENAME,
   BROWSER_EDITABLE_PRELOAD_FILENAME,
+  BROWSER_PASSKEY_BRIDGE_PRELOAD_FILENAME,
   CANVAS_PROTOTYPE_HOST_RUNTIME_FILENAME,
   NIGHTLY_CLIENT_RUNTIME_FILENAME,
   TERMINAL_LAUNCHER_RUNTIME_FILENAME,
@@ -287,6 +288,7 @@ export const REQUIRED_STAGED_PACKAGED_FILES = [
   `apps/desktop/dist/${TERMINAL_LAUNCHER_RUNTIME_FILENAME}`,
   `apps/desktop/dist/${DESKTOP_PRELOAD_FILENAME}`,
   `apps/desktop/dist/${BROWSER_EDITABLE_PRELOAD_FILENAME}`,
+  `apps/desktop/dist/${BROWSER_PASSKEY_BRIDGE_PRELOAD_FILENAME}`,
   `apps/desktop/dist/${CODE_APPROVAL_PRELOAD_FILENAME}`,
   `apps/desktop/dist/${CANVAS_PROTOTYPE_PRELOAD_FILENAME}`,
   `apps/desktop/dist/${EXTENSION_BRIDGE_PRELOAD_FILENAME}`,
@@ -436,6 +438,7 @@ export const REQUIRED_DARWIN_HELPER_FILES = [
   "Octant.app/Contents/Resources/native/cua-driver",
   "Octant.app/Contents/Resources/app/apps/desktop/node_modules/@trycua/cua-driver-darwin-arm64/libcua_driver_sdk.dylib",
   "Octant.app/Contents/Resources/app/apps/desktop/node_modules/@trycua/cua-driver-darwin-arm64/cua_driver_node_runtime.node",
+  "Octant.app/Contents/Resources/app/apps/desktop/node_modules/objc-js/prebuilds/darwin-arm64/node.napi.armv8.node",
 ] as const;
 
 /** Managed tools vendored under Resources; JavaScript trees plus their licenses. */
@@ -608,6 +611,7 @@ export const PACKAGED_ARM64_FILES = [
   "native/cua-driver",
   "app/apps/desktop/node_modules/@trycua/cua-driver-darwin-arm64/libcua_driver_sdk.dylib",
   "app/apps/desktop/node_modules/@trycua/cua-driver-darwin-arm64/cua_driver_node_runtime.node",
+  "app/apps/desktop/node_modules/objc-js/prebuilds/darwin-arm64/node.napi.armv8.node",
   "app/apps/server/node_modules/node-pty/build/Release/pty.node",
   "app/apps/server/node_modules/node-pty/build/Release/spawn-helper",
   DARWIN_LANGUAGE_SERVER_BINARY,
@@ -661,6 +665,8 @@ const ALLOWED_DARWIN_NATIVE_PAYLOADS = new Set([
   "Octant.app/Contents/Resources/native/cua-driver",
   "Octant.app/Contents/Resources/app/apps/desktop/node_modules/@trycua/cua-driver-darwin-arm64/libcua_driver_sdk.dylib",
   "Octant.app/Contents/Resources/app/apps/desktop/node_modules/@trycua/cua-driver-darwin-arm64/cua_driver_node_runtime.node",
+  // The system passkey sheet's Objective-C bridge (objc-js, MIT), Apple Silicon only.
+  "Octant.app/Contents/Resources/app/apps/desktop/node_modules/objc-js/prebuilds/darwin-arm64/node.napi.armv8.node",
   "Octant.app/Contents/Resources/native/octant-keychain-helper",
   "Octant.app/Contents/Resources/native/octant-code-file-helper",
   "Octant.app/Contents/Resources/native/octant-sandbox-scope",
@@ -786,6 +792,10 @@ export async function pruneUnusedNativePayloads(
     "apps/server/node_modules/node-pty/build/gyp-mac-tool",
     "apps/server/node_modules/node-pty/build/pty.target.mk",
     "apps/server/node_modules/node-pty/build/spawn-helper.target.mk",
+    // The passkey bridge's Intel build and sources; only its Apple Silicon
+    // prebuild is loaded.
+    "apps/desktop/node_modules/objc-js/prebuilds/darwin-x64",
+    "apps/desktop/node_modules/objc-js/src",
   ]) {
     await remove(resolve(stageRoot, path), { recursive: true, force: true });
   }
@@ -1223,6 +1233,7 @@ const SANDBOXED_PRELOAD_PATHS = new Set(
   [
     DESKTOP_PRELOAD_FILENAME,
     BROWSER_EDITABLE_PRELOAD_FILENAME,
+    BROWSER_PASSKEY_BRIDGE_PRELOAD_FILENAME,
     CODE_APPROVAL_PRELOAD_FILENAME,
     CANVAS_PROTOTYPE_PRELOAD_FILENAME,
     EXTENSION_BRIDGE_PRELOAD_FILENAME,
@@ -1252,7 +1263,7 @@ export function createDesktopRuntimeManifest(
   version: string,
   identity: DesktopIdentity = desktopIdentity("stable"),
   /** Present only when a Stable build is signed with a profile that authorizes the group. */
-  passkeys?: Pick<PasskeySigning, "keychainGroup">,
+  passkeys?: Pick<PasskeySigning, "keychainGroup" | "systemPasskeys">,
 ) {
   resolveDesktopPackageFlavor({ OCTANT_PACKAGE_FLAVOR: identity.flavor }, version);
   if (passkeys !== undefined && identity.flavor !== "stable")
@@ -1267,6 +1278,8 @@ export function createDesktopRuntimeManifest(
     // The desktop main process configures Touch ID with this group, and
     // serves no passkey without it.
     ...(passkeys === undefined ? {} : { octantPasskeyKeychainGroup: passkeys.keychainGroup }),
+    // Top pages in Stable windows then send passkey requests to the system sheet.
+    ...(passkeys?.systemPasskeys === true ? { octantSystemPasskeys: true } : {}),
     main: "apps/desktop/dist/entry.mjs",
   };
 }
@@ -1330,6 +1343,15 @@ export async function stageDesktopRuntime(
       ["@trycua/cua-driver", "@trycua/cua-driver-darwin-arm64"],
       "desktop",
     );
+  // System passkeys: the native sheet module, loaded by dynamic import only
+  // for a ceremony, and the public-suffix list its relying party check uses.
+  if (target.platform === "darwin")
+    await stageExternalRuntimePackages(
+      repositoryRoot,
+      stageRoot,
+      SYSTEM_PASSKEY_PACKAGES,
+      "desktop",
+    );
   await rebuildNativeModules(stageRoot, target);
   await pruneUnusedNativePayloads(stageRoot);
   if (target.platform !== "win32") {
@@ -1343,7 +1365,12 @@ export async function stageDesktopRuntime(
   validatePackagedPayload(await collectPayloadEntries(stageRoot), target, identity);
   await validatePackagedRuntimeImports(stageRoot);
   await validatePackagedRuntimeImports(stageRoot, ["effect"], "apps/desktop");
+  if (target.platform === "darwin")
+    await validatePackagedRuntimeImports(stageRoot, SYSTEM_PASSKEY_PACKAGES, "apps/desktop");
 }
+
+/** Desktop dependencies the system passkey ceremony loads at run time. */
+export const SYSTEM_PASSKEY_PACKAGES = ["electron-webauthn", "tldts"] as const;
 
 export async function validatePackagedRuntimeImports(
   stageRoot: string,

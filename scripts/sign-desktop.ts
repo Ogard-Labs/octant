@@ -51,6 +51,7 @@ export const SIGNING_ORDER = [
   "Contents/Resources/native/octant-window-glass.node",
   "Contents/Resources/app/apps/desktop/node_modules/@trycua/cua-driver-darwin-arm64/libcua_driver_sdk.dylib",
   "Contents/Resources/app/apps/desktop/node_modules/@trycua/cua-driver-darwin-arm64/cua_driver_node_runtime.node",
+  "Contents/Resources/app/apps/desktop/node_modules/objc-js/prebuilds/darwin-arm64/node.napi.armv8.node",
   "Contents/Resources/app/apps/server/node_modules/better-sqlite3/build/Release/better_sqlite3.node",
   "Contents/Resources/app/apps/server/node_modules/node-pty/build/Release/pty.node",
   "Contents/Resources/app/apps/server/node_modules/node-pty/build/Release/spawn-helper",
@@ -347,6 +348,20 @@ export function passkeyKeychainGroupFromProfile(
   return authorizes ? group : undefined;
 }
 
+/** Apple's entitlement for a browser that asks for passkeys on a site's behalf. */
+export const BROWSER_PASSKEY_ENTITLEMENT = "com.apple.developer.web-browser.public-key-credential";
+
+/** True only when the profile grants Apple's browser passkey entitlement. */
+export function browserPasskeysGrantedByProfile(entitlements: unknown): boolean {
+  return (
+    typeof entitlements === "object" &&
+    entitlements !== null &&
+    (entitlements as { readonly [BROWSER_PASSKEY_ENTITLEMENT]?: unknown })[
+      BROWSER_PASSKEY_ENTITLEMENT
+    ] === true
+  );
+}
+
 /**
  * The app bundle's own entitlements when it keeps passkeys: the shared file's
  * keys plus the application and team identifiers and the one Keychain group.
@@ -354,7 +369,13 @@ export function passkeyKeychainGroupFromProfile(
  */
 export function createPasskeyEntitlements(
   baseText: string,
-  app: { readonly teamId: string; readonly bundleId: string; readonly keychainGroup: string },
+  app: {
+    readonly teamId: string;
+    readonly bundleId: string;
+    readonly keychainGroup: string;
+    /** Apple's browser passkey entitlement, only when the profile grants it. */
+    readonly browserPasskeys?: boolean;
+  },
 ): string {
   const close = baseText.lastIndexOf("</dict>");
   if (close === -1) throw new Error("The entitlements file has no top-level dict.");
@@ -368,6 +389,9 @@ export function createPasskeyEntitlements(
     "    <array>",
     `      <string>${app.keychainGroup}</string>`,
     "    </array>",
+    ...(app.browserPasskeys === true
+      ? [`    <key>${BROWSER_PASSKEY_ENTITLEMENT}</key>`, "    <true/>"]
+      : []),
   ];
   const line = baseText.lastIndexOf("\n", close) + 1;
   return `${baseText.slice(0, line)}${keys.join("\n")}\n${baseText.slice(line)}`;
@@ -377,6 +401,8 @@ export function createPasskeyEntitlements(
 export interface PasskeySigning {
   readonly profilePath: string;
   readonly keychainGroup: string;
+  /** The profile grants Apple's browser passkey entitlement: system passkeys are served. */
+  readonly systemPasskeys: boolean;
 }
 
 export type PasskeySigningResolution =
@@ -418,7 +444,14 @@ export async function resolvePasskeySigning(input: {
     });
     return keychainGroup === undefined
       ? { kind: "off", reason: "not-authorized" }
-      : { kind: "on", signing: { profilePath, keychainGroup } };
+      : {
+          kind: "on",
+          signing: {
+            profilePath,
+            keychainGroup,
+            systemPasskeys: browserPasskeysGrantedByProfile(entitlements),
+          },
+        };
   } finally {
     await rm(directory, { recursive: true, force: true });
   }
@@ -526,6 +559,7 @@ async function signAndNotarizeBundle(
         teamId: input.credentials.teamId,
         bundleId: identity.bundleId,
         keychainGroup: input.passkeys.keychainGroup,
+        browserPasskeys: input.passkeys.systemPasskeys,
       }),
       "utf8",
     );

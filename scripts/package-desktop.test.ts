@@ -352,7 +352,10 @@ describe("desktop packaging boundary", () => {
     const keychainGroup = "TEAMID1234.app.octant.desktop.webauthn";
     expect(createDesktopRuntimeManifest("0.1.0")).not.toHaveProperty("octantPasskeyKeychainGroup");
     expect(
-      createDesktopRuntimeManifest("0.1.0", desktopIdentity("stable"), { keychainGroup }),
+      createDesktopRuntimeManifest("0.1.0", desktopIdentity("stable"), {
+        keychainGroup,
+        systemPasskeys: false,
+      }),
     ).toMatchObject({
       octantDesktopFlavor: "stable",
       octantPasskeyKeychainGroup: keychainGroup,
@@ -360,8 +363,26 @@ describe("desktop packaging boundary", () => {
     expect(() =>
       createDesktopRuntimeManifest("0.1.0-preview.20261103.1", desktopIdentity("nightly"), {
         keychainGroup,
+        systemPasskeys: false,
       }),
     ).toThrow(/Only Stable/);
+  });
+
+  it("says system passkeys are on in a Stable manifest only when the profile grants the entitlement", () => {
+    const keychainGroup = "TEAMID1234.app.octant.desktop.webauthn";
+    expect(createDesktopRuntimeManifest("0.1.0")).not.toHaveProperty("octantSystemPasskeys");
+    expect(
+      createDesktopRuntimeManifest("0.1.0", desktopIdentity("stable"), {
+        keychainGroup,
+        systemPasskeys: false,
+      }),
+    ).not.toHaveProperty("octantSystemPasskeys");
+    expect(
+      createDesktopRuntimeManifest("0.1.0", desktopIdentity("stable"), {
+        keychainGroup,
+        systemPasskeys: true,
+      }),
+    ).toMatchObject({ octantPasskeyKeychainGroup: keychainGroup, octantSystemPasskeys: true });
   });
 
   it("packages Nightly under its own bundle, executable and link scheme and stamps its flavor", () => {
@@ -534,6 +555,7 @@ describe("desktop packaging boundary", () => {
       "apps/desktop/dist/terminalLauncherRuntime.mjs",
       "apps/desktop/dist/preload.cjs",
       "apps/desktop/dist/browserEditablePreload.cjs",
+      "apps/desktop/dist/browserPasskeyBridgePreload.cjs",
       "apps/desktop/dist/codeOperationApprovalViewPreload.cjs",
       "apps/desktop/dist/canvasPrototypePreload.cjs",
       "apps/desktop/dist/extensionBridgePreload.cjs",
@@ -576,6 +598,7 @@ describe("desktop packaging boundary", () => {
       "Octant.app/Contents/Resources/native/cua-driver",
       "Octant.app/Contents/Resources/app/apps/desktop/node_modules/@trycua/cua-driver-darwin-arm64/libcua_driver_sdk.dylib",
       "Octant.app/Contents/Resources/app/apps/desktop/node_modules/@trycua/cua-driver-darwin-arm64/cua_driver_node_runtime.node",
+      "Octant.app/Contents/Resources/app/apps/desktop/node_modules/objc-js/prebuilds/darwin-arm64/node.napi.armv8.node",
     ]);
     expect(REQUIRED_DARWIN_MANAGED_TOOL_FILES).toEqual([
       "Octant.app/Contents/Resources/managed-tools/serve-sim/package.json",
@@ -632,6 +655,7 @@ describe("desktop packaging boundary", () => {
       "native/cua-driver",
       "app/apps/desktop/node_modules/@trycua/cua-driver-darwin-arm64/libcua_driver_sdk.dylib",
       "app/apps/desktop/node_modules/@trycua/cua-driver-darwin-arm64/cua_driver_node_runtime.node",
+      "app/apps/desktop/node_modules/objc-js/prebuilds/darwin-arm64/node.napi.armv8.node",
       "app/apps/server/node_modules/node-pty/build/Release/pty.node",
       "app/apps/server/node_modules/node-pty/build/Release/spawn-helper",
       "app/apps/server/node_modules/@typescript/typescript-darwin-arm64/lib/tsc",
@@ -1144,6 +1168,14 @@ describe("desktop packaging boundary", () => {
       ],
       [
         "/tmp/octant-stage/apps/server/node_modules/node-pty/build/spawn-helper.target.mk",
+        { recursive: true, force: true },
+      ],
+      [
+        "/tmp/octant-stage/apps/desktop/node_modules/objc-js/prebuilds/darwin-x64",
+        { recursive: true, force: true },
+      ],
+      [
+        "/tmp/octant-stage/apps/desktop/node_modules/objc-js/src",
         { recursive: true, force: true },
       ],
     ]);

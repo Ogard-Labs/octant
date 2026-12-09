@@ -649,6 +649,32 @@ describe("passkey signing", () => {
     for (const [target, text] of entitlementsFor) if (target !== appPath) expect(text).toBe(base);
   });
 
+  it("gives Apple's browser passkey entitlement to the app alone, and only when the profile grants it", async () => {
+    const entitlement = "<key>com.apple.developer.web-browser.public-key-credential</key>";
+    const granted = await sign({
+      profile: "/secrets/octant.provisionprofile",
+      profileEntitlements: {
+        "keychain-access-groups": [group],
+        "com.apple.developer.web-browser.public-key-credential": true,
+      },
+    });
+    expect(granted.entitlementsFor.get(appPath)).toContain(entitlement);
+    for (const [target, text] of granted.entitlementsFor)
+      if (target !== appPath) expect(text).not.toContain(entitlement);
+
+    for (const value of [false, "true", undefined]) {
+      const withheld = await sign({
+        profile: "/secrets/octant.provisionprofile",
+        profileEntitlements: {
+          "keychain-access-groups": [group],
+          "com.apple.developer.web-browser.public-key-credential": value,
+        },
+      });
+      expect(withheld.entitlementsFor.get(appPath)).toContain("keychain-access-groups");
+      expect(withheld.entitlementsFor.get(appPath)).not.toContain(entitlement);
+    }
+  });
+
   it("signs as before and names no Keychain group when the profile does not authorize it", async () => {
     for (const profileEntitlements of [
       {},

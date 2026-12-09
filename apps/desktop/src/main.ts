@@ -226,6 +226,11 @@ import {
   choosePasskeyAccount,
   passkeyPlatformOptions,
 } from "./browserPasskeyCeremony";
+import {
+  serveSystemPasskeys,
+  systemPasskeyBridgeInstalls,
+  systemPasskeyCeremonies,
+} from "./browserSystemPasskeys";
 import { startBrowserRuntimeBroker, type BrowserRuntimeBroker } from "./browserRuntimeBroker";
 import { createBrowserProfileStore } from "./browserProfileStore";
 import {
@@ -375,6 +380,7 @@ import {
   CODE_FILE_HELPER_FILENAME,
   SANDBOX_SCOPE_FILENAME,
   SPEECH_HELPER_FILENAME,
+  BROWSER_PASSKEY_BRIDGE_PRELOAD_FILENAME,
   CODE_APPROVAL_PRELOAD_FILENAME,
   DESKTOP_PRELOAD_FILENAME,
   EXTENSION_BRIDGE_PRELOAD_FILENAME,
@@ -1652,6 +1658,7 @@ let browserRuntimeBroker: BrowserRuntimeBroker | undefined;
 let computerUseService: ComputerUseDesktopService | undefined;
 let managedToolService: ManagedToolService | undefined;
 let browserSurfaceHost: ReturnTypeOfBrowserSurfaceHost | undefined;
+let browserSystemPasskeyCeremonies: ReturnType<typeof systemPasskeyCeremonies> | undefined;
 // Stores, native sessions and their owner survive a backend restart together.
 let browserProfileStore: ReturnType<typeof createBrowserProfileStore> | undefined;
 let browserExtensionPopupHost: ReturnType<typeof createExtensionPopupHost> | undefined;
@@ -2322,9 +2329,41 @@ async function startDesktopOwnedHost(): Promise<LocalHostDescriptor> {
           nightlyWindowLeases?.hasWindow(options.owner.windowId) === true
         )
           return createOffscreenBrowserSurface(options);
-        return new WebContentsView({
-          webPreferences: { partition: options.partition, ...options.webPreferences },
-        }) as unknown as BrowserSurfaceViewPort;
+        const windowId = options.owner.windowId;
+        // A Stable window's page in an entitled macOS build: its top frame
+        // (subframes run no preload) gets the bridge to the system sheet.
+        const systemPasskeys = systemPasskeyBridgeInstalls({
+          manifest: packagedRuntimeManifest,
+          platform: process.platform,
+          owner: "window",
+          embedded: false,
+        });
+        const view = new WebContentsView({
+          webPreferences: {
+            partition: options.partition,
+            ...options.webPreferences,
+            ...(systemPasskeys
+              ? {
+                  preload: resolve(
+                    dirname(fileURLToPath(import.meta.url)),
+                    BROWSER_PASSKEY_BRIDGE_PRELOAD_FILENAME,
+                  ),
+                }
+              : {}),
+          },
+        });
+        if (systemPasskeys) {
+          const stopServing = serveSystemPasskeys(view.webContents, {
+            windowOf: () =>
+              desktopWindows
+                .active()
+                .find((context) => context.windowId === windowId)
+                ?.window.getNativeWindowHandle(),
+            ceremonies: (browserSystemPasskeyCeremonies ??= systemPasskeyCeremonies()),
+          });
+          view.webContents.once("destroyed", stopServing);
+        }
+        return view as unknown as BrowserSurfaceViewPort;
       },
     });
     const surfaceHost = browserSurfaceHost;
