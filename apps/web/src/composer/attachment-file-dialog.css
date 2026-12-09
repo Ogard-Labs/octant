@@ -42,11 +42,14 @@
 
 /* A PDF's pages, one under another at the text measure, scrolling inside the
    dialog. A page keeps a page's room until it is drawn, so the scroll does not
-   jump as pages arrive. */
+   jump as pages arrive. The pages stop where the text does: at 560px, with the
+   title, the page count and the actions, they passed the dialog's own 640px
+   and the dialog scrolled, with Close and Download below its edge in an
+   800px-tall window (attachment-pdf, 2026-12-09). */
 .attachment-file-dialog__body > .pdf-attachment {
   display: grid;
   gap: var(--oct-space-3);
-  max-height: min(560px, calc(100dvh - 240px));
+  max-height: min(480px, calc(100dvh - 240px));
   overflow: auto;
   padding: var(--oct-space-3);
   border-radius: var(--oct-radius-md);

@@ -186,6 +186,10 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
   { id: "composer-outside-mark-mono" },
   { id: "outside-content-dialog" },
   { id: "composer-attachments", narrow: true },
+  // A PDF attachment open in its dialog: its pages drawn by the PDF renderer,
+  // and a file cut short, which the dialog calls damaged.
+  { id: "attachment-pdf" },
+  { id: "attachment-pdf-damaged" },
   { id: "questionnaire-card", narrow: true },
   { id: "questionnaire-card-paged", narrow: true },
   // The cards that ask, in the stack above a thread's composer; see askScenes.tsx.

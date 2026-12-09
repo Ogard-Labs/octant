@@ -1,4 +1,6 @@
 import { act, render, screen, waitFor, within } from "@testing-library/react";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import PdfAttachmentViewer from "./PdfAttachmentViewer";
 import { openPdf, type PdfDrawOutcome, type PdfPages } from "./pdfDocument";
@@ -103,5 +105,22 @@ describe("PDF attachment viewer", () => {
     await waitFor(() => expect(draw).toHaveBeenCalledTimes(2));
     await waitFor(() => expect(page).toHaveAttribute("data-state", "drawn"));
     expect(canvas.width).toBe(600);
+  });
+
+  it("keeps the pages no taller than the text preview, so Close and Download stay inside the dialog", () => {
+    // The dialog stops at 640px and scrolls past it. At 560px the pages, the
+    // title, the page count and the actions passed that, and an 800px-tall
+    // window drew the dialog with its actions below its edge.
+    const styles = readFileSync(
+      resolve(process.cwd(), "src/composer/attachment-file-dialog.css"),
+      "utf8",
+    );
+    const capOf = (selector: string) =>
+      new RegExp(`${selector.replace(/[.>]/g, "\\$&")}\\s*\\{[^}]*max-height:\\s*([^;]+);`).exec(
+        styles,
+      )?.[1];
+    const text = capOf(".attachment-file-dialog__body > .preview-viewer");
+    expect(text).toBe("min(480px, calc(100dvh - 240px))");
+    expect(capOf(".attachment-file-dialog__body > .pdf-attachment")).toBe(text);
   });
 });
