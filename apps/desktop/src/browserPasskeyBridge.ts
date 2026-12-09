@@ -1,7 +1,7 @@
 /**
  * What the top-frame passkey bridge and the main process share. The bridge
- * preload is sandboxed and may import nothing but `electron`, so this module
- * holds constants and types only.
+ * preload is sandboxed and may load nothing but `electron` at run time, so
+ * this module holds constants, types and pure checks the bundler inlines.
  */
 
 /** The only two calls the bridge can make. */
@@ -47,3 +47,62 @@ export type BrowserPasskeyAnswer =
   | { readonly status: "registered"; readonly credential: BrowserPasskeyRegistration }
   | { readonly status: "signed-in"; readonly credential: BrowserPasskeyAssertion }
   | { readonly status: "refused"; readonly name: BrowserPasskeyErrorName };
+
+/**
+ * Size bounds a passkey request must meet before it crosses to the main
+ * process. None is an Octant limit on what a site may ask:
+ *
+ * - `userIdBytes`: the WebAuthn standard's rule. A user handle is 1 to 64
+ *   bytes, and the browser refuses a registration outside that with
+ *   `TypeError`.
+ * - `credentialIdBytes`: the WebAuthn standard's rule. A credential id is at
+ *   most 1,023 bytes.
+ * - `challengeBytes` and `credentialListLength`: the standard sets no maximum.
+ *   These are transport bounds far above anything a site sends (a challenge is
+ *   usually 16 to 64 bytes, a list a handful of entries); they only stop a
+ *   page from pushing an unbounded message into the main process.
+ */
+export const PASSKEY_REQUEST_BOUNDS = {
+  userIdBytes: 64,
+  credentialIdBytes: 1023,
+  challengeBytes: 64 * 1024,
+  credentialListLength: 1000,
+} as const;
+
+const byteLength = (value: unknown): number | undefined =>
+  value instanceof ArrayBuffer || ArrayBuffer.isView(value) ? value.byteLength : undefined;
+
+/**
+ * Whether a bridge request (`{ publicKey }`) is within `PASSKEY_REQUEST_BOUNDS`.
+ * Fields it does not bound are left to the ceremony's own checks.
+ */
+export function passkeyRequestWithinBounds(request: unknown): boolean {
+  if (typeof request !== "object" || request === null) return true;
+  const publicKey = (request as { readonly publicKey?: unknown }).publicKey;
+  if (typeof publicKey !== "object" || publicKey === null) return true;
+  const options = publicKey as {
+    readonly challenge?: unknown;
+    readonly user?: unknown;
+    readonly allowCredentials?: unknown;
+    readonly excludeCredentials?: unknown;
+  };
+  const challenge = byteLength(options.challenge);
+  if (challenge !== undefined && challenge > PASSKEY_REQUEST_BOUNDS.challengeBytes) return false;
+  if (typeof options.user === "object" && options.user !== null) {
+    const userId = byteLength((options.user as { readonly id?: unknown }).id);
+    if (userId !== undefined && (userId < 1 || userId > PASSKEY_REQUEST_BOUNDS.userIdBytes))
+      return false;
+  }
+  for (const list of [options.allowCredentials, options.excludeCredentials]) {
+    if (!Array.isArray(list)) continue;
+    if (list.length > PASSKEY_REQUEST_BOUNDS.credentialListLength) return false;
+    for (const entry of list) {
+      const id =
+        typeof entry === "object" && entry !== null
+          ? byteLength((entry as { readonly id?: unknown }).id)
+          : undefined;
+      if (id !== undefined && id > PASSKEY_REQUEST_BOUNDS.credentialIdBytes) return false;
+    }
+  }
+  return true;
+}

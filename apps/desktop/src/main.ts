@@ -228,7 +228,7 @@ import {
 } from "./browserPasskeyCeremony";
 import {
   serveSystemPasskeys,
-  systemPasskeyBridgeInstalls,
+  browserPageView,
   systemPasskeyCeremonies,
 } from "./browserSystemPasskeys";
 import { startBrowserRuntimeBroker, type BrowserRuntimeBroker } from "./browserRuntimeBroker";
@@ -2324,20 +2324,20 @@ async function startDesktopOwnedHost(): Promise<LocalHostDescriptor> {
         );
         if (stored?.kind === "account" && !profileStore.hasAccountProfile(stored.profileId))
           throw new Error("The named account profile is not registered on this host.");
-        if (
-          options.owner.kind === "execution" ||
-          nightlyWindowLeases?.hasWindow(options.owner.windowId) === true
-        )
+        const pageView = browserPageView({
+          manifest: packagedRuntimeManifest,
+          platform: process.platform,
+          owner: options.owner.kind === "execution" ? "execution" : "window",
+          shownInNightly:
+            options.owner.kind !== "execution" &&
+            nightlyWindowLeases?.hasWindow(options.owner.windowId) === true,
+        });
+        if (pageView.kind === "offscreen" || options.owner.kind === "execution")
           return createOffscreenBrowserSurface(options);
         const windowId = options.owner.windowId;
         // A Stable window's page in an entitled macOS build: its top frame
         // (subframes run no preload) gets the bridge to the system sheet.
-        const systemPasskeys = systemPasskeyBridgeInstalls({
-          manifest: packagedRuntimeManifest,
-          platform: process.platform,
-          owner: "window",
-          embedded: false,
-        });
+        const systemPasskeys = pageView.systemPasskeys;
         const view = new WebContentsView({
           webPreferences: {
             partition: options.partition,

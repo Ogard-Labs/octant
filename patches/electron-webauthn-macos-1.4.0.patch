@@ -1,0 +1,12 @@
+diff --git a/dist/index.js b/dist/index.js
+index 8fe5e421de02fae93b72d822f1a20190d961d3b7..b8b157cbee2870d3b3a8971a2a36a82a1929b4a2 100644
+--- a/dist/index.js
++++ b/dist/index.js
+@@ -2865,7 +2865,6 @@ function createCredentialInternal(rpid, challenge, username, userID, nativeWindo
+         return;
+       try {
+         const credential = authorization.credential();
+-        console.log("Authorization succeeded:", credential);
+         const isPlatform = credential instanceof ASAuthorizationPlatformPublicKeyCredentialRegistration;
+         const isSecurityKey = credential instanceof ASAuthorizationSecurityKeyPublicKeyCredentialRegistration;
+         if (!isPlatform && !isSecurityKey) {

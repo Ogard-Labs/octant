@@ -1,14 +1,19 @@
+import { readFileSync } from "node:fs";
+import { createRequire } from "node:module";
+import { dirname, join } from "node:path";
+import { parse } from "tldts";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { BROWSER_PASSKEY_CHANNELS, type BrowserPasskeyAnswer } from "./browserPasskeyBridge";
 import {
+  browserPageView,
+  passkeyPublicSuffix,
   serveSystemPasskeys,
-  systemPasskeyBridgeInstalls,
   systemPasskeyCeremonies,
   type SystemPasskeyCeremonies,
   type SystemPasskeyModule,
 } from "./browserSystemPasskeys";
 
-type Frame = { origin: string };
+type Frame = { origin: string; processId: number; routingId: number };
 type Listener = (event: { readonly senderFrame: Frame | null }, ...args: unknown[]) => unknown;
 
 const signedIn: BrowserPasskeyAnswer = {
@@ -25,7 +30,7 @@ const signedIn: BrowserPasskeyAnswer = {
 };
 
 function page(origin = "https://example.com") {
-  const mainFrame: Frame = { origin };
+  const mainFrame: Frame = { origin, processId: 7, routingId: 1 };
   const handlers = new Map<string, Listener>();
   const navigationListeners = new Set<
     (details: { isMainFrame: boolean; isSameDocument: boolean }) => void
@@ -94,7 +99,17 @@ describe("system passkeys on a Browser page's top frame", () => {
       BROWSER_PASSKEY_CHANNELS.register,
       BROWSER_PASSKEY_CHANNELS.signIn,
     ]);
-    for (const origin of ["http://localhost:3000", "http://127.0.0.1", "http://[::1]:8080"]) {
+    // Electron may hand back a new object for the same frame: the ids decide.
+    const { contents: same, call: callAs } = page();
+    serveSystemPasskeys(same, { windowOf: () => handle, ceremonies: ceremonies() });
+    expect(
+      await callAs(BROWSER_PASSKEY_CHANNELS.signIn, undefined, {
+        origin: "https://example.com",
+        processId: 7,
+        routingId: 1,
+      }),
+    ).toEqual(signedIn);
+    for (const origin of ["http://localhost:3000", "http://127.0.0.1"]) {
       const local = page(origin);
       serveSystemPasskeys(local.contents, { windowOf: () => handle, ceremonies: ceremonies() });
       expect(await local.call(BROWSER_PASSKEY_CHANNELS.signIn)).toEqual(signedIn);
@@ -110,11 +125,21 @@ describe("system passkeys on a Browser page's top frame", () => {
     expect(
       await nested.call(BROWSER_PASSKEY_CHANNELS.signIn, undefined, {
         origin: "https://example.com",
+        processId: 7,
+        routingId: 2,
       }),
     ).toEqual(refused);
     expect(await nested.call(BROWSER_PASSKEY_CHANNELS.signIn, undefined, null)).toEqual(refused);
 
-    for (const origin of ["http://example.com", "file://", "null", "http://localhost.evil.com"]) {
+    // `http://[::1]` too: the sheet module reads its host as `[::1]`, not an
+    // address, so it would treat the page as insecure and refuse anyway.
+    for (const origin of [
+      "http://example.com",
+      "file://",
+      "null",
+      "http://localhost.evil.com",
+      "http://[::1]:8080",
+    ]) {
       const untrusted = page(origin);
       serveSystemPasskeys(untrusted.contents, { windowOf: () => handle, ceremonies: nestedSheet });
       expect(await untrusted.call(BROWSER_PASSKEY_CHANNELS.signIn)).toEqual(refused);
@@ -132,6 +157,17 @@ describe("system passkeys on a Browser page's top frame", () => {
     });
     expect(await windowless.call(BROWSER_PASSKEY_CHANNELS.signIn)).toEqual(refused);
     expect(nestedSheet.signIn).not.toHaveBeenCalled();
+    expect(nestedSheet.register).not.toHaveBeenCalled();
+
+    // The main process applies the bridge's size bounds itself: a page
+    // process that skipped them gets the browser's TypeError.
+    const oversized = page();
+    serveSystemPasskeys(oversized.contents, { windowOf: () => handle, ceremonies: nestedSheet });
+    expect(
+      await oversized.call(BROWSER_PASSKEY_CHANNELS.register, {
+        publicKey: { challenge: new Uint8Array([1]), user: { id: new Uint8Array(65) } },
+      }),
+    ).toEqual({ status: "refused", name: "TypeError" });
     expect(nestedSheet.register).not.toHaveBeenCalled();
 
     const busy = page();
@@ -160,7 +196,8 @@ describe("system passkeys on a Browser page's top frame", () => {
       const pending = moving.call(BROWSER_PASSKEY_CHANNELS.signIn);
       if (change === "navigate") moving.navigate();
       if (change === "origin") moving.state.mainFrame.origin = "https://other.example";
-      if (change === "frame") moving.state.mainFrame = { origin: "https://example.com" };
+      if (change === "frame")
+        moving.state.mainFrame = { origin: "https://example.com", processId: 8, routingId: 1 };
       if (change === "close") moving.state.destroyed = true;
       finish(signedIn);
       expect(await pending).toEqual(refused);
@@ -275,29 +312,60 @@ describe("system passkeys on a Browser page's top frame", () => {
 
   it("installs no bridge without the entitlement, on another platform, or on a Nightly-shown or unattended page", () => {
     const entitled = { octantSystemPasskeys: true };
-    expect(
-      systemPasskeyBridgeInstalls({
+    const view = (input: Partial<Parameters<typeof browserPageView>[0]>) =>
+      browserPageView({
         manifest: entitled,
         platform: "darwin",
         owner: "window",
-        embedded: false,
-      }),
-    ).toBe(true);
+        shownInNightly: false,
+        ...input,
+      });
+    expect(view({})).toEqual({ kind: "window", systemPasskeys: true });
     for (const input of [
-      { manifest: {}, platform: "darwin", owner: "window", embedded: false },
-      {
-        manifest: { octantSystemPasskeys: "true" },
-        platform: "darwin",
-        owner: "window",
-        embedded: false,
-      },
-      { manifest: undefined, platform: "darwin", owner: "window", embedded: false },
-      { manifest: entitled, platform: "win32", owner: "window", embedded: false },
-      { manifest: entitled, platform: "linux", owner: "window", embedded: false },
-      { manifest: entitled, platform: "darwin", owner: "window", embedded: true },
-      { manifest: entitled, platform: "darwin", owner: "execution", embedded: false },
+      { manifest: {} },
+      { manifest: { octantSystemPasskeys: "true" } },
+      { manifest: undefined },
+      { platform: "win32" },
+      { platform: "linux" },
     ] as const)
-      expect(systemPasskeyBridgeInstalls(input)).toBe(false);
+      expect(view(input)).toEqual({ kind: "window", systemPasskeys: false });
+    // These pages are built offscreen, where no preload and so no bridge runs.
+    expect(view({ shownInNightly: true })).toEqual({ kind: "offscreen" });
+    expect(view({ owner: "execution" })).toEqual({ kind: "offscreen" });
+  });
+
+  it("refuses a relying party that is a public suffix, an unlisted top-level name included", async () => {
+    const isPublicSuffix = (domain: string) => passkeyPublicSuffix(domain, parse);
+    for (const suffix of ["com", "co.uk", "github.io", "internal"])
+      expect(isPublicSuffix(suffix)).toBe(true);
+    for (const host of ["example.com", "a.internal", "localhost", "127.0.0.1", "me.github.io"])
+      expect(isPublicSuffix(host)).toBe(false);
+
+    const getCredential = vi.fn<SystemPasskeyModule["getCredential"]>();
+    const sheet = systemPasskeyCeremonies(async () => ({
+      module: { getCredential, createCredential: vi.fn() },
+      isPublicSuffix,
+    }));
+    expect(
+      await sheet.signIn(
+        { challenge: new Uint8Array([1]), rpId: "internal" },
+        { origin: "https://a.internal", nativeWindowHandle: handle },
+      ),
+    ).toEqual({ status: "refused", name: "SecurityError" });
+    expect(getCredential).not.toHaveBeenCalled();
+  });
+
+  it("ships the sheet module without the line that prints each new credential", () => {
+    // The module prints every registration result to standard output; the
+    // repository patches that line out, and a version bump that drops the
+    // patch fails here.
+    const desktop = createRequire(join(import.meta.dirname, "..", "package.json"));
+    const macos = createRequire(desktop.resolve("electron-webauthn")).resolve(
+      "@electron-webauthn/macos",
+    );
+    const source = readFileSync(join(dirname(macos), "index.js"), "utf8");
+    expect(source).toContain("function createCredentialInternal(");
+    expect(source).not.toContain('console.log("Authorization succeeded:"');
   });
 });
 

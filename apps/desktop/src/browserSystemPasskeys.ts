@@ -6,9 +6,10 @@
  * passkey calls here. The main process admits a call only from the page's
  * current top frame, on a trustworthy origin read from that frame, while no
  * other ceremony runs on the page, while the page is its window's focused
- * contents, and while that window exists. The system sheet and its Touch ID
- * or password prompt are the person's consent; who drives the page is not
- * checked. Every other frame, page and build keeps Octant's own Keychain
+ * contents, and while that window exists; these are the browser's own
+ * rules, not Octant limits. The system sheet, where the person confirms with
+ * Touch ID, the login password, a security key or a phone, is the person's
+ * consent; who drives the page is not checked. Every other frame, page and build keeps Octant's own Keychain
  * group (`browserPasskeyCeremony`).
  *
  * Nothing here records, logs or reports a credential, account or site.
@@ -21,6 +22,7 @@ import type {
 } from "electron-webauthn";
 import {
   BROWSER_PASSKEY_CHANNELS,
+  passkeyRequestWithinBounds,
   type BrowserPasskeyAnswer,
   type BrowserPasskeyErrorName,
 } from "./browserPasskeyBridge";
@@ -36,7 +38,12 @@ export type SystemPasskeyAdmission =
   | { readonly status: "serve" }
   | { readonly status: "refused"; readonly reason: SystemPasskeyRefusal };
 
-/** `https`, or `http` on the loopback names browsers treat as secure. */
+/**
+ * `https`, or `http` on `localhost` or `127.0.0.1`. `http://[::1]` is left
+ * out: the system sheet module reads its host as `[::1]`, which `net.isIP`
+ * does not count as an address, so it treats the page as an insecure
+ * context and refuses. Such a page keeps Octant's own Keychain group.
+ */
 export function trustworthyPasskeyOrigin(origin: string): boolean {
   let url: URL;
   try {
@@ -46,7 +53,7 @@ export function trustworthyPasskeyOrigin(origin: string): boolean {
   }
   if (url.origin !== origin) return false;
   if (url.protocol === "https:") return true;
-  return url.protocol === "http:" && ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname);
+  return url.protocol === "http:" && ["localhost", "127.0.0.1"].includes(url.hostname);
 }
 
 export function systemPasskeyRequestAdmits(input: {
@@ -102,8 +109,25 @@ export interface SystemPasskeyCeremonies {
   ) => Promise<BrowserPasskeyAnswer>;
 }
 
+/** A frame as the main process sees it: Electron's `WebFrameMain`. */
+export interface SystemPasskeyFrame {
+  readonly origin: string;
+  readonly processId: number;
+  readonly routingId: number;
+}
+
+/**
+ * Two frame handles name the same frame when their renderer process and
+ * routing ids match. Electron does not promise to hand back the same
+ * `WebFrameMain` object for a frame, so object identity could refuse every
+ * request from a real top frame.
+ */
+export function sameFrame(a: SystemPasskeyFrame | null, b: SystemPasskeyFrame | null): boolean {
+  return a !== null && b !== null && a.processId === b.processId && a.routingId === b.routingId;
+}
+
 /** The part of a Browser page's `webContents` the bridge's two calls use. */
-export interface SystemPasskeyContentsPort<TFrame extends { readonly origin: string }> {
+export interface SystemPasskeyContentsPort<TFrame extends SystemPasskeyFrame> {
   readonly mainFrame: TFrame;
   readonly ipc: {
     handle(
@@ -142,7 +166,7 @@ const refused = (name: BrowserPasskeyErrorName): BrowserPasskeyAnswer => ({
  * `NotAllowedError`, so a page never receives a credential the system sheet
  * did not produce for it.
  */
-export function serveSystemPasskeys<TFrame extends { readonly origin: string }>(
+export function serveSystemPasskeys<TFrame extends SystemPasskeyFrame>(
   contents: SystemPasskeyContentsPort<TFrame>,
   ports: {
     /** The native handle of the window that shows the page, or undefined. */
@@ -168,7 +192,7 @@ export function serveSystemPasskeys<TFrame extends { readonly origin: string }>(
       const origin = frame?.origin ?? "";
       const nativeWindowHandle = contents.isDestroyed() ? undefined : ports.windowOf();
       const admission = systemPasskeyRequestAdmits({
-        topFrame: frame !== null && frame === contents.mainFrame,
+        topFrame: sameFrame(frame, contents.mainFrame),
         origin,
         ceremonyPending: pending,
         focused: !contents.isDestroyed() && contents.isFocused(),
@@ -176,6 +200,8 @@ export function serveSystemPasskeys<TFrame extends { readonly origin: string }>(
       });
       if (admission.status === "refused" || nativeWindowHandle === undefined)
         return refused("NotAllowedError");
+      // The bridge checks this too, but a compromised page process could skip it.
+      if (!passkeyRequestWithinBounds(request)) return refused("TypeError");
       const publicKey = isRecord(request) ? request.publicKey : undefined;
       pending = true;
       const started = navigations;
@@ -194,8 +220,8 @@ export function serveSystemPasskeys<TFrame extends { readonly origin: string }>(
         const samePage =
           !contents.isDestroyed() &&
           navigations === started &&
-          contents.mainFrame === frame &&
-          frame.origin === origin;
+          sameFrame(contents.mainFrame, frame) &&
+          contents.mainFrame.origin === origin;
         return samePage ? answer : refused("NotAllowedError");
       } catch {
         return refused("NotAllowedError");
@@ -225,20 +251,24 @@ export function systemPasskeysOn(manifest: unknown, platform: NodeJS.Platform): 
   );
 }
 
+export type BrowserPageView =
+  | { readonly kind: "offscreen" }
+  | { readonly kind: "window"; readonly systemPasskeys: boolean };
+
 /**
- * Whether a new Browser page gets the bridge: only a Stable window's page
- * that is not shown in Nightly, in an entitled macOS build. Unattended and
- * Nightly-shown pages have no visible Stable window for the sheet.
+ * How a new Browser page is built. Unattended pages and pages shown in a
+ * Nightly window are offscreen, with no preload and so no bridge: they have
+ * no visible Stable window for the sheet. A Stable window's own page is a
+ * view, and gets the bridge only in an entitled macOS build.
  */
-export function systemPasskeyBridgeInstalls(input: {
+export function browserPageView(input: {
   readonly manifest: unknown;
   readonly platform: NodeJS.Platform;
   readonly owner: "window" | "execution";
-  readonly embedded: boolean;
-}): boolean {
-  return (
-    input.owner === "window" && !input.embedded && systemPasskeysOn(input.manifest, input.platform)
-  );
+  readonly shownInNightly: boolean;
+}): BrowserPageView {
+  if (input.owner === "execution" || input.shownInNightly) return { kind: "offscreen" };
+  return { kind: "window", systemPasskeys: systemPasskeysOn(input.manifest, input.platform) };
 }
 
 /** The parts of `electron-webauthn` the ceremonies call. */
@@ -371,16 +401,25 @@ export function systemPasskeyCeremonies(
   };
 }
 
+/**
+ * Whether a relying party id is a public suffix, which no site may claim.
+ * Listed suffixes count, and so does an unlisted top-level name such as
+ * `internal`, as the browser counts an unknown registry; otherwise a page on
+ * `a.internal` could claim every `*.internal` site. `localhost` is a host.
+ */
+export function passkeyPublicSuffix(
+  domain: string,
+  parse: (
+    domain: string,
+    options: { readonly allowPrivateDomains: boolean },
+  ) => { readonly publicSuffix: string | null; readonly isIp: boolean | null },
+): boolean {
+  if (domain === "localhost") return false;
+  const parsed = parse(domain, { allowPrivateDomains: true });
+  return parsed.isIp !== true && parsed.publicSuffix === domain;
+}
+
 async function loadSystemPasskeyModule() {
   const [module, { parse }] = await Promise.all([import("electron-webauthn"), import("tldts")]);
-  return {
-    module,
-    // Listed suffixes only: an unlisted name such as `localhost` is a host.
-    isPublicSuffix: (domain: string) => {
-      const parsed = parse(domain, { allowPrivateDomains: true });
-      return (
-        (parsed.isIcann === true || parsed.isPrivate === true) && parsed.publicSuffix === domain
-      );
-    },
-  };
+  return { module, isPublicSuffix: (domain: string) => passkeyPublicSuffix(domain, parse) };
 }

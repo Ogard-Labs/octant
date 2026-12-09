@@ -10,7 +10,7 @@
  * and the main process admits or refuses each one.
  */
 import { contextBridge, ipcRenderer } from "electron";
-import { BROWSER_PASSKEY_CHANNELS } from "./browserPasskeyBridge";
+import { BROWSER_PASSKEY_CHANNELS, passkeyRequestWithinBounds } from "./browserPasskeyBridge";
 
 /** The two calls handed to the page's world; nothing else crosses. */
 export interface PasskeyBridgeCalls {
@@ -81,7 +81,14 @@ export function installPasskeyBridge(calls: PasskeyBridgeCalls): void {
       });
     return target;
   };
-  const extensionResults = (extensions: unknown): Record<string, unknown> => {
+  // The sheet's extension results arrive with binary values as base64url.
+  // `binary` turns them into what `getClientExtensionResults()` returns
+  // (ArrayBuffers) or what `toJSON()` returns (base64url strings, as the
+  // WebAuthn standard's JSON form has them).
+  const extensionResults = (
+    extensions: unknown,
+    binary: (value: unknown) => unknown,
+  ): Record<string, unknown> => {
     const out: Record<string, unknown> = {};
     if (!isObject(extensions)) return out;
     if (isObject(extensions.credProps)) out.credProps = { rk: extensions.credProps.rk === true };
@@ -93,8 +100,8 @@ export function installPasskeyBridge(calls: PasskeyBridgeCalls): void {
           ? {}
           : {
               results: {
-                ...(results.first === undefined ? {} : { first: buffer(results.first) }),
-                ...(results.second === undefined ? {} : { second: buffer(results.second) }),
+                ...(results.first === undefined ? {} : { first: binary(results.first) }),
+                ...(results.second === undefined ? {} : { second: binary(results.second) }),
               },
             }),
       };
@@ -106,7 +113,7 @@ export function installPasskeyBridge(calls: PasskeyBridgeCalls): void {
           : {}),
         ...(extensions.largeBlob.blob === undefined
           ? {}
-          : { blob: buffer(extensions.largeBlob.blob) }),
+          : { blob: binary(extensions.largeBlob.blob) }),
         ...(typeof extensions.largeBlob.written === "boolean"
           ? { written: extensions.largeBlob.written }
           : {}),
@@ -137,7 +144,7 @@ export function installPasskeyBridge(calls: PasskeyBridgeCalls): void {
           userHandle:
             typeof credential.userHandle === "string" ? buffer(credential.userHandle) : null,
         });
-    const extensions = extensionResults(credential.extensions);
+    const extensions = extensionResults(credential.extensions, buffer);
     return shaped(Object.create(PublicKeyCredential.prototype), {
       id,
       rawId: buffer(id),
@@ -150,7 +157,7 @@ export function installPasskeyBridge(calls: PasskeyBridgeCalls): void {
         rawId: id,
         type: "public-key",
         authenticatorAttachment: credential.authenticatorAttachment ?? null,
-        clientExtensionResults: {},
+        clientExtensionResults: extensionResults(credential.extensions, String),
         response: registered
           ? {
               clientDataJSON: credential.clientDataJSON,
@@ -216,13 +223,19 @@ export function installPasskeyBridge(calls: PasskeyBridgeCalls): void {
   Object.defineProperty(credentials, "get", { value: get, configurable: true, writable: true });
 }
 
+// A request outside the bounds is refused here, before it crosses to the
+// main process, as the browser refuses it: with `TypeError`.
+const send = (channel: string, request: unknown): Promise<unknown> =>
+  passkeyRequestWithinBounds(request)
+    ? ipcRenderer.invoke(channel, request)
+    : Promise.resolve({ status: "refused", name: "TypeError" });
+
 contextBridge.executeInMainWorld({
   func: installPasskeyBridge,
   args: [
     {
-      register: (request: unknown) =>
-        ipcRenderer.invoke(BROWSER_PASSKEY_CHANNELS.register, request),
-      signIn: (request: unknown) => ipcRenderer.invoke(BROWSER_PASSKEY_CHANNELS.signIn, request),
+      register: (request: unknown) => send(BROWSER_PASSKEY_CHANNELS.register, request),
+      signIn: (request: unknown) => send(BROWSER_PASSKEY_CHANNELS.signIn, request),
     } satisfies PasskeyBridgeCalls,
   ],
 });

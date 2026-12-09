@@ -175,9 +175,12 @@ Browser [passkeys](browser-profiles.md#passkeys) need a provisioning profile
 only a maintainer holds, given to packaging as the optional
 `OCTANT_PASSKEY_PROVISIONING_PROFILE` (a file path) beside the signing
 credentials. Without it a build is signed exactly as before. Packaging reads
-the profile's entitlements with `security cms -D` and `plutil`; for Stable
-alone, and only when the profile authorizes `<TEAM_ID>.app.octant.desktop.webauthn`,
-it embeds the profile at `Contents/embedded.provisionprofile` before signing
+the profile once, before staging, with `security cms -D` and `plutil`, and
+hands that result to signing, so the manifest and the signature cannot
+differ. For Stable alone, and only when the profile is an unexpired
+Developer ID profile for macOS (`ExpirationDate`, `Platform` naming `OSX`,
+`ProvisionsAllDevices`) issued to Stable's App ID and team that authorizes
+`<TEAM_ID>.app.octant.desktop.webauthn`, it embeds the profile at `Contents/embedded.provisionprofile` before signing
 and gives the app bundle's own signature, and no nested payload's, the
 application and team identifiers and that Keychain group. When the profile
 also grants Apple's browser passkey entitlement
@@ -188,7 +191,9 @@ alone carries that too. The runtime manifest then names the group
 out and prints that passkeys are off. The system passkey sheet's module
 (`electron-webauthn`, MIT) ships with its Apple Silicon native addon
 (`objc-js`, MIT) unpacked from the archive and signed as a nested payload
-with the shared entitlements.
+with the shared entitlements. Its macOS package is patched
+(`patches/electron-webauthn-macos-1.4.0.patch`) to drop a line that printed
+each new credential to standard output.
 
 GitHub's latest release carries the public download link,
 `https://github.com/Ogard-Labs/octant/releases/latest/download/Octant-darwin-arm64.dmg`.

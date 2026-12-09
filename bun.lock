@@ -342,6 +342,7 @@
     },
   },
   "patchedDependencies": {
+    "@electron-webauthn/macos@1.4.0": "patches/electron-webauthn-macos-1.4.0.patch",
     "@trycua/cua-driver@0.62.1": "patches/cua-driver-0.62.1.patch",
   },
   "overrides": {

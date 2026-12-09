@@ -862,15 +862,24 @@ work without it, and takes no extension-support package:
 ## Passkeys
 
 On macOS a site may ask for a passkey on any Browser page, whoever drives the
-page: the person, an agent or a paired device. Every ceremony raises the macOS
-Touch ID or login-password prompt, and that prompt is the person's consent.
+page: the person, an agent or a paired device. Every ceremony waits for the
+person at a prompt macOS owns, and that prompt is the person's consent: the
+Touch ID or login-password prompt for Octant's Keychain group, and the system
+passkey sheet for the system's passkeys, where the person confirms with Touch
+ID, the login password, a security key or a phone, as in any browser on the
+Mac.
 Octant adds no card and no ask, at every guardrail level, Strict on or off, in
 every mode, and checks nothing about who drives the page (maintainer
 decisions, 2026-12-07). The passkey never leaves macOS. No passkey, credential
 id, user handle, account name or site is journaled, logged, exported, synced
 or shown to an agent, so the
 [hard line](../architecture.md#overview-and-principles) that credentials reach
-a provider only through the credential broker is unchanged.
+a provider only through the credential broker is unchanged. The rules below
+that refuse a request (only the focused page's top frame, one ceremony at a
+time, ES256 only for the system sheet, the allow list enforced, a relying
+party that is no public suffix, the size bounds on a request) are the
+browser's and the WebAuthn standard's own rules, carried over because the
+system sheet sits outside Chromium; none adds an Octant limit.
 
 - **Octant's Keychain group.** A signed Stable build whose provisioning
   profile is issued to Stable's App ID and team and authorizes Octant's
@@ -885,12 +894,18 @@ a provider only through the credential broker is unchanged.
   passkey entitlement, the top page of a Stable window sends its passkey
   requests to the system passkey sheet, which offers the person's synced
   passkeys. Desktop admits such a request only from the page's current top
-  frame, on `https` or on `http` at `localhost`, `127.0.0.1` or `[::1]`, one
+  frame, on `https` or on `http` at `localhost` or `127.0.0.1`, one
   ceremony at a time per page, while the page is focused in a window that
   still exists; otherwise the page gets `NotAllowedError`. Registration offers
-  the P-256 (ES256) algorithm only, a relying party that is a public suffix is
-  refused, a sign-in must use a credential the page allowed, and a result is
-  discarded if the page navigated meanwhile. The wait ends at the page's own
+  the P-256 (ES256) algorithm only, a relying party that is a public suffix
+  (an unlisted top-level name such as `internal` included) is refused, a
+  sign-in must use a credential the page allowed, and a result is discarded
+  if the page navigated meanwhile. A request whose user handle is outside 1
+  to 64 bytes, or whose credential id is over 1,023 bytes, gets `TypeError`
+  as in the browser; a challenge over 64 KiB or a credential list over 1,000
+  entries, far above what sites send, is refused the same way.
+  `http://[::1]` keeps Octant's group: the sheet's module does not read that
+  host as a loopback address. The wait ends at the page's own
   timeout, at most one hour (ten minutes when it names none), plus five
   seconds. Conditional (autofill) requests and conditional registrations stay
   with Chromium, so a page cannot open the sheet unprompted. When the page
@@ -905,6 +920,9 @@ a provider only through the credential broker is unchanged.
   passkey made on a Private page may not outlive the page. The prompt for a
   Nightly-shown page names Octant, the Stable app that serves it. The headless
   Browser serves no passkey.
+- **The sheet's module.** Its macOS package prints each new credential to
+  standard output; the repository patches that line out, and a test fails
+  if an upgrade brings it back.
 - **macOS only.** On Windows Chromium hands passkeys to the system's own
   sheet and Octant installs nothing; Linux serves none.
 - An unsigned package, a development run and a build without the profile

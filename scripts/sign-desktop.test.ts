@@ -30,6 +30,7 @@ import {
   PACKAGED_ARM64_FILES,
   PACKAGED_EXECUTABLE_FILES,
   REQUIRED_DARWIN_HELPER_FILES,
+  resolvePackagePasskeys,
   signPackagedDesktop,
 } from "./package-desktop";
 
@@ -570,43 +571,67 @@ describe("passkey signing", () => {
   async function sign(input: {
     readonly profile?: string;
     readonly profileEntitlements?: unknown;
+    /** The profile's other fields as `plutil` prints them; a fitting Developer ID profile by default. */
+    readonly profileFields?: Partial<
+      Record<"ExpirationDate" | "Platform" | "ProvisionsAllDevices", string>
+    >;
   }) {
     const argv: string[][] = [];
     const entitlementsFor = new Map<string, string>();
+    const fields: Record<string, string> = {
+      Entitlements: JSON.stringify(input.profileEntitlements ?? {}),
+      ExpirationDate: "2027-12-09T10:00:00Z",
+      Platform: '["OSX"]',
+      ProvisionsAllDevices: "true",
+      ...input.profileFields,
+    };
+    const run = async (command: ReadonlyArray<string>) => {
+      argv.push([...command]);
+      const flag = command.indexOf("--entitlements");
+      const file = command[flag + 1];
+      const target = command.at(-1);
+      if (flag !== -1 && file !== undefined && target !== undefined)
+        entitlementsFor.set(target, await readFile(file, "utf8"));
+    };
+    const runForOutput = async (command: ReadonlyArray<string>) => {
+      argv.push([...command]);
+      if (command[0] === "/usr/bin/plutil") {
+        const value = fields[command[2] ?? ""];
+        return value === undefined
+          ? { exitCode: 1, stdout: "", stderr: "No value at that key path" }
+          : { exitCode: 0, stdout: value, stderr: "" };
+      }
+      return {
+        exitCode: 0,
+        stdout: JSON.stringify({ id: "submission-id", status: "Accepted" }),
+        stderr: "",
+      };
+    };
+    const environment = {
+      ...credentials,
+      ...(input.profile === undefined
+        ? {}
+        : { OCTANT_PASSKEY_PROVISIONING_PROFILE: input.profile }),
+    };
+    // Packaging reads the profile once, before staging, and signing reuses it.
+    const passkeys = await resolvePackagePasskeys({
+      environment,
+      identity: desktopIdentity("stable"),
+      run,
+      runForOutput,
+      now: new Date("2026-12-09T00:00:00Z"),
+    });
+    const readsBeforeSigning = argv.length;
     await signPackagedDesktop({
       repositoryRoot,
       appPath,
-      environment: {
-        ...credentials,
-        ...(input.profile === undefined
-          ? {}
-          : { OCTANT_PASSKEY_PROVISIONING_PROFILE: input.profile }),
-      },
-      run: async (command) => {
-        argv.push([...command]);
-        const flag = command.indexOf("--entitlements");
-        const file = command[flag + 1];
-        const target = command.at(-1);
-        if (flag !== -1 && file !== undefined && target !== undefined)
-          entitlementsFor.set(target, await readFile(file, "utf8"));
-      },
-      runForOutput: async (command) => {
-        argv.push([...command]);
-        if (command[0] === "/usr/bin/plutil")
-          return {
-            exitCode: 0,
-            stdout: JSON.stringify(input.profileEntitlements ?? {}),
-            stderr: "",
-          };
-        return {
-          exitCode: 0,
-          stdout: JSON.stringify({ id: "submission-id", status: "Accepted" }),
-          stderr: "",
-        };
-      },
+      environment,
+      run,
+      runForOutput,
+      ...(passkeys === undefined ? {} : { passkeys }),
     });
     const base = await readFile(join(repositoryRoot, ENTITLEMENTS_PATH), "utf8");
-    return { argv, entitlementsFor, base };
+    return { argv, entitlementsFor, base, passkeys, signingArgv: argv.slice(readsBeforeSigning) };
   }
 
   it("signs exactly as before when no passkey profile is given", async () => {
@@ -654,6 +679,37 @@ describe("passkey signing", () => {
       expect(app).toContain(`<key>${key}</key>`);
     // Every nested payload keeps the shared file.
     for (const [target, text] of entitlementsFor) if (target !== appPath) expect(text).toBe(base);
+  });
+
+  it("signs with the passkey signing the manifest was staged from, without reading the profile again", async () => {
+    const { signingArgv, passkeys, entitlementsFor } = await sign({
+      profile: "/secrets/octant.provisionprofile",
+      profileEntitlements: issued({ "keychain-access-groups": [group] }),
+    });
+
+    expect(passkeys?.keychainGroup).toBe(group);
+    expect(signingArgv.some((command) => command[0] === "/usr/bin/security")).toBe(false);
+    expect(signingArgv.some((command) => command[0] === "/usr/bin/plutil")).toBe(false);
+    expect(signingArgv.some((command) => command[0] === "/bin/cp")).toBe(true);
+    expect(entitlementsFor.get(appPath)).toContain(`<string>${group}</string>`);
+  });
+
+  it("keeps passkeys off for a profile that has expired, is for another platform, or is not a Developer ID profile", async () => {
+    for (const profileFields of [
+      { ExpirationDate: "2026-12-08T23:59:59Z" },
+      { ExpirationDate: "not a date" },
+      { Platform: '["iOS"]' },
+      { ProvisionsAllDevices: "false" },
+    ]) {
+      const { argv, entitlementsFor, base, passkeys } = await sign({
+        profile: "/secrets/octant.provisionprofile",
+        profileEntitlements: issued({ "keychain-access-groups": [group] }),
+        profileFields,
+      });
+      expect(passkeys).toBe(undefined);
+      expect(argv.some((command) => command[0] === "/bin/cp")).toBe(false);
+      expect(entitlementsFor.get(appPath)).toBe(base);
+    }
   });
 
   it("gives Apple's browser passkey entitlement to the app alone, and only when the profile grants it", async () => {

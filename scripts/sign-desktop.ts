@@ -306,9 +306,40 @@ export function createProvisioningProfileDecodeArgv(input: {
   return ["/usr/bin/security", "cms", "-D", "-i", input.profilePath, "-o", input.outputPath];
 }
 
-/** The entitlements a decoded profile authorizes, as JSON on standard output. */
-export function createProfileEntitlementsArgv(plistPath: string): ReadonlyArray<string> {
-  return ["/usr/bin/plutil", "-extract", "Entitlements", "json", "-o", "-", plistPath];
+/** Reads one top-level field of a decoded profile onto standard output. */
+export function createProfileFieldArgv(
+  plistPath: string,
+  key: "Entitlements" | "ExpirationDate" | "Platform" | "ProvisionsAllDevices",
+  format: "json" | "raw",
+): ReadonlyArray<string> {
+  return ["/usr/bin/plutil", "-extract", key, format, "-o", "-", plistPath];
+}
+
+/**
+ * True for a Developer ID profile for macOS that has not expired. macOS
+ * refuses to launch an app whose embedded profile has expired, names another
+ * platform, or lists devices (a development profile), so a profile like that
+ * would turn a signed release into one that never opens.
+ */
+export function passkeyProfileFits(
+  profile: {
+    /** `ExpirationDate` as `plutil -extract … raw` prints it (ISO 8601). */
+    readonly expiration: string;
+    /** `Platform`, as JSON. */
+    readonly platforms: unknown;
+    /** `ProvisionsAllDevices` as `plutil -extract … raw` prints it. */
+    readonly allDevices: string;
+  },
+  now: Date,
+): boolean {
+  const expires = Date.parse(profile.expiration.trim());
+  return (
+    Number.isFinite(expires) &&
+    expires > now.getTime() &&
+    Array.isArray(profile.platforms) &&
+    profile.platforms.includes("OSX") &&
+    profile.allDevices.trim() === "true"
+  );
 }
 
 export function createCopyArgv(input: {
@@ -426,7 +457,12 @@ export type PasskeySigningResolution =
   | { readonly kind: "on"; readonly signing: PasskeySigning }
   | {
       readonly kind: "off";
-      readonly reason: "no-profile" | "not-stable" | "profile-unreadable" | "not-authorized";
+      readonly reason:
+        | "no-profile"
+        | "not-stable"
+        | "profile-unreadable"
+        | "profile-unfit"
+        | "not-authorized";
     };
 
 /**
@@ -439,6 +475,7 @@ export async function resolvePasskeySigning(input: {
   readonly identity: DesktopIdentity;
   readonly run: CommandRunner;
   readonly runForOutput: CommandOutputRunner;
+  readonly now?: Date;
 }): Promise<PasskeySigningResolution> {
   const profilePath = input.credentials.passkeyProfile;
   if (profilePath === undefined) return { kind: "off", reason: "no-profile" };
@@ -447,14 +484,32 @@ export async function resolvePasskeySigning(input: {
   try {
     const decoded = join(directory, "profile.plist");
     let entitlements: unknown;
+    let fits: boolean;
     try {
       await input.run(createProvisioningProfileDecodeArgv({ profilePath, outputPath: decoded }));
-      const read = await input.runForOutput(createProfileEntitlementsArgv(decoded));
-      if (read.exitCode !== 0) return { kind: "off", reason: "profile-unreadable" };
-      entitlements = JSON.parse(read.stdout);
+      const field = async (
+        key: Parameters<typeof createProfileFieldArgv>[1],
+        format: Parameters<typeof createProfileFieldArgv>[2],
+      ): Promise<string | undefined> => {
+        const read = await input.runForOutput(createProfileFieldArgv(decoded, key, format));
+        return read.exitCode === 0 ? read.stdout : undefined;
+      };
+      const read = await field("Entitlements", "json");
+      if (read === undefined) return { kind: "off", reason: "profile-unreadable" };
+      entitlements = JSON.parse(read);
+      const platforms = await field("Platform", "json");
+      fits = passkeyProfileFits(
+        {
+          expiration: (await field("ExpirationDate", "raw")) ?? "",
+          platforms: platforms === undefined ? undefined : JSON.parse(platforms),
+          allDevices: (await field("ProvisionsAllDevices", "raw")) ?? "",
+        },
+        input.now ?? new Date(),
+      );
     } catch {
       return { kind: "off", reason: "profile-unreadable" };
     }
+    if (!fits) return { kind: "off", reason: "profile-unfit" };
     const keychainGroup = passkeyKeychainGroupFromProfile(entitlements, {
       teamId: input.credentials.teamId,
       bundleId: input.identity.bundleId,
@@ -480,6 +535,8 @@ export function passkeysOffMessage(resolution: PasskeySigningResolution): string
   const why = {
     "not-stable": "only Stable keeps passkeys",
     "profile-unreadable": "the provisioning profile could not be read",
+    "profile-unfit":
+      "the provisioning profile has expired, is not for macOS, or is not a Developer ID profile",
     "not-authorized": "the provisioning profile does not authorize Octant's Keychain group",
   }[resolution.reason];
   return `Passkeys are off in this build: ${why}.`;

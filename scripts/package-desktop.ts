@@ -1496,12 +1496,14 @@ async function packageDesktop(repositoryRoot: string): Promise<{
   readonly target: DesktopPackageTarget;
   readonly artifactPath: string;
   readonly portableDirectoryPath?: string;
+  /** The passkey signing the staged manifest was written for. */
+  readonly passkeys?: PasskeySigning;
 }> {
   await buildPackagedApps(repositoryRoot);
   const target = resolveDesktopPackageTarget(process.env);
   if (target.platform === "darwin") {
-    const artifactPath = await packageDarwinDesktop(repositoryRoot, target);
-    return { target, artifactPath };
+    const { artifactPath, passkeys } = await packageDarwinDesktop(repositoryRoot, target);
+    return { target, artifactPath, ...(passkeys === undefined ? {} : { passkeys }) };
   }
   if (target.platform === "win32") return packageWindowsDesktop(repositoryRoot, target);
   return await packageLinuxDesktop(repositoryRoot, target);
@@ -1569,7 +1571,7 @@ async function packageWindowsDesktop(
 async function packageDarwinDesktop(
   repositoryRoot: string,
   target: DesktopPackageTarget,
-): Promise<string> {
+): Promise<{ readonly artifactPath: string; readonly passkeys: PasskeySigning | undefined }> {
   const download = electronDownloadForTarget(repositoryRoot, target);
   const version = resolveReleaseVersion(process.env);
   const identity = desktopIdentity(resolveDesktopPackageFlavor(process.env, version));
@@ -1579,7 +1581,12 @@ async function packageDarwinDesktop(
   const finalApp = join(outRoot, `${identity.productName}.app`);
   // Decided before staging: the manifest names the Keychain group only when
   // the signing step will give the app that group.
-  const passkeys = await packagePasskeySigning(process.env, identity);
+  const passkeys = await resolvePackagePasskeys({
+    environment: process.env,
+    identity,
+    run: (argv) => runCommand(argv),
+    runForOutput: (argv) => runCommandForOutput(argv),
+  });
 
   await mkdir(outRoot, { recursive: true });
   await stageDesktopRuntime(repositoryRoot, stageRoot, target, version, identity, passkeys);
@@ -1734,7 +1741,7 @@ async function packageDarwinDesktop(
   await validateNodeRuntimeFuses(join(finalApp, DESKTOP_NODE_RUNTIME_APP));
   await validateBundleIdentity(finalApp, identity);
   await stampBundleBuildDate(finalApp);
-  return finalApp;
+  return { artifactPath: finalApp, passkeys };
 }
 
 /**
@@ -2121,6 +2128,11 @@ export async function signPackagedDesktop(input: {
     readonly stdout: string;
     readonly stderr: string;
   }>;
+  /**
+   * The passkey signing the staged manifest was written for. Signing never
+   * reads the profile again, so the manifest and the signature cannot differ.
+   */
+  readonly passkeys?: PasskeySigning;
 }): Promise<DesktopSigningOutcome> {
   const resolution = resolveSigningCredentials(input.environment);
   if (resolution.kind === "absent") {
@@ -2137,19 +2149,13 @@ export async function signPackagedDesktop(input: {
   const identity = desktopIdentity(
     resolveDesktopPackageFlavor(input.environment, resolveReleaseVersion(input.environment)),
   );
-  const passkeys = await resolvePasskeySigning({
-    credentials: resolution.credentials,
-    identity,
-    run: input.run,
-    runForOutput: input.runForOutput,
-  });
   await signAndNotarizeDesktop({
     repositoryRoot: input.repositoryRoot,
     appPath: input.appPath,
     archivePath,
     credentials: resolution.credentials,
     identity,
-    ...(passkeys.kind === "on" ? { passkeys: passkeys.signing } : {}),
+    ...(input.passkeys === undefined ? {} : { passkeys: input.passkeys }),
     run: input.run,
     runForOutput: input.runForOutput,
   });
@@ -2157,20 +2163,28 @@ export async function signPackagedDesktop(input: {
 }
 
 /**
- * The passkey signing a macOS package will get, read with the same tools the
- * signing step uses, so the staged manifest and the signature agree.
+ * The passkey signing a macOS package will get, read once before staging.
+ * The same result writes the manifest and is handed to `signPackagedDesktop`.
  */
-async function packagePasskeySigning(
-  environment: Record<string, string | undefined>,
-  identity: DesktopIdentity,
-): Promise<PasskeySigning | undefined> {
-  const resolution = resolveSigningCredentials(environment);
+export async function resolvePackagePasskeys(input: {
+  readonly environment: Record<string, string | undefined>;
+  readonly identity: DesktopIdentity;
+  readonly run: (argv: ReadonlyArray<string>) => Promise<void>;
+  readonly runForOutput: (argv: ReadonlyArray<string>) => Promise<{
+    readonly exitCode: number;
+    readonly stdout: string;
+    readonly stderr: string;
+  }>;
+  readonly now?: Date;
+}): Promise<PasskeySigning | undefined> {
+  const resolution = resolveSigningCredentials(input.environment);
   if (resolution.kind === "absent") return undefined;
   const passkeys = await resolvePasskeySigning({
     credentials: resolution.credentials,
-    identity,
-    run: (argv) => runCommand(argv),
-    runForOutput: (argv) => runCommandForOutput(argv),
+    identity: input.identity,
+    run: input.run,
+    runForOutput: input.runForOutput,
+    ...(input.now === undefined ? {} : { now: input.now }),
   });
   const off = passkeysOffMessage(passkeys);
   if (off !== undefined) console.log(off);
@@ -2505,6 +2519,7 @@ if (import.meta.main) {
       environment: process.env,
       run: (argv) => runCommand(argv),
       runForOutput: (argv) => runCommandForOutput(argv),
+      ...(packaged.passkeys === undefined ? {} : { passkeys: packaged.passkeys }),
     });
     if (outcome.kind === "signed") {
       console.log(`Packaged, signed, and notarized Apple Silicon app: ${packaged.artifactPath}`);

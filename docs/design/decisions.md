@@ -3847,11 +3847,11 @@ Status: Built. Since: 2026-12-07. Detail: [Workspace: Browser toolbar](workspace
 
 ### Passkeys in the Browser
 
-On macOS a site signs in with a passkey on any Browser page, whoever drives the page; the macOS Touch ID or password prompt is the person's consent (maintainer decisions, 2026-12-07).
+On macOS a site signs in with a passkey on any Browser page, whoever drives the page; a prompt macOS owns is the person's consent: Touch ID or the login password for Octant's group, and the system passkey sheet (Touch ID, the login password, a security key or a phone) for the system's passkeys (maintainer decisions, 2026-12-07).
 
 - No card, ask or closed-list entry at any guardrail level, and no check on who drives the page. No passkey, account or site is journaled, logged or shown to an agent.
 - Octant's Keychain group serves every Browser page with Touch ID once a signed Stable build's provisioning profile authorizes it; only Browser sessions get the account choice, so Octant's own window cancels a discoverable sign-in.
-- Where the profile grants Apple's browser passkey entitlement, a Stable window's top page uses the system passkey sheet through a top-frame bridge the main process admits; other frames and Nightly-shown pages keep Octant's group.
+- Where the profile grants Apple's browser passkey entitlement, a Stable window's top page uses the system passkey sheet through a top-frame bridge the main process admits; other frames and Nightly-shown pages keep Octant's group. The admission rules mirror the browser's and the WebAuthn standard's own and add no Octant limit.
 - macOS only; Windows leaves passkeys to the system. Clearing a profile may leave its passkeys in the Keychain.
 - Not built: turning it on in a release, which waits for the maintainer's provisioning profile, Apple's entitlement and live checks; removing a profile's passkeys.
 
