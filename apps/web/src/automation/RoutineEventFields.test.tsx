@@ -28,7 +28,10 @@ const source: AutomationEventSourceChoice = {
   ],
 };
 
-function show(eventFilters: Readonly<Record<string, string>>) {
+function show(
+  eventFilters: Readonly<Record<string, string>>,
+  sources: ReadonlyArray<AutomationEventSourceChoice> = [source],
+) {
   const trigger = {
     ...initialRoutineScheduleState(undefined),
     integrationId: source.integrationId,
@@ -36,7 +39,7 @@ function show(eventFilters: Readonly<Record<string, string>>) {
     eventFilters,
   };
   return render(
-    <RoutineEventFields onChange={() => undefined} sources={[source]} trigger={trigger} />,
+    <RoutineEventFields onChange={() => undefined} sources={sources} trigger={trigger} />,
   );
 }
 
@@ -50,5 +53,25 @@ describe("a routine's event fields", () => {
     replay.unmount();
     show({ endpoint: "AAAAAAAAAAAAAAAAAAAAAA" });
     expect(screen.queryByText(NOTE)).not.toBeInTheDocument();
+  });
+
+  it("shows the waiting bound of the chosen source, and none while the sources load", () => {
+    const loading = show({}, []);
+    expect(screen.getByLabelText("Waiting events before review")).toHaveAttribute(
+      "placeholder",
+      "",
+    );
+    loading.unmount();
+    const webhook = show({});
+    expect(screen.getByLabelText("Waiting events before review")).toHaveAttribute(
+      "placeholder",
+      "32",
+    );
+    webhook.unmount();
+    show({}, [{ ...source, readsBack: true }]);
+    expect(screen.getByLabelText("Waiting events before review")).toHaveAttribute(
+      "placeholder",
+      "No limit",
+    );
   });
 });
