@@ -36,6 +36,11 @@ export interface ProjectPullRequestStackProps {
   readonly layers: ReadonlyArray<CodeProjectPullRequestRow>;
   readonly number: number;
   readonly method: CodeProjectPullRequestMergeMethod;
+  /**
+   * Open pull requests based on one of the layers' branches that are not
+   * layers themselves. A rebase moves their base, so the confirmation names them.
+   */
+  readonly outsideChildren?: ReadonlyArray<CodeProjectPullRequestRow>;
   /** The snapshot was cut at its bound, so a layer may be missing from it. */
   readonly partial: boolean;
   /** Reads one layer from GitHub, so the confirmation names the head it would merge. */
@@ -300,6 +305,15 @@ export function ProjectPullRequestStack(props: ProjectPullRequestStackProps) {
                 head shown. A conflict pushes nothing. A thread checkout on one of these branches is
                 left as it is, to pull afterwards.
               </p>
+              {(props.outsideChildren ?? []).length === 0 ? null : (
+                <p>
+                  Also based on a layer, and not rebased:{" "}
+                  {(props.outsideChildren ?? [])
+                    .map((child) => `#${String(child.number)} on ${child.baseBranch}`)
+                    .join(", ")}
+                  . Their base branch moves under them.
+                </p>
+              )}
             </>
           ) : (
             <>

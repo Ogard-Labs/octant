@@ -749,4 +749,36 @@ describe("pull-request head push target", () => {
     const { port } = fixture([{ exitCode: 1, stdout: "" }]);
     await expect(port.headPushTarget(identity, signal)).resolves.toEqual({ status: "unavailable" });
   });
+
+  it("says a fork's permissions could not be read rather than that the push is denied", async () => {
+    const { port } = fixture([
+      ok({
+        isCrossRepository: true,
+        headRepository: { name: "octant" },
+        headRepositoryOwner: { login: "someone" },
+        maintainerCanModify: false,
+      }),
+      { exitCode: 1, stdout: "" },
+    ]);
+    await expect(port.headPushTarget(identity, signal)).resolves.toEqual({
+      status: "permissions-unreadable",
+    });
+  });
+
+  it("reads the repository's default branch from GitHub", async () => {
+    const { port, run } = fixture([{ exitCode: 0, stdout: "main\n" }]);
+    await expect(
+      port.defaultBranch({ host: "github.com", owner: "octant", name: "octant" }, signal),
+    ).resolves.toBe("main");
+    expect(run.mock.calls[0]?.[0]).toEqual([
+      "repo",
+      "view",
+      "--repo",
+      "github.com/octant/octant",
+      "--json",
+      "defaultBranchRef",
+      "--jq",
+      ".defaultBranchRef.name",
+    ]);
+  });
 });

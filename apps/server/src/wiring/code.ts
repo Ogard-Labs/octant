@@ -2101,6 +2101,29 @@ export function wireCode(deps: CodeDependencies) {
     // Rebasing a stack runs in a scratch worktree under the host's own data
     // folder, never in a thread's checkout, with host Git or, under the
     // Project's Strict, confined Git.
+    const stackRebaseGit = new StackRebaseGitPort({
+      scratchRoot: join(persistence.dataDirectory, "code", "stack-rebase"),
+      committer: () => {
+        const profile = persistence.readShellSettings()?.settings.userProfile;
+        return {
+          ...(profile?.displayName === undefined ? {} : { name: profile.displayName }),
+          ...(profile?.email === undefined ? {} : { email: profile.email }),
+        };
+      },
+    });
+    // A run the host stopped mid-way left its scratch worktree and refs
+    // behind; no run has started yet, so clear them now.
+    void stackRebaseGit
+      .sweep(
+        persistence
+          .readProjects({ type: "code", lifecycle: "active" })
+          .flatMap((project) =>
+            project.type === "code" && !isServerCodeProject(project.id)
+              ? [project.binding.canonicalRoot]
+              : [],
+          ),
+      )
+      .catch(() => undefined);
     const projectPullRequestStackRebaseService = new CodeProjectPullRequestStackRebaseService({
       authority: projectPullRequestService,
       forge: projectPullRequestPorts.actions,
@@ -2112,16 +2135,7 @@ export function wireCode(deps: CodeDependencies) {
           strict: resolveProjectStrict(String(project.id)),
         };
       },
-      git: new StackRebaseGitPort({
-        scratchRoot: join(persistence.dataDirectory, "code", "stack-rebase"),
-        committer: () => {
-          const profile = persistence.readShellSettings()?.settings.userProfile;
-          return {
-            ...(profile?.displayName === undefined ? {} : { name: profile.displayName }),
-            ...(profile?.email === undefined ? {} : { email: profile.email }),
-          };
-        },
-      }),
+      git: stackRebaseGit,
       record: (record, actor) =>
         persistence.journal.append({
           aggregate: {

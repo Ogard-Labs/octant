@@ -1197,13 +1197,35 @@ export class GhPullRequestActionPort implements ForgePullRequestActionPort {
       signal,
     );
     if (permissions === undefined) return { status: "unavailable" };
-    return {
-      status: "read",
-      owner,
-      name,
-      crossRepository: true,
-      pushable: permissions.exitCode === 0 && permissions.stdout.trim() === "true",
-    };
+    // A read that failed is not a denial: the push across repositories is not
+    // atomic, so the person is asked to try again rather than told no.
+    const answer = permissions.stdout.trim();
+    if (permissions.exitCode !== 0 || (answer !== "true" && answer !== "false"))
+      return { status: "permissions-unreadable" };
+    return { status: "read", owner, name, crossRepository: true, pushable: answer === "true" };
+  }
+
+  async defaultBranch(
+    request: Omit<ForgePullRequestIdentityRequest, "number">,
+    signal: AbortSignal,
+  ): Promise<string | undefined> {
+    const repository = repositoryOf({ ...request, number: 1 });
+    if (repository === undefined) return undefined;
+    const viewed = await this.#run(
+      [
+        "repo",
+        "view",
+        ...ghRepositoryArguments(request.host, repository),
+        "--json",
+        "defaultBranchRef",
+        "--jq",
+        ".defaultBranchRef.name",
+      ],
+      undefined,
+      signal,
+    );
+    const name = viewed?.exitCode === 0 ? viewed.stdout.trim() : "";
+    return validBranch(name) ? name : undefined;
   }
 
   async #run(

@@ -18,7 +18,7 @@ import {
   CodeProjectPullRequestStackRebaseService,
   forkRemoteUrl,
 } from "./codeProjectPullRequestStackRebase";
-import type { StackRebaseGitResult } from "./stackRebaseGitPort";
+import type { StackRebaseGitPort, StackRebaseGitResult } from "./stackRebaseGitPort";
 
 const now = "2026-12-09T12:00:00.000Z";
 const windowId = decodeWindowId("00000000-0000-4000-8000-000000000901");
@@ -46,9 +46,18 @@ const command: CodeProjectPullRequestStackRebaseCommand = {
 
 function fixture(
   options: {
-    readonly fork?: { readonly owner: string; readonly pushable: boolean };
+    readonly fork?: {
+      readonly owner: string;
+      readonly pushable: boolean;
+      readonly number?: number;
+      readonly permissionsUnreadable?: true;
+    };
     readonly git?: StackRebaseGitResult | (() => Promise<StackRebaseGitResult>);
     readonly strict?: boolean;
+    /** What the base remote names as its default branch; absent asks the forge. */
+    readonly remoteDefault?: string | undefined;
+    readonly forgeDefault?: string;
+    readonly pulls?: Record<number, { headBranch: string; baseBranch: string; headSha: string }>;
   } = {},
 ) {
   const directory = mkdtempSync(join(tmpdir(), "octant-stack-rebase-service-"));
@@ -65,11 +74,12 @@ function fixture(
     connection.close();
     rmSync(directory, { recursive: true, force: true });
   });
-  const pulls: Record<number, { headBranch: string; baseBranch: string; headSha: string }> = {
-    1: { headBranch: "a", baseBranch: "main", headSha: headA },
-    2: { headBranch: "b", baseBranch: "a", headSha: headB },
-  };
-  const rebase = vi.fn(async () => {
+  const pulls: Record<number, { headBranch: string; baseBranch: string; headSha: string }> =
+    options.pulls ?? {
+      1: { headBranch: "a", baseBranch: "main", headSha: headA },
+      2: { headBranch: "b", baseBranch: "a", headSha: headB },
+    };
+  const rebase = vi.fn(async (input: Parameters<StackRebaseGitPort["rebase"]>[0]) => {
     const result = options.git ?? {
       status: "rebased" as const,
       baseTip: "c".repeat(40),
@@ -79,7 +89,22 @@ function fixture(
       ],
       divergedBranches: ["b"],
     };
-    return typeof result === "function" ? result() : result;
+    const settled = typeof result === "function" ? await result() : result;
+    // The real port calls back just before its first push; only outcomes that reached the push saw it.
+    if (
+      settled.status === "rebased" ||
+      settled.status === "push-refused" ||
+      settled.status === "timed-out"
+    ) {
+      input.beforePush?.(
+        [
+          { number: 1, oldHead: headA, newHead: "d".repeat(40) },
+          { number: 2, oldHead: headB, newHead: "e".repeat(40) },
+        ],
+        "c".repeat(40),
+      );
+    }
+    return settled;
   });
   const service = new CodeProjectPullRequestStackRebaseService({
     authority: {
@@ -96,15 +121,18 @@ function fixture(
           ? { status: "unavailable" }
           : { status: "read", state: "open", ...pull };
       },
+      defaultBranch: async () => options.forgeDefault,
       headPushTarget: async ({ number }) =>
-        number === 2 && options.fork !== undefined
-          ? {
-              status: "read",
-              owner: options.fork.owner,
-              name: "octant",
-              crossRepository: true,
-              pushable: options.fork.pushable,
-            }
+        number === (options.fork?.number ?? 2) && options.fork !== undefined
+          ? options.fork.permissionsUnreadable === true
+            ? { status: "permissions-unreadable" }
+            : {
+                status: "read",
+                owner: options.fork.owner,
+                name: "octant",
+                crossRepository: true,
+                pushable: options.fork.pushable,
+              }
           : {
               status: "read",
               owner: "octant",
@@ -116,6 +144,8 @@ function fixture(
     folder: () => ({ repositoryRoot: "/repository", strict: options.strict === true }),
     git: {
       remotes: async () => [{ name: "origin", url: "git@github.com:octant/octant.git" }],
+      remoteDefaultBranch: async () =>
+        "remoteDefault" in options ? options.remoteDefault : "main",
       rebase,
     },
     record: (record, actor) =>
@@ -166,6 +196,7 @@ describe("CodeProjectPullRequestStackRebaseService", () => {
     });
     expect(rebase).toHaveBeenCalledWith(
       {
+        beforePush: expect.any(Function),
         repositoryRoot: "/repository",
         git: "host",
         baseRepository: "origin",
@@ -177,7 +208,8 @@ describe("CodeProjectPullRequestStackRebaseService", () => {
       },
       expect.anything(),
     );
-    const [event] = recorded();
+    const [intent, event] = recorded();
+    expect(intent?.payload).toMatchObject({ result: { status: "pushing" } });
     expect(event?.actor).toEqual(device);
     expect(event?.payload).toMatchObject({
       baseBranch: "main",
@@ -286,12 +318,24 @@ describe("CodeProjectPullRequestStackRebaseService", () => {
           { number: 2, oldHead: headB, newHead: "e".repeat(40) },
         ],
         moved: [1],
+        unconfirmed: [],
+        divergedBranches: [],
       },
     });
     await expect(service.rebaseStack(windowId, command, signal(), "local-window")).resolves.toEqual(
       { status: "push-refused", moved: [1] },
     );
+    // Before the push, the journal names every head the run meant to move.
     expect(recorded()[0]?.payload).toMatchObject({
+      result: { status: "pushing" },
+      baseTip: "c".repeat(40),
+      layers: [
+        { number: 1, newHead: "d".repeat(40) },
+        { number: 2, newHead: "e".repeat(40) },
+      ],
+    });
+    expect(recorded()[1]?.payload).toMatchObject({
+      result: { status: "push-refused", moved: [1] },
       layers: [
         { number: 1, newHead: "d".repeat(40) },
         expect.not.objectContaining({ newHead: expect.anything() }),
@@ -301,6 +345,60 @@ describe("CodeProjectPullRequestStackRebaseService", () => {
 });
 
 describe("forkRemoteUrl", () => {
+  it("reports layers whose branch could not be read back after a push that stopped", async () => {
+    const { service, recorded } = fixture({
+      git: {
+        status: "push-refused",
+        baseTip: "c".repeat(40),
+        layers: [
+          { number: 1, oldHead: headA, newHead: "d".repeat(40) },
+          { number: 2, oldHead: headB, newHead: "e".repeat(40) },
+        ],
+        moved: [],
+        unconfirmed: [1, 2],
+        divergedBranches: [],
+      },
+    });
+    await expect(service.rebaseStack(windowId, command, signal(), "local-window")).resolves.toEqual(
+      { status: "push-refused", moved: [], unconfirmed: [1, 2] },
+    );
+    expect(recorded()[1]?.payload).toMatchObject({
+      result: { status: "push-refused", moved: [], unconfirmed: [1, 2] },
+    });
+  });
+
+  it("treats a fork head below the top as no stack, and only the top may live in a fork", async () => {
+    const below = fixture({ fork: { owner: "someone", pushable: true, number: 1 } });
+    await expect(
+      below.service.rebaseStack(windowId, command, signal(), "local-window"),
+    ).resolves.toEqual({ status: "refused", reason: "not-a-chain" });
+    expect(below.rebase).not.toHaveBeenCalled();
+  });
+
+  it("keeps the default branch as the trunk, read from the forge when no remote names it", async () => {
+    const { service, rebase } = fixture({
+      remoteDefault: undefined,
+      forgeDefault: "a",
+    });
+    await expect(service.rebaseStack(windowId, command, signal(), "local-window")).resolves.toEqual(
+      { status: "refused", reason: "not-a-chain" },
+    );
+    expect(rebase).not.toHaveBeenCalled();
+    const unknown = fixture({ remoteDefault: undefined });
+    await expect(
+      unknown.service.rebaseStack(windowId, command, signal(), "local-window"),
+    ).resolves.toEqual({ status: "refused", reason: "unreadable" });
+  });
+
+  it("asks to try again when GitHub could not say whether a fork can be pushed", async () => {
+    const { service } = fixture({
+      fork: { owner: "someone", pushable: false, permissionsUnreadable: true },
+    });
+    await expect(service.rebaseStack(windowId, command, signal(), "local-window")).resolves.toEqual(
+      { status: "refused", reason: "push-permission-unreadable" },
+    );
+  });
+
   it("writes the fork's address in the form the base remote uses", () => {
     expect(
       forkRemoteUrl("https://github.com/octant/octant.git", "octant", "octant", "me", "fork"),

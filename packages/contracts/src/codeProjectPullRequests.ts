@@ -461,6 +461,8 @@ const CodeProjectPullRequestStackRebaseRefusal = Schema.Literals([
   "base-changed",
   "stale",
   "head-not-pushable",
+  /** GitHub could not say whether the person may push a fork layer's branch; try again. */
+  "push-permission-unreadable",
 ]);
 export type CodeProjectPullRequestStackRebaseRefusal =
   typeof CodeProjectPullRequestStackRebaseRefusal.Type;
@@ -495,14 +497,20 @@ export const CodeProjectPullRequestStackRebaseOutcome = Schema.Union([
   }),
   Schema.Struct({
     status: Schema.Literal("push-refused"),
-    /** Layers an earlier repository's push already moved; empty when none did. */
+    /** Layers whose branch the remote holds at the new head, read back after the push stopped. */
     moved: Schema.Array(PositiveInt),
+    /** Layers whose branch could not be read back, so whether they moved is unknown. */
+    unconfirmed: Schema.optional(Schema.Array(PositiveInt)),
+    /** Branches of moved layers a thread checkout on this host holds, as for `rebased`. */
+    divergedBranches: Schema.optional(Schema.Array(branchName)),
   }),
   Schema.Struct({
     status: Schema.Literal("unavailable"),
     reason: CodeProjectPullRequestMergeUnavailable,
   }),
   Schema.Struct({ status: Schema.Literal("busy") }),
+  /** A Git command before the push ran past its time limit; nothing was pushed. */
+  Schema.Struct({ status: Schema.Literal("timed-out") }),
 ]);
 export type CodeProjectPullRequestStackRebaseOutcome =
   typeof CodeProjectPullRequestStackRebaseOutcome.Type;
@@ -543,12 +551,23 @@ export const CodeProjectPullRequestStackRebaseRecorded = Schema.Struct({
       reason: CodeProjectPullRequestStackRebaseRefusal,
     }),
     Schema.Struct({ status: Schema.Literal("conflict"), number: PositiveInt }),
-    Schema.Struct({ status: Schema.Literal("push-refused"), moved: Schema.Array(PositiveInt) }),
+    Schema.Struct({
+      status: Schema.Literal("push-refused"),
+      moved: Schema.Array(PositiveInt),
+      unconfirmed: Schema.optional(Schema.Array(PositiveInt)),
+    }),
     Schema.Struct({
       status: Schema.Literal("unavailable"),
       reason: CodeProjectPullRequestMergeUnavailable,
     }),
     Schema.Struct({ status: Schema.Literal("busy") }),
+    Schema.Struct({ status: Schema.Literal("timed-out") }),
+    /**
+     * Written just before the first push, naming each layer's old and new
+     * head: a force-push the host started is journaled with who allowed it
+     * even if the host stops before it can record how the push ended.
+     */
+    Schema.Struct({ status: Schema.Literal("pushing") }),
   ]),
 });
 export type CodeProjectPullRequestStackRebaseRecorded =

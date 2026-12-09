@@ -139,13 +139,26 @@ export type StackRebaseDecision =
  * stack merge, with no cap on its layers (a rebase lands nothing, and its
  * Git commands are bounded one by one), the bottom on the branch the person
  * confirmed, and every head in a repository the person can push to.
+ *
+ * What a stack is: each layer's base is the branch the layer below pushes,
+ * in the base repository. A pull request's base always lives in the base
+ * repository, so only the top layer's head may live in a fork; a fork head
+ * lower down only shares a name with the branch the next layer builds on.
+ * The repository's default branch is the stack's trunk, never one of its
+ * layers. Neither is a refusal of something a stack could be: a chain that
+ * breaks either rule is not a stack (`not-a-chain`). `duplicate`, `stale`,
+ * `base-changed` and `not-a-chain` keep the push matching what the person
+ * confirmed.
  */
 export function decideStackRebase(input: {
   readonly baseBranch: string;
+  /** The repository's default branch, as its remote or the forge names it. */
+  readonly defaultBranch: string;
   readonly items: ReadonlyArray<{
     readonly number: number;
     readonly headBranch: string;
     readonly baseBranch: string;
+    readonly crossRepository: boolean;
     readonly pushable: boolean;
   }>;
 }): StackRebaseDecision {
@@ -158,6 +171,15 @@ export function decideStackRebase(input: {
     if (items[index]?.baseBranch !== items[index - 1]?.headBranch) {
       return { decision: "refuse", reason: "not-a-chain" };
     }
+  }
+  if (
+    items.some(
+      (item, index) =>
+        (item.crossRepository && index < items.length - 1) ||
+        (!item.crossRepository && item.headBranch === input.defaultBranch),
+    )
+  ) {
+    return { decision: "refuse", reason: "not-a-chain" };
   }
   if (items[0]?.baseBranch !== input.baseBranch) {
     return { decision: "refuse", reason: "base-changed" };

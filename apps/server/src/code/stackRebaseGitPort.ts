@@ -1,7 +1,7 @@
 import { execFile as nodeExecFile } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { mkdir, rm } from "node:fs/promises";
-import { join } from "node:path";
+import { isAbsolute, join } from "node:path";
 import { createGitCommandEnvironment, createHostGitEnvironment } from "../gitEnvironmentPort";
 import {
   createGitSeatbeltConfinement,
@@ -15,6 +15,8 @@ interface CommandResult {
   readonly stdout: string;
   readonly stderr: string;
 }
+
+type TimedCommandResult = CommandResult & { readonly timedOut: boolean };
 
 export interface StackRebaseGitDependencies {
   readonly execFile: (
@@ -75,8 +77,13 @@ export type StackRebaseGitResult =
       readonly status: "push-refused";
       readonly baseTip: string;
       readonly layers: ReadonlyArray<StackRebaseMovedLayer>;
+      /** Layers whose branch the remote holds at the new head, read back after the push stopped. */
       readonly moved: ReadonlyArray<number>;
+      /** Layers whose branch could not be read back. */
+      readonly unconfirmed: ReadonlyArray<number>;
+      readonly divergedBranches: ReadonlyArray<string>;
     }
+  | { readonly status: "timed-out"; readonly baseTip?: string }
   | { readonly status: "failed"; readonly baseTip?: string };
 
 export interface StackRebaseMovedLayer {
@@ -96,8 +103,10 @@ export type StackRebaseCommitter = () =>
  * is rebased onto the one below in a scratch worktree the host owns, and each
  * repository the heads live in gets one atomic push whose every ref carries a
  * lease on the head that was read. The scratch worktree and the refs are
- * removed in every outcome. Repository hooks do not run: the rebase is the
- * host's act, not a command the person typed in the repository.
+ * removed in every outcome, and swept at startup after a host that stopped
+ * mid-run. Repository hooks do not run, for the rebase or its push: the
+ * scratch worktree is not the person's checkout, so hooks written for that
+ * checkout (installs, test runs) would fail or act on the wrong tree.
  */
 export class StackRebaseGitPort {
   readonly #dependencies: StackRebaseGitDependencies;
@@ -155,6 +164,11 @@ export class StackRebaseGitPort {
       readonly baseRepository: string;
       readonly baseBranch: string;
       readonly layers: ReadonlyArray<StackRebaseLayer>;
+      /**
+       * Called once, just before the first push, with each layer's old and
+       * new head: the force-push is journaled before it can land.
+       */
+      readonly beforePush?: (layers: ReadonlyArray<StackRebaseMovedLayer>, baseTip: string) => void;
     },
     signal: AbortSignal,
   ): Promise<StackRebaseGitResult> {
@@ -164,12 +178,28 @@ export class StackRebaseGitPort {
     const commonDirectory = await this.#commonDirectory(input.repositoryRoot, signal);
     if (commonDirectory === undefined) return { status: "failed" };
     const writeRoots = [this.#scratchRoot, commonDirectory];
-    const run = (cwd: string, args: ReadonlyArray<string>) =>
-      this.#git(input.git, cwd, args, signal, writeRoots);
+    let timedOut = false;
+    const run = async (cwd: string, args: ReadonlyArray<string>) => {
+      const result = await this.#git(input.git, cwd, args, signal, writeRoots);
+      if (result.timedOut) timedOut = true;
+      return result;
+    };
+    // The push and the read-back after it do not stop when the request does:
+    // a force-push the remote may have taken is always followed by a read of
+    // what it holds.
+    const settled = new AbortController().signal;
+    const runSettled = (cwd: string, args: ReadonlyArray<string>) =>
+      this.#git(input.git, cwd, args, settled, writeRoots);
+    const failed = (baseTip?: string): StackRebaseGitResult =>
+      timedOut
+        ? { status: "timed-out", ...(baseTip === undefined ? {} : { baseTip }) }
+        : { status: "failed", ...(baseTip === undefined ? {} : { baseTip }) };
     try {
       await mkdir(this.#scratchRoot, { recursive: true });
       // Fetch the base and every head into this run's own refs, one fetch per
-      // repository, so nothing the person's own refs hold is moved.
+      // repository. A fetch through a named remote also updates that remote's
+      // tracking refs for the branches it names, as any fetch would; no local
+      // branch of the person's moves.
       const sources = new Map<string, string[]>();
       const add = (repository: string, refspec: string) =>
         sources.set(repository, [...(sources.get(repository) ?? []), refspec]);
@@ -188,17 +218,17 @@ export class StackRebaseGitPort {
           repository,
           ...refspecs,
         ]);
-        if (fetched.exitCode !== 0) return { status: "failed" };
+        if (fetched.exitCode !== 0) return failed();
       }
       const baseTip = await this.#revParse(run, input.repositoryRoot, `${refPrefix}/base`);
-      if (baseTip === undefined) return { status: "failed" };
+      if (baseTip === undefined) return failed();
       for (const layer of input.layers) {
         const fetchedHead = await this.#revParse(
           run,
           input.repositoryRoot,
           `${refPrefix}/${String(layer.number)}`,
         );
-        if (fetchedHead === undefined) return { status: "failed", baseTip };
+        if (fetchedHead === undefined) return failed(baseTip);
         if (fetchedHead.toLowerCase() !== layer.headSha.toLowerCase())
           return { status: "stale", number: layer.number, baseTip };
       }
@@ -211,7 +241,7 @@ export class StackRebaseGitPort {
         scratch,
         baseTip,
       ]);
-      if (added.exitCode !== 0) return { status: "failed", baseTip };
+      if (added.exitCode !== 0) return failed(baseTip);
 
       const moved: StackRebaseMovedLayer[] = [];
       let newParent = baseTip;
@@ -241,11 +271,11 @@ export class StackRebaseGitPort {
           // A rebase that stopped with no unmerged path failed for another
           // reason, and is not reported as a conflict.
           return paths.length === 0
-            ? { status: "failed", baseTip }
+            ? failed(baseTip)
             : { status: "conflict", number: layer.number, paths, baseTip };
         }
         const newHead = await this.#revParse(run, scratch, "HEAD");
-        if (newHead === undefined) return { status: "failed", baseTip };
+        if (newHead === undefined) return failed(baseTip);
         moved.push({ number: layer.number, oldHead: layer.headSha, newHead });
         oldParent = layer.headSha;
         newParent = newHead;
@@ -264,6 +294,7 @@ export class StackRebaseGitPort {
         ),
       ];
       const pushed: number[] = [];
+      input.beforePush?.(moved, baseTip);
       for (const repository of order) {
         const changed = input.layers.filter((layer) => {
           const result = moved.find((entry) => entry.number === layer.number);
@@ -281,7 +312,7 @@ export class StackRebaseGitPort {
           const result = moved.find((entry) => entry.number === layer.number);
           return `${result?.newHead ?? layer.headSha}:refs/heads/${layer.branch}`;
         });
-        const push = await run(input.repositoryRoot, [
+        const push = await runSettled(input.repositoryRoot, [
           "push",
           "--atomic",
           "--porcelain",
@@ -291,8 +322,42 @@ export class StackRebaseGitPort {
           repository,
           ...refspecs,
         ]);
-        if (push.exitCode !== 0)
-          return { status: "push-refused", baseTip, layers: moved, moved: pushed };
+        if (push.exitCode !== 0) {
+          // A push that failed, or ran out of time, may still have landed:
+          // read what the remote holds for every branch this run meant to
+          // move, and report only what really moved.
+          const pending = moved.filter(
+            (entry) => entry.oldHead !== entry.newHead && !pushed.includes(entry.number),
+          );
+          const held = await this.#remoteHeads(
+            runSettled,
+            input.repositoryRoot,
+            input.layers.filter((layer) => pending.some((entry) => entry.number === layer.number)),
+          );
+          const unconfirmed: number[] = [];
+          for (const entry of pending) {
+            const layer = input.layers.find((candidate) => candidate.number === entry.number);
+            const remoteHead =
+              layer === undefined ? undefined : held?.get(layer.repository)?.get(layer.branch);
+            if (remoteHead === undefined) unconfirmed.push(entry.number);
+            else if (remoteHead === entry.newHead) pushed.push(entry.number);
+          }
+          return {
+            status: "push-refused",
+            baseTip,
+            layers: moved,
+            moved: pushed,
+            unconfirmed,
+            divergedBranches: await this.#checkedOutBranches(
+              runSettled,
+              input.repositoryRoot,
+              scratch,
+              input.layers
+                .filter((layer) => pushed.includes(layer.number))
+                .map((layer) => layer.branch),
+            ),
+          };
+        }
         pushed.push(...changed.map((layer) => layer.number));
       }
       return {
@@ -310,6 +375,92 @@ export class StackRebaseGitPort {
       };
     } finally {
       await this.#cleanUp(input.git, input.repositoryRoot, scratch, refPrefix, writeRoots);
+    }
+  }
+
+  /**
+   * What each repository holds now for the given layers' branches, read with
+   * `git ls-remote`; a repository that cannot be read is missing.
+   */
+  async #remoteHeads(
+    run: (cwd: string, args: ReadonlyArray<string>) => Promise<CommandResult>,
+    repositoryRoot: string,
+    layers: ReadonlyArray<StackRebaseLayer>,
+  ): Promise<ReadonlyMap<string, ReadonlyMap<string, string>>> {
+    const byRepository = new Map<string, Map<string, string>>();
+    for (const repository of new Set(layers.map((layer) => layer.repository))) {
+      const branches = layers.filter((layer) => layer.repository === repository);
+      const listed = await run(repositoryRoot, [
+        "ls-remote",
+        "--heads",
+        "--",
+        repository,
+        ...branches.map((layer) => `refs/heads/${layer.branch}`),
+      ]);
+      if (listed.exitCode !== 0) continue;
+      const heads = new Map<string, string>();
+      for (const line of listed.stdout.split("\n")) {
+        const [oid, ref] = line.trim().split("\t");
+        if (oid !== undefined && ref?.startsWith("refs/heads/") === true)
+          heads.set(ref.slice("refs/heads/".length), oid);
+      }
+      // A branch the remote no longer lists did not move to the new head.
+      for (const layer of branches) if (!heads.has(layer.branch)) heads.set(layer.branch, "");
+      byRepository.set(repository, heads);
+    }
+    return byRepository;
+  }
+
+  /**
+   * The branch a remote names as its default, read from the
+   * `refs/remotes/<remote>/HEAD` a clone or `git remote set-head` wrote,
+   * without the network. Undefined when that ref is missing.
+   */
+  async remoteDefaultBranch(
+    repositoryRoot: string,
+    remote: string,
+    signal: AbortSignal,
+  ): Promise<string | undefined> {
+    if (!/^[A-Za-z0-9._-]+$/.test(remote)) return undefined;
+    const result = await this.#git(
+      "host",
+      repositoryRoot,
+      ["symbolic-ref", "--quiet", `refs/remotes/${remote}/HEAD`],
+      signal,
+      [],
+    );
+    const prefix = `refs/remotes/${remote}/`;
+    const ref = result.stdout.trim();
+    return result.exitCode === 0 && ref.startsWith(prefix) && ref.length > prefix.length
+      ? ref.slice(prefix.length)
+      : undefined;
+  }
+
+  /**
+   * After a host that stopped mid-run: remove every scratch worktree folder
+   * and every `refs/octant/stack-rebase/` ref a run left in these
+   * repositories, and let Git forget the worktrees it no longer finds.
+   * Nothing runs a rebase while this does: it is called once at startup.
+   */
+  async sweep(repositoryRoots: ReadonlyArray<string>): Promise<void> {
+    await rm(this.#scratchRoot, { recursive: true, force: true }).catch(() => undefined);
+    const signal = new AbortController().signal;
+    for (const root of repositoryRoots) {
+      const refs = await this.#git(
+        "host",
+        root,
+        ["for-each-ref", "--format=%(refname)", "refs/octant/stack-rebase/"],
+        signal,
+        [],
+      );
+      if (refs.exitCode !== 0) continue;
+      for (const ref of refs.stdout
+        .split("\n")
+        .filter((line) => line.startsWith("refs/octant/stack-rebase/"))) {
+        await this.#git("host", root, ["update-ref", "-d", ref], signal, []);
+      }
+      if (refs.stdout.trim() !== "")
+        await this.#git("host", root, ["worktree", "prune"], signal, []);
     }
   }
 
@@ -360,7 +511,7 @@ export class StackRebaseGitPort {
       [],
     );
     const path = result.stdout.trim();
-    return result.exitCode === 0 && path.startsWith("/") ? path : undefined;
+    return result.exitCode === 0 && isAbsolute(path) ? path : undefined;
   }
 
   async #revParse(
@@ -385,10 +536,21 @@ export class StackRebaseGitPort {
     args: ReadonlyArray<string>,
     parent: AbortSignal,
     writeRoots: ReadonlyArray<string>,
-  ): Promise<CommandResult> {
+  ): Promise<TimedCommandResult> {
     const timeout = AbortSignal.timeout(this.#commandTimeoutMs);
     const signal = AbortSignal.any([parent, timeout]);
-    if (signal.aborted) return { exitCode: 1, stdout: "", stderr: "" };
+    if (signal.aborted) return { exitCode: 1, stdout: "", stderr: "", timedOut: timeout.aborted };
+    const result = await this.#launch(git, cwd, args, signal, writeRoots);
+    return { ...result, timedOut: timeout.aborted };
+  }
+
+  async #launch(
+    git: "host" | "confined",
+    cwd: string,
+    args: ReadonlyArray<string>,
+    signal: AbortSignal,
+    writeRoots: ReadonlyArray<string>,
+  ): Promise<CommandResult> {
     const full = ["-c", "core.hooksPath=/dev/null", "-C", cwd, ...args];
     try {
       if (git === "host") {

@@ -28,6 +28,10 @@ export interface CodeProjectPullRequestStackRebaseForge {
     request: ForgePullRequestIdentityRequest,
     signal: AbortSignal,
   ): Promise<ForgePullRequestHeadPushTarget>;
+  defaultBranch?(
+    request: Omit<ForgePullRequestIdentityRequest, "number">,
+    signal: AbortSignal,
+  ): Promise<string | undefined>;
 }
 
 /** A local Project's repository folder and whether its Strict is on; undefined for a server Project or none. */
@@ -52,7 +56,7 @@ export class CodeProjectPullRequestStackRebaseService {
   readonly #authority: CodeProjectPullRequestActionAuthority;
   readonly #forge: CodeProjectPullRequestStackRebaseForge;
   readonly #folder: CodeProjectPullRequestStackRebaseFolder;
-  readonly #git: Pick<StackRebaseGitPort, "rebase" | "remotes">;
+  readonly #git: Pick<StackRebaseGitPort, "rebase" | "remotes" | "remoteDefaultBranch">;
   readonly #record: (record: CodeProjectPullRequestStackRebaseRecorded, actor?: EventActor) => void;
   /** Repository folders a rebase runs in now: one at a time per repository. */
   readonly #running = new Set<string>();
@@ -61,7 +65,7 @@ export class CodeProjectPullRequestStackRebaseService {
     readonly authority: CodeProjectPullRequestActionAuthority;
     readonly forge: CodeProjectPullRequestStackRebaseForge;
     readonly folder: CodeProjectPullRequestStackRebaseFolder;
-    readonly git: Pick<StackRebaseGitPort, "rebase" | "remotes">;
+    readonly git: Pick<StackRebaseGitPort, "rebase" | "remotes" | "remoteDefaultBranch">;
     readonly record: (
       record: CodeProjectPullRequestStackRebaseRecorded,
       actor?: EventActor,
@@ -113,7 +117,15 @@ export class CodeProjectPullRequestStackRebaseService {
           ? { status: "rebased" }
           : outcome.status === "conflict"
             ? { status: "conflict", number: outcome.number }
-            : outcome;
+            : outcome.status === "push-refused"
+              ? {
+                  status: "push-refused",
+                  moved: outcome.moved,
+                  ...(outcome.unconfirmed === undefined || outcome.unconfirmed.length === 0
+                    ? {}
+                    : { unconfirmed: outcome.unconfirmed }),
+                }
+              : outcome;
       this.#record(
         {
           projectId: command.projectId,
@@ -157,6 +169,8 @@ export class CodeProjectPullRequestStackRebaseService {
         if (summary.headSha.toLowerCase() !== item.headSha.toLowerCase())
           return finish({ status: "refused", reason: "stale" });
         const target = await forge.headPushTarget(identity, signal);
+        if (target.status === "permissions-unreadable")
+          return finish({ status: "refused", reason: "push-permission-unreadable" });
         if (target.status !== "read") return finish({ status: "refused", reason: "unreadable" });
         layers[index] = {
           number: item.number,
@@ -171,18 +185,6 @@ export class CodeProjectPullRequestStackRebaseService {
           target,
         });
       }
-      const decision = decideStackRebase({
-        baseBranch: command.baseBranch,
-        items: read.map((entry) => ({
-          number: entry.number,
-          headBranch: entry.headBranch,
-          baseBranch: entry.baseBranch,
-          pushable: entry.target.pushable,
-        })),
-      });
-      if (decision.decision === "refuse")
-        return finish({ status: "refused", reason: decision.reason });
-
       // Each head is fetched from and pushed to its own repository: the
       // Project's remote for the base repository, the person's own remote
       // for a fork when one names it, else the fork's address in the form the
@@ -201,6 +203,28 @@ export class CodeProjectPullRequestStackRebaseService {
         });
       const base = remoteFor(command.repositoryOwner, command.repositoryName);
       if (base === undefined) return finish({ status: "unavailable", reason: "unavailable" });
+      // The default branch is the stack's trunk: the remote names it, or the
+      // forge does when no remote HEAD was written.
+      const defaultBranch =
+        (await this.#git.remoteDefaultBranch(folder.repositoryRoot, base.name, signal)) ??
+        (await forge.defaultBranch?.(
+          { host, owner: command.repositoryOwner, name: command.repositoryName },
+          signal,
+        ));
+      if (defaultBranch === undefined) return finish({ status: "refused", reason: "unreadable" });
+      const decision = decideStackRebase({
+        baseBranch: command.baseBranch,
+        defaultBranch,
+        items: read.map((entry) => ({
+          number: entry.number,
+          headBranch: entry.headBranch,
+          baseBranch: entry.baseBranch,
+          crossRepository: entry.target.crossRepository,
+          pushable: entry.target.pushable,
+        })),
+      });
+      if (decision.decision === "refuse")
+        return finish({ status: "refused", reason: decision.reason });
       const gitLayers: StackRebaseLayer[] = [];
       for (const entry of read) {
         const repository = entry.target.crossRepository
@@ -231,6 +255,29 @@ export class CodeProjectPullRequestStackRebaseService {
           baseRepository: base.name,
           baseBranch: command.baseBranch,
           layers: gitLayers,
+          // Journaled before the first push, so a force-push the host started
+          // is on record with who allowed it even if the host stops mid-push.
+          beforePush: (planned, readTip) => {
+            const pushing = layers.map((layer) => {
+              const next = planned.find((entry) => entry.number === layer.number);
+              return next === undefined || next.newHead === next.oldHead
+                ? layer
+                : { ...layer, newHead: next.newHead };
+            });
+            this.#record(
+              {
+                projectId: command.projectId,
+                ...(host === "github.com" ? {} : { repositoryHost: host }),
+                repositoryOwner: command.repositoryOwner,
+                repositoryName: command.repositoryName,
+                baseBranch: command.baseBranch,
+                baseTip: readTip,
+                layers: pushing,
+                result: { status: "pushing" },
+              },
+              actor,
+            );
+          },
         },
         signal,
       );
@@ -246,6 +293,8 @@ export class CodeProjectPullRequestStackRebaseService {
           return finish({ status: "refused", reason: "stale" });
         case "failed":
           return finish({ status: "unavailable", reason: "unavailable" });
+        case "timed-out":
+          return finish({ status: "timed-out" });
         case "up-to-date":
           return finish({ status: "up-to-date" });
         case "conflict":
@@ -254,7 +303,14 @@ export class CodeProjectPullRequestStackRebaseService {
           // Only layers a push landed moved on the remote; the journal names
           // no new head for a force-push that never happened.
           withNewHeads(result.layers.filter((layer) => result.moved.includes(layer.number)));
-          return finish({ status: "push-refused", moved: result.moved });
+          return finish({
+            status: "push-refused",
+            moved: result.moved,
+            ...(result.unconfirmed.length === 0 ? {} : { unconfirmed: result.unconfirmed }),
+            ...(result.divergedBranches.length === 0
+              ? {}
+              : { divergedBranches: result.divergedBranches }),
+          });
         case "rebased":
           withNewHeads(result.layers);
           return finish({

@@ -104,7 +104,7 @@ export interface ProjectPullRequestReviewPaneProps {
   /** The stack this pull request is a layer of, when the snapshot holds one. */
   readonly stack?: Pick<
     ProjectPullRequestStackProps,
-    "layers" | "onMergeStack" | "onRebaseStack" | "partial" | "readLayer"
+    "layers" | "onMergeStack" | "onRebaseStack" | "outsideChildren" | "partial" | "readLayer"
   >;
 }
 

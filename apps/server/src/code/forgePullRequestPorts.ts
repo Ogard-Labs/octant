@@ -300,6 +300,8 @@ export type ForgePullRequestHeadPushTarget =
       crossRepository: boolean;
       pushable: boolean;
     }>
+  /** The pull request was read, but not whether the person may push the fork's branch. */
+  | Readonly<{ status: "permissions-unreadable" }>
   | Readonly<{ status: "unavailable" }>;
 
 export type ForgePullRequestActionContextResult =
@@ -846,6 +848,11 @@ export interface ForgePullRequestActionPort {
     request: ForgePullRequestIdentityRequest,
     signal: AbortSignal,
   ): Promise<ForgePullRequestHeadPushTarget>;
+  /** The repository's default branch as the forge names it; undefined when it cannot be read. */
+  defaultBranch?(
+    request: Omit<ForgePullRequestIdentityRequest, "number">,
+    signal: AbortSignal,
+  ): Promise<string | undefined>;
   /**
    * Resolves the signed-in GitHub login for the host's active `gh` session, or
    * `undefined` when unavailable or unauthenticated.

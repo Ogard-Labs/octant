@@ -271,6 +271,30 @@ function stackOf(
     : undefined;
 }
 
+/**
+ * Open pull requests in the same repository and Project whose base is one of
+ * the stack's branches but that are not themselves a layer: a rebase moves
+ * that branch under them, so the confirmation names them.
+ */
+function outsideChildrenOf(
+  rows: ReadonlyArray<CodeProjectPullRequestRow>,
+  layers: ReadonlyArray<CodeProjectPullRequestRow>,
+): ReadonlyArray<CodeProjectPullRequestRow> {
+  const [bottom] = layers;
+  if (bottom === undefined) return [];
+  const repository = `${bottom.repositoryOwner}/${bottom.repositoryName}`.toLowerCase();
+  const heads = new Set(layers.map((layer) => layer.headBranch));
+  const numbers = new Set(layers.map((layer) => layer.number));
+  return rows.filter(
+    (row) =>
+      String(row.projectId) === String(bottom.projectId) &&
+      `${row.repositoryOwner}/${row.repositoryName}`.toLowerCase() === repository &&
+      row.state === "open" &&
+      heads.has(row.baseBranch) &&
+      !numbers.has(row.number),
+  );
+}
+
 export function DockProjectPullRequestReviewTool(props: DockProjectPullRequestReviewToolProps) {
   const repositoryHost = props.repositoryHost;
   const catalog = usePullRequestCatalog();
@@ -614,6 +638,7 @@ export function DockProjectPullRequestReviewTool(props: DockProjectPullRequestRe
           : {
               stack: {
                 layers,
+                outsideChildren: outsideChildrenOf(snapshot?.rows ?? [], layers),
                 partial: snapshot?.pullRequestsTruncated === true,
                 readLayer: (layer: CodeProjectPullRequestRow) =>
                   props.refresh({

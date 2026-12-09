@@ -145,11 +145,14 @@ const STACK_REBASE_REFUSAL: Readonly<
   "not-confirmed": "the rebase was not confirmed",
   empty: "the stack is empty",
   duplicate: "a layer is listed twice",
-  "not-a-chain": "its layers no longer build on each other",
+  "not-a-chain":
+    "its layers do not build on each other, a layer below the top lives in a fork, or a layer is the default branch",
   unreadable: "a layer is no longer open or could not be read",
   "base-changed": "the stack is based on another branch than the one you confirmed",
   stale: "a layer changed since you confirmed it",
   "head-not-pushable": "a layer's branch lives in a repository you cannot push to",
+  "push-permission-unreadable":
+    "GitHub could not say whether you can push a layer's branch. Try again",
 };
 
 /** What a stack rebase moved, or why it moved nothing. */
@@ -171,10 +174,27 @@ export function stackRebaseOutcomeCopy(outcome: CodeProjectPullRequestStackRebas
       const paths = outcome.paths.length === 0 ? "" : ` in ${outcome.paths.join(", ")}`;
       return `Nothing was pushed: #${String(outcome.number)} conflicts${paths}. Resolve it in a thread, then rebase again.`;
     }
-    case "push-refused":
-      return outcome.moved.length === 0
-        ? "Nothing was pushed: GitHub refused the push, or a branch moved meanwhile."
-        : `Pushed ${numberWords(outcome.moved)}, then GitHub refused the rest, or a branch moved meanwhile. Check each layer before rebasing again.`;
+    case "push-refused": {
+      const unconfirmed = outcome.unconfirmed ?? [];
+      const divergedBranches = outcome.divergedBranches ?? [];
+      const unknown =
+        unconfirmed.length === 0
+          ? ""
+          : ` Whether ${numberWords(unconfirmed)} moved could not be read; check ${unconfirmed.length === 1 ? "it" : "them"} on GitHub before rebasing again.`;
+      const diverged =
+        divergedBranches.length === 0
+          ? ""
+          : ` A thread checkout on ${divergedBranches.join(", ")} still has the old commits; reset it to the pushed head or rebase it onto that head.`;
+      const lead =
+        outcome.moved.length > 0
+          ? `Pushed ${numberWords(outcome.moved)}, then the push stopped: the remote refused the rest, or a branch moved meanwhile. Check each layer before rebasing again.`
+          : unconfirmed.length > 0
+            ? "The push did not finish."
+            : "Nothing was pushed: the remote refused the push, or a branch moved meanwhile.";
+      return `${lead}${unknown}${diverged}`;
+    }
+    case "timed-out":
+      return "Nothing was pushed: Git took too long to fetch or rebase the stack, so it was stopped. Try again.";
     case "unavailable":
       return "Nothing was pushed: the stack could not be rebased on this computer now.";
     case "busy":
