@@ -1114,10 +1114,13 @@ const MergeRun = Schema.Struct({
 
 /**
  * Open the pull request for the thread's own delivery branch. The head is
- * always the host's resolved delivery branch; a caller chooses only the text,
- * whether it opens as a draft, and, for a stacked pull request, a base other
- * than the delivery target's — which the host accepts only when that branch
- * has an open pull request of its own in the same repository.
+ * the host's resolved delivery branch unless `headBranch` names another local
+ * branch, which the host accepts only when it exists, is checked out in a
+ * worktree of the same repository, and is not the base branch. A caller
+ * chooses the text, whether it opens as a draft, and, for a stacked pull
+ * request, a base other than the delivery target's — which the host accepts
+ * only when that branch has an open pull request of its own in the same
+ * repository.
  */
 const CreatePullRequest = Schema.Struct({
   kind: Schema.Literal("create-pull-request"),
@@ -1126,6 +1129,7 @@ const CreatePullRequest = Schema.Struct({
   body: boundedText(MAX_CODE_OPERATION_TEXT_BYTES),
   draft: Schema.optional(Schema.Boolean),
   baseBranch: Schema.optional(GitBranchName),
+  headBranch: Schema.optional(GitBranchName),
   /**
    * Accepted from older clients and ignored. A create is made safe to repeat
    * by its operation id instead: submissions with one id run once, and the

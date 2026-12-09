@@ -3650,6 +3650,217 @@ describe("CodeOperationService", () => {
     expect(ensure).toHaveBeenCalledOnce();
   });
 
+  it("opens a pull request from another local branch only when a worktree of the repository holds it", async () => {
+    const githubRemote = [
+      {
+        name: "origin",
+        fetch: { kind: "network" as const, url: "git@github.com:acme/site.git" },
+        push: { kind: "network" as const, url: "git@github.com:acme/site.git" },
+      },
+    ];
+    const branchWorktree = vi.fn(async ({ branch }: { readonly branch: string }) =>
+      branch === "stack-two" || branch === "trunk"
+        ? {
+            status: "checked-out" as const,
+            oid: "c".repeat(40),
+            worktreeRoot: "/worktrees/two",
+            defaultBranch: branch === "trunk" ? ("yes" as const) : ("no" as const),
+          }
+        : branch === "parked"
+          ? { status: "not-checked-out" as const }
+          : { status: "absent" as const },
+    );
+    const ensure = vi.fn(async () => ({
+      status: "created" as const,
+      draft: false,
+      pullRequest: {
+        number: 8,
+        url: "https://github.com/acme/site/pull/8",
+        state: "open" as const,
+        baseRepository: "acme/site",
+        baseBranch: "development",
+        headOwner: "acme",
+        headBranch: "stack-two",
+      },
+    }));
+    const fixture = providerTurnFixture({
+      git: { observeRemotes: vi.fn(async () => githubRemote), branchWorktree } as never,
+      pullRequests: { ensure } as never,
+      thread: decodeCodeThread({ ...thread(), executionPolicy: "full-access" }),
+    });
+    const create = (head: string, id: number) =>
+      ({
+        kind: "create-pull-request",
+        operationId: decodeCodeOperationId(
+          `61616161-6161-4616-8616-${String(id).padStart(12, "0")}`,
+        ),
+        threadId: ids.thread,
+        checkoutId: ids.checkout,
+        title: "Second layer",
+        body: "",
+        headBranch: head,
+        idempotencyKey: `named-head-${id}`,
+        authorization: { kind: "full-access" },
+      }) as const;
+
+    expect(await fixture.service.execute(ids.window, create("stack-two", 1))).toMatchObject({
+      kind: "pull-request-state",
+      state: "created",
+      number: 8,
+    });
+    expect(ensure).toHaveBeenCalledWith(
+      expect.objectContaining({ headBranch: "stack-two" }),
+      expect.anything(),
+    );
+    for (const [head, id] of [
+      ["development", 2],
+      ["parked", 3],
+      ["missing", 4],
+    ] as const) {
+      expect(await fixture.service.execute(ids.window, create(head, id))).toMatchObject({
+        kind: "operation-failed",
+        failure: { category: "unauthorized" },
+      });
+    }
+    expect(ensure).toHaveBeenCalledOnce();
+    // The default branch may be a head when it is not the base; its push is
+    // where the default-branch rule applies.
+    await fixture.service.execute(ids.window, create("trunk", 5));
+    expect(ensure).toHaveBeenLastCalledWith(
+      expect.objectContaining({ headBranch: "trunk" }),
+      expect.anything(),
+    );
+  });
+
+  it("pushes a named head that is the default branch only as the default-branch rule allows", async () => {
+    const forgeDefault = vi.fn<() => Promise<string | undefined>>(async () => undefined);
+    const run = async (options: {
+      readonly remoteHead: "yes" | "no" | "unknown";
+      readonly switchOn: boolean;
+      readonly approved: boolean;
+    }) => {
+      const push = vi.fn(async () => ({ status: "applied" as const }));
+      const fixture = providerTurnFixture({
+        git: {
+          branchWorktree: async () => ({
+            status: "checked-out" as const,
+            oid: "c".repeat(40),
+            worktreeRoot: "/worktrees/trunk",
+            defaultBranch: options.remoteHead,
+          }),
+          push,
+        } as never,
+        pullRequests: {
+          ensure: vi.fn(),
+          observeReview: vi.fn(),
+          actions: { defaultBranch: forgeDefault },
+        } as never,
+        projectForgeChoices: () =>
+          ({ defaultBranchPush: options.switchOn, comments: true }) as never,
+        thread: decodeCodeThread({ ...thread(), executionPolicy: "full-access" }),
+      });
+      await fixture.service.execute(
+        ids.window,
+        {
+          kind: "push-git",
+          operationId: decodeCodeOperationId("64646464-6464-4646-8646-646464646464"),
+          threadId: ids.thread,
+          checkoutId: ids.checkout,
+          gitOperationId: "65656565-6565-4656-8656-656565656565" as never,
+          remote: "origin",
+          localRef: "refs/heads/trunk",
+          remoteRef: "refs/heads/trunk",
+          expectedHeadOid: "c".repeat(40),
+          expectedStateToken: "b".repeat(64),
+          confirmation: { remote: "origin", refspec: "refs/heads/trunk:refs/heads/trunk" },
+          authorization: options.approved
+            ? { kind: "approved", approvalId: "approval" as never }
+            : { kind: "full-access" },
+        },
+        { pushesNamedHead: true },
+      );
+      return push.mock.calls.length > 0;
+    };
+    // Switch off: Full access alone does not push to the default branch.
+    expect(await run({ remoteHead: "yes", switchOn: false, approved: false })).toBe(false);
+    // Switch on: the thread's usual rule, which Full access satisfies.
+    expect(await run({ remoteHead: "yes", switchOn: true, approved: false })).toBe(true);
+    // Unless the push remote's HEAD names it, GitHub's answer decides: a HEAD
+    // naming another branch may only be what the remote said before a rename.
+    forgeDefault.mockResolvedValue("main");
+    expect(await run({ remoteHead: "unknown", switchOn: false, approved: false })).toBe(true);
+    expect(await run({ remoteHead: "no", switchOn: false, approved: false })).toBe(true);
+    forgeDefault.mockResolvedValue("trunk");
+    expect(await run({ remoteHead: "unknown", switchOn: false, approved: false })).toBe(false);
+    expect(await run({ remoteHead: "no", switchOn: false, approved: false })).toBe(false);
+    // Neither can tell: the push is treated as one to the default branch.
+    forgeDefault.mockResolvedValue(undefined);
+    expect(await run({ remoteHead: "unknown", switchOn: false, approved: false })).toBe(false);
+    expect(await run({ remoteHead: "no", switchOn: false, approved: false })).toBe(false);
+  });
+
+  it("pushes another worktree's branch only for a create from a named head, never forced", async () => {
+    const branchWorktree = vi.fn(async () => ({
+      status: "checked-out" as const,
+      oid: "c".repeat(40),
+      worktreeRoot: "/worktrees/two",
+      defaultBranch: "no" as const,
+    }));
+    const push = vi.fn(async () => ({ status: "applied" as const }));
+    const fixture = providerTurnFixture({
+      git: { branchWorktree, push } as never,
+      // GitHub names another branch as the default.
+      pullRequests: {
+        ensure: vi.fn(),
+        observeReview: vi.fn(),
+        actions: { defaultBranch: async () => "development" },
+      } as never,
+      thread: decodeCodeThread({ ...thread(), executionPolicy: "full-access" }),
+    });
+    const command = (id: number) =>
+      ({
+        kind: "push-git",
+        operationId: decodeCodeOperationId(
+          `62626262-6262-4626-8626-${String(id).padStart(12, "0")}`,
+        ),
+        threadId: ids.thread,
+        checkoutId: ids.checkout,
+        gitOperationId: `63636363-6363-4636-8636-${String(id).padStart(12, "0")}` as never,
+        remote: "origin",
+        localRef: "refs/heads/stack-two",
+        remoteRef: "refs/heads/stack-two",
+        expectedHeadOid: "c".repeat(40),
+        expectedStateToken: "b".repeat(64),
+        confirmation: { remote: "origin", refspec: "refs/heads/stack-two:refs/heads/stack-two" },
+        authorization: { kind: "full-access" },
+      }) as const;
+
+    // Any other push of a branch the thread does not own keeps its refusal.
+    expect(await fixture.service.execute(ids.window, command(1))).toMatchObject({
+      kind: "operation-failed",
+      failure: { category: "unauthorized" },
+    });
+    expect(push).not.toHaveBeenCalled();
+
+    await fixture.service.execute(ids.window, command(2), { pushesNamedHead: true });
+    expect(push).toHaveBeenCalledWith(
+      expect.objectContaining({
+        localRef: "refs/heads/stack-two",
+        namedHead: { branch: "stack-two", worktreeRoot: "/worktrees/two" },
+      }),
+    );
+    expect(push).toHaveBeenCalledWith(expect.not.objectContaining({ force: expect.anything() }));
+
+    expect(
+      await fixture.service.execute(
+        ids.window,
+        { ...command(3), force: { mode: "with-lease", expectedRemoteOid: "d".repeat(40) } },
+        { pushesNamedHead: true },
+      ),
+    ).toMatchObject({ kind: "operation-failed", failure: { category: "unauthorized" } });
+    expect(push).toHaveBeenCalledOnce();
+  });
+
   it("records pull request and base repository node IDs on PR creation and forwards them to the link registry", async () => {
     const recordObservation = vi.fn(async () => ({ status: "ignored" as const }));
     const ensure = vi.fn(async () => ({
@@ -4845,6 +5056,7 @@ function providerTurnFixture(
       | "evidence"
       | "pullRequests"
       | "pullRequestLinks"
+      | "projectForgeChoices"
       | "recordReviewContent"
       | "resolvePullRequestLineNotesAuthorship"
     >

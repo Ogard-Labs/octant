@@ -1237,9 +1237,21 @@ function ProjectSettingsItems(props: {
           Agents may merge
         </OctantMenuCheckboxItem>
       )}
-      {/* `defaultBranchPush` has no item: no agent tool pushes to the default
-          branch yet, so a switch here would change nothing an agent does. The
-          server keeps the setting and its rule for when one exists. */}
+      {props.agentForgeChoices === undefined ? null : (
+        <OctantMenuCheckboxItem
+          aria-label={`Let agents push to the ${project.projectName} default branch`}
+          checked={props.agentForgeChoices.defaultBranchPush.enabledFor(project.projectId)}
+          // An authority closes on one activation, as Agents may merge does.
+          closeOnClick
+          disabled={props.busy}
+          label="Agents may push to the default branch"
+          onCheckedChange={(enabled) =>
+            void props.agentForgeChoices?.defaultBranchPush.setEnabled(project.projectId, enabled)
+          }
+        >
+          Agents may push to the default branch
+        </OctantMenuCheckboxItem>
+      )}
       {props.agentForgeChoices === undefined ? null : (
         <OctantMenuCheckboxItem
           aria-label={`Let agents comment on ${project.projectName} pull requests`}

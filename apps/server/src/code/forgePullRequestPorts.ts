@@ -44,6 +44,12 @@ export interface ForgePullRequestRequest {
    * in the same repository.
    */
   readonly baseBranch?: string;
+  /**
+   * The head branch when it is not the delivery branch: a local branch the
+   * host verified is checked out in a worktree of the same repository. It
+   * lives in the same head repository as the delivery branch.
+   */
+  readonly headBranch?: string;
 }
 
 export interface ForgePullRequestUpdate {

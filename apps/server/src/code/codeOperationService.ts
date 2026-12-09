@@ -874,7 +874,28 @@ export interface CodeOperationGitPort {
     readonly force?: Extract<CodeOperationCommand, { readonly kind: "push-git" }>["force"];
     readonly authority: "approved" | "full-access";
     readonly executionPolicy: CodeThread["executionPolicy"];
+    /** A verified named head in another worktree of this repository; see `branchWorktree`. */
+    readonly namedHead?: { readonly branch: string; readonly worktreeRoot: string };
   }) => Promise<GitMutationOutcome>;
+  /**
+   * Where a local branch of this repository is checked out. Absent on a host
+   * that cannot read it, where a named head is refused.
+   */
+  readonly branchWorktree?: (input: {
+    readonly checkoutRoot: string;
+    readonly branch: string;
+    /** The remote a push would go to; only its `HEAD` names the default branch. */
+    readonly remote?: string;
+  }) => Promise<
+    | {
+        readonly status: "checked-out";
+        readonly oid: string;
+        readonly worktreeRoot: string;
+        /** Whether a remote's `HEAD` names it; `unknown` when no remote has one. */
+        readonly defaultBranch: "yes" | "no" | "unknown";
+      }
+    | { readonly status: "absent" | "not-checked-out" | "unavailable" }
+  >;
   /**
    * Measure one branch against another and say whether the base could take it.
    * Optional so a host assembled without it reports run review unavailable
@@ -1025,6 +1046,8 @@ export interface CodeOperationPullRequestPort {
       readonly body: string;
       readonly draft?: boolean;
       readonly baseBranch?: string;
+      /** A verified local branch other than the thread's own; see `create-pull-request`. */
+      readonly headBranch?: string;
     },
     signal: AbortSignal,
   ) => Promise<
@@ -1078,6 +1101,15 @@ export interface CodeOperationPullRequestPort {
 }
 
 export interface CodeOperationPullRequestActions {
+  /**
+   * The thread's base repository's default branch as the forge names it;
+   * undefined when it cannot be read. Read only when no remote of the
+   * checkout names one.
+   */
+  readonly defaultBranch?: (
+    input: { readonly threadId: CodeThread["id"]; readonly checkoutId?: CodeCheckoutId },
+    signal: AbortSignal,
+  ) => Promise<string | undefined>;
   readonly editLabels: (
     input: ForgePullRequestIdentityRequest & {
       readonly add: ReadonlyArray<string>;
@@ -1472,6 +1504,12 @@ export type CodeOperationInitiator = "user" | "agent";
 
 export interface CodeOperationExecuteOptions {
   readonly initiator?: CodeOperationInitiator;
+  /**
+   * Set only by the pull-request tool's `create` for the push it sends of a
+   * named head: no other push may reach a branch the thread does not own.
+   * Host-only: the wire command cannot carry it.
+   */
+  readonly pushesNamedHead?: boolean;
   /**
    * Who the route resolved the request to. It names the person's own records
    * an operation writes (a review finding) and the operation's own events;
@@ -2884,6 +2922,7 @@ export class CodeOperationService {
                           ? options.connectorTransferSignal
                           : undefined,
                         startWithoutAuto,
+                        options.pushesNamedHead === true && initiator === "agent",
                       );
               } catch (error) {
                 const category =
@@ -4892,6 +4931,7 @@ export class CodeOperationService {
     personActor?: EventActor,
     connectorTransferSignal?: AbortSignal,
     withoutAuto = false,
+    pushesNamedHead = false,
   ): Promise<CodeOperationResult> {
     const workingDirectory = root.workingDirectory ?? root.checkoutRoot;
     // What this request journals on another operation (a Stop's marker or an
@@ -5481,10 +5521,21 @@ export class CodeOperationService {
         if (git === undefined)
           return this.#failed(command.operationId, "unavailable", SERVER_OPERATION_UNAVAILABLE);
         const remoteBranch = command.remoteRef.replace(/^refs\/heads\//, "");
+        const namedHead = pushesNamedHead
+          ? await this.#namedHead(git, root.checkoutRoot, thread, command)
+          : undefined;
         const decision = decidePushBranch({
           remoteBranch,
           ownBranch: thread.deliveryTarget.branchIntent,
           baseBranch: thread.deliveryTarget.proposedBaseBranch,
+          ...(namedHead === undefined
+            ? {}
+            : {
+                verifiedNamedHead: {
+                  branch: namedHead.branch,
+                  isDefaultBranch: namedHead.defaultBranch,
+                },
+              }),
           ...(command.force === undefined ? {} : { force: command.force }),
           // The person's own click is their request; an agent's push needs an
           // approval for this act, which a standing Full access grant is not.
@@ -5515,6 +5566,9 @@ export class CodeOperationService {
             ...(command.force === undefined ? {} : { force: command.force }),
             authority: command.authorization.kind === "approved" ? "approved" : "full-access",
             executionPolicy: thread.executionPolicy,
+            ...(namedHead === undefined
+              ? {}
+              : { namedHead: { branch: namedHead.branch, worktreeRoot: namedHead.worktreeRoot } }),
           }),
         );
       }
@@ -7197,12 +7251,111 @@ export class CodeOperationService {
     }
   }
 
+  /**
+   * A push of another local branch than the thread's own: allowed only for a
+   * branch that is checked out in a worktree of this repository and is not
+   * the base, pushed to the same name and never forced. Anything else is left
+   * to `decidePushBranch`, which refuses it.
+   */
+  async #namedHead(
+    git: CodeOperationGitPort,
+    checkoutRoot: string,
+    thread: CodeThread,
+    command: Extract<CodeOperationCommand, { readonly kind: "push-git" }>,
+  ): Promise<
+    | {
+        readonly branch: string;
+        readonly worktreeRoot: string;
+        readonly defaultBranch: boolean;
+      }
+    | undefined
+  > {
+    const branch = command.remoteRef.replace(/^refs\/heads\//, "");
+    if (
+      command.force !== undefined ||
+      command.localRef !== command.remoteRef ||
+      !command.remoteRef.startsWith("refs/heads/") ||
+      branch === thread.deliveryTarget.branchIntent ||
+      branch === thread.deliveryTarget.proposedBaseBranch
+    )
+      return undefined;
+    const held = await this.readNamedHead(thread, checkoutRoot, branch, git);
+    return held.status === "checked-out"
+      ? { branch, worktreeRoot: held.worktreeRoot, defaultBranch: held.defaultBranch }
+      : undefined;
+  }
+
+  /**
+   * Where a named head is checked out, and whether it is the repository's
+   * default branch. The push remote's `HEAD` naming it settles yes; anything
+   * else asks the forge, since that `HEAD` is only what the remote said at
+   * clone time and stays behind a rename. When the forge cannot tell, it
+   * counts as the default branch, so its push asks as one to the default
+   * branch does.
+   */
+  async readNamedHead(
+    thread: CodeThread,
+    checkoutRoot: string,
+    branch: string,
+    git: CodeOperationGitPort | undefined = this.#options.git,
+    signal: AbortSignal = new AbortController().signal,
+  ): Promise<
+    | {
+        readonly status: "checked-out";
+        readonly oid: string;
+        readonly worktreeRoot: string;
+        readonly defaultBranch: boolean;
+      }
+    | { readonly status: "absent" | "not-checked-out" | "unavailable" }
+  > {
+    const held = await git?.branchWorktree?.({
+      checkoutRoot,
+      branch,
+      remote: thread.deliveryTarget.remoteName,
+    });
+    if (held === undefined) return { status: "unavailable" };
+    if (held.status !== "checked-out") return held;
+    const defaultBranch =
+      held.defaultBranch === "yes" ||
+      ((await this.#options.pullRequests.actions
+        ?.defaultBranch?.({ threadId: thread.id }, signal)
+        .catch(() => undefined)) ?? branch) === branch;
+    return {
+      status: "checked-out",
+      oid: held.oid,
+      worktreeRoot: held.worktreeRoot,
+      defaultBranch,
+    };
+  }
+
   async #pullRequest(
     command: Extract<CodeOperationCommand, { readonly kind: "create-pull-request" }>,
     thread: CodeThread,
     checkoutRoot: string,
     git: CodeOperationGitPort | undefined,
   ): Promise<CodeOperationResult> {
+    const head = command.headBranch;
+    if (head !== undefined && head !== thread.deliveryTarget.branchIntent) {
+      // A named head opens only from a branch this repository has checked
+      // out in one of its worktrees, and never from the base.
+      if (head === thread.deliveryTarget.proposedBaseBranch || head === command.baseBranch)
+        return this.#failed(
+          command.operationId,
+          "unauthorized",
+          `${head} is the base branch, and a pull request cannot be opened from it.`,
+        );
+      const held = await git?.branchWorktree?.({ checkoutRoot, branch: head });
+      if (held?.status !== "checked-out")
+        return this.#failed(
+          command.operationId,
+          "unauthorized",
+          held?.status === "absent"
+            ? `This repository has no local branch ${head}.`
+            : held?.status === "not-checked-out"
+              ? `${head} is not checked out in a worktree of this repository, so a pull request is not opened from it.`
+              : `Where ${head} is checked out could not be read, so no pull request was opened.`,
+        );
+    }
     if ((await this.#hasGitHubRemote(checkoutRoot, git)) === false)
       return decodeCodeOperationResult({
         kind: "pull-request-state",
@@ -7220,6 +7373,9 @@ export class CodeOperationService {
         body: command.body,
         ...(command.draft === undefined ? {} : { draft: command.draft }),
         ...(command.baseBranch === undefined ? {} : { baseBranch: command.baseBranch }),
+        ...(head === undefined || head === thread.deliveryTarget.branchIntent
+          ? {}
+          : { headBranch: head }),
       },
       new AbortController().signal,
     );

@@ -6421,19 +6421,53 @@ class RuntimeTurnController implements CodeOperationTurnPort {
       return { status: "unavailable" };
     }
     const push = commands.push;
-    if (push !== undefined) {
-      const own = `refs/heads/${thread.deliveryTarget.branchIntent}`;
+    // A create from a named head pushes and opens that branch only when the
+    // host finds it checked out in a worktree of this repository; its
+    // worktree is named on the card.
+    const head =
+      create.headBranch === undefined || create.headBranch === thread.deliveryTarget.branchIntent
+        ? thread.deliveryTarget.branchIntent
+        : create.headBranch;
+    let namedWorktree: string | undefined;
+    let namedDefault = false;
+    if (head !== thread.deliveryTarget.branchIntent) {
       if (
-        push.force !== undefined ||
-        push.localRef !== own ||
-        push.remoteRef !== own ||
-        thread.deliveryTarget.branchIntent === thread.deliveryTarget.proposedBaseBranch ||
-        thread.deliveryTarget.branchIntent === create.baseBranch
-      ) {
+        active.serverTools !== undefined ||
+        active.serverPlacement !== undefined ||
+        this.#service === undefined
+      )
+        return { status: "unavailable" };
+      const held = await this.#service.readNamedHead(
+        thread,
+        active.checkoutRoot,
+        head,
+        undefined,
+        signal,
+      );
+      if (held.status !== "checked-out") return { status: "unavailable" };
+      namedWorktree = held.worktreeRoot;
+      namedDefault = held.defaultBranch;
+    }
+    if (head === thread.deliveryTarget.proposedBaseBranch || head === create.baseBranch)
+      return { status: "unavailable" };
+    if (push !== undefined) {
+      const ref = `refs/heads/${head}`;
+      if (push.force !== undefined || push.localRef !== ref || push.remoteRef !== ref) {
         return { status: "unavailable" };
       }
     }
-    const asks = this.#strict(active.thread.id);
+    // A push of a named head that is the default branch follows the
+    // default-branch rule: with the Project's switch off the person answers
+    // for this one act at every level; with it on, it asks below Full access.
+    const pushesDefault = push !== undefined && namedDefault;
+    const switchOn = this.#options.projectForgeChoices?.(thread).defaultBranchPush === true;
+    const fullAccess =
+      activeTurnLevel(
+        active,
+        this.#effectiveThread(active.windowId, active.thread.id)?.executionPolicy ??
+          active.thread.executionPolicy,
+      ) === "full-access";
+    const asks = this.#strict(active.thread.id) || (pushesDefault && (!switchOn || !fullAccess));
     const ordered = [
       ...(push === undefined ? [] : [push]),
       create,
@@ -6462,6 +6496,11 @@ class RuntimeTurnController implements CodeOperationTurnPort {
           : "Push this branch and open a pull request?",
         boundApprovalDetail(
           [
+            ...(namedWorktree === undefined
+              ? []
+              : [
+                  `Branch ${head}, checked out at ${namedWorktree}${pushesDefault ? ", is the repository's default branch" : ""}`,
+                ]),
             ...bound.map((entry) => `${entry.wording.message}\n${entry.wording.effectDetail}`),
             scope,
           ].join("\n\n"),
@@ -7595,6 +7634,18 @@ class RuntimeTurnController implements CodeOperationTurnPort {
                   },
                   signal,
                 ),
+          // A server thread's repository is on its server; a named head is
+          // not built there and fails closed.
+          branchWorktree: async (branch, signal) =>
+            active.serverTools !== undefined || active.serverPlacement !== undefined
+              ? { status: "unavailable" }
+              : service.readNamedHead(
+                  active.thread,
+                  active.checkoutRoot,
+                  branch,
+                  undefined,
+                  signal,
+                ),
           standingMerge: () => {
             const current = this.#effectiveThread(active.windowId, active.thread.id);
             return current === undefined
@@ -7827,7 +7878,8 @@ class RuntimeTurnController implements CodeOperationTurnPort {
           ...(this.#options.recordExternalContentIngestion === undefined
             ? {}
             : { recordExternalContentIngestion: this.#options.recordExternalContentIngestion }),
-          executeOperation: (windowId, command) => service.execute(windowId, command),
+          executeOperation: (windowId, command, scope) =>
+            service.execute(windowId, command, scope === undefined ? {} : scope),
           terminal: {
             read: (windowId, input) => service.readTerminal(windowId, input),
             interrupt: (windowId, input) => service.interruptTerminal(windowId, input),
@@ -10248,6 +10300,8 @@ function codeOperationGitPort(git: GitService): CodeOperationGitPort {
         })),
       }),
     push: (input) => git.push(input),
+    branchWorktree: (input) =>
+      git.branchWorktree(input.checkoutRoot, input.branch, undefined, input.remote),
     switchBranch: (input) => git.switchBranch(input),
     pull: async (input) => {
       const result = await git.pull(input);

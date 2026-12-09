@@ -54,6 +54,8 @@ interface ObservationPort {
     input: Parameters<GitObservationPort["readTreeDiff"]>[0],
     signal?: AbortSignal,
   ) => Promise<GitScopedDiffResult>;
+  /** Optional: an observation fake without it refuses a named head as unavailable. */
+  branchWorktree?: GitObservationPort["branchWorktree"];
 }
 
 export type GitCapturedChangesResult = GitTreeChangesResult & {
@@ -287,6 +289,20 @@ export class GitService {
     if (after === undefined || before.stateToken !== after.stateToken || !current())
       return { status: "unavailable" };
     return prepareGitHunks(input.scope, after, diff);
+  }
+
+  /** Where a local branch is checked out. Read-only, so unqueued. */
+  async branchWorktree(
+    root: string,
+    branch: string,
+    signal?: AbortSignal,
+    remote?: string,
+  ): ReturnType<GitObservationPort["branchWorktree"]> {
+    return (
+      (await this.#observation.branchWorktree?.(root, branch, signal, remote)) ?? {
+        status: "unavailable",
+      }
+    );
   }
 
   /** Measure one branch against another. Read-only, so unqueued. */
@@ -868,6 +884,13 @@ export class GitService {
       readonly force?: Parameters<GitMutationPort["push"]>[0]["force"];
       readonly authority: "plan" | "approval-gated" | "approved" | "full-access";
       readonly executionPolicy?: ProviderExecutionPolicy;
+      /**
+       * A verified named head, checked out in another worktree of this
+       * repository: its own worktree's head is the one that must still be
+       * the expected commit, and the push runs from this checkout, which
+       * shares its refs.
+       */
+      readonly namedHead?: { readonly branch: string; readonly worktreeRoot: string };
     },
     signal?: AbortSignal,
   ): Promise<GitServiceResult> {
@@ -878,6 +901,31 @@ export class GitService {
       if (!current) return { status: "unavailable" };
       if (current.stateToken !== input.expectedStateToken)
         return { status: "rejected", reason: "stale-state" };
+      if (input.namedHead !== undefined) {
+        if (input.localRef !== `refs/heads/${input.namedHead.branch}` || input.force !== undefined)
+          return { status: "rejected", reason: "branch-mismatch" };
+        const holder = await this.#observation.observe(input.namedHead.worktreeRoot, signal);
+        if (holder.status !== "ready") return { status: "unavailable" };
+        if (
+          holder.head.kind !== "branch" ||
+          holder.head.name !== input.namedHead.branch ||
+          holder.head.oid !== input.expectedHeadOid
+        )
+          return { status: "rejected", reason: "stale-state" };
+        if (!current.remotes.some((remote) => remote.name === input.remote))
+          return { status: "rejected", reason: "remote-unavailable" };
+        return this.#mutation.push(
+          {
+            checkoutRoot: current.checkoutRoot,
+            remote: input.remote,
+            localRef: input.localRef,
+            remoteRef: input.remoteRef,
+            confirmation: input.confirmation,
+            ...mutationPolicy(input.executionPolicy),
+          },
+          signal,
+        );
+      }
       // An unborn branch has nothing to push, so it is refused before the head
       // comparison rather than reported as a stale observation.
       if (current.head.kind === "unborn") return { status: "rejected", reason: "unborn-head" };
