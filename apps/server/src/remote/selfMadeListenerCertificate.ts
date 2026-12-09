@@ -80,6 +80,14 @@ export interface SelfMadeListenerCertificateStore {
     hostname: string,
     alsoNames?: ReadonlyArray<string>,
   ) => SelfMadeListenerCertificate;
+  /**
+   * A certificate for one more address the host serves, on the same key, so
+   * its pin is the primary's. It names that address alone: a peer that
+   * reaches one address before signing in never reads the host's others
+   * from its certificate. Kept in memory and renewed when due; the key is
+   * loaded or made as `ensure` does.
+   */
+  readonly ensureRoute: (hostname: string) => SelfMadeListenerCertificate;
   readonly transition: () => ListenerKeyTransition | undefined;
   readonly prepareTransition: (input: {
     readonly hostId: string;
@@ -169,6 +177,81 @@ export function createSelfMadeListenerCertificateStore(
     return stage;
   };
 
+  /** Loads or makes the listener key, as one P-256 key every certificate shares. */
+  const loadKey = ():
+    | {
+        readonly status: "ready";
+        readonly keyPem: string;
+        readonly privateKey: ReturnType<typeof createPrivateKey>;
+        readonly publicKey: ReturnType<typeof createPublicKey>;
+      }
+    | Extract<SelfMadeListenerCertificate, { readonly status: "refused" }> => {
+    const files = options.tlsFiles;
+    if (
+      (files !== undefined && files.dataDirectory !== options.dataDirectory) ||
+      (process.platform === "win32" && files === undefined)
+    )
+      return { status: "refused", code: "invalid-tls" };
+    let keyPem: string;
+    try {
+      if (files !== undefined) {
+        let loaded = files.read("key");
+        if (loaded.status === "missing") {
+          const generated = generateKeyPairSync("ec", { namedCurve: "P-256" });
+          const candidate = Buffer.from(
+            generated.privateKey.export({ format: "pem", type: "pkcs8" }),
+          );
+          try {
+            loaded = files.createKey(candidate);
+          } finally {
+            candidate.fill(0);
+          }
+        }
+        if (loaded.status === "exposed") return { status: "refused", code: "tls-key-exposed" };
+        if (loaded.status !== "ready") return { status: "refused", code: "invalid-tls" };
+        try {
+          if (loaded.bytes.length === 0 || loaded.bytes.length > 4096)
+            return { status: "refused", code: "invalid-tls" };
+          keyPem = loaded.bytes.toString("utf8");
+        } finally {
+          loaded.bytes.fill(0);
+        }
+      } else {
+        mkdirSync(directory, { recursive: true, mode: 0o700 });
+        // The folder may already exist from the host identity key with the
+        // process umask's mode; narrow it to the owner.
+        chmodSync(directory, 0o700);
+        const loaded = readOwnerOnlyKey(keyPath);
+        if (loaded.status === "exposed") return { status: "refused", code: "tls-key-exposed" };
+        if (loaded.status === "missing") {
+          const generated = generateKeyPairSync("ec", { namedCurve: "P-256" });
+          keyPem = String(generated.privateKey.export({ format: "pem", type: "pkcs8" }));
+          writeOwnerOnly(keyPath, keyPem);
+        } else {
+          keyPem = loaded.pem;
+        }
+      }
+    } catch {
+      return { status: "refused", code: "invalid-tls" };
+    }
+
+    let privateKey: ReturnType<typeof createPrivateKey>;
+    try {
+      privateKey = createPrivateKey(keyPem);
+    } catch {
+      return { status: "refused", code: "invalid-tls" };
+    }
+    if (
+      privateKey.asymmetricKeyType !== "ec" ||
+      privateKey.asymmetricKeyDetails?.namedCurve !== "prime256v1"
+    ) {
+      return { status: "refused", code: "invalid-tls" };
+    }
+    const publicKey = createPublicKey(keyPem);
+    return { status: "ready", keyPem, privateKey, publicKey };
+  };
+  const routeCertificates = new Map<string, string>();
+
   const store: SelfMadeListenerCertificateStore = {
     ensure: (hostname, alsoNames = []) => {
       const address = listenerAddress(hostname);
@@ -181,67 +264,9 @@ export function createSelfMadeListenerCertificateStore(
       }
       const names = [address, ...others];
       const files = options.tlsFiles;
-      if (
-        (files !== undefined && files.dataDirectory !== options.dataDirectory) ||
-        (process.platform === "win32" && files === undefined)
-      )
-        return { status: "refused", code: "invalid-tls" };
-      let keyPem: string;
-      try {
-        if (files !== undefined) {
-          let loaded = files.read("key");
-          if (loaded.status === "missing") {
-            const generated = generateKeyPairSync("ec", { namedCurve: "P-256" });
-            const candidate = Buffer.from(
-              generated.privateKey.export({ format: "pem", type: "pkcs8" }),
-            );
-            try {
-              loaded = files.createKey(candidate);
-            } finally {
-              candidate.fill(0);
-            }
-          }
-          if (loaded.status === "exposed") return { status: "refused", code: "tls-key-exposed" };
-          if (loaded.status !== "ready") return { status: "refused", code: "invalid-tls" };
-          try {
-            if (loaded.bytes.length === 0 || loaded.bytes.length > 4096)
-              return { status: "refused", code: "invalid-tls" };
-            keyPem = loaded.bytes.toString("utf8");
-          } finally {
-            loaded.bytes.fill(0);
-          }
-        } else {
-          mkdirSync(directory, { recursive: true, mode: 0o700 });
-          // The folder may already exist from the host identity key with the
-          // process umask's mode; narrow it to the owner.
-          chmodSync(directory, 0o700);
-          const loaded = readOwnerOnlyKey(keyPath);
-          if (loaded.status === "exposed") return { status: "refused", code: "tls-key-exposed" };
-          if (loaded.status === "missing") {
-            const generated = generateKeyPairSync("ec", { namedCurve: "P-256" });
-            keyPem = String(generated.privateKey.export({ format: "pem", type: "pkcs8" }));
-            writeOwnerOnly(keyPath, keyPem);
-          } else {
-            keyPem = loaded.pem;
-          }
-        }
-      } catch {
-        return { status: "refused", code: "invalid-tls" };
-      }
-
-      let privateKey: ReturnType<typeof createPrivateKey>;
-      try {
-        privateKey = createPrivateKey(keyPem);
-      } catch {
-        return { status: "refused", code: "invalid-tls" };
-      }
-      if (
-        privateKey.asymmetricKeyType !== "ec" ||
-        privateKey.asymmetricKeyDetails?.namedCurve !== "prime256v1"
-      ) {
-        return { status: "refused", code: "invalid-tls" };
-      }
-      const publicKey = createPublicKey(keyPem);
+      const key = loadKey();
+      if (key.status === "refused") return key;
+      const { keyPem, privateKey, publicKey } = key;
 
       const at = now();
       let certificate: string | undefined;
@@ -311,6 +336,39 @@ export function createSelfMadeListenerCertificateStore(
       return {
         status: "ready",
         tls: { cert: certificate, key: keyPem },
+        tlsPin: listenerTlsPin(certificate),
+      };
+    },
+    ensureRoute: (hostname) => {
+      const address = listenerAddress(hostname);
+      if (address === undefined) return { status: "refused", code: "invalid-tls" };
+      const key = loadKey();
+      if (key.status === "refused") return key;
+      const at = now();
+      const kept = routeCertificates.get(address);
+      let certificate =
+        kept === undefined ? undefined : usableCertificate(kept, key.publicKey, [address], at);
+      if (certificate === undefined) {
+        try {
+          const notBefore = new Date(Math.floor(at.getTime() / 1_000) * 1_000);
+          certificate = certificatePem(
+            encodeListenerCertificate({
+              privateKey: key.privateKey,
+              publicKey: key.publicKey,
+              hostname: address,
+              alsoNames: [],
+              notBefore,
+              notAfter: new Date(notBefore.getTime() + VALIDITY_MS),
+            }),
+          );
+        } catch {
+          return { status: "refused", code: "invalid-tls" };
+        }
+        routeCertificates.set(address, certificate);
+      }
+      return {
+        status: "ready",
+        tls: { cert: certificate, key: key.keyPem },
         tlsPin: listenerTlsPin(certificate),
       };
     },

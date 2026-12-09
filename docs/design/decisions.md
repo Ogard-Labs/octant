@@ -2662,7 +2662,7 @@ The listener serves a pasted certificate or a self-made one, which a client pins
 - Settings › Remote access defaults to the self-made certificate (or to a pasted one when moving a listener that serves one) and offers the other as a choice, so a build without the full `octant` command can turn on a listener the phone app pairs with (maintainer decision, 2026-11-27).
 - A client sends nothing unless every resolved address and the connected peer are private.
 - Rotation is signed with the old key and staged by trusted hellos; a missed window needs re-pairing, never an unknown-pin fallback.
-- Every served address shares the key and pin: the self-made certificate names them all, a pasted one serves only those it names (maintainer decision, 2026-12-07).
+- Every served address shares the key and pin: each self-made certificate names its own address alone, so no address reveals the others before sign-in, and a pasted one serves only those it names (maintainer decision, 2026-12-07).
 
 Not built yet:
 

@@ -475,10 +475,9 @@ export function createPrivateListenerLifecycleController(
     } catch (error) {
       return { status: "refused", code: classifyLifecycleFailure(error, "invalid-bind") };
     }
-    const made = options.selfMadeCertificate.ensure(
-      requested.hostname,
-      othersThan(requested.hostname).map((each) => each.address),
-    );
+    // The primary's certificate names the primary alone; each other address
+    // gets its own on the same key (see serveRoutes).
+    const made = options.selfMadeCertificate.ensure(requested.hostname);
     if (made.status === "refused") return { status: "refused", code: made.code };
     return {
       status: "ready",
@@ -488,10 +487,12 @@ export function createPrivateListenerLifecycleController(
     };
   };
 
-  // Serves every other private address on the primary's key and port. A
-  // self-made certificate is reissued on the same key to name them all, so
-  // the pin never changes; a pasted one serves only the addresses it names.
-  // Nothing here is refused: an address left out is listed in status.
+  // Serves every other private address on the primary's key and port. With
+  // a self-made certificate each address gets its own on the same key, naming
+  // that address alone, so the pin never changes and a peer on one network
+  // reads none of the host's other addresses before it signs in. A pasted
+  // certificate serves only the addresses it names. Nothing here is refused:
+  // an address left out is listed in status.
   const serveRoutes = async (): Promise<void> => {
     const current = gateway;
     const config = activeConfig;
@@ -499,16 +500,19 @@ export function createPrivateListenerLifecycleController(
     if (state !== "ready" || current === undefined || config === undefined || !requested) return;
     const port = derivePort(current.facts().origin, config.port);
     const others = othersThan(config.hostname);
-    let tls = config.tls;
-    if (requested.tls === "self-made" && options.selfMadeCertificate !== undefined) {
-      const made = options.selfMadeCertificate.ensure(
-        config.hostname,
-        others.map((each) => each.address),
-      );
-      if (made.status === "ready" && made.tlsPin === activePin) tls = made.tls;
-    }
-    const routes = others.flatMap((other) =>
-      activeSource === "pasted" && !certificateNames(tls.cert, other.address)
+    const selfMade = requested.tls === "self-made" ? options.selfMadeCertificate : undefined;
+    const tlsFor = (address: string): PrivateListenerConfig["tls"] | undefined => {
+      if (selfMade === undefined) {
+        return activeSource === "pasted" && !certificateNames(config.tls.cert, address)
+          ? undefined
+          : config.tls;
+      }
+      const made = selfMade.ensureRoute(address);
+      return made.status === "ready" && made.tlsPin === activePin ? made.tls : undefined;
+    };
+    const routes = others.flatMap((other) => {
+      const tls = tlsFor(other.address);
+      return tls === undefined
         ? []
         : [
             {
@@ -517,8 +521,8 @@ export function createPrivateListenerLifecycleController(
               origin: remoteListenerOrigin(other.address, port),
               tls,
             } satisfies PrivateListenerConfig,
-          ],
-    );
+          ];
+    });
     try {
       await current.setRoutes?.(routes);
     } catch {

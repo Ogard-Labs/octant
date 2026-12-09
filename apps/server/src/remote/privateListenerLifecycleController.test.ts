@@ -574,6 +574,7 @@ describe("private listener lifecycle controller with a self-made certificate", (
     const refusing = {
       ...createSelfMadeListenerCertificateStore({ dataDirectory: directory }),
       ensure: () => ({ status: "refused", code: "tls-key-exposed" }) as const,
+      ensureRoute: () => ({ status: "refused", code: "tls-key-exposed" }) as const,
     };
     const controller = createPrivateListenerLifecycleController({
       createGateway,
@@ -850,9 +851,14 @@ describe("a listener on every private address", () => {
     });
     expect(route?.tls.key).toBe(served[0]?.listener.tls.key);
     expect(listenerTlsPin(String(route?.tls.cert))).toBe(status.tlsPin);
-    const certificate = new X509Certificate(String(route?.tls.cert));
-    expect(certificate.checkIP("100.64.0.7")).toBe("100.64.0.7");
-    expect(certificate.checkIP("192.168.1.20")).toBe("192.168.1.20");
+    // Each address shows a certificate naming itself alone, so a peer on the
+    // LAN never reads the host's Tailscale address before signing in.
+    const onLan = new X509Certificate(String(route?.tls.cert));
+    expect(onLan.checkIP("192.168.1.20")).toBe("192.168.1.20");
+    expect(onLan.checkIP("100.64.0.7")).toBeUndefined();
+    const onPrimary = new X509Certificate(String(served[0]?.listener.tls.cert));
+    expect(onPrimary.checkIP("100.64.0.7")).toBe("100.64.0.7");
+    expect(onPrimary.checkIP("192.168.1.20")).toBeUndefined();
     expect(controller.status().addresses).toEqual([
       {
         address: "100.64.0.7",

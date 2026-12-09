@@ -897,7 +897,8 @@ export function wireRemote(deps: RemoteDependencies) {
   });
   const privateListenerController = createPrivateListenerLifecycleController({
     hostId: () => String(resolveRemoteGatewayServices().hostId),
-    readAddresses: () => privateListenerAddresses(networkInterfaces()),
+    readAddresses: () =>
+      privateListenerAddresses((options.listenerNetworkInterfaces ?? networkInterfaces)()),
     allowKeyActivation: () =>
       !hubService.status().enabled && spokeLinkService.status().membership !== "member",
     createGateway: (config) => {

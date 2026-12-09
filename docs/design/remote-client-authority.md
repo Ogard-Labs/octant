@@ -30,18 +30,27 @@
     port, all on one TLS key and pin; the person selects the primary
     address. Wildcard, public, link-local and ambiguous binds are rejected,
     and certificate validation is never bypassed. While enabled, the host
-    rereads its addresses every 30 seconds and on each routes request,
-    serves an address that appears and stops serving one that goes, with no
-    cap and no confirmation per address (maintainer decision, 2026-12-07).
-    The self-made certificate names every served address on the same key,
-    so the pin does not change; with a pasted certificate the host serves
-    only the addresses it names, and status lists the rest as not named.
-    The pairing code, device registration and a key transition's signature
-    stay on the primary. Each address answers only for its own origin, the
-    hello signs the origin a request arrived on, and a session answers only
-    on the origin it was made on (an agent grant's session is made on no
-    address, so it is not bound to one); all addresses share one set of
-    admission and rate limits. A key transition, signed for the primary,
+    rereads its addresses every 30 seconds and on a routes request (at
+    most once every 5 seconds), serves an address that appears and stops
+    serving one that goes, with no cap and no confirmation per address
+    (maintainer decision, 2026-12-07). Every private address counts,
+    including a bridge a container or virtual machine tool made (Docker's
+    `172.17.0.1`, for example); only peers on that bridge can reach it, and
+    they meet the same pin, hello and device proof. The self-made
+    certificates share one key, so the pin does not change, and each
+    address shows a certificate naming that address alone, so a peer that
+    reaches one address before signing in never reads the host's others;
+    the routes answer lists them only to a signed-in device. With a pasted
+    certificate the host serves only the addresses it names, and status
+    lists the rest as not named. The pairing code, device registration and
+    a key transition's signature stay on the primary. Each address answers
+    only for its own origin, the hello signs the origin a request arrived
+    on, and a session answers only on the origin it was made on (an agent
+    grant's session is made on no address, so it is not bound to one). A
+    device registered on the primary signs in and makes requests on any
+    origin the host serves at that moment; one no longer served refuses
+    the session made there. All addresses share one set of admission and
+    rate limits. A key transition, signed for the primary,
     is announced on every address's hello and staged from any of them. Enabling or retargeting it needs the person's
     confirmation, which shows the address, port, origin, certificate
     identity and exposure class, lists the other private addresses found at

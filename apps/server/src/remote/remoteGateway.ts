@@ -664,6 +664,9 @@ function persistClockGuardSafely(services: GatewayServices): void {
   }
 }
 
+/** How long a routes answer reuses the interfaces it last read. */
+const ROUTES_REREAD_COOLDOWN_MS = 5_000;
+
 function buildGeneration(
   options: RemoteGatewayOptions,
   config: RemoteGatewayConfig,
@@ -748,9 +751,13 @@ function assembleServices(
   // Proof service — challenge/session issuance + request proof verification.
   // resolveNegotiation is wired to the protocol service so session issuance
   // consumes the exact negotiation record.
+  let routesReadAtMs = Number.NEGATIVE_INFINITY;
   const proof = new RemoteRequestProofService(options.connection, {
     now,
     resolveNegotiation: (input) => protocol.resolveNegotiation(input),
+    // A device registered on the primary signs in and makes requests on any
+    // address the host serves now.
+    servedOrigins: () => ({ primary: identity.origin, origins: servedRef.origins() }),
   });
 
   // Request registry — process-scoped active request tracking.
@@ -1080,10 +1087,16 @@ function assembleServices(
       lifecycle.listDevices().find((device) => device.deviceId === deviceId)?.deviceKeyFingerprint,
     ...(options.relayAddressFor === undefined ? {} : { relayAddressFor: options.relayAddressFor }),
     servedOrigins: async () => {
-      try {
-        await options.refreshRoutes?.();
-      } catch {
-        // The origins already served still answer.
+      // A device asks on every sign-in; reading the interfaces at most once
+      // every 5 seconds keeps a burst of asks from rereading them each time.
+      const at = now();
+      if (at - routesReadAtMs >= ROUTES_REREAD_COOLDOWN_MS) {
+        routesReadAtMs = at;
+        try {
+          await options.refreshRoutes?.();
+        } catch {
+          // The origins already served still answer.
+        }
       }
       return servedRef.origins();
     },
