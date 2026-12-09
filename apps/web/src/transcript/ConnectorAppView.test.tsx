@@ -1,4 +1,4 @@
-import { act, render, screen } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type {
@@ -69,11 +69,13 @@ function host(app: Extract<ConnectorAppRunOutcome, { kind: "ready" }>) {
 
 async function appFrame(): Promise<HTMLIFrameElement> {
   const region = await screen.findByRole("region", { name: "App from Weather" });
-  const frame = await vi.waitFor(() => {
+  const frame = await waitFor(() => {
     const found = region.querySelector("iframe");
     if (!(found instanceof HTMLIFrameElement)) throw new Error("No frame yet");
     return found;
   });
+  // Flush ConnectorAppFrame's passive message-listener effect before callers post bridge events.
+  await act(async () => {});
   return frame;
 }
 
@@ -434,8 +436,8 @@ describe("a connector call's app in the thread", () => {
     );
     const frame = await appFrame();
     const before = frame.style.height;
-    const size = (source: MessageEventSource | null) =>
-      act(() => {
+    const size = async (source: MessageEventSource | null) =>
+      await act(async () => {
         window.dispatchEvent(
           new MessageEvent("message", {
             data: { channel: CANVAS_DESIGN_BRIDGE_CHANNEL, type: "size", height: 1_000_000 },
@@ -445,10 +447,10 @@ describe("a connector call's app in the thread", () => {
         );
       });
 
-    size(window);
+    await size(window);
     expect(frame.style.height).toBe(before);
 
-    size(frame.contentWindow);
+    await size(frame.contentWindow);
     expect(frame.style.height).toBe(`${String(RUNNING_DESIGN_MAX_HEIGHT)}px`);
   });
 
