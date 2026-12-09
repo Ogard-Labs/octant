@@ -3,7 +3,8 @@
  * plugins over the public `@octant/plugin-api/platform-tools` port.
  *
  * Every built-in platform tool (`octant_projects`, `octant_environment`,
- * `octant_theme`, `octant_html`, `octant_submit_output`, `octant_send_to_user`)
+ * `octant_theme`, `octant_html`, `octant_submit_output`, `octant_send_to_user`,
+ * `octant_playbooks`)
  * and any third-party platform tool plugin composes its tool definitions and
  * execution strictly through `PlatformToolHostPort`. Window/thread authority,
  * persistence, filesystem confinement, git cloning, secret redaction,
@@ -13,6 +14,7 @@ import type { OctantMode, ProviderToolDefinition } from "@octant/contracts";
 import {
   PLATFORM_TOOL_CONTRIBUTION_KIND,
   type PlatformEnvironmentPreferencesPatch,
+  type PlatformPlaybookOutcome,
   type PlatformThemeOverrideInput,
   type PlatformToolHostPort,
   type PlatformToolPluginDefinition,
@@ -26,6 +28,7 @@ export const THEME_TOOL_NAME = "octant_theme" as const;
 export const HTML_VISUAL_TOOL_NAME = "octant_html" as const;
 export const SUBMIT_OUTPUT_TOOL_NAME = "octant_submit_output" as const;
 export const SEND_TO_USER_TOOL_NAME = "octant_send_to_user" as const;
+export const PLAYBOOKS_TOOL_NAME = "octant_playbooks" as const;
 
 export const BUILTIN_PLATFORM_TOOL_NAMES = [
   PROJECTS_TOOL_NAME,
@@ -34,6 +37,7 @@ export const BUILTIN_PLATFORM_TOOL_NAMES = [
   HTML_VISUAL_TOOL_NAME,
   SUBMIT_OUTPUT_TOOL_NAME,
   SEND_TO_USER_TOOL_NAME,
+  PLAYBOOKS_TOOL_NAME,
 ] as const;
 
 const ALL_MODES: ReadonlyArray<OctantMode> = ["chat", "work", "code"];
@@ -491,6 +495,9 @@ export function platformToolResultTaintsThread(call: {
   if (call.name === ENVIRONMENT_TOOL_NAME) return operation !== "update-preferences";
   if (call.name === THEME_TOOL_NAME) return true;
   if (call.name === HTML_VISUAL_TOOL_NAME) return operation !== "render";
+  // A playbook's saved text and a step's result were written by agents, so
+  // reading them marks the thread; a write answers only with a host receipt.
+  if (call.name === PLAYBOOKS_TOOL_NAME) return operation === "list" || operation === "read";
   return true;
 }
 
@@ -1145,6 +1152,268 @@ export const builtinSendToUserToolPlugin: PlatformToolPluginDefinition = {
   },
 };
 
+const PLAYBOOK_OPERATIONS = [
+  "help",
+  "list",
+  "read",
+  "save",
+  "delete",
+  "run",
+  "begin",
+  "complete",
+  "fail",
+  "stop",
+  "ask",
+  "answer",
+  "withdraw",
+] as const;
+
+export const PLAYBOOKS_TOOL_DEFINITION: ProviderToolDefinition = {
+  name: PLAYBOOKS_TOOL_NAME,
+  description:
+    "Save a multi-step plan as a playbook in this Project and run it with helpers. A run starts nothing itself: start each step's helper with octant_agents delegate, then bind it with begin; its accepted output becomes the step's result. Call help for operations.",
+  inputSchema: {
+    type: "object",
+    additionalProperties: false,
+    required: ["operation"],
+    properties: {
+      operation: { type: "string", enum: PLAYBOOK_OPERATIONS },
+      name: { type: "string", description: "Playbook name (save, read, delete, run)." },
+      steps: {
+        type: "array",
+        description:
+          "save: steps in order, each { title, instructions, kind: work|ask, resultSchema?, question?: { choices, reasonAllowed?, timeoutSeconds?, agentsMayAnswer? }, after?: [earlier step numbers] }.",
+        items: { type: "object" },
+      },
+      replace: {
+        type: "boolean",
+        description: "save: make a new revision of a playbook with this name.",
+      },
+      playbookRunId: { type: "string", description: "The run an operation acts on." },
+      step: { type: "integer", minimum: 1, description: "Step number, counted from 1." },
+      helperRunId: {
+        type: "string",
+        description: "begin: the helper run (from octant_agents) doing the step.",
+      },
+      json: { type: "string", description: "complete: the step's result as JSON text." },
+      reason: {
+        type: "string",
+        description: "fail: why (1-240 characters). answer: optional reason.",
+      },
+      choice: { type: "string", description: "answer: one of the step's choices." },
+    },
+  },
+};
+
+export const PLAYBOOKS_TOOL_HELP = [
+  "list: this Project's playbooks and this thread's runs. read { name } or { playbookRunId }.",
+  "save { name, steps, replace? }; delete { name }. run { name } returns a playbookRunId and starts nothing.",
+  "begin { playbookRunId, step, helperRunId? }: a step whose after steps are settled. Bind the helper you delegated it to; its accepted octant_submit_output becomes the result.",
+  "complete { playbookRunId, step, json } records a result you produced; fail { playbookRunId, step, reason }; stop { playbookRunId }.",
+  "ask { playbookRunId, step } puts an ask step's question to the person and returns at once; the run waits for their choice. answer/withdraw { playbookRunId, step, choice?, reason? } only at Full access on a step whose author allowed agents.",
+].join(" ");
+
+function playbookText(value: unknown): string | undefined {
+  return typeof value === "string" && value.trim().length > 0 ? value.trim() : undefined;
+}
+
+function playbookStepNumber(value: unknown): number | undefined {
+  return typeof value === "number" && Number.isInteger(value) && value >= 1 ? value : undefined;
+}
+
+function playbookAnswer(outcome: PlatformPlaybookOutcome): PlatformToolResult {
+  return outcome.status === "refused"
+    ? {
+        result: {
+          error: outcome.error,
+          message: outcome.message,
+          ...(outcome.details === undefined ? {} : { details: outcome.details }),
+        },
+        isError: true,
+      }
+    : ok(outcome.result);
+}
+
+/**
+ * Coordinator playbooks. The host offers this only to a Code thread that is a
+ * coordinator, through its playbook port. Writes follow Octant's own tool
+ * rule: Plan refuses, Strict below Full access asks, otherwise no card. `ask`
+ * records the author's question without a card at every level; an agent
+ * answers or withdraws one only at Full access, where the author allowed it.
+ */
+export const builtinPlaybooksToolPlugin: PlatformToolPluginDefinition = {
+  kind: PLATFORM_TOOL_CONTRIBUTION_KIND,
+  id: "builtin-playbooks",
+  modes: ["code"],
+  createTools(port) {
+    const playbooks = port.playbooks;
+    if (playbooks === undefined) return undefined;
+    return {
+      definitions: [PLAYBOOKS_TOOL_DEFINITION],
+      close: () => undefined,
+      execute: async ({ name, inputJson, signal }) => {
+        if (signal?.aborted) return fail("tool-interrupted");
+        if (name !== PLAYBOOKS_TOOL_NAME) return fail("tool-unavailable");
+        const parsed = parseObjectInput(inputJson);
+        if (!parsed.ok) return fail("invalid-input", "Expected JSON object.");
+        const { fields } = parsed;
+        const operation = fields.operation;
+        if (operation === "help")
+          return ok({ tool: PLAYBOOKS_TOOL_NAME, help: PLAYBOOKS_TOOL_HELP });
+        if (operation === "list") return playbookAnswer(await playbooks.list());
+        if (operation === "read") {
+          const playbookName = playbookText(fields.name);
+          const playbookRunId = playbookText(fields.playbookRunId);
+          if (playbookName === undefined && playbookRunId === undefined) {
+            return fail("invalid-input", "name or playbookRunId is required.");
+          }
+          return playbookAnswer(
+            await playbooks.read({
+              ...(playbookName === undefined ? {} : { name: playbookName }),
+              ...(playbookRunId === undefined ? {} : { playbookRunId }),
+            }),
+          );
+        }
+        if (port.turn.inPlan()) return fail("plan-mode-read-only", "Plan mode is read-only.");
+        const playbookRunId = playbookText(fields.playbookRunId);
+        const step = playbookStepNumber(fields.step);
+        switch (operation) {
+          case "save": {
+            const playbookName = playbookText(fields.name);
+            if (playbookName === undefined || !Array.isArray(fields.steps)) {
+              return fail("invalid-input", "name and steps are required.");
+            }
+            const titles = fields.steps.map((entry, index) => {
+              const title =
+                typeof entry === "object" && entry !== null && "title" in entry
+                  ? playbookText(entry.title)
+                  : undefined;
+              return `${index + 1}. ${title ?? "(untitled)"}`;
+            });
+            const gate = await requireMutationApproval(
+              port,
+              `Save playbook "${playbookName}"${fields.replace === true ? " as a new revision" : ""}?\n${titles.join("\n")}`,
+              signal,
+            );
+            if (gate !== undefined) return gate;
+            return playbookAnswer(
+              await playbooks.save({
+                name: playbookName,
+                steps: fields.steps,
+                replace: fields.replace === true,
+              }),
+            );
+          }
+          case "delete":
+          case "run": {
+            const playbookName = playbookText(fields.name);
+            if (playbookName === undefined) return fail("invalid-input", "name is required.");
+            const gate = await requireMutationApproval(
+              port,
+              operation === "delete"
+                ? `Delete playbook "${playbookName}"?`
+                : `Start a run of playbook "${playbookName}"?`,
+              signal,
+            );
+            if (gate !== undefined) return gate;
+            return playbookAnswer(
+              operation === "delete"
+                ? await playbooks.delete({ name: playbookName })
+                : await playbooks.run({ name: playbookName }),
+            );
+          }
+          case "stop": {
+            if (playbookRunId === undefined)
+              return fail("invalid-input", "playbookRunId is required.");
+            const gate = await requireMutationApproval(
+              port,
+              `Stop playbook run ${playbookRunId}?`,
+              signal,
+            );
+            if (gate !== undefined) return gate;
+            return playbookAnswer(await playbooks.stop({ playbookRunId }));
+          }
+          case "begin":
+          case "complete":
+          case "fail":
+          case "ask":
+          case "answer":
+          case "withdraw":
+            break;
+          default:
+            return fail(
+              "invalid-input",
+              `Unknown operation. Use one of: ${PLAYBOOK_OPERATIONS.join(", ")}.`,
+            );
+        }
+        if (playbookRunId === undefined || step === undefined) {
+          return fail("invalid-input", "playbookRunId and step are required.");
+        }
+        if (operation === "ask") {
+          // The question is the author's own; it waits for the person at every
+          // level, so recording it shows no card of its own.
+          return playbookAnswer(await playbooks.ask({ playbookRunId, step }));
+        }
+        if (operation === "answer" || operation === "withdraw") {
+          if (!port.turn.fullAccess()) {
+            return fail(
+              "person-only-step",
+              "Only the person answers this question; an agent may answer only at Full access, where the playbook's author allowed it.",
+            );
+          }
+          const reason = playbookText(fields.reason);
+          if (operation === "withdraw") {
+            return playbookAnswer(
+              await playbooks.withdraw({
+                playbookRunId,
+                step,
+                ...(reason === undefined ? {} : { reason }),
+              }),
+            );
+          }
+          const choice = playbookText(fields.choice);
+          if (choice === undefined) return fail("invalid-input", "choice is required.");
+          return playbookAnswer(
+            await playbooks.answer({
+              playbookRunId,
+              step,
+              choice,
+              ...(reason === undefined ? {} : { reason }),
+            }),
+          );
+        }
+        const summary =
+          operation === "begin"
+            ? `Begin step ${step} of playbook run ${playbookRunId}?`
+            : operation === "complete"
+              ? `Record a result for step ${step} of playbook run ${playbookRunId}?`
+              : `Mark step ${step} of playbook run ${playbookRunId} failed?`;
+        const gate = await requireMutationApproval(port, summary, signal);
+        if (gate !== undefined) return gate;
+        if (operation === "begin") {
+          const helperRunId = playbookText(fields.helperRunId);
+          return playbookAnswer(
+            await playbooks.begin({
+              playbookRunId,
+              step,
+              ...(helperRunId === undefined ? {} : { helperRunId }),
+            }),
+          );
+        }
+        if (operation === "complete") {
+          if (typeof fields.json !== "string") return fail("invalid-input", "json is required.");
+          return playbookAnswer(
+            await playbooks.complete({ playbookRunId, step, json: fields.json }),
+          );
+        }
+        const reason = playbookText(fields.reason);
+        if (reason === undefined) return fail("invalid-input", "reason is required.");
+        return playbookAnswer(await playbooks.fail({ playbookRunId, step, reason }));
+      },
+    };
+  },
+};
+
 export const BUILTIN_PLATFORM_TOOL_PLUGINS: ReadonlyArray<PlatformToolPluginDefinition> = [
   builtinSubmitOutputToolPlugin,
   builtinSendToUserToolPlugin,
@@ -1152,6 +1421,7 @@ export const BUILTIN_PLATFORM_TOOL_PLUGINS: ReadonlyArray<PlatformToolPluginDefi
   builtinEnvironmentToolPlugin,
   builtinThemeToolPlugin,
   builtinHtmlVisualToolPlugin,
+  builtinPlaybooksToolPlugin,
 ];
 
 const CONTRIBUTED_REFUSED: PlatformToolResult = {

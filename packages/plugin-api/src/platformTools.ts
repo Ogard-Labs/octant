@@ -240,6 +240,67 @@ export interface PlatformMidTurnMessageHostPort {
   >;
 }
 
+/** What a playbook operation answers: a host receipt, or a refusal naming why. */
+export type PlatformPlaybookOutcome =
+  | { readonly status: "ok"; readonly result: Readonly<Record<string, unknown>> }
+  | {
+      readonly status: "refused";
+      readonly error: string;
+      readonly message: string;
+      readonly details?: ReadonlyArray<string>;
+    };
+
+/**
+ * Capability-scoped host port for a coordinator's playbooks. The host binds it
+ * to the calling coordinator and its Project, so no input names a thread,
+ * Project, level or model, and a run starts no helper or turn.
+ */
+export interface PlatformPlaybooksHostPort {
+  readonly list: () => Promise<PlatformPlaybookOutcome>;
+  readonly read: (input: {
+    readonly name?: string;
+    readonly playbookRunId?: string;
+  }) => Promise<PlatformPlaybookOutcome>;
+  readonly save: (input: {
+    readonly name: string;
+    readonly steps: ReadonlyArray<unknown>;
+    readonly replace: boolean;
+  }) => Promise<PlatformPlaybookOutcome>;
+  readonly delete: (input: { readonly name: string }) => Promise<PlatformPlaybookOutcome>;
+  readonly run: (input: { readonly name: string }) => Promise<PlatformPlaybookOutcome>;
+  readonly begin: (input: {
+    readonly playbookRunId: string;
+    readonly step: number;
+    readonly helperRunId?: string;
+  }) => Promise<PlatformPlaybookOutcome>;
+  readonly complete: (input: {
+    readonly playbookRunId: string;
+    readonly step: number;
+    readonly json: string;
+  }) => Promise<PlatformPlaybookOutcome>;
+  readonly fail: (input: {
+    readonly playbookRunId: string;
+    readonly step: number;
+    readonly reason: string;
+  }) => Promise<PlatformPlaybookOutcome>;
+  readonly stop: (input: { readonly playbookRunId: string }) => Promise<PlatformPlaybookOutcome>;
+  readonly ask: (input: {
+    readonly playbookRunId: string;
+    readonly step: number;
+  }) => Promise<PlatformPlaybookOutcome>;
+  readonly answer: (input: {
+    readonly playbookRunId: string;
+    readonly step: number;
+    readonly choice: string;
+    readonly reason?: string;
+  }) => Promise<PlatformPlaybookOutcome>;
+  readonly withdraw: (input: {
+    readonly playbookRunId: string;
+    readonly step: number;
+    readonly reason?: string;
+  }) => Promise<PlatformPlaybookOutcome>;
+}
+
 /**
  * Capability-scoped turn port handed to built-in and contributed platform tool plugins.
  * Exposes no window id, thread id, filesystem handle, persistence handle, or raw host service.
@@ -253,6 +314,8 @@ export interface PlatformToolHostPort {
   readonly html?: PlatformHtmlVisualHostPort;
   readonly structuredOutput?: PlatformStructuredOutputHostPort;
   readonly midTurnMessage?: PlatformMidTurnMessageHostPort;
+  /** Present only on a coordinator's Code turn. */
+  readonly playbooks?: PlatformPlaybooksHostPort;
 }
 
 export interface PlatformToolPluginDefinition {
