@@ -5014,6 +5014,16 @@ another's branch is sometimes merged alone on purpose, and its confirmation says
 which branch it merges into. The Merge shortcut of the thread's list is the
 bottom layer's alone.
 
+Rebase stack sits beside Merge stack, on every layer. It reads every layer from
+GitHub again, then asks inline with each head and the branch the bottom is
+rebased onto; a draft or a layer that conflicts with its base may be rebased,
+while a closed, unreadable or stale layer, or one no longer based on the layer
+below, is named instead. The result says which layers moved, or the layer and
+paths that conflicted with nothing pushed, and names a thread checkout still on
+an old head for the person to reset or rebase onto the pushed head, since a
+fast-forward Pull refuses it
+([Rebase a stack](pull-requests.md#git-and-pull-requests)).
+
 The pull-request merge warning stays inline and nonmodal. Opening it focuses
 Cancel; Tab can leave the warning to continue reviewing. Escape within the warning
 or Cancel returns focus to Merge (or the review heading if Merge is unavailable).

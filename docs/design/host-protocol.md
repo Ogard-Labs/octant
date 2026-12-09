@@ -56,6 +56,10 @@
   own Git setup and credentials, or confined Git under Strict, and Octant adds
   no credential of its own
   ([Background fetch and pull](code-worktrees.md#background-fetch-and-pull)).
+  A stack rebase the person confirmed also fetches the stack's base and heads
+  and pushes the rebased heads, to the Project's remotes or a fork's address
+  on the same forge host, the same way
+  ([Rebase a stack](pull-requests.md#git-and-pull-requests)).
 
 ## Request and response decoding
 

@@ -672,6 +672,9 @@ export const ReaderPagesContainer = memo(function ReaderPagesContainer(
         {...(codeClient.mergeProjectPullRequestStack === undefined
           ? {}
           : { mergeStack: codeClient.mergeProjectPullRequestStack.bind(codeClient) })}
+        {...(codeClient.rebaseProjectPullRequestStack === undefined
+          ? {}
+          : { rebaseStack: codeClient.rebaseProjectPullRequestStack.bind(codeClient) })}
         {...(codeClient.queryProjectPullRequestSwitches === undefined
           ? {}
           : { loadSwitches: codeClient.queryProjectPullRequestSwitches.bind(codeClient) })}

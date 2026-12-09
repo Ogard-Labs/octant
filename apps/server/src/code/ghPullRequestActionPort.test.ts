@@ -698,3 +698,106 @@ describe("pull-request action port", () => {
     expect(run).toHaveBeenCalledTimes(3);
   });
 });
+
+describe("pull-request head push target", () => {
+  const ok = (value: unknown) => ({ exitCode: 0, stdout: JSON.stringify(value) });
+
+  it("reads a same-repository head as pushable where the person delivers", async () => {
+    const { port, run } = fixture([ok({ isCrossRepository: false })]);
+    await expect(port.headPushTarget(identity, signal)).resolves.toEqual({
+      status: "read",
+      owner: "octant",
+      name: "octant",
+      crossRepository: false,
+      pushable: true,
+    });
+    expect(run).toHaveBeenCalledTimes(1);
+  });
+
+  it("reads a fork head as pushable when maintainers may edit it, and otherwise asks the fork", async () => {
+    const fork = {
+      isCrossRepository: true,
+      headRepository: { name: "octant" },
+      headRepositoryOwner: { login: "someone" },
+    };
+    const editable = fixture([ok({ ...fork, maintainerCanModify: true })]);
+    await expect(editable.port.headPushTarget(identity, signal)).resolves.toMatchObject({
+      owner: "someone",
+      crossRepository: true,
+      pushable: true,
+    });
+
+    const closed = fixture([
+      ok({ ...fork, maintainerCanModify: false }),
+      { exitCode: 0, stdout: "false\n" },
+    ]);
+    await expect(closed.port.headPushTarget(identity, signal)).resolves.toMatchObject({
+      owner: "someone",
+      pushable: false,
+    });
+    expect(closed.run.mock.calls[1]?.[0]).toEqual([
+      "api",
+      "repos/someone/octant",
+      "--jq",
+      ".permissions.push",
+      "--hostname",
+      "github.com",
+    ]);
+  });
+
+  it("answers unavailable when GitHub cannot be read", async () => {
+    const { port } = fixture([{ exitCode: 1, stdout: "" }]);
+    await expect(port.headPushTarget(identity, signal)).resolves.toEqual({ status: "unavailable" });
+  });
+
+  it("says a fork's permissions could not be read rather than that the push is denied", async () => {
+    const { port } = fixture([
+      ok({
+        isCrossRepository: true,
+        headRepository: { name: "octant" },
+        headRepositoryOwner: { login: "someone" },
+        maintainerCanModify: false,
+      }),
+      { exitCode: 1, stdout: "" },
+    ]);
+    await expect(port.headPushTarget(identity, signal)).resolves.toEqual({
+      status: "permissions-unreadable",
+    });
+  });
+
+  it("answers a fork GitHub will not show the person as not pushable", async () => {
+    const { port } = fixture([
+      ok({
+        isCrossRepository: true,
+        headRepository: { name: "octant" },
+        headRepositoryOwner: { login: "someone" },
+        maintainerCanModify: false,
+      }),
+      { exitCode: 1, stdout: "", stderr: "gh: Not Found (HTTP 404)\n" },
+    ]);
+    await expect(port.headPushTarget(identity, signal)).resolves.toEqual({
+      status: "read",
+      owner: "someone",
+      name: "octant",
+      crossRepository: true,
+      pushable: false,
+    });
+  });
+
+  it("reads the repository's default branch from GitHub", async () => {
+    const { port, run } = fixture([{ exitCode: 0, stdout: "main\n" }]);
+    await expect(
+      port.defaultBranch({ host: "github.com", owner: "octant", name: "octant" }, signal),
+    ).resolves.toBe("main");
+    expect(run.mock.calls[0]?.[0]).toEqual([
+      "repo",
+      "view",
+      "--repo",
+      "github.com/octant/octant",
+      "--json",
+      "defaultBranchRef",
+      "--jq",
+      ".defaultBranchRef.name",
+    ]);
+  });
+});

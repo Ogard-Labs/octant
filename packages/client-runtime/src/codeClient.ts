@@ -53,6 +53,8 @@ import {
   type CodeProjectPullRequestMergeOutcome,
   type CodeProjectPullRequestStackMergeCommand,
   type CodeProjectPullRequestStackMergeOutcome,
+  type CodeProjectPullRequestStackRebaseCommand,
+  type CodeProjectPullRequestStackRebaseOutcome,
   type CodeProjectPullRequestMergeWhenReadyCommand,
   type CodeProjectPullRequestSwitchOutcome,
   type CodeProjectPullRequestSwitchTarget,
@@ -260,6 +262,10 @@ export interface CodeClient extends Partial<ProjectHookClient> {
   mergeProjectPullRequestStack?(
     command: CodeProjectPullRequestStackMergeCommand,
   ): Promise<CodeProjectPullRequestStackMergeOutcome | OwnerUnlockNotGiven>;
+  /** Rebase a whole stack onto its base and push every layer under a lease; the person confirmed each head. */
+  rebaseProjectPullRequestStack?(
+    command: CodeProjectPullRequestStackRebaseCommand,
+  ): Promise<CodeProjectPullRequestStackRebaseOutcome>;
   /** The person's labels, comment, review reply, close, and reopen on a pull request. */
   actOnProjectPullRequest?(
     command: CodeProjectPullRequestActionCommand,
@@ -819,6 +825,28 @@ export function createCodeClient(options: CodeClientOptions): CodeClient {
         "/api/code/project-pull-requests/merge-stack",
         JSON.stringify(validated),
         decodeHostAnswer(CodeProjectPullRequestStackMergeOutcome),
+      );
+    },
+    async rebaseProjectPullRequestStack(command) {
+      const {
+        decodeCodeProjectPullRequestStackRebaseCommand,
+        CodeProjectPullRequestStackRebaseOutcome,
+      } = await loadPullRequestContracts();
+      let validated: CodeProjectPullRequestStackRebaseCommand;
+      try {
+        validated = decodeCodeProjectPullRequestStackRebaseCommand(command);
+      } catch {
+        throw invalidProjectPullRequestAction();
+      }
+      return request(
+        fetch,
+        new URL("/api/code/project-pull-requests/rebase-stack", options.baseUrl).toString(),
+        {
+          method: "POST",
+          headers: { ...headers, "content-type": "application/json" },
+          body: JSON.stringify(validated),
+        },
+        decodeHostAnswer(CodeProjectPullRequestStackRebaseOutcome),
       );
     },
     async actOnProjectPullRequest(command) {

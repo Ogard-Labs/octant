@@ -127,6 +127,69 @@ export function decideStackMerge(
   return { decision: "allow" };
 }
 
+export type StackRebaseDecision =
+  | { readonly decision: "allow" }
+  | {
+      readonly decision: "refuse";
+      readonly reason: "empty" | "duplicate" | "not-a-chain" | "base-changed" | "head-not-pushable";
+    };
+
+/**
+ * Whether a stack may be rebased in one action: the same chain rule as a
+ * stack merge, with no cap on its layers (a rebase lands nothing, and its
+ * Git commands are bounded one by one), the bottom on the branch the person
+ * confirmed, and every head in a repository the person can push to.
+ *
+ * What a stack is: each layer's base is the branch the layer below pushes,
+ * in the base repository. A pull request's base always lives in the base
+ * repository, so only the top layer's head may live in a fork; a fork head
+ * lower down only shares a name with the branch the next layer builds on.
+ * The repository's default branch is the stack's trunk, never one of its
+ * layers. Neither is a refusal of something a stack could be: a chain that
+ * breaks either rule is not a stack (`not-a-chain`). `duplicate`, `stale`,
+ * `base-changed` and `not-a-chain` keep the push matching what the person
+ * confirmed.
+ */
+export function decideStackRebase(input: {
+  readonly baseBranch: string;
+  /** The repository's default branch, as its remote or the forge names it. */
+  readonly defaultBranch: string;
+  readonly items: ReadonlyArray<{
+    readonly number: number;
+    readonly headBranch: string;
+    readonly baseBranch: string;
+    readonly crossRepository: boolean;
+    readonly pushable: boolean;
+  }>;
+}): StackRebaseDecision {
+  const { items } = input;
+  if (items.length === 0) return { decision: "refuse", reason: "empty" };
+  if (new Set(items.map((item) => item.number)).size !== items.length) {
+    return { decision: "refuse", reason: "duplicate" };
+  }
+  for (let index = 1; index < items.length; index += 1) {
+    if (items[index]?.baseBranch !== items[index - 1]?.headBranch) {
+      return { decision: "refuse", reason: "not-a-chain" };
+    }
+  }
+  if (
+    items.some(
+      (item, index) =>
+        (item.crossRepository && index < items.length - 1) ||
+        (!item.crossRepository && item.headBranch === input.defaultBranch),
+    )
+  ) {
+    return { decision: "refuse", reason: "not-a-chain" };
+  }
+  if (items[0]?.baseBranch !== input.baseBranch) {
+    return { decision: "refuse", reason: "base-changed" };
+  }
+  if (items.some((item) => !item.pushable)) {
+    return { decision: "refuse", reason: "head-not-pushable" };
+  }
+  return { decision: "allow" };
+}
+
 /**
  * Pull-request changes that need the person's approval for this one act at
  * every guardrail level, Full access included, when no stored choice allows
