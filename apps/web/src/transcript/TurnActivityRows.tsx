@@ -388,7 +388,10 @@ export function TurnActivityRows(props: TurnActivityRowsProps) {
       disclosures.choose(id, !(currentlyOpen ?? isOpen(id)));
     };
 
-  const renderGroup = (item: Extract<ActivityItem, { readonly kind: "group" }>) => {
+  const renderGroup = (
+    item: Extract<ActivityItem, { readonly kind: "group" }>,
+    enclosingOpen: boolean,
+  ) => {
     // A lone read becomes a group when the next look arrives; it keeps the
     // open state the person gave that row. A failed call starts expanded so
     // failures stay visible by default, while still allowing manual collapse.
@@ -409,17 +412,24 @@ export function TurnActivityRows(props: TurnActivityRowsProps) {
         open={groupOpen}
         settled={settled && !running}
       >
-        {item.rows.map(renderDisclosure)}
+        {item.rows.map((row) => renderDisclosure(row, enclosingOpen && groupOpen))}
       </ExploreGroup>
     );
   };
 
-  const renderRows = (rows: ReadonlyArray<TurnActivityRow>) =>
+  /**
+   * `enclosingOpen` is false inside a closed fold: a closed `<details>` still
+   * mounts its children, and a mounted app asks for its ticket and loads its
+   * page, so a settled turn would start every past app on open.
+   */
+  const renderRows = (rows: ReadonlyArray<TurnActivityRow>, enclosingOpen: boolean) =>
     groupActivityRows(rows).map((item) =>
-      item.kind === "group" ? renderGroup(item) : renderDisclosure(item.row),
+      item.kind === "group"
+        ? renderGroup(item, enclosingOpen)
+        : renderDisclosure(item.row, enclosingOpen),
     );
 
-  function renderDisclosure(row: TurnActivityRow) {
+  function renderDisclosure(row: TurnActivityRow, enclosingOpen: boolean) {
     const id = rowKey(row);
     if (row.kind === "review") return <ShieldReviewLine key={id} row={row} />;
     const connectorApps = props.connectorApps;
@@ -440,7 +450,8 @@ export function TurnActivityRows(props: TurnActivityRowsProps) {
           onReveal={() => setRevealedSummaryIds((current) => setHas(current, id, true))}
           {...(props.canvasPreview === undefined ? {} : { canvasPreview: props.canvasPreview })}
         />
-        {row.kind !== "tool" ||
+        {!enclosingOpen ||
+        row.kind !== "tool" ||
         row.connectorApp === undefined ||
         connectorApps === undefined ? null : (
           <Suspense fallback={null}>
@@ -576,7 +587,7 @@ export function TurnActivityRows(props: TurnActivityRowsProps) {
           <p className="turn-activity__truncated">Earliest steps kept</p>
         ) : null}
         {thinking}
-        {quiet.rows.map(renderDisclosure)}
+        {quiet.rows.map((row) => renderDisclosure(row, true))}
         {showSubagents && props.subagents !== undefined ? (
           <TurnSubagentRows
             {...(quiet.subagents === "attention" ? { only: subagentFailedOrWaiting } : {})}
@@ -600,7 +611,7 @@ export function TurnActivityRows(props: TurnActivityRowsProps) {
       {thinkingDisclosure}
       {foldSettledToolchain ? (
         <>
-          {renderRows(pinnedRows)}
+          {renderRows(pinnedRows, true)}
           <details
             className="turn-activity__disclosure turn-activity__disclosure--toolchain"
             onToggle={onToggle(TOOL_CALLS_ID)}
@@ -641,11 +652,13 @@ export function TurnActivityRows(props: TurnActivityRowsProps) {
               )}
               <span className="turn-activity__status" />
             </summary>
-            <div className="turn-activity__toolchain">{renderRows(foldableRows)}</div>
+            <div className="turn-activity__toolchain">
+              {renderRows(foldableRows, isOpen(TOOL_CALLS_ID))}
+            </div>
           </details>
         </>
       ) : (
-        <>{renderRows(activity.rows)}</>
+        <>{renderRows(activity.rows, true)}</>
       )}
       {props.subagents === undefined ? null : (
         <TurnSubagentRows rows={subagentRows} window={props.subagents} />

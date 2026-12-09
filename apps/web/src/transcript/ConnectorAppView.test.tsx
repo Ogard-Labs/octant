@@ -107,6 +107,33 @@ describe("a connector call's app in the thread", () => {
     expect(screen.getByRole("button", { name: "Run" })).toBeTruthy();
   });
 
+  it("an app in a closed fold asks for no ticket and starts nothing until the fold opens", async () => {
+    const run = host(kept());
+    const settled: TurnActivity = {
+      reasoning: "",
+      rows: [
+        { kind: "tool", id: "call-1", toolName: "Bash", state: "completed", summary: "exit 0" },
+        ...activity.rows,
+      ],
+    };
+    render(
+      <TurnActivityRows activity={settled} connectorApps={turn(run)} running={false} settled />,
+    );
+    const fold = screen.getByRole("button", { name: /^2 tool calls/ });
+    expect(fold).toHaveAttribute("aria-expanded", "false");
+    // The tool row stays in the page, so find-in-page still reaches its text.
+    expect(screen.getByText("Forecast for Oslo.")).toBeInTheDocument();
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+    expect(run).not.toHaveBeenCalled();
+    expect(document.querySelector("iframe")).toBeNull();
+
+    await userEvent.click(fold);
+    expect((await appFrame()).getAttribute("src")).toBe(PAGE);
+    expect(run).toHaveBeenCalledWith(expect.objectContaining({ toolCallId: "call-app" }));
+  });
+
   it("the frame allows only the permissions the app declares", async () => {
     const { unmount } = render(
       <TurnActivityRows
