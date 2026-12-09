@@ -26,10 +26,10 @@ import {
 } from "./codeProjectPullRequestService";
 import { joinCodeThreadBoardPullRequests } from "./threadBoardPullRequestJoin";
 import type {
-  GhActivePullRequestListResult,
-  GhActivePullRequestRow,
-  GhPullRequestReviewResult,
-} from "./ghPullRequestPort";
+  ForgeActivePullRequestListResult,
+  ForgeActivePullRequestRow,
+  ForgePullRequestReviewResult,
+} from "./forgePullRequestPorts";
 
 const windowId = decodeWindowId("00000000-0000-4000-8000-000000000901");
 const projectA = decodeProjectId("10000000-0000-4000-8000-000000000001");
@@ -52,7 +52,7 @@ function codeProject(input: {
   };
 }
 
-function ghRow(overrides: Partial<GhActivePullRequestRow> = {}): GhActivePullRequestRow {
+function ghRow(overrides: Partial<ForgeActivePullRequestRow> = {}): ForgeActivePullRequestRow {
   return {
     number: 12,
     title: "List active pull requests",
@@ -91,7 +91,7 @@ function serviceFixture(options: {
   readonly list?: (
     request: { readonly owner: string; readonly name: string; readonly limit: number },
     signal: AbortSignal,
-  ) => Promise<GhActivePullRequestListResult>;
+  ) => Promise<ForgeActivePullRequestListResult>;
   readonly detail?: (
     request: {
       readonly owner: string;
@@ -100,7 +100,7 @@ function serviceFixture(options: {
       readonly maxDiffBytes: number;
     },
     signal: AbortSignal,
-  ) => Promise<GhPullRequestReviewResult>;
+  ) => Promise<ForgePullRequestReviewResult>;
   readonly journal?: { readonly append: ReturnType<typeof vi.fn> };
   readonly threads?: ReadonlyArray<CodeProjectLinkedThreadFact>;
   readonly knownPullRequests?: ReadonlyArray<{
@@ -137,10 +137,11 @@ function serviceFixture(options: {
         ({
           status: "ok",
           rows: [ghRow()],
-        }) satisfies GhActivePullRequestListResult),
+        }) satisfies ForgeActivePullRequestListResult),
   );
   const observeReviewByIdentity = vi.fn(
-    options.detail ?? (async () => ({ status: "unavailable" }) satisfies GhPullRequestReviewResult),
+    options.detail ??
+      (async () => ({ status: "unavailable" }) satisfies ForgePullRequestReviewResult),
   );
   const journal = options.journal ?? { append: vi.fn() };
   const mergeJournal = options.mergeJournal;
@@ -1396,8 +1397,8 @@ describe("CodeProjectPullRequestService", () => {
     const fixture = serviceFixture({
       list: async () =>
         reachable
-          ? ({ status: "ok", rows: [ghRow()] } satisfies GhActivePullRequestListResult)
-          : ({ status: "timeout" } satisfies GhActivePullRequestListResult),
+          ? ({ status: "ok", rows: [ghRow()] } satisfies ForgeActivePullRequestListResult)
+          : ({ status: "timeout" } satisfies ForgeActivePullRequestListResult),
     });
     await fixture.service.refresh(windowId, { kind: "refresh-all" }, new AbortController().signal);
     reachable = false;
@@ -1451,7 +1452,7 @@ describe("CodeProjectPullRequestService", () => {
 
   it("an unauthorized cadence observation reports the full stop and revokes cached GitHub facts", async () => {
     const fixture = serviceFixture({
-      list: async () => ({ status: "unauthorized" }) satisfies GhActivePullRequestListResult,
+      list: async () => ({ status: "unauthorized" }) satisfies ForgeActivePullRequestListResult,
     });
 
     const outcome = await fixture.service.observeForCadence(
@@ -1495,8 +1496,8 @@ describe("CodeProjectPullRequestService", () => {
       now: () => clock.ms,
       clock: () => new Date(clock.ms).toISOString(),
     });
-    const listed: GhActivePullRequestListResult = { status: "ok", rows: [ghRow()] };
-    let detail: GhPullRequestReviewResult = {
+    const listed: ForgeActivePullRequestListResult = { status: "ok", rows: [ghRow()] };
+    let detail: ForgePullRequestReviewResult = {
       ...observedDetail,
       pullRequest: {
         ...observedDetail.pullRequest,
@@ -1796,7 +1797,7 @@ describe("CodeProjectPullRequestService", () => {
   });
 
   it("keeps the last authorized snapshot when GitHub rate-limits, times out, or returns malformed output", async () => {
-    let next: GhActivePullRequestListResult = { status: "ok", rows: [ghRow()] };
+    let next: ForgeActivePullRequestListResult = { status: "ok", rows: [ghRow()] };
     const { service } = serviceFixture({
       list: async () => next,
     });
@@ -1933,7 +1934,7 @@ describe("CodeProjectPullRequestService", () => {
         list: async () => {
           releaseList();
           await listDeferred;
-          return { status: "ok", rows: [ghRow()] } satisfies GhActivePullRequestListResult;
+          return { status: "ok", rows: [ghRow()] } satisfies ForgeActivePullRequestListResult;
         },
       });
 
@@ -2166,7 +2167,7 @@ describe("CodeProjectPullRequestService", () => {
     checks: [{ name: "web tests", state: "success" }],
     reviews: [{ author: "reviewer", state: "approved", body: "LGTM" }],
     comments: [{ author: "octocat", body: "Ready." }],
-  } satisfies GhPullRequestReviewResult;
+  } satisfies ForgePullRequestReviewResult;
 
   it("returns authorized detail from cache without invoking GitHub on query", async () => {
     const { service, observeReviewByIdentity } = serviceFixture({
@@ -2207,7 +2208,7 @@ describe("CodeProjectPullRequestService", () => {
             mergedAt: "2026-08-22T08:00:00Z",
             mergedBy: "octocat",
           },
-        }) satisfies GhPullRequestReviewResult,
+        }) satisfies ForgePullRequestReviewResult,
     });
 
     await service.refreshDetail(windowId, detailQuery, new AbortController().signal);
@@ -2236,7 +2237,7 @@ describe("CodeProjectPullRequestService", () => {
             mergedAt: "2026-08-22T08:00:00Z",
             mergedBy: "octocat",
           },
-        }) satisfies GhPullRequestReviewResult,
+        }) satisfies ForgePullRequestReviewResult,
     });
 
     await service.refreshDetail(windowId, detailQuery, new AbortController().signal);
@@ -2296,7 +2297,7 @@ describe("CodeProjectPullRequestService", () => {
             // The duplicate must not double the confirmation read.
             closingIssueNumbers: [101, 102, 101],
           },
-        }) satisfies GhPullRequestReviewResult,
+        }) satisfies ForgePullRequestReviewResult,
     });
 
     await service.refreshDetail(windowId, detailQuery, new AbortController().signal);
@@ -2334,7 +2335,7 @@ describe("CodeProjectPullRequestService", () => {
             mergedAt: "2026-08-22T08:00:00Z",
             mergedBy: "github-actions[bot]",
           },
-        }) satisfies GhPullRequestReviewResult,
+        }) satisfies ForgePullRequestReviewResult,
     });
 
     await service.refreshDetail(windowId, detailQuery, new AbortController().signal);
@@ -2361,7 +2362,7 @@ describe("CodeProjectPullRequestService", () => {
               mergedAt: "2026-08-22T08:00:00Z",
               mergedBy,
             },
-          }) satisfies GhPullRequestReviewResult,
+          }) satisfies ForgePullRequestReviewResult,
       });
 
       await service.refreshDetail(windowId, detailQuery, new AbortController().signal);
@@ -2371,7 +2372,7 @@ describe("CodeProjectPullRequestService", () => {
   );
 
   it("keeps the last authorized detail when refresh fails", async () => {
-    let next: GhPullRequestReviewResult = observedDetail;
+    let next: ForgePullRequestReviewResult = observedDetail;
     const { service } = serviceFixture({
       detail: async () => next,
     });
@@ -2389,7 +2390,7 @@ describe("CodeProjectPullRequestService", () => {
   });
 
   it("keeps the last authorized detail when an identity observation is partial", async () => {
-    let next: GhPullRequestReviewResult = observedDetail;
+    let next: ForgePullRequestReviewResult = observedDetail;
     const { service } = serviceFixture({ detail: async () => next });
 
     await service.refreshDetail(windowId, detailQuery, new AbortController().signal);

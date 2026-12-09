@@ -137,7 +137,7 @@ import type { OutlivingSessions } from "../providers/outlivingSessions";
 import { createGhPullRequestPort } from "./ghPullRequestActionPort";
 import type { PullRequestLinkReader, PullRequestLinkRecorder } from "./pullRequestLinkService";
 import type { ContinuationWithheld, WorktreeMoveAnswer } from "./agentWorktreeMove";
-import { createGhCommandPort, type GhDeliveryTarget } from "./ghPullRequestPort";
+import { createGhCommandPort } from "./ghPullRequestPort";
 import { GitMutationPort } from "./gitMutationPort";
 import {
   GitObservationPort,
@@ -317,6 +317,7 @@ import {
   readJournaledSessionHistory,
 } from "../providers/nativeSessionHistory";
 import { STOP_CONFIRMATION_MS } from "../stopConfirmation";
+import type { ForgeDeliveryTarget } from "./forgePullRequestPorts";
 
 type Awaitable<T> = T | Promise<T>;
 
@@ -559,7 +560,7 @@ export interface CodeOperationRuntimeOptions {
   readonly resolvePullRequestTarget: (
     threadId: CodeThreadId,
     checkoutId?: CodeCheckoutId,
-  ) => Promise<GhDeliveryTarget | undefined>;
+  ) => Promise<ForgeDeliveryTarget | undefined>;
   /** The standing merge permissions the person has stored for a thread; absent reads none. */
   readonly standingMergeAllowance?: (thread: CodeThread) => ReadonlyArray<CodeMergeStandingSource>;
   /** The issues a thread is linked to; a pull request it opens names them as fixed. */

@@ -51,6 +51,7 @@ import { createAzureIntegration } from "../plugins/azure/azureIntegration";
 import type { IntegrationPullRequestMergeSource } from "@octant/plugin-api/integration";
 import { contributeGithubPullRequestMerges } from "../plugins/github/githubPullRequestMergeIntegration";
 import { GhPullRequestSwitchPort } from "../code/ghPullRequestSwitchPort";
+import type { ForgePullRequestSwitchPort } from "../code/forgePullRequestPorts";
 import { contributeGithubActivity } from "../plugins/github/githubActivityIntegration";
 import { IntegrationCredentialOperations } from "../integration/integrationCredentialOperations";
 import {
@@ -428,7 +429,7 @@ export function wireIntegrations(deps: IntegrationsDependencies) {
             command: githubCommand,
             isEffective: githubIntegrationIsEffective,
           });
-    const mergePort =
+    const mergePort: ForgePullRequestSwitchPort | undefined =
       githubCommand === undefined
         ? undefined
         : new GhPullRequestSwitchPort({ command: githubCommand });

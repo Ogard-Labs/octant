@@ -22,11 +22,11 @@ import type {
   CodeProjectPullRequestActionAuthority,
   CodeProjectPullRequestCaller,
 } from "./codeProjectPullRequestActionService";
-import type {
-  GhPullRequestIdentityRequest,
-  GhPullRequestSummaryResult,
-} from "./ghPullRequestActionPort";
 import type { PullRequestLinkRecorder } from "./pullRequestLinkService";
+import type {
+  ForgePullRequestIdentityRequest,
+  ForgePullRequestSummaryResult,
+} from "./forgePullRequestPorts";
 
 const GIT_ENV = {
   ...childProcessEnvironment(process.env),
@@ -72,9 +72,9 @@ export interface PullRequestWorkThreadDefaults {
 export interface PullRequestWorkThreadServiceDeps {
   readonly authority: CodeProjectPullRequestActionAuthority;
   readonly summary: (
-    request: GhPullRequestIdentityRequest,
+    request: ForgePullRequestIdentityRequest,
     signal: AbortSignal,
-  ) => Promise<GhPullRequestSummaryResult>;
+  ) => Promise<ForgePullRequestSummaryResult>;
   readonly readProject: (projectId: ProjectId) => Project | undefined;
   readonly remotes: PullRequestWorkThreadRemoteReader;
   readonly git: PullRequestWorkThreadGitPort;

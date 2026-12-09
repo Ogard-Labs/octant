@@ -111,6 +111,10 @@ import {
   type CodeProjectPullRequestActionForge,
 } from "../code/codeProjectPullRequestActionService";
 import { GhPullRequestActionPort } from "../code/ghPullRequestActionPort";
+import type {
+  ForgePullRequestActionPort,
+  ForgePullRequestPort,
+} from "../code/forgePullRequestPorts";
 import { createGhCommandPort, GhPullRequestPort } from "../code/ghPullRequestPort";
 import {
   PullRequestLinkService,
@@ -828,7 +832,7 @@ export function createProjectPullRequestPorts(ghExecutable: string | undefined):
   readonly actions: CodeProjectPullRequestActionForge & {
     requiredChecks: GhPullRequestActionPort["requiredChecks"];
   };
-  readonly actionPort?: GhPullRequestActionPort;
+  readonly actionPort?: ForgePullRequestActionPort;
   /**
    * False when `gh` is missing or refused validation. The background refresh
    * cadence fails closed on this instead of polling ports that can only
@@ -847,8 +851,11 @@ export function createProjectPullRequestPorts(ghExecutable: string | undefined):
   }
   try {
     const command = createGhCommandPort({ ghPath: ghExecutable });
-    const port = new GhPullRequestPort({ command, resolveTarget: async () => undefined });
-    const actions = new GhPullRequestActionPort({ command });
+    const port: ForgePullRequestPort = new GhPullRequestPort({
+      command,
+      resolveTarget: async () => undefined,
+    });
+    const actions: ForgePullRequestActionPort = new GhPullRequestActionPort({ command });
     return {
       list: {
         listActive: (request, signal) => port.listActive(request, signal),

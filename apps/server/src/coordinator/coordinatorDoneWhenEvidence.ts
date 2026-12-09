@@ -13,12 +13,12 @@ import {
   type CodeGithubMetadataObservation,
   type CodeThreadOperationHistorySource,
 } from "../code/codeThreadMetadataService";
-import type {
-  GhPullRequestSwitchObservation,
-  GhPullRequestSwitchRequest,
-} from "../code/ghPullRequestSwitchPort";
 import type { GitBranchComparisonResult, GitObservationResult } from "../code/gitObservationPort";
 import { splitRepositoryName, type PullRequestLinkReader } from "../code/pullRequestLinkService";
+import type {
+  ForgePullRequestSwitchObservation,
+  ForgePullRequestSwitchRequest,
+} from "../code/forgePullRequestPorts";
 
 /**
  * Live read-only evidence sources used to decide whether a Code thread named
@@ -53,9 +53,9 @@ export interface CoordinatorThreadDoneEvidencePorts {
     "listForThread" | "resolveLink" | "areSameRepository"
   >;
   readonly observePullRequest?: (
-    request: GhPullRequestSwitchRequest,
+    request: ForgePullRequestSwitchRequest,
     signal: AbortSignal,
-  ) => Promise<GhPullRequestSwitchObservation>;
+  ) => Promise<ForgePullRequestSwitchObservation>;
   readonly createSignal: () => AbortSignal;
 }
 

@@ -1,5 +1,5 @@
 import type { CodeProjectPullRequestSwitchTarget, CodeThreadId, WindowId } from "@octant/contracts";
-import type { GhCiLogEntry, GhCiRerunRefusal } from "./ghPullRequestSwitchPort";
+import type { ForgeCiLogEntry, ForgeCiRerunRefusal } from "./forgePullRequestPorts";
 
 /** Reruns of one check's run on one head before the host refuses another. */
 export const MAX_PULL_REQUEST_CI_RERUNS = 3;
@@ -58,7 +58,7 @@ export type PullRequestCiLogsOutcome =
       readonly status: "read";
       readonly target: CodeProjectPullRequestSwitchTarget;
       readonly headSha: string;
-      readonly logs: ReadonlyArray<GhCiLogEntry>;
+      readonly logs: ReadonlyArray<ForgeCiLogEntry>;
       readonly running: ReadonlyArray<string>;
     }
   | { readonly status: "refused"; readonly reason: ThreadPullRequestRefusal | "no-such-check" }
@@ -73,7 +73,7 @@ export type PullRequestCiRerunOutcome =
     }
   | {
       readonly status: "refused";
-      readonly reason: ThreadPullRequestRefusal | GhCiRerunRefusal;
+      readonly reason: ThreadPullRequestRefusal | ForgeCiRerunRefusal;
     }
   | {
       readonly status: "not-confirmed";

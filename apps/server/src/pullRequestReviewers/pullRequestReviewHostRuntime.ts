@@ -36,6 +36,10 @@ import { Schema } from "effect";
 import { deriveCodeFileId } from "../code/codeFileIdentity";
 import type { CodeOperationService } from "../code/codeOperationService";
 import { GhPullRequestActionPort } from "../code/ghPullRequestActionPort";
+import type {
+  ForgePullRequestActionPort,
+  ForgePullRequestPort,
+} from "../code/forgePullRequestPorts";
 import {
   GhPullRequestPort,
   createGhCommandPort,
@@ -189,9 +193,9 @@ export function createPullRequestReviewHostRuntime(
             return undefined;
           }
         })());
-  const ghActions =
+  const ghActions: ForgePullRequestActionPort | undefined =
     ghCommand === undefined ? undefined : new GhPullRequestActionPort({ command: ghCommand });
-  const ghPullRequest =
+  const ghPullRequest: ForgePullRequestPort | undefined =
     ghCommand === undefined
       ? undefined
       : new GhPullRequestPort({ command: ghCommand, resolveTarget: async () => undefined });

@@ -19,7 +19,7 @@ import {
 import type { PullRequestLinkRecord } from "@octant/domain/pull-request-identity-policy";
 import { Schema } from "effect";
 import type { PullRequestGuideService } from "../pullRequestGuides/pullRequestGuideService";
-import type { GhPullRequestActionPort } from "./ghPullRequestActionPort";
+import type { ForgePullRequestActionPort } from "./forgePullRequestPorts";
 import {
   parseGithubPullRequestUrl,
   type CodePullRequestExtendedPort,
@@ -80,7 +80,7 @@ export interface PullRequestExtendedServiceDeps {
     command: CodeProjectPullRequestMergeWhenReadyCommand,
     signal: AbortSignal,
   ) => Promise<CodeProjectPullRequestSwitchOutcome>;
-  readonly actions: GhPullRequestActionPort | undefined;
+  readonly actions: ForgePullRequestActionPort | undefined;
   readonly links: PullRequestLinkReader & PullRequestLinkRecorder;
   readonly unlinkFromThread: (
     windowId: WindowId,

@@ -14,6 +14,21 @@ import {
   type GhCommandResult,
 } from "./ghPullRequestPort";
 import { redactHostSecrets } from "../process/secretRedaction";
+import type {
+  ForgePullRequestSwitchPort,
+  ForgePullRequestMergeRead,
+  ForgeAutoFixFailureDetail,
+  ForgeAutoMergeResult,
+  ForgeAutoMergeSettings,
+  ForgeCiLogEntry,
+  ForgeCiLogsResult,
+  ForgeCiRerunPlan,
+  ForgeCiRerunResult,
+  ForgePullRequestActivity,
+  ForgePullRequestSwitchObservation,
+  ForgePullRequestSwitchReads,
+  ForgePullRequestSwitchRequest,
+} from "./forgePullRequestPorts";
 
 /** Failed checks whose log Auto-fix fetches on one observation. */
 const MAX_LOGGED_CHECKS = 4;
@@ -21,211 +36,6 @@ const REVIEW_THREADS_PAGE = 50;
 /** Pages read before giving up, so a huge pull request cannot hold a pass open. */
 const MAX_REVIEW_THREAD_PAGES = 10;
 const MAX_COMMENT_BYTES = 2_048;
-
-export interface GhPullRequestSwitchRequest {
-  readonly owner: string;
-  readonly name: string;
-  readonly number: number;
-}
-
-export type GhAutoMergeSettings =
-  | Readonly<{
-      status: "read";
-      allowAutoMerge: boolean;
-      methods: Readonly<Record<CodeProjectPullRequestMergeMethod, boolean>>;
-    }>
-  | Readonly<{ status: "unavailable"; reason: "disconnected" | "unauthenticated" | "unavailable" }>;
-
-export type GhAutoMergeResult =
-  | Readonly<{ status: "enabled" }>
-  | Readonly<{ status: "disabled" }>
-  | Readonly<{ status: "refused"; reason: "not-open" | "stale" | "failed" }>
-  | Readonly<{ status: "unsupported"; reason: "auto-merge-not-allowed" }>
-  | Readonly<{ status: "unavailable"; reason: "disconnected" | "unauthenticated" | "unavailable" }>;
-
-/** One failure Auto-fix found, with the outside text that explains it. */
-export interface GhAutoFixFailureDetail {
-  readonly failure: CodeProjectPullRequestAutoFixFailure;
-  readonly outsideReviewer?: true;
-  /** Forge-supplied text: a log excerpt, review comments, or a conflict notice. */
-  readonly detail: string;
-}
-
-/**
- * What a watch reads on one pass: every check on the head, the review
- * decision, a conflict, and the reviews and comments with their forge text.
- */
-export interface GhPullRequestActivity {
-  /** `passed` and `failed` only once no check on the head is still running. */
-  readonly checks: "none" | "pending" | "passed" | "failed";
-  readonly failedChecks: ReadonlyArray<string>;
-  readonly reviewDecision?: "approved" | "changes-requested" | "review-required";
-  readonly conflicting: boolean;
-  readonly requestedApproval?: string;
-  readonly reviews: ReadonlyArray<{
-    readonly trustedFeedback?: true;
-    readonly viewerDidAuthor?: true;
-    readonly id: string;
-    readonly author: string;
-    readonly state: string;
-    readonly at: string;
-    readonly body: string;
-  }>;
-  readonly comments: ReadonlyArray<{
-    readonly trustedFeedback?: true;
-    readonly id: string;
-    readonly author: string;
-    readonly at: string;
-    readonly body: string;
-  }>;
-  /**
-   * The open branch lacks base commits the base requires before merging.
-   * Absent while the forge has not worked out the merge state; never true
-   * while the branch conflicts.
-   */
-  readonly behind?: boolean;
-  /**
-   * Workflows on the head waiting for a person's approval on the forge: a run
-   * held for approval, or one waiting for an environment's reviewers. Forge
-   * text. Absent when the branch's standing could not be read.
-   */
-  readonly awaitingApproval?: ReadonlyArray<string>;
-  /** Further workflows awaiting approval past the ones named; absent when none. */
-  readonly awaitingApprovalUnnamed?: number;
-  /**
-   * The newest times the merge queue removed the pull request, leaving out
-   * removals the host's own login made and the removal a merge logs. `reason` is forge text. Absent when
-   * the branch's standing could not be read.
-   */
-  readonly queueRemovals?: ReadonlyArray<{
-    readonly id: string;
-    readonly at: string;
-    readonly reason: string;
-  }>;
-  /** A merged pull request's merge commit and, when the forge names one, who merged it. */
-  readonly merged?: { readonly commit: string; readonly by?: string };
-}
-
-/**
- * Which reads one observation makes. `failures` is what Merge when ready waits
- * on and Auto-fix fixes (required checks, review threads, failed job logs);
- * `activity` is what a watch wakes on. Each costs forge calls, so a pass reads
- * only what a switch that may act needs.
- */
-export interface GhPullRequestSwitchReads {
-  readonly failures: boolean;
-  readonly activity: boolean;
-  readonly babysit?: PullRequestBabysitRules;
-}
-
-export type GhPullRequestSwitchObservation =
-  | Readonly<{
-      status: "observed";
-      state: "open" | "merged" | "closed";
-      headSha: string;
-      babysitReady?: boolean;
-      babysitBlocker?: PullRequestBabysitStatus;
-      babysitBlockerDetail?: string;
-      headBranch: string;
-      baseBranch: string;
-      autoMergeEnabled: boolean;
-      waitingOn: ReadonlyArray<CodeProjectPullRequestMergeWait>;
-      failures: ReadonlyArray<GhAutoFixFailureDetail>;
-      /** GitHub GraphQL node ID of the pull request, when available. */
-      pullRequestNodeId?: string;
-      /** Canonical base repository (`owner/name`) observed from the pull request URL, when available. */
-      baseRepository?: string;
-      /** Present only when the observation was asked for activity. */
-      activity?: GhPullRequestActivity;
-    }>
-  | Readonly<{ status: "unavailable" }>;
-
-/**
- * Why a check named in a CI read has no log to show. `running` has not
- * finished, `expired` is past the repository's log retention, `external` is a
- * commit status or another app's check that has no Actions log, `passed`
- * did not fail, `unavailable` could not be read, `not-read` is past the
- * number of logs one read fetches, and `other-commit` links a run that is not
- * the pull request's current head.
- */
-export type GhCiMissingLogReason =
-  | "running"
-  | "expired"
-  | "external"
-  | "other-commit"
-  | "passed"
-  | "unavailable"
-  | "not-read";
-
-export type GhCiLogEntry =
-  | Readonly<{ check: string; status: "log"; log: string; truncated: boolean }>
-  | Readonly<{ check: string; status: "no-log"; reason: GhCiMissingLogReason }>;
-
-export type GhCiLogsResult =
-  | Readonly<{
-      status: "read";
-      headSha: string;
-      logs: ReadonlyArray<GhCiLogEntry>;
-      /** Checks on the head that have not finished yet. */
-      running: ReadonlyArray<string>;
-    }>
-  | Readonly<{ status: "refused"; reason: "not-open" | "no-such-check" | "pull-request-replaced" }>
-  | Readonly<{ status: "unavailable" }>;
-
-/** Why the forge will not rerun what the agent asked for. */
-export type GhCiRerunRefusal =
-  | "not-open"
-  | "pull-request-replaced"
-  | "superseded-head"
-  | "no-such-check"
-  | "no-failed-checks"
-  | "not-failed"
-  | "external-check"
-  | "still-running"
-  | "rerun-limit"
-  | "run-changed";
-
-/**
- * What a rerun would start, read before anyone is asked: the head it is
- * bound to, and each workflow run with the one job a named check reruns.
- */
-export type GhCiRerunPlan =
-  | Readonly<{
-      status: "planned";
-      headSha: string;
-      /** The pull request's node id the plan was read on, when GitHub gave one. */
-      pullRequestNodeId?: string;
-      maxReruns: number;
-      runs: ReadonlyArray<
-        Readonly<{
-          runId: string;
-          jobId?: string;
-          checks: ReadonlyArray<string>;
-          /**
-           * The run's attempt the plan was read on. A rerun someone else
-           * started since changes which jobs failed, so the approval no
-           * longer names what `--failed` would rerun.
-           */
-          attempt?: number;
-        }>
-      >;
-    }>
-  | Readonly<{ status: "refused"; reason: GhCiRerunRefusal }>
-  | Readonly<{ status: "unavailable" }>;
-
-export type GhCiRerunResult =
-  | Readonly<{ status: "rerun"; checks: ReadonlyArray<string> }>
-  | Readonly<{
-      status: "refused";
-      reason:
-        | "superseded-head"
-        | "pull-request-replaced"
-        | "rerun-limit"
-        | "still-running"
-        | "run-changed";
-    }>
-  | Readonly<{ status: "failed"; rerun: ReadonlyArray<string> }>
-  | Readonly<{ status: "unavailable" }>;
 
 /** Failed checks one CI read fetches a log for when no check is named. */
 const MAX_CI_LOGGED_CHECKS = 4;
@@ -275,7 +85,7 @@ const REVIEW_THREADS_QUERY = `query($owner:String!,$name:String!,$number:Int!,$a
  * own `gh` login. Turning auto-merge on is the forge's own feature: the host
  * never merges in a loop of its own. Observations only read.
  */
-export class GhPullRequestSwitchPort {
+export class GhPullRequestSwitchPort implements ForgePullRequestSwitchPort {
   readonly #command: GhCommandPort;
   readonly #environment: NodeJS.ProcessEnv;
   readonly #logBytes: number;
@@ -292,9 +102,9 @@ export class GhPullRequestSwitchPort {
   }
 
   async readAutoMergeSettings(
-    request: Pick<GhPullRequestSwitchRequest, "owner" | "name">,
+    request: Pick<ForgePullRequestSwitchRequest, "owner" | "name">,
     signal: AbortSignal,
-  ): Promise<GhAutoMergeSettings> {
+  ): Promise<ForgeAutoMergeSettings> {
     const repository = `${request.owner}/${request.name}`;
     if (!validRepository(repository)) return { status: "unavailable", reason: "unavailable" };
     const result = await this.#run(["api", `repos/${repository}`], signal);
@@ -324,7 +134,7 @@ export class GhPullRequestSwitchPort {
    * push between the click and the forge's merge is refused by the forge.
    */
   async enableAutoMerge(
-    request: GhPullRequestSwitchRequest & {
+    request: ForgePullRequestSwitchRequest & {
       readonly method: CodeProjectPullRequestMergeMethod;
       readonly headSha: string;
       /**
@@ -335,7 +145,7 @@ export class GhPullRequestSwitchPort {
       readonly expectedPullRequestNodeId?: string;
     },
     signal: AbortSignal,
-  ): Promise<GhAutoMergeResult> {
+  ): Promise<ForgeAutoMergeResult> {
     const repository = `${request.owner}/${request.name}`;
     if (!validRepository(repository) || !validNumber(request.number)) {
       return { status: "refused", reason: "failed" };
@@ -391,9 +201,9 @@ export class GhPullRequestSwitchPort {
   }
 
   async disableAutoMerge(
-    request: GhPullRequestSwitchRequest,
+    request: ForgePullRequestSwitchRequest,
     signal: AbortSignal,
-  ): Promise<GhAutoMergeResult> {
+  ): Promise<ForgeAutoMergeResult> {
     const repository = `${request.owner}/${request.name}`;
     if (!validRepository(repository) || !validNumber(request.number)) {
       return { status: "refused", reason: "failed" };
@@ -414,10 +224,10 @@ export class GhPullRequestSwitchPort {
    * for a watch, every check on the head with the reviews and comments.
    */
   async observe(
-    request: GhPullRequestSwitchRequest,
+    request: ForgePullRequestSwitchRequest,
     signal: AbortSignal,
-    reads: GhPullRequestSwitchReads = { failures: true, activity: false },
-  ): Promise<GhPullRequestSwitchObservation> {
+    reads: ForgePullRequestSwitchReads = { failures: true, activity: false },
+  ): Promise<ForgePullRequestSwitchObservation> {
     const repository = `${request.owner}/${request.name}`;
     if (!validRepository(repository) || !validNumber(request.number)) {
       return { status: "unavailable" };
@@ -445,7 +255,7 @@ export class GhPullRequestSwitchPort {
     const reviewsPending =
       pullRequest.reviewDecision === "REVIEW_REQUIRED" ||
       pullRequest.reviewDecision === "CHANGES_REQUESTED";
-    let activity: GhPullRequestActivity | undefined;
+    let activity: ForgePullRequestActivity | undefined;
     if (reads.activity || (reads.babysit && state === "open")) {
       const discussion = await this.#recentDiscussion(request, signal);
       if (
@@ -496,7 +306,7 @@ export class GhPullRequestSwitchPort {
     );
     if (threads === undefined) return { status: "unavailable" };
 
-    const failures: GhAutoFixFailureDetail[] = [];
+    const failures: ForgeAutoFixFailureDetail[] = [];
     let logged = 0;
     for (const check of checks.failed) {
       const log =
@@ -624,7 +434,10 @@ export class GhPullRequestSwitchPort {
   }
 
   /** Only forge identity and merge facts cross into a scheduled continuation. */
-  async readPullRequestMerge(request: GhPullRequestSwitchRequest, signal: AbortSignal) {
+  async readPullRequestMerge(
+    request: ForgePullRequestSwitchRequest,
+    signal: AbortSignal,
+  ): Promise<ForgePullRequestMergeRead> {
     const repository = `${request.owner}/${request.name}`;
     const unavailable = { status: "unavailable" } as const;
     if (!validRepository(repository) || !validNumber(request.number)) return unavailable;
@@ -674,7 +487,7 @@ export class GhPullRequestSwitchPort {
    * check logs.
    */
   async observePullRequestCondition(
-    request: GhPullRequestSwitchRequest,
+    request: ForgePullRequestSwitchRequest,
     options: { readonly requiredChecks: boolean },
     signal: AbortSignal,
   ): Promise<CoordinatorDoneWhenPullRequestFact> {
@@ -729,7 +542,7 @@ export class GhPullRequestSwitchPort {
    * back to the head commit only when the test-merge commit has none.
    */
   async #requiredChecksForCondition(
-    request: GhPullRequestSwitchRequest,
+    request: ForgePullRequestSwitchRequest,
     repository: string,
     baseBranch: string | undefined,
     mergeStateStatus: string | undefined,
@@ -1027,7 +840,7 @@ export class GhPullRequestSwitchPort {
   }
 
   async #checks(
-    request: GhPullRequestSwitchRequest,
+    request: ForgePullRequestSwitchRequest,
     signal: AbortSignal,
     scope?: "required" | "all",
   ): Promise<
@@ -1116,7 +929,7 @@ export class GhPullRequestSwitchPort {
 
   /** Explain a blocked head only when an active base rule and its deployment evidence agree. */
   async #requiredDeploymentBlocker(
-    request: GhPullRequestSwitchRequest,
+    request: ForgePullRequestSwitchRequest,
     branch: string,
     head: string,
     signal: AbortSignal,
@@ -1186,12 +999,12 @@ export class GhPullRequestSwitchPort {
   }
 
   async #unresolvedReviewThreads(
-    request: GhPullRequestSwitchRequest,
+    request: ForgePullRequestSwitchRequest,
     signal: AbortSignal,
     verifyComplete: boolean,
-  ): Promise<ReadonlyArray<GhAutoFixFailureDetail> | undefined> {
-    const threads: GhAutoFixFailureDetail[] = [];
-    let outsideThread: GhAutoFixFailureDetail | undefined;
+  ): Promise<ReadonlyArray<ForgeAutoFixFailureDetail> | undefined> {
+    const threads: ForgeAutoFixFailureDetail[] = [];
+    let outsideThread: ForgeAutoFixFailureDetail | undefined;
     let after: string | undefined;
     // Resolved and outdated threads count against a page, so an unresolved one
     // can sit past the first page: follow the cursor until there is enough to
@@ -1262,11 +1075,14 @@ export class GhPullRequestSwitchPort {
    * watch still sees everything else on this pass.
    */
   async #branchStanding(
-    request: GhPullRequestSwitchRequest,
+    request: ForgePullRequestSwitchRequest,
     headSha: string,
     signal: AbortSignal,
   ): Promise<
-    | Pick<GhPullRequestActivity, "awaitingApproval" | "awaitingApprovalUnnamed" | "queueRemovals">
+    | Pick<
+        ForgePullRequestActivity,
+        "awaitingApproval" | "awaitingApprovalUnnamed" | "queueRemovals"
+      >
     | undefined
   > {
     const result = await this.#run(
@@ -1344,7 +1160,7 @@ export class GhPullRequestSwitchPort {
 
   /** The newest reviews and comments, bodies already cut by `DISCUSSION_FILTER`. */
   async #recentDiscussion(
-    request: GhPullRequestSwitchRequest,
+    request: ForgePullRequestSwitchRequest,
     signal: AbortSignal,
   ): Promise<Record<string, unknown> | undefined> {
     const result = await this.#run(
@@ -1375,7 +1191,7 @@ export class GhPullRequestSwitchPort {
    * superseded push never reaches it. Every log is redacted before it leaves.
    */
   async readCiLogs(
-    request: GhPullRequestSwitchRequest,
+    request: ForgePullRequestSwitchRequest,
     input: {
       readonly check?: string;
       readonly tailLines: number;
@@ -1383,7 +1199,7 @@ export class GhPullRequestSwitchPort {
       readonly expectedPullRequestNodeId?: string;
     },
     signal: AbortSignal,
-  ): Promise<GhCiLogsResult> {
+  ): Promise<ForgeCiLogsResult> {
     const repository = `${request.owner}/${request.name}`;
     if (!validRepository(repository) || !validNumber(request.number)) {
       return { status: "unavailable" };
@@ -1412,7 +1228,7 @@ export class GhPullRequestSwitchPort {
       1_024,
       Math.floor(input.maxBytes / Math.max(1, Math.min(failedWithLog, MAX_CI_LOGGED_CHECKS))),
     );
-    const logs: GhCiLogEntry[] = [];
+    const logs: ForgeCiLogEntry[] = [];
     // A run is read once per log read, however many of its jobs failed.
     const runHeads = new Map<string, CiRunState | undefined>();
     let read = 0;
@@ -1474,7 +1290,7 @@ export class GhPullRequestSwitchPort {
    * elsewhere.
    */
   async planCiRerun(
-    request: GhPullRequestSwitchRequest,
+    request: ForgePullRequestSwitchRequest,
     input: {
       readonly check?: string;
       readonly headSha?: string;
@@ -1482,7 +1298,7 @@ export class GhPullRequestSwitchPort {
       readonly expectedPullRequestNodeId?: string;
     },
     signal: AbortSignal,
-  ): Promise<GhCiRerunPlan> {
+  ): Promise<ForgeCiRerunPlan> {
     const repository = `${request.owner}/${request.name}`;
     if (!validRepository(repository) || !validNumber(request.number)) {
       return { status: "unavailable" };
@@ -1565,10 +1381,10 @@ export class GhPullRequestSwitchPort {
    * the one the plan was read on: a push since then supersedes every run in it.
    */
   async rerunCi(
-    request: GhPullRequestSwitchRequest,
-    plan: Extract<GhCiRerunPlan, { status: "planned" }>,
+    request: ForgePullRequestSwitchRequest,
+    plan: Extract<ForgeCiRerunPlan, { status: "planned" }>,
     signal: AbortSignal,
-  ): Promise<GhCiRerunResult> {
+  ): Promise<ForgeCiRerunResult> {
     const repository = `${request.owner}/${request.name}`;
     if (!validRepository(repository) || !validNumber(request.number)) {
       return { status: "unavailable" };
@@ -1708,7 +1524,7 @@ export class GhPullRequestSwitchPort {
    * identity, and owner, name and number only find it.
    */
   async #openHead(
-    request: GhPullRequestSwitchRequest,
+    request: ForgePullRequestSwitchRequest,
     signal: AbortSignal,
     expectedPullRequestNodeId?: string,
   ): Promise<
@@ -1754,7 +1570,7 @@ export class GhPullRequestSwitchPort {
 
   /** Every check on the head, with the Actions run and job behind it when it has one. */
   async #ciChecks(
-    request: GhPullRequestSwitchRequest,
+    request: ForgePullRequestSwitchRequest,
     signal: AbortSignal,
   ): Promise<ReadonlyArray<CiCheck> | undefined> {
     const result = await this.#run(
@@ -1911,7 +1727,7 @@ function requestedApproval(requests: unknown): string | undefined {
 function reviewThreadFailure(
   node: unknown,
   babysitting: boolean,
-): GhAutoFixFailureDetail | undefined {
+): ForgeAutoFixFailureDetail | undefined {
   if (!isRecord(node) || typeof node.id !== "string" || node.id === "") return undefined;
   if (node.isResolved === true || node.isOutdated === true) return undefined;
   const comments = readPath(node, ["comments", "nodes"]);
@@ -1940,7 +1756,7 @@ function pullRequestActivity(
   pullRequest: Record<string, unknown>,
   discussion: Record<string, unknown>,
   conflicting: boolean,
-): GhPullRequestActivity {
+): ForgePullRequestActivity {
   let pending = false;
   const failedChecks: string[] = [];
   const rollup = Array.isArray(pullRequest.statusCheckRollup) ? pullRequest.statusCheckRollup : [];
@@ -2051,7 +1867,7 @@ function watchStanding(
   pullRequest: Record<string, unknown>,
   state: "open" | "merged" | "closed",
   conflicting: boolean,
-): Pick<GhPullRequestActivity, "behind" | "merged"> {
+): Pick<ForgePullRequestActivity, "behind" | "merged"> {
   if (state === "merged") {
     const commit = readPath(pullRequest, ["mergeCommit", "oid"]);
     if (typeof commit !== "string" || !/^[0-9a-f]{40}$/i.test(commit)) return {};
