@@ -846,7 +846,7 @@ export function createBrowserAppManagedTools(
         ...(inspectSecretTarget === undefined
           ? {}
           : {
-              preflight: (secretSignal: AbortSignal) =>
+              preflight: (secretSignal: AbortSignal, requireCredentialField: boolean) =>
                 inspectSecretTarget({
                   windowId: options.windowId,
                   threadId: options.threadId,
@@ -854,6 +854,7 @@ export function createBrowserAppManagedTools(
                   ...(input.ref === undefined ? {} : { ref: input.ref }),
                   ...(input.selector === undefined ? {} : { selector: input.selector }),
                   expectedOrigin: secretOrigin,
+                  requireCredentialField,
                   ...(input.expectedObservationRevision === undefined
                     ? {}
                     : { expectedObservationRevision: input.expectedObservationRevision }),
@@ -874,7 +875,7 @@ export function createBrowserAppManagedTools(
             }),
           );
         },
-        type: (value, secretSignal, admit) =>
+        type: (value, secretSignal, admit, requireCredentialField) =>
           typeSecret({
             windowId: options.windowId,
             threadId: options.threadId,
@@ -884,6 +885,7 @@ export function createBrowserAppManagedTools(
             value,
             ...(input.clear === undefined ? {} : { clear: input.clear }),
             expectedOrigin: secretOrigin,
+            requireCredentialField,
             ...(input.expectedObservationRevision === undefined
               ? {}
               : { expectedObservationRevision: input.expectedObservationRevision }),

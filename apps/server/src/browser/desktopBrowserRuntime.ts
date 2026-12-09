@@ -491,6 +491,9 @@ export class DesktopBrowserRuntime implements BrowserRuntimePort {
           ...(request.expectedOrigin === undefined
             ? {}
             : { expectedOrigin: request.expectedOrigin }),
+          ...(request.requireCredentialField === undefined
+            ? {}
+            : { requireCredentialField: request.requireCredentialField }),
         },
       },
       signal,
@@ -543,6 +546,9 @@ export class DesktopBrowserRuntime implements BrowserRuntimePort {
           ...(request.expectedOrigin === undefined
             ? {}
             : { expectedOrigin: request.expectedOrigin }),
+          ...(request.requireCredentialField === undefined
+            ? {}
+            : { requireCredentialField: request.requireCredentialField }),
         },
       },
       signal,

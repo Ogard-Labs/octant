@@ -218,27 +218,46 @@ describe("thread secrets in a Code or Work turn", () => {
 });
 
 describe("what a Code thread may ask a handle for", () => {
-  const consumers = new Set<string | undefined>(["webhook-signing-secret"]);
+  const consumers = new Set<string | undefined>([
+    "webhook-signing-secret",
+    "browser-type-secret",
+    "computer-type-secret",
+  ]);
   const service = {
     hasConsumer: (purpose?: string) => consumers.has(purpose),
   };
-  const uses = (toolConstraints: ReadonlyArray<string>, spendsWebhookHandle = true) =>
+  const uses = (
+    toolConstraints: ReadonlyArray<string>,
+    spendsWebhookHandle = true,
+    desktopBound = false,
+  ) =>
     codeThreadUsesHandle({
       service,
       toolConstraints: () => toolConstraints,
-      desktopBound: false,
+      desktopBound,
       spendsWebhookHandle,
     });
 
-  it("asks for a signing secret where the thread can propose a routine, without Browser or Computer use", () => {
-    const only = uses(["octant_request_secret", "octant_propose_routine"]);
-    expect(only("webhook-signing-secret")).toBe(true);
+  it("asks for each handle purpose only where that consumer tool is allowed", () => {
+    const onlyWebhook = uses(["octant_request_secret", "octant_propose_routine"]);
+    expect(onlyWebhook("webhook-signing-secret")).toBe(true);
+    expect(onlyWebhook("browser-type-secret")).toBe(false);
+    expect(onlyWebhook("computer-type-secret")).toBe(false);
     // A handle for no purpose has nothing to go to there.
-    expect(only(undefined)).toBe(false);
+    expect(onlyWebhook(undefined)).toBe(false);
     expect(uses(["octant_request_secret"])("webhook-signing-secret")).toBe(false);
     expect(
       uses(["octant_request_secret", "octant_propose_routine"], false)("webhook-signing-secret"),
     ).toBe(false);
+
+    const browserOnly = uses(["octant_request_secret", "octant_browser"]);
+    expect(browserOnly("browser-type-secret")).toBe(true);
+    expect(browserOnly("computer-type-secret")).toBe(false);
+
+    const computerOnHost = uses(["octant_request_secret", "octant_computer"], true, false);
+    expect(computerOnHost("computer-type-secret")).toBe(true);
+    const computerOnDesktop = uses(["octant_request_secret", "octant_computer"], true, true);
+    expect(computerOnDesktop("computer-type-secret")).toBe(false);
   });
 });
 

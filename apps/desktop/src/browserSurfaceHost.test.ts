@@ -6905,6 +6905,19 @@ describe("the native execution owner boundary", () => {
       });
       expect(ready).toEqual({ status: "ready" });
       expect(surfaceView.webContents.debugger.sendCommand).not.toHaveBeenCalled();
+
+      // typeSecret re-verifies the credential field before typing and refuses non-credential targets.
+      vi.mocked(surfaceView.webContents.executeJavaScriptInIsolatedWorld).mockResolvedValueOnce(
+        "not-editable",
+      );
+      const nonCredential = await host.typeSecret(contextId, {
+        target: "#comment",
+        value: "top-secret",
+        expectedOrigin: "https://approved.example",
+        requireCredentialField: true,
+      });
+      expect(nonCredential).toMatchObject({ status: "refused", reason: "not-editable" });
+      expect(surfaceView.webContents.debugger.sendCommand).not.toHaveBeenCalled();
     } finally {
       await host.closeAll();
     }

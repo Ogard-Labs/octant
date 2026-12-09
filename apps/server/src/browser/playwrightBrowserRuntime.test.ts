@@ -2556,4 +2556,82 @@ describe("headless scoped page script inspection", () => {
     expect(fill).not.toHaveBeenCalled();
     await f.runtime.closeAll();
   });
+
+  it("restricts masked type-secret targets to password or credential-autocomplete inputs while allowing non-secret inputs", async () => {
+    const f = harness();
+    const signal = new AbortController().signal;
+    await f.runtime.createContext(firstId, policy, signal);
+    const page = f.pages[0];
+    if (page === undefined) throw new Error("No page");
+    await page.goto("https://example.com/login");
+    let tagName = "TEXTAREA";
+    let typeAttr: string | null = null;
+    let autocompleteAttr: string | null = null;
+    const fill = vi.fn(async () => undefined);
+    page.fill = fill;
+    page.locator = vi.fn(
+      () =>
+        ({
+          evaluate: vi.fn(async (fn: (el: Element) => unknown) =>
+            fn({
+              tagName,
+              getAttribute: (name: string) =>
+                name === "type" ? typeAttr : name === "autocomplete" ? autocompleteAttr : null,
+              hasAttribute: () => false,
+            } as unknown as Element),
+          ),
+        }) as never,
+    );
+
+    // Masked secret refuses textarea, search input, and plain text input.
+    for (const candidate of [
+      { tag: "TEXTAREA", type: null, autocomplete: null },
+      { tag: "DIV", type: null, autocomplete: null },
+      { tag: "INPUT", type: "search", autocomplete: null },
+      { tag: "INPUT", type: "text", autocomplete: null },
+    ]) {
+      tagName = candidate.tag;
+      typeAttr = candidate.type;
+      autocompleteAttr = candidate.autocomplete;
+      expect(
+        await f.runtime.inspectSecretTarget(
+          firstId,
+          { target: "#field", expectedOrigin: "https://example.com", requireCredentialField: true },
+          signal,
+        ),
+      ).toMatchObject({ status: "refused", reason: "not-editable" });
+    }
+
+    // Masked secret accepts password input and one-time-code autocomplete input.
+    tagName = "INPUT";
+    typeAttr = "text";
+    autocompleteAttr = "one-time-code";
+    expect(
+      await f.runtime.inspectSecretTarget(
+        firstId,
+        { target: "#otp", expectedOrigin: "https://example.com", requireCredentialField: true },
+        signal,
+      ),
+    ).toEqual({ status: "ready" });
+
+    // Non-secret field (e.g., email) allows email input, still refuses textarea.
+    typeAttr = "email";
+    autocompleteAttr = null;
+    expect(
+      await f.runtime.inspectSecretTarget(
+        firstId,
+        { target: "#email", expectedOrigin: "https://example.com", requireCredentialField: false },
+        signal,
+      ),
+    ).toEqual({ status: "ready" });
+    tagName = "TEXTAREA";
+    expect(
+      await f.runtime.inspectSecretTarget(
+        firstId,
+        { target: "#bio", expectedOrigin: "https://example.com", requireCredentialField: false },
+        signal,
+      ),
+    ).toMatchObject({ status: "refused", reason: "not-editable" });
+    await f.runtime.closeAll();
+  });
 });

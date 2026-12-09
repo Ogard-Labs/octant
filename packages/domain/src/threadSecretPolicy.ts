@@ -56,6 +56,8 @@ function runsCommands(mode: ThreadSecretSetting["mode"]): boolean {
 /** The lifetimes a card shows, and the one it starts on. */
 export function resolveThreadSecretOffer(
   input: ThreadSecretSetting & {
+    /** How the secret will be delivered. A handle defaults to this turn. */
+    readonly delivery?: ThreadSecretRequestedDelivery | undefined;
     /** What the person chose the last time this name was asked for. */
     readonly lastLifetime?: ThreadSecretLifetime | undefined;
   },
@@ -66,7 +68,7 @@ export function resolveThreadSecretOffer(
       kindKeeps(input.kind, lifetime) && !(input.strict && NOT_UNDER_STRICT.has(lifetime)),
   );
   const last = input.lastLifetime;
-  const first = input.strict ? "this-turn" : "24-hours";
+  const first = input.strict || input.delivery === "handle" ? "this-turn" : "24-hours";
   return {
     status: "offered",
     lifetimes,

@@ -2124,15 +2124,17 @@ export function wireWork(deps: WorkDependencies) {
                   workTurnToolLevel(
                     runningWorkTurns.get(String(input.thread.id))?.access ?? input.thread.access,
                   ).posture,
-                // A signing secret goes to a routine proposal, which a routine's own turn never makes.
+                // Each handle consumer accepts only its own purpose.
                 hasHandleConsumer: (purpose) =>
+                  purpose !== undefined &&
                   threadSecretFacts.service.hasConsumer(purpose) &&
                   (purpose === "webhook-signing-secret"
                     ? input.routineRun === undefined && !isRoutineHostScope(input.windowId)
-                    : (privateBrowser !== undefined &&
+                    : purpose === "browser-type-secret"
+                      ? privateBrowser !== undefined &&
                         input.routineRun === undefined &&
-                        !isRoutineHostScope(input.windowId)) ||
-                      computer !== undefined),
+                        !isRoutineHostScope(input.windowId)
+                      : computer !== undefined),
               }),
             });
         if (

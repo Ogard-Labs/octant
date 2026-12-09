@@ -1425,6 +1425,8 @@ const BROWSER_SECRET_FAILURE_MESSAGES: Readonly<Record<string, string>> = {
   unavailable: "Typing a thread secret is unavailable right now.",
   unauthorized: "This turn is no longer authorized to use that secret.",
   cancelled: "Typing the secret was cancelled.",
+  "other-purpose": "That secret handle was requested for another tool, not Octant Browser.",
+  "origin-mismatch": "That secret handle is bound to another site. Ask for it on this site.",
 };
 
 /**
@@ -1440,7 +1442,10 @@ export async function typeBrowserSecret(input: {
   readonly handle: string;
   readonly origin: string;
   readonly requiresApproval: () => boolean;
-  readonly preflight?: (signal: AbortSignal) => Promise<
+  readonly preflight?: (
+    signal: AbortSignal,
+    requireCredentialField: boolean,
+  ) => Promise<
     | { readonly status: "ready" }
     | {
         readonly status: "refused";
@@ -1453,6 +1458,7 @@ export async function typeBrowserSecret(input: {
     value: string,
     signal: AbortSignal,
     admit: () => boolean,
+    requireCredentialField: boolean,
   ) => Promise<
     | {
         readonly status: "typed";
@@ -1476,6 +1482,7 @@ export async function typeBrowserSecret(input: {
     consumerId: BROWSER_SECRET_CONSUMER.id,
     caller: input.caller,
     handle: input.handle,
+    origin: input.origin,
     signal: secretSignal,
   });
   if (inspected.status === "refused") {
@@ -1490,7 +1497,7 @@ export async function typeBrowserSecret(input: {
     };
   }
   if (input.preflight !== undefined) {
-    const checked = await input.preflight(secretSignal);
+    const checked = await input.preflight(secretSignal, inspected.secret);
     if (checked.status === "refused") {
       return {
         result: {
@@ -1528,6 +1535,7 @@ export async function typeBrowserSecret(input: {
     consumerId: BROWSER_SECRET_CONSUMER.id,
     caller: input.caller,
     handle: input.handle,
+    origin: input.origin,
     signal: secretSignal,
   });
   if (redeemed.status === "refused") {
@@ -1555,7 +1563,7 @@ export async function typeBrowserSecret(input: {
         isError: true,
       };
     }
-    const typed = await input.type(redeemed.value, secretSignal, admit);
+    const typed = await input.type(redeemed.value, secretSignal, admit, redeemed.secret);
     if (typed.status === "typed") {
       return {
         result: {

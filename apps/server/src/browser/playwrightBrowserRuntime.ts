@@ -1292,7 +1292,12 @@ export class PlaywrightBrowserRuntime implements BrowserRuntimePort {
         message: "The target element could not be found.",
       };
     }
-    const editable = await editableSecretTarget(target.document, target.selector);
+    const requireCredentialField = request.requireCredentialField !== false;
+    const editable = await editableSecretTarget(
+      target.document,
+      target.selector,
+      requireCredentialField,
+    );
     if (editable === "not-found") {
       return {
         status: "refused",
@@ -1304,7 +1309,9 @@ export class PlaywrightBrowserRuntime implements BrowserRuntimePort {
       return {
         status: "refused",
         reason: "not-editable",
-        message: "The target is not an editable text or credential field.",
+        message: requireCredentialField
+          ? "The target is not a password or credential input field."
+          : "The target is not an editable input field.",
       };
     }
     if (signal.aborted) {
@@ -2990,13 +2997,17 @@ function secretTargetOriginRefusal(
 async function editableSecretTarget(
   document: PlaywrightDocumentPort,
   selector: string,
+  requireCredentialField = true,
 ): Promise<"editable" | "not-editable" | "not-found"> {
   try {
     const locator = document.locator(selector);
-    const editable = await (
+    const kind = await (
       locator as { readonly evaluate: <T>(fn: (el: Element) => T) => Promise<T> }
-    ).evaluate((element: Element): boolean => {
+    ).evaluate((element: Element): "credential" | "input" | "not-editable" => {
       const tag = element.tagName.toLowerCase();
+      if (tag !== "input" || element.hasAttribute("disabled") || element.hasAttribute("readonly")) {
+        return "not-editable";
+      }
       const nonTextTypes = new Set([
         "hidden",
         "submit",
@@ -3010,20 +3021,31 @@ async function editableSecretTarget(
         "color",
       ]);
       const type = (element.getAttribute("type") ?? "").toLowerCase();
-      const contentEditable = (element.getAttribute("contenteditable") ?? "false").toLowerCase();
-      if (tag === "input") {
-        return (
-          !nonTextTypes.has(type === "" ? "text" : type) &&
-          !element.hasAttribute("disabled") &&
-          !element.hasAttribute("readonly")
-        );
+      const normalizedType = type === "" ? "text" : type;
+      if (nonTextTypes.has(normalizedType)) return "not-editable";
+      if (normalizedType === "password") return "credential";
+      const credentialAutocomplete = new Set([
+        "current-password",
+        "new-password",
+        "one-time-code",
+        "cc-number",
+        "cc-csc",
+      ]);
+      const tokens = (element.getAttribute("autocomplete") ?? "")
+        .toLowerCase()
+        .split(/\s+/)
+        .filter(Boolean);
+      if (
+        (normalizedType === "text" || normalizedType === "tel" || normalizedType === "number") &&
+        tokens.some((token) => credentialAutocomplete.has(token))
+      ) {
+        return "credential";
       }
-      if (tag === "textarea") {
-        return !element.hasAttribute("disabled") && !element.hasAttribute("readonly");
-      }
-      return contentEditable !== "false" && !element.hasAttribute("disabled");
+      return "input";
     });
-    return editable ? "editable" : "not-editable";
+    if (kind === "credential") return "editable";
+    if (kind === "input" && !requireCredentialField) return "editable";
+    return "not-editable";
   } catch {
     return "not-found";
   }

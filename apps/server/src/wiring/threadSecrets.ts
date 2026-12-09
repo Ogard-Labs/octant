@@ -235,6 +235,9 @@ export interface ThreadSecretTurnFacts {
   readonly keepsSandbox: (threadId: string) => boolean;
   readonly isHarnessProvider: (providerInstanceId: CodeThread["providerInstanceId"]) => boolean;
   readonly windowCurrent: (windowId: WindowId) => boolean;
+  readonly browserOrigin?:
+    | ((windowId: WindowId, threadId: string) => string | undefined)
+    | undefined;
   readonly platform?: NodeJS.Platform;
 }
 
@@ -280,11 +283,12 @@ export function codeThreadUsesHandle(input: {
   readonly spendsWebhookHandle: boolean;
 }): (purpose: ThreadSecretPurpose | undefined) => boolean {
   return (purpose) => {
-    if (!input.service.hasConsumer(purpose)) return false;
+    if (purpose === undefined || !input.service.hasConsumer(purpose)) return false;
     const allows = (tool: string) => isToolAllowedByAllowlist(input.toolConstraints(), tool);
     if (purpose === "webhook-signing-secret")
       return input.spendsWebhookHandle && allows("octant_propose_routine");
-    return allows("octant_browser") || (!input.desktopBound && allows("octant_computer"));
+    if (purpose === "browser-type-secret") return allows("octant_browser");
+    return !input.desktopBound && allows("octant_computer");
   };
 }
 
@@ -343,6 +347,9 @@ export function codeThreadSecrets(
                 commandsConfined: commandsConfined(facts, now, now.executionPolicy),
               };
         },
+        ...(facts.browserOrigin === undefined
+          ? {}
+          : { browserOrigin: () => facts.browserOrigin?.(windowId, threadId) }),
         signal: lifetime.signal,
       },
       ...(composition === undefined || cwd === undefined
@@ -435,6 +442,9 @@ export function workThreadSecrets(
                 commandsConfined: commandsConfined(facts, now, posture),
               };
         },
+        ...(facts.browserOrigin === undefined
+          ? {}
+          : { browserOrigin: () => facts.browserOrigin?.(windowId, threadId) }),
         signal: lifetime.signal,
       },
       ...(composition === undefined || cwd === undefined

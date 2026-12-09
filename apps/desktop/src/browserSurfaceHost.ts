@@ -4255,6 +4255,7 @@ export function createBrowserSurfaceHost(options: BrowserSurfaceHostOptions) {
         readonly target: string;
         readonly expected?: { readonly role: string; readonly name: string; readonly url: string };
         readonly expectedOrigin?: string;
+        readonly requireCredentialField?: boolean;
       },
       signal?: AbortSignal,
     ): Promise<
@@ -4308,16 +4309,20 @@ export function createBrowserSurfaceHost(options: BrowserSurfaceHostOptions) {
             message: "The target element could not be verified.",
           };
         }
+        const requireCredentialField = request.requireCredentialField !== false;
         const editable = await inspectSecretField(
           contentsView(owned),
           owned.policy,
           request.target,
+          requireCredentialField,
         );
         if (editable === "not-editable") {
           return {
             status: "refused",
             reason: "not-editable",
-            message: "The target is not an editable text or credential field.",
+            message: requireCredentialField
+              ? "The target is not a password or credential input field."
+              : "The target is not an editable input field.",
           };
         }
         if (editable === "not-found") {
@@ -4346,6 +4351,7 @@ export function createBrowserSurfaceHost(options: BrowserSurfaceHostOptions) {
         readonly clear?: boolean;
         readonly expected?: { readonly role: string; readonly name: string; readonly url: string };
         readonly expectedOrigin?: string;
+        readonly requireCredentialField?: boolean;
       },
       signal?: AbortSignal,
     ): Promise<
@@ -4401,6 +4407,29 @@ export function createBrowserSurfaceHost(options: BrowserSurfaceHostOptions) {
               status: "refused",
               reason: "not-found",
               message: "The target element could not be verified.",
+            };
+          }
+          const requireCredentialField = request.requireCredentialField !== false;
+          const editable = await inspectSecretField(
+            contentsView(owned),
+            owned.policy,
+            request.target,
+            requireCredentialField,
+          );
+          if (editable === "not-editable") {
+            return {
+              status: "refused",
+              reason: "not-editable",
+              message: requireCredentialField
+                ? "The target is not a password or credential input field."
+                : "The target is not an editable input field.",
+            };
+          }
+          if (editable === "not-found") {
+            return {
+              status: "refused",
+              reason: "not-found",
+              message: "The target element could not be found or is not visible.",
             };
           }
           checkObservation();
@@ -5790,18 +5819,36 @@ async function inspectSecretField(
   view: BrowserSurfaceViewPort,
   policy: BrowserContextPolicy,
   selector: string,
+  requireCredentialField = true,
 ): Promise<"editable" | "not-editable" | "not-found"> {
   const nonTextTypes = JSON.stringify(BROWSER_NON_TEXT_INPUT_TYPES);
+  const credentialAutocomplete = JSON.stringify([
+    "current-password",
+    "new-password",
+    "one-time-code",
+    "cc-number",
+    "cc-csc",
+  ]);
+  const credentialOnly = requireCredentialField ? "true" : "false";
   try {
     const verdict = await inTargetDocument(view, policy, selector, (target) =>
       target.run(`(() => {
         const element = ${elementExpression(target.element)};
         if (!(element instanceof Element)) return "not-found";
         const tag = element.tagName.toLowerCase();
+        if (tag !== "input" || element.hasAttribute("disabled") || element.hasAttribute("readonly")) return "not-editable";
         const nonText = new Set(${nonTextTypes});
         const inputType = (element.getAttribute("type") ?? "text").toLowerCase();
-        const isEditable = tag === "input" ? !nonText.has(inputType) && !element.hasAttribute("disabled") && !element.hasAttribute("readonly") : ((tag === "textarea" && !element.hasAttribute("disabled") && !element.hasAttribute("readonly")) || ((element.getAttribute("contenteditable") ?? "false").toLowerCase() !== "false" && !element.hasAttribute("disabled")));
-        if (!isEditable) return "not-editable";
+        if (nonText.has(inputType === "" ? "text" : inputType)) return "not-editable";
+        if (${credentialOnly}) {
+          const tokens = (element.getAttribute("autocomplete") ?? "").toLowerCase().split(/\\s+/).filter(Boolean);
+          const allowedAutocomplete = new Set(${credentialAutocomplete});
+          const isCredentialInput =
+            inputType === "password" ||
+            ((inputType === "" || inputType === "text" || inputType === "tel" || inputType === "number") &&
+              tokens.some((token) => allowedAutocomplete.has(token)));
+          if (!isCredentialInput) return "not-editable";
+        }
         const rect = element.getBoundingClientRect();
         if (rect.width < 1 || rect.height < 1) return "not-found";
         return "editable";

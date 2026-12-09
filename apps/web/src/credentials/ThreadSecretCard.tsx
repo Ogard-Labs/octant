@@ -78,6 +78,7 @@ const FAILURES: Readonly<Record<ThreadSecretFailure, string>> = {
   "lifetime-not-offered": "That time is not offered for this secret. Choose another.",
   "unsupported-mode": "This thread takes no secrets.",
   "other-purpose": "That secret was asked for another use.",
+  "origin-mismatch": "That secret is bound to another site.",
 };
 
 const NOT_A_REFERENCE = "Use a 1Password reference like op://vault/item/field.";
@@ -88,8 +89,20 @@ const UNKNOWN_OUTCOME =
   "The result is not known. What you entered was cleared and is not sent again.";
 
 /** The host's words for what a value asked for with a purpose is used for; the agent writes none of them. */
-const WEBHOOK_SIGNING_PURPOSE =
-  "Octant uses this only as a webhook endpoint's signing secret, replacing the one it has.";
+function purposeNote(card: Card): string | undefined {
+  switch (card.purpose) {
+    case "webhook-signing-secret":
+      return "Octant uses this only as a webhook endpoint's signing secret, replacing the one it has.";
+    case "browser-type-secret":
+      return card.targetOrigin === undefined
+        ? "Octant types this only into a page in Octant Browser."
+        : `Octant types this only into ${card.targetOrigin}.`;
+    case "computer-type-secret":
+      return "Octant types this only into a password field on this Mac.";
+    case undefined:
+      return undefined;
+  }
+}
 
 /** A request the person can still answer; any other has ended and is only recorded. */
 export function isWaitingSecret(card: Card): boolean {
@@ -271,9 +284,9 @@ function PendingCard({
           </div>
         )}
         {multiple ? <div className="thread-secret-card__fields">{fields}</div> : fields}
-        {card.purpose === "webhook-signing-secret" ? (
-          <p className="thread-secret-card__note">{WEBHOOK_SIGNING_PURPOSE}</p>
-        ) : null}
+        {purposeNote(card) === undefined ? null : (
+          <p className="thread-secret-card__note">{purposeNote(card)}</p>
+        )}
         {card.kind === "account-password" ? (
           <p className="thread-secret-card__warning">
             An account password unlocks this whole computer, not only what the agent asked for.

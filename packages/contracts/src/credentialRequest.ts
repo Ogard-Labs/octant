@@ -147,8 +147,9 @@ export const OCTANT_REQUEST_SECRET_TOOL = {
       },
       purpose: {
         type: "string",
-        enum: ["webhook-signing-secret"],
-        description: "Needed for octant_propose_routine's webhookSecretHandle.",
+        enum: ["browser-type-secret", "computer-type-secret", "webhook-signing-secret"],
+        description:
+          "Required for handles (and selects delivery handle): browser-type-secret (bound to active page or url origin), computer-type-secret, or webhook-signing-secret.",
       },
       clientRequestId: {
         type: "string",

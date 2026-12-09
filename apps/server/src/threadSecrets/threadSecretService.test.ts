@@ -1642,7 +1642,7 @@ describe("what an agent cannot arrange", () => {
       context.caller,
       request({ kind: "account-password", delivery: "handle" }),
     );
-    expect(card(context.service).defaultLifetime).toBe("24-hours");
+    expect(card(context.service).defaultLifetime).toBe("this-turn");
   });
 });
 
@@ -1993,5 +1993,134 @@ describe("a grant that cannot be completed", () => {
       { name: "thread-secret.granted" },
       { name: "thread-secret.revoked", cause: "delivery-failed" },
     ]);
+  });
+});
+
+describe("browser and computer handle binding", () => {
+  const browserConsumer = {
+    id: "browser",
+    label: "Browser",
+    purpose: "browser-type-secret",
+  } as const;
+  const computerConsumer = {
+    id: "octant.computer-use",
+    label: "Computer use",
+    purpose: "computer-type-secret",
+  } as const;
+
+  it("binds a browser-type-secret handle to its site origin, refuses wrong origins and other consumers, and does not reuse across sites", async () => {
+    let openOrigin: string | undefined = "https://staging.example.com";
+    const context = host();
+    const caller = { ...context.caller, browserOrigin: () => openOrigin };
+    context.service.registerConsumer(browserConsumer);
+    context.service.registerConsumer(computerConsumer);
+
+    // Refuses a url whose origin disagrees with the currently open Browser page.
+    expect(
+      await context.service.request(
+        caller,
+        request({
+          delivery: "handle",
+          purpose: "browser-type-secret",
+          url: "https://other.example.com/login",
+        }),
+      ),
+    ).toMatchObject({ status: "refused", failure: "origin-mismatch" });
+
+    // Refuses when neither an open Browser page nor a url names a site.
+    openOrigin = undefined;
+    expect(
+      await context.service.request(
+        caller,
+        request({ delivery: "handle", purpose: "browser-type-secret" }),
+      ),
+    ).toMatchObject({ status: "refused", failure: "unavailable" });
+
+    // Binds to the open Browser page's exact origin, defaults to this-turn, and shows targetOrigin on the card.
+    openOrigin = "https://staging.example.com";
+    const asked = context.service.request(
+      caller,
+      request({
+        delivery: "handle",
+        purpose: "browser-type-secret",
+        fields: [
+          { name: "EMAIL", label: "Email", secret: false },
+          { name: "PASSWORD", label: "Password", secret: true },
+        ],
+      }),
+    );
+    const pendingCard = card(context.service);
+    expect(pendingCard.targetOrigin).toBe("https://staging.example.com");
+    expect(pendingCard.defaultLifetime).toBe("this-turn");
+    expect(
+      await save(context.service, {
+        fields: [
+          { name: "EMAIL", source: "pasted", value: "person@example.com" },
+          { name: "PASSWORD", source: "pasted", value: VALUE },
+        ],
+      }),
+    ).toEqual({ status: "accepted" });
+    const saved = decodeResult(await asked);
+    if (saved.status !== "saved" || !("handles" in saved)) throw new Error("No handles.");
+    const emailHandle = saved.handles["EMAIL"] ?? "";
+    const passwordHandle = saved.handles["PASSWORD"] ?? "";
+
+    // Computer use cannot redeem a browser-type-secret handle.
+    expect(
+      context.service.inspectHandle({
+        consumerId: computerConsumer.id,
+        caller,
+        handle: passwordHandle,
+        signal: new AbortController().signal,
+      }),
+    ).toEqual({ status: "refused", failure: "other-purpose" });
+
+    // Wrong origin is refused without spending the handle.
+    expect(
+      await context.service.redeem({
+        consumerId: browserConsumer.id,
+        caller,
+        handle: passwordHandle,
+        origin: "https://evil.example.com",
+        signal: new AbortController().signal,
+      }),
+    ).toEqual({ status: "refused", failure: "origin-mismatch" });
+
+    // Matching origin exposes field secrecy and redeems cleanly.
+    expect(
+      context.service.inspectHandle({
+        consumerId: browserConsumer.id,
+        caller,
+        handle: emailHandle,
+        origin: "https://staging.example.com",
+        signal: new AbortController().signal,
+      }),
+    ).toEqual({ status: "available", label: "Email", secret: false });
+    expect(
+      await context.service.redeem({
+        consumerId: browserConsumer.id,
+        caller,
+        handle: passwordHandle,
+        origin: "https://staging.example.com",
+        signal: new AbortController().signal,
+      }),
+    ).toMatchObject({ status: "redeemed", value: VALUE, secret: true });
+
+    // Moving to another origin opens a new card instead of reusing via #stillGranted.
+    openOrigin = "https://prod.example.com";
+    const second = context.service.request(
+      caller,
+      request({
+        delivery: "handle",
+        purpose: "browser-type-secret",
+        fields: [
+          { name: "EMAIL", label: "Email", secret: false },
+          { name: "PASSWORD", label: "Password", secret: true },
+        ],
+      }),
+    );
+    expect(card(context.service).targetOrigin).toBe("https://prod.example.com");
+    context.stop.abort();
+    expect(await second).toMatchObject({ status: "cancelled" });
   });
 });

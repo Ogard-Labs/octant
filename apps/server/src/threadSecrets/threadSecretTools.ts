@@ -83,23 +83,41 @@ export function threadSecretOperations(options: {
       if (Result.isFailure(decoded)) return invalid;
       if (options.planning()) return replyRefused("plan", "Plan takes no secrets.");
       // Nobody is asked for what nothing could use. A purpose makes it a handle.
-      const { delivery, purpose } = decoded.success;
-      const handleConsumerAvailable =
+      const { delivery } = decoded.success;
+      let { purpose } = decoded.success;
+      const canUseHandle = (candidate: ThreadSecretPurpose | undefined): boolean =>
         options.hasHandleConsumer === undefined
-          ? service.hasConsumer(purpose)
-          : options.hasHandleConsumer(purpose);
-      if (
-        (delivery ?? (purpose === undefined ? "file" : "handle")) === "handle" &&
-        !handleConsumerAvailable
-      )
-        // A signing secret asked again as a file would reach the agent's commands.
-        return replyRefused(
-          "unavailable",
-          purpose === undefined
-            ? "Nothing here can use a handle. Ask again with delivery file, and use octant_credential run-with-secret."
-            : "This turn cannot set a webhook endpoint's signing secret. Ask the person to paste it in Settings › Public entrance › Webhook endpoints.",
-        );
-      const result = await service.request(caller, decoded.success, signalOf(signal));
+          ? service.hasConsumer(candidate)
+          : options.hasHandleConsumer(candidate);
+      if ((delivery ?? (purpose === undefined ? "file" : "handle")) === "handle") {
+        if (purpose === undefined && !canUseHandle(undefined)) {
+          const browserAvailable = canUseHandle("browser-type-secret");
+          const computerAvailable = canUseHandle("computer-type-secret");
+          if (browserAvailable && computerAvailable) {
+            return replyRefused(
+              "unavailable",
+              "Name purpose browser-type-secret (for octant_browser type-secret) or computer-type-secret (for octant_computer type-secret) when requesting a handle.",
+            );
+          }
+          if (browserAvailable) purpose = "browser-type-secret";
+          else if (computerAvailable) purpose = "computer-type-secret";
+        }
+        if (!canUseHandle(purpose)) {
+          // A signing secret asked again as a file would reach the agent's commands.
+          const note =
+            purpose === "webhook-signing-secret"
+              ? "This turn cannot set a webhook endpoint's signing secret. Ask the person to paste it in Settings › Public entrance › Webhook endpoints."
+              : purpose === "browser-type-secret"
+                ? "This turn cannot use octant_browser type-secret."
+                : purpose === "computer-type-secret"
+                  ? "This turn cannot use octant_computer type-secret."
+                  : "Nothing here can use a handle. Ask again with delivery file, and use octant_credential run-with-secret.";
+          return replyRefused("unavailable", note);
+        }
+      }
+      const request =
+        purpose === decoded.success.purpose ? decoded.success : { ...decoded.success, purpose };
+      const result = await service.request(caller, request, signalOf(signal));
       return requested(result);
     },
     runWithSecret: async (input, signal) => {

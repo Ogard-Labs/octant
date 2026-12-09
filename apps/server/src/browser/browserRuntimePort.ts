@@ -158,6 +158,8 @@ export interface BrowserSecretTargetCheckRequest {
   readonly expected?: NonNullable<BrowserRuntimeAction["expected"]>;
   /** Exact `http:`/`https:` origin shown on the approval card; the live page must still match it. */
   readonly expectedOrigin?: string;
+  /** Default true: masked secrets require a password or credential-autocomplete input. */
+  readonly requireCredentialField?: boolean;
 }
 
 export type BrowserSecretTargetCheckResult =
@@ -185,6 +187,8 @@ export interface BrowserSecretTypeRequest {
   readonly expected?: NonNullable<BrowserRuntimeAction["expected"]>;
   /** Exact `http:`/`https:` origin shown on the approval card; the live page must still match it. */
   readonly expectedOrigin?: string;
+  /** Default true: masked secrets require a password or credential-autocomplete input. */
+  readonly requireCredentialField?: boolean;
 }
 
 export type BrowserSecretTypeResult =

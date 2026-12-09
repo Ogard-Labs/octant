@@ -39,6 +39,13 @@ describe("the lifetimes a card offers", () => {
     expect(offer.status === "offered" && offer.lifetimes).not.toContain("remember");
   });
 
+  it("starts on This turn for a handle even outside Strict", () => {
+    expect(resolveThreadSecretOffer({ ...open, delivery: "handle" })).toMatchObject({
+      status: "offered",
+      defaultLifetime: "this-turn",
+    });
+  });
+
   it("starts on the person's last choice for the name", () => {
     expect(resolveThreadSecretOffer({ ...open, lastLifetime: "1-hour" })).toMatchObject({
       defaultLifetime: "1-hour",

@@ -3053,7 +3053,7 @@ async function browserToolOne(
       ...(inspectSecretTarget === undefined
         ? {}
         : {
-            preflight: (secretSignal: AbortSignal) =>
+            preflight: (secretSignal: AbortSignal, requireCredentialField: boolean) =>
               inspectSecretTarget({
                 windowId: options.windowId,
                 threadId,
@@ -3061,6 +3061,7 @@ async function browserToolOne(
                 ...(input.ref === undefined ? {} : { ref: input.ref }),
                 ...(input.selector === undefined ? {} : { selector: input.selector }),
                 expectedOrigin: secretOrigin,
+                requireCredentialField,
                 ...(input.expectedObservationRevision === undefined
                   ? {}
                   : { expectedObservationRevision: input.expectedObservationRevision }),
@@ -3079,7 +3080,7 @@ async function browserToolOne(
             ...(askSignal === undefined ? {} : { signal: askSignal }),
           }),
         ),
-      type: (value, secretSignal, admit) =>
+      type: (value, secretSignal, admit, requireCredentialField) =>
         typeSecret({
           windowId: options.windowId,
           threadId,
@@ -3089,6 +3090,7 @@ async function browserToolOne(
           value,
           ...(input.clear === undefined ? {} : { clear: input.clear }),
           expectedOrigin: secretOrigin,
+          requireCredentialField,
           ...(input.expectedObservationRevision === undefined
             ? {}
             : { expectedObservationRevision: input.expectedObservationRevision }),

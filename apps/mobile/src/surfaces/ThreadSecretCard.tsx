@@ -43,6 +43,7 @@ const FAILURES: Readonly<Partial<Record<ThreadSecretFailure, string>>> = {
   "refused-by-strict": "Strict does not allow that. Choose a shorter time.",
   "lifetime-not-offered": "That time is not offered for this secret. Choose another.",
   missing: "Nothing was found there. Enter the value.",
+  "origin-mismatch": "That secret is bound to another site.",
 };
 
 export interface ThreadSecretCardsProps {
@@ -183,6 +184,14 @@ function SecretCard(
       {card.purpose === "webhook-signing-secret" ? (
         // The host's words, not the agent's.
         <Text style={caption}>{MOBILE_COPY.webhookSigningPurpose}</Text>
+      ) : card.purpose === "browser-type-secret" ? (
+        <Text style={caption}>
+          {card.targetOrigin === undefined
+            ? "Octant types this only into a page in Octant Browser."
+            : `Octant types this only into ${card.targetOrigin}.`}
+        </Text>
+      ) : card.purpose === "computer-type-secret" ? (
+        <Text style={caption}>Octant types this only into a password field on this Mac.</Text>
       ) : null}
       {url === undefined ? null : (
         <Pressable

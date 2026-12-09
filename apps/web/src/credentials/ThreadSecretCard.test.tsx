@@ -471,4 +471,38 @@ describe("how a secret card ends", () => {
     expect(screen.queryByRole("button")).not.toBeInTheDocument();
     expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
   });
+
+  it("shows the host-resolved target origin on a browser-type-secret card and purpose copy for computer use", () => {
+    const { rerender } = render(
+      <ThreadSecretCard
+        card={{
+          ...card,
+          delivery: "handle",
+          purpose: "browser-type-secret",
+          targetOrigin: "https://staging.example.com",
+          defaultLifetime: "this-turn",
+        }}
+        answer={async () => ({ status: "accepted" })}
+      />,
+    );
+    expect(
+      screen.getByText("Octant types this only into https://staging.example.com."),
+    ).toBeInTheDocument();
+
+    rerender(
+      <ThreadSecretCard
+        card={{
+          ...card,
+          id: "00000000-0000-4000-8000-000000000099",
+          delivery: "handle",
+          purpose: "computer-type-secret",
+          defaultLifetime: "this-turn",
+        }}
+        answer={async () => ({ status: "accepted" })}
+      />,
+    );
+    expect(
+      screen.getByText("Octant types this only into a password field on this Mac."),
+    ).toBeInTheDocument();
+  });
 });
