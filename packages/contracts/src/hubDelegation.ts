@@ -4,6 +4,7 @@ import { AuditActingPrincipal } from "./auditEvents";
 import {
   DelegatedAuthority,
   DelegatingThreadReference,
+  DelegationModelChoice,
   DelegationRequestId,
   DelegationResult,
   HubMemberId,
@@ -193,6 +194,7 @@ export const DelegationStartCommand = Schema.Struct({
   projectId: ProjectId,
   task: bounded(32_768),
   authority: DelegatedAuthority,
+  model: Schema.optional(DelegationModelChoice),
 });
 export type DelegationStartCommand = typeof DelegationStartCommand.Type;
 
@@ -245,6 +247,12 @@ export const DelegationProjectListing = Schema.Struct({
       projectId: ProjectId,
       name: Schema.String.check(Schema.isMaxLength(200)),
       modes: Schema.Array(PeerDelegationMode).check(Schema.isMinLength(1)),
+      /**
+       * Set only when the request named the sender's repository and this Code
+       * Project's checkout shares one of its remotes, so a helper with no
+       * named Project goes to the one bound to the same repository.
+       */
+      sameRepository: Schema.optional(Schema.Literal(true)),
     }),
   ).check(Schema.isMaxLength(500)),
   /** False once the member's person stopped accepting delegated work; it then lists no Projects. */
@@ -255,6 +263,20 @@ export const DelegationProjectListing = Schema.Struct({
 export type DelegationProjectListing = typeof DelegationProjectListing.Type;
 export const decodeDelegationProjectListing = Schema.decodeUnknownSync(
   DelegationProjectListing,
+  STRICT_DECODE_OPTIONS,
+);
+
+/**
+ * What a sender asks the Project list for. An older member reads no body
+ * here, so the remotes only ever add `sameRepository` for a sender that sent
+ * them.
+ */
+export const DelegationProjectsRequest = Schema.Struct({
+  repositoryRemotes: Schema.optional(Schema.Array(bounded(2_048)).check(Schema.isMaxLength(16))),
+});
+export type DelegationProjectsRequest = typeof DelegationProjectsRequest.Type;
+export const decodeDelegationProjectsRequest = Schema.decodeUnknownSync(
+  DelegationProjectsRequest,
   STRICT_DECODE_OPTIONS,
 );
 

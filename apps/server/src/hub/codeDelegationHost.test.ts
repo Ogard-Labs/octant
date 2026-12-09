@@ -45,6 +45,7 @@ function fixture(
   project: CodeDelegationProjectFacts | undefined = codeProject(),
   repository: { readonly name: string | undefined } = { name: "acme/widget" },
   helperRunRefusal: CodeDelegationServices["helperRunRefusal"] = () => undefined,
+  extra: Partial<CodeDelegationServices> = {},
 ) {
   let next = 0;
   const createThread = vi.fn<CodeDelegationServices["createThread"]>(async () => ({
@@ -62,6 +63,7 @@ function fixture(
     readTurn: async () => undefined,
     cancelTurn: async () => "already-finished",
     uuid: () => `00000000-0000-4000-8000-00000000000${++next}`,
+    ...extra,
   });
   return { host, createThread, startTurn };
 }
@@ -98,7 +100,7 @@ describe("a delegated Code thread", () => {
         cancelTurn: async () => "already-finished",
         readThread: async () => ({
           checkoutId: "checkout-1",
-          asksFirst: true,
+          level: "approval-gated",
           latestOperationId: "turn-1",
           latestActive: false,
           providerInstanceId: "provider-1",
@@ -111,6 +113,7 @@ describe("a delegated Code thread", () => {
         threadId: "33333333-3333-4333-8333-333333333333",
         turnId: "turn-1",
         message: "Now the April notes.",
+        authority: { mode: "code", posture: "approval-gated" },
         sender,
         admissionCurrent: () => true,
         roomForTurn: async () => true,
@@ -125,15 +128,20 @@ describe("a delegated Code thread", () => {
     }
   });
 
-  it("is offered only in a Code Project its person marked, and never above asking first", () => {
+  it("is offered in every active Code Project up to Full access, and only asking first under Strict", () => {
     expect(fixture().host.projectAuthority(PROJECT)).toEqual({
       projectId: PROJECT,
       modes: ["code"],
-      ceiling: "approval-gated",
+      ceiling: "full-access",
     });
     expect(
       fixture(codeProject({ delegatedCode: undefined })).host.projectAuthority(PROJECT),
-    ).toBeUndefined();
+    ).toMatchObject({ modes: ["code"] });
+    expect(
+      fixture(codeProject(), { name: "acme/widget" }, () => undefined, {
+        strict: () => true,
+      }).host.projectAuthority(PROJECT),
+    ).toMatchObject({ ceiling: "approval-gated" });
     expect(
       fixture(codeProject({ lifecycle: "archived" })).host.projectAuthority(PROJECT),
     ).toBeUndefined();
@@ -172,17 +180,79 @@ describe("a delegated Code thread", () => {
     );
   });
 
-  it("refuses an unmarked Project, a Full access or Plan request, and a named profile before creating anything", async () => {
+  it("delivers the branch itself in an unmarked Project, from its default remote and base branch", async () => {
+    const { host, createThread } = fixture(
+      codeProject({ delegatedCode: undefined }),
+      { name: "acme/widget" },
+      () => undefined,
+      { defaultDelivery: async () => ({ remoteName: "upstream", baseBranch: "trunk" }) },
+    );
+    expect(await start(host)).toMatchObject({ status: "started" });
+    expect(createThread.mock.calls[0]?.[0]).toMatchObject({
+      deliveryTarget: {
+        branchIntent: delegatedCodeBranch(REQUEST, "Fix the flaky login test"),
+        remoteName: "upstream",
+        proposedBaseRepository: String(PROJECT),
+        proposedBaseBranch: "trunk",
+        outcomeKind: "local-implementation",
+      },
+      sourceBranch: "trunk",
+    });
+  });
+
+  it("runs at the level the grant allowed and on this host's provider of the named kind", async () => {
+    const { host, createThread } = fixture(
+      codeProject(),
+      { name: "acme/widget" },
+      () => undefined,
+      {
+        chooseProvider: () => ({
+          providerInstanceId: "provider-2",
+          modelId: "model-b",
+          modelOptionValues: { effort: "high" },
+        }),
+      },
+    );
+    await start(host, { authority: { mode: "code", posture: "auto" } });
+    expect(createThread.mock.calls[0]?.[0]).toMatchObject({
+      executionPolicy: "approval-gated",
+      autoApprove: true,
+      providerInstanceId: "provider-1",
+    });
+    await host.startThread({
+      requestId: REQUEST,
+      senderName: "Studio",
+      projectId: PROJECT,
+      task: "Fix the flaky login test",
+      authority: { mode: "code", posture: "plan" },
+      model: { providerKind: "claude", modelId: "model-b", reasoning: "high" },
+      admissionCurrent: () => true,
+    });
+    expect(createThread.mock.calls[1]?.[0]).toMatchObject({
+      executionPolicy: "plan",
+      providerInstanceId: "provider-2",
+      modelId: "model-b",
+      modelOptionValues: { effort: "high" },
+    });
+  });
+
+  it("refuses an unmarked Project with no default remote, a model no provider here may run, and a named profile before creating anything", async () => {
     const unmarked = fixture(codeProject({ delegatedCode: undefined }));
     expect(await start(unmarked.host)).toEqual({ status: "refused", kind: "project-unavailable" });
-    const marked = fixture();
-    expect(
-      await start(marked.host, { authority: { mode: "code", posture: "full-access" } }),
-    ).toEqual({ status: "refused", kind: "posture-unavailable" });
-    expect(await start(marked.host, { authority: { mode: "code", posture: "plan" } })).toEqual({
-      status: "refused",
-      kind: "posture-unavailable",
+    const marked = fixture(codeProject(), { name: "acme/widget" }, () => undefined, {
+      chooseProvider: () => undefined,
     });
+    expect(
+      await marked.host.startThread({
+        requestId: REQUEST,
+        senderName: "Studio",
+        projectId: PROJECT,
+        task: "Fix the flaky login test",
+        authority: CODE,
+        model: { providerKind: "claude", modelId: "model-z" },
+        admissionCurrent: () => true,
+      }),
+    ).toEqual({ status: "refused", kind: "provider-unavailable" });
     expect(
       await start(marked.host, {
         authority: {

@@ -184,8 +184,13 @@ describe("the Work thread a delegation becomes on the receiving spoke", () => {
     expect(providerRuns).toBe(0);
   });
 
-  it("offers a Work Project only Work, and a Code Project no mode, so the clamp refuses Code", () => {
+  it("offers a Work Project only Work, up to Full access, and only asking first under Strict", () => {
     expect(services().host.projectAuthority(PROJECT)).toEqual({
+      projectId: PROJECT,
+      modes: ["work"],
+      ceiling: "full-access",
+    });
+    expect(services({ strict: () => true }).host.projectAuthority(PROJECT)).toEqual({
       projectId: PROJECT,
       modes: ["work"],
       ceiling: "approval-gated",
@@ -201,12 +206,48 @@ describe("the Work thread a delegation becomes on the receiving spoke", () => {
     ).toBeUndefined();
   });
 
-  it("refuses what Work cannot run: a read-only posture, a named profile, a Code request, or no default provider", async () => {
-    const { host, executed } = services();
+  it("runs at the level the grant allowed, on this host's provider of the kind the sender named", async () => {
+    const choices: unknown[] = [];
+    const { host, executed, firstTurns } = services({
+      chooseProvider: (_projectId, choice) => {
+        choices.push(choice);
+        return {
+          providerInstanceId: "abababab-abab-4bab-8bab-abababababab",
+          modelId: "model-b",
+          modelOptionValues: { effort: "high" },
+        };
+      },
+    });
+
+    const started = await host.startThread({
+      ...input,
+      authority: { mode: "work", posture: "auto" },
+      model: { providerKind: "claude", modelId: "model-b", reasoning: "high" },
+    });
+
+    expect(started).toMatchObject({ status: "started" });
+    expect(choices).toEqual([{ providerKind: "claude", modelId: "model-b", reasoning: "high" }]);
+    expect(executed[0]).toMatchObject({
+      kind: "create-work-thread",
+      access: "auto",
+      providerInstanceId: "abababab-abab-4bab-8bab-abababababab",
+      modelId: "model-b",
+      modelOptionValues: { effort: "high" },
+    });
+    expect(firstTurns[0]?.options).toMatchObject({ accessCeiling: "auto" });
+
+    const plan = services();
+    await plan.host.startThread({ ...input, authority: { mode: "work", posture: "plan" } });
+    expect(plan.executed[0]).toMatchObject({ access: "plan" });
+    expect(plan.firstTurns[0]?.options).toMatchObject({ accessCeiling: "plan" });
+  });
+
+  it("refuses what Work cannot run: a named profile, a Code request, a model no provider here may run, or no default provider", async () => {
+    const { host, executed } = services({ chooseProvider: () => undefined });
 
     expect(
-      await host.startThread({ ...input, authority: { mode: "work", posture: "plan" } }),
-    ).toEqual({ status: "refused", kind: "posture-unavailable" });
+      await host.startThread({ ...input, model: { providerKind: "claude", modelId: "model-z" } }),
+    ).toEqual({ status: "refused", kind: "provider-unavailable" });
     expect(
       await host.startThread({
         ...input,
@@ -399,6 +440,7 @@ describe("the Work thread a delegation becomes on the receiving spoke", () => {
       threadId: THREAD,
       turnId: DELEGATED_TURN,
       message: "Now the April notes.",
+      authority: { mode: "work", posture: "approval-gated" } as const,
       sender,
       admissionCurrent: () => true,
       roomForTurn: async () => true,

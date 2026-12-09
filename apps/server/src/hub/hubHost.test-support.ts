@@ -404,6 +404,11 @@ export async function startHubTestHost(input: {
     readonly projectId: ProjectId;
     readonly name: string;
   }>;
+  /** Whether a Project here shares a repository with a member's remotes. */
+  readonly delegationSharesRepository?: (
+    projectId: ProjectId,
+    repositoryRemotes: ReadonlyArray<string>,
+  ) => Promise<boolean>;
   /** The threads this host can send and receive in a move; absent, it holds none. */
   readonly threadMoveHosts?: {
     readonly source: ThreadMoveSourceHost;
@@ -1170,6 +1175,9 @@ export async function startHubTestHost(input: {
       currentPeer: (memberId) => spoke.currentPeer(memberId),
       host: input.delegationHost ?? NO_DELEGATION_HOST,
       ...(input.delegationProjects === undefined ? {} : { projects: input.delegationProjects }),
+      ...(input.delegationSharesRepository === undefined
+        ? {}
+        : { sharesRepository: input.delegationSharesRepository }),
       ...(input.delegationRequests === undefined ? {} : { requests: input.delegationRequests }),
       load: () => "busy",
       state: delegationState,

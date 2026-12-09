@@ -1,19 +1,25 @@
-// The receiving spoke's delegation host for Code (hub and spokes, decision
-// H25): a managed Code thread in a Code Project whose person marked it as
-// taking delegated Code work, on a branch of its own named from the request,
-// approval-gated, and marked as having read outside content from its first
-// turn, because its task is another member's text. The delivery target is the
-// one the person confirmed with the mark; nothing in the request can change it.
+// The receiving spoke's delegation host for Code: a managed Code thread in a
+// Code Project, on a branch of its own named from the request, at the level the
+// sender's grant here allows, and marked as having read outside content from
+// its first turn, because its task is another member's text. A Project its
+// person marked keeps the delivery target confirmed with the mark; any other
+// Code Project delivers the branch itself, started from its default remote
+// and base branch. Nothing in the request can change either.
 
 import { randomUUID } from "node:crypto";
-import type {
-  CodeProjectDelegatedCode,
-  DelegationRequestId,
-  EventActor,
-  Project,
-  ProjectId,
+import {
+  UtcTimestamp,
+  type CodeProjectDelegatedCode,
+  type DelegatedAuthority,
+  type DelegationModelChoice,
+  type DelegationRequestId,
+  type EventActor,
+  type Project,
+  type ProjectId,
 } from "@octant/contracts";
-import type { DelegationProjectAuthority } from "@octant/domain";
+import { delegationPostureWithin, type DelegationProjectAuthority } from "@octant/domain";
+import { Schema } from "effect";
+import type { ChosenProvider } from "./workDelegationHost";
 import type {
   ChildReading,
   ContinuedThread,
@@ -23,6 +29,7 @@ import type {
 
 const MAX_TITLE = 80;
 const MAX_SLUG = 40;
+const decodeTimestamp = Schema.decodeUnknownSync(UtcTimestamp);
 
 /** What the host reads of a Project; a full `Project` has it. */
 export interface CodeDelegationProjectFacts {
@@ -48,6 +55,26 @@ export interface CodeDelegationServices {
    * provider it would run on is checked before any thread or worktree exists.
    */
   readonly helperRunRefusal: (providerInstanceId: string) => string | undefined;
+  /**
+   * This host's provider of the kind the sender named, at the model it named
+   * or the first the Project's provider policy allows. Undefined when none
+   * here may run it in the Project.
+   */
+  readonly chooseProvider?: (
+    projectId: ProjectId,
+    choice: DelegationModelChoice,
+  ) => ChosenProvider | undefined;
+  /** Whether Strict is on for the Project; there a peer's work asks first at most. */
+  readonly strict?: (projectId: ProjectId) => boolean;
+  /**
+   * The remote and base branch an unmarked Code Project's new branches start
+   * from: its `origin` (else its only remote) and that remote's default
+   * branch. Undefined when the checkout names neither.
+   */
+  readonly defaultDelivery?: (
+    projectId: ProjectId,
+  ) => Promise<{ readonly remoteName: string; readonly baseBranch: string } | undefined>;
+  readonly now?: () => Date;
   /**
    * The `owner/repository` the named remote of the Project's checkout points
    * at, as a pull request names its base. Undefined when the remote is missing
@@ -86,12 +113,12 @@ export interface CodeDelegationServices {
   ) => Promise<"interrupted" | "already-finished" | "unavailable">;
   /**
    * The thread's newest turn and what a new turn on it needs: its checkout,
-   * and whether it still runs ask-first, the level the delegation started it at.
+   * and the level it runs at now, which a peer's turn never runs above.
    */
   readonly readThread?: (threadId: string) => Promise<
     | {
         readonly checkoutId: string;
-        readonly asksFirst: boolean;
+        readonly level: DelegatedAuthority["posture"];
         readonly latestOperationId?: string | undefined;
         readonly latestActive: boolean;
         /** The provider the thread's latest turn ran on, which a new turn continues. */
@@ -127,35 +154,46 @@ export function delegatedCodeBranch(requestId: DelegationRequestId, task: string
   return `octant/delegated/${slug}-${String(requestId).replaceAll("-", "").slice(0, 12)}`;
 }
 
+/** The Code level a delegated authority's level stands for: Auto is asking first, reviewed. */
+function codeLevelOf(posture: DelegatedAuthority["posture"]): {
+  readonly executionPolicy: "plan" | "approval-gated" | "auto-accept-edits" | "full-access";
+  readonly autoApprove?: true;
+} {
+  return posture === "auto"
+    ? { executionPolicy: "approval-gated", autoApprove: true }
+    : { executionPolicy: posture };
+}
+
 export function createCodeDelegationHost(services: CodeDelegationServices): PeerDelegationHost {
   const uuid = services.uuid ?? randomUUID;
   return {
     projectAuthority: (projectId): DelegationProjectAuthority | undefined => {
       const project = services.readProject(projectId);
       if (project?.type !== "code" || project.lifecycle !== "active") return undefined;
-      // Only a Project its person marked takes Code from a peer, and at most
-      // asking first: Full access is never reached through delegation here.
-      if (project.delegatedCode === undefined) return undefined;
-      return { projectId, modes: ["code"], ceiling: "approval-gated" };
+      // The sender's grant sets the level; Strict here keeps it at asking first.
+      return {
+        projectId,
+        modes: ["code"],
+        ceiling: services.strict?.(projectId) === true ? "approval-gated" : "full-access",
+      };
     },
 
     startThread: async (input): Promise<StartedThread> => {
       const project = services.readProject(input.projectId);
-      const mark = project?.delegatedCode;
-      if (project?.type !== "code" || project.lifecycle !== "active" || mark === undefined) {
+      if (project?.type !== "code" || project.lifecycle !== "active") {
         return { status: "refused", kind: "project-unavailable" };
       }
       if (input.authority.mode !== "code") return { status: "refused", kind: "mode-unavailable" };
-      if (input.authority.posture !== "approval-gated") {
-        return { status: "refused", kind: "posture-unavailable" };
-      }
-      // A named provider profile is not resolved here; the thread runs on the
-      // provider this host's person ranks first for the Project.
+      // A named provider profile is not resolved here; the thread runs on this
+      // host's own providers.
       if (input.authority.profileId !== undefined) {
         return { status: "refused", kind: "provider-unavailable" };
       }
       const binding = project.bindingHistory?.at(-1);
-      const provider = services.defaultProvider(input.projectId);
+      const provider: ChosenProvider | undefined =
+        input.model === undefined
+          ? services.defaultProvider(input.projectId)
+          : services.chooseProvider?.(input.projectId, input.model);
       if (
         binding === undefined ||
         provider === undefined ||
@@ -163,6 +201,11 @@ export function createCodeDelegationHost(services: CodeDelegationServices): Peer
       ) {
         return { status: "refused", kind: "provider-unavailable" };
       }
+      // An unmarked Project delivers the branch itself, from the remote and
+      // base branch its checkout names as its default.
+      const mark: CodeProjectDelegatedCode | undefined =
+        project.delegatedCode ?? (await unmarkedDelivery(services, input.projectId));
+      if (mark === undefined) return { status: "refused", kind: "project-unavailable" };
       // A pull request names its base as `owner/repository`, so a pull-request
       // outcome needs the repository the confirmed remote points at; without
       // one the outcome could never be reached. Other outcomes keep the
@@ -188,7 +231,10 @@ export function createCodeDelegationHost(services: CodeDelegationServices): Peer
             title: titleFor(input.senderName, input.task),
             providerInstanceId: provider.providerInstanceId,
             modelId: provider.modelId,
-            executionPolicy: "approval-gated",
+            ...(provider.modelOptionValues === undefined
+              ? {}
+              : { modelOptionValues: provider.modelOptionValues }),
+            ...codeLevelOf(input.authority.posture),
             permissionPersistence: "current-session",
             deliveryTarget: {
               branchIntent: delegatedCodeBranch(input.requestId, input.task),
@@ -259,8 +305,9 @@ export function createCodeDelegationHost(services: CodeDelegationServices): Peer
       // not reopen it.
       if (thread.closed === true) return { status: "refused", kind: "thread-closed" };
       // A person here may have raised the thread's level; a peer's turn never
-      // runs above the level the delegation started it at.
-      if (!thread.asksFirst) return { status: "refused", kind: "posture-unavailable" };
+      // runs above the level the delegation was accepted at.
+      if (!delegationPostureWithin(thread.level, input.authority.posture))
+        return { status: "refused", kind: "posture-unavailable" };
       // As at the start: a person's own sign-in here never runs a peer's turn.
       if (
         thread.providerInstanceId === undefined ||
@@ -292,6 +339,21 @@ export function createCodeDelegationHost(services: CodeDelegationServices): Peer
         };
       }
     },
+  };
+}
+
+/** The delivery an unmarked Code Project gives a peer's work: the branch, from its default base. */
+async function unmarkedDelivery(
+  services: CodeDelegationServices,
+  projectId: ProjectId,
+): Promise<CodeProjectDelegatedCode | undefined> {
+  const delivery = await services.defaultDelivery?.(projectId);
+  if (delivery === undefined) return undefined;
+  return {
+    remoteName: delivery.remoteName,
+    baseBranch: delivery.baseBranch,
+    outcomeKind: "local-implementation",
+    confirmedAt: decodeTimestamp((services.now?.() ?? new Date()).toISOString()),
   };
 }
 

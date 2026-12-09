@@ -415,7 +415,11 @@ export function createCodeThreadMoveHost(options: CodeThreadMoveHostOptions): {
   return { source, destination };
 }
 
-function sharesRepository(left: ReadonlyArray<string>, right: ReadonlyArray<string>): boolean {
+/** Whether two checkouts name the same repository through any of their remotes. */
+export function sharesRepository(
+  left: ReadonlyArray<string>,
+  right: ReadonlyArray<string>,
+): boolean {
   const known = new Set(left.map(normalizeRepositoryRemote).filter((value) => value !== undefined));
   return right.some((remote) => {
     const normalized = normalizeRepositoryRemote(remote);

@@ -152,7 +152,10 @@ import { createPeerDelegationRouteHandler } from "../hub/peerDelegationRoutes";
 import { createWorkDelegationHost } from "../hub/workDelegationHost";
 import { MemberLoad } from "../hub/memberLoad";
 import { createCodeDelegationHost, delegationHostByProjectType } from "../hub/codeDelegationHost";
-import { createCodeDelegationServices } from "../hub/codeDelegationServices";
+import {
+  createCodeDelegationServices,
+  providerForDelegatedModel,
+} from "../hub/codeDelegationServices";
 import { createDelegatedThreadRequests } from "../hub/delegatedThreadRequests";
 import { turnTakesHelperQuestion } from "../agentRun/helperQuestionDeliveryService";
 import { journalThreadMessageSteered } from "../messageQueue/threadMessageSteeredRecord";
@@ -185,7 +188,7 @@ import { createOwnerPostureHost } from "../hub/ownerPostureHost";
 import { createOwnerThreadWakeHost } from "../hub/ownerThreadWakeHost";
 import { createPeerCredentialRouteHandler } from "../hub/peerCredentialRoutes";
 import { createChatThreadMoveHost } from "../hub/chatThreadMoveHost";
-import { createCodeThreadMoveHost } from "../hub/codeThreadMoveHost";
+import { createCodeThreadMoveHost, sharesRepository } from "../hub/codeThreadMoveHost";
 import { createWorkThreadMoveHost } from "../hub/workThreadMoveHost";
 import { workThreadFolderOf } from "../hub/workThreadMoveFolder";
 import { threadMoveHostsByMode } from "../hub/threadMoveHostsByMode";
@@ -211,7 +214,12 @@ import {
   readHandoverNote,
   remoteNamedFor,
 } from "../hub/codeThreadHandoverGit";
-import { branchExists, remoteFetchUrl } from "../hub/codeThreadMoveGit";
+import {
+  branchExists,
+  defaultRemoteBranch,
+  remoteFetchUrl,
+  repositoryRemotes,
+} from "../hub/codeThreadMoveGit";
 import { createThreadMoveSenders } from "../hub/threadMoveSenders";
 import { createHubMemberSenders } from "../hub/memberSenders";
 import { createPersonMemorySyncTransport } from "../personMemory/personMemorySyncTransport";
@@ -2002,6 +2010,19 @@ export function wireRemote(deps: RemoteDependencies) {
           scope: ROUTINE_HOST_SCOPE_ID,
           helperRunRefusal: (providerInstanceId) =>
             personalSignInRefusals(providerInstanceNamed(providerInstanceId))?.refusesHelperRuns,
+          chooseProvider: (projectId, choice) => {
+            const project = persistence.readProject(projectId);
+            return project === undefined
+              ? undefined
+              : providerForDelegatedModel({
+                  project,
+                  instances: persistence.readProviderInstances(),
+                  providerOrder: persistence.readProviderDefaults().providerOrder ?? [],
+                  catalogs: persistence.readProviderCatalogs?.() ?? [],
+                  choice,
+                });
+          },
+          strict: (projectId) => deps.resolveProjectStrict(String(projectId)),
           onDelegatedThreadCreated: withholdThreadFromPersonMemory,
           readThread: (threadId) => {
             let thread;
@@ -2033,6 +2054,8 @@ export function wireRemote(deps: RemoteDependencies) {
             readProviderCatalogs: () => persistence.readProviderCatalogs?.() ?? [],
             remoteUrl: remoteFetchUrl,
             admittedGithubHosts: () => deps.githubAdmittedHosts.current(),
+            defaultRemoteBranch,
+            strict: (projectId) => deps.resolveProjectStrict(String(projectId)),
             code: deps.routeCodeService,
             steer: steerDelegatedTurn("code"),
           }),
@@ -2053,6 +2076,12 @@ export function wireRemote(deps: RemoteDependencies) {
           .readProjects()
           .filter((project) => project.lifecycle === "active")
           .map((project) => ({ projectId: project.id, name: project.name })),
+      sharesRepository: async (projectId, remotes) => {
+        const project = persistence.readProject(projectId);
+        return project?.type === "code"
+          ? sharesRepository(remotes, await repositoryRemotes(project.binding.canonicalRoot))
+          : false;
+      },
       state: delegationState,
       load: () => memberLoad.level(),
       record: recordDelegation,
@@ -2191,6 +2220,11 @@ export function wireRemote(deps: RemoteDependencies) {
         enabledModes(persistence.readShellSettings()?.settings ?? defaultShellSettings()).includes(
           "work",
         ),
+      providerKindOf: (providerInstanceId) => providerInstanceNamed(providerInstanceId)?.driverKind,
+      repositoryRemotes: async (projectId) => {
+        const project = persistence.readProject(decodeProjectId(projectId));
+        return project?.type === "code" ? repositoryRemotes(project.binding.canonicalRoot) : [];
+      },
     }),
     (threadId) => peerThreadActionsJournal.startedBy(threadId),
   );

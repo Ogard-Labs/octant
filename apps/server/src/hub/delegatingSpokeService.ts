@@ -12,6 +12,7 @@ import { randomUUID } from "node:crypto";
 import {
   decodeDelegationProjectListing,
   type DelegationProjectListing,
+  type DelegationProjectsRequest,
   DelegationRequestId as DelegationRequestIdSchema,
   UtcTimestamp,
   WorkThreadId as WorkThreadIdSchema,
@@ -29,7 +30,7 @@ import {
   type DelegationStartCommand,
   type HubDelegationRecordedPayload,
   type PeerDelegationMode,
-  type PeerDelegationPosture,
+  PeerDelegationPosture,
   type RosterMember,
 } from "@octant/contracts";
 import { delegationPostureWithin } from "@octant/domain";
@@ -134,6 +135,18 @@ export type OwedDelegationResult =
       readonly outcome: "failed";
     };
 
+/** One member's answer to which of its Projects this host may delegate to. */
+export interface DelegationTargetListing {
+  readonly memberId: string;
+  readonly name: string;
+  /** False when the member did not answer just now; nothing is queued for it. */
+  readonly reachable: boolean;
+  readonly projects: DelegationProjectListing["projects"];
+  /** False when that member's person stopped accepting delegated work. */
+  readonly accepting?: boolean;
+  readonly load?: NonNullable<DelegationProjectListing["load"]>;
+}
+
 export type DelegateOutcome =
   | {
       readonly status: "delegated";
@@ -162,6 +175,8 @@ export type DelegateOutcome =
       readonly status: "refused-by-target";
       readonly httpStatus: number;
       readonly reason: string;
+      /** The level the target would take, when it refused one above its grant. */
+      readonly allowedPosture?: PeerDelegationPosture;
     };
 
 /** The result of a delegation as the parent thread receives it: data, framed and marked. */
@@ -362,6 +377,16 @@ export class DelegatingSpokeService {
     return true;
   }
 
+  /** The level a parent thread runs at now, which its helpers take unless they name one. */
+  parentLevel(input: {
+    readonly mode: PeerDelegationMode;
+    readonly threadId: string;
+    readonly windowId: string;
+  }): PeerDelegationPosture | undefined {
+    const parent = this.#options.parent.check(input);
+    return parent.status === "allowed" ? parent.ceiling : undefined;
+  }
+
   async delegate(
     command: DelegationStartCommand,
     context: { readonly windowId: string },
@@ -402,6 +427,7 @@ export class DelegatingSpokeService {
       task: command.task,
       authority: command.authority,
       delegatedFrom: delegatedFromParent(command.parent, target.self),
+      ...(command.model === undefined ? {} : { model: command.model }),
     };
     // The target may start the child and then fail to tell this host (a lost
     // answer, the 8-second timeout). The request is on file before it leaves,
@@ -426,6 +452,7 @@ export class DelegatingSpokeService {
             projectId: command.projectId,
             parent: command.parent,
             authority: command.authority,
+            ...(command.model === undefined ? {} : { model: command.model }),
             state: "awaiting-acceptance",
             task: command.task,
             sentAt,
@@ -992,46 +1019,58 @@ export class DelegatingSpokeService {
    * lists nothing stays listed with no Projects, so the agent sees every
    * computer and knows why it cannot place work on one.
    */
-  async listTargets(): Promise<
-    ReadonlyArray<{
-      readonly memberId: string;
-      readonly name: string;
-      /** False when the member did not answer just now; nothing is queued for it. */
-      readonly reachable: boolean;
-      readonly projects: DelegationProjectListing["projects"];
-      /** False when that member's person stopped accepting delegated work. */
-      readonly accepting?: boolean;
-      readonly load?: NonNullable<DelegationProjectListing["load"]>;
-    }>
-  > {
+  async listTargets(): Promise<ReadonlyArray<DelegationTargetListing>> {
     const listed = await Promise.all(
-      (this.#options.members?.() ?? []).map(async (memberId) => {
-        const target = this.#options.target(memberId);
-        if (target.status !== "member") return [];
-        const name = target.member.name;
-        const origin = memberOrigin(target.member);
-        const unreachable = [{ memberId, name, reachable: false, projects: [] }];
-        if (origin === undefined) return unreachable;
-        const answer = await this.#send(target, origin, PEER_DELEGATION_ROUTES.projects, {});
-        if (answer.status === "unreachable") return unreachable;
-        const answered = { memberId, name, reachable: true, projects: [] };
-        if (!answer.response.ok) return [answered];
-        try {
-          const listing = decodeDelegationProjectListing(await answer.response.json());
-          return [
-            {
-              ...answered,
-              projects: listing.projects,
-              ...(listing.accepting === undefined ? {} : { accepting: listing.accepting }),
-              ...(listing.load === undefined ? {} : { load: listing.load }),
-            },
-          ];
-        } catch {
-          return [answered];
-        }
-      }),
+      (this.#options.members?.() ?? []).map((memberId) => this.#listOf(memberId, {})),
     );
     return listed.flat();
+  }
+
+  /**
+   * One member's Projects, each Code Project marked when its checkout shares
+   * one of `repositoryRemotes`. The remotes go to that member alone.
+   */
+  async listTargetFor(
+    memberId: string,
+    repositoryRemotes: ReadonlyArray<string>,
+  ): Promise<DelegationTargetListing | undefined> {
+    if (!(this.#options.members?.() ?? []).includes(memberId)) return undefined;
+    return (
+      await this.#listOf(memberId, {
+        repositoryRemotes: repositoryRemotes
+          .filter((remote) => remote.length <= 2_048)
+          .slice(0, 16),
+      })
+    )[0];
+  }
+
+  async #listOf(
+    memberId: string,
+    body: DelegationProjectsRequest,
+  ): Promise<ReadonlyArray<DelegationTargetListing>> {
+    const target = this.#options.target(memberId);
+    if (target.status !== "member") return [];
+    const name = target.member.name;
+    const origin = memberOrigin(target.member);
+    const unreachable = [{ memberId, name, reachable: false, projects: [] }];
+    if (origin === undefined) return unreachable;
+    const answer = await this.#send(target, origin, PEER_DELEGATION_ROUTES.projects, body);
+    if (answer.status === "unreachable") return unreachable;
+    const answered = { memberId, name, reachable: true, projects: [] };
+    if (!answer.response.ok) return [answered];
+    try {
+      const listing = decodeDelegationProjectListing(await answer.response.json());
+      return [
+        {
+          ...answered,
+          projects: listing.projects,
+          ...(listing.accepting === undefined ? {} : { accepting: listing.accepting }),
+          ...(listing.load === undefined ? {} : { load: listing.load }),
+        },
+      ];
+    } catch {
+      return [answered];
+    }
   }
 
   #send(
@@ -1072,7 +1111,8 @@ function isSameStart(entry: SentDelegation, command: DelegationStartCommand): bo
     String(entry.projectId) === String(command.projectId) &&
     entry.authority.mode === command.authority.mode &&
     entry.authority.posture === command.authority.posture &&
-    String(entry.authority.profileId) === String(command.authority.profileId)
+    String(entry.authority.profileId) === String(command.authority.profileId) &&
+    JSON.stringify(entry.model ?? null) === JSON.stringify(command.model ?? null)
   );
 }
 
@@ -1231,9 +1271,13 @@ function isDefiniteAnswer(refusal: {
   return refusal.httpStatus !== 408 && refusal.httpStatus !== 429 && refusal.httpStatus < 500;
 }
 
-async function refusalOf(
-  response: Response,
-): Promise<{ readonly httpStatus: number; readonly reason: string }> {
+const isPeerDelegationPosture = Schema.is(PeerDelegationPosture);
+
+async function refusalOf(response: Response): Promise<{
+  readonly httpStatus: number;
+  readonly reason: string;
+  readonly allowedPosture?: PeerDelegationPosture;
+}> {
   try {
     const body: unknown = await response.json();
     if (
@@ -1242,7 +1286,12 @@ async function refusalOf(
       "kind" in body &&
       typeof body.kind === "string"
     ) {
-      return { httpStatus: response.status, reason: body.kind.slice(0, 64) };
+      const allowed = "allowedPosture" in body ? body.allowedPosture : undefined;
+      return {
+        httpStatus: response.status,
+        reason: body.kind.slice(0, 64),
+        ...(isPeerDelegationPosture(allowed) ? { allowedPosture: allowed } : {}),
+      };
     }
   } catch {
     // The target's refusal had no readable reason; the status stands alone.

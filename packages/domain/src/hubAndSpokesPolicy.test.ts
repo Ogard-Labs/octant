@@ -1689,8 +1689,9 @@ describe("another computer's agents starting and steering threads here", () => {
     expect(
       allow(everywhere, { target: { level: "full-access", startedByMember: false } }),
     ).toMatchObject({ status: "allowed" });
-    // A delegated helper still takes at most approval-gated from a grant at Auto.
+    // A delegated helper takes the grant's level whole, and never more.
     const auto = decodePeerGrant({ ...full, delegation: { ...full.delegation, posture: "auto" } });
-    expect(clampPosture(auto, "full-access")).toBe("approval-gated");
+    expect(clampPosture(auto, "full-access")).toBe("auto");
+    expect(clampPosture(auto, "auto-accept-edits")).toBe("auto-accept-edits");
   });
 });

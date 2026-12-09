@@ -197,6 +197,9 @@ async function threeHosts(
     readonly bProductDispatch?: Parameters<typeof startHubTestHost>[0]["productDispatch"];
     readonly aTransport?: Parameters<typeof startHubTestHost>[0]["delegatingTransport"];
     readonly bProjects?: Parameters<typeof startHubTestHost>[0]["delegationProjects"];
+    readonly bSharesRepository?: Parameters<
+      typeof startHubTestHost
+    >[0]["delegationSharesRepository"];
     readonly aResultOwed?: (parentThreadId: string) => void;
     readonly bRequests?: DelegatedThreadRequests;
     readonly bDelegationNow?: () => number;
@@ -229,6 +232,9 @@ async function threeHosts(
     ...(options.bRequests === undefined ? {} : { delegationRequests: options.bRequests }),
     ...(options.bDelegationNow === undefined ? {} : { delegationNow: options.bDelegationNow }),
     ...(options.bProjects === undefined ? {} : { delegationProjects: options.bProjects }),
+    ...(options.bSharesRepository === undefined
+      ? {}
+      : { delegationSharesRepository: options.bSharesRepository }),
     ...(options.bProductDispatch === undefined
       ? {}
       : { productDispatch: options.bProductDispatch }),
@@ -1934,6 +1940,9 @@ describe("an agent's helper request that names another member", () => {
       delegation: a.delegating,
       readProject: () => ({ type: options.projectType ?? "work" }),
       isWorkEnabled: () => options.workEnabled ?? true,
+      providerKindOf: (providerInstanceId) =>
+        providerInstanceId === "claude-here" ? "claude" : undefined,
+      repositoryRemotes: async () => ["https://github.com/acme/widget.git"],
     });
   }
   const request = (
@@ -2141,7 +2150,7 @@ describe("an agent's helper request that names another member", () => {
     expect(child.started).toHaveLength(0);
   });
 
-  it("refuses a paused parent and never runs above the parent's own posture", async () => {
+  it("refuses a paused parent, and a helper takes the parent's level but never runs above it", async () => {
     const paused = await threeHosts({
       parent: parentRules({ status: "refused", kind: "session-paused" }),
     });
@@ -2150,12 +2159,86 @@ describe("an agent's helper request that names another member", () => {
     });
 
     const pausedAnswer = await agentPort(paused.a).start(request(paused.b));
-    const aboveParent = await agentPort(planOnly.a).start(request(planOnly.b));
+    const atParentLevel = await agentPort(planOnly.a).start(request(planOnly.b));
+    const aboveParent = await agentPort(planOnly.a).start({
+      ...request(planOnly.b),
+      level: "approval-gated",
+    });
 
     expect(pausedAnswer).toMatchObject({ status: "refused", reason: "session-paused" });
-    expect(aboveParent).toMatchObject({ status: "refused", reason: "authority-above-parent" });
+    expect(atParentLevel).toMatchObject({
+      status: "delegated-remote",
+      authority: { posture: "plan" },
+    });
+    expect(aboveParent).toMatchObject({ status: "refused", reason: "level-above-parent" });
     expect(paused.child.started).toHaveLength(0);
-    expect(planOnly.child.started).toHaveLength(0);
+    expect(planOnly.child.started.map((started) => started.authority.posture)).toEqual(["plan"]);
+  });
+
+  it("runs a helper on the named model, at the parent's level lowered to what the member's grant allows", async () => {
+    const { a, b, child } = await threeHosts({
+      child: fakeChildHost({ ceiling: "full-access" }),
+      parent: parentRules({ status: "allowed", ceiling: "auto" }),
+    });
+
+    const started = await agentPort(a).start({
+      ...request(b),
+      providerInstanceId: "claude-here",
+      modelId: "claude-sonnet",
+      reasoning: "high",
+    });
+    const named = await agentPort(a).start({ ...request(b), level: "auto" });
+
+    expect(started).toMatchObject({
+      status: "delegated-remote",
+      authority: { posture: "approval-gated" },
+    });
+    expect(child.started[0]).toMatchObject({
+      authority: { posture: "approval-gated" },
+      model: { providerKind: "claude", modelId: "claude-sonnet", reasoning: "high" },
+    });
+    // A level the agent named is refused above the grant, never run lower.
+    expect(named).toMatchObject({
+      status: "refused",
+      message: expect.stringContaining("at most approval-gated"),
+    });
+    expect(child.started).toHaveLength(1);
+  });
+
+  it("sends a Code helper with no named Project to the member's one Project for the same repository", async () => {
+    // The grant covers PROJECT; it is the Project here bound to the same repository.
+    const sameRepository = PROJECT;
+    const fork = decodeProjectId(randomUUID());
+    const asked: Array<ReadonlyArray<string>> = [];
+    const child = fakeChildHost();
+    const { a, b } = await threeHosts({
+      child: {
+        ...child,
+        host: {
+          ...child.host,
+          projectAuthority: (projectId) =>
+            String(projectId) === String(sameRepository) || String(projectId) === String(fork)
+              ? { projectId, modes: ["code"], ceiling: "approval-gated" }
+              : undefined,
+        },
+      },
+      parent: parentRules({ status: "allowed", ceiling: "approval-gated" }),
+      bProjects: () => [
+        { projectId: fork, name: "Widget fork" },
+        { projectId: sameRepository, name: "Widget" },
+      ],
+      bSharesRepository: async (projectId, remotes) => {
+        asked.push(remotes);
+        return String(projectId) === String(sameRepository);
+      },
+    });
+
+    const { targetProjectId: _named, ...unnamed } = request(b, { mode: "code" });
+    const started = await agentPort(a, { projectType: "code" }).start(unnamed);
+
+    expect(started).toMatchObject({ status: "delegated-remote" });
+    expect(String(child.started[0]?.projectId)).toBe(String(sameRepository));
+    expect(asked[0]).toEqual(["https://github.com/acme/widget.git"]);
   });
 
   it("refuses a Project the member does not have, including this host's own id for the parent's Project", async () => {

@@ -1,13 +1,11 @@
 // The receiving spoke's delegation host for Work: an ordinary Work thread in
-// the named Project, created and started the way a routine's thread is, under
-// this host's own scope. It shows in this host's sidebar and board like any
-// Work thread, runs ask-first in the Project folder with this host's provider
-// sign-ins, and is marked Done only by a person.
+// the named Project, created and started the way an automation's thread is,
+// under this host's own scope. It shows in this host's sidebar and board like
+// any Work thread, runs at the level the sender's grant here allows in the
+// Project folder with this host's provider sign-ins, and is marked Done only
+// by a person.
 //
-// Code is not carried here. A Code thread needs a managed worktree and a
-// delivery target a person confirmed, and a peer's request cannot stand in for
-// that person, so Code goes to the Code delegation host, and only into a
-// Project its person marked with that target.
+// Code is not carried here: it goes to the Code delegation host.
 
 import { randomUUID } from "node:crypto";
 import {
@@ -15,6 +13,8 @@ import {
   decodeWorkTurnId,
   decodeWorkTurnRequestId,
   type BindingRevisionId,
+  type DelegatedAuthority,
+  type DelegationModelChoice,
   type EventActor,
   type Project,
   type ProjectId,
@@ -90,6 +90,17 @@ export interface WorkDelegationServices {
    */
   readonly helperRunRefusal: (providerInstanceId: string) => string | undefined;
   /**
+   * This host's provider of the kind the sender named, at the model it named
+   * or the first the Project's provider policy allows. Undefined when none
+   * here may run it in the Project.
+   */
+  readonly chooseProvider?: (
+    projectId: ProjectId,
+    choice: DelegationModelChoice,
+  ) => ChosenProvider | undefined;
+  /** Whether Strict is on for the Project; there a peer's work asks first at most. */
+  readonly strict?: (projectId: ProjectId) => boolean;
+  /**
    * Called once a peer-delegated Work thread is created and before its first
    * turn starts, so host-wide person memory is withheld from the turn and any
    * child run it spawns.
@@ -119,8 +130,31 @@ export interface WorkDelegationServices {
   readonly uuid?: () => string;
 }
 
+/** The provider, model and model options a delegated thread runs on here. */
+export interface ChosenProvider {
+  readonly providerInstanceId: string;
+  readonly modelId: string;
+  readonly modelOptionValues?: Readonly<Record<string, string>>;
+}
+
+/** The Work level a delegated authority's level stands for. */
+export function workAccessOfDelegation(posture: DelegatedAuthority["posture"]): WorkAccess {
+  return posture === "approval-gated" ? "ask-first" : posture;
+}
+
 export function createWorkDelegationHost(services: WorkDelegationServices): PeerDelegationHost {
   const uuid = services.uuid ?? randomUUID;
+  /** The default this host's Work settings name, as a person's new thread gets. */
+  const defaultProvider = async (): Promise<ChosenProvider | undefined> => {
+    const settings = (await services.threads.bootstrap(services.scope)).settings;
+    return settings?.defaultProviderInstanceId === undefined ||
+      settings.defaultModelId === undefined
+      ? undefined
+      : {
+          providerInstanceId: settings.defaultProviderInstanceId,
+          modelId: settings.defaultModelId,
+        };
+  };
   return {
     projectAuthority: (projectId): DelegationProjectAuthority | undefined => {
       const project = services.readProject(projectId);
@@ -129,11 +163,11 @@ export function createWorkDelegationHost(services: WorkDelegationServices): Peer
       }
       // Turning Work off keeps its Projects but hides them from peers.
       if (project.type === "work" && !services.isWorkEnabled()) return undefined;
-      // Work never reaches Full access, and Code is not delegable on this host.
+      // The sender's grant sets the level; Strict here keeps it at asking first.
       return {
         projectId,
         modes: project.type === "work" ? ["work"] : [],
-        ceiling: "approval-gated",
+        ceiling: services.strict?.(projectId) === true ? "approval-gated" : "full-access",
       };
     },
 
@@ -145,22 +179,21 @@ export function createWorkDelegationHost(services: WorkDelegationServices): Peer
       if (input.authority.mode !== "work" || !services.isWorkEnabled()) {
         return { status: "refused", kind: "mode-unavailable" };
       }
-      // Work asks first; it has no read-only posture to run a plan-only request at.
-      if (input.authority.posture !== "approval-gated") {
-        return { status: "refused", kind: "posture-unavailable" };
-      }
-      // A named provider profile is not resolved here: the work runs on the
-      // default this host's Work settings name, with this host's sign-ins.
+      // A named provider profile is not resolved here: the work runs on this
+      // host's own providers, with this host's sign-ins.
       if (input.authority.profileId !== undefined) {
         return { status: "refused", kind: "provider-unavailable" };
       }
+      const level = workAccessOfDelegation(input.authority.posture);
       const binding = project.bindingHistory?.at(-1);
-      const settings = (await services.threads.bootstrap(services.scope)).settings;
+      const provider =
+        input.model === undefined
+          ? await defaultProvider()
+          : services.chooseProvider?.(input.projectId, input.model);
       if (
         binding === undefined ||
-        settings?.defaultProviderInstanceId === undefined ||
-        settings.defaultModelId === undefined ||
-        services.helperRunRefusal(settings.defaultProviderInstanceId) !== undefined
+        provider === undefined ||
+        services.helperRunRefusal(provider.providerInstanceId) !== undefined
       ) {
         return { status: "refused", kind: "provider-unavailable" };
       }
@@ -170,11 +203,15 @@ export function createWorkDelegationHost(services: WorkDelegationServices): Peer
       try {
         const created = await services.threads.execute(services.scope, {
           kind: "create-work-thread",
+          access: level,
           threadId,
           projectId: input.projectId,
           title: titleFor(input.senderName, input.task),
-          providerInstanceId: settings.defaultProviderInstanceId,
-          modelId: settings.defaultModelId,
+          providerInstanceId: provider.providerInstanceId,
+          modelId: provider.modelId,
+          ...(provider.modelOptionValues === undefined
+            ? {}
+            : { modelOptionValues: provider.modelOptionValues }),
           hostId: LOCAL_HOST_ID,
           bindingRevisionId: binding.revisionId,
           workingDirectory: ".",
@@ -200,15 +237,15 @@ export function createWorkDelegationHost(services: WorkDelegationServices): Peer
               bindingRevisionId: binding.revisionId,
               workingDirectory: ".",
               confinementPosture: "project-root-confined",
-              providerInstanceId: settings.defaultProviderInstanceId,
-              modelId: settings.defaultModelId,
+              providerInstanceId: provider.providerInstanceId,
+              modelId: provider.modelId,
             },
           },
-          // Nobody asked for this turn at this host, so it asks before every
-          // edit whatever the host's Work default is.
-          // The turn service rechecks this after it prepares and before the
-          // provider runs, so a grant ended meanwhile starts no work.
-          { accessCeiling: "ask-first", admissionCurrent: input.admissionCurrent },
+          // Nobody here asked for this turn, so it runs at the level the
+          // sender's grant allowed whatever the host's Work default is.
+          // The turn service rechecks admission after it prepares and before
+          // the provider runs, so a grant ended meanwhile starts no work.
+          { accessCeiling: level, admissionCurrent: input.admissionCurrent },
         );
         return started.kind === "accepted"
           ? { status: "started", threadId, turnId }
@@ -291,9 +328,13 @@ export function createWorkDelegationHost(services: WorkDelegationServices): Peer
               modelId: thread.modelId,
             },
           },
-          // As the delegated turn: nobody here asked for it, so it asks before
-          // every edit whatever the thread's own level is now.
-          { accessCeiling: "ask-first", admissionCurrent: input.admissionCurrent },
+          // As the delegated turn: nobody here asked for it, so it runs at
+          // most at the level the delegation was accepted at, whatever the
+          // thread's own level is now.
+          {
+            accessCeiling: workAccessOfDelegation(input.authority.posture),
+            admissionCurrent: input.admissionCurrent,
+          },
         );
         return started.kind === "accepted"
           ? { status: "started", turnId }

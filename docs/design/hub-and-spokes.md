@@ -1798,10 +1798,10 @@ the check that the new member is the person's own.
 A peer grant names:
 
 - whether A may delegate work to B, and into which of B's Projects;
-- the mode and the highest posture B will run that work at (Work ask-first,
-  Code approval-gated, or Plan read-only; Full access only when an owner chose
-  it for that peer and Project with a fresh unlock, and only where B's own
-  Project allows Full access);
+- the mode and the highest level B will run that work at (any level a thread
+  runs at: Plan, Ask first, Accept edits or Auto; Full access only when an
+  owner chose it for that peer and Project with a fresh unlock, and only where
+  B's own Project allows Full access);
 - which provider profiles on B that work may use;
 - whether A may read B's status;
 - whether A's agents may read open Work and Code thread status or transcripts
@@ -1830,7 +1830,28 @@ paired phone does today. A browser guest reaches a spoke the way
 **Delegation.** An agent on spoke A delegates by asking A's host for a remote
 child run on B. A's host checks A's own rules first (the parent thread's mode
 and authority, and that subagents are allowed), then sends B a signed request
-naming the target Project, the task, and a narrowed authority. A thread that
+naming the target Project, the task, and a narrowed authority.
+
+The agent may name the helper's level, and a provider, model and reasoning
+level, as for a helper on A (maintainer decision, 2026-12-08). The level is at
+most the parent's own and the grant's: A refuses one above the parent's before
+anything is sent (`level-above-parent`), and B refuses one above its grant
+with the level it allows, which A tells the agent; a named level is never run
+lower. Without one the helper takes the parent's level, and A lowers it once
+to the level B says its grant allows. A provider's id means nothing on B, so A
+sends its kind: B runs the helper on its first turned-on provider of that kind
+in its person's order whose catalog holds the model (or, with none named, any
+model) the Project's provider policy allows, with the reasoning level as that
+model's option, and refuses (`provider-unavailable`) when none may. A Code
+helper may name no Project: A sends B the remotes of the parent's checkout
+with the Project list request, B marks each Code Project whose checkout shares
+one (`sameRepository`), and A sends the helper to the one marked Project,
+refusing with the Projects' names when there are none or several. The remotes
+go only to the member named. Waiting on siblings, structured output and the
+parent's conversation stay refused for a helper on another member. A B on an
+earlier build refuses a model or a new level as invalid, which A tells the
+agent as "That computer does not answer this yet". No new event records this;
+the delegation's own records carry it. A thread that
 has read outside content meets the same rule as a helper on its own host
 (maintainer decision, 2026-11-13): at Full access, and outside Strict at any
 level but Plan, it hands work on unasked; under Strict below Full access it
@@ -1984,24 +2005,28 @@ for a Code delegation and a real-provider run are not yet exercised). A
 delegated Code thread runs on the first turned-on provider in the person's
 provider order, at the first model in that provider's catalog order the
 Project's provider policy allows (whitelist and EU/ZDR tags alike), as the
-composer preselects, and a request naming a provider profile is refused.
+composer preselects, unless the agent named a model (above); a request naming
+a provider profile is refused.
 Its branch is
 `octant/delegated/<slug>-<request id>`, made from the marked remote and base
 branch. A pull-request outcome names its base as the `owner/repository` the
 marked remote points at; when that remote names no GitHub repository the
-request is refused before any thread is made; any other outcome keeps the Project's own identity as its base. The sender's grant and the
-Project's mark are checked again immediately before the provider turn
-starts. The delegating member reads the thread's state, and on completion
+request is refused before any thread is made; any other outcome keeps the Project's own identity as its base. The sender's grant is
+checked again immediately before the provider turn starts. The delegating member reads the thread's state, and on completion
 is told the changes are on the thread's own branch on this computer; the
-thread's text stays here. A Code Project takes delegated work only once
-marked, because a Code thread needs a
-managed worktree and a delivery target a person confirmed. B offers Code for a
-Code Project only after its person marks that Project as accepting delegated
-Code work, which records the delivery target they confirmed (the remote, base
-branch and outcome). A delegated Code thread is a managed thread on a branch
-named from the request id, the way a routine names its branch, approval-gated
-at most (Full access only under the owner rule above), and marked as having
+thread's text stays here. Every active Code Project takes delegated Code work
+(maintainer decision, 2026-12-08). One its person marked as accepting it keeps
+the delivery target they confirmed (the remote, base branch and outcome); any
+other delivers the delegated branch itself (`local-implementation`), made
+from the checkout's `origin` (else its only remote) and that remote's default
+branch as the clone recorded it, and is refused (`project-unavailable`) when
+the checkout names neither. A delegated Code thread is a managed thread on a branch
+named from the request id, the way an automation names its branch, at the
+level the sender's grant allows (Full access only under the owner rule above;
+under Strict on B's Project, asking first at most), and marked as having
 read outside content from its first turn, because its task is a peer's text.
+A follow-up turn runs at most at the level the delegation was accepted at:
+one on a thread B's person raised above it is refused.
 A's agent lists the members that take delegated work and the Projects each
 accepts through a read-only route B filters by its peer grant, with titles
 and no paths. B bounds the listing it sends (names cut to 200 characters,
@@ -4181,7 +4206,7 @@ choice to the design, the design's recommendation was taken.
 | H13 | Does the hub keep running when the desktop app quits, and after a restart?                                      | Yes, on macOS, Linux, and Windows: the hub runs as a boot service under the person's account (a launch daemon, a lingering systemd user service, a Windows service) and starts unattended after a restart, power cut, or update. The desktop app connects to it                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | H18 | Where does the hub keep its own keys so it can serve before anyone logs in?                                     | The same way on every platform: a file in the Octant data folder readable only by the person's account, on an encrypted disk (FileVault, LUKS, or BitLocker); setup warns when the disk is not encrypted                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
 | H24 | What does the hub own, and where do sessions run?                                                               | The hub coordinates: it is the front door (pair once, reach every member), the directory, and the owner of the shared services a specification places on it. Every member keeps running and authorizing its own threads; the hub carries no session traffic. Two computers can pair directly with no hub (2026-11-19)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
-| H25 | May a member take delegated Code work?                                                                          | Yes, into a Code Project its person marked as accepting delegated Code work with a confirmed delivery target; approval-gated at most, on a branch named from the request, marked as outside content (2026-11-19)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| H25 | May a member take delegated Code work?                                                                          | Yes, into every active Code Project at the level the sender's grant allows (asking first at most under Strict there), on a branch named from the request, marked as outside content (2026-11-19; amended 2026-12-08). A Project its person marked keeps its confirmed delivery target; any other delivers the branch from its default remote and base branch                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | H26 | May a computer be added as a member over SSH without visiting it?                                               | Yes, as an option: the person's window, or a device the host's person paired directly, runs the signed headless installer over SSH after the person confirms, as a user service with no sudo, then the computer joins with a join code passed in the same session. The SSH login is the person on that machine, so only the spoke joins. The install dialog's confirmation also approves that one join in advance; the comparison code exists only once the installed computer's listener runs and the join opens, so the window then reads it from the computer over the pinned SSH connection and completes the join only if it matches the hub's, refusing it otherwise without asking again. The headless build carries its own runtime, Octant never runs sudo, and the install is journaled. Updates drain, swap and roll back after a failed handshake (2026-11-19)                                       |
 | H27 | Who is told when a new device joins or pairs?                                                                   | Every device connected to the hub or the host: the hub, spokes, guests and paired devices, each with the new device's name and private-network IP address, key fingerprint and role, Remove one tap away, and a push notification on phones (2026-11-19)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
 | H28 | How does a person bootstrap a local repository onto another computer?                                           | From one modal over the pinned direct paired session (never via the hub), limited to computers where the caller acts as that computer's own person: derive SSH and HTTPS clone URLs from `origin` (never `file://` or `ext::`), clone non-interactively into an empty/new folder (`~/<repo>` default) with hooks/templates suppressed and strict SSH host-key checking, bind the Code Project with a one-time receipt, and optionally copy only explicitly ticked plain gitignored files afterwards (0 selected by default; whole ignored directories, OS junk, symlinks, `.git/**`, and special permission bits excluded; secret-guard matches badged; partial copy keeps the clone and names failed paths) (2026-11-24)                                                                                                                                                                                        |
@@ -4453,7 +4478,9 @@ maintainer's hardware, or names the maintainer gate.
      tainting result, and the cancel on a stopped turn are one set of rules. The
      request takes a task only: a model, a `level`, `after`, or the parent's
      conversation is refused. The posture is always approval-gated, clamped by the parent
-     and the grant, never chosen by the agent. Only a Work thread in a Work Project,
+     and the grant, never chosen by the agent. (Since 2026-12-08 the request also
+     takes a model and a level, and a Code helper may name no Project; see
+     [Delegation](#spoke-to-spoke-discovery-and-delegation).) Only a Work thread in a Work Project,
      or (since Code delegation) a Code thread in a Code Project, may name a member;
      a Chat parent, a Project whose type differs from the parent's mode,
      Work turned off, no hub membership, an unknown member, a paused parent, and a

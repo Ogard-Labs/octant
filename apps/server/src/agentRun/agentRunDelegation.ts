@@ -140,9 +140,19 @@ export interface RemoteDelegationPort {
     readonly mode: OctantMode;
     readonly projectId: string | undefined;
     readonly targetMemberId: string;
-    /** The member's id for the Project; `projectId` is this host's, for the parent check alone. */
-    readonly targetProjectId: string;
+    /**
+     * The member's id for the Project; `projectId` is this host's, for the
+     * parent check alone. Absent for Code, the member's one Code Project bound
+     * to the parent's repository.
+     */
+    readonly targetProjectId?: string;
     readonly task: string;
+    /** This host's provider; the member runs the helper on its own provider of the same kind. */
+    readonly providerInstanceId?: string;
+    readonly modelId?: string;
+    readonly reasoning?: string;
+    /** Absent, the parent's own level, lowered to what the member's grant allows. */
+    readonly level?: AgentRunHelperLevel;
   }) => Promise<AgentRunDelegationResult>;
   /**
    * The members this host may delegate to and each one's Projects, as each
@@ -577,32 +587,44 @@ export async function startAgentRunDelegation(
       message: "A target Project only means something together with a target member.",
     };
   if (input.targetMemberId !== undefined) {
-    // The child runs on its own host's default model with its own context, so
-    // choices that only mean something on this host are refused, not dropped.
+    // The child runs with its own context on its own host, so choices that
+    // only mean something on this host are refused, not dropped.
     if (
-      input.providerInstanceId !== undefined ||
-      input.modelId !== undefined ||
-      input.reasoning !== undefined ||
       input.after !== undefined ||
       input.compareGroup !== undefined ||
       input.includeParentContext === true ||
       input.contextInputPolicy !== undefined ||
-      input.level !== undefined ||
       input.beforeStart !== undefined
     )
       return {
         status: "refused",
         reason: "remote-delegation-options-unsupported",
         message:
-          "A helper on another member takes only a task: it cannot name a model or a level, wait on siblings, request structured output, or receive this thread's conversation.",
+          "A helper on another member takes a task, a model and a level: it cannot wait on siblings, request structured output, or receive this thread's conversation.",
       };
+    if (
+      (input.modelId !== undefined || input.reasoning !== undefined) &&
+      input.providerInstanceId === undefined
+    )
+      return {
+        status: "refused",
+        reason: "delegate-target-unavailable",
+        message: "Name the provider (providerInstanceId) with a model or a reasoning level.",
+      };
+    if (
+      input.reasoning !== undefined &&
+      (input.reasoning.trim() !== input.reasoning ||
+        input.reasoning.length === 0 ||
+        input.reasoning.length > 128)
+    )
+      return { status: "refused", reason: "invalid-delegation" };
     if (options.remote === undefined)
       return {
         status: "refused",
         reason: "remote-delegation-unavailable",
         message: "This host cannot start helpers on other members.",
       };
-    if (input.targetProjectId === undefined)
+    if (input.targetProjectId === undefined && options.mode !== "code")
       return {
         status: "refused",
         reason: "remote-delegation-project-required",
@@ -615,8 +637,14 @@ export async function startAgentRunDelegation(
       mode: options.mode,
       projectId: options.projectId,
       targetMemberId: input.targetMemberId,
-      targetProjectId: input.targetProjectId,
+      ...(input.targetProjectId === undefined ? {} : { targetProjectId: input.targetProjectId }),
       task: input.task,
+      ...(input.providerInstanceId === undefined
+        ? {}
+        : { providerInstanceId: input.providerInstanceId }),
+      ...(input.modelId === undefined ? {} : { modelId: input.modelId }),
+      ...(input.reasoning === undefined ? {} : { reasoning: input.reasoning }),
+      ...(input.level === undefined ? {} : { level: input.level }),
     });
   }
   const role = input.role ?? allowedAgentRunRolesForMode(options.mode)[0];
