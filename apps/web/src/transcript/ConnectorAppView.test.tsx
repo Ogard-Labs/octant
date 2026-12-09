@@ -258,6 +258,54 @@ describe("a connector call's app in the thread", () => {
     }
   });
 
+  it("a desktop app opened in a row of another width takes that width once it opens", async () => {
+    desktop.on = true;
+    const opening = Promise.withResolvers<{ readonly status: "open" }>();
+    const opened: Array<Record<string, unknown>> = [];
+    const resized: Array<{ readonly width: number; readonly afterOpen: boolean }> = [];
+    let open = false;
+    (window as { octantHost?: unknown }).octantHost = {
+      setProviderCredential: () => undefined,
+      providerCredentialStatus: () => undefined,
+      clearProviderCredential: () => undefined,
+      listProviderApiKeys: () => undefined,
+      addProviderApiKey: () => undefined,
+      prepareCanvasPrototypeSurface: async () => ({ status: "ready" }),
+      openCanvasPrototype: async (request: Record<string, unknown>) => {
+        opened.push(request);
+        const result = await opening.promise;
+        open = true;
+        return result;
+      },
+      subscribeCanvasPrototypeEvents: () => () => undefined,
+      // The main process ignores a resize for a prototype it has not finished opening.
+      resizeCanvasPrototype: async (_surfaceId: string, width: number) => {
+        resized.push({ width, afterOpen: open });
+      },
+      closeCanvasPrototype: async () => undefined,
+    };
+    const measured = vi
+      .spyOn(HTMLCanvasElement.prototype, "getBoundingClientRect")
+      .mockReturnValue(new DOMRect(0, 0, 480, 300));
+    try {
+      render(
+        <TurnActivityRows activity={activity} connectorApps={turn(host(kept()))} running={false} />,
+      );
+      await vi.waitFor(() => expect(opened).toHaveLength(1));
+      await act(async () => {
+        opening.resolve({ status: "open" });
+        await opening.promise;
+      });
+      await vi.waitFor(() =>
+        expect(resized.filter((entry) => entry.afterOpen).at(-1)?.width).toBe(480),
+      );
+    } finally {
+      measured.mockRestore();
+      desktop.on = false;
+      delete (window as { octantHost?: unknown }).octantHost;
+    }
+  });
+
   it("on desktop does not ask for the page when the prototype host cannot be made ready", async () => {
     desktop.on = true;
     (window as { octantHost?: unknown }).octantHost = {

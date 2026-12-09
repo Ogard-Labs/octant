@@ -254,18 +254,37 @@ export function DesktopPrototypeSurface({
     if (openedSrc.current !== src) {
       openedSrc.current = src;
       const scaleFactor = Math.min(2, Math.max(1, Math.round(window.devicePixelRatio || 1)));
+      const width = Math.round(latest.current.width);
+      const height = Math.round(latest.current.height);
       void open({
         surfaceId,
         src,
-        width: Math.round(latest.current.width),
-        height: Math.round(latest.current.height),
+        width,
+        height,
         scaleFactor,
         ...(latest.current.connectorApp === undefined
           ? {}
           : { connectorApp: latest.current.connectorApp }),
       }).then(
         (result) => {
-          if (!closing.current && result.status !== "open") latest.current.onGone();
+          if (closing.current) return;
+          if (result.status !== "open") {
+            latest.current.onGone();
+            return;
+          }
+          // The main process takes a resize only for a prototype it has opened,
+          // so a size measured while the page was fetched (a row narrower than
+          // the width it opened at) is sent again now; otherwise the page lays
+          // out at one width while the pointer is mapped at another.
+          const now = {
+            width: Math.round(latest.current.width),
+            height: Math.round(latest.current.height),
+          };
+          if (now.width !== width || now.height !== height) {
+            void bridge
+              ?.resizeCanvasPrototype?.(surfaceId, now.width, now.height)
+              .catch(() => undefined);
+          }
         },
         () => {
           if (!closing.current) latest.current.onGone();
