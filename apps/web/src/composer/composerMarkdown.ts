@@ -284,6 +284,22 @@ function tokensOf(value: string, start: number, end: number): ReadonlyArray<Toke
     if (char === "`") {
       tokens.push({ type: "`", at, length: 1 });
       at += 1;
+    } else if (
+      char === "*" &&
+      value[at + 1] === "*" &&
+      value[at + 2] === "*" &&
+      value[at + 3] !== "*" &&
+      at + 2 < end &&
+      at > start &&
+      !SPACE.test(value[at - 1] ?? " ") &&
+      (at + 3 >= end || SPACE.test(value[at + 3] ?? " "))
+    ) {
+      // A run of three that can only close shuts the inner italic before the
+      // outer bold, so "***both***" (⌘I over a bold run) reads as both
+      // rather than bold around a literal "*both*".
+      tokens.push({ type: "*", at, length: 1 });
+      tokens.push({ type: "**", at: at + 1, length: 2 });
+      at += 3;
     } else if (char === "*" && value[at + 1] === "*" && at + 1 < end) {
       tokens.push({ type: "**", at, length: 2 });
       at += 2;

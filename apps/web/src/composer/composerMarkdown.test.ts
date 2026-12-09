@@ -78,6 +78,15 @@ describe("the prompt's Markdown layout", () => {
     expect(groups.size).toBe(1);
   });
 
+  it("three markers on each side read as bold and italic together", () => {
+    expect(words("***both***", "bold")).toEqual(["both"]);
+    expect(words("***both***", "italic")).toEqual(["both"]);
+    expect(words("say ***both*** now", "italic")).toEqual(["both"]);
+    // An italic run inside a bold one still closes in its own order.
+    expect(words("**bold *both***", "italic")).toEqual(["both"]);
+    expect(words("**bold *both***", "bold")).toEqual(["bold ", "both"]);
+  });
+
   it("an underscore pair stays text and a link stays plain", () => {
     expect(runsOf("_one_ __two__ [link](https://example.org)")).toEqual([]);
     expect(markdownLayout("[link](x)", []).lines[0]?.kind).toBe("plain");

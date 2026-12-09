@@ -41,7 +41,6 @@ octant-composer-input [data-composer-line="heading"] {
 }
 octant-composer-input [data-composer-line="heading"][data-composer-level="1"] {
   font-size: var(--oct-text-xl);
-  letter-spacing: var(--oct-tracking-tight);
 }
 octant-composer-input [data-composer-line="heading"][data-composer-level="2"] {
   font-size: var(--oct-text-lg);
@@ -83,7 +82,6 @@ octant-composer-input [data-composer-box] {
   height: 12px;
   border: 1px solid var(--oct-border-strong, var(--oct-border));
   border-radius: 3px;
-  cursor: pointer;
 }
 octant-composer-input [data-composer-checked="true"] > [data-composer-box] {
   background: var(--oct-accent);

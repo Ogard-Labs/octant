@@ -236,7 +236,18 @@ export function markdownPlan(input: MarkdownPlanInput): ReadonlyArray<PlannedNod
     }
     const children: Array<PlannedNode> = [];
     const attributes: Array<readonly [string, string]> = [[LINE_ATTRIBUTE, line.kind]];
-    if (line.kind === "heading") attributes.push(["data-composer-level", String(line.level)]);
+    // Hidden markers are not read aloud, so each block says what it is: a
+    // heading and a rule by their roles, a task by its checkbox and a quote by
+    // a named mark. A bullet's or number's drawn mark is already read; a named
+    // one beside it was read twice in Chrome's accessibility tree.
+    if (line.kind === "heading") {
+      attributes.push(
+        ["data-composer-level", String(line.level)],
+        ["role", "heading"],
+        ["aria-level", String(line.level)],
+      );
+    }
+    if (line.kind === "rule") attributes.push(["role", "separator"]);
     if (line.kind === "bullet" || line.kind === "ordered" || line.kind === "task") {
       attributes.push(["style", `--composer-indent: ${String(line.indent)}`]);
     }
@@ -257,11 +268,25 @@ export function markdownPlan(input: MarkdownPlanInput): ReadonlyArray<PlannedNod
       const contentStart = line.marker?.end ?? line.start;
       if (line.marker !== undefined) children.push(marker(line.marker));
       if (line.marker !== undefined) {
+        const said: ReadonlyArray<readonly [string, string]> =
+          line.kind === "task"
+            ? [
+                ["role", "checkbox"],
+                ["aria-checked", String(line.checked)],
+                ["aria-label", "Task"],
+              ]
+            : line.kind === "quote"
+              ? [
+                  ["role", "img"],
+                  ["aria-label", "Quote"],
+                ]
+              : [["aria-hidden", "true"]];
         children.push({
           kind: "element",
           attributes: [
             [line.kind === "task" ? BOX_ATTRIBUTE : ANCHOR_ATTRIBUTE, ""],
             ["contenteditable", "false"],
+            ...said,
           ],
           children: [],
         });

@@ -311,7 +311,7 @@ holds **Send with** (Enter, ⌘↩ for multi-line prompts, or ⌘↩ always; Ent
 default, kept on this device only), which says which key sends a prompt, and
 **Markdown as you type** (on by default, kept on this device only: lists
 continue, the prompt's Markdown is drawn formatted, and ⌘B, ⌘I, ⌘⇧S and ⌘E
-format the selection) ([Thread view](thread-view.md#composer-behavior)). It sits with the keys rather
+format the selection) ([Thread view](thread-view.md#composer-behavior)). They sit with the keys rather
 than in General's Composer group because General is at the thirty-setting cap. Inline profile and provider editors keep
 their aligned row edges, measured from the card's inset. Ready providers
 open onto a bounded model list with search, shown counts, and shared visibility

@@ -526,6 +526,19 @@ const TEXT_EDITING_CHORDS: ReadonlyMap<string, string> = new Map([
   ["Mod+A", "Select All"],
 ]);
 
+/**
+ * The composer's formatting keys and its task box key with Markdown as you type. The composer acts
+ * on them first, so a window action bound to one would never run from the
+ * prompt, where these keys are most often pressed.
+ */
+const COMPOSER_FORMATTING_CHORDS: ReadonlyMap<string, string> = new Map([
+  ["Mod+B", "Bold"],
+  ["Mod+I", "Italic"],
+  ["Mod+Shift+S", "Strike-through"],
+  ["Mod+E", "Code"],
+  ["Mod+Shift+C", "Check a task"],
+]);
+
 export type OctantChordParse =
   | { readonly status: "ok"; readonly chord: OctantChord }
   | { readonly status: "invalid"; readonly reason: string };
@@ -596,6 +609,10 @@ export function parseChord(
     const command = TEXT_EDITING_CHORDS.get(written);
     if (command !== undefined) {
       return { status: "invalid", reason: `${written} is ${command} in text fields.` };
+    }
+    const format = COMPOSER_FORMATTING_CHORDS.get(written);
+    if (format !== undefined) {
+      return { status: "invalid", reason: `${written} is ${format} in the composer.` };
     }
   }
   return { status: "ok", chord };

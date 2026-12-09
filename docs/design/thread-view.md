@@ -1147,8 +1147,12 @@ a run's markers show, muted, while the caret or the selection touches it.
 `_` and `__` stay text, links stay plain, a backslash escapes the next
 character, and an unclosed marker is text. Headings (`#` to `######`), quotes
 (`>`) and rules (`---`) are drawn as blocks with their markers hidden, and
-lists as lists: a task's box can be clicked, which checks or clears it in the
-text as one undo step. A fenced block is drawn as a code block in the editor's
+lists as lists: a task's box can be clicked, or `Mod+Shift+C` pressed on its
+line, which checks or clears it in the text as one undo step and leaves the
+caret where it was. The box is a checkbox to assistive technology, a heading
+line a heading of its level, a rule a separator and a quote's mark is read as
+"Quote", because the hidden markers themselves are not read; a bullet's or
+number's drawn mark is read as it is. A fenced block is drawn as a code block in the editor's
 colours, its fence lines hidden unless the caret is on one and its language
 named in its corner; a fence longer than 20,000 characters shows uncoloured,
 and one longer than 2,000 recolours once typing pauses for 300 ms. Backspace
@@ -1159,7 +1163,7 @@ italic, strike-through or code, take the markers away when the selection is
 exactly what they wrap, or put a pair at the caret; inside a fence or across a
 chip they do nothing. A chip's text, and a line that holds one, is never drawn
 as Markdown. An input method's composition is never redrawn and adds no
-marker. Off, lists do not continue, nothing is styled and the four keys do
+marker. Off, lists do not continue, nothing is styled and the five keys do
 nothing.
 
 A start-screen composer in a window that reaches more than one computer shows

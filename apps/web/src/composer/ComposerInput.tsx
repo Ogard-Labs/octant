@@ -495,6 +495,13 @@ function markdownKeyEdit(
   }
   if (!mod || event.altKey) return "none";
   const key = event.key.toLowerCase();
+  // The task box's key: checks or clears the task on the caret's line, and
+  // the caret stays where it was.
+  if (event.shiftKey && key === "c") {
+    const lineStart = value.lastIndexOf("\n", selection.start - 1) + 1;
+    const edit = dom.toggleTask(value, lineStart, chips);
+    return edit === undefined ? "none" : { ...edit, start: selection.start, end: selection.end };
+  }
   const mark = event.shiftKey
     ? key === "s"
       ? "strike"

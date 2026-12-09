@@ -5397,12 +5397,15 @@ without competing for them. All are listed under Composer in Settings ›
 Keybindings, after every earlier action, so a chord a person already saved on
 one keeps it ([Thread view](thread-view.md#composer-behavior)).
 
-While Markdown as you type is on, four fixed composer keys format the
+While Markdown as you type is on, five fixed composer keys format the
 selection: `Mod+B` bold, `Mod+I` italic, `Mod+Shift+S` strike-through and
-`Mod+E` code. Like Enter they are the prompt's own keys, not actions in the
+`Mod+E` code, and `Mod+Shift+C` checks or clears the task on the caret's line.
+Like Enter they are the prompt's own keys, not actions in the
 table, and they take the key before the browser's own formatting. No default
 and no desktop menu item holds them; off, they do nothing
-([Thread view](thread-view.md#composer-behavior)).
+([Thread view](thread-view.md#composer-behavior)). Settings › Keybindings
+refuses them for any action, as it refuses Undo and Copy, because an action
+bound to one would never run from the prompt.
 
 Thread search's default is `Mod+Shift+K`, beside the command palette's `Mod+K`:
 one key finds a command, the other a thread (maintainer, 2026-12-04, who kept

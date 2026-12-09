@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -822,6 +822,32 @@ describe("ComposerInput", () => {
       expect(input).toHaveValue("- [x] milk\n- [x] eggs");
       await userEvent.keyboard("{Control>}z{/Control}");
       expect(input).toHaveValue("- [ ] milk\n- [x] eggs");
+    });
+
+    it("a task's box is a checkbox, and its key checks the caret's task in place", async () => {
+      const input = await styledPrompt("- [ ] milk\n- [x] eggs");
+      expect(
+        within(input)
+          .getAllByRole("checkbox", { name: "Task" })
+          .map((box) => box.getAttribute("aria-checked")),
+      ).toEqual(["false", "true"]);
+      select(input, 8);
+      await userEvent.keyboard("{Control>}{Shift>}c{/Shift}{/Control}");
+      expect(input).toHaveValue("- [x] milk\n- [x] eggs");
+      expect([input.selectionStart, input.selectionEnd]).toEqual([8, 8]);
+      expect(within(input).getAllByRole("checkbox", { name: "Task" })[0]).toHaveAttribute(
+        "aria-checked",
+        "true",
+      );
+      await userEvent.keyboard("{Control>}z{/Control}");
+      expect(input).toHaveValue("- [ ] milk\n- [x] eggs");
+    });
+
+    it("says what each hidden line marker made: a heading, a quote, a rule", async () => {
+      const input = await styledPrompt("## Plan\n- one\n2. two\n> said\n---");
+      expect(within(input).getByRole("heading", { level: 2 })).toHaveTextContent("Plan");
+      expect(within(input).getByRole("img", { name: "Quote" })).toBeInTheDocument();
+      expect(within(input).getByRole("separator")).toBeInTheDocument();
     });
 
     it("Backspace at the start of a heading removes its marker", async () => {

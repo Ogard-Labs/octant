@@ -96,7 +96,24 @@ describe("the text editing chords", () => {
     // However it is written, and only for the exact chord.
     expect(parseChord("shift+ctrl+z")).toMatchObject({ status: "invalid" });
     expect(parseChord("Mod+Alt+Z")).toMatchObject({ status: "ok" });
-    expect(parseChord("Mod+Shift+C")).toMatchObject({ status: "ok" });
+    expect(parseChord("Mod+Shift+X")).toMatchObject({ status: "ok" });
+  });
+
+  it("refuses the composer's formatting keys and its task box key, and says why", () => {
+    for (const [chord, command] of [
+      ["Mod+B", "Bold"],
+      ["Mod+I", "Italic"],
+      ["Mod+Shift+S", "Strike-through"],
+      ["Mod+E", "Code"],
+      ["Mod+Shift+C", "Check a task"],
+    ] as const) {
+      expect(parseChord(chord)).toEqual({
+        status: "invalid",
+        reason: `${chord} is ${command} in the composer.`,
+      });
+    }
+    expect(parseChord("Mod+Shift+B")).toMatchObject({ status: "ok" });
+    expect(parseChord("Mod+S")).toMatchObject({ status: "ok" });
   });
 
   it("a saved override on an editor chord falls back to the default and is reported", () => {
