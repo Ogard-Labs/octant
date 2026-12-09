@@ -139,6 +139,7 @@ export * from "./goalPolicy";
 export * from "./goalLoopPolicy";
 export * from "./shipPolicy";
 export * from "./threadPlanPolicy";
+export * from "./jsonSchemaValidation";
 export * from "./hostControlPolicy";
 export * from "./hostExportPolicy";
 export * from "./hostMemoryPolicy";
