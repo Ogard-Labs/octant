@@ -1244,6 +1244,13 @@ export interface CodeOperationTurnPort {
     /** The routine run this turn was started for, from the dispatcher only. */
     readonly routineRun?: AutomationRunReference;
     /**
+     * Set when what started this turn holds it without Auto (a held turn's
+     * usage-limit continuation, or a recovered start, that ran without it):
+     * what the running turn reads stays without Auto whatever the thread's,
+     * for its whole run (see `threadWithActiveTurnPosture`).
+     */
+    readonly withoutAuto?: true;
+    /**
      * Told once a provider has accepted this turn's prompt and context. A
      * start that returns `running` has only taken the turn on: the context is
      * still in memory, and a host that stops before the send has delivered
@@ -1435,6 +1442,14 @@ export interface CodeOperationExecuteOptions {
    * command cannot carry it.
    */
   readonly limitRecovery?: boolean;
+  /**
+   * Set by the host's usage-limit recovery when the turn it continues was
+   * held apart from its thread (see {@link heldTurnAutoApprove}), with the
+   * Auto that turn ran with: the continuation is held too, at no higher level
+   * than the command names and without Auto the stopped turn lacked.
+   * Host-only: the wire command cannot carry it.
+   */
+  readonly continuesHeldTurn?: { readonly autoApprove: boolean };
   /**
    * Set only by the person's own route when it says they typed this message
    * into a composer. Host-only: a caller inside the host, a restricted device,
@@ -2441,6 +2456,12 @@ export class CodeOperationService {
               "An image attached to this turn is no longer staged.",
             );
           } else {
+            // Held without Auto by what started it: a recorded start that ran
+            // without it, or a continuation of a held turn that did. Carried
+            // to the running turn explicitly, never inferred from the thread.
+            const startWithoutAuto =
+              recordedStart?.event.autoApprove === false ||
+              options.continuesHeldTurn?.autoApprove === false;
             const turnThread =
               command.kind === "start-provider-turn"
                 ? threadForTurn(
@@ -2453,7 +2474,7 @@ export class CodeOperationService {
                       () => this.#options.threadStrict?.(scope.thread) ?? true,
                       options.routineRun,
                     ),
-                    routineTurnAutoApprove(scope.thread, command, options.routineRun),
+                    turnAutoApprove(scope.thread, command, options.routineRun, startWithoutAuto),
                   )
                 : scope.thread;
             // A writing turn holds its checkout against an in-place restore
@@ -2699,6 +2720,21 @@ export class CodeOperationService {
                         ? {}
                         : { extensionSelections: command.extensionSelections }),
                       executionPolicy: turnThread.executionPolicy,
+                      ...heldTurnAutoApprove(
+                        scope.thread,
+                        // The turn's own level, before a Strict
+                        // coordinator's Plan, which is no choice made for it.
+                        turnAccessPosture(
+                          scope.thread,
+                          command,
+                          undefined,
+                          false,
+                          () => false,
+                          options.routineRun,
+                        ),
+                        turnThread,
+                        options.continuesHeldTurn !== undefined,
+                      ),
                       ...(command.delivery === undefined ? {} : { delivery: command.delivery }),
                       ...(starting.attachments.length === 0
                         ? {}
@@ -2743,6 +2779,7 @@ export class CodeOperationService {
                           command.delivery === undefined
                           ? options.connectorTransferSignal
                           : undefined,
+                        startWithoutAuto,
                       );
               } catch (error) {
                 const category =
@@ -2914,7 +2951,7 @@ export class CodeOperationService {
           () => this.#options.threadStrict?.(thread) ?? true,
           routineRun,
         ),
-        routineTurnAutoApprove(thread, command, routineRun),
+        turnAutoApprove(thread, command, routineRun, recordedTurnAutoApprove(frames) === false),
       );
       const held: StartingTurn = {
         thread: turnThread,
@@ -2941,6 +2978,9 @@ export class CodeOperationService {
         routineRun,
         thread.workingFolderId === undefined ? undefined : root.workingDirectory,
         thread.workingFolderId === undefined ? undefined : root.rootCurrent,
+        false,
+        undefined,
+        recordedTurnAutoApprove(frames) === false,
       );
       // Stopped before the runtime took it on: whatever the preparation then
       // answered (the admission refusal, or a failure of its own), the start
@@ -4738,6 +4778,7 @@ export class CodeOperationService {
     includeProductFeedback = false,
     personActor?: EventActor,
     connectorTransferSignal?: AbortSignal,
+    withoutAuto = false,
   ): Promise<CodeOperationResult> {
     const workingDirectory = root.workingDirectory ?? root.checkoutRoot;
     // What this request journals on another operation (a Stop's marker or an
@@ -5627,6 +5668,7 @@ export class CodeOperationService {
           thread.workingFolderId === undefined ? undefined : root.rootCurrent,
           includeProductFeedback,
           connectorTransferSignal,
+          withoutAuto,
         );
       case "answer-provider-input":
         return this.#providerInput(command, thread, root.checkoutRoot, initiator);
@@ -7611,6 +7653,8 @@ export class CodeOperationService {
     folderCurrent?: () => boolean,
     includeProductFeedback = false,
     connectorTransferSignal?: AbortSignal,
+    /** The turn runs without Auto whatever its thread's, for its whole run. */
+    withoutAuto = false,
   ): Promise<CodeOperationResult> {
     // `thread` carries the level this turn runs at: the composer's, a
     // recorded start's, or a Strict coordinator's Plan, clamped to the
@@ -7973,6 +8017,7 @@ export class CodeOperationService {
     const turn = await this.#options.turns.start({
       windowId,
       thread,
+      ...(withoutAuto ? { withoutAuto: true as const } : {}),
       operationId: command.operationId,
       sessionId: command.sessionId,
       ...(providerRoot === undefined ? {} : { providerRoot }),
@@ -9000,6 +9045,56 @@ function routineTurnAutoApprove(
   return routineTurnAtItsLevel(thread, command, routineRun)
     ? routineRun?.autoApprove === true
     : undefined;
+}
+
+/**
+ * The Auto a provider turn takes in place of its thread's, if any. A recorded
+ * start that ran without Auto, or a usage-limit continuation of such a turn,
+ * stays without it: a recovered or continued turn never gains Auto its start
+ * did not have. A turn that had Auto keeps it only while the thread (or the
+ * routine starting it) still grants it.
+ */
+function turnAutoApprove(
+  thread: CodeThread,
+  command: Extract<CodeOperationCommand, { readonly kind: "start-provider-turn" }>,
+  routineRun: CodeRoutineRun | undefined,
+  withoutAuto: boolean,
+): boolean | undefined {
+  if (withoutAuto) return false;
+  return routineTurnAutoApprove(thread, command, routineRun);
+}
+
+/**
+ * The Auto fact a turn's start journals, only for a turn held apart from its
+ * thread: one whose level (before a Strict coordinator's Plan) or Auto
+ * differs from the thread's own at its start (a level chosen for one message,
+ * a routine's own level or Auto), or a recovery or usage-limit continuation of
+ * a held turn. A window that sends the thread's own level clamps to it and is
+ * not held. A usage-limit resume reads the fact: a held turn's continuation
+ * keeps what was chosen for it, and any other follows its thread, as the next
+ * turn would.
+ */
+function heldTurnAutoApprove(
+  thread: CodeThread,
+  ownLevel: CodeThread["executionPolicy"],
+  turnThread: CodeThread,
+  continuesHeld: boolean,
+): { readonly autoApprove?: boolean } {
+  const turnAuto = turnThread.autoApprove === true;
+  const held =
+    continuesHeld ||
+    ownLevel !== thread.executionPolicy ||
+    turnAuto !== (thread.autoApprove === true);
+  return held ? { autoApprove: turnAuto } : {};
+}
+
+function recordedTurnAutoApprove(
+  frames: ReadonlyArray<CodeOperationEventFrame>,
+): boolean | undefined {
+  for (const frame of frames) {
+    if (frame.event.kind === "conversation-turn-started") return frame.event.autoApprove;
+  }
+  return undefined;
 }
 
 function threadForTurn(

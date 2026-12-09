@@ -73,7 +73,23 @@ identity nor Project binding. The admission path still rechecks the thread's
 Project access (an inactive Project refuses and settles `failed`), mode, and
 posture exactly as for a person's retry, and a Work resume refuses while Work
 is turned off, since no window stands in for the mode switch; a Work continuation is journaled as
-the host's `system` actor. Any approval the resumed turn raises is offered the
+the host's `system` actor. A turn held apart from its thread keeps what was
+chosen for it when it is resumed; any other continuation follows its thread, as
+the next turn would. A turn is held when its level or Auto at its start
+differs from its thread's: a level chosen for one message, a routine's own
+level or Auto, a goal-loop round's or a delegation's ceiling that moved it off
+the thread's level, or a continuation of a held turn. Only a held turn
+journals the fact (a Code turn's start, the Auto it ran with beside its level;
+a Work turn's acceptance, its level), and its continuation runs at no higher
+level than that, clamped to the thread's level as it stands at the resume, and
+without Auto the stopped turn lacked for its whole run. A turn that followed
+its thread journals no fact, and its continuation takes the thread's level and
+Auto as they stand at the resume and while it runs, so a level the person
+raised after the stop applies. A held turn stopped before the fact was
+journaled resumes at its thread's level, as it used to. A held turn on a
+coordinator thread under Strict records the Plan it ran under, so its
+continuation stays read-only even if Strict is lifted before the resume; this
+only narrows, and a new message starts at the level chosen for it. Any approval the resumed turn raises is offered the
 way a routine's is: a browser-origin or extension-tool prompt goes to every
 local window that may drive that thread (one bound to the Project the prompt
 recorded; any local window for a Chat thread) and, once built, to the person's paired devices, and answering settles

@@ -212,6 +212,74 @@ function waitingProviderTurnFrame(): EventEnvelope {
   } as EventEnvelope;
 }
 
+function codeTurnStartedFrame(
+  start: { readonly executionPolicy?: string; readonly autoApprove?: boolean | string },
+  starter: "system" | "local-user" = "system",
+): EventEnvelope {
+  return {
+    ...waitingProviderTurnFrame(),
+    eventId: "83000000-0000-4000-8000-000000000011",
+    aggregateVersion: 1,
+    actor: { kind: starter, actorId: "83000000-0000-4000-8000-00000000000f" },
+    payload: {
+      threadId: ids.thread,
+      operationId: ids.turn,
+      cursor: 1,
+      occurredAt: NOW,
+      event: {
+        kind: "conversation-turn-started",
+        providerInstanceId: ids.provider,
+        modelId: "model-a",
+        sessionId: "83000000-0000-4000-8000-00000000000d",
+        prompt: { contentId: String(ids.content), digest: "a".repeat(64), byteLength: 11 },
+        ...start,
+      },
+    },
+  } as EventEnvelope;
+}
+
+/** A journal holding the stopped Code turn: its start (when given), then its stop. */
+function codeTurnJournal(start?: EventEnvelope): UsageResumePortDependencies["journal"] {
+  const stop = { ...waitingProviderTurnFrame(), aggregateVersion: 2 } as EventEnvelope;
+  const frames = start === undefined ? [stop] : [start, stop];
+  return {
+    replayAggregate: ({ afterVersion }) =>
+      frames.filter((frame) => frame.aggregateVersion > afterVersion),
+  };
+}
+
+function workTurnAcceptedJournal(accepted: {
+  readonly access?: string;
+  readonly shell: string;
+}): UsageResumePortDependencies["journal"] {
+  // A held turn's acceptance names its level; one that followed its thread does not.
+  return {
+    replayAggregate: ({ aggregateType, aggregateId }) =>
+      aggregateType === "work-turn" && aggregateId === ids.request
+        ? [
+            {
+              eventId: "83000000-0000-4000-8000-000000000012",
+              globalSequence: 1,
+              aggregateType: "work-turn",
+              aggregateId: ids.request,
+              aggregateVersion: 1,
+              eventName: "work.turn-accepted@1",
+              eventVersion: 1,
+              correlationId: ids.correlation,
+              actor: { kind: "local-user", actorId: "83000000-0000-4000-8000-00000000000f" },
+              occurredAt: NOW,
+              payload: {
+                kind: "turn-accepted",
+                requestId: ids.request,
+                capabilities: { shell: accepted.shell, git: accepted.shell },
+                ...(accepted.access === undefined ? {} : { access: accepted.access }),
+              },
+            } as EventEnvelope,
+          ]
+        : [],
+  };
+}
+
 function dependencies(
   overrides: {
     readonly journal?: UsageResumePortDependencies["journal"];
@@ -445,6 +513,7 @@ describe("usage-resume ports", () => {
         kind: "start-work-thread-turn",
         prompt: "Keep going.",
       }),
+      // No level recorded: the turn followed its thread, and so does this.
       { limitRecovery: true },
     );
   });
@@ -569,9 +638,124 @@ describe("usage-resume ports", () => {
     expect(result).toEqual({ kind: "dispatched" });
     expect(executeOperation).toHaveBeenCalledWith(
       ROUTINE_HOST_SCOPE_ID,
-      expect.objectContaining({ kind: "start-provider-turn" }),
+      expect.not.objectContaining({ executionPolicy: expect.anything() }),
       { limitRecovery: true },
     );
+  });
+
+  it("continues a held Code turn under its level and Auto, and one that followed its thread as the thread now stands", async () => {
+    const cases = [
+      // A message the person sent at Ask first in a Full access thread.
+      {
+        start: codeTurnStartedFrame(
+          { executionPolicy: "approval-gated", autoApprove: true },
+          "local-user",
+        ),
+        command: { executionPolicy: "approval-gated" },
+        options: { limitRecovery: true, continuesHeldTurn: { autoApprove: true } },
+      },
+      // A routine given Ask first in an Auto thread: held without Auto.
+      {
+        start: codeTurnStartedFrame({ executionPolicy: "approval-gated", autoApprove: false }),
+        command: { executionPolicy: "approval-gated" },
+        options: { limitRecovery: true, continuesHeldTurn: { autoApprove: false } },
+      },
+      // A turn that followed its thread names no Auto fact: the continuation
+      // takes the thread's level and Auto as the person set them after the stop.
+      {
+        start: codeTurnStartedFrame({ executionPolicy: "approval-gated" }, "local-user"),
+        command: {},
+        options: { limitRecovery: true },
+      },
+      // A held turn stopped before the fact was journaled resumes as it used to.
+      {
+        start: codeTurnStartedFrame({ executionPolicy: "approval-gated" }),
+        command: {},
+        options: { limitRecovery: true },
+      },
+    ] as const;
+    for (const { start, command, options } of cases) {
+      const executeOperation = vi.fn(async () => ({
+        kind: "provider-turn-state" as const,
+        operationId: decodeCodeOperationId(ids.turn),
+        state: "running" as const,
+      }));
+      const ports = createUsageResumePorts(
+        dependencies({ journal: codeTurnJournal(start), code: resumableCode(executeOperation) }),
+      );
+
+      await expect(ports.code.dispatch(record())).resolves.toEqual({ kind: "dispatched" });
+      const sent = executeOperation.mock.calls.at(-1) as unknown as
+        | readonly [unknown, { readonly executionPolicy?: string }, unknown]
+        | undefined;
+      expect(sent?.[1].executionPolicy).toBe(
+        "executionPolicy" in command ? command.executionPolicy : undefined,
+      );
+      expect(sent?.[2]).toEqual(options);
+    }
+  });
+
+  it("sends no Code continuation when the stopped turn's held fact cannot be read", async () => {
+    const executeOperation = vi.fn(async () => ({
+      kind: "provider-turn-state" as const,
+      operationId: decodeCodeOperationId(ids.turn),
+      state: "running" as const,
+    }));
+    const ports = createUsageResumePorts(
+      dependencies({
+        journal: codeTurnJournal(
+          codeTurnStartedFrame({ executionPolicy: "approval-gated", autoApprove: "yes" }),
+        ),
+        code: resumableCode(executeOperation),
+      }),
+    );
+
+    await expect(ports.code.dispatch(record())).rejects.toThrow();
+    expect(executeOperation).not.toHaveBeenCalled();
+  });
+
+  it("continues a held Work turn under its level, a delegation's or goal loop's cap included, and one that followed its thread as the thread now stands", async () => {
+    const cases = [
+      // A round capped at Ask first in a Full access thread.
+      {
+        accepted: { access: "ask-first", shell: "guarded" },
+        options: { accessCeiling: "ask-first" },
+      },
+      {
+        accepted: { access: "auto", shell: "provider-review" },
+        options: { accessCeiling: "auto" },
+      },
+      // A turn that followed its thread records no level.
+      { accepted: { shell: "guarded" }, options: {} },
+      // A level that cannot be read holds the continuation at Ask first.
+      {
+        accepted: { access: "trusted", shell: "guarded" },
+        options: { accessCeiling: "ask-first" },
+      },
+    ] as const;
+    for (const { accepted, options } of cases) {
+      const startFirstTurn = vi.fn(async () => ({
+        kind: "accepted" as const,
+        turn: waitingWorkTurn(),
+      }));
+      const ports = createUsageResumePorts(
+        dependencies({
+          journal: workTurnAcceptedJournal(accepted),
+          work: {
+            readThread: () => workThread({ access: "full-access" }),
+            listTurns: () => [waitingWorkTurn()],
+            startFirstTurn,
+          },
+        }),
+      );
+
+      await expect(ports.work.dispatch(record())).resolves.toEqual({ kind: "dispatched" });
+      expect(startFirstTurn).toHaveBeenCalledWith(
+        ROUTINE_HOST_SCOPE_ID,
+        expect.objectContaining({ kind: "start-work-thread-turn" }),
+        { limitRecovery: true, ...options },
+      );
+    }
   });
 
   it("lifts a limit-owned snooze when the resume dispatch settles", () => {

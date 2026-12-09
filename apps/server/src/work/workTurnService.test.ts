@@ -1157,6 +1157,43 @@ describe("WorkTurnService", () => {
     }
   });
 
+  it("records a turn's level only when a ceiling or a held continuation sets it apart from its thread", async () => {
+    for (const [options, recorded] of [
+      // A round capped below the thread is held.
+      [{ accessCeiling: "ask-first" }, "ask-first"],
+      // A ceiling the thread already sits under leaves the turn on its thread.
+      [{ accessCeiling: "auto-accept-edits" }, undefined],
+      // A usage-limit continuation of a held turn stays held, even where the
+      // person has since set the thread to its level.
+      [{ accessCeiling: "auto-accept-edits", limitRecovery: true }, "auto-accept-edits"],
+      // One of a turn that followed its thread follows it too.
+      [{ limitRecovery: true }, undefined],
+    ] as const) {
+      const fixture = serviceFixture({
+        threadAccess: "auto-accept-edits",
+        turnRuntime: { run: async () => ({ kind: "completed", response: "Done" }) },
+      });
+      const requests: Array<
+        Parameters<WorkTurnServiceDependencies["persistence"]["journal"]["append"]>[0]
+      > = [];
+      fixture.persistence.journal.append.mockImplementation(
+        (
+          request: Parameters<WorkTurnServiceDependencies["persistence"]["journal"]["append"]>[0],
+        ) => {
+          requests.push(request);
+        },
+      );
+      await fixture.service.startFirstTurn(ids.window, startCommand(), options);
+      await fixture.waitForIdle();
+      const accepted = requests
+        .flatMap((request) => request.events)
+        .find((event) => event.eventName === "work.turn-accepted@1");
+      expect((accepted?.payload as { readonly access?: string } | undefined)?.access).toBe(
+        recorded,
+      );
+    }
+  });
+
   it("holds a goal-loop round ask-first on an auto-accept thread for as long as it runs", async () => {
     for (const accessCeiling of ["ask-first", "auto-accept-edits"] as const) {
       const release = deferred<void>();
