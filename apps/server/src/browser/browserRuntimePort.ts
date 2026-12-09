@@ -8,7 +8,9 @@ import type { BrowserAccountProfileCreateResult } from "@octant/contracts/browse
 import type { BrowserTransferLimits } from "@octant/domain";
 import type {
   PairedBrowserNativeCommand,
+  PairedBrowserNativeFrame,
   PairedBrowserNativeResult,
+  PairedBrowserWithheldReason,
 } from "@octant/contracts/paired-browser-control";
 import type {
   BrowserPageScriptNativeCommand,
@@ -410,12 +412,28 @@ export interface PersistentBrowserOwnerPort {
   readonly release: (leaseId: PersistentBrowserLeaseId) => Promise<"closed" | "unconfirmed">;
 }
 
+export type BrowserRuntimeWatchFrame =
+  | { readonly status: "frame"; readonly frame: Omit<PairedBrowserNativeFrame, "frameId"> }
+  | { readonly status: "withheld"; readonly reason: PairedBrowserWithheldReason }
+  | { readonly status: "unavailable" };
+
 export interface BrowserRuntimePort {
   readonly persistentOwner?: PersistentBrowserOwnerPort | undefined;
   readonly pairedControl?: (
     command: PairedBrowserNativeCommand,
     signal: AbortSignal,
   ) => Promise<PairedBrowserNativeResult>;
+  /**
+   * The current picture of a headless page for a view-only watcher: the same
+   * picture a device's hold is shown, never stored. Withheld while a page
+   * script holds the page, and while it shows a credential field when
+   * `protectCredentials` is set.
+   */
+  readonly watchFrame?: (
+    contextId: BrowserContextId,
+    input: { readonly protectCredentials: boolean },
+    signal: AbortSignal,
+  ) => Promise<BrowserRuntimeWatchFrame>;
   readonly runPageScript?: (
     command: BrowserPageScriptNativeCommand,
     signal: AbortSignal,

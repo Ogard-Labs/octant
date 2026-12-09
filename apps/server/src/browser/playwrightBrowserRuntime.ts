@@ -1,7 +1,10 @@
 import {
   BROWSER_RECORDING_ENCODER_PAGE,
   BROWSER_RECORDING_ENCODER_URL,
+  BrowserPairedControl,
   BrowserRecordingVideo,
+  dispatchPairedInputEvent,
+  type PairedControlPage,
   captureBrowserFeedbackPoint,
   pickReadsAddress,
   startBrowserRecordingEncoder,
@@ -15,6 +18,7 @@ import {
   awaitQuietPage,
   BrowserRecordingFrames,
   browserRecordingFrameKept,
+  browserRecordingFrameSize,
   browserRecordingLimits,
   answerBrowserDialog,
   BROWSER_SETTLE_CAP_MS,
@@ -79,6 +83,14 @@ import {
 } from "@octant/contracts/browser-automation";
 import { browserDownloadHoldRoot, prepareBrowserDownloadHoldRoot } from "@octant/host-runtime";
 import {
+  MAX_PAIRED_BROWSER_FRAME_HEIGHT,
+  MAX_PAIRED_BROWSER_FRAME_BYTES,
+  MAX_PAIRED_BROWSER_FRAME_WIDTH,
+  PairedBrowserDocumentVersion,
+  type PairedBrowserNativeCommand,
+  type PairedBrowserNativeResult,
+} from "@octant/contracts/paired-browser-control";
+import {
   DownloadFolderWatch,
   PlaywrightDownloadHold,
   type PlaywrightDownloadPort,
@@ -93,6 +105,7 @@ import {
   type BrowserPointObservation,
   type BrowserRecordingHandOff,
   type BrowserRuntimeRecording,
+  type BrowserRuntimeWatchFrame,
   type BrowserRuntimeObservation,
   type BrowserRuntimePort,
   type BrowserRuntimeAction,
@@ -200,6 +213,12 @@ export interface PlaywrightPagePort {
   on?(event: "download", listener: (download: PlaywrightDownloadPort) => void): void;
   /** The page closed; the navigation guard's protocol session ends with it. */
   on?(event: "close", listener: () => void): void;
+  /**
+   * A file chooser opened. Only a paired device's hold listens: while it
+   * does, the page's choosers wait for the device's file.
+   */
+  on?(event: "filechooser", listener: (chooser: PlaywrightFileChooserPort) => void): void;
+  off?(event: "filechooser", listener: (chooser: PlaywrightFileChooserPort) => void): void;
   locator(selector: string): {
     evaluate<T, Argument = void>(
       expression: (element: Element, argument: Argument) => T,
@@ -263,6 +282,12 @@ export type PlaywrightDocumentPort = Pick<
   | "url"
   | "$"
 >;
+
+export interface PlaywrightFileChooserPort {
+  isMultiple(): boolean;
+  setFiles(files: ReadonlyArray<string>): Promise<void>;
+  element(): { getAttribute(name: string): Promise<string | null> };
+}
 
 export interface PlaywrightElementPort {
   contentFrame(): Promise<PlaywrightDocumentPort | null>;
@@ -466,6 +491,11 @@ interface StartingRecording {
   answer?: (recording: Promise<BrowserRuntimeRecording>) => void;
 }
 
+/** A device's hold and its watchers share one picture of the page for this long: 30 a second. */
+const PAIRED_FRAME_REUSE_MS = 1_000 / 30;
+/** The origin and policy version of a page whose origin cannot be told. */
+const UNKNOWN_PAIRED_ORIGIN = "unknown";
+
 /** How long starting a recording waits for the page's first frame. */
 const FIRST_FRAME_WAIT_MS = 2_000;
 
@@ -559,6 +589,26 @@ export class PlaywrightBrowserRuntime implements BrowserRuntimePort {
   readonly #downloadWatch: DownloadFolderWatch;
   readonly #emulation = new WeakMap<PlaywrightPagePort, PageEmulation>();
   readonly #processExitListeners = new Set<() => void>();
+  /** A paired device's hold on a headless page; see `pairedControl`. */
+  readonly #paired = new BrowserPairedControl({ page: (command) => this.#pairedPage(command) });
+  readonly #pairedSessions = new WeakMap<
+    PlaywrightPagePort,
+    Promise<PlaywrightProtocolSessionPort>
+  >();
+  /**
+   * The device's own inputs and file choices on a page. The engine counts
+   * them on the lease too, and a page whose count runs ahead of the lease's
+   * was used by someone else: the server takes a headless page back for a
+   * window's action, so only the device moves this one. They are kept per
+   * context, as the lease is: a tab the page opens then reads as a page
+   * outside the held document, not as a lease that silently stopped.
+   */
+  readonly #pairedInputs = new WeakMap<OwnedRuntimeContext, number>();
+  /** One picture of a page at a time, shared by a device's hold and its watchers. */
+  readonly #pairedFrames = new WeakMap<
+    PlaywrightPagePort,
+    { readonly at: number; readonly bytes: Promise<Uint8Array> }
+  >();
   #browser: PlaywrightBrowserPort | undefined;
   #launching: Promise<PlaywrightBrowserPort> | undefined;
   #launchGeneration = 0;
@@ -1026,6 +1076,229 @@ export class PlaywrightBrowserRuntime implements BrowserRuntimePort {
     } finally {
       if (safetyTimer !== undefined) clearTimeout(safetyTimer);
     }
+  }
+
+  /**
+   * A person-paired device's hold on a headless page: the page's picture and
+   * the device's touch, scroll, key, text and composition input, through the
+   * same engine and debugger commands as the desktop's native page. The
+   * server decides who holds the page; this only serves the lease it names.
+   */
+  pairedControl = async (
+    command: PairedBrowserNativeCommand,
+    signal: AbortSignal,
+  ): Promise<PairedBrowserNativeResult> => {
+    // A page whose origin cannot be told (the browser's own error page) is
+    // never offered or held; a lease already held reads it as outside its
+    // document.
+    if (
+      (command.operation === "inspect" || command.operation === "claim") &&
+      this.#pairedPageOf(command.contextId)?.target.origin === UNKNOWN_PAIRED_ORIGIN
+    ) {
+      return { status: "refused" };
+    }
+    return this.#paired.execute(command, signal);
+  };
+
+  #pairedPage(command: PairedBrowserNativeCommand): PairedControlPage | undefined {
+    return this.#pairedPageOf(command.contextId);
+  }
+
+  #pairedPageOf(contextId: BrowserContextId): PairedControlPage | undefined {
+    const owned = this.#contexts.get(contextId);
+    const page = owned?.page;
+    const tab = owned?.tabs.find((entry) => entry.page === page);
+    if (owned === undefined || page === undefined || tab === undefined) return undefined;
+    let origin: string;
+    try {
+      origin = new URL(page.url()).origin;
+    } catch {
+      origin = UNKNOWN_PAIRED_ORIGIN;
+    }
+    if (origin === "null") origin = UNKNOWN_PAIRED_ORIGIN;
+    const size = page.viewportSize() ?? { width: 1280, height: 720 };
+    const viewport = {
+      width: Math.min(MAX_PAIRED_BROWSER_FRAME_WIDTH, Math.max(1, Math.round(size.width))),
+      height: Math.min(MAX_PAIRED_BROWSER_FRAME_HEIGHT, Math.max(1, Math.round(size.height))),
+    };
+    const digest = (value: string) => createHash("sha256").update(value).digest("hex");
+    return {
+      identity: owned,
+      contextId: String(contextId),
+      target: {
+        tabId: tab.tabId,
+        documentVersion: PairedBrowserDocumentVersion.make(
+          digest(`${tab.tabId}\n${tab.navigation.documentGeneration}\n${page.url()}`),
+        ),
+        origin,
+        // No real policy version equals the unknown one, so the engine
+        // withholds such a page as outside the held document.
+        originPolicyVersion:
+          origin === UNKNOWN_PAIRED_ORIGIN
+            ? UNKNOWN_PAIRED_ORIGIN
+            : digest([...owned.allowedOrigins].sort().join("\n")).slice(0, 32),
+        viewport,
+        devicePixelRatio: 1,
+      },
+      inputViewport: viewport,
+      personInputs: this.#pairedInputs.get(owned) ?? 0,
+      privateCustody: this.#activeScriptPages.has(page),
+      nativePromptOpen: false,
+      capture: async () => {
+        const bytes = await this.#pairedFrame(page);
+        return {
+          isEmpty: () => bytes.byteLength === 0,
+          toJPEG: () => bytes,
+          getSize: () => browserRecordingFrameSize(bytes) ?? { width: 0, height: 0 },
+        };
+      },
+      input: async (events, width, height, canContinue) => {
+        this.#pairedInputs.set(owned, (this.#pairedInputs.get(owned) ?? 0) + 1);
+        const session = await this.#pairedSession(page);
+        const send = (method: string, parameters?: Record<string, unknown>) =>
+          session.send(method, parameters);
+        const toPoint = (nx: number, ny: number) => ({
+          x: Math.min(width - 1, Math.max(0, Math.floor(nx * width))),
+          y: Math.min(height - 1, Math.max(0, Math.floor(ny * height))),
+        });
+        try {
+          for (const event of events) {
+            if (!canContinue()) throw new Error("Paired Browser hold changed during input.");
+            await dispatchPairedInputEvent(send, undefined, event, toPoint, canContinue, "mouse");
+          }
+          // A picture taken before the input may already be labelled with the
+          // document the input led to; the next frame is taken afresh.
+          this.#pairedFrames.delete(page);
+        } catch (error) {
+          await send("Input.dispatchTouchEvent", { type: "touchCancel", touchPoints: [] }).catch(
+            () => undefined,
+          );
+          throw error;
+        }
+      },
+      observe: () => () => {
+        if (this.#activeScriptPages.has(page)) throw new Error("A page script holds the page.");
+      },
+      startFileChooserInterception: (onChooser) => {
+        if (page.on === undefined || page.off === undefined) return () => undefined;
+        const listener = (chooser: PlaywrightFileChooserPort) => {
+          void chooser
+            .element()
+            .getAttribute("accept")
+            .catch(() => null)
+            .then((accept) =>
+              onChooser({
+                accept: (accept ?? "")
+                  .split(",")
+                  .map((entry) => entry.trim().slice(0, 128))
+                  .filter((entry) => entry.length > 0),
+                multiple: chooser.isMultiple(),
+                resolve: async (paths) => {
+                  await chooser.setFiles(chooser.isMultiple() ? paths : paths.slice(0, 1));
+                  // Counted only once the files landed: the engine counts a
+                  // file choice only when it succeeds, and the two counts
+                  // must stay in step for the lease to stay live.
+                  this.#pairedInputs.set(owned, (this.#pairedInputs.get(owned) ?? 0) + 1);
+                  return true;
+                },
+              }),
+            );
+        };
+        page.on("filechooser", listener);
+        return () => page.off?.("filechooser", listener);
+      },
+    };
+  }
+
+  /**
+   * The headless page's picture for a view-only watcher. It reads the same
+   * shared picture a device's hold reads, so watchers and a lease cost one
+   * capture per frame interval, and it neither claims the page nor counts as
+   * a person's input.
+   */
+  watchFrame = async (
+    contextId: BrowserContextId,
+    input: { readonly protectCredentials: boolean },
+    signal: AbortSignal,
+  ): Promise<BrowserRuntimeWatchFrame> => {
+    const target = this.#pairedPageOf(contextId);
+    const page = this.#contexts.get(contextId)?.page;
+    if (
+      target === undefined ||
+      page === undefined ||
+      target.target.origin === UNKNOWN_PAIRED_ORIGIN
+    ) {
+      return { status: "unavailable" };
+    }
+    const custody = () =>
+      this.#activeScriptPages.has(page) || this.#quarantinedScriptPages.has(page);
+    if (custody()) return { status: "withheld", reason: "private-custody" };
+    // Under Strict a credential field stays off every screen but the window's
+    // own; outside Strict the watcher sees what the window shows.
+    if (input.protectCredentials && (await sensitiveDocument(page).catch(() => true))) {
+      return { status: "withheld", reason: "private-custody" };
+    }
+    let bytes: Uint8Array;
+    try {
+      bytes = await this.#pairedFrame(page);
+    } catch {
+      return { status: "unavailable" };
+    }
+    if (signal.aborted || bytes.byteLength === 0) return { status: "unavailable" };
+    if (custody()) return { status: "withheld", reason: "private-custody" };
+    // The page may have moved on while the picture was taken: a picture is
+    // sent only of the document both checks saw, and, under Strict, only when
+    // that document still holds no credential field after it, so a sign-in
+    // page reached between the first check and the capture is never sent.
+    const after = this.#pairedPageOf(contextId);
+    if (
+      after === undefined ||
+      after.target.documentVersion !== target.target.documentVersion ||
+      after.target.originPolicyVersion !== target.target.originPolicyVersion
+    ) {
+      return { status: "withheld", reason: "outside-document" };
+    }
+    if (input.protectCredentials && (await sensitiveDocument(page).catch(() => true))) {
+      return { status: "withheld", reason: "private-custody" };
+    }
+    if (custody()) return { status: "withheld", reason: "private-custody" };
+    if (bytes.byteLength > MAX_PAIRED_BROWSER_FRAME_BYTES) return { status: "unavailable" };
+    return {
+      status: "frame",
+      frame: {
+        documentVersion: target.target.documentVersion,
+        viewport: target.target.viewport,
+        devicePixelRatio: target.target.devicePixelRatio,
+        jpegBase64: Buffer.from(bytes).toString("base64"),
+      },
+    };
+  };
+
+  /** The page's JPEG picture, taken at most once per frame interval however many read it. */
+  #pairedFrame(page: PlaywrightPagePort): Promise<Uint8Array> {
+    const now = performance.now();
+    const cached = this.#pairedFrames.get(page);
+    if (cached !== undefined && now - cached.at < PAIRED_FRAME_REUSE_MS) return cached.bytes;
+    const bytes = page.screenshot({ type: "jpeg", quality: 70, scale: "css" });
+    this.#pairedFrames.set(page, { at: now, bytes });
+    return bytes;
+  }
+
+  #pairedSession(page: PlaywrightPagePort): Promise<PlaywrightProtocolSessionPort> {
+    const existing = this.#pairedSessions.get(page);
+    if (existing !== undefined) return existing;
+    const opening = page.context?.().newCDPSession(page);
+    if (opening === undefined) return Promise.reject(new Error("No protocol session."));
+    const kept = opening
+      .then(async (session) => {
+        return session;
+      })
+      .catch((error: unknown) => {
+        this.#pairedSessions.delete(page);
+        throw error;
+      });
+    this.#pairedSessions.set(page, kept);
+    return kept;
   }
 
   async inspectTarget(

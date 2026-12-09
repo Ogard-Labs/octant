@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { decodeBrowserFlow } from "@octant/contracts";
+import { decodePairedBrowserLeaseId } from "@octant/contracts/paired-browser-control";
 import { isBrowserRecordingPoster } from "@octant/domain";
 import type {
   BrowserAccessibilityAudit,
@@ -89,6 +90,31 @@ const pages: Record<string, string> = {
       <button type="submit">Continue</button>
     </form>
     <script>document.getElementById("f").addEventListener("submit", (e) => { e.preventDefault(); document.title = "Submitted"; });</script>`,
+  "/held": `<!doctype html><title>Held</title>
+    <style>body{margin:0}</style>
+    <input id="field" style="position:absolute;left:0;top:0;width:100%;height:100px;font-size:40px"
+      oninput="document.title='typed:'+this.value">
+    <a id="next" href="/held-next" style="position:absolute;left:0;top:300px;width:100%;height:100px;display:block">Next</a>`,
+  "/held-opener": `<!doctype html><title>Held opener</title>
+    <style>body{margin:0}</style>
+    <a id="open" href="/held" target="_blank" style="position:absolute;left:0;top:0;width:100%;height:200px;display:block">Open</a>`,
+  "/held-next": `<!doctype html><title>Held next</title>
+    <style>body{margin:0;height:5000px}</style>
+    <script>
+      // The title carries what reached the page, so a failed scroll's message
+      // says which events arrived and from which browser.
+      const seen = { touchstart: 0, touchmove: 0, wheel: 0, scroll: 0 };
+      const browser = (navigator.userAgent.match(/(Headless)?Chrome\\/[\\d.]+/) ?? ["unknown"])[0];
+      const report = () =>
+        JSON.stringify({ ...seen, scrollY, browser, maxTouchPoints: navigator.maxTouchPoints });
+      document.title = "Held next " + report();
+      for (const kind of Object.keys(seen))
+        addEventListener(kind, () => {
+          seen[kind] += 1;
+          document.title = seen.scroll > 0 ? "scrolled:" + (scrollY > 0) : "Held next " + report();
+        }, { passive: true });
+    </script>
+    <p>Next page</p>`,
   "/form": `<!doctype html><title>Form</title>
     <h1>Order</h1>
     <p>Pick a size and press Save.</p>
@@ -2014,6 +2040,155 @@ describe.skipIf(!available)("the agent's Browser tool on a real page", () => {
     });
     expect(after.isError).toBe(false);
     expect(after.result.note).toBeUndefined();
+    await tool.stop();
+  });
+
+  it("a device's tap, scroll and typing reach a headless page, and a tap aimed at an old frame is refused", async () => {
+    const tool = agentTool();
+    await tool.call({ operation: "navigate", url: `${origin}/held` });
+    const host = tool.service.pairedBrowserHost();
+    const inspected = await host.inspectThread(threadId);
+    if (inspected === undefined) throw new Error("Expected the headless page to be holdable");
+    const leaseId = decodePairedBrowserLeaseId(randomUUID());
+    expect(
+      await host.claim({
+        target: inspected.target,
+        nativeTarget: inspected.nativeTarget,
+        leaseId,
+        deviceId: "device-1",
+        deviceName: "Paired phone",
+        expiresAt: new Date(Date.now() + 30_000).toISOString() as never,
+      }),
+    ).toBe(true);
+    const { height } = inspected.nativeTarget.viewport;
+    const frame = async () => {
+      const answered = await host.frame(inspected.target, leaseId);
+      if (answered.status !== "frame") {
+        throw new Error(
+          `Expected a frame, got ${answered.status}${"reason" in answered ? ` (${answered.reason})` : ""}`,
+        );
+      }
+      return answered.frame;
+    };
+    const first = await frame();
+    expect(first.jpegBase64.startsWith("/9j/")).toBe(true);
+    const context = tool.service.inspectThread(windowId, threadId).context;
+    if (context === undefined) throw new Error("no page");
+    const title = async () =>
+      (await runtime.peek(context.contextId, new AbortController().signal)).title;
+
+    expect(
+      await host.input(inspected.target, leaseId, [
+        { kind: "tap", frameId: first.frameId, x: 0.5, y: 50 / height },
+        { kind: "text", text: "hello" },
+      ]),
+    ).toMatchObject({ status: "input" });
+    await vi.waitFor(async () => expect(await title()).toBe("typed:hello"));
+    expect(
+      await host.input(inspected.target, leaseId, [
+        { kind: "key", phase: "down", key: "Backspace", code: "Backspace" },
+        { kind: "key", phase: "up", key: "Backspace", code: "Backspace" },
+        { kind: "composition", phase: "start", text: "x" },
+        { kind: "composition", phase: "commit", text: "x" },
+      ]),
+    ).toMatchObject({ status: "input", effect: "completed" });
+    await vi.waitFor(async () => expect(await title()).toBe("typed:hellx"));
+    expect(
+      await host.input(inspected.target, leaseId, [
+        { kind: "long-press", frameId: first.frameId, x: 0.5, y: 50 / height, durationMs: 300 },
+        {
+          kind: "drag",
+          frameId: first.frameId,
+          // Up the page, not across it: a sideways touch drag on a page that
+          // cannot scroll sideways can be taken as the Browser's swipe back,
+          // to the blank page before this one, outside the held document.
+          points: [
+            { x: 0.5, y: 600 / height },
+            { x: 0.5, y: 500 / height },
+          ],
+        },
+      ]),
+    ).toMatchObject({ status: "input", effect: "completed" });
+    expect(await title()).toBe("typed:hellx");
+
+    const second = await frame();
+    expect(
+      await host.input(inspected.target, leaseId, [
+        { kind: "tap", frameId: second.frameId, x: 0.5, y: 350 / height },
+      ]),
+    ).toMatchObject({ status: "input" });
+    await vi.waitFor(async () => expect(await title()).toMatch(/^Held next /));
+
+    // The tap's own frame showed the page before it moved on.
+    expect(
+      await host.input(inspected.target, leaseId, [
+        { kind: "tap", frameId: second.frameId, x: 0.5, y: 0.5 },
+      ]),
+    ).toMatchObject({ status: "refused", reason: "stale-frame" });
+
+    const third = await frame();
+    const scrolled = await host.input(inspected.target, leaseId, [
+      { kind: "scroll", frameId: third.frameId, x: 0.5, y: 0.5, deltaX: 0, deltaY: 600 },
+    ]);
+    expect(scrolled).toMatchObject({ status: "input" });
+    // The gesture is answered once it has run, and a page that scrolls fires
+    // its scroll events while it runs, so the page has scrolled by now or
+    // never will; 5 s covers one frame of a heavily loaded runner. Should it
+    // not, the message says what reached the page and from which browser.
+    const answered = JSON.stringify(scrolled);
+    await vi.waitFor(
+      async () =>
+        expect(
+          await title(),
+          `The device's scroll (answered ${answered}) did not scroll the page, launched under Playwright's --headless (new headless); the page saw`,
+        ).toBe("scrolled:true"),
+      { timeout: 5_000 },
+    );
+
+    expect(await host.release(inspected.target, leaseId, "hand-back")).toEqual({
+      status: "released",
+    });
+    await tool.stop();
+  });
+
+  it("withholds a held headless page's frames while a tab it opened is in front, even one the browser could not load", async () => {
+    const tool = agentTool();
+    await tool.call({ operation: "navigate", url: `${origin}/held-opener` });
+    const host = tool.service.pairedBrowserHost();
+    const inspected = await host.inspectThread(threadId);
+    if (inspected === undefined) throw new Error("Expected the headless page to be holdable");
+    const leaseId = decodePairedBrowserLeaseId(randomUUID());
+    expect(
+      await host.claim({
+        target: inspected.target,
+        nativeTarget: inspected.nativeTarget,
+        leaseId,
+        deviceId: "device-1",
+        deviceName: "Paired phone",
+        expiresAt: new Date(Date.now() + 30_000).toISOString() as never,
+      }),
+    ).toBe(true);
+    const first = await host.frame(inspected.target, leaseId);
+    if (first.status !== "frame") throw new Error(`Expected a frame, got ${first.status}`);
+    expect(
+      await host.input(inspected.target, leaseId, [
+        {
+          kind: "tap",
+          frameId: first.frame.frameId,
+          x: 0.5,
+          y: 50 / inspected.nativeTarget.viewport.height,
+        },
+      ]),
+    ).toMatchObject({ status: "input" });
+    await vi.waitFor(async () =>
+      expect(await host.frame(inspected.target, leaseId)).toEqual({
+        status: "withheld",
+        reason: "outside-document",
+      }),
+    );
+    expect(await host.release(inspected.target, leaseId, "hand-back")).toEqual({
+      status: "released",
+    });
     await tool.stop();
   });
 

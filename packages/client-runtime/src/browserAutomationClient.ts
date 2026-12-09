@@ -250,6 +250,7 @@ function pairedBrowserControlOnFirstUse(
     handBack: async (...input) => (await loaded()).handBack(...input),
     uploadFile: async (input) => (await loaded()).uploadFile(input),
     stream: async (input) => (await loaded()).stream(input),
+    watch: async (input) => (await loaded()).watch(input),
   };
 }
 

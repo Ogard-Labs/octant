@@ -1127,8 +1127,8 @@ needed.
 
 - `sign-in` (with an optional `reason`, at most 300 characters) hands the open
   page to the person when it needs an account. It needs a page open already, in
-  the desktop app's own Browser: a headless page reaches the person only as a
-  picture, and typing into its password field is refused like any other
+  the desktop app's own Browser: a headless page reaches a window only as a
+  live view, and typing into its password field is refused like any other
   relayed typing, so there it is refused (`sign-in-needs-the-app-browser`).
 - The person sees a card in the thread: "The agent asks you to sign in on
   example.com", the reason, and **Continue** and **Cancel**. Work shows it with
@@ -1350,8 +1350,10 @@ packaged, personal-account or cross-platform acceptance evidence.
 
 ### A paired device holds the page
 
-Built (maintainer request, 2026-11-18). A device the host's own
-person paired takes over a page of the desktop's native Browser, drives it,
+Built (maintainer request, 2026-11-18; headless pages, the wait for the
+agent's step and the bounds below, 2026-12-07). A device the host's own
+person paired takes over a page of the desktop's native Browser or the
+headless Browser, drives it,
 and hands it back as a window of this computer does; it answers a `sign-in`
 card from that device; it opens and acts on profile pages
 ([Browser profiles: what a device sees](browser-profiles.md#what-a-paired-device-sees-of-a-signed-in-page));
@@ -1365,20 +1367,40 @@ control path was removed with this build.
   carries the host Browser; [Agent access](agent-access.md)), a routine, a
   subagent, a terminal CLI and a caller with no session are refused
   `remote-control-not-person` (403) before any page is touched. The route,
-  not the client, decides.
+  not the client, decides. This holds with Strict off: it protects the hard
+  line that a phone or web client never exceeds what the person allowed on
+  the host, and a device below Full was allowed less than the page's
+  controls.
 - **One page, one lease.** Take over from a device opens a lease bound to the
   thread, the Browser context, the tab, the top document, the profile, the
   page's origin policy version and the device's id, session and credential
   generation. It is the same sign-in hold (`waitingForPerson` is `take-over`),
   not a second mechanism. One controller holds a page at a time: a second
   device's take-over is refused `browser-page-held-elsewhere`, and the device
-  that holds it may hold no other page on the host. At most four leases are
-  live on a host at once. A lease never reaches another tab, another thread's
-  page, a headless page or a dedicated page; a tab the page opens is offered
-  to the device as a new take-over, not added to the lease.
+  that holds it may hold no other page on the host. A host has no cap on how
+  many pages devices hold at once. A lease never reaches another tab, another
+  thread's page, a Chat page or a dedicated page; a tab the page opens is
+  offered to the device as a new take-over, not added to the lease.
+- **A take-over waits for the agent's step.** Take over asked while the
+  agent's action runs on the page is not refused: the page is reserved at
+  once, the agent's next call is refused as for a held page, and the lease
+  starts when the running action ends. A device that goes away while it waits
+  gives the page back to the agent. The device says it is taking over after
+  the agent's current step.
 - **Local input wins.** A key, click or scroll at this computer ends the
   device's lease at the native boundary (**Reclaim locally**, as for the owner
-  path), and the hold stays the person's at the window. The toolbar there
+  path), and the hold stays the person's at the window. On a headless page,
+  which has no local input of its own, a relayed action from a window of this
+  computer ends the lease `reclaimed-locally` and then runs. Another device
+  the person paired at Full takes the page over the same way: its relayed
+  action ends the lease `taken-over`, the holding device says "Another of your
+  devices took over the page", and the action runs (maintainer decision,
+  2026-12-09). Both devices are the person, so no hard line is involved and
+  nothing is refused. Any other device's relayed action (one paired below
+  Full, or a hub-introduced device) is refused while the hold lasts, and the
+  holder keeps the page: the route tells the service whether the device is
+  the host's person. That refusal holds with Strict off, since a phone or web
+  client never exceeds what the person allowed on the host. The toolbar there
   names the device holding the page ("Held from" and the device's name).
 - **The agent stays paused while the lease is live.** The agent tool's next
   call does not take the page back from a live lease, unlike a window's
@@ -1399,11 +1421,15 @@ control path was removed with this build.
   mouse event, by the debugger (`Input.dispatchMouseEvent`, which the
   supported Electron runtime also reports through `before-mouse-event`) or by
   native injection. Every event that reaches the local gate during a lease is
-  therefore the person at the Mac, and reclaims.
+  therefore the person at the Mac, and reclaims. A headless page takes the
+  same commands on a debugger session of its own.
   - Pointer: touch `tap`, `long-press`, and `drag` (start, moves, end), with
     coordinates in the frame the device was shown; a paired browser with a
     mouse sends its clicks and drags as these. `scroll` carries deltas and is
-    dispatched as a touch scroll gesture.
+    dispatched as a touch scroll gesture on the desktop app's page and as a
+    wheel scroll gesture on a headless page: on hosted CI's Linux runner the
+    headless Browser finished a touch gesture without scrolling the page, and
+    a headless page has no `before-mouse-event` gate to trip.
   - Not offered: hover, a right or middle button and mouse-precise text
     selection, which only mouse events produce. A page that needs one shows
     "Finish this on the computer" on the device rather than falling back to
@@ -1422,10 +1448,14 @@ control path was removed with this build.
   frame it was aimed at. An event aimed at a frame older than the page's last
   navigation, tab change or viewport change is dropped and answered
   `stale-frame`, so a tap meant for one page never lands on the next.
-- **Frames back.** The host sends JPEG screencast frames of that one tab, at
-  most 1920 by 1200 and 4 MiB each, at most ten a second, fewer when the
-  device reads them slowly (a frame the device has not read is replaced, never
-  queued). Frames are person-only and volatile: they never enter agent
+- **Frames back.** The host sends JPEG frames of that one tab at the page's
+  own size, at most 7680 by 4320 and 16 MiB each, at most 30 a second, fewer
+  when the device reads them slowly (a frame the device has not read is
+  replaced, never queued). These are resource bounds on one stream, not
+  limits on the person: the largest frame a decoder takes in one piece, the
+  largest message the stream carries, and the screen's own rate, and they
+  apply with Strict off. A headless page's picture is taken at most once a
+  frame and shared by the lease and every watcher of the page. Frames are person-only and volatile: they never enter agent
   observations, captures, artifacts, the journal, an export or a log, and a
   client keeps none beyond the one it shows. The phone hides the frame when
   it goes to the background, so the app switcher's snapshot holds none.
@@ -1433,6 +1463,21 @@ control path was removed with this build.
   blanked) while brokered fill or a bounded page script holds the page's
   private custody, while a native permission or authentication prompt is
   over the page, and while the tab shows a page outside the lease's document.
+- **Watching a headless page.** The Browser pane of a window that may see the
+  thread, and a device the person paired, show the thread's headless page live
+  while the pane is visible, without taking it over. A watch holds nothing: it
+  is not an agent action, the agent keeps acting, and any number of windows and
+  devices watch the one shared picture alongside a lease. It reads the same
+  frames as a hold under the same frame rules, withheld while a page script
+  holds the page and, under Strict, while the page shows a credential field,
+  checked before and again after each picture is taken; a picture is sent
+  only of the document both checks saw;
+  outside Strict a watcher sees what the window shows. When the watch is
+  refused or drops, the pane shows its still picture and tries again shortly.
+  A native page is on screen at the window already and is not watched. A
+  device below Full, a hub-roster device, an agent grant and a caller with no
+  session are refused `remote-control-not-person`, with Strict off too: a
+  phone or web client never exceeds what the person allowed on the host.
 - **Clipboard.** The host's clipboard is the person's at this computer and
   never reaches a device: a copy in the page stays on the host, and no device
   request reads it. A paste on the device is the device's own clipboard,
@@ -1458,8 +1503,9 @@ control path was removed with this build.
 - **Credentials.** Octant's Browser offers no saved-password autofill of its
   own, so nothing autofills into a frame. Brokered 1Password fill is the
   person's act, and a device that acts as the person (paired at Full, or an
-  owner device the host honors) starts it on the page it holds as a window
-  does (maintainer decision, 2026-12-01): `/api/browser/credential-use`
+  owner device the host honors) starts it on the native page it holds as a
+  window does (maintainer decision, 2026-12-01); a headless page has no
+  brokered fill, held or not: `/api/browser/credential-use`
   answers it for the list of saved logins, **Login permission**, revoke,
   **Review login form**, **Fill selected fields** and **Submit sign-in
   form**. The paired browser shows the window's dialog with the list in place
@@ -1497,16 +1543,14 @@ control path was removed with this build.
   a changed session or a revoked device ends the review. A flow's steps never
   run while a lease holds the page.
 - **End on disconnect.** The lease lives only while the device's frame stream
-  is open. It ends when the stream closes and does not reopen within 30
-  seconds, when no input or frame read arrives for 60 seconds, when the
-  device is revoked or its session ends (at once, before another event is
-  dispatched), when the thread is archived or the page stops, and at host
-  restart, which restores no lease. An event already sent may have acted and
-  is never retried.
-- **Rate limits.** At most 60 events a request and 240 events a second per
-  lease, text at most 4,096 characters a minute per lease, and one frame
-  stream per lease; past a limit the request is answered 429 with
-  `Retry-After` and nothing in it is dispatched. A lease's requests share the
+  is open. It ends on Hand back, when the stream closes and does not reopen
+  within 30 seconds, when the device is revoked or its session ends (at once,
+  before another event is dispatched), when the thread is archived or the
+  page stops, and at host restart, which restores no lease. A lease with no
+  input has no idle end. An event already sent may have acted and is never
+  retried.
+- **Request shape.** At most 60 events a request and one frame stream per
+  lease. There is no input rate cap of its own; a lease's requests share the
   device's ordinary request budget.
 - **Journal.** Taking over from a device is journaled, unlike at a window,
   because every remote change names its principal: `browser.remote-hold-started@1`

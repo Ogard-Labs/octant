@@ -9,7 +9,12 @@ import {
 } from "./clientPrincipal";
 import { hubActRefusal, type HubActScopePort } from "./hub/hubActScope";
 import { eventActorForPrincipal } from "./principalEventActor";
-import { boundPrincipalIsRestricted } from "./principalRouteContext";
+import {
+  authenticateRoutePrincipal,
+  boundPrincipalIsRestricted,
+  retainRouteAdmissionCurrent,
+  type PrincipalRouteContext,
+} from "./principalRouteContext";
 import {
   MAX_PAIRED_BROWSER_FILE_BYTES,
   decodePairedBrowserChooserId,
@@ -17,6 +22,7 @@ import {
   decodePairedBrowserRequest,
   decodePairedBrowserResponse,
   decodePairedBrowserStreamRequest,
+  decodePairedBrowserWatchRequest,
   type PairedBrowserResponse,
 } from "@octant/contracts/paired-browser-control";
 import type {
@@ -106,7 +112,6 @@ import {
   decodeBrowserProfilesResult,
 } from "@octant/contracts/browser-profiles";
 import { storedBrowserProfile } from "@octant/domain";
-import { authenticateRoutePrincipal } from "./principalRouteContext";
 import { isAllowedRendererOrigin, isLoopbackHostname } from "./shellRoutes";
 import {
   decodeBrowserCredentialCommand,
@@ -139,7 +144,12 @@ export interface BrowserAutomationRouteDependencies {
     BrowserAutomationService,
     "create" | "act" | "cancel" | "stop" | "inspect" | "inspectThread" | "releaseThread"
   > &
-    Partial<Pick<BrowserAutomationService, "takeOver" | "handBack" | "switchTaskProfile">> &
+    Partial<
+      Pick<
+        BrowserAutomationService,
+        "takeOver" | "handBack" | "switchTaskProfile" | "watchHeadlessPage"
+      >
+    > &
     Partial<
       Pick<
         BrowserAutomationService,
@@ -298,6 +308,7 @@ export function createBrowserAutomationRouteHandler(
     // device asked.
     let actor: EventActor;
     let sessionNow: (() => number) | undefined;
+    let routeContext: PrincipalRouteContext;
     try {
       const principal = authenticateRoutePrincipal({
         request,
@@ -312,10 +323,12 @@ export function createBrowserAutomationRouteHandler(
       hubIntroduced = principalIsHubIntroduced(principal.principal);
       actor = eventActorForPrincipal(principal.principal);
       sessionNow = principal.sessionNow;
+      routeContext = principal;
     } catch {
       if (
         url.pathname === "/api/browser/remote-control/input" ||
         url.pathname === "/api/browser/remote-control/stream" ||
+        url.pathname === "/api/browser/remote-control/watch" ||
         url.pathname === "/api/browser/remote-control/file"
       ) {
         return pairedControlJson(
@@ -497,6 +510,63 @@ export function createBrowserAutomationRouteHandler(
         return pairedControlResponse(opened, origin);
       }
       return new Response(opened.stream, {
+        status: 200,
+        headers: {
+          "content-type": "application/x-ndjson",
+          "cache-control": "no-store",
+          ...corsHeaders(origin),
+        },
+      });
+    }
+
+    // A view-only live picture of the thread's headless page, for the
+    // person: a local window that may see the thread or a device they paired.
+    // Hub-introduced, restricted and agent-grant callers are refused like
+    // every other remote-control route. Frames pass straight through.
+    if (url.pathname === "/api/browser/remote-control/watch") {
+      const remote = pairedActor();
+      const person =
+        callerKind === "local-window" ||
+        (remote !== undefined &&
+          remote.principalKind === "person-paired-device" &&
+          remote.isAgentGrant !== true);
+      if (!person) {
+        return pairedControlJson(
+          { status: "refused", reason: "remote-control-not-person" },
+          403,
+          origin,
+        );
+      }
+      let watchCommand;
+      try {
+        watchCommand = decodePairedBrowserWatchRequest(decoded.value);
+      } catch {
+        return failure(
+          { category: "invalid", message: "Browser watch request is invalid." },
+          400,
+          origin,
+        );
+      }
+      // A revoke or an ended session stops the frames at once, as it ends a
+      // device's hold, rather than when the connection next drops.
+      const admitted = retainRouteAdmissionCurrent({
+        request,
+        context: routeContext,
+        store: dependencies.windowAuthorityStore,
+        now: Date.now,
+      });
+      const watched = dependencies.service.watchHeadlessPage?.(
+        watchCommand.threadId,
+        (mode) => dependencies.authority.canAccessWindow(windowId, watchCommand.threadId, mode),
+        routeContext.abortSignal === undefined
+          ? request.signal
+          : AbortSignal.any([request.signal, routeContext.abortSignal]),
+        () => admitted() && (remote === undefined || remote.current()),
+      );
+      if (watched === undefined || watched.status === "refused") {
+        return pairedControlJson({ status: "refused", reason: "page-not-here" }, 404, origin);
+      }
+      return new Response(watched.stream, {
         status: 200,
         headers: {
           "content-type": "application/x-ndjson",
@@ -1396,6 +1466,16 @@ export function createBrowserAutomationRouteHandler(
                 windowId,
                 request: pictured,
                 actor,
+                // Only a device that is the host's person may take a held
+                // page over by acting on it; the service refuses any other.
+                relayedBy:
+                  authenticatedPrincipal.kind === "remote-device"
+                    ? {
+                        kind: "device",
+                        deviceId: String(authenticatedPrincipal.deviceId),
+                        asPerson: actsAsHostPerson,
+                      }
+                    : { kind: "local-window" },
                 // The person's own typed address: a window of this computer,
                 // or a device the host's own person paired at Full, which is
                 // that person (maintainer decision, 2026-11-26). Its redirects

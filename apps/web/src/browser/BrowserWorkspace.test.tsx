@@ -2984,6 +2984,7 @@ describe("BrowserWorkspace", () => {
             handBack: vi.fn(),
             uploadFile: vi.fn(),
             stream: vi.fn(async () => ({ status: "ended" as const })),
+            watch: vi.fn(() => new Promise<never>(() => undefined)),
           } as any,
         };
         paired.takeOver = vi.fn(
@@ -3304,6 +3305,7 @@ describe("BrowserWorkspace", () => {
         handBack: vi.fn(),
         uploadFile: vi.fn(),
         stream,
+        watch: vi.fn(() => new Promise<never>(() => undefined)),
       };
       const browser = {
         ...holdingClient(),
@@ -3384,6 +3386,121 @@ describe("BrowserWorkspace", () => {
       await renderHeadless(signingIn);
       expect(screen.queryByRole("button", { name: "Take over" })).not.toBeInTheDocument();
       expect(screen.queryByRole("button", { name: "Hand back" })).not.toBeInTheDocument();
+    });
+
+    it("draws a held headless page from a paired browser without offering Login permission", async () => {
+      const leaseId = "90000000-0000-4000-8000-000000000097";
+      const browser: BrowserAutomationClient = {
+        ...holdingClient(),
+        manageCredentialUse: vi.fn(async () =>
+          decodeBrowserCredentialResult({ kind: "browser-credential-grants", grants: [] }),
+        ),
+        pairedControl: {
+          send: vi.fn(),
+          sendInput: vi.fn(),
+          release: vi.fn(),
+          handBack: vi.fn(),
+          uploadFile: vi.fn(),
+          stream: vi.fn(() => new Promise(() => undefined)),
+          watch: vi.fn(() => new Promise<never>(() => undefined)),
+        } as any,
+      };
+      const headless = { ...context, presentation: "headless" as const };
+      vi.mocked(browser.inspectThread).mockResolvedValue(
+        decodeBrowserAutomationSnapshot({
+          status: "running",
+          threadId,
+          context: headless,
+          evidence: [],
+        }),
+      );
+      browser.takeOver = vi.fn(async () =>
+        decodeBrowserAutomationSnapshot({
+          status: "running",
+          threadId,
+          context: headless,
+          evidence: [],
+          waitingForPerson: "take-over",
+          pairedLease: {
+            leaseId,
+            expiresAt: "2026-11-04T12:01:00.000Z",
+            target: {
+              threadId,
+              contextId: context.contextId,
+              tabId: "t1",
+              documentVersion: "a".repeat(64),
+              profileKind: "private",
+              originPolicyVersion: "v1",
+            },
+          },
+        }),
+      );
+      await renderHeadless(browser);
+      await userEvent.click(await screen.findByRole("button", { name: "Take over" }));
+      expect(await screen.findByLabelText("Paired remote Browser control")).toBeInTheDocument();
+      expect(await moreActionNames()).not.toContain("Login permission");
+    });
+
+    it("shows a headless page live while the pane is visible, and the still when the watch drops", async () => {
+      const dropped = Promise.withResolvers<{ readonly status: "ended" }>();
+      const watch = vi.fn<NonNullable<BrowserAutomationClient["pairedControl"]>["watch"]>(
+        async ({ onEvent }) => {
+          onEvent({
+            kind: "frame",
+            frameId: 1,
+            documentVersion: "a".repeat(64) as never,
+            viewport: { width: 1280, height: 800 },
+            devicePixelRatio: 1,
+            jpegBase64: "BBBB",
+          });
+          return dropped.promise;
+        },
+      );
+      const browser: BrowserAutomationClient = {
+        ...holdingClient(),
+        pairedControl: {
+          send: vi.fn(),
+          sendInput: vi.fn(),
+          release: vi.fn(),
+          handBack: vi.fn(),
+          uploadFile: vi.fn(),
+          stream: vi.fn(),
+          watch,
+        } as any,
+      };
+      const still = (await browser.act({} as any)) as any;
+      vi.mocked(browser.inspectThread).mockResolvedValue({
+        ...still,
+        context: { ...context, presentation: "headless" },
+      });
+      await renderHeadless(browser);
+      const preview = await screen.findByRole("img", { name: "Example browser preview" });
+      await waitFor(() => expect(preview).toHaveAttribute("src", "data:image/jpeg;base64,BBBB"));
+      expect(watch).toHaveBeenCalledWith(expect.objectContaining({ threadId }));
+      dropped.resolve({ status: "ended" });
+      await waitFor(() => expect(preview).toHaveAttribute("src", "data:image/png;base64,AQID"));
+    });
+
+    it("says a take-over waits for the agent's current step", async () => {
+      const browser = holdingClient();
+      const step = Promise.withResolvers<void>();
+      const takeOver = browser.takeOver;
+      if (takeOver === undefined) throw new Error("Expected a client that takes over");
+      browser.takeOver = vi.fn(async (input) => {
+        await step.promise;
+        return takeOver.call(browser, input);
+      });
+      await renderHeadless(browser);
+      await userEvent.click(await screen.findByRole("button", { name: "Take over" }));
+      expect(
+        await screen.findByRole("img", { name: /Taking over after the agent's current step/ }),
+      ).toBeInTheDocument();
+      step.resolve();
+      await waitFor(() =>
+        expect(
+          screen.queryByRole("img", { name: /Taking over after the agent's current step/ }),
+        ).not.toBeInTheDocument(),
+      );
     });
 
     it("says why when the host refuses", async () => {

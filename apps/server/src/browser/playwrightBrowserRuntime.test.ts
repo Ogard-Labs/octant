@@ -1321,6 +1321,74 @@ describe("PlaywrightBrowserRuntime", () => {
       await rm(receiptDirectory, { recursive: true, force: true });
     }
   });
+  describe("watching a headless page", () => {
+    async function watchedPage() {
+      const fixture = harness();
+      await fixture.runtime.createContext(firstId, policy, new AbortController().signal);
+      await fixture.runtime.act(
+        firstId,
+        action("navigate", "https://example.com/start"),
+        new AbortController().signal,
+      );
+      vi.mocked(fixture.pages[0]!.screenshot).mockClear();
+      return fixture;
+    }
+
+    it("shares one picture of the page between watchers and a device's hold", async () => {
+      const { pages, runtime } = await watchedPage();
+      const signal = new AbortController().signal;
+      const [first, second] = await Promise.all([
+        runtime.watchFrame(firstId, { protectCredentials: false }, signal),
+        runtime.watchFrame(firstId, { protectCredentials: false }, signal),
+      ]);
+      expect(first).toMatchObject({
+        status: "frame",
+        frame: { jpegBase64: "AQID", viewport: { width: 1280, height: 720 } },
+      });
+      expect(second).toEqual(first);
+      expect(pages[0]!.screenshot).toHaveBeenCalledTimes(1);
+    });
+
+    it("withholds a watcher's picture of a credential page only under Strict", async () => {
+      const { pages, runtime } = await watchedPage();
+      vi.mocked(pages[0]!.frames).mockReturnValue([
+        { evaluate: vi.fn(async () => true), locator: pages[0]!.locator },
+      ] as any);
+      const signal = new AbortController().signal;
+      await expect(
+        runtime.watchFrame(firstId, { protectCredentials: true }, signal),
+      ).resolves.toEqual({ status: "withheld", reason: "private-custody" });
+      expect(pages[0]!.screenshot).not.toHaveBeenCalled();
+      await expect(
+        runtime.watchFrame(firstId, { protectCredentials: false }, signal),
+      ).resolves.toMatchObject({ status: "frame" });
+    });
+
+    it("withholds a watcher's picture under Strict when the page shows a credential field once it is taken", async () => {
+      const { pages, runtime } = await watchedPage();
+      let checks = 0;
+      // Clear before the capture, a sign-in form after it: the page moved on
+      // between the first check and the picture.
+      vi.mocked(pages[0]!.frames).mockReturnValue([
+        { evaluate: vi.fn(async () => (checks += 1) > 1), locator: pages[0]!.locator },
+      ] as any);
+      await expect(
+        runtime.watchFrame(firstId, { protectCredentials: true }, new AbortController().signal),
+      ).resolves.toEqual({ status: "withheld", reason: "private-custody" });
+      expect(pages[0]!.screenshot).toHaveBeenCalledTimes(1);
+    });
+
+    it("withholds a watcher's picture when the page navigated while it was taken", async () => {
+      const { pages, runtime } = await watchedPage();
+      vi.mocked(pages[0]!.screenshot).mockImplementationOnce(async () => {
+        vi.mocked(pages[0]!.url).mockReturnValue("https://example.com/sign-in");
+        return new Uint8Array([1, 2, 3]) as never;
+      });
+      await expect(
+        runtime.watchFrame(firstId, { protectCredentials: false }, new AbortController().signal),
+      ).resolves.toEqual({ status: "withheld", reason: "outside-document" });
+    });
+  });
 });
 
 function harnessWithReceipt(options: {

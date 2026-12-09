@@ -44,6 +44,8 @@ export interface MobileBrowserSurfaceView {
   readonly waitingForPerson?: BrowserAutomationSnapshot["waitingForPerson"];
   readonly remoteHolder?: BrowserAutomationSnapshot["remoteHolder"];
   readonly pairedLease?: BrowserAutomationSnapshot["pairedLease"];
+  /** How the host shows the page: a headless page has no saved-login fill. */
+  readonly presentation?: NonNullable<BrowserAutomationSnapshot["context"]>["presentation"];
 }
 
 /**
@@ -112,6 +114,7 @@ function viewFrom(
       ? {}
       : { waitingForPerson: snapshot.waitingForPerson }),
     ...(snapshot.remoteHolder === undefined ? {} : { remoteHolder: snapshot.remoteHolder }),
+    ...(context?.presentation === undefined ? {} : { presentation: context.presentation }),
     ...(snapshot.pairedLease === undefined ? {} : { pairedLease: snapshot.pairedLease }),
   };
 }

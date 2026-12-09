@@ -112,6 +112,31 @@ describe("watching the host's browser from a phone", () => {
     });
   });
 
+  it("reports whether the page is headless", async () => {
+    const answer = (presentation: string) =>
+      transport([
+        { status: 200, body: { threadId: ids.thread, authority } },
+        {
+          status: 200,
+          body: {
+            status: "running",
+            threadId: ids.thread,
+            context: { ...context(), presentation },
+            observation: observation(),
+            evidence: [],
+          },
+        },
+      ]).transport;
+    for (const presentation of ["headless", "native-live"] as const) {
+      const view = await loadMobileBrowserSurface({
+        transport: answer(presentation),
+        threadId: ids.thread,
+        mode: "code",
+      });
+      expect(view.presentation).toBe(presentation);
+    }
+  });
+
   it("reports the surface as unavailable when the host will not let this device watch", async () => {
     const { transport: remote } = transport([{ status: 403 }]);
 

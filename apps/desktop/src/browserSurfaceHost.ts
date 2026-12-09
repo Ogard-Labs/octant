@@ -1,6 +1,8 @@
 import {
+  BrowserPairedControl,
   BrowserRecordingVideo,
   captureBrowserFeedbackPoint,
+  dispatchPairedInputEvent,
   navigationOriginAllowed,
   startBrowserRecordingEncoder,
   type BrowserRecordingEncoderProtocol,
@@ -13,11 +15,8 @@ import {
 } from "@octant/host-runtime";
 import { createPersistentBrowserOwner, type BrowserExecutionOwner } from "./persistentBrowserOwner";
 import { BrowserPageScript, type PageScriptTarget } from "./browserPageScript";
-import { BrowserPairedControl } from "./browserPairedControl";
 import {
   PairedBrowserDocumentVersion,
-  type PairedBrowserInput,
-  type PairedBrowserKeyModifiers,
   type PairedBrowserNativeCommand,
   type PairedBrowserNativeResult,
 } from "@octant/contracts/paired-browser-control";
@@ -1270,7 +1269,15 @@ export function createBrowserSurfaceHost(options: BrowserSurfaceHostOptions) {
               for (const event of events) {
                 current();
                 if (!canContinue()) throw new Error("Paired Browser hold changed during input.");
-                await dispatchPairedInputEvent(send, contents, event, toPoint, canContinue);
+                await dispatchPairedInputEvent(
+                  send,
+                  contents.insertText === undefined
+                    ? undefined
+                    : (text) => contents.insertText?.(text) ?? Promise.resolve(),
+                  event,
+                  toPoint,
+                  canContinue,
+                );
               }
             } catch (error) {
               await cancelTouch().catch(() => undefined);
@@ -7754,145 +7761,4 @@ function scriptPageIsClear(value: unknown): boolean {
     if (node.contentDocument !== undefined) return false;
   }
   return true;
-}
-
-const PAIRED_KEY_VIRTUAL_CODES: Readonly<Record<string, number>> = {
-  Enter: 13,
-  Tab: 9,
-  Backspace: 8,
-  Delete: 46,
-  Escape: 27,
-  ArrowLeft: 37,
-  ArrowUp: 38,
-  ArrowRight: 39,
-  ArrowDown: 40,
-  Home: 36,
-  End: 35,
-  " ": 32,
-  Space: 32,
-};
-
-function pairedKeyModifierMask(modifiers: PairedBrowserKeyModifiers | undefined): number {
-  if (modifiers === undefined) return 0;
-  return (
-    (modifiers.alt === true ? 1 : 0) |
-    (modifiers.control === true ? 2 : 0) |
-    (modifiers.meta === true ? 4 : 0) |
-    (modifiers.shift === true ? 8 : 0)
-  );
-}
-
-/**
- * Dispatches one paired-device input event strictly through touch, scroll-gesture,
- * key, text, and IME debugger commands — never `Input.dispatchMouseEvent`, which
- * Electron reports through `before-mouse-event` and would reclaim the lease.
- */
-async function dispatchPairedInputEvent(
-  send: (method: string, params?: Record<string, unknown>) => Promise<unknown>,
-  contents: BrowserSurfaceViewPort["webContents"],
-  event: PairedBrowserInput,
-  toPoint: (nx: number, ny: number) => { readonly x: number; readonly y: number },
-  canContinue: () => boolean,
-): Promise<void> {
-  if (event.kind === "text") {
-    if (contents.insertText !== undefined) {
-      await contents.insertText(event.text);
-    } else {
-      await send("Input.insertText", { text: event.text });
-    }
-    return;
-  }
-  if (event.kind === "composition") {
-    if (event.phase === "start" || event.phase === "update") {
-      const text = event.text ?? "";
-      await send("Input.imeSetComposition", {
-        text,
-        selectionStart: text.length,
-        selectionEnd: text.length,
-      });
-      return;
-    }
-    await send("Input.imeSetComposition", {
-      text: "",
-      selectionStart: 0,
-      selectionEnd: 0,
-    });
-    if (event.phase === "commit" && event.text !== undefined && event.text.length > 0) {
-      if (contents.insertText !== undefined) {
-        await contents.insertText(event.text);
-      } else {
-        await send("Input.insertText", { text: event.text });
-      }
-    }
-    return;
-  }
-  if (event.kind === "key") {
-    const key = event.key === "Space" ? " " : event.key;
-    const modifiers = pairedKeyModifierMask(event.modifiers);
-    const windowsVirtualKeyCode = PAIRED_KEY_VIRTUAL_CODES[event.key];
-    await send("Input.dispatchKeyEvent", {
-      type: event.phase === "down" ? "keyDown" : "keyUp",
-      key,
-      code: event.code,
-      ...(modifiers === 0 ? {} : { modifiers }),
-      ...(windowsVirtualKeyCode === undefined ? {} : { windowsVirtualKeyCode }),
-    });
-    return;
-  }
-  if (event.kind === "scroll") {
-    const pt = toPoint(event.x, event.y);
-    await send("Input.synthesizeScrollGesture", {
-      x: pt.x,
-      y: pt.y,
-      xDistance: -event.deltaX,
-      yDistance: -event.deltaY,
-      gestureSourceType: "touch",
-      speed: 800,
-    });
-    if (!canContinue()) throw new Error("Paired Browser hold changed during scroll.");
-    return;
-  }
-  if (event.kind === "tap") {
-    const pt = toPoint(event.x, event.y);
-    await send("Input.dispatchTouchEvent", {
-      type: "touchStart",
-      touchPoints: [pt],
-    });
-    if (!canContinue()) throw new Error("Paired Browser hold changed during tap.");
-    await send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
-    return;
-  }
-  if (event.kind === "long-press") {
-    const pt = toPoint(event.x, event.y);
-    const durationMs = Math.min(1_500, Math.max(300, event.durationMs ?? 500));
-    await send("Input.dispatchTouchEvent", {
-      type: "touchStart",
-      touchPoints: [pt],
-    });
-    await new Promise<void>((resolve) => {
-      const timer = setTimeout(resolve, durationMs);
-      timer.unref?.();
-    });
-    if (!canContinue()) throw new Error("Paired Browser hold changed during long press.");
-    await send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
-    return;
-  }
-  // drag: touchStart -> touchMove* -> touchEnd
-  const first = event.points[0];
-  if (first === undefined) return;
-  await send("Input.dispatchTouchEvent", {
-    type: "touchStart",
-    touchPoints: [toPoint(first.x, first.y)],
-  });
-  for (let index = 1; index < event.points.length; index += 1) {
-    const point = event.points[index];
-    if (point === undefined) continue;
-    if (!canContinue()) throw new Error("Paired Browser hold changed during drag.");
-    await send("Input.dispatchTouchEvent", {
-      type: "touchMove",
-      touchPoints: [toPoint(point.x, point.y)],
-    });
-  }
-  if (!canContinue()) throw new Error("Paired Browser hold changed before drag end.");
-  await send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
 }
