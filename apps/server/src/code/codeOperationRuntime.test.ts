@@ -17993,6 +17993,172 @@ describe("the threads tool on Code turns", () => {
     }
   });
 
+  async function createTurn(input: {
+    readonly strict?: () => boolean;
+    readonly operation: number;
+  }) {
+    const queue = Effect.runSync(Queue.unbounded<ProviderRuntimeEvent>());
+    const connection = providerConnection(queue);
+    const gitPush = vi.fn(async () => ({ status: "applied" as const }));
+    const remotes = [
+      {
+        name: "origin",
+        fetchUrl: "https://github.com/octant/octant.git",
+        pushUrl: "https://github.com/octant/octant.git",
+      },
+    ];
+    const ensure = vi.fn(async () => ({
+      status: "created" as const,
+      pullRequest: {
+        number: 11,
+        url: "https://github.com/octant/octant/pull/11",
+        baseRepository: "octant/octant",
+        baseBranch: "development",
+        headOwner: "octant",
+        headBranch: "feature/runtime",
+      },
+    }));
+    const fixture = runtimeFixture({
+      provider: providerDriver(connection),
+      supportsAppManagedTools: true,
+      approvalValidator: false,
+      ...(input.strict === undefined ? {} : { resolveStrict: input.strict }),
+      pullRequestTarget: true,
+      gitObservation: readyGitObservation(remotes),
+      gitRemotes: remotes,
+      gitPush,
+      remoteHead: async () => ({ status: "absent" as const }),
+      pullRequestPort: { ensure, observeReview: async () => ({ status: "unavailable" }) },
+    });
+    fixture.setThread(decodeCodeThread({ ...thread(), executionPolicy: "approval-gated" }));
+    const start = operationId(input.operation);
+    await fixture.runtime.execute(windowId, {
+      kind: "start-provider-turn",
+      operationId: start,
+      threadId,
+      checkoutId,
+      sessionId,
+      prompt: fixture.prompt,
+    });
+    await vi.waitFor(() => expect(connection.send).toHaveBeenCalledOnce());
+    await Effect.runPromise(
+      Queue.offer(
+        queue,
+        providerEvent({
+          kind: "tool-request",
+          requestId: "create-1",
+          toolName: CODE_PULL_REQUEST_TOOL_NAME,
+          inputJson: JSON.stringify({
+            operation: "create",
+            title: "Add the parser",
+            body: "Parser.",
+          }),
+        }),
+      ),
+    );
+    const card = async () => {
+      let found: Extract<OperationFrame["event"], { kind: "approval-requested" }> | undefined;
+      await vi.waitFor(async () => {
+        const frames = await fixture.runtime.subscribe(windowId, threadId, start, 0, 100);
+        found = frames
+          .map((frame) => frame.event)
+          .find((event) => event.kind === "approval-requested");
+        expect(found).toBeDefined();
+      });
+      if (found === undefined) throw new Error("expected a card");
+      return found;
+    };
+    const cards = async () =>
+      (await fixture.runtime.subscribe(windowId, threadId, start, 0, 100)).filter(
+        (frame) => frame.event.kind === "approval-requested",
+      ).length;
+    const answer = (approvalId: string, decision: "approved" | "denied") =>
+      fixture.runtime.execute(windowId, {
+        kind: "answer-provider-approval",
+        operationId: operationId(input.operation + 1),
+        threadId,
+        checkoutId,
+        approvalId,
+        decision,
+      });
+    return { fixture, connection, gitPush, ensure, card, cards, answer };
+  }
+
+  it("outside Strict, create pushes and opens without a card below Full access", async () => {
+    const turn = await createTurn({ strict: () => false, operation: 1_400 });
+    try {
+      await vi.waitFor(() => expect(turn.ensure).toHaveBeenCalledOnce());
+      expect(turn.gitPush).toHaveBeenCalledOnce();
+      await vi.waitFor(() =>
+        expect(turn.connection.answerTool).toHaveBeenCalledWith(
+          expect.objectContaining({
+            requestId: "create-1",
+            isError: false,
+            resultJson: expect.stringContaining('"pushed":"pushed"'),
+          }),
+        ),
+      );
+      expect(await turn.cards()).toBe(0);
+    } finally {
+      await turn.fixture.runtime.close();
+      turn.fixture.close();
+    }
+  });
+
+  it("under Strict below Full access, create shows one card naming the push and the pull request, then does both", async () => {
+    const turn = await createTurn({ strict: () => true, operation: 1_410 });
+    try {
+      const card = await turn.card();
+      expect(card.summary).toContain("Push this branch and open a pull request?");
+      expect(card.summary).toContain(
+        "origin: refs/heads/feature/runtime → refs/heads/feature/runtime",
+      );
+      expect(card.summary).toContain("Title: Add the parser");
+      expect(turn.gitPush).not.toHaveBeenCalled();
+      await turn.answer(card.approvalId, "approved");
+      await vi.waitFor(() => expect(turn.ensure).toHaveBeenCalledOnce());
+      expect(turn.gitPush).toHaveBeenCalledOnce();
+      expect(await turn.cards()).toBe(1);
+    } finally {
+      await turn.fixture.runtime.close();
+      turn.fixture.close();
+    }
+  });
+
+  it("a declined Strict card pushes and opens nothing", async () => {
+    const turn = await createTurn({ strict: () => true, operation: 1_420 });
+    try {
+      const card = await turn.card();
+      await turn.answer(card.approvalId, "denied");
+      await vi.waitFor(() =>
+        expect(turn.connection.answerTool).toHaveBeenCalledWith(
+          expect.objectContaining({
+            requestId: "create-1",
+            isError: true,
+            resultJson: expect.stringContaining("pull-request-approval-denied"),
+          }),
+        ),
+      );
+      expect(turn.gitPush).not.toHaveBeenCalled();
+      expect(turn.ensure).not.toHaveBeenCalled();
+    } finally {
+      await turn.fixture.runtime.close();
+      turn.fixture.close();
+    }
+  });
+
+  it("a host that cannot tell whether the thread is Strict asks before create", async () => {
+    const turn = await createTurn({ operation: 1_430 });
+    try {
+      await turn.card();
+      expect(turn.gitPush).not.toHaveBeenCalled();
+      expect(turn.ensure).not.toHaveBeenCalled();
+    } finally {
+      await turn.fixture.runtime.close();
+      turn.fixture.close();
+    }
+  });
+
   it("posts an agent's approving review at Ask first with no card when the thread's Strict is off", async () => {
     const queue = Effect.runSync(Queue.unbounded<ProviderRuntimeEvent>());
     const connection = providerConnection(queue);

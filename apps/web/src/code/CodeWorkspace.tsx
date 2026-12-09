@@ -1451,6 +1451,35 @@ function PullRequestWorkspaceSurface(
       reviewRequestRef.current += 1;
     };
   }, [observe]);
+  // The form commits what is staged and pushes the branch before it opens the
+  // pull request, so it reads the checkout as the Git pane does. A checkout
+  // that cannot be read leaves the form opening the pull request only.
+  const [gitObservation, setGitObservation] = useState<GitObservation>();
+  const gitRequestRef = useRef(0);
+  const observeGit = useCallback(async () => {
+    const requestId = (gitRequestRef.current += 1);
+    try {
+      const result = await props.client.executeOperation({
+        kind: "observe-git",
+        operationId: props.nextUuid() as never,
+        gitOperationId: props.nextUuid() as never,
+        maxDiffBytes: 1,
+        ...effectiveScope,
+      });
+      if (gitRequestRef.current !== requestId) return;
+      setGitObservation(result.kind === "git-observed" ? result : undefined);
+    } catch {
+      if (gitRequestRef.current === requestId) setGitObservation(undefined);
+    }
+  }, [props.client, props.nextUuid, effectiveScope]);
+  const createsPullRequest = review !== undefined && review.state !== "observed";
+  useEffect(() => {
+    setGitObservation(undefined);
+    if (createsPullRequest) void observeGit();
+    return () => {
+      gitRequestRef.current += 1;
+    };
+  }, [observeGit, createsPullRequest]);
 
   const picker =
     repositories.length > 1 ? (
@@ -1510,7 +1539,6 @@ function PullRequestWorkspaceSurface(
         createOperationId={() => props.nextUuid() as never}
         executionPolicy={policy}
         {...(props.onOpenModeMenu === undefined ? {} : { onOpenModeMenu: props.onOpenModeMenu })}
-        onRefresh={() => void observe()}
         {...(props.browserAutomationClient === undefined
           ? {}
           : {
@@ -1526,6 +1554,25 @@ function PullRequestWorkspaceSurface(
         {...(props.approvals?.pullRequest === undefined
           ? {}
           : { requestApproval: props.approvals.pullRequest })}
+        {...(gitObservation === undefined || activeView === undefined
+          ? {}
+          : {
+              git: {
+                observation: gitObservation,
+                deliveryBranch: activeView.thread.deliveryTarget.branchIntent,
+                baseBranch: activeView.thread.deliveryTarget.proposedBaseBranch,
+                remote: activeView.thread.deliveryTarget.remoteName,
+                createGitOperationId: () => props.nextUuid() as never,
+                refresh: observeGit,
+                ...(props.approvals?.git === undefined
+                  ? {}
+                  : { requestApproval: props.approvals.git }),
+              },
+            })}
+        onRefresh={() => {
+          void observe();
+          if (createsPullRequest) void observeGit();
+        }}
         scope={effectiveScope}
       />
     </>

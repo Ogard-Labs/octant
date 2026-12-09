@@ -1824,13 +1824,22 @@ function isObjectId(value: string): boolean {
 }
 
 /**
+ * Git echoes a remote's URL in its errors, and a URL can carry a user name and
+ * token (`https://user:token@host/...`). Octant never journals a secret value,
+ * so everything Git says loses the userinfo before it is kept or shown.
+ */
+export function withoutUrlUserinfo(text: string): string {
+  return text.replace(/\b([a-z][a-z0-9+.-]*:\/\/)[^/\s@]+@/gi, "$1");
+}
+
+/**
  * Git's stderr is the only legible account of why a mutation stopped: the
  * identity it could not find, the index it could not lock, the object it could
  * not read. Keep it bounded so a pathological command cannot turn the failure
  * into a memory or journal problem of its own.
  */
 function failedMutation(stderr: string): GitMutationResult {
-  const detail = stderr.trim();
+  const detail = withoutUrlUserinfo(stderr).trim();
   return detail === ""
     ? { status: "failed" }
     : { status: "failed", detail: detail.slice(0, 2_048) };
@@ -1841,7 +1850,7 @@ function failedMutation(stderr: string): GitMutationResult {
  * the detail itself, because Git's stderr alone never mentions the stash.
  */
 function stashedFailure(stderr: string, saved: string): GitMutationResult {
-  const detail = stderr.trim();
+  const detail = withoutUrlUserinfo(stderr).trim();
   const text = detail === "" ? saved : `${saved}\n${detail}`;
   return { status: "failed", detail: text.slice(0, 2_048) };
 }
@@ -1855,14 +1864,31 @@ function stashedFailure(stderr: string, saved: string): GitMutationResult {
  * remote never confirmed, a timeout, no output at all) may have landed, so it
  * is reported unconfirmed and settled later by reading the remote branch.
  */
+/**
+ * Git's `--porcelain` push writes each ref's status to stdout, not stderr:
+ * `!` then `[rejected] (fetch first)` or `(non-fast-forward)` when the remote
+ * branch moved, `[remote rejected] (<the remote's reason>)` when the remote
+ * refused it. The host names the category on the detail's first line in its
+ * own words, so a caller never has to read the remote's.
+ */
+function pushRefusalCategory(stdout: string): string | undefined {
+  const status = /^!\t[^\t]*\t\[(rejected|remote rejected)\](?: \(([^)\n]*)\))?/m.exec(stdout);
+  if (status === null) return undefined;
+  if (status[1] === "remote rejected") return "push status: refused by the remote";
+  return /^(?:fetch first|non-fast-forward)$/.test(status[2] ?? "")
+    ? "push status: not a fast-forward"
+    : "push status: rejected";
+}
+
 function failedPush(result: CommandResult): GitMutationResult {
+  const category = pushRefusalCategory(result.stdout);
+  if (category !== undefined) return failedMutation(`${category}\n${result.stderr}`);
   const refused =
-    /^!\t[^\t]*\t\[(?:rejected|remote rejected)\]/m.test(result.stdout) ||
     /Authentication failed|Permission denied|could not read (?:Username|Password)|The requested URL returned error: 40[134]|Repository not found|does not appear to be a git repository/i.test(
       result.stderr,
     );
   if (refused) return failedMutation(result.stderr);
-  const detail = result.stderr.trim();
+  const detail = withoutUrlUserinfo(result.stderr).trim();
   return detail === ""
     ? { status: "failed", unconfirmed: true }
     : { status: "failed", detail: detail.slice(0, 2_048), unconfirmed: true };

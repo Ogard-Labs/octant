@@ -184,6 +184,109 @@ describe("GitMutationPort", () => {
     });
   });
 
+  it("names a refused push's category from Git's ref status, which it writes to stdout", async () => {
+    const root = temporaryDirectory();
+    const repository = createRepository(root);
+    const remote = join(root, "remote.git");
+    execFileSync("git", ["init", "--bare", "--initial-branch=main", remote], { stdio: "ignore" });
+    git(repository, "remote", "add", "origin", remote);
+    git(repository, "push", "--quiet", "origin", "main");
+    const push = () =>
+      new GitMutationPort(undefined, confinedOptions()).push({
+        checkoutRoot: repository,
+        remote: "origin",
+        localRef: "refs/heads/main",
+        remoteRef: "refs/heads/main",
+        confirmation: { remote: "origin", refspec: "refs/heads/main:refs/heads/main" },
+      });
+
+    // Someone else moved the remote branch first.
+    const elsewhere = join(root, "elsewhere");
+    execFileSync("git", ["clone", "--quiet", "--branch", "main", remote, elsewhere], {
+      stdio: "ignore",
+    });
+    git(
+      elsewhere,
+      "-c",
+      "user.name=Else",
+      "-c",
+      "user.email=else@octant.local",
+      "commit",
+      "--allow-empty",
+      "-m",
+      "Theirs",
+    );
+    git(elsewhere, "push", "--quiet", "origin", "HEAD:main");
+    git(
+      repository,
+      "-c",
+      "user.name=Me",
+      "-c",
+      "user.email=me@octant.local",
+      "commit",
+      "--allow-empty",
+      "-m",
+      "Mine",
+    );
+    const behind = await push();
+    expect(behind.status).toBe("failed");
+    expect(behind.status === "failed" ? behind.detail?.split("\n")[0] : undefined).toBe(
+      "push status: not a fast-forward",
+    );
+
+    // The remote's own hook refuses a push that would fast-forward.
+    git(repository, "pull", "--quiet", "--rebase", "origin", "main");
+    writeFileSync(
+      join(remote, "hooks", "pre-receive"),
+      "#!/bin/sh\necho 'nope from hook'\nexit 1\n",
+      {
+        mode: 0o755,
+      },
+    );
+    const refused = await push();
+    expect(refused.status === "failed" ? refused.detail?.split("\n")[0] : undefined).toBe(
+      "push status: refused by the remote",
+    );
+  });
+
+  it("keeps no user name or token from a remote URL in what a failed push reports", async () => {
+    const root = temporaryDirectory();
+    const repository = createRepository(root);
+    const fake = createFakeSandboxConfinement();
+    directories.push(fake.root);
+    const port = new GitMutationPort(
+      {
+        execFile: (file, args, environment, signal) =>
+          args.includes("push")
+            ? Promise.resolve({
+                exitCode: 128,
+                stdout: "",
+                stderr:
+                  "fatal: unable to access 'https://person:ghp_secret@github.com/octant/octant.git/': Could not resolve host: github.com",
+              })
+            : liveExecFile(file, args, environment, signal),
+        pathExists: async (path) => existsSync(path),
+      },
+      {
+        confinement: fake.confinement,
+        temporaryDirectory: fake.temporaryDirectory,
+        gitExecutable: "/usr/bin/git",
+      },
+    );
+    const result = await port.push({
+      checkoutRoot: repository,
+      remote: "origin",
+      localRef: "refs/heads/main",
+      remoteRef: "refs/heads/main",
+      confirmation: { remote: "origin", refspec: "refs/heads/main:refs/heads/main" },
+    });
+    expect(result).toMatchObject({
+      status: "failed",
+      detail:
+        "fatal: unable to access 'https://github.com/octant/octant.git/': Could not resolve host: github.com",
+    });
+  });
+
   it("refuses a lease that is not a full object id before Git runs", async () => {
     const root = temporaryDirectory();
     const repository = createRepository(root);
