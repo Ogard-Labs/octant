@@ -3100,6 +3100,30 @@ CREATE INDEX validation_evidence_authority_idx
     // this has none and asks for no call.
     sql: "ALTER TABLE thread_connector_app_store ADD COLUMN package_digest TEXT;",
   },
+  {
+    version: 125,
+    name: "create_thread_connector_app_note_store",
+    // The note a connector app left for the model, one per app call. A store,
+    // not a projection: the journal never carries the note, so nothing
+    // rebuilds these rows and a thread purge removes them for good. The
+    // table carries `thread_id`, which puts it in the purge's sweep. Each
+    // note names the connection its app came from, so a connection turned
+    // Off, disabled or uninstalled sends the model none of its apps' notes.
+    sql: `
+      CREATE TABLE thread_connector_app_note_store (
+        mode TEXT NOT NULL CHECK(mode IN ('chat', 'work', 'code')),
+        thread_id TEXT NOT NULL CHECK(length(trim(thread_id)) > 0),
+        turn_id TEXT NOT NULL CHECK(length(trim(turn_id)) > 0),
+        tool_call_id TEXT NOT NULL CHECK(length(trim(tool_call_id)) > 0),
+        server_name TEXT NOT NULL,
+        note_text TEXT NOT NULL,
+        recorded_at TEXT NOT NULL CHECK(length(trim(recorded_at)) > 0),
+        extension_id TEXT NOT NULL,
+        component_id TEXT NOT NULL,
+        PRIMARY KEY (mode, thread_id, turn_id, tool_call_id)
+      ) STRICT;
+    `,
+  },
 ];
 
 interface AppliedMigrationRow {

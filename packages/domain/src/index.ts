@@ -13,6 +13,7 @@ export * from "./browserPageSessionPolicy";
 export * from "./browserProofPolicy";
 export * from "./browserRecording";
 export * from "./browserProfilePolicy";
+export * from "./browserCookieImport";
 export * from "./browserExtensionPolicy";
 export * from "./computerUsePolicy";
 export * from "./desktopLeasePolicy";

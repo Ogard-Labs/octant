@@ -477,6 +477,13 @@ export interface OctantHostBridge {
   readonly listCaptureWindows?: () => Promise<CaptureWindowList>;
   readonly requestCaptureWindowPermission?: () => Promise<CaptureWindowPermissionOutcome>;
   readonly captureWindow?: (windowId: string) => Promise<CaptureWindowResult>;
+  /**
+   * Optional macOS helpers for the Safari cookie import setup flow: opens
+   * System Settings at Full Disk Access and reveals the Octant `.app` bundle
+   * in Finder so the person can add it if macOS has not listed it yet.
+   */
+  readonly openFullDiskAccessSettings?: () => Promise<void>;
+  readonly revealAppInFinder?: () => Promise<void>;
   readonly setProviderCredential: (providerInstanceId: string, credential: string) => Promise<void>;
   /** Labels only. A secret is never returned to the renderer. */
   readonly listProviderApiKeys: (
@@ -1367,6 +1374,12 @@ export function createHostBridge(
             return decodeCaptureWindowResult(
               await ipc.invoke(IPC_CHANNELS.windowCaptureTake, windowId),
             );
+          },
+          openFullDiskAccessSettings: async () => {
+            await ipc.invoke(IPC_CHANNELS.openFullDiskAccessSettings);
+          },
+          revealAppInFinder: async () => {
+            await ipc.invoke(IPC_CHANNELS.revealAppInFinder);
           },
         }
       : {}),

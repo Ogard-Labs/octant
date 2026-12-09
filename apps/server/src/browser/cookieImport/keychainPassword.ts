@@ -18,22 +18,11 @@ const ITEM_NOT_FOUND_EXIT_CODE = 44;
 /** Long enough for a person to read macOS's prompt and answer it. */
 const PROMPT_TIMEOUT_MS = 180_000;
 
-/**
- * Reads a generic password through the platform's documented tool. macOS shows
- * the person its own Keychain prompt, naming the item, and returns the secret
- * only if they allow it; a refusal comes back as `refused` with nothing read.
- * The secret never leaves this function except as the return value, and no
- * failure carries it.
- */
-export const readKeychainPasswordWithSecurityTool: KeychainPasswordReader = (item) =>
-  new Promise((resolve) => {
-    if (process.platform !== "darwin") {
-      resolve({ status: "refused" });
-      return;
-    }
+function runSecurityFind(args: ReadonlyArray<string>): Promise<KeychainRead> {
+  return new Promise((resolve) => {
     execFile(
       SECURITY_TOOL,
-      ["find-generic-password", "-w", "-s", item.service, "-a", item.account],
+      [...args],
       { timeout: PROMPT_TIMEOUT_MS, maxBuffer: 16 * 1024, encoding: "utf8" },
       (error, stdout) => {
         if (error === null) {
@@ -46,3 +35,28 @@ export const readKeychainPasswordWithSecurityTool: KeychainPasswordReader = (ite
       },
     );
   });
+}
+
+/**
+ * Reads a generic password through the platform's documented tool. macOS shows
+ * the person its own Keychain prompt, naming the item, and returns the secret
+ * only if they allow it; a refusal comes back as `refused` with nothing read.
+ * The secret never leaves this function except as the return value, and no
+ * failure carries it.
+ */
+export const readKeychainPasswordWithSecurityTool: KeychainPasswordReader = async (item) => {
+  if (process.platform !== "darwin") return { status: "refused" };
+  const exact = await runSecurityFind([
+    "find-generic-password",
+    "-w",
+    "-s",
+    item.service,
+    "-a",
+    item.account,
+  ]);
+  if (exact.status !== "missing") return exact;
+  // Exit 44 fires before macOS prompts, so retrying by service name alone
+  // catches Chromium forks whose Keychain account name differs without ever
+  // showing a second prompt.
+  return runSecurityFind(["find-generic-password", "-w", "-s", item.service]);
+};

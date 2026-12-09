@@ -466,6 +466,12 @@ export function classifyProductAction(request: Request): string | undefined {
     if (method === "POST" && path === "/api/extensions/app-tool-calls") {
       return undefined;
     }
+    // An app's other requests are held the same way: a message or a save
+    // changes the thread or the host, and the route admits only the host's
+    // own person, so no narrower device reaches it.
+    if (method === "POST" && path === "/api/extensions/app-requests") {
+      return undefined;
+    }
     // The Extension API is POST-only — it answers 405 to any other method — so
     // a GET/HEAD-only classification denied every extension request the remote
     // route policy forwards. That forward list is otherwise the read subset:

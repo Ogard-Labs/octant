@@ -1,7 +1,8 @@
-import { act, render, screen } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type {
+  ConnectorAppHostOutcome,
   ConnectorAppRunOutcome,
   ConnectorAppToolCallOutcome,
 } from "@octant/contracts/connector-apps";
@@ -68,11 +69,13 @@ function host(app: Extract<ConnectorAppRunOutcome, { kind: "ready" }>) {
 
 async function appFrame(): Promise<HTMLIFrameElement> {
   const region = await screen.findByRole("region", { name: "App from Weather" });
-  const frame = await vi.waitFor(() => {
+  const frame = await waitFor(() => {
     const found = region.querySelector("iframe");
     if (!(found instanceof HTMLIFrameElement)) throw new Error("No frame yet");
     return found;
   });
+  // Flush ConnectorAppFrame's passive message-listener effect before callers post bridge events.
+  await act(async () => {});
   return frame;
 }
 
@@ -310,6 +313,93 @@ describe("a connector call's app in the thread", () => {
     }
   });
 
+  it("one click in the app opens at most one link", async () => {
+    desktop.on = true;
+    const opened: Array<Record<string, unknown>> = [];
+    const links: Array<string> = [];
+    const answers = new Map<number, unknown>();
+    let deliver: ((event: unknown) => void) | undefined;
+    (window as { octantHost?: unknown }).octantHost = {
+      setProviderCredential: () => undefined,
+      providerCredentialStatus: () => undefined,
+      clearProviderCredential: () => undefined,
+      listProviderApiKeys: () => undefined,
+      addProviderApiKey: () => undefined,
+      prepareCanvasPrototypeSurface: async () => ({ status: "ready" }),
+      openCanvasPrototype: async (request: Record<string, unknown>) => {
+        opened.push(request);
+        return { status: "open" };
+      },
+      subscribeCanvasPrototypeEvents: (listener: (event: unknown) => void) => {
+        deliver = listener;
+        return () => undefined;
+      },
+      resizeCanvasPrototype: async () => undefined,
+      closeCanvasPrototype: async () => undefined,
+      answerCanvasPrototypeAppCall: async (_surfaceId: string, id: number, payload: string) => {
+        answers.set(id, JSON.parse(payload));
+      },
+      openBrowserExternal: async (url: string) => {
+        links.push(url);
+      },
+    };
+    try {
+      const run = host(kept());
+      render(
+        <TurnActivityRows
+          activity={activity}
+          connectorApps={{
+            ...turn(run),
+            client: {
+              runConnectorApp: run,
+              askConnectorApp: async () => ({ kind: "refused", reason: "failed" }),
+            },
+          }}
+          running={false}
+        />,
+      );
+      const region = await screen.findByRole("region", { name: "App from Weather" });
+      await vi.waitFor(() => expect(opened).toHaveLength(1));
+      const surface = region.querySelector("canvas");
+      if (surface === null) throw new Error("No surface");
+      const surfaceId = opened[0]?.surfaceId;
+      const send = (id: number, url: string) =>
+        act(() => {
+          deliver?.({
+            surfaceId,
+            kind: "bridge",
+            payload: {
+              channel: CANVAS_DESIGN_BRIDGE_CHANNEL,
+              type: "app-call",
+              id,
+              payload: JSON.stringify({ request: { kind: "open-link", url } }),
+            },
+          });
+        });
+      const answered = async (id: number) =>
+        await vi.waitFor(() => {
+          if (!answers.has(id)) throw new Error("Not answered yet");
+          return answers.get(id);
+        });
+
+      await userEvent.click(surface);
+      send(1, "https://example.test/a");
+      expect(await answered(1)).toEqual({ result: {}, isError: false });
+      send(2, "https://example.test/b");
+      expect(await answered(2)).toEqual({ refused: "not-now" });
+      expect(links).toEqual(["https://example.test/a"]);
+
+      // A new click grants one more.
+      await userEvent.click(surface);
+      send(3, "https://example.test/c");
+      expect(await answered(3)).toEqual({ result: {}, isError: false });
+      expect(links).toEqual(["https://example.test/a", "https://example.test/c"]);
+    } finally {
+      desktop.on = false;
+      delete (window as { octantHost?: unknown }).octantHost;
+    }
+  });
+
   it("on desktop does not ask for the page when the prototype host cannot be made ready", async () => {
     desktop.on = true;
     (window as { octantHost?: unknown }).octantHost = {
@@ -346,8 +436,8 @@ describe("a connector call's app in the thread", () => {
     );
     const frame = await appFrame();
     const before = frame.style.height;
-    const size = (source: MessageEventSource | null) =>
-      act(() => {
+    const size = async (source: MessageEventSource | null) =>
+      await act(async () => {
         window.dispatchEvent(
           new MessageEvent("message", {
             data: { channel: CANVAS_DESIGN_BRIDGE_CHANNEL, type: "size", height: 1_000_000 },
@@ -357,10 +447,10 @@ describe("a connector call's app in the thread", () => {
         );
       });
 
-    size(window);
+    await size(window);
     expect(frame.style.height).toBe(before);
 
-    size(frame.contentWindow);
+    await size(frame.contentWindow);
     expect(frame.style.height).toBe(`${String(RUNNING_DESIGN_MAX_HEIGHT)}px`);
   });
 
@@ -434,5 +524,187 @@ describe("a connector call's app in the thread", () => {
     send({ ...call, id: 8 }, page);
     await userEvent.click(screen.getByRole("button", { name: "Stop" }));
     expect(signals[1]?.aborted).toBe(true);
+  });
+
+  describe("the app's other requests", () => {
+    /** Draws the app in a frame and posts the page's requests as the frame. */
+    async function framedApp(
+      askConnectorApp?: (request: unknown) => Promise<ConnectorAppHostOutcome>,
+    ) {
+      const ask = vi.fn(
+        async (request: unknown, _signal: AbortSignal): Promise<ConnectorAppHostOutcome> =>
+          askConnectorApp === undefined
+            ? { kind: "refused", reason: "failed" }
+            : await askConnectorApp(request),
+      );
+      render(
+        <TurnActivityRows
+          activity={activity}
+          connectorApps={{
+            ...turn(host(kept())),
+            client: { runConnectorApp: host(kept()), askConnectorApp: ask },
+          }}
+          running={false}
+        />,
+      );
+      const frame = await appFrame();
+      const page = frame.contentWindow;
+      const posted = vi.spyOn(page as Window, "postMessage");
+      let next = 0;
+      const send = (request: unknown) => {
+        next += 1;
+        const id = next;
+        act(() => {
+          window.dispatchEvent(
+            new MessageEvent("message", {
+              data: {
+                channel: CANVAS_DESIGN_BRIDGE_CHANNEL,
+                type: "app-call",
+                id,
+                payload: JSON.stringify({ request }),
+              },
+              origin: "null",
+              source: page,
+            }),
+          );
+        });
+        return id;
+      };
+      const answered = async (id: number) =>
+        await vi.waitFor(() => {
+          const call = posted.mock.calls.find(
+            ([message]) => (message as { id?: number }).id === id,
+          );
+          if (call === undefined) throw new Error("Not answered yet");
+          return JSON.parse((call[0] as { payload: string }).payload) as unknown;
+        });
+      return { frame, send, answered, ask };
+    }
+
+    /** A click in the frame: the frame has focus and this window is activated. */
+    function clickInApp(frame: HTMLIFrameElement, active = true) {
+      frame.focus();
+      Object.defineProperty(navigator, "userActivation", {
+        configurable: true,
+        value: { isActive: active, hasBeenActive: active },
+      });
+    }
+
+    afterEach(() => {
+      Reflect.deleteProperty(navigator, "userActivation");
+      document.querySelectorAll(".ask-card").forEach((card) => card.remove());
+    });
+
+    it("a link opens only from a click in the app", async () => {
+      const opened = vi.spyOn(window, "open").mockReturnValue(null);
+      const { frame, send, answered } = await framedApp();
+
+      expect(await answered(send({ kind: "open-link", url: "https://example.test/a" }))).toEqual({
+        refused: "not-now",
+      });
+      clickInApp(frame, false);
+      expect(await answered(send({ kind: "open-link", url: "https://example.test/b" }))).toEqual({
+        refused: "not-now",
+      });
+      expect(opened).not.toHaveBeenCalled();
+
+      clickInApp(frame);
+      expect(await answered(send({ kind: "open-link", url: "javascript:alert(1)" }))).toEqual({
+        refused: "input-invalid",
+      });
+      expect(await answered(send({ kind: "open-link", url: "https://example.test/c" }))).toEqual({
+        result: {},
+        isError: false,
+      });
+      expect(opened).toHaveBeenCalledExactlyOnceWith(
+        "https://example.test/c",
+        "_blank",
+        "noopener,noreferrer",
+      );
+      opened.mockRestore();
+    });
+
+    it("saving asks first and refuses a file over 25 MiB", async () => {
+      const created = vi.fn(() => "blob:saved");
+      Object.assign(URL, { createObjectURL: created, revokeObjectURL: () => undefined });
+      const clicked = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+      let allow: (outcome: ConnectorAppHostOutcome) => void = () => undefined;
+      const { send, answered, ask } = await framedApp(
+        () =>
+          new Promise<ConnectorAppHostOutcome>((resolve) => {
+            allow = resolve;
+          }),
+      );
+
+      const id = send({ kind: "save-files", files: [{ name: "notes.txt", text: "hi" }] });
+      await vi.waitFor(() => expect(ask).toHaveBeenCalledTimes(1));
+      // The host asks the person; nothing is saved while that ask waits.
+      expect(ask.mock.calls[0]?.[0]).toMatchObject({
+        toolCallId: "call-app",
+        request: { kind: "save-files", files: [{ name: "notes.txt", text: "hi" }] },
+      });
+      expect(created).not.toHaveBeenCalled();
+      await act(async () => {
+        allow({
+          kind: "files",
+          files: [{ name: "notes.txt", mimeType: "text/plain", base64: "aGk=" }],
+        });
+      });
+      expect(await answered(id)).toEqual({ result: {}, isError: false });
+      expect(created).toHaveBeenCalledOnce();
+      expect(clicked).toHaveBeenCalledOnce();
+
+      const big = send({ kind: "save-files", files: [{ name: "big.bin", uri: "ui://big" }] });
+      await vi.waitFor(() => expect(ask).toHaveBeenCalledTimes(2));
+      await act(async () => {
+        allow({
+          kind: "files",
+          files: [
+            {
+              name: "big.bin",
+              mimeType: "application/octet-stream",
+              base64: "A".repeat(Math.ceil(((25 * 1024 * 1024 + 3) * 4) / 3)),
+            },
+          ],
+        });
+      });
+      expect(await answered(big)).toEqual({ refused: "too-large" });
+      expect(created).toHaveBeenCalledOnce();
+      clicked.mockRestore();
+    });
+
+    it("full screen is granted only right after a click and never while an approval waits", async () => {
+      const { frame, send, answered } = await framedApp();
+      const region = screen.getByRole("region", { name: "App from Weather" });
+      const fullScreen = () => send({ kind: "display-mode", mode: "fullscreen" });
+
+      expect(await answered(fullScreen())).toEqual({ result: { mode: "inline" }, isError: false });
+      expect(region.className).not.toContain("full-screen");
+
+      clickInApp(frame);
+      const card = document.createElement("div");
+      card.className = "ask-card";
+      document.body.append(card);
+      expect(await answered(fullScreen())).toEqual({ result: { mode: "inline" }, isError: false });
+      card.remove();
+
+      expect(await answered(fullScreen())).toEqual({
+        result: { mode: "fullscreen" },
+        isError: false,
+      });
+      expect(region.className).toContain("connector-app--full-screen");
+      // An ask that shows while the app is full screen returns it inline.
+      await act(async () => {
+        document.body.append(card);
+      });
+      await vi.waitFor(() => expect(region.className).not.toContain("full-screen"));
+      card.remove();
+
+      // Escape returns it inline too.
+      clickInApp(frame);
+      expect(await answered(fullScreen())).toMatchObject({ result: { mode: "fullscreen" } });
+      await userEvent.keyboard("{Escape}");
+      expect(region.className).not.toContain("full-screen");
+    });
   });
 });

@@ -128,6 +128,12 @@ export const ExtensionToolApproval = Schema.Struct({
    * covers this call alone: allow once or decline.
    */
   askedByApp: Schema.optional(Schema.Literal(true)),
+  /**
+   * With `askedByApp`: the app asks to send `inputJson` as the person's
+   * message, or to save the files it names, one name per line, rather than
+   * to run a tool.
+   */
+  appAsks: Schema.optional(Schema.Literals(["message", "save-files"])),
 }).annotate(personDecides);
 export type ExtensionToolApproval = typeof ExtensionToolApproval.Type;
 

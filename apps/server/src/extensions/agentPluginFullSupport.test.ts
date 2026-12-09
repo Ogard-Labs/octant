@@ -2839,8 +2839,8 @@ describe("Agent Plugin MCP session manager", () => {
           return new Response(null, { status: 202 });
         if (
           options.holdAppCall === true &&
-          body.method === "tools/call" &&
-          body.params?.name === "save-note"
+          ((body.method === "tools/call" && body.params?.name === "save-note") ||
+            body.method === "resources/read")
         ) {
           return await new Promise<Response>((_resolve, reject) => {
             init?.signal?.addEventListener("abort", () =>
@@ -2961,6 +2961,38 @@ describe("Agent Plugin MCP session manager", () => {
         inputJson: "{}",
       });
       expect(outcome.isError).not.toBe(true);
+      expect(manager.sessions()).toEqual([session]);
+      await manager.drainAll();
+    });
+
+    it("stopping an app's resource read cancels that request and keeps the thread's connector session", async () => {
+      const { manager, messages, app } = await appServer({ holdAppCall: true });
+      const [session] = manager.sessions();
+      const stop = new AbortController();
+      const pending = manager.readResourceForApp({
+        thread: { id: threadId } as never,
+        extensionId: app.extensionId,
+        componentId: app.componentId,
+        version: app.packageVersion,
+        digest: app.packageDigest,
+        uri: "ui://notes/data.json",
+        maxBytes: 1024,
+        mark: true,
+        signal: stop.signal,
+      });
+      await vi.waitFor(() =>
+        expect(messages.some((message) => message.method === "resources/read")).toBe(true),
+      );
+      const asked = messages.find((message) => message.method === "resources/read");
+      stop.abort();
+      expect(await pending).toMatchObject({ kind: "refused" });
+      await vi.waitFor(() =>
+        expect(messages.filter((message) => message.method === "notifications/cancelled")).toEqual([
+          expect.objectContaining({
+            params: expect.objectContaining({ requestId: asked?.id }),
+          }),
+        ]),
+      );
       expect(manager.sessions()).toEqual([session]);
       await manager.drainAll();
     });

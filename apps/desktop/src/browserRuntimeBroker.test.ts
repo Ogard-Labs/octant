@@ -988,6 +988,12 @@ describe("BrowserRuntimeBroker profiles", () => {
         imported: cookies.length,
         skipped: 0,
       })),
+      safariCookieAccess: vi.fn(async () => "available" as const),
+      importSafariCookies: vi.fn(async () => ({
+        status: "imported" as const,
+        imported: 2,
+        skipped: 0,
+      })),
     };
   }
   const post = (broker: { url: string; token: string }, path: string, body: unknown) =>
@@ -1184,6 +1190,40 @@ describe("BrowserRuntimeBroker profiles", () => {
         ),
       );
       expect(unauthorized.status).toBe(401);
+    } finally {
+      await broker.close();
+    }
+  });
+
+  it("reports Safari cookie access and imports Safari cookies over authenticated bounded routes", async () => {
+    const profiles = store();
+    const broker = await startBrowserRuntimeBroker(host() as never, profiles);
+    try {
+      const access = await broker.fetchForTest(post(broker, "v1/profiles/safari-access", {}));
+      expect(access.status).toBe(200);
+      expect(await access.json()).toEqual({ status: "available" });
+
+      const imported = await broker.fetchForTest(
+        post(broker, "v1/profiles/import-safari-cookies", {
+          profile: { kind: "personal" },
+          site: "github.com",
+        }),
+      );
+      expect(imported.status).toBe(200);
+      expect(await imported.json()).toEqual({ status: "imported", imported: 2, skipped: 0 });
+      expect(profiles.importSafariCookies).toHaveBeenCalledWith({ kind: "personal" }, "github.com");
+
+      for (const body of [
+        { profile: { kind: "private" } },
+        { profile: { kind: "personal" }, site: "" },
+        { profile: { kind: "personal" }, extra: true },
+      ]) {
+        const refused = await broker.fetchForTest(
+          post(broker, "v1/profiles/import-safari-cookies", body),
+        );
+        expect(refused.status).toBe(400);
+      }
+      expect(profiles.importSafariCookies).toHaveBeenCalledOnce();
     } finally {
       await broker.close();
     }

@@ -187,9 +187,10 @@
     Routes that change something but rode a read action before (revising or
     refreshing a Canvas, a connector's sign-in and operations) carry their own
     write actions, and the local-servers commands route and the server proxy
-    are outside Read only. A connector app's own tool call
-    (`/api/extensions/app-tool-calls`) carries no catalogued action, so only a
-    device paired at Full reaches it, as the route itself requires. A device's own sign-out, key rotation and
+    are outside Read only. A connector app's own tool calls and other requests
+    (`/api/extensions/app-tool-calls`, `/api/extensions/app-requests`) carry
+    no catalogued action, so only a device paired at Full reaches them, as the
+    routes themselves require. A device's own sign-out, key rotation and
     self-revoke keep working at every level. Hub-introduced devices and agent
     grants have no level and keep their own limits. The own-device answer
     (`/api/remote/auth/device`) reports a device's own `accessLevel` beside

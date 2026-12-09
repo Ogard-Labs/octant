@@ -1,17 +1,15 @@
 import { join } from "node:path";
+import type { CookieImportBrowserId } from "@octant/contracts";
 
-/** The browsers whose cookies a person can import into an Octant profile. */
-export type CookieImportBrowserId =
-  | "chrome"
-  | "chromium"
-  | "brave"
-  | "edge"
-  | "vivaldi"
-  | "arc"
-  | "firefox";
+/**
+ * The Chromium-family and Firefox-family browsers whose cookie databases the
+ * host reads directly. Safari is probed and imported by the desktop app under
+ * its own macOS Full Disk Access grant.
+ */
+export type LocalCookieImportBrowserId = Exclude<CookieImportBrowserId, "safari">;
 
 export interface CookieImportBrowserDefinition {
-  readonly id: CookieImportBrowserId;
+  readonly id: LocalCookieImportBrowserId;
   readonly label: string;
   /** Folder under the person's `Library/Application Support`. */
   readonly dataFolder: string;
@@ -67,7 +65,23 @@ export const COOKIE_IMPORT_BROWSERS: ReadonlyArray<CookieImportBrowserDefinition
     engine: "chromium",
     keychain: { service: "Arc Safe Storage", account: "Arc" },
   },
+  {
+    id: "opera",
+    label: "Opera",
+    dataFolder: "com.operasoftware.Opera",
+    engine: "chromium",
+    keychain: { service: "Opera Safe Storage", account: "Opera" },
+  },
+  {
+    id: "dia",
+    label: "Dia",
+    dataFolder: "Dia/User Data",
+    engine: "chromium",
+    keychain: { service: "Dia Safe Storage", account: "Dia" },
+  },
   { id: "firefox", label: "Firefox", dataFolder: "Firefox", engine: "firefox" },
+  { id: "zen", label: "Zen", dataFolder: "zen", engine: "firefox" },
+  { id: "librewolf", label: "LibreWolf", dataFolder: "LibreWolf", engine: "firefox" },
 ];
 
 export function cookieImportBrowser(id: string): CookieImportBrowserDefinition | undefined {

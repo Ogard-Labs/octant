@@ -46,9 +46,10 @@ export function listInstalledExtensionSources(
     const directory = browserDataDirectory(home, browser);
     if (!existsSync(directory)) continue;
     const profiles = chromiumProfileFolders(directory)
-      .map((profile) => ({
-        ...profile,
-        extensions: profileExtensions(join(directory, profile.id, "Extensions")),
+      .map(({ id, label, path }) => ({
+        id,
+        label,
+        extensions: profileExtensions(join(path, "Extensions")),
       }))
       .filter((profile) => profile.extensions.length > 0);
     if (profiles.length > 0) {

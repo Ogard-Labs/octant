@@ -1,4 +1,5 @@
 import type { HubActScopeSlot } from "../hub/hubActScope";
+import { connectorAppNotesContext } from "../persistence/threadConnectorAppNoteStore";
 import { decodeComputerUseOwner } from "@octant/contracts/computer-use-plugin";
 import type { ThreadMoveHolds } from "../hub/threadMoveHolds";
 import { randomUUID } from "node:crypto";
@@ -186,6 +187,7 @@ export type ChatDependencies = Pick<ServerStart, "options" | "persistence"> & {
     ProvidersWiring,
     | "agentPluginMcpSessionManager"
     | "connectorHistory"
+    | "connectorAppNoteOff"
     | "chatAttachmentStore"
     | "chatDataDirectory"
     | "configuredDriverOptions"
@@ -502,6 +504,13 @@ export function wireChat(deps: ChatDependencies) {
     });
     const chatService = new ChatService({
       connectorHistory: deps.connectorHistory,
+      connectorAppNotes: (threadId) =>
+        connectorAppNotesContext(
+          persistence.connection,
+          "chat",
+          threadId,
+          deps.connectorAppNoteOff,
+        ),
       stalledTurnLimitMs: (turn) =>
         stalledTurnLimitMs(
           persistence.readShellSettings()?.settings ?? defaultShellSettings(),

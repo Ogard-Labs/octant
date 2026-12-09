@@ -2,6 +2,10 @@ import { createHash } from "node:crypto";
 import { decodeContextSubjectRef, type ThreadConnectorAppReceipt } from "@octant/contracts";
 import { isDeletingOrPurgedSubject } from "./agentRunContentStore";
 import type { SqliteConnection } from "./sqlitePort";
+import {
+  copyThreadConnectorAppNotes,
+  purgeThreadConnectorAppNotes,
+} from "./threadConnectorAppNoteStore";
 import { THREAD_AGGREGATE_TYPE_BY_MODE } from "./threadIdentity";
 
 /**
@@ -359,7 +363,8 @@ export function readThreadConnectorApp(
  * Copies the apps of the calls a branch or fork carries, and the pages they
  * use, onto the new thread. Each carried turn names its id in the source and
  * in the copy (a Chat branch gives its attempts new ids; a Code fork keeps
- * its operation ids); calls of turns not carried stay with the source.
+ * its operation ids); calls of turns not carried stay with the source. The
+ * notes those calls' apps left for the model go with them.
  */
 export function copyThreadConnectorApps(
   connection: SqliteConnection,
@@ -400,11 +405,12 @@ export function copyThreadConnectorApps(
         )`,
       )
       .run(input.toThreadId, input.mode, input.fromThreadId, input.mode, input.toThreadId);
+    copyThreadConnectorAppNotes(connection, input);
     return copied;
   })();
 }
 
-/** Removes every app and page one thread holds. */
+/** Removes every app, page and note one thread holds. */
 export function purgeThreadConnectorApps(
   connection: SqliteConnection,
   mode: ThreadConnectorAppMode,
@@ -416,6 +422,7 @@ export function purgeThreadConnectorApps(
   connection
     .prepare("DELETE FROM thread_connector_app_page_store WHERE mode = ? AND thread_id = ?")
     .run(mode, threadId);
+  purgeThreadConnectorAppNotes(connection, mode, threadId);
 }
 
 export type ConnectorAppKeeper = (call: {
