@@ -101,9 +101,17 @@ import {
   type PeerDelegationHost,
 } from "./peerDelegationService";
 import { createHubMemberSenders } from "./memberSenders";
+import {
+  createPeerThreadActionsJournal,
+  type PeerThreadActionsJournal,
+} from "./peerThreadActionsJournal";
 import { createPeerThreadsJournal } from "./peerThreadsJournal";
 import { createPeerThreadsRouteHandler } from "./peerThreadsRoutes";
-import { PeerThreadsService, type PeerThreadsHostPort } from "./peerThreadsService";
+import {
+  PeerThreadsService,
+  type PeerThreadActionsHostPort,
+  type PeerThreadsHostPort,
+} from "./peerThreadsService";
 import { createRemoteThreadsClient, type RemoteThreadsPort } from "./remoteThreadsClient";
 import { createPinnedHubTransport, type HubNetwork, type HubTransport } from "./pinnedHubTransport";
 import { createRosterSigningKeyStore } from "./rosterSigningKey";
@@ -324,6 +332,8 @@ export interface HubTestHost {
   readonly restartDelegating: () => DelegatingSpokeService;
   /** The cross-computer thread status/read/state client of this host. */
   readonly remoteThreads: RemoteThreadsPort;
+  /** This host's record of thread actions between members, both directions. */
+  readonly peerThreadActions: PeerThreadActionsJournal;
   readonly startPersonMemory: () => {
     readonly store: PersonMemoryStore;
     readonly network: PersonMemorySyncNetwork;
@@ -436,6 +446,8 @@ export async function startHubTestHost(input: {
   readonly useNodeServe?: boolean;
   /** Asked-host thread provider for cross-computer thread status/read/state tests. */
   readonly peerThreadsHost?: PeerThreadsHostPort;
+  /** What this host does when another member's agent acts on a thread here. */
+  readonly peerThreadActionsHost?: Pick<PeerThreadActionsHostPort, "thread" | "run">;
   /** When true, omits `/api/hub/peer/threads*` so the host behaves like an older build (404). */
   readonly peerThreadsDisabled?: boolean;
   /** Optional rate limit override for `/api/hub/peer/threads*`. */
@@ -1171,6 +1183,15 @@ export async function startHubTestHost(input: {
     uuid: randomUUID,
     clock: isoNow,
   });
+  const peerThreadActions = createPeerThreadActionsJournal({
+    journal,
+    connection,
+    hostId: () => String(hostId),
+    localActorId: randomUUID(),
+    uuid: randomUUID,
+    clock: isoNow,
+  });
+  const actionsHost = input.peerThreadActionsHost;
   const peerThreadsRoutes =
     input.peerThreadsDisabled === true || input.peerThreadsHost === undefined
       ? undefined
@@ -1178,6 +1199,15 @@ export async function startHubTestHost(input: {
           peerThreads: new PeerThreadsService({
             authenticate: memberSenders.authenticate,
             host: input.peerThreadsHost,
+            ...(actionsHost === undefined
+              ? {}
+              : {
+                  actions: {
+                    ...actionsHost,
+                    startedBy: peerThreadActions.startedBy,
+                    record: peerThreadActions.recordReceived,
+                  },
+                }),
             record: peerThreadsJournal,
             now: input.now ?? Date.now,
             clock: isoNow,
@@ -1386,6 +1416,7 @@ export async function startHubTestHost(input: {
     delegating,
     restartDelegating: startDelegating,
     remoteThreads,
+    peerThreadActions,
     startPersonMemory,
     journal,
     connection,

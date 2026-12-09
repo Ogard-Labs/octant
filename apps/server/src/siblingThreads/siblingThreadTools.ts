@@ -1603,7 +1603,9 @@ export function createThreadsTools(input: {
       ) => {
         const actRemote = input.service.actRemote;
         if (actRemote === undefined) return answered(refused("unauthorized", SIBLING_THREAD_UNREACHABLE));
-        const { reference: _reference, member: _member, ...rest } = fields;
+        // The receiving computer names its own thread and Project; the rest
+        // of the call is the action's own fields.
+        const { operation: _operation, reference: _reference, member: _member, ...rest } = fields;
         return await actRemote.call(input.service, {
           callerThreadId,
           source: input.source,
