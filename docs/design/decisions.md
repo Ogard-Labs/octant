@@ -1332,6 +1332,7 @@ A person merges an open pull request from its review. A Code thread's agent merg
 - A stack merges bottom first and stops before anything merges when a layer is not mergeable; one that is not a single chain is refused whole. (maintainer decision, 2026-11-25)
 - An agent skips the per-act ask only under the Project's Agents may merge switch or a routine's merge choice (reaching only threads its enabled run created), each set from a local window or a host-person-paired device and reread at the merge. The switch is on unless the person turned it off. (maintainer decisions, 2026-11-12 and 2026-12-07)
 - No plugin, hub or peer host merges.
+- The person rebases a whole stack in one action, Rebase stack beside Merge stack: the host checks every layer first as for a stack merge, rebases in a scratch worktree of its own, and pushes every layer with a lease on the head read, one atomic push per repository; a conflict pushes nothing and thread checkouts are never reset. Only a local window or a device paired as the person sends it, never an agent; each attempt is journaled with its actor. (maintainer decision, 2026-12-08) [Rebase a stack](pull-requests.md#git-and-pull-requests).
 - **Owner unlock before a phone or browser merges** is a host switch, off by default; when on, a hub-introduced client's merge, a stack merge and turning Merge when ready on need a fresh owner-device unlock.
 
 Status: Built. Since: 2026-10-31. Detail: [Architecture: Modes: Chat, Work, and Code](thread-lifecycle.md#modes-chat-work-and-code).

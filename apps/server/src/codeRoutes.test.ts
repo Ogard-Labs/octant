@@ -4550,6 +4550,63 @@ describe("Code project pull-request detail routes", () => {
     expect(actOnProjectPullRequest).toHaveBeenCalledTimes(1);
   });
 
+  it("rebases a stack for the local window and a Full-access device paired as the person only", async () => {
+    const rebaseProjectPullRequestStack = vi.fn(async () => ({ status: "up-to-date" as const }));
+    const route = routeFixture({ rebaseProjectPullRequestStack });
+    const body = {
+      projectId: detailQuery.projectId,
+      repositoryOwner: "octant",
+      repositoryName: "octant",
+      confirmed: true,
+      baseBranch: "main",
+      items: [{ number: 12, headSha: mergeHeadSha }],
+    };
+    const remoteDeviceId = "00000000-0000-4000-8000-000000000917";
+
+    const local = await route(
+      request("/api/code/project-pull-requests/rebase-stack", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(body),
+      }),
+    );
+    const paired = await route(
+      remoteDeviceRequest("/api/code/project-pull-requests/rebase-stack", body, {
+        admittedBy: "host-person",
+      }),
+    );
+    expect(await local!.json()).toEqual({ status: "up-to-date" });
+    expect(paired?.status).toBe(200);
+    expect(rebaseProjectPullRequestStack).toHaveBeenLastCalledWith(
+      remoteDeviceId,
+      body,
+      expect.any(AbortSignal),
+      "local-window",
+      { kind: "remote-device", actorId: remoteDeviceId, deviceId: remoteDeviceId },
+    );
+
+    for (const refusedDevice of [
+      {},
+      { admittedBy: "hub-roster" as const },
+      { admittedBy: "host-person" as const, accessLevel: "approve-and-steer" as const },
+      { admittedBy: "host-person" as const, origin: AGENT_ACCESS_ORIGIN },
+    ]) {
+      const refused = await route(
+        remoteDeviceRequest("/api/code/project-pull-requests/rebase-stack", body, refusedDevice),
+      );
+      expect(refused?.status).toBe(403);
+    }
+    const unconfirmed = await route(
+      request("/api/code/project-pull-requests/rebase-stack", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ ...body, confirmed: false }),
+      }),
+    );
+    expect(unconfirmed?.status).toBe(400);
+    expect(rebaseProjectPullRequestStack).toHaveBeenCalledTimes(2);
+  });
+
   it("enforces host-person standing on /api/code/project-pull-requests/work-thread and records the paired device actor", async () => {
     const createdThreadId = "60000000-0000-4000-8000-000000000042";
     const startProjectPullRequestWorkThread = vi.fn(async () => ({

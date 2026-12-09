@@ -80,6 +80,8 @@ import {
   decodeCodeProjectPullRequestMergeOutcome,
   decodeCodeProjectPullRequestStackMergeCommand,
   decodeCodeProjectPullRequestStackMergeOutcome,
+  decodeCodeProjectPullRequestStackRebaseCommand,
+  decodeCodeProjectPullRequestStackRebaseOutcome,
   decodeCodeProjectPullRequestMergeWhenReadyCommand,
   decodeCodeProjectPullRequestSwitchOutcome,
   decodeCodeProjectPullRequestSwitchTarget,
@@ -141,6 +143,8 @@ import {
   type CodeProjectPullRequestMergeCommand,
   type CodeProjectPullRequestStackMergeCommand,
   type CodeProjectPullRequestStackMergeOutcome,
+  type CodeProjectPullRequestStackRebaseCommand,
+  type CodeProjectPullRequestStackRebaseOutcome,
   type CodeProjectPullRequestMergeOutcome,
   type CodeProjectPullRequestMergeWhenReadyCommand,
   type CodeProjectPullRequestSwitchOutcome,
@@ -458,6 +462,14 @@ export interface CodeRouteService {
     caller: "local-window" | "remote-device",
     actor?: EventActor,
   ) => Promise<CodeProjectPullRequestStackMergeOutcome>;
+  /** Rebase a whole stack onto its base and push every layer, or none, under a lease. */
+  readonly rebaseProjectPullRequestStack?: (
+    authenticatedWindowId: WindowId,
+    command: CodeProjectPullRequestStackRebaseCommand,
+    signal: AbortSignal,
+    caller: "local-window" | "remote-device",
+    actor?: EventActor,
+  ) => Promise<CodeProjectPullRequestStackRebaseOutcome>;
   /** The person's labels, comment, review reply, close, and reopen. */
   readonly actOnProjectPullRequest?: (
     authenticatedWindowId: WindowId,
@@ -2361,6 +2373,53 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
             origin,
           );
         }
+        case "project-pull-requests-rebase-stack": {
+          requireMethodAndEmptyQuery(request, url, "POST");
+          requireJsonContentType(request);
+          // Force-pushing every layer is the person's own act: the local
+          // window, or a Full-access device paired by the host's own person
+          // (mapped to "local-window" above, the device kept as
+          // `callerActor`). Restricted, hub-introduced and agent-grant
+          // devices are refused, and no agent tool sends this route.
+          if (agentGrantSession || callerAuthority !== "local-window") {
+            return failureResponse(
+              {
+                category: "unauthorized",
+                message: "Rebasing a stack requires the local user.",
+              },
+              403,
+              origin,
+            );
+          }
+          if (dependencies.service.rebaseProjectPullRequestStack === undefined) {
+            return failureResponse(
+              { category: "unavailable", message: "Stack rebase is unavailable." },
+              503,
+              origin,
+            );
+          }
+          const value = parseJson(await readBoundedBytes(request, jsonLimit));
+          refuseRendererAuthoredIdentity(value);
+          let command: CodeProjectPullRequestStackRebaseCommand;
+          try {
+            command = decodeCodeProjectPullRequestStackRebaseCommand(value);
+          } catch {
+            throw new CodeRouteRejected("Code project pull-request stack rebase is invalid.", 400);
+          }
+          return jsonResponse(
+            decodeCodeProjectPullRequestStackRebaseOutcome(
+              await dependencies.service.rebaseProjectPullRequestStack(
+                authenticatedWindowId,
+                command,
+                request.signal,
+                callerAuthority,
+                callerActor,
+              ),
+            ),
+            200,
+            origin,
+          );
+        }
         case "project-pull-requests-action-context": {
           requireMethodAndEmptyQuery(request, url, "POST");
           requireJsonContentType(request);
@@ -3261,6 +3320,7 @@ type MatchedRoute =
         | "project-pull-requests-detail-refresh"
         | "project-pull-requests-merge"
         | "project-pull-requests-merge-stack"
+        | "project-pull-requests-rebase-stack"
         | "project-pull-requests-actions"
         | "project-pull-requests-action-context"
         | "project-pull-requests-work-thread"
@@ -3420,6 +3480,9 @@ function matchRoute(pathname: string): MatchedRoute | undefined {
   }
   if (pathname === "/api/code/project-pull-requests/merge-stack") {
     return { kind: "project-pull-requests-merge-stack" };
+  }
+  if (pathname === "/api/code/project-pull-requests/rebase-stack") {
+    return { kind: "project-pull-requests-rebase-stack" };
   }
   if (pathname === "/api/code/project-pull-requests/action-context") {
     return { kind: "project-pull-requests-action-context" };

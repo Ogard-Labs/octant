@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  decideStackRebase,
   decidePullRequestComment,
   decidePushBranch,
   decideRemotePullRequestMerge,
@@ -236,5 +237,47 @@ describe("stack merge policy", () => {
       pr(i + 1, `b${i}`, i === 0 ? "main" : `b${i - 1}`),
     );
     expect(decideStackMerge(long)).toEqual({ decision: "refuse", reason: "too-long" });
+  });
+});
+
+describe("decideStackRebase", () => {
+  const layer = (number: number, headBranch: string, baseBranch: string, pushable = true) => ({
+    number,
+    headBranch,
+    baseBranch,
+    pushable,
+  });
+
+  it("allows a chain of any length on the confirmed base whose heads can all be pushed", () => {
+    const items = Array.from({ length: 14 }, (_, index) =>
+      layer(index + 1, `layer-${index + 1}`, index === 0 ? "main" : `layer-${index}`),
+    );
+    expect(decideStackRebase({ baseBranch: "main", items })).toEqual({ decision: "allow" });
+  });
+
+  it("refuses the whole stack when it is not one chain, sits on another base, or a head cannot be pushed", () => {
+    expect(decideStackRebase({ baseBranch: "main", items: [] })).toEqual({
+      decision: "refuse",
+      reason: "empty",
+    });
+    expect(
+      decideStackRebase({
+        baseBranch: "main",
+        items: [layer(1, "a", "main"), layer(1, "a", "main")],
+      }),
+    ).toEqual({ decision: "refuse", reason: "duplicate" });
+    expect(
+      decideStackRebase({ baseBranch: "main", items: [layer(1, "a", "main"), layer(2, "b", "c")] }),
+    ).toEqual({ decision: "refuse", reason: "not-a-chain" });
+    expect(decideStackRebase({ baseBranch: "release", items: [layer(1, "a", "main")] })).toEqual({
+      decision: "refuse",
+      reason: "base-changed",
+    });
+    expect(
+      decideStackRebase({
+        baseBranch: "main",
+        items: [layer(1, "a", "main"), layer(2, "b", "a", false)],
+      }),
+    ).toEqual({ decision: "refuse", reason: "head-not-pushable" });
   });
 });

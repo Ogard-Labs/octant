@@ -17,9 +17,12 @@ import { threadDeliversPullRequest } from "../code/mergedThreadPutAway";
 import { WorktreeReclaimSweep } from "../code/worktreeReclaimSweep";
 import type { ThreadCleanupWorkOptions } from "../code/threadCleanupWork";
 import {
+  CODE_PROJECT_PULL_REQUEST_STACK_REBASE_RECORDED,
   decodeThreadWorkingDirectory,
   type CodeThreadUnlinkedPullRequest,
 } from "@octant/contracts";
+import { CodeProjectPullRequestStackRebaseService } from "../code/codeProjectPullRequestStackRebase";
+import { StackRebaseGitPort } from "../code/stackRebaseGitPort";
 import type { ThreadMoveHolds } from "../hub/threadMoveHolds";
 import { approvedWorkingFolderRoot } from "../approvedWorkingFolders";
 import { LineAttribution } from "../code/lineAttribution";
@@ -2095,6 +2098,50 @@ export function wireCode(deps: CodeDependencies) {
           ...(actor === undefined ? {} : { actor }),
         }),
     });
+    // Rebasing a stack runs in a scratch worktree under the host's own data
+    // folder, never in a thread's checkout, with host Git or, under the
+    // Project's Strict, confined Git.
+    const projectPullRequestStackRebaseService = new CodeProjectPullRequestStackRebaseService({
+      authority: projectPullRequestService,
+      forge: projectPullRequestPorts.actions,
+      folder: (projectId) => {
+        const project = persistence.readProject(projectId);
+        if (project?.type !== "code" || isServerCodeProject(project.id)) return undefined;
+        return {
+          repositoryRoot: project.binding.canonicalRoot,
+          strict: resolveProjectStrict(String(project.id)),
+        };
+      },
+      git: new StackRebaseGitPort({
+        scratchRoot: join(persistence.dataDirectory, "code", "stack-rebase"),
+        committer: () => {
+          const profile = persistence.readShellSettings()?.settings.userProfile;
+          return {
+            ...(profile?.displayName === undefined ? {} : { name: profile.displayName }),
+            ...(profile?.email === undefined ? {} : { email: profile.email }),
+          };
+        },
+      }),
+      record: (record, actor) =>
+        persistence.journal.append({
+          aggregate: {
+            aggregateType: "code-project-pull-request-stack-rebase",
+            aggregateId: randomUUID(),
+          },
+          expectedVersion: 0,
+          events: [
+            {
+              eventId: randomUUID(),
+              eventName: CODE_PROJECT_PULL_REQUEST_STACK_REBASE_RECORDED,
+              eventVersion: 1,
+              correlationId: randomUUID(),
+              actor: actor ?? { kind: "local-user", actorId: OCTANT_LOCAL_ACTOR_ID },
+              occurredAt: new Date().toISOString(),
+              payload: record,
+            },
+          ],
+        }),
+    });
     // gh's auth check reads github.com alone, so only github.com's Projects are quieted.
     onGithubPullRequestsUnreadable(() => void projectPullRequestService.revokeGithubDotCom());
     bindPullRequestMergedPredicate(async ({ threadId, branch, head, isCommitIncludedIn }) => {
@@ -2195,6 +2242,7 @@ export function wireCode(deps: CodeDependencies) {
       pullRequestLinkService,
       ghPullRequestActions: projectPullRequestPorts.actionPort,
       projectPullRequestActionService,
+      projectPullRequestStackRebaseService,
       checkoutFetchCadence,
       projectPullRequestCadence,
       projectPullRequestService,

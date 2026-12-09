@@ -91,8 +91,10 @@ import {
   CodeProjectPullRequestBackgroundRefreshChanged,
   CODE_PROJECT_PULL_REQUEST_ACTION_RECORDED,
   CODE_PROJECT_PULL_REQUEST_MERGE_RECORDED,
+  CODE_PROJECT_PULL_REQUEST_STACK_REBASE_RECORDED,
   CodeProjectPullRequestActionRecorded,
   CodeProjectPullRequestMergeRecorded,
+  CodeProjectPullRequestStackRebaseRecorded,
   CODE_PROJECT_PULL_REQUEST_MERGE_WHEN_READY_RECORDED,
   CodeProjectPullRequestMergeWhenReadyRecorded,
   CODE_PROJECT_PULL_REQUEST_AUTO_FIX_RECORDED,
@@ -714,6 +716,11 @@ export function createPhase1RuntimeRegistries(): Phase1RuntimeRegistries {
     )
     .register("project.code-issue-updates-changed@1", 1, CodeProjectIssueUpdatesChanged)
     .register(CODE_PROJECT_PULL_REQUEST_MERGE_RECORDED, 1, CodeProjectPullRequestMergeRecorded)
+    .register(
+      CODE_PROJECT_PULL_REQUEST_STACK_REBASE_RECORDED,
+      1,
+      CodeProjectPullRequestStackRebaseRecorded,
+    )
     .register(GUARDRAIL_LEVEL_LOWERED, 1, GuardrailLevelLowered)
     .register(GUARDRAIL_ACCESS_RAISED, 1, GuardrailLevelChange)
     .register(GUARDRAIL_LEVEL_CHANGED, 1, GuardrailLevelChange)

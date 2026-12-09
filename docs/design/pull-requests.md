@@ -277,6 +277,7 @@ hold for every action in it:
 | Close or reopen                            | Person or agent                                                                                                 | No card outside Strict; under Strict asks below Full access                                                                                                                                                                                                                                 | Deleting the branch; reopening a merged pull request                   | Yes (`update-pull-request` with `state`; the person's `actions` route)                                                                                                                                                                                                                                                                |
 | Watch its own pull request                 | Agent or person                                                                                                 | None at any level                                                                                                                                                                                                                                                                           | Plan; a host-started turn; another pull request                        | Yes (the tool's `watch` and `unwatch`; see Merge when ready and Auto-fix)                                                                                                                                                                                                                                                             |
 | Merge, auto-merge, or merge a stack        | Person on any of their windows, phone, or web client; Code thread unless the person turned Agents may merge off | None while the Project's Agents may merge switch is on (the default); otherwise the person's approval for that one merge or a routine's merge choice; reviewed head SHA and required checks                                                                                                 | Hub or peer hosts                                                      | Yes: a person merging one pull request or a stack from a window, phone, or web client; Merge when ready from a window, phone, or web client with the same confirmation; an agent's merge with no card under the switch or a routine's merge choice, and with the person's approval of that one merge (`merge-pull-request`) otherwise |
+| Rebase a stack                             | Person on a window or a device paired as the person; never an agent                                             | The person's Confirm stack rebase for the heads it names; each layer pushed with force-with-lease on that head                                                                                                                                                                              | Agents, other paired devices, hub or peer hosts                        | Yes: every attempt, with each layer's old and new head and who asked                                                                                                                                                                                                                                                                  |
 
 Which path reaches the forge depends on the thread's
 [guardrail level](approvals.md#guardrail-levels-and-strict):
@@ -458,6 +459,51 @@ on **Merge when ready** and **Auto-fix** for a Code thread's pull request
   layer below has landed and its old base would strand it. The review's Merge
   stack sends the heads and the branch its confirmation read and named
   ([Workspace](workspace.md#pull-requests-and-issues)).
+- **Rebase a stack.** **Rebase stack** sits beside Merge stack on every layer
+  of a stack's review (`POST /api/code/project-pull-requests/rebase-stack`).
+  It reads every layer again and opens an inline confirmation naming each
+  head and the branch the bottom is rebased onto; nothing runs until the
+  person chooses Confirm stack rebase, which sends `confirmed: true`, the
+  base branch, and every layer's number and head, bottom first, with no
+  layer cap. A draft or a layer that conflicts with its base may be rebased.
+  - **Who.** Only the person: a local window, or a device the host's own
+    person paired at Full access. Any other device and every agent-grant
+    session is refused before the service runs, and no agent tool sends it
+    (hard lines: authority is checked on the host, and an agent never
+    force-pushes on its own initiative).
+  - **Checks first.** As for a stack merge, every pull request must be
+    authorized for the Project, open, at the head the person confirmed
+    (`stale`), one chain (`not-a-chain`, `duplicate`), and on the named base
+    (`base-changed`). A fork's head counts only when its pull request lets the
+    base repository's maintainers push, or the person can write to the fork;
+    otherwise `head-not-pushable` refuses the whole stack.
+  - **How it runs.** The host fetches the base and every head into temporary
+    `refs/octant/stack-rebase/…` refs and rebases each layer onto the one below
+    in a scratch worktree under its own data folder, never in a thread's
+    checkout, with repository hooks off. A conflict pushes nothing and names
+    the layer and up to 20 paths. Otherwise every layer is pushed with
+    `--force-with-lease` on the head that was read, in one `git push --atomic`
+    per repository the heads live in, the base repository first; a fork is
+    pushed to its own remote when the Project names one, else to the fork's
+    address in the form the base remote uses. Within a repository every layer
+    moves or none; a later repository's refusal is reported with the layers
+    that already moved (`push-refused`). The scratch worktree and refs are
+    removed in every outcome.
+  - **Thread checkouts.** A checkout on one of those branches is never reset;
+    the answer names it as diverged, for the person to pull.
+  - **Which Git.** Host Git with the person's configuration and prompts off;
+    confined Git, with the person's profile as committer, when the Project's
+    Strict is on. Octant gives Git no credential of its own.
+  - **Bounds.** One rebase per repository at a time (`busy`) and two minutes
+    per Git command; both keep each journaled force-push's old and new heads
+    true (hard line: the journal records every force-push, with who allowed
+    it). Outcomes are `rebased`, `up-to-date`, `refused`, `conflict`,
+    `push-refused`, `unavailable`, and `busy`.
+  - **Journal.** Every attempt that passes authorization appends
+    `code.project-pull-request-stack-rebase-recorded@1` on its own aggregate,
+    read by no projection: the Project, repository, base branch and tip, each
+    layer's number, head repository, branch, and old and new head, the result,
+    and the actor (the person, or the device paired as the person).
 - **Confirmation.** The review enables Merge only for a fresh, unambiguous,
   open, mergeable observation. Merge opens an inline confirmation that names the reviewed head
   and focuses Cancel; nothing merges until the person chooses Confirm merge.

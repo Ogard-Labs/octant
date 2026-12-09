@@ -7,6 +7,8 @@ import {
   type CodeProjectPullRequestDetailQuery,
   type CodeProjectPullRequestLinkedThread,
   type CodeProjectPullRequestStackMergeCommand,
+  type CodeProjectPullRequestStackRebaseCommand,
+  type CodeProjectPullRequestStackRebaseOutcome,
   type CodeProjectPullRequestStackMergeOutcome,
   type CodePullRequestLineNotesSource,
   type CodeThreadId,
@@ -652,6 +654,7 @@ describe("a pull request that is a layer of a stack", () => {
       readonly details?: Readonly<Record<number, Readonly<Record<string, unknown>>>>;
       readonly layout?: "dock" | "page";
       readonly truncated?: boolean;
+      readonly rebaseOutcome?: CodeProjectPullRequestStackRebaseOutcome;
     } = {},
   ) {
     const details = options.details ?? {};
@@ -665,6 +668,10 @@ describe("a pull request that is a layer of a stack", () => {
       ...snapshot(),
       pullRequestsTruncated: options.truncated === true,
     }));
+    const rebaseStack = vi.fn(
+      async (_command: CodeProjectPullRequestStackRebaseCommand) =>
+        options.rebaseOutcome ?? { status: "up-to-date" as const },
+    );
     render(
       <DockProjectPullRequestReviewTool
         layout={options.layout ?? "page"}
@@ -673,10 +680,11 @@ describe("a pull request that is a layer of a stack", () => {
         mergeStack={mergeStack}
         onMerge={async () => ({ status: "unavailable", reason: "unavailable" })}
         query={{ ...query, number }}
+        rebaseStack={rebaseStack}
         refresh={refresh}
       />,
     );
-    return { loadPullRequests, mergeStack };
+    return { loadPullRequests, mergeStack, rebaseStack };
   }
 
   it("lists the layers bottom first, marks this one, and points to the bottom to merge them", async () => {
@@ -719,6 +727,44 @@ describe("a pull request that is a layer of a stack", () => {
       expect(await screen.findByText(/^Merged #11, #12 and #13\./)).toHaveFocus();
     },
   );
+
+  it("rebases the whole stack from any layer, conflicts included, only after its heads are confirmed", async () => {
+    const user = userEvent.setup();
+    const { rebaseStack, mergeStack } = renderLayer(12, {
+      details: { 13: { mergeability: "conflicting" } },
+      rebaseOutcome: {
+        status: "rebased",
+        layers: [11, 12, 13].map((number) => ({
+          number,
+          oldHead: String(number).repeat(20),
+          newHead: String(number + 1).repeat(20),
+        })),
+        divergedBranches: ["b"],
+      },
+    });
+    await user.click(await screen.findByRole("button", { name: "Rebase stack" }));
+
+    const confirmation = await screen.findByRole("region", { name: "Confirm stack rebase" });
+    expect(confirmation).toHaveTextContent("Rebase 3 pull requests onto main?");
+    expect(confirmation).toHaveTextContent("#13 1313131");
+    expect(rebaseStack).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole("button", { name: "Confirm stack rebase" }));
+    expect(rebaseStack).toHaveBeenCalledWith({
+      projectId: query.projectId,
+      repositoryOwner: "octant",
+      repositoryName: "octant",
+      confirmed: true,
+      baseBranch: "main",
+      items: [11, 12, 13].map((number) => ({ number, headSha: String(number).repeat(20) })),
+    });
+    expect(mergeStack).not.toHaveBeenCalled();
+    expect(
+      await screen.findByText(
+        "Rebased and pushed #11, #12 and #13. A thread checkout on b still has the old commits; pull it to catch up.",
+      ),
+    ).toHaveFocus();
+  });
 
   it("merges nothing when the person cancels", async () => {
     const user = userEvent.setup();

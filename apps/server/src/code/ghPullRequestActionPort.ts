@@ -28,6 +28,7 @@ import type {
   ForgePullRequestListRow,
   ForgePullRequestMergeResult,
   ForgePullRequestOwnCommentsResult,
+  ForgePullRequestHeadPushTarget,
   ForgePullRequestSummaryResult,
 } from "./forgePullRequestPorts";
 
@@ -1142,6 +1143,67 @@ export class GhPullRequestActionPort implements ForgePullRequestActionPort {
       return { status: "refused", reason: "invalid" };
     }
     return { status: "refused", reason: "failed" };
+  }
+
+  async headPushTarget(
+    request: ForgePullRequestIdentityRequest,
+    signal: AbortSignal,
+  ): Promise<ForgePullRequestHeadPushTarget> {
+    const { host } = request;
+    const repository = repositoryOf(request);
+    if (repository === undefined) return { status: "unavailable" };
+    const viewed = await this.#run(
+      [
+        "pr",
+        "view",
+        String(request.number),
+        ...ghRepositoryArguments(host, repository),
+        "--json",
+        "isCrossRepository,headRepository,headRepositoryOwner,maintainerCanModify",
+      ],
+      undefined,
+      signal,
+    );
+    if (viewed === undefined || viewed.exitCode !== 0) return { status: "unavailable" };
+    const value = parseJson(viewed.stdout);
+    if (!isRecord(value) || typeof value.isCrossRepository !== "boolean")
+      return { status: "unavailable" };
+    if (!value.isCrossRepository) {
+      // A same-repository head is pushed where the person already delivers;
+      // the push itself is the check, and a refusal is reported as such.
+      return {
+        status: "read",
+        owner: request.owner,
+        name: request.name,
+        crossRepository: false,
+        pushable: true,
+      };
+    }
+    const owner =
+      isRecord(value.headRepositoryOwner) && typeof value.headRepositoryOwner.login === "string"
+        ? value.headRepositoryOwner.login
+        : undefined;
+    const name =
+      isRecord(value.headRepository) && typeof value.headRepository.name === "string"
+        ? value.headRepository.name
+        : undefined;
+    if (owner === undefined || name === undefined || !validRepository(`${owner}/${name}`))
+      return { status: "unavailable" };
+    if (value.maintainerCanModify === true)
+      return { status: "read", owner, name, crossRepository: true, pushable: true };
+    const permissions = await this.#run(
+      ["api", `repos/${owner}/${name}`, "--jq", ".permissions.push", ...ghHostnameArguments(host)],
+      undefined,
+      signal,
+    );
+    if (permissions === undefined) return { status: "unavailable" };
+    return {
+      status: "read",
+      owner,
+      name,
+      crossRepository: true,
+      pushable: permissions.exitCode === 0 && permissions.stdout.trim() === "true",
+    };
   }
 
   async #run(

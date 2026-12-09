@@ -579,6 +579,7 @@ export type CodeRuntimeDependencies = Pick<ServerStart, "options" | "persistence
     | "pullRequestLinkService"
     | "ghPullRequestActions"
     | "projectPullRequestActionService"
+    | "projectPullRequestStackRebaseService"
     | "projectPullRequestCadence"
     | "projectPullRequestService"
     | "projectPullRequestSummary"
@@ -761,6 +762,7 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
     productFeedbackService,
     resolveFeedbackThread,
     projectPullRequestActionService,
+    projectPullRequestStackRebaseService,
     projectPullRequestCadence,
     projectPullRequestService,
     projectPullRequestSummary,
@@ -4646,6 +4648,8 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
         ),
       mergeProjectPullRequestStack: (windowId, command, signal, caller, actor) =>
         projectPullRequestActionService.mergeStack(windowId, command, signal, caller, actor),
+      rebaseProjectPullRequestStack: (windowId, command, signal, caller, actor) =>
+        projectPullRequestStackRebaseService.rebaseStack(windowId, command, signal, caller, actor),
       actOnProjectPullRequest: (windowId, command, signal, caller, actor) =>
         projectPullRequestActionService.act(windowId, command, signal, caller, actor),
       readProjectPullRequestActionContext: (windowId, query, signal, caller) =>

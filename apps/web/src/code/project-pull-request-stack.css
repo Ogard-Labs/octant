@@ -90,8 +90,11 @@
   white-space: nowrap;
 }
 
-.code-pr-stack__merge {
+.code-pr-stack__actions {
+  display: flex;
+  flex-wrap: wrap;
   justify-self: start;
+  gap: var(--oct-space-2);
 }
 
 .code-pr-stack__heads {
