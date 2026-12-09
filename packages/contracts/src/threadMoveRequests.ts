@@ -153,10 +153,8 @@ export const ThreadMoveRequestCommand = Schema.Union([
     thread: MovedThreadReference,
     requestId: ThreadMoveRequestId,
   }),
-  Schema.Struct({
-    kind: Schema.Literals(["adopt", "dismiss-continuation"]),
-    thread: MovedThreadReference,
-  }),
+  Schema.Struct({ kind: Schema.Literal("adopt"), thread: MovedThreadReference }),
+  Schema.Struct({ kind: Schema.Literal("dismiss-continuation"), thread: MovedThreadReference }),
 ]);
 export type ThreadMoveRequestCommand = typeof ThreadMoveRequestCommand.Type;
 

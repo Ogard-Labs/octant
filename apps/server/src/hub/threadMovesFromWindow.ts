@@ -988,7 +988,7 @@ export class ThreadMovesFromWindow {
    * meanwhile. Every way the row ends gives its claim back.
    */
   async #launchClaimed(input: {
-    readonly row: ShutdownBatchRow;
+    readonly row: ShutdownBatchRow & Pick<HeldRow, "requestId">;
     readonly claim: symbol;
     readonly destinationMemberId: HubMemberId;
     readonly ticketId: string;
