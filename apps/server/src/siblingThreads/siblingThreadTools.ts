@@ -20,6 +20,7 @@ import {
   THREADS_TOOL_BOARD_ALLOWLIST_ENTRY,
   THREADS_TOOL_SEND_ALLOWLIST_ENTRY,
   THREADS_TOOL_START_ALLOWLIST_ENTRY,
+  MAX_CODE_OPERATION_TEXT_BYTES,
   MAX_COORDINATOR_START_WHY_LENGTH,
   MAX_COORDINATOR_WORKER_PROMPT_LENGTH,
   MAX_COORDINATOR_WORKER_TITLE_LENGTH,
@@ -1074,7 +1075,10 @@ export function threadsToolDefinition(
                     baseRef: { type: "string", maxLength: 255 },
                     startFromOrigin: { type: "boolean" },
                     runSetupScript: { type: "boolean" },
-                    continuationPrompt: { type: "string", maxLength: 8192 },
+                    continuationPrompt: {
+                      type: "string",
+                      maxLength: MAX_CODE_OPERATION_TEXT_BYTES,
+                    },
                   }
                 : {}),
             }
@@ -1919,6 +1923,16 @@ export function createThreadsTools(input: {
           Object.keys(moveOptions).length === 0
             ? await move.request(branchArg, signal)
             : await move.request(branchArg, signal, moveOptions);
+        if (answer === "scheduled-without-continuation") {
+          return {
+            result: {
+              status: "scheduled",
+              message:
+                "The move is scheduled without its continuation: this automation's run ends with this turn, so no follow-up turn starts in the new worktree. It happens after this turn ends; finish the turn normally.",
+            },
+            isError: false,
+          };
+        }
         if (answer === "scheduled" || answer === "allowed") {
           const scheduled =
             answer === "allowed" ? "The person allowed the move" : "The move is scheduled";
@@ -1937,7 +1951,7 @@ export function createThreadsTools(input: {
           answer === "denied"
             ? "The person declined the move. The thread stays on its current checkout."
             : answer === "too-large"
-              ? "The move request (including continuationPrompt) is too long to show whole. Shorten continuationPrompt and try again."
+              ? `continuationPrompt is too long: under Strict the whole move request must fit on the person's card, and otherwise the prompt must fit in a turn's ${String(MAX_CODE_OPERATION_TEXT_BYTES / 1024)} KiB. Shorten it and try again.`
               : answer === "unattended"
                 ? "Under Strict the person must allow this move, and nobody attends this turn to ask. The thread stays on its current checkout."
                 : "The move was not allowed, so the thread stays on its current checkout.",

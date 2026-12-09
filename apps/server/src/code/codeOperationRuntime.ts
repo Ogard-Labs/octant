@@ -136,7 +136,7 @@ import type { DelegationResultAdmission } from "../hub/delegationResultAdmission
 import type { OutlivingSessions } from "../providers/outlivingSessions";
 import { createGhPullRequestPort } from "./ghPullRequestActionPort";
 import type { PullRequestLinkReader, PullRequestLinkRecorder } from "./pullRequestLinkService";
-import type { WorktreeMoveAnswer } from "./agentWorktreeMove";
+import type { ContinuationWithheld, WorktreeMoveAnswer } from "./agentWorktreeMove";
 import { createGhCommandPort, type GhDeliveryTarget } from "./ghPullRequestPort";
 import { GitMutationPort } from "./gitMutationPort";
 import {
@@ -892,6 +892,9 @@ export interface CodeOperationRuntimeOptions {
     readonly startFromOrigin?: boolean;
     readonly runSetupScript?: boolean;
     readonly continuationPrompt?: string;
+    /** The level of the turn that scheduled the move; its follow-up runs no higher. */
+    readonly continuationLevel?: CodeThread["executionPolicy"];
+    readonly continuationWithheld?: ContinuationWithheld;
     /** False when the turn stopped, was interrupted or failed: then nothing moves. */
     readonly turnCompleted: boolean;
   }) => Promise<void>;
@@ -3757,6 +3760,8 @@ interface ActiveTurn {
     readonly startFromOrigin?: boolean;
     readonly runSetupScript?: boolean;
     readonly continuationPrompt?: string;
+    readonly continuationLevel?: CodeThread["executionPolicy"];
+    readonly continuationWithheld?: ContinuationWithheld;
   };
   readonly inputsCurrent?: () => boolean;
   /**
@@ -6169,10 +6174,18 @@ class RuntimeTurnController implements CodeOperationTurnPort {
     ) {
       return "unavailable";
     }
-    const continuationPrompt =
+    const requestedContinuation =
       options?.continuationPrompt !== undefined && options.continuationPrompt.trim().length > 0
         ? options.continuationPrompt.trim()
         : undefined;
+    // An automation's run ends with this turn, so its instructions cannot
+    // continue as that run; the move still happens, without them.
+    const continuationWithheld: ContinuationWithheld | undefined =
+      requestedContinuation !== undefined && active.routineRun !== undefined
+        ? "automation-run"
+        : undefined;
+    const continuationPrompt =
+      continuationWithheld === undefined ? requestedContinuation : undefined;
     const shown =
       continuationPrompt === undefined
         ? `Move this task into a new worktree${
@@ -6181,10 +6194,6 @@ class RuntimeTurnController implements CodeOperationTurnPort {
         : `Move this task into a new worktree${
             branchName === undefined ? "" : ` on branch ${branchName}`
           } when this turn ends, and automatically start a new turn in that worktree? Its uncommitted changes are copied there and the Project's folder keeps them; the session ends and the next turn starts automatically with these instructions:\n${continuationPrompt}`;
-    const summary = boundProviderSummary(shown);
-    // Kept outside Strict too, so the continuation behaves the same whether or
-    // not a card shows it.
-    if (summary === undefined || summary !== shown.trim()) return "too-large";
     const posture = activeTurnLevel(
       active,
       this.#effectiveThread(active.windowId, active.thread.id)?.executionPolicy ??
@@ -6194,13 +6203,32 @@ class RuntimeTurnController implements CodeOperationTurnPort {
     const asks = decidesCodeEffectsByApproval(posture) && this.#strict(active.thread.id);
     if (asks && isRoutineHostScope(active.windowId)) return "unattended";
     if (asks) {
+      // The person allows only what the card shows them whole.
+      const summary = boundProviderSummary(shown);
+      if (summary === undefined || summary !== shown.trim()) return "too-large";
       const answer = await this.#askToolApproval(active, summary, undefined, signal, true);
       if (answer !== "approved") return answer;
+    } else if (
+      continuationPrompt !== undefined &&
+      new TextEncoder().encode(continuationPrompt).byteLength > MAX_CODE_OPERATION_TEXT_BYTES
+    ) {
+      // With no card, only the bound a window's own prompt meets when it starts
+      // a Code turn (`stage-evidence`) applies, so the move never schedules a
+      // follow-up turn the host would refuse.
+      return "too-large";
     }
     active.pendingWorktreeMove = {
       ...(branchName === undefined ? {} : { branchName }),
-      ...(continuationPrompt === undefined ? {} : { continuationPrompt }),
+      // The follow-up runs at no higher level than this turn: outside Strict
+      // nobody reads its instructions, and a turn can run below its thread
+      // (an automation given a lower level, a level the person narrowed for
+      // one message), so the thread's own level is not this turn's to pass on.
+      ...(continuationPrompt === undefined
+        ? {}
+        : { continuationPrompt, continuationLevel: posture }),
+      ...(continuationWithheld === undefined ? {} : { continuationWithheld }),
     };
+    if (continuationWithheld !== undefined) return "scheduled-without-continuation";
     return asks ? "allowed" : "scheduled";
   }
 
@@ -8216,6 +8244,12 @@ class RuntimeTurnController implements CodeOperationTurnPort {
               ...(move.continuationPrompt === undefined
                 ? {}
                 : { continuationPrompt: move.continuationPrompt }),
+              ...(move.continuationLevel === undefined
+                ? {}
+                : { continuationLevel: move.continuationLevel }),
+              ...(move.continuationWithheld === undefined
+                ? {}
+                : { continuationWithheld: move.continuationWithheld }),
               turnCompleted: active.state === "completed",
             })
             .catch(() => undefined);

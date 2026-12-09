@@ -17075,6 +17075,9 @@ describe("the threads tool on Code turns", () => {
     readonly turnWindow?: WindowId;
     readonly actsAsPerson?: (windowId: WindowId) => boolean;
     readonly operation: number;
+    /** The level the turn asks for, below the thread's. */
+    readonly turnLevel?: CodeThread["executionPolicy"];
+    readonly routineRun?: true;
   }) {
     const queue = Effect.runSync(Queue.unbounded<ProviderRuntimeEvent>());
     const connection = providerConnection(queue);
@@ -17100,16 +17103,28 @@ describe("the threads tool on Code turns", () => {
     });
     fixture.setThread(decodeCodeThread({ ...thread(), executionPolicy: options.executionPolicy }));
     const startOperation = operationId(options.operation);
-    await fixture.runtime.execute(options.turnWindow ?? windowId, {
-      kind: "start-provider-turn",
-      operationId: startOperation,
-      threadId,
-      checkoutId,
-      sessionId,
-      prompt: fixture.prompt,
-    });
+    await fixture.runtime.execute(
+      options.turnWindow ?? windowId,
+      {
+        kind: "start-provider-turn",
+        operationId: startOperation,
+        threadId,
+        checkoutId,
+        sessionId,
+        prompt: fixture.prompt,
+        ...(options.turnLevel === undefined ? {} : { executionPolicy: options.turnLevel }),
+      },
+      options.routineRun === undefined
+        ? {}
+        : {
+            routineRun: {
+              automationId: "00000000-0000-4000-8000-000000000a01",
+              runId: "00000000-0000-4000-8000-000000000a02",
+            } as never,
+          },
+    );
     await vi.waitFor(() => expect(connection.send).toHaveBeenCalledOnce());
-    const callMove = (requestId: string) =>
+    const callMove = (requestId: string, fields: Record<string, unknown> = {}) =>
       Effect.runPromise(
         Queue.offer(
           queue,
@@ -17117,7 +17132,7 @@ describe("the threads tool on Code turns", () => {
             kind: "tool-request",
             requestId,
             toolName: SIBLING_THREADS_TOOL_NAME,
-            inputJson: JSON.stringify({ operation: "move-to-worktree" }),
+            inputJson: JSON.stringify({ operation: "move-to-worktree", ...fields }),
           }),
         ),
       );
@@ -17167,6 +17182,124 @@ describe("the threads tool on Code turns", () => {
         await turn.fixture.runtime.close();
         turn.fixture.close();
       }
+    }
+  });
+
+  it("schedules a continuation longer than the card can show outside Strict, and refuses one longer than a turn's prompt", async () => {
+    const turn = await worktreeMoveTurn({
+      executionPolicy: "approval-gated",
+      strict: () => false,
+      operation: 1306,
+    });
+    const continuation = "x".repeat(3_000);
+    try {
+      await turn.callMove("move-oversized", {
+        continuationPrompt: "x".repeat(MAX_CODE_OPERATION_TEXT_BYTES + 1),
+      });
+      await vi.waitFor(() =>
+        expect(turn.connection.answerTool).toHaveBeenCalledWith(
+          expect.objectContaining({
+            requestId: "move-oversized",
+            isError: true,
+            resultJson: expect.stringContaining("too long"),
+          }),
+        ),
+      );
+      await turn.callMove("move-long", { continuationPrompt: continuation });
+      await vi.waitFor(() =>
+        expect(turn.connection.answerTool).toHaveBeenCalledWith(
+          expect.objectContaining({
+            requestId: "move-long",
+            isError: false,
+            resultJson: expect.stringContaining("The move is scheduled"),
+          }),
+        ),
+      );
+      expect((await turn.frames()).some((frame) => frame.event.kind === "approval-requested")).toBe(
+        false,
+      );
+      await turn.complete();
+      await vi.waitFor(() =>
+        expect(turn.moveThreadToWorktree).toHaveBeenCalledWith({
+          windowId,
+          threadId,
+          continuationPrompt: continuation,
+          continuationLevel: "approval-gated",
+          turnCompleted: true,
+        }),
+      );
+    } finally {
+      await turn.fixture.runtime.close();
+      turn.fixture.close();
+    }
+  });
+
+  it("continues a moved thread at the level of the turn that scheduled the move, not its thread's higher one", async () => {
+    const turn = await worktreeMoveTurn({
+      executionPolicy: "full-access",
+      turnLevel: "approval-gated",
+      strict: () => false,
+      operation: 1307,
+    });
+    try {
+      await turn.callMove("move-1", { continuationPrompt: "Run the tests there." });
+      await vi.waitFor(() =>
+        expect(turn.connection.answerTool).toHaveBeenCalledWith(
+          expect.objectContaining({ requestId: "move-1", isError: false }),
+        ),
+      );
+      expect((await turn.frames()).some((frame) => frame.event.kind === "approval-requested")).toBe(
+        false,
+      );
+      await turn.complete();
+      await vi.waitFor(() =>
+        expect(turn.moveThreadToWorktree).toHaveBeenCalledWith({
+          windowId,
+          threadId,
+          continuationPrompt: "Run the tests there.",
+          continuationLevel: "approval-gated",
+          turnCompleted: true,
+        }),
+      );
+    } finally {
+      await turn.fixture.runtime.close();
+      turn.fixture.close();
+    }
+  });
+
+  it("moves an automation run's thread without starting its continuation, and tells the agent so", async () => {
+    const turn = await worktreeMoveTurn({
+      executionPolicy: "full-access",
+      turnLevel: "approval-gated",
+      routineRun: true,
+      strict: () => false,
+      turnWindow: ROUTINE_HOST_SCOPE_ID,
+      actsAsPerson: () => false,
+      operation: 1308,
+    });
+    try {
+      await turn.callMove("move-1", { continuationPrompt: "Run the tests there." });
+      await vi.waitFor(() =>
+        expect(turn.connection.answerTool).toHaveBeenCalledWith(
+          expect.objectContaining({
+            requestId: "move-1",
+            isError: false,
+            resultJson: expect.stringContaining("without its continuation"),
+          }),
+        ),
+      );
+      await turn.complete();
+      await vi.waitFor(() =>
+        expect(turn.moveThreadToWorktree).toHaveBeenCalledWith({
+          windowId: ROUTINE_HOST_SCOPE_ID,
+          threadId,
+          continuationWithheld: "automation-run",
+          turnCompleted: true,
+        }),
+      );
+    } finally {
+      await turn.fixture.runtime.close();
+      turn.fixture.close();
     }
   });
 
@@ -17603,7 +17736,7 @@ describe("the threads tool on Code turns", () => {
         expect.objectContaining({
           requestId: "move-too-large",
           isError: true,
-          resultJson: expect.stringContaining("too long to show whole"),
+          resultJson: expect.stringContaining("fit on the person's card"),
         }),
       );
       const framesAfterOversized = await fixture.runtime.subscribe(
@@ -17666,6 +17799,8 @@ describe("the threads tool on Code turns", () => {
           threadId,
           branchName: "feat/migrate",
           continuationPrompt: continuation,
+          // A turn at its thread's own level continues at that level, as before.
+          continuationLevel: "approval-gated",
           turnCompleted: true,
         }),
       );

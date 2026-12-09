@@ -3,14 +3,16 @@ import type {
   CodeCommandResult,
   CodeThread,
   CodeThreadWorktreeMoveRefusal,
+  ProviderExecutionPolicy,
   WindowId,
 } from "@octant/contracts";
 
 /**
  * What an agent's request to move its thread into a worktree came to:
  * `scheduled` with no card, `allowed` by the person under Strict below Full
- * access, `unattended` under Strict on a turn nobody attends, or the card's
- * other outcomes.
+ * access, `unattended` under Strict on a turn nobody attends,
+ * `scheduled-without-continuation` for an automation's run (see
+ * {@link ContinuationWithheld}), or the card's other outcomes.
  */
 export type WorktreeMoveAnswer =
   | "scheduled"
@@ -20,7 +22,16 @@ export type WorktreeMoveAnswer =
   | "expired"
   | "unavailable"
   | "too-large"
-  | "unattended";
+  | "unattended"
+  | "scheduled-without-continuation";
+
+/**
+ * Why a scheduled move carries no follow-up turn. An automation's run ends
+ * with the turn that reports it, so its instructions cannot continue as that
+ * run, and starting them as any other kind of turn would run them under
+ * choices that are not the automation's.
+ */
+export type ContinuationWithheld = "automation-run";
 
 /** How long the move waits once for the agent's own turn to read as settled. */
 const SETTLE_RETRY_MS = 500;
@@ -49,6 +60,13 @@ export async function runAllowedWorktreeMove(
     readonly startFromOrigin?: boolean;
     readonly runSetupScript?: boolean;
     readonly continuationPrompt?: string;
+    /**
+     * The level of the turn that scheduled the move. The follow-up turn runs at
+     * no higher level: with no card outside Strict nobody reads its
+     * instructions, so the thread's own level is not theirs to take.
+     */
+    readonly continuationLevel?: ProviderExecutionPolicy;
+    readonly continuationWithheld?: ContinuationWithheld;
     readonly turnCompleted: boolean;
   },
   deps: {
@@ -59,6 +77,7 @@ export async function runAllowedWorktreeMove(
       windowId: WindowId,
       threadId: CodeThread["id"],
       prompt: string,
+      executionPolicy: ProviderExecutionPolicy,
     ) => Promise<void>;
     readonly sleep?: (ms: number) => Promise<void>;
   },
@@ -115,16 +134,28 @@ export async function runAllowedWorktreeMove(
   }
   const outcome = result.outcome;
   if (outcome.status === "moved") {
+    const prompt = input.continuationPrompt?.trim();
+    const continues =
+      prompt !== undefined &&
+      prompt.length > 0 &&
+      input.continuationLevel !== undefined &&
+      input.continuationWithheld === undefined;
+    const moved = `Moved to worktree ${outcome.branch}. This task's uncommitted changes were copied there; the Project's folder still has them.`;
     await notify(
-      `Moved to worktree ${outcome.branch}. This task's uncommitted changes were copied there; the Project's folder still has them.`,
+      input.continuationWithheld === "automation-run"
+        ? `${moved} The follow-up turn the agent asked for was not started: an automation's run ends with its turn, so its instructions do not continue in a new one.`
+        : prompt !== undefined && prompt.length > 0 && !continues
+          ? `${moved} The follow-up turn the agent asked for was not started: the level of the turn that asked for it is not known.`
+          : moved,
     );
     if (
-      input.continuationPrompt !== undefined &&
-      input.continuationPrompt.trim().length > 0 &&
+      continues &&
+      prompt !== undefined &&
+      input.continuationLevel !== undefined &&
       deps.startContinuationTurn !== undefined
     ) {
       await deps
-        .startContinuationTurn(input.windowId, input.threadId, input.continuationPrompt.trim())
+        .startContinuationTurn(input.windowId, input.threadId, prompt, input.continuationLevel)
         .catch(() => undefined);
     }
     return;

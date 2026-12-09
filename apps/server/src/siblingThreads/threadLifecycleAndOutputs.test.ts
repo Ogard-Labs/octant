@@ -872,6 +872,7 @@ describe("extended octant_threads lifecycle, queue, pending requests, and worktr
         threadId,
         branchName: "feat/isolated",
         continuationPrompt: "Run the migration tests in the new worktree.",
+        continuationLevel: "approval-gated",
         turnCompleted: true,
       },
       {

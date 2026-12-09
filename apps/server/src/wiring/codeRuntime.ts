@@ -2222,7 +2222,7 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
                 triggeredAt: new Date().toISOString(),
               });
             },
-            startContinuationTurn: async (windowId, threadId, promptText) => {
+            startContinuationTurn: async (windowId, threadId, promptText, executionPolicy) => {
               const movedThread = persistence.readCodeThread(threadId);
               const stage = boardRouteCodeService.stageEvidence;
               const execute = boardRouteCodeService.executeOperation;
@@ -2235,6 +2235,9 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
                 checkoutId: movedThread.checkoutId,
                 sessionId: decodeProviderSessionId(randomUUID()),
                 prompt: staged,
+                // The scheduling turn's level; the host clamps it to the
+                // thread's grant, so it can only narrow.
+                executionPolicy,
               });
             },
           }),

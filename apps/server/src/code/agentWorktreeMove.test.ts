@@ -36,7 +36,13 @@ const refused = (
     outcome: { status: "refused", reason, ...extra },
   }) as unknown as CodeCommandResult;
 
-describe("an agent's move into a worktree the person allowed", () => {
+const moved = {
+  kind: "thread-moved-to-worktree",
+  threadId,
+  outcome: { status: "moved", branch: "octant/split" },
+} as unknown as CodeCommandResult;
+
+describe("an agent's scheduled move into a worktree", () => {
   it("a refused agent move leaves a visible notice that names the reason", async () => {
     const fixture = deps([refused("checkout-in-use")]);
     await runAllowedWorktreeMove({ windowId, threadId, turnCompleted: true }, fixture.deps);
@@ -133,5 +139,52 @@ describe("an agent's move into a worktree the person allowed", () => {
     await runAllowedWorktreeMove({ windowId, threadId, turnCompleted: false }, stopped.deps);
     expect(stopped.execute).not.toHaveBeenCalled();
     expect(stopped.notify).toHaveBeenCalledWith(threadId, expect.stringContaining("stopped"));
+  });
+
+  it("starts the follow-up turn at the level of the turn that scheduled the move", async () => {
+    const fixture = deps([moved]);
+    const startContinuationTurn = vi.fn(async () => undefined);
+    await runAllowedWorktreeMove(
+      {
+        windowId,
+        threadId,
+        continuationPrompt: "Run the tests there.",
+        continuationLevel: "approval-gated",
+        turnCompleted: true,
+      },
+      { ...fixture.deps, startContinuationTurn },
+    );
+    expect(startContinuationTurn).toHaveBeenCalledWith(
+      windowId,
+      threadId,
+      "Run the tests there.",
+      "approval-gated",
+    );
+  });
+
+  it("moves without the follow-up turn when it is withheld or its level is unknown, and says why", async () => {
+    for (const [input, reason] of [
+      [{ continuationWithheld: "automation-run" as const }, "an automation's run ends"],
+      [{}, "level of the turn that asked for it is not known"],
+    ] as const) {
+      const fixture = deps([moved]);
+      const startContinuationTurn = vi.fn(async () => undefined);
+      await runAllowedWorktreeMove(
+        {
+          windowId,
+          threadId,
+          continuationPrompt: "Run the tests there.",
+          ...input,
+          turnCompleted: true,
+        },
+        { ...fixture.deps, startContinuationTurn },
+      );
+      expect(startContinuationTurn).not.toHaveBeenCalled();
+      expect(fixture.notify).toHaveBeenCalledWith(
+        threadId,
+        expect.stringContaining("Moved to worktree octant/split"),
+      );
+      expect(fixture.notify).toHaveBeenCalledWith(threadId, expect.stringContaining(reason));
+    }
   });
 });
