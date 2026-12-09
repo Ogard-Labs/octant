@@ -48,6 +48,7 @@ import {
   type ListenerOriginTrust,
 } from "@octant/client-runtime/remote-listener-trust";
 import {
+  carriedByRelay,
   hostConnectionFailureOf,
   type HostConnectionFailure,
 } from "@octant/client-runtime/host-connection-diagnosis";
@@ -244,12 +245,14 @@ export type PairedComputerAnswer =
       readonly httpStatus: number;
       readonly headers: ReadonlyArray<readonly [string, string]>;
       readonly body: Uint8Array;
+      readonly relayed?: true;
     }
   | { readonly status: "refused"; readonly message: string }
   | {
       readonly status: "unreachable";
       readonly message: string;
       readonly failure?: HostConnectionFailure;
+      readonly relayed?: true;
     };
 
 const NOT_PAIRED = "Octant isn't paired with that computer.";
@@ -370,7 +373,10 @@ export async function requestPairedComputer(input: {
   } catch (error) {
     // Only the stage and its code cross to the window, never an address.
     const failure = hostConnectionFailureOf(error);
-    const withFailure = failure === undefined ? {} : { failure };
+    const withFailure = {
+      ...(failure === undefined ? {} : { failure }),
+      ...(carriedByRelay(error) ? { relayed: true as const } : {}),
+    };
     if (error instanceof ListenerTrustRefused) {
       return {
         status: "unreachable",
@@ -415,7 +421,13 @@ export async function requestPairedComputer(input: {
   response.headers.forEach((value, name) => {
     if (!WITHHELD_RESPONSE_HEADER.test(name)) answered.push([name, value]);
   });
-  return { status: "answered", httpStatus: response.status, headers: answered, body: read };
+  return {
+    status: "answered",
+    httpStatus: response.status,
+    headers: answered,
+    body: read,
+    ...(relayed ? { relayed: true as const } : {}),
+  };
 }
 
 type DecodedRequest =

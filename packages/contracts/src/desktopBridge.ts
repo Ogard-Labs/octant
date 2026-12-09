@@ -616,6 +616,8 @@ export type PairedComputerAnswer =
       readonly httpStatus: number;
       readonly headers: ReadonlyArray<readonly [string, string]>;
       readonly body: Uint8Array;
+      /** The hub's relay carried the answer; a diagnosis then names the relay route. */
+      readonly relayed?: true;
     }
   | { readonly status: "refused"; readonly message: string }
   | {
@@ -623,6 +625,8 @@ export type PairedComputerAnswer =
       readonly message: string;
       /** The connection stage that stopped the request and its outcome code; never an address. */
       readonly failure?: PairedComputerFailure;
+      /** The request failed inside the hub's relay. */
+      readonly relayed?: true;
     };
 
 /** Stage names a connection report uses, as codes. */
