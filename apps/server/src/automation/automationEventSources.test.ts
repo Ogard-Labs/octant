@@ -212,6 +212,8 @@ async function fixture(
     scheduler,
     commands,
     offers,
+    provider,
+    now,
     definition: created.automation,
     acknowledged,
     busy: (automationId: AutomationId) => {
@@ -314,6 +316,84 @@ describe("durable routine integration polling", () => {
       f.sources.stop();
     },
   );
+
+  it("asks for review when the person lowers the allowance below the starts already used", async () => {
+    const f = await fixture();
+    await f.poll([event("old")]);
+    const seen = [event("old")];
+    for (let index = 1; index <= 5; index += 1) {
+      seen.push(event(`new-${index}`));
+      await f.poll(seen);
+      const run = f.projection.activeRun(f.definition.id);
+      if (run === undefined) throw new Error("Expected the claimed run");
+      f.store.appendRunStatusChanged({
+        automationId: f.definition.id,
+        runId: run.id,
+        previousLifecycle: run.lifecycle,
+        lifecycle: "completed",
+        version: run.version + 1,
+        expectedVersion: run.version,
+        updatedAt: f.now(),
+      });
+    }
+    expect(f.projection.getEventSource(f.definition.id)).toMatchObject({
+      automaticStarts: 5,
+      phase: "watching",
+    });
+    const current = f.projection.getDefinition(f.definition.id);
+    if (current?.trigger.kind !== "integration-event") throw new Error("Expected an event routine");
+    const command = decodeAutomationCommand({
+      kind: "update-automation",
+      automationId: current.id,
+      expectedVersion: current.version,
+      principal: automationLocalWindowPrincipal(),
+      origin: { kind: "interactive" },
+      definition: {
+        displayName: current.displayName,
+        taskPrompt: current.taskPrompt,
+        hostId: current.hostId,
+        mode: current.mode,
+        projectId: current.projectId,
+        projectVersion: current.projectVersion,
+        binding: current.binding,
+        executionProfile: current.executionProfile,
+        authorityProfile: current.authorityProfile,
+        deliveryTarget: current.deliveryTarget,
+        trigger: { ...current.trigger, automaticStartLimit: 3 },
+        missedRunPolicy: current.missedRunPolicy,
+        targetPolicy: current.targetPolicy,
+      },
+    });
+    if (command.kind !== "update-automation") throw new Error(command.kind);
+    const preparation = await prepareAutomationEventDefinition({
+      definition: command.definition,
+      sources: f.provider,
+      previous: current,
+      rearm: false,
+      current: () => true,
+      signal: new AbortController().signal,
+      now: f.now,
+    });
+    if (preparation === undefined) throw new Error("Expected source preparation");
+    expect(
+      f.commands.execute(
+        { ...command, definition: preparation.definition },
+        undefined,
+        undefined,
+        preparation,
+      ),
+    ).toMatchObject({ kind: "automation-updated" });
+    // The next look claims nothing and commits its stop for Review, rather
+    // than being thrown away as stale on every look.
+    await f.poll([...seen, event("new-6")]);
+    expect(f.projection.getEventSource(f.definition.id)).toMatchObject({
+      automaticStarts: 5,
+      phase: "needs-rearm",
+      reason: "automatic-start-limit",
+    });
+    expect(f.offers).toHaveBeenCalledTimes(5);
+    f.sources.stop();
+  });
 
   it("preserves unfiltered window coverage across replay and refuses an unseen full page", async () => {
     const f = await fixture();

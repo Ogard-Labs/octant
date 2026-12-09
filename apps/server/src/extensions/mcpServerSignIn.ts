@@ -25,6 +25,7 @@ import {
   googleWorkspaceMcpScopes,
   type GithubActionsSourceRead,
   type GithubActionsSourceResult,
+  type GithubOpenedItemKind,
   type GithubActionsRepository,
   decodeGithubActionsSourceResult,
   GITHUB_MCP_REPOSITORY_PROFILE,
@@ -96,6 +97,11 @@ export interface GithubActionsSource {
     readonly page?: number;
     readonly workflowId?: number;
     readonly branch?: string;
+  }) => Promise<GithubActionsSourceResult>;
+  /** The newest issues or pull requests the broker lists; the caller names only the kind and page. */
+  readonly openedItems: (input: {
+    readonly items: GithubOpenedItemKind;
+    readonly page?: number;
   }) => Promise<GithubActionsSourceResult>;
 }
 
@@ -1889,6 +1895,8 @@ export class McpServerSignIn {
       readonly extensionId: string;
       readonly componentId: string;
       readonly label: string;
+      /** The connected account's numeric id, or "connected"; host-internal, for source labels. */
+      readonly account: string;
     }>
   > {
     await this.#load();
@@ -1902,10 +1910,12 @@ export class McpServerSignIn {
         continue;
       const separator = key.indexOf(":");
       if (separator < 1) continue;
+      const account = record.account?.userId ?? "connected";
       choices.push({
         extensionId: key.slice(0, separator),
         componentId: key.slice(separator + 1),
-        label: `GitHub recent completed CI (latest 100; account ${record.account?.userId ?? "connected"})`,
+        label: `GitHub recent completed CI (latest 100; account ${account})`,
+        account,
       });
     }
     return choices.slice(0, 64);
@@ -2028,6 +2038,14 @@ export class McpServerSignIn {
           page: input?.page ?? 1,
           ...(input?.workflowId === undefined ? {} : { workflowId: input.workflowId }),
           ...(input?.branch === undefined ? {} : { branch: input.branch }),
+        }),
+      openedItems: (input: { readonly items: GithubOpenedItemKind; readonly page?: number }) =>
+        read({
+          ...owner,
+          kind: "opened-items",
+          repository,
+          items: input.items,
+          page: input.page ?? 1,
         }),
     });
   }

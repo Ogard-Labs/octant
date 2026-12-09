@@ -4,21 +4,34 @@ import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import {
   DEFAULT_THEME_SETTINGS,
+  decodeAggregateVersion,
   decodeHostId,
   decodeProjectId,
   decodeWindowId,
   ROUTINE_PROPOSAL_TOOL_NAME,
   ROUTINES_TOOL_NAME,
+  type AutomationCommand,
   type AutomationDefinition,
   type Project,
+  type UtcTimestamp,
 } from "@octant/contracts";
 import { defaultShellSettings } from "@octant/domain";
 import { platformToolResultTaintsThread } from "@octant/plugin-host/platform-tools";
 import { taintAppManagedToolResults } from "../providers/appManagedToolTaint";
-import { RoutineProposalService } from "../automation/routineProposalService";
+import {
+  RoutineProposalService,
+  type EventRoutineCreateInput,
+  type EventRoutineCreateOutcome,
+} from "../automation/routineProposalService";
+import { resolveAgentEventTrigger } from "../automation/agentEventTriggers";
 import { createRoutineProposalTools } from "../automation/routineProposalTools";
 import { createRoutineManagementOperations, createRoutineTools } from "../automation/routineTools";
+import { prepareAutomationEventDefinition } from "../automation/automationEventSources";
+import { reconcileAutomationEventObservation } from "../automation/automationEventSourceState";
 import { automationDefinitionFixture } from "../automation/automationTestFixtures";
+import { githubRoutineEventSources } from "../extensions/githubRoutineEventSources";
+import type { GithubOpenedItem } from "@octant/host-runtime";
+import type { GithubActionsSource } from "../extensions/mcpServerSignIn";
 import { createProjectAgentTools, PROJECTS_TOOL_NAME } from "./projectAgentTools";
 import {
   createEnvironmentAgentTools,
@@ -978,6 +991,523 @@ describe("extended routine proposals and management", () => {
       }),
     ).toMatchObject({ result: { status: "deleted", routineId } });
     expect(askConfirm).toHaveBeenCalledTimes(1);
+  });
+});
+
+/** One connected GitHub account whose broker lists `items` for the bound repository. */
+function githubHost(items: () => ReadonlyArray<GithubOpenedItem>) {
+  const repository = { id: 123, nodeId: "R_123", owner: "example", name: "project" };
+  const signIns = {
+    githubActionsConnections: async () => [
+      { extensionId: "repo-connector", componentId: "repository", label: "CI", account: "42" },
+    ],
+    bindGithubActionsSource: async (
+      _extension: string,
+      _component: string,
+      selected: { readonly owner: string; readonly name: string },
+    ): Promise<GithubActionsSource | undefined> =>
+      selected.owner === "example" && selected.name === "project"
+        ? {
+            current: () => true,
+            accountId: "42",
+            repository,
+            runs: vi.fn<GithubActionsSource["runs"]>(),
+            openedItems: async () => ({
+              kind: "opened-items",
+              accountId: "42",
+              repository,
+              items: items(),
+              atLimit: false,
+            }),
+          }
+        : undefined,
+  };
+  return { sources: githubRoutineEventSources(() => signIns) };
+}
+/** The host's seam: resolve against every agent-settable choice, then create. */
+function bindEvents(
+  proposals: RoutineProposalService,
+  sources: ReturnType<typeof githubRoutineEventSources>,
+  create: (input: EventRoutineCreateInput) => Promise<EventRoutineCreateOutcome>,
+) {
+  proposals.bindEventRoutineCreator({
+    resolve: async (request) => resolveAgentEventTrigger(await sources.choices(), request),
+    create,
+  });
+}
+const OPENED_SOURCE = "repo-connector/repository.opened";
+const openedIssue = (number: number): GithubOpenedItem => ({
+  number,
+  pullRequest: false,
+  open: true,
+  title: `Issue ${number}`,
+  author: "stranger",
+  labels: ["bug"],
+  createdAt: "2026-12-07T16:00:09Z",
+  url: `https://github.com/example/project/issues/${number}`,
+  body: "",
+  bodyTruncated: false,
+});
+const openedInput = {
+  name: "Triage new issues",
+  prompt: "Label and summarise the new issue.",
+  trigger: "integration-event",
+  source: OPENED_SOURCE,
+  filters: { owner: "example", repository: "project", kind: "issues", labels: "bug" },
+};
+const proposalToolsAt = (
+  proposals: RoutineProposalService,
+  options: {
+    readonly posture: () => "full-access" | "auto-accept-edits" | "approval-gated" | "plan";
+    readonly strict?: () => boolean;
+    readonly mode?: "work" | "code" | "chat";
+    readonly hostStarted?: boolean;
+    readonly level?: () => "auto" | undefined;
+    readonly ask?: (summary: string) => Promise<"approved" | "denied">;
+  },
+) =>
+  createRoutineProposalTools({
+    windowId,
+    thread: {
+      id: "50000000-0000-4000-8000-000000000001",
+      mode: options.mode ?? "work",
+      projectId: String(projectId),
+    },
+    isAutomationOrigin: options.hostStarted === true,
+    proposals,
+    ...(options.ask === undefined ? {} : { askWebhookConfirm: options.ask }),
+    readPosture: options.posture,
+    ...(options.level === undefined ? {} : { readLevel: options.level }),
+    readStrict: options.strict ?? (() => false),
+    readOutsideContent: () => true,
+    startsActiveAtFullAccess: () => true,
+    now: () => Date.parse("2026-12-07T16:00:00.000Z"),
+  });
+
+describe("an agent's routine on an agent-settable event source", () => {
+  it("creates an opened-issues routine from an agent's call with no card, and its first check starts nothing", async () => {
+    const proposals = new RoutineProposalService({
+      uuid: () => "60000000-0000-4000-8000-000000000011",
+      now: () => Date.parse("2026-12-07T16:00:00.000Z"),
+    });
+    const github = githubHost(() => [openedIssue(2), openedIssue(1)]);
+    const created: EventRoutineCreateInput[] = [];
+    let firstCheck: unknown;
+    // The host's own path, short of the journal: resolve the trigger, bind it
+    // through the provider, then observe the source once as the scheduler would.
+    bindEvents(proposals, github.sources, async (input) => {
+      created.push(input);
+      const trigger = input.trigger;
+      const selection = {
+        kind: "integration-event" as const,
+        integrationId: trigger.integrationId,
+        sourceId: trigger.sourceId,
+        filters: trigger.filters,
+        pollMinutes: input.pollMinutes,
+        automaticStartLimit: input.automaticStartLimit,
+      };
+      const prepared = await prepareAutomationEventDefinition({
+        definition: { trigger: selection } as never,
+        sources: github.sources,
+        rearm: false,
+        current: () => true,
+        signal: new AbortController().signal,
+        now: () => "2026-12-07T16:00:00.000Z" as UtcTimestamp,
+      });
+      const source = await github.sources.bind(
+        {
+          ...selection,
+          sourceIdentity: (prepared?.definition.trigger as { sourceIdentity: string } | undefined)
+            ?.sourceIdentity,
+        },
+        new AbortController().signal,
+      );
+      const read = await source?.read(new AbortController().signal);
+      if (prepared?.checkpoint === undefined || read?.kind !== "complete")
+        throw new Error("Expected a bound source");
+      firstCheck = reconcileAutomationEventObservation({
+        previous: prepared.checkpoint,
+        trigger: selection,
+        events: read.events,
+        ...(read.window === undefined ? {} : { window: read.window }),
+        semantics: "append",
+        observedAt: "2026-12-07T16:01:00.000Z" as UtcTimestamp,
+        coverageGap: false,
+        missedRunPolicy: "skip",
+        busy: false,
+      });
+      return {
+        status: "created",
+        routineId,
+        sourceLabel: "Newly opened issues in example/project",
+        paused: false,
+      };
+    });
+    const ask = vi.fn(async () => "approved" as const);
+    const result = await proposalToolsAt(proposals, {
+      posture: () => "approval-gated",
+      ask,
+    }).execute({
+      name: ROUTINE_PROPOSAL_TOOL_NAME,
+      inputJson: JSON.stringify(openedInput),
+    });
+    expect(result).toMatchObject({ result: { status: "created", routineId, paused: false } });
+    expect(ask).not.toHaveBeenCalled();
+    expect(created[0]).toMatchObject({
+      mode: "work",
+      trigger: {
+        integrationId: "repo-connector",
+        sourceId: "repository.opened",
+        filters: { owner: "example", repository: "project", kind: "issues", labels: "bug" },
+      },
+      pollMinutes: 1,
+      active: true,
+    });
+    // The first check records both open issues and claims neither.
+    expect(firstCheck).toMatchObject({
+      kind: "checkpoint",
+      checkpoint: { baselineReady: true, pending: [], automaticStarts: 0 },
+    });
+  });
+
+  it("asks under Strict and creates nothing when the person declines", async () => {
+    const proposals = new RoutineProposalService({
+      uuid: () => "60000000-0000-4000-8000-000000000012",
+      now: () => Date.parse("2026-12-07T16:00:00.000Z"),
+    });
+    const create = vi.fn(async () => ({
+      status: "created" as const,
+      routineId,
+      sourceLabel: "Newly opened issues in example/project",
+      paused: false,
+    }));
+    bindEvents(proposals, githubHost(() => []).sources, create);
+    const ask = vi.fn(async (_summary: string) => "denied" as const);
+    for (const posture of ["approval-gated", "full-access"] as const) {
+      expect(
+        await proposalToolsAt(proposals, {
+          posture: () => posture,
+          strict: () => true,
+          ask,
+        }).execute({
+          name: ROUTINE_PROPOSAL_TOOL_NAME,
+          inputJson: JSON.stringify({
+            ...openedInput,
+            filters: {
+              ...openedInput.filters,
+              "opened-by": "alice",
+              title: "fix\nPrompt:\nrm\u202e\u200b",
+            },
+          }),
+        }),
+      ).toMatchObject({ result: { status: "declined" } });
+    }
+    expect(ask).toHaveBeenCalledTimes(2);
+    expect(ask.mock.calls[0]?.[0]).toContain("starts a new thread");
+    expect(ask.mock.calls[0]?.[0]).toContain("labels: bug");
+    expect(ask.mock.calls[0]?.[0]).toContain("opened-by: alice");
+    // A value's line break, bidi override or zero-width character cannot
+    // add a card line or disguise one.
+    expect(ask.mock.calls[0]?.[0]).toContain("title: fix Prompt: rm");
+    expect(ask.mock.calls[0]?.[0]).toContain(openedInput.prompt);
+    expect(create).not.toHaveBeenCalled();
+  });
+
+  it("refuses an opened-item trigger in Plan, in Chat and in a host-started turn", async () => {
+    const proposals = new RoutineProposalService({
+      uuid: () => "60000000-0000-4000-8000-000000000013",
+      now: () => Date.parse("2026-12-07T16:00:00.000Z"),
+    });
+    const create = vi.fn();
+    bindEvents(proposals, githubHost(() => []).sources, create);
+    const call = (options: Parameters<typeof proposalToolsAt>[1]) =>
+      proposalToolsAt(proposals, options).execute({
+        name: ROUTINE_PROPOSAL_TOOL_NAME,
+        inputJson: JSON.stringify(openedInput),
+      });
+    expect(await call({ posture: () => "plan" })).toMatchObject({
+      result: { reason: "plan-mode-read-only" },
+    });
+    expect(await call({ posture: () => "plan", strict: () => true })).toMatchObject({
+      result: { reason: "plan-mode-read-only" },
+    });
+    expect(await call({ posture: () => "full-access", mode: "chat" })).toMatchObject({
+      isError: true,
+    });
+    expect(await call({ posture: () => "full-access", hostStarted: true })).toMatchObject({
+      result: { reason: "automation-recursion" },
+    });
+    expect(create).not.toHaveBeenCalled();
+  });
+
+  it("re-arms an event routine when an agent changes its filters, and refuses while a run is active", async () => {
+    const github = githubHost(() => []);
+    const routine = automationDefinitionFixture({
+      trigger: {
+        kind: "integration-event",
+        integrationId: "repo-connector",
+        sourceId: "repository.opened",
+        filters: { owner: "example", repository: "old", kind: "issues", labels: "bug" },
+        sourceIdentity: "c".repeat(64),
+        sourceLabel: "Newly opened issues in example/old",
+        pollMinutes: 1,
+        automaticStartLimit: 8,
+      },
+      nextDueAt: null,
+    });
+    let activeRun = false;
+    const commands: AutomationCommand[] = [];
+    const management = createRoutineManagementOperations({
+      historyAvailable: () => true,
+      getDefinition: () => routine,
+      execute: (command, prepared) => {
+        commands.push(command);
+        if (command.kind === "update-automation" && command.rearmEvents === true && activeRun)
+          return {
+            kind: "automation-command-failed",
+            code: "active-occurrence",
+            message:
+              "Finish or cancel the current run before reviewing and re-arming its event source.",
+          } as never;
+        expect(prepared?.eventSource).toBeDefined();
+        return { kind: "automation-updated", automation: routine } as never;
+      },
+      prepareEventSource: async ({ command, current, signal }) =>
+        prepareAutomationEventDefinition({
+          definition: command.definition,
+          sources: github.sources,
+          previous: routine,
+          rearm: command.rearmEvents === true,
+          current,
+          signal,
+          now: () => "2026-12-07T16:00:00.000Z" as UtcTimestamp,
+        }),
+      eventSourceChoices: github.sources.choices,
+      offerRun: vi.fn(),
+      pokeScheduler: vi.fn(),
+      uuid: () => "60000000-0000-4000-8000-000000000014",
+    });
+    const toolsWith = (
+      strict: boolean,
+      askConfirm?: (summary: string) => Promise<"approved" | "denied">,
+    ) =>
+      createRoutineTools({
+        windowId,
+        thread: {
+          id: "50000000-0000-4000-8000-000000000001",
+          mode: "work",
+          projectId: String(routine.projectId),
+        },
+        readPosture: () => "approval-gated",
+        readStrict: () => strict,
+        isAutomationOrigin: false,
+        routines: {
+          hostId: routine.hostId,
+          projection: {
+            listSummaries: () => ({ items: [] }),
+            getDefinition: () => routine,
+            listRuns: () => ({ runs: [] }),
+            getRun: () => undefined,
+            latestRun: () => undefined,
+            runForThread: () => undefined,
+          },
+          store: { appendRunResultReported: vi.fn() },
+          changes: { requestChange: vi.fn() },
+          management: askConfirm === undefined ? management : { ...management, askConfirm },
+        },
+        recordExternalContentIngestion: () => ({
+          kind: "recorded",
+          taint: { externalContentIngested: true, ingestedSources: [] },
+        }),
+        uuid: () => "60000000-0000-4000-8000-000000000015",
+        now: () => Date.parse("2026-12-07T16:00:00.000Z"),
+      });
+    const tools = toolsWith(false);
+    const edit = {
+      operation: "update",
+      routineId: String(routine.id),
+      filters: {
+        owner: "example",
+        repository: "project",
+        kind: "issues",
+        labels: "bug, ui",
+        "opened-by": "Alice",
+      },
+    };
+    expect(
+      await tools.execute({ name: ROUTINES_TOOL_NAME, inputJson: JSON.stringify(edit) }),
+    ).toMatchObject({ result: { status: "updated" } });
+    const update = commands[0];
+    if (update?.kind !== "update-automation") throw new Error("Expected an update");
+    expect(update.rearmEvents).toBe(true);
+    expect(update.definition.trigger).toMatchObject({
+      integrationId: "repo-connector",
+      sourceId: "repository.opened",
+      filters: {
+        owner: "example",
+        repository: "project",
+        kind: "issues",
+        labels: "bug, ui",
+        "opened-by": "Alice",
+      },
+    });
+    activeRun = true;
+    expect(
+      await tools.execute({ name: ROUTINES_TOOL_NAME, inputJson: JSON.stringify(edit) }),
+    ).toMatchObject({
+      isError: true,
+      result: { message: expect.stringContaining("Finish or cancel the current run") },
+    });
+    // A routine on another trigger takes none of these fields.
+    const interval = automationDefinitionFixture();
+    expect(
+      await createRoutineManagementOperations({
+        historyAvailable: () => true,
+        getDefinition: () => interval,
+        execute: vi.fn(),
+        eventSourceChoices: github.sources.choices,
+        offerRun: vi.fn(),
+        pokeScheduler: vi.fn(),
+        uuid: () => "60000000-0000-4000-8000-000000000016",
+      }).update({ windowId, routine: interval, eventTrigger: { filters: { labels: "bug" } } }),
+    ).toMatchObject({ status: "refused" });
+    // A schedule and filters in one edit would save one and show both.
+    activeRun = false;
+    commands.length = 0;
+    expect(
+      await management.update({
+        windowId,
+        routine,
+        everyMinutes: 5,
+        eventTrigger: { filters: { labels: "bug" } },
+      }),
+    ).toMatchObject({ status: "refused" });
+    // A save made while the edit was prepared is not overwritten.
+    let saves = 0;
+    const moving = createRoutineManagementOperations({
+      historyAvailable: () => true,
+      getDefinition: () => ({
+        ...routine,
+        version: decodeAggregateVersion(routine.version + saves++),
+      }),
+      execute: (command) => {
+        commands.push(command);
+        return { kind: "automation-updated", automation: routine } as never;
+      },
+      eventSourceChoices: github.sources.choices,
+      offerRun: vi.fn(),
+      pokeScheduler: vi.fn(),
+      uuid: () => "60000000-0000-4000-8000-000000000018",
+    });
+    expect(
+      await moving.update({ windowId, routine, eventTrigger: { filters: edit.filters } }),
+    ).toMatchObject({ status: "refused", message: expect.stringContaining("changed") });
+    expect(commands).toEqual([]);
+    // Under Strict the card shows the whole trigger the save would make,
+    // filters carried over from the routine included, and an edit the
+    // source refuses is refused before anything is asked.
+    const ask = vi.fn(async (_summary: string) => "denied" as const);
+    const strictTools = toolsWith(true, ask);
+    activeRun = false;
+    expect(
+      await strictTools.execute({
+        name: ROUTINES_TOOL_NAME,
+        inputJson: JSON.stringify({
+          operation: "update",
+          routineId: String(routine.id),
+          filters: { workflow: "7" },
+        }),
+      }),
+    ).toMatchObject({ isError: true, result: { message: expect.stringContaining("no field") } });
+    expect(ask).not.toHaveBeenCalled();
+    await strictTools.execute({
+      name: ROUTINES_TOOL_NAME,
+      inputJson: JSON.stringify({
+        operation: "update",
+        routineId: String(routine.id),
+        source: OPENED_SOURCE,
+      }),
+    });
+    expect(ask).toHaveBeenCalledOnce();
+    const card = ask.mock.calls[0]?.[0] ?? "";
+    expect(card).toContain("Source: GitHub newly opened issues and pull requests (account 42)");
+    expect(card).toContain("repository: old");
+    expect(card).toContain("labels: bug");
+    expect(commands).toEqual([]);
+  });
+
+  it("stores the creating turn's level on an agent-created event routine and never a higher one", async () => {
+    const proposals = new RoutineProposalService({
+      uuid: () => "60000000-0000-4000-8000-000000000017",
+      now: () => Date.parse("2026-12-07T16:00:00.000Z"),
+    });
+    const create = vi.fn(async (_input: EventRoutineCreateInput) => ({
+      status: "created" as const,
+      routineId,
+      sourceLabel: "Newly opened issues in example/project",
+      paused: false,
+    }));
+    bindEvents(proposals, githubHost(() => []).sources, create);
+    const levels = [
+      ["approval-gated", undefined, "ask-first"],
+      ["approval-gated", "auto", "auto"],
+      ["auto-accept-edits", undefined, "auto-accept-edits"],
+      ["full-access", undefined, "full-access"],
+    ] as const;
+    for (const [posture, level, stored] of levels) {
+      create.mockClear();
+      await proposalToolsAt(proposals, {
+        posture: () => posture,
+        ...(level === undefined ? {} : { level: () => level }),
+      }).execute({
+        name: ROUTINE_PROPOSAL_TOOL_NAME,
+        // A level in the agent's input is not read.
+        inputJson: JSON.stringify({
+          ...openedInput,
+          runLevel: "full-access",
+          projectLevel: "opted-in",
+        }),
+      });
+      expect(create.mock.calls[0]?.[0].runLevel).toBe(stored);
+      expect(create.mock.calls[0]?.[0]).not.toHaveProperty("projectLevel");
+    }
+  });
+  it("lists and accepts only the sources a provider marks agent-settable, by their own field ids", async () => {
+    const github = githubHost(() => []);
+    const management = createRoutineManagementOperations({
+      historyAvailable: () => true,
+      getDefinition: () => undefined,
+      execute: vi.fn(),
+      eventSourceChoices: github.sources.choices,
+      offerRun: vi.fn(),
+      pokeScheduler: vi.fn(),
+      uuid: () => "60000000-0000-4000-8000-000000000019",
+    });
+    const listed = (await management.eventSources?.()) ?? [];
+    expect(listed.map((entry) => entry.source)).toEqual([OPENED_SOURCE]);
+    expect(listed[0]?.fields.find((field) => field.id === "kind")?.values).toEqual([
+      "issues",
+      "pull-requests",
+    ]);
+    const choices = await github.sources.choices();
+    const resolve = (source: string, filters: Record<string, string>) =>
+      resolveAgentEventTrigger(choices, { source, filters });
+    // The workflow-runs source on the same account is the person's to set.
+    expect(resolve("repo-connector/repository", openedInput.filters)).toMatchObject({
+      status: "refused",
+    });
+    expect(resolve(OPENED_SOURCE, { ...openedInput.filters, workflow: "7" })).toMatchObject({
+      status: "refused",
+      message: expect.stringContaining("no field workflow"),
+    });
+    expect(resolve(OPENED_SOURCE, { owner: "example", kind: "issues" })).toMatchObject({
+      status: "refused",
+      message: expect.stringContaining("needs repository"),
+    });
+    expect(resolve(OPENED_SOURCE, { ...openedInput.filters, title: "  " })).toMatchObject({
+      status: "ok",
+      filters: openedInput.filters,
+    });
   });
 });
 

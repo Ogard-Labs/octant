@@ -36,6 +36,17 @@ export const AutomationEventSourceChoice = Schema.Struct({
   fields: Schema.Array(AutomationEventSourceField).check(
     Schema.isMaxLength(AUTOMATION_EVENT_FILTERS_MAX),
   ),
+  /**
+   * The source reads back to its previous window, so a routine on it starts
+   * with no limit on automatic runs or on waiting events.
+   */
+  readsBack: Schema.optional(Schema.Literal(true)),
+  /**
+   * An agent in a Work or Code thread may create and edit a routine on this
+   * source, through the same fields and the provider's own `bind` (maintainer
+   * decision, 2026-12-09). Absent, only the person sets it.
+   */
+  agentSettable: Schema.optional(Schema.Literal(true)),
 });
 export type AutomationEventSourceChoice = typeof AutomationEventSourceChoice.Type;
 export const AutomationEventSourceChoices = Schema.Array(AutomationEventSourceChoice).check(

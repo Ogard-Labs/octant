@@ -184,6 +184,7 @@ import {
 import { serverCodeCheckout, serverProjectOf } from "../serverProjects/serverProjectThreads";
 import { serverWorkBindingRevisionId } from "../serverProjects/serverWorkThreads";
 import type { AutomationSourceBranch } from "../automation/automationCodeDispatchPort";
+import { resolveAgentEventTrigger } from "../automation/agentEventTriggers";
 
 export type AutomationDependencies = {
   readonly integrationEventSources: IntegrationEventSourceProvider;
@@ -1609,6 +1610,7 @@ export function wireAutomation(deps: AutomationDependencies) {
       ),
     prepareEventSource,
     prepareFileSource,
+    eventSourceChoices: integrationEventSources.choices,
     offerRun: (input) => automationDispatch.offer(input),
     pokeScheduler: () => automationScheduler.poke(),
     uuid: randomUUID,
@@ -2237,6 +2239,105 @@ export function wireAutomation(deps: AutomationDependencies) {
       endpointCreated,
       paused: input.active !== true,
     };
+  });
+  // An agent's routine on an event source a provider marks agent-settable:
+  // the host checks the filter keys against the choice's own fields, the
+  // provider's bind proves the values and the connection before anything is
+  // created, and the routine is created as the turn's window with the thread
+  // as its origin. A disabled plugin offers no choices, so no agent path.
+  routineProposalService.bindEventRoutineCreator({
+    resolve: async (request) =>
+      resolveAgentEventTrigger(await integrationEventSources.choices(), request),
+    create: async (input) => {
+      if (!automationHistoryAvailable) {
+        return {
+          status: "refused",
+          reason: "history-unavailable",
+          message: "Automation history could not be loaded, so Automations cannot change.",
+        };
+      }
+      const trigger = input.trigger;
+      const built = draftThreadRoutine({
+        threadId: decodeAutomationThreadId(input.threadId),
+        mode: input.mode,
+        projectId: decodeProjectId(input.projectId),
+        displayName: input.name,
+        taskPrompt: input.prompt,
+        trigger: {
+          kind: "integration-event",
+          integrationId: trigger.integrationId,
+          sourceId: trigger.sourceId,
+          filters: trigger.filters,
+          pollMinutes: input.pollMinutes,
+          ...(input.automaticStartLimit === undefined
+            ? {}
+            : { automaticStartLimit: input.automaticStartLimit }),
+        },
+        missedRunPolicy: "skip",
+        targetPolicy: "new-thread",
+        ...(input.runLevel === undefined ? {} : { runLevel: input.runLevel }),
+      });
+      if (built.status === "refused")
+        return { status: "refused", reason: "not-created", message: built.message };
+      let preparation;
+      try {
+        preparation = await prepareAutomationEventDefinition({
+          definition: built.draft,
+          sources: integrationEventSources,
+          rearm: false,
+          current: () => !input.signal?.aborted,
+          signal: input.signal ?? new AbortController().signal,
+          now: () => new Date().toISOString() as UtcTimestamp,
+        });
+      } catch {
+        preparation = undefined;
+      }
+      if (preparation === undefined)
+        return {
+          status: "refused",
+          reason: "source-unavailable",
+          message:
+            "The source refused these filters, or its connection cannot read them now. Check the values against octant_routines sources, and the connection in Settings.",
+        };
+      const created = automationCommandService.execute(
+        decodeAutomationCommand({
+          kind: "create-automation",
+          automationId: decodeAutomationId(randomUUID()),
+          expectedVersion: 0,
+          principal: {
+            kind: "local-window",
+            windowId: String(input.windowId),
+            capabilityGeneration: 0,
+          },
+          origin: { kind: "interactive" },
+          definition: preparation.definition,
+          ...(input.active ? {} : { initialLifecycle: "paused" }),
+        }),
+        { originThreadId: decodeAutomationThreadId(input.threadId) },
+        undefined,
+        preparation,
+      );
+      if (created.kind !== "automation-created")
+        return {
+          status: "refused",
+          reason: "not-created",
+          message:
+            created.kind === "automation-command-failed"
+              ? created.message
+              : "The routine was not created.",
+        };
+      automationScheduler.poke();
+      const prepared = preparation.definition.trigger;
+      return {
+        status: "created",
+        routineId: String(created.automation.id),
+        sourceLabel:
+          prepared.kind === "integration-event" && prepared.sourceLabel !== undefined
+            ? prepared.sourceLabel
+            : trigger.label,
+        paused: !input.active,
+      };
+    },
   });
   return {
     automationCommandService,

@@ -37,6 +37,10 @@ export function RoutineEventFields(props: {
 }) {
   const id = useId();
   const selected = props.sources.find((source) => key(source) === key(props.trigger));
+  // Unknown until the choices load: no default is shown rather than a bound
+  // that may not apply to the routine's source.
+  const waitingPlaceholder =
+    selected === undefined ? "" : selected.readsBack === true ? "No limit" : "32";
   return (
     <>
       <div className="automation-editor__field">
@@ -56,6 +60,10 @@ export function RoutineEventFields(props: {
                 sourceLabel: source.label,
                 sourceIdentity: "",
                 eventFilters: {},
+                // A source that reads back starts every new event; others
+                // keep the allowance of eight.
+                automaticStartLimit: source.readsBack === true ? "" : "8",
+                pendingLimit: "",
               }));
           }}
         />
@@ -136,8 +144,8 @@ export function RoutineEventFields(props: {
           id={`${id}-limit`}
           type="number"
           min={1}
-          max={32}
           step={1}
+          placeholder="No limit"
           value={props.trigger.automaticStartLimit}
           onChange={(event) => {
             const value = event.target.value;
@@ -145,12 +153,27 @@ export function RoutineEventFields(props: {
           }}
         />
       </div>
+      <div className="automation-editor__field">
+        <label htmlFor={`${id}-waiting`}>Waiting events before review</label>
+        <OctantInput
+          id={`${id}-waiting`}
+          type="number"
+          min={1}
+          step={1}
+          placeholder={waitingPlaceholder}
+          value={props.trigger.pendingLimit}
+          onChange={(event) => {
+            const value = event.target.value;
+            props.onChange((previous) => ({ ...previous, pendingLimit: value }));
+          }}
+        />
+      </div>
       <p className="automation-editor__note">
         The first complete check is a baseline and starts no thread. Octant must stay running on
         this computer. After a gap, the missed-run choice covers only surviving observed events. New
         events during a run, or events attributed to automation output, wait for review. Re-arm
-        explicitly skips held events and restores the allowance. Event text is external data; it
-        cannot change this automation or its authority.
+        explicitly skips held events and restores the allowance. An empty limit means none. Event
+        text is external data; it cannot change this automation or its authority.
       </p>
     </>
   );

@@ -893,4 +893,58 @@ describe("selected registered GitHub Actions source real broker path", () => {
       await host.close();
     }
   });
+
+  it("returns only bounded opened-item metadata and body for the grant's repository", async () => {
+    const host = await fixture();
+    try {
+      const listed: URL[] = [];
+      host.respond(async (url) => {
+        if (url.pathname !== `/repos/${selected.owner}/${selected.name}/issues`) return undefined;
+        listed.push(url);
+        return Response.json([
+          {
+            number: 9,
+            state: "closed",
+            title: "Opened\u0000 and closed",
+            user: { login: "stranger", email: "never-expose@example.invalid" },
+            labels: [{ name: "bug", url: "https://never-follow.invalid" }],
+            created_at: "2026-12-07T16:00:09Z",
+            html_url: `https://github.com/${selected.owner}/${selected.name}/issues/9`,
+            repository_url: `https://api.github.com/repos/${selected.owner}/${selected.name}`,
+            body: "x".repeat(70_000),
+            reactions: { url: "https://never-follow.invalid" },
+          },
+        ]);
+      });
+      const source = await host.service.bindGithubActionsSource(extension, component, selected);
+      if (source === undefined) throw new Error("Expected bound source");
+      const result = await source.openedItems({ items: "issues" });
+      expect(result).toMatchObject({
+        kind: "opened-items",
+        accountId: "12345",
+        repository: selected,
+        atLimit: false,
+        items: [
+          {
+            number: 9,
+            pullRequest: false,
+            open: false,
+            title: "Opened  and closed",
+            author: "stranger",
+            labels: ["bug"],
+            bodyTruncated: true,
+          },
+        ],
+      });
+      if (result.kind !== "opened-items") throw new Error("Expected opened items");
+      expect(result.items[0]?.body).toHaveLength(65_536);
+      expect(listed).toHaveLength(1);
+      expect(listed[0]?.searchParams.get("per_page")).toBe("100");
+      const serialized = JSON.stringify(result);
+      for (const leaked of ["synthetic-access", "never-expose", "never-follow", "reactions"])
+        expect(serialized).not.toContain(leaked);
+    } finally {
+      await host.close();
+    }
+  });
 });

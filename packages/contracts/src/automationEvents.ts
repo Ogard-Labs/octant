@@ -48,6 +48,9 @@ export const AUTOMATION_WEBHOOK_MAX_AGE_MINUTES_MAX = 7 * 24 * 60;
  */
 export const AUTOMATION_EVENT_FILTERS_MAX = AUTOMATION_WEBHOOK_CONDITIONS_MAX + 5;
 
+/** A routine's limit the person may leave empty: a whole number of at least 1, no maximum. */
+const optionalLimit = Schema.optional(Schema.Int.check(Schema.isGreaterThanOrEqualTo(1)));
+
 export const AutomationIntegrationEventTrigger = Schema.Struct({
   kind: Schema.Literal("integration-event"),
   integrationId: text(256),
@@ -58,7 +61,17 @@ export const AutomationIntegrationEventTrigger = Schema.Struct({
   sourceIdentity: Schema.optional(digest),
   sourceLabel: Schema.optional(text(256)),
   pollMinutes: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 60 })),
-  automaticStartLimit: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 32 })),
+  /**
+   * Automatic starts per arm before the routine needs Review. Absent means no
+   * allowance: every matching event starts a run.
+   */
+  automaticStartLimit: optionalLimit,
+  /**
+   * Events that may wait to be claimed before the routine needs Review. Absent
+   * means no cap for a source that reads back to its previous window
+   * (`IntegrationEventSource.readsBack`) and 32 for any other.
+   */
+  pendingLimit: optionalLimit,
 });
 export type AutomationIntegrationEventTrigger = typeof AutomationIntegrationEventTrigger.Type;
 
@@ -100,10 +113,11 @@ export type AutomationEventSourceWindow = typeof AutomationEventSourceWindow.Typ
 export const AutomationEventSourceCheckpoint = Schema.Struct({
   sourceIdentity: digest,
   observationRevision: count,
-  automaticStarts: Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 32 })),
+  automaticStarts: count,
   baselineReady: Schema.Boolean,
   seen: Schema.Array(text(256)).check(Schema.isMaxLength(256)),
-  pending: Schema.Array(AutomationIntegrationEvent).check(Schema.isMaxLength(32)),
+  /** Bounded by the trigger's `pendingLimit`, or by none for a source that reads back. */
+  pending: Schema.Array(AutomationIntegrationEvent),
   /** Last complete source observation; failed attempts do not advance coverage. */
   observedAt: UtcTimestamp,
   observedWindow: Schema.optional(Schema.Array(text(256)).check(Schema.isMaxLength(256))),

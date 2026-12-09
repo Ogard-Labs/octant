@@ -848,6 +848,10 @@ describe("a webhook routine's deliveries that did not start a run", () => {
     expect(projection.getEventSourceNotRun(definition.id)).toBe(3);
     look(7, ["e", "r"], ["c", "e", "q", "r"], ["r"], true);
     expect(projection.getEventSourceNotRun(definition.id)).toBe(4);
+    // A new event waiting its turn, kept out of seen as a source that reads
+    // back keeps it, is not one left out.
+    look(8, ["c", "e"], ["c", "e", "s"], ["s"]);
+    expect(projection.getEventSourceNotRun(definition.id)).toBe(4);
 
     const replay = store.replayAll();
     if (replay.status !== "ok") throw new Error(replay.status);

@@ -177,6 +177,152 @@ describe("routine integration observations", () => {
     });
   });
 
+  it("keeps claiming events with no allowance set, and stops at an allowance the person set", () => {
+    const { automaticStartLimit: _limit, ...unlimited } = trigger;
+    const baseline = state(observe());
+    const many = { ...baseline, automaticStarts: 40 };
+    expect(observe(many, [event("41")], { trigger: unlimited })).toMatchObject({
+      kind: "claim",
+      receipt: { event: { id: "41" }, checkpoint: { automaticStarts: 41 } },
+    });
+    expect(
+      state(observe(many, [event("41")], { trigger: { ...trigger, automaticStartLimit: 40 } })),
+    ).toMatchObject({ phase: "needs-rearm", reason: "automatic-start-limit" });
+  });
+
+  it("forgets seen ids that left the source's window, so a long-lived routine never needs review for them", () => {
+    const { automaticStartLimit: _limit, ...unlimited } = trigger;
+    let checkpoint = state(
+      observe(initial, [], { readsBack: true, window: { ids: [], atLimit: false } }),
+    );
+    // Three hundred items, one a look, each claimed: far past 256 seen ids.
+    for (let number = 1; number <= 300; number += 1) {
+      const ids = Array.from({ length: Math.min(number, 100) }, (_, index) => `${number - index}`);
+      const result = observe(checkpoint, [event(String(number))], {
+        trigger: unlimited,
+        readsBack: true,
+        window: { ids, atLimit: false },
+      });
+      expect(result.kind).toBe("claim");
+      checkpoint = state(result);
+    }
+    expect(checkpoint.seen.length).toBeLessThanOrEqual(100);
+    expect(checkpoint.automaticStarts).toBe(300);
+    // A source that does not read back keeps every id until Re-arm, as before.
+    expect(
+      state(
+        observe({ ...state(observe()), seen: Array.from({ length: 256 }, (_, i) => `s${i}`) }, [
+          event("new"),
+        ]),
+      ),
+    ).toMatchObject({ phase: "needs-rearm", reason: "source-limit" });
+  });
+
+  it("keeps more than thirty-two waiting events when no limit is set, and asks for review above a limit the person set", () => {
+    const baseline = state(
+      observe(initial, [], { readsBack: true, window: { ids: [], atLimit: false } }),
+    );
+    const burst = Array.from({ length: 40 }, (_, index) => event(`item-${index}`));
+    const window = { ids: burst.map((item) => item.id), atLimit: false };
+    // Forty items in one look: the oldest starts, the rest wait.
+    const burstLook = observe(baseline, burst, { readsBack: true, window });
+    expect(burstLook).toMatchObject({
+      kind: "claim",
+      receipt: { event: { id: "item-0" }, checkpoint: { phase: "watching" } },
+    });
+    expect(state(burstLook).pending).toHaveLength(39);
+    // While that run is active they keep waiting, and the next free look
+    // claims the next one.
+    expect(observe(state(burstLook), burst, { readsBack: true, window, busy: true })).toMatchObject(
+      { kind: "checkpoint", checkpoint: { phase: "watching" } },
+    );
+    expect(observe(state(burstLook), burst, { readsBack: true, window })).toMatchObject({
+      kind: "claim",
+      receipt: { event: { id: "item-1" } },
+    });
+    // A new item during a run is held for Review, as on any source: that hold
+    // is what stops an issue routine whose runs open issues from starting
+    // itself again.
+    expect(
+      state(
+        observe(state(burstLook), [...burst, event("item-40")], {
+          readsBack: true,
+          window: { ids: [...window.ids, "item-40"], atLimit: false },
+          busy: true,
+        }),
+      ),
+    ).toMatchObject({ phase: "held", reason: "busy-input" });
+    expect(
+      state(
+        observe(baseline, burst, {
+          readsBack: true,
+          window,
+          trigger: { ...trigger, pendingLimit: 32 },
+        }),
+      ),
+    ).toMatchObject({ phase: "needs-rearm", reason: "source-limit" });
+    // A source that does not read back keeps its bound of thirty-two.
+    expect(state(observe(state(observe()), burst))).toMatchObject({
+      phase: "needs-rearm",
+      reason: "source-limit",
+    });
+  });
+
+  it("stays healthy with more than 256 waiting events, as waiting ids are kept out of seen", () => {
+    const { automaticStartLimit: _limit, ...unlimited } = trigger;
+    const look = (checkpoint: Parameters<typeof observe>[0], ids: ReadonlyArray<string>) =>
+      observe(checkpoint, ids.map(event), {
+        trigger: unlimited,
+        readsBack: true,
+        window: { ids, atLimit: false },
+      });
+    const baseline = state(
+      observe(initial, [], { readsBack: true, window: { ids: [], atLimit: false } }),
+    );
+    const first = Array.from({ length: 200 }, (_, index) => `a${String(index).padStart(3, "0")}`);
+    const second = Array.from({ length: 250 }, (_, index) => `b${String(index).padStart(3, "0")}`);
+    const afterFirst = state(look(baseline, first));
+    const afterSecond = look(afterFirst, second);
+    expect(afterSecond.kind).toBe("claim");
+    expect(state(afterSecond).pending.length).toBeGreaterThan(256);
+    expect(state(afterSecond).seen.length).toBeLessThanOrEqual(256);
+    const third = look(state(afterSecond), ["c000", ...second.slice(0, 200)]);
+    expect(third).toMatchObject({ kind: "claim", receipt: { checkpoint: { phase: "watching" } } });
+    expect(state(third).pending).toHaveLength(state(afterSecond).pending.length);
+  });
+
+  it("does not queue a waiting event twice when it leaves the window and is offered again", () => {
+    const { automaticStartLimit: _limit, ...unlimited } = trigger;
+    const look = (
+      checkpoint: Parameters<typeof observe>[0],
+      ids: ReadonlyArray<string>,
+      busy = false,
+    ) =>
+      observe(checkpoint, ids.map(event), {
+        trigger: unlimited,
+        readsBack: true,
+        window: { ids, atLimit: false },
+        busy,
+      });
+    const baseline = state(
+      observe(initial, [], { readsBack: true, window: { ids: [], atLimit: false } }),
+    );
+    const claimedA = state(look(baseline, ["a", "b"]));
+    expect(claimedA.pending.map((item) => item.id)).toEqual(["b"]);
+    const away = state(look(claimedA, [], true));
+    expect(away.pending.map((item) => item.id)).toEqual(["b"]);
+    const back = look(away, ["b"], true);
+    expect(back).toMatchObject({ kind: "checkpoint", checkpoint: { phase: "watching" } });
+    expect(state(back).pending.map((item) => item.id)).toEqual(["b"]);
+    const claimedB = look(state(back), ["b"]);
+    expect(claimedB).toMatchObject({ kind: "claim", receipt: { event: { id: "b" } } });
+    expect(state(claimedB).pending).toEqual([]);
+    expect(look(state(claimedB), ["b"])).toMatchObject({
+      kind: "checkpoint",
+      checkpoint: { phase: "watching", pending: [] },
+    });
+  });
+
   it("reports acknowledged event ids only for baselined, claimed, or dropped events and never while busy", () => {
     const baselined = observe(initial, [event("base-1"), event("base-2")]);
     expect(baselined.acknowledgedEventIds).toEqual(["base-1", "base-2"]);

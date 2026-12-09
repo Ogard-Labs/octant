@@ -406,7 +406,9 @@ export class AutomationProjection implements Projection {
     const waiting = new Set(checkpoint.pending.map((event) => event.id));
     const left =
       (checkpoint.phase === "watching"
-        ? [...window].filter((id) => !seen.has(id) && !before.has(id)).length
+        ? // A source that reads back holds a waiting event in pending alone,
+          // so a new event waiting its turn is not one left out.
+          [...window].filter((id) => !seen.has(id) && !waiting.has(id) && !before.has(id)).length
         : 0) +
       // A waiting event the source still covers but no longer offered was
       // dropped because the routine's current filters no longer take it, on

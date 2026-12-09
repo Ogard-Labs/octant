@@ -1325,7 +1325,7 @@ export const AutomationRun = Schema.Struct({
               run.definitionSnapshot.trigger.sourceIdentity &&
             eventSource.checkpoint.automaticStarts > 0 &&
             eventSource.checkpoint.automaticStarts <=
-              run.definitionSnapshot.trigger.automaticStartLimit)) &&
+              (run.definitionSnapshot.trigger.automaticStartLimit ?? Number.MAX_SAFE_INTEGER))) &&
         run.automationId === run.occurrence.automationId &&
         run.definitionSnapshot.automationId === run.occurrence.automationId &&
         run.definitionSnapshot.definitionRevision === run.occurrence.definitionRevision &&

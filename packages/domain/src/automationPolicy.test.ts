@@ -17,6 +17,7 @@ import {
   canExhaustOnceAutomation,
   decideAutomationFollowUp,
   decideRoutineChangeRequest,
+  decideEventTriggerFromAgent,
   decideRoutineFromAgent,
   decideRoutineRunResultReport,
   intersectAutomationAuthority,
@@ -1271,5 +1272,28 @@ describe("an agent's change to a routine that runs above its own level", () => {
         caller: "auto-accept-edits",
       }),
     ).toBe(true);
+  });
+});
+
+describe("an agent's event trigger", () => {
+  it("creates an agent's event trigger with no card outside Plan and Strict, asks under Strict, and refuses in Plan", () => {
+    for (const posture of ["approval-gated", "auto-accept-edits"] as const)
+      expect(decideEventTriggerFromAgent({ posture, strict: false })).toBe("create-active");
+    expect(
+      decideEventTriggerFromAgent({
+        posture: "full-access",
+        strict: false,
+        startActiveAtFullAccess: true,
+      }),
+    ).toBe("create-active");
+    // At Full access the person's Settings may keep it paused, as for any agent routine.
+    expect(decideEventTriggerFromAgent({ posture: "full-access", strict: false })).toBe(
+      "create-paused",
+    );
+    for (const posture of ["approval-gated", "auto-accept-edits", "full-access"] as const)
+      expect(decideEventTriggerFromAgent({ posture, strict: true })).toBe("ask-on-card");
+    expect(decideEventTriggerFromAgent({ posture: undefined, strict: false })).toBe("ask-on-card");
+    expect(decideEventTriggerFromAgent({ posture: "plan", strict: false })).toBe("refused-in-plan");
+    expect(decideEventTriggerFromAgent({ posture: "plan", strict: true })).toBe("refused-in-plan");
   });
 });

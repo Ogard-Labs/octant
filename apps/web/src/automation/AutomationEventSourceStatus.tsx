@@ -89,8 +89,9 @@ export function AutomationEventSourceStatus(props: {
         {automation.lifecycle === "enabled" ? (source?.phase ?? "arming") : "paused"}.
       </p>
       <p>
-        {Math.max(0, automation.trigger.automaticStartLimit - (source?.automaticStarts ?? 0))}{" "}
-        automatic runs remaining.
+        {automation.trigger.automaticStartLimit === undefined
+          ? "No limit on automatic starts."
+          : `${Math.max(0, automation.trigger.automaticStartLimit - (source?.automaticStarts ?? 0))} automatic runs remaining.`}
       </p>
       {props.notRun === undefined || props.notRun === 0 ? null : (
         <p>{notRunSentence(props.notRun, automation.trigger.integrationId)}</p>

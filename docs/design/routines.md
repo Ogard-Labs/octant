@@ -135,7 +135,9 @@ Chat still take no app-managed tools.
   fresh source read or copy. These are ordinary checkout files: review them
   before committing or pushing. The copy changes neither the main checkout nor
   ignore rules and grants no authority beyond the selected batch and child checkout.
-- **Integration events.** A person at a local window or a paired device selects a connected source,
+- **Integration events.** A person at a local window or a paired device selects a connected source
+  (an agent sets only a source its provider marks agent-settable, today the
+  GitHub opened-item source, under **Proposed from a thread**),
   its filters, fixed task, profile, effective authority and new-thread delivery
   before enabling a Work or Code routine. The host binds an immutable account
   and repository/workspace identity through a read-only contribution in
@@ -156,6 +158,52 @@ Chat still take no app-managed tools.
   stays retryable; a known permission, account or repository change refuses.
   Observed completed attempts are metadata, not proof of rerun history, and
   the manual CI follow-up starts no work.
+  GitHub also contributes newly opened issues, or newly opened pull requests,
+  in a repository the person names by owner and name: any repository the
+  connected account can read. Its fields are the kind (`issues` or
+  `pull-requests`), labels the item must all carry (comma separated, no count
+  limit), text the title contains, the GitHub logins it must be opened by (an
+  empty list matches anyone), and a switch that holds the routine's own pull
+  requests. Labels, title text and logins compare without regard to case and
+  are matched on the host. After its account and repository checks the broker
+  lists a page of 100 issues or 50 pull requests, newest first by creation
+  time, open and closed alike, the page named by the caller (1 to 5); a page
+  of 100 pull requests from a large repository measured near the 2 MiB read
+  bound. It fails the whole read closed on a row
+  from another repository or a malformed number, address or time, and cleans
+  and cuts the title, login, labels and body (at most 65,536 characters,
+  GitHub's own maximum) a stranger wrote instead of failing. The identity is
+  repository and item number, and the window is every listed row, so an item
+  that fails a filter still proves overlap. An item starts one run the first
+  time it is seen matching inside the window, open or closed: one opened and
+  closed between two looks starts a run, and so does one that gains a listed
+  label while it is still in the window. The source reads back: page by page
+  until a page holds an item of the previous look's window, so every item
+  opened between two looks is seen. The window holds at most 256 ids (two
+  pages of issues, five of pull requests); only a burst larger than that
+  between two looks needs review. Rationale: every look journals its
+  checkpoint whole, window and seen ids included, and the contract bounds
+  each at 256 ids so one look's journal event stays bounded; a larger burst
+  stops for review rather than dropping items unseen (the journaled-checkpoint
+  bound, not a hard line; raising it means raising that contract bound). A look
+  claims at most one event, so a routine starts at most one run per check and a
+  burst drains one item per look. An issue transferred in from another
+  repository keeps the creation time GitHub reports, so it starts a run only if
+  that time still falls inside the window; an older one is never seen. The
+  adapter offers at most 32 connected accounts, two choices each, to fit the
+  choice list's contract bound of 64 entries that every client decodes whole; a
+  33rd account is not offered. That bound protects no hard line and rises with
+  the contract. A failed or rate-limited page fails the
+  look, which keeps the previous window, and the next look starts over. The
+  first look reads one page. The event carries the item's repository, kind,
+  number, title, author, labels and body as framed untrusted data, fitted to
+  the event data bound by cutting the body first and then dropping labels from
+  the end. With the hold switch on (off by default) a pull request from a
+  reserved `automation/` branch in the same repository is held for review;
+  with it off, a Code routine that opens pull requests in the repository it
+  watches can start itself again. No level cap applies: a run starts at the
+  routine's stored level with nothing asked first. The source reads
+  github.com only.
   Linear contributes the complete current set assigned to the connected person,
   optionally filtered by team key and project identifier, bounded at 256 issues
   and three pages. Its identity binds the viewer and workspace, and ordinary
@@ -269,7 +317,15 @@ Chat still take no app-managed tools.
   stage bound. Rate-limited sources preserve their cursor and honor a bounded
   retry delay. Incomplete, malformed, over-limit or revoked observations never
   replace the baseline. The first complete observation is a quiet baseline.
-  The journal retains at most 256 seen identities and 32 pending events. Loss
+  The journal retains at most 256 seen identities. A source that reads back
+  keeps only the ids still in its window, holds a waiting event in the waiting
+  list alone (never as new while it waits), and leaves out a row older than
+  its previous window that a deleted newer item pulled back into view, so
+  seen stays within the window however many events wait and a long-lived
+  routine never fills it; any other source keeps every id until re-arm. At most 32 events
+  wait to be claimed unless the routine sets `pendingLimit`; a source that
+  reads back has no such limit unless the person sets one. A waiting event's
+  data is journaled once. Loss
   of the entire full CI window requires explicit review, rather than assuming
   every visible old run is new. The source supplies bounded window identities
   before conclusion filtering, so an unmatched run can prove overlap and a
@@ -284,11 +340,18 @@ Chat still take no app-managed tools.
   also require review.
   Each automatic claim first commits its deterministic ordinary run, then its
   source/occurrence ledger; recovery completes the same claim and allowance
-  debit. The finite allowance is 1–32 starts per explicit arm, default 8.
-  Events arriving while a run is active, and CI from the routine's reserved
-  `automation/` branches, are held for review. This conservative attribution
-  and the finite allowance bound feedback without claiming to identify every
-  outside writer. The activity check retains 64 owned runs by default,
+  debit. The allowance of automatic starts per explicit arm is optional, at
+  least 1 with no maximum; without one every matching event starts a run. The
+  editor sets 8 for a source and leaves it empty for one that reads back (the
+  GitHub opened-item source), and an agent's routine on that source has none
+  unless the agent names one (maintainer decision, 2026-12-07: every new item
+  starts a run). Events that a look finds together wait and start one at a
+  time. New events arriving while a run is active, CI from the routine's
+  reserved `automation/` branches, and, with its switch on, an opened-item
+  routine's own pull requests are held for review. This conservative
+  attribution, which on a reads-back source is the only default bound on a
+  routine whose runs open the items it watches, and an allowance when set,
+  bound feedback without claiming to identify every outside writer. The activity check retains 64 owned runs by default,
   including cancelled runs whose ordinary turn or children remain active; the
   person may raise the window up to 1,024 runs or clear it on the routine's
   detail ([Octant's own limits become settings](approvals.md#approval-policies);
@@ -507,7 +570,8 @@ Chat still take no app-managed tools.
   same ceiling. Automation-origin execution cannot create, edit, run, pause, or
   archive a routine (`automation-recursion`). No agent or provider tool reaches
   the routes. An agent takes part only through the proposal and the routine
-  tools below: it may read routines, propose one, pause or archive one that is
+  tools below: it may read routines, propose one, create a routine on an
+  agent-settable event source and change its trigger, pause or archive one that is
   its thread's own, resume, edit, delete or run now any routine of its thread's
   Project and mode, and report its own run's result. Outside Strict none of
   these shows a card at any level, so an edit that sets the routine disabled
@@ -523,7 +587,8 @@ Chat still take no app-managed tools.
 - **Proposed from a thread.** A Work or Code thread's agent may propose a
   routine with the app-managed `octant_propose_routine` tool: a name, a task
   prompt, a trigger (once at an explicit instant, every N minutes within the
-  bounds above, or weekly at a local time in an IANA zone), and a missed-run
+  bounds above, weekly at a local time in an IANA zone, or each new event of
+  an agent-settable source), and a missed-run
   policy. A webhook routine may also take `webhookConditions` (up to 16),
   `webhookFoldSeconds`, `webhookFoldBy`, `webhookMaxAgeMinutes` and
   `webhookReplayKey`, which become the Webhook source's keys above; keys the
@@ -548,6 +613,37 @@ Chat still take no app-managed tools.
   thread follows **In its own thread** below. The routine's execution profile
   is approval-gated at every level; its stored level, not the profile, sets
   each run's level.
+  **Event sources an agent may set.** A provider marks an event source choice
+  `agentSettable` (a field of the `@octant/contracts` choice that a plugin's
+  `choices()` returns through `@octant/plugin-api`); today only the GitHub opened-item
+  source is marked. `octant_routines` `sources` lists each such choice of an
+  enabled provider, by `integrationId/sourceId`, with its field ids, labels
+  and fixed values; a disabled plugin offers none, so it has no agent path.
+  `trigger: "integration-event"` creates a Work or Code routine on one of them
+  under **Integration events**: `source`, `filters` (field id to text, every
+  required field present), `pollMinutes` (default 1) and `automaticStartLimit`.
+  The host checks only that the source is listed and the keys are its fields;
+  the provider's own `bind` checks the values and the connection, so a
+  repository the account cannot read is refused before anything is created
+  (maintainer decision, 2026-12-09: the host learns no source's vocabulary,
+  and no provider is wired into the routine tools). Plan refuses it. Under
+  Strict, or where the turn's level cannot be read, it asks at every level,
+  Full access included, showing the source, every filter, the level and the
+  whole prompt; otherwise it is created with no card, active, or paused at Full
+  access when the person's Settings keep agent routines paused there
+  (maintainer decision, 2026-12-07). Rationale: the routine stores the
+  creating turn's level, so a level the host cannot read cannot be checked,
+  and the card keeps the hard line that authority is checked on the host before
+  any side effect. Whether the person asked, and whether the thread read
+  outside content, change nothing. The host creates the routine as the turn's
+  window principal with the thread as its origin. It stores the creating
+  turn's level, never the Project opt-in or the merge choice. `octant_routines`
+  `update` may change that routine's `source` and `filters` (which replace the
+  whole set) under the same rule, and asks as any other edit does when the
+  routine's runs take a level above the turn's; each such change re-arms the
+  source as the person's Review and Re-arm does: refused while a run is
+  active, held items skipped, the allowance restored, and a fresh quiet
+  baseline.
   **Asked for by the person.** When the person's own message asked for the
   routine (for example "create a daily summary automation"), the agent sets
   `requestedByPerson` and the host creates it at once, with no card, as the

@@ -180,7 +180,7 @@ export function automationTriggerSummary(
 ): string {
   switch (trigger.kind) {
     case "integration-event":
-      return `${trigger.sourceLabel ?? "Integration events"}; every ${trigger.pollMinutes} minutes; at most ${trigger.automaticStartLimit} automatic runs per arm`;
+      return `${trigger.sourceLabel ?? "Integration events"}; every ${trigger.pollMinutes} minutes; ${trigger.automaticStartLimit === undefined ? "no limit on automatic starts" : `at most ${trigger.automaticStartLimit} automatic runs per arm`}`;
     case "file-arrival":
       return `File arrivals in ${trigger.directory}; at most ${trigger.automaticStartLimit} automatic runs per arm`;
     case "once":
@@ -426,7 +426,7 @@ export function automationTriggerIssues(trigger: AutomationTriggerFormValue): re
         return [];
       } catch {
         return [
-          "Choose a connected event source, valid filters, a 1–60 minute polling interval and 1–32 automatic runs per arm.",
+          "Choose a connected event source, valid filters, a 1–60 minute polling interval and whole-number limits.",
         ];
       }
     case "file-arrival":

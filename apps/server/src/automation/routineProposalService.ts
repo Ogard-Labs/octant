@@ -15,6 +15,7 @@ import {
   type AutomationRunLevel,
 } from "@octant/contracts";
 import { whileAwaitingToolApproval } from "../toolEffects/toolEffectLedger";
+import type { AgentEventTrigger, AgentEventTriggerRequest } from "./agentEventTriggers";
 import type { RoutineManagementOperations, RoutineManagementPort } from "./routineTools";
 
 /**
@@ -155,6 +156,40 @@ export type WebhookSecretSetter = (
   | { readonly status: "refused"; readonly kind: string }
 >;
 
+/** An agent's routine on an event source a provider marks agent-settable. */
+export interface EventRoutineCreateInput {
+  readonly windowId: WindowId;
+  readonly threadId: string;
+  readonly mode: "work" | "code";
+  readonly projectId: string;
+  readonly name: string;
+  readonly prompt: string;
+  /** The source and filters, resolved against the agent-settable choices. */
+  readonly trigger: Extract<AgentEventTrigger, { readonly status: "ok" }>;
+  readonly pollMinutes: number;
+  /** Absent: no allowance. */
+  readonly automaticStartLimit?: number;
+  /** The level of the agent's turn that set it up, read by the host, never the agent's input. */
+  readonly runLevel?: AutomationRunLevel;
+  readonly active: boolean;
+  readonly signal?: AbortSignal;
+}
+
+export type EventRoutineCreateOutcome =
+  | {
+      readonly status: "created";
+      readonly routineId: string;
+      readonly sourceLabel: string;
+      readonly paused: boolean;
+    }
+  | { readonly status: "refused"; readonly reason: string; readonly message: string };
+
+/** The host's generic agent path for event routines: resolve what the agent names, then create. */
+export interface EventRoutineCreator {
+  readonly resolve: (request: AgentEventTriggerRequest) => Promise<AgentEventTrigger>;
+  readonly create: (input: EventRoutineCreateInput) => Promise<EventRoutineCreateOutcome>;
+}
+
 interface PendingProposal {
   readonly view: RoutineAgentRequest;
   readonly windowId: WindowId;
@@ -187,6 +222,7 @@ export class RoutineProposalService {
   #createWebhook: WebhookRoutineCreator | undefined;
   #setWebhookSecret: WebhookSecretSetter | undefined;
   #countEndpointRoutines: ((endpointId: string) => number) | undefined;
+  #eventRoutines: EventRoutineCreator | undefined;
   #armFinishWait: FinishWaitArmer | undefined;
   #armsForTurn: (turn: FinishWaitTurn) => boolean = () => false;
   #management: RoutineManagementOperations | undefined;
@@ -238,6 +274,28 @@ export class RoutineProposalService {
     return this.#setWebhookSecret === undefined
       ? { status: "refused", kind: "unsupported" }
       : this.#setWebhookSecret(endpointId, secret, asked);
+  }
+
+  /** Bind the host's resolver and creator for agents' event routines. */
+  bindEventRoutineCreator(creator: EventRoutineCreator): void {
+    this.#eventRoutines = creator;
+  }
+
+  async resolveEventTrigger(request: AgentEventTriggerRequest): Promise<AgentEventTrigger> {
+    return this.#eventRoutines === undefined
+      ? { status: "refused", message: "Event routines are unavailable on this host." }
+      : this.#eventRoutines.resolve(request);
+  }
+
+  async createEventRoutine(input: EventRoutineCreateInput): Promise<EventRoutineCreateOutcome> {
+    if (this.#eventRoutines === undefined) {
+      return {
+        status: "refused",
+        reason: "unsupported",
+        message: "Event routines are unavailable on this host.",
+      };
+    }
+    return this.#eventRoutines.create(input);
   }
 
   async createWebhook(input: WebhookRoutineCreateInput): Promise<WebhookRoutineCreateOutcome> {

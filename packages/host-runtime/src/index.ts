@@ -346,11 +346,14 @@ export {
 export {
   decodeGithubActionsSourceRead,
   decodeGithubActionsSourceResult,
+  GITHUB_OPENED_ITEMS_PAGE_SIZE,
   type GithubActionsSourceRead,
   type GithubActionsSourceResult,
   type GithubActionsSourceOwner,
   type GithubActionsRepository,
   type GithubActionsCompletedRun,
+  type GithubOpenedItem,
+  type GithubOpenedItemKind,
 } from "./githubActionsSource";
 
 export * from "./browserPointCapture";
