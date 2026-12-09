@@ -531,6 +531,8 @@ capped ([Starting workers](#starting-workers)).
   the rounds from 1 to 100 ([Bounds](#bounds)). A coordinator's bounds apply
   to its own wakes and to its workers' while it holds the role; every other
   thread, a worker whose coordinator stopped included, takes the defaults. A
+  playbook run's own wakes take the hourly count and the switch but not the
+  rounds ([Playbooks](#playbooks)). A
   state notice
   takes the hop count of the worker turn that caused it, so a coordinator and a
   worker answering each other stop waking each other after the round bound and
@@ -668,16 +670,17 @@ each step's helper through `octant_agents` and drives the run with
   does not mark the coordinator.
 - **Waking.** After a host restart, and whenever a step of a live run changes
   while the coordinator is idle, the host wakes the coordinator through its
-  ordinary wake path, under its round and hourly bounds and the thread's wake
-  switch; each wake is journaled as other coordinator wakes are. A change while
-  the coordinator works waits until it is idle, and a change a bound holds back
-  stays queued and wakes the coordinator once the bound allows it. A change is
-  settled when its wake is decided, so one that lands while the turn starts
-  waits for the next wake. A run's
-  wakes count against the rounds like any wake: under the default 10 rounds a
-  run moves about ten wakes past the person's last turn, so a longer run waits
-  for the person to run a turn or raise the rounds (up to 100). The rounds are
-  that setting the person can lift, so the bound names no hard line.
+  ordinary wake path, under its hourly bound and the thread's wake switch; each
+  wake is journaled as other coordinator wakes are. A change while the
+  coordinator works waits until it is idle, and a change the hourly bound or
+  the switch holds back stays queued and wakes the coordinator once it is
+  allowed. A change is settled when its wake is decided, so one that lands
+  while the turn starts waits for the next wake. A run's own wakes do not count
+  against the rounds. Rationale: the rounds stop agents waking each other
+  without end, while a run is finite (its steps times one plus their retries);
+  counting its wakes would stop a playbook of the default 16 steps under the
+  default 10 rounds with no word to the person, a limit with Strict off that
+  protects no hard line.
 - **Bounds are settings.** Steps per playbook (16), playbooks per Project (32)
   and bytes per step result (32,768) are settings with those defaults and no
   ceiling. They are a host-wide settings document of their own, journaled as

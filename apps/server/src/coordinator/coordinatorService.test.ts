@@ -1412,6 +1412,18 @@ describe("coordinator playbook runs", () => {
     expect(quiet.hostTurns).toEqual([]);
   });
 
+  it("wakes a coordinator for every change of a run longer than its rounds, since a run's own changes do not count as rounds", async () => {
+    const changed = new Set<string>();
+    const h = harness(false, playbookPort(changed));
+    h.threads.set(COORDINATOR, coordinatorWithBounds({ rounds: 3, wakesPerHour: 30 }));
+    for (let step = 1; step <= 8; step += 1) {
+      changed.add(COORDINATOR);
+      await h.service.sweep();
+      expect(h.hostTurns).toHaveLength(step);
+      expect(changed.size).toBe(0);
+    }
+  });
+
   it("keeps a playbook change that arrives while a wake turn starts for the next wake", async () => {
     const changed = new Set<string>([COORDINATOR]);
     const turns: Array<string> = [];

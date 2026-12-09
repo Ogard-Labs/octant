@@ -1071,8 +1071,8 @@ export class CoordinatorService {
 
   /**
    * Wakes an idle coordinator once for a playbook run change it did not make
-   * (and once after a restart for each live run), through the same wake and
-   * bounds as a worker notice. A busy coordinator keeps the change until it is
+   * (and once after a restart for each live run), through the same wake as a
+   * worker notice, under its hourly bound and switch but not its rounds. A busy coordinator keeps the change until it is
    * idle; a thread that no longer coordinates drops it.
    */
   async #wakeForPlaybookChanges(): Promise<void> {
@@ -1089,8 +1089,12 @@ export class CoordinatorService {
       // holds back stays queued and wakes the coordinator when the bound allows
       // it again, and a change that arrives while the turn starts stays queued
       // for the next wake.
-      await this.#maybeWake(threadId, threadId, this.#hopFrom(threadId), { kind: "notice" }, () =>
-        port.settleChanged(threadId),
+      await this.#maybeWake(
+        threadId,
+        threadId,
+        this.#hopFrom(threadId),
+        { kind: "notice", playbook: true },
+        () => port.settleChanged(threadId),
       ).catch((error: unknown) => this.#ports.onError?.("A wake turn failed to start.", error));
     }
   }
@@ -1681,7 +1685,7 @@ export class CoordinatorService {
     hop: number,
     cause:
       | { readonly kind: "message" }
-      | { readonly kind: "notice"; readonly notice?: PendingNotice }
+      | { readonly kind: "notice"; readonly notice?: PendingNotice; readonly playbook?: true }
       | { readonly kind: "done-when"; readonly unmet: ReadonlyArray<string> },
     onWake?: () => void,
   ): Promise<void> {
@@ -1703,6 +1707,9 @@ export class CoordinatorService {
       },
       senderThreadId: senderId,
       hop,
+      // A playbook run's own change is not an agent answering an agent, and a
+      // run is finite, so the rounds do not apply; the hourly bound does.
+      countsRounds: !(cause.kind === "notice" && cause.playbook === true),
       wakeTurnRunning: false,
       wakeTurnsInLastHour: this.#ports.counts.wakesSince(recipientId, now - HOUR_MS),
       bounds: this.#boundsFor(recipient),
