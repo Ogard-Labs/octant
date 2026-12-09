@@ -157,7 +157,11 @@ export default function ConnectorAppView(props: {
       if (outcome.kind === "unavailable") {
         setState({ kind: "unavailable", reason: outcome.reason });
       } else if (outcome.page === undefined) {
-        setState({ kind: "waiting", app: outcome, note: "This computer did not offer the app's page." });
+        setState({
+          kind: "waiting",
+          app: outcome,
+          note: "This computer did not offer the app's page.",
+        });
       } else {
         setState({ kind: "running", app: outcome, page: outcome.page });
       }
