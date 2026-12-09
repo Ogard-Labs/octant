@@ -175,11 +175,20 @@ export function keepAwakeInhibitorCommand(
   }
   if (platform === "linux") {
     // A sleep lock, held while `cat` waits on the pipe. If logind refuses it,
-    // the child exits and the holder tries again; it never asks for polkit.
+    // the child exits and the holder tries again. `--no-ask-password` keeps
+    // it from asking for polkit rights: by default `systemd-inhibit` lets a
+    // registered polkit agent prompt, as one would for a user service.
     return {
       kind: "spawn",
       command: "systemd-inhibit",
-      args: ["--what=sleep", "--mode=block", "--who=Octant", "--why=Agents are working", "cat"],
+      args: [
+        "--no-ask-password",
+        "--what=sleep",
+        "--mode=block",
+        "--who=Octant",
+        "--why=Agents are working",
+        "cat",
+      ],
       stdin: "pipe",
       readyLine: false,
       release: "close-stdin-then-terminate",

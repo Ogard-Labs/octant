@@ -518,7 +518,7 @@ Keep the computer awake while agents work`). Changes are journaled with who,
   saved choice is kept.
 - **The host's own inhibitor:** On macOS the host runs
   `/usr/bin/caffeinate -i -w <host pid>`, which ends with the host. On Linux it
-  runs `systemd-inhibit --what=sleep --mode=block` around a `cat` that reads a
+  runs `systemd-inhibit --no-ask-password --what=sleep --mode=block` around a `cat` that reads a
   pipe, and release closes the pipe. Inside WSL (a kernel release naming
   Microsoft, read from `/proc/sys/kernel/osrelease`, not the environment, since
   a systemd unit lacks the WSL variables) logind cannot keep Windows awake, so

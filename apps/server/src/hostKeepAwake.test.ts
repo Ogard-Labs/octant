@@ -299,6 +299,7 @@ describe("the keep-awake inhibitor command", () => {
     });
     if (linux.kind !== "spawn") throw new Error("expected a Linux command");
     expect(linux.args).toContain("--what=sleep");
+    expect(linux.args).toContain("--no-ask-password");
     expect(linux.args.join(" ")).not.toMatch(/idle|handle-lid|sudo|pkexec/);
 
     const windows = keepAwakeInhibitorCommand("win32", 4242, windowsEnvironment, false);
