@@ -508,8 +508,27 @@ export function reconcileHeldGrants(input: {
     // Items an older grant only reads as on are written out first, bound to
     // the key the held roster names, so a key the newer roster swaps ends
     // them as it ends items granted since.
+    // A grant for a member the held roster does not name has no key those
+    // items were given to, so they are written out off rather than read as on
+    // for whatever key the newer roster names.
     const held = heldById.get(String(stored.memberId));
-    let grant = held === undefined ? stored : withEarlierFullMemberItems(stored, held);
+    let grant =
+      held !== undefined
+        ? withEarlierFullMemberItems(stored, held)
+        : member.role === "guest" || !holdsEarlierFullMemberItems(stored)
+          ? stored
+          : {
+              ...stored,
+              readThreads: stored.readThreads ?? {
+                projects: [],
+                depth: "status-and-text",
+                identityKeyFingerprint: member.identityKeyFingerprint,
+              },
+              threadActions: stored.threadActions ?? {
+                projects: [],
+                identityKeyFingerprint: member.identityKeyFingerprint,
+              },
+            };
     if (
       grant.readThreads !== undefined &&
       grant.readThreads.identityKeyFingerprint !== member.identityKeyFingerprint

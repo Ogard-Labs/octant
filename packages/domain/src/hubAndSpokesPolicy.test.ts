@@ -687,6 +687,30 @@ describe("reconcileHeldGrants", () => {
     });
     expect(result.kept).toEqual([withEarlierFullMemberItems(laptopGrant, member(3, "spoke"))]);
   });
+
+  it("ends what a grant stored before Read threads and Start and steer threads reads as on once the member's key is swapped", () => {
+    const swapped = { ...member(3, "spoke"), identityKeyFingerprint: key(9) };
+    const before = { member: member(3, "spoke"), grant: laptopGrant };
+    // Before the swap the stored grant reads both items as on.
+    expect(peerGrantReadThreadsScope(before)).toEqual({
+      projects: "all",
+      depth: "status-and-text",
+    });
+    expect(peerGrantThreadActionProjects(before)).toBe("all");
+    const newer = roster(6, [member(1, "hub"), member(2, "standby-hub"), swapped]);
+    for (const heldRoster of [held, roster(5, [member(1, "hub"), member(2, "standby-hub")])]) {
+      const result = reconcileHeldGrants({ grants: [laptopGrant], held: heldRoster, newer });
+      const [kept] = result.kept;
+      expect(kept).toBeDefined();
+      if (kept === undefined) return;
+      const after = { member: swapped, grant: kept };
+      expect(peerGrantReadThreadsScope(after)).toBeUndefined();
+      expect(peerGrantThreadActionProjects(after)).toBeUndefined();
+      // It stays off: the grant no longer reads as one stored before the items existed.
+      expect(kept.readThreads).toBeDefined();
+      expect(kept.threadActions).toBeDefined();
+    }
+  });
 });
 
 describe("admitNewMember", () => {
