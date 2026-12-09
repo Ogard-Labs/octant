@@ -324,7 +324,8 @@ export function groupPullRequestsByRepository(
  * Every fact used to carry its own colour, so one row could show a red
  * "Checks failing", an amber "Review pending" and a green "Mergeable" at once
  * and contradict itself at a glance. Only the one that actually blocks the
- * merge is named and coloured.
+ * merge is named, and only a failure is coloured: checks still running and a
+ * review nobody has given yet wait on someone else, so they stay neutral.
  */
 export function blockingFact(
   row: CodeProjectPullRequestRow,
@@ -339,7 +340,7 @@ export function blockingFact(
 
 export interface PullRequestAttention {
   readonly label: string;
-  readonly tone: "negative" | "warning" | "neutral";
+  readonly tone: "negative" | "neutral";
 }
 
 /**
@@ -355,12 +356,12 @@ export function pullRequestAttention(
   if (fact === "checks") {
     return row.checks === "failing"
       ? { label: "Checks failing", tone: "negative" }
-      : { label: "Checks pending", tone: "warning" };
+      : { label: "Checks pending", tone: "neutral" };
   }
   if (fact === "review") {
     return row.review === "changes-requested"
       ? { label: "Changes requested", tone: "negative" }
-      : { label: "Review pending", tone: "warning" };
+      : { label: "Review pending", tone: "neutral" };
   }
   return undefined;
 }

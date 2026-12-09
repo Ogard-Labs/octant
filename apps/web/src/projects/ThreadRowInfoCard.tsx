@@ -10,6 +10,7 @@ import {
   usePullRequestActions,
 } from "../code/PullRequestActionsMenu";
 import { pullRequestStateMark } from "../code/pullRequestState";
+import { StatusGlyph } from "../ui/StatusGlyph";
 import { stackJoin, stackPlaceWords } from "../code/stackPlace";
 import {
   touchedIssueIsFinished,
@@ -104,9 +105,8 @@ function threadLiveFact(thread: ChatThreadNavigationItem):
       : thread.awaitingKind !== undefined
         ? liveStepLine({ kind: "waiting", reason: thread.awaitingKind }).text
         : undefined;
-  const Icon = state.icon;
   return {
-    mark: Icon === undefined ? null : <Icon aria-hidden="true" size={14} />,
+    mark: <StatusGlyph glyph={state.glyph} size={14} />,
     status: state.status,
     label: state.text,
     ...(step === undefined ? {} : { step }),

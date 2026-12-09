@@ -104,12 +104,12 @@
 }
 
 .sidebar-search-result__state[data-status="working"] {
-  color: var(--octant-accent-text);
+  color: var(--oct-in-progress);
 }
 
 .sidebar-search-result__state[data-status="attention"],
 .sidebar-search-result__state[data-status="limited"] {
-  color: var(--oct-warn-fg);
+  color: var(--octant-warning-text);
 }
 
 .sidebar-search-result__state[data-status="unread"] {

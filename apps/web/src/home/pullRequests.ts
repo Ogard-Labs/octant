@@ -8,8 +8,16 @@ import type {
   GithubRepositoryName,
   GithubRepositoryOwner,
   ProjectId,
+  ThreadBoardPullRequestChecksSummary,
 } from "@octant/contracts";
 import { decideGithubCatalogueRead } from "@octant/domain";
+import {
+  CHECK_PRESENTATION,
+  REVIEW_PRESENTATION,
+  type ReviewPresentationState,
+  type StatusPresentation,
+  type StatusTone,
+} from "@octant/theme/status-presentation";
 import { projectPullRequestKey } from "../code/projectPullRequestKey";
 
 /** Rows the card lists before it says "+N more". */
@@ -109,7 +117,26 @@ export function pullRequestReviewState(
 
 export interface PullRequestCardStatus {
   readonly word: string;
-  readonly tone: "positive" | "warning" | "negative" | "neutral";
+  readonly tone: StatusTone;
+}
+
+/** The checks and the review in the shared presentation table's states. */
+const CHECKS_STATE: Readonly<Record<PullRequestCiState, ThreadBoardPullRequestChecksSummary>> = {
+  passed: "passing",
+  failed: "failing",
+  running: "pending",
+  none: "unknown",
+};
+
+const REVIEW_STATE: Readonly<Record<PullRequestReviewState, ReviewPresentationState>> = {
+  approved: "approved",
+  "changes requested": "changes-requested",
+  "in review": "pending",
+  draft: "draft",
+};
+
+function statusOf(presentation: StatusPresentation): PullRequestCardStatus {
+  return { word: presentation.label, tone: presentation.tone };
 }
 
 /**
@@ -120,13 +147,15 @@ export interface PullRequestCardStatus {
 export function pullRequestCardStatus(
   row: Pick<PullRequestCardRow, "ci" | "review">,
 ): PullRequestCardStatus {
-  if (row.review === "draft") return { word: "Draft", tone: "neutral" };
-  if (row.ci === "failed") return { word: "Failing", tone: "negative" };
-  if (row.review === "changes requested") return { word: "Changes requested", tone: "negative" };
-  if (row.ci === "running") return { word: "Running", tone: "warning" };
-  if (row.review === "approved") return { word: "Approved", tone: "positive" };
-  if (row.ci === "passed") return { word: "Passed", tone: "positive" };
-  return { word: "In review", tone: "neutral" };
+  const checks = CHECK_PRESENTATION[CHECKS_STATE[row.ci]];
+  const review = REVIEW_PRESENTATION[REVIEW_STATE[row.review]];
+  if (row.review === "draft") return statusOf(review);
+  if (row.ci === "failed") return statusOf(checks);
+  if (row.review === "changes requested") return statusOf(review);
+  if (row.ci === "running") return statusOf(checks);
+  if (row.review === "approved") return statusOf(review);
+  if (row.ci === "passed") return statusOf(checks);
+  return statusOf(REVIEW_PRESENTATION.pending);
 }
 
 function sameLogin(left: string, right: string): boolean {

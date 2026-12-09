@@ -18,12 +18,12 @@
 }
 
 .rail-usage-ring[data-level="near"] .rail-usage-ring__arc {
-  stroke: var(--oct-warn-fg);
+  stroke: var(--oct-fg-strong);
 }
 
 /* Held back, so an empty ring cannot read as a full one. */
 .rail-usage-ring[data-level="spent"] .rail-usage-ring__track {
-  stroke: color-mix(in oklab, var(--oct-danger-fg) 55%, transparent);
+  stroke: color-mix(in oklab, var(--octant-warning-text) 55%, transparent);
 }
 
 .rail-usage-card {
@@ -48,11 +48,11 @@
 }
 
 .rail-usage-card__window[data-level="near"] {
-  --rail-usage-level: var(--oct-warn-fg);
+  --rail-usage-level: var(--oct-fg-strong);
 }
 
 .rail-usage-card__window[data-level="spent"] {
-  --rail-usage-level: var(--oct-danger-fg);
+  --rail-usage-level: var(--octant-warning-text);
 }
 
 .rail-usage-card__head {

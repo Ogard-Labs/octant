@@ -64,7 +64,7 @@
 }
 
 .canvas-block__callout--warning {
-  border-left-color: var(--oct-warn-fg);
+  border-left-color: var(--octant-warning-text);
 }
 
 .canvas-block__callout--danger {
@@ -612,7 +612,7 @@
 
 .canvas-chart__reference[data-tone="warning"],
 .canvas-chart__flag-swatch[data-tone="warning"] {
-  --canvas-chart-tone: var(--oct-warn);
+  --canvas-chart-tone: var(--octant-warning-text);
 }
 
 .canvas-chart__reference[data-tone="danger"],
@@ -653,7 +653,7 @@
 }
 
 .canvas-chart__bar[data-tone="warning"] {
-  fill: var(--oct-warn);
+  fill: var(--octant-warning-text);
 }
 
 .canvas-chart__bar[data-tone="danger"] {
@@ -2837,7 +2837,7 @@
 }
 
 .canvas-block__diagram-edge[data-tone="warning"] {
-  stroke: var(--oct-warn);
+  stroke: var(--octant-warning-text);
 }
 
 .canvas-block__diagram-edge[data-tone="danger"] {
@@ -2853,7 +2853,7 @@
 }
 
 .canvas-block__diagram-arrowhead[data-tone="warning"] path {
-  fill: var(--oct-warn);
+  fill: var(--octant-warning-text);
 }
 
 .canvas-block__diagram-arrowhead[data-tone="danger"] path {
@@ -2955,7 +2955,7 @@
 }
 
 .canvas-block__diagram-group[data-tone="warning"] {
-  --canvas-diagram-tone: var(--oct-warn);
+  --canvas-diagram-tone: var(--octant-warning-text);
 }
 
 .canvas-block__diagram-group[data-tone="danger"] {
@@ -3331,7 +3331,7 @@
 }
 
 .canvas-block__summary-item--warning .canvas-block__summary-dot {
-  background: var(--oct-warn);
+  background: var(--octant-warning-text);
 }
 
 .canvas-block__summary-item--danger .canvas-block__summary-dot {
@@ -4951,8 +4951,8 @@
 
 .canvas-mockup--styled .canvas-mockup__node[data-tone="warning"] .canvas-mockup__button {
   border-width: 1px;
-  border-color: var(--oct-warn);
-  color: var(--oct-warn-fg);
+  border-color: var(--octant-warning-text);
+  color: var(--octant-warning-text);
 }
 
 .canvas-mockup--styled .canvas-mockup__node[data-tone="success"] .canvas-mockup__button {
@@ -4979,8 +4979,8 @@
   .canvas-mockup__node[data-tone="warning"]
   :is(.canvas-mockup__badge, .canvas-mockup__toast) {
   border-color: transparent;
-  background: var(--oct-warn-soft);
-  color: var(--oct-warn-fg);
+  background: var(--octant-warning-surface);
+  color: var(--octant-warning-text);
 }
 
 .canvas-mockup--styled
@@ -5547,7 +5547,7 @@ html[data-octant-reduced-motion="true"] .canvas-workspace-tab__agent-dot {
 }
 
 .canvas-map__route--warning {
-  stroke: var(--oct-warn);
+  stroke: var(--octant-warning-text);
 }
 
 .canvas-map__route--danger {
@@ -5598,7 +5598,7 @@ html[data-octant-reduced-motion="true"] .canvas-workspace-tab__agent-dot {
 }
 
 .canvas-map__pin-badge--warning {
-  background: var(--oct-warn);
+  background: var(--octant-warning-text);
   color: var(--oct-bg);
 }
 
@@ -5745,7 +5745,7 @@ html[data-octant-reduced-motion="true"] .canvas-workspace-tab__agent-dot {
 }
 
 .canvas-map__route-chip--warning .canvas-map__route-chip-dot {
-  background: var(--oct-warn);
+  background: var(--octant-warning-text);
 }
 
 .canvas-map__route-chip--danger .canvas-map__route-chip-dot {
@@ -5816,7 +5816,7 @@ html[data-octant-reduced-motion="true"] .canvas-workspace-tab__agent-dot {
 }
 
 .canvas-map__stop-index--warning {
-  background: var(--oct-warn);
+  background: var(--octant-warning-text);
   color: var(--oct-bg);
 }
 

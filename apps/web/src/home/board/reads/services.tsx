@@ -45,7 +45,7 @@ export function useLocalServersReading(
     controller.services.map((service) => ({
       id: `service:${String(service.listenerId)}`,
       glyph: "service" as const,
-      tone: "running" as const,
+      tone: "progress" as const,
       label: runningServiceHealthLabel(service.health),
       title: runningServiceName(service),
       meta: [],

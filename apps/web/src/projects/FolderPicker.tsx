@@ -9,7 +9,7 @@ import type { HostId } from "@octant/contracts/host";
 import type { FolderBrowseClient } from "@octant/client-runtime/folder-browse-client";
 import { ChevronRight, FolderOpen, GitBranch, Home, Search } from "../ui/icons";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
-import { OctantBadge } from "../ui/base/OctantBadge";
+import { OctantStatusChip } from "../ui/base/OctantStatusChip";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantCheckbox } from "../ui/base/OctantCheckbox";
 import { OctantDialog } from "../ui/base/OctantDialog";
@@ -308,7 +308,7 @@ export function FolderPicker(props: FolderPickerProps) {
                 )}
                 <span className="folder-picker__item-name">{candidate.displayName}</span>
                 {props.mode === "code" && !candidate.isGitRepository ? (
-                  <OctantBadge variant="secondary">Not a git repo</OctantBadge>
+                  <OctantStatusChip tone="neutral">Not a git repo</OctantStatusChip>
                 ) : null}
               </OctantButton>
               {candidate.isSelectable ? (

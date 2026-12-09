@@ -5,15 +5,13 @@ import type {
   HomeWidgetSeries,
 } from "@octant/contracts/home-widgets";
 import type { ReactNode } from "react";
-import type { HomeListTone } from "../homeListModel";
+import type { StatusGlyph } from "@octant/theme/status-presentation";
+import type { HomeListPullRequestState, HomeListTone } from "../homeListModel";
 
-/** The host's glyph for a row; the row kind it belongs to decides it. */
-export type HomeBoardRowGlyph =
+/** The glyph of a row whose kind decides it, rather than a state. */
+export type HomeBoardKindGlyph =
   | "ask"
-  | "running"
   | "thread"
-  | "pull-request"
-  | "pull-request-draft"
   | "issue"
   | "service"
   | "computer"
@@ -25,6 +23,12 @@ export type HomeBoardRowGlyph =
   | "pin";
 
 /**
+ * The host's glyph for a row: its kind's, or its state's glyph from the shared
+ * presentation table, so a state draws the same glyph here as in the sidebar.
+ */
+export type HomeBoardRowGlyph = HomeBoardKindGlyph | StatusGlyph;
+
+/**
  * One row of a list tile, in one 48px slot: a glyph, the title over one line
  * of facts, and a trailing place for a chip or the row's controls. A row that
  * answers where it stands (a waiting request) draws itself in the slot.
@@ -34,6 +38,8 @@ export interface HomeBoardRow {
   readonly id: string;
   readonly glyph: HomeBoardRowGlyph;
   readonly tone: HomeListTone;
+  /** A pull request row's own state, which alone colours its glyph. */
+  readonly pullRequestState?: HomeListPullRequestState;
   /** The glyph's name for a screen reader, such as "Failing" or "Draft". */
   readonly label: string;
   readonly title: string;

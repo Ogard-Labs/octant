@@ -60,25 +60,12 @@
   justify-content: center;
   padding: 0 var(--oct-space-2);
   border-radius: var(--oct-radius-sm);
-  background: var(--oct-fill-3);
-  color: var(--oct-fg-2);
+  /* A count says how many, never where they stand: one neutral chip for
+     every tile, so amber is left to what waits on the person. */
+  background: var(--oct-fg-soft);
+  color: var(--oct-fg-strong);
   font-weight: var(--oct-weight-medium);
   text-align: center;
-}
-
-.home-tile__count[data-has-count="true"][data-tone="warning"] {
-  background: var(--oct-warn-soft);
-  color: var(--oct-warn-fg);
-}
-
-.home-tile__count[data-has-count="true"][data-tone="running"] {
-  background: var(--oct-accent-soft);
-  color: var(--oct-accent-fg);
-}
-
-:root[data-octant-style="mono"] .home-tile__count[data-has-count="true"] {
-  background: var(--oct-fill-3);
-  color: var(--oct-fg-2);
 }
 
 .home-tile__slot:not(.home-tile__sentence):has(> .home-tile__face, > .home-tile__custom):hover {
@@ -109,20 +96,40 @@
   color: var(--oct-meta);
 }
 
-.home-tile__row-glyph[data-tone="positive"] {
-  color: var(--oct-success-fg);
+/* The tones of the shared status table: amber only for what waits on the
+   person, the one blue for work under way. */
+.home-tile__row-glyph[data-tone="held"] {
+  color: var(--octant-warning-text);
 }
 
-.home-tile__row-glyph[data-tone="warning"] {
-  color: var(--oct-warn-fg);
+.home-tile__row-glyph[data-tone="progress"] {
+  color: var(--oct-in-progress);
+}
+
+.home-tile__row-glyph[data-tone="positive"] {
+  color: var(--oct-success-fg);
 }
 
 .home-tile__row-glyph[data-tone="negative"] {
   color: var(--oct-danger-fg);
 }
 
-.home-tile__row-glyph[data-tone="running"] {
-  color: var(--oct-accent-fg);
+/* A pull request's glyph shows its own state only, in the pull-request inks
+   the sidebar and Environment use; its checks and review are in its word. */
+.home-tile__row-glyph[data-pr-state="open"] {
+  color: var(--oct-pr-open);
+}
+
+.home-tile__row-glyph[data-pr-state="draft"] {
+  color: var(--oct-pr-draft);
+}
+
+.home-tile__row-glyph[data-pr-state="merged"] {
+  color: var(--oct-pr-merged);
+}
+
+.home-tile__row-glyph[data-pr-state="closed"] {
+  color: var(--oct-pr-closed);
 }
 
 .home-tile__row-title,
@@ -291,22 +298,6 @@
   padding: 0 0 0 var(--oct-space-2);
 }
 
-.home-tile__custom > .pending-request[data-presentation="slot"]::before {
-  position: absolute;
-  inset-block: var(--oct-space-2);
-  inset-inline-start: 0;
-  width: 2px;
-  border-radius: 1px;
-  background: var(--oct-warn-fg);
-  content: "";
-}
-
-:root[data-octant-style="mono"]
-  .home-tile__custom
-  > .pending-request[data-presentation="slot"]::before {
-  background: var(--oct-fg-2);
-}
-
 .pending-request__slot-text {
   display: grid;
   min-width: 0;
@@ -417,25 +408,21 @@
    even-pace marker, and its reset. */
 .home-meter {
   --home-meter-level: color-mix(in oklab, var(--oct-fg) 54%, transparent);
-  --home-meter-tint: var(--oct-fill-3);
   display: grid;
   min-width: 0;
   gap: var(--oct-space-1);
 }
 
 .home-meter[data-level="near"] {
-  --home-meter-level: var(--oct-warn-fg);
-  --home-meter-tint: var(--oct-warn-soft);
+  --home-meter-level: var(--oct-fg-strong);
 }
 
 .home-meter[data-level="spent"] {
-  --home-meter-level: var(--oct-danger-fg);
-  --home-meter-tint: var(--oct-danger-soft);
+  --home-meter-level: var(--octant-warning-text);
 }
 
 :root[data-octant-style="mono"] .home-meter:not([data-level="ok"]) {
   --home-meter-level: var(--oct-fg-strong);
-  --home-meter-tint: var(--oct-fill-3);
 }
 
 .home-meter__head {
@@ -461,15 +448,6 @@
   color: var(--oct-meta);
   font-size: var(--oct-text-xs);
   font-variant-numeric: tabular-nums;
-}
-
-.home-meter:not([data-level="ok"]) .home-meter__standing {
-  padding: 2px var(--oct-space-2);
-  border-radius: var(--oct-radius-sm);
-  background: var(--home-meter-tint);
-  color: var(--home-meter-level);
-  font-weight: var(--oct-weight-medium);
-  line-height: var(--oct-line-chrome-sm);
 }
 
 .home-meter__track {

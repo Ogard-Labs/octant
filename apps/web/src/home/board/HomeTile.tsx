@@ -6,11 +6,21 @@ import type {
   HomeWidgetView,
 } from "@octant/contracts/home-widgets";
 import { HOME_TILE_GEOMETRY } from "@octant/domain/home-board";
-import { useId, useLayoutEffect, useMemo, useRef, useState, type FocusEvent } from "react";
+import { PULL_REQUEST_PRESENTATION } from "@octant/theme/status-presentation";
+import {
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type FocusEvent,
+  type ReactNode,
+} from "react";
 import { absoluteTimeFormatter } from "../../lib/relativeTime";
-import { OctantBadge, type OctantBadgeProps } from "../../ui/base/OctantBadge";
+import { OctantStatusChip } from "../../ui/base/OctantStatusChip";
 import { OctantButton } from "../../ui/base/OctantButton";
 import { OctantDialog } from "../../ui/base/OctantDialog";
+import { StatusGlyph } from "../../ui/StatusGlyph";
 import {
   PullRequestContextMenu,
   PullRequestMoreMenu,
@@ -30,7 +40,6 @@ import {
   GitBranch,
   GitBranchPlus,
   GitPullRequest,
-  GitPullRequestDraft,
   History,
   List,
   MessageSquare,
@@ -39,7 +48,6 @@ import {
   Server,
   type IconComponent,
 } from "../../ui/icons";
-import type { HomeListTone } from "../homeListModel";
 import { homeListMetaLine } from "../homeListModel";
 import { HomeTileSkeletonSlots } from "../HomeTileSkeleton";
 import { HomeTileArrangeEnd, HomeTileGrip, type HomeTileArrange } from "./HomeTileArrange";
@@ -47,6 +55,7 @@ import {
   HOME_COUNT_CAPTIONS,
   holdRows,
   type HeldRow,
+  type HomeBoardKindGlyph,
   type HomeBoardRow,
   type HomeBoardRowGlyph,
   type HomeChart,
@@ -77,12 +86,9 @@ export const HEAD_GLYPHS: { readonly [Glyph in HomeWidgetGlyph]: IconComponent }
   pin: Pin,
 };
 
-const ROW_GLYPHS: { readonly [Glyph in HomeBoardRowGlyph]: IconComponent } = {
+const KIND_GLYPHS: { readonly [Glyph in HomeBoardKindGlyph]: IconComponent } = {
   ask: BellRing,
-  running: Activity,
   thread: MessageSquare,
-  "pull-request": GitPullRequest,
-  "pull-request-draft": GitPullRequestDraft,
   issue: CircleDot,
   service: Server,
   computer: Monitor,
@@ -94,18 +100,9 @@ const ROW_GLYPHS: { readonly [Glyph in HomeBoardRowGlyph]: IconComponent } = {
   pin: Pin,
 };
 
-/**
- * The chip a row's state wears at its end, in the tones the Pull requests
- * page's chips use. Running and a state with no tone of its own take the
- * quiet chip: the row's glyph already carries running in the accent.
- */
-const CHIPS: { readonly [Tone in HomeListTone]: NonNullable<OctantBadgeProps["variant"]> } = {
-  positive: "success",
-  warning: "warning",
-  negative: "destructive",
-  running: "secondary",
-  neutral: "secondary",
-};
+function isKindGlyph(glyph: HomeBoardRowGlyph): glyph is HomeBoardKindGlyph {
+  return Object.hasOwn(KIND_GLYPHS, glyph);
+}
 
 export interface HomeTileProps {
   /** The placement's widget id: kept on the tile, so a test or a scene can find it. */
@@ -194,7 +191,7 @@ export function HomeTile(props: HomeTileProps) {
     <section
       aria-busy={state === "loading" ? "true" : undefined}
       aria-labelledby={nameId}
-      className="home-tile"
+      className="home-tile octant-card"
       data-size={props.size}
       data-state={state}
       data-widget={props.id}
@@ -240,13 +237,6 @@ export function HomeTile(props: HomeTileProps) {
             reading.status === "ready" && props.view?.piece === "list" && reading.rows.length > 0
               ? "true"
               : undefined
-          }
-          data-tone={
-            props.glyph === "request"
-              ? "warning"
-              : props.glyph === "running"
-                ? "running"
-                : undefined
           }
           hidden={arrange !== undefined}
         >
@@ -423,7 +413,7 @@ function HomeCount(props: { readonly count: HomeCountFact }) {
 /**
  * How much of a plan's window is left, as the rail's account card draws it:
  * the window and what is left, one track, and when it resets. The words
- * carry the standing, so the warning ink is never the only sign.
+ * carry the standing, so the track's warning ink is never the only sign.
  */
 function HomeMeter(props: { readonly meter: HomeMeterFigure }) {
   const { meter } = props;
@@ -441,7 +431,18 @@ function HomeMeter(props: { readonly meter: HomeMeterFigure }) {
     >
       <span className="home-meter__head">
         <span className="home-meter__caption">{meter.caption}</span>
-        <span className="home-meter__standing">{meter.standing}</span>
+        {meter.level === "ok" ? (
+          <span className="home-meter__standing">{meter.standing}</span>
+        ) : (
+          // A reached limit waits on the person, but its chip is the neutral
+          // one: amber stays on the track, never on a chip.
+          <OctantStatusChip
+            className="home-meter__standing"
+            tone={meter.level === "spent" ? "held" : "neutral"}
+          >
+            {meter.standing}
+          </OctantStatusChip>
+        )}
       </span>
       <span className="home-meter__track">
         {/* A provider can call a window exhausted with a few percent unused,
@@ -756,12 +757,44 @@ export function HomeWholeList(props: {
 function HomeTileRow(props: { readonly row: HomeBoardRow }) {
   const { row } = props;
   const pullRequestActions = usePullRequestActions();
-  const Glyph = ROW_GLYPHS[row.glyph];
   const meta = homeListMetaLine(row.meta);
+  // A pull request's glyph is coloured by its own state alone; its checks and
+  // review are in the row's word.
+  const glyphTone =
+    row.pullRequestState === undefined
+      ? row.tone
+      : PULL_REQUEST_PRESENTATION[row.pullRequestState].tone;
+  // The glyph draws a pull request's own state, so it names that state: it
+  // was named by the checks' word, and "Failing" was read from a green open
+  // mark. The word follows unless the chip beside it says the same word.
+  const stateLabel =
+    row.pullRequestState === undefined
+      ? undefined
+      : PULL_REQUEST_PRESENTATION[row.pullRequestState].label;
+  const glyphLabel =
+    stateLabel === undefined
+      ? row.label
+      : row.chip === row.label || row.label === stateLabel
+        ? stateLabel
+        : `${stateLabel}, ${row.label}`;
+  let glyph: ReactNode;
+  if (isKindGlyph(row.glyph)) {
+    const KindGlyph = KIND_GLYPHS[row.glyph];
+    glyph = <KindGlyph aria-hidden="true" size={16} />;
+  } else {
+    glyph = <StatusGlyph glyph={row.glyph} size={16} />;
+  }
   const face = (
     <>
-      <span aria-label={row.label} className="home-tile__row-glyph" data-tone={row.tone} role="img">
-        <Glyph aria-hidden="true" size={16} />
+      <span
+        aria-label={glyphLabel}
+        className="home-tile__row-glyph"
+        data-glyph={row.glyph}
+        data-pr-state={row.pullRequestState}
+        data-tone={glyphTone}
+        role="img"
+      >
+        {glyph}
       </span>
       <span className="home-tile__text">
         <span className="home-tile__row-title" title={row.title}>
@@ -794,9 +827,10 @@ function HomeTileRow(props: { readonly row: HomeBoardRow }) {
       )}
       <span className="home-tile__end">
         {row.chip === undefined ? null : (
-          <OctantBadge data-tone={row.tone} variant={CHIPS[row.tone]}>
-            {row.chip}
-          </OctantBadge>
+          // Only a pass or a failure inks its chip; a running or waiting word
+          // is a quiet chip, so amber and blue stay on the glyphs that mean
+          // them and a row of chips does not shout.
+          <OctantStatusChip tone={row.tone}>{row.chip}</OctantStatusChip>
         )}
         {row.controls}
         {row.pullRequest === undefined || pullRequestActions === undefined ? null : (

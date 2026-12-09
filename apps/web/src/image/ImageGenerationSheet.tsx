@@ -299,7 +299,7 @@ export function ImageGenerationSheet(props: ImageGenerationSheetProps) {
             Generate
           </OctantButton>
         )}
-        <OctantButton onClick={props.onClose} type="button" variant="ghost">
+        <OctantButton onClick={props.onClose} type="button" variant="outline">
           Close
         </OctantButton>
       </div>

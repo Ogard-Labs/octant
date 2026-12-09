@@ -54,9 +54,11 @@ export function continueBadge(card: CodeBoardCard): ContinueBadge {
 }
 
 const CONTINUE_TONES = {
-  running: "running",
+  running: "progress",
   done: "positive",
-  waiting: "warning",
+  // The board's Waiting holds a recovering or interrupted thread as well as
+  // one that asks, so it does not claim the person's amber.
+  waiting: "neutral",
   open: "neutral",
   quiet: "neutral",
 } as const satisfies Readonly<Record<string, HomeListTone>>;

@@ -378,7 +378,7 @@ export function FleetUpdateDialog(props: FleetUpdateDialogProps) {
                 Later
               </OctantButton>
             ) : null}
-            <OctantButton onClick={props.onClose} type="button" variant="ghost">
+            <OctantButton onClick={props.onClose} type="button" variant="outline">
               {plan.steps.length > 0 ? "Cancel" : "Close"}
             </OctantButton>
           </div>
@@ -436,7 +436,7 @@ export function FleetUpdateDialog(props: FleetUpdateDialogProps) {
           </div>
 
           <div className="member-install__actions">
-            <OctantButton onClick={handleClose} type="button" variant="ghost">
+            <OctantButton onClick={handleClose} type="button" variant="outline">
               {running ? "Hide" : "Close"}
             </OctantButton>
           </div>

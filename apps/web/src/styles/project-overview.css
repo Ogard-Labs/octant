@@ -298,7 +298,7 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
 
 /* A refusal takes the help line's place, in the warning ink. */
 .project-overview[data-project-type] .code-project-planner__help[data-refused="true"] {
-  color: var(--oct-warn-fg);
+  color: var(--oct-fg);
 }
 
 /* Show workers checkboxes may mount on Project Overview before Settings'

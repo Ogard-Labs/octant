@@ -93,19 +93,20 @@
   margin: 0;
   color: var(--oct-fg);
   font-family: var(--oct-font-display);
-  font-size: var(--oct-text-detail);
+  font-size: var(--oct-type-row-label);
   font-weight: var(--oct-weight-regular);
   line-height: var(--oct-line-chrome);
 }
 
-/* A group's caption in navigation: quiet text over its rows, in sentence
-   case, not a heading. Headings inside content stay Section labels. */
+/* A group's caption in navigation: the section head role (12px at the
+   default, medium, the meta ink) over its rows, in sentence case. Headings
+   inside content stay Section labels. */
 .oct-nav-group {
   margin: 0;
   color: var(--oct-meta);
   font-family: var(--oct-font-display);
-  font-size: var(--oct-text-xs);
-  font-weight: var(--oct-weight-regular);
+  font-size: var(--oct-type-section-head);
+  font-weight: var(--oct-weight-medium);
   line-height: var(--oct-line-chrome-sm);
   text-transform: none;
 }
@@ -115,7 +116,7 @@
    note on the turn and not as a line of it. */
 .oct-activity-line {
   color: var(--oct-meta);
-  font-size: var(--oct-text-xs);
+  font-size: var(--oct-type-meta);
   font-weight: var(--oct-weight-regular);
   line-height: var(--oct-leading-meta);
 }
@@ -124,7 +125,7 @@
    that holds one stands 44px tall (`--oct-menu-row-two-h`). */
 .oct-menu-detail {
   color: var(--oct-muted);
-  font-size: var(--oct-text-xs);
+  font-size: var(--oct-type-meta);
   font-weight: var(--oct-weight-regular);
   line-height: var(--oct-leading-meta);
 }
@@ -155,7 +156,7 @@
 
 .oct-row-label {
   color: var(--oct-fg);
-  font-size: var(--oct-text-sm);
+  font-size: var(--oct-type-row-label);
   font-weight: var(--oct-weight-regular);
   line-height: var(--oct-line-chrome);
 }
@@ -168,7 +169,7 @@
 
 .oct-meta {
   color: var(--oct-meta);
-  font-size: var(--oct-text-xs);
+  font-size: var(--oct-type-meta);
   line-height: var(--oct-leading-meta);
 }
 
@@ -1862,17 +1863,13 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
   gap: 16px;
 }
 
-/* Flat on the sheet: a hairline that takes no room, no frost, no shadow. */
+/* A tile is the in-page card (`.octant-card`); this lays it out. */
 .home-tile {
   display: grid;
   overflow: hidden;
   min-width: 0;
   grid-template-rows: 40px minmax(0, 1fr);
-  border-radius: var(--oct-radius-md);
-  background: color-mix(in oklab, var(--octant-text-strong) 2%, transparent);
   contain: layout paint;
-  outline: 1px solid var(--oct-hairline);
-  outline-offset: -1px;
 }
 
 .home-tile[data-size="large"] {

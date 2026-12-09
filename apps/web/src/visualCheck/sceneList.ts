@@ -223,6 +223,11 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
     id: "message-queue",
     narrow: true,
   },
+  // Links and references in a thread, each kind in one recipe.
+  { id: "reading-references" },
+  // The shared control recipes together, with the pointer on the button whose
+  // tooltip wraps.
+  { id: "control-recipes", hover: "button[data-recipe='wrapped-tooltip']" },
   // Home's board holding the gallery's widgets: CI failures with its rows, the
   // others answered or saying in one sentence why they cannot read here.
   { id: "home-cards", narrow: true },

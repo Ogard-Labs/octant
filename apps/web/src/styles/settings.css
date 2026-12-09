@@ -299,7 +299,7 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
   gap: var(--oct-space-1);
   margin: 0;
   color: var(--octant-text-secondary);
-  font-size: var(--oct-text-xs);
+  font-size: var(--oct-type-meta);
   line-height: 1.45;
   white-space: nowrap;
 }
@@ -748,12 +748,12 @@ html[data-octant-native-host="true"] .settings-view__mobile-titlebar {
 
 .settings-fact-list dt {
   color: var(--octant-text-muted);
-  font-size: var(--oct-text-xs);
+  font-size: var(--oct-type-meta);
 }
 
 .settings-fact-list dd {
   color: var(--octant-text-primary);
-  font-size: var(--oct-text-sm);
+  font-size: var(--oct-type-row-label);
 }
 
 /* A loading or status line is one quiet sentence on the page ground. Boxed,
@@ -838,7 +838,7 @@ html[data-octant-native-host="true"] .settings-view__mobile-titlebar {
   max-width: 64ch;
   color: var(--octant-text-secondary);
   font-family: var(--oct-font-display);
-  font-size: var(--oct-text-sm);
+  font-size: var(--oct-type-meta);
   line-height: 1.45;
 }
 
@@ -1055,7 +1055,7 @@ html[data-octant-native-host="true"] .settings-view__mobile-titlebar {
   padding: 8px var(--oct-space-3);
   cursor: default;
   border-bottom: 1px solid var(--octant-border);
-  font-size: var(--oct-text-detail);
+  font-size: var(--oct-type-row-label);
 }
 
 .settings-search-results__option:last-child {
@@ -1089,12 +1089,13 @@ html[data-octant-native-host="true"] .settings-view__mobile-titlebar {
 
 .settings-search-results__section {
   color: var(--octant-text-muted);
-  font-size: var(--oct-text-xs);
+  font-size: var(--oct-type-section-head);
+  font-weight: var(--oct-weight-medium);
 }
 
 .settings-search-results__scope {
   color: var(--octant-text-muted);
-  font-size: var(--oct-text-xs);
+  font-size: var(--oct-type-meta);
   font-weight: var(--oct-weight-medium);
   text-transform: none;
   letter-spacing: 0;
@@ -1103,7 +1104,7 @@ html[data-octant-native-host="true"] .settings-view__mobile-titlebar {
 .settings-search-results__empty {
   margin: 0;
   color: var(--octant-text-muted);
-  font-size: var(--oct-text-detail);
+  font-size: var(--oct-type-meta);
 }
 
 .settings-view__content {
@@ -1564,10 +1565,10 @@ html[data-octant-native-host="true"] .settings-view__mobile-titlebar {
 .setgroup-head {
   min-height: 0;
   padding: 0 0 12px;
-  color: var(--octant-text-secondary);
+  color: var(--oct-meta);
   font-family: var(--oct-font-display);
-  font-size: var(--oct-text-detail);
-  font-weight: var(--oct-weight-regular);
+  font-size: var(--oct-type-section-head);
+  font-weight: var(--oct-weight-medium);
 }
 
 .settings-view__field,
@@ -1609,8 +1610,8 @@ html[data-octant-native-host="true"] .settings-view__mobile-titlebar {
 .setrow-label {
   color: var(--octant-text-primary);
   font-family: var(--oct-font-display);
-  font-size: var(--oct-text-sm);
-  font-weight: var(--oct-weight-medium);
+  font-size: var(--oct-type-row-label);
+  font-weight: var(--oct-weight-regular);
   line-height: var(--oct-line-label);
 }
 
@@ -1618,7 +1619,7 @@ html[data-octant-native-host="true"] .settings-view__mobile-titlebar {
   max-width: 62ch;
   color: var(--oct-meta);
   font-family: var(--oct-font-display);
-  font-size: var(--oct-text-xs);
+  font-size: var(--oct-type-meta);
   line-height: var(--oct-line-detail);
 }
 
@@ -1635,7 +1636,7 @@ html[data-octant-native-host="true"] .settings-view__mobile-titlebar {
   margin-top: var(--oct-space-1);
   color: var(--oct-meta);
   font-family: var(--oct-font-display);
-  font-size: var(--oct-text-xs);
+  font-size: var(--oct-type-meta);
   line-height: var(--oct-line-detail);
 }
 
@@ -1678,7 +1679,7 @@ html[data-octant-native-host="true"] .settings-view__mobile-titlebar {
 
 .setrow-default {
   color: var(--oct-meta);
-  font-size: var(--oct-text-xs);
+  font-size: var(--oct-type-meta);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
@@ -1812,14 +1813,14 @@ textarea.settings-view__text-input {
   display: grid;
   gap: var(--oct-space-1);
   color: var(--oct-fg);
-  font-size: var(--oct-text-detail);
+  font-size: var(--oct-type-row-label);
   font-weight: var(--oct-weight-medium);
 }
 
 .settings-view__setting-copy p {
   margin: 0;
   color: var(--oct-muted);
-  font-size: var(--oct-text-xs);
+  font-size: var(--oct-type-meta);
   font-weight: 400;
   line-height: 1.4;
 }
@@ -2691,7 +2692,7 @@ html[data-octant-increased-contrast="true"]
 }
 
 .github-settings__capability-state--unavailable {
-  color: var(--oct-warn-fg);
+  color: var(--oct-meta);
 }
 
 @media (max-width: 720px) {
@@ -3730,7 +3731,7 @@ html[data-octant-increased-contrast="true"]
   padding: 0 0 var(--oct-space-3);
   line-height: var(--oct-line-detail);
   color: var(--octant-text-secondary);
-  font-size: var(--oct-text-xs);
+  font-size: var(--oct-type-meta);
 }
 
 /* The grouped card. A row list, a fact list, and a panel body are the three
@@ -4489,7 +4490,7 @@ html[data-octant-increased-contrast="true"]
 }
 
 .worktree-location__status--warning {
-  color: var(--oct-warn-fg);
+  color: var(--oct-fg);
 }
 
 .worktree-location__status--error {
@@ -4753,7 +4754,7 @@ html[data-octant-increased-contrast="true"]
 .crow__name {
   min-width: 0;
   overflow: hidden;
-  font-size: var(--oct-text-sm);
+  font-size: var(--oct-type-row-label);
   font-weight: var(--oct-weight-medium);
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -4774,7 +4775,7 @@ html[data-octant-increased-contrast="true"]
   min-width: 0;
   overflow: hidden;
   color: var(--oct-meta);
-  font-size: var(--oct-text-detail);
+  font-size: var(--oct-type-meta);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -4797,7 +4798,7 @@ html[data-octant-increased-contrast="true"]
 }
 
 .crow[data-attention="true"] .crow__meta {
-  color: var(--oct-warn-fg);
+  color: var(--octant-warning-text);
 }
 
 .crow__control {
@@ -4813,7 +4814,7 @@ html[data-octant-increased-contrast="true"]
   gap: var(--oct-space-2);
   padding: 0 var(--oct-space-4) var(--oct-space-3);
   color: var(--oct-fg-2);
-  font-size: var(--oct-text-detail);
+  font-size: var(--oct-type-meta);
   overflow-wrap: anywhere;
 }
 

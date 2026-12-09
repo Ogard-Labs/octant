@@ -168,9 +168,9 @@
     a paired device has open, drawn only while the thread is marked (a
     maintainer's choice, 2026-11-14). In the thread's Environment panel, of
     every kind that has one, an "Outside content · read N times" row with a
-    Review action; its globe takes the warning ink only while the mark has
-    effect, that is below Full access. In the composer's bottom bar, an
-    **Outside** pill with a 14px globe in the warning ink among the trailing
+    Review action; its globe takes the strong ink only while the mark has
+    effect, that is below Full access. In the composer's bottom bar, a neutral
+    **Outside** pill with a 14px globe in the strong ink among the trailing
     controls, only below Full access, named "This thread read outside
     content, so risky actions ask first. See Environment." Neither opens a popover: both
     open the one Review dialog. The mark is read when the thread opens and

@@ -10,10 +10,11 @@ import {
   PullRequestMoreMenu,
   usePullRequestActions,
 } from "../code/PullRequestActionsMenu";
+import { CHECK_PRESENTATION, REVIEW_PRESENTATION } from "@octant/theme/status-presentation";
 import { pullRequestStateMark } from "../code/pullRequestState";
 import { stackJoin, stackPlaceSentence, stackPlaceWords, type StackJoin } from "../code/stackPlace";
 import { githubPullRequestUrl } from "../threadBoard/githubPullRequestUrl";
-import { ArrowUpRight, GitMerge, MoreHorizontal } from "../ui/icons";
+import { ArrowUpRight, MoreHorizontal } from "../ui/icons";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantMenu } from "../ui/base/OctantMenu";
 
@@ -106,14 +107,12 @@ function stateWord(summary: Summary): string | undefined {
 }
 
 /**
- * The leading mark. A queued pull request takes the merge glyph in the pending
- * tone; every other state keeps the shared mark, auto-merge included, because
- * it is still an open pull request until it is in the queue.
+ * The leading mark: the pull request's own state, the same glyph and ink the
+ * sidebar and Home give it. A queued or auto-merging pull request is still
+ * open, and its "Merging" word says the rest; amber was spent on the queue
+ * once, which read as waiting on the person.
  */
 function leadingMark(summary: Summary) {
-  if (summary.state === "open" && summary.merging === "queued") {
-    return { Icon: GitMerge, tone: "queued" } as const;
-  }
   return pullRequestStateMark(summary.state);
 }
 
@@ -144,9 +143,14 @@ function lineCounts(
 }
 
 /** Checks matter while a pull request can still merge; afterwards they are history. */
-function checksWord(summary: Summary): string | undefined {
+function checksWord(summary: Summary): Exclude<Summary["checks"], "unknown"> | undefined {
   if (summary.state !== "open" && summary.state !== "draft") return undefined;
   return summary.checks === "unknown" ? undefined : summary.checks;
+}
+
+/** "passed", "failing" or "running": the checks' word in the shared table. */
+function checksSaid(checks: Exclude<Summary["checks"], "unknown">): string {
+  return CHECK_PRESENTATION[checks].label.toLowerCase();
 }
 
 function staleWord(summary: Summary): string | undefined {
@@ -164,7 +168,7 @@ function rowName(summary: Summary): string {
     `Pull request ${String(summary.identity.number)}`,
     summary.title,
     state,
-    ...(checks === undefined ? [] : [`checks ${checks}`]),
+    ...(checks === undefined ? [] : [`checks ${checksSaid(checks)}`]),
     ...(counts === undefined ? [] : [`checks ${counts.long}`]),
     ...(lines === undefined ? [] : [lines.spoken]),
     ...(summary.readyToMerge ? ["ready to merge"] : []),
@@ -180,18 +184,7 @@ function rowName(summary: Summary): string {
  */
 function reviewWord(summary: Summary): string | undefined {
   if (summary.state !== "open" && summary.state !== "draft") return undefined;
-  switch (summary.review) {
-    case "approved":
-      return "Approved";
-    case "changes-requested":
-      return "Changes requested";
-    case "pending":
-      return "Review pending";
-    case "none":
-      return "No review";
-    default:
-      return undefined;
-  }
+  return summary.review === "unknown" ? undefined : REVIEW_PRESENTATION[summary.review].label;
 }
 
 function RowMeta(props: { readonly summary: Summary }) {
@@ -201,13 +194,9 @@ function RowMeta(props: { readonly summary: Summary }) {
   const checksLabel =
     counts !== undefined
       ? `${counts.short} checks`
-      : checks === "passing"
-        ? "Checks passed"
-        : checks === "failing"
-          ? "Checks failing"
-          : checks === "pending"
-            ? "Checks running"
-            : undefined;
+      : checks === undefined
+        ? undefined
+        : `Checks ${checksSaid(checks)}`;
   const stackParent =
     summary.stack?.parent === undefined ? undefined : `on top of #${String(summary.stack.parent)}`;
   const words = [
@@ -226,7 +215,12 @@ function RowMeta(props: { readonly summary: Summary }) {
   return (
     <span className="environment-thread-pr__meta">
       {checks === undefined ? null : (
-        <span aria-hidden="true" className="environment-thread-pr__meta-dot" data-checks={checks} />
+        <span
+          aria-hidden="true"
+          className="environment-thread-pr__meta-dot"
+          data-checks={checks}
+          data-tone={CHECK_PRESENTATION[checks].tone}
+        />
       )}
       <span className="environment-thread-pr__words">{words}</span>
       {lines === undefined ? null : (
@@ -331,7 +325,7 @@ function ThreadPullRequestRow(props: {
   const pullRequestActions = usePullRequestActions();
   const summary = props.summary;
   const number = String(summary.identity.number);
-  const { Icon, tone } = leadingMark(summary);
+  const { Icon, tone, statusTone, glyph } = leadingMark(summary);
   const checks = checksWord(summary);
   const counts = checkCountWords(summary);
   const url = githubPullRequestUrl(summary.identity, props.repositoryHost);
@@ -353,7 +347,9 @@ function ThreadPullRequestRow(props: {
       <span
         aria-hidden="true"
         className="environment-tile environment-thread-pr__state"
+        data-glyph={glyph}
         data-pr-state={tone}
+        data-tone={statusTone}
       >
         <Icon size={16} />
       </span>
@@ -386,7 +382,12 @@ function ThreadPullRequestRow(props: {
             <span
               className="environment-thread-pr__checks"
               data-checks={checks}
-              title={counts === undefined ? `Checks ${checks}` : `Checks ${checks}, ${counts.long}`}
+              data-tone={CHECK_PRESENTATION[checks].tone}
+              title={
+                counts === undefined
+                  ? `Checks ${checksSaid(checks)}`
+                  : `Checks ${checksSaid(checks)}, ${counts.long}`
+              }
             />
           )}
         </span>

@@ -53,6 +53,7 @@ import { holdThreadEnvironmentCardHost } from "./environmentCardHost";
 import { PaneDockToolGroup, PaneDockToolsContext } from "./PaneDockTools";
 import { DockModuleBoundary } from "./DockModuleBoundary";
 import { OctantSpinner } from "../ui/base/OctantSpinner";
+import { OctantStatusChip } from "../ui/base/OctantStatusChip";
 
 /** The surfaces that show a thread itself: what a resting pane's tool buttons open their tools for. */
 const TOOL_OWNER_SURFACE_KINDS: ReadonlySet<string> = new Set([
@@ -867,14 +868,25 @@ function WorkspacePaneView(props: WorkspaceNodeProps & { readonly pane: Workspac
                       // The host reports that a turn is executing, not when it
                       // began, so the chip names the state and no elapsed time.
                       // With tabs open, each tab carries its own thread's state.
-                      <span className="workspace-pane__status" data-status="running">
-                        <OctantSpinner size={12} />
+                      // Needs you is told by its word in the neutral chip: an
+                      // amber pill here broke the rule that a chip never
+                      // carries amber.
+                      <OctantStatusChip
+                        className="workspace-pane__status"
+                        data-status="running"
+                        glyph="spinner"
+                        tone="progress"
+                      >
                         Running
-                      </span>
+                      </OctantStatusChip>
                     ) : waiting ? (
-                      <span className="workspace-pane__status" data-status="waiting">
+                      <OctantStatusChip
+                        className="workspace-pane__status"
+                        data-status="waiting"
+                        tone="held"
+                      >
                         Needs you
-                      </span>
+                      </OctantStatusChip>
                     ) : null}
                   </span>
                 ) : null}

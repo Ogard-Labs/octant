@@ -16,6 +16,7 @@ import type {
 import { decodeBindingReceiptId } from "@octant/contracts/projects";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantBadge } from "../ui/base/OctantBadge";
+import { OctantStatusChip } from "../ui/base/OctantStatusChip";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantCheckbox } from "../ui/base/OctantCheckbox";
 import { OctantInput } from "../ui/base/OctantInput";
@@ -1448,11 +1449,11 @@ export function GitHubRepositoryOnboardingFlow(props: GitHubRepositoryOnboarding
                   {entry.item.repository.owner}/{entry.item.repository.name}
                 </span>
                 {entry.kind === "ready" ? (
-                  <OctantBadge variant="secondary">
+                  <OctantStatusChip tone="neutral">
                     {entry.operation.mode === "attach-existing" ? "Attach existing" : "Clone"}
-                  </OctantBadge>
+                  </OctantStatusChip>
                 ) : (
-                  <OctantBadge variant="secondary">Skipped</OctantBadge>
+                  <OctantStatusChip tone="neutral">Skipped</OctantStatusChip>
                 )}
               </div>
               {entry.kind === "ready" ? (

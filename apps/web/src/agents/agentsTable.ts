@@ -1,31 +1,30 @@
 import type { AgentRunCenterSummary, AgentRunLifecycleStatus } from "@octant/contracts";
 import { isAgentRunActiveStatus } from "@octant/domain";
 import { elapsedLabel, relativeTimeLabel } from "../lib/relativeTime";
-import type { OctantStatusTone } from "../ui/base/OctantStatusDot";
+import type { StatusTone } from "@octant/theme/status-presentation";
 import { formatAgentRunTokenCount } from "./agentRunGraphFacts";
 
 /**
- * The dot beside a status word. Failed and interrupted runs share the danger
- * tone because both are a run the reader may need to retry; a cancelled run
- * was the reader's own choice and stays neutral.
+ * A run's state in the shared status chip. Failed and interrupted runs share
+ * the negative tone because both are a run the reader may need to retry; a
+ * cancelled run was the reader's own choice and stays neutral. A running run
+ * is told by its turning glyph and its word: it once took the accent, which is
+ * the person's swatch and never names a state.
  */
-export function agentStatusTone(status: AgentRunLifecycleStatus): OctantStatusTone {
+export function agentStatusTone(status: AgentRunLifecycleStatus): StatusTone {
   switch (status) {
-    // Running takes the accent, as an active item does in Work's list: at the
-    // ink's 45% it sat beside a cancelled run's grey and did not stand out.
     case "running":
-      return "accent";
     case "queued":
     case "starting":
+      return "progress";
     case "waiting":
-      return "active";
-    case "completed":
-      return "success";
-    case "failed":
-    case "interrupted":
-      return "danger";
     case "cancelled":
       return "neutral";
+    case "completed":
+      return "positive";
+    case "failed":
+    case "interrupted":
+      return "negative";
   }
 }
 

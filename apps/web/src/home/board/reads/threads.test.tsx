@@ -333,8 +333,16 @@ describe("Pinned threads on Home", () => {
     expect(titles).toEqual(["Review release checklist", "Ship Home widgets"]);
     expect(within(tile).getByText("Docs · release/1.2 · 2m")).toBeVisible();
     expect(within(tile).getByText("Octant · feature/home-widgets · 5m")).toBeVisible();
-    expect(within(tile).getByRole("img", { name: "Waiting for approval" })).toBeVisible();
-    expect(within(tile).getByRole("img", { name: "Working" })).toBeVisible();
+    // The same glyph and tone the sidebar row gives the state, under a name
+    // said in full, since the row shows no word of its own.
+    const asks = within(tile).getByRole("img", { name: "Waiting for approval" });
+    expect(asks).toBeVisible();
+    expect(asks).toHaveAttribute("data-tone", "held");
+    expect(asks).toHaveAttribute("data-glyph", "shield");
+    const working = within(tile).getByRole("img", { name: "Working" });
+    expect(working).toBeVisible();
+    expect(working).toHaveAttribute("data-tone", "progress");
+    expect(working).toHaveAttribute("data-glyph", "spinner");
     expect(within(tile).queryByText("Unpinned thread")).toBeNull();
     expect(within(tile).queryByText("Archived pinned thread")).toBeNull();
     expect(within(tile).queryByText("Project conversation")).toBeNull();

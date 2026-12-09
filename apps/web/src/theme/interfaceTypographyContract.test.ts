@@ -189,7 +189,7 @@ describe("interface typography contract", () => {
     }
   });
 
-  it("draws a sidebar thread row from the scale: the title at the text size, every other line at the meta size, the branch one step under", () => {
+  it("draws a sidebar thread row from the type roles: the title as a row label, every other line as meta, the branch one step under", () => {
     const source = readFileSync(resolve(cssRoot, "shell.css"), "utf8");
     const sizes = new Map<string, Array<string>>();
     for (const block of cssBlocks(source)) {
@@ -201,10 +201,11 @@ describe("interface typography contract", () => {
     }
     expect([...sizes.keys()].sort()).toEqual([
       "var(--oct-text-2xs)",
-      "var(--oct-text-detail)",
-      "var(--oct-text-xs)",
+      "var(--oct-type-meta)",
+      "var(--oct-type-row-label)",
     ]);
     expect(sizes.get("var(--oct-text-2xs)")).toEqual([".sidebar-navigation__thread-checkout"]);
+    expect(sizes.get("var(--oct-type-row-label)")).toEqual([".sidebar-navigation__thread"]);
   });
 
   it("sets a mono run one step under its line at the plain weight", () => {
@@ -278,6 +279,85 @@ describe("interface typography contract", () => {
       expect(block, `${selector} must have an explicit typography rule`).toBeDefined();
       expect(block?.declarations).toMatch(/font-family:\s*var\(--oct-font-display\);/);
       expect(block?.declarations).not.toMatch(/font-family:\s*var\(--oct-font-mono\);/);
+    }
+  });
+  it("sizes Environment's, the sidebar's and Settings' section heads, row labels and meta lines from the three type roles", () => {
+    // Section heads were 12, 13 and 14px and row labels 14 or 15px depending
+    // on the surface; each kind now reads one role token.
+    const octant = readFileSync(resolve(cssRoot, "octant.css"), "utf8");
+    expect(octant).toContain("--oct-type-section-head: var(--oct-text-2xs);");
+    expect(octant).toContain("--oct-type-row-label: var(--oct-text-detail);");
+    expect(octant).toContain("--oct-type-meta: var(--oct-text-xs);");
+    const roles: ReadonlyArray<
+      readonly [
+        file: string,
+        role: "section-head" | "row-label" | "meta",
+        selectors: ReadonlyArray<string>,
+      ]
+    > = [
+      ["surface.css", "section-head", [".oct-nav-group"]],
+      ["surface.css", "row-label", [".oct-nav-name", ".oct-row-label"]],
+      ["surface.css", "meta", [".oct-meta"]],
+      ["octant.css", "section-head", [".sidebar-section"]],
+      ["project-threads.css", "section-head", [".project-section > .sidebar-section"]],
+      ["shell.css", "row-label", [".sidebar-navigation__thread"]],
+      [
+        "shell.css",
+        "meta",
+        [
+          ".sidebar-navigation__thread-detail",
+          ".sidebar-navigation__thread-state",
+          ".sidebar-navigation__thread-age",
+          ".project-threads__more",
+        ],
+      ],
+      ["environment.css", "section-head", [".environment-card__caption"]],
+      ["environment.css", "row-label", [".environment-row", ".environment-row__title"]],
+      ["environment.css", "meta", [".environment-card__header-meta", ".environment-row__detail"]],
+      ["environment-details.css", "section-head", [".environment-subagents__subheading"]],
+      ["environment-details.css", "row-label", [".environment-thread-pr__title"]],
+      ["environment-details.css", "meta", [".environment-thread-pr__meta"]],
+      ["settings.css", "section-head", [".setgroup-head", ".settings-search-results__section"]],
+      ["settings.css", "row-label", [".setrow-label", ".settings-view__setting-copy"]],
+      [
+        "settings.css",
+        "meta",
+        [".setrow-hint", ".setrow-more", ".setrow-default", ".settings-view__description"],
+      ],
+    ];
+    for (const [file, role, selectors] of roles) {
+      const blocks = cssBlocks(readFileSync(resolve(cssRoot, file), "utf8"));
+      for (const selector of selectors) {
+        const declarations = blocks
+          .filter((block) =>
+            block.selector
+              .split(",")
+              .map((part) => part.trim())
+              .includes(selector),
+          )
+          .map((block) => block.declarations)
+          .join("\n");
+        expect(declarations, `${file} ${selector} has a rule`).not.toBe("");
+        expect(declarations, `${file} ${selector} is a ${role}`).toContain(
+          `font-size: var(--oct-type-${role});`,
+        );
+      }
+    }
+    // A section head is medium in the meta ink wherever it stands.
+    for (const [file, selector] of [
+      ["surface.css", ".oct-nav-group"],
+      ["octant.css", ".sidebar-section"],
+      ["environment.css", ".environment-card__caption"],
+      ["settings.css", ".setgroup-head"],
+    ] as const) {
+      const declarations = cssBlocks(readFileSync(resolve(cssRoot, file), "utf8"))
+        .filter((block) => block.selector === selector)
+        .map((block) => block.declarations)
+        .join("\n");
+      expect(declarations, `${file} ${selector}`).toContain(
+        "font-weight: var(--oct-weight-medium);",
+      );
+      expect(declarations, `${file} ${selector}`).toContain("color: var(--oct-meta);");
     }
   });
 });

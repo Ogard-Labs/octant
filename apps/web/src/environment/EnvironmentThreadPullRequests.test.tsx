@@ -90,7 +90,7 @@ describe("EnvironmentThreadPullRequests", () => {
     );
     expect(
       screen.getByRole("button", {
-        name: "Pull request 1, Change 1, open, checks passing, ready to merge",
+        name: "Pull request 1, Change 1, open, checks passed, ready to merge",
       }),
     ).toBeVisible();
     expect(meta("Checks passed · Ready to merge")).toBeVisible();
@@ -357,11 +357,11 @@ describe("EnvironmentThreadPullRequests", () => {
     expect(container.querySelectorAll(".environment-thread-pr__check-count")).toHaveLength(1);
     expect(
       screen.getByRole("button", {
-        name: "Pull request 1, Change 1, open, checks pending, checks 19 of 26 passed",
+        name: "Pull request 1, Change 1, open, checks running, checks 19 of 26 passed",
       }),
     ).toBeVisible();
     expect(
-      screen.getByRole("button", { name: "Pull request 2, Change 2, open, checks passing" }),
+      screen.getByRole("button", { name: "Pull request 2, Change 2, open, checks passed" }),
     ).toBeVisible();
     expect(screen.getByRole("button", { name: "Pull request 3, Change 3, merged" })).toBeVisible();
   });
@@ -387,7 +387,7 @@ describe("EnvironmentThreadPullRequests", () => {
     expect(meta("Merged")).toBeVisible();
   });
 
-  it("marks a queued pull request with the merge glyph in the pending tone and leaves auto-merge as open", () => {
+  it("marks a queued or auto-merging pull request as open, leaving Merging to its word", () => {
     const { container } = render(
       <EnvironmentThreadPullRequests
         summaries={summaries([
@@ -397,7 +397,8 @@ describe("EnvironmentThreadPullRequests", () => {
       />,
     );
     const marks = container.querySelectorAll(".environment-thread-pr__state");
-    expect(marks[0]?.getAttribute("data-pr-state")).toBe("queued");
+    expect(marks[0]?.getAttribute("data-pr-state")).toBe("open");
+    expect(marks[0]?.getAttribute("data-glyph")).toBe("pull-request");
     expect(marks[1]?.getAttribute("data-pr-state")).toBe("open");
   });
 

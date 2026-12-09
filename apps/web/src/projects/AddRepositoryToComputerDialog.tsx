@@ -878,7 +878,12 @@ export function AddRepositoryToComputerDialog(props: AddRepositoryToComputerDial
               </OctantButton>
             ) : (
               <>
-                <OctantButton onClick={handleCloseRequest} size="sm" type="button" variant="ghost">
+                <OctantButton
+                  onClick={handleCloseRequest}
+                  size="sm"
+                  type="button"
+                  variant="outline"
+                >
                   {running ? "Cancel clone" : "Cancel"}
                 </OctantButton>
                 <OctantButton

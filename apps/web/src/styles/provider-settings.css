@@ -37,7 +37,7 @@
 }
 
 .prov-state[data-tone="warn"] {
-  color: var(--oct-warn-fg);
+  color: var(--octant-warning-text);
 }
 
 .prov-state[data-tone="danger"] {

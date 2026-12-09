@@ -1,7 +1,9 @@
 /*
  * The mark that a thread read outside content is a row in the Environment
  * panel and, while it asks something of the person (below Full access), a
- * quiet bordered "Outside" pill in the composer's trailing cluster.
+ * quiet neutral "Outside" pill in the composer's trailing cluster. It was amber
+ * once, which read as a wait on the person; it is a standing note, so it takes
+ * the neutral inks, and the strong ink only while it has effect.
  */
 .outside-content-row {
   display: flex;
@@ -18,7 +20,7 @@
 }
 
 .outside-content-row[data-effective="true"] .outside-content-row__icon {
-  color: var(--oct-warn-fg);
+  color: var(--oct-fg-strong);
 }
 
 .outside-content-row__text {
@@ -39,9 +41,9 @@
   height: var(--oct-composer-cell);
   min-height: var(--oct-composer-cell);
   padding: 0 var(--oct-space-2);
-  border: 1px solid color-mix(in oklab, var(--oct-warn-fg) 24%, transparent);
+  border: 1px solid var(--oct-hairline);
   border-radius: var(--oct-radius-sm);
-  background: color-mix(in oklab, var(--oct-warn-fg) 10%, transparent);
+  background: var(--oct-fg-soft);
   color: var(--oct-fg);
   font-size: var(--oct-text-xs);
   font-weight: var(--oct-weight-regular);
@@ -50,13 +52,13 @@
 
 .composer-row .outside-content-mark:hover,
 .outside-content-mark:hover {
-  border-color: color-mix(in oklab, var(--oct-warn-fg) 36%, transparent);
-  background: color-mix(in oklab, var(--oct-warn-fg) 15%, transparent);
+  border-color: var(--octant-border-strong);
+  background: var(--oct-fill-1);
 }
 
 .outside-content-mark__icon {
   flex: none;
-  color: var(--oct-warn-fg);
+  color: var(--oct-fg-strong);
 }
 
 .outside-content-mark__label {

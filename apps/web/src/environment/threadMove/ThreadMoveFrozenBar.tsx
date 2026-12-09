@@ -198,7 +198,7 @@ function FrozenBarFrame(props: {
 }) {
   return (
     <section aria-label="This thread is held by a move" className="composer thread-move-frozen">
-      <div className="thread-move-frozen__surface">
+      <div className="thread-move-frozen__surface octant-card">
         {props.progress}
         <div className="thread-move-frozen__body">
           <div className="thread-move-frozen__text">

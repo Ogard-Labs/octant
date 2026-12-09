@@ -17,7 +17,7 @@ import {
 } from "@octant/contracts";
 import { useState } from "react";
 import { PullRequestControlsUnavailableError } from "@octant/client-runtime/code-client";
-import { type OctantBadgeProps } from "../ui/base/OctantBadge";
+import type { StatusTone } from "@octant/theme/status-presentation";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantSwitch } from "../ui/base/OctantSwitch";
 import { PullRequestHandBackSwitch } from "./PullRequestReviewerSettings";
@@ -39,15 +39,15 @@ export const CHECK_STATE_LABELS: Record<
   unknown: "Unknown",
 };
 
-export const CHECK_STATE_VARIANTS: Record<
+export const CHECK_STATE_TONES: Record<
   CodeProjectPullRequestDetailObserved["checks"][number]["state"],
-  NonNullable<OctantBadgeProps["variant"]>
+  StatusTone
 > = {
-  success: "success",
-  failure: "destructive",
-  pending: "warning",
-  neutral: "secondary",
-  unknown: "secondary",
+  success: "positive",
+  failure: "negative",
+  pending: "progress",
+  neutral: "neutral",
+  unknown: "neutral",
 };
 
 export function PullRequestSwitches(props: {
@@ -170,7 +170,7 @@ export function PullRequestSwitches(props: {
       {confirmingMergeWhenReady ? (
         <div
           aria-label="Confirm Merge when ready"
-          className="code-pr-review__merge-confirmation"
+          className="code-pr-review__merge-confirmation octant-card"
           role="region"
           onKeyDown={(event) => {
             if (event.key === "Escape" && pending === undefined) {

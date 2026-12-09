@@ -29,7 +29,7 @@
 .environment-context__figure {
   margin-inline-start: auto;
   color: var(--oct-meta);
-  font-size: var(--oct-text-xs);
+  font-size: var(--oct-type-meta);
   font-variant-numeric: tabular-nums;
 }
 
@@ -80,7 +80,7 @@
   column-gap: var(--oct-space-2);
   padding: 0 calc(var(--environment-row-inset) + var(--oct-icon-sm) + var(--oct-space-2)) 0
     var(--environment-row-inset);
-  font-size: var(--oct-text-detail);
+  font-size: var(--oct-type-row-label);
   font-variant-numeric: tabular-nums;
 }
 
@@ -94,7 +94,7 @@
 .environment-context__part-tokens,
 .environment-context__part-share {
   color: var(--oct-meta);
-  font-size: var(--oct-text-xs);
+  font-size: var(--oct-type-meta);
   text-align: right;
 }
 
@@ -124,7 +124,7 @@
   align-items: center;
   gap: var(--oct-space-1);
   color: var(--oct-meta);
-  font-size: var(--oct-text-xs);
+  font-size: var(--oct-type-meta);
 }
 
 /* Subagents inside Running: active agents first, then Previous agents with
@@ -138,7 +138,7 @@
   margin: 0;
   padding: 0 var(--environment-row-inset) var(--oct-space-1);
   color: var(--oct-meta);
-  font-size: var(--oct-text-xs);
+  font-size: var(--oct-type-meta);
 }
 
 .environment-subagents__previous {
@@ -151,7 +151,8 @@
   margin: 0;
   padding: var(--oct-space-1) var(--environment-row-inset) 2px;
   color: var(--oct-meta);
-  font-size: var(--oct-text-2xs);
+  font-size: var(--oct-type-section-head);
+  font-weight: var(--oct-weight-medium);
   line-height: var(--oct-line-meta);
 }
 
@@ -207,7 +208,7 @@
   min-height: 28px;
   padding: 0 var(--environment-row-inset);
   color: var(--oct-meta);
-  font-size: var(--oct-text-xs);
+  font-size: var(--oct-type-meta);
 }
 
 .environment-suggested-tasks {
@@ -227,7 +228,7 @@
   justify-content: flex-start;
   gap: var(--oct-space-2);
   padding: 0;
-  font-size: var(--oct-text-xs);
+  font-size: var(--oct-type-meta);
   font-weight: var(--oct-weight-regular);
   text-align: left;
   text-decoration: none;
@@ -300,7 +301,7 @@
   min-width: 0;
   overflow: hidden;
   color: var(--oct-fg-2);
-  font-size: var(--oct-text-xs);
+  font-size: var(--oct-type-meta);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -308,7 +309,7 @@
 .environment-routine__schedule {
   margin: 0;
   color: var(--oct-meta);
-  font-size: var(--oct-text-xs);
+  font-size: var(--oct-type-meta);
   line-height: var(--oct-leading-body);
 }
 
@@ -368,7 +369,7 @@
 .environment-routine-form__issues {
   margin: 0;
   padding-inline-start: 1.1rem;
-  color: var(--oct-warn-fg);
+  color: var(--oct-fg);
   font-size: var(--oct-text-xs);
 }
 
@@ -428,11 +429,6 @@
   color: var(--oct-pr-closed);
 }
 
-/* Queued: on its way in, so the pending tone the checks dot uses. */
-.environment-thread-pr__state[data-pr-state="queued"] {
-  color: var(--octant-warning-text);
-}
-
 .environment-thread-pr__state[data-pr-state="draft"],
 .environment-thread-pr__state[data-pr-state="unknown"] {
   color: var(--oct-pr-draft);
@@ -483,7 +479,7 @@
 .environment-thread-pr__number {
   flex: none;
   color: var(--oct-meta);
-  font-size: var(--oct-text-xs);
+  font-size: var(--oct-type-meta);
   font-variant-numeric: tabular-nums;
 }
 
@@ -492,7 +488,7 @@
   min-width: 0;
   overflow: hidden;
   color: var(--oct-fg);
-  font-size: var(--oct-text-detail);
+  font-size: var(--oct-type-row-label);
   font-weight: var(--oct-weight-medium);
   line-height: 1.35;
   text-overflow: ellipsis;
@@ -508,16 +504,17 @@
   background: var(--oct-meta);
 }
 
-.environment-thread-pr__meta-dot[data-checks="passing"] {
-  background: var(--octant-success-text);
+.environment-thread-pr__meta-dot[data-tone="positive"] {
+  background: var(--oct-success-fg);
 }
 
-.environment-thread-pr__meta-dot[data-checks="failing"] {
-  background: var(--octant-danger-text);
+.environment-thread-pr__meta-dot[data-tone="negative"] {
+  background: var(--oct-danger-fg);
 }
 
-.environment-thread-pr__meta-dot[data-checks="pending"] {
-  background: var(--octant-warning-text);
+/* Checks running are work under way: the one progress blue, not amber. */
+.environment-thread-pr__meta-dot[data-tone="progress"] {
+  background: var(--oct-in-progress);
 }
 
 /* A stacked child is indented under its parent pull request. */
@@ -577,12 +574,12 @@
   height: 20px;
   min-height: 20px;
   padding: 0 var(--oct-space-2);
-  font-size: var(--oct-text-xs);
+  font-size: var(--oct-type-meta);
 }
 
 .environment-thread-pr__meta {
   color: var(--oct-meta);
-  font-size: var(--oct-text-xs);
+  font-size: var(--oct-type-meta);
 }
 
 /* The trailing cluster has one width on every row, whether it holds a count and
@@ -616,7 +613,7 @@
 
 .environment-thread-pr__stack {
   color: var(--oct-meta);
-  font-size: var(--oct-text-xs);
+  font-size: var(--oct-type-meta);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
@@ -629,7 +626,7 @@
 .environment-thread-pr__check-count {
   color: var(--oct-meta);
   font-family: var(--oct-font-mono);
-  font-size: var(--oct-text-xs);
+  font-size: var(--oct-type-meta);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
@@ -644,16 +641,17 @@
   background: var(--oct-meta);
 }
 
-.environment-thread-pr__checks[data-checks="passing"] {
-  background: var(--octant-success-text);
+.environment-thread-pr__checks[data-tone="positive"] {
+  background: var(--oct-success-fg);
 }
 
-.environment-thread-pr__checks[data-checks="failing"] {
-  background: var(--octant-danger-text);
+.environment-thread-pr__checks[data-tone="negative"] {
+  background: var(--oct-danger-fg);
 }
 
-.environment-thread-pr__checks[data-checks="pending"] {
-  background: var(--octant-warning-text);
+/* Checks running are work under way: the one progress blue, not amber. */
+.environment-thread-pr__checks[data-tone="progress"] {
+  background: var(--oct-in-progress);
 }
 
 /* The "…" keeps its room always and shows on row hover or focus, and while its
@@ -685,12 +683,12 @@
   min-height: 28px;
   padding: 0 var(--environment-row-inset);
   color: var(--oct-meta);
-  font-size: var(--oct-text-xs);
+  font-size: var(--oct-type-meta);
 }
 
 .environment-thread-prs__more {
   margin: 0;
   padding: var(--oct-space-1) var(--environment-row-inset);
   color: var(--oct-meta);
-  font-size: var(--oct-text-xs);
+  font-size: var(--oct-type-meta);
 }

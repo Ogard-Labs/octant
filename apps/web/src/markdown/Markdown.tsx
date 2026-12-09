@@ -26,6 +26,7 @@ import ReactMarkdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { CodeBlock } from "../transcript/CodeBlock";
 import { AppWindow, ExternalLink, Link2 } from "../ui/icons";
+import { READING_LINK_CLASS } from "../ui/InlineReference";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantCheckbox } from "../ui/base/OctantCheckbox";
 import {
@@ -417,7 +418,7 @@ function CitedFileButton(props: {
   const where = props.file.line === undefined ? "" : ` at line ${props.file.line}`;
   return (
     <OctantButton
-      className="markdown-cited-file"
+      className={`markdown-cited-file ${READING_LINK_CLASS}`}
       onClick={() => props.onOpen(props.file)}
       title={`Open ${props.file.path}${where}`}
       type="button"
@@ -510,7 +511,7 @@ function MarkdownLink(props: { readonly href: string; readonly children: ReactNo
   };
   const anchor = (
     <a
-      className="window-no-drag"
+      className={`${READING_LINK_CLASS} window-no-drag`}
       href={props.href}
       onClick={(event) => {
         event.preventDefault();

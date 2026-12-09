@@ -53,16 +53,16 @@
      theme carries its own foreground, darkened for light and lifted for
      dark until it clears AA on that theme's ground. */
   --oct-success: #1f8a65;
-  --oct-warn: #eab308;
   --oct-danger: #cf2d56;
   --oct-success-fg: light-dark(#0f6144, color-mix(in oklab, var(--oct-success), white 34%));
-  --oct-warn-fg: light-dark(#6f5300, color-mix(in oklab, var(--oct-warn), white 12%));
   --oct-danger-fg: light-dark(#a8102f, color-mix(in oklab, var(--oct-danger), white 38%));
+  /* Work under way: a running turn, checks still running, a busy device. One
+     fixed blue, so the accent swatch never recolours a state. */
+  --oct-in-progress: light-dark(#1e5fae, #74b0f3);
 
   /* ── pull requests ──
      The host's own colours: open green, merged purple, closed red, draft grey,
-     links blue, each as an ink for a mark or a count and as a fill for the
-     state badge at the head of a request, which carries white text. They were
+     links blue, each as an ink for a mark, a state word or a count. They were
      the theme's success and danger inks first, and those are tuned to sit
      quietly in a sentence: a state and a +/− count read weak in them beside
      the same request on the host (maintainer request, 2026-11-16). Mono
@@ -71,11 +71,6 @@
   --oct-pr-merged: light-dark(#8250df, #a371f7);
   --oct-pr-closed: light-dark(#cf222e, #f85149);
   --oct-pr-draft: light-dark(#59636e, #9198a1);
-  --oct-pr-open-fill: light-dark(#1f883d, #238636);
-  --oct-pr-merged-fill: light-dark(#8250df, #8957e5);
-  --oct-pr-closed-fill: light-dark(#cf222e, #da3633);
-  --oct-pr-draft-fill: light-dark(#59636e, #6e7681);
-  --oct-pr-on-fill: #ffffff;
   --oct-link: light-dark(#0969da, #4493f8);
 
   /* ── tints ──
@@ -87,10 +82,6 @@
   --oct-success-soft: light-dark(
     color-mix(in oklab, var(--oct-success) 24%, transparent),
     color-mix(in oklab, var(--oct-success) 18%, transparent)
-  );
-  --oct-warn-soft: light-dark(
-    color-mix(in oklab, var(--oct-warn) 30%, transparent),
-    color-mix(in oklab, var(--oct-warn) 15%, transparent)
   );
   --oct-danger-soft: light-dark(
     color-mix(in oklab, var(--oct-danger) 22%, transparent),
@@ -154,6 +145,20 @@
   --oct-text-2xl: round(calc(26 * var(--oct-text-step)), 1px);
   --oct-text-3xl: round(calc(36 * var(--oct-text-step)), 1px);
   --oct-text-4xl: round(calc(72 * var(--oct-text-step)), 1px);
+  /* Three roles for chrome text, so Environment, the sidebar and Settings
+     size the same kind of text one way. They had a section head at 12, 13
+     and 15px, and a row label at 14 or 15px, depending on the surface.
+     - section head: 12px at the default, weight 500, the meta ink
+       (`--oct-meta`);
+     - row label: 14px, weight 400, the reading ink (`--oct-fg`);
+     - meta: 13px, weight 400, the meta ink.
+     Each is a size only: an ink is named where it is used, because a float
+     re-bases `--oct-meta` on its own fill and a token resolved here would not
+     follow it. Reading text (replies, documents) and titles keep their own
+     sizes. */
+  --oct-type-section-head: var(--oct-text-2xs);
+  --oct-type-row-label: var(--oct-text-detail);
+  --oct-type-meta: var(--oct-text-xs);
   --oct-fs-h1: clamp(56px, 11vw, 132px);
   --oct-fs-h2: clamp(30px, 3.6vw, 44px);
 
@@ -612,18 +617,18 @@ p {
 }
 
 /* A filled accent control inverts the edge so it stays visible on its own
-   fill: the primary button, a checked switch, a checked checkbox. Declared
-   here rather than in the recipes because the global rule above is unlayered
-   and would otherwise win over a Tailwind focus utility. */
-[data-slot="button"][data-variant="default"]:focus-visible,
+   fill: a checked checkbox. Declared here rather than in the recipes because
+   the global rule above is unlayered and would otherwise win over a Tailwind
+   focus utility. */
 .octant-checkbox:checked:focus-visible {
   outline-color: var(--oct-focus-edge-on-accent);
 }
 /* A control filled with the primary text colour or primary track is the other
-   place the edge lands on its own ink (a composer's send, a checked switch).
-   There it is drawn in the page colour the control's glyph already uses. */
+   place the edge lands on its own ink (the primary button, a composer's send,
+   a checked switch). There it is drawn in the page colour the control's glyph
+   already uses. */
 [data-slot="switch"][data-checked]:focus-visible,
-[data-slot="button"][data-variant="solid"]:focus-visible {
+.octant-button-ink:focus-visible {
   outline-color: color-mix(in srgb, var(--octant-workspace) 62%, transparent);
 }
 
@@ -920,10 +925,7 @@ html {
 :root[data-octant-style="mono"] {
   --oct-pr-open: var(--oct-fg-2);
   --oct-pr-merged: var(--oct-fg-2);
-  --oct-pr-open-fill: var(--oct-fill-2);
-  --oct-pr-merged-fill: var(--oct-fill-2);
-  --oct-pr-draft-fill: var(--oct-fill-2);
-  --oct-pr-on-fill: var(--oct-fg);
+  --oct-in-progress: var(--oct-fg-2);
   --oct-link: var(--oct-fg);
 }
 
@@ -1143,8 +1145,8 @@ html {
   border-color: color-mix(in oklab, var(--oct-success-fg) 30%, transparent);
 }
 .badge-warn {
-  color: var(--oct-warn-fg);
-  border-color: color-mix(in oklab, var(--oct-warn-fg) 30%, transparent);
+  color: var(--octant-warning-text);
+  border-color: var(--oct-hairline);
 }
 .badge-danger {
   color: var(--oct-danger-fg);
@@ -1156,11 +1158,11 @@ html {
 }
 
 /* ─── callout ───────────────────────────────────────────────────────────
-   A notice is a small floating glass card, not a tinted box: the float's fill
-   (frosted in a browser, the dense one with no blur in the desktop app), the float's corner, one faint hairline and a compact 8px by 12px
-   inside. Its tone is a 16px icon on a small round dot of that tone at 20% and
-   nothing else: no tinted fill and no coloured edge, for any tone, so a warning
-   or an error reads as part of the interface and not as a generic alert box.
+   A notice is the in-page card (`.octant-card`, components.css), not a tinted
+   box, with a compact 8px by 12px inside. Its tone is its 16px icon in the
+   tone's ink and nothing else: no tinted fill, no coloured edge and no filled
+   dot behind the icon, for any tone, so a warning or an error reads as part
+   of the interface and not as a generic alert box.
    The words are the primary ink; a second part (a reset time) is secondary.
    The action is a small secondary button at the trailing edge. A notice above
    the composer and one inside a thread are this same card; only those two also
@@ -1172,13 +1174,6 @@ html {
   align-items: center;
   gap: var(--oct-space-2) var(--oct-space-3);
   padding: var(--oct-space-2) var(--oct-space-3);
-  border: 0;
-  border-radius: var(--oct-radius-lg);
-  background: var(--octant-float-glass);
-  backdrop-filter: var(--octant-float-blur);
-  -webkit-backdrop-filter: var(--octant-float-blur);
-  outline: 1px solid var(--oct-border-faint);
-  outline-offset: -1px;
   color: var(--oct-fg);
   font-size: var(--oct-text-detail);
 }
@@ -1197,16 +1192,12 @@ html {
   gap: var(--oct-space-1);
   margin-inline-start: auto;
 }
-/* The tone's icon: 16px on a 24px round dot of the tone at 20%. A neutral
-   notice states a fact, so its dot is the neutral ink; only a tone that means
-   something takes its text role, and the icon shape pairs with the hue so the
-   colour is never the only signal. */
+/* The tone's icon, in the tone's ink. A neutral notice states a fact, so its
+   icon is the neutral ink; only a tone that means something takes its text
+   role, and the icon shape pairs with the hue so the colour is never the only
+   signal. */
 .callout > svg {
-  box-sizing: content-box;
   flex: 0 0 auto;
-  padding: var(--oct-space-1);
-  border-radius: var(--oct-radius-pill);
-  background: color-mix(in oklab, var(--callout-tone) 20%, transparent);
   color: var(--callout-tone);
 }
 .callout .callout-title {
@@ -1225,31 +1216,21 @@ html {
 }
 .callout-warn,
 .callout[data-tone="warning"] {
-  --callout-tone: var(--oct-warn-fg);
+  --callout-tone: var(--oct-fg-strong);
 }
 .callout-danger,
 .callout[data-tone="danger"] {
   --callout-tone: var(--oct-danger-fg);
 }
 /* The row layout is a notice inside a panel: one quiet line at the panel's own
-   inset. The icon is the tone's ink with no dot, the sentence is the secondary
+   inset, not a card. The icon is the tone's ink, the sentence is the secondary
    ink, and the action sits after the words, wrapping under them when there is
    no room, so nothing in it can overlap at any panel width. */
 .callout--row {
   gap: var(--oct-space-1) var(--oct-space-2);
   padding: var(--oct-space-2) var(--oct-space-3);
-  border-radius: 0;
-  background: transparent;
-  backdrop-filter: none;
-  -webkit-backdrop-filter: none;
-  outline: 0;
   color: var(--oct-fg-2);
   align-items: flex-start;
-}
-.callout--row > svg {
-  padding: 0;
-  border-radius: 0;
-  background: none;
 }
 .callout--row .callout__actions {
   margin-inline-start: 0;
@@ -1787,8 +1768,8 @@ input.switch:checked::after {
   gap: var(--oct-space-2);
   padding: var(--oct-space-2) var(--oct-space-3);
   border-bottom: 1px solid var(--oct-border);
-  background: var(--oct-warn-soft);
-  color: var(--oct-warn-fg);
+  background: var(--oct-fg-soft);
+  color: var(--oct-fg);
   font-family: var(--oct-font-mono);
   font-size: var(--oct-text-xs);
 }
@@ -2257,7 +2238,7 @@ input.switch:checked::after {
 }
 
 .octant-status-dot[data-tone="warning"] {
-  background: var(--oct-warn);
+  background: var(--octant-warning-text);
 }
 
 .octant-status-dot[data-tone="danger"] {
@@ -2358,6 +2339,11 @@ html[data-octant-reduced-motion="true"] .octant-status-dot[data-live="true"] {
     0 8px 20px -10px color-mix(in srgb, var(--octant-scrim) 40%, transparent);
   font-size: var(--oct-text-sm);
   line-height: 1.25;
+}
+/* A tooltip whose words wrap is a tooltip card: the large corner a card
+   wears, where a one-line label keeps the small one. */
+.octant-tooltip[data-wrapped="true"] {
+  border-radius: var(--oct-radius-lg);
 }
 /* A key cap after the label: quieter than the words, with no fill so it is
    not a second button. */
@@ -2522,7 +2508,7 @@ html[data-octant-reduced-motion="true"] .octant-status-dot[data-live="true"] {
   color: var(--oct-success-fg);
 }
 .toast[data-tone="warning"] .toast__icon {
-  color: var(--oct-warn-fg);
+  color: var(--oct-fg-strong);
 }
 .toast[data-tone="danger"] .toast__icon {
   color: var(--oct-danger-fg);
@@ -2935,11 +2921,11 @@ html[data-octant-reduced-motion="true"] .octant-status-dot[data-live="true"] {
   left: 0;
   width: 2px;
   border-radius: 1px;
-  background: var(--oct-warn-fg);
+  background: var(--oct-meta);
 }
 .approval-row > svg {
   flex: 0 0 auto;
-  color: var(--oct-warn-fg);
+  color: var(--oct-meta);
 }
 .approval-row__text {
   flex: 1 1 240px;
@@ -3503,7 +3489,7 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
   color: var(--oct-success-fg);
 }
 .board-card-facts .fact.warn {
-  color: var(--oct-warn-fg);
+  color: var(--oct-fg-strong);
 }
 .board-card-facts .fact.bad {
   color: var(--oct-danger-fg);
@@ -3529,10 +3515,10 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
   max-width: 100%;
   min-width: 0;
   padding: var(--oct-space-1) var(--oct-space-2);
-  border: 1px solid color-mix(in oklab, var(--oct-warn-fg) 32%, transparent);
+  border: 1px solid var(--oct-hairline);
   border-radius: var(--oct-radius-sm);
   background: transparent;
-  color: var(--oct-warn-fg);
+  color: var(--oct-fg-strong);
   font-family: var(--oct-font-transcript);
   font-size: var(--oct-text-xs);
   line-height: 1.3;
@@ -3724,7 +3710,7 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
   color: var(--oct-danger-fg);
 }
 .check-row.is-pending .icon {
-  color: var(--oct-warn-fg);
+  color: var(--oct-in-progress);
 }
 .check-row.is-unknown .icon {
   color: var(--oct-meta);
@@ -3782,8 +3768,8 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
   color: var(--oct-danger-fg);
 }
 .sev-med {
-  background: var(--oct-warn-soft);
-  color: var(--oct-warn-fg);
+  background: var(--oct-fg-soft);
+  color: var(--oct-fg-strong);
 }
 .sev-low {
   background: var(--oct-fg-soft);
@@ -4224,12 +4210,12 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
      between them, or the label reads as one more row. */
   margin-top: var(--oct-space-5);
   padding: 0 var(--oct-nav-inset);
-  /* Every section label in the sidebar is a navigation group label: the
-     role's size and weight, so a Project section and an activity group read
-     as the same kind of caption. */
+  /* Every section label in the sidebar is the section head role: its size
+     and weight, so a Project section and an activity group read as the same
+     kind of caption. */
   font-family: var(--oct-font-display);
-  font-size: var(--oct-text-xs);
-  font-weight: var(--oct-weight-regular);
+  font-size: var(--oct-type-section-head);
+  font-weight: var(--oct-weight-medium);
   letter-spacing: 0;
   color: var(--oct-meta);
   text-transform: none;
@@ -5213,7 +5199,7 @@ html[data-octant-reduced-motion="true"] .composer-field__actions button[data-var
 .composer-row
   .code-composer-choice__trigger[data-mode="full-access"]
   .code-composer-choice__word[data-sandboxed="true"] {
-  color: var(--oct-warn-fg);
+  color: var(--oct-fg-strong);
 }
 .composer-row .code-composer-choice__trigger[data-mode="full-access"] > svg {
   color: var(--oct-danger-fg);
@@ -5491,6 +5477,9 @@ html[data-octant-reduced-motion="true"] .composer-field__actions button[data-var
 .thread-column > .callout {
   gap: var(--oct-space-2) var(--oct-space-3);
   padding: var(--oct-space-3) var(--oct-space-4);
+  /* The in-page card's fill, frosted as the composer under it is. */
+  backdrop-filter: var(--octant-float-blur);
+  -webkit-backdrop-filter: var(--octant-float-blur);
   /* A notice is a floating card, so its top edge catches the light under
      Glass like every other float's (the rim slot is empty elsewhere). */
   box-shadow: var(--octant-float-rim), var(--oct-shadow-float);
@@ -5593,7 +5582,7 @@ html[data-octant-reduced-motion="true"] .callout {
   flex: 0 0 auto;
 }
 .thread-info__attention {
-  color: var(--oct-warn-fg);
+  color: var(--octant-warning-text);
 }
 /* The panel is the menu every other control in the line opens: the same
    edge, corner, inset and row. As a padded card of loose text links it read
@@ -7062,7 +7051,7 @@ html[data-octant-reduced-motion="true"] .callout {
   color: var(--oct-fg);
 }
 .zen-timer[data-status="running"] .zen-timer-clock {
-  color: var(--oct-accent-fg);
+  color: var(--oct-in-progress);
 }
 .zen-timer[data-status="completed"] .zen-timer-clock {
   color: var(--oct-success-fg);
@@ -7449,7 +7438,7 @@ html[data-octant-desktop-window="true"]
    to a run — the model that answered was not the model that was asked
    for — so it is marked, not merely recorded */
 .run-route.is-fallback {
-  color: var(--oct-warn-fg);
+  color: var(--oct-meta);
 }
 /* pinned to the first row so a recovery note underneath cannot push the
    status badge out of line with the task it belongs to */
@@ -7469,8 +7458,8 @@ html[data-octant-desktop-window="true"]
   gap: var(--oct-space-1);
   padding: 2px var(--oct-space-2);
   border-radius: var(--oct-radius-sm);
-  background: var(--oct-warn-soft);
-  color: var(--oct-warn-fg);
+  background: var(--oct-fg-soft);
+  color: var(--oct-fg);
   font-family: var(--oct-font-mono);
   font-size: var(--oct-text-xs);
 }
@@ -7486,7 +7475,7 @@ html[data-octant-desktop-window="true"]
 }
 /* Tint stale rows while the stream is re-establishing. */
 .runtree.is-reconnecting {
-  background: var(--oct-warn-soft);
+  background: var(--oct-fg-soft);
 }
 
 /* ══════════════════════════════════════════════════════════════════════
@@ -7777,7 +7766,7 @@ html[data-octant-desktop-window="true"]
 /* an action that is waiting on the user. It stops the log visually,
    which is the point: nothing after it has happened yet. */
 .actlog li.is-blocked {
-  color: var(--oct-warn-fg);
+  color: var(--octant-warning-text);
 }
 .actlog li.is-blocked .actlog-act {
   color: inherit;
@@ -7872,7 +7861,7 @@ html[data-octant-desktop-window="true"]
   height: 12px;
 }
 .gitgroup .is-dirty {
-  color: var(--oct-warn-fg);
+  color: var(--oct-meta);
 }
 
 /* provider discovery. Each row is a candidate the app found, not one the
@@ -8014,7 +8003,7 @@ html[data-octant-desktop-window="true"]
    scope of what is being granted is stated in words next to the choice,
    since "allow" alone does not say for how long. */
 .approval {
-  border: 1px solid var(--oct-warn-fg);
+  border: 1px solid var(--oct-hairline);
   border-radius: var(--oct-radius-md);
   background: var(--oct-surface);
   overflow: hidden;
@@ -8024,8 +8013,8 @@ html[data-octant-desktop-window="true"]
   align-items: center;
   gap: var(--oct-space-2);
   padding: var(--oct-space-3) var(--oct-space-4);
-  background: var(--oct-warn-soft);
-  color: var(--oct-warn-fg);
+  background: var(--oct-fg-soft);
+  color: var(--oct-meta);
   font-family: var(--oct-font-display);
   font-size: var(--oct-text-sm);
 }
@@ -8074,13 +8063,13 @@ html[data-octant-desktop-window="true"]
    put the accent — the thing the eye lands on — on the irreversible
    choice. */
 .approval-allow {
-  border-color: var(--oct-warn-fg);
-  color: var(--oct-warn-fg);
+  border-color: var(--octant-border-strong);
+  color: var(--oct-fg-strong);
 }
 .approval-allow:hover {
-  background: var(--oct-warn-soft);
-  border-color: var(--oct-warn-fg);
-  color: var(--oct-warn-fg);
+  background: var(--oct-fg-soft);
+  border-color: var(--octant-border-strong);
+  color: var(--oct-fg-strong);
 }
 /* what happened, once it is decided */
 .approval[data-decision] {
@@ -8143,7 +8132,7 @@ html[data-octant-desktop-window="true"]
 }
 .ctxbar[data-health="watch"] .ctxbar-health,
 .ctxbar[data-health="optimizing"] .ctxbar-health {
-  color: var(--oct-warn-fg);
+  color: var(--oct-fg-strong);
 }
 .ctxbar[data-health="action-needed"] .ctxbar-health,
 .ctxbar[data-health="blocked"] .ctxbar-health,
@@ -8215,7 +8204,7 @@ html[data-octant-desktop-window="true"]
 /* an entry the app could not measure. Shown rather than assumed to be
    zero, because an unmeasured entry is exactly what overruns a budget. */
 .ctxlist .ctx-tokens.is-unknown {
-  color: var(--oct-warn-fg);
+  color: var(--oct-meta);
 }
 /* state is a posture, not an error: summarized and referenced are the
    system working, so they sit at meta weight and do not raise alarm */
@@ -8669,9 +8658,11 @@ html[data-octant-desktop-window="true"]
 .setrow:first-child {
   border-top: 0;
 }
+/* The row label role. This copy loads after settings.css and had kept a
+   Settings label at 15px medium while the role said 14px regular. */
 .setrow-label {
-  font-size: var(--oct-text-sm);
-  font-weight: var(--oct-weight-medium);
+  font-size: var(--oct-type-row-label);
+  font-weight: var(--oct-weight-regular);
   color: var(--oct-fg);
 }
 .setrow-hint {
@@ -8837,10 +8828,10 @@ html[data-octant-desktop-window="true"]
   opacity: 1;
 }
 .prov-state[data-tone="warn"] {
-  color: var(--oct-warn-fg);
+  color: var(--octant-warning-text);
 }
 .prov-state[data-tone="warn"]::before {
-  background: var(--oct-warn-fg);
+  background: var(--octant-warning-text);
   opacity: 0.9;
 }
 .prov-state[data-tone="danger"] {
@@ -9019,7 +9010,7 @@ html[data-octant-desktop-window="true"]
   border-color: var(--oct-muted);
 }
 .goal[data-status="budget-limited"] {
-  border-color: var(--oct-warn-fg);
+  border-color: var(--octant-border-strong);
 }
 .goal[data-status="complete"] {
   border-color: var(--oct-success-fg);
@@ -9145,7 +9136,7 @@ html[data-octant-desktop-window="true"]
   font-size: var(--oct-text-sm);
 }
 .limit[data-health="warn"] .limit-value {
-  color: var(--oct-warn-fg);
+  color: var(--oct-fg-strong);
 }
 .limit[data-health="over"] .limit-value {
   color: var(--oct-danger-fg);
@@ -9650,10 +9641,10 @@ html[data-octant-desktop-window="true"]
   background: var(--oct-meta);
 }
 .mrow[data-status="waiting"] .mrow-dot {
-  background: var(--oct-warn-fg);
+  background: var(--oct-meta);
 }
 .mrow[data-status="running"] .mrow-dot {
-  background: var(--oct-accent);
+  background: var(--oct-in-progress);
 }
 .mrow-body {
   flex: 1;
@@ -10110,7 +10101,7 @@ html[data-octant-desktop-window="true"]
   font-size: var(--oct-text-base);
 }
 .deferral-head > .icon {
-  color: var(--oct-warn-fg);
+  color: var(--oct-meta);
 }
 .deferral-body {
   margin: 0 0 var(--oct-space-3);

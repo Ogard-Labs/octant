@@ -17,11 +17,10 @@ function toneOf(lifecycle: AutomationRunLifecycle | undefined): HomeListTone {
       return "negative";
     case "running":
     case "dispatching":
-    case "queued":
-      return "running";
-    case "waiting":
+      return "progress";
+    // Confirming a run waits on the person; a run that waits on anything else does not.
     case "awaiting-confirmation":
-      return "warning";
+      return "held";
     case "completed":
       return "positive";
     default:

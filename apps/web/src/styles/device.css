@@ -202,7 +202,7 @@
 }
 
 .device-line--approval .device-line__mark {
-  color: var(--oct-warn-fg);
+  color: var(--octant-warning-text);
 }
 
 .device-line--error .device-line__mark {

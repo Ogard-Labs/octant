@@ -58,7 +58,7 @@
 .project-threads__empty {
   margin: 0;
   color: var(--octant-text-muted);
-  font-size: var(--oct-text-detail);
+  font-size: var(--oct-type-meta);
   line-height: 1.45;
 }
 
@@ -239,8 +239,8 @@
 .project-section > .sidebar-section {
   color: var(--octant-text-muted);
   font-family: var(--oct-font-display);
-  font-size: var(--oct-text-xs);
-  font-weight: var(--oct-weight-regular);
+  font-size: var(--oct-type-section-head);
+  font-weight: var(--oct-weight-medium);
   letter-spacing: 0;
   text-transform: none;
 }
@@ -954,7 +954,7 @@
 .project-dialog__status {
   min-height: 17px;
   margin: var(--oct-space-2) 0 0 !important;
-  color: var(--oct-warn-fg) !important;
+  color: var(--oct-fg) !important;
   font-size: var(--oct-text-xs);
 }
 

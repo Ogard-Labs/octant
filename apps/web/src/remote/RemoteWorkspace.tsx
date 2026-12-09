@@ -38,7 +38,7 @@ import { RemoteCodeThreadStart, RemoteWorkThreadStart } from "./RemoteThreadStar
 import { HostProviderAccountsContext } from "../providers/hostProviderAccounts";
 import { ThreadNativeSetupProvider } from "../providers/ThreadNativeSetupControl";
 import { useProviderController } from "../providers/useProviderController";
-import { OctantBadge } from "../ui/base/OctantBadge";
+import { OctantStatusChip } from "../ui/base/OctantStatusChip";
 import { OctantButton } from "../ui/base/OctantButton";
 import "../styles/machine-connections-map.css";
 import { OctantDialog } from "../ui/base/OctantDialog";
@@ -935,7 +935,7 @@ export function RemoteCodeSurface(props: RemoteCodeSurfaceProps) {
           {watchingActiveThread ? (
             <div className="watching-thread-bar" data-testid="watching-thread-bar" role="status">
               <div className="watching-thread-bar__copy">
-                <OctantBadge variant="outline">Watching</OctantBadge>
+                <OctantStatusChip tone="neutral">Watching</OctantStatusChip>
                 <span>
                   Read-only on {props.hostName ?? "this computer"}. Connect directly to reply,
                   answer approvals, or stop turns.

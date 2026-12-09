@@ -10,6 +10,7 @@ export function boardRowOf(
     id: row.id,
     glyph: row.glyph,
     tone: row.tone,
+    ...(row.pullRequestState === undefined ? {} : { pullRequestState: row.pullRequestState }),
     label: row.label,
     title: row.title,
     meta: row.meta,

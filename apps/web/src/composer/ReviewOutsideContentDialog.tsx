@@ -153,7 +153,7 @@ export function ReviewOutsideContentDialog(
           ref={cancel}
           size="sm"
           type="button"
-          variant="ghost"
+          variant="outline"
         >
           Cancel
         </OctantButton>

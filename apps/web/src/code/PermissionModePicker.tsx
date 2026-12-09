@@ -458,7 +458,7 @@ export function PermissionModePicker(props: PermissionModePickerProps) {
                       icon={<OptionIcon aria-hidden="true" size={16} />}
                       key={option.id}
                       label={option.label}
-                      tone={option.id === "full-access" ? "warning" : "default"}
+                      tone={option.id === "full-access" ? "risk" : "default"}
                       value={option.id}
                     />
                   );

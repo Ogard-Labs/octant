@@ -907,17 +907,21 @@ describe("the public-block visual language", () => {
     expect(group).toMatch(/display:\s*grid/);
     expect(group).toMatch(/margin-bottom:\s*var\(--oct-space-2\)/);
     expect(css).toMatch(/\.composer-notices:empty\s*\{\s*display:\s*none/);
-    // The float's fill and blur, its corner, a faint hairline and compact padding.
-    expect(card).toMatch(/background:\s*var\(--octant-float-glass\)/);
-    expect(card).toMatch(/backdrop-filter:\s*var\(--octant-float-blur\)/);
-    expect(card).toMatch(/border-radius:\s*var\(--oct-radius-lg\)/);
-    expect(card).toMatch(/outline:\s*1px solid var\(--oct-border-faint\)/);
+    // A notice is the in-page card (its paint is `.octant-card`, which the
+    // notice wears), with compact padding and no paint of its own. Above the
+    // composer it is frosted as the composer is.
+    expect(readFileSync(join(webRoot, "ui/base/OctantAlert.tsx"), "utf8")).toContain(
+      '"callout--row" : "octant-card"',
+    );
+    expect(card).not.toMatch(/background|outline|border-radius|box-shadow/);
     expect(card).toMatch(/padding:\s*var\(--oct-space-2\) var\(--oct-space-3\)/);
     expect(card).toMatch(/flex-wrap:\s*wrap/);
-    // The card stays neutral; its tone is the icon in the full tone on a 20% dot.
-    expect(/\n\.callout > svg\s*\{([^}]*)\}/.exec(css)?.[1] ?? "").toMatch(
-      /background:\s*color-mix\(in oklab, var\(--callout-tone\) 20%, transparent\)[^}]*color:\s*var\(--callout-tone\)/,
-    );
+    expect(floating).toMatch(/backdrop-filter:\s*var\(--octant-float-blur\)/);
+    // The card stays neutral; its tone is the icon in the tone's ink, with no
+    // filled dot behind it.
+    const icon = /\n\.callout > svg\s*\{([^}]*)\}/.exec(css)?.[1] ?? "";
+    expect(icon).toMatch(/color:\s*var\(--callout-tone\)/);
+    expect(icon).not.toMatch(/background|border-radius/);
     // One soft float shadow after the float's rim slot (lit only under Glass),
     // and a short rise on entry (200ms), none under reduced motion.
     // As wide as the box, at the family's inset, the tone's icon on its tile.
@@ -973,15 +977,16 @@ describe("the public-block visual language", () => {
     expect(css).toMatch(/\.thread-composer__surface > \.composer-row\s*\{/);
   });
 
-  it("draws the outside-content mark as a bordered warning pill in the row and a meta row in Environment, with the warning ink only while it has effect", () => {
+  it("draws the outside-content mark as a neutral bordered pill in the row and a meta row in Environment, with the strong ink only while it has effect and no amber", () => {
     const css = readFileSync(join(webRoot, "composer/outside-content-notice.css"), "utf8");
-    expect(css).toMatch(/\.outside-content-mark__icon\s*\{[^}]*color:\s*var\(--oct-warn-fg\)/);
+    expect(css).toMatch(/\.outside-content-mark__icon\s*\{[^}]*color:\s*var\(--oct-fg-strong\)/);
     expect(css).toMatch(
-      /\.composer-row \.outside-content-mark,\s*\.outside-content-mark\s*\{[^}]*border:\s*1px solid color-mix\(in oklab, var\(--oct-warn-fg\)/,
+      /\.composer-row \.outside-content-mark,\s*\.outside-content-mark\s*\{[^}]*border:\s*1px solid var\(--oct-hairline\)/,
     );
     expect(css).toMatch(/\.outside-content-row\s*\{[^}]*color:\s*var\(--oct-meta\)/);
+    expect(css).not.toMatch(/--octant-warning|--oct-held/);
     expect(css).toMatch(
-      /\.outside-content-row\[data-effective="true"\] \.outside-content-row__icon\s*\{[^}]*color:\s*var\(--oct-warn-fg\)/,
+      /\.outside-content-row\[data-effective="true"\] \.outside-content-row__icon\s*\{[^}]*color:\s*var\(--oct-fg-strong\)/,
     );
   });
 
@@ -1037,13 +1042,22 @@ describe("the public-block visual language", () => {
     // A control filled with the accent inverts the edge, or it draws the edge
     // in the colour it is already painted with.
     expect(withoutComments).toMatch(
-      /\[data-slot="button"\]\[data-variant="default"\]:focus-visible[^{]*\{[^}]*--oct-focus-edge-on-accent/,
+      /\.octant-checkbox:checked:focus-visible[^{]*\{[^}]*--oct-focus-edge-on-accent/,
     );
-    // A control filled with the primary text colour would do the same, so it
-    // draws the edge in the page colour.
+    // The primary button is filled with the strong text colour, as the
+    // composer's send is, so both draw the edge in the page colour. The rule
+    // reads a class the recipe carries, so a menu trigger wearing the
+    // button's classes gets the same edge: matched by the button's variant
+    // attribute alone, the Merge chevron's edge was ink on its own ink fill.
     expect(withoutComments).toMatch(
-      /\[data-slot="button"\]\[data-variant="solid"\]:focus-visible\s*\{[^}]*outline-color:[^;]*--octant-workspace/,
+      /\.octant-button-ink:focus-visible\s*\{[^}]*outline-color:[^;]*--octant-workspace/,
     );
+    const buttonRecipe = readFileSync(join(webRoot, "ui", "shadcn", "button.tsx"), "utf8");
+    for (const variant of ["default", "solid"]) {
+      expect(buttonRecipe).toMatch(
+        new RegExp(`${variant}:\\s*"octant-button-ink bg-\\(--oct-fg-strong\\) text-background`),
+      );
+    }
 
     // A feature stylesheet may move the edge (an inline link, a drawn mark)
     // but may not suppress it, colour it, or draw a second ring of its own.
@@ -1454,8 +1468,8 @@ describe("the public-block visual language", () => {
     const sectionLabel = system.match(/(?:^|\n)\.setnav-section\s*\{[^}]+\}/)?.[0] ?? "";
     const hint = settings.match(/\.setrow-hint\s*\{[^}]+\}/)?.[0] ?? "";
 
-    expect(groupRole).toMatch(/font-size:\s*var\(--oct-text-xs\)/);
-    expect(groupRole).toMatch(/font-weight:\s*var\(--oct-weight-regular\)/);
+    expect(groupRole).toMatch(/font-size:\s*var\(--oct-type-section-head\)/);
+    expect(groupRole).toMatch(/font-weight:\s*var\(--oct-weight-medium\)/);
     expect(groupRole).not.toMatch(/letter-spacing/);
     expect(sectionLabel).not.toMatch(/font-size|font-weight|letter-spacing/);
     expect(readFileSync(join(webRoot, "shell/SettingsNavigation.tsx"), "utf8")).toContain(
@@ -1477,7 +1491,7 @@ describe("the public-block visual language", () => {
     expect(settings).not.toMatch(
       /\.settings-navigation__group \+ \.settings-navigation__group\s*\{[^}]*border-top/,
     );
-    expect(hint).toMatch(/font-size:\s*var\(--oct-text-xs\)/);
+    expect(hint).toMatch(/font-size:\s*var\(--oct-type-meta\)/);
     expect(hint).toMatch(/color:\s*var\(--oct-meta\)/);
   });
 
@@ -1685,12 +1699,12 @@ describe("the public-block visual language", () => {
       }
     });
 
-    it("keeps the context ring monochrome while healthy, amber on warning, and red when nearly full or exhausted", () => {
+    it("keeps the context ring monochrome while healthy, the strong ink on warning, and red when nearly full or exhausted", () => {
       expect(css).toMatch(
         /\.composer-context-meter \{\s*--composer-context-meter-ink: var\(--oct-meta\)/,
       );
       expect(css).toMatch(
-        /\.composer-context-meter\[data-limit-alert="warning"\] \{\s*--composer-context-meter-ink: var\(--oct-warn-fg\)/,
+        /\.composer-context-meter\[data-limit-alert="warning"\] \{\s*--composer-context-meter-ink: var\(--oct-fg-strong\)/,
       );
       expect(css).toMatch(
         /\.composer-context-meter\[data-fill="high"\],\s*\.composer-context-meter\[data-limit-alert="exhausted"\] \{\s*--composer-context-meter-ink: var\(--oct-danger-fg\)/,
@@ -2289,5 +2303,65 @@ describe("shared recipes against the global stylesheets", () => {
       /\.zen-appearance__upload:has\(:focus-visible\) \.zen-appearance__thumb \{\s*outline: 2px solid var\(--oct-focus-edge\);/,
     );
     expect(zen).not.toMatch(/\.zen-appearance__upload:focus-within/);
+  });
+  it("never dismisses a dialog or sheet with a ghost button: the way out is outlined", () => {
+    // About a dozen dialogs drew Cancel or Close as a ghost beside a filled
+    // primary, so the way out read as plain text next to the one action.
+    const dismissWords =
+      /^(?:Cancel|Close|Hide|Not now|Keep it in the library|\{[^}]*(?:"Cancel"|"Close"|"Hide")[^}]*\})$/;
+    const offenders: Array<string> = [];
+    for (const file of sourceFiles(webRoot, ".tsx")) {
+      if (file.endsWith(".test.tsx")) continue;
+      const source = readFileSync(file, "utf8");
+      if (!/<(?:OctantDialog|OctantSheet|OctantConfirmDialog)\b/.test(source)) continue;
+      for (const button of source.matchAll(/<OctantButton\b([^>]*?)>([\s\S]*?)<\/OctantButton>/g)) {
+        const words = (button[2] ?? "").replace(/\s+/g, " ").trim();
+        if (/variant="ghost"/.test(button[1] ?? "") && dismissWords.test(words)) {
+          offenders.push(`${relative(webRoot, file)}: ${words}`);
+        }
+      }
+    }
+    expect(offenders).toEqual([]);
+  });
+
+  it("draws every in-page card from the one card recipe, with no shadow, rail or corner of its own", () => {
+    const strip = (css: string) => css.replace(/\/\*[\s\S]*?\*\//g, "");
+    const components = strip(readFileSync(join(webRoot, "styles/components.css"), "utf8"));
+    const recipe = /(?:^|\n)\.octant-card \{([^}]*)\}/.exec(components)?.[1] ?? "";
+    expect(recipe).toMatch(/background:\s*var\(--octant-float-glass\);/);
+    expect(recipe).toMatch(/outline:\s*1px solid var\(--oct-hairline\);/);
+    expect(recipe).toMatch(/outline-offset:\s*-1px;/);
+    expect(recipe).toMatch(/border:\s*0;/);
+    expect(recipe).toMatch(/border-radius:\s*var\(--oct-radius-lg\);/);
+    expect(recipe).toMatch(/box-shadow:\s*none;/);
+    expect(components).toMatch(
+      /html\[data-octant-increased-contrast="true"\] \.octant-card \{\s*outline-color:\s*var\(--octant-border-strong\);/,
+    );
+    // Each card wears the recipe in its markup ...
+    for (const [file, mark] of [
+      ["home/board/HomeTile.tsx", 'className="home-tile octant-card"'],
+      ["ui/base/OctantAlert.tsx", '"callout--row" : "octant-card"'],
+      ["code/ProjectPullRequestPage.tsx", "code-pr-review__merge-confirmation octant-card"],
+      ["code/ProjectPullRequestReviewPane.tsx", "code-pr-review__merge-confirmation octant-card"],
+      ["environment/threadMove/ThreadMoveFrozenBar.tsx", "thread-move-frozen__surface octant-card"],
+      ["ui/shadcn/card.tsx", 'default: "octant-card"'],
+    ] as const) {
+      expect(readFileSync(join(webRoot, file), "utf8"), file).toContain(mark);
+    }
+    // ... and its own rule lays it out without repainting it.
+    for (const [file, selector] of [
+      ["styles/surface.css", ".home-tile"],
+      ["styles/octant.css", ".callout"],
+      ["code/project-pull-request-review.css", ".code-pr-review__merge-confirmation"],
+      ["styles/environment.css", ".thread-move-frozen__surface"],
+    ] as const) {
+      const css = strip(readFileSync(join(webRoot, file), "utf8"));
+      const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      const rule = new RegExp(`(?:^|\\n)${escaped} \\{([^}]*)\\}`).exec(css)?.[1];
+      expect(rule, `${file} ${selector}`).toBeDefined();
+      expect(rule, `${file} ${selector}`).not.toMatch(
+        /background|box-shadow|border-radius|outline|border(?:-left|-inline-start)?:/,
+      );
+    }
   });
 });

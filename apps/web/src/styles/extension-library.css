@@ -195,7 +195,7 @@
 }
 
 .library__row[data-attention="true"] .library__row-source {
-  color: var(--oct-warn-fg);
+  color: var(--octant-warning-text);
 }
 
 .library__row-foot {
@@ -318,8 +318,8 @@ html[data-octant-reduced-motion="true"] .library__row--skeleton {
 }
 
 .library__authority[data-level="high"] .library__dot[data-on="true"] {
-  background: var(--oct-warn-fg);
-  border-color: var(--oct-warn-fg);
+  background: var(--oct-fg-strong);
+  border-color: var(--oct-fg-strong);
 }
 
 .library__empty {

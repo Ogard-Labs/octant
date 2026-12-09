@@ -6,6 +6,7 @@ import {
   type CanvasDesignBlock,
 } from "@octant/contracts/canvas";
 import {
+  DESIGN_FRAME_THEME_TOKEN_SOURCES,
   launchDeckExampleBlock,
   onboardingFlowExampleBlock,
   searchSpecExampleBlock,
@@ -254,6 +255,8 @@ afterEach(() => {
   const root = document.documentElement;
   delete root.dataset.octantThemeMode;
   root.style.removeProperty("--oct-fg");
+  root.style.removeProperty("--octant-warning-text");
+  root.style.removeProperty("--octant-warning-surface");
 });
 
 describe("design block", () => {
@@ -730,6 +733,26 @@ describe("design block", () => {
         }
       }
       cleanup();
+    }
+  });
+
+  it("draws a workspace-themed frame in the person's warning colour, not the default theme's", () => {
+    const root = document.documentElement;
+    root.style.setProperty("--octant-warning-text", "rgb(1, 2, 3)");
+    root.style.setProperty("--octant-warning-surface", "rgb(4, 5, 6)");
+    render(
+      <CanvasDocument definition={{ ...canvasFixture, blocks: [searchSpecExampleBlock()] }} />,
+    );
+
+    const article = screen.getByRole("region", { name: "Search ranking spec, document" });
+    const srcdoc = frames(article)[0]?.srcdoc ?? "";
+    const expected: Readonly<Record<string, string>> = {
+      "--octant-warning-text": "rgb(1, 2, 3)",
+      "--octant-warning-surface": "rgb(4, 5, 6)",
+    };
+    expect(DESIGN_FRAME_THEME_TOKEN_SOURCES.size).toBeGreaterThan(0);
+    for (const [name, source] of DESIGN_FRAME_THEME_TOKEN_SOURCES) {
+      expect(srcdoc).toContain(`${name}: ${expected[source] ?? "unexpected source"};`);
     }
   });
 

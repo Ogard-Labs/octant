@@ -25,10 +25,10 @@
   width: 32px;
   height: 32px;
   margin-top: 2px;
-  border: 1px solid color-mix(in oklab, var(--oct-warn-fg) 26%, transparent);
+  border: 1px solid var(--oct-hairline);
   border-radius: var(--oct-radius-sm);
-  background: color-mix(in oklab, var(--oct-warn-fg) 12%, transparent);
-  color: var(--oct-warn-fg);
+  background: var(--oct-fg-soft);
+  color: var(--oct-fg-strong);
 }
 
 .outside-content-dialog__heading {

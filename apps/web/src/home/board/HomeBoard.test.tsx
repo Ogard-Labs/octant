@@ -187,7 +187,7 @@ describe("Home's board", () => {
     expect(slots.map((slot) => slot.textContent)).toEqual(["Nothing to continue yet.", "", ""]);
   });
 
-  it("says where a row stands in a chip of the state's tone, and in a quiet chip for a state with none", () => {
+  it("says a pass or a failure in a toned chip, and running, waiting or anything else in a quiet chip", () => {
     const stands = (id: string, tone: HomeBoardRow["tone"], chip: string): HomeBoardRow => ({
       id,
       glyph: "thread",
@@ -207,8 +207,8 @@ describe("Home's board", () => {
           rows: [
             stands("a", "positive", "Passed"),
             stands("b", "negative", "Failing"),
-            stands("c", "warning", "Waiting"),
-            stands("d", "running", "Running"),
+            stands("c", "held", "Waiting"),
+            stands("d", "progress", "Running"),
             stands("e", "neutral", "In progress"),
           ],
         }}
@@ -217,14 +217,15 @@ describe("Home's board", () => {
       />,
     );
     const list = screen.getByRole("region", { name: "Recent work" });
-    const chip = (word: string) => within(list).getByText(word).closest("[data-slot='badge']");
-    expect(chip("Passed")).toHaveAttribute("data-variant", "success");
-    expect(chip("Failing")).toHaveAttribute("data-variant", "destructive");
-    expect(chip("Waiting")).toHaveAttribute("data-variant", "warning");
-    expect(chip("Running")).toHaveAttribute("data-variant", "secondary");
-    expect(chip("In progress")).toHaveAttribute("data-variant", "secondary");
-    // The state is on the chip as well as in its colour.
+    const chip = (word: string) =>
+      within(list).getByText(word).closest("[data-slot='status-chip']");
+    // Every state is the one shared chip; its tone picks the ink, and only a
+    // pass or a failure is inked (the chip's own test pins the inks).
+    expect(chip("Passed")).toHaveAttribute("data-tone", "positive");
     expect(chip("Failing")).toHaveAttribute("data-tone", "negative");
+    for (const word of ["Waiting", "Running", "In progress"]) {
+      expect(chip(word)?.getAttribute("data-tone")).toMatch(/^(held|progress|neutral)$/);
+    }
   });
 
   it("says in one sentence that a read failed, rather than that nothing is there", async () => {

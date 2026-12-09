@@ -198,18 +198,19 @@ describe("surface language", () => {
     // A name in navigation: the interface size at regular weight (medium is
     // the strong ink's alone, quiet ink decision), no tracking.
     const name = role("oct-nav-name");
-    expect(name).toContain("font-size: var(--oct-text-detail);");
+    expect(name).toContain("font-size: var(--oct-type-row-label);");
     expect(name).toContain("font-weight: var(--oct-weight-regular);");
     expect(name).not.toContain("--oct-tracking-");
-    // A group label: a quiet 12px caption, not a Section label.
+    // A group label is the section head role: a 12px caption at medium
+    // weight in the meta ink, not a Section label.
     const group = role("oct-nav-group");
-    expect(group).toContain("font-size: var(--oct-text-xs);");
-    expect(group).toContain("font-weight: var(--oct-weight-regular);");
+    expect(group).toContain("font-size: var(--oct-type-section-head);");
+    expect(group).toContain("font-weight: var(--oct-weight-medium);");
     expect(group).toContain("color: var(--oct-meta);");
     // A thread's activity line is Meta: a step under the text it sits
     // between, in the muted ink.
     const activity = role("oct-activity-line");
-    expect(activity).toContain("font-size: var(--oct-text-xs);");
+    expect(activity).toContain("font-size: var(--oct-type-meta);");
     expect(activity).toContain("color: var(--oct-meta);");
     // A menu option: the interface size at medium weight.
     const option = role("oct-menu-option");

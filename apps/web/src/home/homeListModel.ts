@@ -1,3 +1,4 @@
+import type { StatusGlyph, StatusTone } from "@octant/theme/status-presentation";
 import type { ReactNode } from "react";
 
 /**
@@ -5,23 +6,32 @@ import type { ReactNode } from "react";
  * its glyph, its one title, the facts of its quiet line and where it stands.
  */
 
-export type HomeListGlyph =
-  | "pull-request"
-  | "pull-request-draft"
-  | "issue"
-  | "thread"
-  | "running"
-  | "service"
-  | "ask";
+/**
+ * The kind of thing a row is, for a row whose glyph names no state, or a
+ * state's glyph from the shared presentation table.
+ */
+export type HomeListGlyph = "issue" | "thread" | "service" | "ask" | StatusGlyph;
 
-/** The glyph's colour: the semantic ink, never the only carrier of the state. */
-export type HomeListTone = "neutral" | "positive" | "warning" | "negative" | "running";
+/**
+ * Where the row stands, in the shared table's tones: what waits on the
+ * person is `held`, work under way is `progress`. Never the only carrier of
+ * the state; the row's word says it too.
+ */
+export type HomeListTone = StatusTone;
+
+/** A pull request's own state, which alone colours a pull request row's glyph. */
+export type HomeListPullRequestState = "open" | "draft" | "merged" | "closed";
 
 export interface HomeListRow {
   /** Stable across reads, so a row keeps its slot when a read answers again. */
   readonly id: string;
   readonly glyph: HomeListGlyph;
   readonly tone: HomeListTone;
+  /**
+   * A pull request row's own state. Its glyph is coloured by that alone; the
+   * checks and the review are said in the row's word.
+   */
+  readonly pullRequestState?: HomeListPullRequestState;
   /** The glyph's name for a screen reader, such as "Failing" or "Draft". */
   readonly label: string;
   readonly title: string;

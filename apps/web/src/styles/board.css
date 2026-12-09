@@ -203,7 +203,7 @@ ul.board-col-body {
 }
 
 .board-card-outside[data-found="true"] {
-  color: var(--oct-warn-fg);
+  color: var(--oct-fg-strong);
 }
 
 @media (max-width: 260px) {
@@ -254,7 +254,7 @@ ul.board-col-body {
 }
 
 :root[data-octant-style="colour"] .board-status-mark[data-status="in-progress"] {
-  color: var(--octant-palette-orange);
+  color: var(--oct-in-progress);
 }
 
 :root[data-octant-style="colour"] .board-status-mark[data-status="waiting"] {

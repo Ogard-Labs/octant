@@ -1,6 +1,5 @@
 import { render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import { CircleCheck, CircleHelp, Shield } from "../ui/icons";
 import type { SidebarThreadRowState } from "./SidebarThreadRowContent";
 import { ProjectIconContext } from "./ProjectIcon";
 import { iconSourceFor } from "./projectIcon.test-support";
@@ -10,24 +9,33 @@ import {
   sidebarThreadRowLabel,
 } from "./SidebarThreadRowContent";
 
-const working: SidebarThreadRowState = { status: "working", text: "Working 14m", word: "Working" };
+const working: SidebarThreadRowState = {
+  status: "working",
+  text: "Working 14m",
+  word: "Working",
+  tone: "progress",
+  glyph: "spinner",
+};
 const permission: SidebarThreadRowState = {
   status: "attention",
   text: "Permission",
   word: "Permission",
-  icon: Shield,
+  tone: "held",
+  glyph: "shield",
 };
 const input: SidebarThreadRowState = {
   status: "attention",
   text: "Input",
   word: "Input",
-  icon: CircleHelp,
+  tone: "held",
+  glyph: "question",
 };
 const ready: SidebarThreadRowState = {
   status: "unread",
   text: "Ready",
   word: "Ready",
-  icon: CircleCheck,
+  tone: "positive",
+  glyph: "check-circle",
 };
 
 const pullRequest = {
@@ -127,13 +135,25 @@ describe("SidebarThreadRowContent", () => {
     { name: "Ready", state: ready, activity: "unread", glyph: "svg" },
     {
       name: "Snooze ended",
-      state: { status: "woke", text: "Snooze ended", word: "Snooze ended", icon: CircleCheck },
+      state: {
+        status: "woke",
+        text: "Snooze ended",
+        word: "Snooze ended",
+        tone: "neutral",
+        glyph: "clock",
+      },
       activity: "woke",
       glyph: "svg",
     },
     {
       name: "Limited",
-      state: { status: "limited", text: "Limited 2h", word: "Limited", icon: Shield },
+      state: {
+        status: "limited",
+        text: "Limited 2h",
+        word: "Limited",
+        tone: "held",
+        glyph: "alert",
+      },
       activity: "limited",
       glyph: "svg",
     },

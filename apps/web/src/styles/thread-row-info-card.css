@@ -83,11 +83,11 @@
 }
 
 .thread-row-info-card__fact[data-live="working"] svg {
-  color: var(--octant-accent-text);
+  color: var(--oct-in-progress);
 }
 
 .thread-row-info-card__fact[data-live="attention"] svg {
-  color: var(--oct-warn-fg);
+  color: var(--octant-warning-text);
 }
 
 .thread-row-info-card__step {

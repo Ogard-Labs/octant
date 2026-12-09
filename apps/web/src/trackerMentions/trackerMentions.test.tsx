@@ -16,6 +16,7 @@ import {
 } from "../threadReferences/ThreadReferences";
 import { SentMessageText } from "../transcript/SentMessageText";
 import { mentionedPullRequestIdentity } from "./mentionedPullRequestIdentity";
+import { rememberTrackerMentionFacts } from "./trackerMentionFacts";
 import { TrackerReferenceProvider } from "../tracker/TrackerReferenceContext";
 
 const pull: TrackerMentionCandidate = {
@@ -261,6 +262,25 @@ describe("a sent message that mentioned a pull request or issue", () => {
     expect(card).toHaveTextContent("acme/app");
     expect(card).not.toHaveTextContent("State");
     expect(within(card).queryByRole("button", { name: "Remove" })).not.toBeInTheDocument();
+  });
+
+  it("draws a pull request whose state this window holds with that state's glyph", async () => {
+    // In a reply the same pull request drew its merged glyph while the sent
+    // message drew a grey open one, so one pull request looked like two.
+    const url = "https://github.com/acme/app/pull/88";
+    rememberTrackerMentionFacts([{ ...pull, id: "88", url, state: "merged" }]);
+    render(
+      <SentMessageText
+        text={`See [#88 Landed fix](${url}) first`}
+        trackerMentions={[{ kind: "pull-request", source: "github", id: "88", url }]}
+      />,
+    );
+
+    const chip = await screen.findByRole("button", { name: /^Pull request #88:/ });
+    expect(chip.querySelector(".inline-reference__glyph")).toHaveAttribute(
+      "data-pr-state",
+      "merged",
+    );
   });
 
   it("stays the text it was when it recorded no mention", () => {

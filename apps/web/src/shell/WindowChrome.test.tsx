@@ -358,15 +358,16 @@ describe("WindowChrome", () => {
     expect(projectName).toContain("font-weight: var(--oct-weight-regular);");
     expect(projectName).not.toMatch(/text-transform|letter-spacing|mono/);
     // A thread row spends colour on its state mark and the Project's mark only:
-    // a running turn's spinner and age take the accent, a wait on the person
+    // a running turn's spinner and age take the in-progress blue, which the
+    // accent swatch does not move, a wait on the person
     // the warning tone, and the title is the one name in the row: regular in
     // the reading ink, one step down when the thread is idle, and the strong
     // ink at medium weight on the selected row alone.
     expect(cssRule('.sidebar-navigation__thread-state[data-activity="working"]')).toContain(
-      "var(--octant-accent-text)",
+      "var(--oct-in-progress)",
     );
     expect(cssRule('.sidebar-navigation__thread-state[data-activity="attention"]')).toContain(
-      "var(--oct-warn-fg)",
+      "var(--octant-warning-text)",
     );
     expect(cssRule(".sidebar-navigation__thread-title")).toContain("color: var(--oct-fg);");
     expect(cssRule(".sidebar-navigation__thread-title")).not.toContain("font-weight");
@@ -465,7 +466,8 @@ describe("WindowChrome", () => {
     // normal thread row while remaining keyboard reachable.
     const more = cssRule(".project-threads__more");
     expect(more).toContain("min-height: var(--oct-space-6);");
-    expect(more).toContain("font-size: var(--oct-text-xs);");
+    // Its size is the sidebar's meta role (13px at the default size).
+    expect(more).toContain("font-size: var(--oct-type-meta);");
     // It recedes by its role colour alone: a dimmed meta ink fell under 4.5:1.
     expect(more).toContain("color: var(--oct-meta);");
     expect(more).not.toContain("opacity");

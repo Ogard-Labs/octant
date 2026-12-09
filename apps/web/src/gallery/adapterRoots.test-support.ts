@@ -17,6 +17,7 @@ export const ADAPTER_ROOTS: Readonly<Record<string, AdapterRoot>> = {
   OctantAlert: { selector: ".callout" },
   OctantApprovalCard: { selector: ".ask-card" },
   OctantBadge: { selector: '[data-slot="badge"]' },
+  OctantStatusChip: { selector: '[data-slot="status-chip"]' },
   OctantButton: { selector: '[data-slot="button"]' },
   OctantIconButton: { selector: ".shell-icon-button" },
   OctantCard: { selector: '[data-slot="card"]' },

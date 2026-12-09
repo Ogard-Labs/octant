@@ -35,6 +35,10 @@ import { CodeFilesViewer } from "../code/CodeFilesViewer";
 import { CodeTerminalPane } from "../code/CodeTerminalPane";
 import { ProjectPullRequestReviewPane } from "../code/ProjectPullRequestReviewPane";
 import { PullRequestActionsContext, type PullRequestActions } from "../code/PullRequestActionsMenu";
+import {
+  PullRequestCatalogContext,
+  type PullRequestCatalog,
+} from "../code/PullRequestReferenceCatalog";
 import { CodeTurnChangedFilesCard } from "../code/CodeTurnChangedFilesCard";
 import { ComposerInput } from "../composer/ComposerInput";
 import { ThreadComposer } from "../composer/ThreadComposer";
@@ -48,6 +52,16 @@ import { HomePage } from "../home/HomePage";
 import { PluginHomeWidgetsContext } from "../theme/pluginGrounds";
 import type { WorkingNowThread } from "../home/workingNow";
 import { SurfaceLoading } from "../surface/SurfaceLoading";
+import { OctantAlert } from "../ui/base/OctantAlert";
+import { OctantButton } from "../ui/base/OctantButton";
+import {
+  OctantCard,
+  OctantCardContent,
+  OctantCardHeader,
+  OctantCardTitle,
+} from "../ui/base/OctantCard";
+import { OctantStatusChip } from "../ui/base/OctantStatusChip";
+import { OctantTooltip } from "../ui/base/OctantTooltip";
 import { ThreadMessageQueue } from "../messageQueue/ThreadMessageQueue";
 import type { ThreadMessageQueue as QueueState } from "../messageQueue/useThreadMessageQueue";
 import { AssistantMessageBody } from "../transcript/AssistantMessageBody";
@@ -57,6 +71,13 @@ import { TurnActivityRows } from "../transcript/TurnActivityRows";
 import { TurnHeader, TurnLiveLine, TurnTime } from "../transcript/TurnHeader";
 import type { TurnActivity } from "../transcript/turnActivity";
 import { PlanUsageProvider } from "../usage/PlanUsageContext";
+import { MarkdownFileActionsContext } from "../markdown/markdownLinkActions";
+import {
+  ThreadReferencesContext,
+  type ThreadReferenceLists,
+} from "../threadReferences/ThreadReferences";
+import { TrackerReferenceProvider } from "../tracker/TrackerReferenceContext";
+import type { TrackerReferenceResolvePorts } from "../tracker/trackerReferenceResolve";
 import { planUsageClient, RAIL_ACCOUNTS, VISUAL_NOW } from "./fixtures";
 import {
   BROWSER_CAPTURES,
@@ -279,6 +300,116 @@ function CodeTranscriptScene() {
   );
 }
 
+const REFERENCES_PROJECT_ID = decodeProjectId("00000000-0000-4000-8000-000000000101");
+
+/** A thread the window lists, named in the person's message. */
+const REFERENCED_THREAD_LISTS: ThreadReferenceLists = {
+  chat: [],
+  work: [],
+  code: [
+    {
+      threadId: "33333333-3333-4333-8333-333333333331",
+      title: "Composer focus",
+      projectId: String(REFERENCES_PROJECT_ID),
+      activity: "working",
+      turnStartedAt: beforeNow(840),
+    },
+  ],
+  withProviderMark: (thread) => thread,
+  projects: [{ id: String(REFERENCES_PROJECT_ID), name: "Octant" }],
+  onOpen: noop,
+};
+
+const REFERENCED_PULL_REQUEST = {
+  identity: {
+    projectId: REFERENCES_PROJECT_ID,
+    repositoryOwner: "octant",
+    repositoryName: "octant",
+    number: 42,
+  },
+  title: "Keep the composer focused after send",
+  state: "merged" as const,
+};
+
+const REFERENCE_CATALOG: PullRequestCatalog = {
+  connectedRepositories: new Map([["octant/octant", REFERENCES_PROJECT_ID]]),
+  entriesByKey: new Map([["octant/octant#42", REFERENCED_PULL_REQUEST]]),
+  entriesByProjectNumber: new Map([
+    [`${String(REFERENCES_PROJECT_ID)}:42`, REFERENCED_PULL_REQUEST],
+  ]),
+};
+
+const REFERENCE_TRACKERS: TrackerReferenceResolvePorts = {
+  github: {
+    available: true,
+    readIssue: async () => ({
+      kind: "resolved",
+      title: "Caret jumps to the start after send",
+      url: "https://github.com/octant/octant/issues/12",
+      state: "open",
+    }),
+  },
+  linear: {
+    available: true,
+    getIssue: async () => ({
+      kind: "resolved",
+      title: "Focus returns to the composer",
+      url: "https://linear.app/example/issue/TEAM-99",
+      state: "open",
+    }),
+  },
+};
+
+const REFERENCES_REPLY = `The fix is in the [composer guide](https://example.com/guide) and follows the [focus rules](https://example.com/focus) for every input.
+
+It landed in https://github.com/octant/octant/pull/42, closes octant/octant#12 and finishes #TEAM-99. The change is in \`apps/web/src/composer/ThreadComposer.tsx\`.
+
+| Check | Result |
+| --- | --- |
+| Composer tests | 14 passed |
+| Focus after send | Kept |`;
+
+/**
+ * How links and references read in a thread: the person's message naming a
+ * thread, and a reply with two links, a pull request, a GitHub issue, a Linear
+ * issue, a file path and a small table, each kind drawn by the one recipe.
+ */
+function ReadingReferencesScene() {
+  return (
+    <TrackerReferenceProvider ports={REFERENCE_TRACKERS}>
+      <ThreadReferencesContext value={REFERENCED_THREAD_LISTS}>
+        <PullRequestCatalogContext value={REFERENCE_CATALOG}>
+          <MarkdownFileActionsContext value={{ openCitedFile: noop }}>
+            <section aria-label="Code thread" className="code-thread-workspace">
+              <div className="code-thread-workspace__conversation transcript-scroll">
+                <div className="code-thread-workspace__transcript thread-column">
+                  <article
+                    aria-label="Your message"
+                    className="code-thread-workspace__message turn-user"
+                  >
+                    <div className="bubble">
+                      <SentMessageText
+                        text="Pick up where #[Composer focus] left off and tell me where it landed."
+                        threadMentionIds={["33333333-3333-4333-8333-333333333331"]}
+                      />
+                    </div>
+                  </article>
+                  <article
+                    aria-label="Assistant message"
+                    className="code-thread-workspace__message turn-agent"
+                  >
+                    <AssistantMessageBody body={REFERENCES_REPLY} />
+                  </article>
+                </div>
+              </div>
+            </section>
+          </MarkdownFileActionsContext>
+        </PullRequestCatalogContext>
+      </ThreadReferencesContext>
+    </TrackerReferenceProvider>
+  );
+}
+
 /** A queue the host holds: three messages wait, one of them long, and nothing sends. */
 const HELD_QUEUE: QueueState = {
   snapshot: decodeThreadMessageQueueSnapshot({
@@ -314,6 +445,65 @@ const HELD_QUEUE: QueueState = {
  * reason, then the composer with the queue above its prompt. The scene opens
  * the queue, so its rows and their controls are drawn.
  */
+/**
+ * The recipes a page's controls share, side by side: the solid primary beside
+ * the outlined way out, a status chip in each tone, a notice and a card in the
+ * one in-page card recipe, and a tooltip whose words wrap. No other scene
+ * draws a notice or a wrapped tooltip, so their look had no picture.
+ */
+function ControlRecipesScene() {
+  return (
+    <section
+      aria-label="Control recipes"
+      className="flex max-w-[640px] flex-col gap-4 p-6 text-(--oct-fg)"
+    >
+      <div className="flex items-center gap-2">
+        <OctantButton type="button">Save changes</OctantButton>
+        <OctantButton type="button" variant="outline">
+          Cancel
+        </OctantButton>
+        <OctantButton type="button" variant="ghost">
+          More
+        </OctantButton>
+        <OctantTooltip
+          label="Moves the thread, its checkout and its uncommitted work to the other computer, and keeps a copy here until the move is confirmed."
+          align="start"
+          side="right"
+        >
+          <OctantButton data-recipe="wrapped-tooltip" type="button" variant="secondary">
+            Move thread
+          </OctantButton>
+        </OctantTooltip>
+      </div>
+      <div className="flex flex-wrap items-center gap-2">
+        <OctantStatusChip glyph="check" tone="positive">
+          Passed
+        </OctantStatusChip>
+        <OctantStatusChip glyph="cross" tone="negative">
+          Failing
+        </OctantStatusChip>
+        <OctantStatusChip glyph="clock" tone="progress">
+          Running
+        </OctantStatusChip>
+        <OctantStatusChip tone="held">Needs you</OctantStatusChip>
+        <OctantStatusChip tone="neutral">Draft</OctantStatusChip>
+      </div>
+      <OctantAlert title="This folder is not a repository" tone="warning">
+        Code threads need a Git repository. Choose another folder, or start one here.
+      </OctantAlert>
+      <OctantAlert tone="danger">The provider signed out. Sign in again to continue.</OctantAlert>
+      <OctantCard>
+        <OctantCardHeader>
+          <OctantCardTitle>Review settings</OctantCardTitle>
+        </OctantCardHeader>
+        <OctantCardContent>
+          A card in the page wears the composer's surface, edge and corner.
+        </OctantCardContent>
+      </OctantCard>
+    </section>
+  );
+}
+
 function MessageQueueScene() {
   return (
     <section aria-label="Code thread" className="code-thread-workspace">
@@ -1421,6 +1611,16 @@ export const SURFACE_RENDERERS: ReadonlyArray<SurfaceRenderer> = [
   { id: "code-transcript", render: () => <CodeTranscriptScene /> },
   { id: "code-transcript-end", render: () => <CodeTranscriptScene /> },
   { id: "message-queue", render: () => <MessageQueueScene /> },
+  {
+    id: "reading-references",
+    render: () => <ReadingReferencesScene />,
+    // The thread's chip loads with its own chunk and the issues resolve after
+    // a debounce, so the picture waits for all three.
+    settled: drawn(
+      '.code-thread-workspace:has(.turn-user .inline-reference):has(a.inline-reference[href*="linear.app"]):has(a.inline-reference[href*="/issues/12"])',
+    ),
+  },
+  { id: "control-recipes", render: () => <ControlRecipesScene /> },
   {
     id: "home-cards",
     render: () => <HomeGalleryBoard />,

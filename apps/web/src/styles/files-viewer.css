@@ -261,7 +261,7 @@
   height: 6px;
   margin-inline-start: auto;
   border-radius: var(--oct-radius-pill);
-  background: var(--oct-warn);
+  background: var(--oct-meta);
 }
 
 .code-file-explorer__mark[data-change="added"] {

@@ -1738,33 +1738,6 @@ html[data-octant-native-host="true"]
   }
 }
 
-/* A turn is executing or waiting on the person. The pill keeps its width while
-   the title shrinks, so the state stays readable in a narrow pane. Both
-   states are the neutral pill. */
-.workspace-pane__status {
-  display: inline-flex;
-  flex: 0 0 auto;
-  height: 22px;
-  align-items: center;
-  gap: var(--oct-space-1);
-  padding: 0 var(--oct-space-2);
-  color: var(--oct-fg-2);
-  background: var(--oct-fill-3);
-  border: 1px solid var(--oct-hairline);
-  border-radius: var(--oct-radius-sm);
-  font-size: var(--oct-text-xs);
-  font-weight: var(--oct-weight-medium);
-  line-height: 1;
-  white-space: nowrap;
-}
-
-/* Needs you is told by its words and the strong ink, never by a hue: an amber
-   pill with a dot here, and Running in the person's accent, broke the rules
-   that waiting is neutral and that an accent never recolours status. */
-.workspace-pane__status[data-status="waiting"] {
-  color: var(--oct-fg-strong);
-}
-
 .workspace-drop-overlay {
   position: absolute;
   z-index: 4;
@@ -2233,9 +2206,9 @@ html:not([data-octant-reduced-transparency="true"]) .shell--material-translucent
   margin-top: var(--oct-space-2);
 }
 
-/* The link variant paints nothing of its own; the label carries the accent. */
+/* A button drawn as a link is an action, so it keeps the link variant's ink;
+   the accent marks a choice, never a link. */
 .shell-state__page-action-label {
-  color: var(--octant-accent-text);
   font-size: var(--oct-text-sm);
 }
 
@@ -2417,7 +2390,7 @@ html:not([data-octant-reduced-transparency="true"]) .shell--material-translucent
 }
 
 .environment-pull-requests__stale {
-  color: var(--oct-warning-text, var(--oct-muted));
+  color: var(--oct-meta);
 }
 
 .environment-pull-requests__meta {
@@ -2967,7 +2940,7 @@ html[data-octant-increased-contrast="true"] .environment-checkout {
 
 .composer-model-picker__rail-item--favorites.composer-model-picker__rail-item--active,
 .composer-model-picker__star--on {
-  color: var(--octant-warning-text);
+  color: var(--oct-fg-strong);
 }
 
 .composer-model-picker__rail-status {
@@ -4682,7 +4655,7 @@ html[data-octant-increased-contrast="true"] .environment-checkout {
   width: 6px;
   height: 6px;
   margin-left: var(--oct-space-1);
-  background: var(--oct-warn-fg);
+  background: var(--octant-warning-text);
   border-radius: var(--oct-radius-pill);
 }
 /* A terminal tab whose shell is running a program, which a close would stop. */

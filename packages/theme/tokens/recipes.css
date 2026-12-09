@@ -124,18 +124,20 @@
 .oct-icon-button:active {
   transition-duration: 0s;
 }
+/* The primary action is the strong ink as a fill with the page colour on it,
+   as in the app; the accent marks a choice and never fills a button. */
 .oct-button--primary {
-  background: var(--octant-accent);
-  color: var(--octant-primary-foreground);
+  background: var(--octant-text-strong);
+  color: var(--oct-bg);
 }
 .oct-button--primary:hover {
-  background: color-mix(in srgb, var(--octant-accent) 88%, transparent);
+  background: color-mix(in srgb, var(--octant-text-strong) 85%, transparent);
 }
 .oct-button--primary:active {
-  background: var(--octant-accent);
+  background: color-mix(in srgb, var(--octant-text-strong) 75%, transparent);
 }
 .oct-button--primary:focus-visible {
-  outline-color: var(--oct-focus-edge-on-accent);
+  outline-color: color-mix(in srgb, var(--oct-bg) 62%, transparent);
 }
 .oct-button--ghost {
   background: transparent;

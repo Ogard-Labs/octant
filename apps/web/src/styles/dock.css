@@ -1475,7 +1475,7 @@
 }
 
 .dock-tile__control[data-cue="warning"]::after {
-  background: var(--oct-warn);
+  background: var(--octant-warning-text);
 }
 
 .dock-tile__control[data-cue="danger"]::after {

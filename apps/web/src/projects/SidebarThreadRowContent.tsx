@@ -10,28 +10,20 @@ import type {
 } from "@octant/contracts";
 import type { SidebarThreadStatus } from "@octant/contracts/sidebar-thread-status";
 import { pruneRenderedLineItems, sidebarRowLayoutHasField } from "@octant/domain";
+import {
+  CHECK_PRESENTATION,
+  type StatusGlyph as StatusGlyphName,
+  type StatusTone,
+} from "@octant/theme/status-presentation";
 import { pullRequestStateMark } from "../code/pullRequestState";
 import { stackPlaceSentence } from "../code/stackPlace";
-import {
-  Bot,
-  Check,
-  CircleDot,
-  Clock3,
-  GitBranch,
-  Laptop,
-  Layers,
-  Network,
-  Server,
-  Terminal,
-  X,
-  type IconComponent,
-} from "../ui/icons";
+import { Bot, CircleDot, GitBranch, Laptop, Layers, Network, Server, Terminal } from "../ui/icons";
 import { ProjectMark } from "./ProjectMark";
 import { CoordinatorMark, WorkerMark } from "./coordinatorMarks";
 import { Fragment, type ReactNode } from "react";
 import { useAgentThreadName } from "../agentAccess/agentThreadAttribution";
 import { ProviderGlyph } from "../providers/ProviderGlyph";
-import { OctantSpinner } from "../ui/base/OctantSpinner";
+import { StatusGlyph } from "../ui/StatusGlyph";
 import type { ThreadCheckoutChip, ThreadProviderIdentity } from "../shell/navigationModel";
 
 type ThreadRowPullRequest = ThreadBoardPullRequestSummaries["items"][number];
@@ -103,7 +95,9 @@ export interface SidebarThreadRowState {
   readonly word: string;
   /** What the state counts, such as "14m"; absent when there is none to say. */
   readonly age?: string | undefined;
-  readonly icon?: IconComponent | undefined;
+  /** The state's tone and glyph from the shared presentation table. */
+  readonly tone: StatusTone;
+  readonly glyph: StatusGlyphName;
 }
 
 /** Where a thread executes, when shown by the Environment field. */
@@ -239,13 +233,8 @@ export function SidebarThreadRowContent(props: {
   const subagentCount = props.runningSubagentCount ?? 0;
   const pullRequestMark =
     props.pullRequest === undefined ? undefined : pullRequestStateMark(props.pullRequest.state);
-  const StateIcon = props.state?.icon;
   const stateGlyph =
-    props.state?.status === "working" ? (
-      <OctantSpinner size={12} />
-    ) : StateIcon === undefined ? null : (
-      <StateIcon aria-hidden="true" size={12} />
-    );
+    props.state === undefined ? null : <StatusGlyph glyph={props.state.glyph} size={12} />;
 
   // A layout's time-and-status field can name the state itself, with its mark.
   // Otherwise the state is a word at the end of the second line, and the field
@@ -267,6 +256,8 @@ export function SidebarThreadRowContent(props: {
         <span
           className="sidebar-navigation__thread-state"
           data-activity={props.state.status}
+          data-glyph={props.state.glyph}
+          data-tone={props.state.tone}
           title={labelled}
         >
           {stateGlyph}
@@ -294,6 +285,8 @@ export function SidebarThreadRowContent(props: {
       <span
         className="sidebar-navigation__thread-word"
         data-activity={props.state.status}
+        data-glyph={props.state.glyph}
+        data-tone={props.state.tone}
         title={props.state.text}
       >
         {stateGlyph}
@@ -322,18 +315,10 @@ export function SidebarThreadRowContent(props: {
       </span>
     );
 
-  const pullRequestChecksNote = (checks: ThreadRowPullRequest["checks"] | undefined): string => {
-    switch (checks) {
-      case "passing":
-        return " · checks passing";
-      case "failing":
-        return " · checks failing";
-      case "pending":
-        return " · checks running";
-      default:
-        return "";
-    }
-  };
+  const pullRequestChecksNote = (checks: ThreadRowPullRequest["checks"] | undefined): string =>
+    checks === undefined || checks === "unknown"
+      ? ""
+      : ` · checks ${CHECK_PRESENTATION[checks].label.toLowerCase()}`;
 
   const renderPullRequestNode = (display: SidebarRowPullRequestDisplay): ReactNode =>
     props.pullRequest === undefined && props.stack === undefined ? null : (
@@ -343,8 +328,10 @@ export function SidebarThreadRowContent(props: {
             aria-label={pullRequestWords(props.pullRequest, props.morePullRequests)}
             className="sidebar-navigation__thread-pr sidebar-navigation__thread-pr-mark"
             data-display={display}
+            data-glyph={pullRequestMark.glyph}
             data-pr-state={pullRequestMark.tone}
             data-state={props.pullRequest.state}
+            data-tone={pullRequestMark.statusTone}
             role="img"
             title={`Pull request #${String(props.pullRequest.identity.number)} · ${PULL_REQUEST_STATE_WORD[props.pullRequest.state]}${pullRequestChecksNote(props.pullRequest.checks)}${morePullRequestsWords(props.morePullRequests)}`}
           >
@@ -367,14 +354,10 @@ export function SidebarThreadRowContent(props: {
                 aria-hidden="true"
                 className="sidebar-navigation__thread-pr-checks"
                 data-checks={props.pullRequest.checks}
+                data-glyph={CHECK_PRESENTATION[props.pullRequest.checks].glyph}
+                data-tone={CHECK_PRESENTATION[props.pullRequest.checks].tone}
               >
-                {props.pullRequest.checks === "passing" ? (
-                  <Check size={12} />
-                ) : props.pullRequest.checks === "failing" ? (
-                  <X size={12} />
-                ) : (
-                  <Clock3 size={12} />
-                )}
+                <StatusGlyph glyph={CHECK_PRESENTATION[props.pullRequest.checks].glyph} size={12} />
               </span>
             ) : null}
           </span>

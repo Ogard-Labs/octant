@@ -1,7 +1,7 @@
 /* Plan usage as calm centered hairline pills with a micro remaining bar.
    Tabular figures keep pill widths steady as countdowns tick. Healthy windows
-   stay monochrome; warning and danger tints appear only when headroom is
-   actually low (<= 20% left) or spent. */
+   stay monochrome; a window low on headroom (<= 20% left) takes the strong ink
+   on a neutral fill, and only a spent one takes the held ink and its wash. */
 .plan-usage-line {
   display: inline-flex;
   flex: 0 1 auto;
@@ -53,23 +53,23 @@
 }
 
 .plan-usage-line__part[data-level="near"] {
-  border-color: color-mix(in oklab, var(--oct-warn-fg) 28%, transparent);
-  background: color-mix(in oklab, var(--oct-warn-fg) 10%, transparent);
-  color: var(--oct-warn-fg);
+  border-color: var(--octant-border-strong);
+  background: var(--oct-fg-soft);
+  color: var(--oct-fg-strong);
   font-weight: var(--oct-weight-medium);
 }
 
 .plan-usage-line__part[data-level="near"] .plan-usage-line__meter-fill {
-  background: var(--oct-warn-fg);
+  background: var(--oct-fg-strong);
 }
 
 .plan-usage-line__part[data-level="spent"] {
-  border-color: color-mix(in oklab, var(--oct-danger-fg) 28%, transparent);
-  background: color-mix(in oklab, var(--oct-danger-fg) 10%, transparent);
-  color: var(--oct-danger-fg);
+  border-color: var(--octant-border-strong);
+  background: var(--oct-held-wash);
+  color: var(--octant-warning-text);
   font-weight: var(--oct-weight-medium);
 }
 
 .plan-usage-line__part[data-level="spent"] .plan-usage-line__meter-fill {
-  background: var(--oct-danger-fg);
+  background: var(--octant-warning-text);
 }

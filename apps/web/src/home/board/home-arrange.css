@@ -58,6 +58,12 @@
   outline-offset: -2px;
 }
 
+/* Increased contrast strengthens every card's edge; the tile a drag would
+   land on must still differ from the tiles at rest. */
+html[data-octant-increased-contrast="true"] .home-tile[data-drop-target="true"] {
+  outline-color: var(--oct-accent);
+}
+
 /* Add stands at the board's end at a Small tile's box, drawn as a place
    rather than a tile. The focus edge keeps its own solid line. */
 /* The button recipe's own height would hold it to one control's line; the

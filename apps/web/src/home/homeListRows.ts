@@ -1,5 +1,9 @@
 import { compactRelativeTimeLabel, elapsedLabel } from "../lib/relativeTime";
-import type { HomeListRow, HomeListTone } from "./homeListModel";
+import {
+  PULL_REQUEST_PRESENTATION,
+  THREAD_STATUS_PRESENTATION,
+} from "@octant/theme/status-presentation";
+import type { HomeListRow } from "./homeListModel";
 import { pullRequestCardStatus, type PullRequestCardRow } from "./pullRequests";
 import type { WorkingNowRow } from "./workingNow";
 
@@ -20,13 +24,6 @@ export function threadListId(threadId: string): string {
   return `thread:${threadId}`;
 }
 
-const TONE_BY_STATUS: Readonly<Record<string, HomeListTone>> = {
-  positive: "positive",
-  warning: "warning",
-  negative: "negative",
-  neutral: "neutral",
-};
-
 /**
  * A pull request of the Pull requests read. One waiting on the person's
  * review is somebody else's, so its author is named; the person's own never
@@ -38,10 +35,13 @@ export function pullRequestListRow(
   onOpen: () => void,
 ): HomeListRow {
   const status = pullRequestCardStatus(row);
+  // Home lists open pull requests only, so a row's own state is open or draft.
+  const state = row.review === "draft" ? "draft" : "open";
   return {
     id: pullRequestListId(row.repositoryOwner, row.repositoryName, row.number),
-    glyph: row.review === "draft" ? "pull-request-draft" : "pull-request",
-    tone: TONE_BY_STATUS[status.tone] ?? "neutral",
+    glyph: PULL_REQUEST_PRESENTATION[state].glyph,
+    tone: status.tone,
+    pullRequestState: state,
     label: status.word,
     title: row.title,
     meta: [
@@ -70,9 +70,9 @@ export function workingNowListRow(
         : "";
   return {
     id: row.runId === undefined ? threadListId(row.threadId) : `run:${row.runId}`,
-    glyph: "running",
-    tone: "running",
-    label: "Running",
+    glyph: THREAD_STATUS_PRESENTATION.working.glyph,
+    tone: THREAD_STATUS_PRESENTATION.working.tone,
+    label: THREAD_STATUS_PRESENTATION.working.label,
     title: row.title,
     meta: [row.projectName ?? "", row.step ?? "", row.host ?? "", since],
     onOpen,

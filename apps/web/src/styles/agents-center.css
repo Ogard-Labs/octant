@@ -119,36 +119,9 @@
   gap: var(--oct-space-1);
 }
 
+/* The state is the shared status chip; the cell only keeps it to its words. */
 .agents-center-row__state {
-  display: inline-flex;
   width: fit-content;
-  align-items: center;
-  gap: var(--oct-space-1);
-  padding: 2px var(--oct-space-2);
-  border-radius: var(--oct-radius-sm);
-  background: var(--oct-fill-3);
-  color: var(--oct-fg-2);
-  font-size: var(--oct-text-xs);
-  font-weight: var(--oct-weight-medium);
-  line-height: var(--oct-line-chrome-sm);
-  white-space: nowrap;
-}
-
-/* Running keeps the neutral pill: the accent is the person's swatch and
-   never names a state. */
-.agents-center-row__state[data-lifecycle="completed"] {
-  background: var(--oct-success-soft);
-  color: var(--oct-success-fg);
-}
-
-.agents-center-row__state[data-lifecycle="failed"] {
-  background: var(--oct-danger-soft);
-  color: var(--oct-danger-fg);
-}
-
-:root[data-octant-style="mono"] .agents-center-row__state {
-  background: var(--oct-fill-3);
-  color: var(--oct-fg-strong);
 }
 
 .agents-center-row__figure {

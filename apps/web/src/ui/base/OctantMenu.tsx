@@ -62,8 +62,10 @@ export interface OctantMenuChoiceItemProps {
   /** Leading semantic icon aligned with the choice's title line. */
   readonly icon?: ReactNode;
   readonly label: ReactNode;
-  /** Warning tint for the leading icon on higher-risk choices (e.g. Full access). */
-  readonly tone?: "default" | "warning";
+  /** The danger ink for the leading icon of a higher-risk choice (Full access),
+   *  the ink its label takes in the composer. It was amber, which now means a
+   *  wait on the person and nothing else. */
+  readonly tone?: "default" | "risk";
   readonly value: string;
 }
 
@@ -88,8 +90,8 @@ export function OctantMenuChoiceItem(props: OctantMenuChoiceItemProps) {
           className={cn(
             menuIconColumn,
             "mt-px",
-            props.tone === "warning"
-              ? "text-(--oct-warn-fg)"
+            props.tone === "risk"
+              ? "text-(--oct-danger-fg)"
               : "text-muted-foreground group-data-[checked]:text-foreground",
           )}
         >

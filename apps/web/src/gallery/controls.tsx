@@ -2,6 +2,7 @@ import { Bell, Check, Plus, Settings, Trash2 } from "../ui/icons";
 import { useRef, useState, type ReactNode } from "react";
 import { IconButton } from "../shell/IconButton";
 import { OctantBadge } from "../ui/base/OctantBadge";
+import { OctantStatusChip } from "../ui/base/OctantStatusChip";
 import { OctantKbd } from "../ui/base/OctantKbd";
 import { OctantSpinner } from "../ui/base/OctantSpinner";
 import { OctantStatusDot } from "../ui/base/OctantStatusDot";
@@ -567,25 +568,37 @@ function Labels() {
       </Specimen>
       <Specimen
         adapters={["OctantBadge"]}
-        props={`variant="default | secondary | destructive | outline | dashed | success | warning"`}
+        props={`variant="default | secondary | destructive | outline | dashed | success"`}
         wide
       >
         <div className="gallery-row">
-          {(
-            [
-              "default",
-              "secondary",
-              "destructive",
-              "outline",
-              "dashed",
-              "success",
-              "warning",
-            ] as const
-          ).map((variant) => (
-            <OctantBadge key={variant} variant={variant}>
-              {variant}
-            </OctantBadge>
-          ))}
+          {(["default", "secondary", "destructive", "outline", "dashed", "success"] as const).map(
+            (variant) => (
+              <OctantBadge key={variant} variant={variant}>
+                {variant}
+              </OctantBadge>
+            ),
+          )}
+        </div>
+      </Specimen>
+      <Specimen
+        adapters={["OctantStatusChip"]}
+        props={`tone="held | progress | positive | negative | neutral"; glyph`}
+        note="the one status chip; only positive and negative ink the word"
+        wide
+      >
+        <div className="gallery-row">
+          <OctantStatusChip glyph="check" tone="positive">
+            Passed
+          </OctantStatusChip>
+          <OctantStatusChip glyph="cross" tone="negative">
+            Failing
+          </OctantStatusChip>
+          <OctantStatusChip glyph="spinner" tone="progress">
+            Running
+          </OctantStatusChip>
+          <OctantStatusChip tone="held">Needs you</OctantStatusChip>
+          <OctantStatusChip tone="neutral">Draft</OctantStatusChip>
         </div>
       </Specimen>
       <Specimen

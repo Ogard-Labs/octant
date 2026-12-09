@@ -503,6 +503,19 @@ export const DESIGN_FRAME_THEME_TOKENS: ReadonlyArray<string> = [
 ];
 
 /**
+ * Frame tokens the app no longer defines under the frame's name, mapped to
+ * the app role each is read from. The frame keeps its own names, which the
+ * kit and designs already saved use; the app's warning tokens were folded
+ * into its themed warning roles, and reading the old names returned nothing,
+ * so a frame fell back to the default theme's warning colour.
+ */
+export const DESIGN_FRAME_THEME_TOKEN_SOURCES: ReadonlyMap<string, string> = new Map([
+  ["--oct-warn", "--octant-warning-text"],
+  ["--oct-warn-fg", "--octant-warning-text"],
+  ["--oct-warn-soft", "--octant-warning-surface"],
+]);
+
+/**
  * Semantic CSS variable aliases mapped onto Octant's `--oct-*` tokens so
  * self-contained HTML visuals can style controls, cards, statuses, and charts
  * without hardcoding light or dark colours.

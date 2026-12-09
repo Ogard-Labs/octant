@@ -10,6 +10,7 @@ import { homeRelativePath } from "../lib/homeRelativePath";
 import type { OctantHostBridge } from "../shell/hostBridge";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantBadge } from "../ui/base/OctantBadge";
+import { OctantStatusChip } from "../ui/base/OctantStatusChip";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
 import { FolderPicker } from "./FolderPicker";
@@ -423,7 +424,7 @@ function WorkspaceFolderRow(props: {
           Add folder…
         </OctantButton>
       ) : entry.status === "already-included" ? (
-        <OctantBadge variant="secondary">Included</OctantBadge>
+        <OctantStatusChip tone="neutral">Included</OctantStatusChip>
       ) : entry.status === "refused" ? (
         <span className="project-folders__note">{entry.reason ?? "Unavailable."}</span>
       ) : null}

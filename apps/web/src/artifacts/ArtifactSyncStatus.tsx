@@ -1,5 +1,5 @@
 import type { ArtifactSyncStatus as SyncStatus } from "@octant/contracts/artifact-library";
-import { OctantBadge } from "../ui/base/OctantBadge";
+import { OctantStatusChip } from "../ui/base/OctantStatusChip";
 import { OctantButton } from "../ui/base/OctantButton";
 
 export interface ArtifactSyncStatusProps {
@@ -23,7 +23,7 @@ export function ArtifactSyncStatus(props: ArtifactSyncStatusProps) {
   if (props.status === "two-versions") {
     return (
       <span className="artifact-card__sync">
-        <OctantBadge variant="secondary">Two versions</OctantBadge>
+        <OctantStatusChip tone="neutral">Two versions</OctantStatusChip>
         {props.onChoose === undefined ? null : (
           <OctantButton
             aria-label={`Choose between the two versions of ${props.title}`}
@@ -40,9 +40,9 @@ export function ArtifactSyncStatus(props: ArtifactSyncStatusProps) {
   }
   return (
     <span className="artifact-card__sync">
-      <OctantBadge variant="secondary">
+      <OctantStatusChip tone="neutral">
         {props.deletedOn === undefined ? "Deleted elsewhere" : `Deleted on ${props.deletedOn}`}
-      </OctantBadge>
+      </OctantStatusChip>
       {props.onRestore === undefined ? null : (
         <OctantButton
           aria-label={`Restore ${props.title}`}
