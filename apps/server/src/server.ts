@@ -125,6 +125,7 @@ import {
   agentShellCommandRunning,
   routineTargetsScratchProject,
   ScratchFolderCleanup,
+  scratchFolderCleanupLog,
   scratchThreadHasWork,
   type ScratchThreadWorkPorts,
 } from "./scratchFolders";
@@ -3590,10 +3591,8 @@ export function startOctantServer(
       },
       // Kept on the host's own log, so a cleanup that never removes anything
       // can be explained; it names Projects by id, never their folders.
-      report: (outcome) => {
-        const subject = "projectId" in outcome ? String(outcome.projectId) : outcome.name;
-        const reason = "reason" in outcome ? ` (${outcome.reason})` : "";
-        console.info(`[scratch folders] ${subject}: ${outcome.status}${reason}`);
+      report: (outcomes) => {
+        for (const line of scratchFolderCleanupLog(outcomes)) console.info(line);
       },
       restore: async (project) => {
         await projectService.executeProject(

@@ -355,8 +355,8 @@ export interface ScratchFolderCleanupOptions {
   readonly archive: (project: WorkProject) => Promise<ScratchFolderArchive>;
   /** Makes an archived Project active again when its folder turned out to stay. */
   readonly restore: (project: WorkProject) => Promise<void>;
-  /** Each outcome, so a cleanup that never removes anything can be explained. */
-  readonly report?: (outcome: ScratchFolderCleanupOutcome) => void;
+  /** A pass's outcomes, so a cleanup that never removes anything can be explained. */
+  readonly report?: (outcomes: ReadonlyArray<ScratchFolderCleanupOutcome>) => void;
   readonly holdsGitRepository?: (folder: string) => Promise<boolean>;
   readonly findRemover?: () => Promise<ScratchFolderRemover | undefined>;
   readonly clock?: () => number;
@@ -376,6 +376,35 @@ export type ScratchFolderCleanupOutcome =
       readonly name: string;
       readonly reason: string;
     };
+
+/** Keeps a Project's folder for the ordinary reasons a pass need not spell out. */
+const QUIET_KEEPS: ReadonlySet<string> = new Set(["recent", "no-rule"]);
+
+/**
+ * The host log lines for one pass: one for each removal, partial removal,
+ * leftover, refusal, or keep for any reason but "recent" or "rules off", then
+ * one summary counting the rest. Projects are named by id, never by folder.
+ */
+export function scratchFolderCleanupLog(
+  outcomes: ReadonlyArray<ScratchFolderCleanupOutcome>,
+): ReadonlyArray<string> {
+  const lines: string[] = [];
+  const quiet = new Map<string, number>();
+  for (const outcome of outcomes) {
+    if (outcome.status === "kept" && QUIET_KEEPS.has(outcome.reason)) {
+      quiet.set(outcome.reason, (quiet.get(outcome.reason) ?? 0) + 1);
+      continue;
+    }
+    const subject = "projectId" in outcome ? String(outcome.projectId) : outcome.name;
+    const reason = "reason" in outcome ? ` (${outcome.reason})` : "";
+    lines.push(`[scratch folders] ${subject}: ${outcome.status}${reason}`);
+  }
+  const counts = [...quiet].map(([reason, count]) => `${count} kept (${reason})`);
+  lines.push(
+    `[scratch folders] pass: ${outcomes.length} looked at${counts.length === 0 ? "" : `, ${counts.join(", ")}`}`,
+  );
+  return lines;
+}
 
 /** Once an hour is plenty for a window measured in days, as for worktrees. */
 export const SCRATCH_FOLDER_CLEANUP_INTERVAL_MS = 60 * 60 * 1_000;
@@ -432,10 +461,15 @@ export class ScratchFolderCleanup {
 
   /** One pass. Exposed so a test can drive it without the timer. */
   async pass(): Promise<ReadonlyArray<ScratchFolderCleanupOutcome>> {
+    const outcomes = await this.#pass();
+    if (outcomes.length > 0) this.#options.report?.(outcomes);
+    return outcomes;
+  }
+
+  async #pass(): Promise<ReadonlyArray<ScratchFolderCleanupOutcome>> {
     const outcomes: ScratchFolderCleanupOutcome[] = [];
     const record = (outcome: ScratchFolderCleanupOutcome) => {
       outcomes.push(outcome);
-      this.#options.report?.(outcome);
     };
     const choices = this.#options.choices();
     if (choices?.inactivityDays === undefined && choices?.settledDays === undefined) {
@@ -688,6 +722,8 @@ export async function removeScratchFolder(
   try {
     moved = await lstat(staged);
   } catch {
+    // Nothing is removed yet; put it back where the restored Project looks.
+    await rename(staged, folder).catch(() => undefined);
     return { status: "not-started", reason: "failed" };
   }
   if (
@@ -735,6 +771,14 @@ async function removeStagedFolder(
   return left ? { status: "partly-removed", reason: "remover-left-files" } : { status: "removed" };
 }
 
+/**
+ * Lists each directory's children by path after its handle is closed. Listing
+ * through the open handle would be tighter, but Node has no `readdir` or
+ * `opendir` on a file handle, and reading `/dev/fd/<n>` for a directory fails
+ * on macOS (ENOTDIR, tried on the host's Node 24 and Bun); it works only on
+ * Linux, through `/proc`. A swap between the two steps can at most open the
+ * person's own permissions on another of their directories on this volume.
+ */
 async function openDirectoriesToOwner(top: string, device: number): Promise<void> {
   const pending = [top];
   for (let path = pending.pop(); path !== undefined; path = pending.pop()) {

@@ -29,6 +29,7 @@ import {
   findScratchFolderRemover,
   holdsGitRepository,
   removeScratchFolder,
+  scratchFolderCleanupLog,
   scratchFolderRemoverArguments,
   type ScratchFolderRemover,
   routineTargetsScratchProject,
@@ -429,11 +430,10 @@ describe.runIf(process.platform !== "win32")("scratch folder cleanup", () => {
     expect(readdirSync(root)).toEqual([staged]);
     expect(await harness.service.pass()).toEqual([]);
     expect(readdirSync(root)).toEqual([staged]);
-    expect(harness.report).toHaveBeenCalledWith({
-      projectId,
-      status: "partly-removed",
-      reason: "remover-failed",
-    });
+    expect(harness.report).toHaveBeenCalledTimes(1);
+    expect(harness.report).toHaveBeenCalledWith([
+      { projectId, status: "partly-removed", reason: "remover-failed" },
+    ]);
   });
 
   it("finishes a removal an earlier pass left staged, only for its archived scratch Project", async () => {
@@ -467,6 +467,26 @@ describe.runIf(process.platform !== "win32")("scratch folder cleanup", () => {
     expect(readdirSync(root).sort()).toEqual(
       [`.octant-removing-${projectId}-7`, ".octant-removing-somebody-else"].sort(),
     );
+  });
+});
+
+describe("what a cleanup pass writes to the host log", () => {
+  it("names each removal, refusal and unusual keep, and only counts the ordinary ones", () => {
+    expect(
+      scratchFolderCleanupLog([
+        { projectId, status: "kept", reason: "recent" },
+        { projectId: otherProjectId, status: "kept", reason: "recent" },
+        { projectId, status: "kept", reason: "no-rule" },
+        { projectId, status: "kept", reason: "holds-git-repository" },
+        { projectId: otherProjectId, status: "removed" },
+        { status: "leftover-kept", name: ".octant-removing-x", reason: "no-matching-project" },
+      ]),
+    ).toEqual([
+      `[scratch folders] ${projectId}: kept (holds-git-repository)`,
+      `[scratch folders] ${otherProjectId}: removed`,
+      "[scratch folders] .octant-removing-x: leftover-kept (no-matching-project)",
+      "[scratch folders] pass: 6 looked at, 2 kept (recent), 1 kept (no-rule)",
+    ]);
   });
 });
 

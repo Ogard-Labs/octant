@@ -6077,8 +6077,10 @@ directory>/scratch`, which Chat empties. Windows is designed, not built (see
   rest at the staged name, and is reported as partly removed. Each pass first
   finishes a staged folder whose Project is an archived scratch Project at
   exactly that version, after the same folder checks, at most once per host
-  run after a failure; any other staged name is left alone. Every outcome and
-  its reason go to the host's own log, by Project id. Relinking a scratch
+  run after a failure; any other staged name is left alone. Each removal,
+  partial removal, leftover and keep for a reason other than recent use or
+  rules off goes to the host's own log by Project id, with one line per pass
+  counting the rest. Relinking a scratch
   Project drops its scratch mark, as Turn into project does, since a folder
   the person chose is never the host's to remove; a promoted Project is never
   a candidate. The number of scratch folders is not capped.
