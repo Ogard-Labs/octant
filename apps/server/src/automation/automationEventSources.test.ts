@@ -96,9 +96,13 @@ async function fixture(
   const commands = new AutomationCommandService({ store, projection, hostId: "local", clock: now });
   const offers = vi.fn();
   let failLedger = false;
+  // Journals written before a claim and its look became one unit could hold
+  // the run without the look; this replays that split for the repair path.
+  let splitClaims = false;
   const scheduler = new AutomationSchedulerService({
     store: {
       ...store,
+      transaction: (body) => (splitClaims ? body() : store.transaction(body)),
       appendOccurrenceLedger: (input) => {
         if (failLedger) {
           failLedger = false;
@@ -224,6 +228,9 @@ async function fixture(
     },
     failLedger: () => {
       failLedger = true;
+    },
+    splitClaims: () => {
+      splitClaims = true;
     },
     revoke: () => {
       allowed = false;
@@ -353,9 +360,40 @@ describe("durable routine integration polling", () => {
     f.sources.stop();
   });
 
-  it("repairs a run-first crash without a second run or automatic allowance debit", async () => {
+  it("keeps a delivery first seen on a look that stopped between its claim and its record, with no re-arm", async () => {
     const f = await fixture();
     await f.poll([]);
+    const large = (id: string) => ({
+      ...event(id),
+      data: JSON.stringify({ body: `${id}-${"x".repeat(5_000)}` }),
+    });
+    // The host stops after the claimed run is written and before its look is.
+    f.failLedger();
+    f.begin([large("first"), large("second")]);
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(f.projection.listRuns({ automationId: f.definition.id, limit: 10 }).runs).toHaveLength(
+      0,
+    );
+    expect(hydrateAutomationProjection({ store: f.store, projection: f.projection })).toBe("ok");
+    expect(f.projection.listRuns({ automationId: f.definition.id, limit: 10 }).runs).toHaveLength(
+      0,
+    );
+    f.scheduler.runPass();
+    await f.poll([large("first"), large("second")]);
+    expect(f.projection.listRuns({ automationId: f.definition.id, limit: 10 }).runs).toHaveLength(
+      1,
+    );
+    expect(f.projection.getEventSource(f.definition.id)).toMatchObject({
+      phase: "watching",
+      automaticStarts: 1,
+      pending: [{ id: "second", data: JSON.stringify({ body: `second-${"x".repeat(5_000)}` }) }],
+    });
+    f.sources.stop();
+  });
+  it("repairs a run-first crash a journal written before kept, without a second run or automatic allowance debit", async () => {
+    const f = await fixture();
+    await f.poll([]);
+    f.splitClaims();
     f.failLedger();
     f.begin([event("new")]);
     await vi.waitFor(() =>

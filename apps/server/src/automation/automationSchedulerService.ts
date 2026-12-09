@@ -123,7 +123,11 @@ export interface AutomationSchedulerPassSummary {
 export interface AutomationSchedulerServiceOptions {
   readonly store: Pick<
     AutomationEventStore,
-    "appendOccurrenceLedger" | "appendRunCreated" | "appendRunStatusChanged" | "replayEach"
+    | "appendOccurrenceLedger"
+    | "appendRunCreated"
+    | "appendRunStatusChanged"
+    | "replayEach"
+    | "transaction"
   >;
   readonly projection: AutomationProjection;
   readonly dispatch: AutomationDispatchPort;
@@ -317,13 +321,20 @@ export class AutomationSchedulerService {
         source: { ...input.decision.receipt, checkpoint: withDigests },
       };
       run = buildAutomationRunForOccurrence({ definition, occurrence, now: at });
-      this.#store.appendRunCreated({ run });
       events.push({ kind: "occurrence-claimed", occurrence, runId: run.id, at });
     }
-    this.#store.appendOccurrenceLedger({
-      automationId: definition.id,
-      expectedVersion: definition.version,
-      events,
+    // The run's copy holds a delivery first seen on this look by digest only,
+    // so a run journaled without its look would lose that delivery's data.
+    // One unit: both records commit, or neither does and the source still
+    // holds the delivery for the next look.
+    const claimed = run;
+    this.#store.transaction(() => {
+      if (claimed !== undefined) this.#store.appendRunCreated({ run: claimed });
+      this.#store.appendOccurrenceLedger({
+        automationId: definition.id,
+        expectedVersion: definition.version,
+        events,
+      });
     });
     if (run !== undefined)
       this.#offer(
@@ -669,9 +680,10 @@ export class AutomationSchedulerService {
       run.occurrence.definitionRevision === definition.definitionRevision
     ) {
       const previous = this.#projection.getEventSource(definition.id);
-      // The run's copy holds pending events by digest. One first seen on the
-      // crashed look has no earlier data, so the repaired look loses it and
-      // the routine waits for Review, as any unmatched digest does.
+      // A claim and its look commit as one unit, so a run without its look
+      // comes from a journal written before digests: its copy still carries
+      // each pending event's data. A digest no earlier look matches is a lost
+      // window that waits for Review, as on any look.
       const checkpoint = run.occurrence.source.checkpoint;
       if (
         (previous?.observationRevision ?? 0) === checkpoint.observationRevision - 1 &&

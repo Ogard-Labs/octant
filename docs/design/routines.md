@@ -359,15 +359,16 @@ Chat still take no app-managed tools.
   delivery's data. A pending
   event's data is journaled on the look that first records it; later looks
   and a claimed run's copy of the checkpoint journal its digest, the projection keeps the data from the first look, and
-  a digest no earlier look matches is a lost window that waits for Review. If
-  the host stops between writing a claimed run and journaling its look, the
-  repaired look cannot restore a delivery that look first saw, so the routine
-  waits for Review rather than guess (accepted by the maintainer, 2026-12-08,
-  because it fails closed to the person). Its reason is `events-lost`, set
-  when the projection is rebuilt and never journaled: re-arm's baseline skips
-  what the source still holds, so such a delivery never runs. An older paired
+  a digest no earlier look matches is a lost window that waits for Review. Its
+  reason is `events-lost`, set when the projection is rebuilt and never
+  journaled: re-arm's baseline skips what the source still holds, so such a
+  delivery never runs. An older paired
   client cannot read that reason and fails the routine list or detail that
-  holds it, as it does a 17-key trigger. Home's summary
+  holds it, as it does a 17-key trigger. A claimed run and its look are journaled as one unit,
+  so a host that stops between them keeps neither and the source still holds
+  the delivery for the next look; an ordinary stop loses no delivery. A run
+  without its look comes only from a journal written before digests, whose
+  run copy still carries each pending delivery's data for the repaired look. Home's summary
   of a routine keeps an event's data only when it is at most 2,048 characters
   and not a webhook delivery's, so Home can read the branch a CI event names. Cancellation, history, run
   authority and first-turn idempotency stay with the existing routine path.
