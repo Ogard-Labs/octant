@@ -348,7 +348,9 @@ function milestonesOf(
   const wanted = (name: FactName) =>
     filter.name === SEVERAL ? (filter.types?.includes(name) ?? true) : filter.name === name;
   const milestones: Array<Milestone> = [];
-  for (const fact of factsOf(row, earlier)) {
+  // Only resolved input needs the earlier rows, so other subscriptions skip the read.
+  const lookBack: EarlierRows = wanted("thread.input_resolved") ? earlier : () => [];
+  for (const fact of factsOf(row, lookBack)) {
     if (!wanted(fact.name)) continue;
     if (filter.threadIds !== undefined && !filter.threadIds.includes(fact.threadId)) continue;
     if (!filter.readable(fact.threadId)) continue;
@@ -505,7 +507,13 @@ function stoppedAndResolvedOf(row: EventEnvelope, earlier: EarlierRows): Readonl
       // An attempt that ends while it still asks leaves the question unanswered.
       if (CHAT_ENDED.includes(attempt.outcome)) {
         const left = questionLeftOpen(attempt.id, earlier(row));
-        if (left !== undefined) facts.push(resolved(attempt.threadId, left, "question"));
+        // An answer whose own row was never written still ends up listed here.
+        const answered = (attempt.answeredQuestions ?? []).some(
+          (question) => question.requestId === left,
+        );
+        if (left !== undefined && !answered) {
+          facts.push(resolved(attempt.threadId, left, "question"));
+        }
       }
       if (attempt.outcome === "interrupted" || attempt.outcome === "cancelled") {
         facts.push(

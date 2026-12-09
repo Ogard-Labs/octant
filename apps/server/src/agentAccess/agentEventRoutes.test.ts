@@ -764,6 +764,30 @@ describe("Octant MCP Events: stopped turns, settled asks and pull request wakes"
     await reader.cancel();
   });
 
+  it("publishes one resolved input for a question an ended attempt lists as answered after its answered row was never written", async () => {
+    const host = setup();
+    const updatedAt = new Date(time).toISOString() as ChatAttempt["updatedAt"];
+    const asked = decodeChatAttempt({
+      ...transitionChatAttempt(chatAttempt(), { outcome: "waiting", updatedAt }),
+      pendingQuestion: { requestId: "lost-answer", prompt: "Which?", options: [] },
+    });
+    const answered = answerChatTurnQuestion(asked, {
+      turnId: asked.turnId,
+      attemptId: asked.id,
+      requestId: "lost-answer",
+      answer: "A",
+      answeredAt: updatedAt,
+    });
+    const events = await pollAll(host, { name: "thread.input_resolved" }, () => {
+      host.recordChat(asked);
+      // The answered row failed to write; the turn still ends from memory.
+      host.recordChat(transitionChatAttempt(answered, { outcome: "completed", updatedAt }));
+    });
+    expect(events.map((event) => event.data)).toEqual([
+      { threadId, requestId: "lost-answer", kind: "question" },
+    ]);
+  });
+
   it("publishes a pull request watch wake that started the thread and a merge wake-up as a pull request wake, and no wake that started nothing", async () => {
     const host = setup();
     const events = await pollAll(host, { name: "thread.pull_request_wake" }, () => {
