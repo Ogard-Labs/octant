@@ -848,6 +848,8 @@ describe("a move the thread's agent asks for", () => {
       readonly limited?: boolean;
       readonly archived?: boolean;
       readonly held?: boolean;
+      /** This host's clock; the wall clock when absent. */
+      readonly now?: () => number;
       /** The Projects the Office iMac answers it would take the thread in. */
       readonly projects?: ReadonlyArray<{ readonly projectId: string; readonly title: string }>;
     } = {},
@@ -902,7 +904,7 @@ describe("a move the thread's agent asks for", () => {
       members: () => [OFFICE],
       selfMemberId: () => "self",
       listThreads: async () => [],
-      now: Date.now,
+      now: options.now ?? Date.now,
       pollMs: 5,
     });
     return {
@@ -916,6 +918,28 @@ describe("a move the thread's agent asks for", () => {
       },
     };
   }
+
+  it("keeps an accepted move with no unlock waiting for a turn that runs past a ticket's life", async () => {
+    let clock = Date.now();
+    const host = requestedMoves({ now: () => clock });
+    const asked = host.requests.request({ thread: THREAD, memberId: DESKTOP, projectId: PROJECT });
+    const requestId = asked.status === "proposed" ? asked.requestId : undefined;
+    expect(
+      await host.moves.start({
+        thread: THREAD,
+        destinationMemberId: DESKTOP as never,
+        destinationProjectId: PROJECT as never,
+        timing: "after-turn",
+        ...(requestId === undefined ? {} : { requestId }),
+      }),
+    ).toEqual({ status: "waiting-for-turn" });
+    clock += 60 * 60_000;
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    expect(host.start).not.toHaveBeenCalled();
+    expect(host.moves.isMoving(THREAD)).toBe(true);
+    host.endTurn();
+    await vi.waitFor(() => expect(host.start).toHaveBeenCalledTimes(1));
+  });
 
   it("names the Project on the card as that computer named it, and by its id when it does not answer", async () => {
     const named = requestedMoves({ projects: [{ projectId: PROJECT, title: "Migrations" }] });

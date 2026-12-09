@@ -1101,7 +1101,9 @@ export class ThreadMovesFromWindow {
             if (reserved() && input.reservation !== undefined) this.#reserved.delete(threadKey);
             this.#options.moves.refuseBeforeStart(thread, "busy");
             this.#settle(thread);
-          } else if (waited > TICKET_WAIT_LIMIT_MS) {
+          } else if (input.ticketId !== undefined && waited > TICKET_WAIT_LIMIT_MS) {
+            // Only a ticket expires: a move on Move in alone has nothing to
+            // lapse, so it waits for the turn however long it runs.
             this.#stopWaiting(thread);
             if (reserved() && input.reservation !== undefined) this.#reserved.delete(threadKey);
             this.#options.moves.refuseBeforeStart(thread, "unlock-required");
