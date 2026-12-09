@@ -313,6 +313,74 @@ describe("ProviderRoutes", () => {
     expect(execute).toHaveBeenCalledTimes(3);
   });
 
+  const pairedDevice = (body: unknown, accessLevel: "full" | "approve-and-steer" | "read-only") => {
+    const request = new Request("http://127.0.0.1/api/providers/commands", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    bindPrincipalRouteContext(request, {
+      principal: {
+        kind: "remote-device",
+        hostId: "local",
+        deviceId: "80000000-0000-4000-8000-000000000048",
+        credentialGeneration: 1,
+        origin: "https://remote.example",
+        protocolVersion: 1,
+        capabilityDigest: "a".repeat(64),
+        sessionId: "80000000-0000-4000-8000-000000000049",
+        admittedBy: "host-person",
+        accessLevel,
+      } as never,
+      scopeId: "80000000-0000-4000-8000-000000000048" as never,
+    });
+    return request;
+  };
+  const installBodies = [
+    { kind: "install-provider-cli", driverKind: "codex" },
+    { kind: "stop-provider-cli-install", driverKind: "claude" },
+  ];
+
+  it("refuses an install from a device the person paired below Full", async () => {
+    const execute = vi.fn(() => ({
+      kind: "provider-cli-installed",
+      driverKind: "codex",
+      status: "installed",
+    }));
+    const route = routeFixture({ execute });
+    for (const body of installBodies)
+      for (const level of ["approve-and-steer", "read-only"] as const)
+        expect((await route(pairedDevice(body, level)))?.status).toBe(401);
+    expect(execute).not.toHaveBeenCalled();
+  });
+
+  it("accepts an install from a device the person paired at Full", async () => {
+    const execute = vi.fn(() => ({
+      kind: "provider-cli-installed",
+      driverKind: "codex",
+      status: "installed",
+      version: "0.90.0",
+    }));
+    const route = routeFixture({ execute });
+    expect((await route(pairedDevice(installBodies[0], "full")))?.status).toBe(200);
+    expect(execute).toHaveBeenCalledWith(
+      expect.anything(),
+      { kind: "install-provider-cli", driverKind: "codex" },
+      expect.objectContaining({ kind: "remote-device" }),
+    );
+    // Nothing a client names reaches the install: no address, path or argument.
+    expect(
+      (
+        await route(
+          pairedDevice(
+            { ...installBodies[0], scriptUrl: "https://example.com/install.sh" },
+            "full",
+          ),
+        )
+      )?.status,
+    ).toBe(400);
+  });
+
   it("refuses an ACP agent whose request carries a download address, checksum, package or environment", async () => {
     const execute = vi.fn(() => ({ kind: "provider-created", instance: provider() }));
     const route = routeFixture({ execute });

@@ -55,6 +55,10 @@ import { glassOffNote } from "./useShellPresentation";
 import { ProviderSettingsView } from "../providers/ProviderSettingsView";
 import { ProviderDiscoverySection } from "../providers/ProviderDiscoverySection";
 import { ProviderCatalogView } from "../providers/catalog/ProviderCatalogView";
+import {
+  installProviderCli,
+  stopProviderCliInstall,
+} from "../providers/providerCliInstallRequests";
 import { ProviderSettingsList } from "../providers/ProviderSettingsList";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton, OctantIconButton } from "../ui/base/OctantButton";
@@ -102,7 +106,7 @@ import { UsageDashboard } from "../usage/UsageDashboard";
 import { ProviderUsageHistoryWorkspace } from "../usage/ProviderUsageHistoryWorkspace";
 import { TurnDiagnosticsWorkspace } from "../usage/TurnDiagnosticsWorkspace";
 import { BenchmarksWorkspace } from "../usage/benchmarks/BenchmarksWorkspace";
-import type { ProviderInstance } from "@octant/contracts";
+import type { ProviderCliInstallDriverKind, ProviderInstance } from "@octant/contracts";
 import type { LocalUsageHistoryClient } from "@octant/client-runtime/provider-usage-history-client";
 import type { CanvasClient } from "@octant/client-runtime/canvas-client";
 import type { UsageClient } from "@octant/client-runtime/usage-client";
@@ -2380,6 +2384,7 @@ function ProviderCatalogSection(props: {
   readonly onOpenProviders: () => void;
 }) {
   const controller = props.providerController;
+  const client = controller.client;
   const discoveryController = props.discoveryController;
   const onLocateBinary = locateRuntimeBinary(controller, discoveryController, props.hostBridge);
   const onUseScannedBinary = adoptScannedRuntimeBinary(controller, discoveryController);
@@ -2418,6 +2423,14 @@ function ProviderCatalogSection(props: {
           {...(controller.message === undefined ? {} : { message: controller.message })}
           observedByInstance={controller.observedByInstance}
           onAddOutsideProvider={controller.createOutsideProvider}
+          {...(client === undefined
+            ? {}
+            : {
+                onInstallCli: (driverKind: ProviderCliInstallDriverKind) =>
+                  installProviderCli(client, driverKind),
+                onStopCliInstall: (driverKind: ProviderCliInstallDriverKind) =>
+                  stopProviderCliInstall(client, driverKind),
+              })}
           {...(controller.snapshot?.outsideDrivers === undefined
             ? {}
             : { outsideDrivers: controller.snapshot.outsideDrivers })}

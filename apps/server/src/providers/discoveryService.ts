@@ -175,6 +175,7 @@ export function makeDiscoveryService(options: DiscoveryServiceOptions = {}): Dis
       ...new Set([
         ...sanitizedPathDirs(environment.PATH ?? ""),
         ...approvedHomeBinDirs(environment.HOME),
+        ...windowsInstallerBinDirs(environment),
       ]),
     ];
     const aliasTargets = await readAliasTargets(fs, environment.HOME, environment.SHELL, pathDirs);
@@ -644,6 +645,21 @@ export function approvedHomeBinDirs(home: string | undefined): string[] {
   const canonicalHome = resolve(home);
   if (canonicalHome === dirname(canonicalHome)) return [];
   return APPROVED_HOME_BIN_DIRECTORIES.map((relative) => join(canonicalHome, relative));
+}
+
+/**
+ * Where a maker's own Windows installer puts a runtime outside `PATH`: Codex's
+ * script installs into `%LOCALAPPDATA%\Programs\OpenAI\Codex\bin`, so the scan
+ * after an install finds it there.
+ */
+export function windowsInstallerBinDirs(
+  environment: NodeJS.ProcessEnv,
+  platform: NodeJS.Platform = process.platform,
+): string[] {
+  const localAppData = environment.LOCALAPPDATA;
+  if (platform !== "win32" || localAppData === undefined || !isAbsolute(localAppData)) return [];
+  if (/[`$(){}|;&<>!#*?[\]'"]/g.test(localAppData)) return [];
+  return [join(resolve(localAppData), "Programs", "OpenAI", "Codex", "bin")];
 }
 
 /** Builds the smallest inherited environment required by local CLI probes. */

@@ -21,6 +21,12 @@ import { FirstRunModeStep } from "./FirstRunModeStep";
 import { FirstRunModelStep } from "./FirstRunModelStep";
 import { FirstRunProjectStep, type FirstRunProviderFolderScan } from "./FirstRunProjectStep";
 import { FirstRunProviderStep } from "./FirstRunProviderStep";
+import type { ProviderClient } from "@octant/client-runtime/provider-client";
+import type { ProviderCliInstallDriverKind } from "@octant/contracts";
+import {
+  installProviderCli,
+  stopProviderCliInstall,
+} from "../providers/providerCliInstallRequests";
 import { FirstRunReadinessStep } from "./FirstRunReadinessStep";
 import type { FirstRunDiscoveryNotice, FirstRunReadinessSummary } from "./firstRunReadinessModel";
 import {
@@ -68,6 +74,8 @@ export interface FirstRunOnboardingProps {
     instanceId: ProviderInstanceId,
     enabled: boolean,
   ) => Promise<boolean>;
+  /** Lets a missing Claude Code or Codex be installed from its row. */
+  readonly providerClient?: ProviderClient | undefined;
 
   /** Whether Work is offered. Code is always available. */
   readonly workEnabled: boolean;
@@ -123,6 +131,7 @@ export interface FirstRunOnboardingProps {
  * recording skip would hide first run from someone who simply backed out.
  */
 export function FirstRunOnboarding(props: FirstRunOnboardingProps) {
+  const providerClient = props.providerClient;
   const titleId = useId();
   const [capabilitiesDismissed, setCapabilitiesDismissed] = useState(false);
   const hostPlatform = useHostPlatform();
@@ -492,6 +501,14 @@ export function FirstRunOnboarding(props: FirstRunOnboardingProps) {
               {...(props.discoveryNotice === undefined
                 ? {}
                 : { discoveryNotice: props.discoveryNotice })}
+              {...(providerClient === undefined
+                ? {}
+                : {
+                    onInstallProviderCli: (driverKind: ProviderCliInstallDriverKind) =>
+                      installProviderCli(providerClient, driverKind),
+                    onStopProviderCliInstall: (driverKind: ProviderCliInstallDriverKind) =>
+                      stopProviderCliInstall(providerClient, driverKind),
+                  })}
             />
           )}
 

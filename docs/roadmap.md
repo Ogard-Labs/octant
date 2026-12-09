@@ -211,7 +211,8 @@ Intentionally out of scope; changing this requires an approved design change.
   local-first and privacy-preserving by default.
 - **Auto-installing or auto-updating provider runtimes** — Octant detects
   binaries, versions, and readiness but never installs or silently updates
-  them; explicit provider-owned update actions remain user-triggered.
+  them on its own; installing a missing Claude Code or Codex and
+  provider-owned updates run only on the person's click.
 - **Core capabilities that depend on an optional extension** — browser/computer
   use, tests, Apple validation, approvals, memory, and subagents stay
   app-managed and provider-neutral. Beyond them, the first-class providers

@@ -119,6 +119,22 @@ export const ProviderAuthenticationCode = Schema.Trimmed.check(
   Schema.isPattern(/^[\x21-\x7e]+$/),
 );
 
+export const ProviderCliInstallDriverKind = Schema.Literals(["claude", "codex"]);
+export type ProviderCliInstallDriverKind = typeof ProviderCliInstallDriverKind.Type;
+
+/** Why an install did not end with the runtime found; each has its own sentence. */
+export const ProviderCliInstallFailureReason = Schema.Literals([
+  "fetches-off",
+  "installer-missing",
+  "download-failed",
+  "stopped",
+  "timed-out",
+  "installer-failed",
+  "not-found-after-install",
+  "cleanup-unconfirmed",
+]);
+export type ProviderCliInstallFailureReason = typeof ProviderCliInstallFailureReason.Type;
+
 export const ProviderRegistryCommand = Schema.Union([
   Schema.Struct({
     kind: Schema.Literal("create-opencode-provider"),
@@ -438,6 +454,19 @@ export const ProviderRegistryCommand = Schema.Union([
     kind: Schema.Literal("update-provider-cli"),
     instanceId: ProviderInstanceId,
   }),
+  /**
+   * The person installs a missing Claude Code or Codex through its maker's
+   * installer script. No address, package, version, path or argument comes
+   * from a client: the host knows them.
+   */
+  Schema.Struct({
+    kind: Schema.Literal("install-provider-cli"),
+    driverKind: ProviderCliInstallDriverKind,
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("stop-provider-cli-install"),
+    driverKind: ProviderCliInstallDriverKind,
+  }),
   Schema.Struct({
     kind: Schema.Literal("check-provider-latest-version"),
     instanceId: ProviderInstanceId,
@@ -502,6 +531,35 @@ export const ProviderRegistryCommandResult = Schema.Union([
     currentVersion: Schema.optional(NonEmptyTrimmedString),
     message: Schema.optional(NonEmptyTrimmedString),
     diagnostic: Schema.optional(ProviderProcessDiagnostic),
+  }),
+  /** Installed only once a scan finds the runtime; then its version. */
+  Schema.Struct({
+    kind: Schema.Literal("provider-cli-installed"),
+    driverKind: ProviderCliInstallDriverKind,
+    status: Schema.Literal("installed"),
+    version: Schema.optional(NonEmptyTrimmedString),
+  }),
+  /**
+   * Still running when the host answers, which it does within two minutes so
+   * no connection idles out: asking again waits on the same installer.
+   */
+  Schema.Struct({
+    kind: Schema.Literal("provider-cli-installed"),
+    driverKind: ProviderCliInstallDriverKind,
+    status: Schema.Literal("installing"),
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("provider-cli-installed"),
+    driverKind: ProviderCliInstallDriverKind,
+    status: Schema.Literals(["refused", "failed"]),
+    reason: ProviderCliInstallFailureReason,
+    message: NonEmptyTrimmedString,
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("provider-cli-install-stopping"),
+    driverKind: ProviderCliInstallDriverKind,
+    /** False when no install of that runtime was running. */
+    stopping: Schema.Boolean,
   }),
   Schema.Struct({
     kind: Schema.Literal("provider-latest-version"),

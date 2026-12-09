@@ -25,6 +25,10 @@ import {
   makeAcpAgentInstallPorts,
   runAcpAgentInstallScripts,
 } from "../providers/acpAgentInstall";
+import {
+  makeProviderCliInstaller,
+  makeProviderCliInstallLivePorts,
+} from "../providers/providerCliInstall";
 import { makeProcessConfinementLive } from "../process/seatbeltProfile";
 import { resolvePackagedWindowsConfineLauncher } from "../process/windowsConfinement";
 import { WindowsConfinementLeaseStore } from "../process/windowsConfinementRecovery";
@@ -2350,6 +2354,14 @@ export function wireProviders(deps: ProvidersDependencies) {
     });
     const providerService = new ProviderService({
       latestNpmVersion: createProviderLatestVersionCheck({ isAllowed: isMarketplaceFetchAllowed }),
+      cliInstaller: makeProviderCliInstaller(
+        makeProviderCliInstallLivePorts({
+          dataDirectory: providerDataDirectory,
+          isFetchAllowed: isMarketplaceFetchAllowed,
+          scan: async () => (await discoveryService.scan()).candidates,
+          log: (line) => console.info(`[providers] ${line}`),
+        }),
+      ),
       acpAgentInstall: {
         install: (instance) =>
           installAcpAgent(

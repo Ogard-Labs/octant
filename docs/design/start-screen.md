@@ -1198,7 +1198,12 @@ Ready, a problem word (No models, Sign-in required, Credential unavailable,
 Unreachable, Incompatible, Degraded, Checking, Not checked), or for a provider
 that is off: Installed · off when the latest scan found it, Not installed only
 when the scan searched where it should be and found that runtime nowhere, and
-Off otherwise. While the provider registry is loading or unreachable, no row claims
+Off otherwise. A Not installed Claude Code or Codex row also offers **Install
+Claude Code** or **Install Codex** under its state, after the sentence that
+says what runs and from where; while it runs the row says "Installing Codex…"
+and offers **Stop**, and once it is installed the row switches the provider on
+and first run looks again
+([Provider runtimes: Installing a missing runtime](provider-runtimes.md#installing-a-missing-runtime)). While the provider registry is loading or unreachable, no row claims
 Ready. The full reason and remedy for a problem are in Settings › Providers &
 Models.
 

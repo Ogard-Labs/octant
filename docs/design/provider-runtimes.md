@@ -4544,6 +4544,53 @@ installs or updates anything.
   admitted. A failure reaches a client only as a bounded diagnostic, never as
   raw output, arguments, environment or paths.
 
+## Installing a missing runtime
+
+When Claude Code or Codex is not on the host, Octant offers **Install** where
+the person would otherwise be told to install it from its maker: the
+runtime's setup step in the provider catalog, and its "Not installed" row in
+first run. Discovery still never installs anything; only that click does.
+
+- **What runs.** The maker's own installer script: `https://claude.ai/install.sh`
+  (`install.ps1` on Windows) for Claude Code, and
+  `https://chatgpt.com/codex/install.sh` (`install.ps1` on Windows) for Codex.
+  The host fetches it over HTTPS only, following each redirect itself and
+  refusing one that leaves HTTPS, at most 1 MiB, into a fresh folder under
+  Octant's data folder. It runs that file with `bash` (Claude Code) or `sh`
+  (Codex), or `powershell.exe -NoProfile -NonInteractive -ExecutionPolicy
+Bypass -File` on Windows: no shell command string, no pipe, stdin closed.
+  Codex's script gets `CODEX_NON_INTERACTIVE=1` so it never prompts. The
+  script, its address, its arguments and the program that runs it are the
+  host's; a client sends only which of the two runtimes to install.
+- **What Octant can and cannot check.** Octant cannot check either script,
+  and says so before the click: "Downloads Claude Code's installer from
+  claude.ai and runs it on this computer as you, then switches Claude Code
+  on. Octant cannot check the installer." Each script checks the SHA-256 of
+  the release it downloads against its maker's published checksums (read
+  2026-12-09).
+- **How it runs.** Like the runtime's own updater, the installer runs
+  unconfined as the person, with the home folder as its working folder and
+  the host environment, because it writes its own installation tree. It has
+  15 minutes; **Stop** ends its process tree. Its output is read and dropped
+  and never reaches a client. One install per runtime runs at a time; a
+  second **Install** waits on the first. The host answers within two minutes,
+  "installing" while it still runs, so no connection idles out, and the
+  window asks again.
+- **When it is done.** Only when a scan finds the runtime. The catalog then
+  adds it as a found runtime is added, which switches it on; first run
+  switches its row on and looks again. A runtime the scan already finds runs
+  no installer. A failure says why in one sentence (fetches off, no program
+  to run the installer, download failed, stopped, timed out, installer did
+  not finish, not found after the install, or a stop Octant could not
+  confirm) with **Try again**.
+- **Who may.** The host person: a local window, or a device they paired at
+  Full. Every other device and every agent is refused before anything is
+  fetched.
+- **What is recorded.** Nothing is journaled. The host logs one line naming
+  the runtime and the outcome.
+- **The switch.** The download is a Marketplace fetch: with Marketplace
+  fetches off, Octant makes no request and says so.
+
 ## Windows launches
 
 On a Windows host every provider family launches with no Octant sandbox,

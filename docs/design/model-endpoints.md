@@ -39,7 +39,7 @@ model endpoints are two sections. A row is one link named with its state
 ("Codex, off. Open setup") and shows the mark, the name, "Agent runtime ·
 Bundled" or "Model endpoint · Bundled", and the state in words beside the same
 dot shapes. The states are Ready, Sign in to use, Partly working, Checking…,
-Not checked yet, Found, not added, Not looked for yet, Not on this host, Not
+Not checked yet, Found, not added, Not looked for yet, Not on this computer, Not
 added, Off, Can't start, Version not supported, and Not available. A one-line
 introduction says each driver is already installed and trusted, followed by a
 summary ("21 drivers · 3 ready · 1 need you"). Opening a row replaces the page
@@ -48,7 +48,13 @@ endpoint's page, and an h1 with the driver's name. It leads with Set up, a
 numbered list of steps (Find it on this host, for runtimes only; Add it to
 Octant or Add the endpoint; Turn it on; Sign in; Check the connection). Done
 steps carry a check. The current step carries one sentence, one action, and a
-polite live region where a refusal shows the host's reason with Try again.
+polite live region where a refusal shows the host's reason with Try again. A
+missing Claude Code or Codex's Find step offers **Install Claude Code** or
+**Install Codex**, with the sentence that says what runs and from where, and
+**Look again**; while it installs, "Installing Codex…" in the live region and
+**Stop**. Once the host finds it, the step adds it and switches it on
+([Provider runtimes: Installing a missing runtime](provider-runtimes.md#installing-a-missing-runtime)).
+Every other runtime still says to install it from its maker, then look again.
 Next comes the runtime's own Providers & Models card (an endpoint links to its
 Model endpoints page instead). Then come State (Available, Enabled, Signed in,
 and Ready, each in words with its dot), What it can do (Chat, Work, Code, and

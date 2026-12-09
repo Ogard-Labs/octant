@@ -299,13 +299,17 @@ export function createProviderRouteHandler(dependencies: ProviderRouteDependenci
         // servers Octant did not review, and turning on a provider's own
         // memory, which follows the provider's rules into every Project. Adding,
         // installing and trusting any ACP agent are the steps of admitting a
-        // program Octant did not review, so they are the same person's too.
+        // program Octant did not review, so they are the same person's too, and
+        // so is installing a missing Claude Code or Codex, which runs its
+        // maker's installer on this computer as the person.
         // Remote forwarding never admits provider commands; the route refuses
         // these too.
         const principal = readPrincipalRouteContext(request)?.principal;
         if (
           (command.kind === "add-acp-agent" ||
             command.kind === "install-acp-agent" ||
+            command.kind === "install-provider-cli" ||
+            command.kind === "stop-provider-cli-install" ||
             command.kind === "set-acp-agent-trust" ||
             command.kind === "create-outside-harness-endpoint-provider" ||
             command.kind === "change-outside-harness-endpoint-configuration" ||

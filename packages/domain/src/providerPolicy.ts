@@ -190,6 +190,48 @@ export function providerCliUpdateArgs(
 }
 
 /**
+ * How a missing Claude Code or Codex is installed: the host fetches the
+ * maker's installer script from this address over HTTPS, writes it to a fresh
+ * file, and runs that file with the program and arguments here, never
+ * through a shell command string. Codex's script is told not to prompt
+ * (`CODEX_NON_INTERACTIVE`). Neither needs Node or npm.
+ */
+export interface ProviderCliInstallPlan {
+  readonly scriptUrl: string;
+  /** A program found on `PATH` that runs the script file. */
+  readonly program: "bash" | "sh" | "powershell.exe";
+  /** The arguments before the script file's path, which is always last. */
+  readonly argsBeforeScript: ReadonlyArray<string>;
+  readonly scriptExtension: ".sh" | ".ps1";
+  readonly environment: Readonly<Record<string, string>>;
+}
+
+const WINDOWS_SCRIPT_ARGS = [
+  "-NoProfile",
+  "-NonInteractive",
+  "-ExecutionPolicy",
+  "Bypass",
+  "-File",
+];
+
+export function providerCliInstallPlan(
+  driverKind: ProviderDriverKind,
+  platform: string,
+): ProviderCliInstallPlan | undefined {
+  if (driverKind !== "claude" && driverKind !== "codex") return undefined;
+  const windows = platform === "win32";
+  const base =
+    driverKind === "claude" ? "https://claude.ai/install" : "https://chatgpt.com/codex/install";
+  return {
+    scriptUrl: `${base}${windows ? ".ps1" : ".sh"}`,
+    program: windows ? "powershell.exe" : driverKind === "claude" ? "bash" : "sh",
+    argsBeforeScript: windows ? WINDOWS_SCRIPT_ARGS : [],
+    scriptExtension: windows ? ".ps1" : ".sh",
+    environment: driverKind === "codex" ? { CODEX_NON_INTERACTIVE: "1" } : {},
+  };
+}
+
+/**
  * The npm package whose `latest` dist-tag names the newest release of a CLI that
  * Octant can already update. Only a CLI whose official distribution is that
  * package is listed; any other CLI has no check and shows no "update available".
