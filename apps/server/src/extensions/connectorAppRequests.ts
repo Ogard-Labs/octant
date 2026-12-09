@@ -320,25 +320,34 @@ function embeddedBytes(file: ConnectorAppFile): number {
  * Direction controls that make a name read other than it is (`txt.exe`
  * shown as `exe.txt`): the embeddings, overrides and isolates, and the marks.
  */
-const BIDI_CONTROLS = /[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g;
+const BIDI_CONTROLS = /[\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/g;
 
 /** Device names Windows opens instead of a file, whatever extension follows. */
 const WINDOWS_RESERVED = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\..*)?$/i;
 
 /** A name with no folder, no control characters, and nothing a file system reads as special. */
 function fileName(file: ConnectorAppFile): string {
-  const base = Array.from(file.name.split(/[\\/]/).pop() ?? "", (char) =>
+  let name = Array.from(file.name.split(/[\\/]/).pop() ?? "", (char) =>
     char.charCodeAt(0) < 0x20 || char === "\u007f" || '<>:"|?*'.includes(char) ? "_" : char,
   )
     .join("")
     .replace(BIDI_CONTROLS, "")
-    .replace(/^\.+/, "")
+    // Spaces go with the dots, so `" .bashrc"` is not saved as `.bashrc`.
+    .replace(/^[.\s]+/, "");
+  // The clamp counts UTF-16 code units, so it can split a character's pair,
+  // expose a trailing dot or space, or leave a device name; each is cleaned
+  // after it. A prefixed name is never a device name, so this ends.
+  for (;;) {
+    let clamped = name.slice(0, 255);
+    if (clamped.length < name.length && /[\ud800-\udbff]$/.test(clamped)) {
+      clamped = clamped.slice(0, -1);
+    }
     // Windows drops trailing dots and spaces, so `a.exe.` would save as `a.exe`.
-    .replace(/[. ]+$/, "")
-    .trim();
-  if (base === "") return "download";
-  const safe = WINDOWS_RESERVED.test(base) ? `_${base}` : base;
-  return safe.slice(0, 255);
+    name = clamped.replace(/[.\s]+$/, "");
+    if (!WINDOWS_RESERVED.test(name)) break;
+    name = `_${name}`;
+  }
+  return name === "" ? "download" : name;
 }
 
 /** A file as bytes to save: its own, or its server's resource, each within the bound. */

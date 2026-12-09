@@ -592,10 +592,11 @@ with the call and draws it under the tool row
     only after the person allows it and at most 25 MiB. That bound is the
     maintainer's, set with this save rule; it keeps each file whole in the
     host's memory and protects no hard line. A file's name keeps only its
-    last path part, without control or text-direction characters or
-    trailing dots and spaces, and a Windows device name (`CON`, `LPT1`, with
-    or without an extension) gets a leading `_`, so the card names the file
-    as it is saved. The host returns the bytes; nothing is journaled. The browser and the desktop save through the
+    last path part, without control or text-direction characters, leading
+    dots and spaces, or trailing dots and spaces, at most 255 UTF-16 units
+    without splitting a character, and a Windows device name (`CON`, `LPT1`,
+    with or without an extension) gets a leading `_`; a name left empty is
+    `download`. So the card names the file as it is saved. The host returns the bytes; nothing is journaled. The browser and the desktop save through the
     platform's own download in the app's window; an iPhone hands each file
     to the share sheet from a cache file it deletes afterwards, and Android
     asks for a folder in the system's own picker and writes the files

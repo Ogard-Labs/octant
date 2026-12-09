@@ -410,6 +410,39 @@ describe("a connector app's requests", () => {
     ]);
   });
 
+  it("a saved file's name keeps no leading dot behind a space, no Arabic letter mark, and no half of a character at its length limit", async () => {
+    const { ask } = requests();
+    const emoji = "\u{1F600}";
+    const outcome = await ask(
+      host,
+      asking({
+        kind: "save-files",
+        files: [
+          { name: " .bashrc", text: "a" },
+          { name: "invoice\u061Ctxt.exe", text: "b" },
+          // 254 code units, then a pair whose low half would be the 256th.
+          { name: `${"a".repeat(254)}${emoji}.txt`, text: "c" },
+          // The clamp leaves a trailing dot and space, then nothing but those.
+          { name: `${"b".repeat(253)}. tail`, text: "d" },
+          { name: `${". ".repeat(200)}`, text: "e" },
+          // A reserved name the clamp exposes.
+          { name: `CON${" ".repeat(252)}x`, text: "f" },
+        ],
+      }),
+    );
+    const names = outcome.kind === "files" ? outcome.files.map((file) => file.name) : [];
+    expect(names[0]).toBe("bashrc");
+    expect(names[1]).toBe("invoicetxt.exe");
+    expect(names[2]).toBe("a".repeat(254));
+    expect(names[3]).toBe("b".repeat(253));
+    expect(names[4]).toBe("download");
+    expect(names[5]).toBe("_CON");
+    for (const name of names) {
+      expect(name.length).toBeLessThanOrEqual(255);
+      expect(name.isWellFormed()).toBe(true);
+    }
+  });
+
   it("a thread's app notes reach the model within a total, newest first", () => {
     const connection = open();
     const write = (toolCallId: string, text: string, recordedAt: string) =>
