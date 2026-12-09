@@ -468,9 +468,10 @@ Mac does; what changes is how the content travels and what may keep it.
   and when another client answered first, the prompt ran out, or the host
   refuses, the card says which. A script or a page tool's arguments is shown
   whole, selectable and scrollable, and text the card cannot show in full
-  leaves Cancel the only answer. A Private site ask in a Code thread is worded
-  as the web words it ("Asked by a program in a terminal", never by the
-  thread's agent). The card stays settled after the phone's own answer until
+  leaves Cancel the only answer. No site ask comes from a Private page: it
+  asks nothing per origin at any level, for the agent and a terminal's grant
+  alike ([Computer asks only under Strict](approvals.md#guardrail-levels-and-strict)),
+  so every site ask names its profile. The card stays settled after the phone's own answer until
   the host's list drops the prompt. A session that may only watch is refused
   these prompts, so the phone does not read them for it.
 - **Opening, switching, listing and clearing.** A device opens a profile page,

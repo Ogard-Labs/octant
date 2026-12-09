@@ -20,6 +20,7 @@ import {
   THREADS_TOOL_BOARD_ALLOWLIST_ENTRY,
   THREADS_TOOL_SEND_ALLOWLIST_ENTRY,
   THREADS_TOOL_START_ALLOWLIST_ENTRY,
+  MAX_CODE_OPERATION_TEXT_BYTES,
   MAX_COORDINATOR_START_WHY_LENGTH,
   MAX_COORDINATOR_WORKER_PROMPT_LENGTH,
   MAX_COORDINATOR_WORKER_TITLE_LENGTH,
@@ -86,6 +87,7 @@ import { taintAppManagedToolResults } from "../providers/appManagedToolTaint";
 import { createAgentMessageOperations } from "../agentMessage/agentMessageTools";
 import type { AgentMessageService } from "../agentMessage/agentMessageService";
 import { readPlannerBoard, type CodePlannerToolPort } from "../code/codePlannerTools";
+import type { WorktreeMoveAnswer } from "../code/agentWorktreeMove";
 import type {
   ConnectorHistoryHandoffSource,
   ConnectorHistoryPolicy,
@@ -875,7 +877,7 @@ const HELP_LINES: Readonly<Record<ThreadsToolOperation, string>> = {
   "worktree-list":
     "worktree-list lists local and remote branch refs and worktree checkout paths for the workspace (optional query, refKind all|local|remote, limit, cursor). Plan-safe.",
   "move-to-worktree":
-    "move-to-worktree asks the person to move this thread off the checkout it shares onto a new worktree of its own, with optional branch and continuationPrompt; the person is asked every time. Uncommitted changes are copied there and the move runs after this turn ends.",
+    "move-to-worktree moves this thread off the checkout it shares onto a new worktree of its own, with optional branch and continuationPrompt; only under Strict below Full access is the person asked. Uncommitted changes are copied there and the move runs after this turn ends.",
   start: `start creates a worker thread in this Project, as its coordinator: title (at most ${String(MAX_COORDINATOR_WORKER_TITLE_LENGTH)} characters) and prompt (at most ${String(MAX_COORDINATOR_WORKER_PROMPT_LENGTH)}), task (small-fix, feature, ui, tests, docs or review) and size (quick, normal or hard), which pick the worker's model role, and a level no higher than yours. Optionally retries (a worker that ended without Done; the new one starts a tier higher), reviews (the worker a review reviews), risk high (a review on the top tier), needsImages, and an override: role (quick-edit, builder, hard-problems, reviewer) or model (a handle from the role card), each with why (at most ${String(MAX_COORDINATOR_START_WHY_LENGTH)} characters). Octant chooses the model from the roles and says why; a refusal lists each model's reason. Only when this turn carries no role card, providerInstanceId with modelId names a model instead. The worker gets its own worktree and runs the prompt as its first message; its approvals wait for the person. The answer is started (with the worker's reference) or proposed (a person approves it first). Message workers with send; you hear when one finishes or needs the person.`,
 };
 
@@ -1073,7 +1075,10 @@ export function threadsToolDefinition(
                     baseRef: { type: "string", maxLength: 255 },
                     startFromOrigin: { type: "boolean" },
                     runSetupScript: { type: "boolean" },
-                    continuationPrompt: { type: "string", maxLength: 8192 },
+                    continuationPrompt: {
+                      type: "string",
+                      maxLength: MAX_CODE_OPERATION_TEXT_BYTES,
+                    },
                   }
                 : {}),
             }
@@ -1210,9 +1215,9 @@ export function createThreadsTools(input: {
   /** Per-turn `wait` limit under Strict, from Settings; absent uses the default (4). */
   readonly waitsPerTurn?: () => number;
   /**
-   * Asks the person to move this thread into a worktree of its own after the
-   * turn. Present only for an attended Code turn on a checkout the thread
-   * shares with its Project; the host asks at every level.
+   * Schedules the move of this thread into a worktree of its own after the
+   * turn. Present only for a Code turn on a checkout the thread shares with
+   * its Project; the host asks the person only under Strict below Full access.
    */
   readonly worktreeMove?: {
     readonly request: (
@@ -1224,7 +1229,7 @@ export function createThreadsTools(input: {
         readonly runSetupScript?: boolean;
         readonly continuationPrompt?: string;
       },
-    ) => Promise<"scheduled" | "denied" | "cancelled" | "expired" | "unavailable" | "too-large">;
+    ) => Promise<WorktreeMoveAnswer>;
   };
   /**
    * The caller mode's thread actions: launch, send, interrupt, organize,
@@ -1918,24 +1923,39 @@ export function createThreadsTools(input: {
           Object.keys(moveOptions).length === 0
             ? await move.request(branchArg, signal)
             : await move.request(branchArg, signal, moveOptions);
-        return answer === "scheduled"
-          ? {
-              result: {
-                status: "scheduled",
-                message:
-                  moveOptions.continuationPrompt === undefined
-                    ? "The person allowed the move. It happens after this turn ends; finish the turn normally, and the next one continues in the new worktree."
-                    : "The person allowed the move and automatic continuation. It happens after this turn ends; finish the turn normally, and the next turn starts automatically in the new worktree.",
-              },
-              isError: false,
-            }
-          : policy(
-              answer === "denied"
-                ? "The person declined the move. The thread stays on its current checkout."
-                : answer === "too-large"
-                  ? "The move approval (including continuationPrompt) is too long to show whole. Shorten continuationPrompt and try again."
-                  : "The move was not allowed, so the thread stays on its current checkout.",
-            );
+        if (answer === "scheduled-without-continuation") {
+          return {
+            result: {
+              status: "scheduled",
+              message:
+                "The move is scheduled without its continuation: this automation's run ends with this turn, so no follow-up turn starts in the new worktree. It happens after this turn ends; finish the turn normally.",
+            },
+            isError: false,
+          };
+        }
+        if (answer === "scheduled" || answer === "allowed") {
+          const scheduled =
+            answer === "allowed" ? "The person allowed the move" : "The move is scheduled";
+          return {
+            result: {
+              status: "scheduled",
+              message:
+                moveOptions.continuationPrompt === undefined
+                  ? `${scheduled}. It happens after this turn ends; finish the turn normally, and the next one continues in the new worktree.`
+                  : `${scheduled}, with automatic continuation. It happens after this turn ends; finish the turn normally, and the next turn starts automatically in the new worktree.`,
+            },
+            isError: false,
+          };
+        }
+        return policy(
+          answer === "denied"
+            ? "The person declined the move. The thread stays on its current checkout."
+            : answer === "too-large"
+              ? `continuationPrompt is too long: under Strict the whole move request must fit on the person's card, and otherwise the prompt must fit in a turn's ${String(MAX_CODE_OPERATION_TEXT_BYTES / 1024)} KiB. Shorten it and try again.`
+              : answer === "unattended"
+                ? "Under Strict the person must allow this move, and nobody attends this turn to ask. The thread stays on its current checkout."
+                : "The move was not allowed, so the thread stays on its current checkout.",
+        );
       }
       if (operation === "board") {
         if (input.mode !== "code" || input.planner === undefined) return policy(NOT_PLANNER);

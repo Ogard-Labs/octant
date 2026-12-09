@@ -2200,8 +2200,9 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
         },
         // The agent's ask to plan, or to leave Plan, changes the level the way
         // the person's own level menu does, for the window that approved it.
-        // The person allowed an agent's move during its turn; it runs after
-        // the turn, and the thread says what happened either way.
+        // An agent scheduled the move during its turn (the person allowed it
+        // where Strict asks); it runs after the turn, and the thread says what
+        // happened either way.
         moveThreadToWorktree: (input) =>
           runAllowedWorktreeMove(input, {
             readThread: (threadId) => persistence.readCodeThread(threadId),
@@ -2221,20 +2222,34 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
                 triggeredAt: new Date().toISOString(),
               });
             },
-            startContinuationTurn: async (windowId, threadId, promptText) => {
+            startContinuationTurn: async (windowId, threadId, promptText, executionPolicy) => {
               const movedThread = persistence.readCodeThread(threadId);
               const stage = boardRouteCodeService.stageEvidence;
               const execute = boardRouteCodeService.executeOperation;
-              if (movedThread === undefined || stage === undefined || execute === undefined) return;
+              if (movedThread === undefined || stage === undefined || execute === undefined) {
+                return { status: "refused", reason: "the host cannot start a turn here." };
+              }
               const staged = await stage(windowId, threadId, promptText);
-              await execute(windowId, {
+              const result = await execute(windowId, {
                 kind: "start-provider-turn",
                 operationId: decodeCodeOperationId(randomUUID()),
                 threadId,
                 checkoutId: movedThread.checkoutId,
                 sessionId: decodeProviderSessionId(randomUUID()),
                 prompt: staged,
+                // The scheduling turn's level; the host clamps it to the
+                // thread's grant, so it can only narrow.
+                executionPolicy,
               });
+              if (result.kind === "operation-failed") {
+                return { status: "refused", reason: result.failure.message };
+              }
+              return result.kind === "provider-turn-state" &&
+                (result.state === "running" ||
+                  result.state === "waiting" ||
+                  result.state === "completed")
+                ? { status: "started" }
+                : { status: "refused", reason: "the host did not start the turn." };
             },
           }),
         actsAsPerson: (windowId) =>

@@ -81,12 +81,37 @@ own tree rather than the Project's.
 with its Project can move onto a managed worktree of its own
 (`move-code-thread-to-worktree`; maintainer decision, 2026-11-26). The person
 starts it from the Branch row's "Move to a new worktree…", from a window or a
-device the host's own person paired; an agent asks through `octant_threads`'
-`move-to-worktree`, which asks the person at every level, Full access
-included, is refused in Plan, and is offered only to a turn a local window
-or a device the host's own person paired started (never one the host started
-on its own or a device the hub introduced, which could otherwise allow its
-own ask); only such a window may allow the ask. The move runs only after the
+device the host's own person paired; an agent schedules it through
+`octant_threads`' `move-to-worktree`. Octant's own tools ask only under
+Strict ([Approvals](approvals.md#guardrail-levels-and-strict)), so outside
+Strict, and at Full access, the agent's call schedules the move with no card
+(maintainer decision, 2026-12-07, applied to this tool on 2026-12-09; before, it asked at every level by a decision of 2026-11-26);
+under Strict below Full access it asks the person, and only a local window or
+a device the host's own person paired at Full may allow that ask. Plan refuses
+it. An optional continuation prompt must fit whole on that card where one
+shows, and otherwise only within the bound any prompt that starts a Code turn
+meets (64 KiB). Its follow-up turn runs at no higher level than the turn that
+scheduled the move (the host clamps that level to the thread's grant, as for
+any turn), with the thread's Auto as it stands then, which every turn but an automation's follows: outside Strict
+nobody reads those instructions, and a turn can run below its thread (an
+automation given a lower level, a level narrowed for one message), so the
+thread's own level is not the turn's to pass on. An automation's run ends
+with its turn and cannot continue as that run, so its move happens without
+the follow-up, and the thread's note says the follow-up was not started and
+why; a follow-up whose turn's level is not known, or that the host refuses to start, is not started either, and the note says so. Strict is read on the host when the agent calls: a move scheduled with no
+card still runs if Strict turns on before the turn ends, and a card still
+waits for its answer if Strict turns off meanwhile. It is offered to a turn a
+local window, a device the host's own person paired at Full, or the host
+itself (an automation, a usage-limit resume, a helper's result) started,
+never to one a device held below the person's grant started (one the hub
+introduced, or one paired below Full), which takes no thread action at all;
+a turn the host started has nobody to ask, so under Strict below Full access
+it is refused instead. Rationale: the earlier rule asked at every level
+because the move ends the session and changes the checkout; it protects no
+hard line, since a thread at Full access can make a worktree from its own
+shell, and the maintainer's standing direction is that Octant is no stricter
+and adds no more friction than the agent workspace it is measured against,
+whose equivalent tool moves the thread with no card. The move runs only after the
 agent's turn completed (a stopped, interrupted or failed turn moves nothing),
 and the thread is then marked for the person's follow-up with what happened:
 "Moved to worktree <branch>", or the refusal and its reason. The host captures the source
