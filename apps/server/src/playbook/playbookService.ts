@@ -628,7 +628,6 @@ export class PlaybookService {
     return { status: "ok", result: { run: after === undefined ? undefined : runReceipt(after) } };
   }
 
-  /** Whether a live step still takes this helper's output. */
   /** A helper running a step is busy; one whose output misfit a step may be bound again. */
   #helperIsBusy(helperRunId: string): boolean {
     return this.#options.store
