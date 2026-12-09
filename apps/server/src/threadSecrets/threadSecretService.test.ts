@@ -2693,6 +2693,11 @@ describe("browser and computer handle binding", () => {
     });
     expect(parentLoan).toEqual({ status: "refused", failure: "expired" });
 
+    // The parent thread's active-secrets panel shows the child's grant and can revoke it.
+    const parentActive = decodeThreadSecretsView(context.service.view(WINDOW, THREAD)).active;
+    expect(parentActive).toHaveLength(1);
+    expect(parentActive[0]).toMatchObject({ threadId: childRunId, name: "DEPLOY_TOKEN" });
+
     const childLoan = await context.service.lend({
       caller: childCaller,
       names: ["DEPLOY_TOKEN"],
@@ -2703,9 +2708,15 @@ describe("browser and computer handle binding", () => {
     expect(childLoan.environment).toEqual({ OCTANT_SECRET_DEPLOY_TOKEN: VALUE });
     childLoan.done();
 
-    // Ending the child run immediately revokes its secrets and drops its answered cards.
-    context.service.withdrawThread(childRunId);
+    // Revoking via the parent thread ends the child's secret while keeping another thread refused.
+    const secretId = parentActive[0]?.id ?? "";
+    expect(context.service.revoke(OTHER_THREAD, secretId)).toEqual({ status: "gone" });
+    expect(context.service.revoke(THREAD, secretId)).toEqual({ status: "accepted" });
     expect(context.service.active(childRunId)).toEqual([]);
+    expect(context.service.view(WINDOW, THREAD).active).toEqual([]);
+
+    // Ending the child run drops its answered cards.
+    context.service.withdrawThread(childRunId);
     expect(context.service.view(WINDOW, THREAD).requests).toEqual([]);
   });
 });

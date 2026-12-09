@@ -533,7 +533,12 @@ export class ThreadSecretService {
   active(threadId?: string): ReadonlyArray<ActiveThreadSecret> {
     const now = this.#options.now();
     return [...this.#active.values()]
-      .filter((secret) => threadId === undefined || secret.threadId === threadId)
+      .filter(
+        (secret) =>
+          threadId === undefined ||
+          secret.threadId === threadId ||
+          secret.cardThreadId === threadId,
+      )
       .map((secret) => ({
         id: secret.id,
         threadId: secret.threadId,
@@ -593,11 +598,18 @@ export class ThreadSecretService {
   /** Everything the person may end: the newest active secrets and all that is remembered. */
   hostView(): ThreadSecretsHostView {
     this.sweep();
+    const titles = new Map(
+      [...this.#active.values()].map((secret) => [
+        secret.id,
+        this.#options.threadTitle?.(secret.threadId) ??
+          this.#options.threadTitle?.(secret.cardThreadId),
+      ]),
+    );
     return {
       active: this.active()
         .slice(-MAX_THREAD_SECRETS_LISTED)
         .map((secret) => {
-          const threadTitle = this.#options.threadTitle?.(secret.threadId);
+          const threadTitle = titles.get(secret.id);
           return { ...secret, ...(threadTitle === undefined ? {} : { threadTitle }) };
         }),
       remembered: this.#options.remembered?.list() ?? [],
@@ -616,7 +628,8 @@ export class ThreadSecretService {
 
   revoke(threadId: string, secretId: string): ThreadSecretCommandResult {
     const secret = this.#active.get(secretId);
-    if (secret === undefined || secret.threadId !== threadId) return { status: "gone" };
+    if (secret === undefined || (secret.threadId !== threadId && secret.cardThreadId !== threadId))
+      return { status: "gone" };
     this.#end([secret], "person");
     return { status: "accepted" };
   }

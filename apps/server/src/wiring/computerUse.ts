@@ -683,7 +683,7 @@ export function wireComputerUse(deps: ComputerUseDependencies) {
       owner,
       model?.inputModalities.includes("image") === true,
       ask,
-      childOwner(owner) === undefined ? turnId : undefined,
+      turnId,
     );
     const advertisesTypeSecret =
       tools !== undefined &&
@@ -732,6 +732,7 @@ export function wireComputerUse(deps: ComputerUseDependencies) {
         },
         (summary, signal) => host.ask({ summary, approvalClass: "child-computer", signal }),
         { executionPolicy: host.executionPolicy },
+        host.mode === "chat" ? undefined : host.runId,
       ),
     });
   });
