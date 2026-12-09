@@ -6043,26 +6043,42 @@ directory>/scratch`, which Chat empties. Windows is designed, not built (see
 - **Retention.** Deleting the thread leaves its folder. The person's worktree
   cleanup choices for inactivity and settled threads (off by default) also
   remove scratch folders nobody uses. A folder qualifies when every thread is
-  deleted, or idle or settled past the count; no thread has work (a turn
-  starting, running or waiting on the person, an ask waiting on the person, a
-  child or subagent run, a debug session, a terminal of the thread or of its
-  Project, a queued message, or a pending wake-up); no enabled routine targets
-  the Project or any thread in it; its binding is still the one journaled when
-  the folder was made, and no other Project that is not archived binds it,
-  holds it, sits inside it or has it as an extra folder; and no `.git` sits
-  anywhere in it (a folder with more than 5,000 folders to look through counts
-  as holding one). The host decides with no disk read first and looks for
-  `.git` only in a folder that would otherwise go. It then archives the
-  Project at the version it read, which stops new turns, and reads the
-  threads, their work, routines and the choices again, as the worktree cleanup
-  does right before a removal; a folder that turns out to stay makes its
-  Project active again. Right before removal the folder must be a real
-  directory the person owns, directly inside the scratch root by its real
-  path, on the root's volume: a volume mounted at a scratch folder is never
-  emptied. The host renames the folder to a name of its own inside the root,
-  checks it is still that directory, and removes it without following links.
+  deleted, or idle or settled past the count (a Project with no thread by its
+  own age before any archive); no thread has work (a turn starting, running or
+  waiting on the person, an ask waiting on the person, a child or subagent
+  run, a debug session, a command running in the thread's agent shell, a
+  terminal of its Project, a queued message, or a pending wake-up); no enabled
+  routine targets the Project or any thread in it; its binding is still the
+  one journaled when the folder was made, and no other Project, archived or
+  not, binds it, holds it, sits inside it or has it as an extra folder (so a
+  Project bound to the home folder or to `~/.octant` keeps every scratch
+  folder); and no `.git` sits anywhere in it (a folder with more than 5,000
+  folders to look through counts as holding one). The agent shell outlives its
+  turns and has no idle expiry (it ends when the agent stops it, the thread is
+  archived or moves, its ceiling narrows, or the host stops), so an open shell
+  at its prompt is not work. The host decides with no disk read first and
+  looks for `.git` only in a folder that would otherwise go. It needs the
+  system `rm` at `/bin/rm` or `/usr/bin/rm` that accepts staying on one volume
+  (`-x` on macOS, `--one-file-system` on Linux), tried on a name that does not
+  exist; without one it keeps every folder and changes nothing. It then
+  archives the Project at the version it read, which stops new turns, and
+  reads the threads, their work, routines and the choices again, as the
+  worktree cleanup does right before a removal; a folder that turns out to
+  stay makes its Project active again. Right before removal the folder must be
+  a real directory the person owns, directly inside the scratch root by its
+  real path, on the root's volume. A volume mounted at a scratch folder or
+  anywhere inside one is never emptied. The host renames the folder to
+  `.octant-removing-<Project id>-<archived version>` inside the root, checks it
+  is still that directory, gives the person's own read-only directories back
+  owner access, and removes it with that `rm`, which follows no link.
   Removal is permanent (a scratch folder has no branch to restore from) and
-  the Project stays archived with the system as actor. Relinking a scratch
+  the Project stays archived with the system as actor. Once removal starts it
+  is never undone: one that stops partway leaves the Project archived and the
+  rest at the staged name, and is reported as partly removed. Each pass first
+  finishes a staged folder whose Project is an archived scratch Project at
+  exactly that version, after the same folder checks, at most once per host
+  run after a failure; any other staged name is left alone. Every outcome and
+  its reason go to the host's own log, by Project id. Relinking a scratch
   Project drops its scratch mark, as Turn into project does, since a folder
   the person chose is never the host's to remove; a promoted Project is never
   a candidate. The number of scratch folders is not capped.

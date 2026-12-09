@@ -122,6 +122,7 @@ import { existsSync, statSync } from "node:fs";
 import { homedir, hostname } from "node:os";
 import { resolveScratchRoot } from "@octant/host-runtime/paths";
 import {
+  agentShellCommandRunning,
   routineTargetsScratchProject,
   ScratchFolderCleanup,
   scratchThreadHasWork,
@@ -3535,16 +3536,8 @@ export function startOctantServer(
       },
       childWork: (threadId) => childWorkGoing(threadId),
       debugSession: (threadId) => debugService.hasSession(decodeCodeThreadId(threadId)),
-      threadTerminal: (threadId) => {
-        const terminals = codeOperationRuntime?.terminals;
-        if (terminals === undefined) return false;
-        try {
-          return terminals.attach(workAgentTerminalId(threadId)).status === "running";
-        } catch {
-          // The shell exited or was never attached on this host.
-          return false;
-        }
-      },
+      threadTerminal: (threadId) =>
+        agentShellCommandRunning(codeOperationRuntime?.terminals, workAgentTerminalId(threadId)),
       projectTerminal: (projectId) => projectTerminals?.hasRunning(projectId) === true,
       queuedMessage: (threadId) =>
         threadMessageQueue.hasQueued(decodeThreadMessageQueueScope({ mode: "work", threadId })),
@@ -3594,6 +3587,13 @@ export function startOctantServer(
         } catch {
           return "refused";
         }
+      },
+      // Kept on the host's own log, so a cleanup that never removes anything
+      // can be explained; it names Projects by id, never their folders.
+      report: (outcome) => {
+        const subject = "projectId" in outcome ? String(outcome.projectId) : outcome.name;
+        const reason = "reason" in outcome ? ` (${outcome.reason})` : "";
+        console.info(`[scratch folders] ${subject}: ${outcome.status}${reason}`);
       },
       restore: async (project) => {
         await projectService.executeProject(

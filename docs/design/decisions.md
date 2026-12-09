@@ -1041,7 +1041,7 @@ A thread started with No project runs as a Work thread in a new folder the host 
 - The root refuses symbolic links, other owners and shared write, and only a local window makes or promotes one; both protect the hard line that authority is checked on the host before any side effect. A root inside a Git repository is refused only under Strict.
 - A host with another data directory uses `<data directory>/scratch-folders`, never Chat's `scratch`.
 - Turn into project drops the mark in place and may run `git init` first; the Project stays Work.
-- Deleting the thread keeps the folder; the worktree inactivity and settled choices may remove it, never one holding `.git` anywhere, one an enabled routine targets through the Project or a thread, one with any work the host tracks, one relinked or shared with another Project, or a volume mounted there. Relinking drops the scratch mark.
+- Deleting the thread keeps the folder; the worktree inactivity and settled choices may remove it, never one holding `.git` anywhere, one an enabled routine targets through the Project or a thread, one with any work the host tracks, one relinked or shared with another Project (archived or not), or a volume mounted there or inside it; a removal that stops partway is not undone and is finished by a later pass. Relinking drops the scratch mark.
 
 Not built yet:
 

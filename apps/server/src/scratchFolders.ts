@@ -1,6 +1,7 @@
 import { execFile as nodeExecFile } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { lstat, readdir, realpath, rename } from "node:fs/promises";
+import { constants } from "node:fs";
+import { access, lstat, open, readdir, realpath, rename } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { promisify } from "node:util";
 import {
@@ -18,6 +19,7 @@ import {
 } from "@octant/domain/scratch-folder-cleanup-policy";
 import type { WorktreeCleanupChoices } from "@octant/domain/code-worktree-cleanup-policy";
 import { childProcessEnvironment } from "./childProcessEnvironment";
+import type { TerminalService } from "./code/terminalService";
 
 const execFileAsync = promisify(nodeExecFile);
 
@@ -200,13 +202,39 @@ export interface ScratchThreadWorkPorts {
   /** A child or subagent run is still going, here or on another member. */
   readonly childWork: (threadId: string) => boolean;
   readonly debugSession: (threadId: string) => boolean;
-  /** The thread's agent shell is running. */
+  /**
+   * A command is running in the thread's agent shell. The shell itself
+   * outlives its turns, so an open shell at its prompt is not work.
+   */
   readonly threadTerminal: (threadId: string) => boolean;
   /** A shell or dev server runs for the Project. */
   readonly projectTerminal: (projectId: ProjectId) => boolean;
   readonly queuedMessage: (threadId: string) => boolean;
   /** Wake-ups waiting for the thread; undefined when the service is not running. */
   readonly pendingWakeups: (threadId: string) => number | undefined;
+}
+
+/**
+ * Whether a command runs in a thread's agent shell. The shell outlives its
+ * turns and has no idle expiry, so an open shell counts only while the
+ * agent's command has not finished or the shell is not at its prompt (or
+ * cannot say). No shell on this host is none.
+ */
+export function agentShellCommandRunning(
+  terminals: Pick<TerminalService, "attach" | "agentCommand"> | undefined,
+  terminalId: string,
+): boolean {
+  if (terminals === undefined) return false;
+  let running: boolean;
+  try {
+    running = terminals.attach(terminalId).status === "running";
+  } catch {
+    // The shell exited or was never attached on this host.
+    return false;
+  }
+  if (!running) return false;
+  const command = terminals.agentCommand(terminalId);
+  return command.pending !== undefined || command.shellAtPrompt !== true;
 }
 
 /**
@@ -244,6 +272,70 @@ export interface ScratchFolderIdentity {
   readonly ino: number;
 }
 
+/** The system `rm` and the arguments that keep it on the folder's volume. */
+export interface ScratchFolderRemover {
+  readonly path: string;
+  readonly args: ReadonlyArray<string>;
+}
+
+/**
+ * What `rm` takes to remove a tree without crossing into another volume
+ * mounted inside it: `-x` on macOS (BSD), `--one-file-system` on Linux
+ * (GNU). Elsewhere scratch folders are not built, so there is none.
+ */
+export function scratchFolderRemoverArguments(
+  platform: NodeJS.Platform,
+): ReadonlyArray<string> | undefined {
+  if (platform === "darwin") return ["-rf", "-x"];
+  if (platform === "linux") return ["-rf", "--one-file-system"];
+  return undefined;
+}
+
+/**
+ * The first `rm` at `/bin/rm` or `/usr/bin/rm` that accepts the arguments,
+ * tried on a name that does not exist so nothing is removed. An `rm` that
+ * refuses them (BusyBox has no `--one-file-system`) counts as none, and the
+ * cleanup then keeps every folder rather than archive one it cannot remove.
+ */
+export async function findScratchFolderRemover(
+  platform: NodeJS.Platform,
+  root: string,
+  candidates: ReadonlyArray<string> = ["/bin/rm", "/usr/bin/rm"],
+): Promise<ScratchFolderRemover | undefined> {
+  const args = scratchFolderRemoverArguments(platform);
+  if (args === undefined) return undefined;
+  for (const path of candidates) {
+    try {
+      await access(path, constants.X_OK);
+      await execFileAsync(path, [...args, "--", join(root, `.octant-probe-${randomUUID()}`)], {
+        env: childProcessEnvironment(process.env),
+        shell: false,
+        timeout: 10_000,
+      });
+      return { path, args };
+    } catch {
+      // Missing, not runnable, or it refused the arguments: try the next.
+    }
+  }
+  return undefined;
+}
+
+export type ScratchFolderRemoval =
+  | { readonly status: "removed" }
+  /** Nothing was removed and the folder is where it was. */
+  | { readonly status: "not-started"; readonly reason: "failed" | "changed" }
+  /** Removal began and stopped; what remains stays at the staged name. */
+  | { readonly status: "partly-removed"; readonly reason: string };
+
+const STAGED_PREFIX = ".octant-removing-";
+const STAGED_NAME =
+  /^\.octant-removing-([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})-(\d+)$/;
+
+/** Where a Project's folder waits while it is removed: its id and archived version. */
+export function stagedScratchFolderName(projectId: ProjectId, version: number): string {
+  return `${STAGED_PREFIX}${String(projectId)}-${version}`;
+}
+
 export type ScratchFolderArchive = "archived" | "refused";
 
 export interface ScratchFolderCleanupOptions {
@@ -263,12 +355,10 @@ export interface ScratchFolderCleanupOptions {
   readonly archive: (project: WorkProject) => Promise<ScratchFolderArchive>;
   /** Makes an archived Project active again when its folder turned out to stay. */
   readonly restore: (project: WorkProject) => Promise<void>;
+  /** Each outcome, so a cleanup that never removes anything can be explained. */
+  readonly report?: (outcome: ScratchFolderCleanupOutcome) => void;
   readonly holdsGitRepository?: (folder: string) => Promise<boolean>;
-  readonly removeFolder?: (
-    folder: string,
-    canonicalRoot: string,
-    identity: ScratchFolderIdentity,
-  ) => Promise<void>;
+  readonly findRemover?: () => Promise<ScratchFolderRemover | undefined>;
   readonly clock?: () => number;
   readonly intervalMs?: number;
 }
@@ -277,7 +367,13 @@ export type ScratchFolderCleanupOutcome =
   | { readonly projectId: ProjectId; readonly status: "removed" }
   | {
       readonly projectId: ProjectId;
-      readonly status: "kept";
+      readonly status: "kept" | "partly-removed";
+      readonly reason: string;
+    }
+  | { readonly status: "leftover-removed"; readonly name: string }
+  | {
+      readonly status: "leftover-kept" | "leftover-partly-removed";
+      readonly name: string;
       readonly reason: string;
     };
 
@@ -295,21 +391,24 @@ type FolderCheck =
 /**
  * The host's timer that removes scratch folders nobody uses any more, under
  * the person's worktree cleanup choices for inactivity and settled threads.
- * With both off (the default) a pass reads nothing. Each candidate goes
- * through, in order: the policy with no disk read; the binding (still the one
- * made, no other Project on the folder); a walk for `.git`, only for a folder
- * that would otherwise go; the policy again; an archive at the version read,
- * which stops new turns; the threads, their work, routines and choices read
- * once more, as the worktree cleanup reads them again right before removal;
- * the folder itself (a real directory the person owns, directly inside the
- * scratch root by its real path, on the root's volume); then removal. A
- * Project whose folder turns out to stay after the archive is made active
- * again. Removal is permanent and never follows a link.
+ * With both off (the default) a pass reads nothing. A pass first finishes any
+ * removal an earlier pass left staged. Each candidate then goes through, in
+ * order: the policy with no disk read; the binding (still the one made, no
+ * other Project on the folder); a walk for `.git`, only for a folder that
+ * would otherwise go; the folder itself; the policy again; a usable `rm`; an
+ * archive at the version read, which stops new turns; the threads, their
+ * work, routines and choices read once more, as the worktree cleanup reads
+ * them again right before a removal; the folder itself again; then removal. A
+ * Project whose folder turns out to stay before removal starts is made active
+ * again. Once removal starts it is never undone: a removal that stops partway
+ * leaves the Project archived and the rest staged, and is reported as such.
  */
 export class ScratchFolderCleanup {
   readonly #options: ScratchFolderCleanupOptions;
   readonly #clock: () => number;
   readonly #intervalMs: number;
+  /** Staged folders whose removal failed in this host run; retried after a restart. */
+  readonly #failedLeftovers = new Set<string>();
   #timer: ReturnType<typeof setTimeout> | undefined;
   #running = false;
   #stopped = false;
@@ -334,61 +433,136 @@ export class ScratchFolderCleanup {
   /** One pass. Exposed so a test can drive it without the timer. */
   async pass(): Promise<ReadonlyArray<ScratchFolderCleanupOutcome>> {
     const outcomes: ScratchFolderCleanupOutcome[] = [];
+    const record = (outcome: ScratchFolderCleanupOutcome) => {
+      outcomes.push(outcome);
+      this.#options.report?.(outcome);
+    };
     const choices = this.#options.choices();
     if (choices?.inactivityDays === undefined && choices?.settledDays === undefined) {
       return outcomes;
     }
     const root = this.#options.scratchRoot();
     if (root === undefined) return outcomes;
+    let remover: Promise<ScratchFolderRemover | undefined> | undefined;
+    const findRemover = () =>
+      (remover ??= (
+        this.#options.findRemover ?? (() => findScratchFolderRemover(process.platform, root))
+      )().catch(() => undefined));
+    await this.#finishLeftovers(root, findRemover, record);
     for (const project of this.#options.readProjects()) {
       if (this.#stopped) break;
       if (project.type !== "work" || project.origin !== "scratch") continue;
-      const kept = (reason: string) =>
-        outcomes.push({ projectId: project.id, status: "kept", reason });
+      if (project.lifecycle !== "active") continue;
       try {
-        const reason = await this.#candidateRefusal(project, root);
-        if (reason !== undefined) {
-          kept(reason);
-          continue;
-        }
-        if ((await this.#options.archive(project)) !== "archived") {
-          kept("changed");
-          continue;
-        }
-        const archived = this.#read(project.id);
-        if (
-          archived?.type !== "work" ||
-          archived.lifecycle !== "archived" ||
-          archived.version !== project.version + 1 ||
-          archived.binding.canonicalRoot !== project.binding.canonicalRoot
-        ) {
-          kept("changed");
-          continue;
-        }
-        const after = this.#stillRemovable({ ...archived, lifecycle: "active" });
-        const folder = after === undefined ? await this.#folderCheck(project, root) : undefined;
-        if (folder?.status !== "ok") {
-          await this.#options.restore(archived).catch(() => undefined);
-          kept(after ?? (folder?.status === "refused" ? folder.reason : "failed"));
-          continue;
-        }
-        try {
-          await (this.#options.removeFolder ?? removeScratchFolder)(
-            project.binding.canonicalRoot,
-            folder.canonicalRoot,
-            folder.identity,
-          );
-        } catch {
-          await this.#options.restore(archived).catch(() => undefined);
-          kept("failed");
-          continue;
-        }
-        outcomes.push({ projectId: project.id, status: "removed" });
+        record(await this.#consider(project, root, findRemover));
       } catch {
-        kept("failed");
+        record({ projectId: project.id, status: "kept", reason: "failed" });
       }
     }
     return outcomes;
+  }
+
+  async #consider(
+    project: WorkProject,
+    root: string,
+    findRemover: () => Promise<ScratchFolderRemover | undefined>,
+  ): Promise<ScratchFolderCleanupOutcome> {
+    const kept = (reason: string): ScratchFolderCleanupOutcome => ({
+      projectId: project.id,
+      status: "kept",
+      reason,
+    });
+    const reason = await this.#candidateRefusal(project, root);
+    if (reason !== undefined) return kept(reason);
+    const rm = await findRemover();
+    if (rm === undefined) return kept("no-remover");
+    if ((await this.#options.archive(project)) !== "archived") return kept("changed");
+    const archived = this.#read(project.id);
+    if (
+      archived?.type !== "work" ||
+      archived.lifecycle !== "archived" ||
+      archived.version !== project.version + 1 ||
+      archived.binding.canonicalRoot !== project.binding.canonicalRoot
+    ) {
+      return kept("changed");
+    }
+    // Archiving moved `updatedAt`; the Project's own age is the one before it.
+    const after = this.#stillRemovable({
+      ...archived,
+      lifecycle: "active",
+      updatedAt: project.updatedAt,
+    });
+    const folder = after === undefined ? await this.#folderCheck(project, root) : undefined;
+    if (folder?.status !== "ok") {
+      await this.#options.restore(archived).catch(() => undefined);
+      return kept(after ?? (folder?.status === "refused" ? folder.reason : "failed"));
+    }
+    const removal = await removeScratchFolder(
+      project.binding.canonicalRoot,
+      join(folder.canonicalRoot, stagedScratchFolderName(project.id, archived.version)),
+      folder.identity,
+      rm,
+    );
+    if (removal.status === "removed") return { projectId: project.id, status: "removed" };
+    if (removal.status === "not-started") {
+      await this.#options.restore(archived).catch(() => undefined);
+      return kept(removal.reason);
+    }
+    this.#failedLeftovers.add(stagedScratchFolderName(project.id, archived.version));
+    return { projectId: project.id, status: "partly-removed", reason: removal.reason };
+  }
+
+  /**
+   * Finishes removals an earlier pass staged and did not complete: each
+   * `.octant-removing-<id>-<version>` whose Project is an archived scratch
+   * Project at exactly that version, after the same folder checks. Anything
+   * else with that prefix is left alone and reported.
+   */
+  async #finishLeftovers(
+    root: string,
+    findRemover: () => Promise<ScratchFolderRemover | undefined>,
+    record: (outcome: ScratchFolderCleanupOutcome) => void,
+  ): Promise<void> {
+    let names: ReadonlyArray<string>;
+    try {
+      names = (await readdir(root)).filter((name) => name.startsWith(STAGED_PREFIX)).sort();
+    } catch {
+      return;
+    }
+    for (const name of names) {
+      if (this.#stopped || this.#failedLeftovers.has(name)) continue;
+      const kept = (reason: string) => record({ status: "leftover-kept", name, reason });
+      const match = STAGED_NAME.exec(name);
+      const project = match === null ? undefined : this.#read(match[1] as ProjectId);
+      if (
+        match === null ||
+        project?.type !== "work" ||
+        project.origin !== "scratch" ||
+        project.lifecycle !== "archived" ||
+        String(project.version) !== match[2]
+      ) {
+        kept("no-matching-project");
+        continue;
+      }
+      const folder = await this.#folderCheck(project, root, join(root, name));
+      if (folder.status === "refused") {
+        kept(folder.reason);
+        continue;
+      }
+      const rm = await findRemover();
+      if (rm === undefined) {
+        kept("no-remover");
+        continue;
+      }
+      const staged = join(folder.canonicalRoot, name);
+      const removal = await removeStagedFolder(staged, folder.identity.dev, rm);
+      if (removal.status === "removed") {
+        record({ status: "leftover-removed", name });
+      } else {
+        this.#failedLeftovers.add(name);
+        record({ status: "leftover-partly-removed", name, reason: removal.reason });
+      }
+    }
   }
 
   /** Everything before the archive; a reason the folder stays, or nothing. */
@@ -423,15 +597,21 @@ export class ScratchFolderCleanup {
     return scratchFolderHeldElsewhere(project, this.#options.readProjects());
   }
 
-  #read(projectId: ProjectId): Project | undefined {
+  #read(projectId: string): Project | undefined {
     return this.#options
       .readProjects()
       .find((candidate) => String(candidate.id) === String(projectId));
   }
 
-  /** Why the folder itself must stay, read from disk. */
-  async #folderCheck(project: WorkProject, root: string): Promise<FolderCheck> {
-    const folder = project.binding.canonicalRoot;
+  /**
+   * Why the folder itself must stay, read from disk: the Project's folder, or
+   * the staged folder that took its place.
+   */
+  async #folderCheck(
+    project: WorkProject,
+    root: string,
+    path: string = project.binding.canonicalRoot,
+  ): Promise<FolderCheck> {
     let canonicalRoot: string;
     let rootDevice: number;
     try {
@@ -440,9 +620,12 @@ export class ScratchFolderCleanup {
     } catch {
       return { status: "refused", reason: "root-unavailable" };
     }
+    if (dirname(project.binding.canonicalRoot) !== canonicalRoot) {
+      return { status: "refused", reason: "outside-root" };
+    }
     let metadata;
     try {
-      metadata = await lstat(folder);
+      metadata = await lstat(path);
     } catch {
       return { status: "refused", reason: "missing" };
     }
@@ -450,8 +633,8 @@ export class ScratchFolderCleanup {
       return { status: "refused", reason: "not-a-folder" };
     }
     if (metadata.uid !== this.#options.uid) return { status: "refused", reason: "not-yours" };
-    const real = await realpath(folder).catch(() => undefined);
-    if (real !== folder || dirname(real) !== canonicalRoot) {
+    const real = await realpath(path).catch(() => undefined);
+    if (real !== path || dirname(real) !== canonicalRoot) {
       return { status: "refused", reason: "outside-root" };
     }
     // A volume mounted at the folder is never emptied.
@@ -484,21 +667,29 @@ export class ScratchFolderCleanup {
  * descends into it by name, so a subfolder swapped for a symbolic link between
  * those two steps is followed and the link's target is emptied (read in Node
  * 24's `lib/internal/fs/rimraf.js`: `_rimraf` lstats, then `_rmchildren`
- * calls `readdir` on the joined path). So the folder is first renamed to a
- * host-owned name inside the scratch root, which moves a swapped link rather
- * than its target; the renamed entry must be the same real directory on the
- * same device as checked; and the system `rm -rf` removes it, whose walk
- * (fts, physical, checking each folder's device and inode as it enters it)
- * does not follow a link swapped in mid-removal.
+ * calls `readdir` on the joined path). So the folder is first renamed to its
+ * staged name inside the scratch root, which moves a swapped link rather than
+ * its target, and the staged entry must be the same real directory on the
+ * same device as checked. Until then nothing is removed and a mismatch puts
+ * the entry back. From there removal has started and is never undone.
  */
 export async function removeScratchFolder(
   folder: string,
-  canonicalRoot: string,
+  staged: string,
   identity: ScratchFolderIdentity,
-): Promise<void> {
-  const staged = join(canonicalRoot, `.octant-removing-${randomUUID()}`);
-  await rename(folder, staged);
-  const moved = await lstat(staged);
+  remover: ScratchFolderRemover,
+): Promise<ScratchFolderRemoval> {
+  try {
+    await rename(folder, staged);
+  } catch {
+    return { status: "not-started", reason: "failed" };
+  }
+  let moved;
+  try {
+    moved = await lstat(staged);
+  } catch {
+    return { status: "not-started", reason: "failed" };
+  }
   if (
     moved.isSymbolicLink() ||
     !moved.isDirectory() ||
@@ -506,17 +697,64 @@ export async function removeScratchFolder(
     moved.ino !== identity.ino
   ) {
     await rename(staged, folder).catch(() => undefined);
-    throw new Error("The scratch folder changed before it could be removed.");
+    return { status: "not-started", reason: "changed" };
   }
+  return removeStagedFolder(staged, identity.dev, remover);
+}
+
+/**
+ * Removes a staged folder with the system `rm`, whose walk (fts, physical,
+ * checking each folder's device and inode as it enters it) does not follow a
+ * link swapped in mid-removal, and which stays on the folder's volume. First
+ * every directory the person owns on that volume gets owner read, write and
+ * search, so a read-only one (a module cache, say) can be emptied. Each is
+ * opened without following a link and changed through that handle, so the
+ * most a swap can do is give the person's own permissions back on one of
+ * their own directories; a directory the person cannot read at all stays,
+ * and the removal then stops partway.
+ */
+async function removeStagedFolder(
+  staged: string,
+  device: number,
+  remover: ScratchFolderRemover,
+): Promise<ScratchFolderRemoval> {
+  await openDirectoriesToOwner(staged, device);
   try {
-    await execFileAsync("/bin/rm", ["-rf", "--", staged], {
+    await execFileAsync(remover.path, [...remover.args, "--", staged], {
       env: childProcessEnvironment(process.env),
       shell: false,
       timeout: 10 * 60_000,
     });
-  } catch (error) {
-    // Whatever is left goes back where the Project, made active again, looks.
-    await rename(staged, folder).catch(() => undefined);
-    throw error;
+  } catch {
+    return { status: "partly-removed", reason: "remover-failed" };
+  }
+  const left = await lstat(staged).then(
+    () => true,
+    () => false,
+  );
+  return left ? { status: "partly-removed", reason: "remover-left-files" } : { status: "removed" };
+}
+
+async function openDirectoriesToOwner(top: string, device: number): Promise<void> {
+  const pending = [top];
+  for (let path = pending.pop(); path !== undefined; path = pending.pop()) {
+    try {
+      const handle = await open(
+        path,
+        constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NOFOLLOW,
+      );
+      try {
+        const facts = await handle.stat();
+        if (!facts.isDirectory() || facts.dev !== device) continue;
+        if ((facts.mode & 0o700) !== 0o700) await handle.chmod((facts.mode & 0o7777) | 0o700);
+      } finally {
+        await handle.close();
+      }
+      for (const entry of await readdir(path, { withFileTypes: true })) {
+        if (entry.isDirectory()) pending.push(join(path, entry.name));
+      }
+    } catch {
+      // Unreadable, gone, or a link: `rm` decides what it can remove.
+    }
   }
 }

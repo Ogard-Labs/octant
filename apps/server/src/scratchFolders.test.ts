@@ -1,4 +1,5 @@
 import {
+  chmodSync,
   existsSync,
   lstatSync,
   mkdirSync,
@@ -14,16 +15,22 @@ import { join } from "node:path";
 import {
   decodeAggregateVersion,
   decodeProject,
+  decodeUtcTimestamp,
   decodeProjectId,
   type Project,
   type WorkProject,
 } from "@octant/contracts";
 import type { ScratchFolderThreadFacts } from "@octant/domain/scratch-folder-cleanup-policy";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { TerminalService } from "./code/terminalService";
 import {
+  agentShellCommandRunning,
   createScratchFolderPort,
+  findScratchFolderRemover,
   holdsGitRepository,
   removeScratchFolder,
+  scratchFolderRemoverArguments,
+  type ScratchFolderRemover,
   routineTargetsScratchProject,
   ScratchFolderCleanup,
   scratchThreadHasWork,
@@ -86,6 +93,7 @@ describe.runIf(process.platform !== "win32")("scratch folder cleanup", () => {
     readonly archive: ReturnType<typeof vi.fn>;
     readonly restore: ReturnType<typeof vi.fn>;
     readonly walk: ReturnType<typeof vi.fn>;
+    readonly report: ReturnType<typeof vi.fn>;
     /** What the host's records say now; a test changes it mid-pass. */
     readonly state: {
       project: WorkProject;
@@ -106,6 +114,7 @@ describe.runIf(process.platform !== "win32")("scratch folder cleanup", () => {
       readonly threads?: ReadonlyArray<ScratchFolderThreadFacts>;
       readonly duringWalk?: (state: Harness["state"]) => void;
       readonly duringArchive?: (state: Harness["state"]) => void;
+      readonly remover?: ScratchFolderRemover | undefined;
     } = {},
   ): Harness {
     const state: Harness["state"] = {
@@ -117,16 +126,19 @@ describe.runIf(process.platform !== "win32")("scratch folder cleanup", () => {
       routine: options.routine ?? false,
       inactivityDays: options.inactivityDays,
     };
+    const report = vi.fn();
     const walk = vi.fn(async (folder: string) => {
       options.duringWalk?.(state);
       return holdsGitRepository(folder);
     });
     const archive = vi.fn(async (expected: WorkProject) => {
       if (expected.version !== state.project.version) return "refused" as const;
+      // As the Project service does, a lifecycle change moves `updatedAt`.
       state.project = {
         ...state.project,
         lifecycle: "archived",
         version: decodeAggregateVersion(expected.version + 1),
+        updatedAt: decodeUtcTimestamp(new Date(now).toISOString()),
       };
       options.duringArchive?.(state);
       return "archived" as const;
@@ -136,6 +148,7 @@ describe.runIf(process.platform !== "win32")("scratch folder cleanup", () => {
         ...state.project,
         lifecycle: "active",
         version: decodeAggregateVersion(archived.version + 1),
+        updatedAt: decodeUtcTimestamp(new Date(now).toISOString()),
       };
     });
     const service = new ScratchFolderCleanup({
@@ -149,9 +162,12 @@ describe.runIf(process.platform !== "win32")("scratch folder cleanup", () => {
       archive,
       restore,
       holdsGitRepository: walk,
+      findRemover: async () =>
+        "remover" in options ? options.remover : findScratchFolderRemover(process.platform, root),
+      report,
       clock: () => now,
     });
-    return { service, archive, restore, walk, state };
+    return { service, archive, restore, walk, report, state };
   }
 
   function folderWithWork(name = "2026-11-01-plan-1a2b3c4d"): string {
@@ -347,12 +363,118 @@ describe.runIf(process.platform !== "win32")("scratch folder cleanup", () => {
     const folder = folderWithWork();
     const other = folderWithWork("2026-11-04-other-1a2b3c4d");
     const checked = lstatSync(other);
+    const remover = await findScratchFolderRemover(process.platform, root);
+    if (remover === undefined) throw new Error("This host has no rm");
     await expect(
-      removeScratchFolder(folder, root, { dev: checked.dev, ino: checked.ino }),
-    ).rejects.toThrow();
+      removeScratchFolder(
+        folder,
+        join(root, `.octant-removing-${projectId}-2`),
+        { dev: checked.dev, ino: checked.ino },
+        remover,
+      ),
+    ).resolves.toEqual({ status: "not-started", reason: "changed" });
     expect(readdirSync(folder)).toEqual(["notes.md"]);
     expect(readdirSync(other)).toEqual(["notes.md"]);
     expect(readdirSync(root).filter((name) => name.startsWith(".octant-removing-"))).toEqual([]);
+  });
+
+  it("removes an empty, old scratch Project once, judging it by its age before the archive", async () => {
+    const folder = folderWithWork();
+    const harness = cleanup(workProject(projectId, folder), { inactivityDays: 30, threads: [] });
+    expect(await harness.service.pass()).toEqual([{ projectId, status: "removed" }]);
+    expect(await harness.service.pass()).toEqual([]);
+    expect(harness.archive).toHaveBeenCalledTimes(1);
+    expect(harness.restore).not.toHaveBeenCalled();
+    expect(readdirSync(root)).toEqual([]);
+  });
+
+  it("removes a folder holding a read-only directory", async () => {
+    const folder = folderWithWork();
+    mkdirSync(join(folder, "cache", "module"), { recursive: true });
+    writeFileSync(join(folder, "cache", "module", "index.js"), "cached");
+    chmodSync(join(folder, "cache", "module"), 0o555);
+    chmodSync(join(folder, "cache"), 0o555);
+    const { service } = cleanup(workProject(projectId, folder), { inactivityDays: 30 });
+    expect(await service.pass()).toEqual([{ projectId, status: "removed" }]);
+    expect(readdirSync(root)).toEqual([]);
+  });
+
+  it("touches nothing when the host has no rm it can trust", async () => {
+    const folder = folderWithWork();
+    const { service, archive } = cleanup(workProject(projectId, folder), {
+      inactivityDays: 30,
+      remover: undefined,
+    });
+    expect(await service.pass()).toEqual([{ projectId, status: "kept", reason: "no-remover" }]);
+    expect(archive).not.toHaveBeenCalled();
+    expect(readdirSync(folder)).toEqual(["notes.md"]);
+    await expect(
+      findScratchFolderRemover(process.platform, root, ["/nonexistent/bin/rm"]),
+    ).resolves.toBeUndefined();
+    await expect(findScratchFolderRemover("win32", root)).resolves.toBeUndefined();
+  });
+
+  it("reports a removal that failed partway, leaves the Project archived and the rest staged, and does not retry it blindly", async () => {
+    const folder = folderWithWork();
+    const harness = cleanup(workProject(projectId, folder), {
+      inactivityDays: 30,
+      remover: { path: "/usr/bin/false", args: [] },
+    });
+    const staged = `.octant-removing-${projectId}-2`;
+    expect(await harness.service.pass()).toEqual([
+      { projectId, status: "partly-removed", reason: "remover-failed" },
+    ]);
+    expect(harness.restore).not.toHaveBeenCalled();
+    expect(harness.state.project.lifecycle).toBe("archived");
+    expect(readdirSync(root)).toEqual([staged]);
+    expect(await harness.service.pass()).toEqual([]);
+    expect(readdirSync(root)).toEqual([staged]);
+    expect(harness.report).toHaveBeenCalledWith({
+      projectId,
+      status: "partly-removed",
+      reason: "remover-failed",
+    });
+  });
+
+  it("finishes a removal an earlier pass left staged, only for its archived scratch Project", async () => {
+    const folder = join(root, "2026-11-01-plan-1a2b3c4d");
+    const archived: WorkProject = {
+      ...workProject(projectId, folder),
+      lifecycle: "archived",
+      version: decodeAggregateVersion(2),
+    };
+    const staged = join(root, `.octant-removing-${projectId}-2`);
+    mkdirSync(join(staged, "left"), { recursive: true, mode: 0o700 });
+    const finishing = cleanup(archived, { inactivityDays: 30 });
+    expect(await finishing.service.pass()).toEqual([
+      { status: "leftover-removed", name: `.octant-removing-${projectId}-2` },
+    ]);
+    expect(readdirSync(root)).toEqual([]);
+
+    // One whose Project moved on since, or that names no Project, stays.
+    const stale = join(root, `.octant-removing-${projectId}-7`);
+    const stranger = join(root, ".octant-removing-somebody-else");
+    mkdirSync(stale, { mode: 0o700 });
+    mkdirSync(stranger, { mode: 0o700 });
+    const leaving = cleanup(archived, { inactivityDays: 30 });
+    expect(await leaving.service.pass()).toEqual(
+      [`.octant-removing-${projectId}-7`, ".octant-removing-somebody-else"].sort().map((name) => ({
+        status: "leftover-kept",
+        name,
+        reason: "no-matching-project",
+      })),
+    );
+    expect(readdirSync(root).sort()).toEqual(
+      [`.octant-removing-${projectId}-7`, ".octant-removing-somebody-else"].sort(),
+    );
+  });
+});
+
+describe("the rm a scratch folder removal uses", () => {
+  it("stays on the folder's own volume on macOS and Linux, and is not used elsewhere", () => {
+    expect(scratchFolderRemoverArguments("darwin")).toEqual(["-rf", "-x"]);
+    expect(scratchFolderRemoverArguments("linux")).toEqual(["-rf", "--one-file-system"]);
+    expect(scratchFolderRemoverArguments("win32")).toBeUndefined();
   });
 });
 
@@ -406,6 +528,40 @@ describe("what keeps a scratch thread's folder in use", () => {
         "thread",
       ),
     ).toBe(true);
+  });
+});
+
+describe("a thread's agent shell as work", () => {
+  function shell(
+    status: "running" | "exited",
+    command: { readonly pending?: string; readonly shellAtPrompt?: boolean },
+  ) {
+    return {
+      attach: () => ({ status }) as ReturnType<TerminalService["attach"]>,
+      agentCommand: () => command,
+    };
+  }
+
+  it("counts a command still running in the shell, never an idle shell at its prompt", () => {
+    expect(agentShellCommandRunning(shell("running", { shellAtPrompt: true }), "t")).toBe(false);
+    expect(
+      agentShellCommandRunning(shell("running", { pending: "m", shellAtPrompt: true }), "t"),
+    ).toBe(true);
+    expect(agentShellCommandRunning(shell("running", { shellAtPrompt: false }), "t")).toBe(true);
+    expect(agentShellCommandRunning(shell("running", {}), "t")).toBe(true);
+    expect(agentShellCommandRunning(shell("exited", { pending: "m" }), "t")).toBe(false);
+    expect(agentShellCommandRunning(undefined, "t")).toBe(false);
+    expect(
+      agentShellCommandRunning(
+        {
+          attach: () => {
+            throw new Error("Terminal was not found.");
+          },
+          agentCommand: () => ({}),
+        },
+        "t",
+      ),
+    ).toBe(false);
   });
 });
 
