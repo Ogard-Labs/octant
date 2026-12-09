@@ -620,7 +620,10 @@ settings sandbox on|off [--work]`. Only a window on this host or a device
     a transfer to a desktop on this computer or an extension of one; images, clips, narration and
     transcripts (a request with reference images keeps its card at every
     level); and booting, shutting down, recording or rotating a Simulator
-    or emulator, and the media tools' create-only saves (maintainer decision, 2026-12-07). Plan
+    or emulator, and the media tools' create-only saves (maintainer decision, 2026-12-07);
+    and an agent's move of its Code thread into a worktree of its own
+    (maintainer direction, 2026-12-09;
+    [Code checkouts and worktrees](code-worktrees.md)). Plan
     refuses writes, Strict asks as before, a call whose Strict cannot be read
     asks as under Strict, and the Full access rule's closed list asks at every
     level. Commands, builds and device input (`octant_terminal`,
@@ -630,7 +633,9 @@ settings sandbox on|off [--work]`. Only a window on this host or a device
     automation run read the Strict of the thread they work for, and so does
     a terminal's Browser grant on a signed-in page lent to it: a helper's
     Browser, pictures and Simulator or emulator lifecycle, and an
-    automation's Browser, ask nothing outside that thread's Strict. On a
+    automation's Browser and worktree move, ask nothing outside that thread's
+    Strict; an automation's move is refused under Strict below Full access,
+    where nobody attends to answer. On a
     Private page a terminal grant has no page tools, uploads, downloads or
     secrets at any level, so nothing there asks. Remembered grants stay for
     Strict. One change reaches Strict too: "Agents may comment on pull

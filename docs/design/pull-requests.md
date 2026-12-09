@@ -264,7 +264,9 @@ Which path reaches the forge depends on the thread's
   same Project (`--all` and `--mirror` count when there is one), or merges where
   the Project's Agents may merge switch is off or cannot be read, is refused as
   `forge-<line>` with a message that names the
-  merge or push tool, which asks the person, and journaled `refused`; every
+  merge or push tool, which asks the person for that act (a merge while Agents
+  may merge is off, a plain force-push or a push to the default branch at
+  every level), and journaled `refused`; every
   other Full access command runs and is journaled `ran` with its exit code,
   and a record that cannot be kept withholds its output. A Full access push
   is also refused when the branches other threads own cannot be read;
