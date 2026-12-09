@@ -35,4 +35,24 @@ describe("a webhook routine's recent deliveries", () => {
     await waitFor(() => expect(answers.has("second-routine|")).toBe(true));
     expect(screen.queryByRole("dialog", { name: "Webhook delivery" })).toBeNull();
   });
+
+  it("says the deliveries could not be read when the automation client's chunk fails to load, and loads them for the next routine", async () => {
+    // The delivery log's schemas load with the lazy automation client, so a
+    // failed chunk reaches this view as the load's rejection.
+    let chunkLoads = false;
+    const load = async (automationId: AutomationId) => {
+      if (!chunkLoads)
+        throw new TypeError("Failed to fetch dynamically imported module: automationClient.js");
+      return {
+        kind: "automation-webhook-deliveries" as const,
+        automationId,
+        deliveries: [],
+      };
+    };
+    const { rerender } = render(<AutomationWebhookDeliveries automationId={first} load={load} />);
+    expect(await screen.findByText("Recent deliveries could not be read.")).toBeVisible();
+    chunkLoads = true;
+    rerender(<AutomationWebhookDeliveries automationId={second} load={load} />);
+    expect(await screen.findByText("No deliveries yet.")).toBeVisible();
+  });
 });
