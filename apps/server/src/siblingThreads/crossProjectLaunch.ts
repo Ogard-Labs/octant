@@ -29,6 +29,7 @@ import type {
   ThreadLifecycleToolOutcome,
   ThreadLifecycleToolPort,
   ThreadWorkspaceStrategy,
+  OutsideCaller,
 } from "./threadLifecyclePort";
 
 type AskPerson = (
@@ -50,7 +51,7 @@ export type ThreadActionsForOutsideCaller = (input: {
   readonly windowId: WindowId;
   readonly callerProviderInstanceId: ProviderInstanceId;
   readonly askApproval: AskPerson;
-  readonly outsideCaller: { readonly threadId: string; readonly projectId: string };
+  readonly outsideCaller: OutsideCaller;
 }) => ThreadLifecycleToolPort | undefined;
 
 /** One mode's thread actions for a turn: its own mode's, or (with `outsideCaller`) the other's. */
@@ -58,7 +59,7 @@ export type ThreadActionsForCaller = (input: {
   readonly windowId: WindowId;
   readonly callerProviderInstanceId: ProviderInstanceId;
   readonly askApproval?: AskPerson;
-  readonly outsideCaller?: { readonly threadId: string; readonly projectId: string };
+  readonly outsideCaller?: OutsideCaller;
 }) => ThreadLifecycleToolPort | undefined;
 
 /**
@@ -276,6 +277,7 @@ export function createCrossProjectLaunch(deps: CrossProjectLaunchDeps): CrossPro
       const prompt = formatAgentAuthoredPrompt({
         callerThreadId: input.callerThreadId,
         callerProjectId: input.callerProjectId,
+        ...(input.fromComputer === undefined ? {} : { fromComputer: input.fromComputer }),
         targetProjectId: input.projectId,
         sentAt: deps.clock(),
         body: spec.message,

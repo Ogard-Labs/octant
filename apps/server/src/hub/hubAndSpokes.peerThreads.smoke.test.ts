@@ -79,10 +79,10 @@ function fakeAskedHost(stateRef: { current: PeerThreadsStateSummary }): PeerThre
 
   return {
     readProject: (id) => projects.get(String(id)),
-    listOpenThreads: (projectIds) => {
+    listOpenThreads: (admits) => {
       const rows = [];
       for (const [id, info] of threads) {
-        if (!projectIds.has(String(info.projectId))) continue;
+        if (!admits(info.projectId)) continue;
         rows.push({
           threadId: decodeSiblingThreadId(id),
           projectId: info.projectId,

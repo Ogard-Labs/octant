@@ -62,9 +62,12 @@ export const HubMembershipChange = Schema.Literals([
   "new-hub-accepted",
   "wake-switch-changed",
   "accept-moved-threads-changed",
+  "accept-thread-actions-changed",
   "hub-act-changed",
   "hub-read-threads-changed",
   "peer-read-threads-changed",
+  "peer-thread-actions-changed",
+  "peer-grant-level-changed",
   "wake-times-reported",
   "wake-times-merged",
   "wake-times-dropped",
@@ -461,10 +464,13 @@ export const decodeHubActProjectsRequest = Schema.decodeUnknownSync(
  * may read, and at what depth. Empty `projects` turns it off.
  */
 export const HubReadThreadsRequest = Schema.Struct({
-  projects: Schema.Array(ProjectId).check(
-    Schema.isMaxLength(1_024),
-    Schema.makeFilter(uniqueIds, { message: "Entries must not repeat." }),
-  ),
+  projects: Schema.Union([
+    Schema.Literal("all"),
+    Schema.Array(ProjectId).check(
+      Schema.isMaxLength(1_024),
+      Schema.makeFilter(uniqueIds, { message: "Entries must not repeat." }),
+    ),
+  ]),
   depth: PeerReadThreadsDepth,
 });
 export type HubReadThreadsRequest = typeof HubReadThreadsRequest.Type;
@@ -479,15 +485,76 @@ export const decodeHubReadThreadsRequest = Schema.decodeUnknownSync(
  */
 export const PeerReadThreadsRequest = Schema.Struct({
   memberId: HubMemberId,
-  projects: Schema.Array(ProjectId).check(
-    Schema.isMaxLength(1_024),
-    Schema.makeFilter(uniqueIds, { message: "Entries must not repeat." }),
-  ),
+  projects: Schema.Union([
+    Schema.Literal("all"),
+    Schema.Array(ProjectId).check(
+      Schema.isMaxLength(1_024),
+      Schema.makeFilter(uniqueIds, { message: "Entries must not repeat." }),
+    ),
+  ]),
   depth: PeerReadThreadsDepth,
 });
 export type PeerReadThreadsRequest = typeof PeerReadThreadsRequest.Type;
 export const decodePeerReadThreadsRequest = Schema.decodeUnknownSync(
   PeerReadThreadsRequest,
+  STRICT_DECODE_OPTIONS,
+);
+
+const ProjectChoice = Schema.Union([
+  Schema.Literal("all"),
+  Schema.Array(ProjectId).check(
+    Schema.isMaxLength(1_024),
+    Schema.makeFilter(uniqueIds, { message: "Entries must not repeat." }),
+  ),
+]);
+
+/**
+ * A spoke's per-member Start and steer threads item: every Project, named
+ * ones, or none (off), where that member's agents may start and steer threads.
+ */
+export const PeerThreadActionsRequest = Schema.Struct({
+  memberId: HubMemberId,
+  projects: ProjectChoice,
+});
+export type PeerThreadActionsRequest = typeof PeerThreadActionsRequest.Type;
+export const decodePeerThreadActionsRequest = Schema.decodeUnknownSync(
+  PeerThreadActionsRequest,
+  STRICT_DECODE_OPTIONS,
+);
+
+/**
+ * A spoke's per-member grant level: the highest level that member's agents
+ * may run threads at here. Full access names its Projects, or all of them.
+ */
+export const PeerGrantLevelRequest = Schema.Union([
+  Schema.Struct({
+    memberId: HubMemberId,
+    level: Schema.Literals(["plan", "approval-gated", "auto-accept-edits", "auto"]),
+  }),
+  Schema.Struct({
+    memberId: HubMemberId,
+    level: Schema.Literal("full-access"),
+    projects: Schema.Union([
+      Schema.Literal("all"),
+      Schema.Array(ProjectId).check(
+        Schema.isMinLength(1),
+        Schema.isMaxLength(1_024),
+        Schema.makeFilter(uniqueIds, { message: "Entries must not repeat." }),
+      ),
+    ]),
+  }),
+]);
+export type PeerGrantLevelRequest = typeof PeerGrantLevelRequest.Type;
+export const decodePeerGrantLevelRequest = Schema.decodeUnknownSync(
+  PeerGrantLevelRequest,
+  STRICT_DECODE_OPTIONS,
+);
+
+/** The hub's own switch: agents on its members may start and steer threads here. */
+export const HubAcceptThreadActionsRequest = Schema.Struct({ enabled: Schema.Boolean });
+export type HubAcceptThreadActionsRequest = typeof HubAcceptThreadActionsRequest.Type;
+export const decodeHubAcceptThreadActionsRequest = Schema.decodeUnknownSync(
+  HubAcceptThreadActionsRequest,
   STRICT_DECODE_OPTIONS,
 );
 

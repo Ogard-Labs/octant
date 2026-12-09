@@ -16,6 +16,7 @@ import {
   MAX_THREAD_MENTION_TRANSCRIPT_ENTRIES,
   ThreadMentionTranscriptEntry,
 } from "./threadMention";
+import { WorkAccess } from "./workThreads";
 
 /**
  * The asked host's journal record of one answered cross-computer thread read,
@@ -111,3 +112,107 @@ export const decodePeerThreadStateRequest = Schema.decodeUnknownSync(
   STRICT_DECODE_OPTIONS,
 );
 export const decodePeerThreadStateResponse = decodeHostAnswer(PeerThreadStateResponse);
+
+/**
+ * The largest act request a member accepts: room for a message of 120,000
+ * characters in any script, at up to four bytes each, plus the request's
+ * other fields.
+ */
+export const MAX_PEER_THREAD_ACT_BODY_BYTES = 512 * 1024;
+
+/**
+ * The thread actions an agent on one computer may take on a thread on
+ * another: every action it has on its own computer, except those that name
+ * the caller's own files or own thread (`attach`, `transfer`, the worktree
+ * reads, `board`, `start`, `move-to-worktree`).
+ */
+export const PEER_THREAD_ACT_OPERATIONS = [
+  "launch",
+  "send",
+  "interrupt",
+  "organize",
+  "update",
+  "configure",
+  "queue",
+  "pending-requests",
+] as const;
+export const PeerThreadActOperation = Schema.Literals(PEER_THREAD_ACT_OPERATIONS);
+export type PeerThreadActOperation = typeof PeerThreadActOperation.Type;
+
+/**
+ * `POST /api/hub/peer/threads/act`: one thread action from an agent on the
+ * sending computer. `fields` are the tool call's own fields for the operation,
+ * without the remote reference; `threadId` names the target for every
+ * operation but `launch`. `callerLevel` is the calling turn's level, which the
+ * receiving computer lowers to its grant and never raises.
+ */
+export const PeerThreadActRequest = Schema.Struct({
+  operation: PeerThreadActOperation,
+  projectId: ProjectId,
+  threadId: Schema.optional(SiblingThreadId),
+  callerThreadId: SiblingThreadId,
+  callerLevel: WorkAccess,
+  fields: Schema.Record(Schema.String, Schema.Unknown),
+});
+export type PeerThreadActRequest = typeof PeerThreadActRequest.Type;
+
+/** What the receiving computer's own action port answered, launches with references the sender can use. */
+export const PeerThreadActResponse = Schema.Struct({
+  result: Schema.Unknown,
+  isError: Schema.Boolean,
+});
+export type PeerThreadActResponse = typeof PeerThreadActResponse.Type;
+
+export const decodePeerThreadActRequest = Schema.decodeUnknownSync(
+  PeerThreadActRequest,
+  STRICT_DECODE_OPTIONS,
+);
+export const decodePeerThreadActResponse = decodeHostAnswer(PeerThreadActResponse);
+
+/**
+ * The receiving computer's record of one thread action another member's agent
+ * asked for: who, which action, which Project and thread, and how it ended.
+ * Never the message, title or any other text. A launch records whether the
+ * thread it started is limited to that member (`fenced`), which is how later
+ * actions below Full access are held to threads that member started. Its
+ * aggregate is the target thread, so a thread's own record answers that.
+ */
+export const HUB_THREAD_ACTION_AGGREGATE = "hub-thread-action";
+export const HUB_THREAD_ACTION = "hub-and-spokes.thread-action@1" as const;
+
+export const HubThreadActionPayload = Schema.Struct({
+  action: PeerThreadActOperation,
+  actingPrincipal: AuditActingPrincipal,
+  memberId: HubMemberId,
+  projectId: ProjectId,
+  targetThreadId: Schema.optional(AggregateId),
+  outcome: Schema.Literals(["done", "refused", "failed"]),
+  fenced: Schema.optional(Schema.Boolean),
+  occurredAt: UtcTimestamp,
+});
+export type HubThreadActionPayload = typeof HubThreadActionPayload.Type;
+export const decodeHubThreadActionPayload = Schema.decodeUnknownSync(
+  HubThreadActionPayload,
+  STRICT_DECODE_OPTIONS,
+);
+
+/**
+ * The sending computer's record, on the calling thread, of one thread action
+ * it asked another member for and how that member answered. Never the text.
+ */
+export const THREAD_MEMBER_ACTIONS_AGGREGATE = "thread-member-actions";
+export const THREAD_MEMBER_ACTION_SENT = "thread.member-action-sent@1" as const;
+
+export const ThreadMemberActionSentPayload = Schema.Struct({
+  memberId: HubMemberId,
+  projectId: ProjectId,
+  targetThreadId: Schema.optional(AggregateId),
+  action: PeerThreadActOperation,
+  outcome: Schema.Literals(["done", "refused", "unreachable", "unsupported", "failed"]),
+  occurredAt: UtcTimestamp,
+});
+export type ThreadMemberActionSentPayload = typeof ThreadMemberActionSentPayload.Type;
+export const decodeThreadMemberActionSentPayload = Schema.decodeUnknownSync(
+  ThreadMemberActionSentPayload,
+  STRICT_DECODE_OPTIONS,
+);

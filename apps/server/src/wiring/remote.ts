@@ -2664,11 +2664,11 @@ export function wireRemote(deps: RemoteDependencies) {
           ? undefined
           : createPeerThreadsHostPort(host).readProject(projectId);
       },
-      listOpenThreads: async (projectIds) => {
+      listOpenThreads: async (admits) => {
         const host = deps.hostSiblingThreadsSlot?.currentHost();
         return host === undefined
           ? []
-          : await createPeerThreadsHostPort(host).listOpenThreads(projectIds);
+          : await createPeerThreadsHostPort(host).listOpenThreads(admits);
       },
       readOpenThread: (projectId, threadId) => {
         const host = deps.hostSiblingThreadsSlot?.currentHost();

@@ -50,6 +50,7 @@ describe("hub member senders", () => {
         memberKey: () => undefined,
         hubMemberId: () => String(selfId),
         acceptsMovedThreads: () => false,
+        acceptsThreadActions: () => true,
         ownReadThreads: () => undefined,
       },
       spoke: {
@@ -117,6 +118,7 @@ describe("hub member senders", () => {
         memberKey: () => undefined,
         hubMemberId: () => String(selfId),
         acceptsMovedThreads: () => false,
+        acceptsThreadActions: () => true,
         ownReadThreads: () => ({ projects: [projectId], depth: "status" }),
       },
       spoke: {

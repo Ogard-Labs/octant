@@ -16,6 +16,9 @@ import {
   decodeHubActProjectsRequest,
   decodeHubReadThreadsRequest,
   decodePeerReadThreadsRequest,
+  decodePeerThreadActionsRequest,
+  decodePeerGrantLevelRequest,
+  decodeHubAcceptThreadActionsRequest,
   HubMemberId,
   decodeHubGrant,
   decodeHubWindowGuestRequest,
@@ -148,6 +151,9 @@ export const HUB_ADMINISTRATION_ROUTES = {
   readThreads: "/api/desktop/hub/read-threads",
   /** A spoke's own window names the Projects here one other member may read threads in, and at what depth. */
   peerReadThreads: "/api/desktop/hub/peer-read-threads",
+  peerThreadActions: "/api/desktop/hub/peer-thread-actions",
+  peerGrantLevel: "/api/desktop/hub/peer-grant-level",
+  acceptThreadActions: "/api/desktop/hub/accept-thread-actions",
   /** A spoke's own window enters or clears this computer's hardware address. */
   wakeHardwareAddress: "/api/desktop/hub/wake/hardware-address",
   /** The hub's push switch: only a window on the hub turns it on or off. */
@@ -289,6 +295,7 @@ export function createHubAdministrationRouteHandler(
           owners: options.hub.listOwners(),
           ownerCandidates: options.hub.ownerCandidates(),
           acceptMovedThreads: options.hub.acceptsMovedThreads(),
+          acceptThreadActions: options.hub.acceptsThreadActions(),
           actProjects: options.hub.ownActProjects() ?? [],
           readThreads: options.hub.ownReadThreads() ?? null,
         },
@@ -540,6 +547,30 @@ export function createHubAdministrationRouteHandler(
               WINDOW_PRINCIPAL,
             ),
           );
+        }
+        case HUB_ADMINISTRATION_ROUTES.peerThreadActions: {
+          const value = decodePeerThreadActionsRequest(parseJson(request, body.text));
+          return outcome(
+            options.spoke.setPeerThreadActions(
+              { memberId: String(value.memberId), projects: value.projects },
+              WINDOW_PRINCIPAL,
+            ),
+          );
+        }
+        case HUB_ADMINISTRATION_ROUTES.peerGrantLevel: {
+          const value = decodePeerGrantLevelRequest(parseJson(request, body.text));
+          return outcome(
+            options.spoke.setPeerGrantLevel(
+              value.level === "full-access"
+                ? { memberId: String(value.memberId), level: value.level, projects: value.projects }
+                : { memberId: String(value.memberId), level: value.level },
+              WINDOW_PRINCIPAL,
+            ),
+          );
+        }
+        case HUB_ADMINISTRATION_ROUTES.acceptThreadActions: {
+          const value = decodeHubAcceptThreadActionsRequest(parseJson(request, body.text));
+          return outcome(options.hub.setAcceptThreadActions(value.enabled, WINDOW_PRINCIPAL));
         }
         case HUB_ADMINISTRATION_ROUTES.push: {
           const value = decodeHubPushSwitchRequest(parseJson(request, body.text));

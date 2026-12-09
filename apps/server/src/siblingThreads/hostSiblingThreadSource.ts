@@ -263,7 +263,7 @@ export function createPeerThreadsHostPort(
         ...(project.type === "chat" ? {} : { providerPolicy: project.providerPolicy }),
       };
     },
-    listOpenThreads: async (projectIds) => {
+    listOpenThreads: async (admits) => {
       const [codeFacts, workFacts] = await Promise.all([
         deps.codeActiveWork(ROUTINE_HOST_SCOPE_ID),
         deps.workActiveWork(ROUTINE_HOST_SCOPE_ID),
@@ -277,7 +277,7 @@ export function createPeerThreadsHostPort(
       const rows: PeerThreadsOpenRow[] = [];
       for (const thread of deps.code.threads()) {
         if (thread.lifecycle === "archived" || thread.completedAt !== undefined) continue;
-        if (!projectIds.has(String(thread.projectId))) continue;
+        if (!admits(thread.projectId)) continue;
         const { state, stateChangedAt } = codeSiblingThreadState(thread, deps.code);
         const activeRow = rowByThreadId.get(String(thread.id));
         const hasCompletedTurn =
@@ -304,7 +304,7 @@ export function createPeerThreadsHostPort(
         ) {
           continue;
         }
-        if (!projectIds.has(String(thread.projectId))) continue;
+        if (!admits(thread.projectId)) continue;
         const { state, stateChangedAt } = workSiblingThreadState(thread, deps.work);
         const activeRow = rowByThreadId.get(String(thread.id));
         const hasCompletedTurn =

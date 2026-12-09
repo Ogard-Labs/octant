@@ -13,9 +13,14 @@ import {
   decodePeerThreadReadResponse,
   decodePeerThreadStateRequest,
   decodePeerThreadStateResponse,
+  decodePeerThreadActRequest,
   decodePeerThreadsListRequest,
   decodePeerThreadsListResponse,
+  type HubThreadActionPayload,
   type HubThreadsReadPayload,
+  type PeerThreadActOperation,
+  type PeerThreadActResponse,
+  type WorkAccess,
   type PeerThreadReadResponse,
   type PeerThreadState,
   type PeerThreadStateResponse,
@@ -29,11 +34,13 @@ import {
 import {
   boundThreadMentionTranscript,
   effectiveProjectProviderPolicy,
+  parseSiblingThreadReference,
   readThreadsScopeAllowsProject,
   remoteSiblingThreadReference,
 } from "@octant/domain";
 import { Schema } from "effect";
 import type { AuthenticatedMemberSender, MemberSignedRequest } from "./memberSenders";
+import type { PeerThreadStart } from "./peerThreadActionsJournal";
 
 const decodeAggregateId = Schema.decodeUnknownSync(AggregateId);
 
@@ -67,8 +74,9 @@ export interface PeerThreadsStateSummary {
 /** Host-side facts this service reads on every request. */
 export interface PeerThreadsHostPort {
   readonly readProject: (projectId: ProjectId) => PeerThreadsProjectFacts | undefined;
+  /** The open rows in Projects `admits` lets through; it is asked once per Project. */
   readonly listOpenThreads: (
-    projectIds: ReadonlySet<string>,
+    admits: (projectId: ProjectId) => boolean,
   ) => Promise<ReadonlyArray<PeerThreadsOpenRow>> | ReadonlyArray<PeerThreadsOpenRow>;
   readonly readOpenThread: (
     projectId: ProjectId,
@@ -84,9 +92,39 @@ export interface PeerThreadsHostPort {
   ) => PeerThreadsStateSummary | undefined;
 }
 
+/**
+ * What the receiving computer does for another member's agent's thread
+ * action, once this service has admitted it. `run` acts through the same
+ * thread actions a turn here uses, as a host-owned caller standing for that
+ * agent, asks the person nothing, and never above `ceiling`.
+ */
+export interface PeerThreadActionsHostPort {
+  /** An open Work or Code thread's mode and level now; undefined for any other. */
+  readonly thread: (
+    projectId: ProjectId,
+    threadId: SiblingThreadId,
+  ) => { readonly mode: "work" | "code"; readonly level: WorkAccess } | undefined;
+  readonly startedBy: (threadId: string) => PeerThreadStart | undefined;
+  readonly run: (input: {
+    readonly operation: PeerThreadActOperation;
+    readonly projectId: ProjectId;
+    readonly mode: "work" | "code";
+    readonly threadId?: SiblingThreadId;
+    readonly fields: Readonly<Record<string, unknown>>;
+    readonly ceiling: WorkAccess;
+    readonly from: {
+      readonly memberId: string;
+      readonly computer: string;
+      readonly callerThreadId: string;
+    };
+  }) => Promise<{ readonly result: unknown; readonly isError: boolean }>;
+  readonly record: (entry: Omit<HubThreadActionPayload, "occurredAt">) => void;
+}
+
 export interface PeerThreadsServiceOptions {
   readonly authenticate: (request: MemberSignedRequest) => AuthenticatedMemberSender;
   readonly host: PeerThreadsHostPort;
+  readonly actions?: PeerThreadActionsHostPort;
   readonly record: (entry: HubThreadsReadPayload) => void;
   readonly now: () => number;
   readonly clock: () => string;
@@ -104,6 +142,10 @@ export type PeerThreadsListOutcome =
 
 export type PeerThreadsReadOutcome =
   | { readonly status: "read"; readonly response: PeerThreadReadResponse }
+  | PeerThreadsRefusal;
+
+export type PeerThreadsActOutcome =
+  | { readonly status: "acted"; readonly response: PeerThreadActResponse }
   | PeerThreadsRefusal;
 
 export type PeerThreadsStateOutcome =
@@ -127,14 +169,19 @@ export class PeerThreadsService {
     if (parsed === undefined) return { status: "refused", kind: "invalid" };
     const scope = sender.readThreads;
     if (scope === undefined) return { status: "refused", kind: "unauthorized" };
-    const admittedProjectIds = new Set<string>();
-    for (const projectId of scope.projects) {
-      if (this.#projectAdmitted(projectId)) admittedProjectIds.add(String(projectId));
-    }
-    const candidates =
-      admittedProjectIds.size === 0
-        ? []
-        : await this.#options.host.listOpenThreads(admittedProjectIds);
+    // Each Project is judged once per list, by the grant and by its own rule.
+    const judged = new Map<string, boolean>();
+    const admits = (projectId: ProjectId): boolean => {
+      const key = String(projectId);
+      const known = judged.get(key);
+      if (known !== undefined) return known;
+      const admitted =
+        readThreadsScopeAllowsProject(scope, projectId, "status") &&
+        this.#projectAdmitted(projectId);
+      judged.set(key, admitted);
+      return admitted;
+    };
+    const candidates = await this.#options.host.listOpenThreads(admits);
     const ordered = [...candidates].sort((left, right) => {
       const diff = Date.parse(right.stateChangedAt) - Date.parse(left.stateChangedAt);
       if (diff !== 0) return diff;
@@ -254,6 +301,118 @@ export class PeerThreadsService {
     return { status: "state", response };
   }
 
+  /**
+   * One thread action from another member's agent. The grant, the Project,
+   * the ceiling and the fence are judged here before anything runs, and every
+   * refusal is the same `unauthorized`, so none says whether a thread exists.
+   */
+  async act(signed: MemberSignedRequest): Promise<PeerThreadsActOutcome> {
+    const sender = this.#authenticateAndRateLimit(signed);
+    if (sender.status === "refused") return sender;
+    const request = parseJsonBody(signed.body, decodePeerThreadActRequest);
+    if (request === undefined) return { status: "refused", kind: "invalid" };
+    const launch = request.operation === "launch";
+    if (launch !== (request.threadId === undefined)) return { status: "refused", kind: "invalid" };
+    const actions = this.#options.actions;
+    const project = this.#options.host.readProject(request.projectId);
+    const entry = {
+      action: request.operation,
+      actingPrincipal: sender.actingPrincipal,
+      memberId: sender.member.memberId,
+      projectId: request.projectId,
+      ...(request.threadId === undefined
+        ? {}
+        : { targetThreadId: decodeAggregateId(String(request.threadId)) }),
+    };
+    const refuse = (): PeerThreadsActOutcome => {
+      if (actions !== undefined && !this.#recordAction(actions, { ...entry, outcome: "refused" })) {
+        return { status: "refused", kind: "unavailable" };
+      }
+      return { status: "refused", kind: "unauthorized" };
+    };
+    if (
+      actions === undefined ||
+      project === undefined ||
+      (project.type !== "work" && project.type !== "code") ||
+      !this.#projectAdmitted(request.projectId)
+    ) {
+      return refuse();
+    }
+    const target =
+      request.threadId === undefined
+        ? undefined
+        : actions.thread(request.projectId, request.threadId);
+    if (request.threadId !== undefined && target === undefined) return refuse();
+    const decision = sender.threadActions({
+      projectId: request.projectId,
+      callerLevel: request.callerLevel,
+      ...(target === undefined || request.threadId === undefined
+        ? {}
+        : {
+            target: {
+              level: target.level,
+              startedByMember:
+                actions.startedBy(String(request.threadId))?.memberId ===
+                String(sender.member.memberId),
+            },
+          }),
+    });
+    if (decision.status === "refused") return refuse();
+    let outcome: { readonly result: unknown; readonly isError: boolean };
+    try {
+      outcome = await actions.run({
+        operation: request.operation,
+        projectId: request.projectId,
+        mode: target?.mode ?? project.type,
+        ...(request.threadId === undefined ? {} : { threadId: request.threadId }),
+        fields: request.fields,
+        ceiling: decision.ceiling,
+        from: {
+          memberId: String(sender.member.memberId),
+          computer: sender.member.name,
+          callerThreadId: String(request.callerThreadId),
+        },
+      });
+    } catch {
+      outcome = {
+        result: { status: "refused", error: "failed", message: "The action failed there." },
+        isError: true,
+      };
+    }
+    const started = launch ? startedThreadIds(outcome.result) : [];
+    const recorded =
+      started.length > 0
+        ? started.every((threadId) =>
+            this.#recordAction(actions, {
+              ...entry,
+              targetThreadId: decodeAggregateId(threadId),
+              outcome: "done",
+              fenced: decision.fenced,
+            }),
+          )
+        : this.#recordAction(actions, { ...entry, outcome: outcome.isError ? "failed" : "done" });
+    if (!recorded) return { status: "refused", kind: "unavailable" };
+    return {
+      status: "acted",
+      response: {
+        result: withRemoteReferences(outcome.result, String(sender.selfMemberId)),
+        isError: outcome.isError,
+      },
+    };
+  }
+
+  #recordAction(
+    actions: PeerThreadActionsHostPort,
+    entry: Omit<HubThreadActionPayload, "occurredAt">,
+  ): boolean {
+    try {
+      actions.record(entry);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
   #authenticateAndRateLimit(
     signed: MemberSignedRequest,
   ): Extract<AuthenticatedMemberSender, { readonly status: "member" }> | PeerThreadsRefusal {
@@ -300,6 +459,43 @@ export class PeerThreadsService {
       return false;
     }
   }
+}
+
+/** The threads a launch answer says it created here. */
+function startedThreadIds(result: unknown): ReadonlyArray<string> {
+  if (typeof result !== "object" || result === null) return [];
+  const threads = (result as { readonly threads?: unknown }).threads;
+  if (!Array.isArray(threads)) return [];
+  return threads.flatMap((entry: unknown) => {
+    if (typeof entry !== "object" || entry === null) return [];
+    const { status, reference } = entry as {
+      readonly status?: unknown;
+      readonly reference?: unknown;
+    };
+    if ((status !== "created" && status !== "started") || typeof reference !== "string") return [];
+    const parsed = parseSiblingThreadReference(reference);
+    return parsed === undefined ? [] : [String(parsed.threadId)];
+  });
+}
+
+/**
+ * The answer with each reference to a thread here written as the sending
+ * computer names it (`thread@project@member`), so its agent can act on it next.
+ */
+function withRemoteReferences(result: unknown, selfMemberId: string): unknown {
+  if (typeof result !== "object" || result === null) return result;
+  const threads = (result as { readonly threads?: unknown }).threads;
+  if (!Array.isArray(threads)) return result;
+  return {
+    ...result,
+    threads: threads.map((entry: unknown) => {
+      if (typeof entry !== "object" || entry === null) return entry;
+      const reference = (entry as { readonly reference?: unknown }).reference;
+      return typeof reference === "string" && parseSiblingThreadReference(reference) !== undefined
+        ? { ...entry, reference: `${reference}@${selfMemberId}` }
+        : entry;
+    }),
+  };
 }
 
 function parseJsonBody<T>(body: string, decode: (value: unknown) => T): T | undefined {

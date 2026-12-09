@@ -85,8 +85,8 @@ function fakeRemoteHost(mutable: MutableRemoteThreadState): PeerThreadsHostPort 
       String(id) === String(REMOTE_PROJECT)
         ? { id: REMOTE_PROJECT, type: "code", lifecycle: "active" }
         : undefined,
-    listOpenThreads: (projectIds) => {
-      if (mutable.deleted || !projectIds.has(String(REMOTE_PROJECT))) return [];
+    listOpenThreads: (admits) => {
+      if (mutable.deleted || !admits(REMOTE_PROJECT)) return [];
       if (mutable.movedProjectId !== undefined) return [];
       if (mutable.state.state === "done") return [];
       return [

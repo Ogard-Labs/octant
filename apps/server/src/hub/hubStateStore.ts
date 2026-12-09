@@ -297,6 +297,8 @@ export const HubSideState = Schema.Struct({
   owners: Schema.optional(Schema.Array(HostOwnerRecord)),
   /** Accept moved threads, which is on unless a window on the hub turned it off. */
   acceptMovedThreads: Schema.optional(Schema.Literal(false)),
+  /** Other computers' agents may start and steer threads here, unless a window on the hub turned it off. */
+  acceptThreadActions: Schema.optional(Schema.Literal(false)),
   /**
    * The hub's own Act list: the Projects here a member's desktop window may
    * start threads in, answer, and stop. Set only from a window on the hub;

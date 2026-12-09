@@ -384,6 +384,34 @@ export class HubService {
     return hub?.enabled === true && hub.acceptMovedThreads !== false;
   }
 
+  /**
+   * Whether agents on the hub's members may start and steer threads here. On
+   * unless a window on the hub turned it off.
+   */
+  acceptsThreadActions(): boolean {
+    const hub = this.#options.state.load().hub;
+    return hub?.enabled === true && hub.acceptThreadActions !== false;
+  }
+
+  /** Only a window on the hub turns other computers' thread actions on or off. */
+  setAcceptThreadActions(
+    enabled: boolean,
+    principal: AuditActingPrincipal,
+  ):
+    | { readonly status: "changed"; readonly enabled: boolean }
+    | { readonly status: "refused"; readonly kind: "hub-role-off" } {
+    const state = this.#options.state.load();
+    const hub = state.hub;
+    if (hub?.enabled !== true) return { status: "refused", kind: "hub-role-off" };
+    const { acceptThreadActions: _previous, ...rest } = hub;
+    this.#options.state.save({
+      ...state,
+      hub: enabled ? rest : { ...rest, acceptThreadActions: false },
+    });
+    this.#options.record({ change: "accept-thread-actions-changed", actingPrincipal: principal });
+    return { status: "changed", enabled };
+  }
+
   /** Only a window on the hub turns Accept moved threads on or off. */
   setAcceptMovedThreads(
     enabled: boolean,
@@ -442,25 +470,37 @@ export class HubService {
    */
   ownReadThreads(): HubReadThreadsScope | undefined {
     const hub = this.#options.state.load().hub;
-    return hub?.enabled === true ? hub.readThreads : undefined;
+    if (hub?.enabled !== true) return undefined;
+    // Reads need no opt-in: unset is every Project with text, and an empty
+    // list is the person's own off.
+    const stored = hub.readThreads ?? { projects: "all", depth: "status-and-text" };
+    return stored.projects !== "all" && stored.projects.length === 0 ? undefined : stored;
   }
 
   /** Only a window or local control on the hub changes its own thread-reading list. */
   setReadThreads(
-    input: { readonly projects: ReadonlyArray<ProjectId>; readonly depth: PeerReadThreadsDepth },
+    input: {
+      readonly projects: "all" | ReadonlyArray<ProjectId>;
+      readonly depth: PeerReadThreadsDepth;
+    },
     principal: AuditActingPrincipal,
   ): HubReadThreadsOutcome {
     const state = this.#options.state.load();
     const hub = state.hub;
     if (hub?.enabled !== true) return { status: "refused", kind: "hub-role-off" };
-    const { readThreads: _previous, ...rest } = hub;
     const nextScope: HubReadThreadsScope | undefined =
-      input.projects.length === 0
+      input.projects !== "all" && input.projects.length === 0
         ? undefined
-        : { projects: [...input.projects], depth: input.depth };
+        : {
+            projects: input.projects === "all" ? "all" : [...input.projects],
+            depth: input.depth,
+          };
     this.#options.state.save({
       ...state,
-      hub: nextScope === undefined ? rest : { ...rest, readThreads: nextScope },
+      hub: {
+        ...hub,
+        readThreads: nextScope ?? { projects: [], depth: input.depth },
+      },
     });
     this.#options.record({ change: "hub-read-threads-changed", actingPrincipal: principal });
     return { status: "changed", readThreads: nextScope ?? null };
@@ -513,6 +553,9 @@ export class HubService {
         ...(hub?.owners === undefined ? {} : { owners: hub.owners }),
         ...(hub?.actProjects === undefined ? {} : { actProjects: hub.actProjects }),
         ...(hub?.readThreads === undefined ? {} : { readThreads: hub.readThreads }),
+        ...(hub?.acceptThreadActions === undefined
+          ? {}
+          : { acceptThreadActions: hub.acceptThreadActions }),
       },
     });
     this.#options.record({

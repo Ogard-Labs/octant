@@ -12,11 +12,14 @@ import type {
   PeerDelegationMode,
   PeerDelegationPosture,
   PeerGrant,
+  PeerProjectScope,
   PeerReadThreadsDepth,
   ProjectId,
   RosterMember,
   SignedHubRoster,
+  WorkAccess,
 } from "@octant/contracts";
+import { clampWorkAccess, workAccessWithin } from "./guardrailPolicy";
 import { classifyRemoteListenerAddress } from "./remoteAccessPolicy";
 
 /**
@@ -143,11 +146,13 @@ export function clampDelegation(input: {
       : includesId(delegation.providerProfiles.profileIds, profileId);
   if (!profileAllowed) return { status: "refused", kind: "profile-not-granted" };
 
-  const grantCeiling: PeerDelegationPosture =
-    delegation.fullAccess !== undefined &&
-    includesId(delegation.fullAccess.projects, project.projectId)
-      ? "full-access"
-      : delegation.posture;
+  // A grant above Ask first lets threads run higher, but a delegated helper
+  // still takes at most approval-gated from it.
+  const grantCeiling: PeerDelegationPosture = fullAccessCovers(delegation, project.projectId)
+    ? "full-access"
+    : delegation.posture === "plan"
+      ? "plan"
+      : "approval-gated";
   const posture = narrowerPosture(
     request.authority.posture,
     narrowerPosture(grantCeiling, project.ceiling),
@@ -503,8 +508,14 @@ export function reconcileHeldGrants(input: {
       grant.readThreads !== undefined &&
       grant.readThreads.identityKeyFingerprint !== member.identityKeyFingerprint
     ) {
+      // A swapped key ends reading. Left on the grant as an empty choice, it
+      // stays off rather than reading as the full-member default again.
       const { readThreads: _swapped, ...withoutReadThreads } = grant;
-      kept.push(withoutReadThreads);
+      kept.push(
+        holdsEarlierFullMemberItems(withoutReadThreads)
+          ? { ...grant, readThreads: { ...grant.readThreads, projects: [] } }
+          : withoutReadThreads,
+      );
     } else {
       kept.push(grant);
     }
@@ -527,7 +538,115 @@ export function fullMemberPeerGrant(member: RosterMember): PeerGrant {
       posture: "approval-gated",
       providerProfiles: { allowDefault: true, profileIds: [] },
     },
+    readThreads: {
+      projects: "all",
+      depth: "status-and-text",
+      identityKeyFingerprint: member.identityKeyFingerprint,
+    },
+    threadActions: { projects: "all" },
   };
+}
+
+/**
+ * Whether a grant holds the full-member items as they were before Read threads
+ * and Start and steer threads joined it: a grant stored then reads both as on
+ * until its person changes it, the rule Move in already follows. A grant whose
+ * person narrowed anything else reads them as off.
+ */
+function holdsEarlierFullMemberItems(grant: PeerGrant): boolean {
+  const delegation = grant.delegation;
+  return (
+    grant.readStatus &&
+    grant.answerApprovals !== true &&
+    grant.moveIn !== false &&
+    delegation !== undefined &&
+    delegation.projects === "all" &&
+    delegation.modes.length === 2 &&
+    delegation.modes.includes("work") &&
+    delegation.modes.includes("code") &&
+    delegation.posture === "approval-gated" &&
+    delegation.fullAccess === undefined &&
+    delegation.providerProfiles.allowDefault &&
+    delegation.providerProfiles.profileIds.length === 0
+  );
+}
+
+const scopeCovers = (scope: PeerProjectScope, projectId: ProjectId): boolean =>
+  scope === "all" || includesId(scope, projectId);
+
+const fullAccessCovers = (
+  delegation: NonNullable<PeerGrant["delegation"]>,
+  projectId: ProjectId,
+): boolean =>
+  delegation.fullAccess !== undefined && scopeCovers(delegation.fullAccess.projects, projectId);
+
+/**
+ * The Projects where a member's agents may start and steer threads here, or
+ * undefined when off. A guest has none.
+ */
+export function peerGrantThreadActionProjects(peer: AuthorizedPeer): PeerProjectScope | undefined {
+  if (peer.member.role === "guest") return undefined;
+  const stored = peer.grant.threadActions?.projects;
+  if (stored !== undefined) return stored === "all" || stored.length > 0 ? stored : undefined;
+  return holdsEarlierFullMemberItems(peer.grant) ? "all" : undefined;
+}
+
+/**
+ * The highest level a thread a member's agent starts or acts on may run at in
+ * a Project, under this grant alone: Full access where the person chose it
+ * for that Project or for all of them, else the grant's level. Ask first when
+ * the grant names none, as the full-member grant starts.
+ */
+export function peerGrantThreadLevel(grant: PeerGrant, projectId: ProjectId): WorkAccess {
+  const delegation = grant.delegation;
+  if (delegation === undefined) return "ask-first";
+  if (fullAccessCovers(delegation, projectId)) return "full-access";
+  return delegation.posture === "approval-gated" ? "ask-first" : delegation.posture;
+}
+
+/** What the receiving computer knows of the thread an action names, when it names one. */
+export interface PeerThreadActionTarget {
+  /** The thread's level now. */
+  readonly level: WorkAccess;
+  /** Whether this member's agent started it here. */
+  readonly startedByMember: boolean;
+}
+
+export type PeerThreadActionDecision =
+  | {
+      readonly status: "allowed";
+      /** The lower of the caller's level and the grant's: nothing runs above it. */
+      readonly ceiling: WorkAccess;
+      /** Below Full access: writes reach only threads this member started, and those threads stay limited. */
+      readonly fenced: boolean;
+    }
+  | { readonly status: "refused" };
+
+/**
+ * Whether another member's agent may take a thread action here, decided by the
+ * receiving computer before any side effect. The grant must name the Project;
+ * the ceiling is the lower of the calling turn's level and the grant's level;
+ * a target thread above the ceiling is refused; and below a Full access grant
+ * a target must be one that member's agent started here. Every refusal is the
+ * same, so none confirms that a thread exists.
+ */
+export function peerThreadActionAllowed(input: {
+  readonly peer: AuthorizedPeer;
+  readonly projectId: ProjectId;
+  readonly callerLevel: WorkAccess;
+  readonly target?: PeerThreadActionTarget | undefined;
+}): PeerThreadActionDecision {
+  const scope = peerGrantThreadActionProjects(input.peer);
+  if (scope === undefined || !scopeCovers(scope, input.projectId)) return { status: "refused" };
+  const grantLevel = peerGrantThreadLevel(input.peer.grant, input.projectId);
+  const ceiling = clampWorkAccess(grantLevel, input.callerLevel);
+  const fenced = grantLevel !== "full-access";
+  const target = input.target;
+  if (target !== undefined) {
+    if (fenced && !target.startedByMember) return { status: "refused" };
+    if (!workAccessWithin(target.level, ceiling)) return { status: "refused" };
+  }
+  return { status: "allowed", ceiling, fenced };
 }
 
 /** The grant a member holds until confirmed, when Confirm new members is on. */
@@ -870,13 +989,14 @@ export function holdsOnlyStatusGrant(grant: PeerGrant): boolean {
     grant.delegation === undefined &&
     grant.answerApprovals !== true &&
     grant.moveIn !== true &&
-    grant.readThreads === undefined
+    grant.readThreads === undefined &&
+    grant.threadActions === undefined
   );
 }
 
 /** The thread-reading scope a spoke's peer grant allows for one member, or undefined when off or key-swapped. */
 export interface EffectiveReadThreadsScope {
-  readonly projects: ReadonlyArray<ProjectId>;
+  readonly projects: "all" | ReadonlyArray<ProjectId>;
   readonly depth: PeerReadThreadsDepth;
 }
 
@@ -890,8 +1010,13 @@ export function peerGrantReadThreadsScope(
 ): EffectiveReadThreadsScope | undefined {
   if (peer.member.role === "guest") return undefined;
   const readThreads = peer.grant.readThreads;
-  if (readThreads === undefined) return undefined;
+  if (readThreads === undefined) {
+    return holdsEarlierFullMemberItems(peer.grant)
+      ? { projects: "all", depth: "status-and-text" }
+      : undefined;
+  }
   if (readThreads.identityKeyFingerprint !== peer.member.identityKeyFingerprint) return undefined;
+  if (readThreads.projects !== "all" && readThreads.projects.length === 0) return undefined;
   return { projects: readThreads.projects, depth: readThreads.depth };
 }
 
@@ -903,7 +1028,7 @@ export function readThreadsScopeAllowsProject(
 ): boolean {
   if (scope === undefined) return false;
   if (requiredDepth === "status-and-text" && scope.depth !== "status-and-text") return false;
-  return scope.projects.some((candidate) => sameId(candidate, projectId));
+  return scopeCovers(scope.projects, projectId);
 }
 
 export type OwnerRequestAuthorization =

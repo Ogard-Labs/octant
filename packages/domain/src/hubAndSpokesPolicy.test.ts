@@ -44,6 +44,8 @@ import {
   ownerPostureUnlockClass,
   ownerUnlockSigningPayload,
   peerGrantReadThreadsScope,
+  peerGrantThreadActionProjects,
+  peerThreadActionAllowed,
   readThreadsScopeAllowsProject,
   reconcileHeldGrants,
   memberThreadPage,
@@ -1436,10 +1438,24 @@ describe("a member's window acting on the hub", () => {
 });
 
 describe("PeerGrant.readThreads", () => {
-  it("stays absent from full-member grants, clears holdsOnlyStatusGrant when set, and drops when a member's key swaps", () => {
+  it("is in full-member grants, clears holdsOnlyStatusGrant when set, and drops when a member's key swaps", () => {
     const spoke = member(3, "spoke");
     const full = fullMemberPeerGrant(spoke);
-    expect(full.readThreads).toBeUndefined();
+    expect(full.readThreads).toMatchObject({ projects: "all", depth: "status-and-text" });
+    // A full member whose key swaps stops reading, and stays off.
+    const swappedFull = reconcileHeldGrants({
+      grants: [full],
+      held: roster(1, [member(1, "hub"), spoke]),
+      newer: roster(2, [member(1, "hub"), { ...spoke, identityKeyFingerprint: key(9) }]),
+    }).kept[0];
+    expect(
+      swappedFull === undefined
+        ? "dropped"
+        : peerGrantReadThreadsScope({
+            member: { ...spoke, identityKeyFingerprint: key(9) },
+            grant: swappedFull,
+          }),
+    ).toBeUndefined();
 
     const readOnlyGrant: PeerGrant = {
       memberId: spoke.memberId,
@@ -1469,5 +1485,114 @@ describe("PeerGrant.readThreads", () => {
       newer: roster(2, [member(1, "hub"), swappedSpoke]),
     });
     expect(reconciled.kept).toEqual([{ memberId: spoke.memberId, readStatus: true }]);
+  });
+});
+
+describe("another computer's agents starting and steering threads here", () => {
+  const spoke = member(3, "spoke");
+  const allow = (
+    grantValue: PeerGrant,
+    input: {
+      readonly callerLevel?: Parameters<typeof peerThreadActionAllowed>[0]["callerLevel"];
+      readonly target?: Parameters<typeof peerThreadActionAllowed>[0]["target"];
+      readonly projectId?: string;
+    } = {},
+  ) =>
+    peerThreadActionAllowed({
+      peer: { member: spoke, grant: grantValue },
+      projectId: (input.projectId ?? project) as DelegationRequest["projectId"],
+      callerLevel: input.callerLevel ?? "full-access",
+      ...(input.target === undefined ? {} : { target: input.target }),
+    });
+
+  it("a thread started for another computer never runs above the lower of its caller's level and the grant", () => {
+    const full = fullMemberPeerGrant(spoke);
+    expect(allow(full, { callerLevel: "full-access" })).toEqual({
+      status: "allowed",
+      ceiling: "ask-first",
+      fenced: true,
+    });
+    expect(allow(full, { callerLevel: "plan" })).toMatchObject({ ceiling: "plan" });
+    const auto = decodePeerGrant({
+      ...full,
+      delegation: { ...full.delegation, posture: "auto" },
+    });
+    expect(allow(auto, { callerLevel: "auto-accept-edits" })).toMatchObject({
+      ceiling: "ask-first",
+    });
+    expect(allow(auto, { callerLevel: "auto" })).toMatchObject({ ceiling: "auto" });
+    // A target already above the ceiling is refused, even one the member started.
+    expect(allow(full, { target: { level: "full-access", startedByMember: true } })).toEqual({
+      status: "refused",
+    });
+    expect(allow(full, { target: { level: "ask-first", startedByMember: true } })).toMatchObject({
+      status: "allowed",
+    });
+  });
+
+  it("below Full access a member's agents change only threads that member started here", () => {
+    const full = fullMemberPeerGrant(spoke);
+    expect(allow(full, { target: { level: "ask-first", startedByMember: false } })).toEqual({
+      status: "refused",
+    });
+  });
+
+  it("a full-member grant reads and acts in every Project", () => {
+    const full = fullMemberPeerGrant(spoke);
+    expect(peerGrantReadThreadsScope({ member: spoke, grant: full })).toEqual({
+      projects: "all",
+      depth: "status-and-text",
+    });
+    expect(peerGrantThreadActionProjects({ member: spoke, grant: full })).toBe("all");
+    expect(allow(full, { projectId: otherProject })).toMatchObject({ status: "allowed" });
+  });
+
+  it("a grant stored before these items existed reads them as on until the person narrows it", () => {
+    const { readThreads: _read, threadActions: _act, ...stored } = fullMemberPeerGrant(spoke);
+    expect(peerGrantReadThreadsScope({ member: spoke, grant: stored })).toEqual({
+      projects: "all",
+      depth: "status-and-text",
+    });
+    expect(peerGrantThreadActionProjects({ member: spoke, grant: stored })).toBe("all");
+
+    const narrowed = decodePeerGrant({
+      ...stored,
+      delegation: { ...stored.delegation, modes: ["work"] },
+    });
+    expect(peerGrantReadThreadsScope({ member: spoke, grant: narrowed })).toBeUndefined();
+    expect(peerGrantThreadActionProjects({ member: spoke, grant: narrowed })).toBeUndefined();
+
+    // Turned off on its own, an item stays off with the rest left as it was.
+    const off = decodePeerGrant({ ...stored, threadActions: { projects: [] } });
+    expect(peerGrantThreadActionProjects({ member: spoke, grant: off })).toBeUndefined();
+    expect(allow(off)).toEqual({ status: "refused" });
+  });
+
+  it("a grant may let another computer's agents run at any level, and Full access may cover every Project in one choice", () => {
+    const full = fullMemberPeerGrant(spoke);
+    for (const posture of ["plan", "approval-gated", "auto-accept-edits", "auto"] as const) {
+      expect(() =>
+        decodePeerGrant({ ...full, delegation: { ...full.delegation, posture } }),
+      ).not.toThrow();
+    }
+    const everywhere = decodePeerGrant({
+      ...full,
+      delegation: {
+        ...full.delegation,
+        fullAccess: { chosenBy: hub, chosenAt: "2026-12-09T00:00:00.000Z", projects: "all" },
+      },
+    });
+    expect(allow(everywhere, { projectId: otherProject })).toEqual({
+      status: "allowed",
+      ceiling: "full-access",
+      fenced: false,
+    });
+    // Under Full access the fence lifts: the person's own threads may be steered.
+    expect(
+      allow(everywhere, { target: { level: "full-access", startedByMember: false } }),
+    ).toMatchObject({ status: "allowed" });
+    // A delegated helper still takes at most approval-gated from a grant at Auto.
+    const auto = decodePeerGrant({ ...full, delegation: { ...full.delegation, posture: "auto" } });
+    expect(clampPosture(auto, "full-access")).toBe("approval-gated");
   });
 });

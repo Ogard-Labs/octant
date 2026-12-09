@@ -5,8 +5,22 @@
 // per-member peer grants (allowing hub, standby-hub, and spoke senders while
 // refusing guests and self).
 
-import { HubMemberId, type AuditActingPrincipal, type RosterMember } from "@octant/contracts";
-import { peerGrantAllowsMoveIn, type EffectiveReadThreadsScope } from "@octant/domain";
+import {
+  HubMemberId,
+  type AuditActingPrincipal,
+  type PeerGrant,
+  type ProjectId,
+  type RosterMember,
+  type WorkAccess,
+} from "@octant/contracts";
+import {
+  fullMemberPeerGrant,
+  peerGrantAllowsMoveIn,
+  peerThreadActionAllowed,
+  type EffectiveReadThreadsScope,
+  type PeerThreadActionDecision,
+  type PeerThreadActionTarget,
+} from "@octant/domain";
 import { Schema } from "effect";
 import { HubLinkVerifier } from "./hubLink";
 import type { HubService } from "./hubService";
@@ -30,6 +44,12 @@ export type AuthenticatedMemberSender =
       readonly actingPrincipal: AuditActingPrincipal;
       readonly moveIn: boolean;
       readonly readThreads: EffectiveReadThreadsScope | undefined;
+      /** Whether this member's agent may take a thread action here, and at most at what level. */
+      readonly threadActions: (input: {
+        readonly projectId: ProjectId;
+        readonly callerLevel: WorkAccess;
+        readonly target?: PeerThreadActionTarget;
+      }) => PeerThreadActionDecision;
     }
   | { readonly status: "refused" };
 
@@ -43,11 +63,26 @@ export interface HubMemberSenders {
   }>;
 }
 
+function threadActionsUnder(
+  member: RosterMember,
+  grant: PeerGrant | undefined,
+): Extract<AuthenticatedMemberSender, { readonly status: "member" }>["threadActions"] {
+  return (input) =>
+    grant === undefined
+      ? { status: "refused" }
+      : peerThreadActionAllowed({ peer: { member, grant }, ...input });
+}
+
 export function createHubMemberSenders(options: {
   readonly spoke: Pick<SpokeLinkService, "authenticateMember" | "memberTarget" | "status">;
   readonly hub: Pick<
     HubService,
-    "status" | "memberKey" | "hubMemberId" | "acceptsMovedThreads" | "ownReadThreads"
+    | "status"
+    | "memberKey"
+    | "hubMemberId"
+    | "acceptsMovedThreads"
+    | "ownReadThreads"
+    | "acceptsThreadActions"
   >;
   readonly now: () => number;
 }): HubMemberSenders {
@@ -70,6 +105,7 @@ export function createHubMemberSenders(options: {
           actingPrincipal: verified.principal,
           moveIn: verified.grant !== undefined && peerGrantAllowsMoveIn(verified.grant),
           readThreads: verified.readThreads,
+          threadActions: threadActionsUnder(verified.member, verified.grant),
         };
       }
       const roster = hubRoster();
@@ -101,6 +137,12 @@ export function createHubMemberSenders(options: {
         actingPrincipal: { kind: "peer", memberId: member.memberId },
         moveIn: options.hub.acceptsMovedThreads(),
         readThreads: options.hub.ownReadThreads(),
+        // The hub keeps no peer grants: its own switch stands for a
+        // full-member grant to every member, at Ask first and fenced.
+        threadActions: threadActionsUnder(
+          member,
+          options.hub.acceptsThreadActions() ? fullMemberPeerGrant(member) : undefined,
+        ),
       };
     },
     target: (memberId) => {

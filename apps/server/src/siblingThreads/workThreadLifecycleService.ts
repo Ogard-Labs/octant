@@ -36,6 +36,7 @@ import {
   type ThreadLifecycleToolOutcome,
   type ThreadLifecycleToolPort,
   type ThreadReadToolPort,
+  OutsideCaller,
 } from "./threadLifecyclePort";
 
 export { NOT_AVAILABLE_IN_WORK };
@@ -64,7 +65,7 @@ export interface WorkThreadLifecycleDeps {
    * The calling turn's thread when it is not a Work thread: a Code turn acting
    * on a Work thread in another Project. Absent, the caller is a Work thread.
    */
-  readonly outsideCaller?: { readonly threadId: string; readonly projectId: string };
+  readonly outsideCaller?: OutsideCaller;
   readonly uuid: () => string;
   readonly clock: () => string;
   /** Search and paged reads of Work threads, under the tool's admission. */
@@ -161,6 +162,7 @@ interface ActingCaller {
   readonly id: string;
   readonly projectId: string;
   readonly own: WorkThread | undefined;
+  readonly fromComputer?: string;
 }
 
 function ok(result: unknown): ThreadLifecycleToolOutcome {
@@ -249,7 +251,12 @@ export function createWorkThreadLifecyclePort(
   const callerOf = (callerThreadId: string): ActingCaller | undefined => {
     const outside = deps.outsideCaller;
     if (outside !== undefined && outside.threadId === callerThreadId) {
-      return { id: outside.threadId, projectId: outside.projectId, own: undefined };
+      return {
+        id: outside.threadId,
+        projectId: outside.projectId,
+        own: undefined,
+        ...(outside.fromComputer === undefined ? {} : { fromComputer: outside.fromComputer }),
+      };
     }
     const own = read(callerThreadId);
     return own === undefined
@@ -319,6 +326,9 @@ export function createWorkThreadLifecyclePort(
       text: formatAgentAuthoredPrompt({
         callerThreadId: input.caller.id,
         callerProjectId: input.caller.projectId,
+        ...(input.caller.fromComputer === undefined
+          ? {}
+          : { fromComputer: input.caller.fromComputer }),
         targetProjectId: String(input.target.projectId),
         sentAt: deps.clock(),
         body: input.body,
