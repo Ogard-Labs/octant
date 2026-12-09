@@ -58,6 +58,13 @@ import {
 import { createAuthenticatedProductDispatch } from "../authenticatedProductRoutes";
 import { createAutomationRouteHandler } from "../automation/automationRoutes";
 import {
+  CANVAS_DESIGN_PAGE_POLICY,
+  canvasDesignPageHeaders,
+  canvasDesignPageNetworkBase,
+  connectorAppPagePolicy,
+  connectorAppPermissionsPolicy,
+} from "../canvas/canvasDesignPage";
+import {
   AUTOMATION_TEST_IDS,
   automationDefinitionFixture,
   automationRunForDefinition,
@@ -1239,6 +1246,82 @@ describe("RemoteGateway — a running design's page", () => {
     );
     expect(missing.status).toBe(404);
     await bare.gateway.stop();
+  });
+
+  it("a connector app's declared sources survive the gateway, and every other design page keeps the running policy", async () => {
+    const appPolicy = connectorAppPagePolicy({
+      resource: ["https://cdn.example.com"],
+      connect: ["https://api.example.com", "wss://live.example.com"],
+      frame: ["https://embed.example.com"],
+    });
+    const permissions = connectorAppPermissionsPolicy(["camera"]);
+    // What the host's page route answers, by the page the ticket names.
+    const served: Record<string, Record<string, string>> = {
+      app: {
+        ...canvasDesignPageHeaders("text/html; charset=utf-8", undefined, appPolicy),
+        "permissions-policy": permissions,
+      },
+      strict: {
+        ...canvasDesignPageHeaders(
+          "text/html; charset=utf-8",
+          undefined,
+          connectorAppPagePolicy(undefined),
+        ),
+        "permissions-policy": permissions,
+      },
+      network: canvasDesignPageHeaders(
+        "text/html; charset=utf-8",
+        canvasDesignPageNetworkBase("http://127.0.0.1", "t"),
+      ),
+      forged: canvasDesignPageHeaders(
+        "text/html; charset=utf-8",
+        undefined,
+        appPolicy.replace("connect-src https://api.example.com", "connect-src *"),
+      ),
+    };
+    const { serve, getFetch } = createCapturingServe();
+    const designPage = vi.fn(async (request: Request) => {
+      const ticket = new URL(request.url).searchParams.get("ticket") ?? "";
+      return new Response("<p>page</p>", { headers: served[ticket] ?? {} });
+    });
+    const { gateway } = setup({ serve, designPage });
+    await gateway.start();
+    const load = async (ticket: string, destination: "document" | "iframe") => {
+      const response = await getFetch()!(
+        new Request(`${ORIGIN}/api/canvas/design-page?ticket=${ticket}`, {
+          headers: {
+            host: "192.168.1.20:9443",
+            // The phone's WebView opens the page itself; a browser frames it.
+            "sec-fetch-site": destination === "document" ? "none" : "same-origin",
+            "sec-fetch-dest": destination,
+          },
+        }),
+        lanFacts,
+      );
+      await response.arrayBuffer();
+      return response;
+    };
+
+    for (const destination of ["document", "iframe"] as const) {
+      const app = await load("app", destination);
+      expect(app.status).toBe(200);
+      expect(app.headers.get("content-security-policy")).toBe(appPolicy);
+      expect(app.headers.get("content-security-policy")).toContain(
+        "sandbox allow-scripts allow-forms;",
+      );
+      expect(app.headers.get("permissions-policy")).toBe(permissions);
+
+      const strict = await load("strict", destination);
+      expect(strict.headers.get("content-security-policy")).toBe(connectorAppPagePolicy(undefined));
+      expect(strict.headers.get("permissions-policy")).toBe(permissions);
+
+      for (const other of ["network", "forged"]) {
+        expect((await load(other, destination)).headers.get("content-security-policy")).toBe(
+          CANVAS_DESIGN_PAGE_POLICY,
+        );
+      }
+    }
+    await gateway.stop();
   });
 });
 

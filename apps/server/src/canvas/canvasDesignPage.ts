@@ -989,6 +989,35 @@ export function connectorAppPagePolicy(domains: ConnectorAppPageDomains | undefi
 }
 
 /**
+ * Whether `policy` is exactly one `connectorAppPagePolicy` produces: the
+ * Strict policy, or the policy rebuilt from the sources it names. The remote
+ * gateway keeps a design page's served policy only when this holds, so a page
+ * reached through it keeps the policy checked for that app and can never
+ * carry a source the host's own filter would not have written.
+ */
+export function isConnectorAppPagePolicy(policy: string): boolean {
+  if (policy === connectorAppPagePolicy(undefined)) return true;
+  const directives = new Map(
+    policy.split("; ").map((directive) => {
+      const [name = "", ...sources] = directive.split(" ");
+      return [name, sources] as const;
+    }),
+  );
+  const named = (directive: string, fixed: number): ReadonlyArray<string> => {
+    const sources = directives.get(directive) ?? [];
+    return sources[0] === "'none'" ? [] : sources.slice(fixed);
+  };
+  return (
+    policy ===
+    connectorAppPagePolicy({
+      resource: named("script-src", 1),
+      connect: named("connect-src", 0),
+      frame: named("frame-src", 1),
+    })
+  );
+}
+
+/**
  * The most distinct hosts one app's page may declare across its connect,
  * resource and frame domains: the most the desktop's prototype host routes.
  */

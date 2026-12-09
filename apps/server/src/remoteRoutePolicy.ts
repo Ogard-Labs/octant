@@ -37,7 +37,7 @@ import {
   MAX_PEER_THREAD_ACT_BODY_BYTES,
 } from "@octant/contracts";
 import { REPOSITORY_BOOTSTRAP_LAND_FILES_MAX_BODY_BYTES } from "@octant/contracts/repository-bootstrap";
-import { CANVAS_DESIGN_PAGE_POLICY } from "./canvas/canvasDesignPage";
+import { CANVAS_DESIGN_PAGE_POLICY, isConnectorAppPagePolicy } from "./canvas/canvasDesignPage";
 import { HUB_LINK_HEADER, HUB_PEER_KEY_HEADER } from "./hub/hubLink";
 import { ACTIVE_WORK_PATH } from "./activeWork/activeWorkRoutes";
 import { PENDING_REQUESTS_PATH } from "./pendingRequestRoutes";
@@ -385,6 +385,10 @@ const DEFAULT_PRE_AUTH_ROUTES: readonly RemoteRouteDefinition[] = [
     allowQuery: true,
     allowedRequestHeaders: [],
     responsePolicy: CANVAS_DESIGN_PAGE_POLICY,
+    // A connector app's page runs under the policy checked for that app (its
+    // declared sources and `allow-forms`); overwriting it left a phone or a
+    // browser frame with no network and no forms the app declared.
+    keepsResponsePolicy: isConnectorAppPagePolicy,
   },
   {
     id: "health",
@@ -2300,6 +2304,12 @@ export interface RemoteRouteDefinition {
   /** The Content-Security-Policy this route's responses carry instead of the default. */
   readonly responsePolicy?: string;
   /**
+   * A served Content-Security-Policy the gateway keeps in place of
+   * `responsePolicy`. It must recognise only policies the host itself writes,
+   * so an answer can never widen its own policy.
+   */
+  readonly keepsResponsePolicy?: (policy: string) => boolean;
+  /**
    * Set only on the proxy route that relays a paired device's request to its
    * dev server. The route's body budget is its own, above the listener's
    * default; any media type passes, since the dev server decides what it
@@ -2712,8 +2722,25 @@ export function createRemoteRouteHandler(
         release,
       );
     }
-    return limitResponse(response, decision.headers, decision.maxResponseBytes, release);
+    return limitResponse(
+      response,
+      securityHeadersFor(decision.route, decision.headers, response),
+      decision.maxResponseBytes,
+      release,
+    );
   }
+}
+
+function securityHeadersFor(
+  route: RemoteRouteDefinition | undefined,
+  headers: Headers,
+  response: Response,
+): Headers {
+  const served = response.headers.get("content-security-policy");
+  if (served === null || route?.keepsResponsePolicy?.(served) !== true) return headers;
+  const kept = new Headers(headers);
+  kept.set("content-security-policy", served);
+  return kept;
 }
 
 function inspectRequest(
