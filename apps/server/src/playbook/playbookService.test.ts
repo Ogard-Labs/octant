@@ -1,0 +1,425 @@
+import { randomUUID } from "node:crypto";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { DEFAULT_PLAYBOOK_LIMITS } from "@octant/contracts";
+import type {
+  PlatformPlaybookOutcome,
+  PlatformPlaybooksHostPort,
+} from "@octant/plugin-api/platform-tools";
+import {
+  composeBuiltinPlatformToolSet,
+  PLAYBOOKS_TOOL_DEFINITION,
+  PLAYBOOKS_TOOL_NAME,
+} from "@octant/plugin-host/platform-tools";
+import { Journal } from "../persistence/journal";
+import { applyMigrations, MIGRATIONS } from "../persistence/migrations";
+import { createPhase1RuntimeRegistries } from "../persistence/runtimeRegistry";
+import { openSqlite, type SqliteConnection } from "../persistence/sqlitePort";
+import { StructuredOutputStore } from "../structuredOutput/structuredOutputService";
+import { JournalPlaybookStore } from "./journalPlaybookStore";
+import { PlaybookService } from "./playbookService";
+
+const directories: Array<string> = [];
+const connections: Array<SqliteConnection> = [];
+
+const ids = {
+  project: "7e000000-0000-4000-8000-000000000001",
+  coordinator: "7e000000-0000-4000-8000-000000000002",
+  otherCoordinator: "7e000000-0000-4000-8000-000000000003",
+  helper: "7e000000-0000-4000-8000-000000000004",
+  othersHelper: "7e000000-0000-4000-8000-000000000005",
+} as const;
+
+afterEach(() => {
+  for (const connection of connections.splice(0)) {
+    try {
+      connection.close();
+    } catch {
+      // Already closed by a restart.
+    }
+  }
+  for (const directory of directories.splice(0))
+    rmSync(directory, { recursive: true, force: true });
+});
+
+function storePath(): string {
+  const directory = mkdtempSync(join(tmpdir(), "octant-playbook-service-"));
+  directories.push(directory);
+  return join(directory, "octant.sqlite3");
+}
+
+function openJournal(path: string) {
+  const connection = openSqlite(path);
+  connections.push(connection);
+  applyMigrations(connection, MIGRATIONS, () => "2026-12-09T09:00:00.000Z");
+  const runtime = createPhase1RuntimeRegistries();
+  return {
+    connection,
+    journal: new Journal({
+      connection,
+      registry: runtime.events,
+      projections: runtime.projections,
+      clock: () => new Date().toISOString(),
+    }),
+  };
+}
+
+const uuid = randomUUID;
+
+function harness(path = storePath(), clock = { now: Date.parse("2026-12-09T10:00:00.000Z") }) {
+  const opened = openJournal(path);
+  const outputs = new StructuredOutputStore();
+  const helpers = new Map<string, string>([
+    [ids.helper, ids.coordinator],
+    [ids.othersHelper, ids.otherCoordinator],
+  ]);
+  const service = new PlaybookService({
+    store: new JournalPlaybookStore({ journal: opened.journal, uuid }),
+    limits: () => DEFAULT_PLAYBOOK_LIMITS,
+    isOwnHelper: (helperRunId, threadId) => helpers.get(helperRunId) === threadId,
+    acceptedOutput: (helperRunId) => {
+      const entry = outputs.read(helperRunId);
+      return entry?.submittedAt === undefined ? undefined : { output: entry.output };
+    },
+    redact: (text) => text.replaceAll("sk-live-SECRET", "[redacted]"),
+    now: () => clock.now,
+    uuid,
+  });
+  outputs.onAccepted((targetId, output) => service.onHelperOutputAccepted(targetId, output));
+  const port = (threadId: string = ids.coordinator) =>
+    service.portFor({ threadId, projectId: ids.project, stillCoordinator: () => true });
+  return { service, outputs, port, path, clock, connection: opened.connection };
+}
+
+function ok(outcome: PlatformPlaybookOutcome): Readonly<Record<string, unknown>> {
+  if (outcome.status !== "ok") throw new Error(`${outcome.error}: ${outcome.message}`);
+  return outcome.result;
+}
+
+const reviewSteps = [
+  {
+    title: "Review",
+    instructions: "Review the diff.",
+    kind: "work",
+    resultSchema: {
+      type: "object",
+      required: ["verdict"],
+      properties: { verdict: { enum: ["ship", "hold"] } },
+    },
+  },
+  {
+    title: "Ship?",
+    instructions: "Ask whether to ship.",
+    kind: "ask",
+    after: [1],
+    question: { choices: ["Ship", "Hold"], timeoutSeconds: 60, agentsMayAnswer: false },
+  },
+];
+
+async function startRun(
+  port: PlatformPlaybooksHostPort,
+  steps: ReadonlyArray<unknown> = reviewSteps,
+) {
+  ok(await port.save({ name: "Review and ship", steps, replace: true }));
+  return String(ok(await port.run({ name: "Review and ship" })).playbookRunId);
+}
+
+function stepOf(service: PlaybookService, threadId: string, step: number) {
+  return service.runsOf(threadId)[0]?.stepStates[step - 1];
+}
+
+describe("PlaybookService", () => {
+  it("offers playbooks only to a current coordinator, never to a helper", async () => {
+    const { service } = harness();
+    const coordinating = new Set<string>([ids.coordinator]);
+    const isCoordinator = (threadId: string) => coordinating.has(threadId);
+    const forTurn = (threadId: string, mode: "code" | "chat" = "code") =>
+      service.portForTurn({ mode, threadId, projectId: ids.project, isCoordinator });
+
+    expect(forTurn(ids.helper)).toBeUndefined();
+    expect(forTurn(ids.coordinator, "chat")).toBeUndefined();
+    const port = forTurn(ids.coordinator);
+    expect(port).toBeDefined();
+
+    coordinating.delete(ids.coordinator);
+    expect(await port?.list()).toMatchObject({ status: "refused", error: "not-a-coordinator" });
+  });
+
+  it("refuses to save a step schema with a keyword it cannot check", async () => {
+    const { port } = harness();
+    const outcome = await port().save({
+      name: "Typed",
+      replace: false,
+      steps: [
+        {
+          title: "Typed",
+          instructions: "Return an email.",
+          kind: "work",
+          resultSchema: { type: "string", format: "email", pattern: "@" },
+        },
+      ],
+    });
+    expect(outcome).toMatchObject({
+      status: "refused",
+      error: "unsupported-schema-keywords",
+      details: ["format", "pattern"],
+    });
+  });
+
+  it("redacts secrets from saved text and step results before they are journaled", async () => {
+    const { port, service } = harness();
+    const runId = await startRun(port(), [
+      { title: "Fetch", instructions: "Use sk-live-SECRET to fetch.", kind: "work" },
+    ]);
+    expect(service.playbooksOf(ids.project)[0]?.steps[0]?.instructions).toBe(
+      "Use [redacted] to fetch.",
+    );
+    ok(
+      await port().complete({ playbookRunId: runId, step: 1, json: '{"token":"sk-live-SECRET"}' }),
+    );
+    expect(service.runsOf(ids.coordinator)[0]?.stepStates[0]?.result).toEqual({
+      token: "[redacted]",
+    });
+  });
+
+  it("records a helper's accepted output as the step's result as soon as it is accepted, and a restarted host still has it", async () => {
+    const first = harness();
+    const runId = await startRun(first.port());
+    first.outputs.expect(ids.helper, { type: "object" });
+    ok(await first.port().begin({ playbookRunId: runId, step: 1, helperRunId: ids.helper }));
+
+    expect(first.outputs.submit(ids.helper, '{"verdict":"ship"}').status).toBe("accepted");
+    expect(stepOf(first.service, ids.coordinator, 1)).toMatchObject({
+      status: "done",
+      resultSource: "helper",
+      helperRunId: ids.helper,
+      result: { verdict: "ship" },
+    });
+    first.connection.close();
+
+    const restarted = harness(first.path);
+    expect(stepOf(restarted.service, ids.coordinator, 1)).toMatchObject({
+      status: "done",
+      result: { verdict: "ship" },
+    });
+    // The restart queues the coordinator with a live run for one wake.
+    expect(restarted.service.changedThreads()).toEqual([ids.coordinator]);
+  });
+
+  it("records a helper output that does not fit the step as a failure with its field errors", async () => {
+    const { port, outputs, service } = harness();
+    const runId = await startRun(port());
+    outputs.expect(ids.helper, { type: "object" });
+    ok(await port().begin({ playbookRunId: runId, step: 1, helperRunId: ids.helper }));
+    outputs.submit(ids.helper, '{"verdict":"maybe"}');
+    expect(stepOf(service, ids.coordinator, 1)).toMatchObject({
+      status: "failed",
+      failure: { reason: "result-mismatch" },
+    });
+  });
+
+  it("keeps an output the helper gave before begin bound it", async () => {
+    const { port, outputs, service } = harness();
+    const runId = await startRun(port());
+    outputs.expect(ids.helper, { type: "object" });
+    outputs.submit(ids.helper, '{"verdict":"hold"}');
+    ok(await port().begin({ playbookRunId: runId, step: 1, helperRunId: ids.helper }));
+    expect(stepOf(service, ids.coordinator, 1)).toMatchObject({
+      status: "done",
+      result: { verdict: "hold" },
+    });
+  });
+
+  it("refuses to bind another thread's helper to a step", async () => {
+    const { port, outputs, service } = harness();
+    const runId = await startRun(port());
+    expect(
+      await port().begin({ playbookRunId: runId, step: 1, helperRunId: ids.othersHelper }),
+    ).toMatchObject({ status: "refused", error: "not-own-helper" });
+    outputs.expect(ids.othersHelper, { type: "object" });
+    outputs.submit(ids.othersHelper, '{"verdict":"ship"}');
+    expect(stepOf(service, ids.coordinator, 1)?.status).toBe("pending");
+  });
+
+  it("starting a run starts no helper or turn and takes no level", async () => {
+    const isOwnHelper = vi.fn(() => true);
+    const opened = openJournal(storePath());
+    const service = new PlaybookService({
+      store: new JournalPlaybookStore({ journal: opened.journal, uuid }),
+      limits: () => DEFAULT_PLAYBOOK_LIMITS,
+      isOwnHelper,
+      redact: (text) => text,
+      now: () => Date.now(),
+      uuid,
+    });
+    const port = service.portFor({
+      threadId: ids.coordinator,
+      projectId: ids.project,
+      stillCoordinator: () => true,
+    });
+    const runId = await startRun(port);
+    expect(service.runsOf(ids.coordinator).map((run) => run.playbookRunId)).toEqual([runId]);
+    expect(service.runsOf(ids.coordinator)[0]?.stepStates.map((state) => state.status)).toEqual([
+      "pending",
+      "pending",
+    ]);
+    // The service has no port that starts a thread or a turn, and the tool
+    // takes no level, model or authority.
+    expect(isOwnHelper).not.toHaveBeenCalled();
+    const properties = Object.keys(
+      (PLAYBOOKS_TOOL_DEFINITION.inputSchema as { properties: Record<string, unknown> }).properties,
+    );
+    for (const forbidden of [
+      "level",
+      "executionPolicy",
+      "model",
+      "modelId",
+      "providerInstanceId",
+    ]) {
+      expect(properties).not.toContain(forbidden);
+    }
+  });
+
+  it("each run operation acts only on the run it names", async () => {
+    const { port, service } = harness();
+    const first = await startRun(port());
+    const second = String(ok(await port().run({ name: "Review and ship" })).playbookRunId);
+    ok(await port().begin({ playbookRunId: second, step: 1 }));
+    const byId = (id: string) =>
+      service.runsOf(ids.coordinator).find((run) => run.playbookRunId === id);
+    expect(byId(first)?.stepStates[0]?.status).toBe("pending");
+    expect(byId(second)?.stepStates[0]?.status).toBe("running");
+
+    ok(await port().stop({ playbookRunId: first }));
+    expect(byId(first)?.settled?.reason).toBe("stopped-by-agent");
+    expect(byId(second)?.settled).toBeUndefined();
+    // Another coordinator cannot act on this thread's run.
+    expect(await port(ids.otherCoordinator).stop({ playbookRunId: second })).toMatchObject({
+      status: "refused",
+      error: "unknown-run",
+    });
+  });
+
+  it("an ask step waits at Full access for a choice and a reason, and records them as the step's result", async () => {
+    const { port, service } = harness();
+    const runId = await startRun(port());
+    ok(await port().complete({ playbookRunId: runId, step: 1, json: '{"verdict":"ship"}' }));
+    const answerAtFullAccess = composeBuiltinPlatformToolSet({
+      port: {
+        turn: {
+          mode: "code",
+          inPlan: () => false,
+          fullAccess: () => true,
+          strict: () => false,
+          allowed: () => true,
+        },
+        playbooks: port(),
+      },
+    });
+    const asked = await answerAtFullAccess.execute({
+      name: PLAYBOOKS_TOOL_NAME,
+      inputJson: JSON.stringify({ operation: "ask", playbookRunId: runId, step: 2 }),
+    });
+    expect(asked.isError).toBe(false);
+    expect(stepOf(service, ids.coordinator, 2)).toMatchObject({
+      status: "waiting-for-person",
+      deadline: "2026-12-09T10:01:00.000Z",
+    });
+
+    ok(
+      service.actAsPerson(ids.coordinator, runId, {
+        kind: "answer",
+        step: 2,
+        choice: "Ship",
+        reason: "Checks are green.",
+      }),
+    );
+    expect(stepOf(service, ids.coordinator, 2)).toMatchObject({
+      status: "done",
+      result: { choice: "Ship", reason: "Checks are green." },
+      resultSource: "person",
+    });
+    expect(service.runsOf(ids.coordinator)[0]?.settled?.reason).toBe("all-steps-done");
+  });
+
+  it("an agent answers an ask step only at Full access and only when the step's author allowed agents", async () => {
+    const { port, service } = harness();
+    const tool = (fullAccess: boolean) =>
+      composeBuiltinPlatformToolSet({
+        port: {
+          turn: {
+            mode: "code",
+            inPlan: () => false,
+            fullAccess: () => fullAccess,
+            strict: () => false,
+            allowed: () => true,
+          },
+          playbooks: port(),
+        },
+      });
+    const answer = (fullAccess: boolean, runId: string) =>
+      tool(fullAccess).execute({
+        name: PLAYBOOKS_TOOL_NAME,
+        inputJson: JSON.stringify({
+          operation: "answer",
+          playbookRunId: runId,
+          step: 1,
+          choice: "Yes",
+        }),
+      });
+    const askStep = (agentsMayAnswer: boolean) => [
+      {
+        title: "Go?",
+        instructions: "Ask to go.",
+        kind: "ask",
+        question: { choices: ["Yes", "No"], agentsMayAnswer },
+      },
+    ];
+
+    const personOnly = await startRun(port(), askStep(false));
+    ok(await port().ask({ playbookRunId: personOnly, step: 1 }));
+    expect((await answer(false, personOnly)).result).toMatchObject({ error: "person-only-step" });
+    expect((await answer(true, personOnly)).result).toMatchObject({ error: "person-only-step" });
+
+    const allowed = await startRun(port(), askStep(true));
+    ok(await port().ask({ playbookRunId: allowed, step: 1 }));
+    expect((await answer(false, allowed)).result).toMatchObject({ error: "person-only-step" });
+    expect((await answer(true, allowed)).isError).toBe(false);
+    const run = service.runsOf(ids.coordinator).find((entry) => entry.playbookRunId === allowed);
+    expect(run?.stepStates[0]).toMatchObject({ status: "done", resultSource: "agent" });
+  });
+
+  it("an ask step past its deadline, or withdrawn, is recorded unanswered, and a restart keeps the deadline", async () => {
+    const first = harness();
+    const runId = await startRun(first.port());
+    ok(await first.port().complete({ playbookRunId: runId, step: 1, json: '{"verdict":"ship"}' }));
+    ok(await first.port().ask({ playbookRunId: runId, step: 2 }));
+    first.service.checkDeadlines();
+    expect(stepOf(first.service, ids.coordinator, 2)?.status).toBe("waiting-for-person");
+    first.connection.close();
+
+    // The host was down past the deadline; the start-up check records it.
+    const restarted = harness(first.path, { now: Date.parse("2026-12-09T10:05:00.000Z") });
+    expect(stepOf(restarted.service, ids.coordinator, 2)?.deadline).toBe(
+      "2026-12-09T10:01:00.000Z",
+    );
+    restarted.service.start();
+    restarted.service.stop();
+    expect(stepOf(restarted.service, ids.coordinator, 2)).toMatchObject({
+      status: "unanswered",
+      unanswered: "timed-out",
+    });
+
+    const other = harness();
+    const second = await startRun(other.port());
+    ok(await other.port().complete({ playbookRunId: second, step: 1, json: '{"verdict":"hold"}' }));
+    ok(await other.port().ask({ playbookRunId: second, step: 2 }));
+    ok(other.service.actAsPerson(ids.coordinator, second, { kind: "withdraw", step: 2 }));
+    expect(stepOf(other.service, ids.coordinator, 2)).toMatchObject({
+      status: "unanswered",
+      unanswered: "withdrawn",
+    });
+  });
+});

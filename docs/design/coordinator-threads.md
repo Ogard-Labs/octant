@@ -596,6 +596,92 @@ workers itself.
   limits** where the person views, adds, removes, or clears done-when items
   alongside the coordinator's bounds.
 
+## Playbooks
+
+A person may ask a coordinator to save a multi-step plan as a playbook and run it
+later with helpers (maintainer decisions, 2026-12-07; partly built). A playbook
+is a list of steps, each with its instructions, an optional result schema and
+the earlier steps it comes `after`. The coordinator's agent runs it: it starts
+each step's helper through `octant_agents` and drives the run with
+`octant_playbooks`. There is no host-run script engine.
+
+- **Journaled per Project.** A playbook is journaled on the `project-playbooks`
+  aggregate of its Project (`playbook.saved@1`, `playbook.deleted@1`); each save
+  mints a revision. A run is its own `playbook-run` aggregate
+  (`playbook.run-started@1`, `playbook.run-step-changed@1`,
+  `playbook.run-settled@1`) and copies the playbook's steps, so saving the
+  playbook again leaves a live run as it started. Run events name their thread,
+  so a thread purge takes its runs; a Project purge takes its playbooks. Saved
+  text and every result are redacted before they are journaled.
+- **Who may do what.** Only a Code thread that is a coordinator at that call
+  gets `octant_playbooks`, and it re-reads the role on every call; helpers and
+  workers never get it. A profile with a tool allowlist must name the tool;
+  every other profile gets it. `list` and `read` mark the thread. `save`,
+  `delete`, `run`, `begin`, `complete`, `fail` and `stop` are refused in Plan
+  (hard line: Plan is read-only), ask under Strict below Full access, and show
+  no card otherwise, as Octant's other tool writes do. `ask` records the
+  question and shows no card.
+- **No higher level.** A run starts no thread and no turn, and the tool takes no
+  level, model or authority. Each helper starts through `octant_agents`, clamped
+  to the coordinator's live grant. `begin` binds a step only to a helper that is
+  this thread's own child run.
+- **Typed results, journaled at once.** A step's result must match its schema
+  and fit the person's result-size setting. A schema keyword the host cannot
+  check is refused by name when the playbook is saved. A helper bound to a step
+  completes it itself: the moment the host accepts the helper's output, the step
+  is journaled `done` with it, so a restart loses no accepted output. An output
+  that does not fit records the step `failed` with its field errors. The
+  coordinator may also `complete` or `fail` a step itself. A step may start only
+  once every step it comes `after` is settled (done or unanswered).
+- **An ask step.** A step written as an ask pauses the run until it is answered
+  with one of its choices and, where the author allows, a reason. It asks at
+  every level, Full access included: it is the playbook author's own question to
+  the person, not a host ask, so it is not on the
+  [Full access rule's](approvals.md#guardrail-levels-and-strict) list. The
+  question lives in the run's journal, not in a turn, so it survives a restart
+  with its deadline. The person answers or withdraws it. An agent may too, only
+  at Full access and only on a step whose author allowed agents; Octant Shield
+  and a provider's reviewer never answer one. A withdrawn question, or one past
+  its author's timeout, is recorded unanswered, and the coordinator decides what
+  follows.
+- **Several runs, each named.** A coordinator may have several runs live at
+  once; every run operation names its run and acts only on that run of this
+  thread.
+- **Host facts in every turn.** Each coordinator turn lists every live run by its
+  id with each step's number, kind, state and helper run id, then the Project's
+  playbook count. It never carries a title, an instruction or a result, so it
+  does not mark the coordinator.
+- **Waking.** After a host restart, and whenever a step of a live run changes
+  while the coordinator is idle, the host wakes the coordinator through its
+  ordinary wake path, under its round and hourly bounds and the thread's wake
+  switch; each wake is journaled as other coordinator wakes are. A change while
+  the coordinator works waits until it is idle.
+- **Bounds are settings.** Steps per playbook (16), playbooks per Project (32)
+  and bytes per step result (32,768) are Settings › Limits values with those
+  defaults and no ceiling. Each save and result reads the current value;
+  lowering one keeps what is stored. A helper's result still cannot pass the
+  most a helper may submit.
+- **Fixed sizes and their reasons.** Each protects stored data or the turn's
+  context, not a hard line: a name and a step title are at most 60 characters
+  and a choice 256, because they are shown in a card and a panel row; step
+  instructions are at most 4,000 characters, a result schema 8 KiB, a step's
+  choices `MAX_QUESTION_OPTIONS` (20), an answer's reason 1,000 characters, and
+  a failure's detail 240 with at most 16 field errors of 512, because each is
+  journaled with every save or step change. An ask's timeout is at most a
+  hundred years, so its deadline stays a timestamp the journal can hold.
+
+Rationale: a coordinator already starts typed helpers; what a person lacked was
+a way to keep a plan and see it resume. Journaling the plan and its results, and
+leaving the running to the coordinator, keeps authority where it was: the host
+never starts work the coordinator's agent did not start.
+
+Not built yet:
+
+- The person's Playbooks panel beside **Workers**, its routes, and the three
+  limits in Settings.
+- A step timeout and retry count on work steps, and an automation that starts a
+  run.
+
 ## Questions and approvals
 
 The main signal moves from "a thread finished" to "something needs you", and it

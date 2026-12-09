@@ -20,6 +20,11 @@ import { ShipService } from "../ship/shipService";
 import { createPlanRouteHandler } from "../plan/planRoutes";
 import { PlanService } from "../plan/planService";
 import { JournalPlanStore } from "../plan/journalPlanStore";
+import { JournalPlaybookStore } from "../playbook/journalPlaybookStore";
+import { PlaybookService } from "../playbook/playbookService";
+import { decodeAgentRunId } from "@octant/contracts";
+import { redactHostSecrets } from "../process/secretRedaction";
+import { redactSecretsAndPrivateKeys } from "@octant/domain/secret-shaped-text-policy";
 import { GoalService } from "../goal/goalService";
 import { JournalGoalStore } from "../goal/journalGoalStore";
 import { ThemeService } from "../theme/themeService";
@@ -74,8 +79,9 @@ export type WorkspaceDependencies = Pick<ServerStart, "options" | "persistence">
     | "onWaitingAsk"
     | "onWindowRevoked"
     | "windowAuthorityStore"
+    | "agentRunPersistence"
   > &
-  Pick<AgentRunsWiring, "spendCeilingHolder"> &
+  Pick<AgentRunsWiring, "spendCeilingHolder" | "structuredOutputs" | "playbookLimits"> &
   Pick<
     IntegrationsWiring,
     "githubCapabilityService" | "githubExtensionSnapshot" | "githubIntegrationIsEffective"
@@ -380,6 +386,37 @@ export function wireWorkspace(deps: WorkspaceDependencies) {
       store: new JournalPlanStore({ journal: persistence.journal, uuid: randomUUID }),
     });
     const codeBoardPlanProgressSource = createCodeBoardPlanProgressSource(planService);
+    // A coordinator's playbooks, per Project, and its runs. The service starts
+    // no helper or turn; a helper's accepted output becomes its step's result.
+    const playbookService = new PlaybookService({
+      store: new JournalPlaybookStore({ journal: persistence.journal, uuid: randomUUID }),
+      limits: deps.playbookLimits,
+      isOwnHelper: (helperRunId, threadId) => {
+        try {
+          const run = deps.agentRunPersistence.getById(decodeAgentRunId(helperRunId));
+          return run !== undefined && String(run.parentThreadId) === threadId;
+        } catch {
+          return false;
+        }
+      },
+      acceptedOutput: (helperRunId) => {
+        const entry = deps.structuredOutputs.read(helperRunId);
+        return entry?.submittedAt === undefined ? undefined : { output: entry.output };
+      },
+      redact: (text) => redactSecretsAndPrivateKeys(redactHostSecrets(text)),
+      now: () => Date.now(),
+      uuid: randomUUID,
+    });
+    const stopListeningForOutputs = deps.structuredOutputs.onAccepted((targetId, output) =>
+      playbookService.onHelperOutputAccepted(targetId, output),
+    );
+    playbookService.start();
+    yield* Effect.addFinalizer(() =>
+      Effect.sync(() => {
+        stopListeningForOutputs();
+        playbookService.stop();
+      }),
+    );
     const planRoutes = createPlanRouteHandler({
       service: planService,
       windowAuthorityStore,
@@ -488,6 +525,7 @@ export function wireWorkspace(deps: WorkspaceDependencies) {
       managedCloneProcessPort,
       managedCloneService,
       planRoutes,
+      playbookService,
       projectBindingRoutes,
       projectMemoryAccess,
       projectRootPort,

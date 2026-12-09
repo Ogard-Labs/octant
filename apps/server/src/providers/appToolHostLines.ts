@@ -78,6 +78,8 @@ const GUIDE_LINES: Readonly<Record<string, string>> = {
     "When the person asks you to remember something about themself or how they work, save their exact words with octant_remember_person.",
   octant_report_finished:
     "When this thread's task is finished, use octant_report_finished to give Octant a summary and checks to verify; this does not mark the thread Done.",
+  octant_playbooks:
+    "As a coordinator, save a multi-step plan as a playbook and run it step by step with octant_playbooks; start each step's helper with octant_agents.",
   octant_request_secret:
     "For a login, token, PIN, pairing code, or sudo password only the person can give (including to sign in and test for them), open octant_request_secret instead of asking in chat or handing off; not for access you have.",
   octant_routines:

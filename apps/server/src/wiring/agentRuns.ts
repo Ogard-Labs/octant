@@ -33,6 +33,7 @@ import {
   decodeWorkThreadId,
   decodeUtcTimestamp,
   effectiveAgentRunConcurrency,
+  effectivePlaybookLimits,
   agentRunWorkingTimeLimitMinutes,
   DEFAULT_AGENT_RUN_PROVIDER_SLOT_WAIT_MINUTES,
   LOCAL_HOST_ID,
@@ -2363,6 +2364,8 @@ export function wireAgentRuns(deps: AgentRunsDependencies) {
   return {
     hostResourceBudget,
     agentRunAdmission,
+    /** The person's playbook limits as they are now, for every save and result. */
+    playbookLimits: () => effectivePlaybookLimits(agentRunSettingsStore.current()),
     /** The level a parent thread runs at, for the outside-content gate on helpers. */
     parentRunsAtFullAccess: (parentThreadId: string) =>
       parentRunsAtFullAccess(

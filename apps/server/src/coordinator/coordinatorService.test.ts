@@ -20,6 +20,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { MIGRATIONS } from "../persistence/migrations";
 import { openSqlite, type SqliteConnection } from "../persistence/sqlitePort";
 import { createCoordinatorCountStore } from "./coordinatorCountStore";
+import type { PlaybookRun } from "@octant/contracts/playbook";
 import { CoordinatorService, type CoordinatorServicePorts } from "./coordinatorService";
 
 const now = "2026-11-10T12:00:00.000Z";
@@ -117,7 +118,10 @@ interface Harness {
   clock: number;
 }
 
-function harness(projectConversation = false): Harness {
+function harness(
+  projectConversation = false,
+  extraPorts: Partial<CoordinatorServicePorts> = {},
+): Harness {
   const storePath = countStoreFile();
   const threads = new Map<string, CodeThread>([
     [COORDINATOR, codeThread(COORDINATOR, { coordinator: true, messageWake: true })],
@@ -221,6 +225,7 @@ function harness(projectConversation = false): Harness {
     },
     uuid: () => NEW_WORKER,
     now: () => self.clock,
+    ...extraPorts,
   };
   const service = new CoordinatorService(ports);
   return Object.assign(self, {
@@ -1293,5 +1298,106 @@ describe("coordinator host-checked done-when conditions", () => {
     await Promise.all([firstSweep, overlappingSweep]);
     expect(observations).toBe(1);
     expect(h2.hostTurns).toHaveLength(1);
+  });
+});
+
+describe("coordinator playbook runs", () => {
+  const RUN = "7f000000-0000-4000-8000-000000000001";
+  const HELPER_ONE = "7f000000-0000-4000-8000-000000000002";
+  const HELPER_TWO = "7f000000-0000-4000-8000-000000000003";
+
+  function liveRun(): PlaybookRun {
+    const step = (title: string, kind: "work" | "ask") => ({
+      title,
+      instructions: `Instruction an agent wrote for ${title}`,
+      kind,
+      ...(kind === "ask" ? { question: { choices: ["Yes", "No"] } } : {}),
+    });
+    return {
+      playbookRunId: RUN as PlaybookRun["playbookRunId"],
+      threadId: COORDINATOR,
+      projectId: PROJECT,
+      playbookId: "7f000000-0000-4000-8000-000000000004" as PlaybookRun["playbookId"],
+      revisionId: "7f000000-0000-4000-8000-000000000005" as PlaybookRun["revisionId"],
+      name: "Playbook name an agent wrote",
+      steps: [step("Survey", "work"), step("Change", "work"), step("Go ahead?", "ask")],
+      startedAt: now as PlaybookRun["startedAt"],
+      stepStates: [
+        {
+          step: 1,
+          status: "done",
+          attempt: 1,
+          helperRunId: HELPER_ONE,
+          result: { secret: "Result text a helper wrote" },
+          resultSource: "helper",
+        },
+        { step: 2, status: "running", attempt: 1, helperRunId: HELPER_TWO },
+        { step: 3, status: "pending", attempt: 0 },
+      ],
+    };
+  }
+
+  function playbookPort(changed: Set<string>) {
+    return {
+      playbooks: {
+        liveRunsOf: (threadId: string) => (threadId === COORDINATOR ? [liveRun()] : []),
+        playbookCount: () => 2,
+        changedThreads: () => [...changed],
+        settleChanged: (threadId: string) => {
+          changed.delete(threadId);
+        },
+      },
+    } satisfies Partial<CoordinatorServicePorts>;
+  }
+
+  it("a coordinator turn after a restart lists each live run's done and running steps, with no title, instruction or result", () => {
+    const h = harness(false, playbookPort(new Set()));
+    const context = h.restart().contextFor(COORDINATOR) ?? "";
+    expect(context).toContain(
+      `- ${RUN}: 1 work done helper ${HELPER_ONE}; 2 work running helper ${HELPER_TWO}; 3 ask pending`,
+    );
+    expect(context).toContain("This Project has 2 saved playbooks.");
+    for (const agentText of [
+      "Survey",
+      "Instruction an agent wrote",
+      "Playbook name an agent wrote",
+      "Result text a helper wrote",
+    ]) {
+      expect(context).not.toContain(agentText);
+    }
+  });
+
+  it("wakes an idle coordinator with a live run after a restart and when a step changes, within its wake bound, and not when its wake switch is off", async () => {
+    // The playbook service queues every coordinator with a live run at start-up.
+    const changed = new Set<string>([COORDINATOR]);
+    const h = harness(false, playbookPort(changed));
+    h.threads.set(COORDINATOR, coordinatorWithBounds({ wakesPerHour: 2 }));
+
+    await h.service.sweep();
+    expect(h.hostTurns).toHaveLength(1);
+    expect(h.hostTurns[0]?.prompt).toContain("one of your playbook runs changed");
+    expect(changed.size).toBe(0);
+
+    // A change while the coordinator works waits until it is idle.
+    changed.add(COORDINATOR);
+    h.states.set(COORDINATOR, "working");
+    await h.service.sweep();
+    expect(h.hostTurns).toHaveLength(1);
+    expect(changed.has(COORDINATOR)).toBe(true);
+    h.states.set(COORDINATOR, "idle");
+    await h.service.sweep();
+    expect(h.hostTurns).toHaveLength(2);
+
+    // The hourly bound holds: a third change in the hour wakes nothing.
+    changed.add(COORDINATOR);
+    await h.service.sweep();
+    expect(h.hostTurns).toHaveLength(2);
+
+    // With its wake switch off the coordinator is never woken.
+    const off = new Set<string>([COORDINATOR]);
+    const quiet = harness(false, playbookPort(off));
+    quiet.threads.set(COORDINATOR, codeThread(COORDINATOR, { coordinator: true }));
+    await quiet.service.sweep();
+    expect(quiet.hostTurns).toEqual([]);
   });
 });

@@ -159,7 +159,9 @@ mechanisms are:
     request, 2026-11-12). The list is the whole of it: a rule anywhere in the
     specifications that asks at Full access and is not on the list is wrong,
     and the list wins. Adding an ask at Full access means adding it here in
-    the same change, with its reason.
+    the same change, with its reason. A step a playbook's author wrote as an ask is that
+    author's question to the person, not a host ask, and is not on the list
+    ([Coordinator threads: Playbooks](coordinator-threads.md#playbooks)).
     1. Every hard line: no telemetry, secrets never journaled, signed
        updates, authority checked on the host, the journal, Plan read-only,
        spend ceilings, and an agent never marking a thread Done.

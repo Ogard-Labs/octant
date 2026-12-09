@@ -92,6 +92,7 @@ import { ENVIRONMENT_TOOL_DEFINITION } from "../environment/environmentAgentTool
 import { THEME_TOOL_DEFINITION } from "../theme/themeAgentTools";
 import { HTML_VISUAL_TOOL_DEFINITION } from "../canvas/htmlVisualTools";
 import { SEND_TO_USER_TOOL_DEFINITION } from "../midTurnMessage/sendToUserTools";
+import { PLAYBOOKS_TOOL_DEFINITION } from "@octant/plugin-host/platform-tools";
 import { SUBMIT_OUTPUT_TOOL_DEFINITION } from "../structuredOutput/structuredOutputService";
 
 /**
@@ -341,6 +342,8 @@ function octantTools(context: AgentPromptContext): ReadonlyArray<ProviderToolDef
       return [
         ...EVERYWHERE,
         SEND_TO_USER_TOOL_DEFINITION,
+        // A coordinator's turn carries its playbooks.
+        PLAYBOOKS_TOOL_DEFINITION,
         ...mediaTools("code", ALL_MEDIA),
         canvasTool("code", "thread"),
         BROWSER_TOOL_DEFINITION,

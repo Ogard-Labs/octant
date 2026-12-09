@@ -62,10 +62,21 @@ export interface StoredStructuredOutput {
 export class StructuredOutputStore {
   readonly #entries = new Map<string, StoredStructuredOutput>();
   readonly #waiters = new Map<string, Set<() => void>>();
+  readonly #acceptListeners = new Set<(targetId: string, output: unknown) => void>();
   readonly #clock: () => string;
 
   constructor(options?: { readonly clock?: () => string }) {
     this.#clock = options?.clock ?? (() => new Date().toISOString());
+  }
+
+  /**
+   * Calls `listener` with each output this store accepts. The store itself
+   * stays process-local; a listener that must keep an output past a restart
+   * journals it (a coordinator playbook records its helper's step result).
+   */
+  onAccepted(listener: (targetId: string, output: unknown) => void): () => void {
+    this.#acceptListeners.add(listener);
+    return () => this.#acceptListeners.delete(listener);
   }
 
   expect(targetId: string, schema: Readonly<Record<string, unknown>>, generation?: number): void {
@@ -169,6 +180,14 @@ export class StructuredOutputStore {
     if (waiters !== undefined) {
       this.#waiters.delete(targetId);
       for (const wake of waiters) wake();
+    }
+    for (const listener of this.#acceptListeners) {
+      // The output is accepted either way; a listener's failure is its own.
+      try {
+        listener(targetId, parsed);
+      } catch {
+        // Nothing to undo: the submit already succeeded.
+      }
     }
     return { status: "accepted", output: parsed };
   }
