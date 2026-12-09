@@ -478,17 +478,8 @@ describe("the shell's edges and gaps", () => {
     expect(octant).not.toContain("--oct-icon-rail");
     expect(shell).not.toContain(".sidebar-rail__face > svg");
     expect(source("shell/SidebarRail.tsx")).toMatch(/<Icon\s+size=\{24\}/);
-    // The mode tray that heads the rail (2026-12-09) holds the rail's own
-    // buttons, so it sizes neither a glyph nor a face of its own and its faces
-    // stand on the places' column. Its buttons alone stand 2px round their
-    // faces, so each face sits 2px inside the tray, as a segment does in the
-    // window's tray.
-    const tray = rule(shell, ".sidebar-rail__modes");
-    expect(tray).not.toMatch(/(^|[\s;])(width|height|padding):/);
-    expect(rule(shell, ".sidebar-rail__modes .sidebar-rail__button")).toMatch(
-      /\{\s*padding:\s*2px;\s*$/,
-    );
-    expect(shell).not.toContain(".sidebar-rail__modes svg");
+    // The rail holds no mode switch: the window's row draws it.
+    expect(shell).not.toContain(".sidebar-rail__modes");
   });
 
   it("heads a Home tile on its rows' glyph column and ends its count on their status chip", () => {

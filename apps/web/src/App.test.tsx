@@ -1739,25 +1739,21 @@ describe("App", () => {
         .getAllByRole("button")
         .map((button) => button.getAttribute("aria-label"));
       expect(modes.length).toBeGreaterThanOrEqual(2);
-      // The mode switch heads a rail that stands in both sidebar states, and
-      // otherwise stands after Forward; in neither case does it move when the
-      // sidebar is hidden.
-      const modesInRail = iconRail === "always";
-      const modesInRow = modesInRail ? [] : modes;
-      const modeSwitchHome = () =>
-        modesInRail ? document.querySelector(".sidebar-rail") : cluster;
-      expect(modeSwitchHome()).toContainElement(modeSwitch());
-      expect(names()).toEqual(["Hide sidebar", "Back", "Forward", ...modesInRow]);
+      // The mode switch stands after Forward under every Icon rail choice, so
+      // it never moves when the sidebar is hidden, and the rail holds none.
+      expect(cluster).toContainElement(modeSwitch());
+      expect(names()).toEqual(["Hide sidebar", "Back", "Forward", ...modes]);
 
       await user.click(within(cluster).getByRole("button", { name: "Hide sidebar" }));
       expect(document.querySelector(".sidebar-rail") !== null).toBe(rail);
       expect(screen.queryByRole("complementary", { name: "Octant sidebar" })).toBeNull();
-      expect(modeSwitchHome()).toContainElement(modeSwitch());
+      expect(cluster).toContainElement(modeSwitch());
+      expect(document.querySelector(".sidebar-rail")?.contains(modeSwitch()) ?? false).toBe(false);
       expect(names()).toEqual([
         "Show sidebar",
         "Back",
         "Forward",
-        ...modesInRow,
+        ...modes,
         "Search",
         "New thread",
       ]);
@@ -1798,7 +1794,7 @@ describe("App", () => {
     expect(within(cluster).getByRole("button", { name: "Workspace mode, Code" })).toBeVisible();
     const rail = document.querySelector<HTMLElement>(".sidebar-rail");
     expect(rail).not.toBeNull();
-    expect(rail?.querySelector(".sidebar-rail__modes")).toBeNull();
+    expect(rail?.querySelector('[aria-label^="Workspace mode"]')).toBeNull();
   });
 
   it("focuses the sidebar's thread search on Mod+Shift+K, and opens the full search while the sidebar is hidden", async () => {

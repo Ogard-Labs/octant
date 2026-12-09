@@ -1323,20 +1323,18 @@ window shows the buttons more than 1px off the headers' line, the two tokens
 move, not the buttons; their position is not set without a click test in the
 packaged app and the maintainer's yes.
 
-**The window's controls.** Hide or Show sidebar, Back, Forward and, where the
-rail does not carry it, the mode switch are one cluster (`WindowControls`, a
+**The window's controls.** Hide or Show sidebar, Back, Forward and the mode
+switch are one cluster (`WindowControls`, a
 group named "Window controls") at the window's top-left corner. The shell owns
 it, and it stands at the same window coordinates in both sidebar states and
-under every Icon rail choice. Where the icon rail stands in both sidebar states
-(Icon rail: Always, in a window that is neither narrow nor showing the sidebar
-as a drawer) and the Mode switcher is Buttons, the switch heads the rail
-(**Icon rail** below;
-[Workspace](docs/design/workspace.md#icon-rail-and-window-controls)) and the cluster holds no
-switch. Otherwise the switch stands 8px after Forward and keeps its own width.
-Either way it never moves when the sidebar is hidden or shown (maintainer
-decisions: the window's controls 2026-12-07; the rail where it stands in both
-states 2026-12-09). While the sidebar is hidden, Search and New thread follow
-Forward, or the mode switch where the cluster holds it, because the list that
+under every Icon rail choice
+([Workspace](docs/design/workspace.md#icon-rail-and-window-controls)). The
+switch stands 8px after Forward and keeps its own width, so it never moves when
+the sidebar is hidden or shown (maintainer decision, 2026-12-07). For a day it
+headed the rail as a tray stood on end where the rail shows in both sidebar
+states; the maintainer asked for the pair back in the window's row
+(2026-12-09). While the sidebar is hidden, Search and New thread follow
+the mode switch, because the list that
 offers them is away.
 The Zen recovery notice is the cluster's last item in both states: one icon button
 in the warning ink, "Recover Zen", in a status region that says "Zen needs
@@ -1446,18 +1444,9 @@ it on the same grid. The current face takes
 A control whose menu is open keeps the active face treatment. A count is a 14px badge
 tucked inside the face's top right (`top: 0; right: 0`) with a 2px ring of the ground round it, leaving generous margin inside the rail's right edge. It is
 neutral in every style: `--oct-fill-1` on the ground with the digits in the
-strong ink, as a count is in the list (maintainer decision, 2026-12-07). Where
-the rail stands in both sidebar states and the Mode switcher is Buttons, it is
-headed by the mode switch, first in the rail and above Home: a tray 40px wide
-on `--octant-well` at `--oct-radius-md`, its faces that corner less 2px, holding one rail
-button per mode (Work: the conversation glyph; Code: the code glyph, each the
-24px drawing) whose 36px faces stand on the places' column, each 2px inside the
-tray, so the tray is 80px tall at x 6, y 38 in both states. The chosen face takes
-`--oct-fill-2` and no hairline, as a segment of the window's tray does: drawn
-bare among the places, the chosen mode read as a second current place. The
-rail's places change with the mode, so the switch heads the column it changes
-(maintainer decision, 2026-12-09). With fewer than two modes on there is no
-tray. The foot is Navigator over a divider, then the person's
+strong ink, as a count is in the list (maintainer decision, 2026-12-07). The
+rail holds no mode switch: Home is its first face, and the switch is one of the
+window's controls (maintainer decision, 2026-12-09). The foot is Navigator over a divider, then the person's
 account face, a round 36px face holding their 24px avatar. Plan usage shows
 there as the person chooses in Settings › Sidebar › Plan usage (maintainer
 request, 2026-12-09): one usage ring round the avatar, the default (maintainer
@@ -1490,7 +1479,7 @@ leaves the row at rest, so the next Tab reaches the scope. An empty field that
 loses focus returns the row to rest. Nothing in the head comes or goes
 with what the list holds, so the first row under it does not move.
 It replaces two rows, the second of which held the scope and the mode switch;
-the switch heads the rail or stands among the window's controls.
+the switch stands among the window's controls.
 
 **New thread.** Mod+N by default and bindable; every New thread button shows
 the chord as a quiet key cap in its tooltip.

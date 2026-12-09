@@ -25,7 +25,7 @@ import {
   useSidebarSearchCursor,
   type SidebarThreadSearchModel,
 } from "./SidebarThreadSearch";
-import { SidebarRail, type SidebarRailProject, type SidebarRailProps } from "./SidebarRail";
+import { SidebarRail, type SidebarRailProject } from "./SidebarRail";
 import { SidebarMore } from "./SidebarMore";
 import { RailAccount, SidebarProfile } from "./SidebarProfile";
 import { SidebarWhatsNew, type SidebarWhatsNewProps } from "./SidebarWhatsNew";
@@ -142,11 +142,6 @@ export interface ShellSidebarProps {
    * the Projects.
    */
   readonly railBeside?: boolean;
-  /**
-   * The mode switch for the rail to lead with, given only while the rail
-   * stands in both sidebar states; absent, the window's row draws it.
-   */
-  readonly railModes?: SidebarRailProps["modes"];
   /**
    * Present while the sidebar is hidden and the rail stays: the rail is then
    * all that is drawn, from the same destinations and counts, with these
@@ -366,7 +361,6 @@ export function ShellSidebar(props: ShellSidebarProps) {
           }
         : {})}
       {...(railMore === undefined ? {} : { more: railMore })}
-      {...(props.railModes === undefined ? {} : { modes: props.railModes })}
       onOpenSettings={() => props.onOpenSettings()}
       account={railAccount}
       placement={props.rail === undefined ? "beside" : "collapsed"}
@@ -414,9 +408,8 @@ export function ShellSidebar(props: ShellSidebarProps) {
                 while it is used), then what the list shows (the Project scope
                 and the view-and-filter control, which the list hands up into
                 the slot and which step out while the search is in use), then
-                New thread. The mode switch heads the rail where the rail
-                stands in both sidebar states, and is otherwise in the
-                window's own row; never here. Home is on the rail; a sidebar with
+                New thread. The mode switch is in the window's own row, never
+                here. Home is on the rail; a sidebar with
                 no rail beside it keeps Home here, because the start screen
                 has no row of its own. */}
             <div className="sidebar__head">

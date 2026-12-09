@@ -1199,7 +1199,7 @@ describe("ShellSidebar", () => {
 
     const rail = screen.getByRole("complementary", { name: "Octant sidebar, collapsed" });
     expect(screen.queryByRole("complementary", { name: "Octant sidebar" })).toBeNull();
-    // Without the mode switch handed to it, the rail leaves it to the window's row.
+    // The rail leaves the mode switch to the window's row.
     expect(within(rail).queryByRole("group", { name: "Workspace mode" })).toBeNull();
     expect(within(rail).queryByRole("button", { name: "Code" })).toBeNull();
     // The rail lists places: the Board stands for Running, To review and
@@ -1229,48 +1229,6 @@ describe("ShellSidebar", () => {
     fireEvent.keyDown(document.body, { key: "Tab" });
     more.focus();
     expect(await screen.findByRole("tooltip")).toHaveTextContent("More");
-  });
-
-  it("heads the rail with the mode switch, above Home, at the same place whether the sidebar is open or hidden", async () => {
-    const user = userEvent.setup();
-    const onSelect = vi.fn();
-    const sidebar = (hidden: boolean) => (
-      <ShellSidebar
-        codeNavigation={{ actions: { "new-code-thread": vi.fn(), inbox: vi.fn() } }}
-        home={{ active: false, onOpen: vi.fn() }}
-        onAddFolder={vi.fn()}
-        onOpenNavigator={vi.fn()}
-        onOpenSettings={vi.fn()}
-        projectSection={<nav aria-label="Projects">Project navigation</nav>}
-        {...(hidden ? { rail: { projects: [] } } : { railBeside: true })}
-        railModes={{ active: "code", enabled: ["work", "code"], onSelect }}
-        settings={defaultShellSettings()}
-        workspace={{ ...defaultWindowWorkspace(windowId), activeMode: "code" }}
-      />
-    );
-    const { rerender } = render(sidebar(false));
-
-    for (const [hidden, railName] of [
-      [false, "Destinations"],
-      [true, "Octant sidebar, collapsed"],
-    ] as const) {
-      rerender(sidebar(hidden));
-      const rail = screen.getByRole("complementary", { name: railName });
-      const modes = within(rail).getByRole("group", { name: "Workspace mode" });
-      // First in the rail, before Home and every place.
-      expect(rail.querySelector(".sidebar-rail__button")?.closest("[role=group]")).toBe(modes);
-      expect(
-        modes.compareDocumentPosition(within(rail).getByRole("button", { name: "Home" })) &
-          Node.DOCUMENT_POSITION_FOLLOWING,
-      ).toBeTruthy();
-      expect(within(modes).getByRole("button", { name: "Code" })).toHaveAttribute(
-        "aria-current",
-        "page",
-      );
-      expect(screen.getAllByRole("group", { name: "Workspace mode" })).toHaveLength(1);
-    }
-    await user.click(screen.getByRole("button", { name: "Work" }));
-    expect(onSelect).toHaveBeenCalledExactlyOnceWith("work");
   });
 
   it("draws one account control beside the rail, its face, and returns focus there when the update card leaves", async () => {
