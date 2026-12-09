@@ -490,7 +490,8 @@ on **Merge when ready** and **Auto-fix** for a Code thread's pull request
     that already moved (`push-refused`). The scratch worktree and refs are
     removed in every outcome.
   - **Thread checkouts.** A checkout on one of those branches is never reset;
-    the answer names it as diverged, for the person to pull.
+    the answer names it as diverged, for the person to reset to the pushed
+    head or rebase onto it; Pull refuses it, since it fast-forwards only.
   - **Which Git.** Host Git with the person's configuration and prompts off;
     confined Git, with the person's profile as committer, when the Project's
     Strict is on. Octant gives Git no credential of its own.

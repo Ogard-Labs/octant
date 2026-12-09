@@ -251,7 +251,9 @@ export class CodeProjectPullRequestStackRebaseService {
         case "conflict":
           return finish({ status: "conflict", number: result.number, paths: result.paths });
         case "push-refused":
-          withNewHeads(result.layers);
+          // Only layers a push landed moved on the remote; the journal names
+          // no new head for a force-push that never happened.
+          withNewHeads(result.layers.filter((layer) => result.moved.includes(layer.number)));
           return finish({ status: "push-refused", moved: result.moved });
         case "rebased":
           withNewHeads(result.layers);

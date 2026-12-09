@@ -160,7 +160,7 @@ export function stackRebaseOutcomeCopy(outcome: CodeProjectPullRequestStackRebas
       const diverged =
         outcome.divergedBranches.length === 0
           ? ""
-          : ` A thread checkout on ${outcome.divergedBranches.join(", ")} still has the old commits; pull it to catch up.`;
+          : ` A thread checkout on ${outcome.divergedBranches.join(", ")} still has the old commits; reset it to the pushed head or rebase it onto that head.`;
       return `Rebased and pushed ${numberWords(moved.map((layer) => layer.number))}.${diverged}`;
     }
     case "up-to-date":

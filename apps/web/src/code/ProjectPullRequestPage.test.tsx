@@ -761,7 +761,7 @@ describe("a pull request that is a layer of a stack", () => {
     expect(mergeStack).not.toHaveBeenCalled();
     expect(
       await screen.findByText(
-        "Rebased and pushed #11, #12 and #13. A thread checkout on b still has the old commits; pull it to catch up.",
+        "Rebased and pushed #11, #12 and #13. A thread checkout on b still has the old commits; reset it to the pushed head or rebase it onto that head.",
       ),
     ).toHaveFocus();
   });

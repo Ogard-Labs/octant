@@ -5020,7 +5020,8 @@ rebased onto; a draft or a layer that conflicts with its base may be rebased,
 while a closed, unreadable or stale layer, or one no longer based on the layer
 below, is named instead. The result says which layers moved, or the layer and
 paths that conflicted with nothing pushed, and names a thread checkout still on
-an old head for the person to pull
+an old head for the person to reset or rebase onto the pushed head, since a
+fast-forward Pull refuses it
 ([Rebase a stack](pull-requests.md#git-and-pull-requests)).
 
 The pull-request merge warning stays inline and nonmodal. Opening it focuses

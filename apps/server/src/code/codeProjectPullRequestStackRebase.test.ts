@@ -275,6 +275,29 @@ describe("CodeProjectPullRequestStackRebaseService", () => {
     );
     expect(recorded()[0]?.payload).toMatchObject({ result: { status: "conflict", number: 2 } });
   });
+
+  it("journals a new head only for layers a refused push had already moved", async () => {
+    const { service, recorded } = fixture({
+      git: {
+        status: "push-refused",
+        baseTip: "c".repeat(40),
+        layers: [
+          { number: 1, oldHead: headA, newHead: "d".repeat(40) },
+          { number: 2, oldHead: headB, newHead: "e".repeat(40) },
+        ],
+        moved: [1],
+      },
+    });
+    await expect(service.rebaseStack(windowId, command, signal(), "local-window")).resolves.toEqual(
+      { status: "push-refused", moved: [1] },
+    );
+    expect(recorded()[0]?.payload).toMatchObject({
+      layers: [
+        { number: 1, newHead: "d".repeat(40) },
+        expect.not.objectContaining({ newHead: expect.anything() }),
+      ],
+    });
+  });
 });
 
 describe("forkRemoteUrl", () => {
