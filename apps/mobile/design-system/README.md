@@ -72,9 +72,10 @@ maintainer's device acceptance pass.
    than drawing page headings, chip rows, or free-floating text.
 3. **Overview** — the workbench's stage with no thread open, and the phone's
    first place before a computer is paired:
-   one row of three count tiles (Needs you blue with a tray, Working in a
-   working thread's blue with a play circle, To review purple with the Ready
-   state's tick in a circle), the threads that need the person first under Recent, then
+   one row of three count tiles, each in the ink of the rows it counts (Needs
+   you in the held amber with a tray, Working in a working thread's blue with
+   a play circle, To review in the Ready state's green with its tick in a
+   circle), the threads that need the person first under Recent, then
    Computers.
 4. **Surfaces** — the system page by default. A picture ground and glass or
    flat panels are Appearance choices, drawn behind content only and never in

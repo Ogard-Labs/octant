@@ -31,10 +31,13 @@ describe("mobile privacy and delivery wiring", () => {
 });
 
 describe("Home's count tiles", () => {
-  it("draws the Working tile in the ink of a working thread's row, not a colour of its own", () => {
+  it("draws each tile in the ink of the rows it counts, not a colour of its own", () => {
     const home = readFileSync(resolve(root, "inbox", "HomeScreen.tsx"), "utf8");
-    const working = /count=\{counts\.working\}\s*hue=\{([^}]*)\}/.exec(home)?.[1];
-    expect(working).toBe('threadRowInk("working", colors)');
+    const hue = (count: string): string | undefined =>
+      new RegExp(`count=\\{counts\\.${count}\\}\\s*hue=\\{([^}]*)\\}`).exec(home)?.[1];
+    expect(hue("needsAttention")).toBe('threadRowInk("asking", colors)');
+    expect(hue("working")).toBe('threadRowInk("working", colors)');
+    expect(hue("toReview")).toBe('threadRowInk("finished", colors)');
   });
 });
 
