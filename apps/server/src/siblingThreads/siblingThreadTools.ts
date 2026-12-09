@@ -2236,6 +2236,10 @@ export function createThreadsTools(input: {
         });
       }
       if (operation === "move") {
+        // A turn a device held below the person's grant started takes no
+        // thread action, and asking to move the thread is one (hard line: a
+        // remote client never exceeds what the person allowed). A helper
+        // stands for its parent, so only the thread's own turn asks.
         const requestMove =
           restricted || input.helper === true ? undefined : input.source.requestMove;
         if (requestMove === undefined || input.mode === "chat") {

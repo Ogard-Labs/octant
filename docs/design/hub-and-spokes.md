@@ -1856,7 +1856,8 @@ person allowed), and one no provider there may run is refused
 helper may name no Project: A sends B the remotes of the parent's checkout
 with the Project list request, B marks each Code Project whose checkout shares
 one (`sameRepository`), and A sends the helper to the one marked Project,
-refusing when there are none or several, with only the Projects' ids, since
+refusing when there are none or several, naming the ids to choose from and
+asking for `targetProjectId`, with only the Projects' ids, since
 their names are B's text and reach the agent only through `capabilities`. The remotes
 go only to the member named, each without the user name, password, query and
 fragment a clone made with a token names in its URL. Waiting on siblings, structured output and the
@@ -2305,7 +2306,10 @@ thread's own running turn, a helper's included, since a helper has no thread of
 its own. None of these is a limit the person set: an archived thread is not
 there to move, a moving one is already going, and only the thread's own
 running turn speaks for it (hard line: authority is checked on the host
-before any side effect, and no caller exceeds what the person allowed).
+before any side effect, and no caller exceeds what the person allowed). A
+turn a device paired below Full, or one the hub introduced, started is
+offered no `move`, since such a turn takes no thread action at all (hard
+line: a remote client never exceeds what the person allowed).
 
 **A move goes on Move in; an owner's unlock makes it the person's own**
 ([decision H20](#decisions)). The destination accepts a move only when its

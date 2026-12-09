@@ -243,14 +243,17 @@ describe("a helper an agent starts on another computer", () => {
     });
     expect(String(one.sent[0]?.projectId)).toBe("99999999-9999-4999-8999-999999999999");
     expect(one.listedWith).toEqual([["git@github.com:acme/widget.git"]]);
+    // The refusal names the ids to choose from and what to send, so the agent can ask again.
     expect(await several.start({}, false)).toMatchObject({
       reason: "remote-delegation-project-required",
-      message: expect.stringContaining("several"),
+      message:
+        "More than one of that member's Code Projects has a checkout of this repository: 99999999-9999-4999-8999-999999999999, aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa. Name one of these as targetProjectId (capabilities lists their names) and ask again.",
     });
     // The member's Project names are its own text, kept out of a refusal.
     expect(JSON.stringify(await several.start({}, false))).not.toContain("Widget");
     expect(await none.start({}, false)).toMatchObject({
       reason: "remote-delegation-project-required",
+      message: expect.stringContaining("Name the Project to run in (targetProjectId)"),
     });
     expect(several.sent).toEqual([]);
   });

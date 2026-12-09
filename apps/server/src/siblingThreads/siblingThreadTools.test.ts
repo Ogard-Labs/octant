@@ -142,6 +142,8 @@ interface HarnessOptions {
   readonly requestMove?: SiblingThreadSource["requestMove"];
   /** The caller is a helper standing for its parent thread. */
   readonly helper?: boolean;
+  /** The turn runs for a device paired below the person's own grant. */
+  readonly deviceRestricted?: boolean;
 }
 
 function harness(options: HarnessOptions = {}) {
@@ -270,6 +272,9 @@ function harness(options: HarnessOptions = {}) {
       ...(options.lifecycle === undefined ? {} : { lifecycle: options.lifecycle }),
       ...(options.callerAccess === undefined ? {} : { callerAccess: options.callerAccess }),
       ...(options.helper === undefined ? {} : { helper: options.helper }),
+      ...(options.deviceRestricted === undefined
+        ? {}
+        : { deviceRestricted: options.deviceRestricted }),
     });
   const tools = newTurn();
   const call = async (input: unknown, signal?: AbortSignal, turn = tools) =>
@@ -1388,6 +1393,11 @@ describe("asking to move the caller's own thread to another computer", () => {
     const helper = harness({ requestMove, helper: true });
     expect(operationsOf(helper.tools)).not.toContain("move");
     expect((await helper.call({ operation: "move" })).isError).toBe(true);
+    // A turn a device paired below Full started takes no thread action.
+    const phone = harness({ requestMove, deviceRestricted: true });
+    expect(operationsOf(phone.tools)).not.toContain("move");
+    expect((await phone.call({ operation: "move", member: office })).isError).toBe(true);
+    expect(requestMove).not.toHaveBeenCalled();
     const h = harness({ requestMove });
     expect(operationsOf(h.tools)).toContain("move");
 

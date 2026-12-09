@@ -564,12 +564,14 @@ export function createAgentRemoteDelegation(
       refusal: refusal(
         "remote-delegation-project-required",
         matching.length === 0
-          ? "That member has no Code Project bound to this repository that takes your helpers; name one (targetProjectId) from capabilities."
+          ? "None of that member's Code Projects that take your helpers has a checkout of this repository. Name the Project to run in (targetProjectId), from that member's Projects in capabilities, and ask again."
           : // Project names are the member's own text, so only their ids are
             // given here; capabilities marks the thread before it names them.
-            `That member has several Code Projects bound to this repository (${matching
+            `More than one of that member's Code Projects has a checkout of this repository: ${matching
               .map((project) => String(project.projectId))
-              .join(", ")}); name one (targetProjectId) from capabilities.`,
+              .join(
+                ", ",
+              )}. Name one of these as targetProjectId (capabilities lists their names) and ask again.`,
       ),
     };
   }
