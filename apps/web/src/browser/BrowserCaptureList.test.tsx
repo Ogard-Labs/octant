@@ -290,17 +290,24 @@ describe("a kept recording", () => {
     Reflect.deleteProperty(URL, "revokeObjectURL");
   });
 
-  it("marks a recording with a play badge and its length, and keeps its picture still", async () => {
-    render(<BrowserCaptureList client={recordingClient()} threadId={threadId} />);
+  it("marks a recording with a play badge and its length, and reads its video only once opened", async () => {
+    const client = recordingClient();
+    render(<BrowserCaptureList client={client} threadId={threadId} />);
     const button = await screen.findByRole("button", {
       name: "Play recording of Page 1, 2.5 s",
     });
     expect(button).toBeVisible();
     expect(screen.getByRole("listitem")).toHaveTextContent("2.5 s");
     const thumbnail = await screen.findByLabelText("Recording of Page 1");
-    expect(thumbnail.tagName).toBe("VIDEO");
-    expect(thumbnail.getAttribute("src")).toBe("blob:recording");
+    expect(thumbnail.tagName).toBe("SPAN");
+    expect(client.readCapture).not.toHaveBeenCalled();
     expect(play).not.toHaveBeenCalled();
+    await userEvent.click(button);
+    const view = await screen.findByTestId("browser-capture-view");
+    const player = await within(view).findByLabelText("Recording of Page 1");
+    expect(player.tagName).toBe("VIDEO");
+    expect(player.getAttribute("src")).toBe("blob:recording");
+    expect(client.readCapture).toHaveBeenCalledTimes(1);
   });
 
   it("shows a video recording still until the person plays it, says how it ended, and stops on request", async () => {
