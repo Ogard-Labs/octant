@@ -509,8 +509,9 @@ with the call and draws it under the tool row
   thread or connector "always allow": the page's script can click for itself,
   and the host cannot tell a person's click from the page's, so it asks per
   call under the hard line "Authority is checked on the host before any side
-  effect", and asks in Plan under "Plan mode is read-only". The card says the
-  app asked, not the model, and offers only **Allow once** and **Decline**.
+  effect", and asks in Plan under "Plan mode is read-only". The card, in a window
+  and on the phone, says the app asked, not the model, and offers only
+  **Allow once** and **Decline**.
 - **Record.** Each call runs under a fresh turn id in the tool effect ledger,
   as a model call does. Its result is outside content: it records an
   ingestion (`sourceLabel: "mcp-app-call"`) and the Watcher reads it; a
