@@ -83,6 +83,8 @@ export interface TrackerIssuePort {
   readonly githubClose: (issue: GithubIssue, signal?: AbortSignal) => Promise<TrackerWriteResult>;
   readonly githubCreate?: (
     input: {
+      /** The Project's repository host; absent means github.com. */
+      readonly host?: string;
       readonly owner: string;
       readonly repository: string;
       readonly title: string;
@@ -355,6 +357,7 @@ export class TrackerIssueWrites {
 
   async agentCreateGithub(
     input: {
+      readonly host?: string;
       readonly owner: string;
       readonly repository: string;
       readonly title: string;

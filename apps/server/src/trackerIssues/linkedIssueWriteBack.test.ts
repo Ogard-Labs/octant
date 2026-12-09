@@ -1,7 +1,26 @@
 import type { CodeThread, ThreadLinkedIssue } from "@octant/contracts";
 import { MERGE_WHEN_READY_OFFER } from "@octant/domain/code-pull-request-switch-policy";
-import { describe, expect, it, vi } from "vitest";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { randomUUID } from "node:crypto";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import type { GhCommandPort } from "../code/ghPullRequestPort";
+import { GhIssueWritePort } from "../github/ghIssueWritePort";
+import { Journal } from "../persistence/journal";
+import { applyMigrations, MIGRATIONS } from "../persistence/migrations";
+import { createPhase1RuntimeRegistries } from "../persistence/runtimeRegistry";
+import { openSqlite } from "../persistence/sqlitePort";
 import { LinkedIssueWriteBack, type LinkedThreadPullRequest } from "./linkedIssueWriteBack";
+import { ThreadLinkedIssueStore } from "./threadLinkedIssueStore";
+import { createTrackerIssuePort } from "./trackerIssuePorts";
+import { TrackerIssueWrites } from "./trackerIssueWrites";
+
+const directories: string[] = [];
+afterEach(() => {
+  for (const directory of directories.splice(0))
+    rmSync(directory, { recursive: true, force: true });
+});
 
 const thread = {
   id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
@@ -164,5 +183,80 @@ describe("LinkedIssueWriteBack", () => {
     expect(
       advance.mock.calls.filter((call) => call[1] === "in-review").map((call) => call[3]),
     ).toEqual([{ retry: true }, { retry: false }]);
+  });
+});
+
+describe("LinkedIssueWriteBack on an Enterprise host", () => {
+  it("never writes back to a github.com issue for a same-named Enterprise issue", async () => {
+    const now = "2026-11-26T12:00:00.000Z";
+    const directory = mkdtempSync(join(tmpdir(), "octant-write-back-"));
+    directories.push(directory);
+    const connection = openSqlite(join(directory, "octant.sqlite3"));
+    applyMigrations(connection, MIGRATIONS, () => now);
+    const runtime = createPhase1RuntimeRegistries();
+    const store = new ThreadLinkedIssueStore({
+      journal: new Journal({
+        connection,
+        registry: runtime.events,
+        projections: runtime.projections,
+        clock: () => now,
+      }),
+      connection,
+      uuid: randomUUID,
+      clock: () => now,
+      actor: { kind: "system", actorId: "cccccccc-cccc-4ccc-8ccc-cccccccccccc" } as never,
+    });
+    const threadId = String(thread.id);
+    let pullRequestState: LinkedThreadPullRequest["state"] = "open";
+    store.link(
+      threadId,
+      { forge: "github", host: "ghe.example.com", owner: "acme", repository: "app", number: 12 },
+      "person",
+    );
+    const run = vi.fn<GhCommandPort["run"]>(async (arguments_) => {
+      if (arguments_[0] === "api") return { exitCode: 0, stdout: JSON.stringify({ push: true }) };
+      if (arguments_[1] === "view")
+        return { exitCode: 0, stdout: JSON.stringify({ state: "OPEN" }) };
+      return { exitCode: 0, stdout: "" };
+    });
+    const writes = new TrackerIssueWrites({
+      store,
+      port: createTrackerIssuePort({
+        linear: async () => ({ status: "failed" }) as never,
+        github: new GhIssueWritePort({ command: { run }, inheritedEnvironment: {} }),
+        githubIsEffective: () => true,
+      }),
+    });
+    const service = new LinkedIssueWriteBack({
+      writes,
+      linked: (id) => store.list(id),
+      threads: () => [thread],
+      readThread: () => thread,
+      keepCurrent: () => true,
+      pullRequest: async () => ({
+        ...open,
+        state: pullRequestState,
+        url: "https://ghe.example.com/acme/app/pull/9",
+      }),
+      mergedPullRequest: async () => undefined,
+      tell: async () => true,
+      offer: async () => true,
+    });
+
+    await service.pass();
+    pullRequestState = "merged";
+    await service.pass();
+
+    // The merge comment and the close reached the Enterprise issue.
+    expect(run.mock.calls.map(([arguments_]) => arguments_.slice(0, 2).join(" "))).toEqual(
+      expect.arrayContaining(["issue comment", "issue close"]),
+    );
+    for (const [arguments_] of run.mock.calls) {
+      const repo = arguments_.indexOf("--repo");
+      const hostname = arguments_.indexOf("--hostname");
+      expect(repo >= 0 ? arguments_[repo + 1] : arguments_[hostname + 1]).toMatch(
+        /^ghe\.example\.com(\/acme\/app)?$/,
+      );
+    }
   });
 });

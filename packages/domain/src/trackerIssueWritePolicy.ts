@@ -126,12 +126,14 @@ export function decideAgentIssueUpdate(input: {
 /**
  * Whether two references name the same issue: the one identity the link
  * store, the host's writes and the agent's reach all compare by. Repository
- * names compare without case, as GitHub does.
+ * names compare without case, as GitHub does; an issue on another host is
+ * another issue.
  */
 export function sameLinkedIssue(left: LinkedIssueRef, right: LinkedIssueRef): boolean {
   if (left.forge === "github" && right.forge === "github") {
     return (
       left.number === right.number &&
+      (left.host ?? "github.com") === (right.host ?? "github.com") &&
       left.owner.toLowerCase() === right.owner.toLowerCase() &&
       left.repository.toLowerCase() === right.repository.toLowerCase()
     );

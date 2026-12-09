@@ -123,6 +123,9 @@ export function createTrackerIssuePort(input: {
         status: "created",
         issue: {
           forge: "github",
+          ...(createInput.host === undefined || createInput.host === "github.com"
+            ? {}
+            : { host: createInput.host }),
           owner: createInput.owner,
           repository: createInput.repository,
           number: result.number,

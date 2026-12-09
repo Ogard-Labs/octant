@@ -58,6 +58,7 @@ import {
   type CodeThreadId,
   decodeWindowId,
   MAX_CODE_THREAD_LINKED_CHECKOUTS,
+  type LinkedIssueRef,
   type ProjectId,
   type ProviderInstance,
   type ProviderModel,
@@ -1759,8 +1760,9 @@ export function wireCode(deps: CodeDependencies) {
           linkedIssues: {
             list: (threadId) => linkedIssues.store.list(threadId),
             link: (threadId, issue, source, actor) =>
-              linkedIssues.store.link(threadId, issue, source, actor),
-            unlink: (threadId, issue, actor) => linkedIssues.store.unlink(threadId, issue, actor),
+              linkedIssues.store.link(threadId, onProjectHost(threadId, issue), source, actor),
+            unlink: (threadId, issue, actor) =>
+              linkedIssues.store.unlink(threadId, onProjectHost(threadId, issue), actor),
             resolveLinear: (identifier, signal, accountRef) =>
               linkedIssues.resolveLinear(identifier, signal, accountRef),
           },
@@ -1780,6 +1782,18 @@ export function wireCode(deps: CodeDependencies) {
             }
           : undefined;
       return { codeCompletedThreadSource, codeService };
+    };
+    // A GitHub issue a window links is on its thread's Project's host; the
+    // window never names one.
+    const onProjectHost = <T extends LinkedIssueRef>(threadId: string, issue: T): T => {
+      if (issue.forge !== "github") return issue;
+      const { host: _named, ...rest } = issue;
+      const thread = persistence.readCodeThread(decodeCodeThreadId(threadId));
+      const host =
+        thread === undefined
+          ? "github.com"
+          : projectPullRequestService.repositoryHost(thread.projectId);
+      return (host === "github.com" ? rest : { ...rest, host }) as T;
     };
     const projectPullRequestPorts = createProjectPullRequestPorts(options.ghExecutable);
     // Host-wide on purpose: the snapshot cache is shared across windows, so

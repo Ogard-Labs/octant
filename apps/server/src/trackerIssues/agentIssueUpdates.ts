@@ -34,6 +34,11 @@ export interface AgentIssueLinkPort {
  */
 export interface AgentIssueUpdates {
   readonly linked: () => ReadonlyArray<LinkedIssueRef>;
+  /**
+   * The host of the thread's Project's repository. A GitHub issue the agent
+   * names is on it, whatever the tool's arguments say; absent means github.com.
+   */
+  readonly repositoryHost?: () => Promise<string | undefined>;
   /** The Project's "Agents may update linked issues"; read again at every write. */
   readonly projectAllowsUpdates: () => boolean;
   /** Whether the thread has read outside content under Strict; absent reads as marked. */
@@ -62,6 +67,8 @@ export type AgentIssueAction =
 export type AgentIssueCreateInput =
   | {
       readonly forge: "github";
+      /** Set by the server from the Project's repository, never by the agent. */
+      readonly host?: string;
       readonly owner: string;
       readonly repository: string;
       readonly title: string;
@@ -114,20 +121,44 @@ export interface LinkedIssueUpdatePort {
 
 export function linkedIssueUpdatePort(updates: AgentIssueUpdates): LinkedIssueUpdatePort {
   const links = updates.links;
+  // The server places a GitHub issue on the Project's host; a tool argument
+  // never names one.
+  const onProjectHost = async <T extends LinkedIssueRef | AgentIssueCreateInput>(
+    issue: T,
+  ): Promise<T> => {
+    if (issue.forge !== "github") return issue;
+    const { host: _named, ...rest } = issue as T & { readonly host?: string };
+    const host = await updates.repositoryHost?.();
+    return (host === undefined || host === "github.com" ? rest : { ...rest, host }) as T;
+  };
   return {
     linked: updates.linked,
-    update: (input) => runAgentIssueUpdate({ ...input, updates }),
+    update: async (input) =>
+      runAgentIssueUpdate({ ...input, issue: await onProjectHost(input.issue), updates }),
     ...(updates.writes.agentCreateGithub !== undefined ||
     updates.writes.agentCreateLinear !== undefined
       ? {
-          create: (input) => runAgentIssueCreate({ ...input, updates }),
+          create: async (input) =>
+            runAgentIssueCreate({ ...input, issue: await onProjectHost(input.issue), updates }),
         }
       : {}),
     ...(links === undefined
       ? {}
       : {
-          link: (input) => runAgentIssueLink({ ...input, links, updates }),
-          unlink: (input) => runAgentIssueUnlink({ ...input, links, updates }),
+          link: async (input) =>
+            runAgentIssueLink({
+              ...input,
+              issue: await onProjectHost(input.issue),
+              links,
+              updates,
+            }),
+          unlink: async (input) =>
+            runAgentIssueUnlink({
+              ...input,
+              issue: await onProjectHost(input.issue),
+              links,
+              updates,
+            }),
         }),
   };
 }
@@ -313,6 +344,7 @@ async function runAgentIssueCreate(input: {
     input.issue.forge === "github"
       ? await input.updates.writes.agentCreateGithub?.(
           {
+            ...(input.issue.host === undefined ? {} : { host: input.issue.host }),
             owner: input.issue.owner,
             repository: input.issue.repository,
             title,
