@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   MAX_PROVIDER_TOOL_RESULT_BYTES,
   decodeAgentRunId,
@@ -4045,5 +4045,51 @@ describe("following up and answering a helper on another member", () => {
       reason: "unsupported-transition",
       message: expect.stringContaining("follow-up"),
     });
+
+    // Near-limit lead steer accounts for the `[From parent lead]\n\n` prefix (max 4076 chars).
+    const tooLong = await call(set, {
+      operation: "steer",
+      runId: ids.run,
+      message: "a".repeat(4077),
+    });
+    expect(tooLong.result).toMatchObject({
+      status: "refused",
+      reason: "invalid-steer",
+    });
+
+    // Steering a completed remote helper is refused up front instead of restarting it.
+    const remoteFollowUp = vi.fn(async () => ({
+      status: "started" as const,
+      memberId: "member-1",
+      requestId: "req-next",
+    }));
+    const remoteTool = tool({
+      runs: [],
+      remote: {
+        start: async () => {
+          throw new Error("must not be asked");
+        },
+        list: () => [
+          {
+            requestId: "req-done",
+            memberId: "member-1",
+            state: "completed",
+            resultAvailable: true,
+          },
+        ],
+        followUp: remoteFollowUp,
+      },
+    });
+    const refusedRemote = await call(remoteTool.set, {
+      operation: "steer",
+      runId: "req-done",
+      message: "Steer completed remote",
+    });
+    expect(refusedRemote.result).toMatchObject({
+      status: "refused",
+      reason: "unsupported-transition",
+      message: expect.stringContaining("follow-up"),
+    });
+    expect(remoteFollowUp).not.toHaveBeenCalled();
   });
 });

@@ -42,6 +42,10 @@ import {
   type ProviderApprovalCall,
 } from "@octant/contracts";
 import { accumulateTurnUsage, defaultAgentRunAuthorityCeilingForMode } from "@octant/domain";
+
+export const LEAD_STEER_PREFIX = "[From parent lead]\n\n";
+export const MAX_STEER_DELIVERED_LENGTH = 4096;
+export const MAX_LEAD_STEER_MESSAGE_LENGTH = MAX_STEER_DELIVERED_LENGTH - LEAD_STEER_PREFIX.length;
 import {
   AgentRunPolicyRejected,
   clampAgentRunAuthority,
@@ -1241,7 +1245,7 @@ export function createAgentRunSessionRuntime(
                 // Frame lead-sent steering so the child distinguishes an update
                 // from its parent agent from a direct note typed by the person.
                 const deliveredText =
-                  source === "lead" ? `[From parent lead]\n\n${message}` : message;
+                  source === "lead" ? `${LEAD_STEER_PREFIX}${message}` : message;
                 const result = await Effect.runPromiseExit(
                   steer({ sessionId: providerSessionId, message: deliveredText }).pipe(
                     Effect.tap((acknowledgement) =>
@@ -1383,11 +1387,13 @@ export function createAgentRunSessionRuntime(
       startSession(run, input ?? {}, prepareSession(run, input ?? {}, input?.ownerWindowId)),
     steer: async ({ runId, message, source }) => {
       const live = sessions.get(runId);
+      const deliveredLength =
+        source === "lead" ? LEAD_STEER_PREFIX.length + message.length : message.length;
       if (
         live === undefined ||
         live.controller.signal.aborted ||
         message.trim().length === 0 ||
-        message.length > 4096
+        deliveredLength > MAX_STEER_DELIVERED_LENGTH
       )
         return "unsupported";
       return live.steer?.(message, source) ?? "unsupported";

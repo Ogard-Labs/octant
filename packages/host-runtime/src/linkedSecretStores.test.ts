@@ -283,6 +283,8 @@ describe("linked secret stores", { timeout: 30_000 }, () => {
       "op://Private/Staging QA/key?ssh-format=openssh",
       "op://Private/Staging QA/totp?attribute=otp&extra=1",
       "op://Private/Staging QA/field?foo=bar/sub",
+      "op://v?ssh-format=openssh/i/f",
+      "op://v/i?x=1/s/f?attribute=otp",
     ]) {
       expect(await stores.read("onepassword", rejected)).toEqual({ status: "invalid-reference" });
     }

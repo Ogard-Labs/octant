@@ -31,7 +31,6 @@ import {
   type AgentRunDelegationOptions,
   type AgentRunDelegationRouting,
   type AgentsToolTarget,
-  type AgentsToolUnavailableTarget,
   type RemoteDelegationPort,
   type RemoteHelperCancel,
   type RemoteHelperEntry,
@@ -1435,6 +1434,24 @@ export function createAgentsManagedTools(options: AgentsManagedToolsOptions): Ap
         if (input.runId === undefined || input.message === undefined)
           return failure("invalid-agents-input");
         if (childRun(input.runId) === undefined && options.remote?.followUp !== undefined) {
+          const remoteEntry = options.remote
+            .list?.(options.parentThreadId)
+            .find((entry) => entry.requestId === input.runId);
+          if (remoteEntry !== undefined && remoteEntry.state !== "running") {
+            return answer({
+              status: "refused",
+              reason: "unsupported-transition",
+              runId: input.runId,
+              memberId: remoteEntry.memberId,
+              message:
+                remoteEntry.state === "completed"
+                  ? "This remote helper has already completed; use follow-up to continue it."
+                  : `Cannot steer a remote helper while its state is ${remoteEntry.state}.`,
+            });
+          }
+          if (options.remote.list !== undefined && remoteEntry === undefined) {
+            return failure("run-not-found");
+          }
           return remoteFollowUpAnswer(
             input.runId,
             await followUpRemoteHelper(

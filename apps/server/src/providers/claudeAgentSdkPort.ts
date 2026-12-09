@@ -1711,8 +1711,15 @@ export function makeClaudeAgentSdkPort(options: ClaudeAgentSdkPortOptions): Clau
           // context-free message take the context of a later one with the
           // same text, a turn early, leaving its own turn without any.
           const submissions: Array<
-            Pick<ClaudeUserMessage, "text" | "context" | "onContextDelivered">
+            Pick<ClaudeUserMessage, "text" | "context" | "onContextDelivered"> & {
+              readonly midTurnSteer?: boolean;
+            }
           > = [];
+          const dropMidTurnSteerSubmissions = () => {
+            for (let index = submissions.length - 1; index >= 0; index -= 1) {
+              if (submissions[index]?.midTurnSteer === true) submissions.splice(index, 1);
+            }
+          };
           let query: ClaudeAgentSdkQueryLike | undefined;
           let initializedSessionId: string | undefined;
           let costBaseline: number | undefined;
@@ -2216,6 +2223,13 @@ export function makeClaudeAgentSdkPort(options: ClaudeAgentSdkPortOptions): Clau
               ),
               Stream.flattenIterable,
               Stream.map((message) => {
+                // Once the SDK reports idle, no queued mid-turn steer can still
+                // fire UserPromptSubmit; drop any folded steers left behind so
+                // a later prompt with identical text cannot match one and drop
+                // its own context.
+                if (message.kind === "session-state" && message.state === "idle") {
+                  dropMidTurnSteerSubmissions();
+                }
                 if (message.kind !== "result") return message;
                 const baseline = costBaseline;
                 pendingCostInputs = Math.max(0, pendingCostInputs - 1);
@@ -2340,6 +2354,7 @@ export function makeClaudeAgentSdkPort(options: ClaudeAgentSdkPortOptions): Clau
                     // a resumed session also contains interrupted/failed usage.
                     // Overlapping inputs have no separable session-cost window.
                     const separateCostWindow = pendingCostInputs === 0;
+                    if (separateCostWindow) dropMidTurnSteerSubmissions();
                     pendingCostInputs += 1;
                     costBaseline = undefined;
                     const snapshot =
@@ -2362,11 +2377,12 @@ export function makeClaudeAgentSdkPort(options: ClaudeAgentSdkPortOptions): Clau
                   issuedMessageIds.add(messageId);
                   const submission =
                     context === undefined
-                      ? { text }
+                      ? { text, ...(midTurnSteer ? { midTurnSteer: true } : {}) }
                       : {
                           text,
                           context,
                           ...(onContextDelivered === undefined ? {} : { onContextDelivered }),
+                          ...(midTurnSteer ? { midTurnSteer: true } : {}),
                         };
                   submissions.push(submission);
                   try {

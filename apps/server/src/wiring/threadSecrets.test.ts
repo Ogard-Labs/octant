@@ -449,7 +449,7 @@ describe("coordinator workers and attended children", () => {
     expect(caller?.authority()).toMatchObject({ mode: "code", strict: false });
 
     ops?.close();
-    expect(withdrawSpy).toHaveBeenCalledWith(host.runId);
+    expect(withdrawSpy).toHaveBeenCalledWith(host.runId, "turn-ended");
   });
 });
 

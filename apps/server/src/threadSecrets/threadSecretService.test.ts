@@ -177,8 +177,9 @@ const grant = async (
   context: ReturnType<typeof host>,
   input = request(),
   over: Parameters<typeof save>[1] = {},
+  caller = context.caller,
 ) => {
-  const asked = context.service.request(context.caller, input);
+  const asked = context.service.request(caller, input);
   expect(await save(context.service, over)).toEqual({ status: "accepted" });
   return decodeResult(await asked);
 };
@@ -2718,5 +2719,97 @@ describe("browser and computer handle binding", () => {
     // Ending the child run drops its answered cards.
     context.service.withdrawThread(childRunId);
     expect(context.service.view(WINDOW, THREAD).requests).toEqual([]);
+  });
+
+  it("checks child and parent taint baselines independently and journals child handle uses on the parent aggregate", async () => {
+    const childRunId = "child-run-taint";
+    const taints = new Map<string, { externalContentIngested: boolean; version: number }>([
+      [THREAD, { externalContentIngested: true, version: 5 }],
+      [childRunId, { externalContentIngested: false, version: 0 }],
+    ]);
+    const context = host({
+      readThreadTaint: (threadId) =>
+        taints.get(threadId) ?? { externalContentIngested: false, version: 0 },
+    });
+    context.service.registerConsumer({
+      id: "computer",
+      label: "Computer",
+      purpose: "computer-type-secret",
+    });
+    const childCaller: ThreadSecretCaller = {
+      ...context.caller,
+      threadId: childRunId,
+      cardThreadId: THREAD,
+      turnId: childRunId,
+      authority: () => ({
+        mode: "code",
+        strict: false,
+        commandsConfined: false,
+        fullAccess: false,
+      }),
+    };
+    // Handle consumer (like Computer use) only carries child runId and no cardThreadId or taint version.
+    const consumerCaller: ThreadSecretCaller = {
+      windowId: WINDOW,
+      threadId: childRunId,
+      turnId: childRunId,
+      authority: () => ({
+        mode: "code",
+        strict: false,
+        commandsConfined: false,
+        fullAccess: false,
+      }),
+      signal: context.stop.signal,
+    };
+    const handleReq = request({
+      name: "APP_PW",
+      delivery: "handle",
+      purpose: "computer-type-secret",
+    });
+    const first = await grant(context, handleReq, { lifetime: "this-turn" }, childCaller);
+    const firstHandle = first.status === "saved" && "handle" in first ? first.handle : "";
+
+    // Before new outside content arrives, the handle redeems cleanly and journals under parent THREAD.
+    const redeemed = await context.service.redeem({
+      consumerId: "computer",
+      caller: consumerCaller,
+      handle: firstHandle,
+      signal: context.stop.signal,
+    });
+    expect(redeemed).toMatchObject({ status: "redeemed", value: VALUE });
+    if (redeemed.status === "redeemed") redeemed.done();
+    const usedRow = connection
+      .prepare(
+        "SELECT aggregate_id, payload_json FROM event_journal WHERE event_name = 'thread-secret.recorded@1' AND payload_json LIKE '%thread-secret.used%'",
+      )
+      .all() as Array<{ aggregate_id: string; payload_json: string }>;
+    expect(usedRow).toHaveLength(1);
+    expect(usedRow[0]?.aggregate_id).toBe(THREAD);
+
+    // Issue a second handle while still clean, then let the child read 1 outside page (version 1 < parent's 5).
+    const second = decodeResult(await context.service.request(childCaller, handleReq));
+    const secondHandle = second.status === "saved" && "handle" in second ? second.handle : "";
+    taints.set(childRunId, { externalContentIngested: true, version: 1 });
+    expect(
+      await context.service.redeem({
+        consumerId: "computer",
+        caller: consumerCaller,
+        handle: secondHandle,
+        signal: context.stop.signal,
+      }),
+    ).toEqual({ status: "refused", failure: "expired" });
+
+    // Re-grant after child taint=1, then let the parent read 1 new outside page (version 5 -> 6).
+    const third = await grant(context, handleReq, { lifetime: "this-turn" }, childCaller);
+    const thirdHandle = third.status === "saved" && "handle" in third ? third.handle : "";
+    taints.set(THREAD, { externalContentIngested: true, version: 6 });
+    expect(
+      await context.service.redeem({
+        consumerId: "computer",
+        caller: consumerCaller,
+        handle: thirdHandle,
+        signal: context.stop.signal,
+      }),
+    ).toEqual({ status: "refused", failure: "expired" });
   });
 });

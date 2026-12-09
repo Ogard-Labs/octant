@@ -8,9 +8,11 @@ A child AgentRun starts only when the thread's agent delegates through
 `octant_agents`, the one child-run tool, offered to an Octant Harness lead and
 to a provider runtime's agent alike. Its operations are `capabilities`,
 `delegate`, `status`, `wait`, `steer`, `cancel`, and `follow-up`; `steer`
-delivers a lead-framed message (`[From parent lead]`) mid-turn to a running
-child (rendered as **From parent** in the child tab, and forwarded to
-`follow-up` for a remote helper), `wait` with a zero
+delivers a lead-framed message (`[From parent lead]`, up to 4,076 characters
+so the framed text fits the 4,096-character limit) mid-turn to a running child
+(rendered as **From parent** in the child tab; for a remote helper, refuses
+any non-running state up front and forwards a running helper to the member's
+follow-up path), `wait` with a zero
 timeout reads a finished reply without blocking, and `wait` over several
 `runIds` answers when the first settles (`any`) or every one has (`all`, the
 default), collecting each reply once as its child settles. `delegate` may give

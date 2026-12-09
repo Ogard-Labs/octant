@@ -519,6 +519,8 @@ export interface CodeAppManagedToolsOptions {
   readonly uuid: () => string;
   readonly browserProfiles?: {
     readonly approvals: NonNullable<BrowserAppManagedToolsOptions["approvals"]>;
+    /** True for non-routine coordinator/worker host turns, which may open stored profiles while keeping page scripts refused. */
+    readonly allowUnattendedProfiles?: boolean;
     readonly readBinding: (contextId: string) => BrowserModelBinding | undefined;
     readonly rememberBinding: (contextId: string, binding: BrowserModelBinding) => void;
     readonly forgetBinding: (contextId: string) => void;
@@ -3345,7 +3347,9 @@ async function browserToolOne(
     existing === undefined ? requested : storedBrowserProfile(existing.policy.profile);
   if (
     profile !== undefined &&
-    (profiles === undefined || profiles.approvals.isUnattendedScope?.(options.windowId) === true)
+    (profiles === undefined ||
+      (profiles.allowUnattendedProfiles !== true &&
+        profiles.approvals.isUnattendedScope?.(options.windowId) === true))
   )
     return failure("profile-needs-a-person");
   if (

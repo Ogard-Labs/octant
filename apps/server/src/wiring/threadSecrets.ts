@@ -607,8 +607,6 @@ export function childThreadSecrets(
         ) {
           return undefined;
         }
-        const childTaint = facts.readThreadTaint?.(host.runId);
-        const parentTaint = facts.readThreadTaint?.(host.parentThreadId);
         const strict = facts.resolveStrict(host.parentThreadId);
         const confined =
           strict ||
@@ -617,19 +615,14 @@ export function childThreadSecrets(
           (facts.isHarnessProvider(host.target.providerInstanceId) &&
             host.executionPolicy !== "full-access" &&
             (facts.platform ?? process.platform) !== "win32");
+        // Omit externalContentVersion so ThreadSecretService reads both the
+        // child run's taint baseline and the parent thread's (`cardThreadId`)
+        // taint baseline independently across every caller and handle consumer.
         return {
           mode,
           strict,
           commandsConfined: confined,
           fullAccess: host.executionPolicy === "full-access",
-          ...(childTaint === undefined && parentTaint === undefined
-            ? {}
-            : {
-                externalContentIngested:
-                  childTaint?.externalContentIngested === true ||
-                  parentTaint?.externalContentIngested === true,
-                externalContentVersion: (childTaint?.version ?? 0) + (parentTaint?.version ?? 0),
-              }),
         };
       },
       hasRunWithSecret: commands !== undefined,
@@ -646,7 +639,7 @@ export function childThreadSecrets(
     ...operations,
     close: () => {
       // Every child secret, file, handle, and pending card ends with the run.
-      facts.service.withdrawThread(host.runId);
+      facts.service.withdrawThread(host.runId, "turn-ended");
       lifetime.abort();
     },
   };

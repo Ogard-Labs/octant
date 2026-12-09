@@ -233,6 +233,7 @@ import type { ThreadTitleRequest } from "../automaticModels/threadTitle";
 import { WorkTurnFileObserver, type WorkTurnObservation } from "../work/workTurnFileObserver";
 import { threadWorkingDirectoryCurrent } from "../threadWorkingDirectoryAuthority";
 import { isRoutineHostScope } from "../routineHostScope";
+import { isCoordinatorHostTurn } from "../wiring/threadSecrets";
 import type { AutomaticCompactionSighting } from "../context/automaticCompaction";
 import type { RuntimeOutsideContentMarking } from "../context/runtimeOutsideContentMark";
 import type { RuntimeForgeChangeObserver } from "../shield/runtimeForgeChanges";
@@ -7997,13 +7998,11 @@ class RuntimeTurnController implements CodeOperationTurnPort {
             ? {}
             : {
                 browserProfiles: {
-                  approvals:
-                    active.routineRun === undefined &&
-                    isRoutineHostScope(active.windowId) &&
-                    (active.thread.coordinator === true ||
-                      active.thread.coordinatorThreadId !== undefined)
-                      ? attendedBrowserApprovals(browserProfiles.approvals)
-                      : browserProfiles.approvals,
+                  approvals: browserProfiles.approvals,
+                  ...(active.routineRun === undefined &&
+                  isCoordinatorHostTurn(active.windowId, active.thread)
+                    ? { allowUnattendedProfiles: true }
+                    : {}),
                   readBinding: (contextId: string) =>
                     active.abort.signal.aborted
                       ? undefined
@@ -8049,9 +8048,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
             : {
                 browserSignIn:
                   active.routineRun === undefined &&
-                  isRoutineHostScope(active.windowId) &&
-                  (active.thread.coordinator === true ||
-                    active.thread.coordinatorThreadId !== undefined)
+                  isCoordinatorHostTurn(active.windowId, active.thread)
                     ? {
                         ...this.#options.browserSignIn,
                         refusal: () => undefined,
@@ -8067,12 +8064,9 @@ class RuntimeTurnController implements CodeOperationTurnPort {
                   ...(browserSecret.refusal === undefined
                     ? {}
                     : {
-                        refusal:
-                          isRoutineHostScope(active.windowId) &&
-                          (active.thread.coordinator === true ||
-                            active.thread.coordinatorThreadId !== undefined)
-                            ? () => undefined
-                            : browserSecret.refusal,
+                        refusal: isCoordinatorHostTurn(active.windowId, active.thread)
+                          ? () => undefined
+                          : browserSecret.refusal,
                       }),
                   requestApproval: browserSecret.requestApproval,
                   caller: {
@@ -8082,9 +8076,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
                     authority: () => {
                       const current = this.#effectiveThread(active.windowId, active.thread.id);
                       const coordinatorHostTurn =
-                        current !== undefined &&
-                        isRoutineHostScope(active.windowId) &&
-                        (current.coordinator === true || current.coordinatorThreadId !== undefined);
+                        current !== undefined && isCoordinatorHostTurn(active.windowId, current);
                       if (
                         current === undefined ||
                         active.abort.signal.aborted ||
@@ -10825,28 +10817,4 @@ export function importedThreadTitle(title: string | undefined, nativeSessionId: 
     .join("")
     .trim();
   return own.length > 0 ? own : `Imported session ${nativeSessionId.slice(0, 8)}`;
-}
-
-function attendedBrowserApprovals(
-  approvals: NonNullable<CodeAppManagedToolsOptions["browserProfiles"]>["approvals"],
-): NonNullable<CodeAppManagedToolsOptions["browserProfiles"]>["approvals"] {
-  const { isRemembered, isTransferRemembered, isPairedDevice, isRestrictedDevice } = approvals;
-  return {
-    request: (request) => approvals.request(request),
-    ...(isRemembered === undefined
-      ? {}
-      : { isRemembered: (origin, profile) => isRemembered.call(approvals, origin, profile) }),
-    ...(isTransferRemembered === undefined
-      ? {}
-      : {
-          isTransferRemembered: (transfer) => isTransferRemembered.call(approvals, transfer),
-        }),
-    ...(isPairedDevice === undefined
-      ? {}
-      : { isPairedDevice: (windowId) => isPairedDevice.call(approvals, windowId) }),
-    ...(isRestrictedDevice === undefined
-      ? {}
-      : { isRestrictedDevice: (windowId) => isRestrictedDevice.call(approvals, windowId) }),
-    isUnattendedScope: () => false,
-  };
 }

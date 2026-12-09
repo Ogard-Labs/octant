@@ -55,6 +55,7 @@ import { decodeCodeEvidenceReference } from "@octant/contracts/code-operations";
 import { ProductFeedbackService } from "../browser/productFeedbackService";
 import { createProductFeedbackThreadScope } from "../browser/productFeedbackThreadScope";
 import { isRoutineHostScope } from "../routineHostScope";
+import { isCoordinatorHostTurn } from "./threadSecrets";
 import { BrowserExtensionService } from "../browser/browserExtensionService";
 import { BrowserProfileService } from "../browser/browserProfileService";
 import {
@@ -800,19 +801,28 @@ export function wireBrowser(deps: BrowserDependencies) {
         },
       ),
       recordExternalContentIngestion: (input) => externalContentIngestionStore.record(input),
-      isUnattendedScope: (windowId, threadId) => {
-        if (!isRoutineHostScope(windowId)) return false;
-        if (threadId === undefined) return true;
-        try {
-          const thread = persistence.readCodeThread(decodeCodeThreadId(String(threadId)));
-          return !(
-            thread !== undefined &&
-            (thread.coordinator === true || thread.coordinatorThreadId !== undefined)
-          );
-        } catch {
-          return true;
-        }
-      },
+      isUnattendedScope: (() => {
+        // Coordinator membership is immutable after thread creation; caching
+        // avoids repeated SQLite reads in per-frame Browser watch loops.
+        const coordinatorCache = new Map<string, boolean>();
+        return (windowId: WindowId, threadId?: BrowserThreadId) => {
+          if (!isRoutineHostScope(windowId)) return false;
+          if (threadId === undefined) return true;
+          const key = String(threadId);
+          const cached = coordinatorCache.get(key);
+          if (cached !== undefined) return !cached;
+          try {
+            const thread = persistence.readCodeThread(decodeCodeThreadId(key));
+            if (thread === undefined) return true;
+            const isCoordinator = isCoordinatorHostTurn(windowId, thread);
+            if (coordinatorCache.size >= 512) coordinatorCache.clear();
+            coordinatorCache.set(key, isCoordinator);
+            return !isCoordinator;
+          } catch {
+            return true;
+          }
+        };
+      })(),
       // The person's "Let agents download files" switch, read each time: it
       // lives in shell settings, which only a local window writes.
       agentDownloadsEnabled: () =>

@@ -692,7 +692,7 @@ export class BrowserAutomationService {
     const key = String(input.threadId);
     if (
       this.#flowRuns.has(key) ||
-      this.#isUnattendedScope(input.windowId, input.threadId) ||
+      this.#isUnattendedScope(input.windowId) ||
       !this.#authority.canAccessWindow(input.windowId, input.threadId, input.mode) ||
       !input.current()
     )
@@ -1015,7 +1015,7 @@ export class BrowserAutomationService {
       status: "refused",
       failure: { category: "stale", message },
     });
-    if (this.#isUnattendedScope(input.windowId, input.threadId))
+    if (this.#isUnattendedScope(input.windowId))
       return {
         status: "refused",
         failure: {
@@ -1260,7 +1260,7 @@ export class BrowserAutomationService {
           requested: input.turnExecutionPolicy,
           thread: policy,
         }),
-        caller: this.#isUnattendedScope(input.windowId, input.threadId) ? "unattended" : "person",
+        caller: this.#isUnattendedScope(input.windowId) ? "unattended" : "person",
         scopedPermission: input.scriptPermissionIsCurrent?.() === true,
       });
       if (decision.status === "refused") return refused(decision.reason);
@@ -5163,7 +5163,7 @@ export class BrowserAutomationService {
         mode: authority.mode,
         dedicated: owned.dedicated,
         hostRun: this.#executionOwner !== undefined,
-        unattended: this.#isUnattendedScope(owned.windowId, owned.threadId),
+        unattended: this.#isUnattendedScope(owned.windowId),
         terminalGrant: input.profileCaller === "terminal-grant",
       })
     )

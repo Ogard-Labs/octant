@@ -265,11 +265,14 @@ export function wireChildTools(deps: ChildToolsDependencies): {
       : childSendToUserTools({
           host,
           deliver: (message) => {
-            deps.agentRunLiveConversations?.appendStatus(
+            const delivered = deps.agentRunLiveConversations?.appendStatus(
               host.run.id,
               `notice: ${message}`,
               decodeUtcTimestamp(new Date().toISOString()),
             );
+            return delivered === true
+              ? { delivered: true }
+              : { delivered: false, reason: "This child run is no longer live." };
           },
         }),
   );

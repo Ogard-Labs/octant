@@ -38,6 +38,7 @@ import {
   redactDiagnosticText,
   subagentReasoningValues,
 } from "@octant/domain";
+import { MAX_LEAD_STEER_MESSAGE_LENGTH } from "./agentRunSessionRuntime";
 import type {
   ExternalContentIngestionResult,
   RecordExternalContentIngestionInput,
@@ -1325,6 +1326,13 @@ export async function steerAgentRunDelegation(
     });
   } catch {
     return { status: "refused", reason: "invalid-steer" };
+  }
+  if (decoded.message.length > MAX_LEAD_STEER_MESSAGE_LENGTH) {
+    return {
+      status: "refused",
+      reason: "invalid-steer",
+      message: `Lead steering messages may be at most ${String(MAX_LEAD_STEER_MESSAGE_LENGTH)} characters.`,
+    };
   }
   const run = options.persistence.getById(decoded.runId);
   if (run === undefined || String(run.parentThreadId) !== options.parentThreadId) {

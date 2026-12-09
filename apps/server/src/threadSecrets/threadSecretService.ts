@@ -28,6 +28,7 @@ import type {
   ThreadSecretSource,
   ThreadSecretsView,
 } from "@octant/contracts/thread-secrets";
+import { isOnePasswordOtpReference } from "@octant/host-runtime";
 import {
   decideThreadSecretLifetime,
   resolveThreadSecretDelivery,
@@ -181,8 +182,10 @@ interface ActiveSecret {
   readonly purpose: ThreadSecretPurpose | undefined;
   /** Exact http(s) origin bound for a browser-type-secret handle. */
   readonly targetOrigin: string | undefined;
-  /** Outside-content aggregate version when this secret was granted. */
+  /** Outside-content aggregate version on this thread/run when this secret was granted. */
   readonly grantedTaintVersion: number;
+  /** Outside-content aggregate version on the parent (`cardThreadId`) when granted, for child runs. */
+  readonly grantedCardTaintVersion: number;
   /** False only for a field the card showed as typed, such as an email. */
   readonly secret: boolean;
   /** Set for a 1Password secret: every use but its file reads the item again. */
@@ -855,14 +858,14 @@ export class ThreadSecretService {
     }
   }
 
-  /** The thread was archived or deleted. */
-  withdrawThread(threadId: string): void {
+  /** The thread was archived or deleted, or a child run ended. */
+  withdrawThread(threadId: string, cause: EndCause = "thread-archived"): void {
     for (const pending of this.#pending.values())
       if (pending.caller.threadId === threadId || cardThreadOf(pending.caller) === threadId)
         this.#cancel(pending);
     this.#end(
       [...this.#active.values()].filter((secret) => secret.threadId === threadId),
-      "thread-archived",
+      cause,
     );
     this.#endLeases((lease) => lease.threadId === threadId);
     this.#dropAnswered(
@@ -1251,7 +1254,7 @@ export class ThreadSecretService {
         const read = await this.#read(reference, pending.lookup.signal);
         // One-time codes rotate every 30s, so an `?attribute=otp` reference
         // always reads fresh on each redemption and never caches a stale code.
-        const eachUse = entry.freshEachUse || isOtpReference(entry.reference);
+        const eachUse = entry.freshEachUse || isOnePasswordOtpReference(entry.reference);
         return typeof read === "string"
           ? { value: read, source: "onepassword", reference, eachUse }
           : read;
@@ -1279,7 +1282,7 @@ export class ThreadSecretService {
               value: read,
               source: "remembered",
               reference: found.reference,
-              eachUse: isOtpReference(found.reference.reference),
+              eachUse: isOnePasswordOtpReference(found.reference.reference),
             }
           : read;
       }
@@ -1355,10 +1358,15 @@ export class ThreadSecretService {
           !/[\r\n]/u.test(value.value);
         // Nothing of an item read at each use is kept, so nothing is there to print.
         const release = plain || value.eachUse ? undefined : this.#options.hold(value.value);
+        const cardThreadId = cardThreadOf(caller);
+        const grantedCardTaintVersion =
+          cardThreadId !== caller.threadId
+            ? (this.#options.readThreadTaint?.(cardThreadId).version ?? 0)
+            : 0;
         const secret: ActiveSecret = {
           id: this.#options.uuid(),
           threadId: caller.threadId,
-          cardThreadId: cardThreadOf(caller),
+          cardThreadId,
           turnId: caller.turnId,
           mode,
           requestName: input.name,
@@ -1373,6 +1381,7 @@ export class ThreadSecretService {
           purpose: input.purpose,
           targetOrigin: card.targetOrigin,
           grantedTaintVersion: authority.externalContentVersion ?? 0,
+          grantedCardTaintVersion,
           // Stored or multi-line values are always treated as secrets even if the
           // agent asked for `secret: false`, matching the redaction `plain` rule.
           secret: !plain,
@@ -1576,11 +1585,23 @@ export class ThreadSecretService {
 
   /** Below Full access (and under Strict), new outside content since grant requires a fresh card. */
   #taintedSinceGrant(authority: ThreadSecretAuthority, secret: ActiveSecret): boolean {
-    return (
-      (authority.strict || authority.fullAccess !== true) &&
+    if (!(authority.strict || authority.fullAccess !== true)) return false;
+    if (
       authority.externalContentIngested === true &&
       (authority.externalContentVersion ?? 0) > secret.grantedTaintVersion
-    );
+    ) {
+      return true;
+    }
+    if (secret.cardThreadId !== secret.threadId && this.#options.readThreadTaint !== undefined) {
+      const parentTaint = this.#options.readThreadTaint(secret.cardThreadId);
+      if (
+        parentTaint.externalContentIngested &&
+        parentTaint.version > secret.grantedCardTaintVersion
+      ) {
+        return true;
+      }
+    }
+    return false;
   }
 
   /** Why this thread may not use a secret it holds, read as it uses it. */
@@ -1669,10 +1690,18 @@ export class ThreadSecretService {
         });
         if (value !== secret.value) renewed.set(secret.id, this.#options.hold(value));
       }
-      this.#options.journal.record(
-        cardThreadOf(caller),
-        uses.map(({ secret }) => ({ name: "thread-secret.used", ...journaled(secret), use })),
-      );
+      // Group by each secret's cardThreadId so child secrets always record on
+      // their parent thread's aggregate (and erase on parent purge), even when
+      // redeemed through a handle consumer whose caller only names runId.
+      const byAggregate = new Map<string, ThreadSecretJournalRecord[]>();
+      for (const { secret } of uses) {
+        const list = byAggregate.get(secret.cardThreadId) ?? [];
+        list.push({ name: "thread-secret.used", ...journaled(secret), use });
+        byAggregate.set(secret.cardThreadId, list);
+      }
+      for (const [aggregateId, entries] of byAggregate) {
+        this.#options.journal.record(aggregateId, entries);
+      }
     } catch {
       for (const lease of leases) this.#attempt(lease.release);
       for (const release of renewed.values()) this.#attempt(release);
@@ -1782,10 +1811,6 @@ function formatCardReason(prefix: string | undefined, reason: string): string {
   if (cleanPrefix === undefined || cleanPrefix.length === 0) return reason;
   const combined = `${cleanPrefix}: ${reason}`;
   return combined.length <= 500 ? combined : combined.slice(0, 500).trimEnd();
-}
-
-function isOtpReference(reference: string): boolean {
-  return reference.endsWith("?attribute=otp");
 }
 
 function deliveriesOf(input: ThreadSecretRequestInput) {
