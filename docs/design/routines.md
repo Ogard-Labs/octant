@@ -596,7 +596,12 @@ Chat still take no app-managed tools.
   runs as the host: with a stored level at that level, and with none at its
   thread's current level, which the person set themselves; a Work turn uses
   the thread's own folder, and the turn's tools refuse new routines
-  (`automation-recursion`).
+  (`automation-recursion`). A Code automation that continues in a
+  coordinator thread, a follow-up or a repeating one, may name one of its
+  Project's playbooks (`playbookName`); each run starts that playbook before
+  its turn ([Coordinator threads: Playbooks](coordinator-threads.md#playbooks)).
+  The contract refuses the name on any other target or mode, and the host
+  refuses it unless the thread coordinates and the Project keeps the playbook.
 - **Follow-up revalidation.** At fire time, after the routine checks above, the
   host checks the thread itself and refuses with a typed reason rather than
   adapting: `thread-unavailable` when the thread is gone, archived, or in

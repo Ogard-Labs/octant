@@ -318,6 +318,39 @@ describe("automation contracts", () => {
     expect(() => persists({ ...interval, originThreadId: undefined })).toThrow();
   });
 
+  it("a routine names a playbook only with a same-thread target", () => {
+    const code = {
+      ...definition,
+      mode: "code" as const,
+      binding: {
+        kind: "code" as const,
+        hostId: "local",
+        projectId: ids.project,
+        projectVersion: 4,
+        bindingRevisionId: ids.binding,
+        repositoryId: `repo_${"b".repeat(64)}`,
+        checkoutId: "00000000-0000-4000-8000-000000000811",
+        worktreeReceiptId: "00000000-0000-4000-8000-000000000812",
+      },
+      executionProfile: { ...definition.executionProfile, mode: "code" as const },
+      deliveryTarget: { ...target, mode: "code" as const },
+      playbookName: "Nightly triage",
+    };
+    expect(
+      persists({ ...code, targetPolicy: "same-thread", originThreadId: ids.run }),
+    ).toBeDefined();
+    expect(() => persists(code)).toThrow();
+    // A Work thread is never a coordinator, so it keeps no playbooks.
+    expect(() =>
+      persists({
+        ...definition,
+        playbookName: "Nightly triage",
+        targetPolicy: "same-thread",
+        originThreadId: ids.run,
+      }),
+    ).toThrow();
+  });
+
   it("refuses a fresh session on a new-thread routine and a follow-up", () => {
     const code = {
       ...definition,

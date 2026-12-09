@@ -602,7 +602,7 @@ workers itself.
 ## Playbooks
 
 A person may ask a coordinator to save a multi-step plan as a playbook and run it
-later with helpers (maintainer decisions, 2026-12-07; partly built). A playbook
+later with helpers (maintainer decisions, 2026-12-07; built). A playbook
 is a list of steps, each with its instructions, an optional result schema and
 the earlier steps it comes `after`. The coordinator's agent runs it: it starts
 each step's helper through `octant_agents` and drives the run with
@@ -654,7 +654,8 @@ each step's helper through `octant_agents` and drives the run with
   helper is bound to no other step; a second misfit replaces the first one's
   errors. Such a helper is free to be bound again. The
   coordinator may also `complete` or `fail` a step itself; a failed step may be
-  begun again or completed, so a run is never stuck on one. A `fail` reason
+  completed, or begun again within its retries (below), so a run is never
+  stuck on one. A `fail` reason
   past 240 characters is cut, and the tool help says so. A step may start only
   once every step it comes `after` is settled (done or unanswered).
 - **An ask step.** A step written as an ask pauses the run until it is answered
@@ -703,8 +704,9 @@ each step's helper through `octant_agents` and drives the run with
   instructions are at most 4,000 characters, a result schema 8 KiB, a step's
   choices `MAX_QUESTION_OPTIONS` (20), an answer's reason 1,000 characters, and
   a failure's detail 240 with at most 16 field errors of 512, because each is
-  journaled with every save or step change. An ask's timeout is at most a
-  hundred years, so its deadline stays a timestamp the journal can hold.
+  journaled with every save or step change. An ask's timeout and a work
+  step's `timeoutSeconds` are each at most a hundred years, so a deadline stays
+  a timestamp the journal can hold.
 
 Rationale: a coordinator already starts typed helpers; what a person lacked was
 a way to keep a plan and see it resume. Journaling the plan and its results, and
@@ -729,11 +731,46 @@ never starts work the coordinator's agent did not start.
   paired browser and the phone do not show Playbooks yet; the client takes
   either the paired browser's session port or the phone's authenticated
   transport.
-
-Not built yet:
-
-- A step timeout and retry count on work steps, and an automation that starts a
-  run.
+- **Timeouts and retries** (maintainer decision, 2026-12-07). A work step may
+  have `timeoutSeconds` and `retries` (default 0, no ceiling). `begin` journals
+  the step's deadline; past it, the host records the step `failed`,
+  `timed-out`, and the helper no longer completes it: only a running step,
+  or one that failed because the output did not fit, takes a helper's output. The change wakes the coordinator, which may cancel
+  the helper with `octant_agents` and begin the step again. The host cancels no
+  helper itself. A failed step may be begun again until its attempts reach one
+  plus its retries; past that `begin` is refused (`retries-used`) until the
+  person grants one more attempt with **Retry step** in the Playbooks dialog.
+- **An automation that starts a run** (maintainer decision, 2026-12-07). A Code
+  automation that continues in its coordinator thread may name one of the
+  Project's playbooks (`playbookName`). The host accepts the name only while
+  the thread coordinates and the Project keeps the playbook, whichever way the
+  automation is saved or edited: the thread's own form (which takes the
+  playbook's name as text, on a coordinator thread only), a coordinator
+  agent's proposal (`playbookName`, under that tool's Plan and Strict rules),
+  or Automation Center, where an edit keeps the name and the automation's
+  detail shows it. An edit is checked when it names a playbook or moves the
+  automation, so an automation whose playbook was deleted later can still be
+  renamed or re-armed while its runs fail with their reason. At each run, after
+  the automation's own checks, the dispatcher starts the run (journaled with
+  `startedBy`, once per automation run, so a recovered dispatch starts no
+  second run) and sends the automation's turn into the coordinator, naming the
+  run by its id and step count, never by the playbook's name. If the thread
+  no longer coordinates, the playbook is gone, or the thread or the turn is in
+  Plan (hard line: Plan is read-only; Plan on the thread wins over the
+  automation's own level), it sends nothing and the automation run
+  fails as `playbook-not-started`. If the provider does not accept the turn
+  after the run started, the host stops that run, journaled as the host's
+  with the reason `stopped-automation-turn-not-accepted`, so no run is left
+  that nothing drives; the automation's next run starts a fresh playbook run
+  (a ruling reported to the maintainer for veto, 2026-12-09). A recovered turn
+  that completed, or that the person interrupted, was accepted and may have
+  begun steps, so its run stays as it is. A dispatch the host recovers after
+  its playbook run started is recovered, not checked again: its turn is
+  recovered and its run stays as it is, even if the thread has since entered
+  Plan or stopped coordinating, so the refusals above apply only before
+  anything started. The turn counts in the coordinator's hourly wake bound as any
+  automation turn into a coordinator does, and every automation rule stays as
+  it is ([Routines and the Automation Center](routines.md#routines-and-the-automation-center), "Follow-ups in the same thread").
 
 ## Questions and approvals
 

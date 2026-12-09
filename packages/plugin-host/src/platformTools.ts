@@ -1182,7 +1182,7 @@ export const PLAYBOOKS_TOOL_DEFINITION: ProviderToolDefinition = {
       steps: {
         type: "array",
         description:
-          "save: steps in order, each { title, instructions, kind: work|ask, resultSchema?, question?: { choices, reasonAllowed?, timeoutSeconds?, agentsMayAnswer? }, after?: [earlier step numbers] }.",
+          "save: steps in order, each { title, instructions, kind: work|ask, resultSchema?, question?: { choices, reasonAllowed?, timeoutSeconds?, agentsMayAnswer? }, after?: [earlier steps], timeoutSeconds?, retries? }.",
         items: { type: "object" },
       },
       replace: {
@@ -1209,7 +1209,7 @@ export const PLAYBOOKS_TOOL_HELP = [
   "list: this Project's playbooks and this thread's runs. read { name }; read { playbookRunId } gives each step as the run started it (definition, state, result), even after the playbook changed or was deleted; read { playbookRunId, step } gives one step whole when the run is too large to show at once.",
   "save { name, steps, replace? }; delete { name }. run { name } returns a playbookRunId and starts nothing.",
   "Delegate a work step with octant_agents outputSchema set to the step's resultSchema, so the helper's output is checked against the step.",
-  "begin { playbookRunId, step, helperRunId? }: a pending or failed step whose after steps are settled. Bind the helper you delegated it to; its accepted octant_submit_output becomes the result. One delegation's output fills one step: follow up the helper before binding it to another step. A step that failed because the output did not fit takes the helper's corrected output.",
+  "begin { playbookRunId, step, helperRunId? }: a pending step whose after steps are settled, or a failed one with retries left. Bind the helper you delegated it to; its accepted octant_submit_output becomes the result. One delegation's output fills one step: follow up the helper before binding it to another step. A step that failed because the output did not fit takes the helper's corrected output. A step past its timeoutSeconds fails timed-out and takes no more output from that helper; cancel it with octant_agents if you begin again.",
   "complete { playbookRunId, step, json } records a result you produced, also for a failed step; fail { playbookRunId, step, reason } (a reason past 240 characters is cut); stop { playbookRunId }.",
   "ask { playbookRunId, step } puts an ask step's question to the person and returns at once; the run waits for their choice. answer { playbookRunId, step, choice, reason? } and withdraw { playbookRunId, step } only at Full access on a step whose author allowed agents.",
 ].join(" ");

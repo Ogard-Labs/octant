@@ -38,7 +38,11 @@ export type AutomationFirstTurnLaunchOutcome =
     }
   | {
       readonly kind: "failed";
-      readonly reason: "provider-launch-failed" | "recovery-failed" | "cancelled";
+      readonly reason:
+        | "provider-launch-failed"
+        | "recovery-failed"
+        | "playbook-not-started"
+        | "cancelled";
       readonly message: string;
       /** The port refused before it sent anything to the provider. */
       readonly sentNothing?: true;

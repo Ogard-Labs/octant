@@ -76,6 +76,7 @@ import {
 import type { HostSiblingThreadsSlot } from "../siblingThreads/hostSiblingThreadSource";
 import { createCoordinatorCountStore } from "../coordinator/coordinatorCountStore";
 import type { CoordinatorService } from "../coordinator/coordinatorService";
+import type { PlaybookService } from "../playbook/playbookService";
 import type { ThreadMessageQueueService } from "../messageQueue/threadMessageQueueService";
 import type { CodeTurnDecisions } from "../turnDecisions/codeTurnDecisions";
 import { workTurnDecision } from "../turnDecisions/workTurnDecisions";
@@ -189,6 +190,10 @@ export type AutomationDependencies = {
   readonly codeTurnAwaitsPerson?: (threadId: string) => boolean;
   readonly threadAwaitsHarnessApproval?: (threadId: string) => boolean;
   readonly coordinatorService?: Pick<CoordinatorService, "isCoordinator">;
+  readonly playbookService?: Pick<
+    PlaybookService,
+    "hasPlaybook" | "startForAutomation" | "startedForAutomation" | "stopForAutomation"
+  >;
   readonly rememberedThreadSecrets?: RememberedThreadSecrets | undefined;
   readonly hostSiblingThreadsSlot?: Pick<HostSiblingThreadsSlot, "currentRemote" | "onRemoteBound">;
 } & Pick<ServerStart, "persistence" | "options"> &
@@ -738,6 +743,9 @@ export function wireAutomation(deps: AutomationDependencies) {
     readChildren: (threadId) =>
       agentRunOrchestration.parentSummary(decodeAgentRunParentThreadId(threadId)),
     isTargetThreadAvailable: (target) => readFinishWaitTarget(target).kind === "present",
+    coordinatorKeepsPlaybook: (threadId, projectId, name) =>
+      deps.coordinatorService?.isCoordinator(threadId) === true &&
+      deps.playbookService?.hasPlaybook(projectId, name) === true,
     isChildThreadOf: (parentThreadId, candidateThreadId) => {
       if (
         agentRunOrchestration
@@ -776,6 +784,27 @@ export function wireAutomation(deps: AutomationDependencies) {
     });
   };
   const automationCodeDispatch = createAutomationCodeDispatchPort({
+    startedPlaybookRun: (input) =>
+      deps.playbookService?.startedForAutomation(input.threadId, input.automationRunId),
+    // A routine's playbook runs only while its thread still coordinates.
+    startPlaybookRun: (input) => {
+      const playbooks = deps.playbookService;
+      if (
+        playbooks === undefined ||
+        deps.coordinatorService?.isCoordinator(input.threadId) !== true
+      ) {
+        return {
+          status: "refused",
+          message: "This thread no longer coordinates, so its playbook cannot start.",
+        };
+      }
+      return playbooks.startForAutomation(input.threadId, input.projectId, input.name, {
+        automationId: input.automationId,
+        automationRunId: input.automationRunId,
+      });
+    },
+    stopPlaybookRun: (input) =>
+      deps.playbookService?.stopForAutomation(input.threadId, input.automationRunId),
     sourceBranchForRun: async (run): Promise<AutomationSourceBranch> => {
       const binding = run.definitionSnapshot.binding;
       const none = {
@@ -847,6 +876,7 @@ export function wireAutomation(deps: AutomationDependencies) {
           threads: bootstrap.threads.map((thread) => ({
             id: thread.id,
             checkoutId: String(thread.checkoutId),
+            executionPolicy: thread.executionPolicy,
           })),
         };
       },
@@ -1680,6 +1710,9 @@ export function wireAutomation(deps: AutomationDependencies) {
       {
         hostId: String(LOCAL_HOST_ID),
         actorId: OCTANT_LOCAL_ACTOR_ID,
+        coordinatorKeepsPlaybook: (threadId, projectId, name) =>
+          deps.coordinatorService?.isCoordinator(threadId) === true &&
+          deps.playbookService?.hasPlaybook(projectId, name) === true,
         readThread: (mode, threadId) => {
           if (mode === "chat") {
             let thread;

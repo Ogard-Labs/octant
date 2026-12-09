@@ -112,6 +112,8 @@ function harness(options: { readonly mode?: "chat" | "work" | "code" } = {}) {
     projection,
     hostId: "local",
     clock: () => NOW,
+    coordinatorKeepsPlaybook: (threadId, _projectId, name) =>
+      coordinatorPlaybooks.has(`${threadId}:${name}`),
   });
   const authority = new WindowAuthorityStore();
   authority.register({ windowId, capability, now: 0 });
@@ -154,11 +156,15 @@ function harness(options: { readonly mode?: "chat" | "work" | "code" } = {}) {
         : {}),
     },
   };
+  /** Playbooks a coordinator thread keeps, as `threadId:name`. */
+  const coordinatorPlaybooks = new Set<string>();
   const draft = (proposal: ThreadRoutineDraftInput) =>
     buildThreadRoutineDraft(
       {
         hostId: "local",
         actorId: ACTOR,
+        coordinatorKeepsPlaybook: (threadId, _projectId, name) =>
+          coordinatorPlaybooks.has(`${threadId}:${name}`),
         readThread: () => thread.current,
         readProject: () => ({
           name: "Reports",
@@ -347,6 +353,8 @@ function harness(options: { readonly mode?: "chat" | "work" | "code" } = {}) {
     });
   return {
     handler,
+    draft,
+    coordinatorPlaybooks,
     projection,
     proposals,
     foldersBack,
@@ -469,6 +477,75 @@ describe("routine proposals from a thread", () => {
     ).toMatchObject({ result: { status: "watching", wakeupId: "one" } });
     expect(scheduleMerge).toHaveBeenCalledTimes(2);
   });
+  it("names a playbook only on a Code routine in a coordinator thread that keeps it", () => {
+    const h = harness({ mode: "code" });
+    const proposal = {
+      threadId: THREAD as never,
+      mode: "code" as const,
+      projectId: PROJECT as never,
+      displayName: "Nightly triage",
+      taskPrompt: "Triage the failures.",
+      trigger: {
+        kind: "interval",
+        anchorAt: "2026-12-10T02:00:00.000Z",
+        intervalMinutes: 1_440,
+      } as never,
+      missedRunPolicy: "skip" as const,
+      targetPolicy: "same-thread" as const,
+      playbookName: "Triage",
+    };
+    expect(h.draft(proposal)).toMatchObject({ status: "refused" });
+    h.coordinatorPlaybooks.add(`${THREAD}:Triage`);
+    expect(h.draft(proposal)).toMatchObject({
+      status: "ready",
+      draft: { playbookName: "Triage", targetPolicy: "same-thread" },
+    });
+    expect(h.draft({ ...proposal, targetPolicy: "new-thread" })).toMatchObject({
+      status: "refused",
+    });
+  });
+
+  it("lets a coordinator's agent name a playbook for a routine in its thread, never in Plan or for new threads", async () => {
+    const h = harness({ mode: "code" });
+    h.coordinatorPlaybooks.add(`${THREAD}:Triage`);
+    const input = (extra: Record<string, unknown>) =>
+      JSON.stringify({
+        name: "Nightly triage",
+        prompt: "Triage the failures.",
+        trigger: "interval",
+        everyMinutes: 1_440,
+        playbookName: "Triage",
+        ...extra,
+      });
+    const created = await h
+      .tools(windowId, false, "approval-gated")
+      .execute({ name: "octant_propose_routine", inputJson: input({}) });
+    expect(created).toMatchObject({ result: { status: "created" } });
+    const routineId = (created as { readonly result: { readonly routineId: string } }).result
+      .routineId;
+    expect(h.projection.getDefinition(routineId as never)).toMatchObject({
+      playbookName: "Triage",
+      targetPolicy: "same-thread",
+    });
+
+    await expect(
+      h
+        .tools(windowId, false, "plan")
+        .execute({ name: "octant_propose_routine", inputJson: input({ name: "In Plan" }) }),
+    ).resolves.toMatchObject({ isError: true, result: { reason: "plan-mode-read-only" } });
+    await expect(
+      h
+        .tools(windowId, false, "approval-gated")
+        .execute({ name: "octant_propose_routine", inputJson: input({ inThread: false }) }),
+    ).resolves.toMatchObject({ isError: true });
+    await expect(
+      h.tools(windowId, false, "approval-gated").execute({
+        name: "octant_propose_routine",
+        inputJson: input({ playbookName: "Gone", name: "Gone" }),
+      }),
+    ).resolves.toMatchObject({ isError: true });
+  });
+
   it("refuses a routine's own run with automation-recursion and shows the person nothing", async () => {
     const h = harness();
     const outcome = await h

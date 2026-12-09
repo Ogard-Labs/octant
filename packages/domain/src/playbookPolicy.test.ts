@@ -191,7 +191,7 @@ describe("playbook runs", () => {
     expect(errors.some((error) => error.includes("$.risk"))).toBe(true);
   });
 
-  it("lets a failed step be begun again, completed or failed anew, so its run can still finish", () => {
+  it("lets a failed step with no retries left be completed or failed anew, so its run can still finish", () => {
     let run = startedRun();
     run = apply(run, { kind: "begin", step: 1, at: at(2) }).run ?? run;
     const failed = { reason: "reported" as const, detail: "The survey crashed." };
@@ -206,9 +206,11 @@ describe("playbook runs", () => {
     });
     expect(refailed.run?.stepStates[0]?.failure?.detail).toBe("The survey crashed twice.");
 
-    const again = apply(run, { kind: "begin", step: 1, at: at(4) });
-    expect(again.outcome.status).toBe("accepted");
-    expect(again.run?.stepStates[0]).toMatchObject({ status: "running", attempt: 2 });
+    // Beginning it again spends a retry; with none left it can still be completed.
+    expect(apply(run, { kind: "begin", step: 1, at: at(4) }).outcome).toMatchObject({
+      status: "refused",
+      reason: "retries-used",
+    });
 
     const completed = apply(run, {
       kind: "complete",
@@ -353,6 +355,53 @@ describe("playbook runs", () => {
         DEFAULT_PLAYBOOK_LIMITS,
       ).status,
     ).toBe("accepted");
+  });
+
+  it("refuses a fourth attempt at a step that allows two retries, until the person grants one more", () => {
+    const outcome = save([], [work("Build", { retries: 2, timeoutSeconds: 60 })]);
+    if (outcome.status !== "saved") throw new Error("save refused");
+    let run = apply(undefined, {
+      kind: "start",
+      playbookRunId: runOne,
+      threadId,
+      playbook: outcome.playbook,
+      at: at(1),
+    }).run;
+    if (run === undefined) throw new Error("run did not start");
+    for (const minute of [2, 4, 6]) {
+      run = apply(run, { kind: "begin", step: 1, at: at(minute) }).run ?? run;
+      expect(run.stepStates[0]).toMatchObject({
+        status: "running",
+        deadline: at(minute + 1),
+      });
+      const timedOut = apply(run, { kind: "time-out", step: 1, at: at(minute + 1) });
+      expect(timedOut.outcome.status).toBe("accepted");
+      run = timedOut.run ?? run;
+      expect(run.stepStates[0]).toMatchObject({
+        status: "failed",
+        failure: { reason: "timed-out" },
+      });
+    }
+    expect(run.stepStates[0]?.attempt).toBe(3);
+    expect(
+      applyPlaybookRunCommand(run, { kind: "begin", step: 1, at: at(8) }, DEFAULT_PLAYBOOK_LIMITS),
+    ).toMatchObject({ status: "refused", reason: "retries-used" });
+
+    run = apply(run, { kind: "retry", step: 1, at: at(9) }).run ?? run;
+    run = apply(run, { kind: "begin", step: 1, at: at(10) }).run ?? run;
+    expect(run.stepStates[0]).toMatchObject({ status: "running", attempt: 4, extraAttempts: 1 });
+  });
+
+  it("does not time out a running step before its deadline, or a step with no timeout", () => {
+    let run = startedRun();
+    run = apply(run, { kind: "begin", step: 1, at: at(2) }).run ?? run;
+    expect(
+      applyPlaybookRunCommand(
+        run,
+        { kind: "time-out", step: 1, at: at(59) },
+        DEFAULT_PLAYBOOK_LIMITS,
+      ),
+    ).toMatchObject({ status: "refused", reason: "deadline-not-passed" });
   });
 
   it("settles a run as completed once every step is settled", () => {

@@ -44,6 +44,7 @@ export function AutomationEventSourceStatus(props: {
       ...(review.runLevel === undefined ? {} : { runLevel: review.runLevel }),
       ...(review.agentMerge === undefined ? {} : { agentMerge: review.agentMerge }),
       ...(review.sessionPolicy === undefined ? {} : { sessionPolicy: review.sessionPolicy }),
+      ...(review.playbookName === undefined ? {} : { playbookName: review.playbookName }),
     };
     setBusy(true);
     const result = await props.execute(

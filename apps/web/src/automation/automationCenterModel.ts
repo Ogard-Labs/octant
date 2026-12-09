@@ -379,6 +379,11 @@ export interface AutomationDraftFormInput {
   readonly freshSessionEachRun?: boolean;
   /** The person's choice to let a Code run merge the pull request its thread opened. */
   readonly mergesItsPullRequests?: boolean;
+  /**
+   * The playbook an edited Code routine in its coordinator thread starts each
+   * run. The editor has no field for it, so an edit keeps the routine's own.
+   */
+  readonly playbookName?: string;
   readonly previousDeliveryTargetRevision?: number;
   readonly actorId: string;
   /** Strict UTC timestamp used as the confirmation instant. */
@@ -542,6 +547,10 @@ export function buildAutomationDraft(input: AutomationDraftFormInput): Automatio
       : {}),
     ...(input.freshSessionEachRun === true && targetPolicy === "same-thread" && !followUp
       ? { sessionPolicy: "fresh-each-run" }
+      : {}),
+    // The host checks again that the thread coordinates and keeps it.
+    ...(input.playbookName !== undefined && input.mode === "code" && targetPolicy === "same-thread"
+      ? { playbookName: input.playbookName }
       : {}),
   };
   try {

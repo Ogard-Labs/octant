@@ -184,6 +184,7 @@ export function automationRunForDefinition(
       ...(definition.sessionPolicy === undefined
         ? {}
         : { sessionPolicy: definition.sessionPolicy }),
+      ...(definition.playbookName === undefined ? {} : { playbookName: definition.playbookName }),
     },
     authoritySnapshot: {
       profileId: definition.authorityProfile.profileId,

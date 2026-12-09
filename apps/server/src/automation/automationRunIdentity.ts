@@ -128,5 +128,6 @@ export function captureAutomationDefinitionSnapshot(
     ...(definition.runLevel === undefined ? {} : { runLevel: definition.runLevel }),
     ...(definition.agentMerge === undefined ? {} : { agentMerge: definition.agentMerge }),
     ...(definition.sessionPolicy === undefined ? {} : { sessionPolicy: definition.sessionPolicy }),
+    ...(definition.playbookName === undefined ? {} : { playbookName: definition.playbookName }),
   };
 }

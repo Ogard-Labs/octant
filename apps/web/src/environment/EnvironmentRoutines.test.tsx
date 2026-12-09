@@ -98,11 +98,13 @@ function renderRoutines(
   options: {
     readonly mode?: "chat" | "work" | "code";
     readonly onOpenRoutine?: (automationId: string) => void;
+    readonly coordinator?: boolean;
   } = {},
 ) {
   return render(
     <EnvironmentRoutines
       client={automationClient}
+      {...(options.coordinator === true ? { coordinator: true } : {})}
       mode={options.mode ?? "work"}
       {...(options.onOpenRoutine === undefined ? {} : { onOpenRoutine: options.onOpenRoutine })}
       projectId={AUTOMATION_UI_TEST_IDS.project}
@@ -535,6 +537,40 @@ describe("EnvironmentRoutines", () => {
         targetPolicy: "same-thread",
         sessionPolicy: "fresh-each-run",
       }),
+    );
+  });
+
+  it("names a playbook only for a coordinator thread's routine that continues in it", async () => {
+    const continueHere = async (form: HTMLElement) => {
+      await userEvent.click(within(form).getByLabelText("Each run"));
+      await userEvent.click(
+        await screen.findByRole("option", { name: "Continues in this thread" }),
+      );
+    };
+    // A Code thread that does not coordinate offers no playbook.
+    const plain = client([]);
+    const first = renderRoutines(plain, { mode: "code" });
+    await waitFor(() => expect(plain.list).toHaveBeenCalled());
+    await userEvent.click(screen.getByRole("button", { name: "Automations" }));
+    await choose("New automation");
+    await continueHere(screen.getByRole("form", { name: "New automation" }));
+    expect(screen.queryByLabelText("Playbook to run (optional)")).toBeNull();
+    first.unmount();
+
+    const fake = client([]);
+    renderRoutines(fake, { mode: "code", coordinator: true });
+    await waitFor(() => expect(fake.list).toHaveBeenCalled());
+    await userEvent.click(screen.getByRole("button", { name: "Automations" }));
+    await choose("New automation");
+    const form = screen.getByRole("form", { name: "New automation" });
+    expect(within(form).queryByLabelText("Playbook to run (optional)")).toBeNull();
+    await userEvent.type(within(form).getByLabelText("Name"), "Nightly triage");
+    await userEvent.type(within(form).getByLabelText("Task for each run"), "Triage failures.");
+    await continueHere(form);
+    await userEvent.type(within(form).getByLabelText("Playbook to run (optional)"), "Triage");
+    await userEvent.click(within(form).getByRole("button", { name: "Create automation" }));
+    expect(fake.createThreadRoutine).toHaveBeenCalledWith(
+      expect.objectContaining({ targetPolicy: "same-thread", playbookName: "Triage" }),
     );
   });
 

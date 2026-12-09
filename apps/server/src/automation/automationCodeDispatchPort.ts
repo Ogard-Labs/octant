@@ -14,6 +14,7 @@ import {
   type CodeThreadId,
   type PermissionMode,
   type ProjectId,
+  type ProviderExecutionPolicy,
   type UtcTimestamp,
   type WindowId,
 } from "@octant/contracts";
@@ -38,7 +39,11 @@ export interface AutomationCodeRouteService {
     readonly thread?: { readonly id: CodeThreadId; readonly checkoutId?: string };
   }>;
   readonly bootstrap: (windowId: WindowId) => Promise<{
-    readonly threads: ReadonlyArray<{ readonly id: CodeThreadId; readonly checkoutId: string }>;
+    readonly threads: ReadonlyArray<{
+      readonly id: CodeThreadId;
+      readonly checkoutId: string;
+      readonly executionPolicy: ProviderExecutionPolicy;
+    }>;
   }>;
 }
 
@@ -80,6 +85,37 @@ export interface CreateAutomationCodeDispatchPortOptions {
   ) => AutomationSourceBranch | Promise<AutomationSourceBranch>;
   readonly startFromOrigin?: boolean;
   readonly remoteName?: string;
+  /**
+   * Starts the playbook a routine names in its coordinator thread, once per
+   * routine run, or says why it cannot: the thread no longer coordinates or
+   * the playbook is gone. Absent, a routine that names a playbook runs nothing.
+   */
+  readonly startPlaybookRun?: (input: {
+    readonly threadId: string;
+    readonly projectId: string;
+    readonly name: string;
+    readonly automationId: string;
+    readonly automationRunId: string;
+  }) =>
+    | { readonly status: "started"; readonly playbookRunId: string; readonly steps: number }
+    | { readonly status: "refused"; readonly message: string };
+  /**
+   * The run `startPlaybookRun` already started for this routine run, if any.
+   * A recovered dispatch keeps that run and recovers its turn even if the
+   * thread has since left coordinating or entered Plan.
+   */
+  readonly startedPlaybookRun?: (input: {
+    readonly threadId: string;
+    readonly automationRunId: string;
+  }) => { readonly playbookRunId: string; readonly steps: number } | undefined;
+  /**
+   * Stops the run `startPlaybookRun` started for this routine run when the
+   * provider did not accept the routine's turn, journaled as the host's.
+   */
+  readonly stopPlaybookRun?: (input: {
+    readonly threadId: string;
+    readonly automationRunId: string;
+  }) => void;
   /**
    * The mode a new thread in this Project starts in now: the Project's own
    * choice, else Settings › Code › Access. Read at each run, for a routine
@@ -203,6 +239,53 @@ async function createManagedThread(
   }
 }
 
+/**
+ * The run a routine that names a playbook starts before its turn. Only a
+ * routine that runs in its own thread names one, so the run starts in the
+ * coordinator thread the routine belongs to.
+ */
+function startNamedPlaybook(
+  options: CreateAutomationCodeDispatchPortOptions,
+  run: AutomationRun,
+  threadId: CodeThreadId,
+  executionPolicy: ProviderExecutionPolicy,
+):
+  | { readonly status: "started"; readonly playbookRunId: string; readonly steps: number }
+  | { readonly status: "refused"; readonly message: string }
+  | undefined {
+  const name = run.definitionSnapshot.playbookName;
+  if (name === undefined) return undefined;
+  // A launch already under way is recovered by its operation, not checked
+  // again: refusing it now would say nothing was sent when a turn was, and
+  // leave the run it started undriven and unstopped.
+  const earlier = options.startedPlaybookRun?.({
+    threadId: String(threadId),
+    automationRunId: String(run.id),
+  });
+  if (earlier !== undefined) return { status: "started", ...earlier };
+  if (
+    run.definitionSnapshot.targetPolicy !== "same-thread" ||
+    options.startPlaybookRun === undefined
+  ) {
+    return { status: "refused", message: "Playbooks are unavailable on this computer." };
+  }
+  // Plan is read-only, and starting a run is a write the coordinator's own
+  // tool refuses there too; this turn would run at the thread's level.
+  if (executionPolicy === "plan") {
+    return {
+      status: "refused",
+      message: "The thread is in Plan, which is read-only, so its playbook did not start.",
+    };
+  }
+  return options.startPlaybookRun({
+    threadId: String(threadId),
+    projectId: String(run.definitionSnapshot.projectId),
+    name,
+    automationId: String(run.automationId),
+    automationRunId: String(run.id),
+  });
+}
+
 async function startOrRecover(
   options: CreateAutomationCodeDispatchPortOptions,
   input: {
@@ -222,20 +305,9 @@ async function startOrRecover(
       message: "The retained Code automation input does not match its dispatch intent.",
       sentNothing: true,
     };
-  const prompt = options.evidence.put(
-    input.run.occurrence.kind === "thread-finished"
-      ? automationThreadFinishedTurnPrompt(
-          snapshot.taskPrompt,
-          automationThreadFinishedTargetReference(input.run.occurrence),
-        )
-      : inThisThread
-        ? automationFollowUpTurnPrompt(automationDispatchPromptText(input.run))
-        : automationDispatchPromptText(input.run),
-  );
-  const operationId = automationCodeOperationId(input.run);
-  const sessionId = input.firstTurnRequestId;
-  const checkoutId = await resolveCheckoutId(options, input);
-  if (checkoutId === undefined) {
+  const thread = await resolveThread(options, input);
+  const checkoutId = thread?.checkoutId;
+  if (thread === undefined || checkoutId === undefined) {
     return {
       kind: "failed",
       reason: "provider-launch-failed",
@@ -243,6 +315,52 @@ async function startOrRecover(
       sentNothing: true,
     };
   }
+  // Plan on the thread wins over a routine's stored level: the turn is
+  // clamped to Plan there, so a run started for it would go undriven.
+  const runLevel = turnExecutionPolicy(input.run).executionPolicy;
+  const playbook = startNamedPlaybook(
+    options,
+    input.run,
+    input.threadId,
+    thread.executionPolicy === "plan" ? "plan" : (runLevel ?? thread.executionPolicy),
+  );
+  if (playbook?.status === "refused") {
+    return {
+      kind: "failed",
+      reason: "playbook-not-started",
+      message: playbook.message,
+      sentNothing: true,
+    };
+  }
+  // A run this turn was to drive is stopped when no turn ran, so no run is
+  // left that nothing drives; the automation's next run starts a fresh one.
+  const turnNotAccepted = <T>(failure: T): T => {
+    if (playbook !== undefined) {
+      options.stopPlaybookRun?.({
+        threadId: String(input.threadId),
+        automationRunId: String(input.run.id),
+      });
+    }
+    return failure;
+  };
+  const promptText =
+    input.run.occurrence.kind === "thread-finished"
+      ? automationThreadFinishedTurnPrompt(
+          snapshot.taskPrompt,
+          automationThreadFinishedTargetReference(input.run.occurrence),
+        )
+      : inThisThread
+        ? automationFollowUpTurnPrompt(automationDispatchPromptText(input.run))
+        : automationDispatchPromptText(input.run);
+  const prompt = options.evidence.put(
+    playbook === undefined
+      ? promptText
+      : // The run's id and size only: a playbook's name is the person's or an
+        // agent's text, and the turn is the host's own words.
+        `${promptText}\n\nThis automation started playbook run ${playbook.playbookRunId} (${String(playbook.steps)} steps). Read it and drive it with octant_playbooks.`,
+  );
+  const operationId = automationCodeOperationId(input.run);
+  const sessionId = input.firstTurnRequestId;
   const command: CodeOperationCommand = {
     kind: "start-provider-turn",
     threadId: input.threadId,
@@ -283,23 +401,32 @@ async function startOrRecover(
       };
     }
     if (result.kind === "operation-failed") {
-      return {
+      return turnNotAccepted({
         kind: "failed",
         reason: "provider-launch-failed",
         message: result.failure.message,
-      };
+      });
     }
-    return {
+    const failure = {
       kind: "failed",
       reason: "provider-launch-failed",
       message: "Code provider turn did not accept the Automation first turn.",
-    };
+    } as const;
+    // A recovered turn that completed, or that the person interrupted, was
+    // accepted and may have begun steps, so its run stays for the person.
+    if (
+      result.kind === "provider-turn-state" &&
+      (result.state === "completed" || result.state === "interrupted")
+    ) {
+      return failure;
+    }
+    return turnNotAccepted(failure);
   } catch (error) {
-    return {
+    return turnNotAccepted({
       kind: "failed",
       reason: "recovery-failed",
       message: error instanceof Error ? error.message : "Code provider turn recovery failed.",
-    };
+    });
   }
 }
 
@@ -338,18 +465,22 @@ function turnAutoApprove(run: AutomationRun): boolean {
   );
 }
 
-async function resolveCheckoutId(
+/** The thread's checkout and current level, read once for the turn. */
+async function resolveThread(
   options: CreateAutomationCodeDispatchPortOptions,
   input: {
     readonly threadId: CodeThreadId;
     readonly scopeId: WindowId;
     readonly run: AutomationRun;
   },
-): Promise<string | undefined> {
+): Promise<
+  { readonly checkoutId: string; readonly executionPolicy: ProviderExecutionPolicy } | undefined
+> {
   try {
     const bootstrap = await options.codeService.bootstrap(input.scopeId);
     const match = bootstrap.threads.find((thread) => String(thread.id) === String(input.threadId));
-    if (match !== undefined) return String(match.checkoutId);
+    if (match !== undefined)
+      return { checkoutId: String(match.checkoutId), executionPolicy: match.executionPolicy };
   } catch {
     // Fall through.
   }

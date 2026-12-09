@@ -258,6 +258,10 @@ export function createRoutineManagementOperations(
               ...(current.sessionPolicy === undefined || inThread === false
                 ? {}
                 : { sessionPolicy: current.sessionPolicy }),
+              // So does a playbook, which runs in its coordinator thread.
+              ...(current.playbookName === undefined || inThread === false
+                ? {}
+                : { playbookName: current.playbookName }),
             },
             ...(threadTarget === undefined ? {} : { targetThreadId: threadTarget.threadId }),
           });

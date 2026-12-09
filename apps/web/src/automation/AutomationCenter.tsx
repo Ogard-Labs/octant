@@ -1304,6 +1304,12 @@ function AutomationDetail(props: {
           <dt>Mode</dt>
           <dd>{automationModeLabel(automation.mode)}</dd>
         </div>
+        {automation.playbookName === undefined ? null : (
+          <div>
+            <dt>Playbook</dt>
+            <dd>{`Starts ${automation.playbookName} before each run`}</dd>
+          </div>
+        )}
         <div>
           <dt>Execution profile</dt>
           <dd>{`${String(automation.executionProfile.modelId)} · ${automation.executionProfile.executionPolicy}`}</dd>

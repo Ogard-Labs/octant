@@ -2333,6 +2333,7 @@ export function startOctantServer(
         codeOperationRuntime?.turnAwaitsPerson?.(threadId) === true,
       threadAwaitsHarnessApproval,
       coordinatorService,
+      playbookService,
       hostSiblingThreadsSlot,
     });
     const benchmarkThreadPurge: BenchmarkThreadPurgeSlot = {};

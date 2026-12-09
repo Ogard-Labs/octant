@@ -4,6 +4,7 @@ import {
   type PlaybookClient,
 } from "@octant/client-runtime/playbook-client";
 import { decodeCodeThreadId } from "@octant/contracts";
+import { playbookStepAttemptsAllowed } from "@octant/domain/playbook-policy";
 import type {
   Playbook,
   PlaybookPersonCommand,
@@ -209,6 +210,28 @@ function RunCard(props: {
             <li className="coordinator-playbooks__step" data-status={status} key={index}>
               <span className="coordinator-playbooks__step-title">{step.title}</span>
               <span className="coordinator-playbooks__step-state">{stepStateText(state)}</span>
+              {status === "failed" &&
+              state !== undefined &&
+              state.attempt >= playbookStepAttemptsAllowed(step, state) ? (
+                <OctantButton
+                  aria-label={`Retry step: ${step.title}`}
+                  className="coordinator-playbooks__retry"
+                  disabled={props.busy}
+                  onClick={() =>
+                    props.onAct({
+                      kind: "retry-step",
+                      threadId: run.threadId,
+                      playbookRunId: run.playbookRunId,
+                      step: index + 1,
+                    })
+                  }
+                  size="sm"
+                  type="button"
+                  variant="outline"
+                >
+                  Retry step
+                </OctantButton>
+              ) : null}
               {status === "waiting-for-person" && step.question !== undefined ? (
                 <WaitingQuestion
                   busy={props.busy}
@@ -249,6 +272,9 @@ function stepStateText(state: PlaybookRunStepState | undefined): string {
   const words = STEP_STATE_WORDS[state.status];
   if (state.status === "unanswered" && state.unanswered !== undefined) {
     return `${words}: ${state.unanswered === "timed-out" ? "timed out" : "withdrawn"}`;
+  }
+  if (state.status === "failed" && state.failure?.reason === "timed-out") {
+    return `${words}: timed out`;
   }
   if (state.status === "done" && state.resultSource !== undefined) {
     return `${words}, ${RESULT_SOURCE_WORDS[state.resultSource]}`;

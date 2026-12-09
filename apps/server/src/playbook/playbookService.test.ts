@@ -328,6 +328,44 @@ describe("PlaybookService", () => {
     }
   });
 
+  it("stops a run whose automation turn was not accepted, and starts a fresh one when the dispatch is tried again", async () => {
+    const { service, port } = harness();
+    ok(await port().save({ name: "Review and ship", steps: reviewSteps, replace: true }));
+    const startedBy = { automationId: uuid(), automationRunId: uuid() };
+    const first = service.startForAutomation(
+      ids.coordinator,
+      ids.project,
+      "Review and ship",
+      startedBy,
+    );
+    expect(first).toMatchObject({ status: "started", steps: 2 });
+    // Recovered before the turn was refused: the same run is answered again.
+    expect(
+      service.startForAutomation(ids.coordinator, ids.project, "Review and ship", startedBy),
+    ).toEqual(first);
+
+    service.stopForAutomation(ids.coordinator, startedBy.automationRunId);
+    const stopped = service
+      .runsOf(ids.coordinator)
+      .find(
+        (run) => first.status === "started" && String(run.playbookRunId) === first.playbookRunId,
+      );
+    expect(stopped?.settled).toMatchObject({
+      status: "stopped",
+      reason: "stopped-automation-turn-not-accepted",
+    });
+
+    const again = service.startForAutomation(
+      ids.coordinator,
+      ids.project,
+      "Review and ship",
+      startedBy,
+    );
+    expect(again).toMatchObject({ status: "started" });
+    expect(again).not.toEqual(first);
+    expect(service.liveRunsOf(ids.coordinator)).toHaveLength(1);
+  });
+
   it("refuses a result that misfits its step without quoting the step's schema", async () => {
     const { port } = harness();
     const runId = await startRun(port(), [
@@ -529,7 +567,11 @@ describe("PlaybookService", () => {
   });
 
   it("frees a helper whose output misfit a step to be bound again, and a second misfit replaces the first one's errors", async () => {
-    const steps = [reviewSteps[0], { title: "Two", instructions: "Two.", kind: "work" }];
+    // One retry, so the failed step may be begun again.
+    const steps = [
+      { ...reviewSteps[0], retries: 1 },
+      { title: "Two", instructions: "Two.", kind: "work" },
+    ];
     const { port, outputs, service, clock } = harness();
     const runId = await startRun(port(), steps);
     outputs.expect(ids.helper, { type: "object" });
@@ -769,6 +811,40 @@ describe("PlaybookService", () => {
     expect(stepOf(other.service, ids.coordinator, 2)).toMatchObject({
       status: "unanswered",
       unanswered: "withdrawn",
+    });
+  });
+
+  it("a step past its timeout is recorded as timed out, also across a restart, and a later output from its helper is not recorded", async () => {
+    const first = harness();
+    const runId = await startRun(first.port(), [
+      { title: "Build", instructions: "Build it.", kind: "work", timeoutSeconds: 60, retries: 1 },
+      { title: "Test", instructions: "Test it.", kind: "work", after: [1] },
+    ]);
+    first.outputs.expect(ids.helper, { type: "object" });
+    ok(await first.port().begin({ playbookRunId: runId, step: 1, helperRunId: ids.helper }));
+    expect(stepOf(first.service, ids.coordinator, 1)?.deadline).toBe("2026-12-09T10:01:00.000Z");
+    first.service.changedThreads();
+    first.connection.close();
+
+    // The host was down past the deadline; the start-up check records it.
+    const restarted = harness(first.path, { now: Date.parse("2026-12-09T10:05:00.000Z") });
+    restarted.service.start();
+    restarted.service.stop();
+    expect(stepOf(restarted.service, ids.coordinator, 1)).toMatchObject({
+      status: "failed",
+      failure: { reason: "timed-out" },
+    });
+    expect(restarted.service.changedThreads()).toEqual([ids.coordinator]);
+
+    restarted.outputs.expect(ids.helper, { type: "object" });
+    expect(restarted.outputs.submit(ids.helper, '{"late":true}').status).toBe("accepted");
+    expect(stepOf(restarted.service, ids.coordinator, 1)).toMatchObject({ status: "failed" });
+
+    // One retry is left: the coordinator may begin the step again.
+    ok(await restarted.port().begin({ playbookRunId: runId, step: 1 }));
+    expect(stepOf(restarted.service, ids.coordinator, 1)).toMatchObject({
+      status: "running",
+      attempt: 2,
     });
   });
 });

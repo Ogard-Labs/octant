@@ -151,6 +151,8 @@ export function EnvironmentRoutines(props: {
    * thread has no goal, so the goal group appears only once there is one.
    */
   readonly onSetGoal?: () => void;
+  /** True on a coordinator thread, whose automations may start a playbook. */
+  readonly coordinator?: boolean;
 }) {
   const { client, threadId, projectId, mode } = props;
   const [routines, setRoutines] = useState<ReadonlyArray<AutomationSummary>>([]);
@@ -345,6 +347,7 @@ export function EnvironmentRoutines(props: {
       {opened?.kind === "new" ? (
         <EnvironmentRoutineForm
           busy={busy}
+          {...(props.coordinator === true ? { coordinator: true } : {})}
           mode={mode}
           onClose={() => setOpened(undefined)}
           onSubmit={(request) => void submitRoutine(request)}
