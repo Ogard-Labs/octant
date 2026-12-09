@@ -784,9 +784,15 @@ type RoutedSurface =
 
 /** What the person is told when an app's declared hosts were judged and refused. */
 function pinningRefusal(pinning: Extract<CanvasPrototypeHostPinning, { kind: "refused" }>): string {
-  return pinning.reason === "unresolvable"
-    ? `Octant could not find the app's declared host ${pinning.host}, so it does not run.`
-    : `The app's declared host ${pinning.host} leads to this computer or a private network, so it does not run.`;
+  switch (pinning.reason) {
+    case "unresolvable":
+      return `Octant could not find the app's declared host ${pinning.host}, so it does not run.`;
+    case "server-unresolvable":
+      return `Octant could not find the address of the Octant server at ${pinning.host}, so it cannot check the app's declared hosts and the app does not run.`;
+    case "private-address":
+    case "octant-address":
+      return `The app's declared host ${pinning.host} leads to this computer or a private network, so it does not run.`;
+  }
 }
 
 /**

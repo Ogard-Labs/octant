@@ -32,11 +32,17 @@ export type CanvasPrototypeHostPinning =
   | {
       readonly kind: "refused";
       readonly host: string;
-      readonly reason: "unresolvable" | "private-address" | "octant-address";
+      readonly reason:
+        | "unresolvable"
+        | "private-address"
+        | "octant-address"
+        | "server-unresolvable";
     };
 
 /** How long one declared host has to resolve before the app is refused. */
 export const CONNECTOR_APP_HOST_LOOKUP_MS = 5_000;
+/** How long the remote Octant server's name has to resolve before every app with declared hosts is refused. */
+export const CONNECTOR_APP_SERVER_LOOKUP_MS = 3_000;
 
 /**
  * Judges where a connector app's declared hosts lead, before any prototype
@@ -48,6 +54,11 @@ export const CONNECTOR_APP_HOST_LOOKUP_MS = 5_000;
  * `127.0.0.1.nip.io`, or one whose DNS answers a private address, would
  * otherwise go direct to that address from the page. Each admitted host is
  * pinned to one judged address, an IPv4 one when the name has one.
+ *
+ * A remote Octant server the desktop reaches is reserved by its name and by
+ * every address that name answers. When that name does not resolve in time
+ * the judgement fails closed: with the server's addresses unknown, a declared
+ * host leading to one of them could not be told apart.
  */
 export async function pinConnectorAppHosts(
   hosts: ReadonlyArray<string>,
@@ -55,26 +66,45 @@ export async function pinConnectorAppHosts(
     /** Every address the system resolver answers for a name. */
     readonly lookup: (host: string) => Promise<ReadonlyArray<string>>;
     readonly reserved: () => CanvasNetworkReserved;
+    /** The remote Octant server's host (`remoteOctantServerHost`), when the desktop reaches one. */
+    readonly server?: string | undefined;
     readonly timeoutMs?: number;
   },
 ): Promise<CanvasPrototypeHostPinning> {
   const timeoutMs = port.timeoutMs ?? CONNECTOR_APP_HOST_LOOKUP_MS;
-  const answers = await Promise.all(
-    hosts.map(async (host) => {
-      let timer: ReturnType<typeof setTimeout> | undefined;
-      const expired = new Promise<ReadonlyArray<string>>((settle) => {
-        timer = setTimeout(() => settle([]), timeoutMs);
-      });
-      try {
-        return { host, addresses: await Promise.race([port.lookup(host), expired]) };
-      } catch {
-        return { host, addresses: [] };
-      } finally {
-        clearTimeout(timer);
-      }
-    }),
-  );
-  const reserved = port.reserved();
+  // Every answer a name gives within the bound, or none when it fails or runs out.
+  const resolve = async (host: string, bound: number): Promise<ReadonlyArray<string>> => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const expired = new Promise<ReadonlyArray<string>>((settle) => {
+      timer = setTimeout(() => settle([]), bound);
+    });
+    try {
+      return await Promise.race([port.lookup(host), expired]);
+    } catch {
+      return [];
+    } finally {
+      clearTimeout(timer);
+    }
+  };
+  const server = port.server;
+  const [serverAddresses, answers] = await Promise.all([
+    server === undefined
+      ? Promise.resolve<ReadonlyArray<string>>([])
+      : resolve(server, Math.min(timeoutMs, CONNECTOR_APP_SERVER_LOOKUP_MS)),
+    Promise.all(hosts.map(async (host) => ({ host, addresses: await resolve(host, timeoutMs) }))),
+  ]);
+  if (server !== undefined && serverAddresses.length === 0) {
+    return { kind: "refused", host: server, reason: "server-unresolvable" };
+  }
+  const machine = port.reserved();
+  const reserved: CanvasNetworkReserved =
+    server === undefined
+      ? machine
+      : {
+          ...machine,
+          addresses: [...machine.addresses, ...serverAddresses],
+          hosts: [...machine.hosts, server],
+        };
   const routes: Array<CanvasPrototypeRoute> = [];
   for (const { host, addresses } of answers) {
     if (reserved.hosts.some((name) => name.toLowerCase().replace(/\.$/, "") === host)) {

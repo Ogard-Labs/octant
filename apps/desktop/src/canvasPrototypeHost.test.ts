@@ -307,6 +307,39 @@ describe("a prototype host started for a connector app's declared hosts", () => 
     });
   });
 
+  it("refuses every declared host when the remote Octant server's name fails to resolve or does not answer in time", async () => {
+    const reserved = () => ({ addresses: [], hosts: [] });
+    const answers = (server: () => Promise<ReadonlyArray<string>>) => (host: string) =>
+      host === "octant.example.com" ? server() : Promise.resolve(["93.184.215.14"]);
+    for (const server of [
+      () => Promise.reject(new Error("ENOTFOUND")),
+      () => new Promise<ReadonlyArray<string>>(() => {}),
+      () => Promise.resolve([]),
+    ]) {
+      await expect(
+        pinConnectorAppHosts(["api.example.com"], {
+          lookup: answers(server),
+          reserved,
+          server: "octant.example.com",
+          timeoutMs: 20,
+        }),
+      ).resolves.toEqual({
+        kind: "refused",
+        host: "octant.example.com",
+        reason: "server-unresolvable",
+      });
+    }
+    // A declared host leading to the address the server's name answers is refused.
+    await expect(
+      pinConnectorAppHosts(["api.example.com"], {
+        lookup: answers(() => Promise.resolve(["93.184.215.14"])),
+        reserved,
+        server: "octant.example.com",
+        timeoutMs: 20,
+      }),
+    ).resolves.toEqual({ kind: "refused", host: "api.example.com", reason: "octant-address" });
+  });
+
   it("refuses to route a host that is not a plain host name, or more than 32", () => {
     expect(
       admittedConnectorAppHosts(["cdn.example.com", "api.example.com", "api.example.com"]),

@@ -2303,7 +2303,9 @@ answers every name with not-found among them:
   hosts, one process per distinct set, never in the no-route host: the same
   executable, switch, data directory, lifetime, and stop rules, with a routes
   argument (`--octant-canvas-prototype-routes=<host>=<address>,...`) that
-  changes two switches. Before it starts that host, the main process judges
+  changes two switches. A packaged app's launch accepts the host switch
+  alone or followed by exactly one routes argument of that shape, read by the
+  same parser the host uses, and refuses anything else. Before it starts that host, the main process judges
   where each declared host leads: it resolves every name with the system
   resolver (5 seconds each) and judges every answer under the Allow network
   proxy's address rule (`canvasNetworkAddressRefusal`, below), with this
@@ -2312,7 +2314,8 @@ answers every name with not-found among them:
   addresses it resolves to: a declared host that names or leads to it is
   refused, so a page never gets a direct route around the host's authority
   checks (hard line: authority is checked on the host before any side
-  effect). A name that does not resolve, or
+  effect). When that server's name does not resolve within 3 seconds, its
+  addresses are unknown and no app with declared hosts runs. A name that does not resolve, or
   any answer that is loopback, private, link-local, an overlay network, or
   another address the internet does not route, refuses the whole app, so a
   declared `127.0.0.1.nip.io`, a rebinding name, or `router.local` never
