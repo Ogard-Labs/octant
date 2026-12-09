@@ -180,8 +180,10 @@ describe("fake-gh project pull-request port", () => {
       readonly remote?: (root: string) => string;
       readonly clock?: () => string;
       readonly withoutProjectB?: () => boolean;
+      readonly enterpriseHost?: string;
     } = {},
   ) {
+    const enterpriseHost = overrides.enterpriseHost ?? "code.example.com";
     const calls: string[][] = [];
     const command: GhCommandPort = {
       run: vi.fn(async (arguments_) => {
@@ -193,7 +195,7 @@ describe("fake-gh project pull-request port", () => {
           } satisfies GhCommandResult;
         }
         const repo = arguments_[3] ?? "";
-        if (repo.startsWith("code.example.com/")) return enterpriseList(repo);
+        if (repo.startsWith(`${enterpriseHost}/`)) return enterpriseList(repo);
         return githubList();
       }),
     };
@@ -203,7 +205,7 @@ describe("fake-gh project pull-request port", () => {
       ((root: string) =>
         root === "/repos/1"
           ? "https://github.com/octant/r1.git"
-          : "git@code.example.com:octant/r2.git");
+          : `git@${enterpriseHost}:octant/r2.git`);
     const service = new CodeProjectPullRequestService({
       projects: {
         bootstrap: async () => ({
@@ -374,6 +376,47 @@ describe("fake-gh project pull-request port", () => {
     );
 
     expect(service.connectionRevoked("code.example.com")).toBe(true);
+  });
+
+  it("shows a Project on a recognised host as signed out with its sign-in command when gh has no usable profile there", async () => {
+    // github.acme.example is a recognised GitHub host, so its remote connects
+    // with no gh profile; gh is signed in to github.com alone.
+    const { calls, service } = enterpriseBoard(
+      () => ({ exitCode: 0, stdout: activeListJson(2, "github.acme.example") }),
+      undefined,
+      { hosts: () => new Set(["github.com"]) },
+      { enterpriseHost: "github.acme.example" },
+    );
+
+    const refreshed = await service.refresh(
+      windowId,
+      { kind: "refresh-all" },
+      new AbortController().signal,
+    );
+
+    // Connected, not unconnected: the view names the host it signs in to.
+    await expect(service.resolveRepositoryHost(projectB)).resolves.toBe("github.acme.example");
+    expect(calls.some((call) => call.some((arg) => arg.includes("github.acme.example")))).toBe(
+      false,
+    );
+    const freshness = new Map(
+      (refreshed.projectFreshness ?? []).map((entry) => [String(entry.projectId), entry.freshness]),
+    );
+    expect(freshness.get(String(projectB))).toMatchObject({
+      status: "stale",
+      staleReason: "disconnected",
+    });
+    expect(freshness.get(String(projectA))?.status).toBe("fresh");
+    expect(service.connectionRevoked("github.acme.example")).toBe(true);
+    expect(service.connectionRevoked("github.com")).toBe(false);
+    expect(
+      await service.authorizePullRequest(windowId, {
+        projectId: projectB,
+        repositoryOwner: "octant",
+        repositoryName: "r2",
+        number: 2,
+      }),
+    ).toEqual({ status: "disconnected" });
   });
 
   it("hides github.com's pull requests once its gh login is found signed out, keeping the Enterprise host's", async () => {

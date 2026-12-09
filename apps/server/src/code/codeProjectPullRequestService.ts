@@ -1382,12 +1382,21 @@ export class CodeProjectPullRequestService {
     // some later refresh happened to reach it.
     const listBudget = CODE_PROJECT_PULL_REQUEST_MAX_PULL_REQUESTS + 1;
     let listedRowCount = 0;
+    // A recognised GitHub host connects from its remote alone, so gh may hold
+    // no usable profile there. Such a host is signed out, and is never asked:
+    // gh would only fail, or answer as some other host's account.
+    await this.#admittedHostsRead?.();
+    const admittedHosts = this.#admittedHosts();
     const [threads, listedResults] = await Promise.all([
       this.#threads.list(),
       mapConcurrentOrdered(bounded.repositories, GITHUB_READ_CONCURRENCY, async (repository) => {
+        const host = this.repositoryHost(repository.projectId);
+        if (host !== "github.com" && !admittedHosts.has(host)) {
+          return { repository, listed: { status: "unauthorized" as const } };
+        }
         const listed = await this.#list.listActive(
           {
-            host: this.repositoryHost(repository.projectId),
+            host,
             owner: repository.repositoryOwner,
             name: repository.repositoryName,
             limit: Math.max(1, listBudget - listedRowCount),
