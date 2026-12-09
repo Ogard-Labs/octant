@@ -1,8 +1,5 @@
-import type { ConnectorAppCall } from "@octant/client-runtime/connector-app-calls";
-import type {
-  ConnectorAppPermission,
-  ConnectorAppToolCallOutcome,
-} from "@octant/contracts/connector-apps";
+import type { ConnectorAppSurface } from "@octant/client-runtime/connector-app-calls";
+import type { ConnectorAppPermission } from "@octant/contracts/connector-apps";
 import { typography, useTheme } from "../../../design-system";
 import { Text } from "../../ui/Text";
 
@@ -14,10 +11,9 @@ export interface ConnectorAppPageProps {
   readonly frameOrigins: ReadonlyArray<string>;
   readonly stop: (note: string) => void;
   /** Asks the computer for a tool call the page made. */
-  readonly ask: (
-    call: ConnectorAppCall,
-    signal: AbortSignal,
-  ) => Promise<ConnectorAppToolCallOutcome>;
+  readonly ask: ConnectorAppSurface["tool"];
+  /** Asks the computer for one of the page's other requests. */
+  readonly askHost: ConnectorAppSurface["host"];
 }
 
 /**

@@ -1,15 +1,20 @@
 import type { CanvasClient } from "@octant/client-runtime/canvas-client";
 import {
+  answerConnectorAppCalls,
   relayConnectorAppCalls,
   type ConnectorAppCall,
+  type ConnectorAppToolCall,
 } from "@octant/client-runtime/connector-app-calls";
 import {
   CONNECTOR_APP_BRIDGE_CHANNEL,
+  type ConnectorAppHostAsk,
+  type ConnectorAppHostOutcome,
   type ConnectorAppPermission,
   type ConnectorAppRunOutcome,
+  type ConnectorAppSavedFile,
   type ConnectorAppToolCallOutcome,
 } from "@octant/contracts/connector-apps";
-import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { workspaceScheme } from "../canvas/blocks/designDocument";
 import {
   prepareDesktopSurface,
@@ -32,7 +37,9 @@ import { Play, Square } from "../ui/icons";
  */
 export interface ConnectorAppTurn {
   /** Absent where the window has no Canvas client; the app is then unavailable. */
-  readonly client: Pick<CanvasClient, "runConnectorApp" | "callConnectorAppTool"> | undefined;
+  readonly client:
+    | Pick<CanvasClient, "runConnectorApp" | "callConnectorAppTool" | "askConnectorApp">
+    | undefined;
   readonly mode: "chat" | "work" | "code";
   readonly threadId: string;
   /** A Chat attempt id, a Work turn's request id, or a Code operation id. */
@@ -141,7 +148,7 @@ async function askForApp(
 async function askForAppCall(
   turn: ConnectorAppTurn,
   toolCallId: string,
-  call: ConnectorAppCall,
+  call: ConnectorAppToolCall,
   signal: AbortSignal,
 ): Promise<ConnectorAppToolCallOutcome> {
   const callConnectorAppTool = turn.client?.callConnectorAppTool;
@@ -162,6 +169,51 @@ async function askForAppCall(
   } catch {
     return { kind: "refused", reason: "failed" };
   }
+}
+
+/** Asks the host for one of the app's other requests; an unreachable host is a refusal. */
+async function askForAppRequest(
+  turn: ConnectorAppTurn,
+  toolCallId: string,
+  request: ConnectorAppHostAsk,
+  signal: AbortSignal,
+): Promise<ConnectorAppHostOutcome> {
+  const askConnectorApp = turn.client?.askConnectorApp;
+  if (askConnectorApp === undefined) return { kind: "refused", reason: "app-unavailable" };
+  try {
+    return await askConnectorApp.call(
+      turn.client,
+      { mode: turn.mode, threadId: turn.threadId, turnId: turn.turnId, toolCallId, request },
+      signal,
+    );
+  } catch {
+    return { kind: "refused", reason: "failed" };
+  }
+}
+
+/** How long after a click in the app it may open a link or go full screen. */
+const CLICK_CURRENT_MS = 5_000;
+/** The app that holds full screen; only one at a time. */
+let fullScreenApp: object | undefined;
+
+/** Any card that asks the person is showing; full screen would cover it. */
+function approvalWaits(): boolean {
+  return document.querySelector(".ask-card") !== null;
+}
+
+/** Saves each file the person allowed through the browser's or the desktop app's own download. */
+async function saveFiles(files: ReadonlyArray<ConnectorAppSavedFile>): Promise<boolean> {
+  for (const file of files) {
+    const bytes = Uint8Array.from(atob(file.base64), (character) => character.charCodeAt(0));
+    const url = URL.createObjectURL(new Blob([bytes], { type: file.mimeType }));
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = file.name;
+    link.rel = "noopener";
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 60_000);
+  }
+  return true;
 }
 
 /**
@@ -274,21 +326,95 @@ export default function ConnectorAppView(props: {
     };
   }, [start, toolCallId]);
 
-  const askCall = useCallback(
-    (call: ConnectorAppCall, signal: AbortSignal) =>
-      askForAppCall(turn.current, toolCallId, call, signal),
-    [toolCallId],
+  // The surface the page runs on says whether a click in the app is current.
+  const clicked = useRef<() => boolean>(() => false);
+  const [fullScreen, setFullScreen] = useState(false);
+  const fullScreenNow = useRef(false);
+  fullScreenNow.current = fullScreen;
+  const owner = useRef({});
+  const section = useRef<HTMLElement | null>(null);
+  const leaveFullScreen = useCallback(() => {
+    if (fullScreenApp === owner.current) fullScreenApp = undefined;
+    setFullScreen(false);
+  }, []);
+  useEffect(() => leaveFullScreen, [leaveFullScreen]);
+  // Escape, focus leaving the app, or any card that asks returns it inline.
+  useEffect(() => {
+    if (!fullScreen) return;
+    const outside = () => {
+      const active = document.activeElement;
+      if (active === null || section.current?.contains(active) !== true) leaveFullScreen();
+    };
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") leaveFullScreen();
+    };
+    const observer = new MutationObserver(() => {
+      if (approvalWaits()) leaveFullScreen();
+    });
+    observer.observe(document.body, { childList: true, subtree: true });
+    window.addEventListener("keydown", onKey);
+    window.addEventListener("focus", outside);
+    document.addEventListener("focusin", outside);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("keydown", onKey);
+      window.removeEventListener("focus", outside);
+      document.removeEventListener("focusin", outside);
+    };
+  }, [fullScreen, leaveFullScreen]);
+
+  const askCall = useMemo(
+    () =>
+      answerConnectorAppCalls({
+        tool: (call, signal) => askForAppCall(turn.current, toolCallId, call, signal),
+        host: (request, signal) => askForAppRequest(turn.current, toolCallId, request, signal),
+        openLink: (url) => {
+          if (!clicked.current()) return false;
+          if (runsInDesktopApp()) {
+            const open = getInjectedHostBridge()?.openBrowserExternal;
+            if (open === undefined) return false;
+            void open(url).catch(() => undefined);
+          } else {
+            window.open(url, "_blank", "noopener,noreferrer");
+          }
+          return true;
+        },
+        displayMode: (mode) => {
+          if (mode === "inline") {
+            leaveFullScreen();
+            return "inline";
+          }
+          if (fullScreenNow.current) return "fullscreen";
+          if (
+            mode !== "fullscreen" ||
+            !clicked.current() ||
+            approvalWaits() ||
+            (fullScreenApp !== undefined && fullScreenApp !== owner.current)
+          ) {
+            return "inline";
+          }
+          fullScreenApp = owner.current;
+          setFullScreen(true);
+          return "fullscreen";
+        },
+        save: saveFiles,
+      }),
+    [toolCallId, leaveFullScreen],
   );
 
   const stopButton = useRef<HTMLButtonElement | null>(null);
-  const stop = useCallback((note?: string) => {
-    generation.current += 1;
-    setState((current) =>
-      current.kind === "running" || current.kind === "starting"
-        ? { kind: "waiting", app: current.app, ...(note === undefined ? {} : { note }) }
-        : current,
-    );
-  }, []);
+  const stop = useCallback(
+    (note?: string) => {
+      generation.current += 1;
+      leaveFullScreen();
+      setState((current) =>
+        current.kind === "running" || current.kind === "starting"
+          ? { kind: "waiting", app: current.app, ...(note === undefined ? {} : { note }) }
+          : current,
+      );
+    },
+    [leaveFullScreen],
+  );
 
   if (state.kind === "asking") return null;
   if (state.kind === "unavailable") {
@@ -302,9 +428,22 @@ export default function ConnectorAppView(props: {
   const leftOut = leftOutNote(app.leftOut);
   const name = `App from ${app.serverName}`;
   return (
-    <section aria-label={name} className="connector-app">
+    <section
+      aria-label={name}
+      className={
+        fullScreen && state.kind === "running"
+          ? "connector-app connector-app--full-screen"
+          : "connector-app"
+      }
+      ref={section}
+    >
       <div className="connector-app__bar">
         <p className="connector-app__label">{name} · outside content</p>
+        {fullScreen && state.kind === "running" ? (
+          <OctantButton onClick={leaveFullScreen} size="sm" type="button" variant="ghost">
+            Exit full screen
+          </OctantButton>
+        ) : null}
         {state.kind === "running" ? (
           <OctantButton
             onClick={() => stop()}
@@ -345,6 +484,8 @@ export default function ConnectorAppView(props: {
         runsInDesktopApp() ? (
           <ConnectorAppSurface
             ask={askCall}
+            clicked={clicked}
+            fullScreen={fullScreen}
             hosts={app.hosts}
             // A new ticket is a new page: the surface and its counts start over.
             key={state.page}
@@ -357,6 +498,8 @@ export default function ConnectorAppView(props: {
         ) : (
           <ConnectorAppFrame
             ask={askCall}
+            clicked={clicked}
+            fullScreen={fullScreen}
             // A new ticket is a new page: the frame and its counts start over.
             key={state.page}
             permissions={app.permissions}
@@ -440,6 +583,8 @@ function ConnectorAppSurface(props: {
     call: ConnectorAppCall,
     signal: AbortSignal,
   ) => Promise<ConnectorAppToolCallOutcome>;
+  readonly clicked: RefObject<() => boolean>;
+  readonly fullScreen: boolean;
   readonly src: string;
   readonly title: string;
   readonly hosts: ReadonlyArray<string>;
@@ -489,26 +634,44 @@ function ConnectorAppSurface(props: {
   );
   const onGone = useCallback(() => stop("The app's page went away, so it was stopped."), [stop]);
   const onLeave = useCallback(() => stopButton.current?.focus(), [stopButton]);
+  // The window forwards the person's input to the page, so it sees each click.
+  const wrapper = useRef<HTMLDivElement | null>(null);
+  const lastClick = useRef(0);
+  props.clicked.current = () =>
+    Date.now() - lastClick.current < CLICK_CURRENT_MS &&
+    wrapper.current?.contains(document.activeElement) === true;
+  const shown = props.fullScreen ? fullScreenHeight() : height;
 
   return (
-    <>
+    <div
+      onPointerDownCapture={() => {
+        lastClick.current = Date.now();
+      }}
+      ref={wrapper}
+      style={{ display: "contents" }}
+    >
       <DesktopPrototypeSurface
         attach={attach}
         captureWheel={false}
         className="connector-app__frame"
         connectorApp={{ hosts: props.hosts, permissions: props.permissions }}
-        height={height}
+        height={shown}
         onBridge={onBridge}
         onGone={onGone}
         onLeave={onLeave}
         src={props.src}
-        style={{ height }}
+        style={{ height: shown }}
         title={props.title}
         width={width}
       />
       <AppErrors errors={errors} />
-    </>
+    </div>
   );
+}
+
+/** A full-screen app fills the window below Octant's line. */
+function fullScreenHeight(): number {
+  return Math.max(UNSIZED_APP_HEIGHT, window.innerHeight - 96);
 }
 
 /**
@@ -521,6 +684,8 @@ function ConnectorAppFrame(props: {
     call: ConnectorAppCall,
     signal: AbortSignal,
   ) => Promise<ConnectorAppToolCallOutcome>;
+  readonly clicked: RefObject<() => boolean>;
+  readonly fullScreen: boolean;
   readonly src: string;
   readonly title: string;
   readonly permissions: ReadonlyArray<ConnectorAppPermission>;
@@ -553,6 +718,10 @@ function ConnectorAppFrame(props: {
     if (loads.current > 1) stop("The app opened another page, so it was stopped.");
   }, [stop]);
 
+  // A click in the frame activates this window too, and leaves the frame focused.
+  props.clicked.current = () =>
+    document.activeElement === frame.current && navigator.userActivation?.isActive === true;
+
   const allow = connectorAppAllow(props.permissions);
   return (
     <>
@@ -563,7 +732,7 @@ function ConnectorAppFrame(props: {
         referrerPolicy="no-referrer"
         sandbox={CONNECTOR_APP_SANDBOX}
         src={props.src}
-        style={{ height }}
+        style={{ height: props.fullScreen ? fullScreenHeight() : height }}
         title={props.title}
         {...(allow === undefined ? {} : { allow })}
       />

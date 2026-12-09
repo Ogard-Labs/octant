@@ -1,8 +1,14 @@
 import { relayConnectorAppCalls } from "@octant/client-runtime/connector-app-calls";
+import type { ConnectorAppSavedFile } from "@octant/contracts/connector-apps";
+import { Directory, File, Paths } from "expo-file-system";
 import { useEffect, useMemo, useRef } from "react";
-import { StyleSheet } from "react-native";
+import { Linking, Platform, Share, StyleSheet, View } from "react-native";
 import { WebView } from "react-native-webview";
-import { appResultScript, readWebViewMessage } from "./connectorAppBridge";
+import {
+  appResultScript,
+  phoneConnectorAppAnswers,
+  readWebViewMessage,
+} from "./connectorAppBridge";
 import { radii, useTheme } from "../../../design-system";
 import { connectorAppAllowsLoad, connectorAppWebViewGrants } from "./connectorApp";
 import type { ConnectorAppPageProps } from "./ConnectorAppPage";
@@ -23,19 +29,26 @@ const APP_HEIGHT = 360;
  */
 export function ConnectorAppPage(props: ConnectorAppPageProps) {
   const { colors } = useTheme();
-  const { frameOrigins, src, stop, ask } = props;
+  const { frameOrigins, src, stop, ask, askHost } = props;
   // The library's component is generic over extra props; this page adds none.
   const view = useRef<WebView<unknown> | null>(null);
   const relay = useRef<ReturnType<typeof relayConnectorAppCalls> | undefined>(undefined);
+  const touchedAt = useRef(0);
   // Stopping the page or closing the view withdraws every call still waiting.
   useEffect(() => {
     const relayed = relayConnectorAppCalls({
-      ask,
+      ask: phoneConnectorAppAnswers({
+        tool: ask,
+        host: askHost,
+        save: shareFiles,
+        touchedAt: () => touchedAt.current,
+        openURL: (url) => Linking.openURL(url),
+      }),
       post: (id, payload) => view.current?.injectJavaScript(appResultScript(id, payload)),
     });
     relay.current = relayed;
     return () => relayed.close();
-  }, [ask]);
+  }, [ask, askHost]);
   const grants = connectorAppWebViewGrants(props.permissions);
   const style = useMemo(
     () =>
@@ -50,7 +63,7 @@ export function ConnectorAppPage(props: ConnectorAppPageProps) {
       }).page,
     [colors],
   );
-  return (
+  const page = (
     <WebView
       accessibilityLabel={props.title}
       allowFileAccess={false}
@@ -94,4 +107,51 @@ export function ConnectorAppPage(props: ConnectorAppPageProps) {
       thirdPartyCookiesEnabled={false}
     />
   );
+  // A touch in the page reaches this view first, which is how a link knows the person asked.
+  return (
+    <View
+      onTouchStart={() => {
+        touchedAt.current = Date.now();
+      }}
+    >
+      {page}
+    </View>
+  );
+}
+
+/**
+ * Saves each file the person allowed where they choose. Android's share sheet
+ * drops a file address (React Native's `Share` sends only a title and text
+ * there), so Android asks for a folder through the system's own picker and
+ * writes into it; iOS hands each file to the share sheet, whose copy in the
+ * app's cache goes with the sheet.
+ */
+async function shareFiles(files: ReadonlyArray<ConnectorAppSavedFile>): Promise<boolean> {
+  const bytes = (saved: ConnectorAppSavedFile) =>
+    Uint8Array.from(atob(saved.base64), (character) => character.charCodeAt(0));
+  if (Platform.OS === "android") {
+    let folder: Directory;
+    try {
+      folder = await Directory.pickDirectoryAsync();
+    } catch {
+      // The person closed the picker: nothing was saved.
+      return false;
+    }
+    for (const saved of files) folder.createFile(saved.name, saved.mimeType).write(bytes(saved));
+    return true;
+  }
+  for (const saved of files) {
+    const file = new File(
+      Paths.cache,
+      `octant-app-${globalThis.crypto.randomUUID()}-${saved.name}`,
+    );
+    try {
+      file.create();
+      file.write(bytes(saved));
+      await Share.share({ url: file.uri, title: saved.name });
+    } finally {
+      if (file.exists) file.delete();
+    }
+  }
+  return true;
 }

@@ -7,9 +7,10 @@
 // app speaks the MCP Apps wire the way the extension's own client does: it
 // posts JSON-RPC to `window.parent` and trusts only replies whose source is
 // `window.parent`. The smoke proves the adapter answers `ui/initialize`,
-// delivers the call's input and result, refuses what is not built yet, that a
+// delivers the call's input and result, refuses what is not built, that a
 // \`tools/call\` round-trips through a fake host in the framed case (a result
-// and a refusal), and that a declared-domain fetch passes the policy while any
+// and a refusal), that a note for the model reaches that host as Octant's own
+// request kind, and that a declared-domain fetch passes the policy while any
 // other is refused.
 //
 // Run: bun apps/server/src/canvas/canvasConnectorAppBrowser.smoke.ts
@@ -70,13 +71,14 @@ var request = function (method, params) {
   var init = await request("ui/initialize", { protocolVersion: "2025-06-18", appInfo: { name: "f", version: "1" }, appCapabilities: {} });
   window.__seen.replies.initialize = init;
   window.parent.postMessage({ jsonrpc: "2.0", method: "ui/notifications/initialized" }, "*");
-  window.__seen.replies.unbuilt = await request("ui/open-link", { url: "https://example.test/" });
+  window.__seen.replies.unbuilt = await request("prompts/list", {});
   // Only a frame's parent answers; a top-level page has no host here.
   var soon = function (promise) {
     return Promise.race([promise, new Promise(function (resolve) { setTimeout(function () { resolve({ unanswered: true }); }, 2000); })]);
   };
   window.__seen.replies.call = await soon(request("tools/call", { name: "save-note", arguments: { text: "hi" } }));
   window.__seen.replies.refusedCall = await soon(request("tools/call", { name: "blocked", arguments: {} }));
+  window.__seen.replies.note = await soon(request("ui/update-model-context", { content: [{ type: "text", text: "Seat 14A" }] }));
   for (var name of ["declared", "other"]) {
     try {
       var response = await fetch(name === "declared" ? window.__declared : window.__other);
@@ -147,7 +149,9 @@ window.addEventListener("message", function (event) {
   if (event.source !== frame || !event.data || event.data.type !== "app-call") return;
   var call = JSON.parse(event.data.payload);
   window.__calls.push(call);
-  var payload = call.name === "blocked"
+  var payload = call.request !== undefined
+    ? '{"result":{},"isError":false}'
+    : call.name === "blocked"
     ? JSON.stringify({ refused: "declined" })
     : '{"result":{"content":[{"type":"text","text":"Saved ' + call.arguments.text + '"}]},"isError":false}';
   frame.postMessage({ channel: event.data.channel, type: "app-result", id: event.data.id, payload: payload }, "*");
@@ -180,6 +184,14 @@ window.addEventListener("message", function (event) {
     outcomes.hostCalls = await framed.evaluate(
       () => (window as unknown as { __calls: unknown }).__calls,
     );
+    // Escape pressed while the app's frame has the keyboard reaches only the
+    // page, which asks the host to return it inline.
+    await child.click("#out");
+    await framed.keyboard.press("Escape");
+    await framed.waitForTimeout(300);
+    outcomes.escapeCalls = await framed.evaluate(() =>
+      (window as { __calls?: ReadonlyArray<unknown> }).__calls?.slice(3),
+    );
     const top = await context.newPage();
     await top.goto(`http://127.0.0.1:${port}/app?platform=desktop`);
     outcomes.topLevel = await read(top.mainFrame());
@@ -195,9 +207,13 @@ window.addEventListener("message", function (event) {
     JSON.stringify([
       { name: "save-note", arguments: { text: "hi" } },
       { name: "blocked", arguments: {} },
+      { request: { kind: "note", text: "Seat 14A" } },
     ])
   )
     failures.push(`framed: the host saw ${hostCalls}`);
+  const escapeCalls = JSON.stringify(outcomes.escapeCalls);
+  if (escapeCalls !== JSON.stringify([{ request: { kind: "display-mode", mode: "inline" } }]))
+    failures.push(`framed: Escape in the app asked the host for ${escapeCalls}`);
   for (const where of ["framed", "topLevel"]) {
     const value = outcomes[where] as {
       notifications: ReadonlyArray<{ method: string; params: unknown }>;
@@ -231,6 +247,8 @@ window.addEventListener("message", function (event) {
         failures.push(`framed: the call's result was ${JSON.stringify(value.replies.call)}`);
       if (value.replies.refusedCall?.error === undefined)
         failures.push("framed: a refused call did not answer an error");
+      if (value.replies.note?.result === undefined)
+        failures.push(`framed: the note was answered ${JSON.stringify(value.replies.note)}`);
     }
     if (value.fetches.declared !== "allowed:200")
       failures.push(`${where}: declared fetch ${value.fetches.declared}`);

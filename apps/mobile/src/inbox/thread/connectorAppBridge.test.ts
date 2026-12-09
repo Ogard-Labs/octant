@@ -1,7 +1,16 @@
 import { readConnectorAppCall } from "@octant/client-runtime/connector-app-calls";
-import { CONNECTOR_APP_BRIDGE_CHANNEL } from "@octant/contracts/connector-apps";
-import { describe, expect, it } from "vitest";
-import { appResultScript, readWebViewMessage } from "./connectorAppBridge";
+import type { MobileRemoteTransport } from "@octant/client-runtime";
+import {
+  CONNECTOR_APP_BRIDGE_CHANNEL,
+  type ConnectorAppHostOutcome,
+} from "@octant/contracts/connector-apps";
+import { describe, expect, it, vi } from "vitest";
+import { askForConnectorAppRequest, type ConnectorAppTurn } from "./connectorApp";
+import {
+  appResultScript,
+  phoneConnectorAppAnswers,
+  readWebViewMessage,
+} from "./connectorAppBridge";
 
 const readWebViewAppCall = (pageUrl: string, message: { url: string; data: string }) =>
   readConnectorAppCall(readWebViewMessage(pageUrl, message));
@@ -58,5 +67,87 @@ describe("a connector app page's calls on the phone", () => {
         payload: '{"refused":"declined"}</script>',
       },
     ]);
+  });
+
+  it("the phone forwards an app's message, note and save requests under the same asks", async () => {
+    const sent: Array<{ path: string; body: unknown }> = [];
+    let answer: (outcome: ConnectorAppHostOutcome) => void = () => undefined;
+    const transport = {
+      authenticatedFetch: vi.fn(async (request: { path: string; body?: string }) => {
+        sent.push({ path: request.path, body: JSON.parse(request.body ?? "{}") });
+        const outcome = await new Promise<ConnectorAppHostOutcome>((resolve) => {
+          answer = resolve;
+        });
+        return Response.json(outcome);
+      }),
+    } as unknown as MobileRemoteTransport;
+    const turn: ConnectorAppTurn = {
+      transport,
+      origin: "https://computer.example",
+      mode: "code",
+      threadId: "00000000-0000-4000-8000-000000000001",
+      turnId: "operation-1",
+    };
+    const saved: Array<unknown> = [];
+    const opened: Array<string> = [];
+    let touchedAt = 0;
+    const answers = phoneConnectorAppAnswers({
+      tool: async () => ({ kind: "refused", reason: "declined" }),
+      host: (request, signal) => askForConnectorAppRequest(turn, "call-1", request, signal),
+      save: async (files) => {
+        saved.push(...files);
+        return true;
+      },
+      touchedAt: () => touchedAt,
+      openURL: async (url) => opened.push(url),
+      now: () => 10_000,
+    });
+    const signal = new AbortController().signal;
+    const ask = async (id: number, request: unknown) => {
+      const call = readConnectorAppCall(
+        readWebViewMessage(page, { url: page, data: call0(id, { request }) }),
+      );
+      if (call === undefined) throw new Error("The phone dropped the request.");
+      const pending = answers(call, signal);
+      await vi.waitFor(() => expect(sent).toHaveLength(id));
+      return pending;
+    };
+    const call0 = (id: number, payload: unknown) => call({ id, payload: JSON.stringify(payload) });
+
+    // Each goes to the computer under the call that kept the app; the computer asks.
+    const message = ask(1, { kind: "message", text: "Book it" });
+    answer({ kind: "refused", reason: "declined" });
+    expect(await message).toEqual({ kind: "refused", reason: "declined" });
+    const note = ask(2, { kind: "note", text: "Seat 14A" });
+    answer({ kind: "result", resultJson: "{}", isError: false });
+    expect(await note).toMatchObject({ kind: "result" });
+    const save = ask(3, { kind: "save-files", files: [{ name: "a.txt", text: "hi" }] });
+    // Nothing reaches the share sheet before the computer's answer.
+    expect(saved).toEqual([]);
+    answer({ kind: "files", files: [{ name: "a.txt", mimeType: "text/plain", base64: "aGk=" }] });
+    expect(await save).toMatchObject({ kind: "result" });
+    expect(saved).toEqual([{ name: "a.txt", mimeType: "text/plain", base64: "aGk=" }]);
+    expect(sent.map(({ path }) => path)).toEqual(Array(3).fill("/api/extensions/app-requests"));
+    expect(sent.map(({ body }) => body)).toEqual([
+      expect.objectContaining({
+        toolCallId: "call-1",
+        request: { kind: "message", text: "Book it" },
+      }),
+      expect.objectContaining({ request: { kind: "note", text: "Seat 14A" } }),
+      expect.objectContaining({
+        request: { kind: "save-files", files: [{ name: "a.txt", text: "hi" }] },
+      }),
+    ]);
+
+    // A link opens in the system browser only right after a touch in the app.
+    const link = { id: 4, request: { kind: "open-link", url: "https://example.test/" } } as const;
+    expect(await answers(link, signal)).toEqual({ kind: "refused", reason: "not-now" });
+    touchedAt = 9_000;
+    expect(await answers(link, signal)).toMatchObject({ kind: "result" });
+    expect(opened).toEqual(["https://example.test/"]);
+    // The phone draws an app inline only.
+    expect(
+      await answers({ id: 5, request: { kind: "display-mode", mode: "fullscreen" } }, signal),
+    ).toEqual({ kind: "result", resultJson: '{"mode":"inline"}', isError: false });
   });
 });

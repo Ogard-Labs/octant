@@ -47,3 +47,15 @@
   margin: 0;
   padding-left: var(--oct-space-4);
 }
+
+/* Full screen, granted only right after a click in the app: the app covers
+   the window with Octant's line still above it, and any card that asks
+   returns it inline. */
+.connector-app--full-screen {
+  position: fixed;
+  inset: 0;
+  z-index: var(--oct-z-overlay);
+  margin: 0;
+  padding: var(--oct-space-3);
+  background: var(--oct-bg);
+}
