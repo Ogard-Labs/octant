@@ -23,6 +23,7 @@ import type { ExternalContentIngestionResult } from "../context/externalContentI
 import { applyMigrations, MIGRATIONS } from "../persistence/migrations";
 import { openSqlite, type SqliteConnection } from "../persistence/sqlitePort";
 import {
+  connectorAppNoteConnectionOn,
   connectorAppNotesContext,
   readThreadConnectorAppNotes,
   writeThreadConnectorAppNote,
@@ -63,6 +64,9 @@ const app = {
   toolName: "forecast",
 };
 
+/** The catalog connection the app's content is recorded under. */
+const connectorSource = `sha256:${"d".repeat(64)}` as const;
+
 /** The connection the app above came from, as a note names it. */
 const connection_ = { extensionId: app.extensionId, componentId: app.componentId };
 
@@ -81,6 +85,7 @@ function requests(overrides: Partial<Deps> = {}) {
     thread: (_mode, id) => ({ id }),
     sessions: {
       appPackage: () => ({ packageId: "15000000-0000-4000-8000-000000000002" }),
+      appContentSource: async () => connectorSource,
       readResourceForApp: async () => ({ kind: "refused", reason: "connector-not-connected" }),
     },
     approvals: { request: async () => true },
@@ -182,9 +187,10 @@ describe("a connector app's requests", () => {
     // A note never asks, and each one kept marks the thread; a refused one does not.
     expect(approvals.request).not.toHaveBeenCalled();
     expect(recorded).toHaveLength(2);
+    // Under the connection it came from, as the app's call results and reads are.
     expect(recorded[0]).toMatchObject({
       threadId,
-      provenance: { origin: "external-content", sourceLabel: "mcp-app-note" },
+      provenance: { origin: "external-content", sourceLabel: "mcp-app-note", connectorSource },
     });
 
     const send = vi.fn((): Effect.Effect<void> => Effect.void);
@@ -205,6 +211,45 @@ describe("a connector app's requests", () => {
     // An empty note removes it.
     expect(await note("")).toMatchObject({ kind: "result" });
     expect(connectorAppNotesContext(connection, "code", threadId, () => false)).toEqual([]);
+  });
+
+  it("a note from an app whose package is disabled or removed for the thread is refused and marks nothing", async () => {
+    const writeNote = vi.fn(() => ({ status: "kept" as const }));
+    const { ask, recorded } = requests({
+      writeNote,
+      sessions: {
+        appPackage: () => undefined,
+        appContentSource: async () => connectorSource,
+        readResourceForApp: async () => ({ kind: "refused", reason: "connector-not-connected" }),
+      },
+    });
+    expect(await ask(host, asking({ kind: "note", text: "Seat 14A is booked." }))).toEqual({
+      kind: "refused",
+      reason: "connector-not-connected",
+    });
+    expect(writeNote).not.toHaveBeenCalled();
+    expect(recorded).toEqual([]);
+  });
+
+  it("a note from a connector disabled or uninstalled does not reach the model", () => {
+    const record = {
+      tombstoned: false,
+      pluginDesired: true,
+      componentDesired: { "mcp-notes": true },
+      current: { components: [{ id: "mcp-notes", kind: "mcp-server" }] },
+    };
+    expect(connectorAppNoteConnectionOn(record, "mcp-notes")).toBe(true);
+    for (const off of [
+      undefined,
+      { ...record, tombstoned: true },
+      { ...record, pluginDesired: false },
+      { ...record, componentDesired: { "mcp-notes": false } },
+      { ...record, componentDesired: {} },
+      { ...record, current: { components: [] } },
+      { tombstoned: false, pluginDesired: true, componentDesired: { "mcp-notes": true } },
+    ]) {
+      expect(connectorAppNoteConnectionOn(off, "mcp-notes")).toBe(false);
+    }
   });
 
   it("an app's note follows a branch or fork", () => {
@@ -291,6 +336,7 @@ describe("a connector app's requests", () => {
       },
       sessions: {
         appPackage: () => ({ packageId: "15000000-0000-4000-8000-000000000002" }),
+        appContentSource: async () => connectorSource,
         readResourceForApp: async (input) => {
           reads.push(input.maxBytes);
           const result = {

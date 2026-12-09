@@ -10,6 +10,7 @@ import {
   type ConnectorAppSavedFile,
   type ConnectorAppToolCallRefusal,
 } from "@octant/contracts/connector-apps";
+import type { ContentProvenance } from "@octant/contracts";
 import type {
   ExternalContentIngestionResult,
   RecordExternalContentIngestionInput,
@@ -81,7 +82,10 @@ export function createConnectorAppRequests(
     Parameters<typeof createConnectorAppToolCalls>[0],
     "mayDrive" | "findApp" | "thread"
   > & {
-    readonly sessions: Pick<AgentPluginMcpSessionManager, "readResourceForApp" | "appPackage">;
+    readonly sessions: Pick<
+      AgentPluginMcpSessionManager,
+      "readResourceForApp" | "appPackage" | "appContentSource"
+    >;
     readonly approvals: Pick<ExtensionToolApprovalService, "request">;
     readonly writeNote: (
       note: ConnectorAppNoteKey &
@@ -99,12 +103,35 @@ export function createConnectorAppRequests(
     if (found.kind === "refused") return found;
     const { app, thread } = found;
     const ask = request.request;
+    if (app.packageDigest === undefined) return refused("connector-not-connected");
+    const match = {
+      thread,
+      extensionId: app.extensionId,
+      componentId: app.componentId,
+      version: app.packageVersion,
+      digest: app.packageDigest,
+    };
     if (ask.kind === "note") {
       // Refused before it is recorded, so the thread is marked only by a note it keeps.
       if (Buffer.byteLength(ask.text, "utf8") > CONNECTOR_APP_NOTE_MAX_BYTES) {
         return refused("too-large");
       }
-      const recorded = ask.text.trim() === "" || markNote(deps, request.threadId, ask.text);
+      // As for a message or a save: a package disabled or removed for the
+      // thread since its app was drawn leaves no note for the model.
+      if (deps.sessions.appPackage(match) === undefined) {
+        return refused("connector-not-connected");
+      }
+      const recorded =
+        ask.text.trim() === "" ||
+        markNote(
+          deps,
+          request.threadId,
+          ask.text,
+          await deps.sessions.appContentSource({
+            extensionId: app.extensionId,
+            componentId: app.componentId,
+          }),
+        );
       if (!recorded) return refused("failed");
       const kept = deps.writeNote({
         ...request,
@@ -116,14 +143,6 @@ export function createConnectorAppRequests(
       if (kept.status !== "refused") return done;
       return refused(kept.reason === "too-large" ? "too-large" : "app-unavailable");
     }
-    if (app.packageDigest === undefined) return refused("connector-not-connected");
-    const match = {
-      thread,
-      extensionId: app.extensionId,
-      componentId: app.componentId,
-      version: app.packageVersion,
-      digest: app.packageDigest,
-    };
     if (ask.kind === "read-resource") {
       const read = await deps.sessions.readResourceForApp({
         ...match,
@@ -211,17 +230,28 @@ export function createConnectorAppRequests(
   };
 }
 
-/** A note is outside content in the thread: it is recorded before it is kept. */
+/**
+ * A note is outside content in the thread: it is recorded before it is kept,
+ * under the connection it came from, as the app's call results and reads are.
+ */
 function markNote(
   deps: Pick<Parameters<typeof createConnectorAppRequests>[0], "recordIngestion" | "uuid">,
   threadId: string,
   text: string,
+  connectorSource: ContentProvenance["connectorSource"],
 ): boolean {
+  const digest = createHash("sha256")
+    .update(connectorSource === undefined ? text : JSON.stringify([connectorSource, text]))
+    .digest("hex");
   try {
     const recorded = deps.recordIngestion({
       threadId,
-      provenance: { origin: "external-content", sourceLabel: "mcp-app-note" },
-      contentReference: `mcp-app-note-${createHash("sha256").update(text).digest("hex")}`,
+      provenance: {
+        origin: "external-content",
+        sourceLabel: "mcp-app-note",
+        ...(connectorSource === undefined ? {} : { connectorSource }),
+      },
+      contentReference: `mcp-app-note-${digest}`,
       correlationId: deps.uuid(),
       authorized: true,
     });

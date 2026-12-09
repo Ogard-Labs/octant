@@ -120,10 +120,40 @@ export function readThreadConnectorAppNotes(
 }
 
 /**
+ * Whether the connection a note came from is still installed and turned on:
+ * a note from a connector disabled or uninstalled since its app wrote it
+ * reaches no model, as one from a connection turned Off does not.
+ */
+export function connectorAppNoteConnectionOn(
+  record:
+    | {
+        readonly tombstoned: boolean;
+        readonly pluginDesired: boolean;
+        readonly componentDesired: Readonly<Record<string, boolean>>;
+        readonly current?: {
+          readonly components: ReadonlyArray<{ readonly id: string; readonly kind: string }>;
+        };
+      }
+    | undefined,
+  componentId: string,
+): boolean {
+  return (
+    record !== undefined &&
+    !record.tombstoned &&
+    record.pluginDesired &&
+    record.componentDesired[componentId] === true &&
+    record.current?.components.some(
+      (component) => component.kind === "mcp-server" && String(component.id) === componentId,
+    ) === true
+  );
+}
+
+/**
  * The thread's notes as one block for the model's next turn, framed as
  * outside content: the app wrote them, not the person. Newest first, within
- * the total; a connection whose agent access is Off sends none, and neither
- * does a note that names no connection, which could not be checked. Empty
+ * the total; a connection whose agent access is Off, or whose connector is
+ * disabled or uninstalled, sends none (`connectionOff` judges both), and
+ * neither does a note that names no connection, which could not be checked. Empty
  * when there are none.
  */
 export function connectorAppNotesContext(

@@ -909,6 +909,16 @@ export class AgentPluginMcpSessionManager {
   }
 
   /**
+   * The connection an app's outside content is recorded under, as its call
+   * results and reads are, so a note names the connector that wrote it.
+   */
+  async appContentSource(
+    target: ConnectorAccessTarget,
+  ): Promise<ContentProvenance["connectorSource"]> {
+    return await this.#connectorResultSource?.(target);
+  }
+
+  /**
    * Reads a resource of the app's own server through the live session of the
    * thread's scope that runs the package the app came from, under the tool
    * call timeout; the host never connects for an app and never asks. The

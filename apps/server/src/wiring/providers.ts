@@ -207,7 +207,10 @@ import { redactProviderRuntimeSecrets } from "../providers/secretRedactingDriver
 import { withRecordedApprovalAnswers } from "../toolEffects/recordedApprovalAnswers";
 import type { ToolEffectLedger } from "../toolEffects/toolEffectLedger";
 import { createConnectorAppRequests } from "../extensions/connectorAppRequests";
-import { writeThreadConnectorAppNote } from "../persistence/threadConnectorAppNoteStore";
+import {
+  connectorAppNoteConnectionOn,
+  writeThreadConnectorAppNote,
+} from "../persistence/threadConnectorAppNoteStore";
 import {
   connectorAppCallThread,
   createConnectorAppToolCalls,
@@ -3123,7 +3126,12 @@ export function wireProviders(deps: ProvidersDependencies) {
       bindCodeToolHost,
       agentPluginMcpSessionManager,
       connectorHistory,
-      connectorAppNoteOff: (target: ConnectorAccessTarget) => connectorAccess.turnedOff(target),
+      connectorAppNoteOff: (target: ConnectorAccessTarget) =>
+        connectorAccess.turnedOff(target) ||
+        !connectorAppNoteConnectionOn(
+          readExtensionRecord(persistence.connection, target.extensionId),
+          target.componentId,
+        ),
       githubRoutineEventSources: githubRoutineEventSources(() => mcpServerSignInHolder.current),
       chatAttachmentStore,
       chatDataDirectory,

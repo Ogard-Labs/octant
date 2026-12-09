@@ -859,7 +859,7 @@ under the same setting, because it holds the call's input and result.
   kept whatever `keepToolCallRecords` says, because the model reads it on
   every later turn; a purged or deleting thread keeps none. A turn sends the
   newest notes first, at most 64 KiB together, and none from a connection
-  whose agent access is Off; the oldest past the total stay kept but unsent.
+  whose agent access is Off or whose connector is disabled or uninstalled; the oldest past the total stay kept but unsent.
   The total keeps what every turn sends unseen small, under "a spend ceiling
   the person set holds at every level", and holds four of the largest notes. Delete and purge
   remove the notes with the apps, and a Chat branch or Code fork carries them

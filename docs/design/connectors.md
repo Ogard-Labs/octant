@@ -565,15 +565,21 @@ with the call and draws it under the tool row
     outside content, which the person's own guardrails already govern. Text
     only (structured content is kept as its JSON text), at most 16 KiB
     (`too-large`). Each call keeps one note: the next replaces it and an empty
-    one removes it. The note is kept in the host's store
+    one removes it. As for a message or a save, a note from an app whose
+    package is no longer enabled for the thread is refused
+    (`connector-not-connected`), under "Authority is checked on the host
+    before any side effect": a connector the person disabled or removed
+    writes nothing into the thread. The note is kept in the host's store
     ([Thread data: connector apps](thread-data.md#connector-apps)), records an
-    ingestion (`sourceLabel: "mcp-app-note"`) before it is kept, and every
+    ingestion (`sourceLabel: "mcp-app-note"`) under the connection it came
+    from, as the app's call results and reads do, before it is kept, and every
     later turn of the thread, on a Chat branch or Code fork too, sends the
     thread's notes as one context block framed as outside content, the apps'
     words and not the person's, newest first and at most 64 KiB of them
     together: past that the oldest notes are left out of the turn, though
     they stay kept. A note from a connection whose agent access the person
-    turned Off is not sent while it is Off, nor is one kept before notes
+    turned Off, or whose connector is disabled or uninstalled, is not sent
+    while it stays so, nor is one kept before notes
     named their connection. Both bounds keep what every later turn sends
     unseen small, under "a spend ceiling the person set holds at every
     level"; the total holds four of the largest notes.
