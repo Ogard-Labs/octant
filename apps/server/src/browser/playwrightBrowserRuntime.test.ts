@@ -969,7 +969,10 @@ describe("PlaywrightBrowserRuntime", () => {
     const finished = runtime.handOffRecording(firstId, "sign-in");
     expect(finished).toBeDefined();
     letScreencastStart();
+    const answeredFrom = Date.now();
     await starting;
+    // Answered at once, not after the 2 s a start waits for a first frame.
+    expect(Date.now() - answeredFrom).toBeLessThan(1_000);
     expect(await finished).toEqual({ status: "empty" });
     expect(session.send).toHaveBeenCalledWith("Page.stopScreencast");
     // Nothing runs on through the hand-off, so nothing is left to stop.
@@ -978,6 +981,18 @@ describe("PlaywrightBrowserRuntime", () => {
     // A frame the page paints once it is the person's is never looked at.
     recorder.frame();
     expect(recorder.looked()).toBe(0);
+  });
+
+  it("starts no screencast when the page is handed to the person before the start ran", async () => {
+    const { handedOffAsAsked, runtime, session } = await recordingHarness({
+      handOffAsAsked: true,
+    });
+    // The start was still waiting on the tab when the hand-off came.
+    expect(handedOffAsAsked).toBeDefined();
+    expect(await handedOffAsAsked).toEqual({ status: "empty" });
+    expect(session.send).not.toHaveBeenCalledWith("Page.startScreencast", expect.anything());
+    const stopped = await runtime.act(firstId, action("record-stop"), new AbortController().signal);
+    expect(stopped.recording).toEqual({ status: "empty" });
   });
 
   it("takes no frame from the recorded tab once another is in front", async () => {
@@ -1355,6 +1370,8 @@ async function recordingHarness(
     readonly checksFrames?: boolean;
     /** The screencast's start is answered only once the test lets it. */
     readonly holdScreencastStart?: boolean;
+    /** Hand the page to the person as the start is asked, before any of it ran. */
+    readonly handOffAsAsked?: boolean;
   } = {},
 ) {
   let letScreencastStart = () => {};
@@ -1450,7 +1467,11 @@ async function recordingHarness(
     },
     new AbortController().signal,
   );
-  if (options.startFrame === false || options.holdScreencastStart === true) {
+  const handedOffAsAsked =
+    options.handOffAsAsked === true ? runtime.handOffRecording(firstId, "taken-over") : undefined;
+  if (options.handOffAsAsked === true) {
+    await starting;
+  } else if (options.startFrame === false || options.holdScreencastStart === true) {
     // Registered once the screencast is asked for; the wait for a first frame follows.
     await vi.waitFor(() =>
       expect(session.send).toHaveBeenCalledWith("Page.startScreencast", expect.anything()),
@@ -1480,7 +1501,16 @@ async function recordingHarness(
       stopScreencast = listener;
     },
   };
-  return { checks, letScreencastStart, pages, recorder, runtime, session, starting };
+  return {
+    checks,
+    handedOffAsAsked,
+    letScreencastStart,
+    pages,
+    recorder,
+    runtime,
+    session,
+    starting,
+  };
 }
 
 let framesSent = 0;
