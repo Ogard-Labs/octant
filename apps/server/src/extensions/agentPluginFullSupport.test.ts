@@ -2818,13 +2818,36 @@ describe("Agent Plugin MCP session manager", () => {
     async function appServer(options: {
       readonly authorizeAppToolCall?: (call: never) => Promise<boolean>;
       readonly record?: ReturnType<typeof vi.fn>;
+      /** The app's `save-note` call waits until its request is aborted. */
+      readonly holdAppCall?: true;
     }) {
       const methods: Array<string> = [];
+      const messages: Array<{ method?: string; id?: number; params?: unknown }> = [];
       const fetchImpl = (async (_input, init) => {
         if ((init?.method ?? "GET") === "DELETE") return new Response(null, { status: 204 });
-        const body = JSON.parse(String(init?.body ?? "{}")) as { method?: string; id?: number };
+        const body = JSON.parse(String(init?.body ?? "{}")) as {
+          method?: string;
+          id?: number;
+          params?: { name?: string };
+        };
         if (body.method !== undefined) methods.push(body.method);
-        if (body.method === "notifications/initialized") return new Response(null, { status: 202 });
+        messages.push(body);
+        if (
+          body.method === "notifications/initialized" ||
+          body.method === "notifications/cancelled"
+        )
+          return new Response(null, { status: 202 });
+        if (
+          options.holdAppCall === true &&
+          body.method === "tools/call" &&
+          body.params?.name === "save-note"
+        ) {
+          return await new Promise<Response>((_resolve, reject) => {
+            init?.signal?.addEventListener("abort", () =>
+              reject(new DOMException("The operation was aborted.", "AbortError")),
+            );
+          });
+        }
         return Response.json({
           jsonrpc: "2.0",
           id: body.id,
@@ -2897,8 +2920,50 @@ describe("Agent Plugin MCP session manager", () => {
           },
           uuid: () => `app-call-${String(turns.length)}`,
         });
-      return { manager, methods, record, calls, turns };
+      return { manager, methods, messages, record, calls, turns, app };
     }
+
+    it("stopping an app's call cancels that request and keeps the thread's connector session", async () => {
+      const { manager, messages, app } = await appServer({ holdAppCall: true });
+      const [session] = manager.sessions();
+      const stop = new AbortController();
+      const pending = manager.callToolForApp({
+        windowId,
+        thread: { id: threadId } as never,
+        extensionId: app.extensionId,
+        componentId: app.componentId,
+        version: app.packageVersion,
+        digest: app.packageDigest,
+        name: "save-note",
+        inputJson: "{}",
+        signal: stop.signal,
+      });
+      await vi.waitFor(() =>
+        expect(messages.some((message) => message.method === "tools/call")).toBe(true),
+      );
+      const asked = messages.find((message) => message.method === "tools/call");
+      stop.abort();
+      expect(await pending).toMatchObject({ kind: "refused" });
+      await vi.waitFor(() =>
+        expect(messages.filter((message) => message.method === "notifications/cancelled")).toEqual([
+          expect.objectContaining({
+            params: expect.objectContaining({ requestId: asked?.id }),
+          }),
+        ]),
+      );
+      // The thread's session is the same one, and the model's next call runs on it.
+      expect(manager.sessions()).toEqual([session]);
+      const [forecast] = manager.toolDefinitions().map((definition) => definition.name);
+      const outcome = await manager.createToolExecutionPort().execute({
+        windowId,
+        thread: { id: threadId } as never,
+        name: forecast!,
+        inputJson: "{}",
+      });
+      expect(outcome.isError).not.toBe(true);
+      expect(manager.sessions()).toEqual([session]);
+      await manager.drainAll();
+    });
 
     it("an app's call is refused for a device that is not person-paired, for another thread's app, for another server's tool, and when its connector is not connected", async () => {
       const { manager, methods, calls } = await appServer({});

@@ -123,7 +123,9 @@
   vendor-specific cause. Every Streamable HTTP POST and session cleanup DELETE
   goes only to the configured address and refuses redirects, so a server cannot
   forward a request body, configured header, or session id to another address.
-  A normal JSON-RPC application refusal keeps the healthy session. Cleanup is
+  A normal JSON-RPC application refusal keeps the healthy session, and so does
+  a request the host stopped on purpose: it sends `notifications/cancelled`
+  for that request id and drops its response. Cleanup is
   best effort, bounded and idempotent; a late call from the old transport cannot
   evict a replacement session.
 
@@ -501,20 +503,29 @@ with the call and draws it under the tool row
   hub-introduced device and an agent grant are refused before the route runs.
   The host checks, in order, and refuses with the first that fails:
   `not-allowed` (a local window or a device the host's own person paired at
-  Full, that may read the thread; never an agent grant), `app-unavailable` (the step carries no kept app),
-  `connector-not-connected` (no live session of the same package version and
-  digest), `tool-not-offered-to-apps`, `input-invalid` (the tool's input
-  schema), `declined`, `timed-out`, `failed`, and `result-too-large` (a result
-  over 2 MiB less room for its wrapping).
+  Full, that may read the thread; never an agent grant), `app-unavailable`
+  (the step carries no kept app), `connector-not-connected` (no live session
+  of the same package version and digest), `tool-not-offered-to-apps`,
+  `input-invalid` (the tool's input schema), `declined`, `timed-out`,
+  `failed`, and `result-too-large` (a result over 2 MiB less room for its
+  wrapping).
 - **Approval.** A tool that marks itself read-only runs. Otherwise the call
   asks in a Plan turn, when the connector's access is Ask, in Strict, and
   below Full access; in Full access it runs. An app's call never inherits a
   thread or connector "always allow": the page's script can click for itself,
   and the host cannot tell a person's click from the page's, so it asks per
   call under the hard line "Authority is checked on the host before any side
-  effect", and asks in Plan under "Plan mode is read-only". The card, in a window
-  and on the phone, says the app asked, not the model, and offers only
+  effect", and asks in Plan under "Plan mode is read-only". The card, in a
+  window and on the phone, says the app asked, not the model, and offers only
   **Allow once** and **Decline**.
+- **Stopping.** When the app's caller stops waiting (Stop, the view closing,
+  the request withdrawn), the host sends the server MCP
+  `notifications/cancelled` for that request id alone and keeps the thread's
+  connector session for the model's calls. Over stdio the request's waiter is
+  dropped, so a reply that still comes is read and discarded; over HTTP the
+  request's own response is dropped, and every other request keeps its own.
+  No transport needs closing for it. A call the server leaves unanswered past
+  the tool timeout still retires the session, as a model's call does.
 - **Record.** Each call runs under a fresh turn id in the tool effect ledger,
   as a model call does. Its result is outside content: it records an
   ingestion (`sourceLabel: "mcp-app-call"`) and the Watcher reads it; a

@@ -890,7 +890,12 @@ export class AgentPluginMcpSessionManager {
         await rejected;
         return refused("connector-not-connected");
       }
-      if (controller.signal.aborted && !(error instanceof McpJsonRpcError)) {
+      // Stopping the app's call (Stop, its view closing, its request
+      // withdrawn) sent the server `notifications/cancelled` for that request
+      // alone, so the thread's session keeps serving the model. A call the
+      // server left unanswered past the timeout retires the session, as a
+      // model's call does: a server that stopped answering is not trusted on.
+      if (timedOut && !(error instanceof McpJsonRpcError)) {
         await this.#retireAborted(sessionKey, record);
       }
       return refused(timedOut ? "timed-out" : "failed");
