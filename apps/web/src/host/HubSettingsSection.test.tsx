@@ -404,6 +404,57 @@ describe("HubSettingsSection", () => {
     );
   });
 
+  it("on a joined spoke, saves the Projects and level a hub member's agents may act at here", async () => {
+    const user = userEvent.setup();
+    const service = "40000000-0000-4000-8000-000000000001";
+    const fixture = harness({
+      status: {
+        status: 200,
+        body: statusBody({
+          spoke: {
+            membership: "member",
+            hub: { memberId: "m-1", name: "Mac mini" },
+            grant: { items: ["roster"], actProjects: [] },
+            acceptedMemberIds: [],
+            peerReadThreads: [],
+            roster: {
+              roster: {
+                members: [{ memberId: "m-1", name: "Mac mini", role: "hub", owner: true }],
+              },
+            },
+          },
+        }),
+      },
+      "peer-thread-actions": { status: 200, body: { status: "changed" } },
+      "peer-grant-level": { status: 200, body: { status: "changed" } },
+    });
+    render(
+      <HubSettingsSection
+        hub={fixture.hub}
+        now={() => NOW}
+        pairing={fixture.pairing}
+        projectNames={new Map([[service, "Service"]])}
+      />,
+    );
+
+    const projects = await screen.findByRole("group", {
+      name: "Projects Mac mini's agents may start and steer threads in",
+    });
+    await user.click(within(projects).getByRole("checkbox", { name: "Service" }));
+    await user.click(screen.getByRole("button", { name: "Save what Mac mini's agents may do" }));
+
+    await waitFor(() =>
+      expect(fixture.calls.find((call) => call.operation === "peer-grant-level")?.body).toEqual({
+        memberId: "m-1",
+        level: "approval-gated",
+      }),
+    );
+    expect(fixture.calls.find((call) => call.operation === "peer-thread-actions")?.body).toEqual({
+      memberId: "m-1",
+      projects: [service],
+    });
+  });
+
   it("tells a computer in no hub where the delegated work switch comes from, so a search for it lands on a row", async () => {
     renderHub({ status: { status: 200, body: statusBody({}) } });
     await screen.findByRole("switch", { name: "Act as hub" });

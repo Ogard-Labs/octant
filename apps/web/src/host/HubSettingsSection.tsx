@@ -2260,6 +2260,7 @@ export function HubSettingsSection({
                           )}
                       <div className="host-settings__controls">
                         <OctantButton
+                          aria-label={`Save what ${member.name}'s agents may do`}
                           disabled={
                             busy ||
                             draftEntry === undefined ||
