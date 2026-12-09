@@ -67,6 +67,7 @@ import { MAX_THREAD_TASKS_PER_TURN } from "./threadTasks";
 import { ThreadCallTiming } from "./threadToolStepList";
 import {
   ThreadCanvasPreviewReceipt,
+  ThreadConnectorAppReceipt,
   ThreadForgeReferences,
   ThreadPublishedPage,
 } from "./threadToolSteps";
@@ -199,6 +200,8 @@ const ToolEvent = Schema.Struct({
   routine: Schema.optional(ThreadRoutineReceipt),
   /** The Canvas version the call previewed; the row draws that version. */
   canvasPreview: Schema.optional(ThreadCanvasPreviewReceipt),
+  /** The connector app the call's tool named; the row draws it under the call. */
+  connectorApp: Schema.optional(ThreadConnectorAppReceipt),
   /** Present only on a terminal state of a call whose bounds were trusted. */
   timing: Schema.optional(ThreadCallTiming),
 });

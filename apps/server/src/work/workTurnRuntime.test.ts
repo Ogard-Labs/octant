@@ -1327,7 +1327,11 @@ describe("WorkTurnRuntime", () => {
         execute: async () => ({ result: { status: "ok" }, isError: false }) as const,
       },
       onToolSteps: (steps) => stepUpdates.push(steps),
-      toolCallRecords: { observe: (event) => observed.push(event), appTool },
+      toolCallRecords: {
+        observe: (event) => observed.push(event),
+        appTool,
+        connectorApp: () => undefined,
+      },
     });
 
     expect(outcome).toEqual({ kind: "completed", response: "" });
@@ -1441,7 +1445,7 @@ describe("WorkTurnRuntime", () => {
             : ({ result: { error: "exit 1" }, isError: true } as const),
       },
       onToolSteps: (steps) => stepUpdates.push(steps),
-      toolCallRecords: { observe: () => undefined, appTool },
+      toolCallRecords: { observe: () => undefined, appTool, connectorApp: () => undefined },
       toolEffects: {
         tools: (set) => set,
         observe: () => undefined,

@@ -7,6 +7,7 @@ import { ThreadRoutineReceipt } from "./threadRoutineReceipt";
 import {
   MAX_THREAD_TOOL_STEP_SUMMARY_BYTES,
   ThreadCanvasPreviewReceipt,
+  ThreadConnectorAppReceipt,
   ThreadPublishedPage,
 } from "./threadToolSteps";
 
@@ -62,6 +63,8 @@ export const ThreadToolStep = Schema.Struct({
   routine: Schema.optional(ThreadRoutineReceipt),
   /** The Canvas version the call previewed, when it was a Canvas preview. */
   canvasPreview: Schema.optional(ThreadCanvasPreviewReceipt),
+  /** The connector app the call's tool named, kept in the host's app store. */
+  connectorApp: Schema.optional(ThreadConnectorAppReceipt),
   /** Present only on a terminal state of a call whose bounds were trusted. */
   timing: Schema.optional(ThreadCallTiming),
 });

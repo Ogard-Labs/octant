@@ -107,6 +107,17 @@ export const ThreadCanvasPreviewReceipt = Schema.Struct({
 export type ThreadCanvasPreviewReceipt = typeof ThreadCanvasPreviewReceipt.Type;
 
 /**
+ * The interactive app a connector's tool named, kept on that call's step. Only
+ * the page's SHA-256 digest is journaled: the address, page, input and result
+ * live in the host's connector-app store, which no event carries and a rebuild
+ * does not touch.
+ */
+export const ThreadConnectorAppReceipt = Schema.Struct({
+  pageDigest: Schema.String.check(Schema.isPattern(/^[0-9a-f]{64}$/)),
+});
+export type ThreadConnectorAppReceipt = typeof ThreadConnectorAppReceipt.Type;
+
+/**
  * What a tool call did to a pull request or an issue. Every write is
  * recorded. `viewed` is a read of one pull request the call named (its view,
  * diff, checks or checkout): a thread asked to assess pull requests lists

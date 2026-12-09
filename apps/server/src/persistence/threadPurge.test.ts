@@ -1,4 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
+import { connectorAppKeeper, connectorAppPageDigest } from "./threadConnectorAppStore";
 import { PROJECT_INSTRUCTIONS_AGGREGATE_TYPE } from "@octant/contracts/octant-instructions";
 import { OctantInstructionsStore } from "../octantInstructions/octantInstructionsStore";
 import {
@@ -63,7 +64,7 @@ import {
 } from "@octant/contracts/code-debug";
 import { GeneratedImageStore } from "../image/generatedImageStore";
 import { WorkAttachmentStore } from "../work/workAttachmentStore";
-import { writeChatContent } from "./chatProjection";
+import { purgeThreadContent, writeChatContent } from "./chatProjection";
 import { readThreadToolCallRecords, writeThreadToolCallPart } from "./threadToolCallRecordStore";
 import { Journal } from "./journal";
 import { applyMigrations, MIGRATIONS } from "./migrations";
@@ -623,6 +624,52 @@ describe("thread purge sweep", () => {
       .prepare(`SELECT aggregate_id FROM event_journal WHERE aggregate_type = 'thread-wakeup'`)
       .all() as ReadonlyArray<{ readonly aggregate_id: string }>;
     expect(remaining.map((row) => row.aggregate_id)).toEqual([keptWakeup]);
+  });
+
+  it("deleting or purging a thread removes its apps", async () => {
+    const harness = openHarness();
+    seedControlThread(harness);
+    seedCodeProjection(harness, threads.code.id);
+    const keep = connectorAppKeeper({
+      connection: harness.connection,
+      enabled: () => true,
+      clock: () => now,
+      redact: (text) => text,
+      namesProtectedPath: () => false,
+    });
+    const app = {
+      pageDigest: connectorAppPageDigest(threads.code.marker),
+      html: threads.code.marker,
+      extensionId: "extension-1",
+      componentId: "weather",
+      packageVersion: "1.0.0",
+      serverName: "weather",
+      toolName: "forecast",
+      resourceUri: "ui://weather/forecast",
+      domains: { connect: [], resource: [], frame: [] },
+      permissions: [],
+      inputJson: "{}",
+      resultJson: "{}",
+    };
+    keep({ mode: "code", threadId: threads.code.id, turnId: "op-1", toolCallId: "a", app });
+    keep({ mode: "code", threadId: controlThreadId, turnId: "op-1", toolCallId: "a", app });
+
+    await purgeThread(harness, "code", threads.code.id);
+
+    for (const table of ["thread_connector_app_store", "thread_connector_app_page_store"]) {
+      const remaining = harness.connection
+        .prepare(`SELECT thread_id FROM ${table}`)
+        .all() as ReadonlyArray<{ readonly thread_id: string }>;
+      expect(remaining.map((row) => row.thread_id)).toEqual([controlThreadId]);
+    }
+
+    keep({ mode: "chat", threadId: threads.chat.id, turnId: "turn-1", toolCallId: "a", app });
+    purgeThreadContent(harness.connection, threads.chat.id);
+    expect(
+      harness.connection
+        .prepare("SELECT count(*) AS apps FROM thread_connector_app_store WHERE mode = 'chat'")
+        .get(),
+    ).toEqual({ apps: 0 });
   });
 
   it("erases a purged thread's secret records and keeps another thread's", async () => {

@@ -654,6 +654,12 @@ function copyContent(
       `INSERT OR IGNORE INTO main.thread_tool_call_record_store
        SELECT * FROM octant.thread_tool_call_record_store
        WHERE thread_id IN (SELECT id FROM temp.octant_import_thread)`,
+      `INSERT OR IGNORE INTO main.thread_connector_app_page_store
+       SELECT * FROM octant.thread_connector_app_page_store
+       WHERE thread_id IN (SELECT id FROM temp.octant_import_thread)`,
+      `INSERT OR IGNORE INTO main.thread_connector_app_store
+       SELECT * FROM octant.thread_connector_app_store
+       WHERE thread_id IN (SELECT id FROM temp.octant_import_thread)`,
       `INSERT OR IGNORE INTO main.context_summary_content_store
        SELECT * FROM octant.context_summary_content_store
        WHERE subject_id IN (SELECT id FROM temp.octant_import_aggregate)`,

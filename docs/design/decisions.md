@@ -51,7 +51,7 @@ The former decision archive is history in `docs/legacy/` and has no authority.
 | [Providers](#providers)                                                               | 12        | 9       | 3            | 0                   |
 | [Context and usage](#context-and-usage)                                               | 11        | 11      | 0            | 0                   |
 | [Native harness](#native-harness)                                                     | 7         | 6       | 1            | 0                   |
-| [Extensions](#extensions)                                                             | 9         | 6       | 3            | 0                   |
+| [Extensions](#extensions)                                                             | 10        | 6       | 4            | 0                   |
 | [Authority and approvals](#authority-and-approvals)                                   | 8         | 8       | 0            | 0                   |
 | [Sandbox and confinement](#sandbox-and-confinement)                                   | 18        | 12      | 5            | 1                   |
 | [Terminals, browsers and side surfaces](#terminals-browsers-and-side-surfaces)        | 12        | 9       | 3            | 0                   |
@@ -73,7 +73,7 @@ The former decision archive is history in `docs/legacy/` and has no authority.
 | [Disposable desktops](#disposable-desktops)                                           | 4         | 1       | 3            | 0                   |
 | [Bots](#bots)                                                                         | 1         | 0       | 1            | 0                   |
 | [To-dos](#to-dos)                                                                     | 1         | 1       | 0            | 0                   |
-| **All areas**                                                                         | **337**   | **235** | **99**       | **3**               |
+| **All areas**                                                                         | **338**   | **235** | **100**      | **3**               |
 
 ## Principles and hard lines
 
@@ -2122,6 +2122,22 @@ Not built yet:
 - Automatic routine occurrences, durable catch-up, gap and loop composition, and live acceptance in the GitHub Actions reader: not built in that reader.
 
 Status: Partly built. Since: 2026-10-20 (Connectors); 2026-11-01 (Claude and Codex tools). Detail: [Architecture: Connectors and the Connectors catalog](connectors.md#connectors-and-user-added-mcp-servers); [DESIGN.md: Settings page](../../DESIGN.md#settings-page).
+
+### Connector apps
+
+A connector's tool that names an interactive app (a `ui://` page of the MCP Apps extension) keeps that app with its call, so it can be drawn under the tool row in Chat, Work and Code.
+
+- The page is read only from an address a listed tool named, of type `text/html;profile=mcp-app`, at most 5 MiB, inside the call's timeout; it is its own page kind and never passes the HTML import (maintainer decision, 2026-12-07).
+- The journal carries only the page digest on the step; the page, input and result live in the host's store under the tool-call records setting. An input over 512 KiB or a result over 2 MiB is left out alone and the app kept; a thread's apps hold at most 64 MiB together, and past that its oldest calls lose their apps.
+- Reading the page marks the thread as outside content; a refused ingestion keeps no app.
+- A Chat branch and a Code fork carry the apps of the calls they carry (maintainer decision, 2026-12-07); delete and purge remove them; host import copies them.
+
+Not built yet:
+
+- Drawing the app under its tool row, its declared domains and permissions, and the client's MCP Apps capability: the page kind and frame are built next.
+- An app's own tool calls and its other requests (messages, notes, links, saves, full screen, resource reads).
+
+Status: Partly built. Since: 2026-12-07. Detail: [Connector apps](connectors.md#connector-apps); [Thread data: connector apps](thread-data.md#connector-apps).
 
 ### Computer use and device tools
 

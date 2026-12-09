@@ -808,3 +808,45 @@ an agent ran and got back (maintainer request, 2026-11-12).
   so the row opens the record like any other (maintainer decision,
   2026-11-13). A runtime that announces its own calls gets no second row for
   a tool Octant ran for it.
+
+### Connector apps
+
+The interactive app a connector's tool named
+([Connector apps](connectors.md#connector-apps)) is kept beside the call
+under the same setting, because it holds the call's input and result.
+
+- **Where.** In the host database, never the journal. The tool step carries
+  only `connectorApp: { pageDigest }`, the page's SHA-256, on Chat, Work and
+  Code steps alike; older journals decode unchanged and no event is added.
+  `thread_connector_app_store` holds one row per call, keyed by mode, thread,
+  turn (a Chat attempt id, a Work turn's request id, or a Code operation id)
+  and tool call id, with the input and result, which parts were left out, the
+  extension, component, version, server and tool names, the `ui://` address,
+  and the declared domains and permissions.
+  `thread_connector_app_page_store` keeps each page once per thread by its
+  digest, however many calls draw it. A rebuild touches neither.
+- **When kept.** The call succeeded and its result is not marked as an error, its tool names an app, the page was read
+  inside the call's timeout, its ingestion was recorded, and
+  `keepToolCallRecords` is on, read at each write. Input and result are
+  redacted as records are. When the call's whole input names a protected
+  secret file, or cannot be judged, the result is left out as a record's
+  output is withheld, whatever redaction would have found.
+- **Bounds.** A page over 5 MiB keeps no app and the step no receipt. An input
+  over 512 KiB or a result over 2 MiB keeps the app and leaves out only that
+  part, stored as null and marked left out (maintainer decision, 2026-12-07). So
+  page, adapter, input and result fit the page size the remote gateway carries
+  to a paired device. A thread's apps hold at most 64 MiB together, counting
+  each page once and every kept input and result; past that the thread's
+  oldest calls lose their apps, and a page goes with the last call that draws
+  it, so the newest apps stay drawn. The call being kept is never dropped for
+  itself. Rationale: distinct pages and results would otherwise grow one
+  thread's store without limit, and 64 MiB holds eight of the largest apps.
+  Like the records' 16 MiB total, it protects no hard line and refuses
+  nothing a person or agent does: it is fixed because it sizes stored data.
+- **Data rights.** Deleting a Chat thread and purging any thread remove its
+  apps and the pages they use. Host import copies them with the thread. A
+  Chat branch carries each carried attempt's app rows under the branch's new
+  attempt ids, with the tool rows that draw an app; a Code fork carries the
+  rows of the source's turns through the fork point under the same operation
+  ids (maintainer decision, 2026-12-07). Export carries the step's receipt
+  only.

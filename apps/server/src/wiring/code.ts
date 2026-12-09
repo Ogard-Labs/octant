@@ -1,4 +1,6 @@
 import { isRecognisedGithubHost } from "@octant/domain/github-remote-identity";
+import { codeThreadTurns } from "../code/codeForkPoint";
+import { copyThreadConnectorApps } from "../persistence/threadConnectorAppStore";
 import { projectReportsReader } from "../code/projectReports";
 import type { HubActScopeSlot } from "../hub/hubActScope";
 import { createXcodeDerivedData } from "../apple/xcodeDerivedData";
@@ -1788,6 +1790,26 @@ export function wireCode(deps: CodeDependencies) {
           // read now, through the same selector its first turn uses.
           forkConversation: ({ source, throughOperationId }) =>
             selectCodeConversation(source.id, { purpose: "fork", throughOperationId }),
+          forkConnectorApps: ({ sourceThreadId, forkThreadId, throughOperationId }) => {
+            const turns = codeThreadTurns(
+              (page) => codeBoardEventStore.conversation(page),
+              sourceThreadId,
+            );
+            const through = turns?.findIndex(
+              (turn) => String(turn.operationId) === throughOperationId,
+            );
+            if (turns === undefined || through === undefined || through === -1) return;
+            copyThreadConnectorApps(persistence.connection, {
+              mode: "code",
+              fromThreadId: String(sourceThreadId),
+              toThreadId: String(forkThreadId),
+              // A fork keeps the operation ids its carried calls were made under.
+              turns: turns.slice(0, through + 1).map((turn) => ({
+                from: String(turn.operationId),
+                to: String(turn.operationId),
+              })),
+            });
+          },
           recordExternalContentIngestion: (input) => externalContentIngestionStore.record(input),
           // The runtime owns the journal a merge is recorded in and the turns
           // that carry it.

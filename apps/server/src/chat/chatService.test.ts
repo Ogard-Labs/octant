@@ -1,4 +1,9 @@
 import { storedUsageLimitDefaultRecords, UsageLimitDefaults } from "../usage/usageLimitDefaults";
+import {
+  connectorAppKeeper,
+  connectorAppPageDigest,
+  readThreadConnectorApp,
+} from "../persistence/threadConnectorAppStore";
 import { HOST_DRAINING_REFUSAL, HostDrain } from "../hostDrain";
 import { createPersonMemoryAccess } from "../personMemory/personMemoryAccess";
 import { videoOfferDecisionRules } from "../video/videoOfferDecisionRules";
@@ -11549,6 +11554,84 @@ describe("ChatService", () => {
           prompt: "Branch follow-up",
         }),
       ).resolves.toMatchObject({ kind: "turn-created" });
+    });
+
+    it("a branch keeps the apps of the calls it carries", async () => {
+      const { service, persistence } = openFixture();
+      const created = await service.execute({
+        kind: "create-chat-thread",
+        hostId: "local",
+        title: "Source",
+      });
+      if (created.kind !== "thread-created") throw new Error("Expected thread-created result.");
+      const first = await service.execute({
+        kind: "send-chat-turn",
+        threadId: created.thread.id,
+        expectedVersion: service.read(created.thread.id).thread.version,
+        prompt: "Carried question",
+      });
+      if (first.kind !== "turn-created") throw new Error("Expected turn-created result.");
+      await service.execute({
+        kind: "send-chat-turn",
+        threadId: created.thread.id,
+        expectedVersion: service.read(created.thread.id).thread.version,
+        prompt: "Later question",
+      });
+      const source = service.read(created.thread.id);
+      const keep = connectorAppKeeper({
+        connection: persistence.connection,
+        enabled: () => true,
+        clock: () => "2026-12-09T12:00:00.000Z",
+        redact: (text) => text,
+        namesProtectedPath: () => false,
+      });
+      const [carriedAttempt] = source.turns[0]!.attempts;
+      const [laterAttempt] = source.turns[1]!.attempts;
+      for (const attempt of [carriedAttempt!, laterAttempt!]) {
+        keep({
+          mode: "chat",
+          threadId: String(created.thread.id),
+          turnId: String(attempt.id),
+          toolCallId: "call-1",
+          app: {
+            pageDigest: connectorAppPageDigest("<p>app</p>"),
+            html: "<p>app</p>",
+            extensionId: "extension-1",
+            componentId: "weather",
+            packageVersion: "1.0.0",
+            serverName: "weather",
+            toolName: "forecast",
+            resourceUri: "ui://weather/forecast",
+            domains: { connect: [], resource: [], frame: [] },
+            permissions: [],
+            inputJson: "{}",
+            resultJson: "{}",
+          },
+        });
+      }
+
+      const branched = await service.execute({
+        kind: "branch-chat-thread",
+        threadId: created.thread.id,
+        expectedVersion: source.thread.version,
+        turnId: first.turn.id,
+        title: "Branch",
+      });
+      if (branched.kind !== "thread-created") throw new Error("Expected thread-created result.");
+      const branchAttempt = service.read(branched.thread.id).turns[0]!.attempts[0]!;
+      expect(
+        readThreadConnectorApp(persistence.connection, {
+          mode: "chat",
+          threadId: String(branched.thread.id),
+          turnId: String(branchAttempt.id),
+          toolCallId: "call-1",
+        }),
+      ).toMatchObject({ html: "<p>app</p>", serverName: "weather" });
+      expect(
+        persistence.connection
+          .prepare("SELECT count(*) AS apps FROM thread_connector_app_store WHERE thread_id = ?")
+          .get(String(branched.thread.id)),
+      ).toEqual({ apps: 1 });
     });
 
     it("refuses a stale branch without creating a thread", async () => {

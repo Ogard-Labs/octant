@@ -1,4 +1,8 @@
 import { projectConversationId } from "../code/projectConversationBinding";
+import { connectorAppKeeper } from "../persistence/threadConnectorAppStore";
+import { redactHostSecrets } from "../process/secretRedaction";
+import { isProtectedSecretPath } from "../process/secretGuard";
+import { textNamesProtectedPath } from "../threadToolCallRecorder";
 import { cleanedUpWorktreeOf } from "../code/cleanedUpWorktrees";
 import { decodeBrowserThreadId, type ProjectId } from "@octant/contracts";
 import { ownPullRequestsFromHistory } from "../code/codeThreadMetadataService";
@@ -1766,6 +1770,17 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
             persistence.readShellSettings()?.settings ?? defaultShellSettings(),
             turn,
           ),
+        // The host setting, read at each write: an app holds its call's input and result.
+        keepConnectorApp: connectorAppKeeper({
+          connection: persistence.connection,
+          enabled: () =>
+            (persistence.readShellSettings()?.settings ?? defaultShellSettings())
+              .keepToolCallRecords,
+          clock: () => new Date().toISOString(),
+          redact: redactHostSecrets,
+          namesProtectedPath: (text) =>
+            textNamesProtectedPath(text, (path) => isProtectedSecretPath(path)),
+        }),
         toolStepLimit: (fullAccess) =>
           threadToolStepLimit({
             fullAccess,

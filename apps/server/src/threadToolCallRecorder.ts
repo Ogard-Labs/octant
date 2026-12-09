@@ -1,10 +1,15 @@
 import {
   MAX_TOOL_CALL_CONTENT_EVENT_CHARACTERS,
   type ProviderRuntimeEvent,
+  type ThreadConnectorAppReceipt,
   type ThreadToolCallRecordMode,
 } from "@octant/contracts";
 import type { SqliteConnection } from "./persistence/sqlitePort";
 import { writeThreadToolCallPart } from "./persistence/threadToolCallRecordStore";
+import {
+  connectorAppKeeper,
+  type ConnectorAppCapture,
+} from "./persistence/threadConnectorAppStore";
 import { isProtectedSecretPath } from "./process/secretGuard";
 import { redactHostSecrets } from "./process/secretRedaction";
 
@@ -19,6 +24,14 @@ export interface ThreadToolCallRecorder {
     readonly inputJson: string;
     readonly resultJson: string;
   }) => void;
+  /**
+   * Keeps the app a connector call's tool named, when records are kept, and
+   * answers the receipt its step carries.
+   */
+  readonly connectorApp: (call: {
+    readonly toolCallId: string;
+    readonly app: ConnectorAppCapture;
+  }) => ThreadConnectorAppReceipt | undefined;
 }
 
 export type ThreadToolCallRecorders = (turn: {
@@ -148,6 +161,13 @@ export function threadToolCallRecorders(options: {
   const namesProtectedPath =
     options.namesProtectedPath ??
     ((text: string) => textNamesProtectedPath(text, (path) => isProtectedSecretPath(path)));
+  const keepConnectorApp = connectorAppKeeper({
+    connection: options.connection,
+    enabled: options.enabled,
+    clock: options.clock,
+    redact: redactHostSecrets,
+    namesProtectedPath,
+  });
   return (turn) => {
     // `tool-call-content` names only the call; its start named the tool.
     const toolNames = new Map<string, string>();
@@ -228,6 +248,14 @@ export function threadToolCallRecorders(options: {
         write({ toolCallId: call.toolCallId, part: "input", ...bounded(call.inputJson) });
         write({ toolCallId: call.toolCallId, part: "output", ...bounded(call.resultJson) });
       },
+      connectorApp: (call) =>
+        keepConnectorApp({
+          mode: turn.mode,
+          threadId: turn.threadId,
+          turnId: turn.turnId,
+          toolCallId: call.toolCallId,
+          app: call.app,
+        }),
     };
   };
 }

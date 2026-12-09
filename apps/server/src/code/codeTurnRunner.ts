@@ -1,4 +1,5 @@
 import { beginSandboxTurn } from "../process/sandboxRuntimePolicy";
+import type { ConnectorAppCapture } from "../persistence/threadConnectorAppStore";
 import type { ProviderServerPlacement } from "@octant/provider-sdk/driver";
 import type { Questionnaire } from "@octant/contracts";
 import type { StalledTurnScope } from "../providers/turnBudget";
@@ -20,6 +21,7 @@ import {
   type ThreadForgeReference,
   type ThreadPublishedPage,
   type ThreadCanvasPreviewReceipt,
+  type ThreadConnectorAppReceipt,
   type ThreadRoutineReceipt,
   type ToolOutsideContentMark,
   type TurnLoopNotice,
@@ -232,6 +234,8 @@ export interface CodeTurnEvent {
   readonly routine?: ThreadRoutineReceipt;
   /** The Canvas version the finished call previewed. */
   readonly canvasPreview?: ThreadCanvasPreviewReceipt;
+  /** The connector app the finished call's tool named. */
+  readonly connectorApp?: ThreadConnectorAppReceipt;
   /**
    * The host-measured execute interval for an app-managed call that ended.
    * Bounds come from the recorded call itself — the interval immediately
@@ -299,6 +303,11 @@ export interface CodeTurnRunnerInput {
    * whether the turn it cut off left a call nobody saw finish.
    */
   readonly toolEffects?: TurnToolEffects;
+  /** Keeps a connector call's app and answers the receipt its step carries. */
+  readonly keepConnectorApp?: (call: {
+    readonly toolCallId: string;
+    readonly app: ConnectorAppCapture;
+  }) => ThreadConnectorAppReceipt | undefined;
   /**
    * What this turn sends inside its prompt and what the session already held,
    * counted for the window of a runtime that reports no categories.
@@ -1021,6 +1030,15 @@ export class CodeTurnRunner {
                       isError: answer.isError,
                       ...(execution.images === undefined ? {} : { images: execution.images }),
                     });
+                    // Only the digest reaches the journal; the app itself is
+                    // kept beside the call, under the records setting.
+                    const connectorApp =
+                      answer.isError || execution.connectorApp === undefined
+                        ? undefined
+                        : input.keepConnectorApp?.({
+                            toolCallId: sanitizedEvent.requestId,
+                            app: execution.connectorApp,
+                          });
                     yield* input.persistEvent({
                       ...normalized,
                       occurredAt: clock() as ProviderRuntimeEvent["occurredAt"],
@@ -1034,6 +1052,7 @@ export class CodeTurnRunner {
                       ...(answer.isError || execution.canvasPreview === undefined
                         ? {}
                         : { canvasPreview: execution.canvasPreview }),
+                      ...(answer.isError || connectorApp === undefined ? {} : { connectorApp }),
                       ...(appToolCallTiming === undefined ? {} : { callTiming: appToolCallTiming }),
                       // A refused call carries a mark only when it reached
                       // for a protected secret, which its row then shows.
