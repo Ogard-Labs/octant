@@ -6933,7 +6933,13 @@ async function finishRecording(
   if (result.status !== "recorded") return result;
   return {
     status: "recorded",
-    dataUrl: `data:video/webm;base64,${Buffer.from(result.bytes).toString("base64")}`,
+    // A view over the encoder's bytes, not a copy: a copy here held another
+    // 200 MiB in the main process, beside the video and its base64 string.
+    dataUrl: `data:video/webm;base64,${Buffer.from(
+      result.bytes.buffer,
+      result.bytes.byteOffset,
+      result.bytes.byteLength,
+    ).toString("base64")}`,
     frames: result.frames,
     durationMs: result.durationMs,
     ...(result.truncated === undefined ? {} : { truncated: result.truncated }),
