@@ -151,6 +151,12 @@ describe("the shell's edges and gaps", () => {
     // gives a border back.
     expect(button).not.toMatch(/margin/);
     expect(source("ui/shadcn/button.tsx")).toMatch(/rail:\s*"[^"]*border-0/);
+    // The focus edge follows the button's corner, not the face's: with a
+    // square rail button it drew square corners round a rounded face (seen
+    // in a render, 2026-12-09). The variant's corner is the face's token.
+    expect(source("ui/shadcn/button.tsx")).toMatch(/rail:\s*"[^"]*\brounded-xl\b/);
+    expect(source("styles/tailwind.css")).toMatch(/--radius-xl:\s*var\(--oct-radius-md\);/);
+    expect(rule(shell, ".sidebar-rail__face")).toContain("border-radius: var(--oct-radius-md);");
     // The scrolling column starts 8px inside the window row and gives those
     // 8px back, so the first face stands 4px under the row (y 38) and its
     // badge is clear of the edge the column fades at.

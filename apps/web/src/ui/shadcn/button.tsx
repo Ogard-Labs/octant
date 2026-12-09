@@ -56,7 +56,9 @@ const buttonVariants = cva(
         // An icon rail entry: bare, and without the recipe's transparent 1px
         // border, so the button is its face and the 2px the rail's stylesheet
         // stands round it, and needs no negative margin to give the border back.
-        rail: "h-auto rounded-none border-0 p-0 text-foreground",
+        // Its corner is the face's, because the keyboard's focus edge follows
+        // the button: square, it drew square corners round a rounded face.
+        rail: "h-auto rounded-xl border-0 p-0 text-foreground",
         // A small outlined chip that suggests something to type or pick: a
         // suggestion chip. Quiet until hovered, so a row of them reads as a
         // set rather than a row of calls to action.
