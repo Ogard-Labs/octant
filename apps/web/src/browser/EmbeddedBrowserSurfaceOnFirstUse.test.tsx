@@ -4,10 +4,12 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 const chunk = vi.hoisted(() => ({ available: false }));
 
+// The module's export throws while the chunk is unavailable, so the lazy load
+// itself rejects; React keeps that rejection, and only a new load recovers.
 vi.mock("./EmbeddedBrowserSurface", () => ({
-  EmbeddedBrowserSurface: () => {
+  get EmbeddedBrowserSurface() {
     if (!chunk.available) throw new Error("chunk unavailable");
-    return <div>Embedded page</div>;
+    return () => <div>Embedded page</div>;
   },
 }));
 

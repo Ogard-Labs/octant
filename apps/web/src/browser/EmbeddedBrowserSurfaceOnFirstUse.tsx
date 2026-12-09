@@ -5,14 +5,17 @@ import { OctantButton } from "../ui/base/OctantButton";
 
 type EmbeddedBrowserSurfaceProps = ComponentProps<typeof EmbeddedBrowserSurface>;
 
-// A fresh lazy component per attempt: React keeps a failed import's rejection,
-// so Retry needs a new one to fetch the chunk again.
+// React keeps a failed import's rejection inside its lazy component, so Retry
+// replaces it with a new one. One lazy component is shared until then, so a
+// remount after the chunk has loaded shows the page at once, with no empty
+// frame while Suspense resolves it again.
 const loadSurface = () =>
   lazy(() =>
     import("./EmbeddedBrowserSurface").then((module) => ({
       default: module.EmbeddedBrowserSurface,
     })),
   );
+let Surface = loadSurface();
 
 class SurfaceLoadBoundary extends Component<
   { readonly children: ReactNode; readonly onRetry: () => void },
@@ -45,12 +48,14 @@ class SurfaceLoadBoundary extends Component<
  * slot with Retry, so the surrounding pane keeps working.
  */
 export function EmbeddedBrowserSurfaceOnFirstUse(props: EmbeddedBrowserSurfaceProps) {
-  const [attempt, setAttempt] = useState(() => ({ count: 0, Surface: loadSurface() }));
-  const { Surface } = attempt;
+  const [attempt, setAttempt] = useState(0);
   return (
     <SurfaceLoadBoundary
-      key={attempt.count}
-      onRetry={() => setAttempt((last) => ({ count: last.count + 1, Surface: loadSurface() }))}
+      key={attempt}
+      onRetry={() => {
+        Surface = loadSurface();
+        setAttempt((last) => last + 1);
+      }}
     >
       <Suspense fallback={null}>
         <Surface {...props} />
