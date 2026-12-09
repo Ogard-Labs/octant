@@ -495,10 +495,13 @@ with the call and draws it under the tool row
   and the phone as above. The surface asks
   `POST /api/extensions/app-tool-calls`
   `{ mode, threadId, turnId, toolCallId, name, inputJson }`, which the remote
-  gateway forwards as it forwards `connector-app-run`. The host checks, in
-  order, and refuses with the first that fails: `not-allowed` (a local window
-  or a device the host's own person paired, that may read the thread; never an
-  agent grant), `app-unavailable` (the step carries no kept app),
+  gateway forwards as it forwards `connector-app-run`. Unlike that read, the
+  call can change things through its connector, so it carries no catalogued
+  remote action: a device paired at Approve and steer or Read only, a
+  hub-introduced device and an agent grant are refused before the route runs.
+  The host checks, in order, and refuses with the first that fails:
+  `not-allowed` (a local window or a device the host's own person paired at
+  Full, that may read the thread; never an agent grant), `app-unavailable` (the step carries no kept app),
   `connector-not-connected` (no live session of the same package version and
   digest), `tool-not-offered-to-apps`, `input-invalid` (the tool's input
   schema), `declined`, `timed-out`, `failed`, and `result-too-large` (a result
