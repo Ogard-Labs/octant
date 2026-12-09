@@ -2,7 +2,6 @@ import {
   ActorId,
   AggregateId,
   AggregateVersion,
-  CodeOperationEventFrame,
   MAX_CODE_CONVERSATION_PAGE_SIZE,
   MAX_CODE_CONVERSATION_ASSISTANT_PARTS,
   MAX_CODE_CONVERSATION_TURN_STEPS,
@@ -11,7 +10,6 @@ import {
   EventActor,
   EventId,
   UtcTimestamp,
-  decodeCodeOperationEventFrame,
   decodeCodeConversationPage,
   decodeCodeConversationWindow,
   decodeCodeConversationWindowRequest,
@@ -40,6 +38,10 @@ import {
   type ProviderResumeCursor,
   type ProviderSessionId,
 } from "@octant/contracts";
+import {
+  CodeOperationEventFrame,
+  decodeCodeOperationEventFrame,
+} from "@octant/contracts/code-operation-events";
 import type {
   AgentResultSteered,
   HelperQuestionSteered,
@@ -1287,6 +1289,34 @@ export class CodeOperationEventStore {
       };
     } catch {
       return { status: "rebuild-required" };
+    }
+  }
+
+  /**
+   * The operation of the thread's newest turn, read from its newest
+   * `conversation-turn-started` row alone, so a thread too long for
+   * {@link historyForThread} still finds the turn a restart cut off.
+   */
+  latestTurnOperation(threadIdInput: CodeThreadId): CodeOperationId | undefined {
+    try {
+      const threadId = decodeCodeThreadId(threadIdInput);
+      const [envelope] = this.#journal.latestThreadEvents({
+        aggregateType: "code-operation",
+        threadId: String(threadId),
+        kind: "conversation-turn-started",
+        limit: 1,
+      });
+      if (
+        envelope === undefined ||
+        envelope.eventName !== CODE_OPERATION_EVENT_RECORDED ||
+        envelope.eventVersion !== 1
+      ) {
+        return undefined;
+      }
+      const frame = decodeCodeOperationEventFrame(envelope.payload);
+      return String(frame.threadId) === String(threadId) ? frame.operationId : undefined;
+    } catch {
+      return undefined;
     }
   }
 

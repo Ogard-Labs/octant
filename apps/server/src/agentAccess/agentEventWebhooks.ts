@@ -4,7 +4,12 @@ import { request } from "node:https";
 import { isIP } from "node:net";
 import { setTimeout as pause } from "node:timers/promises";
 import { isPrivateAddress, onThisComputerOrNetwork } from "@octant/host-runtime";
-import type { AgentMilestoneEvents, JsonObject, MilestoneFilter } from "./agentMilestoneEvents";
+import {
+  filterBinding,
+  type AgentMilestoneEvents,
+  type JsonObject,
+  type MilestoneFilter,
+} from "./agentMilestoneEvents";
 
 const MAX_SUBSCRIPTIONS = 64;
 const MAX_PER_GRANT = 8;
@@ -35,6 +40,8 @@ interface Subscription extends Omit<WebhookSubscription, "delivery"> {
   secret: Buffer;
   previousSecret?: { readonly key: Buffer; readonly until: number };
   sequence: number;
+  /** Event ids already delivered, so a fact later rows repeat is posted once. */
+  readonly seen: Set<string>;
   expires: number;
   busy: boolean;
   unsubscribe: () => void;
@@ -115,11 +122,15 @@ function subscriptionId(filter: MilestoneFilter, url: URL): string {
   return (
     "sub_" +
     createHash("sha256")
-      .update(
-        JSON.stringify([filter.grantId, url.href, filter.name, { threadId: filter.threadId }]),
-      )
+      .update(JSON.stringify([filter.grantId, url.href, filter.name, webhookBinding(filter)]))
       .digest("base64url")
   );
+}
+
+/** A subscription to one thread keeps the id it had before a filter could name several. */
+function webhookBinding(filter: MilestoneFilter): JsonObject {
+  const binding = filterBinding(filter);
+  return typeof binding === "string" ? { threadId: binding } : binding;
 }
 
 export class AgentEventWebhooks {
@@ -210,6 +221,7 @@ export class AgentEventWebhooks {
       stop,
       secret: input.delivery.secret,
       sequence: position.sequence,
+      seen: new Set(),
       expires: now + ttl,
       busy: false,
       unsubscribe: () => {},
@@ -307,8 +319,12 @@ export class AgentEventWebhooks {
     }
     subscription.busy = true;
     try {
-      const batch = this.#events.batch(subscription.filter, subscription.sequence, 1);
-      const entry = batch.entries[0];
+      const batch = this.#events.batch(
+        subscription.filter,
+        subscription.sequence,
+        1,
+        subscription.seen,
+      );
       if (batch.truncated) {
         await this.#deliver(
           subscription,
@@ -318,8 +334,9 @@ export class AgentEventWebhooks {
           },
           messageId("gap"),
         );
-      } else if (entry !== undefined) {
-        // Keep the previous watermark until this delivery is acknowledged or abandoned.
+      }
+      // Keep the previous watermark until each delivery is acknowledged or abandoned.
+      for (const entry of batch.entries) {
         const id = subscription.compatibility ? entry.event.eventId : messageId("event");
         await this.#deliver(
           subscription,

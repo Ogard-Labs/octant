@@ -82,7 +82,6 @@ import {
   CodeConversationPage,
   CodeConversationWindow,
   type CodeConversationWindowRequest,
-  CodeOperationStreamFrame,
   type CodeOperationId,
   CodeOperationResult,
   CodeTerminalInspection,
@@ -113,6 +112,7 @@ import {
   CodeTranscriptSearch,
   APPROVAL_ANSWERS_READ,
 } from "@octant/contracts";
+import type { CodeOperationStreamFrame } from "@octant/contracts/code-operation-events";
 import {
   CodeLanguageApprovalResult,
   CodeLanguageDocumentResult,
@@ -1591,6 +1591,15 @@ async function* parseOperationNdjsonFrames(
     }
   }
   if (response.body === null) return;
+  // The event schemas load with the first operation stream, not with the
+  // window: the renderer's first load does not need them.
+  let events: typeof import("@octant/contracts/code-operation-events");
+  try {
+    events = await import("@octant/contracts/code-operation-events");
+  } catch (error) {
+    await response.body.cancel().catch(() => undefined);
+    throw error;
+  }
   const reader = response.body.getReader();
   const decoder = new TextDecoder();
   let buffer = "";
@@ -1601,7 +1610,7 @@ async function* parseOperationNdjsonFrames(
     if (utf8ByteLength(line) > MAX_CODE_NDJSON_LINE_BYTES) throw malformedResponse();
     let frame: CodeOperationStreamFrame;
     try {
-      frame = decodeHostAnswer(CodeOperationStreamFrame)(JSON.parse(line));
+      frame = decodeHostAnswer(events.CodeOperationStreamFrame)(JSON.parse(line));
     } catch {
       throw malformedResponse();
     }

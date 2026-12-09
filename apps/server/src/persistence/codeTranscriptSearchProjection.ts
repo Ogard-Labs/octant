@@ -1,5 +1,4 @@
 import {
-  decodeCodeOperationEventFrame,
   decodeCodeOperationId,
   decodeCodeThreadId,
   MAX_CHAT_TRANSCRIPT_SEARCH_HITS,
@@ -9,6 +8,7 @@ import {
   type CodeThreadId,
   type EventEnvelope,
 } from "@octant/contracts";
+import { decodeCodeOperationEventFrame } from "@octant/contracts/code-operation-events";
 import { threadMessageSteeredFrom } from "../messageQueue/threadMessageSteeredRecord";
 import type { Projection } from "./projection";
 import type { SqliteConnection, SqliteStatement } from "./sqlitePort";

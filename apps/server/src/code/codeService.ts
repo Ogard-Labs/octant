@@ -147,7 +147,6 @@ import {
   type CoordinatorWorkerChoice,
   type CodeThreadView,
   type CodeOperationEventFrame,
-  decodeCodeOperationEventFrame,
   type Project,
   type EventEnvelope,
   type EventActor,
@@ -170,6 +169,7 @@ import {
   type WindowsTerminalShell,
   type CodeRuntimeWorkId,
 } from "@octant/contracts";
+import { decodeCodeOperationEventFrame } from "@octant/contracts/code-operation-events";
 import type {
   AgentProfile,
   AgentProfileId,

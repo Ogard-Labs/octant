@@ -10,12 +10,12 @@ import {
 import { decodeProjectId } from "@octant/contracts/projects";
 import { ThreadPurgeTombstone } from "@octant/contracts/thread-retention";
 import {
-  decodeCodeOperationEvent,
   decodeCodeOperationId,
   decodeCodeThreadId,
   decodeEventActor,
   decodeWindowId,
 } from "@octant/contracts";
+import { decodeCodeOperationEvent } from "@octant/contracts/code-operation-events";
 import { decodeProviderInstanceId, decodeProviderModelId } from "@octant/contracts/providers";
 import {
   assembleHostExportBundle,

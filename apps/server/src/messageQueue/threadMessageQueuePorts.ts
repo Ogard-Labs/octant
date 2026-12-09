@@ -2,7 +2,6 @@ import { createHash } from "node:crypto";
 import {
   decodeChatThreadId,
   decodeCodeOperationCommand,
-  decodeCodeOperationEventFrame,
   type CodeOperationEventFrame,
   decodeCodeThreadId,
   decodeWorkThreadId,
@@ -19,6 +18,7 @@ import {
   type WorkTurnLookupResult,
   type WorkTurnState,
 } from "@octant/contracts";
+import { decodeCodeOperationEventFrame } from "@octant/contracts/code-operation-events";
 import {
   activeChatTurns,
   cleanedUpWorktreeSentence,

@@ -28,12 +28,12 @@
  */
 import {
   decodeChatAttemptUpdated,
-  decodeCodeOperationEventFrame,
   decodeWorkTurnUpdated,
   type CommittedAppend,
   type EventEnvelope,
   type ProviderUsageLimit,
 } from "@octant/contracts";
+import { decodeCodeOperationEventFrame } from "@octant/contracts/code-operation-events";
 import type { SqliteConnection } from "../persistence/sqlitePort";
 
 export type UsageLimitDefaultsMode = "chat" | "work" | "code";

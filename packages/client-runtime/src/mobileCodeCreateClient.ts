@@ -1,4 +1,5 @@
 import { postWithTypedClaim } from "./typedClaim";
+import type { decodeOperationEvidenceLine } from "./operationEvidenceLine";
 import {
   decodeCodeDeliveryTarget,
   decodeCodeThread,
@@ -14,7 +15,6 @@ import {
   CodeBootstrap,
   CodeCommandResult,
   CodeEvidenceReference,
-  CodeOperationEventFrame,
   CodeThreadView,
   ProjectBootstrap,
   decodeProjectId,
@@ -257,6 +257,10 @@ async function findCodeOperationResultForRetry(input: {
     );
   }
   const body = await response.text();
+  // Loaded here, so the operation event schemas stay out of a bundle that
+  // never reconciles a retry.
+  const decodeLine: typeof decodeOperationEvidenceLine = (await import("./operationEvidenceLine"))
+    .decodeOperationEvidenceLine;
   let started = false;
   let result: CodeOperationResult | undefined;
   for (const line of body.split("\n")) {
@@ -264,13 +268,14 @@ async function findCodeOperationResultForRetry(input: {
     if (trimmed.length === 0) continue;
     let frame;
     try {
-      frame = decodeHostAnswer(CodeOperationEventFrame)(JSON.parse(trimmed));
+      frame = decodeLine(JSON.parse(trimmed));
     } catch {
       throw new MobileInboxFailure(
         "unavailable",
         "The host returned invalid Code operation evidence.",
       );
     }
+    if (frame === undefined) continue;
     if (frame.threadId !== input.threadId || frame.operationId !== input.operationId) {
       throw new MobileInboxFailure(
         "unavailable",

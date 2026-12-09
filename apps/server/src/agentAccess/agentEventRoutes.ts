@@ -2,8 +2,11 @@ import { setImmediate as yieldToEvents } from "node:timers/promises";
 import {
   AGENT_EVENTS_EXTENSION,
   AGENT_EVENTS_VERSION,
+  isFactName,
   isMilestoneName,
+  MAX_FILTER_THREADS,
   milestoneCatalog,
+  type FactName,
   type AgentMilestoneEvents,
   type JsonObject,
   type MilestoneFilter,
@@ -22,6 +25,8 @@ export interface AgentEventAccess {
   readonly grantId: string;
   readonly grantSignal: AbortSignal;
   readonly canRead: (threadId: string) => boolean;
+  /** Whether the grant still holds `read_thread`; a subscription ends when it does not. */
+  readonly readsThreads: () => boolean;
   readonly allowed: boolean;
 }
 
@@ -178,18 +183,14 @@ export class AgentEventRoutes {
     const name = params?.["name"];
     if (!isMilestoneName(name))
       return eventFailure(id, -32023, "Unknown event", 200, { kind: "event" });
-    const arguments_ = rpcObject(params?.["arguments"]);
-    const threadId = arguments_?.["threadId"];
+    const filterArguments = readFilterArguments(name, params?.["arguments"]);
     const cursor = params?.["cursor"] ?? null;
     const maxAgeMs = params?.["maxAgeMs"];
     const maxEvents = params?.["maxEvents"];
     const heartbeatMs = params?.["heartbeatMs"];
     const ttlMs = params?.["ttlMs"] ?? undefined;
     if (
-      typeof threadId !== "string" ||
-      threadId.length === 0 ||
-      threadId.length > 64 ||
-      Object.keys(arguments_ ?? {}).length !== 1 ||
+      filterArguments === undefined ||
       (cursor !== null && (typeof cursor !== "string" || cursor.length > 128)) ||
       !optionalInteger(maxAgeMs, 0) ||
       !optionalInteger(maxEvents, 1) ||
@@ -198,9 +199,19 @@ export class AgentEventRoutes {
     ) {
       return eventFailure(id, -32602, "Invalid event parameters");
     }
-    const filter = { grantId: access.grantId, name, threadId };
-    const authorized = () => !access.grantSignal.aborted && access.canRead(threadId);
-    if (!authorized()) return eventFailure(id, FORBIDDEN.code, FORBIDDEN.message);
+    const filter: MilestoneFilter = {
+      grantId: access.grantId,
+      name,
+      ...filterArguments,
+      readable: access.canRead,
+    };
+    // A named thread the grant cannot read is refused up front. Later, an
+    // event from a thread it can no longer read is skipped; the subscription
+    // ends only with the grant or its read right.
+    const authorized = () => !access.grantSignal.aborted && access.readsThreads();
+    if (!authorized() || !(filter.threadIds ?? []).every((thread) => access.canRead(thread))) {
+      return eventFailure(id, FORBIDDEN.code, FORBIDDEN.message);
+    }
 
     if (method === "events/poll") {
       const position = this.#events.position(filter, cursor, maxAgeMs);
@@ -340,6 +351,7 @@ export class AgentEventRoutes {
     };
     let sequence = position.sequence;
     let heartbeatAt = Date.now() + heartbeatMs;
+    const seen = new Set<string>();
     const stream = new ReadableStream<Uint8Array>({
       start(controller) {
         // A backpressured stream can stop calling pull, so close and release it
@@ -375,16 +387,20 @@ export class AgentEventRoutes {
               finish(controller, true);
               return;
             }
-            const batch = events.batch(filter, sequence, 1);
+            const batch = events.batch(filter, sequence, 1, seen);
             sequence = batch.sequence;
-            const entry = batch.entries[0];
-            if (batch.truncated || entry !== undefined) {
-              const advanced = events.cursor(filter, sequence);
-              controller.enqueue(
-                batch.truncated
-                  ? notice("active", { cursor: advanced, truncated: true, heartbeatMs })
-                  : notice("event", { ...entry?.event, cursor: advanced }),
-              );
+            if (batch.truncated || batch.entries.length > 0) {
+              if (batch.truncated) {
+                const advanced = events.cursor(filter, sequence);
+                controller.enqueue(
+                  notice("active", { cursor: advanced, truncated: true, heartbeatMs }),
+                );
+              }
+              for (const entry of batch.entries) {
+                controller.enqueue(
+                  notice("event", { ...entry.event, cursor: events.cursor(filter, entry.resume) }),
+                );
+              }
               heartbeatAt = Date.now() + heartbeatMs;
               return;
             }
@@ -417,6 +433,56 @@ export class AgentEventRoutes {
       },
     });
   }
+}
+
+/**
+ * A subscription names one thread (`threadId`), several (`threadIds`) or none,
+ * meaning every thread the grant may read; `thread.milestones` may also name
+ * its types. Lists are sorted and deduplicated, so the same filter binds the
+ * same cursor however a client orders it.
+ */
+function readFilterArguments(
+  name: string,
+  value: unknown,
+):
+  | { readonly threadIds?: ReadonlyArray<string>; readonly types?: ReadonlyArray<FactName> }
+  | undefined {
+  const args = value === undefined ? {} : rpcObject(value);
+  if (args === undefined) return undefined;
+  const keys = Object.keys(args);
+  const allowed =
+    name === "thread.milestones" ? ["threadId", "threadIds", "types"] : ["threadId", "threadIds"];
+  if (keys.some((key) => !allowed.includes(key)) || ("threadId" in args && "threadIds" in args)) {
+    return undefined;
+  }
+  const single = args["threadId"];
+  const several = "threadId" in args ? [single] : args["threadIds"];
+  let threadIds: ReadonlyArray<string> | undefined;
+  if (several !== undefined) {
+    if (
+      !Array.isArray(several) ||
+      several.length === 0 ||
+      several.length > MAX_FILTER_THREADS ||
+      !several.every(
+        (thread): thread is string =>
+          typeof thread === "string" && thread.length > 0 && thread.length <= 64,
+      )
+    ) {
+      return undefined;
+    }
+    threadIds = [...new Set(several)].sort();
+  }
+  const listed = args["types"];
+  let types: ReadonlyArray<FactName> | undefined;
+  if (listed !== undefined) {
+    if (!Array.isArray(listed) || listed.length === 0 || !listed.every(isFactName))
+      return undefined;
+    types = [...new Set(listed)].sort();
+  }
+  return {
+    ...(threadIds === undefined ? {} : { threadIds }),
+    ...(types === undefined ? {} : { types }),
+  };
 }
 
 function optionalInteger(value: unknown, min: number): value is number | undefined {

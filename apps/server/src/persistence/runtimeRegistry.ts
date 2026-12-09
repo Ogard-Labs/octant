@@ -149,7 +149,6 @@ import {
   CodePlannerProposalUpdated,
   CodeThreadFollowUpUpdated,
   PersistedCodeThreadFollowUpUpdated,
-  CodeOperationEventFrame,
   CodeSettingsUpdated,
   CodeThreadCreated,
   CodeProjectConversationBound,
@@ -374,6 +373,7 @@ import {
   SHIELD_FORGE_CHANGE_EVENT_NAMES,
   ShieldForgeChangeObservedPayload,
 } from "@octant/contracts";
+import { CodeOperationEventFrame } from "@octant/contracts/code-operation-events";
 import {
   VIDEO_JOB_PROVIDER_COPY_CHANGED,
   VIDEO_JOB_QUEUED,

@@ -12,7 +12,6 @@
  */
 import {
   decodeChatAttemptUpdated,
-  decodeCodeOperationEventFrame,
   decodeWorkTurnUpdated,
   type ChatThreadId,
   type CodeOperationId,
@@ -22,6 +21,7 @@ import {
   type WorkThreadId,
   type WorkTurnRequestId,
 } from "@octant/contracts";
+import { decodeCodeOperationEventFrame } from "@octant/contracts/code-operation-events";
 
 type ReadMark = ThreadDeliveryMark | undefined;
 

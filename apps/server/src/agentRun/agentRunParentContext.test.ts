@@ -17,7 +17,6 @@ import { ProjectionRegistry } from "../persistence/projection";
 import { openSqlite } from "../persistence/sqlitePort";
 import {
   ActorId,
-  CodeOperationEventFrame,
   decodeAgentRunAdmittedContext,
   decodeChatAttempt,
   decodeChatContentId,
@@ -25,7 +24,6 @@ import {
   decodeChatTurn,
   decodeCodeConversationTurn,
   decodeCodeEvidenceReference,
-  decodeCodeOperationEvent,
   decodeCodeOperationId,
   decodeCodeThreadId,
   decodeProjectId,
@@ -36,6 +34,10 @@ import {
   type CodeEvidenceReference,
   type WorkTurnState,
 } from "@octant/contracts";
+import {
+  CodeOperationEventFrame,
+  decodeCodeOperationEvent,
+} from "@octant/contracts/code-operation-events";
 import {
   admittedChatConversationContext,
   admittedParentCodeContext,

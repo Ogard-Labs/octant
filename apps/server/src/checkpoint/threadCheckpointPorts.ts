@@ -1,7 +1,6 @@
 import {
   decodeChatThreadId,
   decodeCodeCommand,
-  decodeCodeOperationEventFrame,
   decodeCodeThreadId,
   type CodeCommand,
   type CodeCommandResult,
@@ -16,6 +15,7 @@ import {
   type Project,
   type ProjectId,
 } from "@octant/contracts";
+import { decodeCodeOperationEventFrame } from "@octant/contracts/code-operation-events";
 import type { WindowId } from "@octant/contracts/shell";
 import {
   chatTurnsThrough,

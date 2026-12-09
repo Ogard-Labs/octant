@@ -47,7 +47,6 @@ import {
   PLAN_APPROVED_TURN_PROMPT,
   RUNTIME_STARTED_TURN_PROMPT,
   decodeCodeRelativePath,
-  decodeCodeOperationEventFrame,
   decodeCodeThreadId,
   type CodeThreadId,
   decodeContextSubjectRef,
@@ -60,6 +59,7 @@ import {
   type CodeThread,
   type WindowId,
 } from "@octant/contracts";
+import { decodeCodeOperationEventFrame } from "@octant/contracts/code-operation-events";
 import type { NativeHarnessEditDiagnosticsPort } from "../harness/nativeHarnessTools";
 import { Effect } from "effect";
 import { createProductFeedbackTurnPort } from "../browser/productFeedbackTurnPort";

@@ -17,7 +17,6 @@ import {
   WORKTREE_BRANCH_SUGGESTION_REQUEST_SHAPE,
   WORKTREE_BRANCH_SUGGESTION_USAGE_AGGREGATE_TYPE,
   PROVIDER_CLOUD_USAGE_AGGREGATE_TYPE,
-  decodeCodeOperationEventFrame,
   decodeContextUsageReconciled,
   decodeUsageRecord,
   type EventEnvelope,
@@ -25,6 +24,7 @@ import {
   type UsageQuality,
   type UsageRecord,
 } from "@octant/contracts";
+import { decodeCodeOperationEventFrame } from "@octant/contracts/code-operation-events";
 import { buildAttribution, classifyUsageQuality } from "@octant/domain";
 import type { Projection } from "./projection";
 import type { UsageProjectScope } from "../usageProjectScope";

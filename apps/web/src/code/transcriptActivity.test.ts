@@ -1,9 +1,6 @@
 import { describe, expect, it } from "vitest";
-import {
-  decodeCodeOperationEvent,
-  decodeUtcTimestamp,
-  type CodeOperationEvent,
-} from "@octant/contracts";
+import { decodeUtcTimestamp, type CodeOperationEvent } from "@octant/contracts";
+import { decodeCodeOperationEvent } from "@octant/contracts/code-operation-events";
 import {
   EMPTY_TURN_ACTIVITY,
   activeRowCount,

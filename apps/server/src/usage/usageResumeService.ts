@@ -17,7 +17,6 @@ import {
   decodeChatAttemptUpdated,
   decodeChatThreadUpdated,
   decodeChatTurnCreated,
-  decodeCodeOperationEventFrame,
   decodeCodeThreadUpdated,
   decodeContextCompactionCompleted,
   decodeContextCompactionFailed,
@@ -34,6 +33,7 @@ import {
   type EventEnvelope,
   type UsageResumeRecord,
 } from "@octant/contracts";
+import { decodeCodeOperationEventFrame } from "@octant/contracts/code-operation-events";
 import { LOCAL_HOST_ID } from "@octant/contracts/host";
 import type { SqliteConnection } from "../persistence/sqlitePort";
 import { readAggregateVersion } from "../persistence/chatProjection";

@@ -11,7 +11,6 @@ import {
   decodeCodeEvidenceReference,
   decodeCodeOperationId,
   decodeSideTaskReportOwed,
-  decodeCodeOperationEventFrame,
   decodeProviderSessionId,
   type CodeOperationEventFrame,
   decodeCodeThread,
@@ -28,6 +27,7 @@ import {
   type WindowId,
   type CodeOperationId,
 } from "@octant/contracts";
+import { decodeCodeOperationEventFrame } from "@octant/contracts/code-operation-events";
 import { ROUTINE_HOST_SCOPE_ID } from "../routineHostScope";
 import type { SideTaskReportEntry } from "../sideTasks/sideTaskReportStore";
 import { SERVER_PROJECT_FILE_ATTACHMENT_REFUSAL } from "../attachments/attachedFiles";

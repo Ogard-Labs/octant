@@ -47,7 +47,6 @@ import {
   CODE_LANGUAGE_TOOL_NAME,
   decodeCodeFileId,
   decodeCodeRelativePath,
-  CodeOperationEventFrame,
   CodeRuntimeWorkUpdated,
   CodeReviewFindingUpdated,
   ProductFeedbackCaptured,
@@ -59,7 +58,6 @@ import {
   decodeCodeRepositoryTestDefinition,
   decodeCodeCheckoutIdentity,
   decodeCodeEvidenceReference,
-  decodeCodeOperationEvent,
   decodeCodeOperationId,
   decodeCodeOperationApprovalRequest,
   decodeCodeOperationCommand,
@@ -92,6 +90,10 @@ import {
   NATIVE_SESSION_HISTORY_IMPORTED_EVENT,
   NativeSessionHistoryImported,
 } from "@octant/contracts";
+import {
+  CodeOperationEventFrame,
+  decodeCodeOperationEvent,
+} from "@octant/contracts/code-operation-events";
 import { Deferred, Effect, Queue, Schema, Stream } from "effect";
 import type {
   ProviderConnection,
@@ -5089,6 +5091,267 @@ describe("CodeOperationRuntime", () => {
     fixture.close();
   });
 
+  it("records that a provider's question was answered, and that one its turn left was not", async () => {
+    const queue = Effect.runSync(Queue.unbounded<ProviderRuntimeEvent>());
+    const connection = providerConnection(queue);
+    const fixture = runtimeFixture({ provider: providerDriver(connection) });
+    const startOperation = operationId(40);
+    await fixture.runtime.execute(windowId, {
+      kind: "start-provider-turn",
+      operationId: startOperation,
+      threadId,
+      checkoutId,
+      sessionId,
+      prompt: fixture.prompt,
+    });
+    await vi.waitFor(() => expect(connection.send).toHaveBeenCalledOnce());
+    for (const requestId of ["answered-question", "left-question"])
+      await Effect.runPromise(
+        Queue.offer(
+          queue,
+          providerEvent({
+            kind: "user-input-request",
+            requestId,
+            prompt: "Which host?",
+            options: [],
+          }),
+        ),
+      );
+    const settled = async () =>
+      (await fixture.runtime.subscribe(windowId, threadId, startOperation, 0, 50)).flatMap(
+        (frame) => (frame.event.kind === "input-settled" ? [frame.event] : []),
+      );
+    await vi.waitFor(async () => {
+      const frames = await fixture.runtime.subscribe(windowId, threadId, startOperation, 0, 50);
+      expect(frames.filter((frame) => frame.event.kind === "input-requested")).toHaveLength(2);
+    });
+
+    await fixture.runtime.execute(
+      windowId,
+      {
+        kind: "answer-provider-input",
+        operationId: operationId(41),
+        threadId,
+        checkoutId,
+        requestId: "answered-question",
+        response: fixture.response,
+      } as never,
+      { initiator: "user" },
+    );
+    expect(await settled()).toEqual([
+      {
+        kind: "input-settled",
+        ask: "question",
+        requestId: "answered-question",
+        resolution: "answered",
+      },
+    ]);
+
+    await fixture.runtime.execute(windowId, {
+      kind: "cancel-provider-turn",
+      operationId: operationId(42),
+      threadId,
+      checkoutId,
+    });
+    await vi.waitFor(async () =>
+      expect(await settled()).toEqual([
+        {
+          kind: "input-settled",
+          ask: "question",
+          requestId: "answered-question",
+          resolution: "answered",
+        },
+        {
+          kind: "input-settled",
+          ask: "question",
+          requestId: "left-question",
+          resolution: "interrupted",
+        },
+      ]),
+    );
+    await fixture.runtime.close();
+    fixture.close();
+  });
+
+  it("records an approval a completed turn left open as unanswered, and a question and an approval whose answers could not be sent as undelivered", async () => {
+    const queue = Effect.runSync(Queue.unbounded<ProviderRuntimeEvent>());
+    const connection = providerConnection(queue);
+    const fixture = runtimeFixture({ provider: providerDriver(connection) });
+    const startOperation = operationId(43);
+    await fixture.runtime.execute(windowId, {
+      kind: "start-provider-turn",
+      operationId: startOperation,
+      threadId,
+      checkoutId,
+      sessionId,
+      prompt: fixture.prompt,
+    });
+    await vi.waitFor(() => expect(connection.send).toHaveBeenCalledOnce());
+    await Effect.runPromise(
+      Queue.offer(
+        queue,
+        providerEvent({
+          kind: "approval-request",
+          requestId: "provider-approval-1",
+          action: "write",
+          description: "Modify src/a.ts",
+        }),
+      ),
+    );
+    await Effect.runPromise(
+      Queue.offer(
+        queue,
+        providerEvent({
+          kind: "approval-request",
+          requestId: "provider-approval-2",
+          action: "write",
+          description: "Modify src/b.ts",
+        }),
+      ),
+    );
+    await Effect.runPromise(
+      Queue.offer(
+        queue,
+        providerEvent({
+          kind: "user-input-request",
+          requestId: "unsent-question",
+          prompt: "Which host?",
+          options: [],
+        }),
+      ),
+    );
+    const frames = () => fixture.runtime.subscribe(windowId, threadId, startOperation, 0, 100);
+    let approvals: ReadonlyArray<CodeApprovalId> = [];
+    await vi.waitFor(async () => {
+      const current = await frames();
+      approvals = current.flatMap((frame) =>
+        frame.event.kind === "approval-requested" ? [frame.event.approvalId] : [],
+      );
+      expect(current.some((frame) => frame.event.kind === "input-requested")).toBe(true);
+      expect(approvals).toHaveLength(2);
+    });
+    const [approvalId, unsentApprovalId] = approvals;
+    if (approvalId === undefined || unsentApprovalId === undefined)
+      throw new Error("The turn never asked for both approvals.");
+    vi.mocked(connection.answerApproval).mockReturnValueOnce(
+      Effect.fail(new Error("The session closed.")) as never,
+    );
+    await fixture.runtime
+      .execute(windowId, {
+        kind: "answer-provider-approval",
+        operationId: operationId(45),
+        threadId,
+        checkoutId,
+        approvalId: unsentApprovalId,
+        decision: "approved",
+      })
+      .catch(() => undefined);
+    vi.mocked(connection.answerUserInput).mockReturnValueOnce(
+      Effect.fail(new Error("The session closed.")) as never,
+    );
+    await fixture.runtime
+      .execute(
+        windowId,
+        {
+          kind: "answer-provider-input",
+          operationId: operationId(44),
+          threadId,
+          checkoutId,
+          requestId: "unsent-question",
+          response: fixture.response,
+        } as never,
+        { initiator: "user" },
+      )
+      .catch(() => undefined);
+    await Effect.runPromise(Queue.offer(queue, providerEvent({ kind: "completed" })));
+
+    await vi.waitFor(async () =>
+      expect(
+        (await frames()).flatMap((frame) =>
+          frame.event.kind === "input-settled" ? [frame.event] : [],
+        ),
+      ).toEqual([
+        {
+          kind: "input-settled",
+          ask: "approval",
+          requestId: String(unsentApprovalId),
+          resolution: "undelivered",
+        },
+        {
+          kind: "input-settled",
+          ask: "question",
+          requestId: "unsent-question",
+          resolution: "undelivered",
+        },
+        {
+          kind: "input-settled",
+          ask: "approval",
+          requestId: String(approvalId),
+          resolution: "unanswered",
+        },
+      ]),
+    );
+    await fixture.runtime.close();
+    fixture.close();
+  });
+
+  it("ends a turn and settles its open question from memory when the journal can no longer be read", async () => {
+    const queue = Effect.runSync(Queue.unbounded<ProviderRuntimeEvent>());
+    const connection = providerConnection(queue);
+    const settled = vi.fn(() => Promise.resolve());
+    const fixture = runtimeFixture({
+      provider: providerDriver(connection),
+      onProjectHookTurnSettled: settled,
+    });
+    const startOperation = operationId(46);
+    await fixture.runtime.execute(windowId, {
+      kind: "start-provider-turn",
+      operationId: startOperation,
+      threadId,
+      checkoutId,
+      sessionId,
+      prompt: fixture.prompt,
+    });
+    await vi.waitFor(() => expect(connection.send).toHaveBeenCalledOnce());
+    await Effect.runPromise(
+      Queue.offer(
+        queue,
+        providerEvent({
+          kind: "user-input-request",
+          requestId: "open-question",
+          prompt: "Which host?",
+          options: [],
+        }),
+      ),
+    );
+    const frames = () => fixture.runtime.subscribe(windowId, threadId, startOperation, 0, 100);
+    await vi.waitFor(async () =>
+      expect((await frames()).some((frame) => frame.event.kind === "input-requested")).toBe(true),
+    );
+    // As at shutdown: the journal has closed under the turn.
+    const replay = fixture.spyJournalReplay().mockImplementation(() => {
+      throw new Error("The database connection is not open");
+    });
+    await Effect.runPromise(Queue.offer(queue, providerEvent({ kind: "completed" })));
+
+    await vi.waitFor(() => expect(settled).toHaveBeenCalledOnce());
+    replay.mockRestore();
+    expect(
+      (await frames()).flatMap((frame) =>
+        frame.event.kind === "input-settled" ? [frame.event] : [],
+      ),
+    ).toEqual([
+      {
+        kind: "input-settled",
+        ask: "question",
+        requestId: "open-question",
+        resolution: "unanswered",
+      },
+    ]);
+    await fixture.runtime.close();
+    fixture.close();
+  });
+
   it("refuses an answer to a turn that was cancelled while it waited, naming why", async () => {
     const queue = Effect.runSync(Queue.unbounded<ProviderRuntimeEvent>());
     const connection = providerConnection(queue);
@@ -8926,6 +9189,8 @@ describe("CodeOperationRuntime", () => {
     });
     try {
       expect(declined.answered).toMatchObject({ state: "running" });
+      // A declined level change is an answered ask, never one left open.
+      expect(declined.answeredEvent).toMatchObject({ decision: "denied" });
       await Effect.runPromise(
         Queue.offer(declined.queue, providerEvent({ kind: "interrupted", message: "Stopped." })),
       );
@@ -8935,6 +9200,11 @@ describe("CodeOperationRuntime", () => {
         ).toEqual(["interrupted"]),
       );
       expect(declined.onPlanApproved).not.toHaveBeenCalled();
+      expect(
+        (await operationEvents(declined.fixture.runtime, declined.turn)).filter(
+          (event) => event.kind === "input-settled",
+        ),
+      ).toEqual([]);
     } finally {
       declined.fixture.close();
     }
@@ -16573,10 +16843,16 @@ it("settles an answer to an approval a host exit left waiting as interrupted", a
     });
     expect(replay.status).toBe("ok");
     if (replay.status !== "ok") return;
-    expect(replay.frames.at(-1)?.event).toMatchObject({
-      kind: "operation-state",
-      state: "interrupted",
-    });
+    // The approval the ended turn still asked is settled too, so it never reads as waiting.
+    expect(replay.frames.slice(-2).map((frame) => frame.event)).toMatchObject([
+      { kind: "operation-state", state: "interrupted" },
+      {
+        kind: "input-settled",
+        ask: "approval",
+        requestId: "90000000-0000-4000-8000-000000000094",
+        resolution: "interrupted",
+      },
+    ]);
   } finally {
     fixture.close();
   }
@@ -16692,10 +16968,77 @@ it("settles an answer to a provider question a host exit left waiting as interru
     });
     expect(replay.status).toBe("ok");
     if (replay.status !== "ok") return;
-    expect(replay.frames.at(-1)?.event).toMatchObject({
-      kind: "operation-state",
-      state: "interrupted",
+    // The question the ended turn asked is settled too, so it never reads as waiting.
+    expect(replay.frames.slice(-2).map((frame) => frame.event)).toMatchObject([
+      { kind: "operation-state", state: "interrupted" },
+      {
+        kind: "input-settled",
+        ask: "question",
+        requestId: "provider-question-1",
+        resolution: "interrupted",
+      },
+    ]);
+    expect(
+      fixture.conversation().turns.find((turn) => turn.operationId === operationId(96)),
+    ).toMatchObject({ status: "interrupted" });
+  } finally {
+    fixture.close();
+  }
+});
+
+it("settles the question and the approval a restart left waiting on a thread too long to read whole", async () => {
+  const fixture = runtimeFixture({});
+  try {
+    const turn = operationId(98);
+    const approvalId = "00000000-0000-4000-8000-000000000981";
+    const events = [
+      {
+        kind: "conversation-turn-started",
+        providerInstanceId: thread().providerInstanceId,
+        modelId: thread().modelId,
+        sessionId,
+        prompt: fixture.prompt,
+      },
+      { kind: "input-requested", requestId: "provider-question-2", prompt: "Which?", options: [] },
+      {
+        kind: "approval-requested",
+        approvalId,
+        action: "provider-tool",
+        summary: "Modify src/a.ts",
+      },
+      { kind: "operation-state", state: "waiting" },
+    ];
+    events.forEach((event, index) =>
+      fixture.operationEvents.append({
+        threadId,
+        operationId: turn,
+        expectedCursor: index,
+        event: decodeCodeOperationEvent(event),
+      }),
+    );
+    vi.spyOn(fixture.operationEvents, "historyForThread").mockReturnValue({
+      status: "rebuild-required",
     });
+
+    fixture.runtime.settleCutOffTurns?.(String(threadId));
+
+    const replay = fixture.operationEvents.replay({
+      threadId,
+      operationId: turn,
+      afterCursor: 0,
+      limit: 10,
+    });
+    if (replay.status !== "ok") throw new Error("Expected the turn's rows");
+    expect(replay.frames.slice(-3).map((frame) => frame.event)).toMatchObject([
+      { kind: "operation-state", state: "interrupted" },
+      {
+        kind: "input-settled",
+        ask: "question",
+        requestId: "provider-question-2",
+        resolution: "interrupted",
+      },
+      { kind: "input-settled", ask: "approval", requestId: approvalId, resolution: "interrupted" },
+    ]);
   } finally {
     fixture.close();
   }

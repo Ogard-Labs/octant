@@ -275,6 +275,13 @@ export function wireThreadNotifications(deps: ThreadNotificationDependencies) {
             if (requestId !== undefined) {
               addPendingAsk(threadId, `code-input:${requestId}`, "needs-input", nowIso);
             }
+          } else if (kind === "input-settled") {
+            // An ask settled while its turn runs on (an answer that could not
+            // be sent, a withdrawn approval) stops asking now, not at turn end.
+            const requestId = stringField(frame, "requestId");
+            const prefix =
+              stringField(frame, "ask") === "approval" ? "code-approval" : "code-input";
+            if (requestId !== undefined) clearPendingAsk(threadId, `${prefix}:${requestId}`);
           } else if (kind === "operation-state") {
             const state = stringField(frame, "state");
             if (state === "running") {
