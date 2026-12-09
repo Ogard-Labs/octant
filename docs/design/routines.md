@@ -614,7 +614,8 @@ Chat still take no app-managed tools.
   is approval-gated at every level; its stored level, not the profile, sets
   each run's level.
   **Event sources an agent may set.** A provider marks an event source choice
-  `agentSettable` in `@octant/plugin-api`; today only the GitHub opened-item
+  `agentSettable` (a field of the `@octant/contracts` choice that a plugin's
+  `choices()` returns through `@octant/plugin-api`); today only the GitHub opened-item
   source is marked. `octant_routines` `sources` lists each such choice of an
   enabled provider, by `integrationId/sourceId`, with its field ids, labels
   and fixed values; a disabled plugin offers none, so it has no agent path.

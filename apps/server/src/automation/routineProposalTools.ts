@@ -383,7 +383,11 @@ export function createRoutineProposalTools(input: {
           const summary = [
             `Create automation "${parsed.name}"?`,
             `Each new event of ${trigger.label} starts a new thread, ${runLevelPhrase(runLevel)}, with the event framed as outside content.`,
-            ...Object.entries(trigger.filters).map(([key, value]) => `${key}: ${value}`),
+            // One line per filter: a value's own line breaks would read as
+            // card lines of their own.
+            ...Object.entries(trigger.filters).map(
+              ([key, value]) => `${key}: ${value.replace(/\s+/g, " ")}`,
+            ),
             "Prompt:",
             parsed.prompt,
           ].join("\n");

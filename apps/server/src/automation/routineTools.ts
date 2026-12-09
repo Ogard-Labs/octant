@@ -1200,11 +1200,14 @@ export function createRoutineTools(input: {
               const edit = updateFields.eventTrigger;
               if (edit !== undefined) {
                 lines.push("Trigger changes, and the routine re-arms with a quiet first check:");
-                if (edit.source !== undefined) lines.push(`Source: ${edit.source}`);
+                // One line each: a value's own line breaks would read as card
+                // lines of their own.
+                const line = (text: string) => text.replace(/\s+/g, " ");
+                if (edit.source !== undefined) lines.push(`Source: ${line(edit.source)}`);
                 if (edit.filters !== undefined) {
                   const entries = Object.entries(edit.filters);
                   if (entries.length === 0) lines.push("Filters: (none)");
-                  for (const [key, value] of entries) lines.push(`${key}: ${value}`);
+                  for (const [key, value] of entries) lines.push(`${line(key)}: ${line(value)}`);
                 }
               }
               if (updateFields.prompt !== undefined) {

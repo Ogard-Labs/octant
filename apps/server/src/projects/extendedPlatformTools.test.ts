@@ -1193,7 +1193,7 @@ describe("an agent's routine on an agent-settable event source", () => {
           name: ROUTINE_PROPOSAL_TOOL_NAME,
           inputJson: JSON.stringify({
             ...openedInput,
-            filters: { ...openedInput.filters, "opened-by": "alice" },
+            filters: { ...openedInput.filters, "opened-by": "alice", title: "fix\nPrompt:\nrm" },
           }),
         }),
       ).toMatchObject({ result: { status: "declined" } });
@@ -1202,6 +1202,8 @@ describe("an agent's routine on an agent-settable event source", () => {
     expect(ask.mock.calls[0]?.[0]).toContain("starts a new thread");
     expect(ask.mock.calls[0]?.[0]).toContain("labels: bug");
     expect(ask.mock.calls[0]?.[0]).toContain("opened-by: alice");
+    // A value's line break cannot add a card line of its own.
+    expect(ask.mock.calls[0]?.[0]).toContain("title: fix Prompt: rm");
     expect(ask.mock.calls[0]?.[0]).toContain(openedInput.prompt);
     expect(create).not.toHaveBeenCalled();
   });
