@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Schema } from "effect";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   decodeAutomationCommandResult,
   decodeWindowId,
@@ -18,7 +18,10 @@ import { Journal } from "../persistence/journal";
 import { applyMigrations, MIGRATIONS } from "../persistence/migrations";
 import { ProjectionRegistry } from "../persistence/projection";
 import { openSqlite, type SqliteConnection } from "../persistence/sqlitePort";
-import { AutomationCommandService } from "./automationCommandService";
+import {
+  AutomationCommandService,
+  type AutomationCommandServiceOptions,
+} from "./automationCommandService";
 import { prepareAutomationEventDefinition } from "./automationEventSources";
 import { createRoutineManagementOperations } from "./routineTools";
 import {
@@ -73,7 +76,9 @@ interface Harness {
   readonly journal: Journal;
 }
 
-function createHarness(): Harness {
+function createHarness(
+  options: Pick<AutomationCommandServiceOptions, "coordinatorKeepsPlaybook"> = {},
+): Harness {
   const connection = openConnection();
   const registry = registerAutomationEvents(new EventRegistry());
   const projection = new AutomationProjection();
@@ -91,6 +96,7 @@ function createHarness(): Harness {
     projection,
     hostId: "local",
     clock: () => now,
+    ...options,
   });
   return { projection, service, store, journal };
 }
@@ -506,6 +512,58 @@ describe("automation command service", () => {
       definition: { ...inThread, displayName: "Renamed" },
     } as unknown as AutomationCommand);
     expect(renamed.kind).toBe("automation-updated");
+  });
+
+  it("refuses a playbook on create and on edit unless its thread coordinates and the Project keeps it", () => {
+    const coordinatorKeepsPlaybook = vi.fn(() => false);
+    const harness = createHarness({ coordinatorKeepsPlaybook });
+    const thread = "00000000-0000-4000-8000-000000000079";
+    const interval = {
+      kind: "interval",
+      anchorAt: "2026-09-01T10:00:00.000Z" as UtcTimestamp,
+      intervalMinutes: 30 as never,
+    } as const;
+    const inThread = automationDefinitionDraftFixture({
+      targetPolicy: "same-thread",
+      trigger: interval,
+    });
+    const refusal = {
+      kind: "automation-command-failed",
+      reason: "invalid",
+      message:
+        "Only a coordinator thread whose Project keeps that playbook can run it from an automation.",
+    };
+    const id = automationId("3076");
+    expect(
+      harness.service.execute(
+        createCommand(id, { definition: { ...inThread, playbookName: "Nightly triage" } }),
+        { originThreadId: thread as never },
+      ),
+    ).toMatchObject(refusal);
+    expect(coordinatorKeepsPlaybook).toHaveBeenCalledWith(
+      thread,
+      String(inThread.projectId),
+      "Nightly triage",
+    );
+    expect(harness.projection.getDefinition(id)).toBeUndefined();
+
+    // An edit that adds a playbook to a routine already in the thread.
+    expect(
+      harness.service.execute(createCommand(id, { definition: inThread }), {
+        originThreadId: thread as never,
+      }).kind,
+    ).toBe("automation-created");
+    expect(
+      harness.service.execute({
+        kind: "update-automation",
+        automationId: id,
+        expectedVersion: 1,
+        principal,
+        origin: interactive,
+        definition: { ...inThread, playbookName: "Nightly triage" },
+      } as unknown as AutomationCommand),
+    ).toMatchObject(refusal);
+    expect(harness.projection.getDefinition(id)?.playbookName).toBeUndefined();
   });
 
   it("runs an in-thread routine now and still refuses Run now for a follow-up", () => {

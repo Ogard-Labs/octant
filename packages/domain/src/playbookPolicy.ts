@@ -297,7 +297,11 @@ export type PlaybookRunCommand =
   | { readonly kind: "time-out"; readonly step: number; readonly at: UtcTimestamp }
   /** The person grants a failed step one more attempt past its retries. */
   | { readonly kind: "retry"; readonly step: number; readonly at: UtcTimestamp }
-  | { readonly kind: "stop"; readonly by: "person" | "agent"; readonly at: UtcTimestamp };
+  | {
+      readonly kind: "stop";
+      readonly by: "person" | "agent" | "automation-turn-not-accepted";
+      readonly at: UtcTimestamp;
+    };
 
 export type PlaybookRunOutcome =
   | { readonly status: "accepted"; readonly events: ReadonlyArray<PlaybookRunEvent> }
@@ -356,7 +360,11 @@ export function applyPlaybookRunCommand(
         settledEvent(
           run,
           "stopped",
-          command.by === "person" ? "stopped-by-person" : "stopped-by-agent",
+          command.by === "person"
+            ? "stopped-by-person"
+            : command.by === "agent"
+              ? "stopped-by-agent"
+              : "stopped-automation-turn-not-accepted",
           command.at,
         ),
       ],

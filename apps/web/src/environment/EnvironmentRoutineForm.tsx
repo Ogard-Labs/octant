@@ -47,6 +47,8 @@ export function EnvironmentRoutineForm(props: {
   readonly busy: boolean;
   readonly onSubmit: (request: AutomationThreadRoutineRequest) => void;
   readonly onClose: () => void;
+  /** True on a coordinator thread, whose automations may start a playbook. */
+  readonly coordinator?: boolean;
 }) {
   const ids = {
     name: useId(),
@@ -63,7 +65,8 @@ export function EnvironmentRoutineForm(props: {
   const offersFreshSession = targetPolicy === "same-thread";
   // A coordinator's playbook runs in its own thread; the host refuses the name
   // unless this thread coordinates and its Project keeps that playbook.
-  const offersPlaybook = props.mode === "code" && targetPolicy === "same-thread";
+  const offersPlaybook =
+    props.mode === "code" && targetPolicy === "same-thread" && props.coordinator === true;
   const [playbookName, setPlaybookName] = useState("");
   const [displayName, setDisplayName] = useState("");
   const [taskPrompt, setTaskPrompt] = useState("");

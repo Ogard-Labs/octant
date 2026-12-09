@@ -328,6 +328,44 @@ describe("PlaybookService", () => {
     }
   });
 
+  it("stops a run whose automation turn was not accepted, and starts a fresh one when the dispatch is tried again", async () => {
+    const { service, port } = harness();
+    ok(await port().save({ name: "Review and ship", steps: reviewSteps, replace: true }));
+    const startedBy = { automationId: uuid(), automationRunId: uuid() };
+    const first = service.startForAutomation(
+      ids.coordinator,
+      ids.project,
+      "Review and ship",
+      startedBy,
+    );
+    expect(first).toMatchObject({ status: "started", steps: 2 });
+    // Recovered before the turn was refused: the same run is answered again.
+    expect(
+      service.startForAutomation(ids.coordinator, ids.project, "Review and ship", startedBy),
+    ).toEqual(first);
+
+    service.stopForAutomation(ids.coordinator, startedBy.automationRunId);
+    const stopped = service
+      .runsOf(ids.coordinator)
+      .find(
+        (run) => first.status === "started" && String(run.playbookRunId) === first.playbookRunId,
+      );
+    expect(stopped?.settled).toMatchObject({
+      status: "stopped",
+      reason: "stopped-automation-turn-not-accepted",
+    });
+
+    const again = service.startForAutomation(
+      ids.coordinator,
+      ids.project,
+      "Review and ship",
+      startedBy,
+    );
+    expect(again).toMatchObject({ status: "started" });
+    expect(again).not.toEqual(first);
+    expect(service.liveRunsOf(ids.coordinator)).toHaveLength(1);
+  });
+
   it("refuses a result that misfits its step without quoting the step's schema", async () => {
     const { port } = harness();
     const runId = await startRun(port(), [

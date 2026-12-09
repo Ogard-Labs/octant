@@ -607,18 +607,55 @@ export class PlaybookService {
     name: string,
     startedBy: { readonly automationId: string; readonly automationRunId: string },
   ):
-    | { readonly status: "started"; readonly playbookRunId: string }
+    | { readonly status: "started"; readonly playbookRunId: string; readonly steps: number }
     | { readonly status: "refused"; readonly message: string } {
-    const earlier = this.#options.store
-      .runsOfThread(threadId)
-      .find((run) => run.startedBy?.automationRunId === startedBy.automationRunId);
+    const earlier = this.#automationRun(threadId, startedBy.automationRunId);
     if (earlier !== undefined) {
-      return { status: "started", playbookRunId: String(earlier.playbookRunId) };
+      return {
+        status: "started",
+        playbookRunId: String(earlier.playbookRunId),
+        steps: earlier.steps.length,
+      };
     }
     const outcome = this.#startRun(threadId, projectId, name, startedBy);
     if (outcome.status === "refused") return { status: "refused", message: outcome.message };
     // Not queued for a wake: the automation's own turn is what tells the coordinator.
-    return { status: "started", playbookRunId: String(outcome.result.playbookRunId) };
+    return {
+      status: "started",
+      playbookRunId: String(outcome.result.playbookRunId),
+      steps: Number(outcome.result.steps),
+    };
+  }
+
+  /**
+   * Stops the run an automation run started, when the provider did not accept
+   * the automation's turn: no turn reached the coordinator, so nothing would
+   * drive the run, and the next dispatch starts a fresh one. Journaled as the
+   * host's, with a reason that says so. A run already settled stays as it is.
+   */
+  stopForAutomation(threadId: string, automationRunId: string): void {
+    const run = this.#automationRun(threadId, automationRunId);
+    if (run === undefined || run.settled !== undefined) return;
+    this.#apply(threadId, String(run.playbookRunId), {
+      kind: "stop",
+      by: "automation-turn-not-accepted",
+      at: this.#at(),
+    });
+  }
+
+  /**
+   * The run this automation run started, unless the host stopped it because
+   * the turn was not accepted: a dispatch that is tried again then starts a
+   * fresh run rather than answering with the stopped one.
+   */
+  #automationRun(threadId: string, automationRunId: string): PlaybookRun | undefined {
+    return this.#options.store
+      .runsOfThread(threadId)
+      .find(
+        (run) =>
+          run.startedBy?.automationRunId === automationRunId &&
+          run.settled?.reason !== "stopped-automation-turn-not-accepted",
+      );
   }
 
   #startRun(

@@ -138,6 +138,8 @@ export interface CodeThreadEnvironmentProps {
   readonly latestSettledTurn?: CodeOperationId | undefined;
   readonly serverUrl?: string;
   readonly windowCapability?: string;
+  /** True while this thread coordinates, which is when an automation may start a playbook. */
+  readonly coordinator?: boolean;
   readonly children: ReactNode;
   /** Opens Review beside this thread. Absent hides the control. */
   readonly onOpenChanges?: () => void;
@@ -973,6 +975,7 @@ export function CodeThreadEnvironment(props: CodeThreadEnvironmentProps) {
                 {...(props.onOpenRoutine === undefined
                   ? {}
                   : { onOpenRoutine: props.onOpenRoutine })}
+                {...(props.coordinator === true ? { coordinator: true } : {})}
                 projectId={String(props.project.id)}
                 threadId={String(props.tab.threadId)}
               />

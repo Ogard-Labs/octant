@@ -190,7 +190,10 @@ export type AutomationDependencies = {
   readonly codeTurnAwaitsPerson?: (threadId: string) => boolean;
   readonly threadAwaitsHarnessApproval?: (threadId: string) => boolean;
   readonly coordinatorService?: Pick<CoordinatorService, "isCoordinator">;
-  readonly playbookService?: Pick<PlaybookService, "hasPlaybook" | "startForAutomation">;
+  readonly playbookService?: Pick<
+    PlaybookService,
+    "hasPlaybook" | "startForAutomation" | "stopForAutomation"
+  >;
   readonly rememberedThreadSecrets?: RememberedThreadSecrets | undefined;
   readonly hostSiblingThreadsSlot?: Pick<HostSiblingThreadsSlot, "currentRemote" | "onRemoteBound">;
 } & Pick<ServerStart, "persistence" | "options"> &
@@ -740,6 +743,9 @@ export function wireAutomation(deps: AutomationDependencies) {
     readChildren: (threadId) =>
       agentRunOrchestration.parentSummary(decodeAgentRunParentThreadId(threadId)),
     isTargetThreadAvailable: (target) => readFinishWaitTarget(target).kind === "present",
+    coordinatorKeepsPlaybook: (threadId, projectId, name) =>
+      deps.coordinatorService?.isCoordinator(threadId) === true &&
+      deps.playbookService?.hasPlaybook(projectId, name) === true,
     isChildThreadOf: (parentThreadId, candidateThreadId) => {
       if (
         agentRunOrchestration
@@ -795,6 +801,8 @@ export function wireAutomation(deps: AutomationDependencies) {
         automationRunId: input.automationRunId,
       });
     },
+    stopPlaybookRun: (input) =>
+      deps.playbookService?.stopForAutomation(input.threadId, input.automationRunId),
     sourceBranchForRun: async (run): Promise<AutomationSourceBranch> => {
       const binding = run.definitionSnapshot.binding;
       const none = {
@@ -866,6 +874,7 @@ export function wireAutomation(deps: AutomationDependencies) {
           threads: bootstrap.threads.map((thread) => ({
             id: thread.id,
             checkoutId: String(thread.checkoutId),
+            executionPolicy: thread.executionPolicy,
           })),
         };
       },

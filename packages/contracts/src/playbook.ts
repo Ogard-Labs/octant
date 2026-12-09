@@ -167,6 +167,9 @@ export const PlaybookRunSettledReason = Schema.Literals([
   "all-steps-done",
   "stopped-by-person",
   "stopped-by-agent",
+  // The host stopped a run an automation started when the provider did not
+  // accept the automation's turn, so no one was left to drive it.
+  "stopped-automation-turn-not-accepted",
 ]);
 export type PlaybookRunSettledReason = typeof PlaybookRunSettledReason.Type;
 

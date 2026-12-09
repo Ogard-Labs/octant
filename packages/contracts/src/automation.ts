@@ -724,6 +724,9 @@ export const AutomationRuntimeFailureReason = Schema.Literals([
   "provider-launch-failed",
   "recovery-failed",
   "runtime-failed",
+  // A routine that names a playbook, whose run the host would not start: the
+  // thread no longer coordinates, the playbook is gone, or the turn is in Plan.
+  "playbook-not-started",
 ]);
 export type AutomationRuntimeFailureReason = typeof AutomationRuntimeFailureReason.Type;
 
@@ -1646,6 +1649,8 @@ export const RoutineProposal = Schema.Struct({
    */
   runLevel: Schema.optional(AutomationRunLevel),
   sessionPolicy: Schema.optional(AutomationSessionPolicy),
+  /** A playbook of this coordinator's Project each run starts; same-thread Code only. */
+  playbookName: Schema.optional(boundedText(MAX_AUTOMATION_PLAYBOOK_NAME_LENGTH)),
   /** The first time it would run, resolved by the host when it was proposed. */
   firstRunAt: UtcTimestamp,
   requestedAt: UtcTimestamp,

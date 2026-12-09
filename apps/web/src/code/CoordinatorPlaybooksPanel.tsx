@@ -4,6 +4,7 @@ import {
   type PlaybookClient,
 } from "@octant/client-runtime/playbook-client";
 import { decodeCodeThreadId } from "@octant/contracts";
+import { playbookStepAttemptsAllowed } from "@octant/domain/playbook-policy";
 import type {
   Playbook,
   PlaybookPersonCommand,
@@ -211,7 +212,7 @@ function RunCard(props: {
               <span className="coordinator-playbooks__step-state">{stepStateText(state)}</span>
               {status === "failed" &&
               state !== undefined &&
-              state.attempt >= 1 + (step.retries ?? 0) + (state.extraAttempts ?? 0) ? (
+              state.attempt >= playbookStepAttemptsAllowed(step, state) ? (
                 <OctantButton
                   aria-label={`Retry step: ${step.title}`}
                   className="coordinator-playbooks__retry"

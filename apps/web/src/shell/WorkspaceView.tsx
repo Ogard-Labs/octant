@@ -2231,6 +2231,7 @@ function renderCodeTab(
                 ? {}
                 : { automationClient: props.automationClient })}
               {...(props.onOpenRoutine === undefined ? {} : { onOpenRoutine: props.onOpenRoutine })}
+              {...(activeThread?.coordinator === true ? { coordinator: true } : {})}
               {...worktreeSetupFor(props.onOpenWorktrees, codeController.activeView, tab.threadId)}
               {...(props.hostBridge === undefined ? {} : { hostBridge: props.hostBridge })}
               {...(props.openInApplications === undefined

@@ -310,6 +310,7 @@ export function AutomationDefinitionEditor(props: AutomationDefinitionEditorProp
       targetPolicy,
       freshSessionEachRun,
       mergesItsPullRequests,
+      ...(initial?.playbookName === undefined ? {} : { playbookName: initial.playbookName }),
       ...(initial === undefined
         ? {}
         : { previousDeliveryTargetRevision: initial.deliveryTarget.revision }),

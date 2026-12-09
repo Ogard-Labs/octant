@@ -90,6 +90,15 @@ export interface AutomationCommandServiceOptions {
   }) => boolean;
   /** True when `candidateThreadId` is a delegated child run of `parentThreadId`. */
   readonly isChildThreadOf?: (parentThreadId: string, candidateThreadId: string) => boolean;
+  /**
+   * True when the thread coordinates and its Project keeps the named playbook.
+   * Absent, a routine that names a playbook is refused.
+   */
+  readonly coordinatorKeepsPlaybook?: (
+    threadId: string,
+    projectId: string,
+    name: string,
+  ) => boolean;
 }
 
 /** Facts about a create that only the host can vouch for. */
@@ -146,6 +155,7 @@ export class AutomationCommandService {
   readonly #uuid: () => string;
   readonly #isTargetThreadAvailable: AutomationCommandServiceOptions["isTargetThreadAvailable"];
   readonly #isChildThreadOf: AutomationCommandServiceOptions["isChildThreadOf"];
+  readonly #coordinatorKeepsPlaybook: AutomationCommandServiceOptions["coordinatorKeepsPlaybook"];
 
   constructor(options: AutomationCommandServiceOptions) {
     this.#store = options.store;
@@ -156,6 +166,7 @@ export class AutomationCommandService {
     this.#uuid = options.uuid ?? randomUUID;
     this.#isTargetThreadAvailable = options.isTargetThreadAvailable;
     this.#isChildThreadOf = options.isChildThreadOf;
+    this.#coordinatorKeepsPlaybook = options.coordinatorKeepsPlaybook;
   }
 
   /**
@@ -488,6 +499,8 @@ export class AutomationCommandService {
       return failure("invalid", "Pick the thread this automation runs in.", {
         automationId: command.automationId,
       });
+    const playbookRefusal = this.#playbookRefusal(command, originThreadIdOf);
+    if (playbookRefusal !== undefined) return playbookRefusal;
     let initialFinishWait: AutomationFinishWaitRecord | undefined;
     if (command.definition.trigger.kind === "thread-finished") {
       if (!actsAsHostPerson(command.principal)) {
@@ -585,6 +598,36 @@ export class AutomationCommandService {
     return { kind: "automation-created", automation: definition };
   }
 
+  /**
+   * A routine names a playbook only while its thread coordinates and the
+   * Project keeps the playbook, whichever way the routine was saved: the
+   * thread's own form, a confirmed proposal, or Automation Center.
+   */
+  #playbookRefusal(
+    command: Extract<
+      AutomationCommand,
+      { readonly kind: "create-automation" | "update-automation" }
+    >,
+    threadId: AutomationThreadId | undefined,
+  ): AutomationCommandResult | undefined {
+    const name = command.definition.playbookName;
+    if (name === undefined) return undefined;
+    if (
+      threadId !== undefined &&
+      this.#coordinatorKeepsPlaybook?.(
+        String(threadId),
+        String(command.definition.projectId),
+        name,
+      ) === true
+    )
+      return undefined;
+    return failure(
+      "invalid",
+      "Only a coordinator thread whose Project keeps that playbook can run it from an automation.",
+      { automationId: command.automationId },
+    );
+  }
+
   #update(
     command: Extract<AutomationCommand, { readonly kind: "update-automation" }>,
     source: AutomationFileSourcePreparation | undefined,
@@ -641,6 +684,11 @@ export class AutomationCommandService {
         automationId: command.automationId,
       });
     }
+    const playbookRefusal = this.#playbookRefusal(
+      command,
+      threadTarget?.threadId ?? current.originThreadId,
+    );
+    if (playbookRefusal !== undefined) return playbookRefusal;
     // A follow-up runs once at its time; an edit that keeps a routine in its
     // thread neither makes a follow-up repeat nor makes a repeating routine
     // there run once. Moving it out and back is how its kind changes.

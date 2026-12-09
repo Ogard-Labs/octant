@@ -829,6 +829,23 @@ describe("choosing where a routine runs", () => {
     expect(outPlacement).toBeUndefined();
   });
 
+  it("keeps the playbook a coordinator's routine starts when the person edits it", async () => {
+    const withPlaybook = decodeAutomationDefinition({
+      ...automationDefinitionFixture(),
+      ...codeDraft,
+      targetPolicy: "same-thread",
+      originThreadId: "bb000000-0000-4000-8000-000000000003",
+      playbookName: "Triage",
+    });
+    const props = editorProps({ initial: withPlaybook, catalog: catalog({ threads }) });
+    render(<AutomationDefinitionEditor {...props} />);
+    await userEvent.clear(screen.getByLabelText("Name"));
+    await userEvent.type(screen.getByLabelText("Name"), "Nightly triage, renamed");
+    const [draft] = await save(props);
+    expect(draft.displayName).toBe("Nightly triage, renamed");
+    expect(draft.playbookName).toBe("Triage");
+  });
+
   it("offers an in-thread automation its own mode or its thread's, and reads a stored Project mode as the thread's", async () => {
     const inThread = decodeAutomationDefinition({
       ...automationDefinitionFixture(),

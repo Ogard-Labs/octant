@@ -102,7 +102,11 @@ async function startInThread(overrides: Partial<AutomationDefinition>) {
   const dispatch = createAutomationCodeDispatchPort({
     codeService: {
       execute: vi.fn() as never,
-      bootstrap: async () => ({ threads: [{ id: threadId, checkoutId: "checkout-1" }] }),
+      bootstrap: async () => ({
+        threads: [
+          { id: threadId, checkoutId: "checkout-1", executionPolicy: "approval-gated" as const },
+        ],
+      }),
     },
     operations: operations as never,
     evidence: { put: put as never },
@@ -217,7 +221,15 @@ describe("Code routine threads", () => {
       const dispatch = createAutomationCodeDispatchPort({
         codeService: {
           execute: vi.fn() as never,
-          bootstrap: async () => ({ threads: [{ id: threadId, checkoutId: "checkout-1" }] }),
+          bootstrap: async () => ({
+            threads: [
+              {
+                id: threadId,
+                checkoutId: "checkout-1",
+                executionPolicy: "approval-gated" as const,
+              },
+            ],
+          }),
         },
         operations: operations as never,
         evidence: { put: () => ({ contentId: "c", digest: "d", byteLength: 1 }) as never },
@@ -328,17 +340,24 @@ describe("Code routine threads", () => {
         }
         const playbookRunId = started.get(input.automationRunId) ?? "pb-run-1";
         started.set(input.automationRunId, playbookRunId);
-        return { status: "started" as const, playbookRunId };
+        return { status: "started" as const, playbookRunId, steps: 3 };
       },
     );
+    const stopPlaybookRun = vi.fn();
+    let threadPolicy: "approval-gated" | "plan" = "approval-gated";
     const operations = {
-      execute: vi.fn(async () => ({ kind: "provider-turn-state", state: "running" })),
+      execute: vi.fn<() => Promise<unknown>>(async () => ({
+        kind: "provider-turn-state",
+        state: "running",
+      })),
     };
     const put = vi.fn((text: string) => ({ contentId: "c", digest: text, byteLength: 1 }));
     const dispatch = createAutomationCodeDispatchPort({
       codeService: {
         execute: vi.fn() as never,
-        bootstrap: async () => ({ threads: [{ id: threadId, checkoutId: "checkout-1" }] }),
+        bootstrap: async () => ({
+          threads: [{ id: threadId, checkoutId: "checkout-1", executionPolicy: threadPolicy }],
+        }),
       },
       operations: operations as never,
       evidence: { put: put as never },
@@ -346,6 +365,7 @@ describe("Code routine threads", () => {
       uuid: () => "aa000000-0000-4000-8000-0000000000fa",
       projectLevel: () => "ask-first",
       startPlaybookRun,
+      stopPlaybookRun,
     });
     const launch = (playbookName: string) => {
       const run = codeRun({
@@ -372,14 +392,51 @@ describe("Code routine threads", () => {
     expect(startPlaybookRun).toHaveBeenCalledWith(
       expect.objectContaining({ threadId: String(threadId), name: "Nightly triage" }),
     );
-    expect(put.mock.calls[0]?.[0]).toContain('started playbook "Nightly triage" as run pb-run-1');
+    // The turn names the run by its id and size, never by the playbook's name.
+    expect(put.mock.calls[0]?.[0]).toContain("started playbook run pb-run-1 (3 steps)");
+    expect(put.mock.calls[0]?.[0]).not.toContain("Nightly triage");
     // A recovered dispatch of the same routine run starts no second run.
     await launch("Nightly triage");
     expect(new Set(started.values()).size).toBe(1);
 
-    // A playbook that cannot start sends no turn.
+    // A playbook that cannot start sends no turn, and says why.
     operations.execute.mockClear();
-    await expect(launch("Gone")).resolves.toMatchObject({ kind: "failed", sentNothing: true });
+    await expect(launch("Gone")).resolves.toMatchObject({
+      kind: "failed",
+      reason: "playbook-not-started",
+      sentNothing: true,
+    });
+    expect(operations.execute).not.toHaveBeenCalled();
+
+    // A turn the provider does not accept stops the run it was to drive.
+    expect(stopPlaybookRun).not.toHaveBeenCalled();
+    operations.execute.mockResolvedValueOnce({
+      kind: "operation-failed",
+      failure: { message: "The provider is not signed in." },
+    });
+    await expect(launch("Nightly triage")).resolves.toMatchObject({
+      kind: "failed",
+      reason: "provider-launch-failed",
+    });
+    operations.execute.mockRejectedValueOnce(new Error("lost"));
+    await expect(launch("Nightly triage")).resolves.toMatchObject({ reason: "recovery-failed" });
+    expect(stopPlaybookRun).toHaveBeenCalledTimes(2);
+    expect(stopPlaybookRun).toHaveBeenCalledWith({
+      threadId: String(threadId),
+      automationRunId: expect.any(String),
+    });
+
+    // A thread in Plan is read-only: no run starts and no turn is sent.
+    threadPolicy = "plan";
+    startPlaybookRun.mockClear();
+    operations.execute.mockClear();
+    await expect(launch("Nightly triage")).resolves.toMatchObject({
+      kind: "failed",
+      reason: "playbook-not-started",
+      message: expect.stringContaining("Plan"),
+      sentNothing: true,
+    });
+    expect(startPlaybookRun).not.toHaveBeenCalled();
     expect(operations.execute).not.toHaveBeenCalled();
   });
 
@@ -395,7 +452,11 @@ describe("Code routine threads", () => {
     const dispatch = createAutomationCodeDispatchPort({
       codeService: {
         execute: vi.fn() as never,
-        bootstrap: async () => ({ threads: [{ id: threadId, checkoutId: "checkout-1" }] }),
+        bootstrap: async () => ({
+          threads: [
+            { id: threadId, checkoutId: "checkout-1", executionPolicy: "approval-gated" as const },
+          ],
+        }),
       },
       operations: operations as never,
       evidence: { put: () => ({ contentId: "c", digest: "d", byteLength: 1 }) as never },

@@ -117,7 +117,7 @@ export function buildThreadRoutineDraft(
       ) !== true)
   ) {
     return refused(
-      `Only a coordinator that keeps the playbook "${proposal.playbookName}" can run it from an automation in its thread.`,
+      "Only a coordinator thread whose Project keeps that playbook can run it from an automation.",
     );
   }
   const thread = deps.readThread(mode, String(proposal.threadId));

@@ -819,7 +819,11 @@ export class AutomationDispatchService implements AutomationDispatchPort {
     | { readonly kind: "waiting-capacity"; readonly message: string }
     | {
         readonly kind: "failed";
-        readonly reason: "provider-launch-failed" | "recovery-failed" | "cancelled";
+        readonly reason:
+          | "provider-launch-failed"
+          | "recovery-failed"
+          | "playbook-not-started"
+          | "cancelled";
         readonly message: string;
         readonly sentNothing?: true;
       }

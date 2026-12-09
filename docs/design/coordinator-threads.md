@@ -602,7 +602,7 @@ workers itself.
 ## Playbooks
 
 A person may ask a coordinator to save a multi-step plan as a playbook and run it
-later with helpers (maintainer decisions, 2026-12-07; partly built). A playbook
+later with helpers (maintainer decisions, 2026-12-07; built). A playbook
 is a list of steps, each with its instructions, an optional result schema and
 the earlier steps it comes `after`. The coordinator's agent runs it: it starts
 each step's helper through `octant_agents` and drives the run with
@@ -704,8 +704,9 @@ each step's helper through `octant_agents` and drives the run with
   instructions are at most 4,000 characters, a result schema 8 KiB, a step's
   choices `MAX_QUESTION_OPTIONS` (20), an answer's reason 1,000 characters, and
   a failure's detail 240 with at most 16 field errors of 512, because each is
-  journaled with every save or step change. An ask's timeout is at most a
-  hundred years, so its deadline stays a timestamp the journal can hold.
+  journaled with every save or step change. An ask's timeout and a work
+  step's `timeoutSeconds` are each at most a hundred years, so a deadline stays
+  a timestamp the journal can hold.
 
 Rationale: a coordinator already starts typed helpers; what a person lacked was
 a way to keep a plan and see it resume. Journaling the plan and its results, and
@@ -742,12 +743,23 @@ never starts work the coordinator's agent did not start.
 - **An automation that starts a run** (maintainer decision, 2026-12-07). A Code
   automation that continues in its coordinator thread may name one of the
   Project's playbooks (`playbookName`). The host accepts the name only while
-  the thread coordinates and the Project keeps the playbook. At each run, after
+  the thread coordinates and the Project keeps the playbook, whichever way the
+  automation is saved or edited: the thread's own form (which offers the
+  Project's saved playbooks, on a coordinator thread only), a coordinator
+  agent's proposal (`playbookName`, under that tool's Plan and Strict rules),
+  or Automation Center, where an edit keeps the name and the automation's
+  detail shows it. At each run, after
   the automation's own checks, the dispatcher starts the run (journaled with
   `startedBy`, once per automation run, so a recovered dispatch starts no
-  second run) and sends the automation's turn into the coordinator, which then
-  drives it. If the thread no longer coordinates or the playbook is gone, it
-  sends nothing. The turn counts in the coordinator's hourly wake bound as any
+  second run) and sends the automation's turn into the coordinator, naming the
+  run by its id and step count, never by the playbook's name. If the thread
+  no longer coordinates, the playbook is gone, or the turn would run in Plan
+  (hard line: Plan is read-only), it sends nothing and the automation run
+  fails as `playbook-not-started`. If the provider does not accept the turn
+  after the run started, the host stops that run, journaled as the host's
+  with the reason `stopped-automation-turn-not-accepted`, so no run is left
+  that nothing drives, and a later dispatch starts a fresh one (a ruling
+  reported to the maintainer for veto, 2026-12-09). The turn counts in the coordinator's hourly wake bound as any
   automation turn into a coordinator does, and every automation rule stays as
   it is ([Routines and the Automation Center](routines.md#routines-and-the-automation-center), "Follow-ups in the same thread").
 
