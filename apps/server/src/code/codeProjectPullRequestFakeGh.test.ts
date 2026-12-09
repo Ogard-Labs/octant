@@ -179,6 +179,7 @@ describe("fake-gh project pull-request port", () => {
     overrides: {
       readonly remote?: (root: string) => string;
       readonly clock?: () => string;
+      readonly withoutProjectB?: () => boolean;
     } = {},
   ) {
     const calls: string[][] = [];
@@ -208,7 +209,9 @@ describe("fake-gh project pull-request port", () => {
         bootstrap: async () => ({
           active: [
             codeProject({ id: projectA, name: "One", root: "/repos/1" }),
-            codeProject({ id: projectB, name: "Two", root: "/repos/2" }),
+            ...(overrides.withoutProjectB?.() === true
+              ? []
+              : [codeProject({ id: projectB, name: "Two", root: "/repos/2" })]),
           ],
         }),
       },
@@ -346,6 +349,31 @@ describe("fake-gh project pull-request port", () => {
         number: 2,
       }),
     ).toMatchObject({ status: "authorized", host: "code.example.com" });
+  });
+
+  it("revokes every host when github.com signs out after the only Enterprise Project is removed", async () => {
+    let removed = false;
+    let githubSignedIn = true;
+    const { service } = enterpriseBoard(
+      () => ({ exitCode: 0, stdout: activeListJson(2, "code.example.com") }),
+      () =>
+        githubSignedIn
+          ? { exitCode: 0, stdout: activeListJson(1) }
+          : { exitCode: 1, stdout: "", stderr: "HTTP 401: Bad credentials" },
+      undefined,
+      { withoutProjectB: () => removed },
+    );
+    await service.refresh(windowId, { kind: "refresh-all" }, new AbortController().signal);
+    removed = true;
+    githubSignedIn = false;
+
+    await service.refresh(
+      windowId,
+      { kind: "refresh-project", projectId: projectA },
+      new AbortController().signal,
+    );
+
+    expect(service.connectionRevoked("code.example.com")).toBe(true);
   });
 
   it("hides github.com's pull requests once its gh login is found signed out, keeping the Enterprise host's", async () => {

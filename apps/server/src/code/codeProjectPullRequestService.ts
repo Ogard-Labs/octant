@@ -1883,9 +1883,19 @@ export class CodeProjectPullRequestService {
             };
       },
     );
-    return resolved.filter(
+    const connections = resolved.filter(
       (connection): connection is CodeProjectPullRequestConnection => connection !== undefined,
     );
+    if (options?.projectId === undefined) {
+      // A removed or archived Project stops naming its host: a sign-out on
+      // github.com decides whether other hosts exist from this map, and a
+      // host no Project uses any more must not spare github.com's revocation.
+      const current = new Set(connections.map((connection) => String(connection.projectId)));
+      for (const projectId of Array.from(this.#hostByProject.keys())) {
+        if (!current.has(projectId)) this.#hostByProject.delete(projectId);
+      }
+    }
+    return connections;
   }
 
   /**
