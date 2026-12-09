@@ -367,7 +367,7 @@ describe("Code routine threads", () => {
       startPlaybookRun,
       stopPlaybookRun,
     });
-    const launch = (playbookName: string) => {
+    const launch = (playbookName: string, extra: Partial<AutomationDefinition> = {}) => {
       const run = codeRun({
         targetPolicy: "same-thread",
         originThreadId: threadId as never,
@@ -378,6 +378,7 @@ describe("Code routine threads", () => {
         } as never,
         nextDueAt: "2026-08-10T12:00:00.000Z" as never,
         playbookName,
+        ...extra,
       });
       return dispatch.startOrRecoverFirstTurn({
         run,
@@ -426,18 +427,21 @@ describe("Code routine threads", () => {
       automationRunId: expect.any(String),
     });
 
-    // A thread in Plan is read-only: no run starts and no turn is sent.
+    // A thread in Plan is read-only: no run starts and no turn is sent, even
+    // for a routine that stored its own level, since Plan on the thread wins.
     threadPolicy = "plan";
-    startPlaybookRun.mockClear();
-    operations.execute.mockClear();
-    await expect(launch("Nightly triage")).resolves.toMatchObject({
-      kind: "failed",
-      reason: "playbook-not-started",
-      message: expect.stringContaining("Plan"),
-      sentNothing: true,
-    });
-    expect(startPlaybookRun).not.toHaveBeenCalled();
-    expect(operations.execute).not.toHaveBeenCalled();
+    for (const extra of [{}, { runLevel: "ask-first" as const }]) {
+      startPlaybookRun.mockClear();
+      operations.execute.mockClear();
+      await expect(launch("Nightly triage", extra)).resolves.toMatchObject({
+        kind: "failed",
+        reason: "playbook-not-started",
+        message: expect.stringContaining("Plan"),
+        sentNothing: true,
+      });
+      expect(startPlaybookRun).not.toHaveBeenCalled();
+      expect(operations.execute).not.toHaveBeenCalled();
+    }
   });
 
   it("starts each fresh-session run on a clean provider session", async () => {

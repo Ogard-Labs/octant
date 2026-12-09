@@ -523,7 +523,37 @@ describe("automation command service", () => {
       anchorAt: "2026-09-01T10:00:00.000Z" as UtcTimestamp,
       intervalMinutes: 30 as never,
     } as const;
+    // Only a Code automation in its thread may name a playbook.
+    const codeAuthority = {
+      filesystem: true,
+      shell: true,
+      git: true,
+      network: false,
+      tools: true,
+      subagents: false,
+      executionPolicy: "approval-gated",
+      permissionPersistence: "current-session",
+    } as const;
+    const base = automationDefinitionDraftFixture();
     const inThread = automationDefinitionDraftFixture({
+      mode: "code",
+      binding: {
+        kind: "code",
+        hostId: "local",
+        projectId: base.projectId,
+        projectVersion: 1,
+        bindingRevisionId: base.binding.bindingRevisionId,
+        repositoryId: `repo_${"a".repeat(64)}`,
+        checkoutId: "aa000000-0000-4000-8000-0000000000d1",
+        worktreeReceiptId: "aa000000-0000-4000-8000-0000000000d2",
+      } as never,
+      executionProfile: { ...base.executionProfile, mode: "code" },
+      authorityProfile: {
+        ...base.authorityProfile,
+        requested: codeAuthority,
+        effective: codeAuthority,
+      } as never,
+      deliveryTarget: { ...base.deliveryTarget, mode: "code" },
       targetPolicy: "same-thread",
       trigger: interval,
     });
@@ -564,6 +594,27 @@ describe("automation command service", () => {
       } as unknown as AutomationCommand),
     ).toMatchObject(refusal);
     expect(harness.projection.getDefinition(id)?.playbookName).toBeUndefined();
+
+    // A routine whose playbook was deleted later can still be renamed.
+    const kept = automationId("3077");
+    coordinatorKeepsPlaybook.mockReturnValue(true);
+    const named = { ...inThread, playbookName: "Nightly triage" };
+    expect(
+      harness.service.execute(createCommand(kept, { definition: named }), {
+        originThreadId: thread as never,
+      }).kind,
+    ).toBe("automation-created");
+    coordinatorKeepsPlaybook.mockReturnValue(false);
+    expect(
+      harness.service.execute({
+        kind: "update-automation",
+        automationId: kept,
+        expectedVersion: 1,
+        principal,
+        origin: interactive,
+        definition: { ...named, displayName: "Renamed" },
+      } as unknown as AutomationCommand).kind,
+    ).toBe("automation-updated");
   });
 
   it("runs an in-thread routine now and still refuses Run now for a follow-up", () => {

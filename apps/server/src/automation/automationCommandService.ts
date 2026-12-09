@@ -684,10 +684,15 @@ export class AutomationCommandService {
         automationId: command.automationId,
       });
     }
-    const playbookRefusal = this.#playbookRefusal(
-      command,
-      threadTarget?.threadId ?? current.originThreadId,
-    );
+    // Checked when an edit names a playbook or moves the automation, not when
+    // it keeps both: a playbook deleted later fails each run with its reason,
+    // and must not also lock the automation against renaming or re-arming.
+    const playbookRefusal =
+      command.definition.playbookName === current.playbookName &&
+      threadTarget === undefined &&
+      String(command.definition.projectId) === String(current.projectId)
+        ? undefined
+        : this.#playbookRefusal(command, threadTarget?.threadId ?? current.originThreadId);
     if (playbookRefusal !== undefined) return playbookRefusal;
     // A follow-up runs once at its time; an edit that keeps a routine in its
     // thread neither makes a follow-up repeat nor makes a repeating routine

@@ -744,17 +744,20 @@ never starts work the coordinator's agent did not start.
   automation that continues in its coordinator thread may name one of the
   Project's playbooks (`playbookName`). The host accepts the name only while
   the thread coordinates and the Project keeps the playbook, whichever way the
-  automation is saved or edited: the thread's own form (which offers the
-  Project's saved playbooks, on a coordinator thread only), a coordinator
+  automation is saved or edited: the thread's own form (which takes the
+  playbook's name as text, on a coordinator thread only), a coordinator
   agent's proposal (`playbookName`, under that tool's Plan and Strict rules),
   or Automation Center, where an edit keeps the name and the automation's
-  detail shows it. At each run, after
+  detail shows it. An edit is checked when it names a playbook or moves the
+  automation, so an automation whose playbook was deleted later can still be
+  renamed or re-armed while its runs fail with their reason. At each run, after
   the automation's own checks, the dispatcher starts the run (journaled with
   `startedBy`, once per automation run, so a recovered dispatch starts no
   second run) and sends the automation's turn into the coordinator, naming the
   run by its id and step count, never by the playbook's name. If the thread
-  no longer coordinates, the playbook is gone, or the turn would run in Plan
-  (hard line: Plan is read-only), it sends nothing and the automation run
+  no longer coordinates, the playbook is gone, or the thread or the turn is in
+  Plan (hard line: Plan is read-only; Plan on the thread wins over the
+  automation's own level), it sends nothing and the automation run
   fails as `playbook-not-started`. If the provider does not accept the turn
   after the run started, the host stops that run, journaled as the host's
   with the reason `stopped-automation-turn-not-accepted`, so no run is left

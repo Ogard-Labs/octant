@@ -298,11 +298,14 @@ async function startOrRecover(
       sentNothing: true,
     };
   }
+  // Plan on the thread wins over a routine's stored level: the turn is
+  // clamped to Plan there, so a run started for it would go undriven.
+  const runLevel = turnExecutionPolicy(input.run).executionPolicy;
   const playbook = startNamedPlaybook(
     options,
     input.run,
     input.threadId,
-    turnExecutionPolicy(input.run).executionPolicy ?? thread.executionPolicy,
+    thread.executionPolicy === "plan" ? "plan" : (runLevel ?? thread.executionPolicy),
   );
   if (playbook?.status === "refused") {
     return {
