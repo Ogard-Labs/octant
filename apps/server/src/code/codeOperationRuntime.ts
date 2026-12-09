@@ -7070,12 +7070,19 @@ class RuntimeTurnController implements CodeOperationTurnPort {
     let unsettled = true;
     let afterCursor = 0;
     for (;;) {
-      const replay = this.#events.replay({
-        threadId,
-        operationId,
-        afterCursor,
-        limit: MAX_CODE_OPERATION_REPLAY_LIMIT,
-      });
+      let replay: ReturnType<CodeOperationEventStore["replay"]>;
+      try {
+        replay = this.#events.replay({
+          threadId,
+          operationId,
+          afterCursor,
+          limit: MAX_CODE_OPERATION_REPLAY_LIMIT,
+        });
+      } catch {
+        // A journal that has already closed, as at shutdown, reads as
+        // unreadable rows: the turn's end must still release the thread.
+        return undefined;
+      }
       if (replay.status !== "ok") return undefined;
       for (const frame of replay.frames) {
         cursor = frame.cursor;
