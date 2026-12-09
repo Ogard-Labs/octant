@@ -33,6 +33,11 @@ export interface EnvironmentThreadPullRequestsProps {
    * GitHub, for the row's Fix and Resolve. Absent, those rows offer no step.
    */
   readonly onOpenExternal?: ((url: string) => void) | undefined;
+  /**
+   * The GitHub host of the thread's Project, where Fix, Resolve and Copy link
+   * point. Absent while the host is not known: those steps are not offered.
+   */
+  readonly repositoryHost?: string | undefined;
   /** Omits the inner "Pull requests" caption when rendered inside the Pull requests group. */
   readonly hideCaption?: boolean | undefined;
   /** The Code thread this Environment belongs to, enabling Unlink from thread in row menus. */
@@ -53,9 +58,12 @@ export type ThreadPullRequestNextStep =
   | { readonly kind: "fix"; readonly url: string }
   | { readonly kind: "merge" };
 
-export function threadPullRequestNextStep(summary: Summary): ThreadPullRequestNextStep | undefined {
+export function threadPullRequestNextStep(
+  summary: Summary,
+  repositoryHost: string | undefined,
+): ThreadPullRequestNextStep | undefined {
   if (summary.state !== "open" && summary.state !== "draft") return undefined;
-  const url = githubPullRequestUrl(summary.identity);
+  const url = githubPullRequestUrl(summary.identity, repositoryHost);
   if (summary.mergeability === "conflicting" && url !== undefined) {
     return { kind: "resolve", url: `${url}/conflicts` };
   }
@@ -280,6 +288,7 @@ export function EnvironmentThreadPullRequests(props: EnvironmentThreadPullReques
             onOpen={props.onOpen}
             onOpenExternal={props.onOpenExternal}
             onOpenOnGithub={props.onOpenOnGithub}
+            repositoryHost={props.repositoryHost}
             stackJoin={stackJoin(shown, index)}
             summary={summary}
             threadId={props.threadId}
@@ -316,6 +325,7 @@ function ThreadPullRequestRow(props: {
   readonly onOpen: EnvironmentThreadPullRequestsProps["onOpen"];
   readonly onOpenOnGithub: EnvironmentThreadPullRequestsProps["onOpenOnGithub"];
   readonly onOpenExternal: EnvironmentThreadPullRequestsProps["onOpenExternal"];
+  readonly repositoryHost: string | undefined;
   readonly threadId: CodeThreadId | undefined;
 }) {
   const pullRequestActions = usePullRequestActions();
@@ -324,14 +334,14 @@ function ThreadPullRequestRow(props: {
   const { Icon, tone } = leadingMark(summary);
   const checks = checksWord(summary);
   const counts = checkCountWords(summary);
-  const url = githubPullRequestUrl(summary.identity);
+  const url = githubPullRequestUrl(summary.identity, props.repositoryHost);
   const openOnGithub = props.onOpenOnGithub;
   const onOpen =
     pullRequestActions !== undefined
       ? (identity: ThreadBoardPullRequestIdentity) =>
           pullRequestActions.openInSidePanel(identity, summary.title)
       : props.onOpen;
-  const step = threadPullRequestNextStep(summary);
+  const step = threadPullRequestNextStep(summary, props.repositoryHost);
   const menu = [
     ...(openOnGithub === undefined || url === undefined
       ? []

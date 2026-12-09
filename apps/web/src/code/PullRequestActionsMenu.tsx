@@ -7,7 +7,7 @@ import {
   type ReactElement,
   type ReactNode,
 } from "react";
-import { githubPullRequestUrl } from "../threadBoard/githubPullRequestUrl";
+import { pullRequestIdentityIsAddressable } from "../threadBoard/githubPullRequestUrl";
 import {
   OctantContextMenuContent,
   OctantContextMenuItem,
@@ -99,7 +99,7 @@ export function buildPullRequestMenuSections(
   readonly secondary: ReadonlyArray<PullRequestMenuItemSpec>;
 } {
   const { pullRequest, title, threadId } = target;
-  const hasUrl = githubPullRequestUrl(pullRequest) !== undefined;
+  const hasUrl = pullRequestIdentityIsAddressable(pullRequest);
   const browserDisabled = actions.activeMode === "chat" || actions.openInBrowser === undefined;
   const primary: PullRequestMenuItemSpec[] = [];
   if (target.omitOpenInSidePanel !== true) {

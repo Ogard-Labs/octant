@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { resolveConnectedGitHubRepository } from "./connectedRepository";
+import {
+  connectedGitHubRemotesHost,
+  resolveConnectedGitHubRepository,
+} from "./connectedRepository";
 
 describe("connected GitHub repository observation", () => {
   it("returns only the owner and repository from a matching HTTPS remote pair", () => {
@@ -138,5 +141,30 @@ describe("connected GitHub repository observation", () => {
         },
       ]),
     ).toBeUndefined();
+  });
+
+  it("names the host a fork's remotes share, and none when a remote is off GitHub or not yet admitted", () => {
+    const remote = (name: string, url: string) => ({ name, fetchUrl: url, pushUrl: url });
+    expect(
+      connectedGitHubRemotesHost([
+        remote("origin", "git@github.com:me/example.git"),
+        remote("upstream", "https://github.com/acme/example.git"),
+      ]),
+    ).toBe("github.com");
+    expect(
+      connectedGitHubRemotesHost([
+        remote("origin", "git@github.com:me/example.git"),
+        remote("upstream", "https://gitlab.com/acme/example.git"),
+      ]),
+    ).toBeUndefined();
+    expect(
+      connectedGitHubRemotesHost([remote("origin", "git@code.example.com:acme/example.git")]),
+    ).toBeUndefined();
+    expect(
+      connectedGitHubRemotesHost(
+        [remote("origin", "git@code.example.com:acme/example.git")],
+        new Set(["code.example.com"]),
+      ),
+    ).toBe("code.example.com");
   });
 });

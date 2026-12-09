@@ -56,6 +56,27 @@ export function resolveConnectedGitHubRepository(
   return identities !== undefined && identities.length === 1 ? identities[0] : undefined;
 }
 
+/**
+ * The one GitHub host every observed remote names, when they name more than
+ * one repository there (a fork's \`origin\` and \`upstream\`); undefined when any
+ * remote fails to parse, or they name repositories on two hosts.
+ */
+export function connectedGitHubRemotesHost(
+  remotes: ReadonlyArray<{
+    readonly name: string;
+    readonly fetchUrl: string;
+    readonly pushUrl: string;
+    readonly credentialed?: boolean;
+  }>,
+  admittedHosts?: ReadonlySet<string>,
+): string | undefined {
+  const identities = parseConnectedGitHubRemotes(remotes, admittedHosts);
+  const host = identities?.[0]?.host;
+  return host !== undefined && identities?.every((identity) => identity.host === host)
+    ? host
+    : undefined;
+}
+
 type ParsedIdentity = ConnectedGitHubRepository;
 
 function parseGitHubRemote(

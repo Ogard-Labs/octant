@@ -20,7 +20,7 @@ import {
   type PersistenceService,
 } from "./persistence/persistenceService";
 import { OCTANT_LOCAL_ACTOR_ID } from "./shellService";
-import { ProjectService } from "./projectService";
+import { type CodeProjectRepositoryObservation, ProjectService } from "./projectService";
 import { WorkProjectStatusFiles } from "./work/workProjectStatusFiles";
 import { approvedWorkingFolderChoices, approvedWorkingFolderRoot } from "./approvedWorkingFolders";
 
@@ -214,7 +214,9 @@ describe("ProjectService", () => {
     const project = codeProject();
     const observeCodeProjectRepository = vi.fn(async (root: string) => {
       expect(root).toBe(project.binding.canonicalRoot);
-      return { host: "github.com" as const, owner: "acme", repository: "octant" };
+      return {
+        connectedRepository: { host: "github.com" as const, owner: "acme", repository: "octant" },
+      };
     });
     const fixture = fixtureService({ projects: [project], observeCodeProjectRepository });
 
@@ -241,6 +243,19 @@ describe("ProjectService", () => {
     const bootstrap = await fixture.service.bootstrap(windowId);
 
     expect(bootstrap.active[0]).not.toHaveProperty("connectedRepository");
+  });
+
+  it("names the one GitHub host a fork's remotes share, so its pull requests' links stay on it", async () => {
+    const project = codeProject();
+    const fixture = fixtureService({
+      projects: [project],
+      observeCodeProjectRepository: async () => ({ repositoryHost: "github.com" }),
+    });
+
+    const bootstrap = await fixture.service.bootstrap(windowId);
+
+    expect(bootstrap.active[0]).not.toHaveProperty("connectedRepository");
+    expect(bootstrap.active[0]).toMatchObject({ repositoryHost: "github.com" });
   });
 
   it("checks active Project identity for route authorization without probing the filesystem", () => {
@@ -2427,7 +2442,7 @@ function fixtureService(
     validate?: (type: "work" | "code", path: string) => Promise<{ canonicalRoot: string }>;
     observeCodeProjectRepository?: (
       canonicalRoot: string,
-    ) => Promise<{ host: "github.com"; owner: string; repository: string } | undefined>;
+    ) => Promise<CodeProjectRepositoryObservation | undefined>;
     initializeGitRepository?: (
       canonicalRoot: string,
     ) => Promise<

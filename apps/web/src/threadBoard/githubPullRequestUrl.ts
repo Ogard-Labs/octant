@@ -8,23 +8,37 @@ const HOST =
   /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+(?::[1-9]\d{0,4})?$/;
 
 /**
- * The GitHub host of a Project's connected repository: an Enterprise host, or
- * github.com for a Project with no connected repository or one not found.
+ * The GitHub host a Project's remotes name: its connected repository's, or the
+ * one host a fork's remotes share. Undefined while the server has not
+ * resolved one (right after a restart, before \`gh\` admits an Enterprise
+ * host; a remote that could not be read), so no address is drawn on a
+ * guessed github.com.
  */
 export function projectRepositoryHost(
   projects: ReadonlyArray<{
     readonly id: string;
     readonly connectedRepository?: { readonly host: string } | undefined;
+    readonly repositoryHost?: string | undefined;
   }>,
   projectId: string,
-): string {
+): string | undefined {
   const project = projects.find((candidate) => String(candidate.id) === String(projectId));
-  return project?.connectedRepository?.host ?? "github.com";
+  return project?.connectedRepository?.host ?? project?.repositoryHost;
+}
+
+/**
+ * Whether a pull-request identity makes an address at all. A menu asks this to
+ * offer Open on GitHub; the action builds the address on the Project's host.
+ */
+export function pullRequestIdentityIsAddressable(
+  identity: ThreadBoardPullRequestIdentity,
+): boolean {
+  return githubPullRequestUrl(identity, "github.com") !== undefined;
 }
 
 /**
  * The address of an exact pull-request identity on its Project's GitHub host,
- * github.com unless told otherwise, or nothing.
+ * or nothing, also when the host is not known.
  *
  * The address is built from the identity rather than carried as a string, so
  * there is no URL for a stale snapshot or a hostile title to smuggle in. It is
@@ -35,8 +49,9 @@ export function projectRepositoryHost(
  */
 export function githubPullRequestUrl(
   identity: ThreadBoardPullRequestIdentity,
-  host = "github.com",
+  host: string | undefined,
 ): string | undefined {
+  if (host === undefined) return undefined;
   try {
     decodeThreadBoardPullRequestIdentity(identity);
   } catch {

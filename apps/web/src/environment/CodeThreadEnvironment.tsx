@@ -63,6 +63,7 @@ import {
   EnvironmentThreadPullRequests,
   threadPullRequestCount,
 } from "./EnvironmentThreadPullRequests";
+import { projectRepositoryHost } from "../threadBoard/githubPullRequestUrl";
 import { EnvironmentThreadIssues } from "./EnvironmentThreadIssues";
 import { countGroupedLocalServerListenersByScope } from "./localServerGroups";
 import { LocalServersGroup } from "./LocalServersGroup";
@@ -944,6 +945,11 @@ export function CodeThreadEnvironment(props: CodeThreadEnvironmentProps) {
                   onOpen={props.onOpenThreadPullRequest}
                   onOpenExternal={props.onOpenThreadPage}
                   onOpenOnGithub={props.onOpenThreadPullRequestOnGithub}
+                  repositoryHost={
+                    props.project === undefined
+                      ? undefined
+                      : projectRepositoryHost([props.project], String(props.project.id))
+                  }
                   summaries={props.threadPullRequests}
                   threadId={props.tab.threadId}
                 />

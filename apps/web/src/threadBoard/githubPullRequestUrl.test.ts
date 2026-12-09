@@ -7,12 +7,10 @@ const projectId = decodeProjectId("10000000-0000-4000-8000-000000000001");
 describe("githubPullRequestUrl", () => {
   it("builds the exact github.com address for a pull-request identity", () => {
     expect(
-      githubPullRequestUrl({
-        projectId,
-        repositoryOwner: "octant",
-        repositoryName: "octant.app",
-        number: 12,
-      }),
+      githubPullRequestUrl(
+        { projectId, repositoryOwner: "octant", repositoryName: "octant.app", number: 12 },
+        "github.com",
+      ),
     ).toBe("https://github.com/octant/octant.app/pull/12");
   });
 
@@ -32,9 +30,18 @@ describe("githubPullRequestUrl", () => {
     expect(githubPullRequestUrl(identity, projectRepositoryHost(projects, projectId))).toBe(
       "https://github.acme.example:8443/octant/app/pull/7",
     );
-    expect(githubPullRequestUrl(identity, projectRepositoryHost([], projectId))).toBe(
-      "https://github.com/octant/app/pull/7",
-    );
+    // A fork's remotes name no single repository, only their shared host.
+    expect(
+      githubPullRequestUrl(
+        identity,
+        projectRepositoryHost([{ id: String(projectId), repositoryHost: "github.com" }], projectId),
+      ),
+    ).toBe("https://github.com/octant/app/pull/7");
+    // Before the server resolves the Project's host, no address is drawn at all.
+    expect(
+      githubPullRequestUrl(identity, projectRepositoryHost([{ id: String(projectId) }], projectId)),
+    ).toBeUndefined();
+    expect(githubPullRequestUrl(identity, projectRepositoryHost([], projectId))).toBeUndefined();
     for (const host of ["user@github.acme.example", "github.acme.example/x", "GITHUB.COM", ""]) {
       expect(githubPullRequestUrl(identity, host)).toBeUndefined();
     }
@@ -50,7 +57,7 @@ describe("githubPullRequestUrl", () => {
       { repositoryOwner: "", repositoryName: "octant", number: 12 },
     ];
     for (const attempt of attempts) {
-      expect(githubPullRequestUrl({ projectId, ...attempt })).toBeUndefined();
+      expect(githubPullRequestUrl({ projectId, ...attempt }, "github.com")).toBeUndefined();
     }
   });
 });

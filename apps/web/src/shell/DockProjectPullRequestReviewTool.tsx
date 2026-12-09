@@ -50,8 +50,11 @@ export interface DockProjectPullRequestReviewToolProps {
   ) => Promise<CodeProjectPullRequestDetailView>;
   /** `page` is the wide reading pane; `side-panel` is the same reading view in one column. */
   readonly layout?: "dock" | "page" | "side-panel";
-  /** The Project's GitHub host, for the link shown before the detail loads; github.com when absent. */
-  readonly repositoryHost?: string;
+  /**
+   * The Project's GitHub host, for the link shown before the detail loads.
+   * Absent while it is not known: the view waits for the detail instead.
+   */
+  readonly repositoryHost?: string | undefined;
   readonly updatedAt?: string;
   readonly onOpenLinkedThread?: (thread: CodeProjectPullRequestLinkedThread) => void;
   readonly onOpenChat?: (detail: CodeProjectPullRequestDetailObserved) => void;
@@ -124,11 +127,19 @@ function detailStateProvisional(state: DetailState): boolean {
   return state.status !== "loading" && state.provisional === true;
 }
 
+function provisionalState(view: CodeProjectPullRequestDetailView | undefined): DetailState {
+  return view === undefined
+    ? { status: "loading" }
+    : { status: "refreshing", view, provisional: true };
+}
+
 function provisionalViewFromFact(
   query: CodeProjectPullRequestDetailQuery,
   fact: HeldPullRequestFact,
-  host: string,
-): CodeProjectPullRequestDetailView {
+  host: string | undefined,
+): CodeProjectPullRequestDetailView | undefined {
+  const url = githubPullRequestUrl(query, host);
+  if (url === undefined) return undefined;
   const pullRequestState =
     fact.state === "draft" ||
     fact.state === "open" ||
@@ -137,8 +148,6 @@ function provisionalViewFromFact(
       ? fact.state
       : "open";
   const repo = `${query.repositoryOwner}/${query.repositoryName}`;
-  const url =
-    githubPullRequestUrl(query, host) ?? `https://${host}/${repo}/pull/${String(query.number)}`;
   return {
     version: 1,
     query,
@@ -178,13 +187,13 @@ function provisionalViewFromFact(
 function provisionalViewFromRow(
   query: CodeProjectPullRequestDetailQuery,
   row: CodeProjectPullRequestRow,
-  host: string,
+  host: string | undefined,
 ): CodeProjectPullRequestDetailView | undefined {
   const pullRequestState = row.draft ? "draft" : row.state === "unknown" ? undefined : row.state;
   if (pullRequestState === undefined) return undefined;
   const repo = `${query.repositoryOwner}/${query.repositoryName}`;
-  const url =
-    githubPullRequestUrl(query, host) ?? `https://${host}/${repo}/pull/${String(query.number)}`;
+  const url = githubPullRequestUrl(query, host);
+  if (url === undefined) return undefined;
   return {
     version: 1,
     query,
@@ -258,7 +267,7 @@ function stackOf(
 }
 
 export function DockProjectPullRequestReviewTool(props: DockProjectPullRequestReviewToolProps) {
-  const repositoryHost = props.repositoryHost ?? "github.com";
+  const repositoryHost = props.repositoryHost;
   const catalog = usePullRequestCatalog();
   const heldFact = catalog?.entriesByKey.get(
     pullRequestCatalogKey(
@@ -268,13 +277,11 @@ export function DockProjectPullRequestReviewTool(props: DockProjectPullRequestRe
     ),
   );
   const [workspace, setWorkspace] = useState<DetailState>(() =>
-    heldFact === undefined
-      ? { status: "loading" }
-      : {
-          status: "refreshing",
-          view: provisionalViewFromFact(props.query, heldFact, repositoryHost),
-          provisional: true,
-        },
+    provisionalState(
+      heldFact === undefined
+        ? undefined
+        : provisionalViewFromFact(props.query, heldFact, repositoryHost),
+    ),
   );
   const [switches, setSwitches] = useState<CodeProjectPullRequestSwitchesView>();
   const [snapshot, setSnapshot] = useState<CodeProjectPullRequestView>();
@@ -421,13 +428,11 @@ export function DockProjectPullRequestReviewTool(props: DockProjectPullRequestRe
     };
     const initialFact = heldFactRef.current;
     setWorkspace(
-      initialFact === undefined
-        ? { status: "loading" }
-        : {
-            status: "refreshing",
-            view: provisionalViewFromFact(targetQuery, initialFact, repositoryHost),
-            provisional: true,
-          },
+      provisionalState(
+        initialFact === undefined
+          ? undefined
+          : provisionalViewFromFact(targetQuery, initialFact, repositoryHost),
+      ),
     );
     // Ask the host's local detail cache immediately so a previously read pull
     // request appears without waiting on GitHub.

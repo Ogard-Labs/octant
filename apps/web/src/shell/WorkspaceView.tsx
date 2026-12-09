@@ -4370,7 +4370,7 @@ function issueLinkRefusalMessage(reason: CodeThreadIssueLinkRefusal, host?: stri
       return "Linear could not be reached. Check Settings › Integrations.";
     case "github-signed-out":
       return host === undefined
-        ? "Not signed in to GitHub for this Project. Run gh auth login --hostname with the address its remote names, then link again."
+        ? "No GitHub sign-in reaches this Project's remote. If it is on GitHub Enterprise, run gh auth login --hostname with its address, then link again."
         : `Not signed in to ${host}. Run gh auth login --hostname ${host}, then link again.`;
   }
 }
