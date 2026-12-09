@@ -4,6 +4,7 @@ import {
   HUB_THREAD_ACTION_AGGREGATE,
   HUB_THREADS_READ,
   HUB_THREADS_READ_AGGREGATE,
+  MAX_PEER_THREAD_ACT_BODY_BYTES,
   ReplayCursor,
   SIBLING_THREAD_EVENT_NAMES,
   SIBLING_THREAD_OBSERVATION_AGGREGATE,
@@ -25,7 +26,11 @@ import {
   SiblingThreadsService,
   type SiblingThreadSource,
 } from "../siblingThreads/siblingThreadTools";
+import { ROUTINE_HOST_SCOPE_ID } from "../routineHostScope";
 import { HubTestNetwork, startHubTestHost, type HubTestHost } from "./hubHost.test-support";
+import { HUB_LINK_HEADER, HUB_PEER_KEY_HEADER, signHubLinkRequest } from "./hubLink";
+import { createPeerThreadActionsHost } from "./peerThreadActionsHost";
+import { PEER_THREADS_ROUTES } from "./peerThreadsRoutes";
 import { holdMemberThreadsToGrant } from "./peerGrantHold";
 import type {
   PeerThreadActionsHostPort,
@@ -1235,5 +1240,273 @@ describe("another computer's agents starting and steering threads here", () => {
     expect((await act("send", startedIds[0])).isError).toBe(false);
     expect(actions.runs.at(-1)).toMatchObject({ operation: "send", ceiling: "plan" });
     expect(actions.runs.at(-1)?.fields["mode"]).toBe("queue");
+  });
+});
+
+describe("the act route through the receiving computer's real thread-actions host", () => {
+  const chatProjectId = decodeProjectId("20000000-0000-4000-8000-000000000020");
+  const archivedProjectId = decodeProjectId("20000000-0000-4000-8000-000000000021");
+  const archivedThreadId = decodeSiblingThreadId("30000000-0000-4000-8000-000000000030");
+  const strictThreadId = decodeSiblingThreadId("30000000-0000-4000-8000-000000000031");
+
+  /**
+   * B's Projects: the granted Code Project with the person's own thread, a
+   * Chat Project, an archived Project and a provider-ruled one; B's Code
+   * thread actions record each call and, under Strict, ask whoever the host
+   * gave them to ask.
+   */
+  async function actingPair() {
+    const network = new HubTestNetwork();
+    const hub = await startHubTestHost({ name: "Hub", address: "100.64.0.1", network, cleanups });
+    hub.hub.enable({ kind: "local-window" });
+    const spokeA = await startHubTestHost({
+      name: "Laptop",
+      address: "100.64.0.2",
+      network,
+      cleanups,
+    });
+    const asked = fakeAskedHost({ current: { state: "idle" } });
+    const extraProjects = new Map([
+      [String(chatProjectId), { id: chatProjectId, type: "chat", lifecycle: "active" }],
+      [String(archivedProjectId), { id: archivedProjectId, type: "code", lifecycle: "archived" }],
+    ]);
+    const calls: Array<{ readonly method: string; readonly input: Record<string, unknown> }> = [];
+    const codeThreads = new Map(
+      [remoteThreadId, archivedThreadId, strictThreadId].map((id) => [
+        String(id),
+        {
+          id: String(id),
+          projectId: grantedProjectId,
+          executionPolicy: "approval-gated",
+          providerInstanceId: allowedProviderId,
+          ...(String(id) === String(archivedThreadId)
+            ? { archivedAt: "2026-12-01T00:00:00Z" }
+            : {}),
+        },
+      ]),
+    );
+    const recorder =
+      (askApproval: (summary: string) => Promise<string>) =>
+      (method: string) =>
+      async (input: Record<string, unknown>) => {
+        calls.push({ method, input });
+        if (input.strict === true && (await askApproval(method)) !== "approved") {
+          return {
+            result: { status: "refused", reason: "approval-unavailable", message: "Not approved." },
+            isError: true,
+          };
+        }
+        return { result: { status: "done", method }, isError: false };
+      };
+    const actionsHost = createPeerThreadActionsHost({
+      readCodeThread: (id) => codeThreads.get(id) as never,
+      readWorkThread: () => undefined,
+      journal: {
+        startedBy: (threadId) => spokeB.peerThreadActions.startedBy(threadId),
+        recordReceived: (entry) => spokeB.peerThreadActions.recordReceived(entry),
+      },
+      code: () => (forCaller) => {
+        const record = recorder(forCaller.askApproval ?? (async () => "unavailable"));
+        return {
+          sendDirect: record("sendDirect"),
+          interrupt: record("interrupt"),
+          organize: record("organize"),
+          update: record("update"),
+          configure: record("configure"),
+          queue: record("queue"),
+          pendingRequests: record("pendingRequests"),
+        } as never;
+      },
+      work: () => undefined,
+      strict: (target) => "threadId" in target && target.threadId === String(strictThreadId),
+      recordExternalContentIngestion: () => ({ kind: "recorded", taint: {} as never }),
+      uuid: randomUUID,
+      clock: () => new Date().toISOString(),
+    });
+    const spokeB: HubTestHost = await startHubTestHost({
+      name: "Workstation",
+      address: "100.64.0.3",
+      network,
+      cleanups,
+      peerThreadsHost: {
+        ...asked,
+        readProject: (id) => (extraProjects.get(String(id)) as never) ?? asked.readProject(id),
+      },
+      peerThreadActionsHost: actionsHost,
+    });
+    await joinSpoke(hub, spokeA);
+    await joinSpoke(hub, spokeB);
+    await vi.waitFor(() => {
+      const held = spokeA.spoke.status();
+      if (held.membership !== "member") throw new Error("not yet joined");
+      expect(held.acceptedMemberIds).toContain(spokeB.hostId);
+      const heldB = spokeB.spoke.status();
+      if (heldB.membership !== "member") throw new Error("not yet joined");
+      expect(heldB.acceptedMemberIds).toContain(spokeA.hostId);
+    });
+    // Full access on the granted Project lifts the fence, so the person's own
+    // threads there take every action and each one reaches the thread actions.
+    expect(
+      spokeB.spoke.setPeerGrantLevel(
+        { memberId: spokeA.hostId, level: "full-access", projects: [grantedProjectId] },
+        { kind: "local-window" },
+      ).status,
+    ).toBe("changed");
+    expect(
+      spokeB.spoke.setPeerReadThreads(
+        { memberId: spokeA.hostId, projects: "all", depth: "status-and-text" },
+        { kind: "local-window" },
+      ).status,
+    ).toBe("changed");
+    const post = async (
+      request: Record<string, unknown> | string,
+      signer: HubTestHost = spokeA,
+    ): Promise<{ readonly status: number | undefined; readonly body: unknown }> => {
+      const body = typeof request === "string" ? request : JSON.stringify(request);
+      const response = await spokeB.hubLink(
+        new Request(`${spokeB.origin}${PEER_THREADS_ROUTES.act}`, {
+          method: "POST",
+          headers: {
+            [HUB_LINK_HEADER]: signHubLinkRequest({
+              signHostPayload: signer.signHostPayload,
+              senderMemberId: signer.hostId,
+              recipientMemberId: spokeB.hostId,
+              method: "POST",
+              path: PEER_THREADS_ROUTES.act,
+              body,
+              now: Date.now(),
+            }),
+            [HUB_PEER_KEY_HEADER]: signer.hostPublicKey,
+            "content-type": "application/json",
+          },
+          body,
+        }),
+      );
+      return { status: response?.status, body: await response?.json().catch(() => undefined) };
+    };
+    const act = (
+      operation: string,
+      fields: Record<string, unknown>,
+      target: { readonly projectId?: ProjectId; readonly threadId?: string } = {},
+    ) => ({
+      operation,
+      projectId: target.projectId ?? grantedProjectId,
+      ...(operation === "launch" ? {} : { threadId: target.threadId ?? String(remoteThreadId) }),
+      callerThreadId: String(callerThreadId),
+      callerLevel: "full-access",
+      fields,
+    });
+    return { hub, spokeA, spokeB, calls, post, act };
+  }
+
+  it("runs each thread action through the thread actions a turn here uses, with nobody here to ask", async () => {
+    const { calls, post, act } = await actingPair();
+    const table: ReadonlyArray<readonly [string, Record<string, unknown>, string]> = [
+      ["send", { message: "Also check lint." }, "sendDirect"],
+      ["interrupt", { reason: "Stop." }, "interrupt"],
+      ["organize", { action: "pin" }, "organize"],
+      ["update", { action: "rename", title: "Renamed" }, "update"],
+      ["configure", { modelSelection: { modelId: "m" } }, "configure"],
+      ["queue", { action: "list" }, "queue"],
+      ["pending-requests", { action: "list" }, "pendingRequests"],
+    ];
+    for (const [operation, fields, method] of table) {
+      const answered = await post(act(operation, fields));
+      expect(answered, operation).toMatchObject({ status: 200, body: { isError: false } });
+      expect(calls.at(-1)?.method, operation).toBe(method);
+      expect(calls.at(-1)?.input.windowId, operation).toBe(ROUTINE_HOST_SCOPE_ID);
+    }
+    // An archived thread takes what a turn here could do to it: the thread
+    // actions decide, and the route adds no refusal of its own.
+    expect(
+      await post(act("organize", { action: "unarchive" }, { threadId: String(archivedThreadId) })),
+    ).toMatchObject({ status: 200, body: { isError: false } });
+    // Strict on the thread here asks, and nobody here can answer for another
+    // computer's agent, so the action is refused and nothing changes.
+    const strictSend = await post(
+      act("send", { message: "Hi." }, { threadId: String(strictThreadId) }),
+    );
+    expect(strictSend).toMatchObject({ status: 200, body: { isError: true } });
+    expect(calls.at(-1)?.input.strict).toBe(true);
+  });
+
+  it("refuses every Project, member and request the route does not take, and runs nothing for them", async () => {
+    const { hub, spokeA, spokeB, calls, post, act } = await actingPair();
+    const ran = () => calls.length;
+    const before = ran();
+    const refusedAlike = { status: 403, body: { status: "refused", kind: "unauthorized" } };
+
+    // A provider-ruled Project, a Chat Project and an archived Project.
+    for (const projectId of [restrictedProjectId, chatProjectId, archivedProjectId]) {
+      expect(
+        await post(
+          act("send", { message: "Hi." }, { projectId, threadId: String(remoteThreadId) }),
+        ),
+      ).toEqual(refusedAlike);
+      expect(await post(act("launch", { title: "Helper" }, { projectId }))).toEqual(refusedAlike);
+    }
+    // A launch naming a thread, and a send naming none, are malformed.
+    expect(
+      (await post({ ...act("launch", { title: "Helper" }), threadId: String(remoteThreadId) }))
+        .status,
+    ).toBe(400);
+    const { threadId: _none, ...noThread } = act("send", { message: "Hi." });
+    expect((await post(noThread)).status).toBe(400);
+    // A body over the route's limit is refused before it is read.
+    const big = JSON.stringify(act("send", { message: "x" }));
+    expect(
+      (
+        await post(
+          `${big}${" ".repeat(MAX_PEER_THREAD_ACT_BODY_BYTES + 1 - Buffer.byteLength(big))}`,
+        )
+      ).status,
+    ).toBe(413);
+    expect(ran()).toBe(before);
+
+    // A journal that cannot record the action answers unavailable.
+    spokeB.connection.exec(
+      "CREATE TEMP TRIGGER refuse_writes BEFORE INSERT ON event_journal BEGIN SELECT RAISE(ABORT, 'read-only'); END",
+    );
+    expect((await post(act("interrupt", {}))).status).toBe(503);
+    spokeB.connection.exec("DROP TRIGGER refuse_writes");
+
+    // A guest on the roster, and then a removed member, are refused alike.
+    const state = spokeB.state.load();
+    const link = state.link;
+    if (link === undefined) throw new Error("B is not a spoke.");
+    spokeB.state.save({
+      ...state,
+      link: {
+        ...link,
+        roster: {
+          ...link.roster,
+          roster: {
+            ...link.roster.roster,
+            members: link.roster.roster.members.map((member) =>
+              String(member.memberId) === spokeA.hostId
+                ? { ...member, role: "guest" as const }
+                : member,
+            ),
+          },
+        },
+      },
+    });
+    const asGuest = await post(act("interrupt", {}));
+    // Only a full member is a member here: a guest is not one at all.
+    const notAMember = { status: 401, body: { status: "refused", kind: "unauthenticated" } };
+    expect(asGuest).toEqual(notAMember);
+    spokeB.state.save(state);
+    const ranBeforeRemoval = ran();
+    expect(
+      (await hub.hub.removeMember({ memberId: spokeA.hostId }, { kind: "local-window" })).status,
+    ).toBe("removed");
+    await vi.waitFor(() => {
+      const heldB = spokeB.spoke.status();
+      if (heldB.membership !== "member") throw new Error("wait");
+      expect(heldB.acceptedMemberIds).not.toContain(spokeA.hostId);
+    });
+    const removed = await post(act("interrupt", {}));
+    expect(removed).toEqual(notAMember);
+    expect(ran()).toBe(ranBeforeRemoval);
   });
 });
