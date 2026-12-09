@@ -307,6 +307,33 @@ export function readThreadExternalContentTaint(
 }
 
 /**
+ * Current outside-content mark and monotonic aggregate version for one thread,
+ * so callers can tell whether new outside content arrived after an earlier grant.
+ */
+export function readThreadExternalContentTaintVersion(
+  connection: SqliteConnection,
+  threadId: string,
+): { readonly externalContentIngested: boolean; readonly version: number } {
+  const row = connection
+    .prepare(
+      `
+      SELECT external_content_ingested, aggregate_version
+      FROM thread_external_content_taint_projection
+      WHERE thread_id = ?
+    `,
+    )
+    .get(String(threadId)) as
+    | { readonly external_content_ingested: number; readonly aggregate_version: number }
+    | undefined;
+  return row === undefined
+    ? { externalContentIngested: false, version: 0 }
+    : {
+        externalContentIngested: row.external_content_ingested === 1,
+        version: row.aggregate_version,
+      };
+}
+
+/**
  * What Octant Shield's Watcher found in what the thread read since its mark
  * was last cleared: label kinds only, in the contract's order.
  */

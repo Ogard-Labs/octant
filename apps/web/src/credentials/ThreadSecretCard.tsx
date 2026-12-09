@@ -545,7 +545,9 @@ function answerOf(draft: Draft, card: Card, field: CardField): ThreadSecretAnswe
 function privacyNote(card: Card, lifetime: ThreadSecretLifetime): string {
   const kind = card.kind === "account-password" ? "Account password" : "Token";
   const { until } = LIFETIMES[lifetime];
-  return card.delivery === "handle"
-    ? `${kind} kept out of chat. Only an Octant tool can use it, ${until}.`
-    : `${kind} kept out of chat. Commands in this thread can read it ${until}.`;
+  if (card.delivery === "handle")
+    return `${kind} kept out of chat. Only an Octant tool can use it, ${until}.`;
+  if (card.delivery === "environment")
+    return `${kind} kept out of chat. Octant passes it only as a variable to commands in this thread ${until}, with no file on disk.`;
+  return `${kind} kept out of chat. Commands in this thread can read it ${until}.`;
 }

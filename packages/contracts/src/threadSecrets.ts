@@ -70,7 +70,7 @@ export const ThreadSecretLifetime = Schema.Literals([
 ]);
 export type ThreadSecretLifetime = typeof ThreadSecretLifetime.Type;
 /** What the agent asks for. The host decides what it becomes. */
-export const ThreadSecretRequestedDelivery = Schema.Literals(["handle", "file"]);
+export const ThreadSecretRequestedDelivery = Schema.Literals(["environment", "file", "handle"]);
 export type ThreadSecretRequestedDelivery = typeof ThreadSecretRequestedDelivery.Type;
 export const ThreadSecretDelivery = Schema.Literals([
   "handle",

@@ -165,6 +165,7 @@ import { threadHasWork } from "./code/threadCleanupWork";
 import { wireBrowser } from "./wiring/browser";
 import { BROWSER_SECRET_CONSUMER } from "./browser/browserToolDefinition";
 import { browserSecretOrigin } from "./browser/browserToolOperations";
+import { readThreadExternalContentTaintVersion } from "./context/externalContentTaintProjection";
 import { WEBHOOK_SECRET_CONSUMER } from "./automation/routineProposalTools";
 import { wireCodeRuntime } from "./wiring/codeRuntime";
 import { wireDevices } from "./wiring/devices";
@@ -1670,6 +1671,8 @@ export function startOctantServer(
           ? browserSecretOrigin(snapshot.context, snapshot.observation?.url)
           : undefined;
       },
+      readThreadTaint: (threadId) =>
+        readThreadExternalContentTaintVersion(persistence.connection, threadId),
     };
     const buildInlineHtmlToolDeps = (input: {
       readonly mode: "code" | "work" | "chat";

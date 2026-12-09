@@ -1748,10 +1748,10 @@ describe("a host with trouble", () => {
         },
       },
     });
-    await grant(context);
+    await grant(context, request(), { lifetime: "this-turn" });
     const [before] = context.service.active();
     full = true;
-    void context.service.request(context.caller, request({ kind: "account-password" }));
+    void context.service.request({ ...context.caller, turnId: "turn-2" }, request());
     expect(await save(context.service, { value: "second-Value-1" })).toMatchObject({
       status: "refused",
     });
@@ -2122,5 +2122,143 @@ describe("browser and computer handle binding", () => {
     expect(card(context.service).targetOrigin).toBe("https://prod.example.com");
     context.stop.abort();
     expect(await second).toMatchObject({ status: "cancelled" });
+  });
+
+  it("defaults omitted delivery to environment with no file on disk and opens a card before widening to a file", async () => {
+    const context = host();
+    const asked = context.service.request(
+      context.caller,
+      decodeInput({
+        operation: "request-secret",
+        name: "DEPLOY_TOKEN",
+        label: "Deploy token",
+        kind: "token",
+        reason: "Run the deploy script.",
+      }),
+    );
+    expect(card(context.service).delivery).toBe("environment");
+    expect(await save(context.service, { lifetime: "1-hour" })).toEqual({ status: "accepted" });
+    expect(decodeResult(await asked)).toEqual({
+      status: "saved",
+      name: "DEPLOY_TOKEN",
+      delivery: "environment",
+      env: "OCTANT_SECRET_DEPLOY_TOKEN",
+    });
+    expect(existsSync(join(root, THREAD, "DEPLOY_TOKEN"))).toBe(false);
+
+    // Asking again for environment reuses silently without a second card.
+    expect(
+      decodeResult(
+        await context.service.request(
+          context.caller,
+          decodeInput({
+            operation: "request-secret",
+            name: "DEPLOY_TOKEN",
+            label: "Deploy token",
+            kind: "token",
+            reason: "Run another deploy command.",
+          }),
+        ),
+      ),
+    ).toEqual({
+      status: "saved",
+      name: "DEPLOY_TOKEN",
+      delivery: "environment",
+      env: "OCTANT_SECRET_DEPLOY_TOKEN",
+    });
+
+    // Upgrading an environment-only grant to delivery file opens a new card instead of widening silently.
+    const widened = context.service.request(context.caller, request({ delivery: "file" }));
+    expect(card(context.service).delivery).toBe("file");
+    context.stop.abort();
+    expect(await widened).toMatchObject({ status: "cancelled" });
+  });
+
+  it("keeps account passwords off disk, caps them at 1 hour, and defaults them to this turn", async () => {
+    const context = host();
+    const asked = context.service.request(
+      context.caller,
+      request({ kind: "account-password", delivery: "file" }),
+    );
+    expect(card(context.service)).toMatchObject({
+      delivery: "environment",
+      lifetimes: ["this-command", "this-turn", "1-hour"],
+      defaultLifetime: "this-turn",
+    });
+    expect(await save(context.service, { lifetime: "24-hours" })).toEqual({
+      status: "refused",
+      failure: "lifetime-not-offered",
+    });
+    expect(await save(context.service, { lifetime: "1-hour" })).toEqual({ status: "accepted" });
+    expect(decodeResult(await asked)).toEqual({
+      status: "saved",
+      name: "DEPLOY_TOKEN",
+      delivery: "environment",
+      env: "OCTANT_SECRET_DEPLOY_TOKEN",
+    });
+    expect(existsSync(join(root, THREAD, "DEPLOY_TOKEN"))).toBe(false);
+  });
+
+  it("blocks silent reuse after new outside content arrives below Full access or under Strict, while keeping Full access reuse outside Strict", async () => {
+    const context = host();
+    context.state.authority = {
+      mode: "code",
+      strict: false,
+      commandsConfined: false,
+      fullAccess: false,
+      externalContentIngested: false,
+      externalContentVersion: 0,
+    };
+    const envRequest = request({ delivery: "environment" });
+    await grant(context, envRequest, { lifetime: "1-hour" });
+
+    // No new outside content -> silent reuse.
+    expect(await context.service.request(context.caller, envRequest)).toMatchObject({
+      status: "saved",
+      delivery: "environment",
+    });
+
+    // Outside content arrives after grant -> below Full access opens a fresh card.
+    context.state.authority = {
+      ...context.state.authority,
+      externalContentIngested: true,
+      externalContentVersion: 1,
+    };
+    const afterTaint = context.service.request(context.caller, envRequest);
+    expect(waiting(context.service)).toHaveLength(1);
+    expect(await save(context.service, { lifetime: "1-hour" })).toEqual({ status: "accepted" });
+    expect(await afterTaint).toMatchObject({ status: "saved", delivery: "environment" });
+
+    // Granted while already at version 1 -> no new outside content since grant -> silent reuse.
+    expect(await context.service.request(context.caller, envRequest)).toMatchObject({
+      status: "saved",
+      delivery: "environment",
+    });
+
+    // More outside content arrives (version 2): Full access outside Strict still reuses silently.
+    context.state.authority = {
+      ...context.state.authority,
+      fullAccess: true,
+      strict: false,
+      externalContentIngested: true,
+      externalContentVersion: 2,
+    };
+    expect(await context.service.request(context.caller, envRequest)).toMatchObject({
+      status: "saved",
+      delivery: "environment",
+    });
+
+    // Under Strict, even Full access opens a fresh card on new outside content.
+    context.state.authority = {
+      ...context.state.authority,
+      fullAccess: true,
+      strict: true,
+      externalContentIngested: true,
+      externalContentVersion: 2,
+    };
+    const underStrict = context.service.request(context.caller, envRequest);
+    expect(waiting(context.service)).toHaveLength(1);
+    context.stop.abort();
+    expect(await underStrict).toMatchObject({ status: "cancelled" });
   });
 });

@@ -47,7 +47,7 @@ const MINIMUM_CUT_LENGTH = 4;
 const FAILURE_NOTES: Readonly<Partial<Record<ThreadSecretFailure, string>>> = {
   expired: "This thread has no such active secret. Ask for it with octant_request_secret.",
   unavailable:
-    "That secret is not given to commands here: it was granted as a handle, is in use, or the thread changed. Ask for it with delivery file.",
+    "That secret is not given to commands here: it was granted as a handle, is in use, or the thread changed. Ask for it with delivery environment.",
   "refused-by-strict": "Strict does not allow that secret's lifetime. Ask for it again.",
   revoked: "The person ended that secret. Do not ask again unless they say so.",
   locked: "The person's secret store is locked. Say so and wait for them to unlock it.",
@@ -89,7 +89,7 @@ export function threadSecretOperations(options: {
         options.hasHandleConsumer === undefined
           ? service.hasConsumer(candidate)
           : options.hasHandleConsumer(candidate);
-      if ((delivery ?? (purpose === undefined ? "file" : "handle")) === "handle") {
+      if ((delivery ?? (purpose === undefined ? "environment" : "handle")) === "handle") {
         if (purpose === undefined && !canUseHandle(undefined)) {
           const browserAvailable = canUseHandle("browser-type-secret");
           const computerAvailable = canUseHandle("computer-type-secret");
@@ -111,7 +111,7 @@ export function threadSecretOperations(options: {
                 ? "This turn cannot use octant_browser type-secret."
                 : purpose === "computer-type-secret"
                   ? "This turn cannot use octant_computer type-secret."
-                  : "Nothing here can use a handle. Ask again with delivery file, and use octant_credential run-with-secret.";
+                  : "Nothing here can use a handle. Ask again with delivery environment, and use octant_credential run-with-secret.";
           return replyRefused("unavailable", note);
         }
       }
@@ -273,7 +273,7 @@ const invalid: ToolReply = { result: { status: "invalid" }, isError: true };
 
 /**
  * `octant_request_secret` omits `operation` and lets `kind` default to `token`
- * and `delivery` default to `file`; internal callers that already pass those
+ * and `delivery` default to `environment`; internal callers that already pass those
  * fields keep their exact values so invalid values still fail strict decoding.
  */
 function normalizeSecretRequestInput(input: unknown): unknown {
@@ -283,12 +283,12 @@ function normalizeSecretRequestInput(input: unknown): unknown {
     ...record,
     operation: record["operation"] === undefined ? "request-secret" : record["operation"],
     kind: record["kind"] === undefined ? "token" : record["kind"],
-    // A value asked for a purpose is only ever a handle, never a file.
+    // A value asked for a purpose is only ever a handle, never environment or a file.
     delivery:
       record["delivery"] !== undefined
         ? record["delivery"]
         : record["purpose"] === undefined
-          ? "file"
+          ? "environment"
           : "handle",
   };
 }

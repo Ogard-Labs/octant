@@ -505,4 +505,13 @@ describe("how a secret card ends", () => {
       screen.getByText("Octant types this only into a password field on this Mac."),
     ).toBeInTheDocument();
   });
+
+  it("explains environment-only delivery without claiming a file on disk", () => {
+    setup({ delivery: "environment", defaultLifetime: "this-turn" });
+    expect(
+      screen.getByText(
+        "Token kept out of chat. Octant passes it only as a variable to commands in this thread until this turn ends, with no file on disk.",
+      ),
+    ).toBeInTheDocument();
+  });
 });

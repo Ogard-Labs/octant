@@ -301,7 +301,9 @@ function SecretCard(
       <Text style={caption}>
         {card.delivery === "handle"
           ? "Kept out of chat. Only an Octant tool can use it."
-          : "Kept out of chat. Commands in this thread can read it while it lasts."}
+          : card.delivery === "environment"
+            ? "Kept out of chat. Octant passes it only as a variable to commands in this thread, with no file on disk."
+            : "Kept out of chat. Commands in this thread can read it while it lasts."}
       </Text>
       <ApprovalDecisionButtons
         allowDisabled={!complete}

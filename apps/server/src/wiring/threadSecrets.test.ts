@@ -215,6 +215,31 @@ describe("thread secrets in a Code or Work turn", () => {
       expect(await confined({})).toBe(true);
     },
   );
+
+  it.each(["code", "work"] as const)(
+    "forwards Full access posture and outside-content taint version to thread secret authority (%s)",
+    async (mode) => {
+      const taint = { externalContentIngested: true, version: 3 };
+      const host = setup({ readThreadTaint: () => taint });
+      host.state.code = codeThread({ executionPolicy: "approval-gated" });
+      host.state.posture = "approval-gated";
+      const belowFull = (await host.asked(mode)).caller?.authority();
+      expect(belowFull).toMatchObject({
+        fullAccess: false,
+        externalContentIngested: true,
+        externalContentVersion: 3,
+      });
+
+      host.state.code = codeThread({ executionPolicy: "full-access" });
+      host.state.posture = "full-access";
+      const atFull = (await host.asked(mode)).caller?.authority();
+      expect(atFull).toMatchObject({
+        fullAccess: true,
+        externalContentIngested: true,
+        externalContentVersion: 3,
+      });
+    },
+  );
 });
 
 describe("what a Code thread may ask a handle for", () => {
