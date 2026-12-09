@@ -328,6 +328,34 @@ const lateDownloadRuntime = createPlaywrightBrowserRuntime({
   },
 });
 /**
+ * A runtime whose browser answers a question about a tab slowly, as a busy
+ * machine's does: a new tab's first request is judged, and noted for the
+ * download it may become, only after the page that opened it went quiet.
+ */
+const SLOW_TARGET_INFO_MS = 400;
+const slowJudgingRuntime = createPlaywrightBrowserRuntime({
+  launch: async (executablePath, onProcessStarted) => {
+    const browser = await headlessBrowserLaunch([
+      "--host-resolver-rules=MAP *.octant.test 127.0.0.1",
+    ])(executablePath, onProcessStarted);
+    const newBrowserSession = browser.newBrowserCDPSession?.bind(browser);
+    if (newBrowserSession !== undefined) {
+      browser.newBrowserCDPSession = async () => {
+        const session = await newBrowserSession();
+        const send = session.send.bind(session);
+        session.send = async (method, parameters) => {
+          if (method === "Target.getTargetInfo") {
+            await new Promise((resolve) => setTimeout(resolve, SLOW_TARGET_INFO_MS));
+          }
+          return send(method, parameters);
+        };
+        return session;
+      };
+    }
+    return browser;
+  },
+});
+/**
  * A runtime whose recording encoder page has a video encoder that does not
  * take VP9, as some Browsers' does not: the recording must fall back to VP8.
  * Only the encoder's own context (the one opened with no network) is changed.
@@ -669,6 +697,7 @@ afterAll(async () => {
     runtime.closeAll(),
     localRuntime.closeAll(),
     lateDownloadRuntime.closeAll(),
+    slowJudgingRuntime.closeAll(),
     vp8OnlyRuntime.closeAll(),
     cornerRuntime.closeAll(),
     patientLocalRuntime.closeAll(),
@@ -2665,6 +2694,31 @@ describe.skipIf(!available)("the agent's Browser tool on a real page", () => {
       } finally {
         await tool.stop();
         await lateDownloadRuntime.closeAll();
+        await rm(workspace, { recursive: true, force: true });
+      }
+    });
+
+    it("holds and reports a file a link opens in a new tab while the tab's first request is still being judged", async () => {
+      // The opener goes quiet before the new tab's request has been judged and
+      // noted, so the action must not answer until that judging is over.
+      const workspace = await mkdtemp(join(tmpdir(), "octant-download-"));
+      const tool = agentTool({
+        uploadRoot: workspace,
+        downloads: true,
+        runtime: slowJudgingRuntime,
+      });
+      try {
+        const port = (server.address() as AddressInfo).port;
+        const ref = await openDownloadsPage(tool, `http://a.octant.test:${String(port)}`);
+        const clicked = await tool.call({ operation: "click", ref: ref(/"Report in a new tab"/) });
+        expect(downloadsOf(clicked)).toMatchObject([
+          { state: "held", downloadId: "d1", name: "report.pdf" },
+        ]);
+        const saved = await tool.call({ operation: "download-save", downloadId: "d1" });
+        expect(saved.result).toMatchObject({ saved: "downloads/report.pdf" });
+      } finally {
+        await tool.stop();
+        await slowJudgingRuntime.closeAll();
         await rm(workspace, { recursive: true, force: true });
       }
     });

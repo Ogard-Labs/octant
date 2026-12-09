@@ -84,6 +84,8 @@ export class PlaywrightDownloadHold {
   #holding = false;
   readonly #awaited = new Map<unknown, AwaitedNavigation>();
   #navigationSettled: (() => void) | undefined;
+  #hopsBeingJudged = 0;
+  #hopsJudged: (() => void) | undefined;
   #limits: BrowserTransferLimits = DEFAULT_LIMITS;
   #nextOrdinal = 1;
 
@@ -124,6 +126,28 @@ export class PlaywrightDownloadHold {
     const awaited = this.#awaited.get(page);
     if (awaited !== undefined) awaited.url = withoutFragment(url);
     else if (front) this.#awaited.set(page, { url: withoutFragment(url), downloadSource: page });
+  }
+
+  /**
+   * A document hop the browser paused is being judged, and may turn out to be
+   * a new tab's. The runtime asks the browser about it twice before it can
+   * call {@link newTabNavigationStarted}; on a busy machine the page that
+   * opened the tab went quiet in between, the action answered with no
+   * download and the file was cancelled (seen on a hosted Linux runner,
+   * 2026-12-09). So `finish` waits, for the same bounded time, until every
+   * hop that began being judged while holding has been judged. Returns the
+   * call that ends this one; calling it twice counts once.
+   */
+  hopBeingJudged(): () => void {
+    if (!this.#holding) return () => undefined;
+    this.#hopsBeingJudged += 1;
+    let over = false;
+    return () => {
+      if (over) return;
+      over = true;
+      this.#hopsBeingJudged -= 1;
+      if (this.#hopsBeingJudged === 0) this.#hopsJudged?.();
+    };
   }
 
   /**
@@ -193,18 +217,18 @@ export class PlaywrightDownloadHold {
    * navigations; a download reported later is cancelled as any other.
    */
   async finish(signal?: AbortSignal): Promise<void> {
+    // First the hops still being judged: one may be a new tab's, which is
+    // awaited only once it has been judged.
+    if (this.#hopsBeingJudged > 0 && signal?.aborted !== true) {
+      await this.#waitBounded((resolve) => {
+        this.#hopsJudged = resolve;
+      }, signal);
+      this.#hopsJudged = undefined;
+    }
     if (this.#awaited.size > 0 && signal?.aborted !== true) {
-      let timer: ReturnType<typeof setTimeout> | undefined;
-      let onAbort: (() => void) | undefined;
-      await new Promise<void>((resolve) => {
+      await this.#waitBounded((resolve) => {
         this.#navigationSettled = resolve;
-        timer = setTimeout(resolve, this.#navigationWaitMs);
-        timer.unref?.();
-        onAbort = resolve;
-        signal?.addEventListener("abort", onAbort, { once: true });
-      });
-      clearTimeout(timer);
-      if (onAbort !== undefined) signal?.removeEventListener("abort", onAbort);
+      }, signal);
       this.#navigationSettled = undefined;
     }
     this.#awaited.clear();
@@ -227,6 +251,21 @@ export class PlaywrightDownloadHold {
     }
   }
 
+  /** Waits until `arm`'s resolver is called, the navigation bound passes, or the action is cancelled. */
+  async #waitBounded(arm: (resolve: () => void) => void, signal?: AbortSignal): Promise<void> {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let onAbort: (() => void) | undefined;
+    await new Promise<void>((resolve) => {
+      arm(resolve);
+      timer = setTimeout(resolve, this.#navigationWaitMs);
+      timer.unref?.();
+      onAbort = resolve;
+      signal?.addEventListener("abort", onAbort, { once: true });
+    });
+    clearTimeout(timer);
+    if (onAbort !== undefined) signal?.removeEventListener("abort", onAbort);
+  }
+
   /** What became of the downloads since the last answer; each is reported once. */
   takeReports(): ReadonlyArray<BrowserDownloadReport> {
     return this.#reports.splice(0);
@@ -246,6 +285,7 @@ export class PlaywrightDownloadHold {
   async dispose(): Promise<void> {
     this.#holding = false;
     this.#awaited.clear();
+    this.#hopsJudged?.();
     this.#navigationSettled?.();
     for (const entry of this.#pending.keys()) this.#cancel(entry, "unfinished");
     // A cancelled download that never reports back must not hold a close open.

@@ -3192,13 +3192,23 @@ export class PlaywrightBrowserRuntime implements BrowserRuntimePort {
     const paused = (parameters ?? {}) as PausedDocumentRequest;
     const requestId = paused.requestId;
     if (requestId === undefined) return;
+    // Told before the first question to the browser: an action that holds
+    // downloads must not answer while this hop, perhaps a new tab's file, is
+    // still being judged.
+    const judged = [...this.#contexts.values()]
+      .filter((owned) => owned.downloads.holding)
+      .map((owned) => owned.downloads.hopBeingJudged());
     let admitted = true;
     try {
       admitted = await this.#admitBrowserDocumentHop(session, paused);
     } catch {
       admitted = false;
     }
-    if (admitted) await this.#awaitNewTabNavigation(session, paused).catch(() => undefined);
+    try {
+      if (admitted) await this.#awaitNewTabNavigation(session, paused).catch(() => undefined);
+    } finally {
+      for (const over of judged) over();
+    }
     await session
       .send(
         admitted ? "Fetch.continueRequest" : "Fetch.fulfillRequest",
