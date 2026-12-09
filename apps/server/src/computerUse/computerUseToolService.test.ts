@@ -1479,8 +1479,12 @@ describe("Computer use bound to one of the thread's disposable desktops", () => 
         _owner: ComputerUseOwner,
         byMinutes: number,
         confirm: (request: DesktopExtensionConfirmation) => Promise<"approved" | "declined">,
+        outsideStrict?: boolean,
       ): Promise<ComputerControlResult> => {
         const expiresAt = "2026-10-26T13:00:00.000Z";
+        // As the lease service does: outside Strict nobody is asked.
+        if (outsideStrict === true)
+          return decodeComputerControlResult({ kind: "extended", expiresAt });
         const answer = await confirm({
           owner: { mode: "code", threadId: onDesktop.threadId },
           leaseId,
@@ -1930,6 +1934,21 @@ describe("Computer use bound to one of the thread's disposable desktops", () => 
       expect(f.extend).toHaveBeenCalledTimes(2);
     } finally {
       await f.service.close();
+    }
+  });
+
+  it("tells the host the thread runs outside Strict when it extends, so no card shows, and says Strict otherwise", async () => {
+    for (const strict of [false, true]) {
+      const f = desktop({ strict });
+      try {
+        await expect(
+          f.tools().execute(call({ operation: "extend", minutes: 30 })),
+        ).resolves.toMatchObject({ isError: false });
+        expect(f.extend.mock.calls[0]?.[3]).toBe(!strict);
+        expect(f.asked).toHaveLength(strict ? 1 : 0);
+      } finally {
+        await f.service.close();
+      }
     }
   });
 

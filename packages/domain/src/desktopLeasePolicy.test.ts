@@ -257,7 +257,24 @@ describe("desktop lease policy", () => {
         asks: "in-thread",
         expiresAt: 60 * minute,
       });
+      // Outside Strict it extends with no card, as at Full access.
+      expect(
+        decideDesktopLeaseExtension({ ...hostLocal, executionPolicy, outsideStrict: true }),
+      ).toEqual({ kind: "allowed", expiresAt: 60 * minute });
     }
+    // Outside Strict, Plan still refuses and a billed or off-machine lease still cannot be extended.
+    expect(
+      decideDesktopLeaseExtension({ ...hostLocal, executionPolicy: "plan", outsideStrict: true }),
+    ).toEqual({ kind: "refused", reason: "plan-mode" });
+    expect(
+      decideDesktopLeaseExtension({
+        ...lease,
+        billed: true,
+        locality: "cloud",
+        executionPolicy: "approval-gated",
+        outsideStrict: true,
+      }),
+    ).toEqual({ kind: "refused", reason: "agent-cannot-extend" });
     expect(decideDesktopLeaseExtension({ ...hostLocal, executionPolicy: "plan" })).toEqual({
       kind: "refused",
       reason: "plan-mode",
