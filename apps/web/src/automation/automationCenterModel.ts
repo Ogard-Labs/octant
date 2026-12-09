@@ -426,7 +426,7 @@ export function automationTriggerIssues(trigger: AutomationTriggerFormValue): re
         return [];
       } catch {
         return [
-          "Choose a connected event source, valid filters, a 1–60 minute polling interval, and limits of at least 1 or empty for none.",
+          "Choose a connected event source, valid filters, a 1–60 minute polling interval and whole-number limits.",
         ];
       }
     case "file-arrival":
