@@ -4778,6 +4778,13 @@ their own height (at most 45% of the pane, 420px, scrolling past it) and keep
 the height they had for as long as pointing is armed. Pick element and Draw on
 page stay in More Browser actions as well.
 
+**A headless page, live.** While the pane is visible it shows a headless page
+live, as a paired browser and the phone do, without taking it over: the agent
+keeps acting on the page and the picture follows it. When the live view is
+refused, withheld or drops, the pane shows the page's still picture and tries
+again shortly. The rules are in [Browser for agents: watching a headless
+page](browser-agent-tool.md#a-paired-device-holds-the-page).
+
 ### Board
 
 The Board is an operational reading surface with four fixed,

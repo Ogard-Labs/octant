@@ -119,6 +119,12 @@ export class RoutingBrowserRuntime implements BrowserRuntimePort {
   handOffRecording: NonNullable<BrowserRuntimePort["handOffRecording"]> = (contextId, reason) =>
     this.#backend.get(contextId)?.handOffRecording?.(contextId, reason);
 
+  watchFrame: NonNullable<BrowserRuntimePort["watchFrame"]> = async (contextId, input, signal) => {
+    const owner = this.#owned(contextId);
+    if (owner.watchFrame === undefined) return { status: "unavailable" };
+    return owner.watchFrame(contextId, input, signal);
+  };
+
   runPageScript: NonNullable<BrowserRuntimePort["runPageScript"]> = async (command, signal) => {
     const owner = this.#owned(command.contextId);
     if (owner.runPageScript === undefined)

@@ -1128,7 +1128,7 @@ needed.
 - `sign-in` (with an optional `reason`, at most 300 characters) hands the open
   page to the person when it needs an account. It needs a page open already, in
   the desktop app's own Browser: a headless page reaches a window only as a
-  picture, and typing into its password field is refused like any other
+  live view, and typing into its password field is refused like any other
   relayed typing, so there it is refused (`sign-in-needs-the-app-browser`).
 - The person sees a card in the thread: "The agent asks you to sign in on
   example.com", the reason, and **Continue** and **Cancel**. Work shows it with
@@ -1447,6 +1447,18 @@ control path was removed with this build.
   blanked) while brokered fill or a bounded page script holds the page's
   private custody, while a native permission or authentication prompt is
   over the page, and while the tab shows a page outside the lease's document.
+- **Watching a headless page.** The Browser pane of a window that may see the
+  thread, and a device the person paired, show the thread's headless page live
+  while the pane is visible, without taking it over. A watch holds nothing: it
+  is not an agent action, the agent keeps acting, and any number of windows and
+  devices watch the one shared picture alongside a lease. It reads the same
+  frames as a hold under the same frame rules, withheld while a page script
+  holds the page and, under Strict, while the page shows a credential field;
+  outside Strict a watcher sees what the window shows. When the watch is
+  refused or drops, the pane shows its still picture and tries again shortly.
+  A native page is on screen at the window already and is not watched. A
+  hub-roster device, an agent grant and a caller with no session are refused
+  `remote-control-not-person`.
 - **Clipboard.** The host's clipboard is the person's at this computer and
   never reaches a device: a copy in the page stays on the host, and no device
   request reads it. A paste on the device is the device's own clipboard,

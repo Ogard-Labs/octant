@@ -78,6 +78,10 @@ export function BrowserSurfacePanel(props: BrowserSurfacePanelProps) {
   const [pairedLease, setPairedLease] = useState<MobileBrowserSurfaceView["pairedLease"]>();
   const [liveFrame, setLiveFrame] = useState<PairedLiveFrame | undefined>();
   const [withheld, setWithheld] = useState<PairedBrowserWithheldReason | undefined>();
+  // The headless page's live picture while the panel is open and no hold is;
+  // watching holds nothing, so the agent keeps acting on the page.
+  const [watchedFrame, setWatchedFrame] = useState<string | undefined>();
+  const [watchAttempt, setWatchAttempt] = useState(0);
   const [appHidden, setAppHidden] = useState(() => AppState.currentState !== "active");
   const [typedText, setTypedText] = useState("");
   const [savedLoginOpen, setSavedLoginOpen] = useState(false);
@@ -93,7 +97,10 @@ export function BrowserSurfacePanel(props: BrowserSurfacePanelProps) {
     const subscription = AppState.addEventListener("change", (nextState) => {
       const hidden = nextState !== "active";
       setAppHidden(hidden);
-      if (hidden) setLiveFrame(undefined);
+      if (hidden) {
+        setLiveFrame(undefined);
+        setWatchedFrame(undefined);
+      }
     });
     return () => {
       subscription.remove();
@@ -169,6 +176,45 @@ export function BrowserSurfacePanel(props: BrowserSurfacePanelProps) {
       abort.abort();
     };
   }, [appHidden, pairedControl, pairedLease]);
+
+  const watching =
+    props.compact === undefined &&
+    props.actsAsHostPerson === true &&
+    props.mode !== "chat" &&
+    view?.presentation === "headless" &&
+    view.status === "showing" &&
+    pairedLease === undefined &&
+    !appHidden;
+  useEffect(() => {
+    setWatchedFrame(undefined);
+    if (!watching) return;
+    const abort = new AbortController();
+    let retry: ReturnType<typeof setTimeout> | undefined;
+    void pairedControl
+      .watch({
+        threadId: props.threadId,
+        signal: abort.signal,
+        onEvent: (event) => {
+          if (event.kind === "frame" && AppState.currentState === "active") {
+            setWatchedFrame(`data:image/jpeg;base64,${event.jpegBase64}`);
+          } else {
+            setWatchedFrame(undefined);
+          }
+        },
+      })
+      .catch(() => undefined)
+      .then(() => {
+        if (abort.signal.aborted) return;
+        // Refused or dropped: the polled still stands in, and the watch is
+        // tried again shortly.
+        setWatchedFrame(undefined);
+        retry = setTimeout(() => setWatchAttempt((value) => value + 1), 5_000);
+      });
+    return () => {
+      abort.abort();
+      if (retry !== undefined) clearTimeout(retry);
+    };
+  }, [pairedControl, props.threadId, watchAttempt, watching]);
 
   const sendPairedEvents = useCallback(
     async (events: ReadonlyArray<PairedBrowserInput>) => {
@@ -392,7 +438,7 @@ export function BrowserSurfacePanel(props: BrowserSurfacePanelProps) {
         : liveFrame?.src
       : appHidden
         ? undefined
-        : view?.screenshotDataUrl;
+        : (watchedFrame ?? view?.screenshotDataUrl);
 
   return (
     <View style={styles.panel} testID="mobile-browser-surface">

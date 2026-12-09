@@ -3840,6 +3840,7 @@ A Full device takes over, drives and hands back a page of the desktop's native B
 
 - Take over opens a lease bound to the page and the device's session; local input at the Mac reclaims the page at once. On a headless page a window's relayed action takes the page back and runs, and another device's is refused.
 - A take-over asked while the agent acts reserves the page and starts when the running action ends (2026-12-07). A lease has no idle end, no input rate cap and no host lease cap; frames reach 7680 by 4320 at 30 a second.
+- A window's Browser pane and a person-paired device watch a headless page live without holding it; the agent keeps acting, and watchers share one picture with a lease (2026-12-07).
 - The device sends only input events, never a URL, script, clipboard read, path or credential operation. The host's clipboard never reaches it.
 - Frames and input are person-only: never in observations, captures, the journal or logs, and the agent is paused for the lease. Holds are journaled.
 - A hub-roster device, an agent grant and a caller with no session are refused `remote-control-not-person`.

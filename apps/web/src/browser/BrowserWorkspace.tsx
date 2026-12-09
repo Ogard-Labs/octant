@@ -133,6 +133,7 @@ import {
 } from "./browserProfileCopy";
 import { makeBrowserToolAction, normalizeBrowserUrl } from "./browserNavigation";
 import { RENDERER_OVERLAY_SELECTOR } from "./rendererOverlaySelector";
+import { useHeadlessPageWatch } from "./useHeadlessPageWatch";
 import { OctantSpinner } from "../ui/base/OctantSpinner";
 import { OctantStatusDot } from "../ui/base/OctantStatusDot";
 
@@ -524,6 +525,17 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
     };
   }, [ownPage, props.client, props.startFresh, props.tab.threadId, shownContextId]);
   const nativeContext = nativeSupported && snapshot?.context?.presentation !== "headless";
+  // A headless page is shown live while the pane is visible; the polled still
+  // stands in whenever the watch is refused, withheld or dropped.
+  const liveFrame = useHeadlessPageWatch(
+    props.client.pairedControl,
+    props.tab.threadId,
+    activeContext &&
+      snapshot?.context?.presentation === "headless" &&
+      pairedLease === undefined &&
+      markupPicture === undefined,
+  );
+  const shownPicture = liveFrame ?? snapshot?.observation?.screenshotDataUrl;
   const nativeSurface = useNativeBrowserSurface({
     ...(props.hostBridge === undefined ? {} : { hostBridge: props.hostBridge }),
     ...(snapshot?.context?.contextId === undefined
@@ -2891,7 +2903,7 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
           role="application"
           tabIndex={0}
         >
-          {snapshot?.observation?.screenshotDataUrl === undefined ? (
+          {shownPicture === undefined ? (
             <div className="browser-workspace__remote-empty">
               <p>Waiting for this computer to capture this page.</p>
               <OctantButton
@@ -2904,24 +2916,24 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
             </div>
           ) : (
             <img
-              alt={`${snapshot.observation.title ?? "Current page"} browser preview`}
+              alt={`${snapshot?.observation?.title ?? "Current page"} browser preview`}
               className="browser-workspace__preview"
               draggable={false}
               onClick={(event) => {
                 const point = previewPoint(event.currentTarget, event.clientX, event.clientY);
                 if (point === undefined) return;
                 if (elementPicking.pointing) {
-                  elementPicking.headlessPoint(point, snapshot.observation?.revision);
+                  elementPicking.headlessPoint(point, snapshot?.observation?.revision);
                   return;
                 }
                 if (feedbackPointing.pointing) {
-                  feedbackPointing.headlessPoint(point, snapshot.observation?.revision);
+                  feedbackPointing.headlessPoint(point, snapshot?.observation?.revision);
                   return;
                 }
                 event.currentTarget.parentElement?.focus();
                 queueRemoteAction("click", { point });
               }}
-              src={snapshot.observation.screenshotDataUrl}
+              src={shownPicture}
             />
           )}
           <p className="terminal-leave-hint" data-visible={remoteFocused} id={remoteHintId}>

@@ -1321,6 +1321,49 @@ describe("PlaywrightBrowserRuntime", () => {
       await rm(receiptDirectory, { recursive: true, force: true });
     }
   });
+  describe("watching a headless page", () => {
+    async function watchedPage() {
+      const fixture = harness();
+      await fixture.runtime.createContext(firstId, policy, new AbortController().signal);
+      await fixture.runtime.act(
+        firstId,
+        action("navigate", "https://example.com/start"),
+        new AbortController().signal,
+      );
+      vi.mocked(fixture.pages[0]!.screenshot).mockClear();
+      return fixture;
+    }
+
+    it("shares one picture of the page between watchers and a device's hold", async () => {
+      const { pages, runtime } = await watchedPage();
+      const signal = new AbortController().signal;
+      const [first, second] = await Promise.all([
+        runtime.watchFrame(firstId, { protectCredentials: false }, signal),
+        runtime.watchFrame(firstId, { protectCredentials: false }, signal),
+      ]);
+      expect(first).toMatchObject({
+        status: "frame",
+        frame: { jpegBase64: "AQID", viewport: { width: 1280, height: 720 } },
+      });
+      expect(second).toEqual(first);
+      expect(pages[0]!.screenshot).toHaveBeenCalledTimes(1);
+    });
+
+    it("withholds a watcher's picture of a credential page only under Strict", async () => {
+      const { pages, runtime } = await watchedPage();
+      vi.mocked(pages[0]!.frames).mockReturnValue([
+        { evaluate: vi.fn(async () => true), locator: pages[0]!.locator },
+      ] as any);
+      const signal = new AbortController().signal;
+      await expect(
+        runtime.watchFrame(firstId, { protectCredentials: true }, signal),
+      ).resolves.toEqual({ status: "withheld", reason: "private-custody" });
+      expect(pages[0]!.screenshot).not.toHaveBeenCalled();
+      await expect(
+        runtime.watchFrame(firstId, { protectCredentials: false }, signal),
+      ).resolves.toMatchObject({ status: "frame" });
+    });
+  });
 });
 
 function harnessWithReceipt(options: {

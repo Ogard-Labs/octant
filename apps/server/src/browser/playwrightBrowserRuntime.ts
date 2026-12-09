@@ -84,6 +84,7 @@ import {
 import { browserDownloadHoldRoot, prepareBrowserDownloadHoldRoot } from "@octant/host-runtime";
 import {
   MAX_PAIRED_BROWSER_FRAME_HEIGHT,
+  MAX_PAIRED_BROWSER_FRAME_BYTES,
   MAX_PAIRED_BROWSER_FRAME_WIDTH,
   PairedBrowserDocumentVersion,
   type PairedBrowserNativeCommand,
@@ -104,6 +105,7 @@ import {
   type BrowserPointObservation,
   type BrowserRecordingHandOff,
   type BrowserRuntimeRecording,
+  type BrowserRuntimeWatchFrame,
   type BrowserRuntimeObservation,
   type BrowserRuntimePort,
   type BrowserRuntimeAction,
@@ -1084,7 +1086,11 @@ export class PlaywrightBrowserRuntime implements BrowserRuntimePort {
   ): Promise<PairedBrowserNativeResult> => this.#paired.execute(command, signal);
 
   #pairedPage(command: PairedBrowserNativeCommand): PairedControlPage | undefined {
-    const owned = this.#contexts.get(command.contextId);
+    return this.#pairedPageOf(command.contextId);
+  }
+
+  #pairedPageOf(contextId: BrowserContextId): PairedControlPage | undefined {
+    const owned = this.#contexts.get(contextId);
     const page = owned?.page;
     const tab = owned?.tabs.find((entry) => entry.page === page);
     if (owned === undefined || page === undefined || tab === undefined) return undefined;
@@ -1103,7 +1109,7 @@ export class PlaywrightBrowserRuntime implements BrowserRuntimePort {
     const digest = (value: string) => createHash("sha256").update(value).digest("hex");
     return {
       identity: page,
-      contextId: String(command.contextId),
+      contextId: String(contextId),
       target: {
         tabId: tab.tabId,
         documentVersion: PairedBrowserDocumentVersion.make(
@@ -1177,6 +1183,48 @@ export class PlaywrightBrowserRuntime implements BrowserRuntimePort {
       },
     };
   }
+
+  /**
+   * The headless page's picture for a view-only watcher. It reads the same
+   * shared picture a device's hold reads, so watchers and a lease cost one
+   * capture per frame interval, and it neither claims the page nor counts as
+   * a person's input.
+   */
+  watchFrame = async (
+    contextId: BrowserContextId,
+    input: { readonly protectCredentials: boolean },
+    signal: AbortSignal,
+  ): Promise<BrowserRuntimeWatchFrame> => {
+    const target = this.#pairedPageOf(contextId);
+    const page = this.#contexts.get(contextId)?.page;
+    if (target === undefined || page === undefined) return { status: "unavailable" };
+    const custody = () =>
+      this.#activeScriptPages.has(page) || this.#quarantinedScriptPages.has(page);
+    if (custody()) return { status: "withheld", reason: "private-custody" };
+    // Under Strict a credential field stays off every screen but the window's
+    // own; outside Strict the watcher sees what the window shows.
+    if (input.protectCredentials && (await sensitiveDocument(page).catch(() => true))) {
+      return { status: "withheld", reason: "private-custody" };
+    }
+    let bytes: Uint8Array;
+    try {
+      bytes = await this.#pairedFrame(page);
+    } catch {
+      return { status: "unavailable" };
+    }
+    if (signal.aborted || bytes.byteLength === 0) return { status: "unavailable" };
+    if (custody()) return { status: "withheld", reason: "private-custody" };
+    if (bytes.byteLength > MAX_PAIRED_BROWSER_FRAME_BYTES) return { status: "unavailable" };
+    return {
+      status: "frame",
+      frame: {
+        documentVersion: target.target.documentVersion,
+        viewport: target.target.viewport,
+        devicePixelRatio: target.target.devicePixelRatio,
+        jpegBase64: Buffer.from(bytes).toString("base64"),
+      },
+    };
+  };
 
   /** The page's JPEG picture, taken at most once per frame interval however many read it. */
   #pairedFrame(page: PlaywrightPagePort): Promise<Uint8Array> {

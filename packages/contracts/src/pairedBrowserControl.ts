@@ -169,6 +169,12 @@ export const PairedBrowserStreamRequest = Schema.Struct({
 });
 export type PairedBrowserStreamRequest = typeof PairedBrowserStreamRequest.Type;
 
+/** A view-only live picture of the thread's headless page; it holds nothing. */
+export const PairedBrowserWatchRequest = Schema.Struct({
+  threadId: BrowserThreadId,
+});
+export type PairedBrowserWatchRequest = typeof PairedBrowserWatchRequest.Type;
+
 export const PairedBrowserViewport = Schema.Struct({
   width: Schema.Int.check(
     Schema.isBetween({ minimum: 1, maximum: MAX_PAIRED_BROWSER_FRAME_WIDTH }),
@@ -295,6 +301,10 @@ export const decodePairedBrowserRequest = Schema.decodeUnknownSync(
 );
 export const decodePairedBrowserStreamRequest = Schema.decodeUnknownSync(
   PairedBrowserStreamRequest,
+  STRICT_DECODE_OPTIONS,
+);
+export const decodePairedBrowserWatchRequest = Schema.decodeUnknownSync(
+  PairedBrowserWatchRequest,
   STRICT_DECODE_OPTIONS,
 );
 export const decodePairedBrowserStreamEvent = Schema.decodeUnknownSync(

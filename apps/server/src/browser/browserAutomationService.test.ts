@@ -9,6 +9,7 @@ import { Schema } from "effect";
 import { UtcTimestamp, decodeEventActor } from "@octant/contracts";
 import {
   decodePairedBrowserLeaseId,
+  PairedBrowserDocumentVersion,
   PairedBrowserNativeTarget,
 } from "@octant/contracts/paired-browser-control";
 function importPlanId() {
@@ -722,6 +723,147 @@ describe("BrowserAutomationService", () => {
           waitingForPerson: "take-over",
         });
         expect(f.service.inspectThread(windowId, threadOne).remoteHolder).toBeUndefined();
+      } finally {
+        await f.service.close();
+      }
+    });
+  });
+
+  describe("watching a headless page", () => {
+    const watchedFrame = {
+      documentVersion: PairedBrowserDocumentVersion.make("b".repeat(64)),
+      viewport: { width: 1280, height: 800 },
+      devicePixelRatio: 1,
+      jpegBase64: "AAAA",
+    };
+    async function readEvents(stream: ReadableStream<Uint8Array>, count: number) {
+      const reader = stream.getReader();
+      const decoder = new TextDecoder();
+      const events: unknown[] = [];
+      let buffered = "";
+      while (events.length < count) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buffered += decoder.decode(value, { stream: true });
+        const lines = buffered.split("\n");
+        buffered = lines.pop() ?? "";
+        for (const entry of lines) if (entry.length > 0) events.push(JSON.parse(entry));
+      }
+      reader.releaseLock();
+      return events;
+    }
+    function watchedHarness(
+      watchFrame: NonNullable<BrowserRuntimePort["watchFrame"]>,
+      strict?: (threadId: string) => boolean,
+    ) {
+      const f = harness({
+        wrapRuntime: (runtime) => ({ ...runtime, watchFrame }),
+        ...(strict === undefined ? {} : { strict }),
+      });
+      vi.mocked(f.runtime.createContext).mockImplementationOnce(async (id) => {
+        f.contexts.add(id);
+        return "headless";
+      });
+      return f;
+    }
+
+    it("streams a headless page to a window and a paired device while the agent keeps acting", async () => {
+      const watchFrame = vi.fn<NonNullable<BrowserRuntimePort["watchFrame"]>>(async () => ({
+        status: "frame",
+        frame: watchedFrame,
+      }));
+      const f = watchedHarness(watchFrame);
+      try {
+        await f.service.create({ windowId, threadId: threadOne, action: action(), policy });
+        const window = new AbortController();
+        const device = new AbortController();
+        const fromWindow = f.service.watchHeadlessPage(threadOne, () => true, window.signal);
+        const fromDevice = f.service.watchHeadlessPage(threadOne, () => true, device.signal);
+        if (fromWindow.status !== "watching" || fromDevice.status !== "watching")
+          throw new Error("Expected both watches to open");
+        const [windowEvents, deviceEvents] = await Promise.all([
+          readEvents(fromWindow.stream, 2),
+          readEvents(fromDevice.stream, 2),
+        ]);
+        expect(windowEvents).toEqual([
+          { kind: "frame", frameId: 1, ...watchedFrame },
+          { kind: "frame", frameId: 2, ...watchedFrame },
+        ]);
+        expect(deviceEvents).toEqual(windowEvents);
+
+        const answered = await f.service.act({
+          windowId,
+          threadId: threadOne,
+          request: request(),
+          capturedBy: "agent",
+          takesBack: true,
+        });
+        expect(answered.failure).toBeUndefined();
+        expect(f.service.inspectThread(windowId, threadOne).waitingForPerson).toBeUndefined();
+        expect(f.service.inspectThread(windowId, threadOne).remoteHolder).toBeUndefined();
+
+        await f.service.stop(windowId, threadOne, contextOne);
+        const ended = await readEvents(fromWindow.stream, 8);
+        expect(ended.at(-1)).toEqual({ kind: "ended", reason: "page-ended" });
+        device.abort();
+      } finally {
+        await f.service.close();
+      }
+    });
+
+    it("refuses a watch the caller may not see, and one of a page the desktop window shows", async () => {
+      const watchFrame = vi.fn<NonNullable<BrowserRuntimePort["watchFrame"]>>();
+      const f = harness({ wrapRuntime: (runtime) => ({ ...runtime, watchFrame }) });
+      try {
+        vi.mocked(f.runtime.createContext).mockImplementationOnce(async (id) => {
+          f.contexts.add(id);
+          return "native-live";
+        });
+        await f.service.create({ windowId, threadId: threadOne, action: action(), policy });
+        const signal = new AbortController().signal;
+        expect(f.service.watchHeadlessPage(threadOne, () => true, signal)).toEqual({
+          status: "refused",
+        });
+        expect(f.service.watchHeadlessPage(threadTwo, () => true, signal)).toEqual({
+          status: "refused",
+        });
+        expect(watchFrame).not.toHaveBeenCalled();
+      } finally {
+        await f.service.close();
+      }
+      const headless = watchedHarness(vi.fn());
+      try {
+        await headless.service.create({ windowId, threadId: threadOne, action: action(), policy });
+        expect(
+          headless.service.watchHeadlessPage(threadOne, () => false, new AbortController().signal),
+        ).toEqual({ status: "refused" });
+      } finally {
+        await headless.service.close();
+      }
+    });
+
+    it("withholds a watcher's frame of a credential page only under Strict, and says so once", async () => {
+      let strict = true;
+      const watchFrame = vi.fn<NonNullable<BrowserRuntimePort["watchFrame"]>>(async (_id, input) =>
+        input.protectCredentials
+          ? { status: "withheld", reason: "private-custody" }
+          : { status: "frame", frame: watchedFrame },
+      );
+      const f = watchedHarness(watchFrame, () => strict);
+      try {
+        await f.service.create({ windowId, threadId: threadOne, action: action(), policy });
+        const controller = new AbortController();
+        const watching = f.service.watchHeadlessPage(threadOne, () => true, controller.signal);
+        if (watching.status !== "watching") throw new Error("Expected the watch to open");
+        expect(await readEvents(watching.stream, 1)).toEqual([
+          { kind: "withheld", reason: "private-custody" },
+        ]);
+        await vi.waitFor(() => expect(watchFrame.mock.calls.length).toBeGreaterThan(2));
+        strict = false;
+        expect(await readEvents(watching.stream, 1)).toEqual([
+          { kind: "frame", frameId: 1, ...watchedFrame },
+        ]);
+        controller.abort();
       } finally {
         await f.service.close();
       }

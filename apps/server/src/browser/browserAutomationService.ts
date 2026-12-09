@@ -9,10 +9,13 @@ import {
 } from "@octant/contracts/browser-download";
 import {
   decodePairedBrowserTarget,
+  MAX_PAIRED_BROWSER_FPS,
   type PairedBrowserLeaseId,
   type PairedBrowserNativeCommand,
   type PairedBrowserProfileKind,
+  type PairedBrowserStreamEvent,
   type PairedBrowserTarget,
+  type PairedBrowserWithheldReason,
 } from "@octant/contracts/paired-browser-control";
 import type { BrowserPageCloseReason, EventActor, UtcTimestamp } from "@octant/contracts";
 import {
@@ -4353,6 +4356,108 @@ export class BrowserAutomationService {
     const owned = this.#contexts.get(contextId);
     if (owned !== undefined) owned.remoteHolder = undefined;
     for (const listener of this.#pairedPageEnded) listener(contextId);
+  }
+
+  /**
+   * A view-only live picture of the thread's headless page, for a local
+   * window that may see the thread or a device the person paired. Any number
+   * of watchers read the page's one shared picture; a watch neither claims
+   * the page nor counts as an agent's action, so the agent keeps acting
+   * while it is open. Frames go straight to the watcher and are never kept.
+   */
+  watchHeadlessPage(
+    threadId: BrowserThreadId,
+    canSee: (mode: ToolActionAuthority["mode"]) => boolean,
+    signal: AbortSignal,
+  ):
+    | { readonly status: "watching"; readonly stream: ReadableStream<Uint8Array> }
+    | { readonly status: "refused" } {
+    const runtime = this.#runtime;
+    const live = (owned: OwnedContext): boolean =>
+      owned.record.state === "active" &&
+      !owned.dedicated &&
+      owned.record.presentation !== "native-live" &&
+      owned.record.authority.mode !== "chat" &&
+      !owned.abort.signal.aborted &&
+      !this.#isUnattendedScope(owned.windowId) &&
+      this.#authorityIsActive(owned);
+    let found: OwnedContext | undefined;
+    for (const owned of this.#contexts.values()) {
+      if (
+        String(owned.threadId) === String(threadId) &&
+        live(owned) &&
+        canSee(owned.record.authority.mode)
+      ) {
+        found = owned;
+        break;
+      }
+    }
+    if (found === undefined || runtime.watchFrame === undefined || signal.aborted) {
+      return { status: "refused" };
+    }
+    const owned = found;
+    const watchFrame = runtime.watchFrame.bind(runtime);
+    const stopped = AbortSignal.any([owned.abort.signal, signal]);
+    const encoder = new TextEncoder();
+    const line = (event: PairedBrowserStreamEvent) => encoder.encode(`${JSON.stringify(event)}\n`);
+    const interval = 1_000 / MAX_PAIRED_BROWSER_FPS;
+    let frameId = 0;
+    let withheld: PairedBrowserWithheldReason | undefined;
+    let lastAt = Number.NEGATIVE_INFINITY;
+    const pause = (ms: number) =>
+      new Promise<void>((resolve) => {
+        if (ms <= 0 || stopped.aborted) return resolve();
+        const cancel = defaultSchedule(ms, done);
+        function done() {
+          cancel();
+          stopped.removeEventListener("abort", done);
+          resolve();
+        }
+        stopped.addEventListener("abort", done, { once: true });
+      });
+    const stream = new ReadableStream<Uint8Array>(
+      {
+        pull: async (controller) => {
+          for (;;) {
+            if (stopped.aborted || !live(owned)) {
+              if (!signal.aborted) {
+                controller.enqueue(line({ kind: "ended", reason: "page-ended" }));
+              }
+              controller.close();
+              return;
+            }
+            await pause(lastAt + interval - performance.now());
+            if (stopped.aborted) continue;
+            lastAt = performance.now();
+            const result = await watchFrame(
+              owned.record.contextId,
+              { protectCredentials: this.#strict(String(owned.threadId)) },
+              stopped,
+            ).catch(() => ({ status: "unavailable" }) as const);
+            if (stopped.aborted) continue;
+            if (result.status === "frame") {
+              frameId += 1;
+              withheld = undefined;
+              controller.enqueue(
+                line({
+                  kind: "frame",
+                  frameId,
+                  ...result.frame,
+                }),
+              );
+              return;
+            }
+            if (result.status === "withheld" && result.reason !== withheld) {
+              withheld = result.reason;
+              controller.enqueue(line({ kind: "withheld", reason: result.reason }));
+              return;
+            }
+          }
+        },
+      },
+      { highWaterMark: 1 },
+    );
+    return { status: "watching", stream };
   }
 
   /**

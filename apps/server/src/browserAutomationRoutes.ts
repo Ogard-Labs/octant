@@ -17,6 +17,7 @@ import {
   decodePairedBrowserRequest,
   decodePairedBrowserResponse,
   decodePairedBrowserStreamRequest,
+  decodePairedBrowserWatchRequest,
   type PairedBrowserResponse,
 } from "@octant/contracts/paired-browser-control";
 import type {
@@ -139,7 +140,12 @@ export interface BrowserAutomationRouteDependencies {
     BrowserAutomationService,
     "create" | "act" | "cancel" | "stop" | "inspect" | "inspectThread" | "releaseThread"
   > &
-    Partial<Pick<BrowserAutomationService, "takeOver" | "handBack" | "switchTaskProfile">> &
+    Partial<
+      Pick<
+        BrowserAutomationService,
+        "takeOver" | "handBack" | "switchTaskProfile" | "watchHeadlessPage"
+      >
+    > &
     Partial<
       Pick<
         BrowserAutomationService,
@@ -316,6 +322,7 @@ export function createBrowserAutomationRouteHandler(
       if (
         url.pathname === "/api/browser/remote-control/input" ||
         url.pathname === "/api/browser/remote-control/stream" ||
+        url.pathname === "/api/browser/remote-control/watch" ||
         url.pathname === "/api/browser/remote-control/file"
       ) {
         return pairedControlJson(
@@ -497,6 +504,52 @@ export function createBrowserAutomationRouteHandler(
         return pairedControlResponse(opened, origin);
       }
       return new Response(opened.stream, {
+        status: 200,
+        headers: {
+          "content-type": "application/x-ndjson",
+          "cache-control": "no-store",
+          ...corsHeaders(origin),
+        },
+      });
+    }
+
+    // A view-only live picture of the thread's headless page, for the
+    // person: a local window that may see the thread or a device they paired.
+    // Hub-introduced, restricted and agent-grant callers are refused like
+    // every other remote-control route. Frames pass straight through.
+    if (url.pathname === "/api/browser/remote-control/watch") {
+      const remote = pairedActor();
+      const person =
+        callerKind === "local-window" ||
+        (remote !== undefined &&
+          remote.principalKind === "person-paired-device" &&
+          remote.isAgentGrant !== true);
+      if (!person) {
+        return pairedControlJson(
+          { status: "refused", reason: "remote-control-not-person" },
+          403,
+          origin,
+        );
+      }
+      let watchCommand;
+      try {
+        watchCommand = decodePairedBrowserWatchRequest(decoded.value);
+      } catch {
+        return failure(
+          { category: "invalid", message: "Browser watch request is invalid." },
+          400,
+          origin,
+        );
+      }
+      const watched = dependencies.service.watchHeadlessPage?.(
+        watchCommand.threadId,
+        (mode) => dependencies.authority.canAccessWindow(windowId, watchCommand.threadId, mode),
+        request.signal,
+      );
+      if (watched === undefined || watched.status === "refused") {
+        return pairedControlJson({ status: "refused", reason: "page-not-here" }, 404, origin);
+      }
+      return new Response(watched.stream, {
         status: 200,
         headers: {
           "content-type": "application/x-ndjson",

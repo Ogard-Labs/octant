@@ -787,6 +787,67 @@ describe("browser automation routes", () => {
     );
   });
 
+  it("serves the watch to a local window and a person-paired device, and refuses a roster device and an agent grant", async () => {
+    const watchHeadlessPage = vi.fn(() => ({
+      status: "watching" as const,
+      stream: new Response('{"kind":"frame"}\n').body as ReadableStream<Uint8Array>,
+    }));
+    const watching = createBrowserAutomationRouteHandler({
+      service: { ...service, watchHeadlessPage } as any,
+      authority: { canAccessWindow: () => true, resolve: () => authority },
+      windowAuthorityStore: store,
+      maxRequestBodySize: 64_000,
+    });
+    const watch = (
+      admittedBy?: "host-person" | "hub-roster",
+      origin = "https://octant.example",
+    ) => {
+      const request = new Request("http://127.0.0.1/api/browser/remote-control/watch", {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-octant-window-capability": capability },
+        body: JSON.stringify({ threadId }),
+      });
+      if (admittedBy !== undefined) {
+        bindPrincipalRouteContext(request, {
+          principal: createRemoteDevicePrincipal({
+            hostId: "local" as never,
+            deviceId: "90000000-0000-4000-8000-000000000001" as never,
+            credentialGeneration: 1,
+            origin,
+            protocolVersion: 1,
+            capabilityDigest: "a".repeat(64),
+            sessionId: "a1000000-0000-4000-8000-000000000001" as never,
+            admittedBy,
+          }),
+          scopeId: windowId,
+        });
+      }
+      return watching(request);
+    };
+
+    for (const response of [await watch(), await watch("host-person")]) {
+      expect(response?.status).toBe(200);
+      expect(response?.headers.get("content-type")).toBe("application/x-ndjson");
+      expect(await response?.text()).toBe('{"kind":"frame"}\n');
+    }
+    for (const response of [
+      await watch("hub-roster"),
+      await watch("host-person", "octant-agent-access"),
+    ]) {
+      expect(response?.status).toBe(403);
+      expect(await response?.json()).toEqual({
+        status: "refused",
+        reason: "remote-control-not-person",
+      });
+    }
+    expect(watchHeadlessPage).toHaveBeenCalledTimes(2);
+
+    watchHeadlessPage.mockReturnValueOnce({ status: "refused" } as never);
+    const refused = await watch();
+    expect(refused?.status).toBe(404);
+    expect(await refused?.json()).toEqual({ status: "refused", reason: "page-not-here" });
+  });
+
   it("refuses a paired device that asks to record the host's page", async () => {
     for (const kind of ["record-start", "record-stop"]) {
       const request = new Request("http://127.0.0.1/api/browser/actions", {
