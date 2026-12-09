@@ -444,6 +444,24 @@ describe("authenticated product route dispatch", () => {
     expect(dispatch).toHaveBeenCalledTimes(6);
   });
 
+  it("lets Approve and steer read and answer a thread's move card, and Read only only read it", async () => {
+    const dispatch = vi.fn(async () => Response.json({ ok: true }));
+    const product = createAuthenticatedProductDispatch({ dispatch });
+    const steer = pairedAt("approve-and-steer");
+    const reader = pairedAt("read-only");
+    const read = "/api/thread-move-requests?mode=code&threadId=t";
+    const commands = "/api/thread-move-requests/commands";
+    for (const device of [steer, reader]) {
+      expect((await product({ ...handoff(read), principal: device }))?.status).toBe(200);
+    }
+    expect((await product({ ...handoff(commands, "POST"), principal: steer }))?.status).toBe(200);
+    const refused = await product({ ...handoff(commands, "POST"), principal: reader });
+    expect(refused?.status).toBe(403);
+    expect(await refused?.json()).toMatchObject({ reasonCode: "device-access-level" });
+    expect(classifyProductAction(new Request(`http://127.0.0.1${commands}`))).toBeUndefined();
+    expect(dispatch).toHaveBeenCalledTimes(3);
+  });
+
   it("lets Approve and steer drive a thread's Simulator and confirm its own actions, and Read only only watch", async () => {
     const dispatch = vi.fn(async () => Response.json({ ok: true }));
     const product = createAuthenticatedProductDispatch({ dispatch });

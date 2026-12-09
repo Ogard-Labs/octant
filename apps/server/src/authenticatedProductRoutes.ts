@@ -7,6 +7,7 @@ import { authorizePrincipalAction } from "@octant/domain";
 import { ACTIVE_WORK_PATH } from "./activeWork/activeWorkRoutes";
 import { removeImageMetadata } from "./attachments/imageMetadataRemoval";
 import { NEW_DEVICE_ALERTS_PATH } from "./hub/newDeviceAlertRoutes";
+import { THREAD_MOVE_REQUEST_ROUTES } from "./hub/threadMoveRequestRoutes";
 import {
   principalAccessLevel,
   principalActsAsHostPerson,
@@ -123,6 +124,12 @@ export function classifyProductAction(request: Request): string | undefined {
       return method === "GET" ? "project.overview.read" : undefined;
     return method === "POST" ? "agent-run.request.answer-once" : undefined;
   }
+  // A thread's move card is answered by whoever may answer the thread's
+  // approvals; the route itself keeps adopting a limited thread to the person.
+  if (path === THREAD_MOVE_REQUEST_ROUTES.read)
+    return method === "GET" ? "project.overview.read" : undefined;
+  if (path === THREAD_MOVE_REQUEST_ROUTES.commands)
+    return method === "POST" ? "agent-run.request.answer-once" : undefined;
   if (path.startsWith("/api/chat/")) {
     if (method === "POST" && (path.endsWith("/commands") || path === "/api/chat/attachments")) {
       return "chat.send-turn";

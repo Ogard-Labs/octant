@@ -4,11 +4,20 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   decodeShutdownListing,
+  decodeWindowId,
   type MovedThreadReference,
   type ThreadMoveStartRequest,
 } from "@octant/contracts";
-import { AGENT_ACCESS_ORIGIN, createRemoteDevicePrincipal } from "../clientPrincipal";
+import { decodeAgentRunParentThreadId } from "@octant/contracts/agent-run";
+import { LOCAL_HOST_ID } from "@octant/contracts/host";
+import { contextKeyForProject, defaultWindowWorkspace } from "@octant/domain";
+import {
+  AGENT_ACCESS_ORIGIN,
+  createRemoteDevicePrincipal,
+  principalActsAsHostPerson,
+} from "../clientPrincipal";
 import { bindPrincipalRouteContext } from "../principalRouteContext";
+import { authorizeAgentRunParentThread } from "../wiring/agentRuns";
 import { createThreadMoveRequestRouteHandler } from "./threadMoveRequestRoutes";
 import { ThreadMoveRequests } from "./threadMoveRequests";
 import type { MovableThreadReading } from "./threadMoveService";
@@ -1200,6 +1209,99 @@ describe("a move the thread's agent asks for", () => {
       expect.objectContaining({ requestId: asked.requestId, timing: "after-turn" }),
     );
     expect(start.mock.calls[0]?.[0]).not.toHaveProperty("unlock");
+    host.moves.close();
+  });
+
+  it("an Approve and steer phone answers the card of a thread its window shows, and only a Full device makes a limited thread the person's own", async () => {
+    const host = requestedMoves();
+    const asked = host.requests.request({ thread: THREAD, memberId: DESKTOP, projectId: PROJECT });
+    if (asked.status !== "proposed") throw new Error("The request was refused.");
+    const device = "33333333-3333-4333-8333-333333333333";
+    const shown = defaultWindowWorkspace(decodeWindowId(device));
+    const workspace = {
+      ...shown,
+      contextByMode: {
+        ...shown.contextByMode,
+        code: contextKeyForProject("code", LOCAL_HOST_ID, PROJECT as never, "/repo"),
+      },
+      layouts: {
+        ...shown.layouts,
+        code: {
+          ...shown.layouts.code,
+          surface: { kind: "thread", id: "tab", mode: "code", threadId: THREAD.threadId },
+        },
+      },
+    };
+    const persistence = {
+      readWindowWorkspace: (windowId: string) => (windowId === device ? { workspace } : undefined),
+      connection: { prepare: () => ({ get: () => undefined }) },
+      readChatThread: () => undefined,
+      readCodeThread: (threadId: string) =>
+        String(threadId) === THREAD.threadId ? { projectId: PROJECT } : undefined,
+    } as never;
+    const adopted = vi.fn();
+    const routes = createThreadMoveRequestRouteHandler({
+      windowAuthorityStore: {} as never,
+      requests: host.requests,
+      shownRequests: (thread) => host.moves.shownRequests(thread),
+      start: (request) => host.moves.start(request),
+      arrivals: {
+        limitedArrival: () => ({ moveId: "move" as never, memberId: DESKTOP, level: "ask-first" }),
+        arrivalAdopted: adopted,
+      },
+      memberName: () => "Office iMac",
+      // As this host wires it: the window's workspace must show the thread.
+      authorizeThread: ({ thread, windowId }) =>
+        thread.mode !== "chat" &&
+        authorizeAgentRunParentThread({
+          persistence,
+          workThreadProjection: { read: () => undefined } as never,
+          parentThreadId: decodeAgentRunParentThreadId(thread.threadId),
+          windowId,
+        }),
+    });
+    const paired = (accessLevel: "full" | "approve-and-steer") =>
+      createRemoteDevicePrincipal({
+        hostId: "local" as never,
+        deviceId: device as never,
+        credentialGeneration: 1,
+        origin: "https://octant.invalid",
+        protocolVersion: 1,
+        capabilityDigest: "b".repeat(64),
+        sessionId: "44444444-4444-4444-8444-444444444444" as never,
+        admittedBy: "host-person",
+        accessLevel,
+      });
+    const steer = paired("approve-and-steer");
+    // A phone paired at Approve and steer does not act as the person here.
+    expect(principalActsAsHostPerson(steer)).toBe(false);
+    expect(principalActsAsHostPerson(paired("full"))).toBe(true);
+    const send = (principal: ReturnType<typeof paired>, command: unknown) => {
+      const request = new Request("http://127.0.0.1/api/thread-move-requests/commands", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(command),
+      });
+      bindPrincipalRouteContext(request, { principal, scopeId: device as never });
+      return routes(request).then((response) => response?.json());
+    };
+
+    const elsewhere = { mode: "code", threadId: "88888888-8888-4888-8888-888888888888" };
+    expect(
+      await send(steer, { kind: "accept", thread: elsewhere, requestId: asked.requestId }),
+    ).toEqual({ status: "refused", reason: "refused" });
+    expect(await send(steer, { kind: "adopt", thread: THREAD })).toEqual({
+      status: "refused",
+      reason: "refused",
+    });
+    expect(adopted).not.toHaveBeenCalled();
+    expect(
+      await send(steer, { kind: "accept", thread: THREAD, requestId: asked.requestId }),
+    ).toEqual({ status: "waiting-for-turn" });
+    expect(await send(paired("full"), { kind: "adopt", thread: THREAD })).toEqual({
+      status: "adopted",
+    });
+    expect(adopted).toHaveBeenCalledOnce();
     host.moves.close();
   });
 });

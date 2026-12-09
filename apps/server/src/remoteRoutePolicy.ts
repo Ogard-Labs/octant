@@ -1589,8 +1589,10 @@ const DEFAULT_AUTHENTICATED_ROUTE_MATCHES = [
   },
   // A thread's move cards: an agent's waiting move request and a limited
   // arrival, read by `?mode=&threadId=` and answered on the commands route.
-  // Uncatalogued, so only the person's own Full devices reach them; the route
-  // refuses an agent's grant and holds adoption to a person here.
+  // Catalogued as reading the overview and answering a request once, so a
+  // device paired at Approve and steer answers the card of a thread its
+  // window shows; the route refuses an agent's grant and holds adoption to a
+  // person here.
   {
     kind: "exact" as const,
     path: THREAD_MOVE_REQUEST_ROUTES.read,

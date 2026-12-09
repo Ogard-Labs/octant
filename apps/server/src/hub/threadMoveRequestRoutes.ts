@@ -2,8 +2,9 @@
 // device the person paired, the phone app included: read the agent's waiting
 // move request and whether the thread moved in limited, accept or decline the
 // request, and adopt a limited thread. Anyone who may answer the thread's
-// approvals answers its move card; only a person here adopts a thread, never
-// an agent's grant or a device another computer's person reached it with.
+// approvals answers its move card; only a person here adopts a thread, from a
+// window or a device paired at Full, never an agent's grant, a device paired
+// below Full, or a device another computer's person reached it with.
 // Canonical: docs/design/hub-and-spokes.md "Moving a thread to another member".
 
 import {
@@ -23,6 +24,7 @@ import {
   authenticateRouteWindowId,
   boundPrincipalIsAgent,
   boundPrincipalIsHubIntroduced,
+  boundPrincipalIsRestricted,
 } from "../principalRouteContext";
 import { isAllowedRendererOrigin, isLoopbackHostname, loopbackCorsHeaders } from "../shellRoutes";
 import { WindowAuthorityError, type WindowAuthorityStore } from "../windowAuthorityStore";
@@ -147,8 +149,11 @@ export function createThreadMoveRequestRouteHandler(options: ThreadMoveRequestRo
     if (command.kind === "adopt") {
       // A thread limited to another computer becomes the person's own only
       // by a person here: a device another computer's person reached this
-      // host with acts for that computer, not this one.
-      if (boundPrincipalIsHubIntroduced(request)) return refused("refused");
+      // host with acts for that computer, not this one, and a device paired
+      // below Full answers the card without taking the thread as the person's.
+      if (boundPrincipalIsHubIntroduced(request) || boundPrincipalIsRestricted(request)) {
+        return refused("refused");
+      }
       const limited = options.arrivals.limitedArrival(command.thread.threadId);
       if (limited === undefined) return refused("no-such-request");
       try {

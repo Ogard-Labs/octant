@@ -2281,7 +2281,8 @@ since the person is still working with the thread here. The card names the
 computer and the Project there, by the name that computer gave it when the
 agent asked or else by its id, and shows the agent's text whole before the
 person accepts. Anyone who may answer the
-thread's approvals answers the card; an agent's grant never does. Once the
+thread's approvals answers the card, a phone paired at Approve and steer
+included, on a thread its window shows; an agent's grant never does. Once the
 move commits, the destination starts one turn with that text, or a fixed
 sentence when there is none, marked as external content. The offer carries
 the thread's level on the source, and the thread opens there no higher than
@@ -2314,8 +2315,11 @@ Work thread opens at Ask first, and a Code thread approval-gated, or Plan
 under a Plan grant; it carries [the fence](#the-fence) exactly as a thread
 the source's agents started there, so only the source's agents act on it.
 Its cards say which computer it works for and at what level, and **Make it
-mine**, from a person on the destination (never an agent's grant, and never
-a device another computer's person reached it with), lifts the fence. A
+mine**, from a person on the destination (a window there or a device paired
+at Full; never an agent's grant, a device paired below Full, or a device
+another computer's person reached it with), lifts the fence, since it makes
+the thread the person's own (hard line: a remote client never exceeds what
+the person allowed). A
 limited thread cannot move on to a third computer; the refusal is
 `delegated`. Both the limited level and this refusal hold the same hard line:
 a remote client never exceeds what the person allowed. Whatever its level,
