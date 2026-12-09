@@ -49,8 +49,10 @@ export type BrowserPasskeyAnswer =
   | { readonly status: "refused"; readonly name: BrowserPasskeyErrorName };
 
 /**
- * Size bounds a passkey request must meet before it crosses to the main
- * process. None is an Octant limit on what a site may ask:
+ * Size bounds on a passkey request's binary fields and credential lists,
+ * checked before it crosses to the main process. They bound those fields
+ * only, not the whole message: a name or an extension input is passed on as
+ * the page gave it. None is an Octant limit on what a site may ask:
  *
  * - `userIdBytes`: the WebAuthn standard's rule. A user handle is 1 to 64
  *   bytes, and the browser refuses a registration outside that with
@@ -58,9 +60,9 @@ export type BrowserPasskeyAnswer =
  * - `credentialIdBytes`: the WebAuthn standard's rule. A credential id is at
  *   most 1,023 bytes.
  * - `challengeBytes` and `credentialListLength`: the standard sets no maximum.
- *   These are transport bounds far above anything a site sends (a challenge is
- *   usually 16 to 64 bytes, a list a handful of entries); they only stop a
- *   page from pushing an unbounded message into the main process.
+ *   These are bounds far above anything a site sends (a challenge is usually
+ *   16 to 64 bytes, a list a handful of entries), so those fields cannot grow
+ *   without limit on their way into the main process.
  */
 export const PASSKEY_REQUEST_BOUNDS = {
   userIdBytes: 64,

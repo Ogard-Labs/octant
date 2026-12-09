@@ -349,6 +349,20 @@ export function createCopyArgv(input: {
   return ["/bin/cp", input.from, input.to];
 }
 
+/** The profile file's SHA-256, as `shasum` prints it (`<hex>  <path>`). */
+export function createProfileDigestArgv(profilePath: string): ReadonlyArray<string> {
+  return ["/usr/bin/shasum", "-a", "256", profilePath];
+}
+
+async function profileDigest(
+  runForOutput: CommandOutputRunner,
+  profilePath: string,
+): Promise<string | undefined> {
+  const read = await runForOutput(createProfileDigestArgv(profilePath));
+  const digest = read.exitCode === 0 ? read.stdout.trim().split(/\s+/)[0] : undefined;
+  return digest !== undefined && /^[0-9a-f]{64}$/.test(digest) ? digest : undefined;
+}
+
 /** Octant's own passkey Keychain group for a team and bundle. */
 function passkeyKeychainGroup(app: { readonly teamId: string; readonly bundleId: string }) {
   return `${app.teamId}.${app.bundleId}.webauthn`;
@@ -448,6 +462,12 @@ export function createPasskeyEntitlements(
 /** What a Stable build signed for passkeys carries. */
 export interface PasskeySigning {
   readonly profilePath: string;
+  /**
+   * The SHA-256 of the profile file that was checked. Signing copies the file
+   * into the app only while it still has this digest, so the embedded profile
+   * is the one the manifest was written for.
+   */
+  readonly profileSha256: string;
   readonly keychainGroup: string;
   /** The profile grants Apple's browser passkey entitlement: system passkeys are served. */
   readonly systemPasskeys: boolean;
@@ -485,7 +505,10 @@ export async function resolvePasskeySigning(input: {
     const decoded = join(directory, "profile.plist");
     let entitlements: unknown;
     let fits: boolean;
+    let profileSha256: string | undefined;
     try {
+      profileSha256 = await profileDigest(input.runForOutput, profilePath);
+      if (profileSha256 === undefined) return { kind: "off", reason: "profile-unreadable" };
       await input.run(createProvisioningProfileDecodeArgv({ profilePath, outputPath: decoded }));
       const field = async (
         key: Parameters<typeof createProfileFieldArgv>[1],
@@ -520,6 +543,7 @@ export async function resolvePasskeySigning(input: {
           kind: "on",
           signing: {
             profilePath,
+            profileSha256,
             keychainGroup,
             systemPasskeys: browserPasskeysGrantedByProfile(entitlements),
           },
@@ -620,6 +644,13 @@ async function signAndNotarizeBundle(
   // them is in place before anything is sealed.
   let appEntitlements = entitlements;
   if (input.passkeys !== undefined && temporary !== undefined) {
+    if (
+      (await profileDigest(input.runForOutput, input.passkeys.profilePath)) !==
+      input.passkeys.profileSha256
+    )
+      throw new Error(
+        "The passkey provisioning profile changed after packaging read it. Package again.",
+      );
     await input.run(
       createCopyArgv({
         from: input.passkeys.profilePath,

@@ -177,7 +177,8 @@ only a maintainer holds, given to packaging as the optional
 credentials. Without it a build is signed exactly as before. Packaging reads
 the profile once, before staging, with `security cms -D` and `plutil`, and
 hands that result to signing, so the manifest and the signature cannot
-differ. For Stable alone, and only when the profile is an unexpired
+differ; signing embeds the file only while it still has the SHA-256 recorded
+when it was read. For Stable alone, and only when the profile is an unexpired
 Developer ID profile for macOS (`ExpirationDate`, `Platform` naming `OSX`,
 `ProvisionsAllDevices`) issued to Stable's App ID and team that authorizes
 `<TEAM_ID>.app.octant.desktop.webauthn`, it embeds the profile at `Contents/embedded.provisionprofile` before signing

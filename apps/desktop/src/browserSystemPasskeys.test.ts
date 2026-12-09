@@ -355,18 +355,23 @@ describe("system passkeys on a Browser page's top frame", () => {
     expect(getCredential).not.toHaveBeenCalled();
   });
 
-  it("ships the sheet module without the line that prints each new credential", () => {
-    // The module prints every registration result to standard output; the
-    // repository patches that line out, and a version bump that drops the
-    // patch fails here.
-    const desktop = createRequire(join(import.meta.dirname, "..", "package.json"));
-    const macos = createRequire(desktop.resolve("electron-webauthn")).resolve(
-      "@electron-webauthn/macos",
-    );
-    const source = readFileSync(join(dirname(macos), "index.js"), "utf8");
-    expect(source).toContain("function createCredentialInternal(");
-    expect(source).not.toContain('console.log("Authorization succeeded:"');
-  });
+  // The sheet module is installed on macOS only (its lockfile entry is
+  // limited to darwin), so there is nothing to read elsewhere.
+  it.runIf(process.platform === "darwin")(
+    "ships the sheet module without the line that prints each new credential",
+    () => {
+      // The module prints every registration result to standard output; the
+      // repository patches that line out, and a version bump that drops the
+      // patch fails here.
+      const desktop = createRequire(join(import.meta.dirname, "..", "package.json"));
+      const macos = createRequire(desktop.resolve("electron-webauthn")).resolve(
+        "@electron-webauthn/macos",
+      );
+      const source = readFileSync(join(dirname(macos), "index.js"), "utf8");
+      expect(source).toContain("function createCredentialInternal(");
+      expect(source).not.toContain('console.log("Authorization succeeded:"');
+    },
+  );
 });
 
 function signedInData() {

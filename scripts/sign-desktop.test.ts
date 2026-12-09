@@ -575,7 +575,10 @@ describe("passkey signing", () => {
     readonly profileFields?: Partial<
       Record<"ExpirationDate" | "Platform" | "ProvisionsAllDevices", string>
     >;
+    /** The profile file's digest at each read; the same file by default. */
+    readonly profileDigests?: ReadonlyArray<string>;
   }) {
+    const digests = [...(input.profileDigests ?? [])];
     const argv: string[][] = [];
     const entitlementsFor = new Map<string, string>();
     const fields: Record<string, string> = {
@@ -595,6 +598,12 @@ describe("passkey signing", () => {
     };
     const runForOutput = async (command: ReadonlyArray<string>) => {
       argv.push([...command]);
+      if (command[0] === "/usr/bin/shasum")
+        return {
+          exitCode: 0,
+          stdout: `${digests.shift() ?? "a".repeat(64)}  ${command.at(-1)}\n`,
+          stderr: "",
+        };
       if (command[0] === "/usr/bin/plutil") {
         const value = fields[command[2] ?? ""];
         return value === undefined
@@ -622,16 +631,26 @@ describe("passkey signing", () => {
       now: new Date("2026-12-09T00:00:00Z"),
     });
     const readsBeforeSigning = argv.length;
-    await signPackagedDesktop({
+    const refusal = await signPackagedDesktop({
       repositoryRoot,
       appPath,
       environment,
       run,
       runForOutput,
       ...(passkeys === undefined ? {} : { passkeys }),
-    });
+    }).then(
+      () => undefined,
+      (error: unknown) => error,
+    );
     const base = await readFile(join(repositoryRoot, ENTITLEMENTS_PATH), "utf8");
-    return { argv, entitlementsFor, base, passkeys, signingArgv: argv.slice(readsBeforeSigning) };
+    return {
+      argv,
+      entitlementsFor,
+      base,
+      passkeys,
+      refusal,
+      signingArgv: argv.slice(readsBeforeSigning),
+    };
   }
 
   it("signs exactly as before when no passkey profile is given", async () => {
@@ -692,6 +711,18 @@ describe("passkey signing", () => {
     expect(signingArgv.some((command) => command[0] === "/usr/bin/plutil")).toBe(false);
     expect(signingArgv.some((command) => command[0] === "/bin/cp")).toBe(true);
     expect(entitlementsFor.get(appPath)).toContain(`<string>${group}</string>`);
+  });
+
+  it("refuses to embed a profile file that changed after packaging read it", async () => {
+    const { refusal, signingArgv } = await sign({
+      profile: "/secrets/octant.provisionprofile",
+      profileEntitlements: issued({ "keychain-access-groups": [group] }),
+      profileDigests: ["a".repeat(64), "b".repeat(64)],
+    });
+
+    expect(refusal).toBeInstanceOf(Error);
+    expect(signingArgv.some((command) => command[0] === "/bin/cp")).toBe(false);
+    expect(signingArgv.some((command) => command.includes("--sign"))).toBe(false);
   });
 
   it("keeps passkeys off for a profile that has expired, is for another platform, or is not a Developer ID profile", async () => {
