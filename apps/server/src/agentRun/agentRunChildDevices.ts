@@ -207,14 +207,15 @@ function deviceTool(
       if (thread === undefined || head === undefined) return undefined;
       // Read once here, after the awaits, so the effect runs on the Strict it was judged by.
       const outsideStrict = lifecycleOutsideStrict(input, thread, kind);
+      // A one-use answer is spent by this call whatever else lets it run, so
+      // one given under Strict cannot be reused after Strict turns back on.
+      const answered =
+        approval?.kind === "approved" && approved.delete(String(approval.approvalId));
       return {
         thread,
         folder: child.folder,
         head,
-        approvalValid:
-          host.executionPolicy === "full-access" ||
-          outsideStrict ||
-          (approval?.kind === "approved" && approved.delete(String(approval.approvalId))),
+        approvalValid: host.executionPolicy === "full-access" || outsideStrict || answered,
         outsideStrict,
       };
     },

@@ -81,8 +81,9 @@ export interface ImageAgentToolPort {
   /** Whether the turn's thread runs at Full access now; absent in Chat, which has no such level. */
   readonly fullAccess?: () => boolean;
   /**
-   * Whether the thread runs under Strict, read at each call; absent (Chat, a
-   * helper) reads as Strict. Outside Strict nothing asks at any level.
+   * Whether the thread runs under Strict, read at each call; a helper reads its
+   * parent thread's. Absent (Chat) reads as Strict. Outside Strict nothing asks
+   * at any level.
    */
   readonly strict?: () => boolean;
   /** The image profile Settings names for Full access, read at each call; absent is none. */

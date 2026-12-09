@@ -626,11 +626,13 @@ settings sandbox on|off [--work]`. Only a window on this host or a device
     level. Commands, builds and device input (`octant_terminal`,
     `octant_debug`, `octant_report_finished` checks, `octant_credential` runs,
     and the other `octant_apple` and `octant_android` effects) follow the
-    thread's level, as a provider's own shell does. A helper run, an
-    automation run and a terminal's Browser grant read the Strict of the
-    thread they work for: a helper's Browser, pictures and Simulator or
-    emulator lifecycle, and an automation's or a terminal's Browser, ask
-    nothing outside that thread's Strict. Remembered grants stay for
+    thread's level, as a provider's own shell does. A helper run and an
+    automation run read the Strict of the thread they work for, and so does
+    a terminal's Browser grant on a signed-in page lent to it: a helper's
+    Browser, pictures and Simulator or emulator lifecycle, and an
+    automation's Browser, ask nothing outside that thread's Strict. On a
+    Private page a terminal grant has no page tools, uploads, downloads or
+    secrets at any level, so nothing there asks. Remembered grants stay for
     Strict. One change reaches Strict too: "Agents may comment on pull
     requests", "Agents may update linked issues" and "Agents may write Project
     memory without asking" read as on until the person turns them off, as
