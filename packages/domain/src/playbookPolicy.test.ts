@@ -191,7 +191,7 @@ describe("playbook runs", () => {
     expect(errors.some((error) => error.includes("$.risk"))).toBe(true);
   });
 
-  it("lets a failed step be begun again, completed or failed anew, so its run can still finish", () => {
+  it("lets a failed step with no retries left be completed or failed anew, so its run can still finish", () => {
     let run = startedRun();
     run = apply(run, { kind: "begin", step: 1, at: at(2) }).run ?? run;
     const failed = { reason: "reported" as const, detail: "The survey crashed." };
@@ -206,9 +206,11 @@ describe("playbook runs", () => {
     });
     expect(refailed.run?.stepStates[0]?.failure?.detail).toBe("The survey crashed twice.");
 
-    const again = apply(run, { kind: "begin", step: 1, at: at(4) });
-    expect(again.outcome.status).toBe("accepted");
-    expect(again.run?.stepStates[0]).toMatchObject({ status: "running", attempt: 2 });
+    // Beginning it again spends a retry; with none left it can still be completed.
+    expect(apply(run, { kind: "begin", step: 1, at: at(4) }).outcome).toMatchObject({
+      status: "refused",
+      reason: "retries-used",
+    });
 
     const completed = apply(run, {
       kind: "complete",

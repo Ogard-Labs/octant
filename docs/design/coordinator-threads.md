@@ -654,7 +654,8 @@ each step's helper through `octant_agents` and drives the run with
   helper is bound to no other step; a second misfit replaces the first one's
   errors. Such a helper is free to be bound again. The
   coordinator may also `complete` or `fail` a step itself; a failed step may be
-  begun again or completed, so a run is never stuck on one. A `fail` reason
+  completed, or begun again within its retries (below), so a run is never
+  stuck on one. A `fail` reason
   past 240 characters is cut, and the tool help says so. A step may start only
   once every step it comes `after` is settled (done or unanswered).
 - **An ask step.** A step written as an ask pauses the run until it is answered
@@ -732,8 +733,8 @@ never starts work the coordinator's agent did not start.
 - **Timeouts and retries** (maintainer decision, 2026-12-07). A work step may
   have `timeoutSeconds` and `retries` (default 0, no ceiling). `begin` journals
   the step's deadline; past it, the host records the step `failed`,
-  `timed-out`, and the helper no longer completes it: only a running step
-  takes a helper's output. The change wakes the coordinator, which may cancel
+  `timed-out`, and the helper no longer completes it: only a running step,
+  or one that failed because the output did not fit, takes a helper's output. The change wakes the coordinator, which may cancel
   the helper with `octant_agents` and begin the step again. The host cancels no
   helper itself. A failed step may be begun again until its attempts reach one
   plus its retries; past that `begin` is refused (`retries-used`) until the

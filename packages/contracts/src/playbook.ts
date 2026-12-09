@@ -1,5 +1,5 @@
 import { Schema } from "effect";
-import { STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
+import { GuidString, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 import { UtcTimestamp } from "./events";
 import { MAX_QUESTION_OPTIONS } from "./questionnaire";
 import { ProjectId } from "./projects";
@@ -346,7 +346,7 @@ export const PlaybookPersonCommand = Schema.Union([
   }),
   Schema.Struct({
     kind: Schema.Literal("retry-step"),
-    threadId: GuidString,
+    threadId: CodeThreadId,
     playbookRunId: PlaybookRunId,
     step: PositiveInt,
   }),
