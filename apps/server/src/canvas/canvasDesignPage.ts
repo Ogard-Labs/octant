@@ -1018,6 +1018,30 @@ export function connectorAppDeclaredHosts(
 }
 
 /** The element id of the inert data island a connector app's page carries. */
+/**
+ * The page's own `Permissions-Policy`: each device feature the app declared
+ * is allowed to the page itself, every other one to no one. A frame's `allow`
+ * attribute and the desktop host's grants already hold this; the header holds
+ * it where the page is a top-level document whose shell cannot refuse a
+ * single request, such as the phone's Android WebView, which grants camera and
+ * microphone to any page while the app holds them.
+ */
+export function connectorAppPermissionsPolicy(
+  permissions: ReadonlyArray<ConnectorAppPagePermission>,
+): string {
+  const features: ReadonlyArray<readonly [ConnectorAppPagePermission, string]> = [
+    ["camera", "camera"],
+    ["microphone", "microphone"],
+    ["geolocation", "geolocation"],
+    ["clipboardWrite", "clipboard-write"],
+  ];
+  return features
+    .map(([permission, feature]) =>
+      permissions.includes(permission) ? `${feature}=(self)` : `${feature}=()`,
+    )
+    .join(", ");
+}
+
 export const CONNECTOR_APP_DATA_ISLAND_ID = "octant-connector-app-data";
 
 /**

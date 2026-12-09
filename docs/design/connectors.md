@@ -431,8 +431,9 @@ with the call and draws it under the tool row
   left-out parts, Strict, permissions, declared hosts) and, with `run`, a
   single-use ticket for the page on the `design-page` path the gateway already
   forwards. The request names a step; it never carries a page. Only a remote
-  device's session may ask with `platform: "mobile"`; a local window or an
-  agent grant asking that way is answered unavailable. Outside Strict, an app whose connect,
+  device's session may ask with `platform: "mobile"`, the one ticket whose
+  page loads as a top-level document; a local window or an agent grant asking
+  that way is answered unavailable. Outside Strict, an app whose connect,
   resource and frame domains name more than 32 distinct hosts is answered
   unavailable on every platform, since the desktop routes at most 32 and a
   policy that named more would run the page everywhere but there.

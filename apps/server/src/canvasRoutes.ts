@@ -149,6 +149,7 @@ import {
   CONNECTOR_APP_MAX_DECLARED_HOSTS,
   connectorAppDeclaredHosts,
   connectorAppPagePolicy,
+  connectorAppPermissionsPolicy,
   isConnectorAppRunGrant,
   renderCanvasDesignPage,
   renderConnectorAppPage,
@@ -3665,11 +3666,14 @@ async function serveDesignPage(
     const rendered = renderConnectorAppPage(redeemed);
     return new Response(rendered.html, {
       status: 200,
-      headers: canvasDesignPageHeaders(
-        "text/html; charset=utf-8",
-        undefined,
-        connectorAppPagePolicy(redeemed.strict ? undefined : redeemed.domains),
-      ),
+      headers: {
+        ...canvasDesignPageHeaders(
+          "text/html; charset=utf-8",
+          undefined,
+          connectorAppPagePolicy(redeemed.strict ? undefined : redeemed.domains),
+        ),
+        "permissions-policy": connectorAppPermissionsPolicy(redeemed.permissions),
+      },
     });
   }
   const grant = redeemed;

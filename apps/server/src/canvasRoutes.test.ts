@@ -3033,6 +3033,10 @@ describe("canvas routes", () => {
       const policy = page?.headers.get("content-security-policy") ?? "";
       expect(policy.startsWith("sandbox allow-scripts allow-forms; ")).toBe(true);
       expect(policy).toContain("connect-src https://api.weather.test");
+      // Only the declared permission reaches the page, wherever it is drawn.
+      expect(page?.headers.get("permissions-policy")).toBe(
+        "camera=(), microphone=(), geolocation=(self), clipboard-write=()",
+      );
       expect(await page!.text()).toContain("window.ready = 1;");
       // The paired device reads under the same check as the window.
       expect(
@@ -3076,18 +3080,23 @@ describe("canvas routes", () => {
       // The phone's WebView loads the page as its own document; a page asked
       // for a frame never loads that way.
       const asDocument = async (platform: "web" | "mobile") => {
-        const asked = JSON.parse(
-          await (
-            await post(route, "/api/canvas/connector-app-run", {
-              mode: "work",
-              threadId,
-              turnId: "turn-1",
-              toolCallId: "call-app",
-              run: true,
-              platform,
-            })
-          ).text(),
-        );
+        const request = new Request("http://127.0.0.1/api/canvas/connector-app-run", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            mode: "work",
+            threadId,
+            turnId: "turn-1",
+            toolCallId: "call-app",
+            run: true,
+            platform,
+          }),
+        });
+        bindPrincipalRouteContext(request, {
+          principal: pairedPhone(),
+          scopeId: "paired-device" as never,
+        });
+        const asked = JSON.parse(await (await route(request))!.text());
         return await route(
           new Request(`http://127.0.0.1${asked.page as string}`, {
             method: "GET",
@@ -3200,9 +3209,17 @@ describe("canvas routes", () => {
         kind: "unavailable",
         reason: expect.stringMatching(/paired phone/),
       });
-      // The same window still gets the page as a frame, and a paired phone its own.
+      // The same window still gets the page as a frame, and the phone as a document.
       expect((await askApp(route, threadId, "desktop", "window")).kind).toBe("ready");
-      expect((await askApp(route, threadId, "mobile", "phone")).kind).toBe("ready");
+      const fromPhone = await askApp(route, threadId, "mobile", "phone");
+      expect(fromPhone.kind).toBe("ready");
+      const page = await route(
+        new Request(`http://127.0.0.1${fromPhone.page as string}`, {
+          method: "GET",
+          headers: { "sec-fetch-dest": "document" },
+        }),
+      );
+      expect(page?.status).toBe(200);
     });
 
     it("an app that declares more hosts than the desktop routes runs on no platform", async () => {
