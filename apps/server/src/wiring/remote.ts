@@ -3022,6 +3022,13 @@ export function wireRemote(deps: RemoteDependencies) {
   const threadMovesFromWindow = new ThreadMovesFromWindow({
     moves: threadMoves,
     requests: threadMoveRequests,
+    queueRuns: async (thread) => {
+      const queue = await threadMessageQueue.read(
+        ROUTINE_HOST_SCOPE_ID,
+        decodeThreadMessageQueueScope({ mode: thread.mode, threadId: thread.threadId }),
+      );
+      return queue.status === "ready" && !queue.snapshot.paused && queue.snapshot.items.length > 0;
+    },
     stopWork: stopThreadWork,
     state: deps.threadMoveState,
     tickets: createThreadMoveTicketClient({

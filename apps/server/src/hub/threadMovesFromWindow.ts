@@ -102,6 +102,12 @@ export interface ThreadMovesFromWindowOptions {
   >;
   readonly source: Pick<ThreadMoveSourceHost, "read" | "measure" | "isFrozen">;
   /**
+   * Whether the thread's message queue holds a message that runs next, not
+   * paused. A move waiting for the turn waits for it too, so a message the
+   * person queued before accepting runs here rather than being left behind.
+   */
+  readonly queueRuns?: (thread: MovedThreadReference) => Promise<boolean>;
+  /**
    * Stops the thread's running turn, its child runs here and the ones it
    * delegated to another member, and its pending approvals and questions,
    * each through its own mode's existing stop. Called only for Stop and move,
@@ -1114,10 +1120,14 @@ export class ThreadMovesFromWindow {
         const current = () => this.#waiting.get(key(thread))?.timer === timer;
         if (!current()) return;
         const now = await this.#options.source.read(thread);
+        const queued =
+          now.status === "found" &&
+          !now.busy &&
+          (await this.#options.queueRuns?.(thread).catch(() => false)) === true;
         // Don't move may have been pressed, or another tick may have started
         // the move, while the thread was read: only the wait still current acts.
         if (!current()) return;
-        if (now.status === "found" && now.busy) {
+        if (now.status === "found" && (now.busy || queued)) {
           const waited = this.#options.now() - startedWaitingAt;
           if (input.stopping && waited > (this.#options.stopWaitMs ?? STOP_WAIT_LIMIT_MS)) {
             this.#stopWaiting(thread);

@@ -2281,7 +2281,8 @@ any other computer, which accepts the request too. Each names the request
 the card showed, and a request the agent has since replaced is refused, so
 the destination never runs text the person did not see; a move that names
 none, as Prepare to shut down's, carries no agent text and ends the request. An accepted move waits for
-the turn to end, and a message the person writes before then cancels it,
+the turn to end, and for any message the person queued before accepting,
+which runs here first; a message the person writes before then cancels it,
 since the person is still working with the thread here. The card names the
 computer and the Project there, by the name that computer gave it when the
 agent asked or else by its id, and shows the agent's text whole before the

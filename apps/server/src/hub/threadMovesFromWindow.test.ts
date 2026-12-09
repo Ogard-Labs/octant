@@ -861,6 +861,8 @@ describe("a move the thread's agent asks for", () => {
       readonly now?: () => number;
       /** The Projects the Office iMac answers it would take the thread in. */
       readonly projects?: ReadonlyArray<{ readonly projectId: string; readonly title: string }>;
+      /** Whether the thread's queue holds a message that runs next. */
+      readonly queueRuns?: () => boolean;
     } = {},
   ) {
     const folder = mkdtempSync(join(tmpdir(), "octant-move-request-"));
@@ -915,6 +917,9 @@ describe("a move the thread's agent asks for", () => {
       listThreads: async () => [],
       now: options.now ?? Date.now,
       pollMs: 5,
+      ...(options.queueRuns === undefined
+        ? {}
+        : { queueRuns: async () => options.queueRuns?.() === true }),
     });
     return {
       moves,
@@ -1080,6 +1085,31 @@ describe("a move the thread's agent asks for", () => {
 
     expect(host.start).not.toHaveBeenCalled();
     expect(host.moves.status(THREAD).waiting).toBeUndefined();
+    host.moves.close();
+  });
+
+  it("lets a message the person queued before accepting run here before the move it waits for", async () => {
+    let queued = true;
+    const host = requestedMoves({ queueRuns: () => queued });
+    const asked = host.requests.request({ thread: THREAD, memberId: DESKTOP, projectId: PROJECT });
+    if (asked.status !== "proposed") throw new Error("The request was refused.");
+    expect(
+      await host.moves.start({
+        thread: THREAD,
+        destinationMemberId: DESKTOP as never,
+        destinationProjectId: PROJECT as never,
+        timing: "after-turn",
+        requestId: asked.requestId,
+      }),
+    ).toEqual({ status: "waiting-for-turn" });
+
+    host.endTurn();
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    expect(host.start).not.toHaveBeenCalled();
+    expect(host.moves.status(THREAD).waiting).toBeDefined();
+
+    queued = false;
+    await vi.waitFor(() => expect(host.start).toHaveBeenCalledTimes(1));
     host.moves.close();
   });
 
