@@ -110,7 +110,7 @@ import { withWorkflowLifecycle } from "../work/workThreadWorkflowHook";
 import { WorkflowEventStore } from "../work/workflowEventStore";
 import { WorkflowProjection } from "../work/workflowProjection";
 import { WorkflowService } from "../work/workflowService";
-import { resolveThreadWorkingDirectory } from "../threadWorkingDirectoryAuthority";
+import { resolveBoundThreadWorkingDirectory } from "../threadWorkingDirectoryAuthority";
 import { attachWorkRequestRuntime } from "../work/workRequestRuntime";
 import { createGoalLoopRouteHandler } from "../goal/goalLoopRoutes";
 import { GoalLoopEventStore } from "../goal/goalLoopEventStore";
@@ -656,7 +656,7 @@ export function wireWork(deps: WorkDependencies) {
         return undefined;
       const selected = approvedWorkingFolderRoot(project, thread.workingFolderId);
       if (selected === undefined) return undefined;
-      return resolveThreadWorkingDirectory(
+      return resolveBoundThreadWorkingDirectory(
         selected,
         thread.workingDirectory ?? decodeThreadWorkingDirectory("."),
       ).catch(() => undefined);
@@ -772,7 +772,7 @@ export function wireWork(deps: WorkDependencies) {
           .externalContentIngested,
       uuid: randomUUID,
       clock: () => new Date().toISOString(),
-      workingDirectories: { resolve: resolveThreadWorkingDirectory },
+      workingDirectories: { resolve: resolveBoundThreadWorkingDirectory },
       onWorkingDirectoryChanged: async () => refreshStandaloneSkills(),
       probeProvider: (providerInstanceId) => probeProviderForThreads(providerInstanceId),
       verifyModelToolsOnFirstUse: deps.verifyModelToolsOnFirstUse,
@@ -2189,7 +2189,7 @@ export function wireWork(deps: WorkDependencies) {
       projects: projectService,
       projection: workTurnProjection,
       workingDirectories: {
-        resolve: resolveThreadWorkingDirectory,
+        resolve: resolveBoundThreadWorkingDirectory,
         current: threadWorkingDirectoryCurrent,
       },
       resolveDriver: (providerInstanceId) => {

@@ -4,11 +4,32 @@ import { join } from "node:path";
 import { decodeThreadWorkingDirectory } from "@octant/contracts";
 import { describe, expect, it } from "vitest";
 import {
+  resolveBoundThreadWorkingDirectory,
   resolveThreadWorkingDirectory,
   threadWorkingDirectoryCurrent,
 } from "./threadWorkingDirectoryAuthority";
 
 describe("thread working-directory authority", () => {
+  it("refuses a bound folder an agent replaced with a link, rather than following it", async () => {
+    const parent = await realpath(await mkdtemp(join(tmpdir(), "octant-bound-root-")));
+    try {
+      const root = join(parent, "2026-12-09-plan-1a2b3c4d");
+      const home = join(parent, "home");
+      await mkdir(root);
+      await mkdir(home);
+      await expect(
+        resolveBoundThreadWorkingDirectory(root, decodeThreadWorkingDirectory(".")),
+      ).resolves.toBe(root);
+      await rm(root, { recursive: true });
+      await symlink(home, root);
+      await expect(
+        resolveBoundThreadWorkingDirectory(root, decodeThreadWorkingDirectory(".")),
+      ).rejects.toThrow("unavailable");
+    } finally {
+      await rm(parent, { recursive: true, force: true });
+    }
+  });
+
   it("invalidates a selected directory when it disappears or is replaced", async () => {
     const parent = await realpath(await mkdtemp(join(tmpdir(), "octant-folder-proof-")));
     try {

@@ -17,6 +17,23 @@ export async function resolveThreadWorkingDirectory(
   return canonicalRequested;
 }
 
+/**
+ * As `resolveThreadWorkingDirectory`, for a root the host bound by its real
+ * path. A bound root that no longer is its own real path (an agent removed
+ * the folder and left a symbolic link in its place, or a folder above it was
+ * swapped) is refused rather than followed, as the status-file seed refuses
+ * it: following it would start the turn, with the folder's file and shell
+ * tools, wherever the link points.
+ */
+export async function resolveBoundThreadWorkingDirectory(
+  boundRoot: string,
+  relativeDirectory: ThreadWorkingDirectory,
+): Promise<string> {
+  const real = await realpath(boundRoot).catch(() => undefined);
+  if (real !== boundRoot) throw new Error("Thread root is unavailable.");
+  return resolveThreadWorkingDirectory(boundRoot, relativeDirectory);
+}
+
 async function canonicalDirectory(path: string, label: string): Promise<string> {
   try {
     const canonical = await realpath(path);
