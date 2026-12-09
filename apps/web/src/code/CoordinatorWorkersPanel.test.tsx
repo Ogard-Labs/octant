@@ -3,11 +3,11 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import {
   CoordinatorWorkerCards,
-  CoordinatorWorkersPanel,
   CoordinatorWorkersPanelSlot,
   CoordinatorWorkersToggle,
   WorkerOfStrip,
 } from "./CoordinatorWorkersPanel";
+import CoordinatorWorkersPanel from "./CoordinatorWorkersSidePanel";
 import type { CoordinatorWorkerRow } from "./coordinatorWorkerPanel";
 
 const NOW = Date.parse("2026-11-15T12:00:00.000Z");
@@ -83,7 +83,7 @@ describe("the coordinator's Workers panel", () => {
     expect(button).toHaveAccessibleName(/2 need you/);
     expect(screen.queryByRole("complementary")).toBeNull();
     await userEvent.click(button);
-    expect(screen.getByRole("complementary", { name: "Workers of Backlog" })).toBeVisible();
+    expect(await screen.findByRole("complementary", { name: "Workers of Backlog" })).toBeVisible();
     await userEvent.click(screen.getByRole("button", { name: "Close Workers" }));
     expect(screen.queryByRole("complementary")).toBeNull();
   });

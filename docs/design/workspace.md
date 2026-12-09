@@ -699,14 +699,18 @@ where a coordinator and its workers appear. Built; rendered against mocked threa
   beside its **Workers** button
   (with the worker count, and a screen-reader note of how many need you) that
   opens a panel beside the transcript, and a sheet over it on a narrow window.
-  A **Playbooks** button after them opens a dialog with each live run of this
+  The panel loads on first open. A **Playbooks** button in the panel's header
+  opens a dialog with each live run of this
   coordinator (its steps in order with their state in words and, for a done
   step, where its result came from; a waiting ask step's question, choices,
   reason field where its author allows one, and when it is recorded
   unanswered, with **Withdraw**; **Stop run**) and the Project's saved
   playbooks with **Delete**, which asks once more. The dialog, its client and
   its schemas load on first press
-  ([Coordinator threads: Playbooks](coordinator-threads.md#playbooks)).
+  ([Coordinator threads: Playbooks](coordinator-threads.md#playbooks)). The
+  button sits in the Workers panel rather than the pane header because the
+  window's first load had no room for it (measured 2026-12-09); it can move to
+  the pane header when the first load has room.
   Sections, in order: **Needs you**, **Working**, **In review** (delivered
   with a pull request still open), **Done** (marked Done, or its pull request
   merged or closed; folded as "Done · N" with **Show more**), and **Settled**

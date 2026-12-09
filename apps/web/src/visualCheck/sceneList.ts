@@ -90,6 +90,10 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
   },
   { id: "first-run", narrow: true },
   { id: "code-side-panel", narrow: true },
+  // A coordinator's Workers panel with its Playbooks entry, and the Playbooks
+  // dialog with one run waiting for the person at its second step.
+  { id: "coordinator-workers-playbooks" },
+  { id: "coordinator-playbooks", narrow: true },
   { id: "settings-appearance" },
   { id: "settings-sheet-sidebar", waitFor: ".sidebar-row-layout-page" },
   {
