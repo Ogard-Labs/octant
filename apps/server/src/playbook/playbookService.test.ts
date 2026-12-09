@@ -529,7 +529,11 @@ describe("PlaybookService", () => {
   });
 
   it("frees a helper whose output misfit a step to be bound again, and a second misfit replaces the first one's errors", async () => {
-    const steps = [reviewSteps[0], { title: "Two", instructions: "Two.", kind: "work" }];
+    // One retry, so the failed step may be begun again.
+    const steps = [
+      { ...reviewSteps[0], retries: 1 },
+      { title: "Two", instructions: "Two.", kind: "work" },
+    ];
     const { port, outputs, service, clock } = harness();
     const runId = await startRun(port(), steps);
     outputs.expect(ids.helper, { type: "object" });
