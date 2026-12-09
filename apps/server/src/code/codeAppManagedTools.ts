@@ -174,7 +174,7 @@ const MAX_APPLE_RESULT_DIAGNOSTICS = 16;
 export const pullRequestDefinition = {
   name: CODE_PULL_REQUEST_TOOL_NAME,
   description:
-    "Read, list, open, review, comment, update, merge, watch, link, inspect CI, or write review guides for pull requests in this Code Project's repository. read/list/list-linked/ci-logs/guide/unwatch are read-only (Plan-safe). create/update/comment/review/merge/ci-rerun/guide-write/link/unlink/watch act on the branch PR or named number; write operations follow thread access and approval policy. Call operation help for full usage.",
+    "Read, list, open, review, comment, update, merge, watch, link, inspect CI, or write review guides for pull requests in this Project's repository. read/list/list-linked/ci-logs/guide/unwatch are Plan-safe. create/update/comment/review/merge/ci-rerun/guide-write/link/unlink/watch act on the branch PR or named number; writes follow thread access and approval policy. Call operation help for full usage.",
   inputSchema: {
     type: "object",
     properties: {
@@ -216,6 +216,7 @@ export const pullRequestDefinition = {
       body: { type: "string" },
       draft: { type: "boolean" },
       base: { type: "string" },
+      head: { type: "string" },
       addLabels: { type: "array", items: { type: "string" } },
       removeLabels: { type: "array", items: { type: "string" } },
       requestReviewers: { type: "array", items: { type: "string" } },
@@ -385,7 +386,7 @@ export const androidDefinition = {
 const CODE_TOOL_HELP: Readonly<Record<string, string>> = {
   ...BROWSER_TOOL_HELP,
   [CODE_PULL_REQUEST_TOOL_NAME]:
-    "Manage pull requests in this Code Project's repository. read takes optional number (default: branch PR), include (body, checks, threads, comments, diff), and includeResolved; Plan-safe. list takes optional state (open, closed, merged, all), involvement (all, reviewing, authored), query, and limit (1-50); Plan-safe. create needs title and takes body, draft, base (another branch with an open PR to stack on), and addLabels (existing labels only); it pushes the thread's branch first, never forced and never to the base branch, then opens the PR, and reports pushed (pushed, up-to-date, or skipped with the reason). A missing label is reported beside the opened PR. update takes optional number, title, body, draft, addLabels, removeLabels, requestReviewers, removeReviewers (logins or org/team), or state (open/closed, standing alone). comment takes optional number, body, reviewThreadId (to reply in a review thread), and resolved (true/false with reviewThreadId to resolve or reopen). review takes optional number, verdict (approve, request-changes, comment), body, comments ([{path, line, startLine?, side?, body}]), and expectedHeadSha (refuses if head moved); approve needs expectedHeadSha; under Strict below Full access it also needs number, and every review asks there. merge takes optional number, method (merge, squash, rebase, fast-forward), headSha, auto (enable auto-merge when checks pass), and stack (merge the open stack bottom-to-top). watch takes optional number and until (checks or merged) to wake this thread on PR changes instead of polling; unwatch stops a change watch. To resume a specific task once after merge, use watch with until=merged, prompt (the instructions to continue), optional base (required merge destination), and optional number; this one-shot wait has its own Stop in the thread. link takes numbers or urls to attach PRs to this thread; unlink takes number, url, or states (open/closed/merged); list-linked lists linked PRs in stack order (Plan-safe). ci-logs reads failed check logs (optional check, tailLines 1-2000); ci-rerun reruns failed checks (optional check, headSha). guide reads a PR's review guide (optional number, Plan-safe); guide-write writes a guide for the branch PR or up to 20 numbers. Below Full access, merge asks unless the Project lets agents merge; comment asks only if the Project turned agent comments off; nothing else asks unless Strict is on, where every write asks. Plan allows only read, list, list-linked, guide, ci-logs, unwatch, and help.",
+    "Manage pull requests in this Code Project's repository. read takes optional number (default: branch PR), include (body, checks, threads, comments, diff), and includeResolved; Plan-safe. list takes optional state (open, closed, merged, all), involvement (all, reviewing, authored), query, and limit (1-50); Plan-safe. create needs title and takes body, draft, base (another branch with an open PR to stack on), head (a local branch checked out in a worktree of this repo, to open from instead of the thread's branch), and addLabels (existing labels only); it pushes the head branch first, never forced and never to the base branch, then opens the PR, and reports pushed (pushed, up-to-date, or skipped with the reason). A missing label is reported beside the opened PR. update takes optional number, title, body, draft, addLabels, removeLabels, requestReviewers, removeReviewers (logins or org/team), or state (open/closed, standing alone). comment takes optional number, body, reviewThreadId (to reply in a review thread), and resolved (true/false with reviewThreadId to resolve or reopen). review takes optional number, verdict (approve, request-changes, comment), body, comments ([{path, line, startLine?, side?, body}]), and expectedHeadSha (refuses if head moved); approve needs expectedHeadSha; under Strict below Full access it also needs number, and every review asks there. merge takes optional number, method (merge, squash, rebase, fast-forward), headSha, auto (enable auto-merge when checks pass), and stack (merge the open stack bottom-to-top). watch takes optional number and until (checks or merged) to wake this thread on PR changes instead of polling; unwatch stops a change watch. To resume a specific task once after merge, use watch with until=merged, prompt (the instructions to continue), optional base (required merge destination), and optional number; this one-shot wait has its own Stop in the thread. link takes numbers or urls to attach PRs to this thread; unlink takes number, url, or states (open/closed/merged); list-linked lists linked PRs in stack order (Plan-safe). ci-logs reads failed check logs (optional check, tailLines 1-2000); ci-rerun reruns failed checks (optional check, headSha). guide reads a PR's review guide (optional number, Plan-safe); guide-write writes a guide for the branch PR or up to 20 numbers. Below Full access, merge asks unless the Project lets agents merge; comment asks only if the Project turned agent comments off; nothing else asks unless Strict is on, where every write asks. Plan allows only read, list, list-linked, guide, ci-logs, unwatch, and help.",
   [CODE_TERMINAL_TOOL_NAME]:
     "Use Octant's terminal for this Code task: run starts a command and waits up to 30 seconds for it to finish; a command still running then, such as a dev server, keeps running and run returns its output so far with commandCompleted false; then use read to follow it and get its exit code, write to send it input, or stop to end it, since a new run is refused while it runs. write supplies input to the running terminal, read checks its output, and stop terminates it. command is required for run or write. Check commandCompleted and commandExitCode; a running terminal is not proof that its command succeeded. For document artifacts, create files within the bound checkout and report their real relative paths. Octant's Files and Document tools provide host-authorized previews; never invent an artifact URL or claim a preview opened based on a write alone. Ordinary terminal permissions still apply.",
   [CODE_APPLE_TOOL_NAME]:
@@ -615,6 +616,18 @@ export interface CodeAppManagedToolsOptions {
     | { readonly status: "unavailable" }
   >;
   /**
+   * Where a local branch of the thread's repository is checked out, for a
+   * `create` from a named head. Absent on a host that cannot read it, where
+   * a named head is refused.
+   */
+  readonly branchWorktree?: (
+    branch: string,
+    signal?: AbortSignal,
+  ) => Promise<
+    | { readonly status: "checked-out"; readonly oid: string; readonly worktreeRoot: string }
+    | { readonly status: "absent" | "not-checked-out" | "default-branch" | "unavailable" }
+  >;
+  /**
    * The stored choice, if any, that lets this thread merge without asking for
    * each act. The tool only names it; the host checks it again before merging.
    */
@@ -720,6 +733,8 @@ export interface CodeAppManagedToolsOptions {
   readonly executeOperation: (
     windowId: WindowId,
     command: CodeOperationCommand,
+    /** `pushesNamedHead` marks the push of a `create` from a named head. */
+    scope?: { readonly pushesNamedHead: true },
   ) => Promise<CodeOperationResult>;
   readonly terminal: {
     readonly read: (
@@ -1102,6 +1117,8 @@ type PullRequestToolInput =
       readonly body: string;
       readonly draft?: boolean;
       readonly base?: string;
+      /** A local branch other than the thread's own, checked out in a worktree of this repository. */
+      readonly head?: string;
       readonly addLabels?: ReadonlyArray<string>;
     }
   | {
@@ -1429,6 +1446,9 @@ async function pullRequestCreateTool(
 ) {
   const target = options.thread.deliveryTarget;
   const scope = { threadId: options.thread.id, checkoutId: options.thread.checkoutId };
+  // Naming the thread's own branch is the ordinary create.
+  const named =
+    input.head === undefined || input.head === target.branchIntent ? undefined : input.head;
   const create: PullRequestCreateCommands["create"] = {
     kind: "create-pull-request",
     operationId: operationId(options),
@@ -1445,6 +1465,7 @@ async function pullRequestCreateTool(
     }),
     ...(input.draft === undefined ? {} : { draft: input.draft }),
     ...(input.base === undefined ? {} : { baseBranch: input.base }),
+    ...(named === undefined ? {} : { headBranch: named }),
     authorization: { kind: "full-access" },
   };
   const labels: PullRequestCreateCommands["labels"] =
@@ -1459,8 +1480,12 @@ async function pullRequestCreateTool(
         };
   // A function, not a narrowed read: the signal can abort across each await.
   const interrupted = () => signal?.aborted === true;
-  const planned = await plannedCreatePush(options, input.base, signal);
+  const planned =
+    named === undefined
+      ? await plannedCreatePush(options, input.base, signal)
+      : await plannedNamedHeadPush(options, named, input.base, signal);
   if (interrupted()) return failure("tool-interrupted");
+  if (planned.kind === "refused") return failure("named-head-refused", planned.reason);
   const push = planned.kind === "push" ? planned.command : undefined;
 
   let approvals:
@@ -1509,10 +1534,11 @@ async function pullRequestCreateTool(
   let pushed: "pushed" | "up-to-date" | "skipped" =
     planned.kind === "up-to-date" ? "up-to-date" : "skipped";
   if (push !== undefined) {
-    const pushResult = await options.executeOperation(options.windowId, {
-      ...push,
-      authorization: authorized(approvals?.push),
-    });
+    const pushResult = await options.executeOperation(
+      options.windowId,
+      { ...push, authorization: authorized(approvals?.push) },
+      ...(named === undefined ? [] : [{ pushesNamedHead: true } as const]),
+    );
     if (pushResult.kind === "operation-failed") {
       return failure("push-failed", `${pushResult.failure.message} Nothing was opened on GitHub.`);
     }
@@ -1636,6 +1662,84 @@ async function plannedCreatePush(
       localRef: ref,
       remoteRef: ref,
       expectedHeadOid: observed.head.oid,
+      expectedStateToken: observed.stateToken,
+      confirmation: { remote: target.remoteName, refspec: `${ref}:${ref}` },
+      authorization: { kind: "full-access" },
+    } as NonNullable<PullRequestCreateCommands["push"]>,
+  };
+}
+
+/**
+ * What `create` from a named head pushes first: that branch, when the host
+ * finds it checked out in a worktree of this repository and it is not the
+ * base, pushed to the same name and never forced, unless the remote already
+ * holds its commit. Anything else opens nothing.
+ */
+async function plannedNamedHeadPush(
+  options: CodeAppManagedToolsOptions,
+  branch: string,
+  base: string | undefined,
+  signal?: AbortSignal,
+): Promise<
+  | { readonly kind: "push"; readonly command: NonNullable<PullRequestCreateCommands["push"]> }
+  | { readonly kind: "up-to-date" }
+  | { readonly kind: "refused"; readonly reason: string }
+> {
+  const target = options.thread.deliveryTarget;
+  if (branch === target.proposedBaseBranch || branch === base) {
+    return {
+      kind: "refused",
+      reason: `${branch} is the base branch; create never pushes to it or opens from it. Nothing was pushed.`,
+    };
+  }
+  const held = await options.branchWorktree?.(branch, signal);
+  if (held?.status !== "checked-out") {
+    return {
+      kind: "refused",
+      reason:
+        held?.status === "absent"
+          ? `This repository has no local branch ${branch}. Nothing was pushed.`
+          : held?.status === "default-branch"
+            ? `${branch} is the repository's default branch; create never pushes to it or opens from it. Nothing was pushed.`
+            : held?.status === "not-checked-out"
+              ? `${branch} is not checked out in a worktree of this repository, so create does not push or open it. Nothing was pushed.`
+              : `Where ${branch} is checked out could not be read. Nothing was pushed.`,
+    };
+  }
+  // The push runs from this thread's checkout, which shares the repository's
+  // refs; its state token is still the one the host checks.
+  const observed = await options.executeOperation(options.windowId, {
+    kind: "observe-git",
+    operationId: operationId(options),
+    threadId: options.thread.id,
+    checkoutId: options.thread.checkoutId,
+    gitOperationId: options.uuid() as CodeGitOperationId,
+    maxDiffBytes: 1,
+  });
+  if (observed.kind !== "git-observed") {
+    return {
+      kind: "refused",
+      reason: "The checkout's Git state could not be read. Nothing was pushed.",
+    };
+  }
+  const ref = `refs/heads/${branch}`;
+  const remote = await options.remoteBranchHead?.(
+    { remote: target.remoteName, remoteRef: ref },
+    signal,
+  );
+  if (remote?.status === "found" && remote.oid === held.oid) return { kind: "up-to-date" };
+  return {
+    kind: "push",
+    command: {
+      kind: "push-git",
+      operationId: operationId(options),
+      threadId: options.thread.id,
+      checkoutId: options.thread.checkoutId,
+      gitOperationId: options.uuid() as CodeGitOperationId,
+      remote: target.remoteName,
+      localRef: ref,
+      remoteRef: ref,
+      expectedHeadOid: held.oid,
       expectedStateToken: observed.stateToken,
       confirmation: { remote: target.remoteName, refspec: `${ref}:${ref}` },
       authorization: { kind: "full-access" },
@@ -4611,6 +4715,7 @@ function parsePullRequestInput(value: string): PullRequestToolInput | undefined 
       "body",
       "draft",
       "base",
+      "head",
       "addLabels",
       "removeLabels",
       "requestReviewers",
@@ -4649,6 +4754,7 @@ function parsePullRequestInput(value: string): PullRequestToolInput | undefined 
     body,
     draft,
     base,
+    head,
     addLabels,
     removeLabels,
     requestReviewers,
@@ -4991,15 +5097,18 @@ function parsePullRequestInput(value: string): PullRequestToolInput | undefined 
   if (state !== undefined && state !== "closed" && state !== "open") return undefined;
 
   if (operation === "create") {
-    if (!onlyAllowedKeys(["title", "body", "draft", "base", "addLabels"])) return undefined;
+    if (!onlyAllowedKeys(["title", "body", "draft", "base", "head", "addLabels"])) return undefined;
     if (typeof title !== "string") return undefined;
     if (add !== undefined && add.length === 0) return undefined;
+    if (head !== undefined && (typeof head !== "string" || head.trim().length === 0))
+      return undefined;
     return {
       operation,
       title,
       body: typeof body === "string" ? body : "",
       ...(typeof draft === "boolean" ? { draft } : {}),
       ...(typeof base === "string" ? { base } : {}),
+      ...(typeof head === "string" ? { head } : {}),
       ...(add === undefined ? {} : { addLabels: add }),
     };
   }

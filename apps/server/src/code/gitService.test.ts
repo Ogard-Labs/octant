@@ -230,6 +230,65 @@ describe("GitService", () => {
     expect(unbornMutation.push).not.toHaveBeenCalled();
   });
 
+  it("pushes a named branch only while its own worktree still holds the confirmed commit", async () => {
+    const observation = readyObservation();
+    const otherOid = "f".repeat(40);
+    let holderHead: GitObservation & { readonly status: "ready" } = {
+      ...observation,
+      checkoutRoot: "/worktrees/stack-two",
+      head: { kind: "branch", name: "stack-two", oid: otherOid },
+    };
+    const observe = vi.fn(async (root: string) =>
+      root === "/worktrees/stack-two" ? holderHead : observation,
+    );
+    const mutation = mutationPort();
+    const service = new GitService({ observe }, mutation);
+    const base = {
+      checkoutId: "checkout-1",
+      checkoutRoot: "/repo",
+      remote: "origin",
+      localRef: "refs/heads/stack-two",
+      remoteRef: "refs/heads/stack-two",
+      confirmation: { remote: "origin", refspec: "refs/heads/stack-two:refs/heads/stack-two" },
+      expectedHeadOid: otherOid,
+      expectedStateToken: observation.stateToken,
+      authority: "full-access",
+      namedHead: { branch: "stack-two", worktreeRoot: "/worktrees/stack-two" },
+    } as const;
+
+    await expect(service.push(base)).resolves.toEqual({ status: "applied" });
+    expect(mutation.push).toHaveBeenCalledWith(
+      expect.objectContaining({
+        checkoutRoot: "/repo",
+        localRef: "refs/heads/stack-two",
+        remoteRef: "refs/heads/stack-two",
+      }),
+      undefined,
+    );
+    expect(mutation.push).toHaveBeenCalledWith(
+      expect.not.objectContaining({ force: expect.anything() }),
+      undefined,
+    );
+
+    await expect(
+      service.push({ ...base, force: { mode: "with-lease", expectedRemoteOid: headOid } }),
+    ).resolves.toEqual({ status: "rejected", reason: "branch-mismatch" });
+    await expect(service.push({ ...base, localRef: "refs/heads/main" })).resolves.toEqual({
+      status: "rejected",
+      reason: "branch-mismatch",
+    });
+    holderHead = { ...holderHead, head: { kind: "branch", name: "stack-two", oid: headOid } };
+    await expect(service.push(base)).resolves.toEqual({
+      status: "rejected",
+      reason: "stale-state",
+    });
+    await expect(service.push({ ...base, authority: "approval-gated" })).resolves.toEqual({
+      status: "rejected",
+      reason: "approval-required",
+    });
+    expect(mutation.push).toHaveBeenCalledTimes(1);
+  });
+
   it("serializes mutations for the same checkout", async () => {
     const observation = readyObservation();
     let active = 0;

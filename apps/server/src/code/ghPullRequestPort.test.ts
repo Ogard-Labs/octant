@@ -178,6 +178,36 @@ describe("GhPullRequestPort", () => {
     ]);
   });
 
+  it("opens from a named local branch under the thread's head owner instead of the thread's branch", async () => {
+    const named = { ...pullRequest, number: 176, headRefName: "feature/phase-8" };
+    const { command, port } = fixture([
+      listResult([]),
+      { exitCode: 0, stdout: `${pullRequest.url}\n` },
+      listResult([named]),
+    ]);
+
+    await expect(
+      port.ensure({ ...request, headBranch: "feature/phase-8" }, new AbortController().signal),
+    ).resolves.toMatchObject({
+      status: "created",
+      pullRequest: { number: 176, headBranch: "feature/phase-8" },
+    });
+    expect(vi.mocked(command.run).mock.calls[1]![0]).toEqual([
+      "pr",
+      "create",
+      "--repo",
+      `github.com/${target.baseRepository}`,
+      "--base",
+      target.baseBranch,
+      "--head",
+      "octocat:feature/phase-8",
+      "--title",
+      request.title,
+      "--body-file",
+      "-",
+    ]);
+  });
+
   it("refuses to stack on a branch with no open pull request and creates nothing", async () => {
     const { command, port } = fixture([listResult([]), listResult([])]);
 

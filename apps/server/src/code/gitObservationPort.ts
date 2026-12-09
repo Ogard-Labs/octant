@@ -632,6 +632,71 @@ export class GitObservationPort {
   }
 
   /**
+   * Where a local branch of this repository is checked out, read without the
+   * network: the branch's commit and the worktree that holds it. A `create`
+   * from a named head may push and open only a branch that is checked out in
+   * one of the repository's worktrees.
+   */
+  async branchWorktree(
+    root: string,
+    branch: string,
+    signal?: AbortSignal,
+  ): Promise<
+    | { readonly status: "checked-out"; readonly oid: string; readonly worktreeRoot: string }
+    | { readonly status: "absent" | "not-checked-out" | "default-branch" | "unavailable" }
+  > {
+    let checkoutRoot: string;
+    try {
+      checkoutRoot = await this.#dependencies.realpath(root);
+    } catch {
+      return { status: "unavailable" };
+    }
+    if (!validRevision(branch)) return { status: "unavailable" };
+    try {
+      const listed = await this.#run(
+        [
+          "-C",
+          checkoutRoot,
+          "for-each-ref",
+          "--format=%(refname)%00%(objectname)%00%(worktreepath)",
+          `refs/heads/${branch}`,
+        ],
+        signal,
+      );
+      if (listed.exitCode !== 0) return { status: "unavailable" };
+      // The pattern also lists branches below it (`feature` lists
+      // `feature/x`), so only the exact ref counts.
+      const fields = listed.stdout
+        .split("\n")
+        .map((entry) => entry.split("\0"))
+        .find(([refname]) => refname === `refs/heads/${branch}`);
+      if (fields === undefined) return { status: "absent" };
+      const [, oid, worktreeRoot] = fields;
+      if (oid === undefined || !/^[0-9a-f]{40}(?:[0-9a-f]{24})?$/.test(oid))
+        return { status: "unavailable" };
+      if (worktreeRoot === undefined || !isAbsolute(worktreeRoot))
+        return { status: "not-checked-out" };
+      // A thread may start from another branch than the repository's default,
+      // so its base alone does not keep a named head off the default branch:
+      // any remote whose HEAD names this branch marks it as the default.
+      const heads = await this.#run(
+        ["-C", checkoutRoot, "for-each-ref", "--format=%(refname)%00%(symref)", "refs/remotes"],
+        signal,
+      );
+      if (heads.exitCode !== 0) return { status: "unavailable" };
+      const isDefault = heads.stdout.split("\n").some((entry) => {
+        const [refname, symref] = entry.split("\0");
+        const remote = refname?.match(/^refs\/remotes\/([^/]+)\/HEAD$/)?.[1];
+        return remote !== undefined && symref === `refs/remotes/${remote}/${branch}`;
+      });
+      if (isDefault) return { status: "default-branch" };
+      return { status: "checked-out", oid, worktreeRoot };
+    } catch {
+      return { status: "unavailable" };
+    }
+  }
+
+  /**
    * Local-only check of whether `root` is on a named branch ahead of its
    * tracked upstream (`@{upstream}..HEAD`). Never fetches or contacts a remote.
    */

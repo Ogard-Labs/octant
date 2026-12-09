@@ -6421,15 +6421,26 @@ class RuntimeTurnController implements CodeOperationTurnPort {
       return { status: "unavailable" };
     }
     const push = commands.push;
+    // A create from a named head pushes and opens that branch only when the
+    // host finds it checked out in a worktree of this repository; its
+    // worktree is named on the card.
+    const head =
+      create.headBranch === undefined || create.headBranch === thread.deliveryTarget.branchIntent
+        ? thread.deliveryTarget.branchIntent
+        : create.headBranch;
+    let namedWorktree: string | undefined;
+    if (head !== thread.deliveryTarget.branchIntent) {
+      if (active.serverTools !== undefined || active.serverPlacement !== undefined)
+        return { status: "unavailable" };
+      const held = await this.#git.branchWorktree(active.checkoutRoot, head, signal);
+      if (held.status !== "checked-out") return { status: "unavailable" };
+      namedWorktree = held.worktreeRoot;
+    }
+    if (head === thread.deliveryTarget.proposedBaseBranch || head === create.baseBranch)
+      return { status: "unavailable" };
     if (push !== undefined) {
-      const own = `refs/heads/${thread.deliveryTarget.branchIntent}`;
-      if (
-        push.force !== undefined ||
-        push.localRef !== own ||
-        push.remoteRef !== own ||
-        thread.deliveryTarget.branchIntent === thread.deliveryTarget.proposedBaseBranch ||
-        thread.deliveryTarget.branchIntent === create.baseBranch
-      ) {
+      const ref = `refs/heads/${head}`;
+      if (push.force !== undefined || push.localRef !== ref || push.remoteRef !== ref) {
         return { status: "unavailable" };
       }
     }
@@ -6462,6 +6473,9 @@ class RuntimeTurnController implements CodeOperationTurnPort {
           : "Push this branch and open a pull request?",
         boundApprovalDetail(
           [
+            ...(namedWorktree === undefined
+              ? []
+              : [`Branch ${head}, checked out at ${namedWorktree}`]),
             ...bound.map((entry) => `${entry.wording.message}\n${entry.wording.effectDetail}`),
             scope,
           ].join("\n\n"),
@@ -7595,6 +7609,12 @@ class RuntimeTurnController implements CodeOperationTurnPort {
                   },
                   signal,
                 ),
+          // A server thread's repository is on its server; a named head is
+          // refused there.
+          branchWorktree: async (branch, signal) =>
+            active.serverTools !== undefined || active.serverPlacement !== undefined
+              ? { status: "unavailable" }
+              : this.#git.branchWorktree(active.checkoutRoot, branch, signal),
           standingMerge: () => {
             const current = this.#effectiveThread(active.windowId, active.thread.id);
             return current === undefined
@@ -7827,7 +7847,8 @@ class RuntimeTurnController implements CodeOperationTurnPort {
           ...(this.#options.recordExternalContentIngestion === undefined
             ? {}
             : { recordExternalContentIngestion: this.#options.recordExternalContentIngestion }),
-          executeOperation: (windowId, command) => service.execute(windowId, command),
+          executeOperation: (windowId, command, scope) =>
+            service.execute(windowId, command, scope === undefined ? {} : scope),
           terminal: {
             read: (windowId, input) => service.readTerminal(windowId, input),
             interrupt: (windowId, input) => service.interruptTerminal(windowId, input),
@@ -10248,6 +10269,7 @@ function codeOperationGitPort(git: GitService): CodeOperationGitPort {
         })),
       }),
     push: (input) => git.push(input),
+    branchWorktree: (input) => git.branchWorktree(input.checkoutRoot, input.branch),
     switchBranch: (input) => git.switchBranch(input),
     pull: async (input) => {
       const result = await git.pull(input);

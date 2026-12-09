@@ -15631,6 +15631,16 @@ function runtimeFixture(options: {
   credentialResolver?: Parameters<typeof createCodeOperationRuntime>[0]["credentialResolver"];
   credentialReferences?: readonly { environmentName: string; reference: string }[];
   gitObservation?: GitObservationResult;
+  /** What another worktree of the repository holds; left out, every root reads `gitObservation`. */
+  gitObservationAt?: (root: string) => GitObservationResult | undefined;
+  /** Where a local branch is checked out, for a pull request from a named head. */
+  gitBranchWorktree?: (
+    root: string,
+    branch: string,
+  ) => Promise<
+    | { readonly status: "checked-out"; readonly oid: string; readonly worktreeRoot: string }
+    | { readonly status: "absent" | "not-checked-out" | "default-branch" | "unavailable" }
+  >;
   checkoutIdentity?: ReturnType<typeof decodeCodeCheckoutIdentity>;
   resolveCheckoutRoot?: Parameters<typeof createCodeOperationRuntime>[0]["resolveCheckoutRoot"];
   hunkCurrent?: () => boolean;
@@ -16295,11 +16305,15 @@ function runtimeFixture(options: {
     },
     ...(options.pullRequestPort === undefined ? {} : { pullRequestPort: options.pullRequestPort }),
     gitObservationPort: options.liveGit?.observation ?? {
-      observe: async () =>
-        gitObservationReadHook === undefined
+      observe: async (root: string) =>
+        options.gitObservationAt?.(root) ??
+        (gitObservationReadHook === undefined
           ? (options.gitObservation ?? { status: "unavailable" as const })
-          : await gitObservationReadHook(),
+          : await gitObservationReadHook()),
       observeRemotes: async () => options.gitRemotes ?? [],
+      ...(options.gitBranchWorktree === undefined
+        ? {}
+        : { branchWorktree: options.gitBranchWorktree }),
       ...(options.gitReadDiff === undefined ? {} : { readDiff: options.gitReadDiff }),
       ...(options.gitTreeDiff === undefined ? {} : { readTreeDiff: options.gitTreeDiff }),
       ...(options.gitTreeChanges === undefined
@@ -17996,6 +18010,8 @@ describe("the threads tool on Code turns", () => {
   async function createTurn(input: {
     readonly strict?: () => boolean;
     readonly operation: number;
+    /** A local branch to open from instead of the thread's own. */
+    readonly head?: string;
   }) {
     const queue = Effect.runSync(Queue.unbounded<ProviderRuntimeEvent>());
     const connection = providerConnection(queue);
@@ -18029,6 +18045,22 @@ describe("the threads tool on Code turns", () => {
       gitPush,
       remoteHead: async () => ({ status: "absent" as const }),
       pullRequestPort: { ensure, observeReview: async () => ({ status: "unavailable" }) },
+      // `stack-two` is checked out in a second worktree of the repository.
+      gitBranchWorktree: async (_root, branch) =>
+        branch === "stack-two"
+          ? { status: "checked-out", oid: "c".repeat(40), worktreeRoot: "/private/stack-two" }
+          : { status: "not-checked-out" },
+      gitObservationAt: (root) => {
+        if (root !== "/private/stack-two") return undefined;
+        const observation = readyGitObservation(remotes);
+        return observation.status === "ready"
+          ? {
+              ...observation,
+              checkoutRoot: root,
+              head: { kind: "branch", name: "stack-two", oid: "c".repeat(40) },
+            }
+          : observation;
+      },
     });
     fixture.setThread(decodeCodeThread({ ...thread(), executionPolicy: "approval-gated" }));
     const start = operationId(input.operation);
@@ -18052,6 +18084,7 @@ describe("the threads tool on Code turns", () => {
             operation: "create",
             title: "Add the parser",
             body: "Parser.",
+            ...(input.head === undefined ? {} : { head: input.head }),
           }),
         }),
       ),
@@ -18119,6 +18152,74 @@ describe("the threads tool on Code turns", () => {
       await vi.waitFor(() => expect(turn.ensure).toHaveBeenCalledOnce());
       expect(turn.gitPush).toHaveBeenCalledOnce();
       expect(await turn.cards()).toBe(1);
+    } finally {
+      await turn.fixture.runtime.close();
+      turn.fixture.close();
+    }
+  });
+
+  it("outside Strict, create from a branch checked out in another worktree pushes that branch and opens from it", async () => {
+    const turn = await createTurn({ strict: () => false, operation: 1_440, head: "stack-two" });
+    try {
+      await vi.waitFor(() => expect(turn.ensure).toHaveBeenCalledOnce());
+      expect(turn.gitPush).toHaveBeenCalledWith(
+        expect.objectContaining({
+          checkoutRoot: "/private/exact",
+          localRef: "refs/heads/stack-two",
+          remoteRef: "refs/heads/stack-two",
+        }),
+        undefined,
+      );
+      expect(turn.gitPush).toHaveBeenCalledWith(
+        expect.not.objectContaining({ force: expect.anything() }),
+        undefined,
+      );
+      expect(turn.ensure).toHaveBeenCalledWith(
+        expect.objectContaining({ headBranch: "stack-two" }),
+        expect.anything(),
+      );
+      expect(await turn.cards()).toBe(0);
+    } finally {
+      await turn.fixture.runtime.close();
+      turn.fixture.close();
+    }
+  });
+
+  it("under Strict below Full access, create from a named branch asks once, naming the branch and its worktree", async () => {
+    const turn = await createTurn({ strict: () => true, operation: 1_450, head: "stack-two" });
+    try {
+      const card = await turn.card();
+      expect(card.summary).toContain("Branch stack-two, checked out at /private/stack-two");
+      expect(card.summary).toContain("origin: refs/heads/stack-two → refs/heads/stack-two");
+      expect(turn.gitPush).not.toHaveBeenCalled();
+      await turn.answer(card.approvalId, "approved");
+      await vi.waitFor(() => expect(turn.ensure).toHaveBeenCalledOnce());
+      expect(turn.gitPush).toHaveBeenCalledOnce();
+      expect(await turn.cards()).toBe(1);
+    } finally {
+      await turn.fixture.runtime.close();
+      turn.fixture.close();
+    }
+  });
+
+  it.each([
+    ["the base branch", "development", "is the base branch"],
+    ["a branch no worktree holds", "parked", "is not checked out in a worktree"],
+  ])("create from %s pushes and opens nothing", async (_case, head, reason) => {
+    const turn = await createTurn({ strict: () => false, operation: 1_460, head });
+    try {
+      await vi.waitFor(() =>
+        expect(turn.connection.answerTool).toHaveBeenCalledWith(
+          expect.objectContaining({
+            requestId: "create-1",
+            isError: true,
+            resultJson: expect.stringContaining(reason),
+          }),
+        ),
+      );
+      expect(turn.gitPush).not.toHaveBeenCalled();
+      expect(turn.ensure).not.toHaveBeenCalled();
+      expect(await turn.cards()).toBe(0);
     } finally {
       await turn.fixture.runtime.close();
       turn.fixture.close();

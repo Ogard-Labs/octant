@@ -31,8 +31,23 @@ export function decidePushBranch(input: {
   readonly force?: { readonly mode: ForcePushMode; readonly expectedRemoteOid?: string };
   readonly approvedForThisAct: boolean;
   readonly defaultBranchAllowedByProject?: boolean;
+  /**
+   * A local branch the host verified for a `create` from a named head: it
+   * exists, is checked out in a worktree of the same repository, and is not
+   * the base. It is pushed as the thread's own branch is, and never forced.
+   */
+  readonly verifiedNamedHead?: string;
 }): PushBranchDecision {
   const toBase = input.remoteBranch === input.baseBranch;
+  const toNamedHead =
+    !toBase &&
+    input.verifiedNamedHead !== undefined &&
+    input.remoteBranch === input.verifiedNamedHead;
+  if (toNamedHead) {
+    return input.force === undefined
+      ? { decision: "allow" }
+      : { decision: "refuse", reason: "not-own-branch" };
+  }
   const toOwn = input.remoteBranch === input.ownBranch;
   if (!toBase && !toOwn) {
     // Another thread's branch, a shared or protected branch: no approval

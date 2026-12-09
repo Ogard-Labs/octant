@@ -5337,12 +5337,27 @@ describe("the pull request as an agent tool", () => {
     expect(result).toMatchObject({ result: { error: "plan-mode-read-only" }, isError: true });
   });
 
-  it("refuses to name a head, so only the thread's own branch can get a pull request", async () => {
+  it("opens nothing from a named head when the host cannot say which worktree holds it", async () => {
     const { tools, executeOperation } = pullRequestTools();
 
     const result = await tools.execute({
       name: CODE_PULL_REQUEST_TOOL_NAME,
       inputJson: JSON.stringify({ operation: "create", title: "Other", head: "someone-else" }),
+    });
+
+    expect(executeOperation).not.toHaveBeenCalled();
+    expect(result).toMatchObject({
+      result: { error: "named-head-refused" },
+      isError: true,
+    });
+  });
+
+  it("refuses an empty head as malformed input", async () => {
+    const { tools, executeOperation } = pullRequestTools();
+
+    const result = await tools.execute({
+      name: CODE_PULL_REQUEST_TOOL_NAME,
+      inputJson: JSON.stringify({ operation: "create", title: "Other", head: " " }),
     });
 
     expect(executeOperation).not.toHaveBeenCalled();

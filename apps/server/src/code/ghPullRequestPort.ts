@@ -180,16 +180,24 @@ export class GhPullRequestPort implements ForgePullRequestPort {
     if (!validText(request.title, MAX_TITLE_BYTES) || !validBody(request.body)) {
       return { status: "unavailable", code: "invalid-target" };
     }
-    let deliveryTarget: ForgeDeliveryTarget | undefined;
+    let resolved: ForgeDeliveryTarget | undefined;
     try {
-      deliveryTarget = await this.#resolveTarget(request.threadId, request.checkoutId);
+      resolved = await this.#resolveTarget(request.threadId, request.checkoutId);
     } catch {
       return { status: "unavailable", code: "invalid-target" };
     }
-    const target = validateTarget(deliveryTarget);
-    if (deliveryTarget === undefined || target === undefined) {
+    const resolvedTarget = validateTarget(resolved);
+    if (resolved === undefined || resolvedTarget === undefined) {
       return { status: "unavailable", code: "invalid-target" };
     }
+    // A named head keeps the delivery target's head owner: it is a branch of
+    // the same repository, checked out in one of its worktrees.
+    const deliveryTarget =
+      request.headBranch === undefined
+        ? resolved
+        : { ...resolved, head: `${resolvedTarget.headOwner}:${request.headBranch}` };
+    const target = validateTarget(deliveryTarget);
+    if (target === undefined) return { status: "unavailable", code: "invalid-target" };
     const { host } = deliveryTarget;
 
     const before = await this.#observe(deliveryTarget, target, signal);

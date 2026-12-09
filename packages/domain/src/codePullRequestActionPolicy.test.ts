@@ -37,6 +37,32 @@ describe("push branch policy", () => {
     ).toEqual({ decision: "refuse", reason: "lease-missing" });
   });
 
+  it("pushes a verified named head as its own branch, never forced and never onto the base", () => {
+    const named = { ...branches, verifiedNamedHead: "feature/b", approvedForThisAct: false };
+    expect(decidePushBranch({ ...named, remoteBranch: "feature/b" })).toEqual({
+      decision: "allow",
+    });
+    expect(
+      decidePushBranch({
+        ...named,
+        remoteBranch: "feature/b",
+        force: { mode: "with-lease", expectedRemoteOid: "a".repeat(40) },
+      }),
+    ).toEqual({ decision: "refuse", reason: "not-own-branch" });
+    expect(decidePushBranch({ ...named, remoteBranch: "feature/c" })).toEqual({
+      decision: "refuse",
+      reason: "not-own-branch",
+    });
+    expect(
+      decidePushBranch({
+        ...branches,
+        verifiedNamedHead: "main",
+        remoteBranch: "main",
+        approvedForThisAct: false,
+      }),
+    ).toEqual({ decision: "refuse", reason: "needs-the-persons-request" });
+  });
+
   it("refuses any push to a branch the thread does not own, however it was approved", () => {
     for (const force of [
       undefined,
