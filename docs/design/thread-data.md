@@ -850,3 +850,13 @@ under the same setting, because it holds the call's input and result.
   rows of the source's turns through the fork point under the same operation
   ids (maintainer decision, 2026-12-07). Export carries the step's receipt
   only.
+- **Notes.** A note an app leaves for the model
+  ([Connector apps](connectors.md#connector-apps)) is kept in
+  `thread_connector_app_note_store`, one row per call keyed as the app rows
+  are, with the server name, the text (at most 16 KiB) and when it was
+  written; never in the journal, and a rebuild does not touch it. The next
+  note from the same call replaces it and an empty one deletes it. A note is
+  kept whatever `keepToolCallRecords` says, because the model reads it on
+  every later turn; a purged or deleting thread keeps none. Delete and purge
+  remove the notes with the apps, host import copies them, and a Chat branch
+  or Code fork carries them under the same turn mapping as the app rows.

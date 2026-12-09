@@ -51,7 +51,7 @@ The former decision archive is history in `docs/legacy/` and has no authority.
 | [Providers](#providers)                                                               | 12        | 9       | 3            | 0                   |
 | [Context and usage](#context-and-usage)                                               | 11        | 11      | 0            | 0                   |
 | [Native harness](#native-harness)                                                     | 7         | 6       | 1            | 0                   |
-| [Extensions](#extensions)                                                             | 10        | 6       | 4            | 0                   |
+| [Extensions](#extensions)                                                             | 10        | 7       | 3            | 0                   |
 | [Authority and approvals](#authority-and-approvals)                                   | 8         | 8       | 0            | 0                   |
 | [Sandbox and confinement](#sandbox-and-confinement)                                   | 18        | 12      | 5            | 1                   |
 | [Terminals, browsers and side surfaces](#terminals-browsers-and-side-surfaces)        | 12        | 9       | 3            | 0                   |
@@ -73,7 +73,7 @@ The former decision archive is history in `docs/legacy/` and has no authority.
 | [Disposable desktops](#disposable-desktops)                                           | 4         | 1       | 3            | 0                   |
 | [Bots](#bots)                                                                         | 1         | 0       | 1            | 0                   |
 | [To-dos](#to-dos)                                                                     | 1         | 1       | 0            | 0                   |
-| **All areas**                                                                         | **338**   | **235** | **100**      | **3**               |
+| **All areas**                                                                         | **338**   | **236** | **99**       | **3**               |
 
 ## Principles and hard lines
 
@@ -2136,12 +2136,10 @@ A connector's tool that names an interactive app (a `ui://` page of the MCP Apps
 - In the desktop app the page runs in the prototype host: with no declared host (or in Strict) in the no-route host, otherwise in a host process started for its declared hosts once each is judged to resolve only to public addresses, whose resolver pins each to one judged address and answers nothing else and whose proxy is direct for them alone; the host grants only the declared permissions. An app naming more than 32 distinct hosts runs on no platform.
 - The phone draws a Work or Code call's app in a WebView as the page's own document, asked for only by a remote device's session, under the same policy and gate, once the turn's calls are open: the page's own frame loads only the ticketed page (a subframe also `blob:` and declared frame origins), the remote gateway keeps the app's checked policy, and there are no shared cookies, no host messaging, and only declared camera, microphone and location.
 - An app's `tools/call` goes over the bridge (`app-call` ≤512 KiB, `app-result` ≤2 MiB, 16 waiting per page) to `POST /api/extensions/app-tool-calls`, for a local window or the host person's device paired at Full that may read the thread; it carries no catalogued remote action. A read-only tool runs; otherwise it asks in Plan, under connector Ask, in Strict and below Full access, per call, never kept, on a card that says the app asked. A tool offered to apps alone is hidden from the model. Each call is a ledger record under a fresh turn, its result an `mcp-app-call` ingestion the Watcher reads.
+- The app's other requests go over the same bridge to `POST /api/extensions/app-requests` under the same caller check, and no answer is remembered. A read of its own server's resource never asks, is ≤2 MiB and an `mcp-app-resource` ingestion, and goes to the page only. A message (≤16 KiB) and a save (≤8 files, each ≤25 MiB from the server or within the call) ask every time on a card that says the app asked; nothing saved is journaled. A note for the model (≤16 KiB) never asks, is kept per call outside the journal, an `mcp-app-note` ingestion, and reaches every later turn framed as outside content; branch, fork and import carry it.
+- A link (`http:`/`https:`) opens only within 5 seconds of a click in the app; full screen only right after a click with no card waiting, and any card, Escape or leaving returns it inline. The phone shows apps inline only. A save over a paired device is bounded by the gateway's 8 MiB answer.
 
-Not built yet:
-
-- An app's other requests (messages, notes, links, saves, full screen, resource reads).
-
-Status: Partly built. Since: 2026-12-07. Detail: [Connector apps](connectors.md#connector-apps); [Thread data: connector apps](thread-data.md#connector-apps).
+Status: Built. Since: 2026-12-07. Detail: [Connector apps](connectors.md#connector-apps); [Thread data: connector apps](thread-data.md#connector-apps).
 
 ### Computer use and device tools
 
