@@ -22,7 +22,12 @@ import { createThreadMoveRequestRouteHandler } from "./threadMoveRequestRoutes";
 import { movedThreadContinuationPrompt, ThreadMoveRequests } from "./threadMoveRequests";
 import type { MovableThreadReading } from "./threadMoveService";
 import { createThreadMoveStateStore } from "./threadMoveStateStore";
-import { hostThreads, shortenedForListing, ThreadMovesFromWindow } from "./threadMovesFromWindow";
+import {
+  hostThreads,
+  queueSendsNext,
+  shortenedForListing,
+  ThreadMovesFromWindow,
+} from "./threadMovesFromWindow";
 
 const THREAD: MovedThreadReference = {
   mode: "code",
@@ -1110,6 +1115,41 @@ describe("a move the thread's agent asks for", () => {
 
     queued = false;
     await vi.waitFor(() => expect(host.start).toHaveBeenCalledTimes(1));
+    host.moves.close();
+  });
+
+  it("waits on a queued message that sends by itself, never on one the person paused or the queue held after a failed turn", () => {
+    const item = { id: "item" };
+    expect(queueSendsNext({ paused: false, items: [item] })).toBe(true);
+    expect(queueSendsNext({ paused: false, items: [] })).toBe(false);
+    expect(queueSendsNext({ paused: true, items: [item] })).toBe(false);
+    expect(queueSendsNext({ paused: false, holdReason: "failed", items: [item] })).toBe(false);
+  });
+
+  it("refuses a move whose request the agent replaced while the unlock was redeemed", async () => {
+    const host = requestedMoves();
+    host.endTurn();
+    const seen = host.requests.request({
+      thread: THREAD,
+      memberId: DESKTOP,
+      continuation: "Seen.",
+    });
+    if (seen.status !== "proposed") throw new Error("The request was refused.");
+    host.redeem.mockImplementationOnce(async () => {
+      host.requests.request({ thread: THREAD, memberId: DESKTOP, continuation: "Unseen." });
+      return { status: "issued" as const, ticketId: "ticket" };
+    });
+
+    expect(
+      await host.moves.start({
+        thread: THREAD,
+        destinationMemberId: DESKTOP as never,
+        timing: "now",
+        unlock: { challengeId: "12345678-1234-4234-8234-123456789012", signature: "AAAA" },
+        requestId: seen.requestId,
+      }),
+    ).toEqual({ status: "refused", reason: "refused" });
+    expect(host.start).not.toHaveBeenCalled();
     host.moves.close();
   });
 

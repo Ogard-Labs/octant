@@ -2279,7 +2279,8 @@ as a proposal card, in a window and on a paired phone alike: **Move** accepts
 the agent's suggestion, **Keep here** declines it, and the move sheet chooses
 any other computer, which accepts the request too. Each names the request
 the card showed, and a request the agent has since replaced is refused, so
-the destination never runs text the person did not see; a move that names
+the destination never runs text the person did not see (hard line: nothing
+leaves unless the person sent it or chose where it goes); a move that names
 none, as Prepare to shut down's, carries no agent text and ends the request. An accepted move waits for
 the turn to end, and for any message the person queued before accepting,
 which runs here first; a message the person writes before then cancels it,

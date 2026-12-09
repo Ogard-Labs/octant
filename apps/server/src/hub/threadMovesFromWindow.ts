@@ -251,6 +251,19 @@ interface Waiting {
 /** The most moves held for a phone at once; each names up to a batch of threads. */
 const MAX_PHONE_WAITS = 16;
 
+/**
+ * Whether a thread's message queue sends a message next by itself. A queue
+ * the person paused, or one held by itself after a failed turn, sends nothing
+ * until the person acts, so a move waiting for the thread does not wait on it.
+ */
+export function queueSendsNext(queue: {
+  readonly paused: boolean;
+  readonly holdReason?: unknown;
+  readonly items: ReadonlyArray<unknown>;
+}): boolean {
+  return !queue.paused && queue.holdReason === undefined && queue.items.length > 0;
+}
+
 type HeldRow = ShutdownBatchRow & {
   readonly title: string;
   readonly claim: symbol;
@@ -419,10 +432,16 @@ export class ThreadMovesFromWindow {
         ticketId = ticket.ticketId;
       }
 
+      // The agent may replace its request while the unlock is redeemed.
+      const replaced = () =>
+        request.requestId !== undefined &&
+        this.#options.requests?.pending(thread)?.requestId !== request.requestId;
+      if (replaced()) return refused("refused");
       const stopping = reading.busy && request.timing === "stop-and-move";
       if (stopping && (await this.#options.stopWork(thread)).status === "refused") {
         return refused("busy");
       }
+      if (replaced()) return refused("refused");
       // A move the person starts while the agent's request waits accepts the
       // request its card or the move sheet showed, and carries the agent's
       // text. One that names no request carries no text the person did not

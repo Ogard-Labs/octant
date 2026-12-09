@@ -239,6 +239,7 @@ import {
 import { createThreadMoveTicketClient } from "../hub/threadMoveTicketClient";
 import {
   hostThreads,
+  queueSendsNext,
   ThreadMovesFromWindow,
   type ThreadWorkStop,
 } from "../hub/threadMovesFromWindow";
@@ -2730,7 +2731,9 @@ export function wireRemote(deps: RemoteDependencies) {
           : thread.mode === "code"
             ? deps.codeThreadWakeupPort
             : undefined;
-      if (port === undefined) return { status: "refused" };
+      // A thread gone since the move (archived, deleted) takes no turn, and
+      // is not offered one again.
+      if (port === undefined || !port.threadOpen(thread.threadId)) return { status: "refused" };
       const marked = externalContentIngestionStore.record({
         threadId: thread.threadId,
         provenance: { origin: "tool-result", sourceLabel: "moved-thread-continuation" },
@@ -3027,7 +3030,7 @@ export function wireRemote(deps: RemoteDependencies) {
         ROUTINE_HOST_SCOPE_ID,
         decodeThreadMessageQueueScope({ mode: thread.mode, threadId: thread.threadId }),
       );
-      return queue.status === "ready" && !queue.snapshot.paused && queue.snapshot.items.length > 0;
+      return queue.status === "ready" && queueSendsNext(queue.snapshot);
     },
     stopWork: stopThreadWork,
     state: deps.threadMoveState,
@@ -3362,6 +3365,9 @@ export function wireRemote(deps: RemoteDependencies) {
   // destination holds; only a committed move erases the thread here.
   void threadMoves.recover().catch(() => undefined);
   threadMoves.resumeContinuations();
+  // A kept first turn is offered again on a timer; shutdown ends the offers,
+  // and the next start offers each again.
+  backgroundStops.push(() => threadMoves.close());
   // A continued handover's report waits here until its source confirms the
   // erase, so a source that was offline still lets go of its frozen copy.
   void handoverExchange.deliverPendingReports().catch(() => undefined);
