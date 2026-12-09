@@ -1850,6 +1850,13 @@ interface SessionState {
   /** Active-turn steers sent since the last held completion, waiting to fold or start a follow-on turn. */
   pendingMidTurnSteers: number;
   /**
+   * Monotonic counter incremented whenever the driver opens a new turn (`send`,
+   * `openRuntimeTurn`, or `openIdleRuntimeTurn`), so a late `UserPromptSubmit`
+   * hook arriving after its turn already opened is ignored instead of holding
+   * the turn after it.
+   */
+  turnGeneration: number;
+  /**
    * Mid-turn steers whose `UserPromptSubmit` hook already fired (proving they
    * started a follow-on turn rather than folding) before the driver opened
    * that turn.
@@ -3689,14 +3696,20 @@ function makeConnection(
       }
       releaseHeldTurn(state, held);
     };
-    const noteSteerStartedTurn = (state: SessionState) => {
+    const noteSteerStartedTurn = (state: SessionState, steerGeneration: number) => {
       if (state.terminal || state.released) return;
+      // Once the driver has already opened a subsequent turn (e.g. a kept or
+      // held runtime turn opened on `session-state: running` before the CLI
+      // dequeued the prompt and fired `UserPromptSubmit`), this hook belongs
+      // to that open turn and must not hold the completion that follows it.
+      if (state.turnGeneration !== steerGeneration) return;
       if (state.heldTurn !== undefined && !state.heldTurn.runtimeTurnOpen) {
         state.heldTurn.midTurnSteer = true;
         state.heldTurn.awaitingSteerTurn = true;
         state.heldTurn.idle = false;
         return;
       }
+      if (state.pendingTurns === 0 && !state.outlivesTurn) return;
       state.startedSteerTurns += 1;
     };
     /**
@@ -3714,6 +3727,7 @@ function makeConnection(
     const steerHeldTurn = (state: SessionState, held: ClaudeHeldTurn, text: string) => {
       const midTurn = held.runtimeTurnOpen;
       const trackedMidTurn = midTurn && state.reportsSessionState;
+      const steerGeneration = state.turnGeneration;
       if (trackedMidTurn) {
         state.pendingMidTurnSteers += 1;
       } else if (!midTurn) {
@@ -3727,7 +3741,7 @@ function makeConnection(
           ...(midTurn
             ? {
                 midTurnSteer: true,
-                onSteerStartedTurn: () => noteSteerStartedTurn(state),
+                onSteerStartedTurn: () => noteSteerStartedTurn(state, steerGeneration),
               }
             : {}),
         })
@@ -3771,6 +3785,7 @@ function makeConnection(
       }
       held.runtimeTurnOpen = true;
       held.idle = false;
+      state.turnGeneration += 1;
       publish({
         kind: "runtime-turn-started",
         trigger,
@@ -3805,6 +3820,7 @@ function makeConnection(
       );
       state.terminalResult = deferred<void>();
       state.pendingTurns = 1;
+      state.turnGeneration += 1;
       state.hookDeliveries.push({ viaHook: false, delivered: false });
       state.appToolsEnabled = false;
       state.outputAccepted = true;
@@ -5610,6 +5626,7 @@ function makeConnection(
           startedBackgroundWork: false,
           reportsSessionState: false,
           pendingMidTurnSteers: 0,
+          turnGeneration: 0,
           startedSteerTurns: 0,
           outlivesTurn: input.outlivesTurn === true && input.singleUse !== true,
           runtimeIdle: true,
@@ -5862,7 +5879,7 @@ function makeConnection(
         if (state.heldTurn !== undefined) {
           if (
             state.heldTurn.runtimeTurnOpen &&
-            state.backgroundTasks.size === 0 &&
+            (state.outlivesTurn || state.backgroundTasks.size === 0) &&
             state.query.isResultSettling?.() === true
           ) {
             return Effect.succeed("unsupported" as const);
@@ -5883,13 +5900,14 @@ function makeConnection(
         ) {
           return Effect.succeed("unsupported" as const);
         }
+        const steerGeneration = state.turnGeneration;
         state.pendingMidTurnSteers += 1;
         return state.query
           .send({
             text: message,
             keepAppTools: true,
             midTurnSteer: true,
-            onSteerStartedTurn: () => noteSteerStartedTurn(state),
+            onSteerStartedTurn: () => noteSteerStartedTurn(state, steerGeneration),
           })
           .pipe(
             Effect.as("steered" as const),
@@ -5949,6 +5967,15 @@ function makeConnection(
         // context goes inline in the steered text, as on a runtime too old
         // for the prompt hook, since a steered message passes no hook.
         if (state.heldTurn !== undefined) {
+          if (
+            state.heldTurn.runtimeTurnOpen &&
+            (state.outlivesTurn || state.backgroundTasks.size === 0) &&
+            state.query.isResultSettling?.() === true
+          ) {
+            return Effect.fail(
+              failure("unavailable", "Claude is finishing the current turn. Retry once it ends."),
+            );
+          }
           return steerHeldTurn(state, state.heldTurn, renderProviderTurnPrompt(input)).pipe(
             Effect.asVoid,
           );
@@ -5982,6 +6009,8 @@ function makeConnection(
           }
           state.appToolsEnabled = input.tools.length > 0;
           state.pendingTurns += 1;
+          state.turnGeneration += 1;
+          state.startedSteerTurns = 0;
           state.hookDeliveries.push(delivery);
           reportBackgroundWork(state);
         }).pipe(

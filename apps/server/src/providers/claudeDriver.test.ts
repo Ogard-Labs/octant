@@ -10101,6 +10101,42 @@ describe("Claude background work", () => {
     await acquired.close();
   });
 
+  it("ignores a late UserPromptSubmit hook whose follow-on turn already opened via running inside a held turn with background work", async () => {
+    const { acquired, query, seen, collected } = await startTurn({ runtimeTurnsPerTurn: () => 2 });
+    await query.emit(backgroundStarted);
+    await query.emit(completed(sdk));
+    await query.emit(state("idle"));
+    await query.emit(backgroundEnded);
+    await query.emit(state("running"));
+    await query.emit(text("Reading the results."));
+    expect(
+      await Effect.runPromise(acquired.connection.steer!({ sessionId, message: "late steer" })),
+    ).toBe("steered");
+    await query.emit({ ...backgroundStarted, taskId: "bash-2" });
+    await query.emit(completed(sdk));
+    await query.emit(state("idle"));
+    // The runtime opens the follow-on turn via `running` before firing `UserPromptSubmit`.
+    await query.emit(state("running"));
+    query.lastSteerStartedTurn?.();
+    await query.emit(text("Answered steer."));
+    await query.emit(completed(sdk));
+    await query.emit(state("idle"));
+    // A subsequent background wake must still open as `background-task` and count against the limit.
+    await query.emit({ ...backgroundEnded, taskId: "bash-2" });
+    await query.emit(state("running"));
+    await query.emit(completed(sdk));
+    await query.emit(state("idle"));
+    await collected;
+
+    expect(
+      seen
+        .filter((event) => event.kind === "runtime-turn-started")
+        .map((event) => (event.kind === "runtime-turn-started" ? event.trigger : undefined)),
+    ).toEqual(["background-task", "background-task"]);
+    expect(seen.filter((event) => event.kind === "completed")).toHaveLength(1);
+    await acquired.close();
+  });
+
   it("ends the person's turn once the runtime has started as many turns of its own as the person allows", async () => {
     const { acquired, query, seen, collected } = await startTurn({ runtimeTurnsPerTurn: () => 3 });
     await query.emit(backgroundStarted);
@@ -10285,6 +10321,49 @@ describe("Claude background work", () => {
       await expect(decision).resolves.toMatchObject({ behavior: "allow" });
       await query.emit(completed(sdk));
       await runtimeTurn;
+      await acquired.close();
+    });
+
+    it("completes cleanly when a late UserPromptSubmit hook arrives after a kept-session follow-on turn already opened via running", async () => {
+      const { acquired, query, seen, collected, follow } = await startKeptTurn();
+      expect(
+        await Effect.runPromise(acquired.connection.steer!({ sessionId, message: "late steer" })),
+      ).toBe("steered");
+      await query.emit(completed(sdk));
+      await query.emit(state("idle"));
+      await collected;
+
+      // The CLI emits `running` before dequeuing the steer and firing `UserPromptSubmit`.
+      await query.emit(state("running"));
+      query.lastSteerStartedTurn?.();
+      await query.emit(text("Steered reply."));
+      await query.emit(completed(sdk));
+      await query.emit(state("idle"));
+
+      const nextTurn = await follow();
+      await Effect.runPromise(acquired.connection.attachRuntimeTurn!(sessionId));
+      await nextTurn.done;
+      expect(seen.at(-1)).toMatchObject({ kind: "completed" });
+      await acquired.close();
+    });
+
+    it("refuses steering an open held runtime turn in a kept session while a result is settling even with background tasks", async () => {
+      const { acquired, query, collected } = await startKeptTurn();
+      await query.emit(backgroundStarted);
+      expect(
+        await Effect.runPromise(acquired.connection.steer!({ sessionId, message: "first steer" })),
+      ).toBe("steered");
+      await query.emit(completed(sdk));
+      await query.emit(state("running"));
+      query.settlingResult = true;
+      expect(
+        await Effect.runPromise(
+          acquired.connection.steer!({ sessionId, message: "during settle" }),
+        ),
+      ).toBe("unsupported");
+      query.settlingResult = false;
+      await query.emit(completed(sdk));
+      await collected;
       await acquired.close();
     });
 
