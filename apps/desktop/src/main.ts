@@ -138,6 +138,8 @@ import {
   ApiKeyPoolError,
   listApiKeys,
   prepareBrowserDownloadHoldRoot,
+  BROWSER_RECORDING_ENCODER_PAGE,
+  BROWSER_RECORDING_ENCODER_URL,
   moveApiKey,
   removeApiKey,
   renameApiKey,
@@ -2365,6 +2367,7 @@ async function startDesktopOwnedHost(): Promise<LocalHostDescriptor> {
         }
         return view as unknown as BrowserSurfaceViewPort;
       },
+      openRecordingEncoder: openBrowserRecordingEncoder,
     });
     const surfaceHost = browserSurfaceHost;
     const profileStore = (browserProfileStore ??= createBrowserProfileStore({
@@ -5032,8 +5035,11 @@ function installIpcHandlers(): void {
   ipcMain.handle(IPC_CHANNELS.saveSupportBundle, async (event) => {
     return await ownedWindowContext(event).supportBundleSaver(event);
   });
-  ipcMain.handle(IPC_CHANNELS.saveBrowserProofScreenshots, async (event, pictures: unknown) => {
-    return await ownedWindowContext(event).browserProofSaver(event, pictures);
+  ipcMain.handle(IPC_CHANNELS.saveBrowserProofScreenshots, async (event, files: unknown) => {
+    return await ownedWindowContext(event).browserProofSaver.choose(event, files);
+  });
+  ipcMain.handle(IPC_CHANNELS.writeBrowserProofScreenshot, async (event, picture: unknown) => {
+    return await ownedWindowContext(event).browserProofSaver.write(event, picture);
   });
   ipcMain.handle(IPC_CHANNELS.sidebarMaterialPreference, (event, preference: unknown) => {
     const context = ownedWindowContext(event);
@@ -6641,3 +6647,64 @@ app.on("will-quit", () => {
   remoteServerPagesInstance?.stop();
   desktopClientLifetime.dispose();
 });
+
+/**
+ * A hidden view on an in-memory session of its own, for one recording's video
+ * encoder. The session answers the encoder's one address itself and refuses
+ * every other request, so the page has no network, and its only script is the
+ * encoder's, handed in over the view's own debugger.
+ */
+let recordingEncoderSession: Electron.Session | undefined;
+async function openBrowserRecordingEncoder() {
+  if (recordingEncoderSession === undefined) {
+    const encoderSession = session.fromPartition("octant-recording-encoder", { cache: false });
+    encoderSession.webRequest.onBeforeRequest((details, callback) => {
+      callback({ cancel: details.url !== BROWSER_RECORDING_ENCODER_URL });
+    });
+    encoderSession.protocol.handle("https", (request) =>
+      request.url === BROWSER_RECORDING_ENCODER_URL
+        ? new Response(BROWSER_RECORDING_ENCODER_PAGE, {
+            headers: { "content-type": "text/html; charset=utf-8" },
+          })
+        : Response.error(),
+    );
+    encoderSession.setPermissionRequestHandler((_contents, _permission, callback) =>
+      callback(false),
+    );
+    recordingEncoderSession = encoderSession;
+  }
+  const view = new WebContentsView({
+    webPreferences: {
+      session: recordingEncoderSession,
+      sandbox: true,
+      contextIsolation: true,
+      nodeIntegration: false,
+      webSecurity: true,
+      allowRunningInsecureContent: false,
+      backgroundThrottling: false,
+    },
+  });
+  const contents = view.webContents;
+  const close = () => {
+    try {
+      if (contents.debugger.isAttached()) contents.debugger.detach();
+    } catch {
+      // A view that already went away has nothing left to detach.
+    }
+    if (!contents.isDestroyed()) contents.close();
+  };
+  try {
+    await contents.loadURL(BROWSER_RECORDING_ENCODER_URL);
+    contents.debugger.attach("1.3");
+  } catch {
+    close();
+    return undefined;
+  }
+  return {
+    protocol: {
+      send: (method: string, parameters?: Record<string, unknown>): Promise<unknown> =>
+        contents.debugger.sendCommand(method, parameters),
+    },
+    close,
+  };
+}

@@ -767,8 +767,6 @@ export interface CodeAppManagedToolsOptions {
       readonly threadId?: BrowserThreadId;
       readonly request: BrowserActionRequest;
       readonly capturedBy?: "agent";
-      /** On a `record-stop`: end the recording and keep nothing; see the service. */
-      readonly discardRecording?: true;
       readonly uploadFiles?: ReadonlyArray<string>;
       readonly releaseUpload?: () => Promise<void>;
       readonly refuseStaleRevision?: boolean;
@@ -2567,15 +2565,12 @@ async function browserTool(
 ): Promise<BrowserToolAnswer> {
   if (input === undefined || options.browser === undefined) return failure("invalid-browser-input");
   // The stop runs without the turn's signal, so a turn that ends mid-call
-  // still ends its recording and keeps what was recorded; see Work's tool. A
-  // thread that moved into Plan while the call ran (a read in flight finishes
-  // there) still stops it, keeping nothing.
-  const record = async (operation: BrowserToolRecordingOperation) => {
-    if (operation === "record-start") return browserToolOne(options, { operation }, signal);
-    if (currentPosture(options) !== "plan") return browserToolOne(options, { operation });
-    const stopped = await browserToolOne(options, { operation, discard: true });
-    return stopped.isError ? stopped : failure("plan-mode-read-only");
-  };
+  // still ends its recording and keeps what was recorded, in Plan too; see
+  // Work's tool.
+  const record = (operation: BrowserToolRecordingOperation) =>
+    operation === "record-start"
+      ? browserToolOne(options, { operation }, signal)
+      : browserToolOne(options, { operation });
   if (input.operation === "steps") {
     const batch = () =>
       runBrowserToolSteps(input.steps, (step) => browserTool(options, step, signal, replaying));
@@ -2653,9 +2648,11 @@ async function browserToolOne(
   const browser = options.browser;
   // The agent takes back a page the person took over; see Work's tool.
   // A flow's replayed step waits for the person's Hand back instead.
-  const reclaims = replaying ? {} : browser;
+  // A recording's stop neither takes the page back nor is held; see Work's tool.
+  const stopsRecording = input.operation === "record-stop";
+  const reclaims = replaying || stopsRecording ? {} : browser;
   // Only a port that may take the page back asks the service to.
-  const takesBack = !replaying && browser.takeBack !== undefined;
+  const takesBack = !replaying && !stopsRecording && browser.takeBack !== undefined;
   let snapshot =
     input.operation === "status"
       ? browser.inspectThread(options.windowId, threadId)
@@ -2668,7 +2665,7 @@ async function browserToolOne(
   // Every question about the open page is withdrawn when that page ends.
   const pageHold = () => browser.holdForAsk?.(options.windowId, threadId);
   // While the person signs in, the page is theirs; see Work's tool.
-  if (snapshot.waitingForPerson !== undefined && input.operation !== "status") {
+  if (snapshot.waitingForPerson !== undefined && input.operation !== "status" && !stopsRecording) {
     return heldForPersonAnswer(snapshot.waitingForPerson);
   }
   if (input.operation === "run-script") {
@@ -3237,7 +3234,7 @@ async function browserToolOne(
     threadId,
     options.browser.inspectThread(options.windowId, threadId),
   ).waitingForPerson;
-  if (heldNow !== undefined) {
+  if (heldNow !== undefined && !stopsRecording) {
     await releaseUpload?.();
     return heldForPersonAnswer(heldNow);
   }
@@ -3250,9 +3247,6 @@ async function browserToolOne(
       request,
       capturedBy: "agent",
       ...(takesBack ? { takesBack: true as const } : {}),
-      ...(input.operation === "record-stop" && input.discard === true
-        ? { discardRecording: true }
-        : {}),
       refuseStaleRevision: true,
       // Held only where the question about saving one can be answered.
       ...(options.browserDownload === undefined ||

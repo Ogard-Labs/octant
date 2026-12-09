@@ -60,6 +60,40 @@ describe("Octant's own limits in Settings", () => {
     expect(onSettingsChange).toHaveBeenLastCalledWith({ agentInThreadRoutinesWaitForCard: true });
   });
 
+  it("sets the Browser recording frame rate to 60", async () => {
+    const user = userEvent.setup();
+    const onSettingsChange = vi.fn();
+    render(
+      <OctantLimitsSettings
+        focusedSetting={undefined}
+        onSettingsChange={onSettingsChange}
+        settings={defaultShellSettings()}
+      />,
+    );
+    const rate = screen.getByRole("combobox", { name: "Browser recording, frames a second" });
+    expect(rate).toHaveTextContent("30");
+    await user.click(rate);
+    await user.click(await screen.findByRole("option", { name: "60" }));
+    expect(onSettingsChange).toHaveBeenLastCalledWith({ browserRecordingFrameRate: 60 });
+  });
+
+  it("lifts the Browser recording size limit to 200 MiB", async () => {
+    const user = userEvent.setup();
+    const onSettingsChange = vi.fn();
+    render(
+      <OctantLimitsSettings
+        focusedSetting={undefined}
+        onSettingsChange={onSettingsChange}
+        settings={defaultShellSettings()}
+      />,
+    );
+    const limit = screen.getByRole("combobox", { name: "Browser recording, size limit" });
+    expect(limit).toHaveTextContent("50 MiB");
+    await user.click(limit);
+    await user.click(await screen.findByRole("option", { name: "200 MiB" }));
+    expect(onSettingsChange).toHaveBeenLastCalledWith({ browserRecordingSizeLimitMegabytes: 200 });
+  });
+
   it("names the default beside a limit once it has been changed from it", () => {
     render(
       <OctantLimitsSettings

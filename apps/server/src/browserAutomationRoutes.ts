@@ -161,7 +161,7 @@ export interface BrowserAutomationRouteDependencies {
     "read" | "claim" | "dismiss" | "release" | "holdForOpen"
   >;
   /** The thread's kept screenshots; absent on a host that keeps none. */
-  readonly captures?: Pick<BrowserCaptureService, "list" | "read" | "listSteps">;
+  readonly captures?: Pick<BrowserCaptureService, "list" | "read" | "readPoster" | "listSteps">;
   /**
    * Whether this window can open the thread, archived or not. Reading what a
    * thread kept asks this rather than live Browser authority, which an archived
@@ -1214,6 +1214,23 @@ export function createBrowserAutomationRouteHandler(
           origin,
         );
         if (refusal !== undefined) return refusal;
+        if (input.poster === true) {
+          const poster = await dependencies.captures?.readPoster(input.threadId, input.captureId);
+          if (poster === undefined) {
+            return failure(
+              { category: "unavailable", message: "The recording has no poster." },
+              404,
+              origin,
+            );
+          }
+          return success(
+            decodeBrowserCaptureImage({
+              captureId: input.captureId,
+              dataUrl: `data:image/jpeg;base64,${Buffer.from(poster).toString("base64")}`,
+            }),
+            origin,
+          );
+        }
         const found = await dependencies.captures?.read(input.threadId, input.captureId);
         if (found === undefined) {
           return failure(

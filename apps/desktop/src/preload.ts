@@ -1303,7 +1303,27 @@ export function createHostBridge(
     ) => {
       let answer: unknown;
       try {
-        answer = await ipc.invoke(IPC_CHANNELS.saveBrowserProofScreenshots, pictures);
+        // The folder is chosen for the files' places and types alone, then
+        // each file goes in a call of its own: one message carrying every
+        // recording of a thread could hold gigabytes.
+        const chosen: unknown = await ipc.invoke(
+          IPC_CHANNELS.saveBrowserProofScreenshots,
+          pictures.map((picture) => ({
+            fileNumber: picture.fileNumber,
+            mime: /^data:([^;,]*)/.exec(picture.dataUrl)?.[1] ?? "",
+          })),
+        );
+        if (!isRecord(chosen) || chosen.kind !== "chosen" || typeof chosen.saveId !== "string") {
+          answer = chosen;
+        } else {
+          for (const picture of pictures) {
+            answer = await ipc.invoke(IPC_CHANNELS.writeBrowserProofScreenshot, {
+              saveId: chosen.saveId,
+              fileNumber: picture.fileNumber,
+              dataUrl: picture.dataUrl,
+            });
+          }
+        }
       } catch (error) {
         // The main process's sentence names a file or says what to do; any
         // other text could carry a path, so only these fixed ones pass.

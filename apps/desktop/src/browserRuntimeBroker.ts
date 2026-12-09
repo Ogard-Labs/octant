@@ -28,6 +28,7 @@ import {
   BROWSER_RESIZE_BOUNDS,
   BrowserActionKind,
   BrowserAuditKind,
+  BrowserRecordingFrameRate,
   BrowserColorScheme,
   BrowserDialogAnswer,
   BrowserObservationPart,
@@ -35,6 +36,7 @@ import {
   decodeBrowserWaitFor,
   decodeImportedCookie,
   MAX_BROWSER_HELD_DOWNLOAD_LIMIT,
+  MAX_BROWSER_RECORDING_BYTES,
   MAX_BROWSER_TRANSFER_FILE_LIMIT_MEGABYTES,
   MAX_BROWSER_UPLOAD_FILE_COUNT_LIMIT,
   decodeStoredBrowserProfile,
@@ -886,6 +888,7 @@ function isBrowserAction(value: unknown): value is BrowserSurfaceAction {
     "pixelPoint",
     "clear",
     "values",
+    "recording",
   ]);
   if (Object.keys(value).some((key) => !allowedKeys.has(key))) return false;
   if (!(BrowserActionKind.literals as ReadonlyArray<unknown>).includes(value.kind)) return false;
@@ -926,6 +929,9 @@ function isBrowserAction(value: unknown): value is BrowserSurfaceAction {
           (file) => typeof file === "string" && file.length <= 4096 && isAbsolute(file),
         ))) &&
     (value.downloads === undefined || value.downloads === "hold") &&
+    // Only a recording's start says how it records.
+    (value.recording === undefined ||
+      (value.kind === "record-start" && isRecordingSettings(value.recording))) &&
     // Only a navigation is ever the person's own; see `BrowserSurfaceAction`.
     (value.startedBy === undefined ||
       (value.startedBy === "person" && value.kind === "navigate")) &&
@@ -1058,6 +1064,26 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 function failure(error: string, status: number): Response {
   return Response.json({ error }, { status });
+}
+
+/**
+ * A recording's frame rate, whether it checks each frame, and its size limit,
+ * as the server sends them; the limit stays inside what any reader admits.
+ */
+function isRecordingSettings(value: unknown): boolean {
+  return (
+    isRecord(value) &&
+    Object.keys(value).every(
+      (key) => key === "frameRate" || key === "checksFrames" || key === "maxBytes",
+    ) &&
+    (BrowserRecordingFrameRate.literals as ReadonlyArray<unknown>).includes(value.frameRate) &&
+    typeof value.checksFrames === "boolean" &&
+    (value.maxBytes === undefined ||
+      (typeof value.maxBytes === "number" &&
+        Number.isSafeInteger(value.maxBytes) &&
+        value.maxBytes >= 1 &&
+        value.maxBytes <= MAX_BROWSER_RECORDING_BYTES))
+  );
 }
 
 /** The person's download limits as the server sends them, inside what Settings allows. */

@@ -336,7 +336,13 @@ describe("PlaywrightDownloadHold", () => {
       hold.onDownload(await fakeDownload("report.pdf", "%PDF-1.4"), page);
       await vi.advanceTimersByTimeAsync(0);
       await finishing;
-      expect(hold.takeReports().map((held) => held.name)).toEqual(["other.txt", "report.pdf"]);
+      // Reports arrive in the order the files finish settling, not the order they began.
+      expect(
+        hold
+          .takeReports()
+          .map((held) => held.name)
+          .toSorted(),
+      ).toEqual(["other.txt", "report.pdf"]);
     });
 
     it("holds the file a link opens in a new tab, reported late on the page that opened it", async () => {
@@ -352,7 +358,13 @@ describe("PlaywrightDownloadHold", () => {
       hold.onDownload(await fakeDownload("report.pdf", "%PDF-1.4"), page);
       await vi.advanceTimersByTimeAsync(0);
       await finishing;
-      expect(hold.takeReports().map((held) => held.name)).toEqual(["other.txt", "report.pdf"]);
+      // Reports arrive in the order the files finish settling, not the order they began.
+      expect(
+        hold
+          .takeReports()
+          .map((held) => held.name)
+          .toSorted(),
+      ).toEqual(["other.txt", "report.pdf"]);
     });
 
     it("ends a new tab's wait when that tab opens its page", async () => {

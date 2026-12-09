@@ -141,8 +141,6 @@ export interface BrowserAppManagedToolsOptions {
       readonly request: BrowserActionRequest;
       readonly capturedBy?: "agent";
       readonly activityBy?: "agent";
-      /** On a `record-stop`: end the recording and keep nothing; see the service. */
-      readonly discardRecording?: true;
       readonly uploadFiles?: ReadonlyArray<string>;
       readonly uploadSignal?: AbortSignal;
       readonly uploadIsCurrent?: () => boolean;
@@ -362,9 +360,14 @@ export function createBrowserAppManagedTools(
     replaying = false,
   ): Promise<BrowserToolAnswer> => {
     beginBrowserOperation();
-    const reclaims = replaying ? {} : options.browser;
+    // A recording's stop neither takes the page back nor is held: a hand-off
+    // to the person already ended that recording, and the service answers its
+    // stop without the page (see the captures spec). Any other stop while the
+    // page is the person's is refused there, as before.
+    const stopsRecording = input.operation === "record-stop";
+    const reclaims = replaying || stopsRecording ? {} : options.browser;
     // Only a port that may take the page back asks the service to.
-    const takesBack = !replaying && options.browser.takeBack !== undefined;
+    const takesBack = !replaying && !stopsRecording && options.browser.takeBack !== undefined;
     const authority = options.resolveAuthority(options.threadId, options.mode);
     if (authority === undefined) return failure("browser-authority-unavailable");
     // Every question about the open page is withdrawn when that page ends.
@@ -509,7 +512,11 @@ export function createBrowserAppManagedTools(
             options.threadId,
             options.browser.inspectThread(options.windowId, options.threadId),
           );
-    if (snapshot.waitingForPerson !== undefined && input.operation !== "status") {
+    if (
+      snapshot.waitingForPerson !== undefined &&
+      input.operation !== "status" &&
+      !stopsRecording
+    ) {
       return heldForPersonAnswer(snapshot.waitingForPerson);
     }
     if (
@@ -1086,7 +1093,7 @@ export function createBrowserAppManagedTools(
       options.windowId,
       options.threadId,
     ).waitingForPerson;
-    if (heldNow !== undefined) {
+    if (heldNow !== undefined && !stopsRecording) {
       await releaseUpload?.();
       return heldForPersonAnswer(heldNow);
     }
@@ -1100,9 +1107,6 @@ export function createBrowserAppManagedTools(
       threadId: options.threadId,
       request,
       capturedBy: "agent",
-      ...(input.operation === "record-stop" && input.discard === true
-        ? { discardRecording: true }
-        : {}),
       refuseStaleRevision: true,
       // Downloads are held only for a turn at this computer with a workspace to
       // save into, where the question about saving one can be answered.
@@ -1224,15 +1228,9 @@ export function createBrowserAppManagedTools(
       if (!parsed.ok) return failure("invalid-browser-input", parsed.message);
       const input = parsed.input;
       // The stop runs without the turn's signal, so a turn that ends mid-call
-      // still ends its recording and keeps what was recorded. It runs in Plan
-      // too, keeping nothing, so a recording started before Plan never runs
-      // on to its own bound.
-      const record = async (operation: BrowserToolRecordingOperation) => {
-        if (operation === "record-start") return runOne({ operation }, signal);
-        if (!planNow()) return runOne({ operation }, undefined);
-        const stopped = await runOne({ operation, discard: true }, undefined);
-        return stopped.isError ? stopped : failure("plan-mode-read-only");
-      };
+      // still ends its recording and keeps what was recorded, in Plan too.
+      const record = (operation: BrowserToolRecordingOperation) =>
+        runOne({ operation }, operation === "record-start" ? signal : undefined);
       if (isBrowserToolRecordingInput(input)) {
         return record(input.operation);
       }
@@ -1240,6 +1238,11 @@ export function createBrowserAppManagedTools(
         // A flow's steps are one sequence, recording starts and stops
         // included, so an approval after an earlier step ran is not marked
         // replay-safe for the whole call.
+        // A recorded replay is refused in Plan before its recording starts:
+        // the replay acts, so nothing would be kept but a page left as it was.
+        if (input.operation === "flow-run" && input.record === true && planNow()) {
+          return failure("plan-mode-read-only");
+        }
         return input.operation === "flow-run"
           ? input.record === true
             ? inBrowserOperationSequence(() =>

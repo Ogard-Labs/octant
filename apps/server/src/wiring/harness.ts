@@ -113,6 +113,7 @@ import {
 } from "../harness/nativeHarnessTurnObserver";
 import { openPromptDigester } from "../metrics/promptDigest";
 import { toTurnMetricsRecord, type TurnEndSummary } from "../metrics/turnEnd";
+import { createTurnEndObservers } from "./turnEndObservers";
 import { followUpSuggestionInstructionsFor } from "../followUps/followUpSuggestionInstructions";
 import { defaultShellSettings, nextMessageSuggestionsOn } from "@octant/domain/shell-policy";
 import { octantOrientation } from "../orientation/octantOrientation";
@@ -935,9 +936,7 @@ export function wireHarness(deps: HarnessDependencies) {
   // reaches the observer and the lead fallback.
   // Services wired after the harness (context's compaction rules) hear every
   // settled turn here rather than through a hook of their own in each mode.
-  const turnEndedObservers = new Set<
-    (scope: Parameters<NativeHarnessTurnObserver["turnEnded"]>[0], turn: TurnEndSummary) => void
-  >();
+  const turnEnds = createTurnEndObservers();
   // A turn in a thread started from a side task owes its offering thread a
   // report of how it ended; the detection keeps the completion a turn's reply
   // already reported from being reported again when the turn ends.
@@ -950,17 +949,8 @@ export function wireHarness(deps: HarnessDependencies) {
     reports: sideTaskReports,
     now: () => new Date().toISOString(),
   });
-  const observeTurnEnded = (
-    observer: (
-      scope: Parameters<NativeHarnessTurnObserver["turnEnded"]>[0],
-      turn: TurnEndSummary,
-    ) => void,
-  ): (() => void) => {
-    turnEndedObservers.add(observer);
-    return () => {
-      turnEndedObservers.delete(observer);
-    };
-  };
+  const observeTurnEnded = turnEnds.observeSummarizedEnd;
+  const observeEveryTurnEnd = turnEnds.observeEveryEnd;
   // Keyed with a host-local key kept in the provider data folder; a host that
   // cannot keep the key records turns without digests.
   const promptDigest = openPromptDigester(
@@ -1085,27 +1075,21 @@ export function wireHarness(deps: HarnessDependencies) {
       hostDrain.turnEnded(scope);
       nativeHarnessObserver.turnEnded(scope, turn);
       nativeHarnessLeadFallback.turnEnded(scope);
-      if (turn === undefined) return;
-      try {
-        sideTaskReportDetection.turnEnded(String(scope.threadId), {
-          stopReason: turn.stopReason,
-          endedAt: turn.endedAt,
-        });
-      } catch {
-        // A report the journal refused still leaves the turn ended.
-      }
-      try {
-        turnMetrics.record(toTurnMetricsRecord(scope, turn));
-      } catch {
-        // A turn whose figures the journal refused still ended for the user.
-      }
-      for (const observer of turnEndedObservers) {
+      turnEnds.ended(scope, turn, (summary) => {
         try {
-          observer(scope, turn);
+          sideTaskReportDetection.turnEnded(String(scope.threadId), {
+            stopReason: summary.stopReason,
+            endedAt: summary.endedAt,
+          });
         } catch {
-          // One observer's failure must not keep the turn's end from the rest.
+          // A report the journal refused still leaves the turn ended.
         }
-      }
+        try {
+          turnMetrics.record(toTurnMetricsRecord(scope, summary));
+        } catch {
+          // A turn whose figures the journal refused still ended for the user.
+        }
+      });
     },
     turnCompleted: async (input: Parameters<NativeHarnessTurnObserver["turnCompleted"]>[0]) => {
       try {
@@ -1590,6 +1574,7 @@ export function wireHarness(deps: HarnessDependencies) {
     nativeHarnessHooks,
     hostDrain,
     observeTurnEnded,
+    observeEveryTurnEnd,
     nativeHarnessSessionRoutes,
     onHarnessPausedByPerson,
     onHarnessRecoveryLifted,

@@ -178,6 +178,27 @@ describe("resolveCanvasDesignAssets", () => {
       }
     });
 
+    it("draws a video recording as a placeholder that says it is not an image", async () => {
+      const webm = Uint8Array.from([
+        0x1a, 0x45, 0xdf, 0xa3, 0x87, 0x42, 0x82, 0x84, 0x77, 0x65, 0x62, 0x6d, 0x00,
+      ]);
+      for (const answer of [
+        // The host answers a recording without reading its video.
+        { status: "unavailable" as const, reason: "not-an-image" as const },
+        // Bytes that are a video are no picture either.
+        { status: "read" as const, bytes: webm },
+      ]) {
+        const resolved = await resolveCanvasDesignAssets(
+          shot,
+          { mode: "work", projectId: projectId as never, threadId: threadId as never },
+          filePorts(undefined, async () => answer),
+        );
+        expect(resolved).toEqual([
+          { assetId: "before", status: "unavailable", reason: "not-an-image" },
+        ]);
+      }
+    });
+
     it("refuses a capture in a Chat Canvas without asking for it", async () => {
       const capture = vi.fn(async () => ({ status: "read" as const, bytes: PNG }));
       const resolved = await resolveCanvasDesignAssets(

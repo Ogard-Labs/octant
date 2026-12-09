@@ -480,3 +480,32 @@ it("sends a strict download manifest command through authenticated transport and
     "http://127.0.0.1:13773/api/browser/download-permissions",
   );
 });
+
+describe("the paired-device control client", () => {
+  it("loads again on the next call after its load failed, rather than remembering the failure", async () => {
+    let loads = 0;
+    const release = vi.fn(async () => ({ status: "released" }));
+    vi.doMock("./pairedBrowserControlClient", () => {
+      loads += 1;
+      if (loads === 1) throw new Error("The chunk did not load.");
+      return { createPairedBrowserControlClient: () => ({ release }) };
+    });
+    vi.resetModules();
+    try {
+      const { createBrowserAutomationClient: create } = await import("./browserAutomationClient");
+      const client = create({
+        baseUrl: "http://127.0.0.1:13773",
+        fetch: vi.fn(async () => Response.json({})),
+        windowCapability: capability,
+      });
+      const lease = "60000000-0000-4000-8000-000000000001" as never;
+      await expect(client.pairedControl?.release(lease)).rejects.toThrow();
+      await expect(client.pairedControl?.release(lease)).resolves.toEqual({ status: "released" });
+      expect(loads).toBe(2);
+      expect(release).toHaveBeenCalledOnce();
+    } finally {
+      vi.doUnmock("./pairedBrowserControlClient");
+      vi.resetModules();
+    }
+  });
+});

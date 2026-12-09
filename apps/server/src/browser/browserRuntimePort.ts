@@ -31,6 +31,7 @@ import type {
   BrowserContextPolicy,
   BrowserEmulationReport,
   BrowserPresentationKind,
+  BrowserRecordingFrameRate,
   BrowserRecordingTruncation,
   BrowserThreadId,
 } from "@octant/contracts/browser-automation";
@@ -113,10 +114,10 @@ export interface BrowserRuntimeObservation {
 }
 
 /**
- * What a `record-stop` hands back. A recorded animation is an animated PNG as
- * a data URL, the same transport a screenshot takes; it is kept as a thread
+ * What a `record-stop` hands back. A recording is a WebM video as a data URL,
+ * the same transport a screenshot takes; it is kept as a thread
  * capture and never handed to the model. `withheld` is a recording whose every
- * frame showed a page that held a credential field (or could not be checked),
+ * frame, under Strict, showed a page that held a credential field or was off the approved origins (or could not be checked),
  * and `empty` a page that painted nothing. A recording belongs to the tab it
  * started on: `url` and `title` are that tab's when the recording stopped,
  * whichever tab is in front now, and are absent where it had none.
@@ -130,9 +131,14 @@ export type BrowserRuntimeRecording =
       readonly truncated?: BrowserRecordingTruncation;
       readonly url?: string;
       readonly title?: string;
+      /** A `data:image/jpeg` thumbnail of the first frame kept, when one was drawn. */
+      readonly poster?: string;
     }
   | { readonly status: "withheld" }
   | { readonly status: "empty" };
+
+/** Why a recording ended because its page was handed to the person. */
+export type BrowserRecordingHandOff = Extract<BrowserRecordingTruncation, "sign-in" | "taken-over">;
 
 /**
  * This Browser cannot record its page: it has no screencast to take frames
@@ -354,6 +360,19 @@ export type BrowserRuntimeAction = Pick<BrowserActionRequest, "kind"> &
      */
     readonly downloads?: "hold";
     /**
+     * Set only by the server, on a `record-start`: the frame rate the person
+     * set, and whether the thread is under Strict, where each frame is
+     * checked for a credential field and an approved origin. Absent reads as
+     * Strict at the default rate. It is not part of the action contract, so
+     * no route can set it.
+     */
+    readonly recording?: {
+      readonly frameRate: BrowserRecordingFrameRate;
+      readonly checksFrames: boolean;
+      /** The person's size limit in bytes; absent reads as the default. */
+      readonly maxBytes?: number;
+    };
+    /**
      * Set only on a `navigate` a person started from the address bar of a
      * window of this computer. The desktop Browser follows its redirects as
      * the person's own browsing and answers with nothing of a page that ends
@@ -451,6 +470,19 @@ export interface BrowserRuntimePort {
     request: BrowserRuntimeAction,
     signal: AbortSignal,
   ) => Promise<BrowserRuntimeObservation>;
+  /**
+   * End the agent's running recording because the page is being handed to
+   * the person: no frame from after this call is in the video, and the page
+   * is neither read nor touched. Answers the recording as kept up to here, or
+   * undefined when this context records nothing here. Absent where a runtime
+   * cannot stop taking frames before the page is the person's (the desktop
+   * app's Browser answers over a connection); the service then drops what it
+   * recorded.
+   */
+  readonly handOffRecording?: (
+    contextId: BrowserContextId,
+    reason: BrowserRecordingHandOff,
+  ) => Promise<BrowserRuntimeRecording> | undefined;
   readonly inspectSecretTarget?: (
     contextId: BrowserContextId,
     request: BrowserSecretTargetCheckRequest,

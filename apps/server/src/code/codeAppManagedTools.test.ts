@@ -1883,7 +1883,7 @@ describe("Code app-managed tools", () => {
       expect(act).not.toHaveBeenCalled();
     });
 
-    it("stops a recording that began before Plan and keeps nothing when the thread moves into Plan mid-batch", async () => {
+    it("keeps a recording when the thread moves into Plan mid-batch, and stops at the step Plan refuses", async () => {
       const { tools, act, switchTo, releaseThread } = planTools({ startsAt: "approval-gated" });
       act.mockImplementation(async (input) => {
         // The thread moves into Plan while a read of the recorded batch waits.
@@ -1904,12 +1904,8 @@ describe("Code app-managed tools", () => {
         "wait",
         "record-stop",
       ]);
-      expect(acted[2]).toMatchObject({ discardRecording: true });
-      expect(answer).toMatchObject({
-        isError: true,
-        result: { failedStep: { step: 2 }, recordingNotKept: "plan-mode-read-only" },
-      });
-      expect(answer.result).not.toHaveProperty("recording");
+      expect(acted[2]).not.toHaveProperty("discardRecording");
+      expect(answer).toMatchObject({ isError: true, result: { failedStep: { step: 2 } } });
       expect(releaseThread).not.toHaveBeenCalled();
     });
 

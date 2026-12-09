@@ -1572,6 +1572,9 @@ describe("remote route policy", () => {
       ["/api/integrations/linear/accounts", "GET", 16 * 1_024],
       ["/api/integrations/linear/authentication/commands", "POST", 4_096],
       ["/api/integrations/linear/operations", "POST", 512 * 1_024],
+      // A 200 MiB recording, the largest the size limit allows, as base64
+      // inside its JSON answer.
+      ["/api/browser/captures/image", "POST", Math.ceil((200 * 1_024 * 1_024) / 3) * 4 + 4_096],
     ] as const) {
       expect(
         routePolicy.inspect(

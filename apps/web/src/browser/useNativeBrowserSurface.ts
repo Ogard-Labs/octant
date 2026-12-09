@@ -1,4 +1,4 @@
-import { EmbeddedBrowserSurface } from "./EmbeddedBrowserSurface";
+import { EmbeddedBrowserSurfaceOnFirstUse } from "./EmbeddedBrowserSurfaceOnFirstUse";
 import { hasRendererOverlayOver } from "./rendererOverlaySelector";
 import { createElement, useEffect, useRef, useState, type ReactNode } from "react";
 import type { BrowserSurfaceState, OctantHostBridge } from "../shell/hostBridge";
@@ -447,7 +447,7 @@ export function useNativeBrowserSurface(input: NativeBrowserSurfaceInput): Nativ
     contextId !== undefined &&
     threadId !== undefined
       ? {
-          embedded: createElement(EmbeddedBrowserSurface, {
+          embedded: createElement(EmbeddedBrowserSurfaceOnFirstUse, {
             bridge,
             contextId,
             threadId,

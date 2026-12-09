@@ -116,6 +116,7 @@ export const DESKTOP_IPC_CHANNELS = {
   saveSupportBundle: "octant:diagnostics:save-support-bundle",
   downloadThreadVideoArchive: "octant:thread-export:download-video-archive",
   saveBrowserProofScreenshots: "octant:browser:save-proof-screenshots",
+  writeBrowserProofScreenshot: "octant:browser:write-proof-screenshot",
   windowCaptureList: "octant:window-capture:list",
   windowCapturePermission: "octant:window-capture:permission",
   windowCaptureTake: "octant:window-capture:take",

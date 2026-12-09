@@ -648,18 +648,37 @@ describe("desktop preload bridge", () => {
     ).rejects.toThrow("Octant could not save the diagnostics. Nothing was written.");
   });
 
-  it("saves Browser screenshots over their own channel, answering a count and a folder name only", async () => {
+  it("saves Browser screenshots over their own channels, one file a call, answering a count and a folder name only", async () => {
     const bridge = (invoke: (channel: string, ...args: unknown[]) => Promise<unknown>) =>
       createHostBridge({ invoke, on: vi.fn(), removeListener: vi.fn() }, projectWindowCapability);
-    const pictures = [{ fileNumber: 1, dataUrl: "data:image/png;base64,AAAA" }];
+    const pictures = [
+      { fileNumber: 1, dataUrl: "data:image/png;base64,AAAA" },
+      { fileNumber: 2, dataUrl: "data:video/webm;base64,GkXf" },
+    ];
 
-    const saved = vi.fn().mockResolvedValue({ kind: "saved", count: 1, folderName: "pr-12" });
+    const saved = vi.fn(async (channel: string, picture?: unknown) => {
+      if (channel === IPC_CHANNELS.saveBrowserProofScreenshots)
+        return { kind: "chosen", saveId: "save-1" };
+      return (picture as { readonly fileNumber: number }).fileNumber === 2
+        ? { kind: "saved", count: 2, folderName: "pr-12" }
+        : { kind: "written" };
+    });
     await expect(bridge(saved).saveBrowserProofScreenshots(pictures)).resolves.toEqual({
       kind: "saved",
-      count: 1,
+      count: 2,
       folderName: "pr-12",
     });
-    expect(saved).toHaveBeenCalledWith(IPC_CHANNELS.saveBrowserProofScreenshots, pictures);
+    expect(saved.mock.calls).toEqual([
+      [
+        IPC_CHANNELS.saveBrowserProofScreenshots,
+        [
+          { fileNumber: 1, mime: "image/png" },
+          { fileNumber: 2, mime: "video/webm" },
+        ],
+      ],
+      [IPC_CHANNELS.writeBrowserProofScreenshot, { saveId: "save-1", ...pictures[0] }],
+      [IPC_CHANNELS.writeBrowserProofScreenshot, { saveId: "save-1", ...pictures[1] }],
+    ]);
 
     await expect(
       bridge(

@@ -331,7 +331,11 @@ export function installNightlyClientSurfaces(options: {
   });
   register(
     DESKTOP_IPC_CHANNELS.saveBrowserProofScreenshots,
-    async (event, pictures) => await saveProof(event, pictures),
+    async (event, files) => await saveProof.choose(event, files),
+  );
+  register(
+    DESKTOP_IPC_CHANNELS.writeBrowserProofScreenshot,
+    async (event, picture) => await saveProof.write(event, picture),
   );
 
   const presentationInput = () => ({

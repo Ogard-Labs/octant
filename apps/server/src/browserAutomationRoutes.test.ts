@@ -914,6 +914,11 @@ describe("browser automation routes", () => {
             ? { capture, bytes: Uint8Array.from([0x89, 0x50, 0x4e, 0x47]) }
             : undefined,
         ),
+        readPoster: vi.fn(async (_thread: unknown, id: unknown) =>
+          String(id) === captureId
+            ? Uint8Array.from([0xff, 0xd8, 0xff, 0xe0, 0xff, 0xd9])
+            : undefined,
+        ),
       };
       return {
         captures,
@@ -969,6 +974,26 @@ describe("browser automation routes", () => {
         captureId,
         dataUrl: `data:image/png;base64,${Buffer.from([0x89, 0x50, 0x4e, 0x47]).toString("base64")}`,
       });
+    });
+
+    it("serves a recording's poster when asked for it, and says when it has none", async () => {
+      const { captures, handler: capturing } = withCaptures();
+      const poster = await capturing(post("/image", { threadId, captureId, poster: true }));
+      expect(poster?.status).toBe(200);
+      expect(await poster?.json()).toEqual({
+        captureId,
+        dataUrl: `data:image/jpeg;base64,${Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0xff, 0xd9]).toString("base64")}`,
+      });
+      expect(captures.read).not.toHaveBeenCalled();
+      const other = "c0000000-0000-4000-8000-0000000000ff";
+      const missing = await capturing(post("/image", { threadId, captureId: other, poster: true }));
+      expect(missing?.status).toBe(404);
+      // The poster is read under the same refusals as the capture itself.
+      const refused = withCaptures(false);
+      expect(
+        (await refused.handler(post("/image", { threadId, captureId, poster: true })))?.status,
+      ).toBe(403);
+      expect(refused.captures.readPoster).not.toHaveBeenCalled();
     });
 
     it("lists a thread's steps for a window that can open the thread, and refuses everyone else", async () => {
