@@ -57,6 +57,8 @@ import {
   CanvasVideoTicketOutcome,
   decodeHostAnswer,
   PublishedSnapshotRunOutcome,
+  ConnectorAppRunOutcome,
+  type ConnectorAppRunRequest,
   type PublishedSnapshotRunRequest,
 } from "@octant/contracts";
 import { DesignSystemList } from "@octant/contracts/design-systems";
@@ -158,6 +160,11 @@ export interface CanvasClient {
    * without the route omits it and such a page says it cannot run here.
    */
   runPublishedSnapshot?(input: PublishedSnapshotRunRequest): Promise<CanvasDesignRunStart>;
+  /**
+   * Reads a connector call's kept app and, with `run`, a ticketed address for
+   * its page. A host without the route omits it and no app is drawn.
+   */
+  runConnectorApp?(input: ConnectorAppRunRequest): Promise<ConnectorAppRunOutcome>;
   /** Lists bundled offline fonts and curated/cached Google Fonts on the host. */
   listDesignFonts?(): Promise<CanvasDesignFontCatalogOutcome>;
   /** Downloads (or returns cached) WOFF2 faces for a Google Font on the host. */
@@ -446,6 +453,22 @@ export function createCanvasClient(
                 ? outcome.reason
                 : "This video is unavailable in this workspace.",
           };
+    },
+    async runConnectorApp(input) {
+      const outcome = await request(
+        options.fetch,
+        new URL("/api/canvas/connector-app-run", options.baseUrl).toString(),
+        {
+          method: "POST",
+          headers: { ...headers, "content-type": "application/json" },
+          cache: "no-store",
+          body: JSON.stringify(input),
+        },
+        decodeHostAnswer(ConnectorAppRunOutcome),
+      );
+      return outcome.kind === "ready" && outcome.page !== undefined
+        ? { ...outcome, page: new URL(outcome.page, options.baseUrl).toString() }
+        : outcome;
     },
     async runPublishedSnapshot(input) {
       const outcome = await request(

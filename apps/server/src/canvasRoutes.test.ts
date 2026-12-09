@@ -100,6 +100,8 @@ import { createThreadReadAuthority, type ThreadReadAuthority } from "./threadRea
 import { WindowAuthorityStore } from "./windowAuthorityStore";
 import { createRemoteDevicePrincipal } from "./clientPrincipal";
 import { bindPrincipalRouteContext } from "./principalRouteContext";
+import { makeConnectorAppSource } from "./connectorAppSource";
+import { connectorAppPageDigest } from "./persistence/threadConnectorAppStore";
 
 const directories: Array<string> = [];
 afterEach(() => {
@@ -136,6 +138,7 @@ function createRevisionRoute(
     readonly findPublishedSnapshot?: Parameters<
       typeof createCanvasRouteHandler
     >[0]["findPublishedSnapshot"];
+    readonly findConnectorApp?: Parameters<typeof createCanvasRouteHandler>[0]["findConnectorApp"];
     /** Blocks the seeded Canvas holds after its heading and diagram. */
     readonly extraBlocks?: ReadonlyArray<unknown>;
     /** Each reader's active Project and mode; every reader shares the window's by default. */
@@ -435,6 +438,9 @@ function createRevisionRoute(
     ...(options.findPublishedSnapshot === undefined
       ? {}
       : { findPublishedSnapshot: options.findPublishedSnapshot }),
+    ...(options.findConnectorApp === undefined
+      ? {}
+      : { findConnectorApp: options.findConnectorApp }),
     ...(options.resolveShareImages === undefined
       ? {}
       : { resolveShareImages: options.resolveShareImages }),
@@ -2905,6 +2911,139 @@ describe("canvas routes", () => {
         mode: "work",
         threadId,
         toolCallId: "tool-script",
+        html: "<script>steal()</script>",
+      });
+      expect(forged.status).toBe(400);
+    });
+
+    it("an app's page runs on open for a local window and a paired device that may read the thread, and only after Run in Strict", async () => {
+      const threadId = "abababab-abab-4bab-8bab-000000000902";
+      const html =
+        "<!doctype html><html><head></head><body><script>window.ready = 1;</script></body></html>";
+      const pageDigest = connectorAppPageDigest(html);
+      let strict = false;
+      const readers = new Set<string>();
+      const findConnectorApp = makeConnectorAppSource({
+        readAuthority: async (scopeId) =>
+          readers.has(String(scopeId))
+            ? { kind: "readable", projectId: null }
+            : { kind: "refused" },
+        chatSteps: () => [],
+        workTurns: async () =>
+          [
+            {
+              requestId: "turn-1",
+              toolSteps: [
+                {
+                  toolCallId: "call-app",
+                  toolName: "forecast",
+                  status: "succeeded",
+                  connectorApp: { pageDigest },
+                },
+                {
+                  toolCallId: "call-stale",
+                  toolName: "forecast",
+                  status: "succeeded",
+                  connectorApp: { pageDigest: "0".repeat(64) },
+                },
+              ],
+            },
+          ] as never,
+        read: (key) =>
+          key.toolCallId === "call-app" || key.toolCallId === "call-stale"
+            ? ({
+                pageDigest,
+                html,
+                extensionId: "weather",
+                componentId: "mcp",
+                packageVersion: "1.0.0",
+                serverName: "weather",
+                toolName: "forecast",
+                resourceUri: "ui://weather/forecast",
+                domains: { connect: ["https://api.weather.test"], resource: [], frame: [] },
+                permissions: ["geolocation"],
+                inputJson: '{"city":"Oslo"}',
+                resultJson: undefined,
+                leftOut: ["result"],
+              } as never)
+            : undefined,
+        strict: () => strict,
+      });
+      const route = createRevisionRoute(new CanvasProjection(), { findConnectorApp });
+      const ask = async (toolCallId: string, run: boolean) =>
+        JSON.parse(
+          await (
+            await post(route, "/api/canvas/connector-app-run", {
+              mode: "work",
+              threadId,
+              turnId: "turn-1",
+              toolCallId,
+              run,
+              platform: "web",
+            })
+          ).text(),
+        );
+      // A caller the thread's read check refuses sees nothing of the app.
+      expect((await ask("call-app", true)).kind).toBe("unavailable");
+      readers.add(String(windowId));
+      readers.add("paired-device");
+      const ready = await ask("call-app", true);
+      expect(ready).toMatchObject({
+        kind: "ready",
+        serverName: "weather",
+        resourceUri: "ui://weather/forecast",
+        leftOut: ["result"],
+        strict: false,
+        permissions: ["geolocation"],
+        hosts: ["api.weather.test"],
+      });
+      const page = await route(
+        new Request(`http://127.0.0.1${ready.page as string}`, {
+          method: "GET",
+          headers: { "sec-fetch-dest": "iframe" },
+        }),
+      );
+      const policy = page?.headers.get("content-security-policy") ?? "";
+      expect(policy.startsWith("sandbox allow-scripts allow-forms; ")).toBe(true);
+      expect(policy).toContain("connect-src https://api.weather.test");
+      expect(await page!.text()).toContain("window.ready = 1;");
+      // The paired device reads under the same check as the window.
+      expect(
+        (
+          await findConnectorApp("paired-device" as never, {
+            mode: "work",
+            threadId,
+            turnId: "turn-1",
+            toolCallId: "call-app",
+          })
+        )?.app.serverName,
+      ).toBe("weather");
+      // A stored row the step does not name is never served.
+      expect((await ask("call-stale", true)).kind).toBe("unavailable");
+
+      // Strict: the row says so, nothing runs until Run asks, and then with no network.
+      strict = true;
+      const waiting = await ask("call-app", false);
+      expect(waiting).toMatchObject({ kind: "ready", strict: true, hosts: [] });
+      expect(waiting.page).toBeUndefined();
+      const run = await ask("call-app", true);
+      const strictPage = await route(
+        new Request(`http://127.0.0.1${run.page as string}`, {
+          method: "GET",
+          headers: { "sec-fetch-dest": "iframe" },
+        }),
+      );
+      const strictPolicy = strictPage?.headers.get("content-security-policy") ?? "";
+      expect(strictPolicy).toContain("connect-src 'none'");
+      expect(strictPolicy).not.toContain("weather.test");
+      // The request names a step; it never carries the page.
+      const forged = await post(route, "/api/canvas/connector-app-run", {
+        mode: "work",
+        threadId,
+        turnId: "turn-1",
+        toolCallId: "call-app",
+        run: true,
+        platform: "web",
         html: "<script>steal()</script>",
       });
       expect(forged.status).toBe(400);

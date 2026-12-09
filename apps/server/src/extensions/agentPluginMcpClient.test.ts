@@ -63,6 +63,15 @@ describe("connector app tools", () => {
     expect(longAddress).toEqual({ name: "long-address" });
   });
 
+  it("tells the server this host draws a tool's app", async () => {
+    const { requests } = await connect(appTools);
+    expect(requests.find((request) => request.method === "initialize")?.params).toMatchObject({
+      capabilities: {
+        extensions: { "io.modelcontextprotocol/ui": { mimeTypes: ["text/html;profile=mcp-app"] } },
+      },
+    });
+  });
+
   it("offers a tool with no audience to both the model and its app", async () => {
     const { session } = await connect(appTools);
     expect(session.tools[1]).toEqual({

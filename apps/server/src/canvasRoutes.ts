@@ -1,4 +1,5 @@
 import { principalActsAsHostPerson } from "./clientPrincipal";
+import type { FoundConnectorApp } from "./connectorAppSource";
 import { eventActorForPrincipal } from "./principalEventActor";
 import { decodeCanvasDocumentRecipeCatalog } from "@octant/contracts/canvas-skill";
 import type { DesignSystemList } from "@octant/contracts/design-systems";
@@ -38,6 +39,10 @@ import {
   decodeCanvasDesignRunRequest,
   decodePublishedSnapshotRunOutcome,
   decodePublishedSnapshotRunRequest,
+  decodeConnectorAppRunOutcome,
+  decodeConnectorAppRunRequest,
+  type ConnectorAppRunOutcome,
+  type ConnectorAppRunRequest,
   type PublishedSnapshotRunOutcome,
   type PublishedSnapshotRunRequest,
   type ThreadPublishedSnapshot,
@@ -139,7 +144,11 @@ import {
   canvasDesignPagePath,
   canvasDesignPageRefusal,
   issueSharedDesignRun,
+  connectorAppDeclaredHosts,
+  connectorAppPagePolicy,
+  isConnectorAppRunGrant,
   renderCanvasDesignPage,
+  renderConnectorAppPage,
   type CanvasDesignRunTickets,
 } from "./canvas/canvasDesignPage";
 import type { CanvasNetworkAccessService } from "./canvas/canvasNetworkAccessService";
@@ -316,6 +325,14 @@ export interface CanvasRouteDependencies {
    * Project and no way to set one. Absent, a paired device reads no Canvas.
    */
   readonly threadReadAuthority?: ThreadReadAuthority;
+  /**
+   * Finds the app a connector call kept, for a caller that may open its
+   * thread, where the call's step carries its digest. Absent, no app runs.
+   */
+  readonly findConnectorApp?: (
+    windowId: WindowId,
+    request: ConnectorAppRunRequest,
+  ) => Promise<FoundConnectorApp | undefined>;
   readonly now?: () => number;
 }
 
@@ -384,6 +401,7 @@ export function createCanvasRouteHandler(dependencies: CanvasRouteDependencies) 
       route !== "design-run" &&
       route !== "video-ticket" &&
       route !== "published-snapshot-run" &&
+      route !== "connector-app-run" &&
       route !== "design-page" &&
       route !== "history" &&
       route !== "revise" &&
@@ -744,6 +762,19 @@ export function createCanvasRouteHandler(dependencies: CanvasRouteDependencies) 
           parsed,
         );
         return jsonResponse(decodePublishedSnapshotRunOutcome(outcome), 200, origin);
+      }
+
+      if (route === "connector-app-run" && request.method === "POST") {
+        const body = await readJson(request);
+        let parsed: ConnectorAppRunRequest;
+        try {
+          if (body.kind !== "ok") throw new Error("invalid");
+          parsed = decodeConnectorAppRunRequest(body.value);
+        } catch {
+          return failureResponse("Connector app request is invalid.", 400, origin);
+        }
+        const outcome = await issueConnectorAppRun(dependencies, authenticatedWindowId, parsed);
+        return jsonResponse(decodeConnectorAppRunOutcome(outcome), 200, origin);
       }
 
       // The design systems a Canvas may switch to: its own Project's. The host
@@ -3486,6 +3517,60 @@ async function issuePublishedSnapshotRun(
   return { kind: "ready", page: canvasDesignPagePath(ticket) };
 }
 
+/**
+ * A connector app's row facts and, when asked to run, a ticket for its page.
+ * The app is found under the thread's own read authority, for a local window
+ * or a paired device alike. Outside Strict it runs as soon as its page loads
+ * and reaches the domains it declared; in Strict it waits for Run and has no
+ * network, which the page's ticket and policy carry.
+ */
+async function issueConnectorAppRun(
+  dependencies: CanvasRouteDependencies,
+  windowId: WindowId,
+  input: ConnectorAppRunRequest,
+): Promise<ConnectorAppRunOutcome> {
+  const unavailable = (reason: string): ConnectorAppRunOutcome => ({ kind: "unavailable", reason });
+  const tickets = dependencies.designRunTickets;
+  const find = dependencies.findConnectorApp;
+  if (tickets === undefined || find === undefined) {
+    return unavailable("This host does not run connector apps.");
+  }
+  let found: FoundConnectorApp | undefined;
+  try {
+    found = await find(windowId, input);
+  } catch {
+    found = undefined;
+  }
+  if (found === undefined) return unavailable("That app is not kept in this thread.");
+  const { app, strict } = found;
+  const page = input.run
+    ? canvasDesignPagePath(
+        tickets.issue({
+          kind: "connector-app",
+          html: app.html,
+          inputJson: app.inputJson,
+          resultJson: app.resultJson,
+          domains: app.domains,
+          permissions: app.permissions,
+          strict,
+          platform: input.platform,
+          ...(input.scheme === undefined ? {} : { scheme: input.scheme }),
+        }),
+      )
+    : undefined;
+  return {
+    kind: "ready",
+    serverName: app.serverName,
+    resourceUri: app.resourceUri,
+    pageBytes: Buffer.byteLength(app.html, "utf8"),
+    leftOut: app.leftOut,
+    strict,
+    permissions: app.permissions,
+    hosts: strict ? [] : connectorAppDeclaredHosts(app.domains),
+    ...(page === undefined ? {} : { page }),
+  };
+}
+
 /** The prototype a share access asked to run, when it asked for one. */
 function sharedDesignRunAsked(body: unknown): CanvasShareAccessRequest["runDesign"] {
   try {
@@ -3519,8 +3604,22 @@ async function serveDesignPage(
   // A browser names what it is loading; the page is only ever a frame.
   const destination = request.headers.get("sec-fetch-dest");
   if (destination !== null && destination !== "iframe") return refuse(403);
-  const grant = dependencies.designRunTickets?.redeem(ticket);
-  if (grant === undefined) return refuse(403);
+  const redeemed = dependencies.designRunTickets?.redeem(ticket);
+  if (redeemed === undefined) return refuse(403);
+  // A connector app's page is its own kind: served as its server wrote it,
+  // never through the design importer, under a policy of its own.
+  if (isConnectorAppRunGrant(redeemed)) {
+    const rendered = renderConnectorAppPage(redeemed);
+    return new Response(rendered.html, {
+      status: 200,
+      headers: canvasDesignPageHeaders(
+        "text/html; charset=utf-8",
+        undefined,
+        connectorAppPagePolicy(redeemed.strict ? undefined : redeemed.domains),
+      ),
+    });
+  }
+  const grant = redeemed;
   const assets =
     grant.sharedAssets ??
     ((grant.block.assets ?? []).length === 0 ||
