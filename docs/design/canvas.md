@@ -2150,8 +2150,13 @@ in them ends the element. The adapter makes the page its own `window.parent`,
 reads every JSON-RPC message the app posts before the app's listeners can,
 answers `ui/initialize` with the theme, the inline and full-screen display
 modes, the frame's width, the platform and the locale, delivers the input and
-result (none for a part left out), and answers every request not built yet
-"not supported". Its policy is the running policy with
+result (none for a part left out), passes the app's `tools/call` on as an
+`app-call` message on the bridge channel (`{ id, payload }`, payload at most
+512 KiB) and answers it with the surface's `app-result` (`{ id, payload }`, at
+most 2 MiB), with at most 16 calls waiting per page and the 17th answered
+`too-many-at-once`, and answers every other request not built yet "not
+supported". The host decides each call
+([Connectors: connector apps](connectors.md#connector-apps)). Its policy is the running policy with
 `sandbox allow-scripts allow-forms`, the declared resource origins added to
 `script-src`, `style-src`, `img-src`, `font-src` and `media-src`, the connect
 origins as `connect-src`, and `blob:` and the frame origins as `frame-src`;
