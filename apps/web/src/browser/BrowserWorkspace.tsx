@@ -3218,6 +3218,10 @@ function snapshotRevision(snapshot: BrowserAutomationSnapshot | undefined): stri
     snapshot.evidence.length,
     snapshot.failure?.category,
     snapshot.failure?.message,
+    snapshot.recording?.by,
+    snapshot.recording?.startedAt,
+    snapshot.recording?.ended?.at,
+    snapshot.recording?.ended?.reason,
   ]);
 }
 

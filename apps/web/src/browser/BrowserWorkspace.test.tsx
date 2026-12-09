@@ -1745,6 +1745,33 @@ describe("BrowserWorkspace", () => {
       );
     });
 
+    it("shows a running recording as ended once a later read says it stopped, though the page stayed the same", async () => {
+      const startedAt = new Date(Date.now() - 5_000).toISOString();
+      const sameObservation = observation();
+      let ended = false;
+      const answer = () =>
+        ({
+          status: "running",
+          threadId,
+          context: { ...context, presentation: "headless" },
+          observation: sameObservation,
+          evidence: [],
+          recording: {
+            by: "person",
+            startedAt,
+            ...(ended ? { ended: { at: startedAt, reason: "viewport-changed" } } : {}),
+          },
+        }) as any;
+      const browser = withContext(vi.fn(async () => answer()));
+      vi.mocked(browser.inspectThread).mockImplementation(async () => answer());
+      render(<BrowserWorkspace client={browser} tab={tab} />);
+      expect(await screen.findByRole("button", { name: "Stop recording" })).toBeVisible();
+      ended = true;
+      expect(
+        await screen.findByRole("button", { name: "Save recording" }, { timeout: 3_000 }),
+      ).toHaveAttribute("title", "Recording ended at 0:00: the page changed size. Save recording");
+    });
+
     it("is absent when the client cannot keep a capture", async () => {
       render(<BrowserWorkspace client={withContext()} tab={tab} />);
       expect(await screen.findByRole("button", { name: "More Browser actions" })).toBeVisible();
