@@ -350,6 +350,60 @@ describe("GithubReadToolService", () => {
     expect(read).toHaveBeenCalledTimes(1);
   });
 
+  it("does not give a second login on an Enterprise host the first login's cached issues", async () => {
+    const enterprise = "github.acme.example";
+    let reads = 0;
+    const port = new GhRepositoryCataloguePort({
+      inheritedEnvironment: {},
+      command: {
+        run: async () => {
+          reads += 1;
+          return {
+            exitCode: 0,
+            stdout: JSON.stringify([
+              {
+                number: reads,
+                title: `Read ${reads}`,
+                state: "open",
+                user: { login: "mona" },
+                updated_at: "2026-12-01T10:00:00Z",
+                html_url: `https://${enterprise}/octant/octant/issues/${reads}`,
+              },
+            ]),
+          };
+        },
+      },
+    });
+    const signedOut: GithubAuthenticationSnapshot = { state: "unauthorized", capabilities: [] };
+    let login = "mona";
+    const catalogue = new GithubCatalogueService({
+      port,
+      snapshot: async () => signedOut,
+      hostProfile: async (host) => ({ host, login, active: true }),
+    });
+    const service = new GithubReadToolService({
+      catalogue,
+      snapshot: async () => signedOut,
+      ingestion: defaultIngestion,
+    });
+    service.bindProjectHost(async () => ({ status: "host", host: enterprise }));
+    const toolSet = service.createToolSet({
+      windowId: "window-1" as never,
+      thread,
+      readThread: () => thread,
+    });
+
+    const first = await execute(toolSet, { operation: "issues" });
+    const again = await execute(toolSet, { operation: "issues" });
+    login = "hubot";
+    const switched = await execute(toolSet, { operation: "issues" });
+
+    expect(first).toMatchObject({ result: { page: { rows: [{ number: 1 }] } } });
+    expect(again).toMatchObject({ result: { page: { rows: [{ number: 1 }] } } });
+    expect(switched).toMatchObject({ result: { page: { rows: [{ number: 2 }] } } });
+    expect(reads).toBe(2);
+  });
+
   it("reads and searches issues on the Project's Enterprise host and no other", async () => {
     const enterprise = "github.acme.example";
     const calls: { args: readonly string[]; host: string | undefined }[] = [];

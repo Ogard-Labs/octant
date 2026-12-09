@@ -292,11 +292,18 @@ export class GithubCatalogueService {
     }
     const profileHost = resolvedProfile?.host.toLowerCase();
     const isPrimaryHost = profileHost === undefined || profileHost === "github.com";
-    const hostKey = isPrimaryHost ? "github-catalogue" : `github-catalogue:${profileHost}`;
+    // github.com's answers are dropped when its account changes (see
+    // #observeSnapshot). Another host's read never passes through that check,
+    // so its answers and its rate-limit hold are kept per login: after
+    // `gh auth switch` on that host, the new login must not see the old one's.
+    const profileLogin = resolvedProfile?.login.toLowerCase();
+    const hostKey = isPrimaryHost
+      ? "github-catalogue"
+      : `github-catalogue:${profileHost}:${profileLogin}`;
     const cacheKey = JSON.stringify({
       ...request,
       refresh: undefined,
-      ...(isPrimaryHost ? {} : { host: profileHost }),
+      ...(isPrimaryHost ? {} : { host: profileHost, login: profileLogin }),
     });
     const refresh = request.kind === "repositories" && request.refresh === true;
     if (!refresh) {
