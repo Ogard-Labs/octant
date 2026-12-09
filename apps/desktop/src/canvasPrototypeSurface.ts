@@ -776,6 +776,7 @@ export function createCanvasPrototypeSurface(options: CanvasPrototypeSurfaceOpti
 export type CanvasPrototypeSurface = ReturnType<typeof createCanvasPrototypeSurface>;
 
 const HOSTS_UNCHECKED = "Octant could not check the app's declared hosts, so it does not run.";
+const OWNER_GONE = "The window that asked for the prototype is gone.";
 
 type RoutedSurface =
   | { readonly kind: "routed"; readonly surface: CanvasPrototypeSurface }
@@ -825,7 +826,26 @@ export function createCanvasPrototypeSurfaces(options: {
   const judged = new Map<string, Promise<RoutedSurface>>();
   // The surface each set's judgement made, once it has made one.
   const routed = new Map<string, CanvasPrototypeSurface>();
+  // Prepares still waiting on each set's judgement. A surface one of them is
+  // about to prepare is not forgotten as idle under it.
+  const awaiting = new Map<string, number>();
+  // How many times each window's page went, and how many times every host was
+  // stopped. Judging declared hosts takes a lookup, and a window that reloads
+  // or closes meanwhile, or an app that stops its hosts, has already run its
+  // cleanup over the surfaces made so far: a host started for it afterwards
+  // would run, unowned, until the app quits.
+  const departures = new Map<number, number>();
+  let lifetime = 0;
   const all = () => [...made];
+  /** Forgets every routed surface whose host has stopped and that no prepare waits on. */
+  const forgetIdle = () => {
+    for (const [key, surface] of routed) {
+      if (!surface.idle() || (awaiting.get(key) ?? 0) > 0) continue;
+      routed.delete(key);
+      judged.delete(key);
+      made.delete(surface);
+    }
+  };
   const surfaceFor = (routes: ReadonlyArray<CanvasPrototypeRoute>) => {
     const surface = options.surfaceFor(routes);
     made.add(surface);
@@ -837,6 +857,7 @@ export function createCanvasPrototypeSurfaces(options: {
     if (known?.idle() === true) {
       judged.delete(key);
       routed.delete(key);
+      made.delete(known);
     }
     const judging = judged.get(key);
     if (judging !== undefined) return judging;
@@ -887,7 +908,22 @@ export function createCanvasPrototypeSurfaces(options: {
         noRoute ??= surfaceFor([]);
         return await noRoute.prepare(owner);
       }
-      const outcome = await routedFor(hosts);
+      const key = routesKey(hosts);
+      const departuresAsked = departures.get(owner.id) ?? 0;
+      const lifetimeAsked = lifetime;
+      awaiting.set(key, (awaiting.get(key) ?? 0) + 1);
+      let outcome: RoutedSurface;
+      try {
+        outcome = await routedFor(hosts);
+      } finally {
+        const left = (awaiting.get(key) ?? 1) - 1;
+        if (left === 0) awaiting.delete(key);
+        else awaiting.set(key, left);
+      }
+      if ((departures.get(owner.id) ?? 0) !== departuresAsked || lifetime !== lifetimeAsked) {
+        forgetIdle();
+        return { status: "unavailable", reason: OWNER_GONE };
+      }
       if (outcome.kind === "refused") return { status: "unavailable", reason: outcome.reason };
       return await outcome.surface.prepare(owner);
     },
@@ -925,11 +961,17 @@ export function createCanvasPrototypeSurfaces(options: {
     close: (owner: CanvasPrototypeOwner, surfaceId: unknown): void => {
       for (const surface of all()) surface.close(owner, surfaceId);
     },
-    closeOwnedBy: (ownerId: number) =>
-      settled(all().map((surface) => surface.closeOwnedBy(ownerId))),
+    closeOwnedBy: async (ownerId: number) => {
+      departures.set(ownerId, (departures.get(ownerId) ?? 0) + 1);
+      const outcome = await settled(all().map((surface) => surface.closeOwnedBy(ownerId)));
+      forgetIdle();
+      return outcome;
+    },
     /** Stops every prototype host, as the app quits. */
     stop: async (): Promise<NativeHelperStopOutcome> => {
+      lifetime += 1;
       const results = await Promise.all(all().map((surface) => surface.stop()));
+      forgetIdle();
       return results.find((outcome) => outcome.status === "failed") ?? { status: "stopped" };
     },
   });

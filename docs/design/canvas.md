@@ -2320,7 +2320,10 @@ answers every name with not-found among them:
   hosts, so only they go direct. The pins are that host process's identity
   and last as long as it runs: pages that declared the same hosts open in it
   under the same pins, and once it has stopped the next page judges the hosts
-  afresh. Before it is ready the host reads back that a `.invalid` name and a
+  afresh. A window that closes, reloads, or loses its renderer while its
+  hosts are being judged, or an app that stops its hosts meanwhile, gets no
+  host from that judgement: none is started for a page that is gone, so none
+  runs unowned until the app quits. Before it is ready the host reads back that a `.invalid` name and a
   loopback address go to the dead proxy, that each declared host goes
   `DIRECT` and resolves to its pin and nothing else, and that `localhost` does
   not resolve. The main process and that host each admit only plain lowercase

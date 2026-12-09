@@ -425,6 +425,98 @@ describe("a connector app's page", () => {
     ]);
   });
 
+  it("a host still being prepared when its window goes away is never started or kept", async () => {
+    const launched: Array<ReturnType<typeof fakeHost>> = [];
+    const pinning: Array<PromiseWithResolvers<void>> = [];
+    const made = createCanvasPrototypeSurfaces({
+      pin: async (hosts) => {
+        const judging = Promise.withResolvers<void>();
+        pinning.push(judging);
+        await judging.promise;
+        return pinConnectorAppHosts(hosts, {
+          lookup: async (host) => publicAnswers[host] ?? [],
+          reserved: () => ({ addresses: [], hosts: [] }),
+        });
+      },
+      surfaceFor: (routes) =>
+        createCanvasPrototypeSurface({
+          routes,
+          launchHost: () => {
+            const host = fakeHost();
+            launched.push(host);
+            queueMicrotask(() => host.emit({ kind: "ready" }));
+            return host.connection;
+          },
+          serverUrl: () => server,
+          fetch: vi.fn<typeof fetch>(async () => new Response("page")),
+          platform: "darwin",
+          readyTimeoutMs: 50,
+        }),
+    });
+    const window = owner(7).port;
+
+    // The window reloads while its declared hosts are being judged.
+    const reloaded = made.prepare(window, { connectorAppHosts: declared });
+    await vi.waitFor(() => expect(pinning).toHaveLength(1));
+    await made.closeOwnedBy(window.id);
+    pinning[0]?.resolve();
+    await expect(reloaded).resolves.toMatchObject({ status: "unavailable" });
+
+    // The app stops every host while a window's declared hosts are being judged.
+    const stopped = made.prepare(owner(8).port, { connectorAppHosts: declared });
+    await vi.waitFor(() => expect(pinning).toHaveLength(2));
+    await made.stop();
+    pinning[1]?.resolve();
+    await expect(stopped).resolves.toMatchObject({ status: "unavailable" });
+    expect(launched).toEqual([]);
+
+    // A window that stays is still prepared, in a host judged afresh.
+    const staying = made.prepare(window, { connectorAppHosts: declared });
+    await vi.waitFor(() => expect(pinning).toHaveLength(3));
+    pinning[2]?.resolve();
+    await expect(staying).resolves.toEqual({ status: "ready" });
+    expect(launched).toHaveLength(1);
+    await made.stop();
+    expect(launched[0]?.stop).toHaveBeenCalledOnce();
+  });
+
+  it("forgets a host once it has stopped, so stopping again reaches only hosts still made", async () => {
+    const stops: Array<ReturnType<typeof vi.fn>> = [];
+    const made = createCanvasPrototypeSurfaces({
+      pin: (hosts) =>
+        pinConnectorAppHosts(hosts, {
+          lookup: async (host) => publicAnswers[host] ?? [],
+          reserved: () => ({ addresses: [], hosts: [] }),
+        }),
+      surfaceFor: (routes) => {
+        const made = createCanvasPrototypeSurface({
+          routes,
+          launchHost: () => {
+            const host = fakeHost();
+            queueMicrotask(() => host.emit({ kind: "ready" }));
+            return host.connection;
+          },
+          serverUrl: () => server,
+          fetch: vi.fn<typeof fetch>(async () => new Response("page")),
+          platform: "darwin",
+          readyTimeoutMs: 50,
+        });
+        const stop = vi.fn(made.stop);
+        stops.push(stop);
+        return { ...made, stop };
+      },
+    });
+    for (let round = 0; round < 3; round += 1) {
+      await expect(made.prepare(preparer, { connectorAppHosts: declared })).resolves.toEqual({
+        status: "ready",
+      });
+      await made.closeOwnedBy(preparer.id);
+    }
+    expect(stops).toHaveLength(3);
+    await made.stop();
+    expect(stops.map((stop) => stop.mock.calls.length)).toEqual([0, 0, 0]);
+  });
+
   it("never lands in a host routing other hosts than it declared", async () => {
     const routed = createCanvasPrototypeSurface({
       routes: [{ host: "api.example.com", address: "93.184.215.14" }],
