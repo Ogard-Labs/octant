@@ -39,10 +39,12 @@ const decodeTimestamp = Schema.decodeUnknownSync(UtcTimestamp);
 export const BROWSER_PROFILE_AGGREGATE = "browser-profile";
 
 /** What a person is told when an import found nothing to import; no reason carries a site or a cookie. */
-const IMPORT_REFUSALS: Readonly<Record<CookieReadRefusal, string>> = {
+const IMPORT_REFUSALS: Readonly<Record<CookieReadRefusal | "full-disk-access-required", string>> = {
   "source-not-found": "That browser or profile is not on this Mac.",
   "keychain-refused":
     "macOS did not allow Octant to read the browser's cookie key, so nothing was imported.",
+  "full-disk-access-required":
+    "Safari cookies need Full Disk Access for Octant in macOS System Settings.",
   "source-unreadable": "Octant could not read that browser's cookies, so nothing was imported.",
 };
 
@@ -149,10 +151,7 @@ export class BrowserProfileService {
           );
     }
     if (command.kind === "import-sources") {
-      return decodeBrowserProfilesResult({
-        kind: "browser-cookie-sources",
-        sources: this.#options.cookieReader?.listSources() ?? [],
-      });
+      return this.#importSources(store);
     }
     if (command.kind === "import-cookies") {
       return this.#importCookies(
@@ -165,6 +164,36 @@ export class BrowserProfileService {
       );
     }
     return this.#clear(store, command.profile, command.scope, actor);
+  }
+
+  async #importSources(
+    store: NonNullable<BrowserRuntimePort["profiles"]>,
+  ): Promise<BrowserProfilesResult> {
+    let safariAccess: "available" | "full-disk-access-required" | "unavailable" = "unavailable";
+    if (store.safariCookieAccess !== undefined) {
+      try {
+        safariAccess = await store.safariCookieAccess();
+      } catch {
+        safariAccess = "unavailable";
+      }
+    }
+    const safariSource =
+      safariAccess === "unavailable"
+        ? []
+        : [
+            {
+              browser: "safari" as const,
+              label: "Safari",
+              profiles: [{ id: "default", label: "Default" }],
+              ...(safariAccess === "full-disk-access-required"
+                ? { access: "full-disk-access-required" as const }
+                : {}),
+            },
+          ];
+    return decodeBrowserProfilesResult({
+      kind: "browser-cookie-sources",
+      sources: [...safariSource, ...(this.#options.cookieReader?.listSources() ?? [])],
+    });
   }
 
   /**
@@ -187,6 +216,38 @@ export class BrowserProfileService {
       return refused("invalid", "Enter a website like example.com.");
     }
     const siteOnly = site !== undefined;
+    if (browser === "safari") {
+      if (sourceProfile !== "default" || store.importSafariCookies === undefined) {
+        return refused("source-not-found", IMPORT_REFUSALS["source-not-found"]);
+      }
+      let result: Awaited<ReturnType<NonNullable<typeof store.importSafariCookies>>>;
+      try {
+        result = await store.importSafariCookies(profile, site);
+      } catch {
+        return refused("profile-unavailable", "The cookies could not be added to this profile.");
+      }
+      if (result.status === "refused") {
+        return refused(result.reason, IMPORT_REFUSALS[result.reason]);
+      }
+      this.#journalImported(
+        profile,
+        browser,
+        sourceProfile,
+        result.imported,
+        result.skipped,
+        siteOnly,
+        actor,
+      );
+      return decodeBrowserProfilesResult({
+        kind: "browser-cookies-imported",
+        profile,
+        browser,
+        sourceProfile,
+        imported: result.imported,
+        skipped: result.skipped,
+        ...(siteOnly ? { siteOnly } : {}),
+      });
+    }
     const reader = this.#options.cookieReader;
     if (reader === undefined) {
       return refused("source-not-found", "This Mac has no other browser to import cookies from.");

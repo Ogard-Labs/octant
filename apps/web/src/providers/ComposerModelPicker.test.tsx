@@ -911,6 +911,16 @@ describe("ComposerModelPicker", () => {
 
   it("Mod+Shift+Down moves the open picker to the next provider and clears the search", async () => {
     const user = userEvent.setup();
+    const scrollIntoView = vi.fn();
+    const original = Object.getOwnPropertyDescriptor(Element.prototype, "scrollIntoView");
+    Object.defineProperty(Element.prototype, "scrollIntoView", {
+      configurable: true,
+      value: scrollIntoView,
+    });
+    onTestFinished(() => {
+      if (original === undefined) Reflect.deleteProperty(Element.prototype, "scrollIntoView");
+      else Object.defineProperty(Element.prototype, "scrollIntoView", original);
+    });
     render(<ComposerModelPicker groups={groups()} onSelect={vi.fn()} />);
 
     await user.click(screen.getByRole("button", { name: "Provider and model" }));
@@ -927,6 +937,11 @@ describe("ComposerModelPicker", () => {
       "true",
     );
     expect(within(menu).getByRole("option", { name: "Model Three" })).toBeVisible();
+    // The rail scrolls inside the picker, and the chord moves no focus, so the
+    // provider it lands on is brought into view.
+    expect(scrollIntoView.mock.contexts.at(-1)).toBe(
+      within(rail).getByRole("option", { name: "Remote Claude" }),
+    );
 
     // The last provider wraps to the first, never stopping at Favorites or Recent.
     await user.keyboard("{Meta>}{Shift>}{ArrowDown}{/Shift}{/Meta}");

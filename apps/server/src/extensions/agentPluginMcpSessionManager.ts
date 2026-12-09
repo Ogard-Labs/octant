@@ -792,14 +792,7 @@ export class AgentPluginMcpSessionManager {
     });
     const { thread, signal } = input;
     const found = [...this.#sessions].find(
-      ([key, candidate]) =>
-        candidate.extensionId === input.extensionId &&
-        candidate.componentId === input.componentId &&
-        candidate.version === input.version &&
-        candidate.digest === input.digest &&
-        String(candidate.scope.threadId) === String(thread.id) &&
-        String(candidate.scope.projectId ?? "") === String(thread.projectId ?? "") &&
-        this.#currentRecord(key, candidate),
+      ([key, candidate]) => appOwns(candidate, input) && this.#currentRecord(key, candidate),
     );
     if (found === undefined) return refused("connector-not-connected");
     const [sessionKey, record] = found;
@@ -875,7 +868,7 @@ export class AgentPluginMcpSessionManager {
       if (Buffer.byteLength(resultJson, "utf8") > CONNECTOR_APP_TOOL_RESULT_MAX_BYTES) {
         return refused("result-too-large");
       }
-      if (!this.#markAppCallResult(thread.id, result, resultJson, connectorSource)) {
+      if (!this.#markAppResult(thread.id, result, resultJson, connectorSource, "mcp-app-call")) {
         return refused("failed");
       }
       const isError =
@@ -906,15 +899,138 @@ export class AgentPluginMcpSessionManager {
   }
 
   /**
-   * An app call's result is outside content although the model never reads
-   * it: it is recorded as an ingestion and read by the Watcher, as a model's
-   * call's result is. False when the journal refused either mark.
+   * The package an app came from, while it is still enabled for the thread's
+   * scope at the version and digest the app ran under; a live session is not
+   * needed. An app's message and saves are asked under its package's name.
    */
-  #markAppCallResult(
+  appPackage(input: AppSessionMatch): { readonly packageId: string } | undefined {
+    const target = [...this.#desired.values()].find((candidate) => appOwns(candidate, input));
+    return target === undefined ? undefined : { packageId: target.packageId };
+  }
+
+  /**
+   * The connection an app's outside content is recorded under, as its call
+   * results and reads are, so a note names the connector that wrote it.
+   */
+  async appContentSource(
+    target: ConnectorAccessTarget,
+  ): Promise<ContentProvenance["connectorSource"]> {
+    return await this.#connectorResultSource?.(target);
+  }
+
+  /**
+   * Reads a resource of the app's own server through the live session of the
+   * thread's scope that runs the package the app came from, under the tool
+   * call timeout; the host never connects for an app and never asks. The
+   * whole `resources/read` result is bounded by `maxBytes`. With `mark` it
+   * is outside content the page reads, recorded as an ingestion and read by
+   * the Watcher; a file the person saves is read without one.
+   */
+  async readResourceForApp(
+    input: AppSessionMatch & {
+      readonly uri: string;
+      readonly maxBytes: number;
+      readonly mark: boolean;
+      readonly signal?: AbortSignal;
+    },
+  ): Promise<
+    | { readonly kind: "read"; readonly result: unknown; readonly resultJson: string }
+    | { readonly kind: "refused"; readonly reason: ConnectorAppToolCallRefusal }
+  > {
+    const refused = (reason: ConnectorAppToolCallRefusal) => ({ kind: "refused", reason }) as const;
+    const found = [...this.#sessions].find(
+      ([key, candidate]) => appOwns(candidate, input) && this.#currentRecord(key, candidate),
+    );
+    if (found === undefined) return refused("connector-not-connected");
+    const [sessionKey, record] = found;
+    // As for an app's tool call: a connection whose account changed or whose
+    // sign-in lapsed reads nothing until it is signed in again.
+    if (record.authentication !== undefined) {
+      const authentication = await record.authentication
+        .check()
+        .catch(() => "unavailable" as const);
+      if (authentication !== "unchanged") {
+        if (this.#currentRecord(sessionKey, record))
+          await this.invalidateAuthentication(record.extensionId, record.componentId);
+        return refused("connector-not-connected");
+      }
+    }
+    if (
+      (await this.#connectorCallsOff?.(record)) === true ||
+      !this.#currentRecord(sessionKey, record)
+    )
+      return refused("connector-not-connected");
+    this.#touchIdle(sessionKey);
+    const controller = new AbortController();
+    const onCallerAbort = () => controller.abort();
+    if (input.signal?.aborted) controller.abort();
+    else input.signal?.addEventListener("abort", onCallerAbort, { once: true });
+    let timedOut = false;
+    const timeout = setTimeout(() => {
+      timedOut = true;
+      controller.abort();
+    }, this.#toolCallTimeoutMs);
+    timeout.unref?.();
+    try {
+      const connectorSource = input.mark ? await this.#connectorResultSource?.(record) : undefined;
+      // Base64 takes four characters for three bytes, and JSON adds its envelope.
+      const result = await record.session.readResource(
+        input.uri,
+        Math.ceil((input.maxBytes * 4) / 3) + 64 * 1024,
+        controller.signal,
+      );
+      if (!this.#currentRecord(sessionKey, record)) return refused("failed");
+      const resultJson = JSON.stringify(result);
+      if (typeof resultJson !== "string") return refused("failed");
+      if (Buffer.byteLength(resultJson, "utf8") > input.maxBytes) {
+        return refused("result-too-large");
+      }
+      if (
+        input.mark &&
+        !this.#markAppResult(
+          input.thread.id,
+          result,
+          resultJson,
+          connectorSource,
+          "mcp-app-resource",
+        )
+      ) {
+        return refused("failed");
+      }
+      return { kind: "read", result, resultJson };
+    } catch (error) {
+      // As for an app's tool call, a refused sign-in is marked for a refresh
+      // so the connection asks to be signed in again rather than reconnecting.
+      if (error instanceof McpHttpStatusError && error.status === 401) {
+        const rejected = record.authentication?.rejected().catch(() => undefined);
+        await this.invalidateAuthentication(record.extensionId, record.componentId);
+        await rejected;
+        return refused("connector-not-connected");
+      }
+      // As for an app's tool call: a stopped read was cancelled alone, and
+      // only a server silent past the timeout retires the session.
+      if (timedOut && !(error instanceof McpJsonRpcError)) {
+        await this.#retireAborted(sessionKey, record);
+      }
+      return refused(timedOut ? "timed-out" : "failed");
+    } finally {
+      clearTimeout(timeout);
+      input.signal?.removeEventListener("abort", onCallerAbort);
+    }
+  }
+
+  /**
+   * An app's call result or resource read is outside content although the
+   * model never reads it: it is recorded as an ingestion and read by the
+   * Watcher, as a model's call's result is. False when the journal refused
+   * either mark.
+   */
+  #markAppResult(
     threadId: ExtensionToolThread["id"],
     result: unknown,
     body: string,
     connectorSource: ContentProvenance["connectorSource"],
+    sourceLabel: "mcp-app-call" | "mcp-app-resource",
   ): boolean {
     const record = this.#recordExternalContentIngestion;
     if (record === undefined) return false;
@@ -926,10 +1042,10 @@ export class AgentPluginMcpSessionManager {
         threadId,
         provenance: {
           origin: "tool-result",
-          sourceLabel: "mcp-app-call",
+          sourceLabel,
           ...(connectorSource === undefined ? {} : { connectorSource }),
         },
-        contentReference: `mcp-app-call-${digest}`,
+        contentReference: `${sourceLabel}-${digest}`,
         correlationId: this.#uuid(),
         authorized: true,
       });
@@ -1691,6 +1807,27 @@ export class AgentPluginMcpSessionManager {
       ),
     );
   }
+}
+
+/** The package, version and thread scope a kept app came from. */
+interface AppSessionMatch {
+  readonly thread: ExtensionToolThread;
+  readonly extensionId: string;
+  readonly componentId: string;
+  readonly version: string;
+  readonly digest: string;
+}
+
+/** Whether a session or its target runs the package an app came from, for its thread. */
+function appOwns(candidate: AgentPluginMcpSessionKey, app: AppSessionMatch): boolean {
+  return (
+    candidate.extensionId === app.extensionId &&
+    candidate.componentId === app.componentId &&
+    candidate.version === app.version &&
+    candidate.digest === app.digest &&
+    String(candidate.scope.threadId) === String(app.thread.id) &&
+    String(candidate.scope.projectId ?? "") === String(app.thread.projectId ?? "")
+  );
 }
 
 /** Who a listed tool is offered to; a tool that names no audience is offered to both. */

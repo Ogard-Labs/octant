@@ -530,12 +530,109 @@ with the call and draws it under the tool row
   as a model call does. Its result is outside content: it records an
   ingestion (`sourceLabel: "mcp-app-call"`) and the Watcher reads it; a
   refused ingestion answers `failed` although the call ran.
-
-Not built yet:
-
-- **Requests.** An app's other requests (posting to the thread, a note for
-  the model, opening a link, saving a file, reading its server's resources,
-  full screen) are answered "not supported".
+- **An app's other requests.** The adapter turns the app's `resources/read`,
+  `ui/message`, `ui/update-model-context`, `ui/download-file`, `ui/open-link`
+  and `ui/request-display-mode` into an `app-call` whose payload is
+  `{ request }`, a read, message, note, save, link or display-mode request,
+  under the same 512 KiB, 2 MiB and 16-waiting bounds. The page is told it may
+  read its server's resources, open links, save files, post a message and
+  leave a note. The surface answers a link and a display mode itself and asks
+  the host for the rest with `POST /api/extensions/app-requests`
+  `{ mode, threadId, turnId, toolCallId, request }`, which the gateway
+  forwards as it forwards an app's tool call and which, like it, carries no
+  catalogued remote action, so only a device paired at Full reaches it. The
+  host first checks the caller and the kept app as it does for a tool call
+  (`not-allowed`, `app-unavailable`). No answer is ever remembered, and no request connects,
+  signs in, or reaches another server.
+  - **Read a resource.** Any address on the app's own server, through a live
+    session of the same package version and digest
+    (`connector-not-connected` otherwise), inside the tool call timeout, at
+    most 2 MiB (`result-too-large`). It never asks: it reads what the server
+    already serves the app. The result goes back to the page, never to the
+    model, and records an ingestion (`sourceLabel: "mcp-app-resource"`) the
+    Watcher reads, so the thread is marked as holding outside content. A
+    stopped read is cancelled as a stopped tool call is, keeping the session.
+  - **Post a message.** Asks every time on a card that shows the whole text
+    and offers only **Allow once** and **Decline**; on allow the host sends it
+    as the person's message to the thread, as the composer does. Text only, at
+    most 16 KiB (`too-large`); empty is `input-invalid`, and a send the thread
+    refuses, as it would refuse the composer's, answers `not-now`. The ask and
+    its bound protect "Authority is checked on the host before any side
+    effect": the page's script can click for itself, a message starts a turn,
+    and the card shows the whole text, so the person allows exactly what is
+    sent.
+  - **Leave a note for the model.** Never asks; it reaches the model only as
+    outside content, which the person's own guardrails already govern. Text
+    only (structured content is kept as its JSON text), at most 16 KiB
+    (`too-large`). Each call keeps one note: the next replaces it and an empty
+    one removes it. As for a message or a save, a note from an app whose
+    package is no longer enabled for the thread is refused
+    (`connector-not-connected`), under "Authority is checked on the host
+    before any side effect": a connector the person disabled or removed
+    writes nothing into the thread. The note is kept in the host's store
+    ([Thread data: connector apps](thread-data.md#connector-apps)), records an
+    ingestion (`sourceLabel: "mcp-app-note"`) under the connection it came
+    from, as the app's call results and reads do, before it is kept, and every
+    later turn of the thread, on a Chat branch or Code fork too, sends the
+    thread's notes as one context block framed as outside content, the apps'
+    words and not the person's, newest first and at most 64 KiB of them
+    together: past that the oldest notes are left out of the turn, though
+    they stay kept. A note from a connection whose agent access the person
+    turned Off, or whose connector is disabled or uninstalled, is not sent
+    while it stays so. Both bounds keep what every later turn sends
+    unseen small, under "a spend ceiling the person set holds at every
+    level"; the total holds four of the largest notes.
+  - **Save files.** Asks every time on a card naming each file and the
+    server, with only **Allow once** and **Decline**, under "Authority is
+    checked on the host before any side effect": saving writes to the
+    person's disk. At most 8 files, so the card names every file the person
+    allows, under the same hard line. Each is either bytes the page sent (so
+    at most the 512 KiB call) or a resource on the app's own server, read
+    only after the person allows it and at most 25 MiB. That bound is the
+    maintainer's, set with this save rule; it keeps each file whole in the
+    host's memory and protects no hard line. A file's name keeps only its
+    last path part, without control or text-direction characters, leading
+    dots and spaces, or trailing dots and spaces, at most 255 UTF-16 units
+    without splitting a character, and a Windows device name (`CON`, `LPT1`,
+    with or without an extension) gets a leading `_`; a name left empty is
+    `download`. So the card names the file as it is saved. The host returns the bytes; nothing is journaled. The browser and the desktop save through the
+    platform's own download in the app's window; an iPhone hands each file
+    to the share sheet from a cache file it deletes afterwards, and Android
+    asks for a folder in the system's own picker and writes the files
+    there. One save holds at most 25 MiB across all its files: the host
+    holds every file of a save at once, base64-encoded in one answer, and
+    without a total eight files of 25 MiB would be buffered together. Like
+    the per-file bound it is a memory bound on the host and protects no hard
+    line; it equals one largest file, so any file the per-file bound allows
+    still saves alone. A paired device receives at most the gateway's 8 MiB
+    answer, so over the gateway a save above about 6 MiB cannot reach it.
+    Both are refused with `too-large`: before the ask when the page sent the
+    bytes, and for a server's file after it is read and before the answer is
+    built, each read bounded by what is left of the save.
+  - **Open a link.** Only `http:` and `https:` addresses without credentials
+    (`input-invalid` otherwise), and only while a click in the app is current
+    (within 5 seconds, with the frame focused in a browser; a touch within 5
+    seconds on the phone), else `not-now`, under "nothing leaves unless the
+    person sent it": the app cannot send the person to an address on its own.
+    One click or touch opens at most one link: the browser's `window.open`
+    uses up the click's activation, and the desktop and the phone spend the
+    click or touch when they grant a link. On the phone a touch that moves
+    more than a tap's 10 points is a scroll and opens nothing; a scroll the
+    system takes over before the view sees the finger move still counts as
+    one touch.
+    The desktop opens it in the default browser, the browser in a new tab with
+    `noopener,noreferrer`, the phone with the system's link handling. It never
+    asks.
+  - **Full screen.** Granted only right after a click, while no approval card
+    waits and no other app is full screen; otherwise the app stays inline.
+    Any card that appears, **Escape** (in a browser the app's page holds the
+    keyboard, so the host's adapter in the page asks to return inline), focus
+    leaving the app, **Stop** or the **Exit full screen** control returns it
+    inline, so an app can never cover
+    a card that asks, under "Authority is checked on the host before any side
+    effect". The phone shows apps inline only and offers no full screen.
+    Picture-in-picture is answered inline. The page is not told when it
+    returns inline.
 
 ## Connectors and user-added MCP servers
 

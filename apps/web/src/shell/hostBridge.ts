@@ -834,6 +834,12 @@ export interface OctantHostBridge
   readonly listCaptureWindows?: () => Promise<CaptureWindowList>;
   readonly requestCaptureWindowPermission?: () => Promise<CaptureWindowPermissionOutcome>;
   readonly captureWindow?: (windowId: string) => Promise<CaptureWindowResult>;
+  /**
+   * Optional macOS helpers for Safari cookie import: opens System Settings at
+   * Full Disk Access and reveals the Octant `.app` bundle in Finder.
+   */
+  readonly openFullDiskAccessSettings?: () => Promise<void>;
+  readonly revealAppInFinder?: () => Promise<void>;
   readonly setProviderCredential: (providerInstanceId: string, credential: string) => Promise<void>;
   readonly listProviderApiKeys: (
     providerInstanceId: string,

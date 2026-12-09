@@ -204,7 +204,12 @@ export function ExtensionToolApprovalCard(props: ExtensionToolApprovalCardProps)
         testID="mobile-extension-tool-approval"
       >
         <Text style={[mobileTypography.body, { color: colors.textPrimary }]}>
-          {googleApproval?.title ?? `Allow ${pending.mcpToolName}?`}
+          {googleApproval?.title ??
+            (pending.appAsks === "message"
+              ? "Send the app's message as yours?"
+              : pending.appAsks === "save-files"
+                ? "Save the app's files?"
+                : `Allow ${pending.mcpToolName}?`)}
         </Text>
         <Text style={[mobileTypography.caption, { color: colors.textSecondary }]}>
           {googleApproval === undefined

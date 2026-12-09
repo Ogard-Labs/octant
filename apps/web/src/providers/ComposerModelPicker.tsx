@@ -393,15 +393,21 @@ export function ComposerModelPicker(props: ComposerModelPickerProps) {
   useEffect(() => {
     if (!open || !focusReasoning) return;
     const frame = requestAnimationFrame(() => {
-      const segments = reasoningElement.current;
-      const target =
-        segments?.querySelector<HTMLElement>('[aria-pressed="true"]') ??
-        segments?.querySelector<HTMLElement>("button");
-      target?.focus();
+      reasoningElement.current?.querySelector<HTMLElement>("button")?.focus();
       setFocusReasoning(false);
     });
     return () => cancelAnimationFrame(frame);
   }, [open, focusReasoning]);
+  // The rail scrolls inside the picker, and stepping providers from the
+  // keyboard moves its choice without moving focus: a provider under the
+  // rail's fold was chosen out of sight.
+  useEffect(() => {
+    if (!open) return;
+    searchElement.current
+      ?.closest('[role="dialog"]')
+      ?.querySelector<HTMLElement>('.composer-model-picker__rail [aria-selected="true"]')
+      ?.scrollIntoView?.({ block: "nearest" });
+  }, [open, activeRailId]);
 
   chordTarget.current = NO_CHORD_TARGET;
 

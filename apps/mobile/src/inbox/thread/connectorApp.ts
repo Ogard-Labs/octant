@@ -1,9 +1,12 @@
 import type { MobileRemoteTransport } from "@octant/client-runtime";
 import { decodeHostAnswer } from "@octant/contracts";
-import type { ConnectorAppCall } from "@octant/client-runtime/connector-app-calls";
+import type { ConnectorAppToolCall } from "@octant/client-runtime/connector-app-calls";
 import {
+  ConnectorAppHostOutcome,
   ConnectorAppRunOutcome,
   ConnectorAppToolCallOutcome,
+  type ConnectorAppHostAsk,
+  type ConnectorAppHostRequest,
   type ConnectorAppPermission,
   type ConnectorAppRunRequest,
   type ConnectorAppToolCallRequest,
@@ -71,7 +74,7 @@ export async function askForConnectorApp(
 export async function askForConnectorAppCall(
   turn: ConnectorAppTurn,
   toolCallId: string,
-  call: ConnectorAppCall,
+  call: ConnectorAppToolCall,
   signal: AbortSignal,
 ): Promise<ConnectorAppToolCallOutcome> {
   const request: ConnectorAppToolCallRequest = {
@@ -91,6 +94,38 @@ export async function askForConnectorAppCall(
     });
     if (!response.ok) return { kind: "refused", reason: "failed" };
     return decodeHostAnswer(ConnectorAppToolCallOutcome)(await response.json());
+  } catch {
+    return { kind: "refused", reason: "failed" };
+  }
+}
+
+/**
+ * Asks the computer for one of the app's other requests: a read of its
+ * server, a note, a message or a save, under the same checks and asks as on
+ * the computer. A computer that cannot be reached is a refusal.
+ */
+export async function askForConnectorAppRequest(
+  turn: ConnectorAppTurn,
+  toolCallId: string,
+  ask: ConnectorAppHostAsk,
+  signal: AbortSignal,
+): Promise<ConnectorAppHostOutcome> {
+  const request: ConnectorAppHostRequest = {
+    mode: turn.mode,
+    threadId: turn.threadId,
+    turnId: turn.turnId,
+    toolCallId,
+    request: ask,
+  };
+  try {
+    const response = await turn.transport.authenticatedFetch({
+      method: "POST",
+      path: "/api/extensions/app-requests",
+      body: JSON.stringify(request),
+      signal,
+    });
+    if (!response.ok) return { kind: "refused", reason: "failed" };
+    return decodeHostAnswer(ConnectorAppHostOutcome)(await response.json());
   } catch {
     return { kind: "refused", reason: "failed" };
   }

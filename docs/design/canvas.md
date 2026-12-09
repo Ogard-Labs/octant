@@ -2154,7 +2154,15 @@ result (none for a part left out), passes the app's `tools/call` on as an
 `app-call` message on the bridge channel (`{ id, payload }`, payload at most
 512 KiB) and answers it with the surface's `app-result` (`{ id, payload }`, at
 most 2 MiB), with at most 16 calls waiting per page and the 17th answered
-`too-many-at-once`, and answers every other request not built yet "not
+`too-many-at-once`. On the same channel and bounds it passes the app's other
+requests as `{ request }` payloads of six kinds: `read-resource` (from
+`resources/read`), `message` (`ui/message`), `note`
+(`ui/update-model-context`, structured content as its JSON text),
+`save-files` (`ui/download-file`, embedded text or bytes or a resource
+address per file), `open-link` (`ui/open-link`) and `display-mode`
+(`ui/request-display-mode`); its `ui/initialize` names the matching host
+capabilities, and offers only the inline mode on the phone. The wire method
+names stop at the adapter. It answers every other request "not
 supported". The host decides each call
 ([Connectors: connector apps](connectors.md#connector-apps)). Its policy is the running policy with
 `sandbox allow-scripts allow-forms`, the declared resource origins added to

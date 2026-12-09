@@ -760,6 +760,7 @@ export function startOctantServer(
     const {
       agentPluginMcpSessionManager,
       connectorHistory,
+      connectorAppNoteOff,
       bindCodeToolHost,
       githubRoutineEventSources,
       chatAttachmentStore,
@@ -1382,6 +1383,7 @@ export function startOctantServer(
       playbookService,
       projectHooks,
       connectorHistory,
+      connectorAppNoteOff,
       threadFollowUpSuggestions,
       isPairedDeviceSessionCurrent,
       narrationForTurn,
@@ -1654,6 +1656,7 @@ export function startOctantServer(
       workspacePresetRoutes,
     } = yield* wireChat({
       connectorHistory,
+      connectorAppNoteOff,
       gitObservationPort,
       hubActScopeSlot,
       projectService,
@@ -1948,6 +1951,7 @@ export function startOctantServer(
         }),
       projectHooks,
       connectorHistory,
+      connectorAppNoteOff,
       threadFollowUpSuggestions,
       threadUnfinishedWork,
       threadUnfinishedWorkHost,
@@ -2071,6 +2075,9 @@ export function startOctantServer(
       threadsWaitingSince: (threadIds) =>
         threadWaitsService?.threadsWaitingSince("work", threadIds) ?? new Map(),
     });
+    // An app's message is sent as the composer sends it, once the person allowed it.
+    connectorAppReads.sendMessage = sendThreadTurn;
+
     workThreadReadsSlot.current = workThreadReads;
     threadQueueSlot.current = {
       read: (targetWindowId, scope) => threadMessageQueue.read(targetWindowId, scope),

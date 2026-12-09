@@ -63,6 +63,8 @@ import { DesignSystemList } from "@octant/contracts/design-systems";
 import type {
   ConnectorAppRunOutcome,
   ConnectorAppRunRequest,
+  ConnectorAppHostOutcome,
+  ConnectorAppHostRequest,
   ConnectorAppToolCallOutcome,
   ConnectorAppToolCallRequest,
 } from "@octant/contracts/connector-apps";
@@ -177,6 +179,15 @@ export interface CanvasClient {
     input: ConnectorAppToolCallRequest,
     signal: AbortSignal,
   ): Promise<ConnectorAppToolCallOutcome>;
+  /**
+   * Asks the host for a connector app page's other request: a read of its
+   * server, a note, a message or a save. A message or a save waits while the
+   * host asks a person; aborting withdraws the ask.
+   */
+  askConnectorApp?(
+    input: ConnectorAppHostRequest,
+    signal: AbortSignal,
+  ): Promise<ConnectorAppHostOutcome>;
   /** Lists bundled offline fonts and curated/cached Google Fonts on the host. */
   listDesignFonts?(): Promise<CanvasDesignFontCatalogOutcome>;
   /** Downloads (or returns cached) WOFF2 faces for a Google Font on the host. */
@@ -498,6 +509,21 @@ export function createCanvasClient(
           signal,
         },
         decodeHostAnswer(ConnectorAppToolCallOutcome),
+      );
+    },
+    async askConnectorApp(input, signal) {
+      const { ConnectorAppHostOutcome } = await import("@octant/contracts/connector-apps");
+      return await request(
+        options.fetch,
+        new URL("/api/extensions/app-requests", options.baseUrl).toString(),
+        {
+          method: "POST",
+          headers: { ...headers, "content-type": "application/json" },
+          cache: "no-store",
+          body: JSON.stringify(input),
+          signal,
+        },
+        decodeHostAnswer(ConnectorAppHostOutcome),
       );
     },
     async runPublishedSnapshot(input) {

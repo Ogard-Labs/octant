@@ -13,6 +13,11 @@ import {
   type StoredBrowserProfile,
 } from "@octant/contracts";
 import { browserProfilePartition, storedBrowserProfileOfPartitionFolder } from "@octant/domain";
+import type {
+  SafariCookieAccess,
+  SafariCookieImportOutcome,
+  SafariCookieSource,
+} from "./safariCookieImport";
 
 /** The part of an Electron session a stored profile's store needs. */
 export interface BrowserProfileSessionPort {
@@ -53,6 +58,8 @@ export interface BrowserProfileStoreOptions {
    * session, so the app can attach what extension pages and workers there need.
    */
   readonly onExtensionSession?: (profile: StoredBrowserProfile) => void;
+  /** Probes and reads Safari's cookie container inside the desktop app's own TCC context. */
+  readonly safariCookies?: SafariCookieSource;
 }
 
 export interface StoredBrowserProfileSize {
@@ -77,6 +84,16 @@ export interface BrowserProfileStore {
     profile: StoredBrowserProfile,
     cookies: ReadonlyArray<ImportedCookie>,
   ) => Promise<{ readonly imported: number; readonly skipped: number }>;
+  /** Reports whether Safari's cookie store is readable, needs Full Disk Access, or is absent. */
+  readonly safariCookieAccess: () => Promise<SafariCookieAccess>;
+  /**
+   * Reads Safari's cookies inside the desktop process and stores them straight
+   * into the chosen profile's session so cookies never cross loopback HTTP.
+   */
+  readonly importSafariCookies: (
+    profile: StoredBrowserProfile,
+    site?: string,
+  ) => Promise<SafariCookieImportOutcome>;
   /**
    * Makes the extensions loaded in a profile's session exactly the ones given.
    * Only a stored profile's session is ever asked: a Private page has none, so no
@@ -303,24 +320,47 @@ export function createBrowserProfileStore(
       session.flushStorageData?.();
     },
     async importCookies(profile, cookies) {
-      const session = options.sessionFor(partitionFor(profile));
-      let imported = 0;
-      let skipped = 0;
-      for (const cookie of cookies) {
-        try {
-          await session.cookies?.set(cookieDetails(cookie));
-          if (session.cookies === undefined) skipped += 1;
-          else imported += 1;
-        } catch {
-          // The session refused this cookie. Which one, and why, is not
-          // reported: the error can name the cookie, and a count is enough.
-          skipped += 1;
-        }
+      return writeCookiesToSession(profile, cookies);
+    },
+    async safariCookieAccess() {
+      return options.safariCookies?.access() ?? "unavailable";
+    },
+    async importSafariCookies(profile, site) {
+      if (options.safariCookies === undefined) {
+        return { status: "refused", reason: "source-not-found" };
       }
-      session.flushStorageData?.();
-      return { imported, skipped };
+      const read = options.safariCookies.read(site);
+      if (read.status === "refused") return read;
+      const stored = await writeCookiesToSession(profile, read.cookies);
+      return {
+        status: "imported",
+        imported: stored.imported,
+        skipped: read.skipped + stored.skipped,
+      };
     },
   });
+
+  async function writeCookiesToSession(
+    profile: StoredBrowserProfile,
+    cookies: ReadonlyArray<ImportedCookie>,
+  ): Promise<{ readonly imported: number; readonly skipped: number }> {
+    const session = options.sessionFor(partitionFor(profile));
+    let imported = 0;
+    let skipped = 0;
+    for (const cookie of cookies) {
+      try {
+        await session.cookies?.set(cookieDetails(cookie));
+        if (session.cookies === undefined) skipped += 1;
+        else imported += 1;
+      } catch {
+        // The session refused this cookie. Which one, and why, is not
+        // reported: the error can name the cookie, and a count is enough.
+        skipped += 1;
+      }
+    }
+    session.flushStorageData?.();
+    return { imported, skipped };
+  }
 }
 
 function readManifest(folder: string): Record<string, unknown> | undefined {

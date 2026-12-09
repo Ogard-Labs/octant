@@ -156,15 +156,33 @@ export function ExtensionToolApprovalPrompt(props: {
         {...(props.className === undefined ? {} : { className: props.className })}
         context={
           <AskWell
-            label="The call it asks about"
+            label={
+              pending.appAsks === "message"
+                ? "The message it asks to send"
+                : pending.appAsks === "save-files"
+                  ? "The files it asks to save"
+                  : "The call it asks about"
+            }
             text={pending.inputJson === "" ? "(empty input)" : pending.inputJson}
           />
         }
-        detail={`Server: ${pending.serverName}. The app in this thread asked for this call, not the model. Allowing runs it once.`}
+        detail={
+          pending.appAsks === "message"
+            ? `Server: ${pending.serverName}. Allowing sends this as your message, once.`
+            : pending.appAsks === "save-files"
+              ? `Server: ${pending.serverName}. Allowing saves these files once.`
+              : `Server: ${pending.serverName}. The app in this thread asked for this call, not the model. Allowing runs it once.`
+        }
         error={message}
         kind="permission"
         label="Connector app tool approval"
-        summary={`The app asks to run ${pending.mcpToolName} from ${pluginName ?? UNNAMED_PLUGIN}`}
+        summary={
+          pending.appAsks === "message"
+            ? `The app from ${pluginName ?? UNNAMED_PLUGIN} asks to send a message`
+            : pending.appAsks === "save-files"
+              ? `The app from ${pluginName ?? UNNAMED_PLUGIN} asks to save files`
+              : `The app asks to run ${pending.mcpToolName} from ${pluginName ?? UNNAMED_PLUGIN}`
+        }
       />
     );
   }

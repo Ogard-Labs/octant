@@ -53,7 +53,9 @@ import { withAdmissionRelease } from "./remote/remoteAdmissionPolicy";
 import { carriesWebSocketUpgrade } from "./webSocketRelay";
 
 const DEFAULT_BODY_BYTES = 1_048_576;
-const DEFAULT_RESPONSE_BYTES = 8 * 1_024 * 1_024;
+/** The largest answer the gateway passes to a paired device unless a route sets less. */
+export const REMOTE_DEFAULT_RESPONSE_MAX_BYTES = 8 * 1_024 * 1_024;
+const DEFAULT_RESPONSE_BYTES = REMOTE_DEFAULT_RESPONSE_MAX_BYTES;
 /** Media types a product route streams: framed frames, NDJSON events, server-sent events. */
 const STREAMED_MEDIA_TYPES: ReadonlySet<string> = new Set([
   "application/x-ndjson",
@@ -1436,6 +1438,17 @@ const DEFAULT_AUTHENTICATED_ROUTE_MATCHES = [
     // may make is never cut off on a paired device.
     maxBodyBytes: 3 * CONNECTOR_APP_CALL_PAYLOAD_MAX_BYTES,
   },
+  {
+    // A connector app's other requests: a read of its own server, a note,
+    // and a message or a save the person is asked about first. A saved
+    // file comes back within the gateway's answer bound.
+    kind: "exact" as const,
+    path: "/api/extensions/app-requests",
+    methods: ["POST"] as const,
+    allowedRequestHeaders: REMOTE_REQUEST_HEADERS,
+    allowedContentTypes: ["application/json"] as const,
+    maxBodyBytes: 3 * CONNECTOR_APP_CALL_PAYLOAD_MAX_BYTES,
+  },
   // Each mode's own attachment route, under that thread's authority, for the
   // media types that mode takes. Matched before the mode's prefix, which keeps
   // JSON bodies within the listener's default budget.
@@ -2726,7 +2739,11 @@ export function createRemoteRouteHandler(
         response.headers.get("content-type")?.split(";", 1)[0]?.trim().toLowerCase() ?? "",
       )
     ) {
-      const headers = withSecurityHeaders(response.headers, decision.headers);
+      const headers = withSecurityHeaders(
+        response.headers,
+        decision.headers,
+        decision.route?.responsePolicy !== undefined,
+      );
       headers.delete("content-length");
       return withAdmissionRelease(
         new Response(response.body, {
@@ -2742,6 +2759,7 @@ export function createRemoteRouteHandler(
       securityHeadersFor(decision.route, decision.headers, response),
       decision.maxResponseBytes,
       release,
+      decision.route?.responsePolicy !== undefined,
     );
   }
 }
@@ -3191,12 +3209,25 @@ function remoteHeaders(
  * both, so it can only narrow what the page may do. Replacing it dropped the
  * `default-src 'none'; sandbox` on the Chat and Work attachment file reads, so
  * a file opened from a paired device ran under the app's own policy.
+ *
+ * A route that declares its own response policy has already chosen between
+ * that policy and the one the answer carries, so its choice stands alone: a
+ * running design's page answers with a policy naming this computer's address,
+ * and that must not reach a paired device beside the route's.
  */
-function withSecurityHeaders(own: Headers, securityHeaders: Headers): Headers {
+function withSecurityHeaders(
+  own: Headers,
+  securityHeaders: Headers,
+  routeChoosesPolicy: boolean,
+): Headers {
   const headers = new Headers(own);
   const ownPolicy = own.get("content-security-policy");
   for (const [name, value] of securityHeaders) headers.set(name, value);
-  if (ownPolicy !== null && ownPolicy !== headers.get("content-security-policy")) {
+  if (
+    !routeChoosesPolicy &&
+    ownPolicy !== null &&
+    ownPolicy !== headers.get("content-security-policy")
+  ) {
     headers.append("content-security-policy", ownPolicy);
   }
   return headers;
@@ -3207,8 +3238,9 @@ function limitResponse(
   securityHeaders: Headers,
   maxBytes: number,
   release: () => void,
+  routeChoosesPolicy: boolean,
 ): Response {
-  const headers = withSecurityHeaders(response.headers, securityHeaders);
+  const headers = withSecurityHeaders(response.headers, securityHeaders, routeChoosesPolicy);
   if (response.body === null) {
     release();
     return new Response(null, {

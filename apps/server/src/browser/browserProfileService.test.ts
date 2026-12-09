@@ -373,6 +373,12 @@ describe("Browser profile cookie import", () => {
           ? F
           : never
         : never;
+      readonly safariCookieAccess?: () => Promise<
+        "available" | "full-disk-access-required" | "unavailable"
+      >;
+      readonly importSafariCookies?: NonNullable<
+        NonNullable<BrowserRuntimePort["profiles"]>["importSafariCookies"]
+      >;
       readonly native?: boolean;
     } = {},
   ) {
@@ -399,6 +405,12 @@ describe("Browser profile cookie import", () => {
             batches.push(cookies);
             return { imported: cookies.length, skipped: 0 };
           }),
+        ...(options.safariCookieAccess === undefined
+          ? {}
+          : { safariCookieAccess: options.safariCookieAccess }),
+        ...(options.importSafariCookies === undefined
+          ? {}
+          : { importSafariCookies: options.importSafariCookies }),
       },
       createContext: async () => undefined,
       inspectTarget: async () => ({ sensitive: false }),
@@ -650,5 +662,86 @@ describe("Browser profile cookie import", () => {
     });
     expect(JSON.stringify(result)).not.toContain(SENTINEL);
     expect(replay(live)[0]?.payload).toMatchObject({ imported: 200 });
+  });
+
+  it("lists Safari with Full Disk Access status and imports Safari cookies through the desktop store", async () => {
+    const importSafariCookies = vi.fn(async () => ({
+      status: "imported" as const,
+      imported: 4,
+      skipped: 1,
+    }));
+    const { service, journal: live } = importHarness({
+      safariCookieAccess: async () => "full-disk-access-required",
+      importSafariCookies,
+    });
+
+    const sources = await service.execute("local-window", { kind: "import-sources" });
+    expect(sources).toEqual({
+      kind: "browser-cookie-sources",
+      sources: [
+        {
+          browser: "safari",
+          label: "Safari",
+          profiles: [{ id: "default", label: "Default" }],
+          access: "full-disk-access-required",
+        },
+        {
+          browser: "chrome",
+          label: "Google Chrome",
+          profiles: [{ id: "Default", label: "Person 1" }],
+        },
+      ],
+    });
+
+    const imported = await service.execute("local-window", {
+      kind: "import-cookies",
+      profile: { kind: "personal" },
+      browser: "safari",
+      sourceProfile: "default",
+      site: "https://GitHub.com/org/repo",
+    });
+    expect(importSafariCookies).toHaveBeenCalledWith({ kind: "personal" }, "github.com");
+    expect(imported).toEqual({
+      kind: "browser-cookies-imported",
+      profile: { kind: "personal" },
+      browser: "safari",
+      sourceProfile: "default",
+      imported: 4,
+      skipped: 1,
+      siteOnly: true,
+    });
+    const events = replay(live);
+    expect(events[0]?.payload).toEqual({
+      kind: "browser-cookies-imported",
+      profile: { kind: "personal" },
+      browser: "safari",
+      sourceProfile: "default",
+      imported: 4,
+      skipped: 1,
+      siteOnly: true,
+    });
+    expect(JSON.stringify(events)).not.toContain("github.com");
+  });
+
+  it("refuses Safari import with full-disk-access-required and journals nothing when permission is off", async () => {
+    const { service, journal: live } = importHarness({
+      safariCookieAccess: async () => "full-disk-access-required",
+      importSafariCookies: async () => ({
+        status: "refused",
+        reason: "full-disk-access-required",
+      }),
+    });
+
+    const refused = await service.execute("local-window", {
+      kind: "import-cookies",
+      profile: { kind: "personal" },
+      browser: "safari",
+      sourceProfile: "default",
+    });
+    expect(refused).toMatchObject({
+      kind: "browser-profiles-refused",
+      reason: "full-disk-access-required",
+    });
+    expect(replay(live)).toEqual([]);
   });
 });

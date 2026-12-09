@@ -61,15 +61,27 @@ export type BrowserProfileSummary = typeof BrowserProfileSummary.Type;
 
 /** A browser installed on this Mac whose cookies a person can import. */
 export const CookieImportBrowserId = Schema.Literals([
+  "safari",
   "chrome",
   "chromium",
   "brave",
   "edge",
   "vivaldi",
   "arc",
+  "opera",
+  "dia",
   "firefox",
+  "zen",
+  "librewolf",
 ]);
 export type CookieImportBrowserId = typeof CookieImportBrowserId.Type;
+
+/**
+ * Whether Octant can read this browser's cookie store as-is, or needs an
+ * optional macOS privacy permission first.
+ */
+export const CookieImportSourceAccess = Schema.Literals(["ready", "full-disk-access-required"]);
+export type CookieImportSourceAccess = typeof CookieImportSourceAccess.Type;
 
 /** A website to import, as a host or a pasted address; the host decides what it names. */
 const ImportSite = Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(512));
@@ -87,6 +99,7 @@ export const CookieImportSource = Schema.Struct({
   browser: CookieImportBrowserId,
   label: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(64)),
   profiles: Schema.Array(CookieImportSourceProfile).check(Schema.isMaxLength(64)),
+  access: Schema.optional(CookieImportSourceAccess),
 });
 export type CookieImportSource = typeof CookieImportSource.Type;
 
@@ -145,14 +158,17 @@ export type BrowserProfilesCommand = typeof BrowserProfilesCommand.Type;
 /**
  * Why an import found nothing to import: `source-not-found` is a browser or
  * profile that is not on this Mac, `keychain-refused` is a Keychain prompt the
- * person declined (or could not answer), and `source-unreadable` is a cookie
- * database Octant could not open or decrypt.
+ * person declined (or could not answer), `full-disk-access-required` is a
+ * Safari store protected until the person grants Full Disk Access in macOS
+ * System Settings, and `source-unreadable` is a cookie store Octant could not
+ * open or decrypt.
  */
 export const BrowserProfilesRefusalReason = Schema.Literals([
   "unauthorized",
   "invalid",
   "source-not-found",
   "keychain-refused",
+  "full-disk-access-required",
   "source-unreadable",
   ...BrowserProfileRefusalReason.literals,
 ]);

@@ -288,6 +288,57 @@ export class DesktopBrowserRuntime implements BrowserRuntimePort {
       }
       return { imported: Math.max(0, row.imported), skipped: Math.max(0, row.skipped) };
     },
+    safariCookieAccess: async () => {
+      try {
+        const answer = await this.#request<unknown>("/v1/profiles/safari-access", {});
+        const status =
+          typeof answer === "object" && answer !== null && "status" in answer
+            ? (answer as { status?: unknown }).status
+            : undefined;
+        return status === "available" || status === "full-disk-access-required"
+          ? status
+          : "unavailable";
+      } catch {
+        return "unavailable";
+      }
+    },
+    importSafariCookies: async (profile, site) => {
+      const answer = await this.#request<unknown>("/v1/profiles/import-safari-cookies", {
+        profile,
+        ...(site === undefined ? {} : { site }),
+      });
+      if (typeof answer !== "object" || answer === null || !("status" in answer)) {
+        throw new Error("Octant desktop Browser broker rejected the request.");
+      }
+      const row = answer as {
+        status?: unknown;
+        imported?: unknown;
+        skipped?: unknown;
+        reason?: unknown;
+      };
+      if (
+        row.status === "imported" &&
+        typeof row.imported === "number" &&
+        typeof row.skipped === "number" &&
+        Number.isInteger(row.imported) &&
+        Number.isInteger(row.skipped)
+      ) {
+        return {
+          status: "imported",
+          imported: Math.max(0, row.imported),
+          skipped: Math.max(0, row.skipped),
+        };
+      }
+      if (
+        row.status === "refused" &&
+        (row.reason === "full-disk-access-required" ||
+          row.reason === "source-not-found" ||
+          row.reason === "source-unreadable")
+      ) {
+        return { status: "refused", reason: row.reason };
+      }
+      throw new Error("Octant desktop Browser broker rejected the request.");
+    },
   };
 
   async createContext(

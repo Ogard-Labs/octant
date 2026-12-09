@@ -261,32 +261,49 @@ A person can bring the sign-ins they already have in another browser on this Mac
 into one stored profile, so they do not sign in again.
 
 - **Only on the person's pick.** Settings › Data & storage › Browser profiles has
-  "Import cookies…" on each stored profile. The dialog lists the browsers
-  installed on this Mac and each one's profiles by the names that browser shows;
-  nothing is opened to produce the list. The person chooses a browser and one of
-  its profiles and presses Import. Octant never imports in the background, on
-  startup, on a schedule, or because an agent, a routine, or a plugin asked. A
-  local window sends the command, since the Keychain prompt appears on the
-  Mac; the host refuses every paired device before it reads anything
-  (maintainer decision, 2026-11-19, which keeps Keychain cookie import with a
-  local window).
-- **Which browsers.** Chromium-family browsers (Chrome, Chromium, Brave, Edge,
-  Vivaldi, Arc) and Firefox. Safari is not offered: its cookie store sits behind
-  a macOS privacy permission Octant does not ask for.
+  "Import cookies…" on each stored profile, and a stored profile's menu in the
+  Browser toolbar offers the same "Import cookies…" action (pre-filling "One
+  website only" with the open page's host when an HTTP(S) page is loaded). The
+  dialog lists the browsers installed on this Mac and each one's profiles by the
+  names that browser shows; nothing is read from a cookie store to produce the
+  list. The person chooses a browser and one of its profiles and presses Import.
+  Octant never imports in the background, on startup, on a schedule, or because
+  an agent, a routine, or a plugin asked. A local window sends the command,
+  since macOS Keychain and Full Disk Access apply on this Mac; the host refuses
+  every paired device before it reads anything (maintainer decision, 2026-11-19).
+- **Which browsers.** Safari, Chromium-family browsers (Chrome, Chromium, Brave,
+  Edge, Vivaldi, Arc, Opera, Dia), and Firefox-family browsers (Firefox, Zen,
+  LibreWolf) on macOS (maintainer request, 2026-12-09).
+- **Safari and optional Full Disk Access.** Safari keeps its cookies in
+  `Cookies.binarycookies`, inside a macOS privacy-protected container. The
+  desktop app probes whether that file can be opened without reading any bytes:
+  when macOS denies access (`EPERM`/`EACCES`), Safari is still listed with
+  `access: "full-disk-access-required"`, and choosing Safari in the dialog shows
+  a short setup guide explaining that Full Disk Access is optional and broader
+  than Safari, with buttons to open **System Settings › Privacy & Security ›
+  Full Disk Access** and reveal Octant in Finder. Choosing another browser works
+  immediately without Full Disk Access. When Safari is imported, the desktop app
+  copies `Cookies.binarycookies` to a fresh owner-only temporary folder, parses
+  it in memory, deletes the copy, and writes the cookies directly into the
+  chosen Electron profile session without crossing loopback HTTP. Rationale:
+  macOS binds Full Disk Access to the `.app` bundle, so performing the probe and
+  read inside the desktop app works even when the host server runs as a separate
+  background service, and keeps Safari cookie values inside one process.
 - **One site or the whole profile.** The dialog imports every cookie in the
   chosen profile, or, when the person chooses "One website only" and types a
   site (a host such as `github.com` or a pasted address), only that site's
   cookies and its parent domains'. A cookie matches when it is stored for the
   site itself, or as a domain cookie of a parent (`.example.com` for
   `app.example.com`); a host-only cookie of a parent, a sibling's cookie, and a
-  bare top-level domain do not. The filter runs on the database rows before any
-  value is decrypted, so another site's cookie is never decrypted, and a Keychain
-  prompt appears only when the site has an encrypted cookie. An input that names
-  no web host is refused before anything is read. Counts "left behind" cover the
-  site's own cookies only. Rationale: the site's rows are selected in the
-  database query, so a very large profile's row cap cannot hide them; a parent
-  domain is any parent of at least two labels, with no public-suffix list, so a
-  domain cookie stored for a suffix such as `co.uk` would be imported.
+  bare top-level domain do not. For SQLite browsers, the filter runs on the
+  database rows before any value is decrypted, so another site's cookie is never
+  decrypted, and a Keychain prompt appears only when the site has an encrypted
+  cookie. An input that names no web host is refused before anything is read.
+  Counts "left behind" cover the site's own cookies only. Rationale: the site's
+  rows are selected in the database query, so a very large profile's row cap
+  cannot hide them; a parent domain is any parent of at least two labels, with
+  no public-suffix list, so a domain cookie stored for a suffix such as `co.uk`
+  would be imported.
 - **The browser's own encryption.** A Chromium-family browser on macOS encrypts
   cookie values with a key it keeps in the login Keychain as "<Browser> Safe
   Storage". Octant asks for that key through the platform's documented tool
@@ -294,13 +311,13 @@ into one stored profile, so they do not sign in again.
   prompt naming the item. If the person declines, or macOS cannot answer, the
   import reports "macOS did not allow Octant to read the browser's cookie key"
   and imports nothing. A database with nothing encrypted needs no prompt, and
-  Firefox stores values in the clear. The key is held in memory for the one read
-  and dropped. A decrypted value is accepted only when it proves itself: where the
-  database prefixes values with the SHA-256 of their host, the prefix must match
-  the row's own host key, and the value must be valid UTF-8, which is rejected
-  rather than repaired. A row that fails is left behind and counted; if no
-  encrypted row checks out, the key is wrong or stale and the import fails with
-  nothing imported.
+  Safari and Firefox-family browsers store values without a Keychain cookie key.
+  The key is held in memory for the one read and dropped. A decrypted value is
+  accepted only when it proves itself: where the database prefixes values with
+  the SHA-256 of their host, the prefix must match the row's own host key, and
+  the value must be valid UTF-8, which is rejected rather than repaired. A row
+  that fails is left behind and counted; if no encrypted row checks out, the key
+  is wrong or stale and the import fails with nothing imported.
 - **How it reads.** The host copies the browser's cookie database (and its
   write-ahead files) into a fresh owner-only temporary folder, reads the copy
   read-only, and deletes the folder, so the browser may be running and its own
@@ -748,7 +765,7 @@ Settings › Data & storage › Browser extensions has "Import from another
 browser…" beside "Install extension…".
 
 - **Which browsers.** Chromium-family browsers (Chrome, Chromium, Brave, Edge,
-  Vivaldi, Arc). The dialog lists each browser's profiles by the names it shows
+  Vivaldi, Arc, Opera, Dia). The dialog lists each browser's profiles by the names it shows
   and the extensions installed in the chosen profile by name and version. Listing
   reads only each extension's manifest and its translated name. The person picks
   one extension and presses Import.
@@ -935,17 +952,18 @@ system sheet sits outside Chromium; none adds an Octant limit.
 
 ## Refusals
 
-| Reason                   | When                                                                                                                                                             |
-| ------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `profile-not-local`      | A hub-introduced or restricted device tries to open, switch to, list, create, or clear a profile, or any remote device tries to run local Keychain cookie import |
-| `profile-needs-a-person` | A routine, a subagent, or a terminal Browser grant tries to use a profile page                                                                                   |
-| `profile-unavailable`    | The Project is archived, its mode is off, the native Browser is not available, or the store is locked                                                            |
-| `source-not-found`       | A cookie import names a browser or profile that is not on this Mac                                                                                               |
-| `invalid`                | A cookie import's site names no web host                                                                                                                         |
-| `keychain-refused`       | The person declined the Keychain prompt for the browser's cookie key, or macOS would not answer                                                                  |
-| `source-unreadable`      | A cookie database could not be opened or decrypted, or the browser keeps no key in the Keychain                                                                  |
-| `extension-not-local`    | A caller other than a local window or person-paired device (such as a hub-introduced or restricted device) tries to install, enable, or disable an extension     |
-| `extension-unsupported`  | The manifest is not Manifest V3, it needs native messaging, or the host has no desktop app                                                                       |
+| Reason                      | When                                                                                                                                                             |
+| --------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `profile-not-local`         | A hub-introduced or restricted device tries to open, switch to, list, create, or clear a profile, or any remote device tries to run local Keychain cookie import |
+| `profile-needs-a-person`    | A routine, a subagent, or a terminal Browser grant tries to use a profile page                                                                                   |
+| `profile-unavailable`       | The Project is archived, its mode is off, the native Browser is not available, or the store is locked                                                            |
+| `source-not-found`          | A cookie import names a browser or profile that is not on this Mac                                                                                               |
+| `invalid`                   | A cookie import's site names no web host                                                                                                                         |
+| `keychain-refused`          | The person declined the Keychain prompt for the browser's cookie key, or macOS would not answer                                                                  |
+| `full-disk-access-required` | A Safari cookie import was requested while macOS Full Disk Access is off for Octant                                                                              |
+| `source-unreadable`         | A cookie store could not be opened, parsed, or decrypted, or the browser keeps no key in the Keychain                                                            |
+| `extension-not-local`       | A caller other than a local window or person-paired device (such as a hub-introduced or restricted device) tries to install, enable, or disable an extension     |
+| `extension-unsupported`     | The manifest is not Manifest V3, it needs native messaging, or the host has no desktop app                                                                       |
 
 Each refusal is a value the pane shows in words; none is a silent no-op.
 
