@@ -29,7 +29,10 @@
   font-family: var(--oct-font-mono);
   color: var(--octant-text-primary);
 }
+/* A fieldset is as wide as its widest content by default, so a long session
+   title pushed the list and its Import button past a phone's edge. */
 .code-native-session__choices {
+  min-inline-size: 0;
   margin: 0.25rem 0 0;
 }
 .code-native-session__legend {
