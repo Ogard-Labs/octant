@@ -1,4 +1,5 @@
 import { postWithTypedClaim } from "./typedClaim";
+import type { decodeOperationEvidenceLine } from "./operationEvidenceLine";
 import {
   decodeCodeDeliveryTarget,
   decodeCodeThread,
@@ -258,7 +259,8 @@ async function findCodeOperationResultForRetry(input: {
   const body = await response.text();
   // Loaded here, so the operation event schemas stay out of a bundle that
   // never reconciles a retry.
-  const { decodeOperationEvidenceLine } = await import("./operationEvidenceLine");
+  const decodeLine: typeof decodeOperationEvidenceLine = (await import("./operationEvidenceLine"))
+    .decodeOperationEvidenceLine;
   let started = false;
   let result: CodeOperationResult | undefined;
   for (const line of body.split("\n")) {
@@ -266,7 +268,7 @@ async function findCodeOperationResultForRetry(input: {
     if (trimmed.length === 0) continue;
     let frame;
     try {
-      frame = decodeOperationEvidenceLine(JSON.parse(trimmed));
+      frame = decodeLine(JSON.parse(trimmed));
     } catch {
       throw new MobileInboxFailure(
         "unavailable",
