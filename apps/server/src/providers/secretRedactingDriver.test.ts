@@ -835,6 +835,58 @@ describe("secret redaction at the driver boundary", () => {
       expect(new Set(consecutiveSequences).size).toBe(consecutiveSequences.length);
       expect(consecutiveSequences).toEqual([...consecutiveSequences].sort((a, b) => a - b));
 
+      // Flushing a held delta after a higher-sequence housekeeping event (stream end,
+      // kind transition, or terminal flush) still emits strictly increasing sequences.
+      const assertStrictlyIncreasing = (items: ReadonlyArray<ProviderRuntimeEvent>) => {
+        for (let i = 1; i < items.length; i += 1) {
+          const current = items[i];
+          const previous = items[i - 1];
+          expect(current?.sequence).toBeGreaterThan(previous?.sequence ?? 0);
+        }
+      };
+      const endAfterLiveness = await collect(
+        redactProviderRuntimeSecrets(
+          fixture([
+            event({ kind: "text-delta", sequence: 1, text: "tail z9sec" }),
+            event({ kind: "liveness", sequence: 2 }),
+          ]),
+        ),
+      );
+      expect(endAfterLiveness.map((item) => item.kind)).toEqual(["liveness", "text-delta"]);
+      assertStrictlyIncreasing(endAfterLiveness);
+
+      const switchAfterLiveness = await collect(
+        redactProviderRuntimeSecrets(
+          fixture([
+            event({ kind: "text-delta", sequence: 1, text: "tail z9sec" }),
+            event({ kind: "liveness", sequence: 2 }),
+            event({ kind: "reasoning-delta", sequence: 3, text: "done." }),
+          ]),
+        ),
+      );
+      expect(switchAfterLiveness.map((item) => item.kind)).toEqual([
+        "liveness",
+        "text-delta",
+        "reasoning-delta",
+      ]);
+      assertStrictlyIncreasing(switchAfterLiveness);
+
+      const completeAfterUsage = await collect(
+        redactProviderRuntimeSecrets(
+          fixture([
+            event({ kind: "text-delta", sequence: 5, text: "tail z9sec" }),
+            event({ kind: "usage", sequence: 6, inputTokens: 1, outputTokens: 1 }),
+            event({ kind: "completed", sequence: 7 }),
+          ]),
+        ),
+      );
+      expect(completeAfterUsage.map((item) => item.kind)).toEqual([
+        "usage",
+        "text-delta",
+        "completed",
+      ]);
+      assertStrictlyIncreasing(completeAfterUsage);
+
       for (const terminal of [
         event({ kind: "interrupted", sequence: 2, message: "stopped" }),
         event({

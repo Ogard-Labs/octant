@@ -593,32 +593,40 @@ export function redactProviderRuntimeSecrets(driver: ProviderDriver): ProviderDr
               Stream.suspend(() => {
                 const held = new Map<string, HeldDelta>();
                 const lastEmittedSequence = new Map<string, number>();
-                const trackEmitted = (
+                const emitOrdered = (
                   emitted: ReadonlyArray<ProviderRuntimeEvent>,
                 ): ReadonlyArray<ProviderRuntimeEvent> => {
-                  for (const item of emitted) {
+                  let changed = false;
+                  const ordered = emitted.map((item) => {
                     const key = String(item.sessionId);
-                    const previous = lastEmittedSequence.get(key) ?? -Infinity;
-                    if (item.sequence > previous) lastEmittedSequence.set(key, item.sequence);
-                  }
-                  return emitted;
+                    const previous = lastEmittedSequence.get(key) ?? 0;
+                    if (item.sequence > previous) {
+                      lastEmittedSequence.set(key, item.sequence);
+                      return item;
+                    }
+                    const nextSequence = previous + 1;
+                    lastEmittedSequence.set(key, nextSequence);
+                    changed = true;
+                    return { ...item, sequence: nextSequence };
+                  });
+                  return changed ? ordered : emitted;
                 };
                 const flushAll = (): ReadonlyArray<ProviderRuntimeEvent> => {
                   const pending: ProviderRuntimeEvent[] = [];
                   for (const key of held.keys()) pending.push(...flushHeldDelta(held, key));
-                  return trackEmitted(pending);
+                  return emitOrdered(pending);
                 };
                 return events.pipe(
                   Stream.map((event): ReadonlyArray<ProviderRuntimeEvent> => {
                     if (event.kind === "text-delta" || event.kind === "reasoning-delta") {
-                      return trackEmitted(processStreamedDelta(held, lastEmittedSequence, event));
+                      return emitOrdered(processStreamedDelta(held, lastEmittedSequence, event));
                     }
                     if (NON_FLUSHING_STREAM_EVENT_KINDS.has(event.kind)) {
-                      return trackEmitted([observeEvent(event)]);
+                      return emitOrdered([observeEvent(event)]);
                     }
                     const flushed = flushHeldDelta(held, String(event.sessionId));
                     const observed = observeEvent(event);
-                    return trackEmitted(flushed.length === 0 ? [observed] : [...flushed, observed]);
+                    return emitOrdered(flushed.length === 0 ? [observed] : [...flushed, observed]);
                   }),
                   Stream.flattenIterable,
                   Stream.concat(Stream.suspend(() => Stream.fromIterable(flushAll()))),
