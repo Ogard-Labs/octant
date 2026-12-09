@@ -618,8 +618,8 @@ settings sandbox on|off [--work]`. Only a window on this host or a device
     memory writes; the Browser's site, upload, download, page script and
     `type-secret` asks; Computer's first action in each app, `type-secret`, and
     a transfer to a desktop on this computer or an extension of one; images, clips, narration and
-    transcripts (reference images included, sent to the profile the result
-    names; under Strict they keep their card at every level); and booting, shutting down, recording or rotating a Simulator
+    transcripts (a request with reference images keeps its card at every
+    level); and booting, shutting down, recording or rotating a Simulator
     or emulator, and the media tools' create-only saves (maintainer decision, 2026-12-07). Plan
     refuses writes, Strict asks as before, a call whose Strict cannot be read
     asks as under Strict, and the Full access rule's closed list asks at every
@@ -1147,9 +1147,8 @@ settings sandbox on|off [--work]`. Only a window on this host or a device
     model when that profile allows it, else the default), then the first
     ready one; there is no refusal for several ready (maintainer decision,
     2026-12-08). At Full access the agent's name replaces an arbitrary first
-    pick, the one change there. Reference images go with no card outside
-    Strict too, to the profile the result names; under Strict they keep the
-    card at every level. Built: Settings › Voice & images › Used without asking names the
+    pick, the one change there. Reference images keep the card at every
+    level. Built: Settings › Voice & images › Used without asking names the
     profile.
   - **Resource queue.** A launch waiting on the host's
     [local work resource limits](host-lifecycle.md#local-work-resource-limits) keeps waiting,

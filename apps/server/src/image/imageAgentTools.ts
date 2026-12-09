@@ -289,20 +289,17 @@ async function executeHostImageGeneration(
   );
   if ("error" in suggested) return { status: "refused", error: suggested.error };
 
-  // Under Strict a remembered model is not permission to share these
-  // particular images, and neither is Full access: sharing them asks. Outside
-  // Strict they go with no card, as the agent's call names them, to the
-  // profile the result names: Octant's own tools show no card outside Strict
-  // (maintainer decision, 2026-12-07).
-  const outsideStrict = options.port.strict?.() === false;
-  const keptChoice = needsReferences && !outsideStrict ? undefined : options.port.remembered();
+  // A remembered model is not permission to share these particular images,
+  // and neither is Full access or Strict being off: sharing them asks at
+  // every level.
+  const keptChoice = needsReferences ? undefined : options.port.remembered();
   const unasked = imageGenerationWithoutAsking({
     profiles,
     kept: keptChoice,
     fullAccess: !needsReferences && options.port.fullAccess?.() === true,
     askAgain: options.port.asksAgain?.() === true,
     defaultProfileInstanceId: options.port.defaultProfileInstanceId?.(),
-    outsideStrict,
+    outsideStrict: !needsReferences && options.port.strict?.() === false,
     requested: {
       profileInstanceId:
         request.profileInstanceId === undefined ? undefined : String(request.profileInstanceId),

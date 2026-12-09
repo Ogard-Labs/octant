@@ -787,9 +787,8 @@ modelId }`, and the model picker is provider-first. Each Claude instance is
   images of this thread, and, in Work and Code only, screenshots kept by this
   thread's Browser or images inside the turn's current folder. The offer
   lists what the selected image provider will receive, and labels captures
-  made in a signed-in profile. Under Strict explicit references always need
-  this answer, even at Full access or with a kept model choice; outside
-  Strict they go with no card to the profile the result names. The host checks ownership,
+  made in a signed-in profile. Explicit references always need this answer,
+  even at Full access or with a kept model choice. The host checks ownership,
   confinement, recorded sizes, count and supported models before offering;
   it does not read reference bytes until Generate, then rechecks the source,
   detects PNG, JPEG, WebP or GIF from the bytes, and checks the selected model

@@ -371,26 +371,6 @@ describe("octant_create_video on the host", () => {
     }
   });
 
-  it("makes a clip from a frame with no card outside Strict, and asks under Strict even at Full access", async () => {
-    const frame = {
-      prompt: "A paper boat on a pond",
-      firstFrame: { kind: "attachment", name: "photo.png" },
-    };
-    const outside = harness({ strict: false, frameRead: async () => PNG_FIXTURE });
-    await outside.call(frame);
-    expect(outside.askGenerate).not.toHaveBeenCalled();
-    expect(outside.enqueue).toHaveBeenCalledOnce();
-
-    const underStrict = harness({
-      strict: true,
-      fullAccess: true,
-      frameRead: async () => PNG_FIXTURE,
-    });
-    await underStrict.call(frame);
-    expect(underStrict.askGenerate).toHaveBeenCalledOnce();
-    expect(underStrict.enqueue).not.toHaveBeenCalled();
-  });
-
   it("asks again at Full access after the Project drops its video choice", async () => {
     const { call, askGenerate, enqueue } = harness({ fullAccess: true, asksAgain: true });
     await call({ prompt: "A paper boat on a pond" });

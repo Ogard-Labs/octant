@@ -496,53 +496,25 @@ describe("createImageAgentTools", () => {
     );
   });
 
-  it("sends reference images with no card outside Strict on the kept choice, and asks under Strict even at Full access", async () => {
-    const bytes = Uint8Array.of(137, 80, 78, 71, 13, 10, 26, 10);
-    const imageSources = {
-      latestAttachments: () => [
-        {
-          label: "your attached photo cat.png",
-          size: bytes.length,
-          read: async () => bytes,
-        },
-      ],
-    };
-    const outside = tools([imageProfile()], [], [], {
+  it("asks before sharing reference images outside Strict too, even with a kept choice", async () => {
+    const bytes = new Uint8Array([137, 80, 78, 71]);
+    const { ask, enqueue, set } = tools([imageProfile()], [], [], {
       fullAccess: false,
       strict: false,
       remembered: { profileInstanceId: profileId, modelId: "gpt-image-2" as never },
-      imageSources,
+      imageSources: {
+        latestAttachments: () => [
+          {
+            label: "your attached photo cat.png",
+            size: bytes.length,
+            read: async () => bytes,
+          },
+        ],
+      },
     });
-    void call(outside.set, {
-      prompt: "Restyle the photo",
-      references: [{ kind: "attachment" }],
-    });
-    await vi.waitFor(() => expect(outside.enqueue).toHaveBeenCalledOnce());
-    expect(outside.ask).not.toHaveBeenCalled();
-    expect(outside.enqueue).toHaveBeenCalledWith(
-      expect.objectContaining({
-        profileInstanceId: profileId,
-        modelId: "gpt-image-2",
-        references: [expect.objectContaining({ bytes })],
-      }),
-    );
-
-    const underStrict = tools([imageProfile()], [], [], {
-      fullAccess: true,
-      strict: true,
-      remembered: { profileInstanceId: profileId, modelId: "gpt-image-2" as never },
-      imageSources,
-    });
-    void call(underStrict.set, {
-      prompt: "Restyle the photo",
-      references: [{ kind: "attachment" }],
-    });
-    await vi.waitFor(() => expect(underStrict.ask).toHaveBeenCalledOnce());
-    // The card names the images it would send.
-    expect(underStrict.ask.mock.calls[0]?.[0].offer).toMatchObject({
-      kind: "generate",
-      references: [expect.anything()],
-    });
+    void call(set, { prompt: "Restyle the photo", references: [{ kind: "attachment" }] });
+    await vi.waitFor(() => expect(ask).toHaveBeenCalledOnce());
+    expect(enqueue).not.toHaveBeenCalled();
   });
 
   it("still asks below Full access when several image profiles are ready and nothing is kept", async () => {

@@ -186,7 +186,7 @@ export function ImageGenerationSettingsView(props: ImageGenerationSettingsViewPr
               <div className="setgroup">
                 <SettingRow
                   description="A thread at Full access, or outside Strict, whose Project keeps no choice makes images with this profile without asking."
-                  more={`It uses this profile's default model. First ready profile is ${firstReady ?? "the first one listed"} now. With First ready profile, a thread outside Strict uses a ready profile the agent names before that one. A choice the Project keeps comes first, and under Strict reference images always ask. Under Strict below Full access the thread asks.`}
+                  more={`It uses this profile's default model. First ready profile is ${firstReady ?? "the first one listed"} now. With First ready profile, a thread outside Strict uses a ready profile the agent names before that one. A choice the Project keeps comes first, and reference images always ask. Under Strict below Full access the thread asks.`}
                   label="Image profile used without asking"
                   scope="host"
                   settingId="image-profile-full-access"
