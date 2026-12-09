@@ -8,7 +8,8 @@ import {
 
 const continued = (text: string, chips: ReadonlyArray<{ start: number; end: number }> = []) => {
   const caret = text.indexOf("|");
-  const value = text.replace("|", "");
+  // One "|" marks the caret; the value is the text around it.
+  const value = `${text.slice(0, caret)}${text.slice(caret + 1)}`;
   const next = continueMarkdownLine(value, caret, chips);
   return next === undefined
     ? undefined
