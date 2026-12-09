@@ -743,7 +743,12 @@ address (Allow input never covers it), and evidence keeps only the origin. **Rot
 and landscape for a person who asked; it is an effect confirmed on its own
 (Allow input never covers it). An agent may request these device effects too
 (a recording, a URL, a rotation, and the rest): unasked at Full access and
-approval-gated below it, through `octant_apple` and `octant_android`; the
+approval-gated below it, through `octant_apple` and `octant_android`, except
+that outside Strict booting, shutting down, recording and rotating a device
+show no card at any level but Plan, as a provider's own device tool boots one
+with no card, while building, installing, running and input follow the level
+as a provider's shell does (Octant's own tools show no card outside Strict;
+maintainer decisions, 2026-12-07 and 2026-12-08); the
 host asking on its own is refused (maintainer request, 2026-11-12). An agent can also read a device without a
 picture: `octant_android` `describe-ui` lists the labelled elements on screen
 with centres in tap pixels, and its `tap` takes an element `target` matched
@@ -826,7 +831,8 @@ yields, validated by the same Apple or Android policy. A denial, expiry, or
 thread that went stale or into Plan while waiting refuses the call. Input to a
 destination the turn's window, or its person, already holds open under Allow input rides that
 grant without asking; an approved agent input opens or renews it as a pane
-input does. `octant_terminal` follows the thread's level: Plan refuses it,
+input does. `octant_terminal` follows the thread's level, outside Strict too,
+as a provider's own shell does (maintainer decision, 2026-12-08): Plan refuses it,
 Full access runs it, and below Full access each command the agent types into
 it (`run` or `write`) asks the person in the thread with the command shown
 first; an approval for a command that starts the terminal also mints the

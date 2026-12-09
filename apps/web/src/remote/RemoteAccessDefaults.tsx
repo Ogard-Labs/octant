@@ -10,7 +10,11 @@ import {
   threadAccessOf,
   workAccessOfPermissionMode,
 } from "@octant/domain/guardrail-policy";
-import { codeProjectAgentsMayMerge } from "@octant/domain/project-policy";
+import {
+  codeProjectAgentsMayComment,
+  codeProjectAgentsMayMerge,
+  projectAgentsMayWriteMemory,
+} from "@octant/domain/project-policy";
 import { useEffect, useId, useState } from "react";
 import { useFullAccessWarning } from "../code/FullAccessWarning";
 import { PERMISSION_MODE_OPTIONS } from "../code/PermissionModePicker";
@@ -113,7 +117,7 @@ function ProjectStandingPermissions(props: {
   return (
     <>
       <PermissionSwitch
-        checked={project.agentMemoryWrites === "enabled"}
+        checked={projectAgentsMayWriteMemory(project)}
         description={AGENT_MEMORY_WRITES_COPY}
         disabled={!props.connected || pending}
         label="Agents may write Project memory without asking"
@@ -129,7 +133,7 @@ function ProjectStandingPermissions(props: {
             onChange={(enabled) => run(controller.setCodeAgentMerge(projectId, toState(enabled)))}
           />
           <PermissionSwitch
-            checked={project.agentPullRequestComments === "enabled"}
+            checked={codeProjectAgentsMayComment(project)}
             description={AGENT_PULL_REQUEST_COMMENTS_COPY}
             disabled={!props.connected || pending}
             label="Agents may comment on pull requests"

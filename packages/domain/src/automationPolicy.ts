@@ -1266,11 +1266,15 @@ export function validateAutomationDefinition(input: AutomationDefinition): Autom
  * A routine the person's own message asked for is created active at every
  * level outside Plan (maintainer decision, 2026-11-25): created paused, it
  * never ran until the person found it in Automation Center and enabled what
- * they had already asked for. Below Full access the agent's own suggestion
- * waits for the card. At Full access it skips the card, since the person
- * chose a level where nothing prompts, and starts enabled unless the person
- * turned that off in Settings, which keeps it paused. A turn in Plan changes
- * nothing, so it asks, and a follow-up asks at every level.
+ * they had already asked for. Octant's own tools show no card outside Strict
+ * (maintainer decision, 2026-12-07), so outside Strict the agent's own
+ * suggestion skips the card at every level and starts paused, unless the turn
+ * runs at Full access and the person's Settings start agent-created routines
+ * active there (the switch is named for Full access), and a follow-up or
+ * a finish wait is created as a confirmed card would create it. A turn in
+ * Plan changes nothing, so it asks. Under Strict below Full access the
+ * agent's own suggestion waits for the card, and a follow-up and a finish
+ * wait ask at every level.
  *
  * That the person asked is the agent's own word, which the host cannot check.
  * On a thread that read outside content it is not believed, since a page the
@@ -1295,7 +1299,7 @@ export function decideRoutineFromAgent(input: {
   readonly inThread?: boolean;
   /** Settings' "Confirm automations an agent repeats in its own thread"; absent is off. */
   readonly inThreadWaitsForCard?: boolean;
-  /** A wait-on-thread proposal always waits on the person's card at every level. */
+  /** A wait-on-thread proposal; under Strict it waits on the person's card at every level. */
   readonly finishWait?: boolean;
   /** A Chat routine: its runs take no level, so none is there to read. */
   readonly runsWithoutLevel?: boolean;
@@ -1304,7 +1308,7 @@ export function decideRoutineFromAgent(input: {
   /**
    * Settings' "Start agent-created routines active at Full access". On, a
    * routine the agent suggested while its turn runs at Full access starts
-   * enabled; off or absent, it starts paused.
+   * enabled; off or absent, or below Full access, it starts paused.
    */
   readonly startActiveAtFullAccess?: boolean;
   /** Strict as the host resolves it for the thread; a caller that cannot tell passes true. */
@@ -1326,16 +1330,24 @@ export function decideRoutineFromAgent(input: {
       ? "create-paused"
       : "create-active";
   }
-  if (input.followUp || input.finishWait === true || input.posture === "plan") return "ask-on-card";
+  if (input.posture === "plan") return "ask-on-card";
   const startsActive = input.posture === "full-access" && input.startActiveAtFullAccess === true;
   if (input.strict) {
+    if (input.followUp || input.finishWait === true) return "ask-on-card";
     if (startsActive) return "create-active";
     return input.requestedByPerson || input.posture === "full-access"
       ? "create-paused"
       : "ask-on-card";
   }
+  // A level that cannot be read asks, as it did before this rule.
+  // Chat has no guardrail level, so its follow-up chip stays.
+  if (input.followUp || input.finishWait === true) {
+    return input.posture === undefined || input.runsWithoutLevel === true
+      ? "ask-on-card"
+      : "create-active";
+  }
   if (input.requestedByPerson && !input.readOutsideContent) return "create-active";
-  if (input.posture !== "full-access") return "ask-on-card";
+  if (input.posture === undefined) return "ask-on-card";
   return startsActive ? "create-active" : "create-paused";
 }
 

@@ -70,6 +70,15 @@ export type RequestedRoutineCreator = (input: {
   readonly active?: boolean;
 }) => Extract<RoutineProposalOutcome, { readonly status: "created" | "not-created" }>;
 
+/** Arms a wait-on-thread follow-up or routine run as the turn's window, with no card. */
+export type FinishWaitArmer = (input: {
+  readonly windowId: WindowId;
+  readonly proposal: RoutineFinishWaitProposal;
+  /** The calling turn's level, which a follow-up it sets up runs at. */
+  readonly runLevel?: AutomationRunLevel;
+  readonly signal?: AbortSignal;
+}) => Promise<Extract<RoutineAskOutcome, { readonly status: "confirmed" | "not-created" }>>;
+
 export interface WebhookRoutineCreateInput {
   readonly windowId: WindowId;
   readonly threadId: string;
@@ -136,11 +145,19 @@ interface PendingProposal {
  * confirming window, and that path, not this service, decides whether
  * anything changes.
  */
+/** The turn an agent's finish wait would be armed for: its window and its thread. */
+export interface FinishWaitTurn {
+  readonly windowId: WindowId;
+  readonly threadId: string;
+}
+
 export class RoutineProposalService {
   readonly #pending = new Map<string, PendingProposal>();
   readonly #options: RoutineProposalServiceOptions;
   #createRequested: RequestedRoutineCreator | undefined;
   #createWebhook: WebhookRoutineCreator | undefined;
+  #armFinishWait: FinishWaitArmer | undefined;
+  #armsForTurn: (turn: FinishWaitTurn) => boolean = () => false;
   #management: RoutineManagementOperations | undefined;
 
   constructor(options: RoutineProposalServiceOptions) {
@@ -228,7 +245,53 @@ export class RoutineProposalService {
     });
   }
 
-  /** Ask the person to arm a wait-on-thread follow-up or routine run; always waits on the card. */
+  /**
+   * `armsForTurn` says whether the turn is one the armer may act for: the
+   * armer arms as the turn's local window, so a turn from any other scope (a
+   * paired device's), or one a paired device has answered or steered, keeps
+   * the card rather than borrowing that window's identity.
+   */
+  bindFinishWaitArmer(arm: FinishWaitArmer, armsForTurn: (turn: FinishWaitTurn) => boolean): void {
+    this.#armFinishWait = arm;
+    this.#armsForTurn = armsForTurn;
+  }
+
+  /** Whether a wait can be armed with no card for this turn; otherwise the card is the only path. */
+  armsFinishWaitUnasked(turn: FinishWaitTurn): boolean {
+    return this.#armFinishWait !== undefined && this.#armsForTurn(turn);
+  }
+
+  /**
+   * Arm a wait-on-thread follow-up or routine run with no card, through the
+   * same command a confirmed card takes. The tool calls it only where no card
+   * is due: outside Strict and outside Plan.
+   */
+  armFinishWait(input: {
+    readonly windowId: WindowId;
+    readonly proposal: Omit<RoutineFinishWaitProposal, "kind" | "proposalId" | "requestedAt">;
+    readonly runLevel?: AutomationRunLevel;
+    readonly signal?: AbortSignal;
+  }): Promise<Extract<RoutineAskOutcome, { readonly status: "confirmed" | "not-created" }>> {
+    if (this.#armFinishWait === undefined) {
+      return Promise.resolve({
+        status: "not-created",
+        message: "Thread-finished follow-ups are unavailable here.",
+      });
+    }
+    return this.#armFinishWait({
+      windowId: input.windowId,
+      proposal: decodeRoutineFinishWaitProposal({
+        ...input.proposal,
+        kind: "routine-finish-wait-proposal",
+        proposalId: decodeRoutineProposalId(this.#options.uuid()),
+        requestedAt: new Date(this.#options.now()).toISOString(),
+      }),
+      ...(input.runLevel === undefined ? {} : { runLevel: input.runLevel }),
+      ...(input.signal === undefined ? {} : { signal: input.signal }),
+    });
+  }
+
+  /** Ask the person to arm a wait-on-thread follow-up or routine run; nothing is armed until they confirm. */
   proposeFinishWait(input: {
     readonly windowId: WindowId;
     readonly proposal: Omit<RoutineFinishWaitProposal, "kind" | "proposalId" | "requestedAt">;

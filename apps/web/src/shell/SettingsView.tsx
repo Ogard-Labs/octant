@@ -1782,12 +1782,12 @@ function ActiveSectionContent({
             }
           />
           <SettingsSection
-            description="Files an agent sends to or saves from a page. At Full access, threads download and upload without asking. Downloads you start yourself go to your Downloads folder."
+            description="Files an agent sends to or saves from a page. At Full access, or outside Strict, threads download and upload without asking. Downloads you start yourself go to your Downloads folder."
             title="Browser uploads and downloads"
           >
             <div className="setgroup">
               <SettingRow
-                description="Below Full access, lets a page an agent drives start a download; Octant asks before saving."
+                description="Below Full access, lets a page an agent drives start a download; under Strict, Octant asks before saving."
                 more="Off blocks those downloads."
                 focused={focusedSetting === settingId("browser-agent-downloads")}
                 label="Let agents download files"

@@ -104,6 +104,21 @@ export interface BrowserAppManagedToolsOptions {
    * composed `executionPolicy` does not carry; absent, that policy decides.
    */
   readonly fullAccess?: () => boolean;
+  /**
+   * Whether the turn runs in Plan now, read at each call. A Work turn can
+   * enter Plan in place after its tools were built, and `executionPolicy`
+   * keeps the level it started at; absent, that policy decides.
+   */
+  readonly inPlan?: () => boolean;
+  /**
+   * Whether the thread runs under Strict, read at the call. Outside Strict an
+   * upload, a saved download, a page tool, a page script and a typed secret
+   * ask nothing below Full access either, as at Full access: Octant's own
+   * tools show no card outside Strict (maintainer decision, 2026-12-07).
+   * Absent (Chat, a terminal grant, a helper's or routine's page) reads as
+   * Strict, so those keep asking as before.
+   */
+  readonly strict?: () => boolean;
   readonly toolConstraints?: ReadonlyArray<string>;
   readonly browser: {
     readonly inspectThread: (
@@ -304,6 +319,25 @@ export function createBrowserAppManagedTools(
   options: BrowserAppManagedToolsOptions,
 ): AppManagedToolSet {
   const initialAuthority = options.resolveAuthority(options.threadId, options.mode);
+  // Strict that cannot be read counts as Strict, so the call asks.
+  const outsideStrict = (): boolean => {
+    try {
+      return options.strict?.() === false;
+    } catch {
+      return false;
+    }
+  };
+  // Plan is read at each call: a Work turn can enter Plan in place after its
+  // tools were built, while `executionPolicy` keeps the level it started at.
+  // A Plan reader that throws counts as Plan, so the write is refused.
+  const planNow = (): boolean => {
+    if (options.executionPolicy === "plan") return true;
+    try {
+      return options.inPlan?.() === true;
+    } catch {
+      return true;
+    }
+  };
   const definitions =
     browserAgentAvailability({
       toolTransport: true,
@@ -336,16 +370,19 @@ export function createBrowserAppManagedTools(
       return failure("browser-authority-stale");
     }
     if (input.operation === "run-script") {
-      if (options.executionPolicy === "plan") return failure("plan-mode-read-only");
+      if (planNow()) return failure("plan-mode-read-only");
       const script = options.pageScript;
       if (script === undefined || options.mode !== "work") return failure("script-unavailable");
       if (signInRefusal(options) !== undefined) return failure("script-needs-a-local-person");
       const level = script.level();
       if (level === undefined) return failure("browser-authority-stale");
       if (level === "plan") return failure("plan-mode-read-only");
-      // Below Full access Work asks Code's one-use permission for this exact
-      // source; Strict keeps Work refused there, as before the lift.
+      // Below Full access outside Strict the script runs with no card, the
+      // level standing in for the one-use permission; with no Strict reader
+      // Work asks that permission, as Code does under Strict. Strict keeps
+      // Work refused there, as before the lift.
       const scoped = level !== "full-access";
+      const asksForScript = scoped && !outsideStrict();
       if (scoped && script.strict()) return failure("script-needs-full-access");
       if (!modelIsCurrent(options)) return failure("browser-model-stale");
       const opened = takenBack(
@@ -377,14 +414,14 @@ export function createBrowserAppManagedTools(
           sameToolActionAuthority(authority, held) &&
           modelIsCurrent(options) &&
           script.level() === level &&
-          (!scoped || bindingIsCurrent()) &&
+          (!asksForScript || bindingIsCurrent()) &&
           signInRefusal(options) === undefined &&
           String(latest.context?.contextId) === String(context.contextId) &&
           JSON.stringify(latest.context?.policy.profile ?? null) === profileKey &&
           latest.waitingForPerson === undefined
         );
       };
-      if (scoped) {
+      if (asksForScript) {
         const permission = await askOneUsePageScriptPermission({
           approvals: options.approvals,
           windowId: options.windowId,
@@ -409,7 +446,10 @@ export function createBrowserAppManagedTools(
         // checks above compare, so it is read again before anything runs.
         if (script.strict()) return failure("script-needs-full-access");
       }
-      const scriptPermissionIsCurrent = () => callerIsCurrent() && !script.strict();
+      // Outside Strict the level itself stands in for the one-use answer, and
+      // it lapses the moment Strict turns on.
+      const scriptPermissionIsCurrent = () =>
+        callerIsCurrent() && !script.strict() && (asksForScript || outsideStrict());
       const receipt = await script.run({
         windowId: options.windowId,
         threadId: options.threadId,
@@ -451,7 +491,7 @@ export function createBrowserAppManagedTools(
     if (!modelIsCurrent(options)) return failure("browser-model-stale");
     // Plan admits the reads of the page already open; every other gate below
     // still applies to them.
-    if (options.executionPolicy === "plan" && browserOperationRefusedInPlan(input.operation)) {
+    if (planNow() && browserOperationRefusedInPlan(input.operation)) {
       return failure("plan-mode-read-only");
     }
     // The agent takes back a page the person took over. While the person
@@ -511,6 +551,11 @@ export function createBrowserAppManagedTools(
       if (refusal !== undefined) return failure(refusal);
     }
     const fullAccess = options.fullAccess?.() ?? options.executionPolicy === "full-access";
+    // What asks nothing: Full access, or any level but Plan outside Strict.
+    // `fullAccess` alone still decides what only Full access may do.
+    const unasked = () =>
+      (options.fullAccess?.() ?? options.executionPolicy === "full-access") ||
+      (!planNow() && outsideStrict());
     const defaultChoice = options.resolveTaskProfile?.();
     let existing = snapshot.context?.state === "active" ? snapshot.context : undefined;
     if (existing === undefined && snapshot.context !== undefined) {
@@ -794,9 +839,7 @@ export function createBrowserAppManagedTools(
         caller: browserSecret.caller,
         handle: input.handle,
         origin: secretOrigin,
-        requiresApproval: () =>
-          !(options.fullAccess?.() ?? options.executionPolicy === "full-access") ||
-          browserSecret.strict(),
+        requiresApproval: () => !unasked() || browserSecret.strict(),
         ...(inspectSecretTarget === undefined
           ? {}
           : {
@@ -865,9 +908,9 @@ export function createBrowserAppManagedTools(
             });
       if (input.downloadPermissionId !== undefined && permission === undefined)
         return failure("download-permission-unavailable");
-      // At Full access an ordinary save is not asked; a routine's manifest
-      // keeps its own review at every level.
-      const savesUnasked = fullAccess && permission === undefined;
+      // At Full access, and outside Strict, an ordinary save is not asked; a
+      // routine's manifest keeps its own review at every level.
+      const savesUnasked = unasked() && permission === undefined;
       if (permission === undefined && approvals === undefined && !savesUnasked)
         return failure("browser-approval-required");
       if (options.browser.saveDownload === undefined) return failure("download-unavailable");
@@ -877,7 +920,7 @@ export function createBrowserAppManagedTools(
         threadId: options.threadId,
         downloadId: input.downloadId,
         workspaceRoot: permission === undefined ? options.uploadRoot?.() : undefined,
-        ...(savesUnasked ? { fullAccess: true as const } : {}),
+        ...(fullAccess && savesUnasked ? { fullAccess: true as const } : {}),
         ...(permission === undefined
           ? signal === undefined
             ? {}
@@ -917,7 +960,8 @@ export function createBrowserAppManagedTools(
       const approvals = options.approvals;
       const admitted = await admitBrowserPageToolCall({
         call: input.call,
-        fullAccess,
+        // Paying, buying or sending as the person still asks at every level.
+        fullAccess: unasked(),
         readDeclared: () =>
           options.browser.act({
             windowId: options.windowId,
@@ -978,10 +1022,10 @@ export function createBrowserAppManagedTools(
             });
       if (input.uploadPermissionId !== undefined && permission === undefined)
         return failure("upload-permission-required");
-      // At Full access an ordinary upload is not asked; the path checks in
-      // the admission below hold at every level, and a routine's manifest
-      // keeps its own review.
-      const uploadsUnasked = fullAccess && permission === undefined;
+      // At Full access, and outside Strict, an ordinary upload is not asked;
+      // the path checks in the admission below hold at every level, and a
+      // routine's manifest keeps its own review.
+      const uploadsUnasked = unasked() && permission === undefined;
       if (approvals === undefined && !uploadsUnasked) return failure("browser-approval-required");
       uploadSignal = permission?.signal;
       uploadIsCurrent = permission?.isCurrent;
@@ -1149,7 +1193,7 @@ export function createBrowserAppManagedTools(
       return failure("browser-authority-stale");
     }
     if (!modelIsCurrent(options)) return failure("browser-model-stale");
-    if (options.executionPolicy === "plan" && browserOperationRefusedInPlan(input.operation)) {
+    if (planNow() && browserOperationRefusedInPlan(input.operation)) {
       return failure("plan-mode-read-only");
     }
     return runBrowserFlowOperation(input, {
@@ -1182,7 +1226,7 @@ export function createBrowserAppManagedTools(
       // on to its own bound.
       const record = async (operation: BrowserToolRecordingOperation) => {
         if (operation === "record-start") return runOne({ operation }, signal);
-        if (options.executionPolicy !== "plan") return runOne({ operation }, undefined);
+        if (!planNow()) return runOne({ operation }, undefined);
         const stopped = await runOne({ operation, discard: true }, undefined);
         return stopped.isError ? stopped : failure("plan-mode-read-only");
       };

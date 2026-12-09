@@ -386,6 +386,49 @@ describe("desktop lease policy", () => {
     }
   });
 
+  it("sends a file into a desktop on this computer with no card at Ask first when Strict is off, and still confirms one leaving the machine while that setting is on", () => {
+    const outsideStrict = {
+      locality: "host-local",
+      initiator: "agent",
+      confirmBilledDesktops: true,
+      answeredForThread: false,
+      answeredForProject: false,
+      outsideStrict: true,
+    } as const;
+    for (const executionPolicy of ["approval-gated", "auto-accept-edits"] as const) {
+      expect(decideDesktopArtifactTransfer({ ...outsideStrict, executionPolicy })).toEqual({
+        kind: "proceed",
+      });
+    }
+    expect(decideDesktopArtifactTransfer({ ...outsideStrict, executionPolicy: "plan" })).toEqual({
+      kind: "refused",
+      reason: "plan-mode",
+    });
+    expect(
+      decideDesktopArtifactTransfer({
+        ...outsideStrict,
+        executionPolicy: "approval-gated",
+        locality: "cloud",
+      }),
+    ).toEqual({ kind: "ask", asks: "off-machine" });
+    expect(
+      decideDesktopArtifactTransfer({
+        ...outsideStrict,
+        executionPolicy: "approval-gated",
+        locality: "cloud",
+        confirmBilledDesktops: false,
+      }),
+    ).toEqual({ kind: "proceed" });
+    // Under Strict, or where Strict is not known, it asks.
+    expect(
+      decideDesktopArtifactTransfer({
+        ...outsideStrict,
+        executionPolicy: "approval-gated",
+        outsideStrict: false,
+      }),
+    ).toEqual({ kind: "ask", asks: "in-thread" });
+  });
+
   it("lets an agent's transfer through below Full access once the person answered for the thread, and never in Plan or off the machine", () => {
     for (const executionPolicy of ["approval-gated", "auto-accept-edits"] as const) {
       expect(

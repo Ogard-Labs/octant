@@ -70,10 +70,13 @@ describe("standing merge allowance", () => {
 });
 
 describe("the Project's choices for comments and default-branch pushes", () => {
-  it("allows neither until the person stored that choice, and keeps each apart from the merge choice", () => {
+  it("allows comments until the person turns them off and pushes only once they allow them, apart from the merge choice", () => {
     const none = { comments: false, defaultBranchPush: false };
     expect(projectForgeChoicesFor(undefined)).toEqual(none);
-    expect(projectForgeChoicesFor(project("enabled"))).toEqual(none);
+    expect(projectForgeChoicesFor(project("enabled"))).toEqual({
+      comments: true,
+      defaultBranchPush: false,
+    });
     expect(
       projectForgeChoicesFor({ ...project(), agentPullRequestComments: "enabled" } as Project),
     ).toEqual({ comments: true, defaultBranchPush: false });

@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { codeProjectAgentsMayUpdateIssues } from "@octant/domain/project-policy";
 import {
   MAX_PROVIDER_TOOL_RESULT_BYTES,
   decodeAggregateVersion,
@@ -11,6 +12,7 @@ import {
   LINEAR_ISSUE_CREATE_OPERATION,
   type CodeProjectPullRequestMergeRecorded,
   type CodeThread,
+  type LinkedIssueRef,
   type WindowId,
 } from "@octant/contracts";
 import { CodeProjectPullRequestService } from "./codeProjectPullRequestService";
@@ -1405,6 +1407,77 @@ describe("extended octant_pull_request tool operations", () => {
     expect(strict.askExtended).toHaveBeenCalledTimes(2);
     expect(strict.extended.review).toHaveBeenCalledTimes(2);
   });
+
+  it("updates, closes and reopens its pull request with no card at Ask first when Strict is off", async () => {
+    for (const level of ["approval-gated", "auto-accept-edits"] as const) {
+      const { run, extended, askExtended } = setup(level, windowId, false);
+      for (const change of [
+        { title: "Clearer title", addLabels: ["ready"] },
+        { state: "closed" },
+        { state: "open" },
+        { draft: false },
+      ]) {
+        expect(await run({ operation: "update", number: 42, ...change })).toMatchObject({
+          isError: false,
+        });
+      }
+      expect(askExtended, level).not.toHaveBeenCalled();
+      expect(extended.updateExtended).toHaveBeenCalledTimes(4);
+      expect(extended.updateExtended).toHaveBeenNthCalledWith(
+        2,
+        expect.objectContaining({ number: 42, state: "closed" }),
+        undefined,
+      );
+    }
+  });
+
+  it("sets a resume prompt on a watch with no card at Auto when Strict is off", async () => {
+    const { run, extended, askExtended } = setup("auto-accept-edits", windowId, false);
+    expect(
+      await run({ operation: "watch", until: "merged", number: 42, prompt: "Deploy it." }),
+    ).toMatchObject({ isError: false, result: { wakeupId: "wait-1" } });
+    expect(askExtended).not.toHaveBeenCalled();
+    expect(extended.watchExtended).toHaveBeenCalledWith(
+      expect.objectContaining({ number: 42, prompt: "Deploy it." }),
+      undefined,
+    );
+  });
+
+  it("asks before an update, a close and a watch's resume prompt under Strict below Full access, and sends nothing when the person declines", async () => {
+    for (const strict of [true, undefined]) {
+      const { run, extended, askExtended } = setup("approval-gated", windowId, strict);
+      askExtended.mockResolvedValue("denied");
+      for (const input of [
+        { operation: "update", number: 42, title: "Clearer title" },
+        { operation: "update", number: 42, state: "closed" },
+        { operation: "watch", until: "merged", number: 42, prompt: "Deploy it." },
+      ]) {
+        expect(await run(input)).toMatchObject({
+          isError: true,
+          result: { error: "pull-request-approval-denied" },
+        });
+      }
+      expect(askExtended).toHaveBeenCalledTimes(3);
+      expect(extended.updateExtended).not.toHaveBeenCalled();
+      expect(extended.watchExtended).not.toHaveBeenCalled();
+    }
+  });
+
+  it("refuses an update and a watch's resume prompt in Plan whatever Strict says", async () => {
+    const { run, extended, askExtended } = setup("plan", windowId, false);
+    for (const input of [
+      { operation: "update", number: 42, state: "closed" },
+      { operation: "watch", until: "merged", number: 42, prompt: "Deploy it." },
+    ]) {
+      expect(await run(input)).toMatchObject({
+        isError: true,
+        result: { error: "plan-mode-read-only" },
+      });
+    }
+    expect(askExtended).not.toHaveBeenCalled();
+    expect(extended.updateExtended).not.toHaveBeenCalled();
+    expect(extended.watchExtended).not.toHaveBeenCalled();
+  });
 });
 
 describe("extended issue creation and linking for GitHub and Linear", () => {
@@ -1792,6 +1865,76 @@ describe("extended issue creation and linking for GitHub and Linear", () => {
     // Oversized payloads are refused before asking or writing to the tracker.
     expect(ask).toHaveBeenCalledTimes(2);
     expect(agentCreateGithub).toHaveBeenCalledTimes(1);
+    expect(agentCreateLinear).toHaveBeenCalledTimes(1);
+  });
+
+  it("writes to a linked issue, an unlinked one and a new one with no card outside Strict when the Project never set its switch, asks once it is turned off, and under Strict still asks for the unlinked and the new one", async () => {
+    const linked: LinkedIssueRef = { forge: "linear", identifier: "ENG-1", issueId: "lin-1" };
+    const other: LinkedIssueRef = { forge: "linear", identifier: "ENG-2", issueId: "lin-2" };
+    const project: { agentsMayUpdateIssues?: boolean } = {};
+    let strict = false;
+    const ask = vi.fn(async (_summary: string) => "denied" as const);
+    const agentComment = vi.fn(async () => ({ status: "applied" as const }));
+    const agentCreateLinear = vi.fn(async (_threadId: string, input: { title: string }) => ({
+      status: "created" as const,
+      issue: { forge: "linear" as const, issueId: "lin-9", identifier: "ENG-9" },
+      url: "https://linear.app/octant/issue/ENG-9",
+      title: input.title,
+    }));
+    const updates = linkedIssueUpdatePort({
+      linked: () => [linked],
+      projectAllowsUpdates: () => codeProjectAgentsMayUpdateIssues({ type: "code", ...project }),
+      readOutsideContent: () => false,
+      readStrict: () => strict,
+      ask,
+      allowUnlinked: true,
+      writes: {
+        agentSetState: async () => ({ status: "applied" }),
+        agentComment,
+        agentCreateLinear,
+      },
+    });
+    const gatedThread = makeThread({ executionPolicy: "approval-gated" });
+    const writeAll = async () => [
+      await updates.update({
+        turnThread: gatedThread,
+        current: gatedThread,
+        issue: linked,
+        action: { kind: "comment", body: "Fixed on the branch." },
+      }),
+      await updates.update({
+        turnThread: gatedThread,
+        current: gatedThread,
+        issue: other,
+        action: { kind: "comment", body: "Related." },
+      }),
+      await updates.create?.({
+        turnThread: gatedThread,
+        current: gatedThread,
+        issue: { forge: "linear", teamId: "team-1", title: "Follow the new rule" },
+      }),
+    ];
+    for (const result of await writeAll()) expect(result).toMatchObject({ isError: false });
+    expect(ask).not.toHaveBeenCalled();
+    expect(agentComment).toHaveBeenCalledTimes(2);
+    expect(agentCreateLinear).toHaveBeenCalledTimes(1);
+
+    project.agentsMayUpdateIssues = false;
+    for (const result of await writeAll()) expect(result).toMatchObject({ isError: true });
+    expect(ask).toHaveBeenCalledTimes(3);
+    expect(agentComment).toHaveBeenCalledTimes(2);
+    expect(agentCreateLinear).toHaveBeenCalledTimes(1);
+
+    // Under Strict the switch still stands in for the linked issue's ask, but
+    // an unlinked issue and a new one ask below Full access as they always have.
+    delete project.agentsMayUpdateIssues;
+    strict = true;
+    const [linkedResult, otherResult, created] = await writeAll();
+    expect(linkedResult).toMatchObject({ isError: false });
+    expect(otherResult).toMatchObject({ isError: true });
+    expect(created).toMatchObject({ isError: true });
+    expect(ask).toHaveBeenCalledTimes(5);
+    expect(agentComment).toHaveBeenCalledTimes(3);
     expect(agentCreateLinear).toHaveBeenCalledTimes(1);
   });
 });

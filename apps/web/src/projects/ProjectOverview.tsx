@@ -895,7 +895,7 @@ export function ProjectOverview(props: ProjectOverviewProps) {
             {props.onAgentMemoryWritesChange === undefined ? null : (
               <AgentMemoryWritesSetting
                 disabled={archived || connectionStale}
-                enabled={props.project.agentMemoryWrites === "enabled"}
+                enabled={props.project.agentMemoryWrites !== "disabled"}
                 onChange={(enabled) => props.onAgentMemoryWritesChange?.(props.project.id, enabled)}
               />
             )}
@@ -1028,7 +1028,7 @@ export function ProjectOverview(props: ProjectOverviewProps) {
             ) : null}
             {props.project.type === "code" && props.onCodeIssueUpdatesChange !== undefined ? (
               <LinkedIssueSettings
-                agentsMayUpdate={props.project.agentsMayUpdateIssues === true}
+                agentsMayUpdate={props.project.agentsMayUpdateIssues !== false}
                 disabled={archived || connectionStale}
                 keepCurrent={props.project.keepLinkedIssuesCurrent === true}
                 onChange={(change) => props.onCodeIssueUpdatesChange?.(props.project.id, change)}

@@ -432,9 +432,9 @@ the page, the workspace, or the person is reached.
   2026-12-04). Available in attended Work and Code turns outside Plan; Chat,
   Plan, routines, child runs, and terminal grants refuse it, and `steps` batches
   refuse it. The host validates the handle and the target input before asking or
-  redeeming; below Full access and under Strict each `type-secret` asks the
-  person once naming the site origin and secret label (never remembered); at
-  Full access outside Strict no second typing prompt is required beyond the
+  redeeming; under Strict each `type-secret` asks the
+  person once naming the site origin and secret label (never remembered);
+  outside Strict, at every level but Plan (maintainer decision, 2026-12-07), no second typing prompt is required beyond the
   person's secret-card answer and any profile site approval. The value is
   redeemed once immediately before dispatch, never journaled or returned, and
   released on completion. Notice: as with any website form, the page's own
@@ -471,10 +471,11 @@ the page, the workspace, or the person is reached.
 
 ### Upload
 
-Below Full access a file leaves this computer through a page only after a
-person approves its file authority. Ordinary uploads use the thread's workspace
+Under Strict below Full access a file leaves this computer through a page only
+after a person approves its file authority. Ordinary uploads use the thread's workspace
 and an answer the person may remember for the site, folder and profile; a recurring routine may
-instead use the explicit manifest below. At Full access an upload does not ask
+instead use the explicit manifest below. At Full access, and outside Strict at
+every level but Plan (maintainer decision, 2026-12-07), an upload does not ask
 and the path checks below still hold
 ([the Full access rule](approvals.md#guardrail-levels-and-strict); maintainer
 request, 2026-11-12). An unanswered ask waits for its answer and never
@@ -504,7 +505,7 @@ expires into a refusal (maintainer decision, 2026-11-13).
   a later action, so the copies stay until the page's browsing context closes
   (at most 8 uploads' worth per context, the oldest deleted first), and are
   deleted then, or at once if the upload never reached the page.
-- For an ordinary upload below Full access, the person is asked, naming each file with its size and the site:
+- For an ordinary upload under Strict below Full access, the person is asked, naming each file with its size and the site:
   "Let the agent upload report.pdf (12 KB) to https://example.com?" The answer
   covers those files to that site once, or, with "Always allow", later uploads
   to that site from that folder in that profile: the remembered answer is
@@ -537,7 +538,7 @@ expires into a refusal (maintainer decision, 2026-11-13).
   treat as its root. Broader approved-folder selection belongs only to an
   explicit recurring manifest. At Full access the same agent already holds an
   unwrapped shell and an open network, so an ask on an upload protects nothing
-  the shell does not already reach; below it the ask stays and can be
+  the shell does not already reach; below it under Strict the ask stays and can be
   remembered per site, folder and profile.
 
 ### Recurring upload manifests
@@ -594,7 +595,7 @@ not establish packaged or personal-account acceptance.
 
 A file comes from a page into a thread's workspace only while a switch is on.
 At Full access the switch is on by default and a save does not ask; below Full
-access the person turns it on and answers for the file, an answer they may
+access the person turns it on, and under Strict answers for the file, an answer they may
 remember for the site, folder and profile, or separately reviews the bounded routine download manifest below
 ([the Full access rule](approvals.md#guardrail-levels-and-strict); maintainer
 request, 2026-11-12). At Full access a download is not kept waiting for a
@@ -652,7 +653,8 @@ window.
   refused; and the save is still journaled. A turn on a paired device, which
   is not at the computer the file would land on, and a routine's manifest,
   which names its own destination, save nothing this way. Below Full access
-  nothing changes: the file is held and `download-save` asks.
+  nothing changes: the file is held, and `download-save` asks under Strict and
+  saves with no card outside it (maintainer decision, 2026-12-07).
 - **The person's own download.** A download the person starts in the Browser
   pane saves to the person's Downloads folder at every level, whatever the
   switch says; it never enters the workspace and the agent is told nothing
@@ -676,7 +678,7 @@ window.
   The headless runtime currently supplies no complete-chain receipt. Omitting
   it preserves ordinary per-file review and grants no recurring authority.
 - **Saving.** `download-save` names a reported `downloadId`. The server checks
-  the file, then, below Full access, asks the person: "Let the agent save report.pdf
+  the file, then, under Strict below Full access, asks the person: "Let the agent save report.pdf
   (1.2 MB, PDF) into this thread's workspace? Page: https://example.com.
   Download source: https://example.com → https://files.example.com." It
   names the file, its size, its type, the requesting page and the attested
@@ -1798,7 +1800,9 @@ takes `source` and the
 profile and takes no additional script approval at Full access. Existing site,
 profile, model, window, Project and thread authority still apply. Headless,
 paired, routine, managed-subagent and terminal-grant callers are refused. Work
-below Full access asks Code's one-use script permission below (under
+below Full access outside Strict runs it with no card, as Code does
+(maintainer decision, 2026-12-07); where its Strict cannot be read it asks Code's one-use
+script permission below (under
 [Octant adds no restrictions of its own unless Strict is on](approvals.md#approval-policies);
 built): both tools ask through one shared function, so the card, who may be
 asked and what invalidates the answer cannot differ, and under the thread's
@@ -1808,7 +1812,8 @@ script only while the thread still holds the level its turn began with: a
 level changed mid-turn, either way, refuses the script and withholds a result
 already on its way. Scripts cannot enter `steps` or saved/replayed flows.
 
-Below Full access, a local Code or Work task may request a separate one-use
+Below Full access, unless the thread is outside Strict, a local Code or Work
+task may request a separate one-use
 script permission; the page's own site and profile approval must already
 stand. The prompt shows the exact source and HTTPS origin, names the task
 and selected profile, and explains that it grants the page's account authority,
@@ -1940,10 +1945,10 @@ outside content like every observation.
   Only the agent tool may send either action; a route that names no caller is
   refused.
 
-**Who is asked.** Below Full access every call asks the person: the card names
+**Who is asked.** Under Strict below Full access every call asks the person: the card names
 the site, the tool as the page named it and the arguments, and its answer
-covers that call once and is never remembered. At Full access a call runs
-without asking, unless it is one [the Full access
+covers that call once and is never remembered. At Full access, and outside
+Strict (maintainer decision, 2026-12-07), a call runs without asking, unless it is one [the Full access
 rule](decisions.md#the-full-access-rule)'s existing closed list covers: paying,
 buying, or sending a message as the person. That entry is recognised in what
 the page declared (the tool's name and description and its parameters' names

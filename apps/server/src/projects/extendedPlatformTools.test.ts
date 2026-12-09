@@ -189,7 +189,7 @@ describe("extended routine proposals and management", () => {
     }
   });
 
-  it("requires confirmation with full prompt for webhook routines below Full access and refuses oversized prompts", async () => {
+  it("requires confirmation with full prompt for webhook routines under Strict below Full access, refuses oversized prompts, and creates one paused with no card when Strict is off", async () => {
     const proposals = new RoutineProposalService({
       uuid: () => "60000000-0000-4000-8000-000000000002",
       now: () => Date.parse("2026-11-01T10:00:00.000Z"),
@@ -207,6 +207,7 @@ describe("extended routine proposals and management", () => {
     }));
     proposals.bindWebhookCreator(createWebhook);
     const askWebhookConfirm = vi.fn(async (_summary: string) => "denied" as const);
+    let strict = true;
     const tools = createRoutineProposalTools({
       windowId,
       thread: {
@@ -218,7 +219,7 @@ describe("extended routine proposals and management", () => {
       proposals,
       askWebhookConfirm,
       readPosture: () => "approval-gated",
-      readStrict: () => false,
+      readStrict: () => strict,
       readOutsideContent: () => false,
       now: () => Date.parse("2026-11-01T10:00:00.000Z"),
     });
@@ -255,6 +256,21 @@ describe("extended routine proposals and management", () => {
     });
     expect(askWebhookConfirm).toHaveBeenCalledTimes(1);
     expect(createWebhook).not.toHaveBeenCalled();
+
+    strict = false;
+    expect(
+      await tools.execute({
+        name: ROUTINE_PROPOSAL_TOOL_NAME,
+        inputJson: JSON.stringify({
+          name: "Release hook",
+          prompt: "Summarize the release payload",
+          trigger: "webhook",
+          webhookEndpointId: "BBBBBBBBBBBBBBBBBBBBBB",
+        }),
+      }),
+    ).toMatchObject({ result: { status: "created" } });
+    expect(askWebhookConfirm).toHaveBeenCalledTimes(1);
+    expect(createWebhook).toHaveBeenCalledWith(expect.objectContaining({ active: false }));
   });
 
   it("stores the creating turn's level on an agent's webhook routine in its own thread and names it on the card", async () => {

@@ -158,6 +158,12 @@ export interface WorkRequestServiceOptions {
   readonly levelChanges?: WorkRequestLevelChangePort;
   /** Absent, a delivered reason reaches the agent and the transcript does not show it. */
   readonly declineReasons?: WorkRequestDeclineReasonPort;
+  /**
+   * Told when a paired device answers or dismisses a request, before the
+   * answer reaches the turn, so the turn it feeds is marked as answered from
+   * outside its window. Absent, nothing is marked.
+   */
+  readonly answeredElsewhere?: (threadId: string) => void;
   readonly actor: typeof EventActor.Type;
   readonly clock: () => string;
 }
@@ -212,6 +218,7 @@ export class WorkRequestService {
   readonly #providerSessions: WorkRequestProviderSessionPort;
   readonly #levelChanges: WorkRequestLevelChangePort | undefined;
   readonly #declineReasons: WorkRequestDeclineReasonPort | undefined;
+  readonly #answeredElsewhere: WorkRequestServiceOptions["answeredElsewhere"];
   readonly #userActor: typeof EventActor.Type;
   readonly #systemActor: typeof EventActor.Type;
   readonly #clock: () => string;
@@ -247,6 +254,7 @@ export class WorkRequestService {
     };
     this.#levelChanges = options.levelChanges;
     this.#declineReasons = options.declineReasons;
+    this.#answeredElsewhere = options.answeredElsewhere;
     this.#clock = options.clock;
     try {
       this.#userActor = Schema.decodeUnknownSync(EventActor)(options.actor);
@@ -420,6 +428,9 @@ export class WorkRequestService {
         "unauthorized",
         "The thread's provider has changed since this request was recorded.",
       );
+    }
+    if (answeredBy.kind === "remote-device") {
+      this.#answeredElsewhere?.(String(entry.request.threadId));
     }
     if (
       command.resolution.kind === "approval" &&
@@ -673,6 +684,9 @@ export class WorkRequestService {
         "unauthorized",
         "The thread's provider has changed since this request was recorded.",
       );
+    }
+    if (answeredBy.kind === "remote-device") {
+      this.#answeredElsewhere?.(String(entry.request.threadId));
     }
     const prepared = this.#prepareDelivery(
       entry.request,

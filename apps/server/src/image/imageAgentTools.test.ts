@@ -16,7 +16,12 @@ import { openSqlite } from "../persistence/sqlitePort";
 import { SpendCeilingService } from "../spendCeilingService";
 import { checkNewFileUnder, saveGeneratedImageUnder } from "./generatedImageSave";
 import { GeneratedImageStore } from "./generatedImageStore";
-import { createImageAgentTools, IMAGE_TOOL_NAME, type ImageAgentToolPort } from "./imageAgentTools";
+import {
+  createImageAgentTools,
+  IMAGE_TOOL_NAME,
+  savesUnaskedOutsideStrict,
+  type ImageAgentToolPort,
+} from "./imageAgentTools";
 import type {
   ImageGenerationChoice,
   ImageGenerationOfferOutcome,
@@ -112,6 +117,7 @@ function tools(
     readonly readArtifact?: NonNullable<ImageAgentToolPort["readArtifact"]>;
     readonly remembered?: ImageGenerationChoice;
     readonly fullAccess?: boolean;
+    readonly strict?: boolean;
     readonly defaultProfileInstanceId?: string;
     /** A turn the host runs as itself, with nobody at a window to answer a card. */
     readonly unattended?: boolean;
@@ -162,6 +168,7 @@ function tools(
       ...(options.fullAccess === undefined
         ? {}
         : { fullAccess: () => options.fullAccess === true }),
+      ...(options.strict === undefined ? {} : { strict: () => options.strict === true }),
       ...(options.defaultProfileInstanceId === undefined
         ? {}
         : { defaultProfileInstanceId: () => options.defaultProfileInstanceId }),
@@ -439,6 +446,77 @@ describe("createImageAgentTools", () => {
     );
   });
 
+  it("makes an image with no card at Ask first when Strict is off, on the one ready profile", async () => {
+    const { ask, enqueue, set } = tools([imageProfile()], [], [], {
+      fullAccess: false,
+      strict: false,
+    });
+    await call(set, { prompt: "a red cube" });
+    expect(ask).not.toHaveBeenCalled();
+    expect(enqueue).toHaveBeenCalledWith(
+      expect.objectContaining({ profileInstanceId: profileId, modelId: "gpt-image-2" }),
+    );
+  });
+
+  it("makes an image outside Strict on the first ready profile when several are ready, and on the agent's when it names one", async () => {
+    const { ask, enqueue, set } = tools(
+      [imageProfile(), compatibleInstance()],
+      [],
+      [{ providerInstanceId: compatibleId, modelId: "recraftv3" as never, label: "Recraft" }],
+      { fullAccess: false, strict: false },
+    );
+    const outcome = await call(set, { prompt: "a red cube" });
+    expect(outcome.isError).toBeFalsy();
+    expect(enqueue).toHaveBeenLastCalledWith(
+      expect.objectContaining({ profileInstanceId: profileId, modelId: "gpt-image-2" }),
+    );
+
+    await call(set, { prompt: "a red cube", profileInstanceId: String(compatibleId) });
+    expect(enqueue).toHaveBeenLastCalledWith(
+      expect.objectContaining({ profileInstanceId: compatibleId, modelId: "recraftv3" }),
+    );
+    expect(ask).not.toHaveBeenCalled();
+  });
+
+  it("keeps the person's kept choice over the profile the agent names outside Strict", async () => {
+    const { ask, enqueue, set } = tools(
+      [imageProfile(), compatibleInstance()],
+      [],
+      [{ providerInstanceId: compatibleId, modelId: "recraftv3" as never, label: "Recraft" }],
+      {
+        fullAccess: false,
+        strict: false,
+        remembered: { profileInstanceId: profileId, modelId: "gpt-image-2" as never },
+      },
+    );
+    await call(set, { prompt: "a red cube", profileInstanceId: String(compatibleId) });
+    expect(ask).not.toHaveBeenCalled();
+    expect(enqueue).toHaveBeenCalledWith(
+      expect.objectContaining({ profileInstanceId: profileId, modelId: "gpt-image-2" }),
+    );
+  });
+
+  it("asks before sharing reference images outside Strict too, even with a kept choice", async () => {
+    const bytes = new Uint8Array([137, 80, 78, 71]);
+    const { ask, enqueue, set } = tools([imageProfile()], [], [], {
+      fullAccess: false,
+      strict: false,
+      remembered: { profileInstanceId: profileId, modelId: "gpt-image-2" as never },
+      imageSources: {
+        latestAttachments: () => [
+          {
+            label: "your attached photo cat.png",
+            size: bytes.length,
+            read: async () => bytes,
+          },
+        ],
+      },
+    });
+    void call(set, { prompt: "Restyle the photo", references: [{ kind: "attachment" }] });
+    await vi.waitFor(() => expect(ask).toHaveBeenCalledOnce());
+    expect(enqueue).not.toHaveBeenCalled();
+  });
+
   it("still asks below Full access when several image profiles are ready and nothing is kept", async () => {
     const { ask, set } = tools(
       [imageProfile(), compatibleInstance()],
@@ -685,6 +763,23 @@ describe("createImageAgentTools", () => {
       expect(plan.write).not.toHaveBeenCalled();
       expect(other.write).not.toHaveBeenCalled();
     });
+  });
+
+  it("saves a finished image as a new file with no card at Ask first when Strict is off, and asks under Strict or with Strict unread", async () => {
+    const level = { posture: "ask" as "refuse" | "ask" | "allow", strict: false };
+    const save = savesUnaskedOutsideStrict(
+      { posture: () => level.posture, write: vi.fn() },
+      () => level.strict,
+    );
+    expect(save.posture()).toBe("allow");
+    level.strict = true;
+    expect(save.posture()).toBe("ask");
+    expect(savesUnaskedOutsideStrict({ posture: () => "ask" as const }, undefined).posture()).toBe(
+      "ask",
+    );
+    level.strict = false;
+    level.posture = "refuse";
+    expect(save.posture()).toBe("refuse");
   });
 
   describe("saving an icon set from an image the thread made", () => {

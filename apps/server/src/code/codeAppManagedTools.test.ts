@@ -1934,6 +1934,7 @@ describe("Code app-managed tools", () => {
       readonly remembered?: boolean;
       /** What an action on the page answers with. */
       readonly act?: BrowserAutomationSnapshot;
+      readonly strict?: boolean;
     }) {
       const current = thread(
         options.executionPolicy === undefined ? {} : { executionPolicy: options.executionPolicy },
@@ -1978,6 +1979,7 @@ describe("Code app-managed tools", () => {
         uuid: uuidFactory(),
         executeOperation: vi.fn(),
         terminal: { read: vi.fn() },
+        ...(options.strict === undefined ? {} : { strict: () => options.strict === true }),
         browserApproval: {
           forget: vi.fn(),
         },
@@ -2078,6 +2080,19 @@ describe("Code app-managed tools", () => {
         result: { page: { downloads: [held] } },
       });
       expect(gated.saveDownload).not.toHaveBeenCalled();
+    });
+
+    it("saves a download with no card at Ask first when Strict is off, where the service still refuses a program", async () => {
+      const { tools, saveDownload, request } = downloadTools({
+        executionPolicy: "approval-gated",
+        strict: false,
+      });
+      expect(await save(tools)).toMatchObject({
+        isError: false,
+        result: { saved: "downloads/report.pdf" },
+      });
+      expect(request).not.toHaveBeenCalled();
+      expect(saveDownload.mock.calls[0]?.[0].fullAccess).toBeUndefined();
     });
 
     it("saves a download unasked at Full access, where the service may save a program", async () => {
@@ -2247,6 +2262,7 @@ describe("Code app-managed tools", () => {
       executionPolicy: "full-access" | "approval-gated",
       remembered = false,
       page?: AbortSignal,
+      strict?: boolean,
     ) {
       const folder = await realpath(await mkdtemp(join(tmpdir(), "octant-code-upload-")));
       const workspace = join(folder, "workspace");
@@ -2266,6 +2282,7 @@ describe("Code app-managed tools", () => {
         uuid: uuidFactory(),
         executeOperation: vi.fn(),
         terminal: { read: vi.fn() },
+        ...(strict === undefined ? {} : { strict: () => strict }),
         browserApproval: {
           forget: vi.fn(),
         },
@@ -2345,6 +2362,24 @@ describe("Code app-managed tools", () => {
         expect(act).not.toHaveBeenCalled();
       } finally {
         await rm(folder, { recursive: true, force: true });
+      }
+    });
+
+    it("uploads a file with no card at Ask first when Strict is off, and asks under Strict", async () => {
+      for (const strict of [false, true]) {
+        const { folder, act, request, upload } = await uploadTools(
+          "approval-gated",
+          false,
+          undefined,
+          strict,
+        );
+        try {
+          expect(await upload(["report.txt"])).toMatchObject({ isError: false });
+          expect(request).toHaveBeenCalledTimes(strict ? 1 : 0);
+          expect(act.mock.calls[0]?.[0].uploadFiles).toHaveLength(1);
+        } finally {
+          await rm(folder, { recursive: true, force: true });
+        }
       }
     });
 
@@ -3099,6 +3134,7 @@ describe("the Apple capability as an agent tool", () => {
     apple: Partial<Parameters<typeof createCodeAppManagedTools>[0]["apple"]> = {},
     threadOverrides: Partial<CodeThread> = {},
     deviceApproval?: Parameters<typeof createCodeAppManagedTools>[0]["deviceApproval"],
+    strict?: boolean,
   ) {
     const execute = vi.fn(async (..._args: ReadonlyArray<unknown>) => appleEvidence());
     const snapshot = vi.fn(async () => appleSnapshot());
@@ -3127,6 +3163,7 @@ describe("the Apple capability as an agent tool", () => {
         terminal: { read: async () => ({}) as never },
         apple: port,
         ...(deviceApproval === undefined ? {} : { deviceApproval }),
+        ...(strict === undefined ? {} : { strict: () => strict }),
       }),
     };
   }
@@ -3381,6 +3418,35 @@ describe("the Apple capability as an agent tool", () => {
       kind: "screenshot",
       approval: { kind: "not-required" },
     });
+  });
+
+  it("boots and opens a Simulator with no card at Ask first when Strict is off, and still asks before typing into it", async () => {
+    const request = vi.fn(async () => ({ status: "denied" as const }));
+    const { execute, tools } = appleTools(
+      {},
+      { executionPolicy: "approval-gated" } as never,
+      { request },
+      false,
+    );
+
+    const booted = await tools.execute({
+      name: "octant_apple",
+      inputJson: JSON.stringify({ operation: "boot", simulatorId }),
+    });
+    expect(booted.isError).toBe(false);
+    expect(request).not.toHaveBeenCalled();
+    expect(execute.mock.calls[0]?.[1]).toMatchObject({
+      kind: "boot",
+      approval: { kind: "not-required" },
+    });
+
+    const tapped = await tools.execute({
+      name: "octant_apple",
+      inputJson: JSON.stringify({ operation: "tap", simulatorId, x: 10, y: 20 }),
+    });
+    expect(tapped.isError).toBe(true);
+    expect(request).toHaveBeenCalledOnce();
+    expect(execute).toHaveBeenCalledOnce();
   });
 
   it("holds an approval-gated boot until the person answers, and refuses it when they deny", async () => {
@@ -5052,9 +5118,11 @@ describe("reading and rerunning the CI of the thread's own pull request as an ag
   } as unknown as CodeProjectPullRequestSwitchTarget;
   const plan: PullRequestCiRerunPlanSummary = { number: 42, headSha: "h2", checks: ["test"] };
 
+  /** `strict` left out leaves the option absent, which reads as Strict. */
   function ciTools(
     threadOverrides: Partial<CodeThread> = {},
     answer: PullRequestCiConfirmation = "approved",
+    strict?: boolean,
   ) {
     const record = vi.fn(() => ({
       kind: "recorded" as const,
@@ -5095,6 +5163,7 @@ describe("reading and rerunning the CI of the thread's own pull request as an ag
       pullRequestApproval: { request: vi.fn() },
       pullRequestCi: { logs, rerun },
       pullRequestCiApproval: { request: ask },
+      ...(strict === undefined ? {} : { strict: () => strict }),
     });
     const run = (input: Record<string, unknown>) =>
       tools.execute({ name: CODE_PULL_REQUEST_TOOL_NAME, inputJson: JSON.stringify(input) });
@@ -5199,12 +5268,38 @@ describe("reading and rerunning the CI of the thread's own pull request as an ag
     expect(plan_.rerun).not.toHaveBeenCalled();
     expect(plan_.ask).not.toHaveBeenCalled();
   });
+
+  it("reruns a failed check with no card at Ask first and Auto when Strict is off, and asks under Strict", async () => {
+    for (const executionPolicy of ["approval-gated", "auto-accept-edits"] as const) {
+      const off = ciTools({ executionPolicy }, "approved", false);
+      expect(await off.run({ operation: "ci-rerun", check: "test" })).toMatchObject({
+        result: { status: "rerun", checks: ["test"] },
+        isError: false,
+      });
+      expect(off.ask, executionPolicy).not.toHaveBeenCalled();
+      expect(off.rerun).toHaveBeenCalledWith({ check: "test" }, undefined);
+
+      const strict = ciTools({ executionPolicy }, "denied", true);
+      expect(await strict.run({ operation: "ci-rerun" })).toMatchObject({
+        result: { error: "pull-request-ci-rerun-denied" },
+        isError: true,
+      });
+      expect(strict.ask, executionPolicy).toHaveBeenCalledTimes(1);
+    }
+    const planned = ciTools({ executionPolicy: "plan" }, "approved", false);
+    expect(await planned.run({ operation: "ci-rerun" })).toMatchObject({
+      result: { error: "plan-mode-read-only" },
+    });
+    expect(planned.rerun).not.toHaveBeenCalled();
+  });
 });
 
 describe("review guides of the thread's own pull request as an agent tool", () => {
+  /** `strict` left out leaves the option absent, which reads as Strict. */
   function guideTools(
     threadOverrides: Partial<CodeThread> = {},
     answer: PullRequestCiConfirmation = "approved",
+    strict?: boolean,
   ) {
     const record = vi.fn(() => ({
       kind: "recorded" as const,
@@ -5237,6 +5332,7 @@ describe("review guides of the thread's own pull request as an agent tool", () =
       pullRequestApproval: { request: vi.fn() },
       pullRequestGuide: { read, write },
       pullRequestGuideApproval: { request: ask },
+      ...(strict === undefined ? {} : { strict: () => strict }),
     });
     const run = (input: Record<string, unknown>) =>
       tools.execute({ name: CODE_PULL_REQUEST_TOOL_NAME, inputJson: JSON.stringify(input) });
@@ -5268,6 +5364,22 @@ describe("review guides of the thread's own pull request as an agent tool", () =
     });
     expect(planned.write).not.toHaveBeenCalled();
     expect(planned.ask).not.toHaveBeenCalled();
+  });
+
+  it("writes a pull-request guide with no card at Ask first when Strict is off, and asks under Strict", async () => {
+    const off = guideTools({ executionPolicy: "approval-gated" }, "approved", false);
+    expect(await off.run({ operation: "guide-write" })).toMatchObject({
+      result: { status: "written", number: 42 },
+      isError: false,
+    });
+    expect(off.ask).not.toHaveBeenCalled();
+
+    const strict = guideTools({ executionPolicy: "approval-gated" }, "denied", true);
+    expect(await strict.run({ operation: "guide-write" })).toMatchObject({
+      result: { error: "pull-request-guide-write-denied" },
+      isError: true,
+    });
+    expect(strict.ask).toHaveBeenCalledTimes(1);
   });
 
   it("reads a guide without asking, even in Plan, and marks the thread as having read outside content", async () => {

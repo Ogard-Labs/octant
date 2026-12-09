@@ -619,6 +619,8 @@ export function startOctantServer(
       resolveThreadStrict,
       // Deferred: Work's running turns are wired later in this scope.
       runningWorkTurnAccess: (threadId) => runningWorkTurnAccess(threadId),
+      // Deferred like the line above: the store is built with Work's request state.
+      answeredElsewhere: (threadId) => turnsAnsweredElsewhere.mark(threadId),
       onWindowRevoked,
       browserAuthority,
       externalContentIngestionStore,
@@ -698,6 +700,7 @@ export function startOctantServer(
       runningWorkTurnAccess,
       runningWorkTurnSandbox,
       runningWorkTurns,
+      turnsAnsweredElsewhere,
       workRequestRuntime,
       workLevelChangeHolder,
       declineReasonHolder,
@@ -706,6 +709,7 @@ export function startOctantServer(
     } = wireWorkRequestState({
       persistence,
       workThreadProjection,
+      codeActiveTurns,
     });
     const {
       agentPluginMcpSessionManager,
@@ -763,6 +767,7 @@ export function startOctantServer(
       skillDiscoveryService,
       providerAvailabilityMarks,
     } = yield* wireProviders({
+      answeredElsewhere: turnsAnsweredElsewhere.mark,
       personDevices,
       hubActScopeSlot,
       toolEffectLedger,
@@ -800,6 +805,7 @@ export function startOctantServer(
     const narrationForTurn: NarrationForTurn = (turn) =>
       threadNarration.forTurn({
         ...turn,
+        strict: () => resolveThreadStrict(String(turn.scopeId)),
         offers: serviceOffers,
         gates: speechGates,
         endpoint: () =>
@@ -816,6 +822,7 @@ export function startOctantServer(
     const transcriptionForTurn: TranscriptionForTurn = (turn) =>
       threadTranscription.forTurn({
         ...turn,
+        strict: () => resolveThreadStrict(String(turn.scopeId)),
         offers: serviceOffers,
         gates: speechGates,
         uuid: randomUUID,
@@ -848,6 +855,7 @@ export function startOctantServer(
       pairedThreadSecretRoutes,
       threadSecretScopeCurrent,
     } = wireThreadSecrets({
+      answeredElsewhere: turnsAnsweredElsewhere.mark,
       options,
       persistence,
       machineChangeFeed,
@@ -907,6 +915,7 @@ export function startOctantServer(
       observeTurnEnded,
       threadWork,
     } = wireHarness({
+      turnsAnsweredElsewhere,
       hostDrain,
       threadSecrets,
       hubActScopeSlot,
@@ -1210,6 +1219,7 @@ export function startOctantServer(
       roots,
       simulatorInputGrants,
       windowAuthorityStore,
+      resolveThreadStrict,
     });
     let threadWaitsService: ThreadWaitsService | undefined;
     const projectHookJournal = createProjectHookJournal(
@@ -1458,6 +1468,7 @@ export function startOctantServer(
       remoteServerGrantLocalRoutes,
       remoteServerGrants,
     } = yield* wireCodeTooling({
+      answeredElsewhere: turnsAnsweredElsewhere.mark,
       proposeFindingLesson: async (windowId, finding, note, current, signal) => {
         const lesson = await repoLessons.propose(
           { windowId, local: true, current, signal },
@@ -2137,6 +2148,7 @@ export function startOctantServer(
       windowCanOpenThread,
       flowRuns,
     } = wireContext({
+      answeredElsewhere: turnsAnsweredElsewhere.mark,
       hubActScopeSlot,
       resolveThreadStrict,
       onWindowRevoked,
@@ -2249,6 +2261,7 @@ export function startOctantServer(
       pushSenderRoutes,
       pushSenderService,
     } = wireAutomation({
+      turnsAnsweredElsewhere,
       personDevices,
       options,
       rememberedThreadSecrets,
@@ -2531,6 +2544,8 @@ export function startOctantServer(
       readonly projectId: string | null;
       readonly workspaceRoot?: string;
       readonly readPosture?: () => ProviderExecutionPolicy | undefined;
+      /** Whether the turn's thread runs under Strict; absent reads as Strict. */
+      readonly readStrict?: () => boolean;
       readonly askConfirm?: (
         summary: string,
         signal?: AbortSignal,
@@ -2548,6 +2563,7 @@ export function startOctantServer(
           mode: input.mode,
           inPlan: () => input.readPosture?.() === "plan",
           fullAccess: () => input.readPosture?.() === "full-access",
+          ...(input.readStrict === undefined ? {} : { strict: input.readStrict }),
           allowed: () =>
             windowAuthorityStore
               .listWindowIds()
@@ -2745,6 +2761,7 @@ export function startOctantServer(
           projectId: String(thread.projectId),
           ...(folders[0] === undefined ? {} : { workspaceRoot: folders[0] }),
           readPosture: () => readThread()?.executionPolicy ?? thread.executionPolicy,
+          readStrict: () => resolveThreadStrict(String(thread.id)),
           askConfirm: askPerson,
           ...(deliverMidTurnMessage === undefined ? {} : { deliverMidTurnMessage }),
           ...(thread.toolConstraints === undefined
@@ -3257,6 +3274,7 @@ export function startOctantServer(
       stopBackgroundTimers: stopRemoteBackgroundTimers,
       threadRetention,
     } = wireRemote({
+      answeredElsewhere: turnsAnsweredElsewhere.mark,
       personDevices,
       navigatorStopSlot,
       providerUsageLimitsService,

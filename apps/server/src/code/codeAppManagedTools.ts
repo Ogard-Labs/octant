@@ -108,6 +108,7 @@ import {
   decidesCodeEffectsByApproval,
   isAndroidEmulatorInputKind,
   isAppleSimulatorInputKind,
+  isDeviceLifecycleKind,
   isToolAllowedByAllowlist,
 } from "@octant/domain";
 import type { AppleDiscoveryResult } from "../apple/appleToolchainService";
@@ -383,7 +384,7 @@ export const androidDefinition = {
 const CODE_TOOL_HELP: Readonly<Record<string, string>> = {
   ...BROWSER_TOOL_HELP,
   [CODE_PULL_REQUEST_TOOL_NAME]:
-    "Manage pull requests in this Code Project's repository. read takes optional number (default: branch PR), include (body, checks, threads, comments, diff), and includeResolved; Plan-safe. list takes optional state (open, closed, merged, all), involvement (all, reviewing, authored), query, and limit (1-50); Plan-safe. create needs title and takes body, draft, and base (another branch with an open PR to stack on). Push the branch before create. update takes optional number, title, body, draft, addLabels, removeLabels, requestReviewers, removeReviewers (logins or org/team), or state (open/closed, standing alone). comment takes optional number, body, reviewThreadId (to reply in a review thread), and resolved (true/false with reviewThreadId to resolve or reopen). review takes optional number, verdict (approve, request-changes, comment), body, comments ([{path, line, startLine?, side?, body}]), and expectedHeadSha (refuses if head moved); approve needs expectedHeadSha; under Strict below Full access it also needs number, and every review asks there. merge takes optional number, method (merge, squash, rebase, fast-forward), headSha, auto (enable auto-merge when checks pass), and stack (merge the open stack bottom-to-top). watch takes optional number and until (checks or merged) to wake this thread on PR changes instead of polling; unwatch stops a change watch. To resume a specific task once after merge, use watch with until=merged, prompt (the instructions to continue), optional base (required merge destination), and optional number; this one-shot wait has its own Stop in the thread. link takes numbers or urls to attach PRs to this thread; unlink takes number, url, or states (open/closed/merged); list-linked lists linked PRs in stack order (Plan-safe). ci-logs reads failed check logs (optional check, tailLines 1-2000); ci-rerun reruns failed checks (optional check, headSha). guide reads a PR's review guide (optional number, Plan-safe); guide-write writes a guide for the branch PR or up to 20 numbers. Plan allows only read, list, list-linked, guide, ci-logs, unwatch, and help.",
+    "Manage pull requests in this Code Project's repository. read takes optional number (default: branch PR), include (body, checks, threads, comments, diff), and includeResolved; Plan-safe. list takes optional state (open, closed, merged, all), involvement (all, reviewing, authored), query, and limit (1-50); Plan-safe. create needs title and takes body, draft, and base (another branch with an open PR to stack on). Push the branch before create. update takes optional number, title, body, draft, addLabels, removeLabels, requestReviewers, removeReviewers (logins or org/team), or state (open/closed, standing alone). comment takes optional number, body, reviewThreadId (to reply in a review thread), and resolved (true/false with reviewThreadId to resolve or reopen). review takes optional number, verdict (approve, request-changes, comment), body, comments ([{path, line, startLine?, side?, body}]), and expectedHeadSha (refuses if head moved); approve needs expectedHeadSha; under Strict below Full access it also needs number, and every review asks there. merge takes optional number, method (merge, squash, rebase, fast-forward), headSha, auto (enable auto-merge when checks pass), and stack (merge the open stack bottom-to-top). watch takes optional number and until (checks or merged) to wake this thread on PR changes instead of polling; unwatch stops a change watch. To resume a specific task once after merge, use watch with until=merged, prompt (the instructions to continue), optional base (required merge destination), and optional number; this one-shot wait has its own Stop in the thread. link takes numbers or urls to attach PRs to this thread; unlink takes number, url, or states (open/closed/merged); list-linked lists linked PRs in stack order (Plan-safe). ci-logs reads failed check logs (optional check, tailLines 1-2000); ci-rerun reruns failed checks (optional check, headSha). guide reads a PR's review guide (optional number, Plan-safe); guide-write writes a guide for the branch PR or up to 20 numbers. Below Full access, create asks; merge asks unless the Project lets agents merge; comment asks only if the Project turned agent comments off; nothing else asks unless Strict is on, where every write asks. Plan allows only read, list, list-linked, guide, ci-logs, unwatch, and help.",
   [CODE_TERMINAL_TOOL_NAME]:
     "Use Octant's terminal for this Code task: run starts a command and waits up to 30 seconds for it to finish; a command still running then, such as a dev server, keeps running and run returns its output so far with commandCompleted false; then use read to follow it and get its exit code, write to send it input, or stop to end it, since a new run is refused while it runs. write supplies input to the running terminal, read checks its output, and stop terminates it. command is required for run or write. Check commandCompleted and commandExitCode; a running terminal is not proof that its command succeeded. For document artifacts, create files within the bound checkout and report their real relative paths. Octant's Files and Document tools provide host-authorized previews; never invent an artifact URL or claim a preview opened based on a write alone. Ordinary terminal permissions still apply.",
   [CODE_APPLE_TOOL_NAME]:
@@ -579,8 +580,9 @@ export interface CodeAppManagedToolsOptions {
    */
   readonly standingMerge?: () => CodeMergeStandingSource | undefined;
   /**
-   * Whether this thread runs under Strict. A review asks only there. Absent
-   * reads as Strict, so a host that cannot tell asks.
+   * Whether this thread runs under Strict. A review, an update, a CI rerun,
+   * a guide run and a watch's resume prompt ask only there. Absent reads as
+   * Strict, so a host that cannot tell asks.
    */
   readonly strict?: () => boolean;
   /**
@@ -638,7 +640,7 @@ export interface CodeAppManagedToolsOptions {
       signal?: AbortSignal,
     ) => ReturnType<PullRequestGuidePort["write"]>;
   };
-  /** Asks the person to allow one billed guide run; absent, guide-write runs only at Full access. */
+  /** Asks the person to allow one billed guide run; absent, a guide run that would ask is refused. */
   readonly pullRequestGuideApproval?: {
     readonly request: (
       pullRequest: { readonly number: number },
@@ -648,9 +650,9 @@ export interface CodeAppManagedToolsOptions {
   /** Extended PR operations (read, list, review, resolve thread, reviewers, auto/stack/ff merge, link/unlink, batch guides). */
   readonly pullRequestExtended?: CodePullRequestExtendedPort;
   /**
-   * Generic one-use confirmation card for extended PR mutations below Full
-   * access, merges without a standing allowance, and reviews under Strict
-   * below Full access.
+   * Generic one-use confirmation card for merges without a standing
+   * allowance and, under Strict below Full access, every other extended PR
+   * change.
    */
   readonly pullRequestExtendedApproval?: {
     readonly request: (
@@ -661,7 +663,7 @@ export interface CodeAppManagedToolsOptions {
   /**
    * Asks the person, in the thread, to allow one CI rerun, naming the pull
    * request, its head, and the checks. Absent on a host that cannot ask, where
-   * a rerun below Full access is refused.
+   * a rerun that would ask is refused.
    */
   readonly pullRequestCiApproval?: {
     readonly request: (
@@ -1169,7 +1171,7 @@ async function pullRequestTool(
           "A turn Octant started on its own, such as a watch wake or a routine's run, cannot start a watch.",
         );
       }
-      if (input.prompt !== undefined && posture !== "full-access") {
+      if (input.prompt !== undefined && asksUnderStrict(options, posture)) {
         const target =
           input.number === undefined
             ? "this thread’s pull request"
@@ -1311,11 +1313,15 @@ async function pullRequestTool(
   }
   // A merge cannot be taken back, so it asks for this one act even at Full
   // access. A comment at Full access posts as the person's standing choice.
+  // An update asks only under Strict below Full access, as the extended
+  // update does; the host's gate reads Strict itself (see `#authorize`).
   else if (
-    comment === undefined
-      ? decidesCodeEffectsByApproval(posture) ||
-        pullRequestChangeNeedsPerActApproval(input.operation === "merge" ? "merge" : "labels")
-      : comment === "ask"
+    comment !== undefined
+      ? comment === "ask"
+      : input.operation === "update"
+        ? asksUnderStrict(options, posture)
+        : decidesCodeEffectsByApproval(posture) ||
+          pullRequestChangeNeedsPerActApproval(input.operation === "merge" ? "merge" : "labels")
   ) {
     const outcome = await options.pullRequestApproval.request(unauthorized, signal);
     if (outcome.status !== "approved") {
@@ -1518,6 +1524,19 @@ async function askExtendedPullRequestApproval(
   return { approved: true };
 }
 
+/**
+ * Whether one of Octant's own pull-request changes asks the person first.
+ * Octant's own tools show no card outside Strict (maintainer decision,
+ * 2026-12-07), so it asks only under Strict below Full access; a Strict that
+ * cannot be read counts as Strict. Plan is refused before this is reached.
+ */
+function asksUnderStrict(
+  options: Pick<CodeAppManagedToolsOptions, "strict">,
+  posture: ProviderExecutionPolicy,
+): boolean {
+  return options.strict?.() !== false && decidesCodeEffectsByApproval(posture);
+}
+
 async function pullRequestExtendedReviewTool(
   options: CodeAppManagedToolsOptions,
   input: Extract<PullRequestToolInput, { operation: "review" }>,
@@ -1532,7 +1551,7 @@ async function pullRequestExtendedReviewTool(
   // because the card must name what it approves: without one the forge target
   // is resolved after the ask, and the person could allow an approval of a
   // pull request the card never named.
-  const asks = options.strict?.() !== false && decidesCodeEffectsByApproval(posture);
+  const asks = asksUnderStrict(options, posture);
   if (asks) {
     if (input.verdict === "approve" && input.number === undefined) {
       return failure(
@@ -1625,8 +1644,7 @@ async function pullRequestExtendedUpdateTool(
 ) {
   const port = options.pullRequestExtended;
   if (port === undefined) return failure("pull-request-unavailable");
-  const posture = currentPosture(options);
-  if (decidesCodeEffectsByApproval(posture)) {
+  if (asksUnderStrict(options, currentPosture(options))) {
     const label = input.number === undefined ? "this pull request" : `PR #${input.number}`;
     const lines: string[] = [`Allow pull request change on ${label}?`];
     if (input.draft !== undefined) {
@@ -1713,7 +1731,7 @@ async function pullRequestGuideBatchWriteTool(
 ) {
   const port = options.pullRequestExtended;
   if (port?.writeGuides === undefined) return failure("pull-request-guide-unavailable");
-  const asks = decidesCodeEffectsByApproval(currentPosture(options));
+  const asks = asksUnderStrict(options, currentPosture(options));
   const confirm = asks
     ? async (batch: ReadonlyArray<number>) => {
         const gate = await askExtendedPullRequestApproval(
@@ -1813,9 +1831,9 @@ async function pullRequestCiLogsTool(
 
 /**
  * Reruns failed CI on this thread's own pull request's current head. Plan
- * refuses before this is reached; below Full access the person is asked
- * about exactly the checks the host planned, and the forge refuses the rerun
- * if a push moved the head while they answered.
+ * refuses before this is reached; under Strict below Full access the person
+ * is asked about exactly the checks the host planned, and the forge refuses
+ * the rerun if a push moved the head while they answered.
  */
 async function pullRequestCiRerunTool(
   options: CodeAppManagedToolsOptions,
@@ -1824,7 +1842,7 @@ async function pullRequestCiRerunTool(
 ) {
   const port = options.pullRequestCi;
   if (port === undefined) return failure("pull-request-ci-unavailable");
-  const asks = decidesCodeEffectsByApproval(currentPosture(options));
+  const asks = asksUnderStrict(options, currentPosture(options));
   const approval = options.pullRequestCiApproval;
   if (asks && approval === undefined) return failure("pull-request-ci-rerun-unavailable");
   const confirm =
@@ -1917,8 +1935,10 @@ async function pullRequestGuideReadTool(options: CodeAppManagedToolsOptions, sig
 
 /**
  * Asks for a guide on this thread's own pull request. The run is billed on
- * the person's guide model, so below Full access the person is asked first;
- * Plan refuses before this is reached.
+ * the person's guide model; under Strict below Full access the person is
+ * asked first, and outside Strict it runs with no card (maintainer decision,
+ * 2026-12-08: billed tools follow Octant's own tools). Plan refuses before
+ * this is reached.
  */
 async function pullRequestGuideWriteTool(
   options: CodeAppManagedToolsOptions,
@@ -1926,7 +1946,7 @@ async function pullRequestGuideWriteTool(
 ) {
   const port = options.pullRequestGuide;
   if (port === undefined) return failure("pull-request-guide-unavailable");
-  const asks = decidesCodeEffectsByApproval(currentPosture(options));
+  const asks = asksUnderStrict(options, currentPosture(options));
   const approval = options.pullRequestGuideApproval;
   if (asks && approval === undefined) return failure("pull-request-guide-write-unavailable");
   // Set by the ask; read after the port settles, which TypeScript cannot follow into a closure.
@@ -2673,7 +2693,7 @@ async function browserToolOne(
       return (
         currentThreadIdentityFailure(options) === undefined &&
         currentPosture(options) === posture &&
-        (posture === "full-access" || scriptBindingIsCurrent()) &&
+        (posture === "full-access" || options.strict?.() === false || scriptBindingIsCurrent()) &&
         options.browserSignIn?.refusal(options.windowId) === undefined &&
         String(latest?.context?.contextId) === String(context.contextId) &&
         JSON.stringify(latest?.context?.policy.profile ?? null) === profileKey &&
@@ -2681,8 +2701,12 @@ async function browserToolOne(
       );
     };
     let scriptPermissionIsCurrent: (() => boolean) | undefined;
-    if (posture !== "full-access") {
-      if (posture === "plan") return failure("plan-mode-read-only");
+    if (posture === "plan") return failure("plan-mode-read-only");
+    if (posture !== "full-access" && options.strict?.() === false) {
+      // Outside Strict the level stands in for the one-use answer, and it
+      // lapses the moment Strict turns on.
+      scriptPermissionIsCurrent = () => callerIsCurrent() && options.strict?.() === false;
+    } else if (posture !== "full-access") {
       const permission = await askOneUsePageScriptPermission({
         approvals: options.browserProfiles?.approvals,
         windowId: options.windowId,
@@ -3015,8 +3039,7 @@ async function browserToolOne(
       caller: browserSecret.caller,
       handle: input.handle,
       origin: secretOrigin,
-      requiresApproval: () =>
-        currentAuthorityFailure(options) !== undefined || browserSecret.strict(),
+      requiresApproval: () => !browserAsksNothing(options) || browserSecret.strict(),
       ...(inspectSecretTarget === undefined
         ? {}
         : {
@@ -3074,16 +3097,16 @@ async function browserToolOne(
     }
     const refusal = download.refusal?.(options.windowId);
     if (refusal !== undefined) return failure(refusal);
-    // At Full access the save is not asked; the checks, the destination
-    // rules and the journal record still apply.
-    const savesUnasked = currentAuthorityFailure(options) === undefined;
+    // At Full access, and outside Strict, the save is not asked; the checks,
+    // the destination rules and the journal record still apply.
+    const savesUnasked = browserAsksNothing(options);
     const saved = await browser.saveDownload({
       windowId: options.windowId,
       threadId,
       downloadId: input.downloadId,
       workspaceRoot: download.root,
       ...(signal === undefined ? {} : { signal }),
-      ...(savesUnasked ? { fullAccess: true as const } : {}),
+      ...(currentAuthorityFailure(options) === undefined ? { fullAccess: true as const } : {}),
       ask: (facts, pageOrigin, pageSignal) =>
         savesUnasked
           ? Promise.resolve("approved" as const)
@@ -3109,7 +3132,8 @@ async function browserToolOne(
     let readRefusal: string | undefined;
     const admitted = await admitBrowserPageToolCall({
       call: input.call,
-      fullAccess: currentAuthorityFailure(options) === undefined,
+      // Paying, buying or sending as the person still asks at every level.
+      fullAccess: browserAsksNothing(options),
       readDeclared: async () => {
         const read = await guardedBrowserEffect(options, threadId, "page-tools", signal, () =>
           browser.act({
@@ -3157,8 +3181,9 @@ async function browserToolOne(
   let releaseUpload: (() => Promise<void>) | undefined;
   if (input.operation === "upload") {
     const upload = options.browserUpload;
-    // At Full access an upload is not asked; the path checks hold at every level.
-    const uploadsUnasked = currentAuthorityFailure(options) === undefined;
+    // At Full access, and outside Strict, an upload is not asked; the path
+    // checks hold at every level.
+    const uploadsUnasked = browserAsksNothing(options);
     const admitted = await admitBrowserUpload({
       workspaceRoot: upload?.root,
       files: input.files,
@@ -5019,6 +5044,18 @@ function currentAuthorityFailure(options: CodeAppManagedToolsOptions): string | 
   return currentPosture(options) === "full-access" ? undefined : "full-access-required";
 }
 
+/**
+ * Where the Browser asks nothing: Full access, or any level but Plan outside
+ * Strict. Octant's own tools show no card outside Strict (maintainer
+ * decision, 2026-12-07); a signed-in profile's site and paying, buying or
+ * sending as the person still ask at every level.
+ */
+function browserAsksNothing(options: CodeAppManagedToolsOptions): boolean {
+  if (currentThreadIdentityFailure(options) !== undefined) return false;
+  const posture = currentPosture(options);
+  return posture === "full-access" || (posture !== "plan" && options.strict?.() === false);
+}
+
 function currentPosture(options: CodeAppManagedToolsOptions) {
   const current = options.readThread(options.windowId, options.thread.id);
   return clampTurnAccessPosture({
@@ -5057,7 +5094,13 @@ async function deviceEffectApproval(
   if (posture === "plan") {
     return { kind: "refused", reason: "plan-mode-read-only", message: postureRefusal("plan") };
   }
-  if (!decidesCodeEffectsByApproval(posture) || coveredByInputGrant()) {
+  // Outside Strict booting, shutting down, recording and rotating a device
+  // show no card; the host reads Strict again before the effect.
+  if (
+    !decidesCodeEffectsByApproval(posture) ||
+    coveredByInputGrant() ||
+    (options.strict?.() === false && isDeviceLifecycleKind(effect.request.kind))
+  ) {
     return { kind: "allowed", approval: NOT_REQUIRED };
   }
   return await askPersonForDevice(options, effect, true, signal);

@@ -182,6 +182,11 @@ export function createExtensionRouteHandler(options: {
   /** The Project of a Code or Work thread; undefined for any other thread, such as a Chat thread. */
   readonly codeOrWorkThreadProjectId?: (threadId: string) => string | undefined;
   /**
+   * Records that someone other than a local window answered a prompt in this
+   * thread's running turn, so the turn's finish-wait keeps its card.
+   */
+  readonly answeredElsewhere?: (threadId: string) => void;
+  /**
    * Remembered tool approvals, for a local window to read and take away.
    * There is deliberately no way to add one here: a grant is recorded only
    * by answering a prompt through `toolApprovals`.
@@ -375,10 +380,10 @@ export function createExtensionRouteHandler(options: {
         // prompt only in a Project the member's Act item names, read at this
         // answer. A prompt it may not answer is refused by the service anyway,
         // and Chat is not held to the Act item.
+        const prompt = options.toolApprovals
+          .list(answerer)
+          .find((listed) => String(listed.approvalId) === String(decision.approvalId));
         if (principalIsHubIntroduced(principalContext.principal)) {
-          const prompt = options.toolApprovals
-            .list(answerer)
-            .find((listed) => String(listed.approvalId) === String(decision.approvalId));
           const projectId =
             prompt === undefined
               ? undefined
@@ -390,6 +395,9 @@ export function createExtensionRouteHandler(options: {
           if (refusal !== undefined) {
             return response(failure("unauthorized", refusal), 403, origin);
           }
+        }
+        if (prompt !== undefined && answerer.kind !== "local-window") {
+          options.answeredElsewhere?.(String(prompt.threadId));
         }
         const accepted = options.toolApprovals.decide(answerer, decision);
         return response({ accepted }, accepted ? 200 : 409, origin);

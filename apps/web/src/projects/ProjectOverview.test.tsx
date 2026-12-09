@@ -253,7 +253,7 @@ describe("ProjectOverview", () => {
     });
   });
 
-  it("offers every Project a switch, off until chosen, that lets agents write its memory without asking", async () => {
+  it("offers every Project a switch, on until the person turns it off, that lets agents write its memory without asking", async () => {
     const user = userEvent.setup();
     const onAgentMemoryWritesChange = vi.fn(async () => true);
     const chatProject = {
@@ -281,15 +281,15 @@ describe("ProjectOverview", () => {
     const toggle = screen.getByRole("switch", {
       name: "Agents may write Project memory without asking",
     });
-    expect(toggle).not.toBeChecked();
+    expect(toggle).toBeChecked();
     expect(toggle).toHaveAccessibleDescription(/Full access never asks/);
     await user.click(toggle);
-    expect(onAgentMemoryWritesChange).toHaveBeenCalledWith(chatProject.id, true);
+    expect(onAgentMemoryWritesChange).toHaveBeenCalledWith(chatProject.id, false);
 
-    rerender(overview({ ...chatProject, agentMemoryWrites: "enabled" } as ProjectSummary));
+    rerender(overview({ ...chatProject, agentMemoryWrites: "disabled" } as ProjectSummary));
     expect(
       screen.getByRole("switch", { name: "Agents may write Project memory without asking" }),
-    ).toBeChecked();
+    ).not.toBeChecked();
   });
 
   it("lets the person restore video confirmation separately from image confirmation", async () => {

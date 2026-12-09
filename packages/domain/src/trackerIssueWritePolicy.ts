@@ -85,10 +85,15 @@ export type AgentIssueUpdateDecision =
 
 /**
  * Whether an agent's state change or comment on an issue goes ahead. It
- * reaches only the issues linked to its own thread, Plan refuses it, and
- * otherwise it is gated as a pull-request comment is: Full access writes,
- * and below it the Project's `agentsMayUpdateIssues` choice stands in for the
- * ask only on a thread that has read no outside content.
+ * reaches only the issues linked to its own thread unless the caller allows
+ * unlinked ones, Plan refuses it, and otherwise it is gated as a pull-request
+ * comment is: Full access writes, and below it the Project's
+ * `agentsMayUpdateIssues` choice stands in for the ask only on a thread that
+ * has not read outside content under Strict. Outside Strict an unlinked
+ * issue is gated the same way: Octant's own tools show no card outside Strict
+ * (maintainer decision, 2026-12-07), and the switch is how the person brings
+ * the ask back. Under Strict an unlinked issue asks below Full access whatever
+ * the switch says, as it always has.
  */
 export function decideAgentIssueUpdate(input: {
   readonly posture: ProviderExecutionPolicy;
@@ -96,16 +101,16 @@ export function decideAgentIssueUpdate(input: {
   readonly linked: ReadonlyArray<LinkedIssueRef>;
   readonly projectAllowsUpdates: boolean;
   readonly readOutsideContent: boolean;
-  /** When true, allows updating an unlinked issue in the bound repo/team (always asking below Full access). */
+  /** When true, allows updating an unlinked issue in the bound repo/team. */
   readonly allowUnlinked?: boolean;
+  /** Whether the thread runs under Strict; absent reads as Strict. */
+  readonly strict?: boolean;
 }): AgentIssueUpdateDecision {
   if (input.posture === "plan") return { decision: "refuse", reason: "plan" };
   const isLinked = input.linked.some((linked) => sameLinkedIssue(linked, input.issue));
   if (!isLinked) {
-    if (input.allowUnlinked !== true) {
-      return { decision: "refuse", reason: "not-linked" };
-    }
-    return input.posture === "full-access" ? { decision: "write" } : { decision: "ask" };
+    if (input.allowUnlinked !== true) return { decision: "refuse", reason: "not-linked" };
+    if (input.strict !== false && input.posture !== "full-access") return { decision: "ask" };
   }
   const comment = decidePullRequestComment({
     fullAccess: input.posture === "full-access",

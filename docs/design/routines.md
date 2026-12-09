@@ -367,11 +367,12 @@ Chat still take no app-managed tools.
   confirms, and the routine takes none of the thread's posture except that a
   Work or Code routine stores the level of the turn that created it (above),
   so it runs at that level, asking first when none can be read, and never in
-  Plan. Below Full access the agent's own suggestion of a routine in new
-  threads creates nothing until the person confirms it; at Full access it is
-  created with no card (below), and a routine in the agent's own thread
-  follows **In its own thread** below. The routine's execution profile is
-  approval-gated at every level; its stored level, not the profile, sets
+  Plan. Under Strict below Full access the agent's own suggestion of a routine
+  in new threads creates nothing until the person confirms it; outside Strict,
+  and at Full access, it is created with no card (below), paused below Full
+  access (maintainer decision, 2026-12-07), and a routine in the agent's own
+  thread follows **In its own thread** below. The routine's execution profile
+  is approval-gated at every level; its stored level, not the profile, sets
   each run's level.
   **Asked for by the person.** When the person's own message asked for the
   routine (for example "create a daily summary automation"), the agent sets
@@ -390,9 +391,11 @@ Chat still take no app-managed tools.
   routine is decided as the agent's own suggestion is. Under Strict it is
   created **paused**, in its first journaled event, and runs only after the
   person enables it. A mark or a Strict value that cannot be read counts as
-  marked and Strict. A follow-up and a turn in Plan (which changes nothing)
-  wait for the card at every level; a repeating routine in the thread is
-  refused in Plan instead (below).
+  marked and Strict. A turn in Plan (which changes nothing) waits for the
+  card at every level, and so do a follow-up and a finish wait under Strict;
+  outside Strict they are created with no card at every level (maintainer
+  decision, 2026-12-07). A repeating routine in the thread is refused in Plan
+  instead (below).
   **In its own thread.** An agent's `interval` or `weekly` routine runs in its
   own thread unless it passes `inThread: false`, and a `webhook` routine runs
   in new threads unless it passes `inThread: true` (maintainer decision,
@@ -416,7 +419,8 @@ Chat still take no app-managed tools.
   default (maintainer decision, 2026-11-25); off, the routine is created
   paused in its first journaled event and runs only after the person enables
   it ([Octant's own limits become settings](approvals.md#approval-policies); built). Below Full
-  access the card's confirmation stays. The level read is the one the turn
+  access the card's confirmation stays under Strict; outside it the routine is
+  created paused with no card (maintainer decision, 2026-12-07). The level read is the one the turn
   runs at when the call is made (`decideRoutineFromAgent` in
   `@octant/domain`): a Work turn's running access, and for a Code turn the
   stricter of its running posture and the thread's journaled level, so a
@@ -728,9 +732,21 @@ Chat still take no app-managed tools.
   `arm-routine-finish-wait`, or `arm-finish-wait` on an existing routine);
   hub-introduced devices, narrower paired devices, agent grants, and
   automation-origin turns are refused. An agent may only propose a finish wait
-  via `octant_propose_routine` (`trigger: "thread-finished"`), which always
-  waits on the person's confirmation card at every access level (never auto-arms
-  at Full access). Self-waits and waits on a thread's own child runs or
+  via `octant_propose_routine` (`trigger: "thread-finished"`). Under Strict,
+  in Plan and in Chat it waits on the person's confirmation card at every
+  level; otherwise it is armed with no card as the turn's own principal,
+  through the same principal check a confirmed card takes. A tool call
+  carries only its scope, so that principal is the local window the scope
+  names; a turn from any other scope, such as a paired device's, keeps the
+  card. So does a window's turn a paired device has fed: once the device
+  answers its question, questionnaire, approval or Plan block, or steers it,
+  that turn keeps the card, because the device's words may be in the wait.
+  The mark lives in memory on the running turn alone. Such a wait is no broader than its own turn: a follow-up it sets up
+  (`same-thread` or `new-thread`) stores the level of the turn that set it
+  up, as any routine an agent creates does, and arming an existing routine
+  (`run-routine`) keeps the card at every level unless that routine is in the
+  thread's own Project and its runs take the turn's level or less, by the
+  **Above the agent's level** rule. Self-waits and waits on a thread's own child runs or
   coordinator workers are refused, and waits are bounded to 8 armed per thread
   and 32 armed per host. Every wait runs at the level it was given, as any
   routine does (Ask first when it has none), and revalidates host,

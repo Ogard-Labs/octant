@@ -4644,8 +4644,8 @@ default below Full access and on by default at Full access). Then a download
 an agent action starts is held in a private
 temporary folder of the host, never the workspace, and saved only by the
 agent's `download-save` as a new file in `downloads/` of the thread's
-workspace. At Full access the save does not ask; below it the save asks the
-person, and "Always allow" is remembered per site, folder and profile
+workspace. At Full access, and outside Strict at every level but Plan, the save does
+not ask; under Strict below it the save asks the person, and "Always allow" is remembered per site, folder and profile
 (maintainer decision, 2026-11-12): the remembered entry records the stored
 Browser profile the page was in, and covers a later transfer only on a page
 in that same profile, so an answer given on a Private page does not cover the
@@ -4656,7 +4656,8 @@ a paired device saves as a local window does (maintainer decision, 2026-11-12; n
 built yet: today a paired device cannot save)
 ([Browser for agents: Download](browser-agent-tool.md#download)). A
 download the person starts in the Browser pane saves to the Downloads folder
-at every level. Ordinary uploads do not ask at Full access; below it they ask
+at every level. Ordinary uploads do not ask at Full access or outside Strict; under Strict
+below it they ask
 and "Always allow" is remembered per site, folder and profile, as for a
 save. The size and held-file caps are
 Settings defaults, not constants (maintainer request, 2026-11-12), and so is

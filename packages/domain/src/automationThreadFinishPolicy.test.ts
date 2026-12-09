@@ -229,18 +229,18 @@ describe("thread-finished arming and evaluation policy", () => {
     );
   });
 
-  it("keeps agent-proposed finish waits on the approval card at every level including Full access", () => {
-    expect(
-      decideRoutineFromAgent({
-        requestedByPerson: true,
-        followUp: false,
-        finishWait: true,
-        posture: "full-access",
-        startActiveAtFullAccess: true,
-        strict: false,
-        readOutsideContent: false,
-      }),
-    ).toBe("ask-on-card");
+  it("arms an agent-proposed finish wait with no card outside Strict, and keeps it on the card under Strict at every level", () => {
+    const wait = {
+      requestedByPerson: true,
+      followUp: false,
+      finishWait: true,
+      startActiveAtFullAccess: true,
+      readOutsideContent: false,
+    } as const;
+    for (const posture of ["approval-gated", "full-access"] as const) {
+      expect(decideRoutineFromAgent({ ...wait, posture, strict: false })).toBe("create-active");
+      expect(decideRoutineFromAgent({ ...wait, posture, strict: true })).toBe("ask-on-card");
+    }
   });
 
   it("admits cross-host arming under the same bounds and backs off polling from 30 seconds to 15 minutes", () => {

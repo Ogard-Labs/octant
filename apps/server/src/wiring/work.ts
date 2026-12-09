@@ -174,7 +174,11 @@ import {
   type HostSiblingThreadsSlot,
 } from "../siblingThreads/hostSiblingThreadSource";
 import { createRoutineProposalTools } from "../automation/routineProposalTools";
-import { createRoutineTools } from "../automation/routineTools";
+import {
+  createRoutineTools,
+  readRoutineRunLevels,
+  type RoutineToolPorts,
+} from "../automation/routineTools";
 import { isRoutineHostScope } from "../routineHostScope";
 import type { StructuredOutputStore } from "../structuredOutput/structuredOutputService";
 import {
@@ -1136,6 +1140,29 @@ export function wireWork(deps: WorkDependencies) {
             return outcome === "too-many-waiting" ? ("denied" as const) : outcome;
           };
       const routineManagement = routineProposalService.managementPort(askWorkRoutineConfirm);
+      const workRoutineLevels: Pick<RoutineToolPorts, "readProjectLevel" | "readThreadLevel"> = {
+        // A Work routine runs in Work threads only.
+        readProjectLevel: ({ mode, projectId }) => {
+          if (mode !== "work") return undefined;
+          try {
+            const project = persistence.readProject(decodeProjectId(projectId));
+            return project?.type === "work"
+              ? workProjectNewThreadAccess(project, workThreadProjection.settings()?.defaultAccess)
+              : undefined;
+          } catch {
+            return undefined;
+          }
+        },
+        readThreadLevel: ({ mode, threadId }) => {
+          if (mode !== "work") return undefined;
+          const thread = workThreadProjection.read(decodeWorkThreadId(threadId));
+          return thread === undefined ||
+            thread.lifecycle === "deleting" ||
+            thread.lifecycle === "deleted"
+            ? undefined
+            : thread.access;
+        },
+      };
       return combineAppManagedToolSets(
         createRoutineProposalTools({
           ...routineTurn,
@@ -1151,6 +1178,15 @@ export function wireWork(deps: WorkDependencies) {
               .agentInThreadRoutinesWaitForCard,
           readPosture: readRoutinePosture,
           readLevel: readRoutineLevel,
+          readRoutineRun: (routineId) => {
+            const routine = persistence.automationProjection.getDefinition(routineId);
+            return routine === undefined
+              ? undefined
+              : {
+                  projectId: String(routine.projectId),
+                  levels: readRoutineRunLevels(routine, workRoutineLevels),
+                };
+          },
           readStrict: () => resolveThreadStrict(String(input.thread.id)),
           readOutsideContent: () =>
             readThreadExternalContentTaint(persistence.connection, String(input.thread.id))
@@ -1169,30 +1205,7 @@ export function wireWork(deps: WorkDependencies) {
             store: automationEventStore,
             changes: routineProposalService,
             ...(routineManagement === undefined ? {} : { management: routineManagement }),
-            // A Work routine runs in Work threads only.
-            readProjectLevel: ({ mode, projectId }) => {
-              if (mode !== "work") return undefined;
-              try {
-                const project = persistence.readProject(decodeProjectId(projectId));
-                return project?.type === "work"
-                  ? workProjectNewThreadAccess(
-                      project,
-                      workThreadProjection.settings()?.defaultAccess,
-                    )
-                  : undefined;
-              } catch {
-                return undefined;
-              }
-            },
-            readThreadLevel: ({ mode, threadId }) => {
-              if (mode !== "work") return undefined;
-              const thread = workThreadProjection.read(decodeWorkThreadId(threadId));
-              return thread === undefined ||
-                thread.lifecycle === "deleting" ||
-                thread.lifecycle === "deleted"
-                ? undefined
-                : thread.access;
-            },
+            ...workRoutineLevels,
           },
           recordExternalContentIngestion: (mark) => externalContentIngestionStore.record(mark),
           uuid: randomUUID,
@@ -1485,6 +1498,14 @@ export function wireWork(deps: WorkDependencies) {
               // The level the running turn has; with no turn running, none.
               fullAccess: () =>
                 runningWorkTurns.get(String(input.thread.id))?.access === "full-access",
+              // A turn that enters Plan in place keeps tools built for its
+              // starting level, so Plan is read at each call too.
+              inPlan: () => runningLevel().posture === "plan",
+              // A routine's run has nobody to ask, so what would ask stays
+              // refused there; its tool is lent no Strict reader.
+              ...(input.routineRun !== undefined
+                ? {}
+                : { strict: () => resolveThreadStrict(String(input.thread.id)) }),
               resolveAuthority: (threadId, mode) => browserAuthority.resolve(threadId, mode),
               browser: {
                 inspectThread: (ownerWindowId, threadId) =>
@@ -1758,6 +1779,7 @@ export function wireWork(deps: WorkDependencies) {
               // The level the running turn has; with no turn running, none.
               fullAccess: () =>
                 runningWorkTurns.get(String(input.thread.id))?.access === "full-access",
+              strict: () => resolveThreadStrict(String(input.thread.id)),
               jobs: imageJobService,
               admitsOutsideImageDriver: (instance) => imageJobService.admitsOutsideDriver(instance),
               imageSources: workImageSources,
@@ -1803,6 +1825,7 @@ export function wireWork(deps: WorkDependencies) {
               kept: keptVideoChoices,
               fullAccess: () =>
                 runningWorkTurns.get(String(input.thread.id))?.access === "full-access",
+              strict: () => resolveThreadStrict(String(input.thread.id)),
               jobs: videoJobService,
               recordExternalContentIngestion: (input) =>
                 externalContentIngestionStore.record(input),

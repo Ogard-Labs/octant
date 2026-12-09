@@ -71,7 +71,8 @@ authoritative.
   active entries and is open to the turn. At Full access an agent's write is
   accepted without a confirmation, marked agent-written with its thread and
   shown in the thread; below Full access the Project setting "Agents may
-  write Project memory without asking" (off by default) does the same
+  write Project memory without asking" (on until turned off; maintainer
+  decision, 2026-12-07) does the same
   (maintainer request, 2026-11-12; built). The setting is on every mode's
   Project, in Project Overview; a person sets it from a local window or a
   device the host's own person paired (maintainer decision, 2026-11-12;

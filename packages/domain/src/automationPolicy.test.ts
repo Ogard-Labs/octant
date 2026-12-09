@@ -953,10 +953,22 @@ describe("a routine a thread's agent sets up", () => {
         startActiveAtFullAccess: false,
       }),
     ).toBe("create-paused");
-    // A follow-up still waits on the card.
+    // Chat has no level, so its follow-up chip stays.
+    expect(
+      decideRoutineFromAgent({
+        ...suggestion,
+        followUp: true,
+        posture: "full-access",
+        runsWithoutLevel: true,
+      }),
+    ).toBe("ask-on-card");
+    // A follow-up is decided as a follow-up: no card outside Strict, the card under it.
     expect(decideRoutineFromAgent({ ...inThread, followUp: true, posture: "full-access" })).toBe(
-      "ask-on-card",
+      "create-active",
     );
+    expect(
+      decideRoutineFromAgent({ ...inThread, followUp: true, posture: "full-access", strict: true }),
+    ).toBe("ask-on-card");
   });
 
   it("waits on the card under Strict and when the person's setting asks for one", () => {
@@ -996,10 +1008,24 @@ describe("a routine a thread's agent sets up", () => {
     ).toBe("refused-in-plan");
   });
 
-  it("is created paused with no card at Full access when the person keeps such routines paused, and waits for the person's card below it", () => {
-    expect(decideRoutineFromAgent({ ...suggestion, posture: "full-access" })).toBe("create-paused");
-    for (const posture of ["approval-gated", "auto-accept-edits", undefined] as const) {
-      expect(decideRoutineFromAgent({ ...suggestion, posture })).toBe("ask-on-card");
+  it("is created paused with no card at every level when Strict is off, and waits for the card where the level cannot be read", () => {
+    for (const posture of ["approval-gated", "auto-accept-edits", "full-access"] as const) {
+      expect(decideRoutineFromAgent({ ...suggestion, posture })).toBe("create-paused");
+    }
+    expect(decideRoutineFromAgent({ ...suggestion, posture: undefined })).toBe("ask-on-card");
+  });
+
+  it("creates a follow-up and a finish wait with no card at Ask first when Strict is off, and waits for the card in Plan and under Strict", () => {
+    for (const shape of [{ followUp: true }, { finishWait: true }] as const) {
+      for (const posture of ["approval-gated", "auto-accept-edits", "full-access"] as const) {
+        expect(decideRoutineFromAgent({ ...suggestion, ...shape, posture })).toBe("create-active");
+        expect(decideRoutineFromAgent({ ...suggestion, ...shape, posture, strict: true })).toBe(
+          "ask-on-card",
+        );
+      }
+      expect(decideRoutineFromAgent({ ...suggestion, ...shape, posture: "plan" })).toBe(
+        "ask-on-card",
+      );
     }
   });
 
@@ -1026,10 +1052,10 @@ describe("a routine a thread's agent sets up", () => {
     );
   });
 
-  it("does not take the agent's word that the person asked on a thread that read outside content: the card below Full access, the suggestion's rule at it", () => {
+  it("does not take the agent's word that the person asked on a thread that read outside content: it follows the suggestion's rule", () => {
     const claimed = { ...suggestion, requestedByPerson: true, readOutsideContent: true } as const;
-    for (const posture of ["approval-gated", "auto-accept-edits", undefined] as const) {
-      expect(decideRoutineFromAgent({ ...claimed, posture })).toBe("ask-on-card");
+    for (const posture of ["approval-gated", "auto-accept-edits"] as const) {
+      expect(decideRoutineFromAgent({ ...claimed, posture })).toBe("create-paused");
     }
     expect(
       decideRoutineFromAgent({
@@ -1070,24 +1096,13 @@ describe("a routine a thread's agent sets up", () => {
         posture: "auto-accept-edits",
         startActiveAtFullAccess: true,
       }),
-    ).toBe("ask-on-card");
-    expect(
-      decideRoutineFromAgent({
-        ...suggestion,
-        followUp: true,
-        posture: "full-access",
-        startActiveAtFullAccess: true,
-      }),
-    ).toBe("ask-on-card");
+    ).toBe("create-paused");
   });
 
-  it("waits for the card in Plan, and for a follow-up at every level", () => {
+  it("waits for the card in Plan", () => {
     expect(
       decideRoutineFromAgent({ ...suggestion, requestedByPerson: true, posture: "plan" }),
     ).toBe("ask-on-card");
-    expect(decideRoutineFromAgent({ ...suggestion, followUp: true, posture: "full-access" })).toBe(
-      "ask-on-card",
-    );
   });
 });
 

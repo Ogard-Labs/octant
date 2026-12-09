@@ -482,6 +482,8 @@ export type RemoteDependencies = {
     readonly restartRecovery: () => HostRestartRecovery | undefined;
     /** Drops any short-lived verified image read cached for a thread scope before purge. */
     readonly evictGeneratedImageScope?: (scopeId: ImageGenerationScopeId) => void;
+    /** Marks a thread's running turn as answered from outside a local window. */
+    readonly answeredElsewhere: (threadId: string) => void;
   };
 
 const decodeAgentRunParentThreadId = Schema.decodeUnknownSync(AgentRunParentThreadId);
@@ -2961,27 +2963,36 @@ export function wireRemote(deps: RemoteDependencies) {
   );
   const ownerApprovals = createOwnerApprovalHost({
     hostMemberId: String(hubService.hubMemberId()),
-    pending: () => [
-      ...(deps.codeOperationRuntime?.ownerApprovals?.() ?? []),
-      ...deps.workRequestRuntime.ownerApprovals(
-        persistence
-          .readProjects()
-          .filter((project) => project.type === "work")
-          .flatMap((project) => deps.workRequestService.listPending(project.id)),
-        async (request, approved, current) =>
-          (
-            await deps.workRequestService.resolve(
-              {
-                kind: "resolve-work-request",
-                requestId: request.requestId,
-                expectedVersion: request.version,
-                resolution: { kind: "approval", approved },
-              },
-              current,
-            )
-          ).status === "ok",
-      ),
-    ],
+    // The hub owner answers away from this host's windows, so the turn the
+    // answer feeds keeps its finish-wait card.
+    pending: () =>
+      [
+        ...(deps.codeOperationRuntime?.ownerApprovals?.() ?? []),
+        ...deps.workRequestRuntime.ownerApprovals(
+          persistence
+            .readProjects()
+            .filter((project) => project.type === "work")
+            .flatMap((project) => deps.workRequestService.listPending(project.id)),
+          async (request, approved, current) =>
+            (
+              await deps.workRequestService.resolve(
+                {
+                  kind: "resolve-work-request",
+                  requestId: request.requestId,
+                  expectedVersion: request.version,
+                  resolution: { kind: "approval", approved },
+                },
+                current,
+              )
+            ).status === "ok",
+        ),
+      ].map((pending) => ({
+        ...pending,
+        answer: (approved, current, principal) => {
+          deps.answeredElsewhere(String(pending.threadId));
+          return pending.answer(approved, current, principal);
+        },
+      })),
     binding: (request) => {
       const file =
         request.action === undefined

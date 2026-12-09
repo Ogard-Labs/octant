@@ -547,33 +547,53 @@ describe("routine proposals from a thread", () => {
       limit: 10,
     }).items;
     expect(h.projection.getDefinition(item?.id as never)).toMatchObject({ lifecycle: "enabled" });
-    // Below Full access the same choice changes nothing: the agent's own
-    // suggestion still waits for the person's card.
-    const below = h.tools(windowId, false, "auto-accept-edits", true).execute({
-      name: "octant_propose_routine",
-      inputJson: weeklyInput,
-    });
-    const [card] = await cardAppears(h.handler);
-    if (card === undefined) throw new Error("Expected the card");
-    await decide(h.handler, String(card.proposalId), "decline");
-    expect(await below).toMatchObject({ result: { status: "declined" } });
+    // The switch is named for Full access: below it the agent's own
+    // suggestion is created with no card, paused.
+    expect(
+      await h.tools(windowId, false, "auto-accept-edits", true).execute({
+        name: "octant_propose_routine",
+        inputJson: weeklyInput,
+      }),
+    ).toMatchObject({ result: { status: "created", paused: true } });
+    expect(await listed(h.handler)).toEqual([]);
   });
 
-  it("still asks on a card for a follow-up the agent suggests at Full access", async () => {
-    const h = harness({ mode: "code" });
-    const followUp = h.tools(windowId, false, "full-access").execute({
-      name: "octant_propose_routine",
-      inputJson: JSON.stringify({
-        name: "Check back",
-        prompt: "Check whether the reply arrived.",
-        trigger: "follow-up",
-        at: "2026-11-01T09:00:00Z",
-      }),
+  it("an agent's own routine suggestion and a follow-up are created with no card at Ask first when Strict is off, and still wait for the card in Plan and under Strict", async () => {
+    const followUpInput = JSON.stringify({
+      name: "Check back",
+      prompt: "Check whether the reply arrived.",
+      trigger: "follow-up",
+      at: "2026-11-01T09:00:00Z",
     });
-    const card = await cardAppears(h.handler);
-    expect(card).toHaveLength(1);
-    await decide(h.handler, String(card[0]?.proposalId), "decline");
-    expect(await followUp).toMatchObject({ result: { status: "declined" } });
+    const h = harness({ mode: "code" });
+    expect(
+      await h
+        .tools(windowId, false, "approval-gated")
+        .execute({ name: "octant_propose_routine", inputJson: weeklyInput }),
+    ).toMatchObject({ result: { status: "created", paused: true } });
+    expect(
+      await h
+        .tools(windowId, false, "approval-gated")
+        .execute({ name: "octant_propose_routine", inputJson: followUpInput }),
+    ).toMatchObject({ result: { status: "created", paused: false } });
+    expect(await listed(h.handler)).toEqual([]);
+    expect(
+      h.projection.listSummaries({ hostId: "local" as never, mode: "all", limit: 10 }).items,
+    ).toHaveLength(2);
+
+    for (const [posture, facts] of [
+      ["plan", { strict: false, readOutsideContent: false }],
+      ["full-access", { strict: true, readOutsideContent: false }],
+    ] as const) {
+      const held = harness({ mode: "code" });
+      const followUp = held
+        .tools(windowId, false, posture, false, facts)
+        .execute({ name: "octant_propose_routine", inputJson: followUpInput });
+      const card = await cardAppears(held.handler);
+      expect(card).toHaveLength(1);
+      await decide(held.handler, String(card[0]?.proposalId), "decline");
+      expect(await followUp).toMatchObject({ result: { status: "declined" } });
+    }
   });
 
   it("still asks on a card when the agent suggests the routine itself", async () => {
@@ -607,19 +627,18 @@ describe("routine proposals from a thread", () => {
     }
   });
 
-  it("waits for the person's card below Full access when a thread that read outside content says the person asked", async () => {
+  it("creates the routine paused, as the agent's own suggestion, when a thread that read outside content says the person asked", async () => {
     const h = harness({ mode: "code" });
     const requested = JSON.stringify({ ...JSON.parse(weeklyInput), requestedByPerson: true });
-    const call = h
-      .tools(windowId, false, "approval-gated", false, { strict: false, readOutsideContent: true })
-      .execute({ name: "octant_propose_routine", inputJson: requested });
-    const waiting = await cardAppears(h.handler);
-    expect(waiting).toHaveLength(1);
     expect(
-      h.projection.listSummaries({ hostId: "local" as never, mode: "all", limit: 10 }).items,
-    ).toEqual([]);
-    await decide(h.handler, String(waiting[0]?.proposalId), "decline");
-    expect(await call).toMatchObject({ result: { status: "declined" } });
+      await h
+        .tools(windowId, false, "approval-gated", false, {
+          strict: false,
+          readOutsideContent: true,
+        })
+        .execute({ name: "octant_propose_routine", inputJson: requested }),
+    ).toMatchObject({ result: { status: "created", paused: true } });
+    expect(await listed(h.handler)).toEqual([]);
 
     // At Full access the mark only records: the routine is created as the
     // agent's own suggestion is there.
@@ -2476,8 +2495,9 @@ describe("routines an agent repeats in its own thread", () => {
       runLevel: "auto-accept-edits",
     });
 
+    // Outside Strict the follow-up is created with no card.
     const f = harness();
-    const call = propose(
+    const followUp = await propose(
       f,
       {
         name: "Check back",
@@ -2487,11 +2507,11 @@ describe("routines an agent repeats in its own thread", () => {
       },
       "full-access",
     );
-    const [card] = await cardAppears(f.handler);
-    expect(card).toMatchObject({ targetPolicy: "same-thread", runLevel: "full-access" });
-    await decide(f.handler, String(card?.proposalId), "confirm");
-    await call;
-    expect(firstRoutine(f)?.runLevel).toBe("full-access");
+    expect(followUp.result).toMatchObject({ status: "created" });
+    expect(firstRoutine(f)).toMatchObject({
+      targetPolicy: "same-thread",
+      runLevel: "full-access",
+    });
   });
 
   it("gives an agent's Chat routine no level", async () => {

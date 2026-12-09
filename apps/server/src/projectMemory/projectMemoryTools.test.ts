@@ -1,4 +1,5 @@
 import { mkdtempSync, rmSync } from "node:fs";
+import { projectAgentsMayWriteMemory } from "@octant/domain/project-policy";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -57,13 +58,21 @@ function projectServiceFor(persistence: PersistenceService): ProjectService {
   });
 }
 
-function accessFor(persistence: PersistenceService, projects: ProjectService): ProjectMemoryAccess {
+/**
+ * `memoryAsks` stands for a person who turned "Agents may write Project
+ * memory without asking" off, so writes below Full access wait for the card.
+ */
+function accessFor(
+  persistence: PersistenceService,
+  projects: ProjectService,
+  memoryAsks: boolean,
+): ProjectMemoryAccess {
   return createProjectMemoryAccess({
     projects,
     readMemory: (id: ProjectId) =>
       persistence.readProject(id) === undefined ? undefined : persistence.readProjectMemory(id),
     agentsWriteWithoutAsking: (id: ProjectId) =>
-      persistence.readProject(id)?.agentMemoryWrites === "enabled",
+      !memoryAsks && projectAgentsMayWriteMemory(persistence.readProject(id)),
     isHostScope: (scope: WindowId) => String(scope) === String(hostScope),
     isPairedDeviceScope: (scope: WindowId) => String(scope) === String(deviceScope),
     outsideContent: (id) => (id === taintedThreadId ? marked : undefined),
@@ -79,7 +88,12 @@ async function withProject(
     readonly access: ProjectMemoryAccess;
   }) => Promise<void>,
   directory = mkdtempSync(join(tmpdir(), "octant-project-memory-tools-")),
-  options: { readonly keep?: boolean; readonly create?: boolean } = {},
+  options: {
+    readonly keep?: boolean;
+    readonly create?: boolean;
+    /** False reads the Project's own memory switch; absent, writes wait for the card. */
+    readonly memoryAsks?: boolean;
+  } = {},
 ): Promise<void> {
   try {
     await Effect.runPromise(
@@ -98,7 +112,7 @@ async function withProject(
               }),
             );
           }
-          const access = accessFor(persistence, projects);
+          const access = accessFor(persistence, projects, options.memoryAsks !== false);
           yield* Effect.promise(() => body({ persistence, projects, access }));
         }).pipe(
           Effect.provide(makePersistenceLive({ dataDirectory: directory, clock: () => now })),
@@ -301,42 +315,41 @@ describe("octant_memory", () => {
     });
   });
 
-  it("asks below Full access while the Project's setting is off, and writes without a card once a person turns it on", async () => {
-    await withProject(async ({ access, persistence, projects }) => {
-      const tools = toolsFor(access, { fullAccess: () => false });
-      const pending = call(tools, { operation: "create", memoryKind: "fact", content: "Asked." });
-      const proposal = await waitingProposal(access);
-      expect(persistence.readProjectMemory(projectId).active).toEqual([]);
-      await access.proposals.decide(windowId, {
-        proposalId: proposal.proposalId,
-        decision: "decline",
-      });
-      await expect(pending).resolves.toMatchObject({ result: { status: "declined" } });
+  it("writes Project memory with no card when the Project never set the memory switch, and waits for the person once it is turned off", async () => {
+    await withProject(
+      async ({ access, persistence, projects }) => {
+        const tools = toolsFor(access, { fullAccess: () => false });
+        await expect(
+          call(tools, { operation: "create", memoryKind: "fact", content: "Not asked." }),
+        ).resolves.toMatchObject({ result: { status: "written" } });
+        expect(access.proposals.list(windowId)).toEqual([]);
+        expect(persistence.readProjectMemory(projectId).active).toMatchObject([
+          { content: "Not asked.", provenance: { kind: "agent-authored", unconfirmed: true } },
+        ]);
 
-      await projects.executeProject(windowId, {
-        kind: "change-project-agent-memory-writes",
-        projectId,
-        expectedVersion: 1,
-        agentMemoryWrites: "enabled",
-      });
-      await expect(
-        call(tools, { operation: "create", memoryKind: "fact", content: "Not asked." }),
-      ).resolves.toMatchObject({ result: { status: "written" } });
-      expect(access.proposals.list(windowId)).toEqual([]);
-      expect(persistence.readProjectMemory(projectId).active).toMatchObject([
-        { content: "Not asked.", provenance: { kind: "agent-authored", unconfirmed: true } },
-      ]);
-    });
+        await projects.executeProject(windowId, {
+          kind: "change-project-agent-memory-writes",
+          projectId,
+          expectedVersion: 1,
+          agentMemoryWrites: "disabled",
+        });
+        const pending = call(tools, { operation: "create", memoryKind: "fact", content: "Asked." });
+        const proposal = await waitingProposal(access);
+        expect(persistence.readProjectMemory(projectId).active).toHaveLength(1);
+        await access.proposals.decide(windowId, {
+          proposalId: proposal.proposalId,
+          decision: "decline",
+        });
+        await expect(pending).resolves.toMatchObject({ result: { status: "declined" } });
+        expect(persistence.readProjectMemory(projectId).active).toHaveLength(1);
+      },
+      undefined,
+      { memoryAsks: false },
+    );
   });
 
   it("refuses a write in Plan mode at Full access and with the Project's setting on", async () => {
-    await withProject(async ({ access, persistence, projects }) => {
-      await projects.executeProject(windowId, {
-        kind: "change-project-agent-memory-writes",
-        projectId,
-        expectedVersion: 1,
-        agentMemoryWrites: "enabled",
-      });
+    await withProject(async ({ access, persistence }) => {
       const tools = toolsFor(access, {
         fullAccess: () => true,
         writeRefusal: () => "Plan mode cannot change memory.",

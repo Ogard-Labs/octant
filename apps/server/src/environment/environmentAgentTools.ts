@@ -23,6 +23,8 @@ export type EnvironmentPreferencesPatch = PlatformEnvironmentPreferencesPatch;
 export interface EnvironmentAgentToolDeps {
   readonly windowId: WindowId;
   readonly readPosture?: () => ProviderExecutionPolicy | undefined;
+  /** Whether the turn's thread runs under Strict; absent reads as Strict. */
+  readonly readStrict?: () => boolean;
   readonly readIdentity: () => {
     readonly hostId: string;
     readonly displayName?: string;
@@ -116,6 +118,7 @@ export function createEnvironmentAgentTools(deps: EnvironmentAgentToolDeps): App
       mode: "code",
       inPlan: () => deps.readPosture?.() === "plan",
       fullAccess: () => deps.readPosture?.() === "full-access",
+      ...(deps.readStrict === undefined ? {} : { strict: deps.readStrict }),
       allowed: () => true,
     },
     ...(deps.askConfirm === undefined ? {} : { confirm: deps.askConfirm }),

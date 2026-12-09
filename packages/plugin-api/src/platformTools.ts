@@ -28,6 +28,11 @@ export interface PlatformToolTurnContext {
   readonly inPlan: () => boolean;
   /** Live check for whether this turn is currently at Full access. */
   readonly fullAccess: () => boolean;
+  /**
+   * Live check for whether this turn's thread runs under Strict. Absent reads
+   * as Strict, so a host that cannot tell keeps every ask.
+   */
+  readonly strict?: () => boolean;
   /** Live check for whether the turn's window/thread still holds authority. */
   readonly allowed: () => boolean;
 }

@@ -412,6 +412,12 @@ export interface DesktopLeaseService {
          * the Project's answer brings the ask back.
          */
         readonly answeredForProject?: boolean;
+        /**
+         * The thread runs outside Strict, read when this send was made, where
+         * a send to a desktop on this machine asks nothing. Absent reads as
+         * Strict.
+         */
+        readonly outsideStrict?: boolean;
       };
     },
   ) => Promise<DesktopLeaseTransferResult>;
@@ -1835,6 +1841,7 @@ export function createDesktopLeaseService(
       answeredForThread: options.transferAnswers?.covers(owner, threadMarked) === true,
       answeredForProject: caller.turn?.answeredForProject === true,
       confirmBilledDesktops,
+      ...(caller.turn?.outsideStrict === true ? { outsideStrict: true } : {}),
     });
     if (gate.kind === "refused") return refused(gate.reason);
     const root = await options.threadRoot(owner).catch(() => undefined);
@@ -2437,6 +2444,8 @@ export interface LeasedComputerUsePort {
     externalContentIngested: boolean,
     /** Whether a person's "Remember for this Project" answer covers the owner's thread now. */
     answeredForProject?: boolean,
+    /** Whether the owner's thread runs outside Strict; absent reads as Strict. */
+    outsideStrict?: boolean,
   ) => Promise<ComputerControlResult>;
   readonly extend: (
     owner: ComputerUseOwner,
@@ -2494,7 +2503,14 @@ export function createLeasedComputerUsePort(
         ? answered.result
         : { kind: "refused", reason: answered.reason, message: LEASE_REFUSAL_MESSAGE };
     },
-    sendFile: async (owner, path, confirm, externalContentIngested, answeredForProject) => {
+    sendFile: async (
+      owner,
+      path,
+      confirm,
+      externalContentIngested,
+      answeredForProject,
+      outsideStrict,
+    ) => {
       const caller = callerOf(owner);
       if (caller === undefined) return unbound;
       const sent = await service.transfer({
@@ -2505,6 +2521,7 @@ export function createLeasedComputerUsePort(
           executionPolicy: owner.executionPolicy,
           externalContentIngested,
           ...(answeredForProject === true ? { answeredForProject } : {}),
+          ...(outsideStrict === true ? { outsideStrict } : {}),
         },
       });
       switch (sent.status) {

@@ -10,6 +10,8 @@ import type { ShieldReviewPort } from "../shield/octantShield";
 import { OCTANT_LOCAL_ACTOR_ID } from "../shellService";
 import type { FoundationsWiring } from "./foundations";
 import type { ServerStart } from "./serverShape";
+import type { AuthorityWiring } from "./authority";
+import { createTurnsAnsweredElsewhere } from "../automation/turnsAnsweredElsewhere";
 
 /**
  * Journals a decline reason as the answerer's message on the asking turn.
@@ -25,7 +27,8 @@ export type DeclineReasonRecorder = (input: {
 }) => void;
 
 export type WorkRequestStateDependencies = Pick<ServerStart, "persistence"> &
-  Pick<FoundationsWiring, "workThreadProjection">;
+  Pick<FoundationsWiring, "workThreadProjection"> &
+  Pick<AuthorityWiring, "codeActiveTurns">;
 
 /**
  * Pending Work requests and the runtime that answers them. Provider drivers in
@@ -36,7 +39,15 @@ export type WorkRequestStateDependencies = Pick<ServerStart, "persistence"> &
  * is built before Work, so the record lives here and the harness only reads.
  */
 export function wireWorkRequestState(deps: WorkRequestStateDependencies) {
-  const { persistence, workThreadProjection } = deps;
+  const { persistence, workThreadProjection, codeActiveTurns } = deps;
+  const runningWorkTurns: RunningWorkTurnAccess = new Map();
+  // A running turn is named by its own id, so a mark lasts only for it.
+  const turnsAnsweredElsewhere = createTurnsAnsweredElsewhere((threadId) => {
+    const work = runningWorkTurns.get(threadId);
+    if (work !== undefined) return work.requestId;
+    const code = codeActiveTurns.get(threadId);
+    return code === undefined ? undefined : String(code.operationId);
+  });
 
   const workRequestProjection = new WorkRequestProjection();
   const workRequestEventStore = new WorkRequestEventStore({
@@ -100,6 +111,7 @@ export function wireWorkRequestState(deps: WorkRequestStateDependencies) {
           actor: input.actor,
         }),
     },
+    answeredElsewhere: turnsAnsweredElsewhere.mark,
     actor: { kind: "local-user", actorId: OCTANT_LOCAL_ACTOR_ID },
     clock: () => new Date().toISOString(),
   });
@@ -116,7 +128,6 @@ export function wireWorkRequestState(deps: WorkRequestStateDependencies) {
   workRequestService.hydrate();
   workRequestService.interruptOnRestart();
   workRequestService.reconcileUnavailableRequests();
-  const runningWorkTurns: RunningWorkTurnAccess = new Map();
   const runningWorkTurnAccess = (threadId: string): WorkAccess | undefined =>
     runningWorkTurns.get(threadId)?.access;
   /** The sandbox choice a running Work turn started with; undefined when none runs. */
@@ -128,6 +139,7 @@ export function wireWorkRequestState(deps: WorkRequestStateDependencies) {
     runningWorkTurnAccess,
     runningWorkTurnSandbox,
     runningWorkTurns,
+    turnsAnsweredElsewhere,
     workRequestRuntime,
     workLevelChangeHolder,
     declineReasonHolder,

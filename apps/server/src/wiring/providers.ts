@@ -831,10 +831,13 @@ export type ProvidersDependencies = Pick<
     /** The member's Act item for its hub, bound by the hub side after this is built. */
     readonly hubActScopeSlot: HubActScopeSlot;
     readonly toolEffectLedger: Pick<ToolEffectLedger, "approvalAnswered">;
+    /** Marks a thread's running turn as answered from outside a local window. */
+    readonly answeredElsewhere: (threadId: string) => void;
   };
 
 export function wireProviders(deps: ProvidersDependencies) {
   const {
+    answeredElsewhere,
     hubActScopeSlot,
     agentRunChildWorktree,
     capacityScheduler,
@@ -1811,6 +1814,7 @@ export function wireProviders(deps: ProvidersDependencies) {
         readCodeThread: (threadId) => persistence.readCodeThread(threadId),
         readWorkThread: (threadId) => workThreadProjection.read(threadId),
       }),
+      answeredElsewhere,
     });
     const preparationProcess = new RepositoryTestProcessPort({
       resourceBudget: deps.hostResourceBudget,

@@ -78,7 +78,7 @@ export function ComputerUseSettingsView(props: {
     <section aria-label="Computer use" id="settings-computer-use">
       <SettingsSection
         title="Plugin"
-        description={`While on, agents on a supported provider can use apps on ${computer}. Below Full access, each app asks you first.`}
+        description={`While on, agents on a supported provider can use apps on ${computer}. Under Strict, each app asks you first.`}
       >
         <div className="setgroup">
           <SettingRow
@@ -185,7 +185,7 @@ export function ComputerUseSettingsView(props: {
                 ? "1 app remembered"
                 : `${rememberedApps.length} apps remembered`,
         }}
-        description="Granted by “Remember for this Project” on a Computer use approval below Full access. Forget one and the next thread asks again."
+        description="Granted by “Remember for this Project” on a Computer use approval under Strict. Forget one and the next thread asks again."
         title="Remembered applications"
       >
         {rememberedApps.length === 0 ? (
@@ -197,7 +197,7 @@ export function ComputerUseSettingsView(props: {
               const projectName = projectNames.get(String(entry.projectId)) ?? "Project";
               return (
                 <SettingRow
-                  description={`Threads in ${projectName} below Full access can use ${entry.appId} without asking.`}
+                  description={`Threads in ${projectName} under Strict can use ${entry.appId} without asking.`}
                   focused={index === 0 && props.focusedSetting === "computer-use-remembered-apps"}
                   key={key}
                   label={`${entry.appId} · ${projectName}`}
@@ -233,7 +233,7 @@ export function ComputerUseSettingsView(props: {
                 ? "1 Project remembered"
                 : `${rememberedDesktopFiles.length} Projects remembered`,
         }}
-        description="Granted by “Remember for this Project” when an agent sends a file into a disposable desktop on this computer below Full access. Forget one and the next file asks again."
+        description="Granted by “Remember for this Project” when an agent sends a file into a disposable desktop on this computer under Strict below Full access. Forget one and the next file asks again."
         title="Remembered desktop files"
       >
         {rememberedDesktopFiles.length === 0 ? (
@@ -245,7 +245,7 @@ export function ComputerUseSettingsView(props: {
               const projectName = projectNames.get(String(entry.projectId)) ?? "Project";
               return (
                 <SettingRow
-                  description={`Agents in ${projectName} below Full access send files into their desktops on this computer without asking.`}
+                  description={`Agents in ${projectName} under Strict below Full access send files into their desktops on this computer without asking.`}
                   focused={
                     index === 0 && props.focusedSetting === "computer-use-remembered-desktop-files"
                   }

@@ -1,4 +1,5 @@
 import { createRepoLessonModel } from "../lessons/repoLessonModel";
+import type { TurnsAnsweredElsewhere } from "../automation/turnsAnsweredElsewhere";
 import type { ThreadSecretService } from "../threadSecrets/threadSecretService";
 import { configureSandboxNetworkSnapshot } from "../process/sandboxRuntimePolicy";
 import { listServerProjectListeners } from "../serverProjects/serverProjectListeners";
@@ -158,6 +159,7 @@ import type { ToolEffectLedger } from "../toolEffects/toolEffectLedger";
 
 export type HarnessDependencies = Pick<ServerStart, "options" | "persistence"> & {
   readonly threadSecrets: Pick<ThreadSecretService, "ownsFile">;
+  readonly turnsAnsweredElsewhere: Pick<TurnsAnsweredElsewhere, "mark">;
 } & Pick<
     AuthorityWiring,
     | "agentRunParentAuthority"
@@ -280,6 +282,7 @@ export function wireHarness(deps: HarnessDependencies) {
     workThreadProjection,
     workTurnProjection,
     personMemory,
+    turnsAnsweredElsewhere,
   } = deps;
   // Read on every turn, so a change in Settings applies to the next turn
   // without a restart.
@@ -839,6 +842,7 @@ export function wireHarness(deps: HarnessDependencies) {
     mayAnswerChildFromDevice: agentRunInteractions.mayAnswerFromDevice,
     hubActScope: hubActScopeSlot.current,
     threadProjectId,
+    answeredElsewhere: turnsAnsweredElsewhere.mark,
     windowAuthorityStore,
     store: {
       read: (threadId) => {

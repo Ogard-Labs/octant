@@ -1,4 +1,5 @@
 import { secretGuardRefusal } from "../process/secretGuard";
+import type { TurnsAnsweredElsewhere } from "../automation/turnsAnsweredElsewhere";
 import {
   integrationEventSources as combineIntegrationEventSources,
   lateIntegrationEventSources,
@@ -62,7 +63,9 @@ import {
   type OctantMode,
   type ProjectId,
   type WorkAccess,
+  type WindowId,
 } from "@octant/contracts";
+import type { ClientPrincipal } from "../clientPrincipal";
 import { AutomationThreadFinishWatcher } from "../automation/automationThreadFinishWatcher";
 import {
   listRemoteFinishWaitTargets,
@@ -93,12 +96,17 @@ import {
   DEFAULT_LAUNCH_CLAIM_LEASE_MS,
 } from "../automation/automationDispatchService";
 import { hydrateAutomationProjection } from "../automation/automationProjection";
-import { createAutomationRouteHandler } from "../automation/automationRoutes";
+import {
+  armFinishWaitAsTurn,
+  canArmFinishWaitPrincipal,
+  createAutomationRouteHandler,
+} from "../automation/automationRoutes";
 import { AutomationSchedulerService } from "../automation/automationSchedulerService";
 import { createRoutineProposalTools } from "../automation/routineProposalTools";
 import {
   createRoutineManagementOperations,
   createRoutineTools,
+  readRoutineRunLevels,
   type RoutineManagementOperations,
 } from "../automation/routineTools";
 import { combineAppManagedToolSets } from "../providers/appManagedToolSet";
@@ -173,6 +181,8 @@ import type { AutomationSourceBranch } from "../automation/automationCodeDispatc
 
 export type AutomationDependencies = {
   readonly integrationEventSources: IntegrationEventSourceProvider;
+  /** Running turns a paired device has answered or steered; such a turn keeps the finish-wait card. */
+  readonly turnsAnsweredElsewhere: Pick<TurnsAnsweredElsewhere, "answeredElsewhere">;
   readonly workRequestService?: Pick<WorkRequestService, "listForThread">;
   readonly codeTurnDecisions?: Pick<CodeTurnDecisions, "forThread">;
   readonly threadMessageQueue?: Pick<ThreadMessageQueueService, "hasQueued">;
@@ -1598,6 +1608,18 @@ export function wireAutomation(deps: AutomationDependencies) {
               persistence.readCodeThread(thread.id)?.executionPolicy ?? thread.executionPolicy,
           }),
         readLevel: readTurnLevel,
+        readRoutineRun: (routineId) => {
+          const routine = persistence.automationProjection.getDefinition(routineId);
+          return routine === undefined
+            ? undefined
+            : {
+                projectId: String(routine.projectId),
+                levels: readRoutineRunLevels(routine, {
+                  readThreadLevel: readRoutineThreadLevel,
+                  readProjectLevel: readRoutineProjectLevel,
+                }),
+              };
+        },
         readStrict: () => resolveThreadStrict(String(thread.id)),
         readOutsideContent: () =>
           readThreadExternalContentTaint(persistence.connection, String(thread.id))
@@ -1778,7 +1800,7 @@ export function wireAutomation(deps: AutomationDependencies) {
       },
       proposal,
     );
-  const automationRoutes = createAutomationRouteHandler({
+  const automationRouteDependencies: Parameters<typeof createAutomationRouteHandler>[0] = {
     eventSourceChoices: integrationEventSources.choices,
     prepareEventSource,
     projection: persistence.automationProjection,
@@ -1838,7 +1860,52 @@ export function wireAutomation(deps: AutomationDependencies) {
     readFinishWaitTarget,
     readRemoteFinishWaitTarget: readRemoteTargetForRoute,
     listFinishWaitTargets,
-  });
+  };
+  const automationRoutes = createAutomationRouteHandler(automationRouteDependencies);
+  // A wait-on-thread an agent sets up outside Strict is armed as its turn's
+  // own principal through the same check and command a confirmed card takes.
+  // A tool call carries only its scope, so the principal is the local window
+  // that scope names, as its capability authenticates; any other scope (a
+  // paired device's) has no principal here and keeps the card. A window's turn
+  // a paired device has answered or steered keeps the card too: the device's
+  // words may be in the wait, and only the card lets the person confirm them.
+  const turnPrincipal = (windowId: WindowId): ClientPrincipal | undefined => {
+    const authority = automationRouteDependencies.windowAuthorityStore.currentAuthority(windowId);
+    return authority === undefined
+      ? undefined
+      : {
+          kind: "local-window",
+          windowId: String(authority.windowId),
+          capabilityGeneration: authority.generation ?? 0,
+        };
+  };
+  routineProposalService.bindFinishWaitArmer(
+    async ({ windowId, ...input }) => {
+      const principal = turnPrincipal(windowId);
+      if (principal === undefined) {
+        return { status: "not-created", message: "This turn's window is no longer open." };
+      }
+      const armed = await armFinishWaitAsTurn(automationRouteDependencies, {
+        ...input,
+        principal,
+        scopeId: windowId,
+      });
+      return armed.kind === "automation-created" || armed.kind === "automation-updated"
+        ? { status: "confirmed", automationId: armed.automation.id }
+        : {
+            status: "not-created",
+            message:
+              armed.kind === "automation-command-failed"
+                ? armed.message
+                : "The wait was not armed.",
+          };
+    },
+    ({ windowId, threadId }) => {
+      if (deps.turnsAnsweredElsewhere.answeredElsewhere(threadId)) return false;
+      const principal = turnPrincipal(windowId);
+      return principal !== undefined && canArmFinishWaitPrincipal(principal);
+    },
+  );
   // A routine the person asked a thread for is created at once, paused, as
   // that window's principal through the same draft and command path a
   // confirmed card takes, so only the card and the pause differ.

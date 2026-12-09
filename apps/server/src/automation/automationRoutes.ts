@@ -25,6 +25,7 @@ import {
   decodeAutomationRunId,
   decodeAutomationQueryResponse,
   decodeProjectId,
+  decodeWindowId,
   MAX_AUTOMATION_HISTORY_ENTRIES,
   MAX_AUTOMATION_QUERY_CURSOR_LENGTH,
   MAX_AUTOMATION_QUERY_LIMIT,
@@ -40,6 +41,7 @@ import {
   type AutomationTrigger,
   type AutomationMode,
   type AutomationRun,
+  type AutomationRunLevel,
   type AutomationThreadId,
   type HostId,
   type ProjectId,
@@ -1002,12 +1004,17 @@ async function handleCommand(
         },
       };
     } else {
-      const remote = await verifyRemoteFinishWaitTarget(dependencies, context, request, {
-        memberId: String(trigger.targetMemberId),
-        threadId: String(trigger.targetThreadId),
-        mode: trigger.targetMode,
-        projectId: String(trigger.targetProjectId),
-      });
+      const remote = await verifyRemoteFinishWaitTarget(
+        dependencies,
+        context,
+        () => isFinishWaitArmerStillCurrent(dependencies, context, request),
+        {
+          memberId: String(trigger.targetMemberId),
+          threadId: String(trigger.targetThreadId),
+          mode: trigger.targetMode,
+          projectId: String(trigger.targetProjectId),
+        },
+      );
       if (remote.kind === "failed") {
         return jsonResponse(decodeAutomationCommandResult(remote.failure), 200, origin);
       }
@@ -1080,12 +1087,17 @@ async function handleCommand(
     if (checked.kind !== "arm-finish-wait" || checked.wait.targetMemberId === undefined) {
       return jsonResponse(commandFailure("invalid", "The finish wait is invalid."), 200, origin);
     }
-    const remote = await verifyRemoteFinishWaitTarget(dependencies, context, request, {
-      memberId: String(checked.wait.targetMemberId),
-      threadId: String(checked.wait.targetThreadId),
-      mode: checked.wait.targetMode,
-      projectId: String(checked.wait.targetProjectId),
-    });
+    const remote = await verifyRemoteFinishWaitTarget(
+      dependencies,
+      context,
+      () => isFinishWaitArmerStillCurrent(dependencies, context, request),
+      {
+        memberId: String(checked.wait.targetMemberId),
+        threadId: String(checked.wait.targetThreadId),
+        mode: checked.wait.targetMode,
+        projectId: String(checked.wait.targetProjectId),
+      },
+    );
     if (remote.kind === "failed") {
       return jsonResponse(decodeAutomationCommandResult(remote.failure), 200, origin);
     }
@@ -1203,11 +1215,8 @@ async function handleProposalDecision(
   try {
     if ("kind" in claimed.proposal) {
       if (claimed.proposal.kind === "routine-finish-wait-proposal") {
-        const armed = await confirmFinishWaitProposal(
-          dependencies,
-          context,
-          claimed.proposal,
-          request,
+        const armed = await confirmFinishWaitProposal(dependencies, context, claimed.proposal, () =>
+          isFinishWaitArmerStillCurrent(dependencies, context, request),
         );
         if (armed.kind !== "automation-created" && armed.kind !== "automation-updated") {
           return refuse(
@@ -1282,6 +1291,8 @@ async function createThreadRoutine(
   context: PrincipalRouteContext,
   proposal: ThreadRoutineDraftInput,
   remoteFinishTarget?: VerifiedRemoteFinishWaitTarget,
+  /** For a finish wait: whether the arming principal still holds authority, read after the Project check. */
+  armerCurrent?: () => boolean,
 ): Promise<AutomationCommandResult> {
   if (dependencies.historyAvailable?.() === false) {
     return commandFailure(
@@ -1319,6 +1330,7 @@ async function createThreadRoutine(
     },
   );
   if (gate.kind === "refused") return gate.failure;
+  if (armerCurrent?.() === false) return armerChanged();
   const create = {
     kind: "create-automation",
     automationId: decodeAutomationId((dependencies.uuid ?? randomUUID)()),
@@ -1541,12 +1553,8 @@ async function handleFollowUp(
   }
   const nowMs = (dependencies.now ?? Date.now)();
   if (request.kind === "arm-thread-finish-follow-up") {
-    const result = await armThreadFinishFollowUp(
-      dependencies,
-      context,
-      request,
-      nowMs,
-      httpRequest,
+    const result = await armThreadFinishFollowUp(dependencies, context, request, nowMs, () =>
+      isFinishWaitArmerStillCurrent(dependencies, context, httpRequest),
     );
     return jsonResponse(
       decodeAutomationCommandResult(resultShownTo(dependencies, context.principal, result)),
@@ -1555,7 +1563,9 @@ async function handleFollowUp(
     );
   }
   if (request.kind === "arm-routine-finish-wait") {
-    const result = await armRoutineFinishWait(dependencies, context, request, nowMs, httpRequest);
+    const result = await armRoutineFinishWait(dependencies, context, request, nowMs, () =>
+      isFinishWaitArmerStillCurrent(dependencies, context, httpRequest),
+    );
     return jsonResponse(
       decodeAutomationCommandResult(resultShownTo(dependencies, context.principal, result)),
       200,
@@ -1679,7 +1689,8 @@ async function armThreadFinishFollowUp(
     { readonly kind: "arm-thread-finish-follow-up" }
   >,
   nowMs: number,
-  httpRequest: Request,
+  armerCurrent: () => boolean,
+  runLevel?: AutomationRunLevel,
 ): Promise<AutomationCommandResult> {
   if (!canArmFinishWaitPrincipal(context.principal)) {
     return commandFailure(
@@ -1696,6 +1707,7 @@ async function armThreadFinishFollowUp(
   let verifiedRemote: VerifiedRemoteFinishWaitTarget | undefined;
   if (request.targetMemberId === undefined) {
     const accessible = await accessibleProjects(dependencies, context);
+    if (!armerCurrent()) return armerChanged();
     if (accessible.get(String(request.targetProjectId)) !== request.targetMode) {
       return commandFailure(
         "unauthorized",
@@ -1708,7 +1720,7 @@ async function armThreadFinishFollowUp(
       projectId: String(request.targetProjectId),
     });
   } else {
-    const remote = await verifyRemoteFinishWaitTarget(dependencies, context, httpRequest, {
+    const remote = await verifyRemoteFinishWaitTarget(dependencies, context, armerCurrent, {
       memberId: String(request.targetMemberId),
       threadId: String(request.targetThreadId),
       mode: request.targetMode,
@@ -1752,8 +1764,10 @@ async function armThreadFinishFollowUp(
       trigger,
       missedRunPolicy: "run-once",
       targetPolicy: request.action,
+      ...(runLevel === undefined ? {} : { runLevel }),
     },
     verifiedRemote,
+    armerCurrent,
   );
 }
 
@@ -1765,7 +1779,7 @@ async function armRoutineFinishWait(
     { readonly kind: "arm-routine-finish-wait" }
   >,
   nowMs: number,
-  httpRequest: Request,
+  armerCurrent: () => boolean,
 ): Promise<AutomationCommandResult> {
   if (!canArmFinishWaitPrincipal(context.principal)) {
     return commandFailure(
@@ -1788,6 +1802,7 @@ async function armRoutineFinishWait(
   let verifiedRemote: VerifiedRemoteFinishWaitTarget | undefined;
   if (request.targetMemberId === undefined) {
     const accessible = await accessibleProjects(dependencies, context);
+    if (!armerCurrent()) return armerChanged();
     if (accessible.get(String(request.targetProjectId)) !== request.targetMode) {
       return commandFailure(
         "unauthorized",
@@ -1800,7 +1815,7 @@ async function armRoutineFinishWait(
       projectId: String(request.targetProjectId),
     });
   } else {
-    const remote = await verifyRemoteFinishWaitTarget(dependencies, context, httpRequest, {
+    const remote = await verifyRemoteFinishWaitTarget(dependencies, context, armerCurrent, {
       memberId: String(request.targetMemberId),
       threadId: String(request.targetThreadId),
       mode: request.targetMode,
@@ -1839,6 +1854,7 @@ async function armRoutineFinishWait(
     wait,
   };
   const accessible = await accessibleProjects(dependencies, context);
+  if (!armerCurrent()) return armerChanged();
   const denial = authorizeCommandProject(dependencies, command, accessible);
   if (denial !== undefined) return denial;
   return dependencies.commands.execute(
@@ -1858,7 +1874,8 @@ async function confirmFinishWaitProposal(
   dependencies: AutomationRouteDependencies,
   context: PrincipalRouteContext,
   proposal: RoutineFinishWaitProposal,
-  httpRequest: Request,
+  armerCurrent: () => boolean,
+  runLevel?: AutomationRunLevel,
 ): Promise<AutomationCommandResult> {
   const nowMs = (dependencies.now ?? Date.now)();
   if (proposal.action === "run-routine") {
@@ -1886,7 +1903,7 @@ async function confirmFinishWaitProposal(
         expiresAt: proposal.expiresAt,
       },
       nowMs,
-      httpRequest,
+      armerCurrent,
     );
   }
   if (proposal.taskPrompt === undefined) {
@@ -1911,14 +1928,72 @@ async function confirmFinishWaitProposal(
       expiresAt: proposal.expiresAt,
     },
     nowMs,
-    httpRequest,
+    armerCurrent,
+    runLevel,
+  );
+}
+
+/**
+ * Arm a wait-on-thread follow-up or routine run that a thread's agent set up
+ * with no card: Octant's own tools show no card outside Strict (maintainer
+ * decision, 2026-12-07). It acts as the turn's own principal, through the same
+ * principal check, Project check and command a confirmed card takes, and stops
+ * when that principal no longer holds authority or the turn ended.
+ */
+export function armFinishWaitAsTurn(
+  dependencies: AutomationRouteDependencies,
+  input: {
+    readonly principal: ClientPrincipal;
+    readonly scopeId: WindowId;
+    readonly proposal: RoutineFinishWaitProposal;
+    readonly runLevel?: AutomationRunLevel;
+    readonly signal?: AbortSignal;
+  },
+): Promise<AutomationCommandResult> {
+  const context: PrincipalRouteContext = {
+    principal: input.principal,
+    scopeId: input.scopeId,
+    ...(input.signal === undefined ? {} : { abortSignal: input.signal }),
+  };
+  return confirmFinishWaitProposal(
+    dependencies,
+    context,
+    input.proposal,
+    () => input.signal?.aborted !== true && turnPrincipalCurrent(dependencies, context),
+    input.runLevel,
+  );
+}
+
+function turnPrincipalCurrent(
+  dependencies: AutomationRouteDependencies,
+  context: PrincipalRouteContext,
+): boolean {
+  const { principal } = context;
+  if (principal.kind === "local-window") {
+    const authority = dependencies.windowAuthorityStore.currentAuthority(
+      decodeWindowId(principal.windowId),
+    );
+    return (
+      authority !== undefined && (authority.generation ?? 0) === principal.capabilityGeneration
+    );
+  }
+  return (
+    canArmFinishWaitPrincipal(principal) &&
+    dependencies.personPairedDeviceCurrent?.(context.scopeId) === true
+  );
+}
+
+function armerChanged(): AutomationCommandFailure {
+  return commandFailure(
+    "unauthorized",
+    "The window or paired device authority changed while arming this wait.",
   );
 }
 
 async function verifyRemoteFinishWaitTarget(
   dependencies: AutomationRouteDependencies,
   context: PrincipalRouteContext,
-  httpRequest: Request,
+  armerCurrent: () => boolean,
   target: {
     readonly memberId: string;
     readonly threadId: string;
@@ -1946,15 +2021,7 @@ async function verifyRemoteFinishWaitTarget(
     };
   }
   const remote = await dependencies.readRemoteFinishWaitTarget(target);
-  if (!isFinishWaitArmerStillCurrent(dependencies, context, httpRequest)) {
-    return {
-      kind: "failed",
-      failure: commandFailure(
-        "unauthorized",
-        "The window or paired device authority changed while arming this wait.",
-      ),
-    };
-  }
+  if (!armerCurrent()) return { kind: "failed", failure: armerChanged() };
   if (remote.kind === "unsupported") {
     return { kind: "failed", failure: commandFailure("unsupported", remote.message) };
   }
@@ -1978,7 +2045,7 @@ async function verifyRemoteFinishWaitTarget(
   };
 }
 
-function canArmFinishWaitPrincipal(principal: ClientPrincipal): boolean {
+export function canArmFinishWaitPrincipal(principal: ClientPrincipal): boolean {
   return principalActsAsHostPerson(principal) && !isAgentGrantSession(principal);
 }
 

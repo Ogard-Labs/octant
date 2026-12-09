@@ -161,6 +161,7 @@ import { homedir } from "node:os";
 
 export type CodeToolingDependencies = Pick<ServerStart, "options" | "persistence" | "version"> & {
   readonly proposeFindingLesson?: NonNullable<CodeRouteDependencies["proposeFindingLesson"]>;
+  readonly answeredElsewhere: NonNullable<CodeRouteDependencies["answeredElsewhere"]>;
 } & Pick<ComputerUseWiring, "desktopLeases" | "installDesktopPreviewRequest"> &
   Pick<
     AuthorityWiring,
@@ -1249,6 +1250,7 @@ export function wireCodeTooling(deps: CodeToolingDependencies) {
     };
     const codeRoutes = createCodeRouteHandler({
       service: routeCodeService,
+      answeredElsewhere: deps.answeredElsewhere,
       ...(deps.proposeFindingLesson === undefined
         ? {}
         : { proposeFindingLesson: deps.proposeFindingLesson }),

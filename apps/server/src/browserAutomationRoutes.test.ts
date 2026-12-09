@@ -436,10 +436,12 @@ describe("browser automation routes", () => {
       ),
       decide: vi.fn(() => true),
     };
+    const answeredElsewhere = vi.fn((_threadId: string) => undefined);
     const approvalHandler = createBrowserAutomationRouteHandler({
       service: service as any,
       authority: { canAccessWindow: () => true, resolve: () => authority },
       approvals,
+      answeredElsewhere,
       windowAuthorityStore: store,
       maxRequestBodySize: 64_000,
     });
@@ -476,6 +478,8 @@ describe("browser automation routes", () => {
       },
       expect.objectContaining({ kind: "local-user" }),
     );
+    // A window answering its own turn leaves the turn free to arm with no card.
+    expect(answeredElsewhere).not.toHaveBeenCalled();
   });
 
   it("a hub-introduced device answers a Code or Work thread's Browser prompt only in a Project the member's Act item names", async () => {
@@ -2636,9 +2640,21 @@ describe("browser page offer routes", () => {
       })),
     };
     const approvals = {
-      list: vi.fn(() => []),
+      list: vi.fn(
+        () =>
+          [
+            {
+              approvalId,
+              threadId,
+              mode: "code",
+              origin: "https://example.com",
+              requestedAt: "2026-09-09T10:00:00.000Z",
+            },
+          ] as never,
+      ),
       decide: vi.fn(() => true),
     };
+    const answeredElsewhere = vi.fn((_threadId: string) => undefined);
     const pageOffers = {
       read: vi.fn(async () => undefined),
       claim: vi.fn(async () => ({ status: "refused" as const, reason: "not-offered" as const })),
@@ -2708,6 +2724,7 @@ describe("browser page offer routes", () => {
       uploadPermissions,
       sessionGrants,
       approvals,
+      answeredElsewhere,
       pageOffers,
       projectBrowsers,
       flows: { summaries: () => [], delete: () => true },
@@ -2783,6 +2800,8 @@ describe("browser page offer routes", () => {
         expect.objectContaining({ approvalId, decision: "approved", remember: true }),
         expectedActor,
       );
+      // The device's answer marks the turn it fed, so its finish-wait keeps the card.
+      expect(answeredElsewhere).toHaveBeenCalledWith(String(threadId));
 
       expect((await fromPaired("/api/browser/page-offer/release", command))?.status).toBe(200);
       expect(pageOffers.release).toHaveBeenLastCalledWith(windowId, command, expectedActor);

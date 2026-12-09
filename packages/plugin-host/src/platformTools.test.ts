@@ -229,6 +229,147 @@ describe("public platform tool host bridge and built-in plugins", () => {
     expect(revokedRead).toMatchObject({ isError: true, result: { error: "tool-unavailable" } });
   });
 
+  it("creates, edits and deletes a Project, changes environment preferences, and sets the theme with no card at Ask first when Strict is off, and asks for each under Strict and when Strict cannot be read", async () => {
+    const run = async (strict: boolean | undefined, posture: "approval-gated" | "plan") => {
+      const confirm = vi.fn(async () => "denied" as const);
+      const effects = {
+        create: vi.fn(async () => ({ status: "created" as const, result: {} })),
+        update: vi.fn(async () => ({ status: "updated" as const, result: {} })),
+        delete: vi.fn(async () => ({
+          status: "deleted" as const,
+          projectId: "p-1",
+          result: {},
+        })),
+        updatePreferences: vi.fn(async () => ({ status: "updated" as const, preferences: {} })),
+        set: vi.fn(async () => ({ status: "updated" as const, theme: {} })),
+      };
+      const set = composeBuiltinPlatformToolSet({
+        plugins: BUILTIN_PLATFORM_TOOL_PLUGINS,
+        port: {
+          turn: {
+            mode: "code",
+            inPlan: () => posture === "plan",
+            fullAccess: () => false,
+            ...(strict === undefined ? {} : { strict: () => strict }),
+            allowed: () => true,
+          },
+          confirm,
+          projects: {
+            list: async () => ({ status: "listed", total: 0, projects: [] }),
+            read: async () => ({ status: "read", project: { id: "p-1", name: "Core" } }),
+            create: effects.create,
+            update: effects.update,
+            delete: effects.delete,
+            clone: async () => ({
+              status: "cloned",
+              path: "/tmp/repo",
+              remoteUrl: "https://example.invalid/repo.git",
+            }),
+          },
+          environment: {
+            read: async () => ({
+              status: "read",
+              identity: {},
+              preferences: {},
+              linkedEnvironments: [],
+            }),
+            updatePreferences: effects.updatePreferences,
+          },
+          theme: {
+            read: () => ({
+              status: "read",
+              active: {},
+              version: 1,
+              themes: [],
+              colorRoles: [],
+            }),
+            set: effects.set,
+          },
+        },
+      });
+      const results = [
+        await set.execute({
+          name: PROJECTS_TOOL_NAME,
+          inputJson: JSON.stringify({ operation: "create", title: "Notes", type: "work" }),
+        }),
+        await set.execute({
+          name: PROJECTS_TOOL_NAME,
+          inputJson: JSON.stringify({ operation: "update", projectId: "p-1", title: "Core 2" }),
+        }),
+        await set.execute({
+          name: PROJECTS_TOOL_NAME,
+          inputJson: JSON.stringify({ operation: "delete", projectId: "p-1" }),
+        }),
+        await set.execute({
+          name: ENVIRONMENT_TOOL_NAME,
+          inputJson: JSON.stringify({
+            operation: "update-preferences",
+            newWorktreesStartFromOrigin: false,
+          }),
+        }),
+        await set.execute({
+          name: THEME_TOOL_NAME,
+          inputJson: JSON.stringify({ operation: "set", appearance: "dark" }),
+        }),
+      ];
+      const made = Object.values(effects).reduce((sum, fn) => sum + fn.mock.calls.length, 0);
+      return { results, confirm, made };
+    };
+
+    const off = await run(false, "approval-gated");
+    for (const result of off.results) expect(result).toMatchObject({ isError: false });
+    expect(off.confirm).not.toHaveBeenCalled();
+    expect(off.made).toBe(5);
+
+    for (const strict of [true, undefined]) {
+      const held = await run(strict, "approval-gated");
+      for (const result of held.results) expect(result).toMatchObject({ isError: true });
+      expect(held.confirm).toHaveBeenCalledTimes(5);
+      expect(held.made).toBe(0);
+    }
+
+    const planned = await run(false, "plan");
+    for (const result of planned.results) {
+      expect(result).toMatchObject({ isError: true, result: { error: "plan-mode-read-only" } });
+    }
+    expect(planned.confirm).not.toHaveBeenCalled();
+    expect(planned.made).toBe(0);
+  });
+
+  it("offers the changes with nobody to confirm them when Strict is off, and withholds them under Strict", () => {
+    const opsOf = (strict: boolean | undefined) => {
+      const set = composeBuiltinPlatformToolSet({
+        plugins: BUILTIN_PLATFORM_TOOL_PLUGINS,
+        port: {
+          turn: {
+            mode: "code",
+            inPlan: () => false,
+            fullAccess: () => false,
+            ...(strict === undefined ? {} : { strict: () => strict }),
+            allowed: () => true,
+          },
+          theme: {
+            read: () => ({
+              status: "read",
+              active: {},
+              version: 1,
+              themes: [],
+              colorRoles: [],
+            }),
+            set: async () => ({ status: "updated", theme: {} }),
+          },
+        },
+      });
+      const schema = set.definitions[0]?.inputSchema as {
+        properties?: { operation?: { enum?: unknown[] } };
+      };
+      return schema?.properties?.operation?.enum ?? [];
+    };
+    expect(opsOf(false)).toContain("set");
+    expect(opsOf(true)).toEqual(["help", "read"]);
+    expect(opsOf(undefined)).toEqual(["help", "read"]);
+  });
+
   it("withholds unavailable mutation operations when confirmation and Full access are both absent", async () => {
     const createProject = vi.fn(async () => ({ status: "created" as const, result: {} }));
     const updatePreferences = vi.fn(async () => ({ status: "updated" as const, preferences: {} }));

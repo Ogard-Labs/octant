@@ -5,7 +5,10 @@ import type {
   CodeThread,
   Project,
 } from "@octant/contracts";
-import { codeProjectAgentsMayMerge } from "@octant/domain/project-policy";
+import {
+  codeProjectAgentsMayComment,
+  codeProjectAgentsMayMerge,
+} from "@octant/domain/project-policy";
 
 /**
  * The stored choices that let an agent merge the pull request this thread owns
@@ -60,7 +63,7 @@ export interface ProjectForgeChoices {
 
 export function projectForgeChoicesFor(project: Project | undefined): ProjectForgeChoices {
   return {
-    comments: project?.type === "code" && project.agentPullRequestComments === "enabled",
+    comments: codeProjectAgentsMayComment(project),
     defaultBranchPush: project?.type === "code" && project.agentDefaultBranchPush === "enabled",
   };
 }

@@ -1243,7 +1243,7 @@ describe("ProjectService", () => {
     ]);
   });
 
-  it("journals one event when a Project of any mode lets agents write its memory without asking", async () => {
+  it("journals one event when a Project of any mode stops agents writing its memory without asking", async () => {
     const fixture = fixtureService({ projects: [chatProject(), codeProject()] });
     for (const [index, id] of [chatId, workId].entries()) {
       await expect(
@@ -1251,11 +1251,11 @@ describe("ProjectService", () => {
           kind: "change-project-agent-memory-writes",
           projectId: id,
           expectedVersion: 1,
-          agentMemoryWrites: "enabled",
+          agentMemoryWrites: "disabled",
         }),
       ).resolves.toMatchObject({
         kind: "project-agent-memory-writes-changed",
-        project: { agentMemoryWrites: "enabled", version: 2 },
+        project: { agentMemoryWrites: "disabled", version: 2 },
       });
       expect(fixture.append.mock.calls[index]?.[0]?.events?.[0]?.eventName).toBe(
         "project.agent-memory-writes-changed@1",
@@ -1292,14 +1292,14 @@ describe("ProjectService", () => {
     );
   });
 
-  it("journals one event when a Code Project lets agents comment on pull requests or push to the default branch", async () => {
+  it("journals one event when a Code Project stops agents commenting on pull requests or lets them push to the default branch", async () => {
     const fixture = fixtureService({ projects: [chatProject(), codeProject()] });
     await expect(
       fixture.service.executeProject(windowId, {
         kind: "change-code-project-agent-pull-request-comments",
         projectId: chatId,
         expectedVersion: 1,
-        agentPullRequestComments: "enabled",
+        agentPullRequestComments: "disabled",
       }),
     ).rejects.toMatchObject({ failure: { category: "invalid" } });
     expect(fixture.append).not.toHaveBeenCalled();
@@ -1309,11 +1309,11 @@ describe("ProjectService", () => {
         kind: "change-code-project-agent-pull-request-comments",
         projectId: workId,
         expectedVersion: 1,
-        agentPullRequestComments: "enabled",
+        agentPullRequestComments: "disabled",
       }),
     ).toMatchObject({
       kind: "code-project-agent-pull-request-comments-changed",
-      project: { agentPullRequestComments: "enabled", version: 2 },
+      project: { agentPullRequestComments: "disabled", version: 2 },
     });
     expect(
       await fixture.service.executeProject(windowId, {
@@ -1325,7 +1325,7 @@ describe("ProjectService", () => {
     ).toMatchObject({
       kind: "code-project-agent-default-branch-push-changed",
       project: {
-        agentPullRequestComments: "enabled",
+        agentPullRequestComments: "disabled",
         agentDefaultBranchPush: "enabled",
         version: 3,
       },

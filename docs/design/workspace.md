@@ -2442,9 +2442,15 @@ given.
 prefilled, for what to check. A pending follow-up reads "Follows up tomorrow
 at 9:00".
 
-An agent's proposal, a routine or a follow-up, waits as a Proposal card in the
-stack above the composer, with the thread's other cards that ask
-([DESIGN.md: Cards above the composer](../../DESIGN.md#cards-above-the-composer); a routine the agent suggests in a turn running at Full access is not a card that asks: it is created, active unless the person's Settings keep it paused, and shown as the **Created automation** card,
+In Chat, in Plan and under Strict, an agent's proposal, a routine or a
+follow-up, waits as a Proposal card in the stack above the composer, with the
+thread's other cards that ask
+([DESIGN.md: Cards above the composer](../../DESIGN.md#cards-above-the-composer)).
+Outside Strict a Work or Code proposal is not a card that asks: it is created
+at once, a suggested routine active at Full access unless the person's
+Settings keep it paused and paused below it, and shown as the **Created
+automation** card (maintainer decision, 2026-12-07;
+[Routines](routines.md#routines-and-the-automation-center),
 [Architecture: modes](../architecture.md#modes-chat-work-and-code)). Under its
 name it reads "Automation", "Runs in this thread" or "Follow-up here" (a repeating
 routine in the agent's own thread waits there only under Strict or when the
@@ -2459,8 +2465,9 @@ with only its prompt, so a reader can tell it was scheduled and not typed. The
 sidebar row shows no mark for a pending follow-up: no existing row mark fits a
 scheduled turn, and the Environment row is where it is managed.
 
-An agent's request to pause or archive one of its thread's routines waits in
-the same stack, as a Proposal card. It states the routine's name, what the
+Under Strict, at every level, an agent's request to pause or archive one of
+its thread's routines waits in the same stack, as a Proposal card; outside
+Strict it pauses or archives with no card. It states the routine's name, what the
 change does, and the agent's reason in its own words under "Why the agent
 asks". **Pause automation** or **Archive automation** (**Cancel follow-up** for
 a follow-up) does it as the person; **Keep** leaves the routine
@@ -2735,7 +2742,7 @@ number and linked threads.
 With grouping on, each repository has a slim header: its name, the count and a
 "..." menu. That menu holds what the old Project header held: **Auto-refresh**
 and **Agents may merge**, with the same labels and the same setters as before,
-then **Agents may comment on pull requests**, which is off until chosen, closes
+then **Agents may comment on pull requests**, which is on until turned off (maintainer decision, 2026-12-07), closes
 the menu on one activation as Agents may merge does, and shows no chip, and
 Refresh. **Agents may push to the default branch** is not in the menu until an
 agent push path to the default branch exists (maintainer decision, 2026-11-12). With grouping off those switches are in the page's **Repository
@@ -2971,8 +2978,9 @@ Linear issues with no GitHub repository):
   follow-up line names the remedy instead).
 - **Agents may update linked issues.** The agent's `set-state` and `comment`
   operations ([agent tools](agent-tools.md)) skip the ask below Full access on
-  a thread that has read no outside content, as Agents may comment on pull
-  requests does for pull requests. A comment that still asks must fit the
+  a thread that has read no outside content under Strict, as Agents may
+  comment on pull requests does for pull requests. It is on until turned off
+  (maintainer decision, 2026-12-07). A comment that still asks must fit the
   approval, which shows it whole (about 1.9 KB); otherwise it is refused
   before the ask with `comment-too-long-to-approve`. Without an ask a comment
   may be 4 KB: it posts under the person's name with nobody reading it first,

@@ -838,7 +838,7 @@ describe("Computer offered on every eligible turn", () => {
         ownerIsCurrent: () => true,
         toolConstraints: () => [],
         fullAccess: () => false,
-        strict: () => false,
+        strict: () => true,
         externalContentIngested: () => false,
         projectAppRemembered: (projectId, appId) =>
           computerUseAppRemembered(
@@ -1075,7 +1075,7 @@ describe("Computer offered on every eligible turn", () => {
         ownerIsCurrent: () => current,
         toolConstraints: () => [],
         fullAccess: () => false,
-        strict: () => false,
+        strict: () => true,
         externalContentIngested: () => false,
         rememberProjectApp,
         threadTitle: () => "Project task",
@@ -1205,19 +1205,18 @@ describe("Computer offered on every eligible turn", () => {
     }
   });
 
-  it("outside Strict lets an app grant carry later actions below Full access after the thread read outside content", async () => {
+  it("acts in a new app with no card at Ask first when Strict is off, after reading outside content too", async () => {
     const f = fixture({ strict: false });
     const windows = {
       name: "octant_computer",
       inputJson: '{"operation":"windows","appId":"com.example.Fixture"}',
     };
     try {
-      const first = f.tools.execute(windows);
-      await approvePending(f);
-      await first;
+      expect(await f.tools.execute(windows)).toMatchObject({ result: { kind: "windows" } });
       f.taint();
       expect(await f.tools.execute(windows)).toMatchObject({ result: { kind: "windows" } });
       expect(f.execute).toHaveBeenCalledTimes(2);
+      expect(f.service.runtime.list(owner.windowId)[0]?.pendingApproval).toBeUndefined();
     } finally {
       await f.service.close();
     }
@@ -1442,6 +1441,7 @@ describe("Computer use bound to one of the thread's disposable desktops", () => 
         confirm: (request: DesktopTransferConfirmation) => Promise<"approved" | "declined">,
         threadMarked: boolean,
         answeredForProject?: boolean,
+        _outsideStrict?: boolean,
       ): Promise<ComputerControlResult> => {
         transfers.push(path);
         const answers = threadAnswers.get(String(target.threadId)) ?? [];
@@ -1846,6 +1846,8 @@ describe("Computer use bound to one of the thread's disposable desktops", () => 
       expect(f.asked).toHaveLength(2);
       expect(f.offers[1]).toBeUndefined();
       expect(f.sendFile.mock.calls[1]?.[4]).toBe(false);
+      // Under Strict the lease service is told so, and asks.
+      expect(f.sendFile.mock.calls[0]?.[5]).toBe(false);
     } finally {
       await f.service.close();
     }
@@ -1888,6 +1890,9 @@ describe("Computer use bound to one of the thread's disposable desktops", () => 
       expect(f.asked).toHaveLength(1);
       expect(f.sendFile.mock.calls[1]?.[3]).toBe(false);
       expect(f.sendFile.mock.calls[1]?.[4]).toBe(true);
+      // Outside Strict the lease service sends to a desktop on this computer
+      // with no card; the fake here still asks, as a cloud desktop would.
+      expect(f.sendFile.mock.calls[1]?.[5]).toBe(true);
     } finally {
       await f.service.close();
     }
@@ -2002,6 +2007,8 @@ describe("Typing a thread secret through Computer use", () => {
     readonly projectAppRemembered?: boolean;
     readonly enabled?: boolean;
     readonly destinationStatus?: "available" | "unavailable" | "leasable";
+    /** Strict as the service reads it the nth time; overrides `strict` when set. */
+    readonly strictAtRead?: (read: number) => boolean;
     readonly onInspectSecretTarget?: (
       callIndex: number,
       signal: AbortSignal | undefined,
@@ -2016,6 +2023,7 @@ describe("Typing a thread secret through Computer use", () => {
     let strict = overrides?.strict ?? false;
     let fullAccess = overrides?.fullAccess ?? false;
     let dropFullAccessAfterNextRead = false;
+    let strictReads = 0;
     let nowMs = 1_700_000_000_000;
     let observationSequence = 0;
     let inspectCalls = 0;
@@ -2145,7 +2153,10 @@ describe("Typing a thread secret through Computer use", () => {
         }
         return fullAccess;
       },
-      strict: () => strict,
+      strict: () => {
+        strictReads += 1;
+        return overrides?.strictAtRead?.(strictReads) ?? strict;
+      },
       externalContentIngested: () => false,
       ...(overrides?.projectAppRemembered === true ? { projectAppRemembered: () => true } : {}),
       threadTitle: () => "Configure Mac",
@@ -2260,6 +2271,7 @@ describe("Typing a thread secret through Computer use", () => {
       setStrict: (value: boolean) => {
         strict = value;
       },
+
       setEnabled: (value: boolean) => {
         enabled = value;
         service.syncSecretConsumer();
@@ -2433,9 +2445,9 @@ describe("Typing a thread secret through Computer use", () => {
     }
   });
 
-  it("asks once per typing naming the app, window, and label below Full access and under Strict, even with remembered app grants", async () => {
+  it("asks once per typing naming the app, window, and label under Strict at every level, even with remembered app grants", async () => {
     for (const posture of [
-      { fullAccess: false, strict: false, projectAppRemembered: true },
+      { fullAccess: false, strict: true, projectAppRemembered: true },
       { fullAccess: true, strict: true, projectAppRemembered: true },
     ]) {
       const f = secretFixture(posture);
@@ -2613,7 +2625,7 @@ describe("Typing a thread secret through Computer use", () => {
   });
 
   it("refuses secret typing without spending the handle when the prompt title changes after approval", async () => {
-    const f = secretFixture({ fullAccess: false, strict: false, projectAppRemembered: true });
+    const f = secretFixture({ fullAccess: false, strict: true, projectAppRemembered: true });
     try {
       const handle = await f.grantHandle({
         name: "MAC_ADMIN_PASSWORD",
@@ -2654,11 +2666,11 @@ describe("Typing a thread secret through Computer use", () => {
     }
   });
 
-  it("refuses secret typing when Full access is revoked before dispatch", async () => {
-    const f = secretFixture({
-      fullAccess: true,
-      strict: false,
-    });
+  it("refuses secret typing when Strict turns on before dispatch", async () => {
+    // The observe call and the secret's authority read Strict twice and the
+    // typing's admission a third time, all off; it is on by the check before
+    // typing.
+    const f = secretFixture({ fullAccess: false, strictAtRead: (read) => read > 3 });
     try {
       const handle = await f.grantHandle({
         name: "MAC_ADMIN_PASSWORD",
@@ -2676,8 +2688,6 @@ describe("Typing a thread secret through Computer use", () => {
           }),
         })
       ).result as { readonly observationId: string };
-      // Admission sees Full access, then dispatch sees it withdrawn before typing.
-      f.revokeFullAccessAfterNextCheck();
       expect(
         await f.tools.execute({
           name: "octant_computer",

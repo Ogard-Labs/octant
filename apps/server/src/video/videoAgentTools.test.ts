@@ -110,6 +110,8 @@ function harness(options: {
     readonly modelId: typeof model.modelId;
   };
   readonly fullAccess?: boolean;
+  /** Absent reads as Strict, as the host's reader does. */
+  readonly strict?: boolean;
   readonly asksAgain?: boolean;
   readonly posture?: "refuse" | "ask" | "allow";
   readonly answer?: Awaited<ReturnType<VideoAgentToolPort["askGenerate"]>>;
@@ -198,6 +200,7 @@ function harness(options: {
       asksAgain: () => options.asksAgain === true,
       forget: () => undefined,
       fullAccess: () => options.fullAccess === true,
+      ...(options.strict === undefined ? {} : { strict: () => options.strict === true }),
       save: { posture: () => options.posture ?? "ask", write },
     },
   });
@@ -353,6 +356,20 @@ describe("octant_create_video on the host", () => {
       expect(declined.recordExternalContentIngestion).not.toHaveBeenCalled();
     },
   );
+
+  it("makes a clip with no card at Ask first when Strict is off, on the one ready profile, and asks under Strict or with Strict unread", async () => {
+    const outside = harness({ strict: false });
+    await outside.call({ prompt: "A paper boat on a pond" });
+    expect(outside.askGenerate).not.toHaveBeenCalled();
+    expect(outside.enqueue).toHaveBeenCalledOnce();
+
+    for (const strict of [true, undefined]) {
+      const asked = harness(strict === undefined ? {} : { strict });
+      await asked.call({ prompt: "A paper boat on a pond" });
+      expect(asked.askGenerate).toHaveBeenCalledOnce();
+      expect(asked.enqueue).not.toHaveBeenCalled();
+    }
+  });
 
   it("asks again at Full access after the Project drops its video choice", async () => {
     const { call, askGenerate, enqueue } = harness({ fullAccess: true, asksAgain: true });

@@ -222,7 +222,8 @@ authorized parent target; a configured but unavailable or disallowed route does
 not bypass its settings. The selected target and routing decisions remain
 visible. Off, paused, and unauthorized parents cannot start helpers. A parent
 that read outside content can: at Full access delegation is not refused and
-the mark follows into the child; below Full access the person is asked once
+the mark follows into the child; outside Strict it is not refused at any
+level but Plan; under Strict below Full access the person is asked once
 per thread, in every mode, and their yes is journaled for the thread
 (`thread.standing-answer-recorded@1`, erased with the thread), so later
 helpers start unasked and a waiting helper is kept; Plan stays refused
