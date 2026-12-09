@@ -20,7 +20,11 @@ import {
   type Project,
   type WorkProject,
 } from "@octant/contracts";
-import type { ScratchFolderThreadFacts } from "@octant/domain/scratch-folder-cleanup-policy";
+import {
+  scratchFolderCleanupDecision,
+  type ScratchFolderThreadFacts,
+} from "@octant/domain/scratch-folder-cleanup-policy";
+import type { WorktreeCleanupChoices } from "@octant/domain/code-worktree-cleanup-policy";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { TerminalService } from "./code/terminalService";
 import {
@@ -34,6 +38,7 @@ import {
   type ScratchFolderRemover,
   routineTargetsScratchProject,
   ScratchFolderCleanup,
+  scratchThreadFacts,
   scratchThreadHasWork,
   type ScratchThreadWorkPorts,
 } from "./scratchFolders";
@@ -548,6 +553,60 @@ describe("what keeps a scratch thread's folder in use", () => {
         "thread",
       ),
     ).toBe(true);
+  });
+});
+
+describe("a scratch thread's activity and settling, read as the worktree cleanup reads them", () => {
+  const old = new Date(now - 40 * DAY).toISOString();
+  const cleanupOf = (facts: ScratchFolderThreadFacts, choices: WorktreeCleanupChoices) =>
+    scratchFolderCleanupDecision({
+      project: { origin: "scratch", lifecycle: "active", updatedAt: now - 40 * DAY },
+      threads: [facts],
+      choices,
+      holdsGitRepository: false,
+      enabledRoutineTargets: false,
+      now,
+    });
+
+  it("keeps the folder of a thread whose record is old but whose last turn ended recently", () => {
+    const facts = scratchThreadFacts(
+      { lifecycle: "active", updatedAt: old },
+      new Date(now - DAY).toISOString(),
+      false,
+    );
+    expect(facts.lastActivityAt).toBe(now - DAY);
+    expect(cleanupOf(facts, { inactivityDays: 30 })).toEqual({ status: "keep", reason: "recent" });
+    expect(
+      cleanupOf(scratchThreadFacts({ lifecycle: "active", updatedAt: old }, old, false), {
+        inactivityDays: 30,
+      }),
+    ).toEqual({ status: "remove" });
+  });
+
+  it("counts a thread put away without the Done mark as settled from when it was put away", () => {
+    const settledLongAgo = scratchThreadFacts(
+      {
+        lifecycle: "active",
+        updatedAt: new Date(now - 8 * DAY).toISOString(),
+        completedAt: new Date(now - 8 * DAY).toISOString(),
+      },
+      new Date(now - 8 * DAY).toISOString(),
+      false,
+    );
+    expect(cleanupOf(settledLongAgo, { settledDays: 7 })).toEqual({ status: "remove" });
+    const settledRecently = scratchThreadFacts(
+      {
+        lifecycle: "active",
+        updatedAt: new Date(now - DAY).toISOString(),
+        completedAt: new Date(now - DAY).toISOString(),
+      },
+      undefined,
+      false,
+    );
+    expect(cleanupOf(settledRecently, { settledDays: 7 })).toEqual({
+      status: "keep",
+      reason: "recent",
+    });
   });
 });
 

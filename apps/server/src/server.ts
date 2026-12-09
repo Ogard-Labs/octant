@@ -126,6 +126,7 @@ import {
   routineTargetsScratchProject,
   ScratchFolderCleanup,
   scratchFolderCleanupLog,
+  scratchThreadFacts,
   scratchThreadHasWork,
   type ScratchThreadWorkPorts,
 } from "./scratchFolders";
@@ -3547,14 +3548,15 @@ export function startOctantServer(
     const scratchFolderCleanup = new ScratchFolderCleanup({
       readProjects: () => persistence.readProjects(),
       threadsOf: (projectId) =>
-        workThreadProjection.listByProject(projectId).map((thread) => ({
-          lifecycle: thread.lifecycle,
-          hasWork: scratchThreadHasWork(scratchThreadWork, projectId, String(thread.id)),
-          lastActivityAt: Date.parse(thread.updatedAt),
-          ...(thread.completionConfirmed === true
-            ? { settledAt: Date.parse(thread.updatedAt) }
-            : {}),
-        })),
+        workThreadProjection
+          .listByProject(projectId)
+          .map((thread) =>
+            scratchThreadFacts(
+              thread,
+              workTurnProjection.latestForThread(thread.id)?.updatedAt,
+              scratchThreadHasWork(scratchThreadWork, projectId, String(thread.id)),
+            ),
+          ),
       choices: () => persistence.readCodeSettings()?.settings.worktrees?.cleanup,
       enabledRoutineTargets: (projectId) =>
         routineTargetsScratchProject(

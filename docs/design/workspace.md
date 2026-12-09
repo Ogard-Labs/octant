@@ -6043,8 +6043,11 @@ directory>/scratch`, which Chat empties. Windows is designed, not built (see
 - **Retention.** Deleting the thread leaves its folder. The person's worktree
   cleanup choices for inactivity and settled threads (off by default) also
   remove scratch folders nobody uses. A folder qualifies when every thread is
-  deleted, or idle or settled past the count (a Project with no thread by its
-  own age before any archive); no thread has work (a turn starting, running or
+  deleted, or inactive or settled past the count as the
+  [worktree cleanup](code-worktrees.md#rebinding-and-managing-worktrees)
+  defines them (its latest turn or change; its `completedAt`, with or without
+  the Done mark), and a Project with no thread by its own age before any
+  archive; no thread has work (a turn starting, running or
   waiting on the person, an ask waiting on the person, a child or subagent
   run, a debug session, a command running in the thread's agent shell, a
   terminal of its Project, a queued message, or a pending wake-up); no enabled

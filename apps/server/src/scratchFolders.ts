@@ -215,6 +215,36 @@ export interface ScratchThreadWorkPorts {
 }
 
 /**
+ * A scratch thread's facts for the cleanup policy, read as the worktree
+ * cleanup reads a Code thread's: its latest activity is the later of its own
+ * record and its latest turn (turns are journaled apart from the thread, so a
+ * finished turn does not move the thread's record), and it is settled from
+ * the time it was put away (`completedAt`), with or without the Done mark.
+ */
+export function scratchThreadFacts(
+  thread: {
+    readonly lifecycle: ScratchFolderThreadFacts["lifecycle"];
+    readonly updatedAt: string;
+    readonly completedAt?: string | undefined;
+  },
+  latestTurnUpdatedAt: string | undefined,
+  hasWork: boolean,
+): ScratchFolderThreadFacts {
+  const changed = Date.parse(thread.updatedAt);
+  const turned = latestTurnUpdatedAt === undefined ? Number.NaN : Date.parse(latestTurnUpdatedAt);
+  const settledAt = thread.completedAt === undefined ? Number.NaN : Date.parse(thread.completedAt);
+  return {
+    lifecycle: thread.lifecycle,
+    hasWork,
+    lastActivityAt: Math.max(
+      Number.isFinite(changed) ? changed : 0,
+      Number.isFinite(turned) ? turned : 0,
+    ),
+    ...(Number.isFinite(settledAt) ? { settledAt } : {}),
+  };
+}
+
+/**
  * Whether a command runs in a thread's agent shell. The shell outlives its
  * turns and has no idle expiry, so an open shell counts only while the
  * agent's command has not finished or the shell is not at its prompt (or
