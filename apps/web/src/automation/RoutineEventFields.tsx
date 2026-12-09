@@ -37,6 +37,10 @@ export function RoutineEventFields(props: {
 }) {
   const id = useId();
   const selected = props.sources.find((source) => key(source) === key(props.trigger));
+  // Unknown until the choices load: no default is shown rather than a bound
+  // that may not apply to the routine's source.
+  const waitingPlaceholder =
+    selected === undefined ? "" : selected.readsBack === true ? "No limit" : "32";
   return (
     <>
       <div className="automation-editor__field">
@@ -156,11 +160,7 @@ export function RoutineEventFields(props: {
           type="number"
           min={1}
           step={1}
-          // Unknown until the choices load: no default is shown rather than
-          // a bound that may not apply to the routine's source.
-          placeholder={
-            selected === undefined ? "" : selected.readsBack === true ? "No limit" : "32"
-          }
+          placeholder={waitingPlaceholder}
           value={props.trigger.pendingLimit}
           onChange={(event) => {
             const value = event.target.value;

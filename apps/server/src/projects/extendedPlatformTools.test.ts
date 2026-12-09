@@ -1193,7 +1193,11 @@ describe("an agent's routine on an agent-settable event source", () => {
           name: ROUTINE_PROPOSAL_TOOL_NAME,
           inputJson: JSON.stringify({
             ...openedInput,
-            filters: { ...openedInput.filters, "opened-by": "alice", title: "fix\nPrompt:\nrm" },
+            filters: {
+              ...openedInput.filters,
+              "opened-by": "alice",
+              title: "fix\nPrompt:\nrm\u202e\u200b",
+            },
           }),
         }),
       ).toMatchObject({ result: { status: "declined" } });
@@ -1202,7 +1206,8 @@ describe("an agent's routine on an agent-settable event source", () => {
     expect(ask.mock.calls[0]?.[0]).toContain("starts a new thread");
     expect(ask.mock.calls[0]?.[0]).toContain("labels: bug");
     expect(ask.mock.calls[0]?.[0]).toContain("opened-by: alice");
-    // A value's line break cannot add a card line of its own.
+    // A value's line break, bidi override or zero-width character cannot
+    // add a card line or disguise one.
     expect(ask.mock.calls[0]?.[0]).toContain("title: fix Prompt: rm");
     expect(ask.mock.calls[0]?.[0]).toContain(openedInput.prompt);
     expect(create).not.toHaveBeenCalled();
@@ -1282,37 +1287,42 @@ describe("an agent's routine on an agent-settable event source", () => {
       pokeScheduler: vi.fn(),
       uuid: () => "60000000-0000-4000-8000-000000000014",
     });
-    const tools = createRoutineTools({
-      windowId,
-      thread: {
-        id: "50000000-0000-4000-8000-000000000001",
-        mode: "work",
-        projectId: String(routine.projectId),
-      },
-      readPosture: () => "approval-gated",
-      readStrict: () => false,
-      isAutomationOrigin: false,
-      routines: {
-        hostId: routine.hostId,
-        projection: {
-          listSummaries: () => ({ items: [] }),
-          getDefinition: () => routine,
-          listRuns: () => ({ runs: [] }),
-          getRun: () => undefined,
-          latestRun: () => undefined,
-          runForThread: () => undefined,
+    const toolsWith = (
+      strict: boolean,
+      askConfirm?: (summary: string) => Promise<"approved" | "denied">,
+    ) =>
+      createRoutineTools({
+        windowId,
+        thread: {
+          id: "50000000-0000-4000-8000-000000000001",
+          mode: "work",
+          projectId: String(routine.projectId),
         },
-        store: { appendRunResultReported: vi.fn() },
-        changes: { requestChange: vi.fn() },
-        management,
-      },
-      recordExternalContentIngestion: () => ({
-        kind: "recorded",
-        taint: { externalContentIngested: true, ingestedSources: [] },
-      }),
-      uuid: () => "60000000-0000-4000-8000-000000000015",
-      now: () => Date.parse("2026-12-07T16:00:00.000Z"),
-    });
+        readPosture: () => "approval-gated",
+        readStrict: () => strict,
+        isAutomationOrigin: false,
+        routines: {
+          hostId: routine.hostId,
+          projection: {
+            listSummaries: () => ({ items: [] }),
+            getDefinition: () => routine,
+            listRuns: () => ({ runs: [] }),
+            getRun: () => undefined,
+            latestRun: () => undefined,
+            runForThread: () => undefined,
+          },
+          store: { appendRunResultReported: vi.fn() },
+          changes: { requestChange: vi.fn() },
+          management: askConfirm === undefined ? management : { ...management, askConfirm },
+        },
+        recordExternalContentIngestion: () => ({
+          kind: "recorded",
+          taint: { externalContentIngested: true, ingestedSources: [] },
+        }),
+        uuid: () => "60000000-0000-4000-8000-000000000015",
+        now: () => Date.parse("2026-12-07T16:00:00.000Z"),
+      });
+    const tools = toolsWith(false);
     const edit = {
       operation: "update",
       routineId: String(routine.id),
@@ -1392,6 +1402,37 @@ describe("an agent's routine on an agent-settable event source", () => {
     expect(
       await moving.update({ windowId, routine, eventTrigger: { filters: edit.filters } }),
     ).toMatchObject({ status: "refused", message: expect.stringContaining("changed") });
+    expect(commands).toEqual([]);
+    // Under Strict the card shows the whole trigger the save would make,
+    // filters carried over from the routine included, and an edit the
+    // source refuses is refused before anything is asked.
+    const ask = vi.fn(async (_summary: string) => "denied" as const);
+    const strictTools = toolsWith(true, ask);
+    activeRun = false;
+    expect(
+      await strictTools.execute({
+        name: ROUTINES_TOOL_NAME,
+        inputJson: JSON.stringify({
+          operation: "update",
+          routineId: String(routine.id),
+          filters: { workflow: "7" },
+        }),
+      }),
+    ).toMatchObject({ isError: true, result: { message: expect.stringContaining("no field") } });
+    expect(ask).not.toHaveBeenCalled();
+    await strictTools.execute({
+      name: ROUTINES_TOOL_NAME,
+      inputJson: JSON.stringify({
+        operation: "update",
+        routineId: String(routine.id),
+        source: OPENED_SOURCE,
+      }),
+    });
+    expect(ask).toHaveBeenCalledOnce();
+    const card = ask.mock.calls[0]?.[0] ?? "";
+    expect(card).toContain("Source: GitHub newly opened issues and pull requests (account 42)");
+    expect(card).toContain("repository: old");
+    expect(card).toContain("labels: bug");
     expect(commands).toEqual([]);
   });
 

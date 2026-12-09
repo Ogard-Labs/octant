@@ -83,6 +83,32 @@ export function readAgentEventFilters(
   return Object.fromEntries(entries) as Readonly<Record<string, string>>;
 }
 
+/**
+ * A value as one plain line of an approval card: controls, bidi overrides
+ * and zero-width characters go, and whitespace runs collapse, so an agent's
+ * value cannot add a card line or make its line read as something else.
+ */
+export function cardLine(text: string): string {
+  return [...text]
+    .filter((character) => {
+      const code = character.charCodeAt(0);
+      return !(
+        code === 0x061c ||
+        (code >= 0x200b && code <= 0x200f) ||
+        (code >= 0x202a && code <= 0x202e) ||
+        (code >= 0x2060 && code <= 0x2069) ||
+        code === 0xfeff
+      );
+    })
+    .map((character) => {
+      const code = character.charCodeAt(0);
+      return code < 32 || (code >= 0x7f && code <= 0x9f) ? " " : character;
+    })
+    .join("")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
 /** The trigger key the filter limit of the contract allows per value. */
 const FILTER_VALUE_MAX = 256;
 

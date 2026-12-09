@@ -38,7 +38,11 @@ import {
   type RoutineRunLevel,
 } from "@octant/domain";
 import type { AppManagedToolSet } from "../providers/appManagedToolSet";
-import { readAgentEventFilters, type AgentEventTriggerRequest } from "./agentEventTriggers";
+import {
+  cardLine,
+  readAgentEventFilters,
+  type AgentEventTriggerRequest,
+} from "./agentEventTriggers";
 import type {
   RoutineProposalService,
   WebhookRoutineCreateInput,
@@ -382,11 +386,9 @@ export function createRoutineProposalTools(input: {
           }
           const summary = [
             `Create automation "${parsed.name}"?`,
-            `Each new event of ${trigger.label} starts a new thread, ${runLevelPhrase(runLevel)}, with the event framed as outside content.`,
-            // One line per filter: a value's own line breaks would read as
-            // card lines of their own.
+            `Each new event of ${cardLine(trigger.label)} starts a new thread, ${runLevelPhrase(runLevel)}, with the event framed as outside content.`,
             ...Object.entries(trigger.filters).map(
-              ([key, value]) => `${key}: ${value.replace(/\s+/g, " ")}`,
+              ([key, value]) => `${cardLine(key)}: ${cardLine(value)}`,
             ),
             "Prompt:",
             parsed.prompt,

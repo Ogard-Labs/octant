@@ -56,9 +56,11 @@ import type { AutomationProjection } from "./automationProjection";
 import type { SchedulePullRequestMerge } from "../wakeups/pullRequestMergeTool";
 import {
   agentEventSourceListing,
+  cardLine,
   readAgentEventFilters,
   resolveAgentEventTrigger,
   type AgentEventSourceListing,
+  type AgentEventTrigger,
   type AgentEventTriggerRequest,
 } from "./agentEventTriggers";
 import type { RoutineProposalService } from "./routineProposalService";
@@ -103,9 +105,9 @@ function routineToolDefinition(work: boolean): ProviderToolDefinition {
             ...(work ? ["watch-merge"] : []),
           ],
         },
-        repository: { type: "string", description: "owner/name, for watch-merge." },
         ...(work
           ? {
+              repository: { type: "string", description: "owner/name, for watch-merge." },
               number: { type: "integer", minimum: 1 },
               base: { type: "string", description: "Required merge branch." },
             }
@@ -207,6 +209,13 @@ export function createRoutineManagementOperations(
           eventSources: async () =>
             agentEventSourceListing(await (deps.eventSourceChoices?.() ?? Promise.resolve([]))),
         }),
+    resolveEventTrigger: async (routine, request) =>
+      routine.trigger.kind !== "integration-event" || deps.eventSourceChoices === undefined
+        ? {
+            status: "refused",
+            message: "Only a routine on an event source an agent may set takes source and filters.",
+          }
+        : resolveAgentEventTrigger(await deps.eventSourceChoices(), request, routine.trigger),
     update: async ({
       windowId,
       threadId,
@@ -577,6 +586,11 @@ export interface RoutineManagementPort {
   >;
   /** The event sources an agent may set; absent where no provider offers any. */
   readonly eventSources?: () => Promise<ReadonlyArray<AgentEventSourceListing>>;
+  /** An edit of a routine's event trigger, resolved as `update` would save it. */
+  readonly resolveEventTrigger?: (
+    routine: AutomationDefinition,
+    request: AgentEventTriggerRequest,
+  ) => Promise<AgentEventTrigger>;
   /**
    * Asks the person in the thread. `personOnly` holds the allow to a local
    * window or a device the person paired at Full, as their own commands are.
@@ -1130,6 +1144,22 @@ export function createRoutineTools(input: {
               ...(eventTrigger === undefined ? {} : { eventTrigger }),
             };
           }
+          // The edited trigger is resolved as the save will resolve it, so an
+          // edit the source refuses asks nothing, and the card shows the
+          // whole resulting trigger, filters carried over from the routine
+          // included. The save resolves it again against the routine as it
+          // then stands.
+          let resolvedTrigger: Extract<AgentEventTrigger, { status: "ok" }> | undefined;
+          if (updateFields?.eventTrigger !== undefined) {
+            if (management.resolveEventTrigger === undefined)
+              return refused("unsupported", "Event triggers cannot be changed on this host.");
+            const resolved = await management.resolveEventTrigger(
+              routine,
+              updateFields.eventTrigger,
+            );
+            if (resolved.status === "refused") return refused("invalid-input", resolved.message);
+            resolvedTrigger = resolved;
+          }
           // A change to what a run does, when or where it runs, sets work
           // going at the routine's levels: above the agent's own that is a
           // lowered guardrail, which the person allows and the journal
@@ -1197,18 +1227,13 @@ export function createRoutineTools(input: {
                     : "Each run: a new thread",
                 );
               }
-              const edit = updateFields.eventTrigger;
-              if (edit !== undefined) {
+              if (resolvedTrigger !== undefined) {
                 lines.push("Trigger changes, and the routine re-arms with a quiet first check:");
-                // One line each: a value's own line breaks would read as card
-                // lines of their own.
-                const line = (text: string) => text.replace(/\s+/g, " ");
-                if (edit.source !== undefined) lines.push(`Source: ${line(edit.source)}`);
-                if (edit.filters !== undefined) {
-                  const entries = Object.entries(edit.filters);
-                  if (entries.length === 0) lines.push("Filters: (none)");
-                  for (const [key, value] of entries) lines.push(`${line(key)}: ${line(value)}`);
-                }
+                lines.push(`Source: ${cardLine(resolvedTrigger.label)}`);
+                const entries = Object.entries(resolvedTrigger.filters);
+                if (entries.length === 0) lines.push("Filters: (none)");
+                for (const [key, value] of entries)
+                  lines.push(`${cardLine(key)}: ${cardLine(value)}`);
               }
               if (updateFields.prompt !== undefined) {
                 lines.push("Prompt:", updateFields.prompt);
