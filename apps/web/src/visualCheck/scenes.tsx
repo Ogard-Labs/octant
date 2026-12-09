@@ -59,6 +59,7 @@ import {
   FIRST_RUN_READINESS,
   codeProjectClient,
   localUsageHistoryFixture,
+  modelPickerCatalog,
   modelPickerGroups,
   planUsageClient,
   RAIL_ACCOUNTS,
@@ -85,6 +86,7 @@ import { ComposerInput } from "../composer/ComposerInput";
 import type { OctantCommand } from "../palette/commandModel";
 import { OctantCommandProvider } from "../palette/CommandRegistry";
 import { ComposerModelPicker } from "../providers/ComposerModelPicker";
+import { requestThreadControl } from "../composer/threadControlNavigation";
 import { approvalReason } from "../transcript/approvalReason";
 import { PendingRequests } from "../transcript/PendingRequests";
 import { ProviderApprovalPrompt } from "../transcript/ProviderApprovalPrompt";
@@ -395,6 +397,8 @@ const THREAD_TURN_ACTIVITY: TurnActivity = {
  */
 function ThreadScene(props: {
   readonly modelPicker?: boolean;
+  /** A picker in place of the default one, for the picker's own scenes. */
+  readonly picker?: ReactNode;
   readonly asks?: ReactNode;
   readonly prompt?: string;
 }) {
@@ -446,7 +450,11 @@ function ThreadScene(props: {
         row={{
           actions: { kind: "send", send: { ariaLabel: "Send", disabled: true } },
           approval: <PermissionModePicker autoSupported onChange={noop} value="ask-first" />,
-          ...(props.modelPicker === true ? { trailing: <ThreadModelPicker /> } : {}),
+          ...(props.picker !== undefined
+            ? { trailing: props.picker }
+            : props.modelPicker === true
+              ? { trailing: <ThreadModelPicker /> }
+              : {}),
         }}
       />
     </section>
@@ -482,6 +490,43 @@ const MARKDOWN_PROMPT = [
   "const key = threadId;",
   "```",
 ].join("\n");
+
+const CATALOG_PICKER_THREAD = "visual-model-picker";
+
+/**
+ * Opens the catalog picker the way a request from outside the composer does,
+ * so the picture is of the frame as it opens, before any pointer moves.
+ */
+async function openCatalogPicker(): Promise<void> {
+  requestThreadControl(CATALOG_PICKER_THREAD, "provider");
+  const deadline = performance.now() + 10_000;
+  while (document.querySelector(".composer-model-picker__menu") === null) {
+    if (performance.now() > deadline) throw new Error("The model picker never opened.");
+    await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+  }
+}
+
+/**
+ * The picker on a thread's composer whose account lists `count` models with
+ * reasoning levels, the last one chosen at High: three and seven draw in the
+ * same frame, and seven open with the chosen one in view.
+ */
+function CatalogModelPicker(props: { readonly count: number }) {
+  const groups = modelPickerCatalog(props.count);
+  const chosen = groups[0];
+  const models = chosen?.sections.flatMap((section) => section.models) ?? [];
+  return (
+    <ComposerModelPicker
+      groups={groups}
+      threadId={CATALOG_PICKER_THREAD}
+      modelOptionValues={{ effort: "high" }}
+      onModelOptionChange={noop}
+      onSelect={noop}
+      selectedModelId={models.at(-1)?.model.id}
+      selectedProviderInstanceId={chosen?.instance.id}
+    />
+  );
+}
 
 /** The Environment section beside that thread, from the side panel's fixtures. */
 function ThreadEnvironmentScene() {
@@ -651,6 +696,16 @@ const RENDERERS: ReadonlyArray<SceneRenderer> = [
   { id: "new-thread-projects", render: () => <NewThreadProjectsScene /> },
   { id: "new-thread-environment", render: () => <NewThreadEnvironmentScene /> },
   { id: "new-thread-model-picker", render: () => <NewThreadScene /> },
+  {
+    id: "thread-model-picker-three",
+    render: () => <ThreadScene picker={<CatalogModelPicker count={3} />} />,
+    settled: openCatalogPicker,
+  },
+  {
+    id: "thread-model-picker-seven",
+    render: () => <ThreadScene picker={<CatalogModelPicker count={7} />} />,
+    settled: openCatalogPicker,
+  },
   {
     id: "new-thread-commands",
     render: () => (

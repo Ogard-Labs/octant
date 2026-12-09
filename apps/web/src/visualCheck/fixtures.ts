@@ -1188,6 +1188,59 @@ function pickerModel(id: string, displayName: string) {
   };
 }
 
+const PICKER_MODEL_NAMES = [
+  "Claude Opus 4",
+  "Claude Sonnet 4",
+  "Claude Haiku 4",
+  "Claude Opus 3.7",
+  "Claude Sonnet 3.7",
+  "Claude Sonnet 3.5",
+  "Claude Haiku 3.5",
+] as const;
+
+/**
+ * One account listing `count` models (at most seven), each with reasoning
+ * levels, beside a second provider: the picker's list as short as three models
+ * and as long as seven.
+ */
+export function modelPickerCatalog(count: number) {
+  const claude = claudeAccount("30000000-0000-4000-8000-000000000001", "Claude Code");
+  const codex = USAGE_LIMIT_ACCOUNTS[2] ?? claude;
+  const effort = {
+    kind: "selection",
+    id: "effort",
+    displayName: "Effort",
+    values: ["low", "medium", "high", "xhigh", "max"],
+  };
+  const observed = (instance: ProviderInstance, models: ReadonlyArray<object>) =>
+    [
+      instance.id,
+      decodeProviderObservedState({
+        instanceId: instance.id,
+        readiness: "ready",
+        processState: "running",
+        models,
+        capabilities: PICKER_CAPABILITIES,
+        observedAt: VISUAL_NOW,
+        lastSuccessfulProbeAt: VISUAL_NOW,
+      }),
+    ] as const;
+  return buildModelPickerGroups({
+    instances: [claude, codex],
+    observedByInstance: new Map([
+      observed(
+        claude,
+        PICKER_MODEL_NAMES.slice(0, count).map((name) => ({
+          ...pickerModel(name.toLowerCase().replaceAll(" ", "-"), name),
+          options: [effort],
+        })),
+      ),
+      observed(codex, [pickerModel("gpt-5", "GPT-5"), pickerModel("gpt-5-mini", "GPT-5 mini")]),
+    ]),
+    mode: "code",
+  });
+}
+
 /** Two ready providers with a few models each, as the composer's model picker lists them. */
 export function modelPickerGroups() {
   const claude = claudeAccount("30000000-0000-4000-8000-000000000001", "Claude Code");

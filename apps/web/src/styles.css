@@ -2757,10 +2757,25 @@ html[data-octant-increased-contrast="true"] .environment-checkout {
   font-size: var(--oct-text-xs);
 }
 
+/* "Model · Level": the model in the text ink and the level after it in meta,
+   on one line; the model's name gives way first. */
 .composer-model-picker__trigger-label {
+  flex: 0 1 auto;
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.composer-model-picker__trigger:not(.composer-model-picker__trigger--locked)
+  .composer-model-picker__trigger-label {
+  color: var(--octant-text-primary);
+}
+
+/* A locked picker's name is in the meta ink (Thread view, Model picker): the
+   composer row's rule for every trigger gave it the text ink. */
+.composer-model-picker__trigger--locked .composer-model-picker__trigger-label {
+  color: var(--oct-meta);
 }
 
 .composer-model-picker__trigger-level {
@@ -2777,20 +2792,35 @@ html[data-octant-increased-contrast="true"] .environment-checkout {
   padding: var(--oct-space-2) var(--oct-menu-inset);
 }
 
+/* The provider rail down the leading edge, beside the search header, the model
+   list and the settings footer. The frame is one size whatever it lists: 392px
+   tall, and shorter only where the window leaves it less room. The rail and
+   the model list each scroll inside it. A frame as tall as its content was a
+   different size for each list (measured 174px with three models and 294px
+   with seven) and grew when a longer list replaced a shorter one (maintainer
+   request, 2026-12-09). */
 .composer-model-picker__menu {
   box-sizing: border-box;
   display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  /* Borderless search header, provider tabs, model list, and settings footer. */
-  grid-template-rows: auto auto minmax(0, 1fr) auto;
-  width: min(344px, calc(100vw - 24px));
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  width: min(380px, calc(100vw - 24px));
   height: min(392px, calc(100dvh - 24px), var(--available-height, 392px));
   padding: 0;
   overflow: hidden;
 }
 
 .composer-model-picker__menu:has(> .composer-model-picker__benchmark-hint) {
-  grid-template-rows: auto auto auto minmax(0, 1fr) auto;
+  grid-template-rows: auto auto minmax(0, 1fr) auto;
+}
+
+.composer-model-picker__menu > * {
+  grid-column: 2;
+}
+
+.composer-model-picker__menu > .composer-model-picker__rail {
+  grid-column: 1;
+  grid-row: 1 / -1;
 }
 
 .composer-model-picker__settings {
@@ -2798,56 +2828,53 @@ html[data-octant-increased-contrast="true"] .environment-checkout {
   max-height: 200px;
   overflow-y: auto;
   display: grid;
+  padding: var(--oct-menu-inset);
   border-top: 1px solid var(--octant-border);
   background: color-mix(in oklab, var(--oct-fg) 2%, transparent);
 }
 
-.composer-model-picker__settings > * + * {
-  border-top: 1px solid var(--octant-border);
-}
-
-.composer-model-picker__extras {
-  display: grid;
-  gap: var(--oct-space-2);
-  padding: var(--oct-space-2) var(--oct-space-3);
-}
-
-.composer-model-picker__setting {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
-  align-items: center;
-  gap: var(--oct-space-2);
-  font-size: var(--oct-text-xs);
-}
-
-.composer-model-picker__setting [data-slot="select-trigger"] {
-  min-width: 0;
-  width: 100%;
-}
-
-.composer-model-picker__reasoning,
-.composer-model-picker__tier {
-  display: grid;
-  gap: var(--oct-space-2);
-  padding: var(--oct-space-2) var(--oct-space-3);
-}
-
-.composer-model-picker__setting-head {
+/* One setting is one 32px row: its name leading, its value and a chevron
+   trailing. The whole row opens the setting's menu. */
+.composer-model-picker__setting-row {
   display: flex;
-  min-height: 18px;
   align-items: center;
-  justify-content: space-between;
+  justify-content: flex-start;
   gap: var(--oct-space-2);
+  width: 100%;
+  height: 32px;
+  padding: 0 var(--oct-menu-row-inset);
+  color: var(--octant-text-secondary);
+  background: transparent;
+  border-radius: var(--oct-radius-sm);
   font-size: var(--oct-text-xs);
+  text-align: start;
+}
+
+/* Meta on the lit row steps up to the text ink (see `.oct-menu-option`). */
+.composer-model-picker__setting-row:hover:not(:disabled),
+.composer-model-picker__setting-row[aria-expanded="true"] {
+  --octant-text-muted: var(--octant-text-primary);
+  --oct-meta: var(--octant-text-primary);
+  --muted-foreground: var(--octant-text-primary);
+  background: var(--octant-control-hover);
+}
+
+.composer-model-picker__setting-row:active:not(:disabled) {
+  background: var(--octant-control-pressed);
+}
+
+.composer-model-picker__setting-row:disabled {
+  opacity: 0.55;
 }
 
 .composer-model-picker__setting-label {
-  flex: 0 0 auto;
-  color: var(--octant-text-secondary);
-  font-weight: var(--oct-weight-medium);
+  flex: 1 1 auto;
+  min-width: 0;
+  color: var(--octant-text-primary);
 }
 
 .composer-model-picker__setting-value {
+  flex: 0 1 auto;
   min-width: 0;
   overflow: hidden;
   color: var(--oct-meta);
@@ -2855,62 +2882,20 @@ html[data-octant-increased-contrast="true"] .environment-checkout {
   white-space: nowrap;
 }
 
-/* The shared segmented tray, stretched to the row. The chosen segment is the
-   primary ink on its wash; the others stay quiet. Accent marks a choice and is
-   never its text on a float: the accent ink read 3.21:1 on the chosen wash of
-   a dark float (measured 2026-11-28). */
-.composer-model-picker__segments.segmented {
-  display: flex;
-  width: 100%;
-  /* A window narrower than the six labels (a phone under about 363px) scrolls
-     the track sideways; cutting the last level off would hide a choice. */
-  overflow-x: auto;
-}
-
-/* Segments size to their words and share the rest equally, so no label is
-   ever clipped: six levels (Low to Ultra) read in full at the popup's width,
-   where equal-width segments cut "Extra high" to "Extra higl". The track is
-   always the row's width, so choosing a level moves nothing. */
-.composer-model-picker__segments > .segment {
-  flex: 1 1 auto;
-  min-width: auto;
-  height: var(--oct-tray-segment-h);
-  min-height: var(--oct-tray-segment-h);
-  padding-inline: var(--oct-space-2);
-  font-size: var(--oct-text-xs);
-  white-space: nowrap;
-}
-
-.composer-model-picker__segments > .segment[aria-pressed="true"] {
-  color: var(--octant-text-primary);
-  box-shadow: var(--oct-elev-subtle);
-}
-
-/* A setting the model does not have says so as one meta line on the track's
-   own height, on the rows' text edge, so the frame keeps its size. */
-.composer-model-picker__unavailable {
-  display: flex;
-  align-items: center;
-  /* The track is the segment's height and its 2px padding above and below. */
-  min-height: calc(var(--oct-tray-segment-h) + 4px);
-  margin: 0;
-  padding-inline: var(--oct-menu-row-inset);
+.composer-model-picker__setting-chevron {
+  flex: none;
   color: var(--oct-meta);
-  font-size: var(--oct-text-xs);
-}
-
-.composer-model-picker__segments > .segment:disabled {
-  color: var(--octant-text-muted);
-  cursor: default;
 }
 
 .composer-model-picker__rail {
   display: flex;
-  flex-wrap: wrap;
+  flex-direction: column;
   align-items: center;
-  gap: var(--oct-space-1);
-  padding: var(--oct-space-2);
-  border-bottom: 1px solid var(--octant-border);
+  gap: 2px;
+  min-height: 0;
+  padding: var(--oct-menu-inset);
+  overflow-y: auto;
+  border-inline-end: 1px solid var(--octant-border);
 }
 
 .composer-model-picker__rail-item {
@@ -2919,14 +2904,11 @@ html[data-octant-increased-contrast="true"] .environment-checkout {
   flex: 0 0 auto;
   align-items: center;
   justify-content: center;
-  gap: var(--oct-space-1);
-  min-width: 26px;
-  height: 26px;
-  padding: 0 var(--oct-space-1);
+  width: 28px;
+  height: 28px;
+  padding: 0;
   border-radius: var(--oct-radius-sm);
   color: var(--oct-meta);
-  font-size: var(--oct-text-xs);
-  white-space: nowrap;
 }
 
 /* The bare variant draws nothing, so the rail takes the ghost hover fill itself. */
@@ -2940,32 +2922,29 @@ html[data-octant-increased-contrast="true"] .environment-checkout {
   background: var(--oct-wash-pressed);
 }
 
-/* The rail's icons keep the 16px drawing they ask for; only the provider's
-   logo, which is artwork and not an icon, is set to the rail's 14px. */
+/* Every rail item draws at 16: the star and the clock are icons, and a
+   provider's logo is drawn at the same size so the column reads as one. */
 .composer-model-picker__rail-item > svg {
   flex: none;
 }
 
-.composer-model-picker__rail-item > .provider-glyph {
-  flex: none;
-  width: 14px;
-  height: 14px;
+/* A black-or-white logo takes the rail's own ink, as the star and the clock
+   do. In the secondary ink it measured rgb(161 161 166) beside their
+   rgb(222 222 226) on the dark ground, and read as a provider that cannot run. */
+.composer-model-picker__rail-item > .provider-glyph[data-ink-mark] {
+  color: inherit;
 }
 
-.composer-model-picker__rail-label {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  padding: 0;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
+/* A provider that cannot run a turn now (not ready, at its usage limit, not
+   available in this thread) keeps its place with its logo dimmed; its name and
+   tooltip say why in words. */
+.composer-model-picker__rail-item[data-unavailable="true"] > .provider-glyph {
+  opacity: 0.45;
 }
 
 .composer-model-picker__rail-item--active {
   color: var(--octant-text-primary);
-  background: color-mix(in oklab, var(--oct-fg) 8%, transparent);
-  font-weight: var(--oct-weight-medium);
+  background: var(--oct-fill-2);
   box-shadow: none;
 }
 
@@ -3009,11 +2988,16 @@ html[data-octant-increased-contrast="true"] .environment-checkout {
   --claude-account-accent: var(--octant-palette-pink);
 }
 
+/* The account's colour is a short bar under its logo: an identity mark, drawn
+   unlike a dot so it is never read as a state. */
 .composer-model-picker__rail-accent {
-  flex: none;
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
+  position: absolute;
+  inset-inline: 0;
+  bottom: 3px;
+  width: 10px;
+  height: 2px;
+  margin-inline: auto;
+  border-radius: 1px;
   background: var(--claude-account-accent);
 }
 
@@ -3053,24 +3037,6 @@ html[data-octant-increased-contrast="true"] .environment-checkout {
 .composer-model-picker__rail-item--favorites.composer-model-picker__rail-item--active,
 .composer-model-picker__star--on {
   color: var(--oct-fg-strong);
-}
-
-.composer-model-picker__rail-status {
-  flex: none;
-  width: 6px;
-  height: 6px;
-  background: var(--octant-warning-text);
-  border-radius: 50%;
-}
-
-.composer-model-picker__rail-status--unavailable,
-.composer-model-picker__rail-status--incompatible,
-.composer-model-picker__rail-status--limited {
-  background: var(--octant-destructive);
-}
-
-.composer-model-picker__rail-status--checking {
-  background: var(--octant-text-muted);
 }
 
 .provider-glyph {
@@ -3391,7 +3357,7 @@ html[data-octant-increased-contrast="true"] .environment-checkout {
 
 @media (max-width: 640px) {
   .composer-model-picker__menu {
-    width: min(344px, calc(100vw - 24px));
+    width: min(380px, calc(100vw - 24px));
   }
 }
 

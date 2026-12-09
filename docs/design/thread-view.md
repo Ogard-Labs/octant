@@ -1119,7 +1119,7 @@ the rail's rings. A provider that reports
 no window shows none. The box's bottom bar
 ([Composer row](../../DESIGN.md#composer-row)) keeps its controls: the
 approval mode is a labelled pill (its icon, the mode's name and a chevron), the
-model pill names the model with a chosen effort and a chevron, the microphone sits just before send,
+model pill names the model and its reasoning level with a chevron, the microphone sits just before send,
 and send is the 28px icon button with an up arrow, with the control corner: the quiet tile until there is something to send, then the strong ink (see [DESIGN.md: Composer row](../../DESIGN.md#composer-row)).
 
 ## Composer behavior
@@ -1404,75 +1404,100 @@ load, opening the thumbnail shows a message with how to try again.
 
 ## Model picker
 
-The compact model picker is one float with 12px corners. From the top: a
-borderless search header (`Search models…`) flush with the popup's top edge; a
-segmented provider tab bar (Favorites star, Recent clock, then one named tab per
-provider with its glyph and subtle active fill, keeping each tab's accessible
-name and status tooltip); the model rows; and a recessed settings footer holding
-a hairline-separated Reasoning row and service-tier row. Sub-provider grouping
-stays as catalog chips above the list where a provider fronts several catalogs.
-The picker of a thread whose model can no longer change (a completed Work
-thread, which passes `locked`) keeps the name in the ordinary meta ink (the
-blanket disabled opacity left it at 2.11:1) and looks unpressable by its dimmed
-chevron, default cursor and absent hover; a picker disabled for any other
-reason, such as a running turn or no ready provider, keeps the ordinary disabled
-look.
+The compact model picker is one float with 12px corners. A provider rail runs
+down its leading edge, its hairline the frame's full height; beside it, from
+the top: a borderless search header (`Search models…`), the model rows, and a
+recessed settings footer. The rail holds Favorites (star) and Recent (clock),
+then one item per provider: its logo at 16px on a 28px face, the ghost hover
+fill, and the neutral selected fill on the open provider. A logo that is black
+or white by its owner's design (OpenAI's, Ollama's) draws in the rail's own
+ink, as the star and the clock do, never in a hue. An item shows no
+words; its name and tooltip name the account, so two accounts of one provider
+differ by name, and an account's chosen colour is a short bar under its logo,
+an identity mark and never a state. A provider that is not ready says its state
+in words in both, never by a dot ("Checking", "Not signed in", "Unavailable",
+"Incompatible", "Degraded", "Usage limit reached", "Near usage limit", "Not
+available in this thread"; a state and a usage limit that hold together are
+both said), and its logo is dimmed while it cannot run a turn now (not ready,
+at its usage limit, or not available in this thread); it is never hidden and
+never shown as ready. The tooltip adds the host's own sentence when it has one,
+and the item is described by that sentence too. Octant's item names the first
+of its endpoints that is not ready with that endpoint's state. The rail scrolls on its own when it is taller
+than the frame. Sub-provider grouping stays as catalog chips above the list
+where a provider fronts several catalogs. The picker of a thread whose model
+can no longer change (a completed Work thread, which passes `locked`) keeps the
+name in the ordinary meta ink (the blanket disabled opacity left it at 2.11:1)
+and looks unpressable by its dimmed chevron, default cursor and absent hover; a
+picker disabled for any other reason, such as a running turn or no ready
+provider, keeps the ordinary disabled look.
 
 A row is the menu's 28px row (44px with the account under the model): mixed
 lists (search, Favorites, Recent, Octant Harness) lead each row with its
-provider's mark and name the account under the model; single-provider tabs omit
-the repeated provider icon so model names scan cleanly. The chosen model carries
-a subtle selected row wash and a check mark just before its right-aligned ⌘
-digit hint; a row's star shows on hover, on focus, or once it is on. The first
-nine choosable rows show "⌘1" to "⌘9", and while the picker is open that chord
-chooses the row; nothing is bound while it is closed. While it is open,
-**Show the next provider** and **Show the previous provider**
-(`Mod+Shift+ArrowDown` and `Mod+Shift+ArrowUp` by default) move the rail to the
-next or previous provider, Octant included and Favorites and Recent left out,
-wrapping at either end, and clear the search. `Mod+Shift+M` opens the picker from
-anywhere in the window, and `Mod+Shift+E` opens it with the keyboard on the
-Reasoning row (on the list when the model declares no levels;
+provider's mark and name the account under the model; single-provider lists
+omit the repeated provider icon so model names scan cleanly. The chosen model
+is a check just before its right-aligned ⌘ digit hint and never a fill; hover
+and keyboard focus keep the menu's hover fill. A row's star shows on hover, on
+focus, or once it is on. The first nine choosable rows show "⌘1" to "⌘9", and
+while the picker is open that chord chooses the row; nothing is bound while it
+is closed. While it is open, **Show the next provider** and **Show the previous
+provider** (`Mod+Shift+ArrowDown` and `Mod+Shift+ArrowUp` by default) move the
+rail to the next or previous provider, Octant included and Favorites and Recent
+left out, wrapping at either end, and clear the search. `Mod+Shift+M` opens the
+picker from anywhere in the window, and `Mod+Shift+E` opens it with the
+keyboard on the Reasoning row (on the list when the model declares no levels;
 [Reserved keybindings](workspace.md#reserved-keybindings)). **Raise the effort
-level** and **Lower the effort level** move the Reasoning row one segment
-without opening the picker, through the command a pick sends, and do nothing at
-either end or for a model without levels; they ship with no chord. Typing a letter anywhere
-in the picker goes to the search field, the arrows walk the rows (Up from the
-first returns to the search field), and Enter chooses. A provider with more
-than five models shows the first five and a quiet "Show more" line (a search
-shows every match, and the chosen model is never left behind the fold); the
-list scrolls inside the fixed frame with a soft bottom fade while more rows
-remain below the fold.
+level** and **Lower the effort level** move the Reasoning row one level without
+opening the picker, through the command a pick sends, and do nothing at either
+end or for a model without levels; they ship with no chord. Typing a letter
+anywhere in the picker goes to the search field, the arrows walk the rail and
+the rows (Up from the first row returns to the search field), and Enter
+chooses. A provider with more than five models shows the first five and a quiet
+"Show more" line (a search shows every match, and the chosen model is never
+left behind the fold); the list scrolls inside the frame with a soft bottom
+fade while more rows remain below the fold.
 
-The popup is one fixed frame, 344px wide and 392px tall (shorter only when the
-window is), opening 4px above its trigger on follow-up composers (aligned to the
-trigger's start) and below on start screens (aligned to the trigger's end):
-switching Favorites, Recent or a provider, an empty or short list, Show more, a
-search, and choosing a model or a setting never resize or move it or its
-trigger. The Reasoning and service-tier rows are always there for a picker
-whose caller can set model options, so the frame does not depend on the model.
-Reasoning is a segmented control leading with **Auto** (provider default)
-followed by the levels the model declares, least to most, so one segment is
-always visibly highlighted; the setting's name ("Reasoning", or the provider's
-"Effort") sits on the left with the chosen level on the right ("Default" while
-Auto is active). Choosing Auto or pressing an active explicit level again
-returns to the provider's default, and a chosen level shows at once without
-snapping back while it saves. A model with no levels keeps the row as one quiet
-meta line saying so. When a model offers a faster tier alongside standard
-(`priority` or `fast`), the tier row renders as a compact inline toggle
-(**Priority speed** or **Fast mode** with a lightning icon, subtitle "Faster
-tokens when available", and an `OctantSwitch`); models with three or more tiers
-fall back to a segmented choice, and a model with no faster tier keeps the row
-as one quiet meta line, "This model has no faster tier." The mode menu and
+The popup is one fixed frame, 380px wide and 392px tall, shorter only where the
+window leaves it less room. It is the same size whatever it lists: a provider
+with three models leaves room under them, a longer list scrolls inside the
+frame, and the rail scrolls on its own, so opening the picker, changing
+provider, searching and choosing a model or a setting never resize it and the
+rail's items and the trigger stay where they are (maintainer request,
+2026-12-09). It opens 4px above its trigger on follow-up composers (aligned to
+the trigger's start) and below on start screens (aligned to the trigger's end),
+with the chosen model in view: a chosen row outside the list's visible box, or
+under its fade, is scrolled to the list's middle. A frame as tall as its
+content was built first and dropped: it was a different size for each
+provider's list, and it grew under the pointer when a longer list replaced a
+shorter one.
+
+The footer holds one 32px row per setting the model has, and a model with no
+settings has no footer; a setting the model lacks has no row and no sentence in
+its place. A row is the setting's name on the leading edge and its value and a
+chevron on the trailing edge, and opens a menu of that setting's choices with a
+check on the chosen one; every choice is in that menu without scrolling.
+Reasoning is such a row, named by the provider ("Reasoning", "Effort",
+"Thinking"), its menu **Default** then the levels the model declares, least to
+most. **Default** asks for no level, so the provider runs at its own default;
+the row, its menu and the composer's trigger say that one word. A chosen value
+shows at once without snapping back while it saves. When a model offers a
+faster tier alongside standard (`priority` or `fast`), the tier is a switch on
+the same 32px row (**Priority speed** or **Fast mode** with a lightning icon
+and an `OctantSwitch`, its tooltip "Faster tokens when available"); any other
+set of tiers is a row and menu like the rest. The composer's trigger reads
+"Model · Level": the model's name in the text ink, then a middle dot and the
+level in the meta ink, on one line, the name truncating first; a model with no
+reasoning levels reads its name alone, and a picker that cannot set options
+(Settings, a role's model) names only a level someone chose. The mode menu and
 the other composer-row menus open above their button and never over it.
 Choosing a model keeps the menu open, since the
 reasoning level beneath is often the next choice. Explicit model and reasoning choices are remembered
 locally for new threads; model settings are keyed by provider/model and restored only
 while supported. Existing thread selections remain authoritative. The same picker
 shows every declared model setting in Chat, Work, and Code. Paired model families
-show Lead and Sidekick selectors above the Reasoning row, drawn from available catalog entries; choosing
+show Lead and Sidekick rows above the Reasoning row, drawn from available catalog entries; choosing
 one preserves the other choice and carries still-supported explicit effort and
 speed settings. Devin's Speed is the tier row, Standard and Fast where the CLI
-supports Fast Mode. Any other declared choice is a select above the Reasoning row. The settings area
+supports Fast Mode. Any other declared choice is a row and menu above the Reasoning row. The settings area
 scrolls within the bounded popup at narrow or short viewport sizes.
 Model choices and settings wait for an asynchronous model change to finish before
 accepting another edit, so the next configuration choice uses the confirmed pairing.

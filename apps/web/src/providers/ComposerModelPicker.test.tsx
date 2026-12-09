@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { requestThreadControl } from "../composer/threadControlNavigation";
 import {
   ComposerControlProvider,
@@ -479,12 +480,47 @@ describe("ComposerModelPicker", () => {
       </PlanUsageProvider>,
     );
     await userEvent.click(screen.getByRole("button", { name: "Provider and model" }));
-    const rail = await screen.findAllByRole("option", { name: /Local OpenCode|Remote Claude/ });
-    await screen.findByText("Usage limit reached");
-    expect(rail.map((item) => item.getAttribute("aria-label"))).toEqual([
-      "Remote Claude",
-      "Local OpenCode",
-    ]);
+    const rail = await screen.findByRole("listbox", { name: "Providers" });
+    await waitFor(() =>
+      expect(
+        within(rail)
+          .getAllByRole("option", { name: /Local OpenCode|Remote Claude/ })
+          .map((item) => item.getAttribute("aria-label")),
+      ).toEqual(["Remote Claude", "Local OpenCode: Usage limit reached"]),
+    );
+    // An account at its limit keeps its place, dimmed, and is never hidden.
+    expect(
+      within(rail).getByRole("option", { name: "Local OpenCode: Usage limit reached" }),
+    ).toHaveAttribute("data-unavailable", "true");
+  });
+
+  it("says both when a degraded account has also reached its usage limit, and reads the host's reason with the item", async () => {
+    render(
+      <PlanUsageProvider client={usageClient()}>
+        <ComposerModelPicker
+          groups={groups().map((group) =>
+            group.instance.id === providerA
+              ? {
+                  ...group,
+                  readiness: "degraded" as const,
+                  readinessReason: "Sign-in expires soon.",
+                }
+              : group,
+          )}
+          onSelect={vi.fn()}
+          selectedProviderInstanceId={providerA}
+        />
+      </PlanUsageProvider>,
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Provider and model" }));
+    const rail = await screen.findByRole("listbox", { name: "Providers" });
+    // Named "Degraded" alone, the limit showed nowhere on the rail.
+    const item = await within(rail).findByRole("option", {
+      name: "Local OpenCode: Degraded, usage limit reached",
+    });
+    expect(item).toHaveAttribute("data-unavailable", "true");
+    // A tooltip opens for a pointer only; the sentence is the item's description too.
+    expect(item).toHaveAccessibleDescription("Sign-in expires soon.");
   });
 
   it("selects advertised lead and sidekick pairings and remembers speed beside effort", async () => {
@@ -502,11 +538,11 @@ describe("ComposerModelPicker", () => {
       />,
     );
     await user.click(screen.getByRole("button", { name: "Provider and model" }));
-    await user.click(screen.getByRole("combobox", { name: "Lead" }));
-    await user.click(await screen.findByRole("option", { name: "Frontier B" }));
+    await user.click(screen.getByRole("button", { name: "Lead: Frontier A" }));
+    await user.click(await screen.findByRole("menuitemradio", { name: "Frontier B" }));
     expect(onSelect).toHaveBeenLastCalledWith({ providerInstanceId: providerA, modelId: "pair-b" });
-    await user.click(screen.getByRole("combobox", { name: "Sidekick" }));
-    await user.click(await screen.findByRole("option", { name: "Luna High" }));
+    await user.click(screen.getByRole("button", { name: "Sidekick: SWE Medium" }));
+    await user.click(await screen.findByRole("menuitemradio", { name: "Luna High" }));
     expect(onSelect).toHaveBeenLastCalledWith({ providerInstanceId: providerA, modelId: "pair-c" });
     await user.click(screen.getByRole("switch", { name: "Fast mode" }));
     expect(onModelOptionChange).toHaveBeenLastCalledWith("speed", "fast");
@@ -526,8 +562,8 @@ describe("ComposerModelPicker", () => {
         onModelOptionChange={onModelOptionChange}
       />,
     );
-    await user.click(screen.getByRole("combobox", { name: "Lead" }));
-    await user.click(await screen.findByRole("option", { name: "Frontier B" }));
+    await user.click(screen.getByRole("button", { name: /^Lead: / }));
+    await user.click(await screen.findByRole("menuitemradio", { name: "Frontier B" }));
     expect(onSelect).toHaveBeenLastCalledWith({
       providerInstanceId: providerA,
       modelId: "pair-b",
@@ -590,17 +626,17 @@ describe("ComposerModelPicker", () => {
       const user = userEvent.setup();
       const view = render(picker("pair-a"));
       await user.click(screen.getByRole("button", { name: "Provider and model" }));
-      await user.click(screen.getByRole("combobox", { name: "Lead" }));
-      await user.click(await screen.findByRole("option", { name: "Frontier B" }));
-      expect(screen.getByRole("combobox", { name: "Lead" })).toBeDisabled();
-      expect(screen.getByRole("combobox", { name: "Sidekick" })).toBeDisabled();
+      await user.click(screen.getByRole("button", { name: /^Lead: / }));
+      await user.click(await screen.findByRole("menuitemradio", { name: "Frontier B" }));
+      expect(screen.getByRole("button", { name: /^Lead: / })).toBeDisabled();
+      expect(screen.getByRole("button", { name: /^Sidekick: / })).toBeDisabled();
       expect(screen.getByRole("switch", { name: "Fast mode" })).toHaveAttribute(
         "aria-disabled",
         "true",
       );
-      await user.click(screen.getByRole("button", { name: "High" }));
+      expect(screen.getByRole("button", { name: /^Thinking: / })).toBeDisabled();
       expect(onModelOptionChange).not.toHaveBeenCalled();
-      await user.click(screen.getByRole("combobox", { name: "Sidekick" }));
+      await user.click(screen.getByRole("button", { name: /^Sidekick: / }));
       expect(onSelect).toHaveBeenCalledTimes(1);
       await act(async () => {
         if (outcome === "confirmed") {
@@ -608,9 +644,9 @@ describe("ComposerModelPicker", () => {
           confirm();
         } else refuse();
       });
-      expect(screen.getByRole("combobox", { name: "Sidekick" })).toBeEnabled();
-      await user.click(screen.getByRole("combobox", { name: "Sidekick" }));
-      await user.click(await screen.findByRole("option", { name: "Luna High" }));
+      expect(screen.getByRole("button", { name: /^Sidekick: / })).toBeEnabled();
+      await user.click(screen.getByRole("button", { name: /^Sidekick: / }));
+      await user.click(await screen.findByRole("menuitemradio", { name: "Luna High" }));
       expect(onSelect).toHaveBeenLastCalledWith({
         providerInstanceId: providerA,
         modelId: outcome === "confirmed" ? "pair-d" : "pair-c",
@@ -682,7 +718,7 @@ describe("ComposerModelPicker", () => {
       />,
     );
     await userEvent.click(screen.getByRole("button", { name: "Provider and model" }));
-    expect(screen.queryByRole("slider", { name: "Effort level" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^Effort: / })).not.toBeInTheDocument();
   });
 
   it("names a hidden bound model without offering it as a new selection", async () => {
@@ -875,6 +911,16 @@ describe("ComposerModelPicker", () => {
 
   it("Mod+Shift+Down moves the open picker to the next provider and clears the search", async () => {
     const user = userEvent.setup();
+    const scrollIntoView = vi.fn();
+    const original = Object.getOwnPropertyDescriptor(Element.prototype, "scrollIntoView");
+    Object.defineProperty(Element.prototype, "scrollIntoView", {
+      configurable: true,
+      value: scrollIntoView,
+    });
+    onTestFinished(() => {
+      if (original === undefined) Reflect.deleteProperty(Element.prototype, "scrollIntoView");
+      else Object.defineProperty(Element.prototype, "scrollIntoView", original);
+    });
     render(<ComposerModelPicker groups={groups()} onSelect={vi.fn()} />);
 
     await user.click(screen.getByRole("button", { name: "Provider and model" }));
@@ -891,6 +937,11 @@ describe("ComposerModelPicker", () => {
       "true",
     );
     expect(within(menu).getByRole("option", { name: "Model Three" })).toBeVisible();
+    // The rail scrolls inside the picker, and the chord moves no focus, so the
+    // provider it lands on is brought into view.
+    expect(scrollIntoView.mock.contexts.at(-1)).toBe(
+      within(rail).getByRole("option", { name: "Remote Claude" }),
+    );
 
     // The last provider wraps to the first, never stopping at Favorites or Recent.
     await user.keyboard("{Meta>}{Shift>}{ArrowDown}{/Shift}{/Meta}");
@@ -942,9 +993,9 @@ describe("ComposerModelPicker", () => {
 
       expect(chord(prompt, "E", { metaKey: true, shiftKey: true })).toBe(true);
       const menu = await screen.findByRole("dialog", { name: "Choose provider and model" });
-      const group = within(menu).getByRole("group", { name: "Effort level" });
+      const settings = within(menu).getByRole("group", { name: "Model settings" });
       await waitFor(() =>
-        expect(within(group).getByRole("button", { name: "Medium" })).toHaveFocus(),
+        expect(within(settings).getByRole("button", { name: "Effort: Medium" })).toHaveFocus(),
       );
     });
 
@@ -955,11 +1006,11 @@ describe("ComposerModelPicker", () => {
 
       expect(chord(prompt, "M", { metaKey: true, shiftKey: true })).toBe(true);
       const menu = await screen.findByRole("dialog", { name: "Choose provider and model" });
-      const group = within(menu).getByRole("group", { name: "Effort level" });
+      const settings = within(menu).getByRole("group", { name: "Model settings" });
       // The effort chord's focus move runs once the dialog has opened; by the
       // time the dialog holds focus, the model chord has had its chance to move it.
       await waitFor(() => expect(menu.contains(document.activeElement)).toBe(true));
-      expect(within(group).getByRole("button", { name: "Medium" })).not.toHaveFocus();
+      expect(within(settings).getByRole("button", { name: "Effort: Medium" })).not.toHaveFocus();
     });
 
     it("a chord for the model picker of a disabled composer opens nothing", () => {
@@ -1013,12 +1064,14 @@ describe("ComposerModelPicker", () => {
     });
   });
 
-  it("labels providers visibly and removes repeated provider text from their model rows", async () => {
+  it("names every provider on the rail by its account and removes repeated provider text from their model rows", async () => {
     const user = userEvent.setup();
     render(<ComposerModelPicker groups={groups()} onSelect={vi.fn()} />);
 
     await user.click(screen.getByRole("button", { name: "Provider and model" }));
     const rail = await screen.findByRole("listbox", { name: "Providers" });
+    // The rail runs down the frame's leading edge, so the arrows walk it up and down.
+    expect(rail).not.toHaveAttribute("aria-orientation", "horizontal");
     const items = within(rail).getAllByRole("option");
     expect(items.map((item) => item.getAttribute("aria-label"))).toEqual([
       "Favorites",
@@ -1026,7 +1079,8 @@ describe("ComposerModelPicker", () => {
       "Local OpenCode",
       "Remote Claude",
     ]);
-    for (const item of items) expect(item).toHaveTextContent(item.getAttribute("aria-label") ?? "");
+    // Each item is its mark alone; the name is its accessible name and tooltip.
+    for (const item of items) expect(item.textContent).toBe("");
     expect(screen.getByRole("option", { name: "Model One" })).not.toHaveTextContent(
       "Local OpenCode",
     );
@@ -1141,13 +1195,33 @@ describe("ComposerModelPicker", () => {
     ).toBeNull();
   });
 
-  it("shows readiness labels on providers that are not fully ready", async () => {
-    const user = userEvent.setup();
-    render(<ComposerModelPicker groups={groups({ degraded: true })} onSelect={vi.fn()} />);
+  it.each([
+    ["checking", "Checking", true],
+    ["unauthenticated", "Not signed in", true],
+    ["unavailable", "Unavailable", true],
+    ["incompatible", "Incompatible", true],
+    ["degraded", "Degraded", false],
+  ] as const)(
+    "names a %s provider's state in words on the rail, never by a dot alone",
+    async (readiness, words, dimmed) => {
+      const user = userEvent.setup();
+      // A provider that is not ready stays in the menu when a draft or thread
+      // is bound to it, or while retained groups are shown.
+      const source = groups().map((group) =>
+        group.instance.id === providerB ? { ...group, readiness } : group,
+      );
+      render(<ComposerModelPicker groups={source} onSelect={vi.fn()} />);
 
-    await user.click(screen.getByRole("button", { name: "Provider and model" }));
-    expect(await screen.findByText("Degraded")).toBeVisible();
-  });
+      await user.click(screen.getByRole("button", { name: "Provider and model" }));
+      const rail = await screen.findByRole("listbox", { name: "Providers" });
+      const item = within(rail).getByRole("option", { name: `Remote Claude: ${words}` });
+      // Still listed, never shown as ready; dimmed only while it cannot be used.
+      if (dimmed) expect(item).toHaveAttribute("data-unavailable", "true");
+      else expect(item).not.toHaveAttribute("data-unavailable");
+      expect(within(rail).getByRole("option", { name: "Local OpenCode" })).toBeVisible();
+      expect(rail.querySelector("[class*='status']")).toBeNull();
+    },
+  );
 
   it("names a model, not the provider, while no model has been chosen yet", () => {
     render(<ComposerModelPicker groups={groups()} onSelect={vi.fn()} />);
@@ -1324,7 +1398,7 @@ describe("ComposerModelPicker", () => {
     expect(within(menu).queryByRole("button", { name: "All" })).not.toBeInTheDocument();
   });
 
-  it("draws the selected model's reasoning level as a segment and reports the chosen level", async () => {
+  it("names the chosen reasoning level on its row and chooses another from the row's menu", async () => {
     const user = userEvent.setup();
     const onModelOptionChange = vi.fn();
     render(
@@ -1345,39 +1419,62 @@ describe("ComposerModelPicker", () => {
       />,
     );
 
+    expect(screen.getByRole("button", { name: "Provider and model" })).toHaveTextContent(
+      "Model One · Medium",
+    );
     await user.click(screen.getByRole("button", { name: "Provider and model" }));
-    const levels = await screen.findByRole("group", { name: "Effort level" });
-    expect(
-      within(levels)
-        .getAllByRole("button")
-        .map((b) => b.textContent),
-    ).toEqual(["Auto", "Low", "Medium", "High"]);
-    expect(within(levels).getByRole("button", { name: "Medium" })).toHaveAttribute(
-      "aria-pressed",
+    const row = await screen.findByRole("button", { name: "Effort: Medium" });
+    expect(row).toHaveTextContent(/^EffortMedium$/);
+    await user.click(row);
+    const levels = await screen.findAllByRole("menuitemradio");
+    expect(levels.map((level) => level.textContent)).toEqual(["Default", "Low", "Medium", "High"]);
+    expect(screen.getByRole("menuitemradio", { name: "Medium" })).toHaveAttribute(
+      "aria-checked",
       "true",
     );
-    // The section's head names the chosen level, not the model.
-    const head = levels.parentElement?.querySelector(".composer-model-picker__setting-head");
-    expect(head).toHaveTextContent(/^EffortMedium$/);
 
-    await user.click(within(levels).getByRole("button", { name: "High" }));
+    await user.click(screen.getByRole("menuitemradio", { name: "High" }));
     expect(onModelOptionChange).toHaveBeenLastCalledWith("effort", "high");
     expect(readLastModelChoice()).toEqual({ providerInstanceId: providerA, modelId: modelOne });
     // The chosen level shows at once, before the saved value comes back.
-    expect(within(levels).getByRole("button", { name: "High" })).toHaveAttribute(
-      "aria-pressed",
-      "true",
-    );
-    expect(head).toHaveTextContent(/^EffortHigh$/);
-    // Pressing the chosen level again (or clicking Auto) returns to the
-    // provider default, highlighting Auto and naming Default in the head.
-    await user.click(within(levels).getByRole("button", { name: "High" }));
+    expect(screen.getByRole("button", { name: "Effort: High" })).toBeVisible();
+
+    // Default sends no level: the provider runs at its own default.
+    await user.click(screen.getByRole("button", { name: "Effort: High" }));
+    await user.click(await screen.findByRole("menuitemradio", { name: "Default" }));
     expect(onModelOptionChange).toHaveBeenLastCalledWith("effort", undefined);
-    expect(within(levels).getByRole("button", { name: "Auto" })).toHaveAttribute(
-      "aria-pressed",
-      "true",
+    expect(screen.getByRole("button", { name: "Effort: Default" })).toBeVisible();
+  });
+
+  it("reads the model and its level on the trigger, and the model alone without levels", () => {
+    const view = render(
+      <ComposerModelPicker
+        groups={groups()}
+        modelOptions={[{ id: "effort", displayName: "Effort", values: ["low", "high"] }]}
+        onModelOptionChange={vi.fn()}
+        onSelect={vi.fn()}
+        selectedModelId={modelOne}
+        selectedProviderInstanceId={providerA}
+      />,
     );
-    expect(head).toHaveTextContent(/^EffortDefault$/);
+    // The footer's word for no level asked for, said the same on the trigger.
+    expect(screen.getByRole("button", { name: "Provider and model" }).textContent).toBe(
+      "Model One · Default",
+    );
+    view.unmount();
+
+    render(
+      <ComposerModelPicker
+        groups={groups()}
+        onModelOptionChange={vi.fn()}
+        onSelect={vi.fn()}
+        selectedModelId={modelOne}
+        selectedProviderInstanceId={providerA}
+      />,
+    );
+    expect(screen.getByRole("button", { name: "Provider and model" }).textContent).toBe(
+      "Model One",
+    );
   });
 
   it("spells out a provider's extra-high level instead of capitalising its id", async () => {
@@ -1396,13 +1493,10 @@ describe("ComposerModelPicker", () => {
     );
 
     await user.click(screen.getByRole("button", { name: "Provider and model" }));
-    expect(await screen.findByRole("button", { name: "Extra high" })).toHaveAttribute(
-      "aria-pressed",
-      "true",
-    );
+    expect(await screen.findByRole("button", { name: "Effort: Extra high" })).toBeVisible();
   });
 
-  it("reads the chosen segment from the thread's stored effort", async () => {
+  it("reads the chosen level from the thread's stored effort", async () => {
     const user = userEvent.setup();
     const renderView = (effortValue: string) =>
       render(
@@ -1425,11 +1519,11 @@ describe("ComposerModelPicker", () => {
 
     const { unmount } = renderView("high");
     await user.click(screen.getByRole("button", { name: "Provider and model" }));
-    expect(screen.getByRole("button", { name: "High" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("button", { name: "Effort: High" })).toBeVisible();
     unmount();
     renderView("medium");
     await user.click(screen.getByRole("button", { name: "Provider and model" }));
-    expect(screen.getByRole("button", { name: "Medium" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("button", { name: "Effort: Medium" })).toBeVisible();
   });
 
   it("keeps explicitly chosen models in Recent across picker remounts", async () => {
@@ -1480,7 +1574,7 @@ describe("ComposerModelPicker", () => {
     expect(screen.getByRole("searchbox", { name: "Search models" })).toBeVisible();
   });
 
-  it("keeps the reasoning row as a quiet line saying why when the model has no levels", async () => {
+  it("shows no reasoning control and no sentence in its place for a model with no levels", async () => {
     const user = userEvent.setup();
     render(
       <ComposerModelPicker
@@ -1494,9 +1588,10 @@ describe("ComposerModelPicker", () => {
     );
 
     await user.click(screen.getByRole("button", { name: "Provider and model" }));
-    const reason = await screen.findByText("This model has no reasoning levels.");
-    expect(reason.closest("button")).toBeNull();
-    expect(screen.queryByRole("group", { name: "Reasoning level" })).toBeNull();
+    const settings = await screen.findByRole("group", { name: "Model settings" });
+    expect(within(settings).getByRole("switch", { name: "Fast mode" })).toBeVisible();
+    expect(within(settings).queryByRole("button")).toBeNull();
+    expect(screen.queryByText(/no reasoning levels/i)).toBeNull();
   });
 
   it("toggles Fast mode from an inline switch in the footer and reflects the change at once", async () => {
@@ -1540,15 +1635,14 @@ describe("ComposerModelPicker", () => {
     );
 
     await user.click(screen.getByRole("button", { name: "Provider and model" }));
-    const tier = await screen.findByRole("group", { name: "Service tier" });
-    // A switch here read "Flex" over "Faster tokens when available".
-    expect(within(tier).queryByRole("switch")).toBeNull();
-    expect(screen.queryByText("Faster tokens when available")).toBeNull();
-    await user.click(within(tier).getByRole("button", { name: "Flex" }));
+    // A switch here read "Flex" as if it were the faster tier.
+    expect(screen.queryByRole("switch")).toBeNull();
+    await user.click(await screen.findByRole("button", { name: "Service tier: Standard" }));
+    await user.click(await screen.findByRole("menuitemradio", { name: "Flex" }));
     expect(onModelOptionChange).toHaveBeenLastCalledWith("service-tier", "flex");
   });
 
-  it("keeps the tier row as a quiet line saying why when the model has no faster tier", async () => {
+  it("leaves the settings footer out for a model with no settings", async () => {
     const user = userEvent.setup();
     render(
       <ComposerModelPicker
@@ -1561,10 +1655,9 @@ describe("ComposerModelPicker", () => {
     );
 
     await user.click(screen.getByRole("button", { name: "Provider and model" }));
-    const line = await screen.findByText("This model has no faster tier.");
-    // A line of meta text, not a control that looks pressable and refuses.
-    expect(line.closest("button")).toBeNull();
-    expect(screen.queryByRole("button", { name: "This model has no faster tier." })).toBeNull();
+    await screen.findByRole("listbox", { name: "Models" });
+    expect(screen.queryByRole("group", { name: "Model settings" })).toBeNull();
+    expect(screen.queryByText(/no faster tier/i)).toBeNull();
   });
 });
 
@@ -1622,7 +1715,7 @@ describe("ComposerModelPicker shortcuts and long lists", () => {
     });
   });
 
-  it("marks the chosen model with a selected row wash and a check before its digit hint", async () => {
+  it("marks the chosen model with a check before its digit hint and no fill", async () => {
     const user = userEvent.setup();
     render(
       <ComposerModelPicker
@@ -1640,7 +1733,106 @@ describe("ComposerModelPicker shortcuts and long lists", () => {
       chosen.querySelector(".composer-model-picker__model-check"),
     );
     expect(list.querySelectorAll(".composer-model-picker__model-check")).toHaveLength(1);
-    expect(chosen.parentElement).toHaveClass("composer-model-picker__row--selected");
+    expect(chosen.parentElement).toHaveAttribute("data-chosen", "true");
+    // A fill means only that the pointer or keyboard is on a row; no rule
+    // paints the chosen row at rest.
+    const sheets = ["../styles.css", "./composer-model-picker.css"].map((path) =>
+      readFileSync(new URL(path, import.meta.url), "utf8"),
+    );
+    for (const css of sheets) {
+      expect(css).not.toMatch(/\[data-chosen[^{]*\{[^}]*background/);
+      expect(css).not.toMatch(/__row--selected/);
+    }
+  });
+
+  it("opens with the chosen model in view when it sits low in a long list", async () => {
+    // The list shows five 28px rows; the chosen model is the last of twelve.
+    const rowHeight = 28;
+    const listHeight = rowHeight * 5;
+    const box = (top: number, height: number) =>
+      DOMRect.fromRect({ x: 0, y: top, width: 300, height });
+    const measure = vi
+      .spyOn(HTMLElement.prototype, "getBoundingClientRect")
+      .mockImplementation(function (this: HTMLElement) {
+        const list = this.closest<HTMLElement>('[role="listbox"][aria-label="Models"]');
+        if (list === this) return box(0, listHeight);
+        if (list === null || !this.classList.contains("composer-model-picker__row"))
+          return box(0, 0);
+        const rows = Array.from(list.querySelectorAll(".composer-model-picker__row"));
+        return box(rows.indexOf(this) * rowHeight - list.scrollTop, rowHeight);
+      });
+    try {
+      const user = userEvent.setup();
+      render(
+        <ComposerModelPicker
+          groups={longGroups(12)}
+          onSelect={vi.fn()}
+          selectedModelId={decodeProviderModelId("long-12")}
+          selectedProviderInstanceId={providerA}
+        />,
+      );
+      await user.click(screen.getByRole("button", { name: "Provider and model" }));
+      const list = await screen.findByRole("listbox", { name: "Models" });
+      const row = () =>
+        within(list).getByRole("option", { name: "Model 12" }).parentElement ?? list;
+      await waitFor(() => {
+        const rowBox = row().getBoundingClientRect();
+        const listBox = list.getBoundingClientRect();
+        expect(rowBox.top).toBeGreaterThanOrEqual(listBox.top);
+        expect(rowBox.bottom).toBeLessThanOrEqual(listBox.bottom);
+      });
+    } finally {
+      measure.mockRestore();
+    }
+  });
+
+  it("keeps one frame size whatever it lists, and scrolls the rail and the list inside it", () => {
+    // The path is a variable, as where the chosen row's test reads the
+    // sheets: written inside `new URL`, reading the file threw in this suite.
+    const sheet = "../styles.css";
+    const css = readFileSync(new URL(sheet, import.meta.url), "utf8");
+    const rule = (selector: string) => {
+      const at = css.indexOf(`\n${selector} {`);
+      return at === -1 ? "" : css.slice(at, css.indexOf("}", at));
+    };
+    // One height, shorter only where the window leaves less room. A frame as
+    // tall as its content measured 174px with three models and 294px with seven.
+    const frame = rule(".composer-model-picker__menu");
+    expect(frame).toContain(
+      "\n  height: min(392px, calc(100dvh - 24px), var(--available-height, 392px));",
+    );
+    expect(frame).not.toMatch(/min-height|max-height/);
+    expect(rule(".composer-model-picker__rail")).toContain("overflow-y: auto;");
+    expect(rule(".composer-model-picker__models")).toContain("overflow: auto;");
+  });
+
+  it("closes a setting's menu on Escape and leaves the picker open", async () => {
+    const user = userEvent.setup();
+    render(
+      <ComposerModelPicker
+        groups={groups()}
+        modelOptions={[
+          {
+            id: "effort",
+            displayName: "Effort",
+            values: ["low", "medium", "high"],
+            value: "medium",
+          },
+        ]}
+        onModelOptionChange={vi.fn()}
+        onSelect={vi.fn()}
+        selectedModelId={modelOne}
+        selectedProviderInstanceId={providerA}
+      />,
+    );
+    await user.click(screen.getByRole("button", { name: "Provider and model" }));
+    await user.click(await screen.findByRole("button", { name: "Effort: Medium" }));
+    expect(await screen.findAllByRole("menuitemradio")).not.toHaveLength(0);
+
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("menuitemradio")).not.toBeInTheDocument());
+    expect(screen.getByRole("listbox", { name: "Models" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "Effort: Medium" })).toBeVisible();
   });
 
   it("places a borderless search header at the top of the model picker", async () => {
@@ -1660,7 +1852,7 @@ describe("ComposerModelPicker shortcuts and long lists", () => {
     expect(label).not.toHaveClass("octant-popover-search");
   });
 
-  it("shows Auto alongside all six reasoning levels in full", async () => {
+  it("lists Default and all six reasoning levels in full in the level's menu", async () => {
     const user = userEvent.setup();
     render(
       <ComposerModelPicker
@@ -1680,12 +1872,10 @@ describe("ComposerModelPicker shortcuts and long lists", () => {
       />,
     );
     await user.click(screen.getByRole("button", { name: "Provider and model" }));
-    const levels = await screen.findByRole("group", { name: "Effort level" });
-    expect(
-      within(levels)
-        .getAllByRole("button")
-        .map((segment) => segment.textContent),
-    ).toEqual(["Auto", "Low", "Medium", "High", "Extra high", "Max", "Ultra"]);
+    await user.click(await screen.findByRole("button", { name: "Effort: High" }));
+    expect((await screen.findAllByRole("menuitemradio")).map((level) => level.textContent)).toEqual(
+      ["Default", "Low", "Medium", "High", "Extra high", "Max", "Ultra"],
+    );
   });
 
   it("sends a typed letter to the search field from anywhere in the picker", async () => {
@@ -1749,7 +1939,7 @@ describe("ComposerModelPicker shortcuts and long lists", () => {
     for (const tab of ["Favorites", "Recent", "Local OpenCode"]) {
       await user.click(within(menu).getByRole("option", { name: tab }));
       expect(settings()).toBe(before);
-      expect(within(before).getByRole("group", { name: "Effort level" })).toBeVisible();
+      expect(within(before).getByRole("button", { name: "Effort: Default" })).toBeVisible();
       expect(within(before).getByRole("group", { name: "Service tier" })).toBeVisible();
     }
     await user.click(within(menu).getByRole("button", { name: "Show more" }));
