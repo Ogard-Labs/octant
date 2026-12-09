@@ -397,8 +397,10 @@ threads started with No project, while the data directory is the platform's
 usual one; a host with another data directory keeps them in
 `<data directory>/scratch-folders`. `@octant/host-runtime/paths` resolves it
 (`resolveScratchRoot`) and checks it before each use (`prepareScratchRoot`):
-no symbolic link on the path, each folder it makes 0700, and the root and its
-parent owned by the person and not writable by others. It is made on first
+no symbolic link on the path below the person's home folder (resolved first,
+since on some Linux systems `/home` is a link), each folder it makes 0700, and
+the root, its parent and each new folder owned by the person and the first
+two not writable by others. It is made on first
 use, not at host start.
 
 ## Host resources
