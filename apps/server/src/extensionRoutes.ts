@@ -41,6 +41,13 @@ import {
   type ConnectorAccessRequest,
   type ConnectorAccessView,
 } from "@octant/contracts/extension-rpc";
+import {
+  CONNECTOR_APP_CALL_PAYLOAD_MAX_BYTES,
+  decodeConnectorAppToolCallRequest,
+  type ConnectorAppToolCallOutcome,
+  type ConnectorAppToolCallRequest,
+} from "@octant/contracts/connector-apps";
+import type { ConnectorAppToolCalls } from "./extensions/connectorAppToolCalls";
 import type { McpSignInDeviceBinding } from "./extensions/mcpServerSignIn";
 import type { ThreadMcpSignInRequest } from "./extensions/threadMcpSignIn";
 import { isAbsolute } from "node:path";
@@ -199,6 +206,8 @@ export function createExtensionRouteHandler(options: {
     request: ConnectorAccessRequest,
     actor: EventActor,
   ) => Promise<ConnectorAccessView>;
+  /** A connector app's page asking for one of its server's tools, through approvals. */
+  readonly appToolCalls?: ConnectorAppToolCalls;
 }): (request: Request) => Promise<Response | undefined> {
   const now = options.now ?? Date.now;
   const maximumBodySize = options.maxRequestBodySize ?? 1_048_576;
@@ -335,6 +344,38 @@ export function createExtensionRouteHandler(options: {
       } catch {
         return response(failure("failed", "Connection access could not be updated."), 500, origin);
       }
+    }
+    if (url.pathname === "/api/extensions/app-tool-calls") {
+      if (options.appToolCalls === undefined) {
+        return response(
+          failure("unauthorized", "Connector app calls are unavailable."),
+          401,
+          origin,
+        );
+      }
+      // The input is JSON text inside the JSON body, so escaping may double it.
+      const body = await readBody(request, 3 * CONNECTOR_APP_CALL_PAYLOAD_MAX_BYTES);
+      if (body.kind === "too-large") {
+        return response(failure("invalid", "Extension request is too large."), 413, origin);
+      }
+      let call: ConnectorAppToolCallRequest;
+      try {
+        if (body.kind !== "ok") throw new Error("invalid");
+        call = decodeConnectorAppToolCallRequest(body.value);
+      } catch {
+        return response(failure("invalid", "The app's call is invalid."), 400, origin);
+      }
+      // The request stays open while an approval waits; the view going away
+      // aborts it, which withdraws the ask.
+      const outcome = await options.appToolCalls(
+        {
+          scopeId: principalContext.scopeId,
+          actsAsHostPerson: principalActsAsHostPerson(principalContext.principal),
+        },
+        call,
+        request.signal,
+      );
+      return response(outcome, 200, origin);
     }
     if (url.pathname === "/api/extensions/tool-approvals") {
       if (options.toolApprovals === undefined) {
@@ -1227,7 +1268,8 @@ function response(
     | ConnectorAccessView
     | McpServerConnectionListing
     | McpServerReconnectResult
-    | ExtensionProjectPinListing,
+    | ExtensionProjectPinListing
+    | ConnectorAppToolCallOutcome,
   status: number,
   origin: string | null,
 ) {

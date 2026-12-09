@@ -86,6 +86,7 @@ import { createThreadWaitsRouteHandler } from "./threadWaits/threadWaitsRoutes";
 import { safeParentThreadId, ThreadWaitsService } from "./threadWaits/threadWaitsService";
 import { makePublishedSnapshotSource } from "./publishedSnapshotSource";
 import { makeConnectorAppSource } from "./connectorAppSource";
+import type { ConnectorAppReadsSlot } from "./extensions/connectorAppToolCalls";
 import { readThreadConnectorApp } from "./persistence/threadConnectorAppStore";
 import { readChatAttempt } from "./persistence/chatProjection";
 import { makeClaudeLibraryPublishes } from "./claudeLibraryPublishes";
@@ -368,6 +369,9 @@ export function startOctantServer(
     const hubActScopeSlot = createHubActScopeSlot();
     const hostSiblingThreadsSlot = createHostSiblingThreadsSlot();
     const navigatorStopSlot: NavigatorStopSlot = {};
+    // A connector app's calls read the thread as its page is found; the
+    // Canvas wiring below binds the reads.
+    const connectorAppReads: ConnectorAppReadsSlot = {};
     const {
       agentRunParentAuthority,
       agentRunRequestOwner,
@@ -810,6 +814,7 @@ export function startOctantServer(
       providerAvailabilityMarks,
     } = yield* wireProviders({
       answeredElsewhere: turnsAnsweredElsewhere.mark,
+      connectorAppReads,
       personDevices,
       hubActScopeSlot,
       toolEffectLedger,
@@ -1124,6 +1129,37 @@ export function startOctantServer(
     githubIssueContextService.bindProjectRepository((projectId) =>
       projectPullRequestService.resolveRepository(decodeProjectId(projectId)),
     );
+    const connectorAppReadAuthority = createThreadReadAuthority({
+      chat: (threadId) => assertReadableChatThread(persistence, threadId),
+      work: (scope, threadId) => workThreadService.read(scope, threadId),
+      code: async (scope, threadId) => (await routeCodeService.read(scope, threadId)).thread,
+    });
+    // Work and Code are wired below; a request only arrives after startup.
+    const findConnectorApp = (
+      windowId: WindowId,
+      request: Pick<ConnectorAppRunRequest, "mode" | "threadId" | "turnId" | "toolCallId">,
+    ) =>
+      makeConnectorAppSource({
+        readAuthority: connectorAppReadAuthority,
+        chatSteps: (threadId, attemptId) => {
+          const attempt = readChatAttempt(persistence.connection, attemptId);
+          return attempt === undefined || String(attempt.threadId) !== String(threadId)
+            ? undefined
+            : (attempt.toolSteps ?? []);
+        },
+        workTurns: (window, threadId) => workTurnService.turns(window, threadId),
+        ...(routeCodeService.conversation === undefined
+          ? {}
+          : { codeConversation: routeCodeService.conversation }),
+        read: (key) => readThreadConnectorApp(persistence.connection, key),
+        strict: (threadId) => resolveThreadStrict(threadId),
+      })(windowId, request);
+    // The host's own person may drive a thread they can open there.
+    connectorAppReads.current = {
+      mayDrive: async (scopeId, thread) =>
+        (await connectorAppReadAuthority(scopeId, thread)).kind === "readable",
+      findApp: findConnectorApp,
+    };
     let issueVideoClipTicketSlot:
       | import("./video/videoRoutes").VideoRouteHandler["issueClipTicket"]
       | undefined;
@@ -1176,25 +1212,7 @@ export function startOctantServer(
       // A kept connector app is read under the same Open check as the thread's
       // transcript, and only where the call's step carries the page's digest.
       findConnectorApp: (windowId: WindowId, request: ConnectorAppRunRequest) =>
-        makeConnectorAppSource({
-          readAuthority: createThreadReadAuthority({
-            chat: (threadId) => assertReadableChatThread(persistence, threadId),
-            work: (scope, threadId) => workThreadService.read(scope, threadId),
-            code: async (scope, threadId) => (await routeCodeService.read(scope, threadId)).thread,
-          }),
-          chatSteps: (threadId, attemptId) => {
-            const attempt = readChatAttempt(persistence.connection, attemptId);
-            return attempt === undefined || String(attempt.threadId) !== String(threadId)
-              ? undefined
-              : (attempt.toolSteps ?? []);
-          },
-          workTurns: (window, threadId) => workTurnService.turns(window, threadId),
-          ...(routeCodeService.conversation === undefined
-            ? {}
-            : { codeConversation: routeCodeService.conversation }),
-          read: (key) => readThreadConnectorApp(persistence.connection, key),
-          strict: (threadId) => resolveThreadStrict(threadId),
-        })(windowId, request),
+        findConnectorApp(windowId, request),
       // The remote listener is wired below; a Canvas page's proxy reads its
       // name only when a page asks for a fetch, and never fetches from it.
       canvasNetworkOwnHosts: () => {

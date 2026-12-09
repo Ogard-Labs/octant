@@ -3092,6 +3092,14 @@ CREATE INDEX validation_evidence_authority_idx
       ) STRICT;
     `,
   },
+  {
+    version: 124,
+    name: "add_thread_connector_app_package_digest",
+    // The package digest a connector call ran under, so an app's own tool
+    // calls reach only a session of that exact package. An app kept before
+    // this has none and asks for no call.
+    sql: "ALTER TABLE thread_connector_app_store ADD COLUMN package_digest TEXT;",
+  },
 ];
 
 interface AppliedMigrationRow {

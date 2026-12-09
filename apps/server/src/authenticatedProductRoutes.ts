@@ -458,6 +458,13 @@ export function classifyProductAction(request: Request): string | undefined {
     if (method === "POST" && path === "/api/extensions/tool-approvals") {
       return "extension.tool-call.answer-once";
     }
+    // A connector app's call is a read of a thread the device can open, as
+    // asking for the app's page is: the route admits only the host's own
+    // person who may drive the thread, and the call itself goes through
+    // the same approval a model's call does.
+    if (method === "POST" && path === "/api/extensions/app-tool-calls") {
+      return "project.overview.read";
+    }
     // The Extension API is POST-only — it answers 405 to any other method — so
     // a GET/HEAD-only classification denied every extension request the remote
     // route policy forwards. That forward list is otherwise the read subset:

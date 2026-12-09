@@ -1,4 +1,5 @@
 import {
+  decideConnectorAppToolCall,
   decideExtensionToolGrant,
   type ExtensionToolGrantDecision,
 } from "@octant/domain/extension-tool-grant-policy";
@@ -244,6 +245,51 @@ export function createExtensionToolCallAuthorizer(options: {
       return false;
     keepApproval(call, approvedBy, connectorAccess);
     return true;
+  };
+}
+
+/**
+ * Decides whether a call a connector app's page asked for may run, from the
+ * thread as it stands: no turn is running and no remembered grant is read or
+ * recorded, because the host cannot tell a person's click in the page from the
+ * page's own script. A prompt says the app asked and approves this call alone.
+ */
+export function createConnectorAppToolCallAuthorizer(options: {
+  readonly approvals: Pick<ExtensionToolApprovalService, "request">;
+  readonly connectorAccess?: (call: ExtensionToolCall) => Promise<ConnectorAccessMode | undefined>;
+  readonly threadStrict: (threadId: string) => boolean;
+}): (call: ExtensionToolCall) => Promise<boolean> {
+  return async (call) => {
+    const connectorAccess = await options.connectorAccess?.(call);
+    if (connectorAccess === "off" || call.signal?.aborted) return false;
+    const decision = decideConnectorAppToolCall({
+      readOnly: call.readOnly === true,
+      planThread: call.thread.planTurn === true,
+      fullAccess: call.thread.fullAccessTurn === true,
+      strict: options.threadStrict(call.thread.id),
+      ...(connectorAccess === undefined ? {} : { connectorAccess }),
+    });
+    if (decision.kind === "covered") return true;
+    const approved = await whileAwaitingToolApproval(() =>
+      options.approvals.request({
+        windowId: call.windowId,
+        threadId: call.thread.id,
+        ...(call.thread.projectId === undefined ? {} : { projectId: call.thread.projectId }),
+        extensionId: call.extensionId,
+        packageId: call.packageId,
+        componentId: call.componentId,
+        serverName: call.serverName,
+        providerToolName: call.providerToolName,
+        mcpToolName: call.mcpToolName,
+        inputJson: call.inputJson,
+        answerCovers: "call",
+        askedByApp: true,
+        ...(call.signal === undefined ? {} : { signal: call.signal }),
+      }),
+    );
+    if (!approved || call.signal?.aborted) return false;
+    // A connection switched to Off or Ask while the prompt waited refuses it.
+    return connectorAccess === (await options.connectorAccess?.(call)) && !call.signal?.aborted;
   };
 }
 
