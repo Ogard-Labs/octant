@@ -252,7 +252,8 @@ Strict no card shows at any level but Plan (maintainer decision, 2026-12-07):
 the host uses the Project's kept choice, else the Settings default, else a
 ready profile the agent names, else the first ready one, with no refusal for
 several ready (maintainer decision, 2026-12-08); the spend ceiling holds. A
-clip made from images keeps the card at every level.
+clip made from images goes with no card outside Strict too; under Strict it
+keeps the card at every level.
 The card shows:
 
 - the prompt;
@@ -285,8 +286,8 @@ As for images:
   is never swapped for another model.
 
 A routine or goal loop may generate video where its Project keeps a choice,
-since nobody is there to answer a card. Reference images always need the card
-under Strict, as for images. Plan refuses, because Plan changes nothing outside the host. A
+since nobody is there to answer a card. Reference images need the card under
+Strict, as for images. Plan refuses, because Plan changes nothing outside the host. A
 Side Chat never gets the tool.
 
 ### Limits
@@ -490,8 +491,9 @@ At startup the host reconciles every video job the journal left unfinished:
   images. It also says how long that provider keeps them: until Octant removes
   them, or for the period the model declares when its driver cannot remove
   them.
-- Reference images follow the image rule. They are named on the card and need
-  that card's confirmation, and a model that cannot take them is not offered.
+- Reference images follow the image rule. Under Strict they are named on the
+  card and need that card's confirmation; outside Strict they go with no card.
+  A model that cannot take them is not offered.
 - Delivering a completed clip marks a Chat, Work or Code thread as having
   read outside content. Pending and declined replies contain only host status.
 - Nothing goes to an Octant-operated service. No telemetry is added.

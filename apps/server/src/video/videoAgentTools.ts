@@ -339,15 +339,17 @@ async function generateVideo(
   const withImages = offerImages(images).length > 0;
   if (signal?.aborted) return { status: "cancelled", reason: "aborted" };
 
-  // A kept model is not permission to share these particular images, and
-  // neither is Full access or Strict being off: sharing them asks at every level.
+  // Under Strict a kept model is not permission to share these particular
+  // images, and neither is Full access: sharing them asks. Outside Strict they
+  // go with no card, as the image tool's do.
+  const outsideStrict = port.strict?.() === false;
   const unasked = imageGenerationWithoutAsking({
     profiles: asChoiceProfiles(ready),
-    kept: withImages ? undefined : port.remembered(),
+    kept: withImages && !outsideStrict ? undefined : port.remembered(),
     fullAccess: !withImages && port.fullAccess?.() === true,
     askAgain: port.asksAgain(),
     defaultProfileInstanceId: port.defaultProfileInstanceId?.(),
-    outsideStrict: !withImages && port.strict?.() === false,
+    outsideStrict,
     requested: {
       profileInstanceId:
         request.profileInstanceId === undefined ? undefined : String(request.profileInstanceId),
