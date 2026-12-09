@@ -207,6 +207,8 @@ export function wireChildTools(deps: ChildToolsDependencies): {
         (persistence.readShellSettings()?.settings ?? defaultShellSettings()).imageGeneration
           .defaultProfileInstanceId,
       readsImages: () => readsImages(host),
+      // A helper acts for its parent thread, so that thread's Strict decides.
+      strict: () => deps.resolveThreadStrict(host.parentThreadId),
       // Only what is the child's own: files of its folder, and its own page's captures.
       imageSources: {
         latestAttachments: () => [],
@@ -277,6 +279,8 @@ export function wireChildTools(deps: ChildToolsDependencies): {
       return `${message}\n${detail}`;
     },
     head: (threadId) => childCodeThreads.head(threadId),
+    // A helper acts for its parent thread, so that thread's Strict decides.
+    strict: () => deps.resolveThreadStrict(host.parentThreadId),
   });
   const appleArtifacts = join(deps.providerDataDirectory, "apple-runtime", "artifacts");
   const androidArtifacts = join(deps.providerDataDirectory, "android-runtime", "artifacts");

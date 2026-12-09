@@ -115,8 +115,8 @@ export interface BrowserAppManagedToolsOptions {
    * upload, a saved download, a page tool, a page script and a typed secret
    * ask nothing below Full access either, as at Full access: Octant's own
    * tools show no card outside Strict (maintainer decision, 2026-12-07).
-   * Absent (Chat, a terminal grant, a helper's or routine's page) reads as
-   * Strict, so those keep asking as before.
+   * A helper's, an automation's or a terminal grant's page reads its owning
+   * thread's Strict. Absent reads as Strict, so the call keeps asking.
    */
   readonly strict?: () => boolean;
   readonly toolConstraints?: ReadonlyArray<string>;
