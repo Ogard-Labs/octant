@@ -280,5 +280,6 @@ export * from "./codeProviderFileReview";
 export * from "./persistentBrowserOwner";
 
 export * from "./hostResourcePolicy";
+export * from "./hostResourceBudgetSnapshot";
 export * from "./providerFolderScan";
 export * from "./octantImport";

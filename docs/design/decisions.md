@@ -771,7 +771,8 @@ While agent work runs, the desktop holds a `prevent-app-suspension` assertion so
 
 - The desktop reads only counts and the next routine due time, never titles or paths.
 - Only a local window or a device the host's own person paired changes the setting.
-- A live macOS `pmset -g assertions` smoke is a maintainer check still owed.
+- A host the desktop app does not own holds its own inhibitor: `caffeinate` on macOS, a `systemd-inhibit` sleep lock on Linux, and `SetThreadExecutionState` through Windows' PowerShell on Windows and inside WSL. The setting defaults to Always, the hold is released 60 s after work ends, and a failed hold is tried again while work continues.
+- Live checks still owed by maintainers: macOS `pmset -g assertions` (desktop and `octant server run`), Linux `systemd-inhibit --list`, and Windows and WSL `powercfg /requests`.
 
 Status: Built. Since: 2026-11-19. Detail: [Architecture: Keeping the computer awake while agents work](host-lifecycle.md#keeping-the-computer-awake-while-agents-work) and [Settings](settings.md#groups-and-pages).
 
