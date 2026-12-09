@@ -221,6 +221,29 @@ describe("moving a Code thread", () => {
     });
   });
 
+  it("names the clone's remotes to other computers without the token a URL holds, and still matches them there", async () => {
+    const { laptop, desktop, parts } = world();
+    git(
+      laptop,
+      "remote",
+      "add",
+      "upstream",
+      "https://x-access-token:s3cr3t@github.com/Owner/Repo.git?ref=1#top",
+    );
+    git(desktop, "remote", "add", "upstream", "git@github.com:owner/repo.git");
+    const { moveHost } = host({ laptop, desktop });
+    const read = await moveHost.source.read({ mode: "code", threadId: THREAD });
+    if (read.status !== "found") throw new Error("The thread was not found.");
+    expect(read.repositoryRemotes).toContain("https://github.com/Owner/Repo.git");
+    expect(JSON.stringify(read.repositoryRemotes)).not.toMatch(/s3cr3t|x-access-token|ref=1|#top/);
+    const packed = await moveHost.source.pack({ mode: "code", threadId: THREAD }, parts, MOVE);
+    if (packed.status !== "packed") throw new Error("Nothing was packed.");
+    const upstreamOnly = read.repositoryRemotes.filter((remote) => remote.includes("github.com"));
+    expect(
+      await moveHost.destination.acceptsProject(placementOf(offerFor(packed.parts, upstreamOnly))),
+    ).toBe(true);
+  });
+
   it("refuses a destination Project bound to another repository", async () => {
     const { laptop, desktop, parts } = world();
     const { moveHost } = host({ laptop, desktop });

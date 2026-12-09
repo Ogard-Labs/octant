@@ -2599,7 +2599,10 @@ for Move after this turn.
 Before the person picks a destination, the Computer card asks each member
 which of its Projects would take the thread
 (`POST /api/hub/peer/thread-moves/projects`, naming the mode and, for Code,
-the source checkout's remotes). A member answers with Project names and ids
+the source checkout's remotes, each without the user name, password, query
+and fragment a clone made with a token names in its URL, as a handover's
+notice names its remote too; hard line: nothing leaves unless the person
+sent it or chose where it goes). A member answers with Project names and ids
 only when its peer grant for the source has Move in; every other sender gets
 the refusal a move would, and a member that does not answer is listed as
 unreachable.
