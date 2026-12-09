@@ -1738,8 +1738,22 @@ export function wireCode(deps: CodeDependencies) {
             snapshot: (windowId) => projectPullRequestService.navigationSnapshot(windowId),
           },
           touchedIssues: {
-            issuesFor: (threadId) =>
-              touchedIssuesFromHistory(codeBoardEventStore.summaryForThread(threadId)),
+            issuesFor: (threadId) => {
+              const thread = persistence.readCodeThread(threadId);
+              const [owner, name, ...rest] =
+                thread?.deliveryTarget.proposedBaseRepository.split("/") ?? [];
+              return touchedIssuesFromHistory(
+                codeBoardEventStore.summaryForThread(threadId),
+                thread === undefined || owner === undefined || name === undefined || rest.length > 0
+                  ? undefined
+                  : {
+                      host: projectPullRequestService.repositoryHost(thread.projectId),
+                      owner,
+                      name,
+                    },
+              );
+            },
+            repositoryHost: (projectId) => projectPullRequestService.repositoryHost(projectId),
             linearConnected,
           },
           linkedIssues: {
@@ -1797,6 +1811,7 @@ export function wireCode(deps: CodeDependencies) {
           deliveryBranch: thread.deliveryTarget.branchIntent,
           pullRequestNumbers: pullRequestIdentitiesFromHistory(
             codeBoardEventStore.summaryForThread(thread.id),
+            { host: projectPullRequestService.repositoryHost(thread.projectId), owner, name },
           ),
           ...(thread.unlinkedPullRequests === undefined
             ? {}

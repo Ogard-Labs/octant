@@ -230,19 +230,27 @@ export function threadTouchedIssueIsFinished(issue: ThreadTouchedIssue): boolean
  */
 export function composeThreadTouchedIssues(input: {
   readonly issues: ReadonlyArray<ThreadTouchedIssue>;
-  readonly readableRepositories: ReadonlyArray<{ readonly owner: string; readonly name: string }>;
+  /** A repository without a host is on github.com; an issue is readable only on its own host. */
+  readonly readableRepositories: ReadonlyArray<{
+    readonly host?: string;
+    readonly owner: string;
+    readonly name: string;
+  }>;
   readonly githubRevoked: boolean;
   readonly linearConnected: boolean;
 }): ThreadTouchedIssues | undefined {
   const readable = new Set(
     input.readableRepositories.map(
-      (repository) => `${repository.owner.toLowerCase()}/${repository.name.toLowerCase()}`,
+      (repository) =>
+        `${repository.host ?? "github.com"}/${repository.owner.toLowerCase()}/${repository.name.toLowerCase()}`,
     ),
   );
   const visible = input.issues.filter((issue) =>
     issue.forge === "github"
       ? !input.githubRevoked &&
-        readable.has(`${issue.owner.toLowerCase()}/${issue.repository.toLowerCase()}`)
+        readable.has(
+          `${issue.host ?? "github.com"}/${issue.owner.toLowerCase()}/${issue.repository.toLowerCase()}`,
+        )
       : input.linearConnected,
   );
   if (visible.length === 0) return undefined;

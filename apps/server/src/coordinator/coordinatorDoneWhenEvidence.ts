@@ -202,7 +202,14 @@ export function createCoordinatorThreadDoneEvaluator(
         // active links carrying full repository identity.
         if (candidates.length === 0 && targetRepo !== undefined) {
           const history = await ports.history.read(threadId);
-          for (const historical of pullRequestIdentitiesFromHistory(history)) {
+          for (const historical of pullRequestIdentitiesFromHistory(history, {
+            host,
+            owner: targetRepo.owner,
+            name: targetRepo.name,
+          })) {
+            // One on another host is not this delivery's pull request.
+            if (historical.repository !== undefined && historical.repository.host !== host)
+              continue;
             pushCandidate({
               owner: historical.repository?.owner ?? targetRepo.owner,
               name: historical.repository?.name ?? targetRepo.name,

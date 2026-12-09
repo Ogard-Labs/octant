@@ -2223,6 +2223,14 @@ export class CodeProjectPullRequestService {
           // A number from Octant's own operations is in the thread's own
           // repository; one a tool call wrote to names its repository.
           const repository = identity.repository ?? thread.repository;
+          // A pull request on another host is another repository's, however
+          // its owner and name read.
+          if (
+            identity.repository?.host !== undefined &&
+            identity.repository.host !== this.repositoryHost(project.projectId)
+          ) {
+            continue;
+          }
           if (
             !this.#areSameRepository(project.projectId, repository, {
               owner: project.repositoryOwner,

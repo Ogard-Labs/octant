@@ -865,9 +865,19 @@ checks that are still pending, so an agent that looks at a pull request mid-run
 still links it. Opening the list, it surely ran and read its pull request,
 whether the 8 is its own or a later command's; in a failed `a && b`, `b` may
 never have run. Its `tool-failure` carries that read as `forgeReferences`. A
-`gh` command that names a repository on another GitHub host (`--repo
-HOST/OWNER/REPO`, `GH_REPO`, or `GH_HOST`) records nothing, because its number
-belongs to no repository Octant can place. The Claude runtime
+GitHub reference records the host the call names: an address
+`https://HOST/OWNER/REPO/pull/N` (or `/issues/N`) on any GitHub or GitHub
+Enterprise host, `--repo HOST/OWNER/REPO` or `GH_REPO`, or `GH_HOST` with a
+repository named without a host. A call that names no host (`gh pr create`,
+`gh pr merge 12`, `--repo OWNER/REPO`) records none, because `gh` chose it: the
+host reads such a reference as the thread's own repository when its owner and
+name are that repository's, and github.com otherwise, which is how every
+reference journaled before hosts were recorded reads. A reference with a host
+matches only that host. A bare number on another host (`GH_HOST` with no
+repository) records nothing, because it belongs to no repository Octant can
+place. Accepted limit: a command that names `OWNER/REPO` without a host, run
+where the same owner and name exist on github.com and on the Project's
+Enterprise host, is read as the thread's own repository. The Claude runtime
 reports a failed call without its exit status, so there that read records
 nothing. The Claude
 mapper keeps a shell, GitHub or Linear call's input until its result arrives

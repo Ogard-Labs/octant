@@ -1191,6 +1191,8 @@ export interface CodeLinkedIssuesPort {
 export interface CodeNavigationTouchedIssueSource {
   issuesFor(threadId: CodeThreadId): ReadonlyArray<ThreadTouchedIssue>;
   linearConnected(): boolean;
+  /** The host of the Project's repository; github.com when absent. */
+  repositoryHost?(projectId: CodeThread["projectId"]): string;
 }
 
 export interface CodeNavigationPullRequestSource {
@@ -2272,16 +2274,18 @@ export class CodeService {
     const source = this.#touchedIssues;
     if (source === undefined) return {};
     try {
+      const host = source.repositoryHost?.(thread.projectId) ?? "github.com";
       const own = thread.deliveryTarget.proposedBaseRepository.split("/");
       const ownRepository =
         own.length === 2 && own[0] !== undefined && own[1] !== undefined
-          ? [{ owner: own[0], name: own[1] }]
+          ? [{ host, owner: own[0], name: own[1] }]
           : [];
       const touchedIssues = composeThreadTouchedIssues({
         issues: source.issuesFor(thread.id),
         readableRepositories: [
           ...ownRepository,
           ...(pullRequests?.rows ?? []).map((row) => ({
+            host: source.repositoryHost?.(row.projectId) ?? "github.com",
             owner: row.repositoryOwner,
             name: row.repositoryName,
           })),
