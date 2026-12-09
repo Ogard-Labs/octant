@@ -18,19 +18,22 @@ export async function resolveThreadWorkingDirectory(
 }
 
 /**
- * As `resolveThreadWorkingDirectory`, for a root the host bound by its real
- * path. A bound root that no longer is its own real path (an agent removed
- * the folder and left a symbolic link in its place, or a folder above it was
- * swapped) is refused rather than followed, as the status-file seed refuses
- * it: following it would start the turn, with the folder's file and shell
- * tools, wherever the link points.
+ * As `resolveThreadWorkingDirectory`, for a root the host bound. A bound root
+ * that is itself a symbolic link is refused rather than followed: an agent
+ * can write inside its own folder, so it can remove the folder and leave a
+ * link to anywhere in its place, and following that would start the next turn,
+ * with the folder's file and shell tools, wherever the link points. A link the
+ * person left above the root (a moved folder of Projects) or a parent renamed
+ * by case only still resolves as before; an agent cannot replace a parent.
  */
 export async function resolveBoundThreadWorkingDirectory(
   boundRoot: string,
   relativeDirectory: ThreadWorkingDirectory,
 ): Promise<string> {
-  const real = await realpath(boundRoot).catch(() => undefined);
-  if (real !== boundRoot) throw new Error("Thread root is unavailable.");
+  const metadata = await lstat(boundRoot).catch(() => undefined);
+  if (metadata === undefined || metadata.isSymbolicLink()) {
+    throw new Error("Thread root is unavailable.");
+  }
   return resolveThreadWorkingDirectory(boundRoot, relativeDirectory);
 }
 

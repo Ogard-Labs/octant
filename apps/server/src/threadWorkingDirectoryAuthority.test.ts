@@ -1,4 +1,5 @@
 import { mkdir, mkdtemp, realpath, symlink, rename, rm } from "node:fs/promises";
+import { existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { decodeThreadWorkingDirectory } from "@octant/contracts";
@@ -25,6 +26,40 @@ describe("thread working-directory authority", () => {
       await expect(
         resolveBoundThreadWorkingDirectory(root, decodeThreadWorkingDirectory(".")),
       ).rejects.toThrow("unavailable");
+    } finally {
+      await rm(parent, { recursive: true, force: true });
+    }
+  });
+
+  it("still starts in a bound folder whose parent the person moved and left a link to", async () => {
+    const parent = await realpath(await mkdtemp(join(tmpdir(), "octant-bound-parent-")));
+    try {
+      await mkdir(join(parent, "external", "Projects", "plan"), { recursive: true });
+      await symlink(join(parent, "external", "Projects"), join(parent, "Projects"));
+      await expect(
+        resolveBoundThreadWorkingDirectory(
+          join(parent, "Projects", "plan"),
+          decodeThreadWorkingDirectory("."),
+        ),
+      ).resolves.toBe(join(parent, "external", "Projects", "plan"));
+    } finally {
+      await rm(parent, { recursive: true, force: true });
+    }
+  });
+
+  it("still starts in a bound folder whose parent was renamed by case only", async () => {
+    const parent = await realpath(await mkdtemp(join(tmpdir(), "octant-bound-case-")));
+    try {
+      await mkdir(join(parent, "projects", "plan"), { recursive: true });
+      // Only a filesystem that ignores case can find the old spelling.
+      if (!existsSync(join(parent, "PROJECTS"))) return;
+      await rename(join(parent, "projects"), join(parent, "Projects"));
+      await expect(
+        resolveBoundThreadWorkingDirectory(
+          join(parent, "projects", "plan"),
+          decodeThreadWorkingDirectory("."),
+        ),
+      ).resolves.toBeTypeOf("string");
     } finally {
       await rm(parent, { recursive: true, force: true });
     }

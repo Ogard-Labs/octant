@@ -32,7 +32,7 @@ import {
   type ProviderInstance,
   type WindowId,
 } from "@octant/contracts";
-import { resolveThreadWorkingDirectory } from "../threadWorkingDirectoryAuthority";
+import { resolveBoundThreadWorkingDirectory } from "../threadWorkingDirectoryAuthority";
 import { chatImageScopeAllowedForWindow } from "../image/imageScopeAuthority";
 import { principalIsDirectlyPaired, type ClientPrincipal } from "../clientPrincipal";
 import { assertReadableChatThread } from "../chat/chatService";
@@ -445,7 +445,7 @@ export function wireContext(deps: ContextDependencies) {
               acquire: {
                 instanceId: thread.providerInstanceId,
                 // The folder the session's turns ran in, inside the bound root.
-                projectRoot: await resolveThreadWorkingDirectory(
+                projectRoot: await resolveBoundThreadWorkingDirectory(
                   approvedWorkingFolderRoot(project, thread.workingFolderId) ?? "",
                   session.workingDirectory,
                 ),
