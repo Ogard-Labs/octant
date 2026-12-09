@@ -989,8 +989,12 @@ export class AgentPluginMcpSessionManager {
       }
       return { kind: "read", result, resultJson };
     } catch (error) {
+      // As for an app's tool call, a refused sign-in is marked for a refresh
+      // so the connection asks to be signed in again rather than reconnecting.
       if (error instanceof McpHttpStatusError && error.status === 401) {
+        const rejected = record.authentication?.rejected().catch(() => undefined);
         await this.invalidateAuthentication(record.extensionId, record.componentId);
+        await rejected;
         return refused("connector-not-connected");
       }
       // As for an app's tool call: a stopped read was cancelled alone, and
