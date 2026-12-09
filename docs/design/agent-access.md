@@ -242,7 +242,10 @@ on the host with `--local`. The existing network boundary in AA-11 applies.
   does not know when it reconciles a create retry; an app built before this
   event refuses that read. A
   Chat attempt repeats its answered questions on later rows, so each request
-  keeps one event ID and a stream or webhook delivers it once.
+  keeps one event ID and a stream or webhook delivers it once. An attempt that
+  ends drops its open question from the row that ends it, so the feed reads
+  the thread's previous 64 Chat rows for the question the attempt last waited
+  on; a waiting attempt writes nothing, so its waiting row sits just before.
 - `thread.pull_request_wake` is published only for a wake that started the
   thread; a refused or unmarked wake started nothing and emits nothing. It carries the repository (`owner/name`), number,
   the distinct watch signal kinds and a one-sentence summary Octant writes

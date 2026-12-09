@@ -181,7 +181,7 @@ export function milestoneCursorKey(path: string): () => Buffer {
   };
 }
 
-type MilestoneJournal = Pick<Journal, "headSequence" | "replay"> & {
+type MilestoneJournal = Pick<Journal, "headSequence" | "replay" | "replayAggregate"> & {
   readonly subscribeCommitted: (wake: () => void) => () => void;
 };
 
@@ -264,7 +264,9 @@ export class AgentMilestoneEvents {
     for (const row of this.#journal.replay(
       decodeReplay({ afterSequence: after, limit: SCAN_LIMIT }),
     )) {
-      const events = milestonesOf(filter, row).filter((event) => !delivered.has(event.eventId));
+      const events = milestonesOf(filter, row, this.#earlier).filter(
+        (event) => !delivered.has(event.eventId),
+      );
       if (entries.length > 0 && entries.length + events.length > maxEvents) break;
       events.forEach((event, index) => {
         remember(delivered, event.eventId);
@@ -281,6 +283,20 @@ export class AgentMilestoneEvents {
     }
     return { entries, sequence, hasMore: sequence < head, truncated: false };
   }
+
+  /** The rows of `row`'s aggregate just before it, oldest first. */
+  readonly #earlier: EarlierRows = (row) => {
+    const before = Number(row.aggregateVersion) - 1;
+    const count = Math.min(before, CHAT_QUESTION_LOOKBACK);
+    return count < 1
+      ? []
+      : this.#journal.replayAggregate({
+          aggregateType: row.aggregateType,
+          aggregateId: row.aggregateId,
+          afterVersion: before - count,
+          limit: count,
+        });
+  };
 
   onCommit(wake: () => void): () => void {
     return this.#journal.subscribeCommitted(wake);
@@ -315,11 +331,24 @@ interface Fact {
   readonly data: JsonObject;
 }
 
-function milestonesOf(filter: MilestoneFilter, row: EventEnvelope): ReadonlyArray<Milestone> {
+/**
+ * A Chat attempt that ends while it asks drops its question from the row that
+ * ends it, so that row's own aggregate is read back this far for the question
+ * the attempt was waiting on. While an attempt waits it writes nothing, so its
+ * waiting row sits just before the row that ends it.
+ */
+const CHAT_QUESTION_LOOKBACK = 64;
+type EarlierRows = (row: EventEnvelope) => ReadonlyArray<EventEnvelope>;
+
+function milestonesOf(
+  filter: MilestoneFilter,
+  row: EventEnvelope,
+  earlier: EarlierRows,
+): ReadonlyArray<Milestone> {
   const wanted = (name: FactName) =>
     filter.name === SEVERAL ? (filter.types?.includes(name) ?? true) : filter.name === name;
   const milestones: Array<Milestone> = [];
-  for (const fact of factsOf(row)) {
+  for (const fact of factsOf(row, earlier)) {
     if (!wanted(fact.name)) continue;
     if (filter.threadIds !== undefined && !filter.threadIds.includes(fact.threadId)) continue;
     if (!filter.readable(fact.threadId)) continue;
@@ -343,7 +372,7 @@ function milestonesOf(filter: MilestoneFilter, row: EventEnvelope): ReadonlyArra
   return milestones;
 }
 
-function factsOf(row: EventEnvelope): ReadonlyArray<Fact> {
+function factsOf(row: EventEnvelope, earlier: EarlierRows): ReadonlyArray<Fact> {
   const facts: Array<Fact> = [];
   const notified = threadNotificationFactOf(row);
   if (notified !== undefined) {
@@ -367,7 +396,7 @@ function factsOf(row: EventEnvelope): ReadonlyArray<Fact> {
       });
     }
   }
-  facts.push(...stoppedAndResolvedOf(row), ...wakeOf(row));
+  facts.push(...stoppedAndResolvedOf(row, earlier), ...wakeOf(row));
   return facts;
 }
 
@@ -413,7 +442,10 @@ const CodeOperation = Schema.Struct({
     }),
   ]),
 });
-const HarnessSettled = Schema.Struct({ id: Id });
+// The harness journals a settled ask under its own id field, not the `id` its
+// asked row carries.
+const HarnessApprovalSettled = Schema.Struct({ approvalId: Id });
+const HarnessQuestionSettled = Schema.Struct({ questionId: Id });
 const WatchSignalKind = Schema.Literals(
   Object.keys(WAKE_SIGNALS) as [WakeSignal, ...ReadonlyArray<WakeSignal>],
 );
@@ -462,7 +494,7 @@ function resolved(threadId: string, requestId: string, kind: "question" | "appro
 }
 
 /** A stopped turn and the asks that stopped waiting, from the rows that record them. */
-function stoppedAndResolvedOf(row: EventEnvelope): ReadonlyArray<Fact> {
+function stoppedAndResolvedOf(row: EventEnvelope, earlier: EarlierRows): ReadonlyArray<Fact> {
   switch (row.eventName) {
     case "chat.attempt-updated@1": {
       const attempt = read(ChatAttempt, row.payload)?.attempt;
@@ -471,8 +503,9 @@ function stoppedAndResolvedOf(row: EventEnvelope): ReadonlyArray<Fact> {
         resolved(attempt.threadId, question.requestId, "question"),
       );
       // An attempt that ends while it still asks leaves the question unanswered.
-      if (attempt.outcome !== "waiting" && attempt.pendingQuestion !== undefined) {
-        facts.push(resolved(attempt.threadId, attempt.pendingQuestion.requestId, "question"));
+      if (CHAT_ENDED.includes(attempt.outcome)) {
+        const left = questionLeftOpen(attempt.id, earlier(row));
+        if (left !== undefined) facts.push(resolved(attempt.threadId, left, "question"));
       }
       if (attempt.outcome === "interrupted" || attempt.outcome === "cancelled") {
         facts.push(
@@ -520,22 +553,37 @@ function stoppedAndResolvedOf(row: EventEnvelope): ReadonlyArray<Fact> {
         : [resolved(frame.threadId, frame.event.approvalId, "approval")];
     }
     // The harness session aggregate is keyed by its thread.
-    case "native-harness-approval-settled@1":
-    case "native-harness-question-settled@1": {
-      const settled = read(HarnessSettled, row.payload);
+    case "native-harness-approval-settled@1": {
+      const settled = read(HarnessApprovalSettled, row.payload);
       return settled === undefined
         ? []
-        : [
-            resolved(
-              row.aggregateId,
-              settled.id,
-              row.eventName === "native-harness-approval-settled@1" ? "approval" : "question",
-            ),
-          ];
+        : [resolved(row.aggregateId, settled.approvalId, "approval")];
+    }
+    case "native-harness-question-settled@1": {
+      const settled = read(HarnessQuestionSettled, row.payload);
+      return settled === undefined
+        ? []
+        : [resolved(row.aggregateId, settled.questionId, "question")];
     }
     default:
       return [];
   }
+}
+
+const CHAT_ENDED: ReadonlyArray<string> = ["completed", "failed", "cancelled", "interrupted"];
+
+/** The question an attempt's newest earlier row still waited on, if any. */
+function questionLeftOpen(
+  attemptId: string,
+  rows: ReadonlyArray<EventEnvelope>,
+): string | undefined {
+  for (let index = rows.length - 1; index >= 0; index -= 1) {
+    const row = rows[index];
+    if (row?.eventName !== "chat.attempt-updated@1") continue;
+    const attempt = read(ChatAttempt, row.payload)?.attempt;
+    if (attempt?.id === attemptId) return attempt.pendingQuestion?.requestId;
+  }
+  return undefined;
 }
 
 /** A pull request watch's wake, or a wake-up that waited for a merge. */

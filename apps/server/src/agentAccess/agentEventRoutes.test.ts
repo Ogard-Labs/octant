@@ -1,8 +1,28 @@
 import { createHmac, randomUUID } from "node:crypto";
-import { EventEnvelope } from "@octant/contracts";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import {
+  EventActor,
+  EventEnvelope,
+  decodeChatAttempt,
+  decodeNativeHarnessApproval,
+  decodeNativeHarnessQuestion,
+  decodeNativeHarnessSlotCandidate,
+  type ChatAttempt,
+} from "@octant/contracts";
+import { answerChatTurnQuestion, transitionChatAttempt } from "@octant/domain/chat-policy";
 import { Schema } from "effect";
 import { describe, expect, it } from "vitest";
+import { registerNativeHarnessEvents } from "../harness/nativeHarnessEvents";
+import { NativeHarnessSessionStore } from "../harness/nativeHarnessSessionStore";
 import { nodeServe } from "../nodeServe";
+import { AggregateHeadsProjection } from "../persistence/aggregateHeadsProjection";
+import { EventRegistry } from "../persistence/eventRegistry";
+import { Journal } from "../persistence/journal";
+import { applyMigrations, MIGRATIONS } from "../persistence/migrations";
+import { ProjectionRegistry } from "../persistence/projection";
+import { openSqlite } from "../persistence/sqlitePort";
 import { AgentEventRoutes, type AgentEventAccess } from "./agentEventRoutes";
 import { AgentEventWebhooks, webhookOrigins } from "./agentEventWebhooks";
 import { AGENT_EVENTS_VERSION, AgentMilestoneEvents } from "./agentMilestoneEvents";
@@ -17,6 +37,25 @@ const callback = "https://receiver.example/updates";
 const key = Buffer.alloc(32, 3);
 const secret = "whsec_" + key.toString("base64");
 const decode = Schema.decodeUnknownSync(EventEnvelope);
+
+/** A Chat attempt as the turn runner starts one, on the test's thread. */
+function chatAttempt(): ChatAttempt {
+  const at = new Date(time).toISOString();
+  return decodeChatAttempt({
+    id: randomUUID(),
+    turnId: randomUUID(),
+    threadId,
+    providerInstanceId: randomUUID(),
+    providerSessionId: randomUUID(),
+    modelId: "model",
+    contextManifestId: randomUUID(),
+    outcome: "streaming",
+    responseRefs: [],
+    citationIds: [],
+    createdAt: at,
+    updatedAt: at,
+  });
+}
 
 function setup(
   options: { readonly legacy?: boolean; readonly webhook?: boolean; readonly echo?: boolean } = {},
@@ -37,6 +76,20 @@ function setup(
       readonly afterSequence: number;
       readonly limit: number;
     }) => rows.slice(afterSequence, afterSequence + limit),
+    replayAggregate: (cursor: {
+      readonly aggregateType: string;
+      readonly aggregateId: string;
+      readonly afterVersion: number;
+      readonly limit: number;
+    }) =>
+      rows
+        .filter(
+          (row) =>
+            row.aggregateType === cursor.aggregateType &&
+            row.aggregateId === cursor.aggregateId &&
+            row.aggregateVersion > cursor.afterVersion,
+        )
+        .slice(0, cursor.limit),
     subscribeCommitted: (wake: () => void) => {
       listeners.add(wake);
       return () => {
@@ -84,7 +137,9 @@ function setup(
         globalSequence: sequence,
         aggregateType,
         aggregateId: thread,
-        aggregateVersion: sequence,
+        aggregateVersion:
+          rows.filter((row) => row.aggregateType === aggregateType && row.aggregateId === thread)
+            .length + 1,
         eventName,
         eventVersion: 1,
         hostId: "local",
@@ -590,13 +645,81 @@ describe("Octant MCP Events: stopped turns, settled asks and pull request wakes"
         approvalId: "code-approval",
         decision: "approved",
       });
-      host.append(threadId, "native-harness-question-settled@1", { id: "harness-question" });
     });
     expect(events.map((event) => event.data)).toEqual([
       { threadId, requestId: "work-request", kind: "approval" },
       { threadId, requestId: "code-approval", kind: "approval" },
-      { threadId, requestId: "harness-question", kind: "question" },
     ]);
+  });
+
+  it("publishes resolved input for a harness approval and question the session store settles, each once", () => {
+    const directory = mkdtempSync(join(tmpdir(), "octant-agent-events-"));
+    try {
+      const at = new Date(time).toISOString();
+      const connection = openSqlite(join(directory, "events.sqlite3"));
+      applyMigrations(connection, MIGRATIONS, () => at);
+      const journal = new Journal({
+        connection,
+        registry: registerNativeHarnessEvents(new EventRegistry()),
+        projections: new ProjectionRegistry().register(new AggregateHeadsProjection()),
+        clock: () => at,
+      });
+      const sessions = new NativeHarnessSessionStore({
+        journal,
+        uuid: randomUUID,
+        actor: Schema.decodeUnknownSync(EventActor)({ kind: "local-user", actorId: randomUUID() }),
+        clock: () => at,
+      });
+      sessions.ensure({
+        threadId,
+        mode: "code",
+        leadSlotId: "default" as never,
+        lead: decodeNativeHarnessSlotCandidate({
+          hostId: randomUUID(),
+          providerInstanceId: randomUUID(),
+          modelId: "frontier-large",
+        }),
+      });
+      const approvalId = randomUUID();
+      const questionId = randomUUID();
+      sessions.askApproval(
+        threadId,
+        decodeNativeHarnessApproval({
+          id: approvalId,
+          toolName: "write",
+          summary: "write: summary.md",
+          approvalClass: "file-writes",
+          status: "pending",
+          askedAt: at,
+        }),
+      );
+      sessions.askQuestion(
+        threadId,
+        decodeNativeHarnessQuestion({
+          id: questionId,
+          prompt: "Which branch?",
+          options: [],
+          status: "pending",
+          askedAt: at,
+        }),
+      );
+      sessions.settleApproval(threadId, approvalId as never, { status: "denied" });
+      sessions.settleQuestion(threadId, questionId as never, { status: "cancelled" });
+
+      const feed = new AgentMilestoneEvents(journal, () => key);
+      const { entries } = feed.batch(
+        { grantId, name: "thread.input_resolved", readable: () => true },
+        0,
+        100,
+      );
+      expect(entries.map((entry) => entry.event.data)).toEqual([
+        { threadId, requestId: approvalId, kind: "approval" },
+        { threadId, requestId: questionId, kind: "question" },
+      ]);
+      connection.close();
+    } finally {
+      rmSync(directory, { recursive: true, force: true });
+    }
   });
 
   it("publishes resolved input for an answered Chat question, a Chat question its attempt left unanswered and a settled Code provider question, once each", async () => {
@@ -605,22 +728,26 @@ describe("Octant MCP Events: stopped turns, settled asks and pull request wakes"
     const reader = response.body?.getReader();
     if (reader === undefined) throw new Error("Expected an event stream");
     expect(await frame(reader)).toMatchObject({ method: "notifications/events/active" });
-    const answered = {
+    // The rows a Chat turn really writes: it parks on a question, the person
+    // answers, it parks on a second one, and it is cancelled while it waits.
+    const updatedAt = new Date(time).toISOString() as ChatAttempt["updatedAt"];
+    const park = (attempt: ChatAttempt, requestId: string): ChatAttempt =>
+      decodeChatAttempt({
+        ...transitionChatAttempt(attempt, { outcome: "waiting", updatedAt }),
+        pendingQuestion: { requestId, prompt: "Which?", options: [] },
+      });
+    const asked = park(chatAttempt(), "answered-question");
+    const answered = answerChatTurnQuestion(asked, {
+      turnId: asked.turnId,
+      attemptId: asked.id,
       requestId: "answered-question",
-      prompt: "Which?",
-      options: [],
       answer: "A",
-      answeredAt: new Date(time).toISOString(),
-    };
-    const attempt = { id: randomUUID(), turnId: randomUUID() };
-    host.recordChat({ ...attempt, outcome: "running", answeredQuestions: [answered] });
-    host.recordChat({ ...attempt, outcome: "running", answeredQuestions: [answered] });
-    host.recordChat({
-      ...attempt,
-      outcome: "cancelled",
-      answeredQuestions: [answered],
-      pendingQuestion: { requestId: "left-question", prompt: "And?" },
+      answeredAt: updatedAt,
     });
+    const waiting = park(answered, "left-question");
+    const cancelled = transitionChatAttempt(waiting, { outcome: "cancelled", updatedAt });
+    expect(cancelled.pendingQuestion).toBeUndefined();
+    for (const attempt of [asked, answered, waiting, cancelled]) host.recordChat(attempt);
     operation(host, threadId, {
       kind: "input-settled",
       ask: "question",
