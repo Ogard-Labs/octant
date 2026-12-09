@@ -152,7 +152,7 @@ export function RailAccount(props: RailAccountProps) {
     >
       <span aria-hidden="true" className="sidebar-rail__face rail-account__face">
         {line === undefined ? null : <RailUsage line={line} />}
-        <UserAvatar profile={props.profile} size={20} />
+        <UserAvatar profile={props.profile} size={24} />
       </span>
     </OctantMenuTrigger>
   );
@@ -212,7 +212,7 @@ function RailUsageButton(props: {
       variant="rail"
     >
       <span aria-hidden="true" className="sidebar-rail__face">
-        <ChartNoAxesColumn size={20} weight="regular" />
+        <ChartNoAxesColumn size={24} weight="regular" />
       </span>
     </OctantButton>
   );

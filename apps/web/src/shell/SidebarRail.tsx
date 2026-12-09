@@ -289,7 +289,7 @@ export function SidebarRail(props: SidebarRailProps) {
 }
 
 /** A mode's glyph at the rail's size: the conversation mark for Work, as the window's switch draws it. */
-const RAIL_MODE_ICONS: Readonly<Record<VisibleMode, IconComponent<20>>> = {
+const RAIL_MODE_ICONS: Readonly<Record<VisibleMode, IconComponent<24>>> = {
   work: MessageSquare,
   code: Code,
 };
@@ -338,7 +338,7 @@ function RailDivider() {
  */
 function RailButton(props: {
   readonly label: string;
-  readonly icon?: IconComponent<20>;
+  readonly icon?: IconComponent<24>;
   readonly badge?: number;
   readonly active?: boolean;
   /** For a control that opens and closes a panel: whether it is open. */
@@ -371,12 +371,12 @@ function RailButton(props: {
         variant="rail"
       >
         <span aria-hidden="true" className="sidebar-rail__face">
-          {/* Rail glyphs are the family's 20px drawings, shown 1:1 in the
-              32px face: Regular at rest, Filled for the current or open
+          {/* Rail glyphs are the family's 24px drawings, shown 1:1 in the
+              36px face: Regular at rest, Filled for the current or open
               destination, so the place you are on reads as a solid shape. */}
           {Icon === undefined ? null : (
             <Icon
-              size={20}
+              size={24}
               weight={props.active === true || props.expanded === true ? "fill" : "regular"}
             />
           )}

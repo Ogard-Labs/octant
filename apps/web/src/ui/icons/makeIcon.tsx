@@ -8,14 +8,14 @@ import {
 
 /**
  * The sizes an icon is drawn at. The family draws each glyph separately at
- * each of these, all on one 1px line, so a drawing is only ever shown at its
- * own size: a 16px drawing shown at 14px gets a 0.875px line and reads soft.
- * The family's 24px drawings are not among them: their 1.5px line stood
- * heavier than every glyph beside them, and the rail now draws 20 (maintainer
- * decision, 2026-12-09). The few drawings in ./fittedDrawings are the
- * exception, for sizes the family lacks.
+ * each of these (a 1px line at 12, 16 and 20, a 1.5px line at 24), so a
+ * drawing is only ever shown at its own size: a 16px drawing shown at 14px
+ * gets a 0.875px line and reads soft. 24 is the rail's alone: its
+ * destinations draw the heavier drawing in their 36px faces, and every other
+ * control draws 16 (maintainer decision, 2026-12-09). The few drawings in
+ * ./fittedDrawings are the exception, for sizes the family lacks.
  */
-export type IconSize = 12 | 16 | 20;
+export type IconSize = 12 | 16 | 20 | 24;
 
 /**
  * `"fill"` draws the Filled drawing of the asked size where the icon has one
@@ -56,8 +56,8 @@ export type IconProps<S extends IconSize = IconSize> = Omit<
  * An icon that accepts `size` from `S`. The parameter names the sizes a caller
  * needs, so an icon drawn at more sizes fits wherever fewer are asked for:
  * `IconComponent` (16, what every control draws) is the common currency,
- * `IconComponent<20>` is what the rail and a standalone mark ask for, and
- * `IconComponent<12>` a small mark.
+ * `IconComponent<24>` is what the rail asks for, `IconComponent<20>` a
+ * standalone mark, and `IconComponent<12>` a small mark.
  */
 export type IconComponent<S extends IconSize = 16> = ((
   props: IconProps<S> & RefAttributes<SVGSVGElement>,
@@ -77,7 +77,7 @@ export function iconRegistration(icon: object): IconRegistration | undefined {
   return registrations.get(icon);
 }
 
-const SIZES: ReadonlyArray<IconSize> = [12, 16, 20];
+const SIZES: ReadonlyArray<IconSize> = [12, 16, 20, 24];
 
 function drawingTable<S extends IconSize>(
   drawings: Partial<IconDrawings<S>> | undefined,

@@ -3,8 +3,8 @@
    `--rail-usage-hue`; a provider with none keeps the meta ink, so its healthy
    plan is as quiet as the rail's icons. Only a reached limit takes the warning
    ink, on the track, whatever the provider. The ring is
-   28px in the 32px face: its 2px stroke ends 2px inside the face and stands
-   2px clear of the 20px avatar, which keeps its own size. */
+   32px in the 36px face: its 2px stroke ends 2px inside the face and stands
+   2px clear of the 24px avatar, which keeps its own size. */
 .rail-usage-ring__frame {
   position: absolute;
   inset: 0;
@@ -15,8 +15,8 @@
 }
 
 .rail-usage-ring {
-  width: 28px;
-  height: 28px;
+  width: 32px;
+  height: 32px;
   fill: none;
   stroke-width: 2;
   transform: rotate(-90deg);

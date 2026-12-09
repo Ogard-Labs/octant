@@ -143,7 +143,7 @@ export function SidebarNavigation(props: SidebarNavigationProps) {
  */
 export function navigationIcon(
   id: SidebarNavigationDescriptorId,
-): IconComponent<16 | 20> | undefined {
+): IconComponent<16 | 24> | undefined {
   switch (id) {
     case "new-chat":
     case "new-code-thread":

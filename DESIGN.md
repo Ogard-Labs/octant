@@ -893,30 +893,37 @@ its `display: inline` would beat the app's layered `svg { display: block }`
 (maintainer decision, 2026-12-07, replacing the 2026-11-17 decision for Lucide).
 
 The family draws each glyph separately at each size, with a 1px line at 12, 16
-and 20, so a drawing is **never scaled**: a 16px drawing shown at 14px gets a
-0.875px line and reads soft. The family's 24px drawings stand on a 1.5px line
-and are not registered: the whole app is on the one 1px line (maintainer
+and 20 and a 1.5px line at 24, so a drawing is **never scaled**: a 16px drawing
+shown at 14px gets a 0.875px line and reads soft. The 24px drawings are the
+icon rail's alone, and only the rail's glyphs register one (maintainer
 decision, 2026-12-09). An icon is asked for only at a size it is registered
 at, and asking for another is a type error, not a fallback. No CSS rule gives an icon a width other than its own; a recipe sizes
 only an `svg` that carries no width of its own. The fitted drawings below are
 the one exception.
 
-| Size | Token           | Where                                                                                                                                                          |
-| ---- | --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 12   | `--oct-icon-xs` | A mark the family draws at 12: a tick in a small filled mark, a chip's or meta line's mark                                                                     |
-| 16   | `--oct-icon-md` | The default and every control: a header or toolbar control on its 28px face, the window's controls, the list's head, rows, menus, buttons, chips               |
-| 20   | `--oct-icon-lg` | The rail's destinations alone among controls, rendered 1:1 in a 32px face; a standalone mark that is not pressed (an empty state's, a dialog or page header's) |
+| Size | Token           | Where                                                                                                                                                           |
+| ---- | --------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 12   | `--oct-icon-xs` | A mark the family draws at 12: a tick in a small filled mark, a chip's or meta line's mark                                                                      |
+| 16   | `--oct-icon-md` | The default and every control but the rail's: a header or toolbar control on its 28px face, the window's controls, the list's head, rows, menus, buttons, chips |
+| 20   | `--oct-icon-lg` | A standalone mark that is not pressed (an empty state's, a dialog or page header's), and a Canvas's Open to the side                                            |
+| 24   | none            | The icon rail's controls alone, rendered 1:1 in a 36px face; the drawing carries its own width, so no token sizes it                                            |
 
 Faces did not change with the glyphs: a header control is still a 28px face
 and only its drawing went from 20 to 16, so nothing got harder to press. The
 maintainer compared the rail and headers with a reference at the same scale:
-the rail's 44px pitch matched, but the 24px drawings filled more of each cell
-(about 20px of ink on a 1.5px line against about 16px near 1.2px), and the
-headers drew the 20px class where the reference drew the 16px one. One size
-down gave the air back (maintainer decision, 2026-12-09). Where the family
-draws a control's glyph at no size under 20 (the bottom panel's toggles, Show
-side panel and a Canvas's Open to the side), that control draws 20, and Hide
-side panel draws 20 with it so the toggle's two states match. A 20px-high control holds a 12px
+the headers drew the 20px class where the reference drew the 16px one, and one
+size down gave the air back (maintainer decision, 2026-12-09). The rail went
+one size down with them that morning, to 20px drawings in 32px faces, and came
+back that afternoon after the maintainer compared four candidates at real size
+and asked for bigger, heavier glyphs with the current place fully filled: the
+rail draws the family's 24px drawings in 36px faces, and the current place
+draws Filled (maintainer decision, 2026-12-09). The two panel toggles draw the
+family's nearest 16px drawings, the two-row layout for the bottom panel and the
+right panel for the side one, in both states: the pressed face and the
+control's name say whether the panel is shown (maintainer decision,
+2026-12-09; until then they drew the panel's opening and closing edges at 20,
+the only size the family draws those at, heavier than the 16px glyphs beside
+them). A Canvas's Open to the side still draws its 20px edge. A 20px-high control holds a 12px
 mark only when the glyph is drawn at 12; otherwise it holds the 16px drawing. `--oct-icon-sm` (14) is not an icon step:
 it is the box of a checkbox and the ask cards' check and radio marks, drawn in CSS.
 
@@ -928,14 +935,15 @@ The family is filled paths, not strokes, so a call site never passes
 `strokeWidth`, `stroke` or `fill`, and a `fill: none` rule on an icon would
 hide it.
 
-**Fitted drawings.** Three glyphs have no drawing in the family at a size a
+**Fitted drawings.** Four glyphs have no drawing in the family at a size a
 surface needs. There the family's nearest drawing is fitted to the box, in
 `ui/icons/fittedDrawings.tsx`: the terminal at 16 (the family draws it at 20
-only), the key at 12 for the sign-in card's kind mark (16 and up only), and
-the power mark at 16 for a menu row (20 and up only). The pull request fitted
-to 24 for the rail left with the 24px step: the family draws it at 20. A fitted
-drawing's line is a little off its neighbours' (0.75px to 0.8px beside their 1px),
-which reads closer to the family than a drawing made by hand did: five such
+only), the key at 12 for the sign-in card's kind mark (16 and up only), the
+power mark at 16 for a menu row (20 and up only), and the pull request at 24
+for the rail (16 and 20 only). The first three draw a line a little off their
+neighbours' (0.75px to 0.8px beside their 1px). The pull request's 1px line
+would be 1.2px at 24, so a 0.25-unit stroke of the current colour round its
+shapes brings it to the 1.5px of the rail's other glyphs. Either reads closer to the family than a drawing made by hand did: five such
 drawings stood here first and looked foreign beside the family's (maintainer
 decision, 2026-12-08). A new fitted drawing is a design decision, and the
 icon contract test names each one. Nothing is drawn by hand: a meaning the
@@ -1386,10 +1394,12 @@ thread header (maintainer decision, 2026-12-06). A draft's header ends with
 Environment alone, since a draft has no panels
 (see [Start screen: New thread](docs/design/start-screen.md#new-thread)). They
 are the shell's 28px icon buttons with tooltips (Environment draws a 16px glyph
-and the panel toggles their 20px ones, [Icons](#icons)), 4px
+and so do the panel toggles, [Icons](#icons)), 4px
 apart, ending 8px before the bar's end, and they keep their width while the
 title gives way (see [Workspace: Tool lifecycles](docs/design/workspace.md#tool-lifecycles)).
-A panel toggle's glyph shows the panel's edge, closed or open. Until 2026-12-05 a
+A panel toggle draws one glyph whether its panel is shown or hidden (two rows
+for the bottom panel, the right panel for the side one); its pressed face and
+its name say which (maintainer decision, 2026-12-09). Until 2026-12-05 a
 tray of tool buttons stood at the corner, with More window actions beside it in a
 narrow window, and every header on the top row ended before its measured width;
 the tools now open from the side panel's + (and from the empty side panel's own
@@ -1413,33 +1423,33 @@ by its empty run too. Test the row's controls in the packaged app.
 **Icon rail.** `--oct-rail-w`, 52px, from y 34 to the window's bottom edge, with no
 fill and no outer line. While the list stands beside it, one 1px hairline
 (`--oct-border-faint`) parts the two, unbroken from the window's top edge to its
-bottom edge (maintainer decision, 2026-12-07; it started under the window row). Its painted faces are 32px (`--oct-rail-face-h`) squircles (`--oct-radius-md`) with
-20px glyphs rendered 1:1 in `--oct-fg-2`, each on a 36px button that takes the press, 8px apart (the button's `rail` variant), so the first button
-stands at y 38, one destination is 44px from the next and every button has 8px lateral clearance inside the 52px rail (maintainer decisions, 2026-12-07 and 2026-12-09: the face was 36px round a 24px glyph until the rail went one size down). A divider is a 16px rule centred in an 8px box, which keeps every face under
+bottom edge (maintainer decision, 2026-12-07; it started under the window row). Its faces are 36px (`--oct-rail-face-h`) squircles (`--oct-radius-md`) with
+the family's 24px glyphs rendered 1:1 in `--oct-fg-2`, 8px apart (the button's `rail` variant, which is its face), so the first face
+stands at y 38, one destination is 44px from the next and every face has 8px lateral clearance inside the 52px rail (maintainer decisions, 2026-12-07 and 2026-12-09: the rail went to 20px glyphs in 32px faces on the morning of 2026-12-09 and came back to 24 in 36 that afternoon, after the maintainer compared them at real size). A divider is a 16px rule centred in an 8px box, which keeps every face under
 it on the same grid. The current face takes
 `--oct-wash-selected`, a subtle inset hairline (`--oct-border-faint`), strong ink and the glyph's Filled drawing (`weight="fill"`), while the pointed-at face takes `--oct-wash-hover` and strong ink.
-A control whose menu is open keeps the active face treatment. A count is a 12px badge (14px over the 24px glyphs)
+A control whose menu is open keeps the active face treatment. A count is a 14px badge
 tucked inside the face's top right (`top: 0; right: 0`) with a 2px ring of the ground round it, leaving generous margin inside the rail's right edge. It is
 neutral in every style: `--oct-fill-1` on the ground with the digits in the
 strong ink, as a count is in the list (maintainer decision, 2026-12-07). Where
 the rail stands in both sidebar states and the Mode switcher is Buttons, it is
-headed by the mode switch, first in the rail and above Home: a tray 36px wide
+headed by the mode switch, first in the rail and above Home: a tray 40px wide
 on `--octant-well` at `--oct-radius-md`, its faces that corner less 2px, holding one rail
-button per mode (Work: the conversation glyph; Code: the code glyph) whose faces
-stand on the places' column, so the tray is 72px tall at x 8, y 38 in both
-states (measured in a 1600px window, 2026-12-09). The chosen face takes
+button per mode (Work: the conversation glyph; Code: the code glyph, each the
+24px drawing) whose 36px faces stand on the places' column, each 2px inside the
+tray, so the tray is 80px tall at x 6, y 38 in both states. The chosen face takes
 `--oct-fill-2` and no hairline, as a segment of the window's tray does: drawn
 bare among the places, the chosen mode read as a second current place. The
 rail's places change with the mode, so the switch heads the column it changes
 (maintainer decision, 2026-12-09). With fewer than two modes on there is no
 tray. The foot is Navigator over a divider, then the person's
-account face, a round 32px face holding their 20px avatar. Plan usage shows
+account face, a round 36px face holding their 24px avatar. Plan usage shows
 there as the person chooses in Settings › Sidebar › Plan usage (maintainer
 request, 2026-12-09): one usage ring round the avatar, the default (maintainer
 decision, 2026-12-07); a Usage button above the face, a rail button with the
-20px bar-chart glyph that opens Settings › Usage and on hover or focus shows a
+24px bar-chart glyph that opens Settings › Usage and on hover or focus shows a
 card of every account with a reading; or neither. The ring is
-28px, a 2px arc whose outer edge is 2px inside the face and whose inner edge
+32px, a 2px arc whose outer edge is 2px inside the face and whose inner edge
 stands 2px clear of the avatar, so neither is scaled: the arc in the provider's
 hue, or for a provider with none (and under Mono) ink 50%, the strong ink close
 to a limit, on an ink 12% track; an empty track in the warning ink once

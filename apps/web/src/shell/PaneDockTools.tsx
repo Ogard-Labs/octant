@@ -3,7 +3,7 @@ import type { OctantMode } from "@octant/contracts/modes";
 import { createContext, useContext, useMemo, useRef } from "react";
 import { useActionShortcut } from "../keybindings/useActionShortcut";
 import { OctantTooltip } from "../ui/base/OctantTooltip";
-import { PanelBottomClose, PanelBottomOpen, PanelRightClose, PanelRightOpen } from "../ui/icons";
+import { PanelRight, Rows2 } from "../ui/icons";
 import { EnvironmentToolButton } from "./DockToolButtons";
 import { isDockToolLaunchable, type DockToolCapabilities } from "./dockToolAvailability";
 import { DOCK_TOOL_BUTTON_ORDER, type DockToolButtonsModel } from "./dockToolButtonsModel";
@@ -131,9 +131,11 @@ function PanelToggleButtons(props: {
             aria-expanded={props.bottomShown}
             className="window-chrome__button"
             data-panel-toggle="bottom"
-            icon={props.bottomShown ? PanelBottomClose : PanelBottomOpen}
-            // The family draws the bottom panel's edge at 20 alone.
-            iconSize={20}
+            // One drawing in both states, the family's 16px one: the pressed
+            // face and the name say whether the panel is shown. The family
+            // draws the bottom panel's open and closed edges at 20 alone, and
+            // they stood heavier than the 16px glyphs beside them.
+            icon={Rows2}
             label={bottomLabel}
             onClick={(event) => props.onToggle("bottom", event.currentTarget)}
             title=""
@@ -148,10 +150,8 @@ function PanelToggleButtons(props: {
           className="window-chrome__button"
           data-dock-opener="true"
           data-panel-toggle="side"
-          icon={props.sideShown ? PanelRightClose : PanelRightOpen}
-          // The family draws the open side panel's edge at 20 alone, and the
-          // two states keep one size.
-          iconSize={20}
+          // One 16px drawing in both states, as the bottom panel's toggle.
+          icon={PanelRight}
           label={sideLabel}
           onClick={(event) => props.onToggle("side", event.currentTarget)}
           // The tooltip names the button; a native title would say it twice.

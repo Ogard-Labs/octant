@@ -2102,7 +2102,10 @@ trailing edge of the side panel's top bar, keeping both panel controls at the
 window's top-right corner while Environment stays anchored to the thread header
 (maintainer decision, 2026-12-06). Each is the shell's
 icon button with a tooltip; the panel toggles carry `aria-expanded` and the side
-one `aria-controls` the panel. Hiding a panel closes nothing: it keeps its tabs,
+one `aria-controls` the panel. Each toggle draws one glyph whether its panel is
+shown or hidden, the family's 16px two-row layout for the bottom panel and its
+16px right panel for the side one; the pressed face and the name say which
+(maintainer decision, 2026-12-09). Hiding a panel closes nothing: it keeps its tabs,
 the tab in front and any split, and showing it brings back the same panel. The
 side panel's visibility is the window's, so it holds across threads, and
 `Mod+Shift+B` (`toggle-side-panel`, see
@@ -3477,11 +3480,9 @@ offers the same entries on its own context menu (the Terminal's); there they
 stay on that menu and in the command palette. Any other tool keeps its bar for
 the menu (a turn's Review keeps its More review actions). Every control in a header on the
 sheet (a pane's close, a tile bar's actions, the Browser's and the find row's
-buttons, the side panel's +) is a 28px ghost icon button with a 16px glyph
-(maintainer decision, 2026-12-09; the bottom panel's toggles, Show side panel
-and a Canvas's Open to the side draw 20, the only size the family draws their
-glyphs at under 28, and Hide side panel draws 20 so the toggle's two states
-match). The
+buttons, the side panel's +, the panel toggles) is a 28px ghost icon button
+with a 16px glyph (maintainer decision, 2026-12-09; a Canvas's Open to the side
+draws 20, the only size the family draws its glyph at under 28). The
 pane's environment mark is drawn whole or not at all: where the header is too
 narrow for it, it is hidden rather than cut.
 
@@ -4077,8 +4078,8 @@ change with the mode (Code adds Issues, Pull requests and Linear), so the switch
 heads the column it changes, and the window's row keeps only window controls
 (maintainer decision, 2026-12-09). Under When hidden or Never, in a narrow
 window or a drawer, and with the dropdown, it stays among the window's controls
-(2026-12-07). The tray is 36px wide and 72px tall at x 8, y 38 in both sidebar
-states, its faces on the places' column; it stands on `--octant-well`, and the
+(2026-12-07). The tray is 40px wide and 80px tall at x 6, y 38 in both sidebar
+states, its 36px faces on the places' column and 2px inside it; it stands on `--octant-well`, and the
 chosen face takes `--oct-fill-2` with no hairline
 ([DESIGN.md: Window frame](../../DESIGN.md#window-frame)). New thread and
 Search are not on the rail: they are in the sidebar's head, and among the
@@ -4113,7 +4114,7 @@ which and in what order, for the rail as for the sidebar; the Inbox can move
 but not be hidden, and a stored choice to hide it from before is ignored and
 dropped on the next save). More holds the menu-only
 destinations and Customize sidebar. A Project tile shows its icon, or its initial
-outlined at icon size in the icons' muted ink, on the rail's own 32px squircle face; a
+outlined at icon size in the icons' muted ink, on the rail's own 36px squircle face; a
 context menu on a pinned one unpins it. The Activity feed is not a rail place: it is one of the list's three
 arrangements, chosen on the list itself, and its rail button changed how the
 list was drawn while looking like a page (and opened a hidden sidebar to do it;
@@ -4121,15 +4122,20 @@ maintainer request, 2026-11-25). The sidebar keeps its one-row head (the search
 control, the Project scope and the view-and-filter control, then New thread,
 [DESIGN.md: Window frame](../../DESIGN.md#window-frame)) and the threads; its
 profile row is not drawn beside the rail, whose account face is the same
-control, so nothing is offered twice. Rail icons are 20px drawings shown 1:1 on a 32px squircle face (20px for Project icons too),
+control, so nothing is offered twice. Rail icons are the family's 24px drawings shown 1:1 on a 36px squircle face (a Project's own icon at 16px, its initial in a 20px outline),
 Regular at rest and Filled when selected, larger than the 16px of a row's icon,
-which has a label beside it. Each face stands on a 36px button that takes the
-press, and buttons sit 8px apart, 44px from one destination to the next
-(maintainer request, 2026-12-07; one size down from 24px drawings on 36px faces,
-maintainer decision, 2026-12-09). A
+which has a label beside it. The button is its face, and faces sit 8px apart,
+44px from one destination to the next (maintainer request, 2026-12-07). On the
+morning of 2026-12-09 the rail went one size down with the headers, to 20px
+drawings on 32px faces; that afternoon the maintainer compared four candidates
+at real size, asked for bigger, heavier glyphs with the current place fully
+filled, and chose the 24px drawings on 36px faces again (maintainer decision,
+2026-12-09). The family draws the pull request at 16 and 20 only, so the rail
+fits its 20px drawing to 24 and thickens its line to the others' 1.5px
+([DESIGN.md: Icons](../../DESIGN.md#icons)). A
 selected place keeps its glyph and takes the
 face's fill, a subtle inset hairline, and the primary ink; a count is a small filled badge tucked inside the face's
-upper trailing corner (12px tall, `--oct-text-2xs`, tabular figures, 99+ past
+upper trailing corner (14px tall, `--oct-text-2xs`, tabular figures, 99+ past
 99), neutral in every style: a quiet fill with the digits in the strong ink, a
 2px ring of the ground and no border (maintainer decision, 2026-12-07; until
 then it took the destination's hue under Colour). It replaces the plain
@@ -4153,7 +4159,8 @@ shrinks: it keeps its width among the window's controls.
 
 **Account face.** The last thing in either rail is one round face: the person's
 picture, else the initials of the name they gave on the avatar colour they chose
-in Settings › Profile, else a person glyph (20px). Its accessible name is
+in Settings › Profile, else a person glyph (16px), in a 24px avatar on the
+36px face. Its accessible name is
 "Account menu" and the person's name.
 It opens the account menu beside the rail, headed by their name, with Settings
 first; the rail has no Settings gear of its own, because the face and a gear
@@ -4167,7 +4174,7 @@ neither. Some people want the standing in view; others want it one look away.
 The account menu's Usage row and Plan usage group stay in all three, and the
 profile row under an open sidebar is the same in all three.
 
-The ring stands round the account face, in the face's own 32px
+The ring stands round the account face, in the face's own 36px
 (maintainer decision, 2026-12-07): the rail's foot draws one round control, not
 a ring per account beside it, which with Navigator made five round things that
 read as a row of states. The ring shows the account and window that stop work

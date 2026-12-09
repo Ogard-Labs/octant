@@ -4,11 +4,11 @@ import type { AccountUsageLine } from "./accountUsage";
 import "./rail-usage.css";
 
 /**
- * The ring's radius in its 28px box: a 2px stroke whose outer edge is 2px
- * inside the rail's 32px face and whose inner edge stands 2px clear of the
- * 20px avatar it goes round.
+ * The ring's radius in its 32px box: a 2px stroke whose outer edge is 2px
+ * inside the rail's 36px face and whose inner edge stands 2px clear of the
+ * 24px avatar it goes round.
  */
-const RING_RADIUS = 13;
+const RING_RADIUS = 15;
 const RING_LENGTH = 2 * Math.PI * RING_RADIUS;
 
 /**
@@ -29,15 +29,15 @@ export function RailUsageRing(props: { readonly line: AccountUsageLine }) {
     : undefined;
   return (
     <span aria-hidden="true" className="rail-usage-ring__frame" style={hue}>
-      <svg className="rail-usage-ring" data-level={lowest.level} viewBox="0 0 28 28">
-        <circle className="rail-usage-ring__track" cx="14" cy="14" r={RING_RADIUS} />
+      <svg className="rail-usage-ring" data-level={lowest.level} viewBox="0 0 32 32">
+        <circle className="rail-usage-ring__track" cx="16" cy="16" r={RING_RADIUS} />
         {/* A provider can call a window exhausted with a few percent unused,
             and that sliver would read as plan still left. */}
         {lowest.level === "spent" ? null : (
           <circle
             className="rail-usage-ring__arc"
-            cx="14"
-            cy="14"
+            cx="16"
+            cy="16"
             r={RING_RADIUS}
             strokeDasharray={`${((RING_LENGTH * lowest.percent) / 100).toFixed(2)} ${RING_LENGTH.toFixed(2)}`}
           />

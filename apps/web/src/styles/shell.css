@@ -584,8 +584,8 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
 /* The rail starts under the window row on every host: that row holds the
    window's controls, and on a Mac the window buttons over the rail itself. The
    column under it starts 8px early and gives the 8px back as padding, so the
-   first button stands at y 38 (its face 2px inside it) and the edge its icons
-   fade at lies clear of the badge on that face. */
+   first face stands at y 38 and the edge its icons fade at lies clear of the
+   badge on that face. */
 .sidebar-rail {
   padding-top: calc(var(--oct-window-row-h) - var(--oct-space-2));
 }
@@ -606,7 +606,7 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
    and the last destination was cut through its icon by the window's bottom
    edge. Now the list ends in a short fade rather than a half icon, and the
    foot is always on screen. The rail is only 16px wider than its 36px
-   buttons: a classic scrollbar took 10px of that once the list overflowed and
+   faces: a classic scrollbar took 10px of that once the list overflowed and
    clipped every face, so it scrolls without drawing one. */
 .sidebar-rail__scroll {
   display: flex;
@@ -644,11 +644,12 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
 /* The window's mode tray, stood on end at the head of the rail. Its two faces
    are one switch, so they share the tray's ground: drawn bare among the
    places, the chosen mode read as a second current place beside the one that
-   was showing. The faces are the rail's own (32px, the 20px drawing) in their
-   36px buttons, so each stands on the column the places below it use and 2px
-   inside the tray. The tray takes the face's corner token and its faces that
-   less the 2px, as the window's tray and its segments do, because every
-   corner is a token or a token less a gap. */
+   was showing. The faces are the rail's own (36px, the 24px drawing), each on
+   the column the places below it use. A rail button is its face, so in the
+   tray alone the button stands 2px round it: each face sits 2px inside the
+   tray, which is 40px wide and 80px tall. The tray takes the face's corner
+   token and its faces that less the 2px, as the window's tray and its
+   segments do, because every corner is a token or a token less a gap. */
 .sidebar-rail__modes {
   display: flex;
   flex: none;
@@ -656,6 +657,10 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
   align-items: center;
   border-radius: var(--oct-radius-md);
   background: var(--octant-well);
+}
+
+.sidebar-rail__modes .sidebar-rail__button {
+  padding: 2px;
 }
 
 .sidebar-rail__modes .sidebar-rail__face {
@@ -669,17 +674,17 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
   box-shadow: none;
 }
 
-/* The button stands 2px round its face, so the pressable box stays 36px when
-   the painted face went to 32px with the 20px glyphs (maintainer decision,
-   2026-12-09): only what is painted shrank, and the 8px gap between buttons
-   keeps 44px from one destination to the next. */
+/* The button is its 36px face, and the 8px gap between buttons keeps 44px
+   from one destination to the next. The face was 32px on a 36px button for
+   the morning of 2026-12-09, round the 20px drawings, and came back to 36px
+   with the 24px ones that afternoon (maintainer decision). */
 .sidebar-rail__button {
   display: block;
   width: auto;
   height: auto;
   min-height: 0;
   flex: 0 0 auto;
-  padding: 2px;
+  padding: 0;
 }
 
 .sidebar-rail__face {
@@ -719,10 +724,10 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
    glyph's shoulder as a Dock badge does. As a plain numeral there, two digits
    were drawn across the glyph's own strokes ("32" over the Inbox tray,
    maintainer request, 2026-11-30). It sits in the face's corner and grows
-   inward, and a ring of the ground parts it from the glyph. It is 12px, one
-   step under the 14px it was over the 24px glyphs, so it covers about the same
-   third of the drawing's corner: 6px into the 20px box, as 14px went 8px into
-   the 24px one. The numeral keeps the smallest type step. The badge is
+   inward, and a ring of the ground parts it from the glyph. It is 14px over
+   the 24px glyphs, so it covers about a third of the drawing's corner (8px
+   into the 24px box); it was 12px over the 20px ones for the morning of
+   2026-12-09. The numeral keeps the smallest type step. The badge is
    neutral, a quiet fill with strong ink, in the rail and in the list alike: a
    count says how many, and a hue on it read as an alarm the state words
    already carry (maintainer decision, 2026-12-07). */
@@ -730,9 +735,9 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
   position: absolute;
   top: 0;
   right: 0;
-  min-width: 12px;
-  height: 12px;
-  padding: 0 2px;
+  min-width: 14px;
+  height: 14px;
+  padding: 0 4px;
   border-radius: var(--oct-radius-pill);
   background:
     linear-gradient(var(--oct-fill-1), var(--oct-fill-1)),
@@ -742,7 +747,7 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
   font-size: var(--oct-text-2xs);
   font-variant-numeric: tabular-nums;
   font-weight: var(--oct-weight-strong);
-  line-height: 12px;
+  line-height: 14px;
   text-align: center;
 }
 

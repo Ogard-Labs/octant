@@ -1,13 +1,16 @@
 import {
+  Bot,
   Check,
   ChevronDown,
   ChevronRight,
   Clock,
+  Compass,
   Folder,
   GitBranch,
   House,
   Inbox,
-  SquarePen,
+  Layers,
+  MessageSquare,
   Search,
   Settings,
   Star,
@@ -232,7 +235,7 @@ function IconCell(props: { readonly sizeKey: unknown; readonly children: ReactNo
 export function IconScale(props: { readonly sizeKey: unknown }) {
   return (
     <Section
-      caption="The three steps the family draws each glyph at, Regular and Filled, all on one 1px line. 12 is for small marks (a disclosure chevron, a tick, a close in a chip), 16 for every control (rows, menus, buttons, and header and toolbar controls on their 28px faces), 20 for the icon rail's destinations and a standalone mark such as an empty state's. The size printed is measured from the drawn svg."
+      caption="The four steps the family draws each glyph at, Regular and Filled. 12, 16 and 20 stand on a 1px line, 24 on a 1.5px one. 12 is for small marks (a disclosure chevron, a tick, a close in a chip), 16 for every control (rows, menus, buttons, and header and toolbar controls on their 28px faces), 20 for a standalone mark such as an empty state's, 24 for the icon rail's controls alone. The size printed is measured from the drawn svg."
       id="icons"
       title="Icon steps and weights"
     >
@@ -269,16 +272,29 @@ export function IconScale(props: { readonly sizeKey: unknown }) {
       <Specimen props="size={20}">
         <span className="gallery-icons">
           <IconCell sizeKey={props.sizeKey}>
-            <House aria-hidden="true" size={20} />
             <Inbox aria-hidden="true" size={20} />
-            <SquarePen aria-hidden="true" size={20} />
-            <Settings aria-hidden="true" size={20} />
+            <Bot aria-hidden="true" size={20} />
+            <Layers aria-hidden="true" size={20} />
+            <Compass aria-hidden="true" size={20} />
           </IconCell>
           <IconCell sizeKey={props.sizeKey}>
-            <House aria-hidden="true" size={20} weight="fill" />
-            <Inbox aria-hidden="true" size={20} weight="fill" />
-            <SquarePen aria-hidden="true" size={20} weight="fill" />
-            <Settings aria-hidden="true" size={20} weight="fill" />
+            <Compass aria-hidden="true" size={20} weight="fill" />
+          </IconCell>
+        </span>
+      </Specimen>
+      <Specimen props="size={24}">
+        <span className="gallery-icons">
+          <IconCell sizeKey={props.sizeKey}>
+            <House aria-hidden="true" size={24} />
+            <Inbox aria-hidden="true" size={24} />
+            <MessageSquare aria-hidden="true" size={24} />
+            <Settings aria-hidden="true" size={24} />
+          </IconCell>
+          <IconCell sizeKey={props.sizeKey}>
+            <House aria-hidden="true" size={24} weight="fill" />
+            <Inbox aria-hidden="true" size={24} weight="fill" />
+            <MessageSquare aria-hidden="true" size={24} weight="fill" />
+            <Settings aria-hidden="true" size={24} weight="fill" />
           </IconCell>
         </span>
       </Specimen>

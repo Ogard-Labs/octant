@@ -207,10 +207,12 @@ slider) and is never a button's fill or decoration; status colours always travel
 shape. Normal text holds 4.5:1, large text and non-text marks 3:1
 ([Accessibility](../../DESIGN.md#accessibility)).
 
-**Icons.** Three sizes, each a drawing of its own and never a scaled one:
+**Icons.** Four sizes, each a drawing of its own and never a scaled one:
 `--oct-icon-xs` (12: disclosure chevrons and status marks), `--oct-icon-md`
-(16: the default and every control, a header's too) and `--oct-icon-lg` (20:
-the icon rail's destinations, an empty state's mark, a dialog header). Icons are filled
+(16: the default and every control but the rail's, a header's too),
+`--oct-icon-lg` (20: an empty state's mark, a dialog header) and 24, the icon
+rail's controls alone, which has no token because the drawing carries its own
+width and no rule sizes it (maintainer decision, 2026-12-09). Icons are filled
 shapes in `currentColor`, with no stroke to set
 ([Icons](../../DESIGN.md#icons)). `--oct-icon-sm` (14) is not an icon size: it
 is the box of a checkbox and the marks the ask cards draw in CSS.

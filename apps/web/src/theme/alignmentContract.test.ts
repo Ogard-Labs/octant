@@ -135,19 +135,18 @@ describe("the shell's edges and gaps", () => {
     expect(dock).not.toContain(".dock-tile__control > svg");
   });
 
-  it("draws a 52px rail of 32px faces on 36px buttons that start 4px under the window row, on every host", () => {
+  it("draws a 52px rail of 36px faces that start 4px under the window row, on every host", () => {
     expect(octant).toMatch(/--oct-rail-w:\s*52px;/);
-    expect(octant).toMatch(/--oct-rail-face-h:\s*32px;/);
+    expect(octant).toMatch(/--oct-rail-face-h:\s*36px;/);
     const face = rule(shell, ".sidebar-rail__face");
     expect(face).toContain("width: var(--oct-rail-face-h);");
     expect(face).toContain("height: var(--oct-rail-face-h);");
-    // The painted face went from 36px to 32px with the 20px glyphs
-    // (2026-12-09); the button keeps 2px round it, so what takes the press
-    // stays 36px and a destination stays 44px from the next (36 + the 8px gap).
+    // The button is its face round the 24px glyph (2026-12-09), so a
+    // destination is 44px from the next (36 + the 8px gap).
     const button = rule(shell, ".sidebar-rail__button");
-    expect(button).toMatch(/padding:\s*2px;/);
+    expect(button).toMatch(/padding:\s*0;/);
     const faceH = Number(/--oct-rail-face-h:\s*(\d+)px/.exec(octant)?.[1]);
-    expect(faceH + 2 * 2 + 8).toBe(44);
+    expect(faceH + 8).toBe(44);
     // The rail variant of the button draws no border, so no negative margin
     // gives a border back.
     expect(button).not.toMatch(/margin/);
@@ -457,27 +456,32 @@ describe("the shell's edges and gaps", () => {
     expect(badge).toContain("top: 0;");
     expect(badge).toContain("right: 0;");
     expect(badge).toContain("box-shadow: 0 0 0 2px var(--octant-ground-opaque, var(--oct-bg));");
-    // The 36px button sits with 8px either side inside the 52px rail and its
-    // 32px face 2px inside that, so the tucked badge + 2px ring leaves 8px
-    // clear of the rail's right divider.
-    expect(8 + 2 + 32 + 2 + 8).toBe(Number(/--oct-rail-w:\s*(\d+)px/.exec(octant)?.[1]));
-    // One step under the 14px it was over the 24px glyphs (2026-12-09).
-    expect(badge).toContain("height: 12px;");
-    expect(badge).toContain("min-width: 12px;");
+    // The 36px face sits with 8px either side inside the 52px rail, so the
+    // tucked badge + 2px ring leaves 6px clear of the rail's right divider.
+    expect(8 + 36 + 2 + 6).toBe(Number(/--oct-rail-w:\s*(\d+)px/.exec(octant)?.[1]));
+    // 14px over the 24px glyphs, about a third of the drawing's corner
+    // (2026-12-09).
+    expect(badge).toContain("height: 14px;");
+    expect(badge).toContain("min-width: 14px;");
   });
 
-  it("draws a rail glyph as the family's own 20px drawing, never sized by the stylesheet", () => {
-    // The rail asks for the 20px drawing (2026-12-09); a CSS size other than
+  it("draws a rail glyph as the family's own 24px drawing, never sized by the stylesheet", () => {
+    // The rail asks for the 24px drawing (2026-12-09); a CSS size other than
     // the drawing's would scale it and soften its line, so the stylesheet
     // sizes no glyph in the face and the rail has no size token of its own.
     expect(octant).not.toContain("--oct-icon-rail");
     expect(shell).not.toContain(".sidebar-rail__face > svg");
-    expect(source("shell/SidebarRail.tsx")).toMatch(/<Icon\s+size=\{20\}/);
+    expect(source("shell/SidebarRail.tsx")).toMatch(/<Icon\s+size=\{24\}/);
     // The mode tray that heads the rail (2026-12-09) holds the rail's own
     // buttons, so it sizes neither a glyph nor a face of its own and its faces
-    // stand on the places' column.
+    // stand on the places' column. Its buttons alone stand 2px round their
+    // faces, so each face sits 2px inside the tray, as a segment does in the
+    // window's tray.
     const tray = rule(shell, ".sidebar-rail__modes");
     expect(tray).not.toMatch(/(^|[\s;])(width|height|padding):/);
+    expect(rule(shell, ".sidebar-rail__modes .sidebar-rail__button")).toMatch(
+      /\{\s*padding:\s*2px;\s*$/,
+    );
     expect(shell).not.toContain(".sidebar-rail__modes svg");
   });
 
