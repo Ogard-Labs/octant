@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { GhPullRequestActionPort } from "./ghPullRequestActionPort";
 import type { GhCommandOptions, GhCommandPort, GhCommandResult } from "./ghPullRequestPort";
 
-const identity = { owner: "octant", name: "octant", number: 7 } as const;
+const identity = { host: "github.com", owner: "octant", name: "octant", number: 7 } as const;
 const signal = new AbortController().signal;
 
 function fixture(results: ReadonlyArray<GhCommandResult | Error>) {
@@ -91,7 +91,7 @@ describe("pull-request action context", () => {
 
   it("sends the owner and repository name as strings so a name like 2048 still reads", async () => {
     const { port, run } = fixture([ok({ labels: [] }), ok([]), ok({})]);
-    await port.readContext({ owner: "2048", name: "true", number: 7 }, signal);
+    await port.readContext({ host: "github.com", owner: "2048", name: "true", number: 7 }, signal);
     const graphql = run.mock.calls.map((call) => call[0]).find((args) => args[0] === "api");
     expect(graphql).toEqual(expect.arrayContaining(["-f", "owner=2048", "-f", "name=true"]));
     expect(graphql).not.toContain("owner=2048-F");
@@ -126,7 +126,7 @@ describe("pull-request action port", () => {
       "edit",
       "7",
       "--repo",
-      "octant/octant",
+      "github.com/octant/octant",
       "--add-label",
       "bug,p1",
       "--remove-label",
@@ -135,6 +135,53 @@ describe("pull-request action port", () => {
     const environment = run.mock.calls[0]?.[1].environment ?? {};
     expect(environment.GH_TOKEN).toBeUndefined();
     expect(environment.GITHUB_TOKEN).toBeUndefined();
+  });
+
+  it("names the repository's Enterprise host on every gh command and drops the ambient host, repository and tokens", async () => {
+    const run = vi.fn(
+      async (_arguments: readonly string[], _options: GhCommandOptions, _signal: AbortSignal) => ({
+        exitCode: 0,
+        stdout: JSON.stringify({ data: { viewer: { login: "henrik" } } }),
+      }),
+    );
+    const port = new GhPullRequestActionPort({
+      command: { run },
+      inheritedEnvironment: {
+        PATH: "/usr/bin",
+        GH_HOST: "github.com",
+        GH_REPO: "octant/elsewhere",
+        GH_TOKEN: "secret",
+        GITHUB_TOKEN: "secret",
+        GH_ENTERPRISE_TOKEN: "secret",
+        GITHUB_ENTERPRISE_TOKEN: "secret",
+      },
+    });
+    const enterprise = { ...identity, host: "code.example.com:8443" };
+
+    await port.editLabels({ ...enterprise, add: ["bug"], remove: [] }, signal);
+    await port.viewerLogin("code.example.com:8443", signal);
+
+    const [edit, viewer] = run.mock.calls;
+    expect(edit?.[0].slice(0, 5)).toEqual([
+      "pr",
+      "edit",
+      "7",
+      "--repo",
+      "code.example.com:8443/octant/octant",
+    ]);
+    expect(viewer?.[0].slice(-2)).toEqual(["--hostname", "code.example.com:8443"]);
+    for (const [, options] of run.mock.calls) {
+      for (const name of [
+        "GH_HOST",
+        "GH_REPO",
+        "GH_TOKEN",
+        "GITHUB_TOKEN",
+        "GH_ENTERPRISE_TOKEN",
+        "GITHUB_ENTERPRISE_TOKEN",
+      ]) {
+        expect(options.environment[name]).toBeUndefined();
+      }
+    }
   });
 
   it("refuses to create a repository-wide label", async () => {
@@ -257,7 +304,7 @@ describe("pull-request action port", () => {
       "edit",
       "7",
       "--repo",
-      "octant/octant",
+      "github.com/octant/octant",
       "--base",
       "main",
     ]);
@@ -290,6 +337,8 @@ describe("pull-request action port", () => {
       "repos/octant/octant/pulls/7/reviews",
       "--input",
       "-",
+      "--hostname",
+      "github.com",
     ]);
     expect(JSON.parse(approve?.[1].stdin ?? "")).toEqual({ event: "APPROVE", commit_id: head });
     expect(JSON.parse(requestChanges?.[1].stdin ?? "")).toEqual({
@@ -429,8 +478,20 @@ describe("pull-request action port", () => {
     await expect(port.setState({ ...identity, state: "open" }, signal)).resolves.toEqual({
       status: "done",
     });
-    expect(run.mock.calls[1]?.[0]).toEqual(["pr", "close", "7", "--repo", "octant/octant"]);
-    expect(run.mock.calls[3]?.[0]).toEqual(["pr", "reopen", "7", "--repo", "octant/octant"]);
+    expect(run.mock.calls[1]?.[0]).toEqual([
+      "pr",
+      "close",
+      "7",
+      "--repo",
+      "github.com/octant/octant",
+    ]);
+    expect(run.mock.calls[3]?.[0]).toEqual([
+      "pr",
+      "reopen",
+      "7",
+      "--repo",
+      "github.com/octant/octant",
+    ]);
   });
 
   it("refuses to close what is not open and to reopen what merged", async () => {
@@ -583,7 +644,7 @@ describe("pull-request action port", () => {
       "edit",
       "7",
       "--repo",
-      "octant/octant",
+      "github.com/octant/octant",
       "--add-reviewer",
       "alice",
       "--remove-reviewer",
@@ -597,7 +658,7 @@ describe("pull-request action port", () => {
       "edit",
       "7",
       "--repo",
-      "octant/octant",
+      "github.com/octant/octant",
       "--title",
       "New title",
       "--body-file",

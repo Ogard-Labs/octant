@@ -117,7 +117,7 @@ function serviceFixture(options: {
     },
     signal: AbortSignal,
   ) => Promise<{ readonly closedAt: string; readonly title: string } | undefined>;
-  readonly observeViewerLogin?: (signal: AbortSignal) => Promise<string | undefined>;
+  readonly observeViewerLogin?: (host: string, signal: AbortSignal) => Promise<string | undefined>;
   readonly merge?: CodeProjectPullRequestMergePort;
   readonly mergeJournal?: Journal;
   readonly recordMerge?: (record: CodeProjectPullRequestMergeRecorded) => void;
@@ -602,7 +602,7 @@ describe("CodeProjectPullRequestService", () => {
     }
   });
 
-  it("resolves HTTPS, SCP-style, and ssh GitHub remotes and leaves other remotes unconnected", async () => {
+  it("connects HTTPS, SCP-style, ssh and recognised Enterprise remotes and leaves a host gh has not admitted unconnected", async () => {
     const { service } = serviceFixture({
       projects: [
         codeProject({ id: projectA, name: "HTTPS", root: "/https" }),
@@ -612,6 +612,11 @@ describe("CodeProjectPullRequestService", () => {
           id: decodeProjectId("10000000-0000-4000-8000-000000000004"),
           name: "Enterprise",
           root: "/enterprise",
+        }),
+        codeProject({
+          id: decodeProjectId("10000000-0000-4000-8000-000000000005"),
+          name: "Unadmitted",
+          root: "/unadmitted",
         }),
       ],
       remotes: {
@@ -643,6 +648,13 @@ describe("CodeProjectPullRequestService", () => {
             pushUrl: "https://github.example.com/octant/ent.git",
           },
         ],
+        "/unadmitted": [
+          {
+            name: "origin",
+            fetchUrl: "https://code.example.com/octant/ent.git",
+            pushUrl: "https://code.example.com/octant/ent.git",
+          },
+        ],
       },
     });
 
@@ -651,7 +663,8 @@ describe("CodeProjectPullRequestService", () => {
       ["connected", "HTTPS"],
       ["connected", "SCP"],
       ["connected", "SSH"],
-      ["unconnected", "Enterprise"],
+      ["connected", "Enterprise"],
+      ["unconnected", "Unadmitted"],
     ]);
   });
 
@@ -950,7 +963,7 @@ describe("CodeProjectPullRequestService", () => {
       expect.any(AbortSignal),
     );
     expect(service.mergedPullRequestsForThread(String(threadId), () => true)).toEqual([
-      { baseRepository: "octant/octant", number: 11 },
+      { host: "github.com", baseRepository: "octant/octant", number: 11 },
     ]);
     expect(
       service.mergedPullRequestsForThread("20000000-0000-4000-8000-0000000000ff", () => true),
@@ -2441,25 +2454,36 @@ describe("CodeProjectPullRequestService", () => {
   it("reads the signed-in viewer login from the pull request detail port and fails closed when unavailable", async () => {
     const observeViewerLogin = vi.fn(async () => "  henrik  ");
     const { service } = serviceFixture({ observeViewerLogin });
-    expect(await service.observeViewerLogin(new AbortController().signal)).toBe("henrik");
+    // Before the Project's host is resolved, no host is asked.
+    expect(
+      await service.observeViewerLogin(projectA, new AbortController().signal),
+    ).toBeUndefined();
+    await service.resolveRepositoryHost(projectA);
+    expect(await service.observeViewerLogin(projectA, new AbortController().signal)).toBe("henrik");
 
     const aborted = new AbortController();
     aborted.abort();
-    expect(await service.observeViewerLogin(aborted.signal)).toBeUndefined();
+    expect(await service.observeViewerLogin(projectA, aborted.signal)).toBeUndefined();
 
     service.revokeGithub();
-    expect(await service.observeViewerLogin(new AbortController().signal)).toBeUndefined();
+    expect(
+      await service.observeViewerLogin(projectA, new AbortController().signal),
+    ).toBeUndefined();
     expect(observeViewerLogin).toHaveBeenCalledTimes(1);
 
     const absent = serviceFixture({});
-    expect(await absent.service.observeViewerLogin(new AbortController().signal)).toBeUndefined();
+    expect(
+      await absent.service.observeViewerLogin(projectA, new AbortController().signal),
+    ).toBeUndefined();
 
     const throwing = serviceFixture({
       observeViewerLogin: async () => {
         throw new Error("gh failed");
       },
     });
-    expect(await throwing.service.observeViewerLogin(new AbortController().signal)).toBeUndefined();
+    expect(
+      await throwing.service.observeViewerLogin(projectA, new AbortController().signal),
+    ).toBeUndefined();
   });
 
   it("does not re-read every Project's remotes to open a pull request", async () => {

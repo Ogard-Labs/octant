@@ -21,6 +21,17 @@ import type {
   PullRequestMerging,
 } from "@octant/contracts";
 
+/**
+ * The repository a forge request names. `host` is github.com or a GitHub
+ * Enterprise host, with the port an HTTPS remote names; the server resolves
+ * it from the Project's remotes, never from a caller.
+ */
+export interface ForgeRepository {
+  readonly host: string;
+  readonly owner: string;
+  readonly name: string;
+}
+
 export interface ForgePullRequestRequest {
   readonly threadId: CodeThreadId;
   readonly checkoutId?: CodeCheckoutId;
@@ -46,6 +57,8 @@ export interface ForgePullRequestUpdate {
 
 export interface ForgeDeliveryTarget {
   readonly authorization: "confirmed-delivery-target";
+  /** The base repository's host, resolved from the checkout's remotes. */
+  readonly host: string;
   readonly baseRepository: string;
   readonly baseBranch: string;
   readonly head: string;
@@ -234,9 +247,7 @@ export type ForgeActivePullRequestListResult =
   | { readonly status: "disconnected" }
   | { readonly status: "unauthorized" };
 
-export interface ForgePullRequestIdentityRequest {
-  readonly owner: string;
-  readonly name: string;
+export interface ForgePullRequestIdentityRequest extends ForgeRepository {
   readonly number: number;
 }
 
@@ -322,9 +333,7 @@ export type ForgePullRequestListResult =
   | Readonly<{ status: "listed"; rows: ReadonlyArray<ForgePullRequestListRow> }>
   | Readonly<{ status: "unavailable" }>;
 
-export interface ForgePullRequestSwitchRequest {
-  readonly owner: string;
-  readonly name: string;
+export interface ForgePullRequestSwitchRequest extends ForgeRepository {
   readonly number: number;
 }
 
@@ -527,9 +536,7 @@ export type ForgeCiRerunResult =
   | Readonly<{ status: "failed"; rerun: ReadonlyArray<string> }>
   | Readonly<{ status: "unavailable" }>;
 
-export interface ForgeViewedPullRequest {
-  readonly owner: string;
-  readonly name: string;
+export interface ForgeViewedPullRequest extends ForgeRepository {
   readonly number: number;
 }
 
@@ -570,6 +577,7 @@ export interface ForgePullRequestPort {
    */
   listActive(
     request: {
+      readonly host: string;
       readonly owner: string;
       readonly name: string;
       readonly limit: number;
@@ -586,6 +594,7 @@ export interface ForgePullRequestPort {
    */
   mergeByIdentity(
     request: {
+      readonly host: string;
       readonly owner: string;
       readonly name: string;
       readonly number: number;
@@ -609,7 +618,7 @@ export interface ForgePullRequestPort {
    * the same renamed or transferred repository.
    */
   observeBaseRepository(
-    request: { readonly owner: string; readonly name: string },
+    request: ForgeRepository,
     signal: AbortSignal,
   ): Promise<{ readonly nodeId: string; readonly repository?: string } | undefined>;
   /**
@@ -620,6 +629,7 @@ export interface ForgePullRequestPort {
    */
   observeIssueClosure(
     request: {
+      readonly host: string;
       readonly owner: string;
       readonly name: string;
       readonly issueNumber: number;
@@ -634,6 +644,7 @@ export interface ForgePullRequestPort {
    */
   observeReviewByIdentity(
     request: {
+      readonly host: string;
       readonly owner: string;
       readonly name: string;
       readonly number: number;
@@ -646,7 +657,7 @@ export interface ForgePullRequestPort {
    * `undefined` when `gh` is unavailable, unauthenticated, timed out, or
    * returns an unreadable response.
    */
-  observeViewerLogin(signal: AbortSignal): Promise<string | undefined>;
+  observeViewerLogin(host: string, signal: AbortSignal): Promise<string | undefined>;
 }
 
 /** The person's and the agent's actions on one pull request. */
@@ -697,6 +708,7 @@ export interface ForgePullRequestActionPort {
    */
   listPullRequests(
     request: {
+      readonly host: string;
       readonly owner: string;
       readonly name: string;
       readonly state: "open" | "closed" | "merged" | "all";
@@ -817,13 +829,13 @@ export interface ForgePullRequestActionPort {
    * Resolves the signed-in GitHub login for the host's active `gh` session, or
    * `undefined` when unavailable or unauthenticated.
    */
-  viewerLogin(signal: AbortSignal): Promise<string | undefined>;
+  viewerLogin(host: string, signal: AbortSignal): Promise<string | undefined>;
 }
 
 /** Merge when ready, Auto-fix, watches and CI reads and reruns. */
 export interface ForgePullRequestSwitchPort {
   readAutoMergeSettings(
-    request: Pick<ForgePullRequestSwitchRequest, "owner" | "name">,
+    request: Pick<ForgePullRequestSwitchRequest, "host" | "owner" | "name">,
     signal: AbortSignal,
   ): Promise<ForgeAutoMergeSettings>;
   /**

@@ -17,6 +17,7 @@ import { GhAuthenticationPort } from "../github/ghAuthenticationPort";
 import { GhHomeActivityPort } from "../github/ghHomeActivityPort";
 import { GhRepositoryCataloguePort } from "../github/ghRepositoryCataloguePort";
 import { GithubCapabilityService } from "../github/githubCapabilityService";
+import { GithubAdmittedHosts } from "../github/githubAdmittedHosts";
 import { GithubCatalogueService } from "../github/githubCatalogueService";
 import { GithubIssueContextService } from "../github/githubIssueContextService";
 import { LinearIssueContextService } from "../plugins/linear/linearIssueContextService";
@@ -144,6 +145,11 @@ export function wireIntegrations(deps: IntegrationsDependencies) {
         );
         if (!readable) for (const listener of pullRequestsUnreadableListeners) listener();
       },
+    });
+    // The Enterprise hosts a Project's remote may connect on, read from the
+    // person's `gh` profiles; recognised GitHub hosts connect without it.
+    const githubAdmittedHosts = new GithubAdmittedHosts({
+      profiles: (signal) => githubCapabilityService.profiles(signal),
     });
     // One reading for every cache this host keeps, so the usage dashboard can
     // report them together and a failing external cache paces itself.
@@ -442,8 +448,11 @@ export function wireIntegrations(deps: IntegrationsDependencies) {
       observe:
         mergePort === undefined
           ? undefined
-          : ({ owner, name, number, signal }) =>
-              mergePort.readPullRequestMerge({ owner, name, number }, signal),
+          : ({ host, owner, name, number, signal }) =>
+              mergePort.readPullRequestMerge(
+                { host: host ?? "github.com", owner, name, number },
+                signal,
+              ),
     });
     const githubActivityRegistration = contributeGithubActivity(githubHost, {
       capabilitySnapshot: (signal) => githubCapabilityService.snapshot(signal),
@@ -659,6 +668,7 @@ export function wireIntegrations(deps: IntegrationsDependencies) {
       cacheStats,
       consumeCreateFromIssueFramed,
       gistConnection,
+      githubAdmittedHosts,
       githubAuthenticationPort,
       githubCapabilityService,
       githubCataloguePort,

@@ -8,6 +8,7 @@ import type {
   ManagedCodeThreadCreationPort,
   ManagedCodeThreadPreparation,
 } from "../code/codeService";
+import { parseGithubRemote } from "@octant/domain/github-remote-identity";
 import { repositoryFromRemote } from "../work/workPromotionProjectPort";
 import type { ServerAddress, ServerCall, ServerConnection } from "./serverConnection";
 import { createServerGitService } from "./serverGit";
@@ -296,16 +297,30 @@ export async function serverCurrentBranch(
  * a server that cannot be reached leaves the placeholder, which no pull
  * request can be opened against.
  */
-export async function serverPullRequestRepository(
+/**
+ * The repository a thread's pull request targets, and where its host comes
+ * from. A server thread reads it from its delivery remote, host and name
+ * together, so a Project on one host never lends its host to a remote on
+ * another; an unresolved host there is a refusal. Any other thread proposes
+ * its Project's repository, whose host is the Project's.
+ */
+export type ServerPullRequestTarget =
+  | { readonly source: "remote"; readonly repository: string; readonly host?: string }
+  | { readonly source: "proposed"; readonly repository: string };
+
+export async function serverPullRequestTarget(
   options: ServerWorktreeOptions,
   thread: Pick<
     CodeThread,
     "id" | "projectId" | "bindingRevisionId" | "repositoryId" | "checkoutId" | "deliveryTarget"
   >,
-): Promise<string> {
+  admittedHosts: ReadonlySet<string>,
+): Promise<ServerPullRequestTarget> {
   const proposed = thread.deliveryTarget.proposedBaseRepository;
   const place = serverThreadOf(options.store, thread);
-  if (place === undefined || !proposed.startsWith("local/")) return proposed;
+  if (place === undefined || !proposed.startsWith("local/")) {
+    return { source: "proposed", repository: proposed };
+  }
   const projectId = String(place.project.id);
   const remotes = await createServerGitService({
     connection: options.connection,
@@ -315,8 +330,16 @@ export async function serverPullRequestRepository(
     },
   }).observeRemotes(place.folder);
   const remote = remotes?.find((candidate) => candidate.name === thread.deliveryTarget.remoteName);
-  if (remote === undefined) return proposed;
-  return repositoryFromRemote(remote.pushUrl || remote.fetchUrl) ?? proposed;
+  if (remote === undefined) return { source: "proposed", repository: proposed };
+  const url = remote.pushUrl || remote.fetchUrl;
+  const parsed = parseGithubRemote(url, admittedHosts);
+  return parsed.status === "resolved"
+    ? {
+        source: "remote",
+        repository: `${parsed.identity.owner}/${parsed.identity.name}`,
+        host: parsed.identity.host,
+      }
+    : { source: "remote", repository: repositoryFromRemote(url) ?? proposed };
 }
 
 function refFrom(

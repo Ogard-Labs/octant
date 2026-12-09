@@ -53,6 +53,51 @@ describe("connected GitHub repository observation", () => {
     ).toBeUndefined();
   });
 
+  it("leaves a checkout unconnected when its remotes name a repository on two hosts", () => {
+    const admitted = new Set(["ghe.example.com"]);
+    expect(
+      resolveConnectedGitHubRepository(
+        [
+          {
+            name: "origin",
+            fetchUrl: "https://ghe.example.com/acme/app.git",
+            pushUrl: "https://ghe.example.com/acme/app.git",
+          },
+          {
+            name: "mirror",
+            fetchUrl: "https://github.com/acme/app.git",
+            pushUrl: "https://github.com/acme/app.git",
+          },
+        ],
+        admitted,
+      ),
+    ).toBeUndefined();
+    expect(
+      resolveConnectedGitHubRepository(
+        [
+          {
+            name: "origin",
+            fetchUrl: "https://ghe.example.com/acme/app.git",
+            pushUrl: "git@github.com:acme/app.git",
+          },
+        ],
+        admitted,
+      ),
+    ).toBeUndefined();
+    expect(
+      resolveConnectedGitHubRepository(
+        [
+          {
+            name: "origin",
+            fetchUrl: "https://ghe.example.com/acme/app.git",
+            pushUrl: "git@ghe.example.com:acme/app.git",
+          },
+        ],
+        admitted,
+      ),
+    ).toEqual({ host: "ghe.example.com", owner: "acme", repository: "app" });
+  });
+
   it("refuses a fetch/push identity mismatch", () => {
     expect(
       resolveConnectedGitHubRepository([

@@ -855,16 +855,49 @@ describe("GhAuthenticationPort", () => {
     });
   });
 
-  it("refuses multi-profile observation when ambient token variables are set", async () => {
-    const command = { run: vi.fn() };
+  it("lists gh's profiles while an ambient token is set and reads no token", async () => {
+    const command = {
+      run: vi.fn(async (_arguments: readonly string[], _options: unknown) => ({
+        exitCode: 0,
+        stdout: JSON.stringify({
+          hosts: {
+            "ghe.acme.internal": [
+              { login: "corp_dev", active: true, tokenSource: "keyring", gitProtocol: "https" },
+            ],
+          },
+        }),
+      })),
+    };
     const port = new GhAuthenticationPort({
       command,
-      inheritedEnvironment: { GH_TOKEN: "ghp_secret" },
+      inheritedEnvironment: {
+        PATH: "/usr/bin",
+        GH_TOKEN: "ghp_secret",
+        GITHUB_ENTERPRISE_TOKEN: "ghe_secret",
+      },
     });
     await expect(port.observeProfiles(new AbortController().signal)).resolves.toEqual({
-      kind: "external-token",
+      kind: "observed",
+      externalToken: true,
+      profiles: [
+        {
+          host: "ghe.acme.internal",
+          login: "corp_dev",
+          active: true,
+          kind: "healthy",
+          source: "keyring",
+          scopes: [],
+          gitProtocol: "https",
+        },
+      ],
     });
-    expect(command.run).not.toHaveBeenCalled();
+    const calls = command.run.mock.calls;
+    expect(calls.map(([arguments_]) => arguments_)).not.toContainEqual(
+      expect.arrayContaining(["token"]),
+    );
+    for (const [, options] of calls) {
+      expect(JSON.stringify(options)).not.toMatch(/ghp_secret|ghe_secret/);
+    }
   });
 
   it("keeps healthy profiles usable alongside an errored enterprise profile or scope-less token", async () => {

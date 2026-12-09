@@ -6,7 +6,7 @@ import { createGhCommandPort, type GhCommandPort, type GhCommandResult } from ".
 import { GhPullRequestSwitchPort } from "./ghPullRequestSwitchPort";
 
 const signal = new AbortController().signal;
-const request = { owner: "octant", name: "octant", number: 12 };
+const request = { host: "github.com", owner: "octant", name: "octant", number: 12 };
 
 function port(answer: (arguments_: readonly string[]) => GhCommandResult) {
   const run = vi.fn<GhCommandPort["run"]>(async (arguments_) => answer(arguments_));
@@ -55,6 +55,57 @@ describe("forge switch port", () => {
     });
   });
 
+  it("reads a merge on the repository's Enterprise host, naming that host to gh", async () => {
+    const facts = {
+      number: 12,
+      url: "https://code.example.com:8443/octant/octant/pull/12",
+      id: "PR_abc",
+      state: "MERGED",
+      baseRefName: "main",
+      mergeCommit: { oid: "b".repeat(40) },
+    };
+    const { run, port: forge } = port(() => ({ exitCode: 0, stdout: JSON.stringify(facts) }));
+    await expect(
+      forge.readPullRequestMerge({ ...request, host: "code.example.com:8443" }, signal),
+    ).resolves.toMatchObject({ status: "merged", mergeCommit: facts.mergeCommit.oid });
+    expect(run.mock.calls[0]?.[0]).toEqual([
+      "pr",
+      "view",
+      "12",
+      "--repo",
+      "code.example.com:8443/octant/octant",
+      "--json",
+      "number,url,id,state,baseRefName,mergeCommit",
+    ]);
+    facts.url = "https://github.com/octant/octant/pull/12";
+    await expect(
+      forge.readPullRequestMerge({ ...request, host: "code.example.com:8443" }, signal),
+    ).resolves.toMatchObject({ status: "unavailable" });
+  });
+
+  it("names the base repository of a pull request it observes on an Enterprise host", async () => {
+    const view = {
+      url: "https://code.example.com/octant/renamed/pull/12",
+      state: "OPEN",
+      headRefOid: "a1",
+      headRefName: "feature/x",
+      baseRefName: "main",
+    };
+    const { port: forge } = port((arguments_) =>
+      arguments_[0] === "pr" && arguments_[1] === "view"
+        ? { exitCode: 0, stdout: JSON.stringify(view) }
+        : { exitCode: 0, stdout: "[]" },
+    );
+    const reads = { failures: false, activity: false } as const;
+    const enterprise = { ...request, host: "code.example.com" };
+    await expect(forge.observe(enterprise, signal, reads)).resolves.toMatchObject({
+      status: "observed",
+      baseRepository: "octant/renamed",
+    });
+    view.url = "https://github.com/octant/renamed/pull/12";
+    expect(await forge.observe(enterprise, signal, reads)).not.toHaveProperty("baseRepository");
+  });
+
   it("asks the forge for auto-merge pinned to the seen head, never a direct merge", async () => {
     const { run, port: forge } = port(() => ({ exitCode: 0, stdout: "" }));
     const result = await forge.enableAutoMerge(
@@ -67,7 +118,7 @@ describe("forge switch port", () => {
       "merge",
       "12",
       "--repo",
-      "octant/octant",
+      "github.com/octant/octant",
       "--auto",
       "--squash",
       "--match-head-commit",
@@ -2114,7 +2165,7 @@ describe("CI logs and reruns for a thread's agent", () => {
       "7",
       "--failed",
       "--repo",
-      "octant/octant",
+      "github.com/octant/octant",
     ]);
     const named = await forge.planCiRerun(request, { check: "lint", maxReruns: 3 }, signal);
     expect(named).toEqual({
@@ -2131,7 +2182,7 @@ describe("CI logs and reruns for a thread's agent", () => {
       "--job",
       "71",
       "--repo",
-      "octant/octant",
+      "github.com/octant/octant",
     ]);
     expect(await forge.planCiRerun(request, { check: "build", maxReruns: 3 }, signal)).toEqual({
       status: "refused",
@@ -2275,8 +2326,52 @@ describe("CI logs and reruns for a thread's agent", () => {
       "--job",
       "70",
       "--repo",
-      "octant/octant",
+      "github.com/octant/octant",
     ]);
+  });
+
+  it("reads and reruns a failing job on an Enterprise host, and treats a link on another host as an outside service's", async () => {
+    const enterprise = { ...request, host: "code.example.com" };
+    const { run, port: forge } = port((arguments_) => {
+      if (arguments_[1] === "view" && arguments_[0] === "pr") return head("h2");
+      if (arguments_[1] === "checks") {
+        return checks([
+          {
+            name: "test",
+            bucket: "fail",
+            link: "https://code.example.com/octant/octant/actions/runs/7/job/70",
+          },
+          { name: "mirror", bucket: "fail", link: actionsLink(8, 80) },
+        ]);
+      }
+      if (arguments_.includes("--log-failed")) return { exitCode: 0, stdout: "failed here\n" };
+      if (arguments_[0] === "run" && arguments_[1] === "view") return runOn("h2");
+      return { exitCode: 0, stdout: "" };
+    });
+
+    expect(
+      await forge.readCiLogs(enterprise, { tailLines: 200, maxBytes: 32_768 }, signal),
+    ).toMatchObject({
+      status: "read",
+      logs: [
+        { check: "test", status: "log", log: "failed here" },
+        { check: "mirror", status: "no-log", reason: "external" },
+      ],
+    });
+    expect(run.mock.calls.find(([arguments_]) => arguments_.includes("--log-failed"))?.[0]).toEqual(
+      expect.arrayContaining(["--repo", "code.example.com/octant/octant"]),
+    );
+    const plan = await forge.planCiRerun(enterprise, { check: "test", maxReruns: 3 }, signal);
+    expect(plan).toEqual({
+      status: "planned",
+      headSha: "h2",
+      maxReruns: 3,
+      runs: [{ runId: "7", jobId: "70", checks: ["test"], attempt: 1 }],
+    });
+    expect(await forge.planCiRerun(enterprise, { check: "mirror", maxReruns: 3 }, signal)).toEqual({
+      status: "refused",
+      reason: "external-check",
+    });
   });
 
   it("neither reads nor reruns a job a link pairs with a run that does not hold it", async () => {

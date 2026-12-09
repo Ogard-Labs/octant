@@ -26,6 +26,7 @@ const request = {
 } as const;
 const target = {
   authorization: "confirmed-delivery-target",
+  host: "github.com",
   baseRepository: "octant/octant",
   baseBranch: "development",
   head: "octocat:feature/phase-7",
@@ -110,7 +111,7 @@ describe("GhPullRequestPort", () => {
         "pr",
         "list",
         "--repo",
-        target.baseRepository,
+        `github.com/${target.baseRepository}`,
         "--head",
         "feature/phase-7",
         "--state",
@@ -164,7 +165,7 @@ describe("GhPullRequestPort", () => {
       "pr",
       "create",
       "--repo",
-      target.baseRepository,
+      `github.com/${target.baseRepository}`,
       "--base",
       "feature/phase-6",
       "--head",
@@ -219,14 +220,20 @@ describe("GhPullRequestPort", () => {
       "edit",
       "175",
       "--repo",
-      target.baseRepository,
+      `github.com/${target.baseRepository}`,
       "--title",
       "Ready now",
       "--body-file",
       "-",
     ]);
     expect(calls[2]![1].stdin).toBe("Final notes.");
-    expect(calls[3]![0]).toEqual(["pr", "ready", "175", "--repo", target.baseRepository]);
+    expect(calls[3]![0]).toEqual([
+      "pr",
+      "ready",
+      "175",
+      "--repo",
+      `github.com/${target.baseRepository}`,
+    ]);
   });
 
   it("turns the open pull request back into a draft", async () => {
@@ -244,7 +251,7 @@ describe("GhPullRequestPort", () => {
       "ready",
       "175",
       "--repo",
-      target.baseRepository,
+      `github.com/${target.baseRepository}`,
       "--undo",
     ]);
   });
@@ -296,7 +303,7 @@ describe("GhPullRequestPort", () => {
         "pr",
         "create",
         "--repo",
-        target.baseRepository,
+        `github.com/${target.baseRepository}`,
         "--base",
         target.baseBranch,
         "--head",
@@ -557,6 +564,7 @@ describe("GhPullRequestPort.observeReview", () => {
 
 describe("GhPullRequestPort.observeReviewByIdentity", () => {
   const identityRequest = {
+    host: "github.com",
     owner: "octant",
     name: "octant",
     number: 175,
@@ -772,6 +780,7 @@ describe("GhPullRequestPort.observeReviewByIdentity", () => {
 
 describe("GhPullRequestPort.mergeByIdentity", () => {
   const mergeRequest = {
+    host: "github.com",
     owner: "octant",
     name: "octant",
     number: 175,
@@ -790,7 +799,16 @@ describe("GhPullRequestPort.mergeByIdentity", () => {
     );
     expect(command.run).toHaveBeenNthCalledWith(
       2,
-      ["pr", "merge", "175", "--repo", "octant/octant", "--squash", "--match-head-commit", headSha],
+      [
+        "pr",
+        "merge",
+        "175",
+        "--repo",
+        "github.com/octant/octant",
+        "--squash",
+        "--match-head-commit",
+        headSha,
+      ],
       expect.objectContaining({ stdin: undefined }),
       expect.any(AbortSignal),
     );
@@ -873,7 +891,7 @@ describe("GhPullRequestPort active list", () => {
 
     await expect(
       port.listActive(
-        { owner: "octant", name: "octant", limit: 100 },
+        { host: "github.com", owner: "octant", name: "octant", limit: 100 },
         new AbortController().signal,
       ),
     ).resolves.toEqual({
@@ -921,7 +939,7 @@ describe("GhPullRequestPort active list", () => {
       "pr",
       "list",
       "--repo",
-      "octant/octant",
+      "github.com/octant/octant",
       "--state",
       "open",
       "--limit",
@@ -944,7 +962,7 @@ describe("GhPullRequestPort active list", () => {
     ]);
 
     const result = await port.listActive(
-      { owner: "octant", name: "octant", limit: 100 },
+      { host: "github.com", owner: "octant", name: "octant", limit: 100 },
       new AbortController().signal,
     );
     const rows = result.status === "ok" ? result.rows : [];
@@ -975,7 +993,7 @@ describe("GhPullRequestPort active list", () => {
       },
     ]);
     const result = await port.listActive(
-      { owner: "octant", name: "octant", limit: 100 },
+      { host: "github.com", owner: "octant", name: "octant", limit: 100 },
       new AbortController().signal,
     );
     expect(result).toMatchObject({
@@ -1010,7 +1028,7 @@ describe("GhPullRequestPort active list", () => {
       },
     ]);
     const result = await port.listActive(
-      { owner: "octant", name: "octant", limit: 100 },
+      { host: "github.com", owner: "octant", name: "octant", limit: 100 },
       new AbortController().signal,
     );
     expect(result).toMatchObject({
@@ -1023,7 +1041,7 @@ describe("GhPullRequestPort active list", () => {
       { exitCode: 0, stdout: JSON.stringify([{ ...activeRow, statusCheckRollup: [] }]) },
     ]);
     const result = await port.listActive(
-      { owner: "octant", name: "octant", limit: 100 },
+      { host: "github.com", owner: "octant", name: "octant", limit: 100 },
       new AbortController().signal,
     );
     if (result.status !== "ok") throw new Error("expected an ok list");
@@ -1059,7 +1077,7 @@ describe("GhPullRequestPort active list", () => {
       },
     ]);
     const result = await port.listActive(
-      { owner: "octant", name: "octant", limit: 100 },
+      { host: "github.com", owner: "octant", name: "octant", limit: 100 },
       new AbortController().signal,
     );
     expect(result).toMatchObject({
@@ -1080,7 +1098,7 @@ describe("GhPullRequestPort active list", () => {
       { exitCode: 1, stdout: "", stderr: "HTTP 502" },
     ]);
     const result = await port.listActive(
-      { owner: "octant", name: "octant", limit: 100 },
+      { host: "github.com", owner: "octant", name: "octant", limit: 100 },
       new AbortController().signal,
     );
     expect(result).toMatchObject({ status: "ok", rows: [{ number: 12 }] });
@@ -1105,7 +1123,7 @@ describe("GhPullRequestPort active list", () => {
         { exitCode: 0, stdout: typeof answer === "string" ? answer : JSON.stringify(answer) },
       ]);
       const result = await port.listActive(
-        { owner: "octant", name: "octant", limit: 100 },
+        { host: "github.com", owner: "octant", name: "octant", limit: 100 },
         new AbortController().signal,
       );
       expect(result).toMatchObject({ status: "ok", rows: [{ number: 12 }] });
@@ -1125,7 +1143,7 @@ describe("GhPullRequestPort active list", () => {
     ]);
 
     const result = await port.listActive(
-      { owner: "octant", name: "octant", limit: 100 },
+      { host: "github.com", owner: "octant", name: "octant", limit: 100 },
       new AbortController().signal,
     );
     expect(result).toMatchObject({
@@ -1156,7 +1174,7 @@ describe("GhPullRequestPort active list", () => {
     ]);
 
     const result = await port.listActive(
-      { owner: "octant", name: "octant", limit: 100 },
+      { host: "github.com", owner: "octant", name: "octant", limit: 100 },
       new AbortController().signal,
     );
     expect(result).toMatchObject({
@@ -1200,7 +1218,7 @@ describe("GhPullRequestPort active list", () => {
     ]);
 
     const result = await port.listActive(
-      { owner: "octant", name: "octant", limit: 100 },
+      { host: "github.com", owner: "octant", name: "octant", limit: 100 },
       new AbortController().signal,
     );
     expect(result).toMatchObject({
@@ -1236,7 +1254,7 @@ describe("GhPullRequestPort active list", () => {
     ]);
 
     const result = await port.listActive(
-      { owner: "octant", name: "octant", limit: 100 },
+      { host: "github.com", owner: "octant", name: "octant", limit: 100 },
       new AbortController().signal,
     );
     expect(result).toMatchObject({
@@ -1254,7 +1272,7 @@ describe("GhPullRequestPort active list", () => {
     ]);
     await expect(
       rate.port.listActive(
-        { owner: "octant", name: "octant", limit: 10 },
+        { host: "github.com", owner: "octant", name: "octant", limit: 10 },
         new AbortController().signal,
       ),
     ).resolves.toEqual({ status: "rate-limited", retryAfterSeconds: 30 });
@@ -1262,7 +1280,7 @@ describe("GhPullRequestPort active list", () => {
     const timeout = fixture([{ exitCode: 1, stdout: "", timedOut: true }]);
     await expect(
       timeout.port.listActive(
-        { owner: "octant", name: "octant", limit: 10 },
+        { host: "github.com", owner: "octant", name: "octant", limit: 10 },
         new AbortController().signal,
       ),
     ).resolves.toEqual({ status: "timeout" });
@@ -1270,7 +1288,7 @@ describe("GhPullRequestPort active list", () => {
     const malformed = fixture([{ exitCode: 0, stdout: "{not-json" }]);
     await expect(
       malformed.port.listActive(
-        { owner: "octant", name: "octant", limit: 10 },
+        { host: "github.com", owner: "octant", name: "octant", limit: 10 },
         new AbortController().signal,
       ),
     ).resolves.toEqual({ status: "malformed" });
@@ -1280,7 +1298,7 @@ describe("GhPullRequestPort active list", () => {
     ]);
     await expect(
       disconnected.port.listActive(
-        { owner: "octant", name: "octant", limit: 10 },
+        { host: "github.com", owner: "octant", name: "octant", limit: 10 },
         new AbortController().signal,
       ),
     ).resolves.toEqual({ status: "disconnected" });
@@ -1320,7 +1338,7 @@ describe("GhPullRequestPort issue closure", () => {
     ]);
 
     const closure = await port.observeIssueClosure(
-      { owner: "Octant", name: "OCTANT", issueNumber: 34, closerNumber: 12 },
+      { host: "github.com", owner: "Octant", name: "OCTANT", issueNumber: 34, closerNumber: 12 },
       new AbortController().signal,
     );
 
@@ -1331,17 +1349,19 @@ describe("GhPullRequestPort issue closure", () => {
     const { port, command } = fixture([]);
 
     await port.observeIssueClosure(
-      { owner: "true", name: "2048", issueNumber: 34, closerNumber: 12 },
+      { host: "github.com", owner: "true", name: "2048", issueNumber: 34, closerNumber: 12 },
       new AbortController().signal,
     );
 
-    expect(vi.mocked(command.run).mock.calls[0]?.[0].slice(-6)).toEqual([
+    expect(vi.mocked(command.run).mock.calls[0]?.[0].slice(-8)).toEqual([
       "-f",
       "owner=true",
       "-f",
       "name=2048",
       "-F",
       "number=34",
+      "--hostname",
+      "github.com",
     ]);
   });
 });
@@ -1349,6 +1369,7 @@ describe("GhPullRequestPort issue closure", () => {
 describe("GhPullRequestPort forge node IDs", () => {
   it("records the PR node ID and base repository node ID for a fork PR while keeping headOwner as display", async () => {
     const forkTarget = {
+      host: "github.com",
       authorization: "confirmed-delivery-target",
       baseRepository: "upstream-org/core",
       baseBranch: "main",
@@ -1448,7 +1469,7 @@ describe("GhPullRequestPort forge node IDs", () => {
     ]);
 
     const listed = await port.listActive(
-      { owner: "old-org", name: "old-repo", limit: 100 },
+      { host: "github.com", owner: "old-org", name: "old-repo", limit: 100 },
       new AbortController().signal,
     );
     expect(listed).toMatchObject({
@@ -1497,27 +1518,96 @@ describe("GhPullRequestPort forge node IDs", () => {
     const ok = fixture([
       { exitCode: 0, stdout: JSON.stringify({ data: { viewer: { login: " henrik " } } }) },
     ]);
-    expect(await ok.port.observeViewerLogin(new AbortController().signal)).toBe("henrik");
+    expect(await ok.port.observeViewerLogin("github.com", new AbortController().signal)).toBe(
+      "henrik",
+    );
     expect(ok.command.run).toHaveBeenCalledWith(
-      ["api", "graphql", "-f", "query=query{viewer{login}}"],
+      ["api", "graphql", "-f", "query=query{viewer{login}}", "--hostname", "github.com"],
       expect.any(Object),
       expect.any(AbortSignal),
     );
 
     const failed = fixture([{ exitCode: 1, stdout: "", stderr: "not logged in" }]);
-    expect(await failed.port.observeViewerLogin(new AbortController().signal)).toBeUndefined();
+    expect(
+      await failed.port.observeViewerLogin("github.com", new AbortController().signal),
+    ).toBeUndefined();
 
     const timedOut = fixture([
       { exitCode: 0, stdout: '{"data":{"viewer":{"login":"henrik"}}}', timedOut: true },
     ]);
-    expect(await timedOut.port.observeViewerLogin(new AbortController().signal)).toBeUndefined();
+    expect(
+      await timedOut.port.observeViewerLogin("github.com", new AbortController().signal),
+    ).toBeUndefined();
 
     const invalidJson = fixture([{ exitCode: 0, stdout: "not-json" }]);
-    expect(await invalidJson.port.observeViewerLogin(new AbortController().signal)).toBeUndefined();
+    expect(
+      await invalidJson.port.observeViewerLogin("github.com", new AbortController().signal),
+    ).toBeUndefined();
 
     const blank = fixture([
       { exitCode: 0, stdout: JSON.stringify({ data: { viewer: { login: "   " } } }) },
     ]);
-    expect(await blank.port.observeViewerLogin(new AbortController().signal)).toBeUndefined();
+    expect(
+      await blank.port.observeViewerLogin("github.com", new AbortController().signal),
+    ).toBeUndefined();
+  });
+});
+
+describe("GhPullRequestPort on an Enterprise host", () => {
+  it("names the repository's host on every gh command and drops every ambient GitHub token, GH_HOST and GH_REPO from gh's environment", async () => {
+    const queue: GhCommandResult[] = [
+      listResult([
+        {
+          ...pullRequest,
+          url: "https://code.example.com:8443/octant/octant/pull/175",
+          id: "PR_kwDO175",
+        },
+      ]),
+      repoIdentityResult(),
+    ];
+    const command: GhCommandPort = {
+      run: vi.fn(async () => queue.shift() ?? { exitCode: 1, stdout: "" }),
+    };
+    const port = new GhPullRequestPort({
+      command,
+      resolveTarget: vi.fn(async () => ({ ...target, host: "code.example.com:8443" })),
+      inheritedEnvironment: {
+        PATH: "/usr/bin",
+        GH_TOKEN: "secret",
+        GITHUB_TOKEN: "secret-too",
+        GH_ENTERPRISE_TOKEN: "secret-three",
+        GITHUB_ENTERPRISE_TOKEN: "secret-four",
+        GH_HOST: "github.com",
+        GH_REPO: "someone/else",
+      },
+    });
+
+    await expect(port.ensure(request, new AbortController().signal)).resolves.toMatchObject({
+      status: "existing",
+    });
+
+    const calls = vi.mocked(command.run).mock.calls;
+    expect(calls.length).toBeGreaterThan(0);
+    for (const [arguments_, options] of calls) {
+      const repoFlag = arguments_.indexOf("--repo");
+      const hostnameFlag = arguments_.indexOf("--hostname");
+      expect(
+        repoFlag >= 0
+          ? arguments_[repoFlag + 1]
+          : hostnameFlag >= 0
+            ? arguments_[hostnameFlag + 1]
+            : undefined,
+      ).toMatch(/^code\.example\.com:8443(\/octant\/octant)?$/);
+      for (const name of [
+        "GH_TOKEN",
+        "GITHUB_TOKEN",
+        "GH_ENTERPRISE_TOKEN",
+        "GITHUB_ENTERPRISE_TOKEN",
+        "GH_HOST",
+        "GH_REPO",
+      ]) {
+        expect(options.environment).not.toHaveProperty(name);
+      }
+    }
   });
 });

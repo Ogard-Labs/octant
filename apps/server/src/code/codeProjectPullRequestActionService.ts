@@ -130,12 +130,16 @@ export interface CodeProjectPullRequestActionForge {
 }
 
 export interface CodeProjectPullRequestActionAuthority {
+  /** The Project's repository host, resolved from its remotes; github.com when absent. */
+  repositoryHost?(projectId: CodeProjectPullRequestDetailQuery["projectId"]): string;
   authorizePullRequest(
     windowId: WindowId,
     target: CodeProjectPullRequestDetailQuery,
   ): Promise<
     | {
         readonly status: "authorized";
+        /** The Project's repository host, resolved from its remotes. */
+        readonly host: string;
         readonly linkedThreadIds: ReadonlyArray<string>;
         readonly canonicalTarget?: CodeProjectPullRequestDetailQuery;
       }
@@ -231,9 +235,12 @@ export class CodeProjectPullRequestActionService {
               command.body !== undefined
             ? Buffer.byteLength(command.body)
             : undefined;
+      const host = this.#authority.repositoryHost?.(command.projectId) ?? "github.com";
       this.#record(
         {
           projectId: command.projectId,
+          // Absent for github.com, as every record was before.
+          ...(host === "github.com" ? {} : { repositoryHost: host }),
           repositoryOwner: command.repositoryOwner,
           repositoryName: command.repositoryName,
           number: command.number,
@@ -279,6 +286,7 @@ export class CodeProjectPullRequestActionService {
             repositoryOwner: target.repositoryOwner,
             repositoryName: target.repositoryName,
           },
+          authorized.host,
           signal,
         );
       } catch (error) {
@@ -312,7 +320,12 @@ export class CodeProjectPullRequestActionService {
     }
     const target = authorized.canonicalTarget ?? query;
     return this.#forge.readContext(
-      { owner: target.repositoryOwner, name: target.repositoryName, number: query.number },
+      {
+        host: authorized.host,
+        owner: target.repositoryOwner,
+        name: target.repositoryName,
+        number: query.number,
+      },
       signal,
     );
   }
@@ -334,10 +347,12 @@ export class CodeProjectPullRequestActionService {
     if (first === undefined) return { status: "refused", reason: "empty" };
     // Every pull request must belong to the connected repository before any
     // is read, let alone merged.
+    let host = "github.com";
     for (const item of command.items) {
       const authorized = await this.#authority.authorizePullRequest(windowId, target(item.number));
       if (authorized.status !== "authorized")
         return { status: "refused", reason: "not-authorized" };
+      host = authorized.host;
     }
     const summaries: Array<{
       readonly number: number;
@@ -347,6 +362,7 @@ export class CodeProjectPullRequestActionService {
     for (const item of command.items) {
       const summary = await this.#forge.summary(
         {
+          host,
           owner: command.repositoryOwner,
           name: command.repositoryName,
           number: item.number,
@@ -383,6 +399,7 @@ export class CodeProjectPullRequestActionService {
     };
     for (const [index, item] of command.items.entries()) {
       const identity = {
+        host,
         owner: command.repositoryOwner,
         name: command.repositoryName,
         number: item.number,
@@ -572,9 +589,11 @@ export class CodeProjectPullRequestActionService {
 
   #send(
     command: CodeProjectPullRequestActionCommand,
+    host: string,
     signal: AbortSignal,
   ): Promise<ForgePullRequestActionResult> {
     const identity = {
+      host,
       owner: command.repositoryOwner,
       name: command.repositoryName,
       number: command.number,

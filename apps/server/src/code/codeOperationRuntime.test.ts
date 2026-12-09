@@ -10635,6 +10635,7 @@ describe("CodeOperationRuntime", () => {
         command: { run },
         resolveTarget: async () => ({
           authorization: "confirmed-delivery-target" as const,
+          host: "github.com",
           baseRepository: "octant/octant",
           baseBranch: "development",
           head: "octant:feature/runtime",
@@ -10784,7 +10785,14 @@ describe("CodeOperationRuntime", () => {
         authorization: approved(141),
       });
       expect(approvedFixture.actions.editLabels).toHaveBeenCalledWith(
-        { owner: "octant", name: "octant", number: 7, add: ["bug"], remove: ["wip"] },
+        {
+          host: "github.com",
+          owner: "octant",
+          name: "octant",
+          number: 7,
+          add: ["bug"],
+          remove: ["wip"],
+        },
         expect.any(AbortSignal),
       );
       expect(changed).toMatchObject({ kind: "pull-request-state", state: "existing", number: 7 });
@@ -11081,7 +11089,7 @@ describe("CodeOperationRuntime", () => {
         authorization: approved(154),
       });
       expect(actions.comment).toHaveBeenCalledWith(
-        { owner: "octant", name: "octant", number: 7, body: "Looks right." },
+        { host: "github.com", owner: "octant", name: "octant", number: 7, body: "Looks right." },
         expect.any(AbortSignal),
       );
       expect(actions.replyToReviewThread).toHaveBeenCalledWith(
@@ -11150,7 +11158,7 @@ describe("CodeOperationRuntime", () => {
 
           expect(retried).toMatchObject({ kind: "pull-request-state", state: "existing" });
           expect(actions.ownComments).toHaveBeenCalledWith(
-            { owner: "octant", name: "octant", number: 7 },
+            { host: "github.com", owner: "octant", name: "octant", number: 7 },
             expect.any(AbortSignal),
           );
           expect(actions.comment).toHaveBeenCalledTimes(posts);
@@ -11253,7 +11261,13 @@ describe("CodeOperationRuntime", () => {
             maxDiffBytes: 1_024,
           });
           expect(actions.ownComments).toHaveBeenCalledWith(
-            { owner: "octant", name: "octant", number: 7, threadNodeId: "PRRT_abc" },
+            {
+              host: "github.com",
+              owner: "octant",
+              name: "octant",
+              number: 7,
+              threadNodeId: "PRRT_abc",
+            },
             expect.any(AbortSignal),
           );
           expect(
@@ -11347,7 +11361,7 @@ describe("CodeOperationRuntime", () => {
           { signal: new AbortController().signal },
         );
         expect(actions.ownComments).toHaveBeenCalledWith(
-          { owner: "octant", name: "octant", number: 5 },
+          { host: "github.com", owner: "octant", name: "octant", number: 5 },
           expect.any(AbortSignal),
         );
         expect(locate).not.toHaveBeenCalled();
@@ -11520,7 +11534,14 @@ describe("CodeOperationRuntime", () => {
         authorization: approved(168),
       });
       expect(merged.actions.merge).toHaveBeenCalledWith(
-        { owner: "octant", name: "octant", number: 7, method: "squash", headSha: head },
+        {
+          host: "github.com",
+          owner: "octant",
+          name: "octant",
+          number: 7,
+          method: "squash",
+          headSha: head,
+        },
         expect.any(AbortSignal),
       );
       expect(result).toMatchObject({ kind: "pull-request-state", state: "merged", number: 7 });
@@ -11539,6 +11560,7 @@ describe("CodeOperationRuntime", () => {
           nativeApproval: true,
           resolvePullRequestTarget: async () => ({
             authorization: "confirmed-delivery-target",
+            host: "github.com",
             baseRepository: repository,
             baseBranch: "development",
             head: "octant:feature/runtime",
@@ -15900,6 +15922,7 @@ function runtimeFixture(options: {
         options.pullRequestTarget === true
           ? {
               authorization: "confirmed-delivery-target" as const,
+              host: "github.com",
               baseRepository: "octant/octant",
               baseBranch: "development",
               head: "octant:feature/runtime",

@@ -25,7 +25,7 @@ function codeProject(input: {
   };
 }
 
-function activeListJson(number: number): string {
+function activeListJson(number: number, host = "github.com"): string {
   return JSON.stringify([
     {
       number,
@@ -35,7 +35,7 @@ function activeListJson(number: number): string {
       mergeable: "MERGEABLE",
       author: { login: "octocat" },
       updatedAt: "2026-08-22T07:00:00Z",
-      url: `https://github.com/octant/r${number}/pull/${number}`,
+      url: `https://${host}/octant/r${number}/pull/${number}`,
       baseRefName: "development",
       headRefName: "feature/manual-refresh",
       statusCheckRollup: [{ state: "SUCCESS" }],
@@ -83,8 +83,8 @@ describe("fake-gh project pull-request port", () => {
             stdout: JSON.stringify({ data: { repository: { pullRequests: { nodes: [] } } } }),
           } satisfies GhCommandResult;
         }
-        const repo = arguments_[3] ?? "octant/unknown";
-        const suffix = repo.split("/")[1] ?? "1";
+        const repo = arguments_[3] ?? "github.com/octant/unknown";
+        const suffix = repo.split("/").at(-1) ?? "1";
         const number = Number(suffix.replace(/\D/g, "")) || 1;
         return { exitCode: 0, stdout: activeListJson(number) } satisfies GhCommandResult;
       }),
@@ -134,7 +134,7 @@ describe("fake-gh project pull-request port", () => {
       "pr",
       "list",
       "--repo",
-      "octant/r1",
+      "github.com/octant/r1",
       "--state",
       "open",
       "--limit",
@@ -142,7 +142,7 @@ describe("fake-gh project pull-request port", () => {
       "--json",
       "id,number,title,isDraft,state,mergeable,author,createdAt,updatedAt,url,baseRefName,headRefName,headRefOid,isCrossRepository,statusCheckRollup,reviewDecision,reviewRequests,additions,deletions,autoMergeRequest",
     ]);
-    expect(lists[1]?.[3]).toBe("octant/r2");
+    expect(lists[1]?.[3]).toBe("github.com/octant/r2");
     expect(lists.every((arguments_) => arguments_[1] === "list")).toBe(true);
     // Besides the lists, a refresh reads the merge queue: at most one query
     // per repository, a GraphQL query and never a mutation, with the owner
@@ -167,6 +167,328 @@ describe("fake-gh project pull-request port", () => {
             arguments_[1] === "edit"),
       ),
     ).toBe(false);
+  });
+
+  function enterpriseBoard(
+    enterpriseList: (repo: string) => GhCommandResult,
+    githubList: () => GhCommandResult = () => ({ exitCode: 0, stdout: activeListJson(1) }),
+    admitted: {
+      readonly hosts: () => ReadonlySet<string>;
+      readonly read?: () => Promise<void>;
+    } = { hosts: () => new Set(["code.example.com"]) },
+    overrides: {
+      readonly remote?: (root: string) => string;
+      readonly clock?: () => string;
+      readonly withoutProjectB?: () => boolean;
+    } = {},
+  ) {
+    const calls: string[][] = [];
+    const command: GhCommandPort = {
+      run: vi.fn(async (arguments_) => {
+        calls.push([...arguments_]);
+        if (arguments_[0] === "api") {
+          return {
+            exitCode: 0,
+            stdout: JSON.stringify({ data: { repository: { pullRequests: { nodes: [] } } } }),
+          } satisfies GhCommandResult;
+        }
+        const repo = arguments_[3] ?? "";
+        if (repo.startsWith("code.example.com/")) return enterpriseList(repo);
+        return githubList();
+      }),
+    };
+    const port = new GhPullRequestPort({ command, resolveTarget: async () => undefined });
+    const remote =
+      overrides.remote ??
+      ((root: string) =>
+        root === "/repos/1"
+          ? "https://github.com/octant/r1.git"
+          : "git@code.example.com:octant/r2.git");
+    const service = new CodeProjectPullRequestService({
+      projects: {
+        bootstrap: async () => ({
+          active: [
+            codeProject({ id: projectA, name: "One", root: "/repos/1" }),
+            ...(overrides.withoutProjectB?.() === true
+              ? []
+              : [codeProject({ id: projectB, name: "Two", root: "/repos/2" })]),
+          ],
+        }),
+      },
+      remotes: {
+        remotes: async (root) => [
+          { name: "origin", fetchUrl: remote(root), pushUrl: remote(root) },
+        ],
+      },
+      // The person's gh is signed in to this Enterprise host.
+      admittedHosts: admitted.hosts,
+      ...(admitted.read === undefined ? {} : { admittedHostsRead: admitted.read }),
+      list: port,
+      detail: port,
+      threads: { list: async () => [] },
+      clock: overrides.clock ?? (() => now),
+    });
+    return { calls, service };
+  }
+
+  it("lists a Project on an Enterprise host gh is signed in to beside one on github.com, naming each host", async () => {
+    const { calls, service } = enterpriseBoard(() => ({
+      exitCode: 0,
+      stdout: activeListJson(2, "code.example.com"),
+    }));
+
+    const view = await service.refresh(
+      windowId,
+      { kind: "refresh-all" },
+      new AbortController().signal,
+    );
+
+    expect(
+      calls.filter((arguments_) => arguments_[0] === "pr").map((arguments_) => arguments_[3]),
+    ).toEqual(["github.com/octant/r1", "code.example.com/octant/r2"]);
+    for (const read of calls.filter((arguments_) => arguments_[0] === "api")) {
+      expect(read.slice(-2)).toEqual([
+        "--hostname",
+        read.includes("name=r2") ? "code.example.com" : "github.com",
+      ]);
+    }
+    expect(view.projects.map((project) => project.kind)).toEqual(["connected", "connected"]);
+    expect(view.rows.map((row) => [String(row.projectId), row.number])).toEqual([
+      [String(projectA), 1],
+      [String(projectB), 2],
+    ]);
+    expect(service.repositoryHost(projectB)).toBe("code.example.com");
+  });
+
+  it("quiets only the Enterprise host's Projects when its gh login is signed out", async () => {
+    const { service } = enterpriseBoard(() => ({
+      exitCode: 1,
+      stdout: "",
+      stderr: "HTTP 401: Bad credentials",
+    }));
+
+    const refreshed = await service.refresh(
+      windowId,
+      { kind: "refresh-all" },
+      new AbortController().signal,
+    );
+
+    expect(refreshed.freshness.staleReason).not.toBe("disconnected");
+    expect(refreshed.rows.map((row) => String(row.projectId))).toEqual([String(projectA)]);
+    const freshness = new Map(
+      (refreshed.projectFreshness ?? []).map((entry) => [String(entry.projectId), entry.freshness]),
+    );
+    expect(freshness.get(String(projectB))).toMatchObject({
+      status: "stale",
+      staleReason: "disconnected",
+    });
+    expect(freshness.get(String(projectA))?.status).toBe("fresh");
+    expect(service.connectionRevoked("code.example.com")).toBe(true);
+    expect(service.connectionRevoked("github.com")).toBe(false);
+    expect(
+      await service.authorizePullRequest(windowId, {
+        projectId: projectB,
+        repositoryOwner: "octant",
+        repositoryName: "r2",
+        number: 2,
+      }),
+    ).toEqual({ status: "disconnected" });
+  });
+
+  it("keeps the Enterprise host's Projects when only github.com's gh login is signed out", async () => {
+    const { service } = enterpriseBoard(
+      () => ({ exitCode: 0, stdout: activeListJson(2, "code.example.com") }),
+      () => ({ exitCode: 1, stdout: "", stderr: "HTTP 401: Bad credentials" }),
+    );
+
+    const refreshed = await service.refresh(
+      windowId,
+      { kind: "refresh-all" },
+      new AbortController().signal,
+    );
+
+    expect(refreshed.rows.map((row) => String(row.projectId))).toEqual([String(projectB)]);
+    expect(service.connectionRevoked("github.com")).toBe(true);
+    expect(service.connectionRevoked("code.example.com")).toBe(false);
+    expect(
+      await service.authorizePullRequest(windowId, {
+        projectId: projectB,
+        repositoryOwner: "octant",
+        repositoryName: "r2",
+        number: 2,
+      }),
+    ).toMatchObject({ status: "authorized", host: "code.example.com" });
+  });
+
+  it("keeps a signed-in Enterprise host when github.com answers signed out while one github.com Project refreshes alone", async () => {
+    let githubSignedIn = true;
+    const { service } = enterpriseBoard(
+      () => ({ exitCode: 0, stdout: activeListJson(2, "code.example.com") }),
+      () =>
+        githubSignedIn
+          ? { exitCode: 0, stdout: activeListJson(1) }
+          : { exitCode: 1, stdout: "", stderr: "HTTP 401: Bad credentials" },
+    );
+    await service.refresh(windowId, { kind: "refresh-all" }, new AbortController().signal);
+    githubSignedIn = false;
+
+    const refreshed = await service.refresh(
+      windowId,
+      { kind: "refresh-project", projectId: projectA },
+      new AbortController().signal,
+    );
+
+    expect(refreshed.rows.map((row) => String(row.projectId))).toEqual([String(projectB)]);
+    expect(service.connectionRevoked("github.com")).toBe(true);
+    expect(service.connectionRevoked("code.example.com")).toBe(false);
+    expect(
+      await service.authorizePullRequest(windowId, {
+        projectId: projectB,
+        repositoryOwner: "octant",
+        repositoryName: "r2",
+        number: 2,
+      }),
+    ).toMatchObject({ status: "authorized", host: "code.example.com" });
+  });
+
+  it("revokes every host when github.com signs out after the only Enterprise Project is removed", async () => {
+    let removed = false;
+    let githubSignedIn = true;
+    const { service } = enterpriseBoard(
+      () => ({ exitCode: 0, stdout: activeListJson(2, "code.example.com") }),
+      () =>
+        githubSignedIn
+          ? { exitCode: 0, stdout: activeListJson(1) }
+          : { exitCode: 1, stdout: "", stderr: "HTTP 401: Bad credentials" },
+      undefined,
+      { withoutProjectB: () => removed },
+    );
+    await service.refresh(windowId, { kind: "refresh-all" }, new AbortController().signal);
+    removed = true;
+    githubSignedIn = false;
+
+    await service.refresh(
+      windowId,
+      { kind: "refresh-project", projectId: projectA },
+      new AbortController().signal,
+    );
+
+    expect(service.connectionRevoked("code.example.com")).toBe(true);
+  });
+
+  it("hides github.com's pull requests once its gh login is found signed out, keeping the Enterprise host's", async () => {
+    const { service } = enterpriseBoard(() => ({
+      exitCode: 0,
+      stdout: activeListJson(2, "code.example.com"),
+    }));
+    await service.refresh(windowId, { kind: "refresh-all" }, new AbortController().signal);
+
+    await service.revokeGithubDotCom();
+
+    const view = await service.query(windowId, { version: 1 });
+    expect(view.rows.map((row) => String(row.projectId))).toEqual([String(projectB)]);
+    expect(
+      await service.authorizePullRequest(windowId, {
+        projectId: projectA,
+        repositoryOwner: "octant",
+        repositoryName: "r1",
+        number: 1,
+      }),
+    ).toEqual({ status: "disconnected" });
+    expect(
+      await service.authorizePullRequest(windowId, {
+        projectId: projectB,
+        repositoryOwner: "octant",
+        repositoryName: "r2",
+        number: 2,
+      }),
+    ).toMatchObject({ status: "authorized" });
+  });
+
+  it("finds an Enterprise Project's host for a forge call made before any window read the Project", async () => {
+    const { calls, service } = enterpriseBoard(() => ({
+      exitCode: 0,
+      stdout: activeListJson(2, "code.example.com"),
+    }));
+
+    expect(service.repositoryHost(projectB)).toBe("github.com");
+    await expect(service.resolveRepositoryHost(projectB)).resolves.toBe("code.example.com");
+    expect(service.repositoryHost(projectB)).toBe("code.example.com");
+    expect(calls).toEqual([]);
+  });
+
+  it("names no host for a Project whose remote is on a host nobody is signed in to, so nothing reaches github.com", async () => {
+    const { calls, service } = enterpriseBoard(
+      () => ({ exitCode: 0, stdout: activeListJson(2, "ghe.example.com") }),
+      undefined,
+      { hosts: () => new Set() },
+      {
+        remote: (root) =>
+          root === "/repos/1"
+            ? "https://github.com/octant/r1.git"
+            : "git@ghe.example.com:octant/r2.git",
+      },
+    );
+
+    await expect(service.resolveRepositoryHost(projectB)).resolves.toBeUndefined();
+    await expect(service.projectHost(projectB)).resolves.toEqual({
+      status: "unresolved",
+      host: "ghe.example.com",
+    });
+    await expect(service.projectHost(projectA)).resolves.toEqual({
+      status: "resolved",
+      host: "github.com",
+    });
+    expect(
+      await service.observeViewerLogin(projectB, new AbortController().signal),
+    ).toBeUndefined();
+    expect(calls).toEqual([]);
+  });
+
+  it("forgets a Project's host once its remote moves off it, after the unconnected memory runs out", async () => {
+    let remoteB = "git@code.example.com:octant/r2.git";
+    let clockMs = Date.parse(now);
+    const { service } = enterpriseBoard(
+      () => ({ exitCode: 0, stdout: activeListJson(2, "code.example.com") }),
+      undefined,
+      undefined,
+      {
+        remote: (root) => (root === "/repos/1" ? "https://github.com/octant/r1.git" : remoteB),
+        clock: () => new Date(clockMs).toISOString(),
+      },
+    );
+    await expect(service.resolveRepositoryHost(projectB)).resolves.toBe("code.example.com");
+
+    remoteB = "/srv/git/r2.git";
+    clockMs += 120_000;
+    await service.refresh(windowId, { kind: "refresh-all" }, new AbortController().signal);
+    expect(service.knownRepositoryHost(projectB)).toBeUndefined();
+    await expect(service.projectHost(projectB)).resolves.toEqual({ status: "none" });
+
+    // Within the memory the remotes are not read again.
+    remoteB = "git@code.example.com:octant/r2.git";
+    clockMs += 10_000;
+    await expect(service.resolveRepositoryHost(projectB)).resolves.toBeUndefined();
+    // Past both the memory and the remembered remotes, the remote is read again.
+    clockMs += 60_000;
+    await expect(service.resolveRepositoryHost(projectB)).resolves.toBe("code.example.com");
+  });
+
+  it("waits for gh's first profile read before naming an Enterprise Project's host after a restart", async () => {
+    let hosts: ReadonlySet<string> = new Set();
+    const { service } = enterpriseBoard(
+      () => ({ exitCode: 0, stdout: activeListJson(2, "code.example.com") }),
+      undefined,
+      {
+        hosts: () => hosts,
+        read: async () => {
+          await Promise.resolve();
+          hosts = new Set(["code.example.com"]);
+        },
+      },
+    );
+
+    await expect(service.resolveRepositoryHost(projectB)).resolves.toBe("code.example.com");
   });
 
   it("executes zero gh commands on detail query and only gh pr view plus gh pr diff on detail refresh", async () => {

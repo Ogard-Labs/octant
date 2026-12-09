@@ -10,6 +10,8 @@ import {
 } from "@octant/contracts";
 import type { CodeOperationPullRequestPort } from "./codeOperationService";
 import {
+  ghHostnameArguments,
+  ghRepositoryArguments,
   GhPullRequestPort,
   sanitizeGhEnvironment,
   validRepository,
@@ -102,9 +104,9 @@ export class GhPullRequestActionPort implements ForgePullRequestActionPort {
    * Resolves the signed-in GitHub login for the host's active `gh` session, or
    * `undefined` when unavailable or unauthenticated.
    */
-  async viewerLogin(signal: AbortSignal): Promise<string | undefined> {
+  async viewerLogin(host: string, signal: AbortSignal): Promise<string | undefined> {
     const result = await this.#run(
-      ["api", "graphql", "-f", `query=${VIEWER_LOGIN_QUERY}`],
+      ["api", "graphql", "-f", `query=${VIEWER_LOGIN_QUERY}`, ...ghHostnameArguments(host)],
       undefined,
       signal,
     );
@@ -120,6 +122,7 @@ export class GhPullRequestActionPort implements ForgePullRequestActionPort {
    */
   async listPullRequests(
     request: {
+      readonly host: string;
       readonly owner: string;
       readonly name: string;
       readonly state: "open" | "closed" | "merged" | "all";
@@ -127,15 +130,15 @@ export class GhPullRequestActionPort implements ForgePullRequestActionPort {
     },
     signal: AbortSignal,
   ): Promise<ForgePullRequestListResult> {
-    const repository = repositoryOf({ owner: request.owner, name: request.name, number: 1 });
+    const { host } = request;
+    const repository = repositoryOf({ host, owner: request.owner, name: request.name, number: 1 });
     if (repository === undefined) return { status: "unavailable" };
     const limit = Math.min(100, Math.max(1, Math.trunc(request.limit ?? 50)));
     const result = await this.#run(
       [
         "pr",
         "list",
-        "--repo",
-        repository,
+        ...ghRepositoryArguments(host, repository),
         "--state",
         request.state,
         "--limit",
@@ -174,7 +177,7 @@ export class GhPullRequestActionPort implements ForgePullRequestActionPort {
       const url =
         typeof item.url === "string" && item.url.length > 0
           ? item.url
-          : `https://github.com/${repository}/pull/${number}`;
+          : `https://${host}/${repository}/pull/${number}`;
       const headSha =
         typeof item.headRefOid === "string" && item.headRefOid.trim().length > 0
           ? item.headRefOid.trim()
@@ -210,6 +213,7 @@ export class GhPullRequestActionPort implements ForgePullRequestActionPort {
     request: ForgePullRequestIdentityRequest,
     signal: AbortSignal,
   ): Promise<ForgePullRequestSummaryResult> {
+    const { host } = request;
     const repository = repositoryOf(request);
     if (repository === undefined) return { status: "unavailable" };
     const result = await this.#run(
@@ -217,8 +221,7 @@ export class GhPullRequestActionPort implements ForgePullRequestActionPort {
         "pr",
         "view",
         String(request.number),
-        "--repo",
-        repository,
+        ...ghRepositoryArguments(host, repository),
         "--json",
         "id,title,url,state,headRefName,baseRefName,headRefOid,baseRefOid,mergeable,body,updatedAt,isCrossRepository,headRepositoryOwner",
       ],
@@ -302,16 +305,32 @@ export class GhPullRequestActionPort implements ForgePullRequestActionPort {
     request: ForgePullRequestIdentityRequest,
     signal: AbortSignal,
   ): Promise<ForgePullRequestActionContextResult> {
+    const { host } = request;
     const repository = repositoryOf(request);
     if (repository === undefined) return { status: "unavailable", reason: "unavailable" };
     const [view, labels, threads] = await Promise.all([
       this.#run(
-        ["pr", "view", String(request.number), "--repo", repository, "--json", "labels"],
+        [
+          "pr",
+          "view",
+          String(request.number),
+          ...ghRepositoryArguments(host, repository),
+          "--json",
+          "labels",
+        ],
         undefined,
         signal,
       ),
       this.#run(
-        ["label", "list", "--repo", repository, "--limit", "100", "--json", "name"],
+        [
+          "label",
+          "list",
+          ...ghRepositoryArguments(host, repository),
+          "--limit",
+          "100",
+          "--json",
+          "name",
+        ],
         undefined,
         signal,
       ),
@@ -329,6 +348,7 @@ export class GhPullRequestActionPort implements ForgePullRequestActionPort {
           `name=${request.name}`,
           "-F",
           `number=${request.number}`,
+          ...ghHostnameArguments(host),
         ],
         undefined,
         signal,
@@ -431,6 +451,7 @@ export class GhPullRequestActionPort implements ForgePullRequestActionPort {
     request: ForgePullRequestIdentityRequest,
     signal: AbortSignal,
   ): Promise<RequiredChecksState> {
+    const { host } = request;
     const repository = repositoryOf(request);
     if (repository === undefined) return "unknown";
     const result = await this.#run(
@@ -438,8 +459,7 @@ export class GhPullRequestActionPort implements ForgePullRequestActionPort {
         "pr",
         "checks",
         String(request.number),
-        "--repo",
-        repository,
+        ...ghRepositoryArguments(host, repository),
         "--required",
         "--json",
         "name,bucket",
@@ -479,6 +499,7 @@ export class GhPullRequestActionPort implements ForgePullRequestActionPort {
     },
     signal: AbortSignal,
   ): Promise<ForgePullRequestActionResult> {
+    const { host } = request;
     const repository = repositoryOf(request);
     const labels = [...request.add, ...request.remove];
     if (
@@ -494,8 +515,7 @@ export class GhPullRequestActionPort implements ForgePullRequestActionPort {
         "pr",
         "edit",
         String(request.number),
-        "--repo",
-        repository,
+        ...ghRepositoryArguments(host, repository),
         ...(request.add.length === 0 ? [] : ["--add-label", request.add.join(",")]),
         ...(request.remove.length === 0 ? [] : ["--remove-label", request.remove.join(",")]),
       ],
@@ -508,12 +528,20 @@ export class GhPullRequestActionPort implements ForgePullRequestActionPort {
     request: ForgePullRequestIdentityRequest & { readonly body: string },
     signal: AbortSignal,
   ): Promise<ForgePullRequestActionResult> {
+    const { host } = request;
     const repository = repositoryOf(request);
     if (repository === undefined || !validComment(request.body)) {
       return { status: "refused", reason: "invalid" };
     }
     return this.#act(
-      ["pr", "comment", String(request.number), "--repo", repository, "--body-file", "-"],
+      [
+        "pr",
+        "comment",
+        String(request.number),
+        ...ghRepositoryArguments(host, repository),
+        "--body-file",
+        "-",
+      ],
       request.body,
       signal,
     );
@@ -534,6 +562,7 @@ export class GhPullRequestActionPort implements ForgePullRequestActionPort {
     },
     signal: AbortSignal,
   ): Promise<ForgePullRequestActionResult> {
+    const { host } = request;
     const repository = repositoryOf(request);
     const comments = request.comments ?? [];
     if (
@@ -557,6 +586,7 @@ export class GhPullRequestActionPort implements ForgePullRequestActionPort {
         `repos/${repository}/pulls/${request.number}/reviews`,
         "--input",
         "-",
+        ...ghHostnameArguments(host),
       ],
       JSON.stringify({
         event:
@@ -595,6 +625,7 @@ export class GhPullRequestActionPort implements ForgePullRequestActionPort {
     },
     signal: AbortSignal,
   ): Promise<ForgePullRequestActionResult> {
+    const { host } = request;
     const repository = repositoryOf(request);
     const logins = [...request.add, ...request.remove];
     if (
@@ -610,8 +641,7 @@ export class GhPullRequestActionPort implements ForgePullRequestActionPort {
         "pr",
         "edit",
         String(request.number),
-        "--repo",
-        repository,
+        ...ghRepositoryArguments(host, repository),
         ...(request.add.length === 0 ? [] : ["--add-reviewer", request.add.join(",")]),
         ...(request.remove.length === 0 ? [] : ["--remove-reviewer", request.remove.join(",")]),
       ],
@@ -632,6 +662,7 @@ export class GhPullRequestActionPort implements ForgePullRequestActionPort {
     },
     signal: AbortSignal,
   ): Promise<ForgePullRequestActionResult> {
+    const { host } = request;
     const repository = repositoryOf(request);
     if (repository === undefined || (request.title === undefined && request.body === undefined)) {
       return { status: "refused", reason: "invalid" };
@@ -656,8 +687,7 @@ export class GhPullRequestActionPort implements ForgePullRequestActionPort {
         "pr",
         "edit",
         String(request.number),
-        "--repo",
-        repository,
+        ...ghRepositoryArguments(host, repository),
         ...(request.title === undefined ? [] : ["--title", request.title.trim()]),
         ...(request.body === undefined ? [] : ["--body-file", "-"]),
       ],
@@ -679,6 +709,7 @@ export class GhPullRequestActionPort implements ForgePullRequestActionPort {
     },
     signal: AbortSignal,
   ): Promise<ForgePullRequestActionResult> {
+    const { host } = request;
     if (
       repositoryOf(request) === undefined ||
       !NODE_ID_PATTERN.test(request.subjectId) ||
@@ -694,6 +725,7 @@ export class GhPullRequestActionPort implements ForgePullRequestActionPort {
         `query=${SUBJECT_OWNER_QUERY}`,
         "-F",
         `subject=${request.subjectId}`,
+        ...ghHostnameArguments(host),
       ],
       undefined,
       signal,
@@ -714,6 +746,7 @@ export class GhPullRequestActionPort implements ForgePullRequestActionPort {
         `subject=${request.subjectId}`,
         "-f",
         `content=${request.content}`,
+        ...ghHostnameArguments(host),
       ],
       undefined,
       signal,
@@ -733,6 +766,7 @@ export class GhPullRequestActionPort implements ForgePullRequestActionPort {
     },
     signal: AbortSignal,
   ): Promise<ForgePullRequestActionResult> {
+    const { host } = request;
     if (
       repositoryOf(request) === undefined ||
       !NODE_ID_PATTERN.test(request.threadNodeId) ||
@@ -748,6 +782,7 @@ export class GhPullRequestActionPort implements ForgePullRequestActionPort {
         `query=${THREAD_OWNER_QUERY}`,
         "-F",
         `thread=${request.threadNodeId}`,
+        ...ghHostnameArguments(host),
       ],
       undefined,
       signal,
@@ -768,6 +803,7 @@ export class GhPullRequestActionPort implements ForgePullRequestActionPort {
         `thread=${request.threadNodeId}`,
         "-F",
         "body=@-",
+        ...ghHostnameArguments(host),
       ],
       request.body,
       signal,
@@ -785,6 +821,7 @@ export class GhPullRequestActionPort implements ForgePullRequestActionPort {
     },
     signal: AbortSignal,
   ): Promise<ForgePullRequestActionResult> {
+    const { host } = request;
     if (repositoryOf(request) === undefined || !NODE_ID_PATTERN.test(request.threadNodeId)) {
       return { status: "refused", reason: "invalid" };
     }
@@ -796,6 +833,7 @@ export class GhPullRequestActionPort implements ForgePullRequestActionPort {
         `query=${THREAD_OWNER_QUERY}`,
         "-F",
         `thread=${request.threadNodeId}`,
+        ...ghHostnameArguments(host),
       ],
       undefined,
       signal,
@@ -814,6 +852,7 @@ export class GhPullRequestActionPort implements ForgePullRequestActionPort {
         `query=${request.resolved ? RESOLVE_REVIEW_THREAD_MUTATION : UNRESOLVE_REVIEW_THREAD_MUTATION}`,
         "-F",
         `thread=${request.threadNodeId}`,
+        ...ghHostnameArguments(host),
       ],
       undefined,
       signal,
@@ -832,6 +871,7 @@ export class GhPullRequestActionPort implements ForgePullRequestActionPort {
     },
     signal: AbortSignal,
   ): Promise<ForgePullRequestActionResult> {
+    const { host } = request;
     const repository = repositoryOf(request);
     if (repository === undefined || !/^[0-9a-f]{40}$/i.test(request.headSha)) {
       return { status: "refused", reason: "invalid" };
@@ -860,6 +900,7 @@ export class GhPullRequestActionPort implements ForgePullRequestActionPort {
         `repos/${repository}/git/refs/heads/${encodedRef}`,
         "--input",
         "-",
+        ...ghHostnameArguments(host),
       ],
       JSON.stringify({ sha: current.headSha, force: false }),
       signal,
@@ -880,6 +921,7 @@ export class GhPullRequestActionPort implements ForgePullRequestActionPort {
   ): Promise<ForgePullRequestMergeResult> {
     const res = await this.fastForwardMerge(
       {
+        host: request.host,
         owner: request.owner,
         name: request.name,
         number: request.number,
@@ -910,6 +952,7 @@ export class GhPullRequestActionPort implements ForgePullRequestActionPort {
     request: ForgePullRequestIdentityRequest & { readonly threadNodeId?: string },
     signal: AbortSignal,
   ): Promise<ForgePullRequestOwnCommentsResult> {
+    const { host } = request;
     if (repositoryOf(request) === undefined) return { status: "unavailable" };
     const thread = request.threadNodeId;
     if (thread !== undefined && !NODE_ID_PATTERN.test(thread)) return { status: "unavailable" };
@@ -926,8 +969,17 @@ export class GhPullRequestActionPort implements ForgePullRequestActionPort {
             `name=${request.name}`,
             "-F",
             `number=${request.number}`,
+            ...ghHostnameArguments(host),
           ]
-        : ["api", "graphql", "-f", `query=${OWN_REPLIES_QUERY}`, "-F", `thread=${thread}`],
+        : [
+            "api",
+            "graphql",
+            "-f",
+            `query=${OWN_REPLIES_QUERY}`,
+            "-F",
+            `thread=${thread}`,
+            ...ghHostnameArguments(host),
+          ],
       undefined,
       signal,
     );
@@ -962,12 +1014,20 @@ export class GhPullRequestActionPort implements ForgePullRequestActionPort {
     request: ForgePullRequestIdentityRequest & { readonly baseBranch: string },
     signal: AbortSignal,
   ): Promise<ForgePullRequestActionResult> {
+    const { host } = request;
     const repository = repositoryOf(request);
     if (repository === undefined || !validBranch(request.baseBranch)) {
       return { status: "refused", reason: "invalid" };
     }
     return this.#act(
-      ["pr", "edit", String(request.number), "--repo", repository, "--base", request.baseBranch],
+      [
+        "pr",
+        "edit",
+        String(request.number),
+        ...ghRepositoryArguments(host, repository),
+        "--base",
+        request.baseBranch,
+      ],
       undefined,
       signal,
     );
@@ -982,6 +1042,7 @@ export class GhPullRequestActionPort implements ForgePullRequestActionPort {
     request: ForgePullRequestIdentityRequest & { readonly state: "closed" | "open" },
     signal: AbortSignal,
   ): Promise<ForgePullRequestActionResult> {
+    const { host } = request;
     const repository = repositoryOf(request);
     if (repository === undefined) return { status: "refused", reason: "invalid" };
     const current = await this.summary(request, signal);
@@ -998,8 +1059,7 @@ export class GhPullRequestActionPort implements ForgePullRequestActionPort {
         "pr",
         request.state === "closed" ? "close" : "reopen",
         String(request.number),
-        "--repo",
-        repository,
+        ...ghRepositoryArguments(host, repository),
       ],
       undefined,
       signal,
@@ -1014,6 +1074,7 @@ export class GhPullRequestActionPort implements ForgePullRequestActionPort {
     request: ForgePullRequestIdentityRequest & { readonly draft: boolean },
     signal: AbortSignal,
   ): Promise<ForgePullRequestActionResult> {
+    const { host } = request;
     const repository = repositoryOf(request);
     if (repository === undefined) return { status: "refused", reason: "invalid" };
     return this.#act(
@@ -1021,8 +1082,7 @@ export class GhPullRequestActionPort implements ForgePullRequestActionPort {
         "pr",
         "ready",
         String(request.number),
-        "--repo",
-        repository,
+        ...ghRepositoryArguments(host, repository),
         ...(request.draft ? ["--undo"] : []),
       ],
       undefined,

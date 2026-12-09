@@ -37,6 +37,8 @@ export function createCodeDelegationServices(input: {
   readonly readProviderCatalogs: () => ReadonlyArray<ProviderCatalogSnapshot>;
   /** The fetch URL of a remote in a checkout, or undefined when it has none. */
   readonly remoteUrl: (canonicalRoot: string, remoteName: string) => Promise<string | undefined>;
+  /** Enterprise hosts the person's `gh` is signed in to. */
+  readonly admittedGithubHosts?: () => ReadonlySet<string>;
   readonly code: Pick<
     CodeRouteService,
     "execute" | "read" | "stageEvidence" | "executeOperation" | "conversationWindow"
@@ -90,7 +92,7 @@ export function createCodeDelegationServices(input: {
       if (project?.type !== "code") return undefined;
       const url = await input.remoteUrl(project.binding.canonicalRoot, remoteName);
       if (url === undefined) return undefined;
-      const parsed = parseGithubRemote(url);
+      const parsed = parseGithubRemote(url, input.admittedGithubHosts?.());
       return parsed.status === "resolved"
         ? `${parsed.identity.owner}/${parsed.identity.name}`
         : undefined;

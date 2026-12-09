@@ -50,6 +50,35 @@ describe("pull request identity contracts", () => {
     expect(withoutForgeIds.baseRepositoryNodeId).toBeUndefined();
   });
 
+  it("decodes a link on an Enterprise host with or without a port, and refuses a path or an IP address", () => {
+    const link = (host: string) => ({
+      linkId: linkA,
+      projectId,
+      threadIds: [threadId],
+      host,
+      repositoryOwner: "acme",
+      repositoryName: "app",
+      number: 7,
+      linkedAt: "2026-11-19T12:00:00.000Z",
+    });
+    expect(decodeCodePullRequestLinkCreated(link("ghe.example.com")).host).toBe("ghe.example.com");
+    expect(decodeCodePullRequestLinkCreated(link("ghe.example.com:8443")).host).toBe(
+      "ghe.example.com:8443",
+    );
+    for (const host of [
+      "ghe.example.com/acme",
+      "10.0.0.1",
+      "10.0.0.1:8443",
+      "ghe.example.com:0",
+      "ghe.example.com:65536",
+      "ghe.example.com:8443:1",
+      "GHE.example.com",
+      "localhost",
+    ]) {
+      expect(() => decodeCodePullRequestLinkCreated(link(host))).toThrow();
+    }
+  });
+
   it("refuses a backfill event that carries neither PR nor base repository node ID", () => {
     expect(() =>
       decodeCodePullRequestLinkForgeIdsBackfilled({

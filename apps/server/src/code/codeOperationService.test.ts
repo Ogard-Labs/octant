@@ -3631,6 +3631,22 @@ describe("CodeOperationService", () => {
         idempotencyKey: "server-pr-2",
       }),
     ).toMatchObject({ kind: "pull-request-state", state: "unavailable", failureCode: "no-remote" });
+
+    // A remote on a host that is no GitHub host is no remote to open a pull request on.
+    serverRemotes = [
+      {
+        name: "origin",
+        fetch: { kind: "network" as const, url: "git@gitlab.com:acme/site.git" },
+        push: { kind: "network" as const, url: "git@gitlab.com:acme/site.git" },
+      },
+    ];
+    expect(
+      await fixture.service.execute(ids.window, {
+        ...create,
+        operationId: decodeCodeOperationId("51515151-5151-4515-8515-515151515151"),
+        idempotencyKey: "server-pr-3",
+      }),
+    ).toMatchObject({ kind: "pull-request-state", state: "unavailable", failureCode: "no-remote" });
     expect(ensure).toHaveBeenCalledOnce();
   });
 

@@ -160,7 +160,9 @@ function createFakeForge(initial: {
   const calls: string[][] = [];
 
   const canonicalFull = () => `${repo.owner}/${repo.name}`;
-  const matchesRepo = (requested: string) => repo.aliases.has(requested.toLowerCase());
+  // gh takes `--repo HOST/OWNER/NAME`; every repository here lives on github.com.
+  const matchesRepo = (requested: string) =>
+    repo.aliases.has(requested.toLowerCase().replace(/^github\.com\//, ""));
 
   const command: GhCommandPort = {
     run: vi.fn(async (args: readonly string[]): Promise<GhCommandResult> => {
@@ -820,7 +822,7 @@ describe("pull request readers use the single forge identity owner", () => {
     expect(merges()).toEqual([]);
     forge.repo.pullRequests.set(42, defaultPr({ state: "MERGED" }));
     await pullRequestService.refresh(windowId, { kind: "refresh-all" }, signal);
-    expect(merges()).toEqual([{ baseRepository: "acme/app", number: 42 }]);
+    expect(merges()).toEqual([{ host: "github.com", baseRepository: "acme/app", number: 42 }]);
   });
 
   it("keeps an unlinked pull request off the thread across a repository rename, until the thread touches it again", async () => {
@@ -865,7 +867,7 @@ describe("pull request readers use the single forge identity owner", () => {
             windowId,
             decodeCodeProjectPullRequestSwitchTarget(target),
           ),
-        ).toMatchObject({ status: "authorized", linkedThreadIds: board });
+        ).toMatchObject({ status: "authorized", host: "github.com", linkedThreadIds: board });
       // The switches answer alone, and again once a detail refresh has
       // recorded the link it observed.
       await authorized();
@@ -993,6 +995,7 @@ describe("pull request readers use the single forge identity owner", () => {
       command: forge.command,
       resolveTarget: async () => ({
         authorization: "confirmed-delivery-target",
+        host: "github.com",
         baseRepository: "old-owner/app",
         baseBranch: "main",
         head: "old-owner:feature/work",
@@ -1526,6 +1529,7 @@ describe("pull request readers use the single forge identity owner", () => {
         authority: {
           authorizePullRequest: async (_wid, target) => ({
             status: "authorized",
+            host: "github.com",
             canonicalTarget: target,
             linkedThreadIds: [String(threadA), String(threadB)],
           }),
@@ -1898,6 +1902,7 @@ exit 1
         authority: {
           authorizePullRequest: async (_wid, target) => ({
             status: "authorized",
+            host: "github.com",
             canonicalTarget: target,
             linkedThreadIds: [String(threadA), String(threadB)],
           }),

@@ -100,14 +100,28 @@ describe("extended pull-request forge actions", () => {
     });
 
     const resolved = await port.resolveReviewThread(
-      { owner: "octant", name: "core", number: 12, threadNodeId: "PRRT_1", resolved: true },
+      {
+        host: "github.com",
+        owner: "octant",
+        name: "core",
+        number: 12,
+        threadNodeId: "PRRT_1",
+        resolved: true,
+      },
       new AbortController().signal,
     );
     expect(resolved).toEqual({ status: "done" });
     expect(calls.some((args) => args.some((a) => a.includes("resolveReviewThread")))).toBe(true);
 
     const wrongPr = await port.resolveReviewThread(
-      { owner: "octant", name: "core", number: 99, threadNodeId: "PRRT_1", resolved: true },
+      {
+        host: "github.com",
+        owner: "octant",
+        name: "core",
+        number: 99,
+        threadNodeId: "PRRT_1",
+        resolved: true,
+      },
       new AbortController().signal,
     );
     expect(wrongPr).toEqual({ status: "refused", reason: "invalid" });
@@ -140,14 +154,14 @@ describe("extended pull-request forge actions", () => {
 
     expect(
       await port.fastForwardMerge(
-        { owner: "octant", name: "core", number: 12, headSha: otherSha },
+        { host: "github.com", owner: "octant", name: "core", number: 12, headSha: otherSha },
         new AbortController().signal,
       ),
     ).toEqual({ status: "refused", reason: "stale" });
 
     expect(
       await port.fastForwardMerge(
-        { owner: "octant", name: "core", number: 12, headSha: sha },
+        { host: "github.com", owner: "octant", name: "core", number: 12, headSha: sha },
         new AbortController().signal,
       ),
     ).toEqual({ status: "done" });
@@ -166,7 +180,7 @@ describe("extended pull-request forge actions", () => {
     });
     const service = createPullRequestExtendedPort({
       readThread: () => makeThread(),
-      resolveRepository: async () => ({ owner: "octant", name: "core" }),
+      resolveRepository: async () => ({ host: "github.com", owner: "octant", name: "core" }),
       refreshBoard: vi.fn(),
       refreshDetail: vi.fn(),
       mergePullRequest: vi.fn(),
@@ -202,9 +216,9 @@ describe("extended pull-request forge actions", () => {
       result: { status: "updated", number: 42, updated: ["draft", "reviewers"], draft: true },
     });
     expect(calls).toEqual([
-      ["pr", "ready", "42", "--repo", "octant/core"],
-      ["pr", "ready", "42", "--repo", "octant/core", "--undo"],
-      ["pr", "edit", "42", "--repo", "octant/core", "--add-reviewer", "alice"],
+      ["pr", "ready", "42", "--repo", "github.com/octant/core"],
+      ["pr", "ready", "42", "--repo", "github.com/octant/core", "--undo"],
+      ["pr", "edit", "42", "--repo", "github.com/octant/core", "--add-reviewer", "alice"],
     ]);
   });
 
@@ -216,7 +230,7 @@ describe("extended pull-request forge actions", () => {
     }));
     const service = createPullRequestExtendedPort({
       readThread: () => thread,
-      resolveRepository: async () => ({ owner: "octant", name: "core" }),
+      resolveRepository: async () => ({ host: "github.com", owner: "octant", name: "core" }),
       refreshBoard: vi.fn(async () => ({
         rows: [
           {
@@ -530,7 +544,7 @@ describe("extended pull-request forge actions", () => {
     });
     const service = createPullRequestExtendedPort({
       readThread: () => thread,
-      resolveRepository: async () => ({ owner: "octant", name: "core" }),
+      resolveRepository: async () => ({ host: "github.com", owner: "octant", name: "core" }),
       refreshBoard: async () => ({ rows: boardRows }) as never,
       refreshDetail: vi.fn(),
       mergePullRequest: (wid, command, signal) =>
@@ -689,7 +703,11 @@ describe("extended pull-request forge actions", () => {
 
   it("arms the calling thread's follow-up for a numbered PR in its Project repository", async () => {
     const thread = makeThread();
-    const resolveObservedRepository = vi.fn(async () => ({ owner: "octant", name: "core" }));
+    const resolveObservedRepository = vi.fn(async () => ({
+      host: "github.com",
+      owner: "octant",
+      name: "core",
+    }));
     const scheduleMerge = vi.fn(async () => ({
       status: "scheduled" as const,
       wakeup: { id: "wait-1" },
@@ -741,7 +759,7 @@ describe("extended pull-request forge actions", () => {
     const review = vi.fn(async () => ({ status: "done" as const }));
     const service = createPullRequestExtendedPort({
       readThread: () => thread,
-      resolveRepository: async () => ({ owner: "octant", name: "core" }),
+      resolveRepository: async () => ({ host: "github.com", owner: "octant", name: "core" }),
       refreshBoard: async () => ({ rows: [] }) as never,
       refreshDetail: vi.fn(),
       mergePullRequest: vi.fn(),
@@ -796,7 +814,7 @@ describe("extended pull-request forge actions", () => {
     const review = vi.fn(async () => ({ status: "done" as const }));
     const service = createPullRequestExtendedPort({
       readThread: () => thread,
-      resolveRepository: async () => ({ owner: "octant", name: "core" }),
+      resolveRepository: async () => ({ host: "github.com", owner: "octant", name: "core" }),
       refreshBoard: async () => ({ rows: [] }) as never,
       refreshDetail: vi.fn(),
       mergePullRequest: vi.fn(),
@@ -872,7 +890,7 @@ describe("extended pull-request forge actions", () => {
     };
     const service = createPullRequestExtendedPort({
       readThread: () => thread,
-      resolveRepository: async () => ({ owner: "octant", name: "core" }),
+      resolveRepository: async () => ({ host: "github.com", owner: "octant", name: "core" }),
       refreshBoard: async () => ({ rows: [] }) as never,
       refreshDetail: vi.fn(),
       mergePullRequest: vi.fn(),
@@ -962,6 +980,52 @@ describe("extended pull-request forge actions", () => {
     );
   });
 
+  it("does not link a github.com pull request in a Project bound to a same-named Enterprise repository", async () => {
+    const recordObservation = vi.fn(async () => ({ status: "recorded" as const }));
+    const summary = vi.fn(async () => ({ status: "unavailable" as const }));
+    const service = createPullRequestExtendedPort({
+      readThread: () => makeThread(),
+      resolveRepository: async () => ({
+        host: "code.example.com",
+        owner: "octant",
+        name: "core",
+      }),
+      refreshBoard: vi.fn(),
+      refreshDetail: vi.fn(),
+      mergePullRequest: vi.fn(),
+      mergeStack: vi.fn(),
+      setMergeWhenReady: vi.fn(),
+      links: { listForThread: () => [], recordObservation } as never,
+      unlinkFromThread: vi.fn(),
+      guides: () => undefined,
+      actions: { summary } as never,
+    });
+
+    expect(
+      await service.link({
+        windowId,
+        threadId: makeThread().id,
+        urls: ["https://github.com/octant/core/pull/42"],
+      }),
+    ).toMatchObject({ isError: true, result: { error: "pull-request-repository-mismatch" } });
+    expect(summary).not.toHaveBeenCalled();
+    expect(recordObservation).not.toHaveBeenCalled();
+
+    await service.link({
+      windowId,
+      threadId: makeThread().id,
+      urls: ["https://code.example.com/octant/core/pull/42"],
+    });
+    expect(summary).toHaveBeenCalledWith(
+      { host: "code.example.com", owner: "octant", name: "core", number: 42 },
+      expect.any(AbortSignal),
+    );
+    expect(recordObservation).toHaveBeenCalledWith(
+      expect.objectContaining({ host: "code.example.com", repositoryOwner: "octant", number: 42 }),
+      expect.any(AbortSignal),
+    );
+  });
+
   it("bounds large PR read diff, body, and comment sections within the 64 KiB tool response budget", async () => {
     const thread = makeThread();
     const hugeDiff = `diff --git a/big.ts b/big.ts\n${"+const line = 'x';\n".repeat(12_000)}`;
@@ -980,7 +1044,7 @@ describe("extended pull-request forge actions", () => {
     }));
     const service = createPullRequestExtendedPort({
       readThread: () => thread,
-      resolveRepository: async () => ({ owner: "octant", name: "core" }),
+      resolveRepository: async () => ({ host: "github.com", owner: "octant", name: "core" }),
       refreshBoard: async () => ({ rows: [] }) as never,
       refreshDetail: async () =>
         ({

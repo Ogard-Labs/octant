@@ -126,6 +126,7 @@ function fixture(
     readonly threadPullRequests?: ReadonlyArray<typeof target>;
     readonly pullRequestLinks?: (journal: Journal) => PullRequestLinkOwner;
     readonly onWaitResumed?: () => void;
+    readonly resolveRepositoryHost?: PullRequestSwitchAuthority["resolveRepositoryHost"];
   } = {},
 ) {
   let authority: "authorized" | "not-authorized" | "disconnected" = "authorized";
@@ -192,10 +193,17 @@ function fixture(
           options.authorize ??
           (async () =>
             authority === "authorized"
-              ? { status: "authorized", linkedThreadIds: options.linked ?? [String(threadId)] }
+              ? {
+                  status: "authorized",
+                  host: "github.com",
+                  linkedThreadIds: options.linked ?? [String(threadId)],
+                }
               : { status: authority }),
         linkedPullRequests: async () => options.threadPullRequests ?? [target],
         connectionRevoked: () => authority === "disconnected",
+        ...(options.resolveRepositoryHost === undefined
+          ? {}
+          : { resolveRepositoryHost: options.resolveRepositoryHost }),
       },
       forge,
       threads,
@@ -320,7 +328,11 @@ describe("Babysit from a Code thread", () => {
       localWindows: () => [stale, windowId],
       authorize: async (id) => {
         if (String(id) === String(stale)) throw new Error("window closed");
-        return { status: "authorized", linkedThreadIds: linked ? [String(threadId)] : [] };
+        return {
+          status: "authorized",
+          host: "github.com",
+          linkedThreadIds: linked ? [String(threadId)] : [],
+        };
       },
     });
     await f.service.setAutoFix(
@@ -813,7 +825,14 @@ describe("Merge when ready", () => {
     );
     expect(outcome.status).toBe("applied");
     expect(f.forge.enableAutoMerge).toHaveBeenCalledWith(
-      { owner: "octant", name: "octant", number: 12, method: "merge", headSha: "a1" },
+      {
+        host: "github.com",
+        owner: "octant",
+        name: "octant",
+        number: 12,
+        method: "merge",
+        headSha: "a1",
+      },
       signal,
     );
     const [event] = f.recorded(MERGE_WHEN_READY);
@@ -1811,6 +1830,30 @@ describe("CI logs and reruns for the thread's own pull request", () => {
     });
   });
 
+  it("asks no forge for a pull request whose Project's host does not resolve", async () => {
+    const f = fixture({ resolveRepositoryHost: async () => undefined });
+    expect(await f.service.ciLogs({ windowId, threadId, tailLines: 200, signal })).toEqual({
+      status: "unavailable",
+      reason: "disconnected",
+    });
+    expect(await f.service.ciRerun({ windowId, threadId, signal })).toEqual({
+      status: "unavailable",
+      reason: "disconnected",
+    });
+    expect(
+      await f.service.setMergeWhenReady(
+        windowId,
+        { kind: "enable", target, headSha: "a1" },
+        "local-window",
+        signal,
+      ),
+    ).toEqual({ status: "unavailable", reason: "disconnected" });
+    expect(f.forge.readCiLogs).not.toHaveBeenCalled();
+    expect(f.forge.planCiRerun).not.toHaveBeenCalled();
+    expect(f.forge.readAutoMergeSettings).not.toHaveBeenCalled();
+    expect(f.forge.enableAutoMerge).not.toHaveBeenCalled();
+  });
+
   it("refuses CI reads and reruns for a thread that is archived or gone", async () => {
     const f = fixture();
     f.threads.inspect.mockReturnValue({ status: "gone" });
@@ -1830,6 +1873,7 @@ describe("CI logs and reruns for the thread's own pull request", () => {
     const f = fixture({
       authorize: async () => ({
         status: "authorized",
+        host: "github.com",
         linkedThreadIds: [String(threadId)],
         pullRequestNodeId: "PR_linked",
       }),

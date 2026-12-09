@@ -26,6 +26,8 @@ interface ThreadPullRequestMergeSources {
   readonly checkoutRoot: (thread: CodeThread, signal: AbortSignal) => Promise<string | undefined>;
   readonly folderIdentity: (path: string) => string | undefined;
   readonly remotes: GitObservationPort["observeRemotes"];
+  /** Enterprise hosts the person's `gh` is signed in to. */
+  readonly admittedHosts?: () => ReadonlySet<string>;
   readonly source: () => IntegrationPullRequestMergeSource | undefined;
   readonly signal: () => AbortSignal;
 }
@@ -96,9 +98,14 @@ export function createThreadPullRequestMergeObserver(sources: ThreadPullRequestM
     const remotes = await sources.remotes(root, signal);
     if (!bindingCurrent(mode, threadId, current.key)) return { status: "refused" } as const;
     if (remotes === undefined || signal.aborted) return { status: "unavailable" } as const;
-    const connected = resolveConnectedGitHubRepository(remotes);
+    const connected = resolveConnectedGitHubRepository(remotes, sources.admittedHosts?.());
     return connected
-      ? ({ status: "connected", owner: connected.owner, name: connected.repository } as const)
+      ? ({
+          status: "connected",
+          host: connected.host,
+          owner: connected.owner,
+          name: connected.repository,
+        } as const)
       : ({ status: "refused" } as const);
   }
 
@@ -106,7 +113,9 @@ export function createThreadPullRequestMergeObserver(sources: ThreadPullRequestM
     const current = binding(mode, threadId);
     if (!current) return undefined;
     const result = await connectedRepository(mode, threadId, current, sources.signal());
-    return result.status === "connected" ? { owner: result.owner, name: result.name } : undefined;
+    return result.status === "connected"
+      ? { host: result.host, owner: result.owner, name: result.name }
+      : undefined;
   }
 
   async function readPullRequest(
@@ -141,6 +150,8 @@ export function createThreadPullRequestMergeObserver(sources: ThreadPullRequestM
     try {
       observed = decodeIntegrationPullRequestMergeFact(
         await source.read({
+          // github.com stays unnamed, as sources written before hosts expect.
+          ...(connected.host === "github.com" ? {} : { host: connected.host }),
           owner: connected.owner,
           name: connected.name,
           number,

@@ -84,7 +84,10 @@ export class GithubCapabilityService {
         return decodeProfilesOrUnavailable(classifyGithubProfiles({ unavailable: true }));
       }
       return decodeProfilesOrUnavailable(
-        classifyGithubProfiles({ profiles: observation.profiles }),
+        classifyGithubProfiles({
+          profiles: observation.profiles,
+          ...(observation.externalToken === true ? { externalToken: true } : {}),
+        }),
       );
     }
     const fallback = await this.#port.observe(signal);

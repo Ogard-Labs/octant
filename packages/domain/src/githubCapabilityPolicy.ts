@@ -108,12 +108,8 @@ export function classifyGithubAuthentication(
 export function classifyGithubProfiles(
   input: GithubProfilesClassificationInput,
 ): GithubProfileList {
-  if (input.externalToken) {
-    return {
-      status: "external-token",
-      profiles: [],
-      remediation: "Unset ambient GitHub token environment variables to use signed-in gh profiles.",
-    };
+  if (input.externalToken && input.profiles === undefined) {
+    return { status: "external-token", profiles: [], remediation: EXTERNAL_TOKEN_REMEDIATION };
   }
   if (input.unavailable) {
     return { status: "unavailable", profiles: [] };
@@ -185,5 +181,12 @@ export function classifyGithubProfiles(
     if (left.active !== right.active) return left.active ? -1 : 1;
     return left.login.localeCompare(right.login);
   });
-  return { status: "ready", profiles: classified };
+  // An ambient token does not hide the stored profiles; the list still says
+  // one is set, so clones keep refusing while Projects read their hosts.
+  return input.externalToken
+    ? { status: "external-token", profiles: classified, remediation: EXTERNAL_TOKEN_REMEDIATION }
+    : { status: "ready", profiles: classified };
 }
+
+const EXTERNAL_TOKEN_REMEDIATION =
+  "Unset ambient GitHub token environment variables to use signed-in gh profiles.";
