@@ -1833,13 +1833,18 @@ and authority, and that subagents are allowed), then sends B a signed request
 naming the target Project, the task, and a narrowed authority.
 
 The agent may name the helper's level, and a provider, model and reasoning
-level, as for a helper on A (maintainer decision, 2026-12-08). The level is at
+level, as for a helper on A (maintainer decision, 2026-12-07). The level is at
 most the parent's own and the grant's: A refuses one above the parent's before
-anything is sent (`level-above-parent`), and B refuses one above its grant
-with the level it allows, which A tells the agent; a named level is never run
-lower. Without one the helper takes the parent's level, and A lowers it once
-to the level B says its grant allows. Both level refusals hold the hard line
-that a remote client never exceeds what the person allowed. A provider's id means nothing on B, so A
+anything is sent (`level-above-parent`). A reads B's grant from the answer
+that lists what its agents may do on B (`mayDo`), refuses a level above it in
+its own words, and without a named level sends the lower of the parent's and
+the grant's; a named level is never run lower. B still checks the grant before
+any side effect and refuses one above it; when B gave A no such answer, A
+lowers an unnamed level once to the level B's refusal allows. Both level
+refusals hold the hard line that a remote client never exceeds what the person
+allowed. Every refusal from B reaches the agent in the same words, whatever
+its reason, except that B is not accepting new work, which changes no
+grant. A provider's id means nothing on B, so A
 sends its kind. The grant's default profile is the provider a new thread in
 the Project starts on there, so B runs the helper on that provider, at the
 named model when its catalog holds it and the Project's provider policy allows
@@ -2021,7 +2026,7 @@ request is refused before any thread is made; any other outcome keeps the Projec
 checked again immediately before the provider turn starts. The delegating member reads the thread's state, and on completion
 is told the changes are on the thread's own branch on this computer; the
 thread's text stays here. Every active Code Project takes delegated Code work
-(maintainer decision, 2026-12-08). One its person marked as accepting it keeps
+(maintainer decision, 2026-12-07). One its person marked as accepting it keeps
 the delivery target they confirmed (the remote, base branch and outcome); any
 other delivers the delegated branch itself (`local-implementation`), made
 from the checkout's `origin` (else its only remote) and that remote's default

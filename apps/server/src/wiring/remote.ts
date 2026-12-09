@@ -2233,6 +2233,12 @@ export function wireRemote(deps: RemoteDependencies) {
         const project = persistence.readProject(decodeProjectId(projectId));
         return project?.type === "code" ? repositoryRemotes(project.binding.canonicalRoot) : [];
       },
+      grantOf: async (memberId) => {
+        const id = Schema.decodeUnknownOption(HubMemberId)(memberId);
+        if (id._tag === "None") return undefined;
+        const answer = await remoteThreadsClient.grant(id.value);
+        return answer.status === "granted" ? answer.response : undefined;
+      },
     }),
     (threadId) => peerThreadActionsJournal.startedBy(threadId),
   );

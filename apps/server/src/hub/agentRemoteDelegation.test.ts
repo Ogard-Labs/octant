@@ -5,6 +5,7 @@ import {
   ProjectId,
   type DelegationStartCommand,
   type PeerDelegationPosture,
+  type SiblingThreadMemberMayDo,
 } from "@octant/contracts";
 import type { RemoteDelegationPort } from "../agentRun/agentRunDelegation";
 import {
@@ -61,6 +62,8 @@ describe("a helper an agent starts on another computer", () => {
     readonly answers: ReadonlyArray<DelegateOutcome>;
     readonly parentLevel?: PeerDelegationPosture;
     readonly listing?: DelegationTargetListing;
+    /** What the member's grant lets this computer's agents do there, as it answered. */
+    readonly mayDo?: SiblingThreadMemberMayDo;
   }) {
     const sent: DelegationStartCommand[] = [];
     const answers = [...input.answers];
@@ -92,6 +95,7 @@ describe("a helper an agent starts on another computer", () => {
       isWorkEnabled: () => true,
       providerKindOf: (id) => (id === "provider-here" ? "claude" : undefined),
       repositoryRemotes: async () => ["git@github.com:acme/widget.git"],
+      grantOf: async () => input.mayDo,
     });
     const start = (
       extra: Partial<Parameters<RemoteDelegationPort["start"]>[0]> = {},
@@ -123,14 +127,44 @@ describe("a helper an agent starts on another computer", () => {
     expect(sent.map((command) => command.authority.posture)).toEqual(["auto", "auto-accept-edits"]);
   });
 
-  it("refuses a named level above the member's grant instead of running it lower", async () => {
-    const { start, sent } = remote({ answers: [aboveGrant("plan")] });
+  it("refuses a named level above the member's grant in this computer's words before anything is sent", async () => {
+    const mayDo: SiblingThreadMemberMayDo = {
+      threadActions: { projects: "all", level: "plan" },
+      providerProfiles: { allowDefault: true, profileIds: [] },
+    };
+    const { start, sent } = remote({ answers: [], mayDo });
 
     expect(await start({ level: "approval-gated" })).toMatchObject({
       status: "refused",
       message: expect.stringContaining("at most plan"),
     });
-    expect(sent).toHaveLength(1);
+    expect(sent).toEqual([]);
+    // Without a named level the helper takes the lower of the parent's and the grant's, at once.
+    expect(await start()).toMatchObject({ status: "delegated-remote" });
+    expect(sent.map((command) => command.authority.posture)).toEqual(["plan"]);
+  });
+
+  it("refuses a helper here when the member's grant gives this computer's agents none", async () => {
+    const { start, sent } = remote({
+      answers: [],
+      mayDo: { threadActions: { projects: "all", level: "ask-first" } },
+    });
+    expect(await start()).toMatchObject({ status: "refused", reason: "target-refused" });
+    expect(sent).toEqual([]);
+  });
+
+  it("words every refusal the member sends the same, whatever its reason", async () => {
+    const reasons = ["above-granted-authority", "provider-unavailable", "profile-not-granted"];
+    const messages = new Set<unknown>();
+    for (const reason of reasons) {
+      const { start } = remote({
+        answers: [{ status: "refused-by-target", httpStatus: 403, reason } as DelegateOutcome],
+      });
+      const answer = await start({ level: "plan" });
+      expect(answer).toMatchObject({ status: "refused", reason: "target-refused" });
+      messages.add("message" in answer ? answer.message : undefined);
+    }
+    expect(messages.size).toBe(1);
   });
 
   it("refuses a named level above the parent's own before anything is sent", async () => {

@@ -19,6 +19,7 @@ import {
   type DelegationPendingRequest,
   type DelegationStartCommand,
   type EventActor,
+  type HubMemberId,
   type PeerGrant,
   MAX_DELEGATION_ANSWER_BODY_BYTES,
   MAX_DELEGATION_FOLLOW_UP_BODY_BYTES,
@@ -1943,6 +1944,11 @@ describe("an agent's helper request that names another member", () => {
       providerKindOf: (providerInstanceId) =>
         providerInstanceId === "claude-here" ? "claude" : undefined,
       repositoryRemotes: async () => ["https://github.com/acme/widget.git"],
+      // What B's grant lets A's agents do, read over the real grant route.
+      grantOf: async (memberId) => {
+        const answer = await a.remoteThreads.grant(memberId as HubMemberId);
+        return answer.status === "granted" ? answer.response : undefined;
+      },
     });
   }
   const request = (
@@ -2198,9 +2204,12 @@ describe("an agent's helper request that names another member", () => {
       model: { providerKind: "claude", modelId: "claude-sonnet", reasoning: "high" },
     });
     // A level the agent named is refused above the grant, never run lower.
+    // B serves no grant answer here, so A cannot word it from B's grant: B's
+    // refusal reads as every refusal from another computer does.
     expect(named).toMatchObject({
       status: "refused",
-      message: expect.stringContaining("at most approval-gated"),
+      reason: "target-refused",
+      message: expect.stringContaining("That computer refused the helper."),
     });
     expect(child.started).toHaveLength(1);
   });

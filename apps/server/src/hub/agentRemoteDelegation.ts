@@ -17,7 +17,9 @@ import {
   MAX_DELEGATION_ANSWER_BODY_BYTES,
   MAX_QUESTIONNAIRE_ANSWER_LENGTH,
   type DelegationResult,
+  type PeerDelegationPosture,
   type Project,
+  type SiblingThreadMemberMayDo,
 } from "@octant/contracts";
 import {
   HELPER_QUESTION_WORDS_BYTES,
@@ -62,6 +64,38 @@ export interface AgentRemoteDelegationOptions {
   readonly providerKindOf?: (providerInstanceId: string) => string | undefined;
   /** The remotes of a Code Project's checkout here, to find the member's Project for the same repository. */
   readonly repositoryRemotes?: (projectId: string) => Promise<ReadonlyArray<string>>;
+  /**
+   * What the member's grant lets this computer's agents do there, as that
+   * member answers; undefined when it does not say. This computer words a
+   * helper's level from it, since the member's refusal says the same for
+   * every reason.
+   */
+  readonly grantOf?: (memberId: string) => Promise<SiblingThreadMemberMayDo | undefined>;
+}
+
+/** The one sentence a member's refusal of a helper becomes, whatever its reason. */
+const TARGET_REFUSED_MESSAGE =
+  "That computer refused the helper. Its grant may not allow this Project, level or model there; check capabilities and try again.";
+
+/**
+ * The highest level the member's grant lets a helper run at in a Project
+ * there, read from what it told this computer, or undefined when it did not
+ * say. Ask first is the delegation's approval-gated.
+ */
+function grantedPosture(
+  mayDo: SiblingThreadMemberMayDo | undefined,
+  projectId: string,
+): PeerDelegationPosture | undefined {
+  const actions = mayDo?.threadActions;
+  if (actions === undefined) return undefined;
+  const fullAccess = actions.fullAccess;
+  if (
+    fullAccess === "all" ||
+    (fullAccess !== undefined && fullAccess.some((id) => String(id) === projectId))
+  ) {
+    return "full-access";
+  }
+  return actions.level === "ask-first" ? "approval-gated" : actions.level;
 }
 
 /** The levels an older member knows; it refuses a request naming any other as invalid. */
@@ -386,11 +420,35 @@ export function createAgentRemoteDelegation(
       ) {
         return refusal("level-above-parent", LEVEL_ABOVE_PARENT_MESSAGE);
       }
-      const parentLevel = parentCeiling ?? "approval-gated";
       const targetProjectId =
         input.targetProjectId ??
         (await sameRepositoryProject(input.targetMemberId, input.projectId));
       if (typeof targetProjectId !== "string") return targetProjectId.refusal;
+      // The member's grant, as it told this computer, sets the level: a
+      // named level above it is refused here in this computer's words, and
+      // without one the helper takes the lower of the parent's and the grant's.
+      const mayDo = await options.grantOf?.(input.targetMemberId);
+      if (mayDo !== undefined && mayDo.providerProfiles?.allowDefault !== true) {
+        return refusal(
+          "target-refused",
+          "That computer's grant gives this computer's agents no helpers there.",
+        );
+      }
+      const granted = grantedPosture(mayDo, targetProjectId);
+      if (
+        input.level !== undefined &&
+        granted !== undefined &&
+        !delegationPostureWithin(input.level, granted)
+      ) {
+        return refusal(
+          "target-refused",
+          `That computer's grant allows a helper at most ${granted} in that Project; name that level or omit it.`,
+        );
+      }
+      const parentLevel: PeerDelegationPosture =
+        granted === undefined || delegationPostureWithin(parentCeiling ?? "approval-gated", granted)
+          ? (parentCeiling ?? "approval-gated")
+          : granted;
       const send = async (posture: string) => {
         let command: ReturnType<typeof decodeDelegationStartCommand>;
         try {
@@ -457,23 +515,10 @@ export function createAgentRemoteDelegation(
               "The member is not accepting new delegated work right now; its grant is unchanged.",
             );
           }
-          if (outcome.reason === "above-granted-authority") {
-            return refusal(
-              "target-refused",
-              `That member's grant allows at most ${outcome.allowedPosture ?? "a lower level"} here; name that level or omit it.`,
-            );
-          }
-          if (outcome.reason === "provider-unavailable") {
-            return refusal(
-              "target-refused",
-              "That member has no provider of that kind that may run this model in the Project.",
-            );
-          }
-          // The member's own words are outside content and stay out of the model's context.
-          return refusal(
-            "target-refused",
-            `The member refused the request (HTTP ${outcome.httpStatus}); its grant does not allow it.`,
-          );
+          // Every other refusal reads the same, whatever the member's reason,
+          // so no refusal tells the agent what exists there; the member's
+          // own words are outside content and stay out of the model's context.
+          return refusal("target-refused", TARGET_REFUSED_MESSAGE);
         case "refused":
           return outcome.kind === "authority-above-parent"
             ? refusal("level-above-parent", LEVEL_ABOVE_PARENT_MESSAGE)
