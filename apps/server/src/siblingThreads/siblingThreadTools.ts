@@ -2248,7 +2248,94 @@ interface LaunchAcross {
 
 const LAUNCH_ACROSS_REFUSED = "No thread can be started in that Project from this thread.";
 
-async function executeLifecycleOperation(input: {
+/**
+ * A launch call's thread entries, checked as every launch checks them: a
+ * title each, a workspace strategy and level the target mode takes, and an
+ * output schema only with a first message.
+ */
+export function parseLaunchSpecs(
+  fields: Readonly<Record<string, unknown>>,
+  mode: "work" | "code",
+):
+  | { readonly status: "parsed"; readonly specs: ReadonlyArray<ThreadLaunchSpec> }
+  | { readonly status: "invalid"; readonly message: string } {
+  const invalidSpec = (message: string) => ({ status: "invalid" as const, message });
+  const rawList: ReadonlyArray<unknown> = Array.isArray(fields.threads)
+    ? fields.threads
+    : [fields];
+  if (rawList.length === 0 || rawList.length > MAX_THREADS_PER_LAUNCH) {
+    return invalidSpec(`launch accepts 1 to ${String(MAX_THREADS_PER_LAUNCH)} threads.`);
+  }
+  const specs: ThreadLaunchSpec[] = [];
+  for (const item of rawList) {
+    if (typeof item !== "object" || item === null || Array.isArray(item)) {
+      return invalidSpec("Each launch entry must be an object.");
+    }
+    const rec = item as Record<string, unknown>;
+    if (typeof rec.title !== "string" || rec.title.trim().length === 0) {
+      return invalidSpec("launch requires a non-empty title.");
+    }
+    let workspaceStrategy: ThreadWorkspaceStrategy | undefined;
+    if (rec.workspaceStrategy !== undefined) {
+      if (
+        typeof rec.workspaceStrategy !== "object" ||
+        rec.workspaceStrategy === null ||
+        Array.isArray(rec.workspaceStrategy)
+      ) {
+        return invalidSpec("workspaceStrategy must be an object.");
+      }
+      const ws = rec.workspaceStrategy as Record<string, unknown>;
+      if (ws.type !== "root" && ws.type !== "worktree" && ws.type !== "existing_worktree") {
+        return invalidSpec("workspaceStrategy.type must be root, worktree, or existing_worktree.");
+      }
+      workspaceStrategy = {
+        type: ws.type,
+        ...(typeof ws.baseRef === "string" ? { baseRef: ws.baseRef } : {}),
+        ...(typeof ws.branch === "string" ? { branch: ws.branch } : {}),
+        ...(typeof ws.startFromOrigin === "boolean"
+          ? { startFromOrigin: ws.startFromOrigin }
+          : {}),
+        ...(typeof ws.worktreePath === "string" ? { worktreePath: ws.worktreePath } : {}),
+      };
+    }
+    const levels: ReadonlyArray<ThreadLaunchLevel> =
+      mode === "work"
+        ? WORK_LAUNCH_LEVELS
+        : CODE_LAUNCH_LEVELS;
+    const level = levels.find((candidate) => candidate === rec.level);
+    if (rec.level !== undefined && level === undefined) {
+      return invalidSpec(`launch level must be one of: ${levels.join(", ")}.`);
+    }
+    const outputSchema =
+      typeof rec.outputSchema === "object" &&
+      rec.outputSchema !== null &&
+      !Array.isArray(rec.outputSchema)
+        ? (rec.outputSchema as Readonly<Record<string, unknown>>)
+        : undefined;
+    const hasMessage = typeof rec.message === "string" && rec.message.trim().length > 0;
+    // The schema reaches the thread only as part of its first message; with
+    // none, the expectation would wait out every `wait untilOutput`.
+    if (outputSchema !== undefined && !hasMessage) {
+      return invalidSpec(
+        "outputSchema needs a message: the thread is asked for its result in its first message.",
+      );
+    }
+    specs.push({
+      title: rec.title.trim(),
+      ...(hasMessage && typeof rec.message === "string" ? { message: rec.message } : {}),
+      ...(workspaceStrategy === undefined ? {} : { workspaceStrategy }),
+      ...(typeof rec.providerInstanceId === "string"
+        ? { providerInstanceId: rec.providerInstanceId }
+        : {}),
+      ...(typeof rec.modelId === "string" ? { modelId: rec.modelId } : {}),
+      ...(level === undefined ? {} : { level }),
+      ...(outputSchema === undefined ? {} : { outputSchema }),
+    });
+  }
+  return { status: "parsed", specs };
+}
+
+export async function executeLifecycleOperation(input: {
   readonly operation:
     | "launch"
     | "interrupt"
@@ -2278,78 +2365,9 @@ async function executeLifecycleOperation(input: {
   const ref = typeof fields.reference === "string" ? fields.reference : undefined;
 
   if (input.operation === "launch") {
-    const rawList: ReadonlyArray<unknown> = Array.isArray(fields.threads)
-      ? fields.threads
-      : [fields];
-    if (rawList.length === 0 || rawList.length > MAX_THREADS_PER_LAUNCH) {
-      return invalid(`launch accepts 1 to ${String(MAX_THREADS_PER_LAUNCH)} threads.`);
-    }
-    const specs: ThreadLaunchSpec[] = [];
-    for (const item of rawList) {
-      if (typeof item !== "object" || item === null || Array.isArray(item)) {
-        return invalid("Each launch entry must be an object.");
-      }
-      const rec = item as Record<string, unknown>;
-      if (typeof rec.title !== "string" || rec.title.trim().length === 0) {
-        return invalid("launch requires a non-empty title.");
-      }
-      let workspaceStrategy: ThreadWorkspaceStrategy | undefined;
-      if (rec.workspaceStrategy !== undefined) {
-        if (
-          typeof rec.workspaceStrategy !== "object" ||
-          rec.workspaceStrategy === null ||
-          Array.isArray(rec.workspaceStrategy)
-        ) {
-          return invalid("workspaceStrategy must be an object.");
-        }
-        const ws = rec.workspaceStrategy as Record<string, unknown>;
-        if (ws.type !== "root" && ws.type !== "worktree" && ws.type !== "existing_worktree") {
-          return invalid("workspaceStrategy.type must be root, worktree, or existing_worktree.");
-        }
-        workspaceStrategy = {
-          type: ws.type,
-          ...(typeof ws.baseRef === "string" ? { baseRef: ws.baseRef } : {}),
-          ...(typeof ws.branch === "string" ? { branch: ws.branch } : {}),
-          ...(typeof ws.startFromOrigin === "boolean"
-            ? { startFromOrigin: ws.startFromOrigin }
-            : {}),
-          ...(typeof ws.worktreePath === "string" ? { worktreePath: ws.worktreePath } : {}),
-        };
-      }
-      const levels: ReadonlyArray<ThreadLaunchLevel> =
-        (input.launchAcross?.mode ?? input.mode) === "work"
-          ? WORK_LAUNCH_LEVELS
-          : CODE_LAUNCH_LEVELS;
-      const level = levels.find((candidate) => candidate === rec.level);
-      if (rec.level !== undefined && level === undefined) {
-        return invalid(`launch level must be one of: ${levels.join(", ")}.`);
-      }
-      const outputSchema =
-        typeof rec.outputSchema === "object" &&
-        rec.outputSchema !== null &&
-        !Array.isArray(rec.outputSchema)
-          ? (rec.outputSchema as Readonly<Record<string, unknown>>)
-          : undefined;
-      const hasMessage = typeof rec.message === "string" && rec.message.trim().length > 0;
-      // The schema reaches the thread only as part of its first message; with
-      // none, the expectation would wait out every `wait untilOutput`.
-      if (outputSchema !== undefined && !hasMessage) {
-        return invalid(
-          "outputSchema needs a message: the thread is asked for its result in its first message.",
-        );
-      }
-      specs.push({
-        title: rec.title.trim(),
-        ...(hasMessage && typeof rec.message === "string" ? { message: rec.message } : {}),
-        ...(workspaceStrategy === undefined ? {} : { workspaceStrategy }),
-        ...(typeof rec.providerInstanceId === "string"
-          ? { providerInstanceId: rec.providerInstanceId }
-          : {}),
-        ...(typeof rec.modelId === "string" ? { modelId: rec.modelId } : {}),
-        ...(level === undefined ? {} : { level }),
-        ...(outputSchema === undefined ? {} : { outputSchema }),
-      });
-    }
+    const parsed = parseLaunchSpecs(fields, input.launchAcross?.mode ?? input.mode);
+    if (parsed.status === "invalid") return invalid(parsed.message);
+    const specs = parsed.specs;
     if (input.launchAcross !== undefined) return await input.launchAcross.run(specs);
     return lifecycle.launch({ windowId, callerThreadId, posture, strict, threads: specs }, signal);
   }

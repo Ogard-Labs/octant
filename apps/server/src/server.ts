@@ -3318,6 +3318,8 @@ export function startOctantServer(
       threadRetention,
     } = wireRemote({
       answeredElsewhere: turnsAnsweredElsewhere.mark,
+      codeThreadActionsFor,
+      workThreadActionsSlot,
       personDevices,
       navigatorStopSlot,
       providerUsageLimitsService,

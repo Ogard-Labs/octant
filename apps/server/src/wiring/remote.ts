@@ -212,6 +212,9 @@ import { branchExists, remoteFetchUrl } from "../hub/codeThreadMoveGit";
 import { createThreadMoveSenders } from "../hub/threadMoveSenders";
 import { createHubMemberSenders } from "../hub/memberSenders";
 import { createPersonMemorySyncTransport } from "../personMemory/personMemorySyncTransport";
+import { createPeerThreadActionsHost } from "../hub/peerThreadActionsHost";
+import type { WorkThreadActionsSlot } from "../siblingThreads/crossProjectLaunch";
+import { createPeerThreadActionsJournal } from "../hub/peerThreadActionsJournal";
 import { createPeerThreadsJournal } from "../hub/peerThreadsJournal";
 import { createPeerThreadsRouteHandler } from "../hub/peerThreadsRoutes";
 import { PeerThreadsService } from "../hub/peerThreadsService";
@@ -461,9 +464,14 @@ export type RemoteDependencies = {
     "workThreadProjection" | "workTurnProjection" | "resolveThreadStrict" | "codeBoardEventStore"
   > &
   Pick<FoundationsWiring, "hostMemoryGuard" | "personDevices" | "providerRuntimeRegistry"> &
-  Pick<CodeRuntimeWiring, "codeOperationRuntime" | "codeService" | "onCodeTurnCancelled"> &
+  Pick<
+    CodeRuntimeWiring,
+    "codeOperationRuntime" | "codeService" | "onCodeTurnCancelled" | "codeThreadActionsFor"
+  > &
   Pick<WorkRequestStateWiring, "workRequestRuntime" | "workRequestService"> & {
     readonly chatService: ChatService;
+    /** Work's thread actions and launch host, which another member's agent acts through here. */
+    readonly workThreadActionsSlot?: WorkThreadActionsSlot;
     /** The Code route service a delegated Code thread is created and started through. */
     readonly routeCodeService: Pick<
       CodeRouteService,
@@ -2689,6 +2697,26 @@ export function wireRemote(deps: RemoteDependencies) {
           : createPeerThreadsHostPort(host).readThreadState(projectId, threadId);
       },
     },
+    // Another member's agent starts and steers threads here through the same
+    // thread actions a Work turn uses on a thread in another Project.
+    actions: createPeerThreadActionsHost({
+      readCodeThread: (threadId) => persistence.readCodeThread(decodeCodeThreadId(threadId)),
+      readWorkThread: (threadId) => workThreadProjection.read(decodeWorkThreadId(threadId)),
+      journal: createPeerThreadActionsJournal({
+        journal: persistence.journal,
+        connection: persistence.connection,
+        hostId: () => String(resolveHubIdentity().hostId),
+        localActorId: OCTANT_LOCAL_ACTOR_ID,
+        uuid: randomUUID,
+        clock: () => new Date().toISOString(),
+      }),
+      code: () => deps.codeThreadActionsFor,
+      work: () => deps.workThreadActionsSlot?.current,
+      strict: (threadId) => deps.resolveThreadStrict(threadId ?? ""),
+      recordExternalContentIngestion: (mark) => externalContentIngestionStore.record(mark),
+      uuid: randomUUID,
+      clock: () => new Date().toISOString(),
+    }),
     record: peerThreadsJournal,
     now: Date.now,
     clock: () => new Date().toISOString(),
