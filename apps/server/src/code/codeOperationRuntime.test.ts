@@ -5295,6 +5295,63 @@ describe("CodeOperationRuntime", () => {
     fixture.close();
   });
 
+  it("ends a turn and settles its open question from memory when the journal can no longer be read", async () => {
+    const queue = Effect.runSync(Queue.unbounded<ProviderRuntimeEvent>());
+    const connection = providerConnection(queue);
+    const settled = vi.fn(() => Promise.resolve());
+    const fixture = runtimeFixture({
+      provider: providerDriver(connection),
+      onProjectHookTurnSettled: settled,
+    });
+    const startOperation = operationId(46);
+    await fixture.runtime.execute(windowId, {
+      kind: "start-provider-turn",
+      operationId: startOperation,
+      threadId,
+      checkoutId,
+      sessionId,
+      prompt: fixture.prompt,
+    });
+    await vi.waitFor(() => expect(connection.send).toHaveBeenCalledOnce());
+    await Effect.runPromise(
+      Queue.offer(
+        queue,
+        providerEvent({
+          kind: "user-input-request",
+          requestId: "open-question",
+          prompt: "Which host?",
+          options: [],
+        }),
+      ),
+    );
+    const frames = () => fixture.runtime.subscribe(windowId, threadId, startOperation, 0, 100);
+    await vi.waitFor(async () =>
+      expect((await frames()).some((frame) => frame.event.kind === "input-requested")).toBe(true),
+    );
+    // As at shutdown: the journal has closed under the turn.
+    const replay = fixture.spyJournalReplay().mockImplementation(() => {
+      throw new Error("The database connection is not open");
+    });
+    await Effect.runPromise(Queue.offer(queue, providerEvent({ kind: "completed" })));
+
+    await vi.waitFor(() => expect(settled).toHaveBeenCalledOnce());
+    replay.mockRestore();
+    expect(
+      (await frames()).flatMap((frame) =>
+        frame.event.kind === "input-settled" ? [frame.event] : [],
+      ),
+    ).toEqual([
+      {
+        kind: "input-settled",
+        ask: "question",
+        requestId: "open-question",
+        resolution: "unanswered",
+      },
+    ]);
+    await fixture.runtime.close();
+    fixture.close();
+  });
+
   it("refuses an answer to a turn that was cancelled while it waited, naming why", async () => {
     const queue = Effect.runSync(Queue.unbounded<ProviderRuntimeEvent>());
     const connection = providerConnection(queue);
