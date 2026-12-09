@@ -134,14 +134,15 @@ describe("a helper an agent starts on another computer", () => {
   });
 
   it("refuses a named level above the parent's own before anything is sent", async () => {
-    const { start } = remote({
-      answers: [{ status: "refused", kind: "authority-above-parent" }],
-    });
+    const { start, sent, listedWith } = remote({ answers: [], parentLevel: "approval-gated" });
 
-    expect(await start({ level: "full-access" })).toMatchObject({
+    expect(await start({ level: "full-access" }, false)).toMatchObject({
       status: "refused",
       reason: "level-above-parent",
     });
+    // Not even the repository's remotes went out to find its Project.
+    expect(listedWith).toEqual([]);
+    expect(sent).toEqual([]);
   });
 
   it("sends the provider's kind, never this host's provider id, with the model and reasoning", async () => {
@@ -212,6 +213,8 @@ describe("a helper an agent starts on another computer", () => {
       reason: "remote-delegation-project-required",
       message: expect.stringContaining("several"),
     });
+    // The member's Project names are its own text, kept out of a refusal.
+    expect(JSON.stringify(await several.start({}, false))).not.toContain("Widget");
     expect(await none.start({}, false)).toMatchObject({
       reason: "remote-delegation-project-required",
     });

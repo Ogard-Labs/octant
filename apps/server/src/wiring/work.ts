@@ -3838,14 +3838,10 @@ export function wireWork(deps: WorkDependencies) {
     const threadMessageQueueRoutes = createThreadMessageQueueRouteHandler({
       service: threadMessageQueue,
       windowAuthorityStore,
-      onMessageSent: (sent) => {
-        // A message cancels a move the thread's agent asked for that waits for its turn.
-        deps.threadMoveHolds.personWrote({
-          mode: sent.scope.mode,
-          threadId: String(sent.scope.threadId),
-        });
-        closeSecretCards(sent);
-      },
+      // A message cancels a move the thread's agent asked for that waits for its turn.
+      onPersonWrote: (scope) =>
+        deps.threadMoveHolds.personWrote({ mode: scope.mode, threadId: String(scope.threadId) }),
+      onMessageSent: closeSecretCards,
     });
     // A wake-up is read and cancelled where its thread can be opened: a
     // window holding the Work Project, or reaching the Code Project. A device

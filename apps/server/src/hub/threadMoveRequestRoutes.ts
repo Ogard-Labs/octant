@@ -15,6 +15,7 @@ import {
 import {
   decodeMovedThreadReference,
   decodeThreadMoveRequestCommand,
+  type PendingThreadMoveRequest,
   type ThreadMoveRequestOutcome,
   type ThreadMoveRequestsRead,
 } from "@octant/contracts/thread-move-requests";
@@ -37,7 +38,11 @@ const MAX_BODY_BYTES = 4_096;
 
 export interface ThreadMoveRequestRouteOptions {
   readonly windowAuthorityStore: WindowAuthorityStore;
-  readonly requests: Pick<ThreadMoveRequests, "listed" | "pending" | "decline">;
+  readonly requests: Pick<ThreadMoveRequests, "pending" | "decline">;
+  /** The waiting request a card shows; one left by a thread that is gone is withdrawn. */
+  readonly shownRequests: (
+    thread: MovedThreadReference,
+  ) => Promise<ReadonlyArray<PendingThreadMoveRequest>>;
   readonly start: (request: ThreadMoveStartRequest) => Promise<ThreadMoveStartOutcome>;
   readonly arrivals: {
     readonly limitedArrival: (threadId: string) => LimitedArrival | undefined;
@@ -112,7 +117,7 @@ export function createThreadMoveRequestRouteHandler(options: ThreadMoveRequestRo
       const limited = options.arrivals.limitedArrival(thread.threadId);
       const answer: ThreadMoveRequestsRead = {
         status: "read",
-        requests: options.requests.listed(thread),
+        requests: await options.shownRequests(thread),
         ...(limited === undefined
           ? {}
           : {

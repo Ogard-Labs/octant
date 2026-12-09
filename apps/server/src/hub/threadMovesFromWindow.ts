@@ -44,6 +44,7 @@ import {
   type UtcTimestamp,
 } from "@octant/contracts";
 import { mayActivateAnyway, rosterMemberWebOrigin, shutdownListing } from "@octant/domain";
+import type { PendingThreadMoveRequest } from "@octant/contracts/thread-move-requests";
 import type { ThreadMoveRequests } from "./threadMoveRequests";
 import type { ThreadMoveTicketClient } from "./threadMoveTicketClient";
 import {
@@ -94,7 +95,10 @@ export interface ThreadMovesFromWindowOptions {
   readonly state: ThreadMoveStatePort;
   readonly tickets: ThreadMoveTicketClient;
   /** Agents' move requests waiting on the person; a move of the thread accepts its request. */
-  readonly requests?: Pick<ThreadMoveRequests, "pending" | "accept" | "request">;
+  readonly requests?: Pick<
+    ThreadMoveRequests,
+    "pending" | "accept" | "request" | "listed" | "cancel"
+  >;
   readonly source: Pick<ThreadMoveSourceHost, "read" | "measure" | "isFrozen">;
   /**
    * Stops the thread's running turn, its child runs here and the ones it
@@ -694,6 +698,24 @@ export class ThreadMovesFromWindow {
       : { status: "refused", reason: requested.reason };
   }
 
+  /**
+   * The agent's request a card shows for the thread. One left by a thread
+   * that is gone (archived, deleted, or moved by other means) is withdrawn
+   * here, so its text is not kept.
+   */
+  async shownRequests(
+    thread: MovedThreadReference,
+  ): Promise<ReadonlyArray<PendingThreadMoveRequest>> {
+    const requests = this.#options.requests;
+    if (requests?.pending(thread) === undefined) return [];
+    const reading = await this.#options.source.read(thread);
+    if (reading.status === "missing") {
+      requests.cancel(thread);
+      return [];
+    }
+    return requests.listed(thread);
+  }
+
   /** Whether a move of the thread is under way here, or waits for its turn or a phone. */
   isMoving(thread: MovedThreadReference): boolean {
     return (
@@ -941,10 +963,19 @@ export class ThreadMovesFromWindow {
       const stopped = await this.#options.stopWork(row.thread).catch(() => undefined);
       if (stopped === undefined || stopped.status === "refused") return endsHere("busy");
     }
+    // A move confirmed on the phone, or in Prepare to shut down, accepts the
+    // agent's waiting request as the move sheet does, and carries its text.
+    const accepted = this.#options.requests?.accept(row.thread);
     this.#launch({
       thread: row.thread,
       destinationMemberId: input.destinationMemberId,
       ticketId: input.ticketId,
+      ...(accepted === undefined
+        ? {}
+        : {
+            request:
+              accepted.continuation === undefined ? {} : { continuation: accepted.continuation },
+          }),
       ...(row.destinationProjectId === undefined
         ? {}
         : { destinationProjectId: row.destinationProjectId }),

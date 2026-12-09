@@ -3291,6 +3291,7 @@ export function wireRemote(deps: RemoteDependencies) {
   const threadMoveRequestRoutes = createThreadMoveRequestRouteHandler({
     windowAuthorityStore,
     requests: threadMoveRequests,
+    shownRequests: (thread) => threadMovesFromWindow.shownRequests(thread),
     start: (request) => threadMovesFromWindow.start(request),
     arrivals: threadMoveJournal,
     memberName: (memberId) =>

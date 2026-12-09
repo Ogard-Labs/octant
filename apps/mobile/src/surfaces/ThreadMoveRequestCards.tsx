@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useState } from "react";
-import { Pressable, StyleSheet, View } from "react-native";
+import { Pressable, ScrollView, StyleSheet, View } from "react-native";
 import type { MobileRemoteTransport } from "@octant/client-runtime";
 import { createMobileThreadMoveRequestClient } from "@octant/client-runtime/thread-move-request-client";
 import type { MovedThreadReference, WorkAccess } from "@octant/contracts";
@@ -98,9 +98,17 @@ export function ThreadMoveRequestCards(props: {
                 : "Choose where it goes from Move on your computer."}
             </Text>
             {request.continuation === undefined ? null : (
-              <Text numberOfLines={12} selectable style={text}>
-                {request.continuation}
-              </Text>
+              // The person reads all of what the agent carries on with before
+              // moving it, so the text scrolls rather than being cut.
+              <ScrollView
+                accessibilityLabel="What the agent continues with there"
+                nestedScrollEnabled
+                style={[styles.continuation, { borderColor: colors.border }]}
+              >
+                <Text selectable style={text}>
+                  {request.continuation}
+                </Text>
+              </ScrollView>
             )}
             {note === undefined ? null : <Text style={text}>{note}</Text>}
             {props.watchingOnly === true ? null : (
@@ -190,6 +198,12 @@ const styles = StyleSheet.create({
     marginTop: mobileSpacing.xs,
     paddingHorizontal: mobileSpacing.md,
     borderRadius: radii.sm,
+  },
+  continuation: {
+    maxHeight: 288,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: radii.sm,
+    padding: mobileSpacing.sm,
   },
   busy: { opacity: 0.5 },
 });

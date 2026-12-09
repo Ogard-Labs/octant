@@ -8,7 +8,7 @@
 // parent's Project here: Projects have their own ids on each host, so it is
 // never sent on.
 
-import { validateQuestionnaireAnswer } from "@octant/domain";
+import { delegationPostureWithin, validateQuestionnaireAnswer } from "@octant/domain";
 import { Schema } from "effect";
 import {
   decodeDelegationStartCommand,
@@ -33,6 +33,9 @@ import {
   type DelegatingSpokeService,
   type DelegationProgress,
 } from "./delegatingSpokeService";
+
+const LEVEL_ABOVE_PARENT_MESSAGE =
+  "A helper runs at most at this thread's own level; name a lower level or omit it.";
 
 const isQuestionId = Schema.is(DelegationQuestionAnswer.fields.questionId);
 
@@ -366,20 +369,28 @@ export function createAgentRemoteDelegation(
           ...(input.reasoning === undefined ? {} : { reasoning: input.reasoning }),
         };
       }
+      // A named level is sent as it is: above the parent's own it is refused
+      // here, before anything (even the repository's remotes) reaches the
+      // member, and above the member's grant there, never run as something
+      // lower. Without one the helper takes the parent's level, lowered once
+      // to what the member says its grant allows.
+      const parentCeiling = options.delegation.parentLevel({
+        mode,
+        threadId: input.parentThreadId,
+        windowId: input.windowId,
+      });
+      if (
+        input.level !== undefined &&
+        parentCeiling !== undefined &&
+        !delegationPostureWithin(input.level, parentCeiling)
+      ) {
+        return refusal("level-above-parent", LEVEL_ABOVE_PARENT_MESSAGE);
+      }
+      const parentLevel = parentCeiling ?? "approval-gated";
       const targetProjectId =
         input.targetProjectId ??
         (await sameRepositoryProject(input.targetMemberId, input.projectId));
       if (typeof targetProjectId !== "string") return targetProjectId.refusal;
-      // A named level is sent as it is: above the parent's own it is refused
-      // here, and above the member's grant there, never run as something lower.
-      // Without one the helper takes the parent's level, lowered once to what
-      // the member says its grant allows.
-      const parentLevel =
-        options.delegation.parentLevel({
-          mode,
-          threadId: input.parentThreadId,
-          windowId: input.windowId,
-        }) ?? "approval-gated";
       const send = async (posture: string) => {
         let command: ReturnType<typeof decodeDelegationStartCommand>;
         try {
@@ -465,10 +476,7 @@ export function createAgentRemoteDelegation(
           );
         case "refused":
           return outcome.kind === "authority-above-parent"
-            ? refusal(
-                "level-above-parent",
-                "A helper runs at most at this thread's own level; name a lower level or omit it.",
-              )
+            ? refusal("level-above-parent", LEVEL_ABOVE_PARENT_MESSAGE)
             : refusal(outcome.kind);
       }
     },
@@ -512,9 +520,11 @@ export function createAgentRemoteDelegation(
         "remote-delegation-project-required",
         matching.length === 0
           ? "That member has no Code Project bound to this repository that takes your helpers; name one (targetProjectId) from capabilities."
-          : `That member has several Code Projects bound to this repository (${matching
-              .map((project) => `${project.name}: ${String(project.projectId)}`)
-              .join(", ")}); name one (targetProjectId).`,
+          : // Project names are the member's own text, so only their ids are
+            // given here; capabilities marks the thread before it names them.
+            `That member has several Code Projects bound to this repository (${matching
+              .map((project) => String(project.projectId))
+              .join(", ")}); name one (targetProjectId) from capabilities.`,
       ),
     };
   }

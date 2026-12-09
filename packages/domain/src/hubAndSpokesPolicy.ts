@@ -148,8 +148,9 @@ export function clampDelegation(input: {
       : includesId(delegation.providerProfiles.profileIds, profileId);
   if (!profileAllowed) return { status: "refused", kind: "profile-not-granted" };
 
-  // A grant above Ask first lets threads run higher, but a delegated helper
-  // still takes at most approval-gated from it.
+  // A helper takes at most the grant's delegation level, or Full access where
+  // the grant gives it for the Project; the Project's own ceiling and the
+  // level asked for lower it further.
   const grantCeiling: PeerDelegationPosture = fullAccessCovers(delegation, project.projectId)
     ? "full-access"
     : delegation.posture;

@@ -1018,6 +1018,47 @@ describe("a move the thread's agent asks for", () => {
     host.moves.close();
   });
 
+  it("a move confirmed on the phone accepts the agent's request and carries its text", async () => {
+    const host = requestedMoves();
+    host.requests.request({
+      thread: THREAD,
+      memberId: DESKTOP,
+      projectId: PROJECT,
+      continuation: "Run the migration tests on the iMac.",
+    });
+    host.endTurn();
+    await host.moves.askPhone({
+      thread: THREAD,
+      destinationMemberId: DESKTOP as never,
+      destinationProjectId: PROJECT as never,
+      timing: "now",
+    });
+    const [held] = host.moves.phoneConfirmations().confirmations;
+    if (held === undefined) throw new Error("Nothing waits for the phone.");
+    host.moves.confirmOnPhone({
+      confirmationId: held.confirmationId,
+      ticketId: "12345678-1234-4234-8234-123456789012",
+      principal: { kind: "owner-unlock", memberId: DESKTOP as never },
+    });
+
+    await vi.waitFor(() => expect(host.start).toHaveBeenCalledTimes(1));
+    expect(host.start.mock.calls[0]?.[0]).toMatchObject({
+      request: { continuation: "Run the migration tests on the iMac." },
+    });
+    expect(host.recorded).toEqual(["requested", "accepted"]);
+    host.moves.close();
+  });
+
+  it("withdraws a request whose thread is gone instead of keeping its text", async () => {
+    const host = requestedMoves({ archived: true });
+    host.requests.request({ thread: THREAD, memberId: DESKTOP, continuation: "Carry on." });
+
+    expect(await host.moves.shownRequests(THREAD)).toEqual([]);
+    expect(host.requests.pending(THREAD)).toBeUndefined();
+    expect(host.recorded).toEqual(["requested", "cancelled"]);
+    host.moves.close();
+  });
+
   it("a message leaves a move the person started without the agent waiting for the turn", async () => {
     const host = requestedMoves();
     await host.moves.start({
@@ -1066,6 +1107,7 @@ describe("a move the thread's agent asks for", () => {
     const routes = createThreadMoveRequestRouteHandler({
       windowAuthorityStore: {} as never,
       requests: host.requests,
+      shownRequests: (thread) => host.moves.shownRequests(thread),
       start,
       arrivals: { limitedArrival: () => undefined, arrivalAdopted: () => {} },
       memberName: () => "Office iMac",

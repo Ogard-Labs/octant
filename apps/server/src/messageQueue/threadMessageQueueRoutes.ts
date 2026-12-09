@@ -37,6 +37,8 @@ export interface ThreadMessageQueueRouteDependencies {
    * sender may close; it never changes the command's answer.
    */
   readonly onMessageSent?: (sent: ThreadMessageSentNow) => void;
+  /** A person's message was taken into the thread, now or for a later turn. */
+  readonly onPersonWrote?: (scope: ThreadMessageQueueScope) => void;
 }
 
 export interface ThreadMessageSentNow {
@@ -117,6 +119,15 @@ export function createThreadMessageQueueRouteHandler(deps: ThreadMessageQueueRou
     } catch {
       return response({ error: "Queue could not be updated." }, 503, origin);
     }
+    // Any message a person writes, now or for a later turn, cancels a move
+    // the thread's agent asked for that still waits for the turn to end.
+    if (personWrote(decoded, outcome) && !boundPrincipalIsAgent(request)) {
+      try {
+        deps.onPersonWrote?.(decoded.scope);
+      } catch {
+        // What a written message cancels never decides whether it was taken.
+      }
+    }
     if (sentNow(decoded, outcome) && !boundPrincipalIsAgent(request)) {
       try {
         deps.onMessageSent?.({
@@ -142,6 +153,16 @@ function sentNow(command: ThreadMessageQueueCommand, outcome: ThreadMessageQueue
   if (outcome.snapshot.paused || outcome.snapshot.holdReason !== undefined) return false;
   return (
     (command.kind === "enqueue" && command.timing === undefined) || command.kind === "send-now"
+  );
+}
+
+/** A message the person wrote into the thread was taken, whenever it is sent. */
+function personWrote(
+  command: ThreadMessageQueueCommand,
+  outcome: ThreadMessageQueueResult,
+): boolean {
+  return (
+    outcome.status === "applied" && (command.kind === "enqueue" || command.kind === "send-now")
   );
 }
 
