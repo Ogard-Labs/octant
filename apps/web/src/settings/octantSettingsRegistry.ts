@@ -539,6 +539,12 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
           keywords: "sidebar collapse collapsed hide rail icons narrow hidden",
         },
         {
+          id: settingId("sidebar-usage"),
+          label: "Plan usage",
+          scope: "app",
+          keywords: "plan usage limits ring button rail account face quota remaining hidden",
+        },
+        {
           id: settingId("mode-switcher"),
           label: "Mode switcher",
           scope: "app",

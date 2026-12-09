@@ -5,7 +5,7 @@ import {
   type ProviderInstanceId,
 } from "@octant/contracts";
 import { defaultShellSettings } from "@octant/domain/shell-policy";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { RailAccount, SidebarProfile } from "../shell/SidebarProfile";
@@ -18,7 +18,19 @@ interface Account {
   /** How much of each window is used, 0 to 1. */
   readonly windows: Readonly<Record<string, number>>;
   readonly exhausted?: true;
+  /** The provider behind the account; Claude when absent. */
+  readonly driver?: "codex" | "ollama";
 }
+
+const CONFIGURATIONS = {
+  claude: {
+    kind: "claude-agent-sdk",
+    binaryPath: "/opt/homebrew/bin/claude",
+    authentication: "subscription",
+  },
+  codex: { kind: "codex-cli", binaryPath: "/opt/homebrew/bin/codex" },
+  ollama: { kind: "ollama-native-http", baseUrl: "http://127.0.0.1:11434" },
+} as const;
 
 /** The account ids run against the person's order, which the host's snapshot never follows. */
 function planUsage(accounts: ReadonlyArray<Account>) {
@@ -60,12 +72,8 @@ function planUsage(accounts: ReadonlyArray<Account>) {
       decodeProviderInstance({
         id: row.id,
         displayName: row.name,
-        driverKind: "claude",
-        configuration: {
-          kind: "claude-agent-sdk",
-          binaryPath: "/opt/homebrew/bin/claude",
-          authentication: "subscription",
-        },
+        driverKind: row.driver ?? "claude",
+        configuration: CONFIGURATIONS[row.driver ?? "claude"],
         enabled: true,
         environmentPolicy: "inherit-host",
         version: 1,
@@ -96,9 +104,25 @@ async function ring(): Promise<SVGElement> {
   });
 }
 
-function railAccount(onOpenSettings = vi.fn()) {
+function railAccount(
+  onOpenSettings = vi.fn(),
+  usagePresentation: "ring" | "button" | "hidden" = "ring",
+) {
   return (
-    <RailAccount onOpenNavigator={vi.fn()} onOpenSettings={onOpenSettings} profile={profile} />
+    <RailAccount
+      onOpenNavigator={vi.fn()}
+      onOpenSettings={onOpenSettings}
+      profile={profile}
+      usagePresentation={usagePresentation}
+    />
+  );
+}
+
+function hueOf(drawn: SVGElement): string {
+  return (
+    drawn
+      .closest<HTMLElement>(".rail-usage-ring__frame")
+      ?.style.getPropertyValue("--rail-usage-hue") ?? ""
   );
 }
 
@@ -259,5 +283,98 @@ describe("the rail's one usage ring", () => {
     );
     await user.click(screen.getByRole("button", { name: "Account menu, Ada" }));
     expect(await screen.findByRole("menuitem", { name: "Team, 5h 10% left" })).toBeVisible();
+  });
+  it("draws the ring's arc in the hue of the provider whose plan runs out first", async () => {
+    render(
+      <PlanUsageProvider
+        {...planUsage([
+          { name: "Claude Max", windows: { five_hour: 0.2 } },
+          { name: "Codex", windows: { five_hour: 0.7 }, driver: "codex" },
+        ])}
+      >
+        {railAccount()}
+      </PlanUsageProvider>,
+    );
+
+    const drawn = await ring();
+    expect(face()).toHaveAccessibleDescription("Plan usage, Codex, 5h 30% left");
+    expect(hueOf(drawn)).toBe("var(--octant-glyph-codex, #10a37f)");
+  });
+
+  it("keeps the neutral ink on the ring of a provider with no hue of its own", async () => {
+    render(
+      <PlanUsageProvider
+        {...planUsage([{ name: "Ollama", windows: { five_hour: 0.7 }, driver: "ollama" }])}
+      >
+        {railAccount()}
+      </PlanUsageProvider>,
+    );
+
+    expect(hueOf(await ring())).toBe("");
+  });
+
+  it("puts a Usage button above the face in place of the ring, its card listing every account in the person's order", async () => {
+    const user = userEvent.setup();
+    const onOpenSettings = vi.fn();
+    render(
+      <PlanUsageProvider
+        {...planUsage([
+          { name: "Claude Max", windows: { five_hour: 0.2 } },
+          { name: "API key", windows: {} },
+          { name: "Codex", windows: { five_hour: 0.9 }, driver: "codex" },
+        ])}
+      >
+        {railAccount(onOpenSettings, "button")}
+      </PlanUsageProvider>,
+    );
+    // Let the host's reading arrive before the pointer comes.
+    await act(async () => undefined);
+
+    const button = screen.getByRole("button", { name: "Usage" });
+    expect(button.compareDocumentPosition(face()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(face()).not.toHaveAttribute("aria-describedby");
+
+    await user.hover(button);
+    const card = await screen.findByRole("group", { name: "Plan usage of every account" });
+    await within(card).findByText("Codex");
+    expect(
+      [...card.querySelectorAll(".rail-usage-card__title")].map((title) => title.textContent),
+    ).toEqual(["Claude Max", "Codex"]);
+    // The card's part has loaded, and still no ring stands round the face.
+    expect(document.querySelector(".rail-usage-ring")).toBeNull();
+
+    await user.click(button);
+    expect(onOpenSettings).toHaveBeenCalledWith({ section: "usage" });
+  });
+
+  it("keeps the Usage button with only its name when no account reports a reading", async () => {
+    const user = userEvent.setup();
+    render(
+      <PlanUsageProvider {...planUsage([{ name: "API key", windows: {} }])}>
+        {railAccount(vi.fn(), "button")}
+      </PlanUsageProvider>,
+    );
+    await act(async () => undefined);
+
+    await user.hover(screen.getByRole("button", { name: "Usage" }));
+    expect(await screen.findByRole("tooltip")).toHaveTextContent("Usage");
+    expect(screen.queryByRole("group", { name: "Plan usage of every account" })).toBeNull();
+  });
+
+  it("shows no ring and no Usage button when plan usage is hidden, and the menu still lists it", async () => {
+    const user = userEvent.setup();
+    render(
+      <PlanUsageProvider {...planUsage(four.slice(0, 2))}>
+        {railAccount(vi.fn(), "hidden")}
+      </PlanUsageProvider>,
+    );
+
+    expect(screen.queryByRole("button", { name: "Usage" })).toBeNull();
+    expect(face()).not.toHaveAttribute("aria-describedby");
+    await user.click(face());
+    const group = await screen.findByRole("group", { name: "Plan usage" });
+    expect(within(group).getByRole("menuitem", { name: "Team, 5h 10% left" })).toBeVisible();
+    expect(screen.getByRole("menuitem", { name: "Usage" })).toBeVisible();
+    expect(document.querySelector(".rail-usage-ring")).toBeNull();
   });
 });

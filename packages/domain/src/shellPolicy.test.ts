@@ -210,6 +210,7 @@ describe("shell settings policy", () => {
       sidebarCountTiles: true,
       spendCeilingShown: false,
       sidebarSearchPresentation: "icon",
+      sidebarUsagePresentation: "ring",
       sidebarCollapsedPresentation: "always",
       environmentPresentationByMode: { chat: "hidden", work: "floating", code: "floating" },
       firstRunOnboarding: "pending",

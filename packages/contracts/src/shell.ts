@@ -260,6 +260,13 @@ export type ModeSwitcherPresentation = typeof ModeSwitcherPresentation.Type;
 export const SidebarSearchPresentation = Schema.Literals(["icon", "field"]);
 export type SidebarSearchPresentation = typeof SidebarSearchPresentation.Type;
 
+/**
+ * How plan usage shows at the icon rail's foot: a ring round the account face,
+ * a Usage button above it, or not at all.
+ */
+export const SidebarUsagePresentation = Schema.Literals(["ring", "button", "hidden"]);
+export type SidebarUsagePresentation = typeof SidebarUsagePresentation.Type;
+
 /** What a collapsed sidebar becomes: an icon rail, or hidden outright. */
 /**
  * Where the icon rail shows: beside the open sidebar and in its place when it
@@ -1187,6 +1194,14 @@ export const ShellSettings = Schema.Struct({
    */
   sidebarSearchPresentation: SidebarSearchPresentation.pipe(
     Schema.withDecodingDefaultType(Effect.succeed("icon" as const)),
+  ),
+  /**
+   * Plan usage at the icon rail's foot: a ring round the account face, a
+   * Usage button above it, or neither. A store persisted before the choice
+   * decodes to the ring, which is what the rail drew before it.
+   */
+  sidebarUsagePresentation: SidebarUsagePresentation.pipe(
+    Schema.withDecodingDefaultType(Effect.succeed("ring" as const)),
   ),
   /**
    * What Hide sidebar leaves behind: a narrow rail of icons, or nothing (the

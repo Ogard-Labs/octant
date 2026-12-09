@@ -335,7 +335,9 @@ export function ShellSidebar(props: ShellSidebarProps) {
     ...(props.settingsShortcut === undefined ? {} : { settingsShortcut: props.settingsShortcut }),
     secondaryActions,
   };
-  const railAccount = <RailAccount {...accountProps} />;
+  const railAccount = (
+    <RailAccount {...accountProps} usagePresentation={props.settings.sidebarUsagePresentation} />
+  );
   const railNavigator =
     props.navigatorAvailable === true && props.navigatorRail !== undefined
       ? {

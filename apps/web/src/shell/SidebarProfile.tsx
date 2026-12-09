@@ -1,4 +1,4 @@
-import type { SettingsDeepLink } from "@octant/contracts";
+import type { SettingsDeepLink, SidebarUsagePresentation } from "@octant/contracts";
 import type { UserProfile } from "@octant/contracts/user-profile";
 import {
   Archive,
@@ -22,8 +22,14 @@ import { ProviderGlyph } from "../providers/ProviderGlyph";
 import { OctantKbd } from "../ui/base/OctantKbd";
 import { OctantTooltip } from "../ui/base/OctantTooltip";
 import { useId, useRef, useState } from "react";
+import { OctantButton } from "../ui/base/OctantButton";
 import { OctantPreviewCard } from "../ui/base/OctantPreviewCard";
-import { tightestUsageLine, useAccountUsage, usageStandingWords } from "../usage/accountUsage";
+import {
+  tightestUsageLine,
+  useAccountUsage,
+  usageStandingWords,
+  type AccountUsageLine,
+} from "../usage/accountUsage";
 import { RailUsage, RailUsageDetails } from "../usage/RailUsage";
 import { openGuidedTour } from "../tour/guidedTourState";
 import {
@@ -106,17 +112,25 @@ export function SidebarProfile(props: SidebarProfileProps) {
   );
 }
 
+export interface RailAccountProps extends SidebarProfileProps {
+  /** How plan usage shows at the rail's foot; the ring when absent. */
+  readonly usagePresentation?: SidebarUsagePresentation;
+}
+
 /**
  * The same person at the foot of the icon rail: one round face, their picture
- * or initials, opening the account menu that holds Settings. One ring round it
- * says what is left of the plan that stops work first, across every account
- * (maintainer decision, 2026-12-07); with no reading there is no ring. The
- * face's name says who; the standing is its description, in words, so the
- * ring's ink is never the only way to read it.
+ * or initials, opening the account menu that holds Settings. Plan usage shows
+ * there as the person chose (maintainer request, 2026-12-09): one ring round
+ * the face for the plan that stops work first, across every account; a Usage
+ * button above the face whose card lists every account; or nothing. With no
+ * reading there is no ring. The face's name says who; the standing is its
+ * description, in words, so the ring's ink is never the only way to read it.
  */
-export function RailAccount(props: SidebarProfileProps) {
+export function RailAccount(props: RailAccountProps) {
+  const { usagePresentation = "ring", ...accountProps } = props;
   const label = profileLabel(props.profile);
-  const line = tightestUsageLine(useAccountUsage());
+  const usage = useAccountUsage();
+  const line = usagePresentation === "ring" ? tightestUsageLine(usage) : undefined;
   const standingId = useId();
   // The usage card gives way to the face's menu: it closes as the menu opens
   // and stays closed while focus comes back to the face (Escape), until the
@@ -143,34 +157,87 @@ export function RailAccount(props: SidebarProfileProps) {
     </OctantMenuTrigger>
   );
   return (
-    <OctantMenuRoot
-      onOpenChange={(next) => {
-        menuOpen.current = next;
-        if (next) setCardHeld(true);
-      }}
-    >
-      {line === undefined ? (
-        <OctantTooltip align="center" compact label={label} side="right">
-          {trigger}
-        </OctantTooltip>
-      ) : (
-        <>
-          <span className="sr-only" id={standingId}>
-            {`Plan usage, ${usageStandingWords(line)}`}
-          </span>
-          <OctantPreviewCard
-            align="end"
-            content={<RailUsageDetails line={line} />}
-            held={cardHeld}
-            label={`${line.instance.displayName} plan usage`}
-            side="right"
-          >
+    <>
+      {usagePresentation === "button" ? (
+        <RailUsageButton lines={usage} onOpen={() => props.onOpenSettings({ section: "usage" })} />
+      ) : null}
+      <OctantMenuRoot
+        onOpenChange={(next) => {
+          menuOpen.current = next;
+          if (next) setCardHeld(true);
+        }}
+      >
+        {line === undefined ? (
+          <OctantTooltip align="center" compact label={label} side="right">
             {trigger}
-          </OctantPreviewCard>
-        </>
-      )}
-      <AccountMenuPopup {...props} side="right" />
-    </OctantMenuRoot>
+          </OctantTooltip>
+        ) : (
+          <>
+            <span className="sr-only" id={standingId}>
+              {`Plan usage, ${usageStandingWords(line)}`}
+            </span>
+            <OctantPreviewCard
+              align="end"
+              content={<RailUsageDetails line={line} />}
+              held={cardHeld}
+              label={`${line.instance.displayName} plan usage`}
+              side="right"
+            >
+              {trigger}
+            </OctantPreviewCard>
+          </>
+        )}
+        <AccountMenuPopup {...accountProps} side="right" />
+      </OctantMenuRoot>
+    </>
+  );
+}
+
+/**
+ * Plan usage as a rail button above the face: it opens Usage, and on hover or
+ * keyboard focus shows every account that reports a reading, in the person's
+ * order. With no reading it is named as any rail button is.
+ */
+function RailUsageButton(props: {
+  readonly lines: ReadonlyArray<AccountUsageLine>;
+  readonly onOpen: () => void;
+}) {
+  const button = (
+    <OctantButton
+      aria-label="Usage"
+      className="sidebar-rail__button window-no-drag hover:no-underline"
+      data-rail-item="usage"
+      onClick={props.onOpen}
+      type="button"
+      variant="rail"
+    >
+      <span aria-hidden="true" className="sidebar-rail__face">
+        <ChartNoAxesColumn size={20} weight="regular" />
+      </span>
+    </OctantButton>
+  );
+  if (props.lines.length === 0) {
+    return (
+      <OctantTooltip align="center" compact label="Usage" side="right">
+        {button}
+      </OctantTooltip>
+    );
+  }
+  return (
+    <OctantPreviewCard
+      align="end"
+      content={
+        <div className="rail-usage-cards">
+          {props.lines.map((line) => (
+            <RailUsageDetails key={String(line.instance.id)} line={line} />
+          ))}
+        </div>
+      }
+      label="Plan usage of every account"
+      side="right"
+    >
+      {button}
+    </OctantPreviewCard>
   );
 }
 

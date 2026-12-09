@@ -162,8 +162,8 @@ instances, commands, and credentials are the same on every page. A setting lives
 on the page of the thing it changes, and a moved setting keeps answering links
 to its old page. Look & feel holds Appearance (theme, window glass, accessibility), Background,
 Text (typography, and Reading: transcript text size and width, Reply detail)
-and a separate Sidebar page (layout, destinations, sidebar
-background, and Thread rows: the slot-based row editor on the page itself, one
+and a separate Sidebar page (layout, plan usage at the icon rail's foot,
+destinations, sidebar background, and Thread rows: the slot-based row editor on the page itself, one
 list at a time (Activity & Status, Projects), with Copy from the other list and
 Reset on its first line and a live preview beside the layout at a sidebar's
 width; under 720px of page the preview goes above the layout). A page names its scope once, under its title, and a row names

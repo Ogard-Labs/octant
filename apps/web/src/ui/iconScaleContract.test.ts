@@ -27,6 +27,7 @@ const ICON_SCALE = new Set([12, 16, 20]);
 const AT_20: ReadonlyMap<string, string> = new Map([
   ["shell/SidebarRail.tsx", "the rail's destinations"],
   ["shell/SidebarMore.tsx", "the rail's More destination"],
+  ["shell/SidebarProfile.tsx", "the rail's Usage button, at its foot"],
   ["gallery/foundations.tsx", "the gallery's specimen of the icon steps, which shows the rail's"],
   [
     "ui/base/OctantEmpty.tsx",

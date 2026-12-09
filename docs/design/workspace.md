@@ -4135,13 +4135,22 @@ first; the rail has no Settings gear of its own, because the face and a gear
 side by side offered Settings twice. While its menu is open the face stays
 held, as More does, and its focus ring is the circle it is.
 
-**Plan usage.** One ring stands round the account face, in the face's own 32px
+**Plan usage.** How plan usage shows at the rail's foot is the person's choice
+in Settings › Sidebar › Plan usage (maintainer request, 2026-12-09): a ring
+round the account face (the default), a Usage button above the face, or
+neither. Some people want the standing in view; others want it one look away.
+The account menu's Usage row and Plan usage group stay in all three, and the
+profile row under an open sidebar is the same in all three.
+
+The ring stands round the account face, in the face's own 32px
 (maintainer decision, 2026-12-07): the rail's foot draws one round control, not
 a ring per account beside it, which with Navigator made five round things that
 read as a row of states. The ring shows the account and window that stop work
 first, across every account: a window at its limit before any with room, else
-the one with the least left. The arc is what is left of it, in the meta ink, or
-the strong ink close to its limit; a spent window is an empty ring in the
+the one with the least left. The arc is what is left of it, in the provider's
+hue, so the ring says whose plan it is; a provider with no hue, and every
+provider under Mono, draws it in the meta ink, or the strong ink close to its
+limit; a spent window is an empty ring in the
 warning ink, whatever the provider left unused. With no account reporting a
 window there is no ring and the face stands alone, because an empty ring would
 claim a limit nobody reported. The standing is the face's description in words
@@ -4155,6 +4164,13 @@ alike: the provider's mark, the account's name and its tightest window's
 standing, each opening Settings › Usage. From 2026-11-25 to 2026-12-07 the rail
 drew a ring per account, up to three; before that the avatar carried one ring
 that did not say whose window it showed, which the card now does.
+The Usage button is a rail button like the others, with the bar-chart glyph,
+named "Usage", and stands whether or not an account reports a reading. Pressing
+it opens Settings › Usage. Pointing at it or focusing it opens a card with every
+account that reports a reading, in the person's order, each as the ring's card
+draws it; with no reading it shows only its name, as any rail button does. In
+this choice the face has no ring and no card, only its name.
+
 The reading is the host's last observation, the one the start screen's composer
 line reads, never a fresh provider call, and it survives a restart.
 

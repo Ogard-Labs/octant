@@ -62,6 +62,8 @@ import {
   modelPickerGroups,
   planUsageClient,
   RAIL_ACCOUNTS,
+  RAIL_USAGE_ACCOUNTS,
+  railUsageClient,
   SIDEBAR_THREADS,
   codeSourceClient,
   pullRequestReviewClient,
@@ -511,6 +513,43 @@ function RailScene() {
           placement="collapsed"
           projects={[{ id: "p3", name: "Field notes", active: false, onOpen: noop }]}
         />
+      </div>
+    </PlanUsageProvider>
+  );
+}
+
+/**
+ * The rail's foot in each way plan usage can show, side by side: the ring
+ * round the face in Codex's hue (its account is the nearer its limit), the
+ * Usage button above the face, and neither.
+ */
+function RailUsageScene() {
+  return (
+    <PlanUsageProvider client={railUsageClient()} instances={RAIL_USAGE_ACCOUNTS}>
+      <div className="visual-check__rail-feet">
+        {(["ring", "button", "hidden"] as const).map((presentation) => (
+          <div
+            className="visual-check__rail"
+            data-usage-presentation={presentation}
+            key={presentation}
+          >
+            <SidebarRail
+              account={
+                <RailAccount
+                  onOpenNavigator={noop}
+                  onOpenSettings={noop}
+                  profile={PROFILE}
+                  usagePresentation={presentation}
+                />
+              }
+              destinations={[]}
+              home={{ onOpen: noop, active: true }}
+              onOpenSettings={noop}
+              placement="collapsed"
+              projects={[]}
+            />
+          </div>
+        ))}
       </div>
     </PlanUsageProvider>
   );
@@ -1001,6 +1040,7 @@ const RENDERERS: ReadonlyArray<SceneRenderer> = [
   },
   { id: "rail", render: () => <RailScene /> },
   { id: "rail-beside", render: () => <RailBesideScene /> },
+  { id: "rail-usage", render: () => <RailUsageScene /> },
   { id: "subagent-progress", render: () => <SubagentProgressScene /> },
   ...groundRenderers({
     start: (options) => (options.cards ? <HomeGalleryBoard /> : <NewThreadScene />),

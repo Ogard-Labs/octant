@@ -120,6 +120,7 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
   { id: "mode-picker", open: "button[aria-haspopup='menu']" },
   { id: "rail", waitFor: ".rail-usage-ring" },
   { id: "rail-beside", open: "button[aria-label^='Account menu']" },
+  { id: "rail-usage", waitFor: ".rail-usage-ring" },
   { id: "subagent-progress", narrow: true },
   // The application ground under the sidebar and a workspace column; see
   // groundScenes.tsx for what each one covers.

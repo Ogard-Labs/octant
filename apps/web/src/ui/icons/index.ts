@@ -142,7 +142,10 @@ import { Connector16Regular } from "@fluentui/react-icons/headless/svg/connector
 import { Copy16Regular } from "@fluentui/react-icons/headless/svg/copy";
 import { Cursor16Regular } from "@fluentui/react-icons/headless/svg/cursor";
 import { CursorHover16Regular } from "@fluentui/react-icons/headless/svg/cursor-hover";
-import { DataBarVertical16Regular } from "@fluentui/react-icons/headless/svg/data-bar-vertical";
+import {
+  DataBarVertical16Regular,
+  DataBarVertical20Regular,
+} from "@fluentui/react-icons/headless/svg/data-bar-vertical";
 import { DataBarVerticalAscending16Regular } from "@fluentui/react-icons/headless/svg/data-bar-vertical-ascending";
 import { DataLine16Regular } from "@fluentui/react-icons/headless/svg/data-line";
 import { Database16Regular } from "@fluentui/react-icons/headless/svg/database";
@@ -435,6 +438,7 @@ export const Camera = /* @__PURE__ */ makeIcon("camera", {
 });
 export const ChartNoAxesColumn = /* @__PURE__ */ makeIcon("chart-no-axes-column", {
   16: DataBarVertical16Regular,
+  20: DataBarVertical20Regular,
 });
 export const ChartNoAxesColumnIncreasing = /* @__PURE__ */ makeIcon(
   "chart-no-axes-column-increasing",

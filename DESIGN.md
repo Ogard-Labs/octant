@@ -279,7 +279,11 @@ style: under Colour it draws in its provider's own colour wherever it stands
 (a thread row, the model picker, a subagent row, Settings), from one table in
 the theme package (`PROVIDER_GLYPH_COLOR_FALLBACKS`); a provider whose own mark
 is black or white has no entry and draws in the text ink, and under Mono every
-logo is an ink mark (maintainer request, 2026-11-16). Increased contrast always draws
+logo is an ink mark (maintainer request, 2026-11-16). A provider's usage marks
+(the rail's ring, a limit bar, a history series) take the same colour, and a
+provider whose logo is an ink mark keeps a hue for them from a second table
+(`PROVIDER_USAGE_COLOR_FALLBACKS`), so its usage does not draw in the grey of
+every other such provider (maintainer request, 2026-12-09). Increased contrast always draws
 Mono. Bundled presets lean every role toward one hue and carry their accent; a
 custom theme overrides only validated roles, and an incomplete or low-contrast
 import falls back. Every derived surface and wash above is computed from the
@@ -1409,12 +1413,17 @@ A control whose menu is open keeps the active face treatment. A count is a 12px 
 tucked inside the face's top right (`top: 0; right: 0`) with a 2px ring of the ground round it, leaving generous margin inside the rail's right edge. It is
 neutral in every style: `--oct-fill-1` on the ground with the digits in the
 strong ink, as a count is in the list (maintainer decision, 2026-12-07). The rail
-holds no mode switch. The foot is Navigator over a divider, then one control:
-the person's account face, a round 32px face holding their 20px avatar, with
-one usage ring round the avatar (maintainer decision, 2026-12-07). The ring is
+holds no mode switch. The foot is Navigator over a divider, then the person's
+account face, a round 32px face holding their 20px avatar. Plan usage shows
+there as the person chooses in Settings › Sidebar › Plan usage (maintainer
+request, 2026-12-09): one usage ring round the avatar, the default (maintainer
+decision, 2026-12-07); a Usage button above the face, a rail button with the
+20px bar-chart glyph that opens Settings › Usage and on hover or focus shows a
+card of every account with a reading; or neither. The ring is
 28px, a 2px arc whose outer edge is 2px inside the face and whose inner edge
-stands 2px clear of the avatar, so neither is scaled: ink 50% on an ink 12%
-track, the strong ink close to a limit, an empty track in the warning ink once
+stands 2px clear of the avatar, so neither is scaled: the arc in the provider's
+hue, or for a provider with none (and under Mono) ink 50%, the strong ink close
+to a limit, on an ink 12% track; an empty track in the warning ink once
 spent, which is the one amber thing the foot can show. With no reading there is
 no ring
 ([Workspace: Account face](docs/design/workspace.md#icon-rail-and-window-controls)),

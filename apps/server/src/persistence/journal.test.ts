@@ -273,6 +273,7 @@ describe("Journal", () => {
         sidebarCountTiles: true,
         spendCeilingShown: false,
         sidebarSearchPresentation: "icon",
+        sidebarUsagePresentation: "ring",
         sidebarCollapsedPresentation: "rail",
         agentBrowserDownloads: false,
         browserCapturesPerThread: 200,

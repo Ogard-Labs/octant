@@ -102,6 +102,13 @@ body,
   flex-direction: column;
 }
 
+/* Three rails side by side, one for each way plan usage can show. */
+.visual-check__rail-feet {
+  display: flex;
+  height: 100%;
+  gap: var(--oct-space-6);
+}
+
 /* The desktop behind a Glass window. The native material would show the
    person's own desktop through the window's coat; a fixed picture stands in
    for it, so the coat's strength and colour show in the picture. */

@@ -630,11 +630,46 @@ const RAIL_STANDINGS = [
 
 export const RAIL_ACCOUNTS = RAIL_STANDINGS.map((standing) => standing.account);
 
-export function planUsageClient(): ProviderUsageLimitsClient {
+/**
+ * A Claude account and a Codex one, the Codex one nearer its limit: the rail's
+ * foot in each way plan usage can show, the ring in Codex's hue.
+ */
+const RAIL_USAGE_STANDINGS = [
+  {
+    account: claudeAccount("30000000-0000-4000-8000-000000000001", "Claude Max"),
+    status: "allowed",
+    utilization: 0.4,
+  },
+  {
+    account: decodeProviderInstance({
+      id: "30000000-0000-4000-8000-000000000002",
+      displayName: "Codex",
+      driverKind: "codex",
+      configuration: { kind: "codex-cli", binaryPath: "/opt/homebrew/bin/codex" },
+      enabled: true,
+      environmentPolicy: "inherit-host",
+      version: 1,
+      createdAt: VISUAL_NOW,
+      updatedAt: VISUAL_NOW,
+    }),
+    status: "allowed",
+    utilization: 0.7,
+  },
+] as const;
+
+export const RAIL_USAGE_ACCOUNTS = RAIL_USAGE_STANDINGS.map((standing) => standing.account);
+
+export function planUsageClient(
+  standings: ReadonlyArray<{
+    readonly account: ProviderInstance;
+    readonly status: "allowed" | "warning" | "exhausted";
+    readonly utilization: number;
+  }> = RAIL_STANDINGS,
+): ProviderUsageLimitsClient {
   const snapshot = decodeProviderUsageLimitsSnapshot({
     version: 1,
     refreshedAt: VISUAL_NOW,
-    entries: RAIL_STANDINGS.map(({ account, status, utilization }) => ({
+    entries: standings.map(({ account, status, utilization }) => ({
       providerInstanceId: account.id,
       status: "available",
       source: "provider-runtime",
@@ -658,6 +693,11 @@ export function planUsageClient(): ProviderUsageLimitsClient {
     })),
   });
   return { list: async () => snapshot } as unknown as ProviderUsageLimitsClient;
+}
+
+/** The plan readings of the rail-usage scene's two accounts. */
+export function railUsageClient(): ProviderUsageLimitsClient {
+  return planUsageClient(RAIL_USAGE_STANDINGS);
 }
 
 /**

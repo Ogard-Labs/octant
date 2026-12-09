@@ -1660,6 +1660,21 @@ describe("SettingsView", () => {
     expect(screen.queryByRole("group", { name: "Mode switcher" })).not.toBeInTheDocument();
   });
 
+  it("lets the person show plan usage at the rail's foot as a ring, a button or not at all", () => {
+    const { props } = renderSettings();
+    navigateTo("Sidebar");
+
+    const usage = screen.getByRole("group", { name: "Plan usage" });
+    expect(within(usage).getByRole("button", { name: "Ring" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    fireEvent.click(within(usage).getByRole("button", { name: "Button" }));
+    expect(props.onSettingsChange).toHaveBeenCalledWith({ sidebarUsagePresentation: "button" });
+    fireEvent.click(within(usage).getByRole("button", { name: "Hidden" }));
+    expect(props.onSettingsChange).toHaveBeenCalledWith({ sidebarUsagePresentation: "hidden" });
+  });
+
   it("changes the project view switcher presentation from Code settings", () => {
     const { props } = renderSettings();
     navigateTo("Code");

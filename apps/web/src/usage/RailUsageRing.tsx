@@ -1,3 +1,5 @@
+import { providerHasUsageColor, providerUsageColorForKind } from "@octant/theme";
+import type { CSSProperties } from "react";
 import type { AccountUsageLine } from "./accountUsage";
 import "./rail-usage.css";
 
@@ -13,12 +15,20 @@ const RING_LENGTH = 2 * Math.PI * RING_RADIUS;
  * What is left of the plan that stops work first, as one ring round the
  * person's face at the rail's foot (maintainer decision, 2026-12-07). One arc,
  * not one per window or per account: five round things at the foot read as a
- * row of states, and the account menu and the card name every window.
+ * row of states, and the account menu and the card name every window. The arc
+ * takes the provider's hue, so the ring says whose plan it is as well as how
+ * much is left (maintainer request, 2026-12-09).
  */
 export function RailUsageRing(props: { readonly line: AccountUsageLine }) {
   const { lowest } = props.line;
+  const driverKind = props.line.instance.driverKind;
+  // A provider with no hue of its own sets nothing, so its arc keeps the
+  // neutral inks the stylesheet falls back to.
+  const hue = providerHasUsageColor(driverKind)
+    ? ({ "--rail-usage-hue": providerUsageColorForKind(driverKind) } as CSSProperties)
+    : undefined;
   return (
-    <span aria-hidden="true" className="rail-usage-ring__frame">
+    <span aria-hidden="true" className="rail-usage-ring__frame" style={hue}>
       <svg className="rail-usage-ring" data-level={lowest.level} viewBox="0 0 28 28">
         <circle className="rail-usage-ring__track" cx="14" cy="14" r={RING_RADIUS} />
         {/* A provider can call a window exhausted with a few percent unused,

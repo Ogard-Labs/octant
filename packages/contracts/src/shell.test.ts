@@ -92,6 +92,7 @@ const settings = {
   sidebarCountTiles: true,
   spendCeilingShown: false,
   sidebarSearchPresentation: "icon",
+  sidebarUsagePresentation: "ring",
   sidebarCollapsedPresentation: "rail",
   environmentPresentationByMode: { chat: "hidden", work: "floating", code: "floating" },
   firstRunOnboarding: "pending",
@@ -1773,6 +1774,23 @@ describe("sidebar count tiles and search preferences", () => {
     expect(() =>
       decodeShellSettings({ ...settings, sidebarSearchPresentation: "overlay" }),
     ).toThrow();
+  });
+});
+
+describe("plan usage at the rail's foot", () => {
+  it("decodes a store saved before the choice existed to the ring", () => {
+    const { sidebarUsagePresentation: _usage, ...predatesIt } = settings;
+    expect(decodeShellSettings(predatesIt).sidebarUsagePresentation).toBe("ring");
+  });
+
+  it("keeps a button or hidden choice and refuses an unknown one", () => {
+    for (const choice of ["button", "hidden"] as const) {
+      expect(
+        decodeShellSettings({ ...settings, sidebarUsagePresentation: choice })
+          .sidebarUsagePresentation,
+      ).toBe(choice);
+    }
+    expect(() => decodeShellSettings({ ...settings, sidebarUsagePresentation: "bar" })).toThrow();
   });
 });
 

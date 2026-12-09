@@ -222,6 +222,7 @@ export function defaultShellSettings(): ShellSettings {
     sidebarCountTiles: true,
     spendCeilingShown: false,
     sidebarSearchPresentation: "icon",
+    sidebarUsagePresentation: "ring",
     sidebarCollapsedPresentation: "always",
     environmentPresentationByMode: defaultEnvironmentPresentationByMode(),
     firstRunOnboarding: "pending",

@@ -3674,6 +3674,30 @@ function SidebarSection({ focusedSetting, props, capabilities }: AppearanceSecti
               </OctantToggleGroup>
             </SettingRow>
           ) : null}
+          {isAvailable("sidebar-usage") ? (
+            <SettingRow
+              description="A ring round your account face for the plan that runs out first, a Usage button above it, or neither."
+              focused={focusedSetting === settingId("sidebar-usage")}
+              label="Plan usage"
+              scope="app"
+              settingId="sidebar-usage"
+            >
+              <OctantToggleGroup<ShellSettings["sidebarUsagePresentation"]>
+                aria-label="Plan usage"
+                onValueChange={(value) => {
+                  const selected = value[0];
+                  if (selected !== undefined) {
+                    props.onSettingsChange({ sidebarUsagePresentation: selected });
+                  }
+                }}
+                value={[props.settings.sidebarUsagePresentation]}
+              >
+                <OctantToggleGroupItem value="ring">Ring</OctantToggleGroupItem>
+                <OctantToggleGroupItem value="button">Button</OctantToggleGroupItem>
+                <OctantToggleGroupItem value="hidden">Hidden</OctantToggleGroupItem>
+              </OctantToggleGroup>
+            </SettingRow>
+          ) : null}
           {isAvailable("mode-switcher") ? (
             <SettingRow
               description="Two icon buttons, or a dropdown showing the current mode."
