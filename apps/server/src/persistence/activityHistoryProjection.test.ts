@@ -302,6 +302,27 @@ describe("ActivityHistoryProjection", () => {
     }
   });
 
+  it("keys a merge witnessed on an Enterprise host by that host, and keeps the host for its link", () => {
+    const { connection, journal } = openStore();
+    try {
+      append(journal, ...deliveryAggregate(), CODE_HOME_DELIVERY_OBSERVED, {
+        ...prMerged(),
+        host: "github.acme.example",
+      });
+      const facts = readActivityFacts(connection, {
+        kind: "prs-merged",
+        from: null,
+        until: farFuture,
+      });
+      expect(facts.map((fact) => fact.identity)).toEqual([
+        "github.acme.example/octant-dev/octant#42",
+      ]);
+      expect(JSON.parse(facts[0]!.metadataJson)).toMatchObject({ host: "github.acme.example" });
+    } finally {
+      connection.close();
+    }
+  });
+
   it("keeps a fact per thread witnessing the same issue closure", () => {
     const { connection, journal } = openStore();
     try {

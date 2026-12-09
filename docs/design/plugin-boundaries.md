@@ -16,13 +16,17 @@ An Integration can contribute a read-only repository activity source. The host
 selects one source for the configured integration and resolves the window's
 admitted repositories before requesting history. The source reports account
 availability and returns the signed-in person's delivery records for one
-repository and time range. Disabling the integration removes the source from
+repository and time range. The host names the repository's forge host when it
+is not `github.com`, after asking the source which login it is signed in as on
+that host; the source then reads, and counts the deliveries of, that account,
+and a host with no sign-in is not read. Disabling the integration removes the source from
 lookup before any credential or network observation. Registering a source does
 not grant filesystem, shell, or credential access.
 
 An Integration can also contribute a read-only pull request merge source. The
 host resolves the repository from the thread's authorized Project and checkout,
-then asks the effective source about one repository and PR number. The source
+then asks the effective source about one repository and PR number, naming the
+repository's forge host when it is not `github.com`. The source
 returns the PR's identity and state, including the target branch and commit
 when merged. The host owns the watch, checks that the answer still belongs to
 the authorized request, and decides whether to start the thread's follow-up.

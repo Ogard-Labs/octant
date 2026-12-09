@@ -1,3 +1,4 @@
+import { isRecognisedGithubHost } from "@octant/domain/github-remote-identity";
 import { projectReportsReader } from "../code/projectReports";
 import type { HubActScopeSlot } from "../hub/hubActScope";
 import { createXcodeDerivedData } from "../apple/xcodeDerivedData";
@@ -1738,15 +1739,47 @@ export function wireCode(deps: CodeDependencies) {
             snapshot: (windowId) => projectPullRequestService.navigationSnapshot(windowId),
           },
           touchedIssues: {
-            issuesFor: (threadId) =>
-              touchedIssuesFromHistory(codeBoardEventStore.summaryForThread(threadId)),
+            issuesFor: (threadId) => {
+              const thread = persistence.readCodeThread(threadId);
+              const [owner, name, ...rest] =
+                thread?.deliveryTarget.proposedBaseRepository.split("/") ?? [];
+              return touchedIssuesFromHistory(
+                codeBoardEventStore.summaryForThread(threadId),
+                thread === undefined || owner === undefined || name === undefined || rest.length > 0
+                  ? undefined
+                  : {
+                      host: projectPullRequestService.knownRepositoryHost(thread.projectId),
+                      owner,
+                      name,
+                    },
+              );
+            },
+            repositoryHost: (projectId) => projectPullRequestService.knownRepositoryHost(projectId),
             linearConnected,
           },
           linkedIssues: {
             list: (threadId) => linkedIssues.store.list(threadId),
             link: (threadId, issue, source, actor) =>
               linkedIssues.store.link(threadId, issue, source, actor),
+            // A link is removed as the window lists it, host included, so a
+            // link made before the Project's host was known still comes off.
             unlink: (threadId, issue, actor) => linkedIssues.store.unlink(threadId, issue, actor),
+            githubHost: async (threadId, named) => {
+              if (named !== undefined) {
+                if (named === "github.com" || githubAdmittedHosts.current().has(named)) {
+                  return { status: "host", host: named };
+                }
+                // A pasted address on a look-alike or another forge gets no
+                // line telling the person to sign in there.
+                return isRecognisedGithubHost(named)
+                  ? { status: "signed-out", host: named }
+                  : { status: "signed-out" };
+              }
+              const thread = persistence.readCodeThread(decodeCodeThreadId(threadId));
+              return thread === undefined
+                ? { status: "host", host: "github.com" }
+                : await projectPullRequestService.forgeHost(thread.projectId);
+            },
             resolveLinear: (identifier, signal, accountRef) =>
               linkedIssues.resolveLinear(identifier, signal, accountRef),
           },
@@ -1797,6 +1830,7 @@ export function wireCode(deps: CodeDependencies) {
           deliveryBranch: thread.deliveryTarget.branchIntent,
           pullRequestNumbers: pullRequestIdentitiesFromHistory(
             codeBoardEventStore.summaryForThread(thread.id),
+            { host: projectPullRequestService.repositoryHost(thread.projectId), owner, name },
           ),
           ...(thread.unlinkedPullRequests === undefined
             ? {}

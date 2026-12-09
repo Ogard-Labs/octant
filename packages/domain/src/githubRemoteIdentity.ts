@@ -76,6 +76,33 @@ export function remoteHostOf(remote: string): string | undefined {
     : undefined;
 }
 
+/**
+ * The host any remote names, however it is written: an scp-style `host:path`
+ * with or without a user, or a URL of any protocol but `file:`, without its
+ * user, port or trailing dot. Undefined for a local path. It decides only
+ * whether a remote names a host other than github.com; it connects nothing.
+ */
+export function remoteNamedHost(remote: string): string | undefined {
+  const trimmed = remote.trim();
+  if (trimmed.length === 0) return undefined;
+  const scp = /^(?:[^@/\s]+@)?([^/:@\s]+):(?!\/\/)/.exec(trimmed);
+  const raw = (() => {
+    if (/^[a-z][a-z0-9+.-]*:\/\//i.test(trimmed)) {
+      try {
+        const url = new URL(trimmed);
+        return url.protocol === "file:" ? undefined : url.hostname;
+      } catch {
+        return undefined;
+      }
+    }
+    // `C:\repo` and `./a:b` are paths, not hosts.
+    if (scp?.[1] !== undefined && scp[1].length > 1 && !trimmed.startsWith(".")) return scp[1];
+    return undefined;
+  })();
+  if (raw === undefined || raw === "") return undefined;
+  return raw.toLowerCase().replace(/\.$/, "");
+}
+
 function splitRemote(remote: string): { readonly host: string; readonly path: string } | undefined {
   const trimmed = remote.trim();
   if (trimmed.length === 0 || trimmed.includes("\0")) return undefined;

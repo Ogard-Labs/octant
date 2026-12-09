@@ -1,4 +1,5 @@
 import { decodeCodeLineAttributionQuery } from "@octant/contracts/code-operations";
+import type { ProjectForgeHost } from "../github/projectForgeHost";
 import { UsageLimitDefaults } from "../usage/usageLimitDefaults";
 import { usageLimitDefaultCommands } from "../usage/usageLimitDefaultCommands";
 import {
@@ -783,6 +784,35 @@ describe("CodeService reads", () => {
       items: [issues[0]],
       hiddenCount: 0,
     });
+  });
+
+  it("shows a touched issue only on the host its Project resolved, and none before the host is known", async () => {
+    const onHost = (host: string | undefined) => ({
+      forge: "github" as const,
+      ...(host === undefined ? {} : { host }),
+      owner: "octant",
+      repository: "octant",
+      number: 3,
+      observedAt: "2026-11-24T09:00:00.000Z",
+    });
+    const issues = [onHost("github.acme.example"), onHost(undefined)];
+    const navigationOn = async (host: string | undefined) =>
+      (
+        await serviceFixture({
+          touchedIssues: {
+            issuesFor: () => issues,
+            linearConnected: () => false,
+            repositoryHost: () => host,
+          },
+        }).service.navigation(ids.window)
+      ).runtime[0]?.touchedIssues;
+
+    expect(await navigationOn("github.acme.example")).toEqual({
+      items: [issues[0]],
+      hiddenCount: 0,
+    });
+    expect(await navigationOn("github.com")).toEqual({ items: [issues[1]], hiddenCount: 0 });
+    expect(await navigationOn(undefined)).toBeUndefined();
   });
 
   it("keeps navigation rows without pull-request facts when the snapshot source fails or GitHub is revoked", async () => {
@@ -2865,7 +2895,7 @@ describe("CodeService commands", () => {
       threads: [],
       project: rememberedFullAccessProject,
       issueContext: {
-        prepare: vi.fn(async () => ({ status: "ready", framed: {} }) as never),
+        prepare: vi.fn(async () => ({ status: "ready", framed: {}, host: "github.com" }) as never),
         bindCreatedThread: vi.fn(() => ({ kind: "recorded" }) as never),
         peekFramedForFirstTurn: vi.fn(),
         consumeFramedForFirstTurn: vi.fn(),
@@ -2890,6 +2920,108 @@ describe("CodeService commands", () => {
       { forge: "github", owner: "octant", repository: "octant", number: 7 },
       "created-from",
     );
+  });
+
+  it("links a thread made from an Enterprise issue on the host the issue was read on", async () => {
+    const link = vi.fn(() => ({ status: "linked" as const, linkedIssues: [] }));
+    const fixture = serviceFixture({
+      threads: [],
+      project: rememberedFullAccessProject,
+      issueContext: {
+        prepare: vi.fn(
+          async () => ({ status: "ready", framed: {}, host: "github.example.com" }) as never,
+        ),
+        bindCreatedThread: vi.fn(() => ({ kind: "recorded" }) as never),
+        peekFramedForFirstTurn: vi.fn(),
+        consumeFramedForFirstTurn: vi.fn(),
+        takeFramedForFirstTurn: vi.fn(),
+      },
+      linkedIssues: { list: () => [], link, unlink: vi.fn(), resolveLinear: vi.fn() },
+    });
+
+    await fixture.service.execute(ids.window, {
+      kind: "create-code-thread",
+      thread: thread({ executionPolicy: "approval-gated" }),
+      issueContext: { owner: "octant", name: "octant", number: 7 },
+    } as never);
+
+    expect(link).toHaveBeenCalledWith(
+      String(ids.thread),
+      {
+        forge: "github",
+        owner: "octant",
+        repository: "octant",
+        number: 7,
+        host: "github.example.com",
+      },
+      "created-from",
+    );
+  });
+
+  it("links a person's GitHub reference on the thread's Project host, and unlinks a link as listed", async () => {
+    const link = vi.fn(() => ({ status: "linked" as const, linkedIssues: [] }));
+    const unlink = vi.fn(() => ({ status: "unlinked" as const, linkedIssues: [] }));
+    const githubHost = vi.fn(
+      async (_threadId: string, named: string | undefined): Promise<ProjectForgeHost> =>
+        named === undefined
+          ? { status: "host", host: "github.example.com" }
+          : named === "ghe.other.example"
+            ? { status: "signed-out", host: named }
+            : { status: "host", host: named },
+    );
+    const fixture = serviceFixture({
+      threads: [thread()],
+      linkedIssues: { list: () => [], link, unlink, githubHost, resolveLinear: vi.fn() },
+    });
+
+    await fixture.service.execute(ids.window, {
+      kind: "link-code-thread-issue",
+      threadId: ids.thread,
+      reference: "acme/widgets#12",
+    } as never);
+    const listed = { forge: "github", owner: "acme", repository: "widgets", number: 3 } as const;
+    await fixture.service.execute(ids.window, {
+      kind: "unlink-code-thread-issue",
+      threadId: ids.thread,
+      issue: listed,
+    } as never);
+
+    expect(githubHost).toHaveBeenCalledWith(String(ids.thread), undefined);
+    expect(link).toHaveBeenCalledWith(
+      String(ids.thread),
+      {
+        forge: "github",
+        owner: "acme",
+        repository: "widgets",
+        number: 12,
+        host: "github.example.com",
+      },
+      "person",
+      undefined,
+    );
+    expect(unlink).toHaveBeenCalledWith(String(ids.thread), listed, undefined);
+
+    // A pasted link keeps its own host; one nobody signed in to is refused.
+    await fixture.service.execute(ids.window, {
+      kind: "link-code-thread-issue",
+      threadId: ids.thread,
+      reference: "https://github.com/acme/widgets/issues/5",
+    } as never);
+    expect(link).toHaveBeenLastCalledWith(
+      String(ids.thread),
+      { forge: "github", owner: "acme", repository: "widgets", number: 5 },
+      "person",
+      undefined,
+    );
+    const refused = await fixture.service.execute(ids.window, {
+      kind: "link-code-thread-issue",
+      threadId: ids.thread,
+      reference: "https://ghe.other.example/acme/widgets/issues/5",
+    } as never);
+    expect(refused).toMatchObject({
+      outcome: { status: "refused", reason: "github-signed-out", host: "ghe.other.example" },
+    });
+    expect(link).toHaveBeenCalledTimes(2);
   });
 
   it("refuses a thread that starts from both an issue and a terminal session", async () => {

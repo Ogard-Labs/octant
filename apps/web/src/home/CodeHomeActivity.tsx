@@ -141,6 +141,19 @@ function fallbackLabel(view: ActivityView): string | undefined {
   }
 }
 
+/**
+ * Some repositories live on a GitHub host with no sign-in: the line names the
+ * host and the command that signs in, since that is what fills the count.
+ */
+function signedOutLabel(hosts: ReadonlyArray<string>): string {
+  const [only] = hosts;
+  if (hosts.length === 1 && only !== undefined) {
+    return `Not signed in to ${only}. Run gh auth login --hostname ${only}.`;
+  }
+  if (hosts.length === 0) return "Only part of this history could be read.";
+  return `Not signed in to ${hosts.slice(0, -1).join(", ")} and ${hosts.at(-1) ?? ""}. Run gh auth login --hostname for each.`;
+}
+
 /** The quiet line a card or a page shows when the read could not finish. */
 function reasonLabel(view: ActivityView): string {
   switch (view.reason) {
@@ -156,6 +169,8 @@ function reasonLabel(view: ActivityView): string {
       return "GitHub activity is not available for your Projects.";
     case "not-checked":
       return "Not checked yet.";
+    case "signed-out":
+      return signedOutLabel(view.signedOutHosts ?? []);
     case "incomplete":
       return "Only part of this history could be read.";
     case "rate-limited":
@@ -774,7 +789,7 @@ function recordActions(
       return (
         <>
           <ExternalLink
-            href={`https://github.com/${record.repositoryOwner}/${record.repositoryName}/pull/${record.number}`}
+            href={`https://${record.host ?? "github.com"}/${record.repositoryOwner}/${record.repositoryName}/pull/${record.number}`}
             onOpenExternal={props.onOpenExternal}
           >
             {record.repositoryOwner}/{record.repositoryName}#{record.number}
@@ -796,14 +811,14 @@ function recordActions(
       return (
         <>
           <ExternalLink
-            href={`https://github.com/${record.repositoryOwner}/${record.repositoryName}/issues/${record.number}`}
+            href={`https://${record.host ?? "github.com"}/${record.repositoryOwner}/${record.repositoryName}/issues/${record.number}`}
             onOpenExternal={props.onOpenExternal}
           >
             {record.repositoryOwner}/{record.repositoryName}#{record.number}
           </ExternalLink>
           {record.closingPullRequest === undefined ? null : (
             <ExternalLink
-              href={`https://github.com/${record.closingPullRequest.repositoryOwner}/${record.closingPullRequest.repositoryName}/pull/${record.closingPullRequest.number}`}
+              href={`https://${record.host ?? "github.com"}/${record.closingPullRequest.repositoryOwner}/${record.closingPullRequest.repositoryName}/pull/${record.closingPullRequest.number}`}
               onOpenExternal={props.onOpenExternal}
             >
               closed by {record.closingPullRequest.repositoryName}#

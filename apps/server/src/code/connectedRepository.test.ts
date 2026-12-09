@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { resolveConnectedGitHubRepository } from "./connectedRepository";
+import { resolveConnectedGitHubRepository, unconnectedRemotesHost } from "./connectedRepository";
 
 describe("connected GitHub repository observation", () => {
   it("returns only the owner and repository from a matching HTTPS remote pair", () => {
@@ -138,5 +138,41 @@ describe("connected GitHub repository observation", () => {
         },
       ]),
     ).toBeUndefined();
+  });
+
+  it("places a fork, or no remote, on github.com, an Enterprise fork on its host, and anything else nowhere", () => {
+    const remote = (url: string) => ({ fetchUrl: url, pushUrl: url });
+    const none = new Set<string>();
+    expect(
+      unconnectedRemotesHost(
+        [remote("git@github.com:me/example.git"), remote("https://github.com/acme/example.git")],
+        none,
+      ),
+    ).toEqual({ status: "none" });
+    expect(unconnectedRemotesHost([], none)).toEqual({ status: "none" });
+    expect(
+      unconnectedRemotesHost([remote("git@github.com:me/example.git"), remote("../mirror")], none),
+    ).toEqual({ status: "none" });
+    expect(
+      unconnectedRemotesHost(
+        [
+          remote("git@code.example.com:me/example.git"),
+          remote("https://code.example.com/a/example.git"),
+        ],
+        new Set(["code.example.com"]),
+      ),
+    ).toEqual({ status: "resolved", host: "code.example.com" });
+    for (const remotes of [
+      [remote("git@code.example.com:me/example.git")],
+      [remote("git@gitlab.com:acme/example.git")],
+      [remote("https://github.com.evil.com/acme/example.git")],
+      [remote("git@github.com-work:acme/example.git")],
+      [
+        remote("https://github.com/acme/example.git"),
+        remote("https://gitlab.com/acme/example.git"),
+      ],
+    ]) {
+      expect(unconnectedRemotesHost(remotes, none)).toEqual({ status: "unresolved" });
+    }
   });
 });

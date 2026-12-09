@@ -1,3 +1,4 @@
+import { githubPullRequestUrl } from "../threadBoard/githubPullRequestUrl";
 import {
   AutomationSummary,
   decodeCodeBranchesToPushView,
@@ -28,6 +29,7 @@ import type { CodeTurnChangedFiles } from "@octant/contracts/code-operations";
 import type { ReactNode } from "react";
 import { BrowserWorkspace } from "../browser/BrowserWorkspace";
 import { CodeDiffPane } from "../code/CodeDiffPane";
+import { CodeProjectPullRequests } from "../code/CodeProjectPullRequests";
 import { CodeFilesViewer } from "../code/CodeFilesViewer";
 import { CodeTerminalPane } from "../code/CodeTerminalPane";
 import { ProjectPullRequestReviewPane } from "../code/ProjectPullRequestReviewPane";
@@ -1214,6 +1216,7 @@ const SCENE_PULL_REQUEST_ACTIONS: PullRequestActions = {
   openInBrowser: noop,
   openInSystemBrowser: noop,
   copyLink: noop,
+  addressOf: (identity) => githubPullRequestUrl(identity, "github.com"),
   unlinkFromThread: async () => ({ status: "ok" }),
 };
 
@@ -1274,6 +1277,71 @@ function PullRequestMenuScene() {
         />
       </div>
     </PullRequestActionsContext.Provider>
+  );
+}
+
+const ENTERPRISE_HOST = "github.acme.example";
+
+/**
+ * A pull request on the Project's Enterprise host, as its page shows it where
+ * no window actions are bound: the header's Open on GitHub is a plain link.
+ * The scene settles only once that link points at the Enterprise host, so
+ * the picture stands for a link that opens there.
+ */
+function EnterprisePullRequestScene() {
+  const detail = SCENE_PULL_REQUEST_DETAIL_VIEW.detail;
+  if (detail.state !== "observed") return null;
+  return (
+    <div className="visual-check__pane">
+      <ProjectPullRequestReviewPane
+        detail={{ ...detail, url: `https://${ENTERPRISE_HOST}/Ogard-Labs/octant/pull/42` }}
+        freshness={SCENE_PULL_REQUEST_DETAIL_VIEW.freshness}
+        layout="page"
+        linkedThreads={SCENE_PULL_REQUEST_DETAIL_VIEW.linkedThreads}
+        onMerge={async () => ({ status: "refused", reason: "not-open" })}
+        onOpenLinkedThread={noop}
+        onRefresh={noop}
+        onUnlinkFromThread={async () => ({ status: "ok" })}
+        pullRequestTarget={SCENE_PULL_REQUEST_DETAIL_VIEW.query}
+        updatedAt="2026-08-18T08:52:00.000Z"
+      />
+    </div>
+  );
+}
+
+const SIGNED_OUT_HOST_VIEW = decodeCodeProjectPullRequestView({
+  version: 1,
+  query: { version: 1 },
+  projects: [
+    {
+      kind: "connected",
+      projectId: CI_PROJECT,
+      projectName: "Octant",
+      repositoryOwner: "octant-dev",
+      repositoryName: "octant",
+      host: ENTERPRISE_HOST,
+    },
+  ],
+  rows: [],
+  repositoriesTruncated: false,
+  pullRequestsTruncated: false,
+  freshness: { status: "stale", staleReason: "disconnected" },
+  generatedAt: VISUAL_NOW,
+});
+
+/**
+ * The pull requests of a Project on a recognised GitHub host where gh holds
+ * no sign-in: connected and signed out, with the command that signs in.
+ */
+function SignedOutHostPullRequestsScene() {
+  return (
+    <div className="visual-check__pane">
+      <CodeProjectPullRequests
+        load={async () => SIGNED_OUT_HOST_VIEW}
+        refresh={async () => SIGNED_OUT_HOST_VIEW}
+        storage={{ getItem: () => null, setItem: noop }}
+      />
+    </div>
   );
 }
 
@@ -1379,6 +1447,16 @@ export const SURFACE_RENDERERS: ReadonlyArray<SurfaceRenderer> = [
     id: "pull-request-menu",
     render: () => <PullRequestMenuScene />,
     settled: drawn(".pr-detail__prose table"),
+  },
+  {
+    id: "pull-request-enterprise",
+    render: () => <EnterprisePullRequestScene />,
+    settled: drawn(`a[aria-label="Open on GitHub"][href^="https://${ENTERPRISE_HOST}/"]`),
+  },
+  {
+    id: "pull-requests-signed-out-host",
+    render: () => <SignedOutHostPullRequestsScene />,
+    settled: drawn(".code-project-pull-requests__empty"),
   },
   {
     id: "browser-pane",

@@ -15,6 +15,8 @@ type Remotes = Parameters<typeof resolveConnectedGitHubRepository>[0];
 export function createTrackerMentionProjects(input: {
   readonly projects: { bootstrap(windowId: WindowId): Promise<ProjectBootstrap> };
   readonly remotes: (root: string) => Promise<Remotes | undefined>;
+  /** Enterprise hosts a Work folder's remote may connect on (see `GithubAdmittedHosts`). */
+  readonly admittedHosts?: () => ReadonlySet<string>;
   readonly now?: () => number;
 }): TrackerMentionSearchSources["windowProject"] {
   const now = input.now ?? Date.now;
@@ -31,7 +33,7 @@ export function createTrackerMentionProjects(input: {
       }
       observed.set(root, { at: now(), remotes });
     }
-    return resolveConnectedGitHubRepository(remotes);
+    return resolveConnectedGitHubRepository(remotes, input.admittedHosts?.());
   }
 
   return async (windowId, projectId) => {
@@ -48,7 +50,15 @@ export function createTrackerMentionProjects(input: {
     return {
       ...(connected === undefined
         ? {}
-        : { repository: { owner: connected.owner, name: connected.repository } }),
+        : {
+            repository: {
+              owner: connected.owner,
+              name: connected.repository,
+              // An Enterprise repository is searched on its own host, never
+              // as the same-named github.com one.
+              ...(connected.host === "github.com" ? {} : { host: connected.host }),
+            },
+          }),
       ...("linearTarget" in project && project.linearTarget !== undefined
         ? {
             linearTeamId: project.linearTarget.teamId,

@@ -169,6 +169,7 @@ describe("withLinkedIssueReferences", () => {
         body: "Adds the thing.",
         issues: [github, other, linear],
         baseRepository: "acme/app",
+        baseHost: "github.com",
       }),
     ).toBe("Adds the thing.\n\nFixes #12\nFixes acme/docs#3\nFixes ENG-7");
   });
@@ -179,15 +180,71 @@ describe("withLinkedIssueReferences", () => {
         body: "Closes #12 and ENG-7.",
         issues: [github, linear],
         baseRepository: "acme/app",
+        baseHost: "github.com",
       }),
     ).toBe("Closes #12 and ENG-7.");
-    expect(withLinkedIssueReferences({ body: "", issues: [linear], baseRepository: "a/b" })).toBe(
-      "Fixes ENG-7",
-    );
+    expect(
+      withLinkedIssueReferences({
+        body: "",
+        issues: [linear],
+        baseRepository: "a/b",
+        baseHost: "github.com",
+      }),
+    ).toBe("Fixes ENG-7");
+  });
+
+  it("names no linked issue on another host as fixed, so the merge closes nothing of that name there", () => {
+    const enterprise = { ...github, host: "ghe.example.com" };
+    expect(
+      withLinkedIssueReferences({
+        body: "Adds the thing.",
+        issues: [github, enterprise, linear],
+        baseRepository: "acme/app",
+        baseHost: "ghe.example.com",
+      }),
+    ).toBe("Adds the thing.\n\nFixes #12\nFixes ENG-7");
+    expect(
+      withLinkedIssueReferences({
+        body: "Adds the thing.",
+        issues: [github, enterprise],
+        baseRepository: "acme/app",
+        baseHost: undefined,
+      }),
+    ).toBe("Adds the thing.");
   });
 });
 
 describe("parseLinkedIssueReference", () => {
+  it("reads a pasted issue link on its own host, github.com included", () => {
+    expect(
+      parseLinkedIssueReference("https://ghe.example.com:8443/acme/app/issues/7", undefined),
+    ).toEqual({
+      forge: "github",
+      owner: "acme",
+      repository: "app",
+      number: 7,
+      host: "ghe.example.com:8443",
+    });
+    expect(
+      parseLinkedIssueReference("https://github.com/acme/app/issues/7#issuecomment-1", undefined),
+    ).toEqual({
+      forge: "github",
+      owner: "acme",
+      repository: "app",
+      number: 7,
+      host: "github.com",
+    });
+    for (const text of [
+      "http://github.com/acme/app/issues/7",
+      "https://token@github.com/acme/app/issues/7",
+      "https://github.com/acme/app/pull/7",
+      "https://github.com/acme/app/issues/0",
+      "https://127.0.0.1/acme/app/issues/7",
+    ]) {
+      expect(parseLinkedIssueReference(text, undefined)).toBeUndefined();
+    }
+  });
+
   it("reads a number in the delivery repository, a full GitHub reference, and a Linear identifier", () => {
     expect(parseLinkedIssueReference("#12", "acme/app")).toEqual({
       forge: "github",

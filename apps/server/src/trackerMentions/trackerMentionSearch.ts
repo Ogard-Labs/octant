@@ -20,6 +20,8 @@ const SEARCH_TIMEOUT_MS = 8_000;
 export interface TrackerMentionRepository {
   readonly owner: string;
   readonly name: string;
+  /** The repository's GitHub host when it is not github.com. */
+  readonly host?: string;
 }
 
 /** Where a composer's Project keeps its pull requests and issues. */

@@ -7,7 +7,6 @@ import {
   type ReactElement,
   type ReactNode,
 } from "react";
-import { githubPullRequestUrl } from "../threadBoard/githubPullRequestUrl";
 import {
   OctantContextMenuContent,
   OctantContextMenuItem,
@@ -55,6 +54,11 @@ export interface PullRequestActions {
     | undefined;
   readonly openInSystemBrowser: (identity: ThreadBoardPullRequestIdentity) => void;
   readonly copyLink: (identity: ThreadBoardPullRequestIdentity) => void;
+  /**
+   * The pull request's address on its Project's host, or undefined while that
+   * host is not known; the browser and copy entries are offered only with one.
+   */
+  readonly addressOf: (identity: ThreadBoardPullRequestIdentity) => string | undefined;
   readonly unlinkFromThread?:
     | ((
         threadId: CodeThreadId,
@@ -99,7 +103,7 @@ export function buildPullRequestMenuSections(
   readonly secondary: ReadonlyArray<PullRequestMenuItemSpec>;
 } {
   const { pullRequest, title, threadId } = target;
-  const hasUrl = githubPullRequestUrl(pullRequest) !== undefined;
+  const hasUrl = actions.addressOf(pullRequest) !== undefined;
   const browserDisabled = actions.activeMode === "chat" || actions.openInBrowser === undefined;
   const primary: PullRequestMenuItemSpec[] = [];
   if (target.omitOpenInSidePanel !== true) {

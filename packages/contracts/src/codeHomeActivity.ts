@@ -3,6 +3,7 @@ import { NonEmptyTrimmedString, STRICT_DECODE_OPTIONS } from "./schemaPrimitives
 import { CodeThreadId } from "./code";
 import { UtcTimestamp } from "./events";
 import { GithubRepositoryName, GithubRepositoryOwner } from "./githubCatalogue";
+import { GithubRepositoryHost } from "./githubOnboarding";
 import { OctantMode } from "./modes";
 import { ProjectId } from "./projects";
 
@@ -46,6 +47,12 @@ export const CODE_HOME_DELIVERY_OBSERVED = "code.home-delivery-observed@1";
 const linkedThread = {
   projectId: ProjectId,
   threadId: CodeThreadId,
+  /**
+   * The GitHub host the merge or closure was witnessed on, when it is not
+   * github.com. Facts journaled before Enterprise hosts name none and are
+   * github.com's.
+   */
+  host: Schema.optional(GithubRepositoryHost),
 } as const;
 
 const repositoryIdentity = {
@@ -175,6 +182,8 @@ export const ActivityRecord = Schema.Union([
     repositoryName: GithubRepositoryName,
     number: PositiveInt,
     mergedBy: GithubActorLogin,
+    /** The repository's GitHub host when it is not github.com. */
+    host: Schema.optional(GithubRepositoryHost),
     /** The linked thread that witnessed it; absent on forge-resolved rows. */
     threadId: Schema.optional(CodeThreadId),
     projectId: Schema.optional(ProjectId),
@@ -189,6 +198,8 @@ export const ActivityRecord = Schema.Union([
     number: PositiveInt,
     /** The pull request proved to have closed it; forge rows may not know. */
     closingPullRequest: Schema.optional(ActivityClosingPullRequest),
+    /** The repository's GitHub host when it is not github.com. */
+    host: Schema.optional(GithubRepositoryHost),
     /** The linked thread that witnessed it; absent on forge-resolved rows. */
     threadId: Schema.optional(CodeThreadId),
     projectId: Schema.optional(ProjectId),
@@ -199,11 +210,16 @@ export const ActivityRecord = Schema.Union([
     id: NonEmptyTrimmedString,
     label: NonEmptyTrimmedString,
     tag: NonEmptyTrimmedString,
+    // The source trusts a release link only on its repository's own host.
     url: Schema.Trimmed.check(
       Schema.isNonEmpty(),
-      Schema.makeFilter((value) => value.startsWith("https://github.com/"), {
-        description: "a github.com release link",
-      }),
+      Schema.makeFilter(
+        (value) => {
+          const host = /^https:\/\/([^/@]+)\//.exec(value)?.[1];
+          return host !== undefined && Schema.is(GithubRepositoryHost)(host);
+        },
+        { description: "a release link on a GitHub host" },
+      ),
     ),
   }),
   Schema.Struct({
@@ -231,6 +247,8 @@ export type ActivityFinishedCounts = typeof ActivityFinishedCounts.Type;
 
 export const ActivityViewReason = Schema.Literals([
   "not-recorded",
+  // Some repositories live on a GitHub host with no sign-in; `signedOutHosts` names them.
+  "signed-out",
   "not-connected",
   "not-checked",
   "incomplete",
@@ -253,6 +271,8 @@ export const ActivityView = Schema.Struct({
   source: ActivityCardSource,
   reason: Schema.optional(ActivityViewReason),
   fallback: Schema.optional(ActivityViewFallback),
+  /** The GitHub hosts whose repositories this view could not read for want of a sign-in. */
+  signedOutHosts: Schema.optional(Schema.Array(GithubRepositoryHost).check(Schema.isMaxLength(32))),
   checkedAt: Schema.optional(UtcTimestamp),
   coverageFrom: Schema.optional(UtcTimestamp),
   count: Schema.optional(boundedOffset),

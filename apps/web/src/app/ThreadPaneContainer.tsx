@@ -71,6 +71,7 @@ import { RoutineOpenContext } from "../transcript/routineOpenContext";
 import type { WorkspaceTab } from "@octant/contracts/shell";
 import { ThreadCoordinatorMenuItems, threadCoordinatorMenuOffers } from "../projects/ThreadRowMenu";
 import { codeThreadCoordinatorActions } from "./codeThreadCoordinatorActions";
+import { projectRepositoryHost } from "../threadBoard/githubPullRequestUrl";
 import type { ShellNavigationModel } from "./shellNavigationModel";
 
 type ShellController = ReturnType<typeof useShellController>;
@@ -956,6 +957,7 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
                         {...(onUnlink === undefined ? {} : { onUnlinkFromThread: onUnlink })}
                         pullRequestReviewClient={pullRequestReviewClient}
                         query={pullRequest}
+                        repositoryHost={projectRepositoryHost(allProjects, pullRequest.projectId)}
                       />
                     )}
                     onOpenPullRequests={() => setCodePullRequestsOpen(true)}

@@ -125,6 +125,8 @@ export const CodeProjectPullRequestConnection = Schema.Union([
     projectName: boundedNonEmptyText(512),
     repositoryOwner: GithubRepositoryOwner,
     repositoryName: GithubRepositoryName,
+    /** The repository's GitHub host when it is not github.com. */
+    host: Schema.optional(GithubRepositoryHost),
   }),
   Schema.Struct({
     kind: Schema.Literal("unconnected"),

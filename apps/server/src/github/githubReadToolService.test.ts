@@ -1,7 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
+import type { ProjectForgeHost } from "./projectForgeHost";
 import type { CodeThread, GithubAuthenticationSnapshot, LinkedIssueRef } from "@octant/contracts";
 import type { ExternalContentIngestionStore } from "../context/externalContentIngestionStore";
 import { linkedIssueUpdatePort } from "../trackerIssues/agentIssueUpdates";
+import { GhRepositoryCataloguePort } from "./ghRepositoryCataloguePort";
+import { GithubCatalogueService } from "./githubCatalogueService";
 import {
   GITHUB_READ_TOOL_NAME,
   GithubReadToolService,
@@ -171,6 +174,37 @@ describe("GithubReadToolService", () => {
     expect(agentComment).toHaveBeenCalledTimes(2);
   });
 
+  it("lists each linked GitHub issue with the host it lives on", async () => {
+    const { toolSet } = setup({
+      issueUpdates: linkedIssueUpdatePort({
+        linked: () => [
+          { forge: "github", owner: "octant", repository: "octant", number: 7 },
+          {
+            forge: "github",
+            host: "github.acme.example",
+            owner: "acme",
+            repository: "site",
+            number: 3,
+          },
+        ],
+        projectAllowsUpdates: () => true,
+        readOutsideContent: () => false,
+        ask: async () => "approved",
+        writes: { agentComment: vi.fn(), agentSetState: vi.fn() },
+      }),
+    });
+    expect(await execute(toolSet, { operation: "linked" })).toMatchObject({
+      isError: false,
+      result: {
+        operation: "linked",
+        issues: [
+          { host: "github.com", number: 7, label: "octant/octant#7" },
+          { host: "github.acme.example", number: 3, label: "github.acme.example/acme/site#3" },
+        ],
+      },
+    });
+  });
+
   it("tells the model what the read covers and that it changes nothing on GitHub", () => {
     const { toolSet } = setup();
     expect(toolSet.definitions[0]?.description).toMatch(/issue reads one issue or pull request/);
@@ -314,6 +348,139 @@ describe("GithubReadToolService", () => {
       expect((await execute(toolSet, input)).isError).toBe(true);
     }
     expect(read).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not give a second login on an Enterprise host the first login's cached issues", async () => {
+    const enterprise = "github.acme.example";
+    let reads = 0;
+    const port = new GhRepositoryCataloguePort({
+      inheritedEnvironment: {},
+      command: {
+        run: async () => {
+          reads += 1;
+          return {
+            exitCode: 0,
+            stdout: JSON.stringify([
+              {
+                number: reads,
+                title: `Read ${reads}`,
+                state: "open",
+                user: { login: "mona" },
+                updated_at: "2026-12-01T10:00:00Z",
+                html_url: `https://${enterprise}/octant/octant/issues/${reads}`,
+              },
+            ]),
+          };
+        },
+      },
+    });
+    const signedOut: GithubAuthenticationSnapshot = { state: "unauthorized", capabilities: [] };
+    let login = "mona";
+    const catalogue = new GithubCatalogueService({
+      port,
+      snapshot: async () => signedOut,
+      hostProfile: async (host) => ({ host, login, active: true }),
+    });
+    const service = new GithubReadToolService({
+      catalogue,
+      snapshot: async () => signedOut,
+      ingestion: defaultIngestion,
+    });
+    service.bindProjectHost(async () => ({ status: "host", host: enterprise }));
+    const toolSet = service.createToolSet({
+      windowId: "window-1" as never,
+      thread,
+      readThread: () => thread,
+    });
+
+    const first = await execute(toolSet, { operation: "issues" });
+    const again = await execute(toolSet, { operation: "issues" });
+    login = "hubot";
+    const switched = await execute(toolSet, { operation: "issues" });
+
+    expect(first).toMatchObject({ result: { page: { rows: [{ number: 1 }] } } });
+    expect(again).toMatchObject({ result: { page: { rows: [{ number: 1 }] } } });
+    expect(switched).toMatchObject({ result: { page: { rows: [{ number: 2 }] } } });
+    expect(reads).toBe(2);
+  });
+
+  it("reads and searches issues on the Project's Enterprise host and no other", async () => {
+    const enterprise = "github.acme.example";
+    const calls: { args: readonly string[]; host: string | undefined }[] = [];
+    const issue = {
+      number: 12,
+      title: "Enterprise issue",
+      state: "open",
+      user: { login: "mona" },
+      updated_at: "2026-12-01T10:00:00Z",
+      html_url: `https://${enterprise}/octant/octant/issues/12`,
+    };
+    const port = new GhRepositoryCataloguePort({
+      inheritedEnvironment: {},
+      command: {
+        run: async (args, options) => {
+          calls.push({ args, host: options.environment.GH_HOST });
+          const path = args.find((arg) => arg.startsWith("repos/") || arg.startsWith("search/"));
+          const stdout = path?.startsWith("search/")
+            ? JSON.stringify({ total_count: 1, items: [issue] })
+            : JSON.stringify([issue]);
+          return { exitCode: 0, stdout };
+        },
+      },
+    });
+    const signedOut: GithubAuthenticationSnapshot = { state: "unauthorized", capabilities: [] };
+    const catalogue = new GithubCatalogueService({
+      port,
+      snapshot: async () => signedOut,
+      hostProfile: async (host) =>
+        host === enterprise ? { host, login: "mona", active: true } : undefined,
+    });
+    const service = new GithubReadToolService({
+      catalogue,
+      snapshot: async () => signedOut,
+      ingestion: defaultIngestion,
+    });
+    let projectHost: ProjectForgeHost = { status: "host", host: enterprise };
+    service.bindProjectHost(async () => projectHost);
+    const toolSet = service.createToolSet({
+      windowId: "window-1" as never,
+      thread,
+      readThread: () => thread,
+    });
+
+    const listed = await execute(toolSet, { operation: "issues" });
+    const searched = await execute(toolSet, { operation: "search", query: "crash" });
+
+    expect(listed).toMatchObject({ isError: false, result: { page: { rows: [{ number: 12 }] } } });
+    expect(searched).toMatchObject({
+      isError: false,
+      result: { page: { rows: [{ number: 12 }] } },
+    });
+    expect(calls).toHaveLength(2);
+    for (const call of calls) {
+      expect(call.args.slice(0, 3)).toEqual(["api", "--hostname", enterprise]);
+      expect(call.host).toBe(enterprise);
+    }
+
+    // A host this Mac has no gh sign-in for is never read through another
+    // host's account, github.com's included.
+    projectHost = { status: "host", host: "github.other.example" };
+    const refused = await execute(toolSet, { operation: "issues" });
+    expect(refused).toEqual({
+      result: { error: "unauthorized", message: "gh auth login --hostname github.other.example" },
+      isError: true,
+    });
+    // A Project whose remote is on a host nobody signed in to reads nothing,
+    // github.com included.
+    projectHost = { status: "signed-out", host: "ghe.example.com" };
+    expect(await execute(toolSet, { operation: "issues" })).toEqual({
+      result: {
+        error: "unauthorized",
+        message: "Not signed in to ghe.example.com. Run gh auth login --hostname ghe.example.com.",
+      },
+      isError: true,
+    });
+    expect(calls).toHaveLength(2);
   });
 
   it("serves a bounded issues read fixed to the current Code Project repository", async () => {

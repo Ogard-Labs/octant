@@ -626,6 +626,7 @@ describe("DockProjectPullRequestReviewTool", () => {
           layout="side-panel"
           load={emptyLoad}
           query={query}
+          repositoryHost="github.com"
           refresh={pendingRefresh}
         />
       </PullRequestCatalogContext>,
@@ -687,6 +688,7 @@ describe("DockProjectPullRequestReviewTool", () => {
           layout="side-panel"
           load={emptyLoad}
           query={query}
+          repositoryHost="github.com"
           refresh={unavailableRefresh}
         />
       </PullRequestCatalogContext>,

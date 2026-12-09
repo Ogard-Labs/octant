@@ -254,26 +254,39 @@ describe("GitHub catalogue contracts", () => {
       },
     });
     expect(decoded).toMatchObject({ kind: "issues", page: { rows: [{ number: 770 }] } });
-    expect(() =>
-      decodeGithubCatalogueReadResponse({
-        kind: "issues",
-        page: {
-          rows: [
-            {
-              number: 1,
-              title: "t",
-              state: "open",
-              author: "a",
-              updatedAt: "2026-08-11T12:00:00Z",
-              url: "https://attacker.example/issues/1",
-            },
-          ],
-          hasNextPage: false,
-          sort: "updated-desc",
-          freshness: { status: "fresh" },
-        },
-      }),
-    ).toThrow();
+    const issuesAt = (url: string) => ({
+      kind: "issues",
+      page: {
+        rows: [
+          {
+            number: 1,
+            title: "t",
+            state: "open",
+            author: "a",
+            updatedAt: "2026-08-11T12:00:00Z",
+            url,
+          },
+        ],
+        hasNextPage: false,
+        sort: "updated-desc",
+        freshness: { status: "fresh" },
+      },
+    });
+    // An Enterprise row links to its own host; the server pins each row to
+    // the host it read, which this schema cannot know.
+    expect(
+      decodeGithubCatalogueReadResponse(
+        issuesAt("https://github.acme.example:8443/octant/octant/issues/1"),
+      ),
+    ).toMatchObject({ kind: "issues", page: { rows: [{ number: 1 }] } });
+    for (const url of [
+      "http://github.com/octant/octant/issues/1",
+      "https://github.com:99999/octant/octant/issues/1",
+      "https://1.2.3.4/octant/octant/issues/1",
+      "javascript:alert(1)//github.com/",
+    ]) {
+      expect(() => decodeGithubCatalogueReadResponse(issuesAt(url))).toThrow();
+    }
     expect(() =>
       decodeGithubCatalogueReadResponse({
         kind: "issues",

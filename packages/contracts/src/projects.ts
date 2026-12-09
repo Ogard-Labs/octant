@@ -725,6 +725,13 @@ const CodeProjectSummary = Schema.Struct({
   actions: Schema.optional(ProjectActions),
   hooks: Schema.optional(ProjectHooks),
   connectedRepository: Schema.optional(ConnectedGitHubRepository),
+  /**
+   * The GitHub host every remote names when they name no single repository,
+   * as a fork's `origin` and `upstream` do; absent when `connectedRepository`
+   * is present, and when the remotes name no GitHub host or could not be read.
+   * A pull request's address is built on this host, never guessed.
+   */
+  repositoryHost: Schema.optional(GithubRepositoryHost),
   providerPolicy: Schema.optional(ProjectProviderPolicy),
   crossProjectThreadReads: Schema.optional(ProjectCrossProjectThreadReads),
   nativeProviders: Schema.optional(KeyProviderDriverKinds),

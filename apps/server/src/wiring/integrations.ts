@@ -158,6 +158,7 @@ export function wireIntegrations(deps: IntegrationsDependencies) {
       port: githubCataloguePort,
       snapshot: (signal) => githubCapabilityService.snapshot(signal),
       resolveProfile: (ref, signal) => githubCapabilityService.resolveReadyProfile(ref, signal),
+      hostProfile: (host, signal) => githubCapabilityService.activeProfileOn(host, signal),
       cacheStats,
     });
     // Harness tool egress rules, proposals, and launch records. Recovery runs
@@ -458,6 +459,9 @@ export function wireIntegrations(deps: IntegrationsDependencies) {
       capabilitySnapshot: (signal) => githubCapabilityService.snapshot(signal),
       effective: githubIntegrationIsEffective,
       observe: githubActivityPort?.observe.bind(githubActivityPort),
+      hostProfile: (host, signal) => githubCapabilityService.activeProfileOn(host, signal),
+      readyProfile: (host, signal) =>
+        githubCapabilityService.activeProfileOn(host, signal, { readyOnly: true }),
     });
     yield* Effect.addFinalizer(() =>
       Effect.sync(() => {

@@ -29,7 +29,10 @@ import { GoalService } from "../goal/goalService";
 import { JournalGoalStore } from "../goal/journalGoalStore";
 import { ThemeService } from "../theme/themeService";
 import { effectiveContributedThemes } from "@octant/plugin-host/themes";
-import { resolveConnectedGitHubRepository } from "../code/connectedRepository";
+import {
+  resolveConnectedGitHubRepository,
+  unconnectedRemotesHost,
+} from "../code/connectedRepository";
 import { createCodeBoardPlanProgressSource } from "../code/codeBoardPlanProgress";
 import { ContextHarnessService } from "../context/contextHarnessService";
 import { GitEnvironmentPort } from "../gitEnvironmentPort";
@@ -458,7 +461,13 @@ export function wireWorkspace(deps: WorkspaceDependencies) {
       observeCodeProjectRepository: async (canonicalRoot) => {
         const remotes = await gitObservationPort.observeRemotes(canonicalRoot);
         if (remotes === undefined) return undefined;
-        return resolveConnectedGitHubRepository(remotes, githubAdmittedHosts.current());
+        const admitted = githubAdmittedHosts.current();
+        const connectedRepository = resolveConnectedGitHubRepository(remotes, admitted);
+        if (connectedRepository !== undefined) return { connectedRepository };
+        // The renderer builds addresses on the host the server would use.
+        const placed = unconnectedRemotesHost(remotes, admitted);
+        if (placed.status === "unresolved") return undefined;
+        return { repositoryHost: placed.status === "resolved" ? placed.host : "github.com" };
       },
       seedWorkProjectStatusFile: async (canonicalRoot, name, today) => {
         await workProjectStatusFiles.seed(canonicalRoot, name, today);

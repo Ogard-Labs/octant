@@ -26,7 +26,7 @@ export { threadTouchedIssueIsFinished as touchedIssueIsFinished } from "@octant/
  */
 export function touchedIssueUrl(issue: ThreadTouchedIssue): string | undefined {
   return issue.forge === "github"
-    ? `https://github.com/${issue.owner}/${issue.repository}/issues/${String(issue.number)}`
+    ? `https://${issue.host ?? "github.com"}/${issue.owner}/${issue.repository}/issues/${String(issue.number)}`
     : issue.url;
 }
 

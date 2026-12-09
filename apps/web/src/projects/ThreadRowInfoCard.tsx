@@ -21,7 +21,7 @@ import { liveStepLine } from "../home/liveStepLine";
 import { ProviderGlyph } from "../providers/ProviderGlyph";
 import { threadRowActivity, type ChatThreadNavigationItem } from "../shell/navigationModel";
 import { describePullRequestSummary } from "../threadBoard/ThreadBoardPullRequestSummaries";
-import { githubPullRequestUrl } from "../threadBoard/githubPullRequestUrl";
+import { pullRequestIdentityIsAddressable } from "../threadBoard/githubPullRequestUrl";
 import { OctantButton, OctantIconButton } from "../ui/base/OctantButton";
 import { CircleCheck, CircleDot, Cpu, ExternalLink, GitBranch, GitFork } from "../ui/icons";
 import { useContext, type ReactNode } from "react";
@@ -230,8 +230,15 @@ function ThreadRowPullRequests(props: {
           const number = String(summary.identity.number);
           const repo = `${summary.identity.repositoryOwner}/${summary.identity.repositoryName}`;
           const meta = [repo, ...describePullRequestSummary(summary)].join(" · ");
-          const externalUrl =
-            openOnGithub === undefined ? undefined : githubPullRequestUrl(summary.identity);
+          // Open on GitHub is offered only where the action would open
+          // something: on the Project's host, never a guessed github.com.
+          const offersGithub =
+            openOnGithub === undefined ||
+            (pullRequestActions === undefined
+              ? !pullRequestIdentityIsAddressable(summary.identity)
+              : pullRequestActions.addressOf(summary.identity) === undefined)
+              ? undefined
+              : true;
           const mark = pullRequestStateMark(summary.state);
           const checks = checksMark(summary);
           const reference = (
@@ -265,7 +272,7 @@ function ThreadRowPullRequests(props: {
             meta,
             ...(pullRequestActions !== undefined || openInReview !== undefined
               ? [
-                  pullRequestActions !== undefined || externalUrl !== undefined
+                  pullRequestActions !== undefined || offersGithub !== undefined
                     ? "Opens in side panel. Cmd-click opens in system browser."
                     : "Opens in side panel.",
                 ]
@@ -291,7 +298,7 @@ function ThreadRowPullRequests(props: {
                     if (event.metaKey || event.ctrlKey) {
                       if (pullRequestActions !== undefined) {
                         pullRequestActions.openInSystemBrowser(summary.identity);
-                      } else if (externalUrl !== undefined) {
+                      } else if (offersGithub !== undefined) {
                         openOnGithub?.(summary.identity);
                       }
                       return;
@@ -318,7 +325,7 @@ function ThreadRowPullRequests(props: {
                   triggerClassName="thread-row-info-card__pr-github"
                   triggerLabel={`More for pull request #${number}`}
                 />
-              ) : externalUrl === undefined ? null : (
+              ) : offersGithub === undefined ? null : (
                 <OctantIconButton
                   className="thread-row-info-card__pr-github"
                   label={`Open #${number} on GitHub`}

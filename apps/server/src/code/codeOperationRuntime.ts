@@ -7273,6 +7273,10 @@ class RuntimeTurnController implements CodeOperationTurnPort {
           ...(this.#options.linkedIssues === undefined
             ? {}
             : { linkedIssues: () => this.#options.linkedIssues?.(active.thread.id) ?? [] }),
+          pullRequestHost: async () =>
+            this.#options.repositoryHost === undefined
+              ? "github.com"
+              : await this.#options.repositoryHost(active.thread.projectId),
           onPullRequestCreated: () => this.#options.onPullRequestCreated?.(active.thread.id),
           // Under Strict only, as for the operation service above.
           threadReadOutsideContent: () =>

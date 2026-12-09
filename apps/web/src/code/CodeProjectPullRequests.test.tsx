@@ -1103,6 +1103,30 @@ describe("CodeProjectPullRequests", () => {
     expect(screen.queryByText("0 pull requests")).not.toBeInTheDocument();
   });
 
+  it("names the sign-in command for a Project on a GitHub host gh is not signed in to", async () => {
+    const signedOut = view({
+      projects: [
+        {
+          kind: "connected",
+          projectId: projectA,
+          projectName: "Octant",
+          repositoryOwner: "octant",
+          repositoryName: "octant",
+          host: "github.acme.example",
+        },
+      ],
+      rows: [],
+      freshness: { status: "stale", staleReason: "disconnected" },
+    });
+    renderWorkspace({ load: async () => signedOut, refresh: async () => signedOut });
+
+    expect(
+      await screen.findByText(
+        "Not signed in to github.acme.example. Run gh auth login --hostname github.acme.example, then refresh.",
+      ),
+    ).toBeVisible();
+  });
+
   it("does not show an untouched connected Project as confirmed empty", async () => {
     const perProject = view({
       projects: [
@@ -1722,7 +1746,7 @@ describe("CodeProjectPullRequests", () => {
 
     expect(await screen.findByText("No pull-request source for this Project")).toBeVisible();
     expect(
-      screen.getByText("Only a Code Project with a github.com origin lists pull requests."),
+      screen.getByText("Only a Code Project with a GitHub origin lists pull requests."),
     ).toBeVisible();
     expect(screen.queryByText("No Code Projects yet")).toBeNull();
   });

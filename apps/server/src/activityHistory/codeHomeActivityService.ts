@@ -33,6 +33,7 @@ const RUN_IDENTITY = /^(code|chat|work|agent-run):/;
 const decodeDeliveryFactMetadata = Schema.decodeUnknownSync(
   Schema.Union([
     Schema.Struct({
+      host: Schema.optional(Schema.Trimmed.check(Schema.isNonEmpty())),
       repositoryOwner: Schema.Trimmed.check(Schema.isNonEmpty()),
       repositoryName: Schema.Trimmed.check(Schema.isNonEmpty()),
       number: Schema.Int,
@@ -40,6 +41,7 @@ const decodeDeliveryFactMetadata = Schema.decodeUnknownSync(
       mergedBy: Schema.Trimmed.check(Schema.isNonEmpty()),
     }),
     Schema.Struct({
+      host: Schema.optional(Schema.Trimmed.check(Schema.isNonEmpty())),
       repositoryOwner: Schema.Trimmed.check(Schema.isNonEmpty()),
       repositoryName: Schema.Trimmed.check(Schema.isNonEmpty()),
       number: Schema.Int,
@@ -109,7 +111,10 @@ export interface CodeHomeActivityServicePorts {
    * The normalized login the forge seam answers as, or undefined when no
    * secure account is connected; github snapshots recheck it on every page.
    */
-  readonly forgeAccount?: (card: Exclude<ActivityKind, "runs">) => Promise<string | undefined>;
+  readonly forgeAccount?: (
+    card: Exclude<ActivityKind, "runs">,
+    windowId: WindowId,
+  ) => Promise<string | undefined>;
   /**
    * The access epoch an account's forge repository is read under; a view or
    * page compares the epoch its rows were captured on against it, so a
@@ -127,6 +132,12 @@ export interface CodeHomeActivityForgeRecord {
   readonly projectId: string;
   /** Normalized `owner/name`; authority is the projectId|repositoryKey pair. */
   readonly repositoryKey: string;
+  /**
+   * The host sign-in the row was read under (the login on github.com,
+   * `host=login` elsewhere); its access epoch is kept per this and the
+   * repository, so a loss any window confirms retires the row everywhere.
+   */
+  readonly accessAccount: string;
   /**
    * The account's access epoch the row was captured under. A repository-missing
    * that lands after the read began still retires the row at view time.
@@ -149,8 +160,13 @@ export type CodeHomeActivityForgeResult =
     }>
   | Readonly<{
       status: "ready" | "partial";
-      /** The account whose `gh` answered, normalized; pages recheck it. */
+      /**
+       * The sign-ins whose `gh` answered: the github.com account and the
+       * login on each other host read, as one key pages recheck.
+       */
       account: string;
+      /** Hosts some repositories live on that have no sign-in; they were left out. */
+      readonly signedOutHosts?: ReadonlyArray<string>;
       checkedAt: UtcTimestamp;
       /**
        * The admitted Project/repository set the read enumerated before
@@ -168,6 +184,12 @@ export type CodeHomeActivityForgeResult =
       readonly current?: () => boolean;
     }>;
 
+interface WitnessedRepository {
+  readonly accessAccount: string;
+  readonly repositoryKey: string;
+  readonly epoch: number;
+}
+
 interface ThreadWitness {
   readonly mode: OctantMode;
   /** Absent on forge-resolved rows, which witness a Project, not a thread. */
@@ -184,7 +206,7 @@ interface ActivitySnapshot {
   /** The forge account a github view was read as; octant snapshots carry none. */
   readonly forgeKey: string | undefined;
   /** Access epochs of the repositories a github snapshot's records came from. */
-  readonly forgeEpochs: ReadonlyMap<string, number> | undefined;
+  readonly forgeEpochs: ReadonlyMap<string, WitnessedRepository> | undefined;
   /** Liveness of the binding a github snapshot's records were read under. */
   readonly bindingCurrent?: () => boolean;
   readonly all: ReadonlyArray<ActivityRecord>;
@@ -194,7 +216,25 @@ interface ActivitySnapshot {
   readonly comparisonCount: number | undefined;
   readonly finished: ActivityFinishedCounts | undefined;
   readonly partial: boolean;
+  readonly signedOutHosts?: ReadonlyArray<string>;
   readonly expiresAtMs: number;
+}
+
+/**
+ * Why a partial view is partial. A signed-out host is named over a mere
+ * incomplete read, since signing in is something the person can do.
+ */
+function partialReason(
+  partial: boolean,
+  signedOutHosts: ReadonlyArray<string>,
+): {
+  readonly reason?: "incomplete" | "signed-out";
+  readonly signedOutHosts?: ReadonlyArray<string>;
+} {
+  if (!partial) return {};
+  return signedOutHosts.length === 0
+    ? { reason: "incomplete" }
+    : { reason: "signed-out", signedOutHosts };
 }
 
 export class CodeHomeActivityService {
@@ -428,20 +468,27 @@ export class CodeHomeActivityService {
     // Every repository the view's records rest on, current and comparison,
     // with the access epoch its rows were captured under: an access loss on
     // any one of them retires this view and the snapshot's later pages.
-    const witnessedRepositories = new Map<string, number>();
+    const witnessedRepositories = new Map<string, WitnessedRepository>();
+    const witness = (row: CodeHomeActivityForgeRecord) =>
+      witnessedRepositories.set(`${row.accessAccount}|${row.repositoryKey}`, {
+        accessAccount: row.accessAccount,
+        repositoryKey: row.repositoryKey,
+        epoch: row.repositoryEpoch,
+      });
     // A row accepted under one epoch must not outlive a revocation that
     // landed before this view was built. Each accepted row is checked
     // itself: two Projects sharing a remote can report different epochs for
     // it, and only the freshest write in a summary map would hide that.
     const staleEpoch = (row: CodeHomeActivityForgeRecord) =>
       this.#ports.forgeRepositoryEpoch !== undefined &&
-      this.#ports.forgeRepositoryEpoch(forge.account, row.repositoryKey) !== row.repositoryEpoch;
+      this.#ports.forgeRepositoryEpoch(row.accessAccount, row.repositoryKey) !==
+        row.repositoryEpoch;
     const byId = new Map<string, CodeHomeActivityForgeRecord>();
     for (const row of forge.records) {
       if (!inWindow(row) || byId.has(row.record.id)) continue;
       if (!admittedSet.has(scopeOf(row))) continue;
       if (staleEpoch(row)) return this.#unavailable("github", "authorization-changed");
-      witnessedRepositories.set(row.repositoryKey, row.repositoryEpoch);
+      witness(row);
       byId.set(row.record.id, row);
     }
     const records = [...byId.values()]
@@ -453,6 +500,7 @@ export class CodeHomeActivityService {
       );
     const capped = records.slice(0, MAX_SELECTED_RECORDS);
     const partial = forge.status === "partial" || capped.length < records.length;
+    const signedOutHosts = forge.signedOutHosts ?? [];
 
     // A partial view never claims a previous-window count: the search could
     // not prove what it counted. A ready one always compares — the windowed
@@ -468,7 +516,7 @@ export class CodeHomeActivityService {
       for (const row of forge.records) {
         if (!inComparison(row) || !admittedSet.has(scopeOf(row))) continue;
         if (staleEpoch(row)) return this.#unavailable("github", "authorization-changed");
-        witnessedRepositories.set(row.repositoryKey, row.repositoryEpoch);
+        witness(row);
         comparisonIds.add(row.record.id);
       }
       comparisonCount = comparisonIds.size;
@@ -502,6 +550,7 @@ export class CodeHomeActivityService {
       comparisonCount,
       finished: undefined,
       partial,
+      ...(signedOutHosts.length === 0 ? {} : { signedOutHosts }),
       expiresAtMs: this.#ports.now() + SNAPSHOT_TTL_MS,
     });
     while (this.#snapshots.size > MAX_SNAPSHOTS) {
@@ -514,7 +563,7 @@ export class CodeHomeActivityService {
     return {
       status: partial ? "partial" : "ready",
       source: "github",
-      ...(partial ? { reason: "incomplete" as const } : {}),
+      ...partialReason(partial, signedOutHosts),
       checkedAt: forge.checkedAt,
       count: capped.length,
       ...(comparisonCount === undefined ? {} : { comparisonCount }),
@@ -540,7 +589,7 @@ export class CodeHomeActivityService {
     // logout or a different signed-in login ends the snapshot rather than
     // paging another account's history under this one.
     if (snapshot.forgeKey !== undefined && snapshot.card !== "runs") {
-      const account = await this.#ports.forgeAccount?.(snapshot.card);
+      const account = await this.#ports.forgeAccount?.(snapshot.card, windowId);
       if (account !== snapshot.forgeKey) {
         this.#snapshots.delete(query.snapshotId);
         return this.#unavailable(snapshot.source, "authorization-changed");
@@ -561,13 +610,9 @@ export class CodeHomeActivityService {
     // A repository whose access epoch moved since the read was confirmed
     // lost underneath the snapshot — its rows are purged, so the frozen
     // view must end rather than page them.
-    if (
-      snapshot.forgeEpochs !== undefined &&
-      snapshot.forgeKey !== undefined &&
-      this.#ports.forgeRepositoryEpoch !== undefined
-    ) {
-      for (const [repositoryKey, epoch] of snapshot.forgeEpochs) {
-        if (this.#ports.forgeRepositoryEpoch(snapshot.forgeKey, repositoryKey) !== epoch) {
+    if (snapshot.forgeEpochs !== undefined && this.#ports.forgeRepositoryEpoch !== undefined) {
+      for (const { accessAccount, repositoryKey, epoch } of snapshot.forgeEpochs.values()) {
+        if (this.#ports.forgeRepositoryEpoch(accessAccount, repositoryKey) !== epoch) {
           this.#snapshots.delete(query.snapshotId);
           return this.#unavailable(snapshot.source, "authorization-changed");
         }
@@ -598,7 +643,7 @@ export class CodeHomeActivityService {
     return {
       status: snapshot.partial ? "partial" : "ready",
       source: snapshot.source,
-      ...(snapshot.partial ? { reason: "incomplete" as const } : {}),
+      ...partialReason(snapshot.partial, snapshot.signedOutHosts ?? []),
       checkedAt: snapshot.checkedAt,
       count: snapshot.count,
       ...(snapshot.comparisonCount === undefined
@@ -732,6 +777,8 @@ export class CodeHomeActivityService {
         const label =
           metadata.title ??
           `${metadata.repositoryOwner}/${metadata.repositoryName}#${metadata.number}`;
+        // The host the fact was witnessed on; none means github.com.
+        const onHost = metadata.host === undefined ? {} : { host: metadata.host };
         if ("mergedBy" in metadata) {
           return {
             kind: "prs-merged",
@@ -742,6 +789,7 @@ export class CodeHomeActivityService {
             repositoryName: metadata.repositoryName,
             number: metadata.number,
             mergedBy: metadata.mergedBy,
+            ...onHost,
             threadId,
             ...(projectId === undefined ? {} : { projectId }),
           };
@@ -755,6 +803,7 @@ export class CodeHomeActivityService {
           repositoryName: metadata.repositoryName,
           number: metadata.number,
           closingPullRequest: metadata.closingPullRequest,
+          ...onHost,
           threadId,
           ...(projectId === undefined ? {} : { projectId }),
         };

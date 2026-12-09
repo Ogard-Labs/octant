@@ -445,7 +445,7 @@ export function CodeProjectPullRequests(props: CodeProjectPullRequestsProps) {
   const freshnessStatus = scopedFreshness?.status ?? "loading";
   const hasProjects = scopedProjects.length > 0;
   // With no Project on GitHub there is nothing to refresh or search; saying
-  // "Refresh to load" beside "No github.com origin" contradicted itself.
+  // "Refresh to load" beside "No GitHub origin" contradicted itself.
   const onGitHub = scopedProjects.some((project) => project.kind === "connected");
   const ready = view !== undefined && hasProjects && onGitHub;
   const connectedProjects = scopedProjects.filter(
@@ -688,7 +688,7 @@ export function CodeProjectPullRequests(props: CodeProjectPullRequestsProps) {
         dock ? (
           <OctantEmpty
             layout="line"
-            detail="Only a Code Project with a github.com origin lists pull requests."
+            detail="Only a Code Project with a GitHub origin lists pull requests."
             icon={<GitPullRequest size={16} />}
             title="No pull-request source for this Project"
           />
@@ -720,7 +720,7 @@ export function CodeProjectPullRequests(props: CodeProjectPullRequestsProps) {
               Check again
             </OctantButton>
           }
-          detail="Pull requests show up here once a Project's Git remote points at github.com. Add one, then check again."
+          detail="Pull requests show up here once a Project's Git remote points at GitHub. Add one, then check again."
           icon={<GitPullRequest size={dock ? 16 : 20} />}
           title={dock ? "This Project isn't on GitHub" : "None of your Code Projects is on GitHub"}
         />
@@ -765,7 +765,7 @@ export function CodeProjectPullRequests(props: CodeProjectPullRequestsProps) {
             data-state={scopedFreshness?.status}
             role="status"
           >
-            {freshnessCopy(scopedFreshness ?? view.freshness)}
+            {freshnessCopy(scopedFreshness ?? view.freshness, signInHost(connectedProjects))}
             {truncationCopy(view, dock)}
           </p>
           {workspace.status === "error" ? (
@@ -862,7 +862,7 @@ export function CodeProjectPullRequests(props: CodeProjectPullRequestsProps) {
                   emptyCopy={
                     normalizedSearch !== "" || filterCount > 0
                       ? "Nothing matches"
-                      : projectEmptyCopy(projectFreshnessFor(view, project.projectId))
+                      : projectEmptyCopy(projectFreshnessFor(view, project.projectId), project.host)
                   }
                   key={String(project.projectId)}
                   onRefresh={() =>
@@ -1757,7 +1757,19 @@ export function truncationCopy(view: CodeProjectPullRequestView, dock: boolean):
   return `${repositories}${pullRequests}`;
 }
 
-export function freshnessCopy(freshness: CodeProjectPullRequestFreshness): string {
+/**
+ * The one GitHub host other than github.com that every listed Project lives
+ * on, whose own sign-in a signed-out list names; github.com keeps its words.
+ */
+function signInHost(
+  projects: ReadonlyArray<Extract<CodeProjectPullRequestConnection, { kind: "connected" }>>,
+): string | undefined {
+  const hosts = new Set(projects.map((project) => project.host ?? "github.com"));
+  const [host] = hosts;
+  return hosts.size === 1 && host !== "github.com" ? host : undefined;
+}
+
+export function freshnessCopy(freshness: CodeProjectPullRequestFreshness, host?: string): string {
   if (freshness.status === "empty") {
     return freshness.lastSuccessfulRefreshAt === undefined
       ? "No GitHub snapshot yet. Refresh a connected Project to load active pull requests."
@@ -1789,7 +1801,9 @@ export function freshnessCopy(freshness: CodeProjectPullRequestFreshness): strin
       ? ""
       : ` Retry after ${formatUpdatedAt(freshness.retryAfter)}.`;
   if (freshness.staleReason === "disconnected") {
-    return `GitHub access is unavailable. Check the GitHub CLI connection, then refresh.${last}${retry}`;
+    return host === undefined
+      ? `GitHub access is unavailable. Check the GitHub CLI connection, then refresh.${last}${retry}`
+      : `Not signed in to ${host}. Run gh auth login --hostname ${host}, then refresh.${last}${retry}`;
   }
   return `${reason}.${last}${retry} Cached results remain visible until a refresh succeeds.`;
 }
@@ -1810,7 +1824,14 @@ export function pullRequestCountCopy(
   return count === 1 ? "1 pull request" : `${String(count)} pull requests`;
 }
 
-export function projectEmptyCopy(freshness: CodeProjectPullRequestFreshness): string {
+export function projectEmptyCopy(
+  freshness: CodeProjectPullRequestFreshness,
+  host?: string,
+): string {
+  // A Project on a GitHub host gh is not signed in to says how to sign in.
+  if (freshness.staleReason === "disconnected" && host !== undefined) {
+    return `Not signed in to ${host}. Run gh auth login --hostname ${host}, then refresh.`;
+  }
   if (freshness.status === "empty") {
     return freshness.lastSuccessfulRefreshAt === undefined
       ? "Not refreshed yet. Refresh this Project to load pull requests."

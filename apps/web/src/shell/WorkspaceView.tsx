@@ -235,7 +235,7 @@ import {
   pullRequestCatalogKey,
 } from "../code/PullRequestReferenceCatalog";
 import { openExternalUrl } from "./openExternalUrl";
-import { githubPullRequestUrl } from "../threadBoard/githubPullRequestUrl";
+import { githubPullRequestUrl, projectRepositoryHost } from "../threadBoard/githubPullRequestUrl";
 import type { AppleToolchainClient } from "@octant/client-runtime/apple-toolchain-client";
 import type { WorkPromotionController } from "../work/useWorkPromotionController";
 import type { CodeThreadProviderChoice } from "../code/codeThreadCreate";
@@ -3838,7 +3838,7 @@ function threadPullRequestProps(
       return codeController.lastExecuteError.current?.message ?? "The issue was not changed.";
     }
     return result.outcome.status === "refused"
-      ? issueLinkRefusalMessage(result.outcome.reason)
+      ? issueLinkRefusalMessage(result.outcome.reason, result.outcome.host)
       : undefined;
   };
   const openTab = props.onOpenThreadPullRequestTab;
@@ -3858,7 +3858,10 @@ function threadPullRequestProps(
     onOpenThreadPage: (url: string) => openExternalUrl(hostBridge, url),
     ...(open === undefined ? {} : { onOpenThreadPullRequest: open }),
     onOpenThreadPullRequestOnGithub: (identity: ThreadBoardPullRequestIdentity) => {
-      const url = githubPullRequestUrl(identity);
+      const url = githubPullRequestUrl(
+        identity,
+        projectRepositoryHost(props.projects, identity.projectId),
+      );
       if (url !== undefined) openExternalUrl(hostBridge, url);
     },
   };
@@ -4353,10 +4356,10 @@ function draftAutoReview(props: WorkspaceViewProps): {
 }
 
 /** Why the host did not link or unlink an issue, in the person's words. */
-function issueLinkRefusalMessage(reason: CodeThreadIssueLinkRefusal): string {
+function issueLinkRefusalMessage(reason: CodeThreadIssueLinkRefusal, host?: string): string {
   switch (reason) {
     case "invalid-reference":
-      return "Type #12, owner/repo#12 or a Linear identifier such as ENG-12.";
+      return "Type #12, owner/repo#12, an issue link or a Linear identifier such as ENG-12.";
     case "not-found":
       return "Linear has no issue with that identifier.";
     case "too-many":
@@ -4365,6 +4368,10 @@ function issueLinkRefusalMessage(reason: CodeThreadIssueLinkRefusal): string {
       return "That issue is not linked to this thread.";
     case "linear-unavailable":
       return "Linear could not be reached. Check Settings › Integrations.";
+    case "github-signed-out":
+      return host === undefined
+        ? "No GitHub sign-in reaches this Project's remote. If it is on GitHub Enterprise, run gh auth login --hostname with its address, then link again."
+        : `Not signed in to ${host}. Run gh auth login --hostname ${host}, then link again.`;
   }
 }
 

@@ -1,4 +1,5 @@
 import { projectConversationId } from "./projectConversationBinding";
+import type { ProjectForgeHost } from "../github/projectForgeHost";
 import { type CleanedUpWorktreeStanding } from "@octant/domain/code-worktree-cleanup-policy";
 import {
   decodeThreadWorkingDirectory,
@@ -1177,6 +1178,14 @@ export interface CodeLinkedIssuesPort {
     actor?: EventActor,
   ): LinkIssueOutcome;
   unlink(threadId: string, issue: LinkedIssueRef, actor?: EventActor): UnlinkIssueOutcome;
+  /**
+   * The GitHub host a person's reference links on. A short reference names
+   * none and is the thread's Project's host, resolved even before any window
+   * has read the Project; a pasted link names its own, used while it is
+   * connected. Signed out refuses the link. Absent: the named host, else
+   * github.com.
+   */
+  githubHost?(threadId: string, named: string | undefined): Promise<ProjectForgeHost>;
   /** A Linear identifier's node id, read through the Linear plugin. */
   resolveLinear(
     identifier: string,
@@ -1191,6 +1200,11 @@ export interface CodeLinkedIssuesPort {
 export interface CodeNavigationTouchedIssueSource {
   issuesFor(threadId: CodeThreadId): ReadonlyArray<ThreadTouchedIssue>;
   linearConnected(): boolean;
+  /**
+   * The host the Project's remotes last resolved, or undefined before they
+   * have: an issue is then left out rather than linked on github.com.
+   */
+  repositoryHost?(projectId: CodeThread["projectId"]): string | undefined;
 }
 
 export interface CodeNavigationPullRequestSource {
@@ -2211,10 +2225,13 @@ export class CodeService {
     actor: EventActor | undefined,
   ): Promise<CodeThreadIssueLinksResult> {
     const links = this.#linkedIssues;
-    const refused = (reason: CodeThreadIssueLinkRefusal): CodeThreadIssueLinksResult => ({
+    const refused = (
+      reason: CodeThreadIssueLinkRefusal,
+      host?: string,
+    ): CodeThreadIssueLinksResult => ({
       kind: "thread-issue-links",
       threadId: current.id,
-      outcome: { status: "refused", reason },
+      outcome: { status: "refused", reason, ...(host === undefined ? {} : { host }) },
     });
     if (links === undefined)
       throw this.#failure("unavailable", "Issue links are unavailable here.");
@@ -2247,7 +2264,13 @@ export class CodeService {
       }
       issue = { forge: "linear", identifier: parsed.identifier, issueId: resolved.issueId };
     } else {
-      issue = parsed;
+      const placed = (await links.githubHost?.(threadId, parsed.host)) ?? {
+        status: "host",
+        host: parsed.host ?? "github.com",
+      };
+      if (placed.status === "signed-out") return refused("github-signed-out", placed.host);
+      const { host: _named, ...reference } = parsed;
+      issue = placed.host === "github.com" ? reference : { ...reference, host: placed.host };
     }
     const outcome = links.link(threadId, issue, "person", actor);
     return outcome.status === "refused"
@@ -2272,19 +2295,24 @@ export class CodeService {
     const source = this.#touchedIssues;
     if (source === undefined) return {};
     try {
+      const hostOf = (projectId: CodeThread["projectId"]) =>
+        source.repositoryHost === undefined ? "github.com" : source.repositoryHost(projectId);
+      const host = hostOf(thread.projectId);
       const own = thread.deliveryTarget.proposedBaseRepository.split("/");
       const ownRepository =
-        own.length === 2 && own[0] !== undefined && own[1] !== undefined
-          ? [{ owner: own[0], name: own[1] }]
+        host !== undefined && own.length === 2 && own[0] !== undefined && own[1] !== undefined
+          ? [{ host, owner: own[0], name: own[1] }]
           : [];
       const touchedIssues = composeThreadTouchedIssues({
         issues: source.issuesFor(thread.id),
         readableRepositories: [
           ...ownRepository,
-          ...(pullRequests?.rows ?? []).map((row) => ({
-            owner: row.repositoryOwner,
-            name: row.repositoryName,
-          })),
+          ...(pullRequests?.rows ?? []).flatMap((row) => {
+            const rowHost = hostOf(row.projectId);
+            return rowHost === undefined
+              ? []
+              : [{ host: rowHost, owner: row.repositoryOwner, name: row.repositoryName }];
+          }),
         ],
         githubRevoked: pullRequests?.githubRevoked ?? false,
         linearConnected: source.linearConnected(),
@@ -2801,7 +2829,10 @@ export class CodeService {
             command.modelOptionValues,
           );
         }
-        const preparedIssueContexts = await this.#requireCreateIssueContexts(command);
+        const preparedIssueContexts = await this.#requireCreateIssueContexts(
+          command,
+          command.projectId,
+        );
         const terminalSession = await this.#requireTerminalSession(
           command.terminalSession,
           command.projectId,
@@ -3489,7 +3520,10 @@ export class CodeService {
             command.thread.modelOptionValues,
           );
         }
-        const preparedIssueContexts = await this.#requireCreateIssueContexts(command);
+        const preparedIssueContexts = await this.#requireCreateIssueContexts(
+          command,
+          command.thread.projectId,
+        );
         const terminalSession = await this.#requireTerminalSession(
           command.terminalSession,
           command.thread.projectId,
@@ -7432,11 +7466,14 @@ export class CodeService {
     });
   }
 
-  async #requireCreateIssueContexts(command: {
-    readonly issueContext?: GithubIssueContextRequest | undefined;
-    readonly linearIssueContext?: LinearIssueContextRequest | undefined;
-    readonly terminalSession?: TerminalSessionImportRequest | undefined;
-  }): Promise<{
+  async #requireCreateIssueContexts(
+    command: {
+      readonly issueContext?: GithubIssueContextRequest | undefined;
+      readonly linearIssueContext?: LinearIssueContextRequest | undefined;
+      readonly terminalSession?: TerminalSessionImportRequest | undefined;
+    },
+    projectId: ProjectId,
+  ): Promise<{
     readonly github: GithubIssueContextResult | { readonly status: "absent" };
     readonly linear: LinearIssueContextResult | { readonly status: "absent" };
   }> {
@@ -7458,6 +7495,7 @@ export class CodeService {
       this.#issueContext,
       command.issueContext,
       new AbortController().signal,
+      String(projectId),
     );
     if (github.status === "refused") {
       throw this.#failure(issueContextFailureCategory(github.reason), github.message);
@@ -7548,6 +7586,7 @@ export class CodeService {
             owner: command.issueContext.owner,
             repository: command.issueContext.name,
             number: command.issueContext.number,
+            ...(prepared.github.host === "github.com" ? {} : { host: prepared.github.host }),
           },
           "created-from",
         );

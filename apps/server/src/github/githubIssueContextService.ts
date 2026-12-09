@@ -50,7 +50,12 @@ export interface GithubIssueContextFields {
 }
 
 export type GithubIssueContextResult =
-  | { readonly status: "ready"; readonly framed: FramedExternalContent }
+  | {
+      readonly status: "ready";
+      readonly framed: FramedExternalContent;
+      /** The GitHub host the issue was read on; a link to it names this host. */
+      readonly host: string;
+    }
   | {
       readonly status: "refused";
       readonly reason: GithubIssueContextRefusedReason;
@@ -66,6 +71,7 @@ export interface GithubIssueContextCatalogue {
       readonly number: number;
     },
     signal: AbortSignal,
+    options?: { readonly host?: string },
   ): Promise<GithubCatalogueReadResponse>;
 }
 
@@ -88,6 +94,7 @@ export class GithubIssueContextService {
   readonly #uuid: () => string;
   readonly #isEffective: (() => boolean) | undefined;
   readonly #pendingFramed = new Map<string, FramedExternalContent>();
+  #projectRepository: ((projectId: string) => Promise<ProjectRepository | undefined>) | undefined;
 
   constructor(options: GithubIssueContextServiceOptions) {
     this.#catalogue = options.catalogue;
@@ -97,17 +104,46 @@ export class GithubIssueContextService {
     this.#isEffective = options.isEffective;
   }
 
+  /**
+   * A Project's connected repository, bound once the Project pull request
+   * service exists. A thread started without a Project, or before the
+   * binding, reads its issue on github.com.
+   */
+  bindProjectRepository(
+    resolve: (projectId: string) => Promise<ProjectRepository | undefined>,
+  ): void {
+    this.#projectRepository = resolve;
+  }
+
+  /**
+   * `projectId` is the Project the new thread starts in. An issue of that
+   * Project's own Enterprise repository is read on its host, with that host's
+   * own profile. Any other issue was picked from github.com's catalogue, so it
+   * is read there: the same owner and name on two hosts are two repositories.
+   * github.com's sign-in gates only github.com.
+   */
   async prepare(
     request: GithubIssueContextRequest,
     signal: AbortSignal,
+    options: { readonly projectId?: string | undefined } = {},
   ): Promise<GithubIssueContextResult> {
     if (this.#isEffective?.() === false) {
       return refused("unavailable");
     }
-    const snapshot = await this.#snapshot(signal);
-    const gate = decideGithubCatalogueRead({ capability: "issues-read", snapshot });
-    if (gate.decision === "deny") {
-      return refused(gate.reason);
+    const repository =
+      options.projectId === undefined
+        ? undefined
+        : await this.#projectRepository?.(options.projectId);
+    const host =
+      repository !== undefined && isSameRepository(repository, request)
+        ? repository.host
+        : "github.com";
+    if (host === "github.com") {
+      const snapshot = await this.#snapshot(signal);
+      const gate = decideGithubCatalogueRead({ capability: "issues-read", snapshot });
+      if (gate.decision === "deny") {
+        return refused(gate.reason);
+      }
     }
     const response = await this.#catalogue.read(
       {
@@ -117,6 +153,7 @@ export class GithubIssueContextService {
         number: request.number,
       },
       signal,
+      { host },
     );
     if (response.kind === "unavailable") {
       return refused(response.reason);
@@ -147,6 +184,7 @@ export class GithubIssueContextService {
         body: composed,
         section: "workspace-context",
       }),
+      host,
     };
   }
 
@@ -276,6 +314,24 @@ function issueContentReference(request: GithubIssueContextRequest): string {
   return `github-issue-${request.owner}-${request.name}-${String(request.number)}`;
 }
 
+/** A Project's connected GitHub repository: its host, owner and name. */
+export interface ProjectRepository {
+  readonly host: string;
+  readonly owner: string;
+  readonly name: string;
+}
+
+// GitHub owner and repository names are case-insensitive.
+function isSameRepository(
+  repository: ProjectRepository,
+  request: Pick<GithubIssueContextRequest, "owner" | "name">,
+): boolean {
+  return (
+    repository.owner.toLowerCase() === request.owner.toLowerCase() &&
+    repository.name.toLowerCase() === request.name.toLowerCase()
+  );
+}
+
 function refused(reason: GithubIssueContextRefusedReason): GithubIssueContextResult {
   return {
     status: "refused",
@@ -288,10 +344,11 @@ export async function prepareOptionalIssueContext(
   service: Pick<GithubIssueContextService, "prepare"> | undefined,
   request: GithubIssueContextRequest | undefined,
   signal: AbortSignal,
+  projectId?: string,
 ): Promise<GithubIssueContextResult | { readonly status: "absent" }> {
   if (request === undefined) return { status: "absent" };
   if (service === undefined) return refused("unavailable");
-  return service.prepare(request, signal);
+  return service.prepare(request, signal, { projectId });
 }
 
 export function issueContextFailureCategory(

@@ -1,3 +1,4 @@
+import { githubPullRequestUrl } from "../threadBoard/githubPullRequestUrl";
 import {
   decodeCodeThreadId,
   decodeProjectId,
@@ -62,6 +63,7 @@ function createActions(): PullRequestActions {
     openInBrowser: vi.fn(),
     openInSystemBrowser: vi.fn(),
     copyLink: vi.fn(),
+    addressOf: (identity) => githubPullRequestUrl(identity, "github.com"),
     unlinkFromThread: vi.fn(async () => ({ status: "ok" as const })),
   };
 }

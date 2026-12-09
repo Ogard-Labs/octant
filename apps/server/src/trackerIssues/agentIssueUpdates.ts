@@ -5,6 +5,7 @@ import {
   type CodeThread,
   type LinkedIssueRef,
 } from "@octant/contracts";
+import { type ProjectForgeHost, signedOutRemediation } from "../github/projectForgeHost";
 import { clampTurnAccessPosture } from "@octant/domain";
 import { decidePullRequestComment } from "@octant/domain/code-pull-request-action-policy";
 import { redactSecretsAndPrivateKeys } from "@octant/domain/secret-shaped-text-policy";
@@ -34,6 +35,12 @@ export interface AgentIssueLinkPort {
  */
 export interface AgentIssueUpdates {
   readonly linked: () => ReadonlyArray<LinkedIssueRef>;
+  /**
+   * The GitHub host of the thread's Project. A GitHub issue the agent names
+   * is on it, whatever the tool's arguments say; a signed-out host refuses
+   * every GitHub issue write. Absent means github.com.
+   */
+  readonly repositoryHost?: () => Promise<ProjectForgeHost>;
   /** The Project's "Agents may update linked issues"; read again at every write. */
   readonly projectAllowsUpdates: () => boolean;
   /** Whether the thread has read outside content under Strict; absent reads as marked. */
@@ -62,6 +69,8 @@ export type AgentIssueAction =
 export type AgentIssueCreateInput =
   | {
       readonly forge: "github";
+      /** Set by the server from the Project's repository, never by the agent. */
+      readonly host?: string;
       readonly owner: string;
       readonly repository: string;
       readonly title: string;
@@ -114,20 +123,46 @@ export interface LinkedIssueUpdatePort {
 
 export function linkedIssueUpdatePort(updates: AgentIssueUpdates): LinkedIssueUpdatePort {
   const links = updates.links;
+  // The server places a GitHub issue on the Project's host; a tool argument
+  // never names one. A signed-out host refuses, never falling to github.com.
+  const projectHost = async (): Promise<ProjectForgeHost> =>
+    (await updates.repositoryHost?.()) ?? { status: "host", host: "github.com" };
+  const placed = async <T extends LinkedIssueRef | AgentIssueCreateInput>(
+    issue: T,
+    place: (issue: T, host: string) => T,
+    run: (issue: T) => Promise<ToolResult>,
+  ): Promise<ToolResult> => {
+    if (issue.forge !== "github") return run(issue);
+    const host = await projectHost();
+    if (host.status === "signed-out") {
+      return failure("unauthorized", signedOutRemediation(host.host));
+    }
+    return run(place(issue, host.host));
+  };
   return {
     linked: updates.linked,
-    update: (input) => runAgentIssueUpdate({ ...input, updates }),
+    update: async (input) =>
+      placed(input.issue, onHost, (issue) => runAgentIssueUpdate({ ...input, issue, updates })),
     ...(updates.writes.agentCreateGithub !== undefined ||
     updates.writes.agentCreateLinear !== undefined
       ? {
-          create: (input) => runAgentIssueCreate({ ...input, updates }),
+          create: async (input) =>
+            placed(input.issue, createOnHost, (issue) =>
+              runAgentIssueCreate({ ...input, issue, updates }),
+            ),
         }
       : {}),
     ...(links === undefined
       ? {}
       : {
-          link: (input) => runAgentIssueLink({ ...input, links, updates }),
-          unlink: (input) => runAgentIssueUnlink({ ...input, links, updates }),
+          link: async (input) =>
+            placed(input.issue, onHost, (issue) =>
+              runAgentIssueLink({ ...input, issue, links, updates }),
+            ),
+          unlink: async (input) =>
+            placed(input.issue, onHost, (issue) =>
+              runAgentIssueUnlink({ ...input, issue, links, updates }),
+            ),
         }),
   };
 }
@@ -313,6 +348,7 @@ async function runAgentIssueCreate(input: {
     input.issue.forge === "github"
       ? await input.updates.writes.agentCreateGithub?.(
           {
+            ...(input.issue.host === undefined ? {} : { host: input.issue.host }),
             owner: input.issue.owner,
             repository: input.issue.repository,
             title,
@@ -460,6 +496,19 @@ export async function runAgentIssueUpdate(input: {
     result.reason,
     result.reason === "missing-scope" ? LINEAR_MISSING_WRITE_SCOPE : noticeFor(input.issue, result),
   );
+}
+
+/** A GitHub issue reference on `host`, whatever host it named before. */
+function onHost(issue: LinkedIssueRef, host: string): LinkedIssueRef {
+  if (issue.forge !== "github") return issue;
+  const { host: _named, ...rest } = issue;
+  return host === "github.com" ? rest : { ...rest, host };
+}
+
+function createOnHost(issue: AgentIssueCreateInput, host: string): AgentIssueCreateInput {
+  if (issue.forge !== "github") return issue;
+  const { host: _named, ...rest } = issue;
+  return host === "github.com" ? rest : { ...rest, host };
 }
 
 function failure(error: string, message: string): ToolResult {

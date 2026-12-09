@@ -120,7 +120,7 @@ describe("EnvironmentThreadPullRequests", () => {
     expect(onOpen).toHaveBeenCalledWith(summary(7).identity);
   });
 
-  it("offers Open on GitHub and Copy link from the row's menu without also opening it", async () => {
+  it("offers Open on GitHub and Copy link on the Project's host from the row's menu without also opening it", async () => {
     const onOpen = vi.fn();
     const onOpenOnGithub = vi.fn();
     const writeText = vi.fn(async () => undefined);
@@ -129,6 +129,7 @@ describe("EnvironmentThreadPullRequests", () => {
       <EnvironmentThreadPullRequests
         onOpen={onOpen}
         onOpenOnGithub={onOpenOnGithub}
+        repositoryHost="github.acme.example"
         summaries={summaries([summary(7)])}
       />,
     );
@@ -140,7 +141,7 @@ describe("EnvironmentThreadPullRequests", () => {
 
     await userEvent.click(screen.getByRole("button", { name: "More for pull request #7" }));
     await userEvent.click(await screen.findByRole("menuitem", { name: "Copy link" }));
-    expect(writeText).toHaveBeenCalledWith("https://github.com/acme/repo/pull/7");
+    expect(writeText).toHaveBeenCalledWith("https://github.acme.example/acme/repo/pull/7");
     expect(onOpen).not.toHaveBeenCalled();
   });
 
@@ -180,6 +181,7 @@ describe("EnvironmentThreadPullRequests", () => {
       <EnvironmentThreadPullRequests
         onOpen={onOpen}
         onOpenExternal={onOpenExternal}
+        repositoryHost="github.com"
         summaries={summaries([
           summary(1, { checks: "failing", mergeability: "conflicting" }),
           summary(2, { checks: "failing" }),
@@ -213,6 +215,22 @@ describe("EnvironmentThreadPullRequests", () => {
     expect(
       screen.queryByRole("button", { name: /pull request #4 on GitHub$|Merge pull request #4/ }),
     ).toBeNull();
+  });
+
+  it("offers no step, Open on GitHub or Copy link that points at GitHub while the Project's host is not known", () => {
+    render(
+      <EnvironmentThreadPullRequests
+        onOpen={vi.fn()}
+        onOpenExternal={vi.fn()}
+        onOpenOnGithub={vi.fn()}
+        summaries={summaries([summary(5, { checks: "failing", mergeability: "conflicting" })])}
+      />,
+    );
+
+    expect(screen.queryByRole("button", { name: /pull request #5 on GitHub$/ })).toBeNull();
+    // With nothing else to offer, the row has no menu at all.
+    expect(screen.queryByRole("button", { name: "More for pull request #5" })).toBeNull();
+    expect(screen.queryByRole("menuitem")).toBeNull();
   });
 
   it("says each layer's place in its stack and joins only layers that are really based on each other", () => {
@@ -254,6 +272,7 @@ describe("EnvironmentThreadPullRequests", () => {
       <EnvironmentThreadPullRequests
         onOpen={vi.fn()}
         onOpenExternal={vi.fn()}
+        repositoryHost="github.com"
         summaries={summaries([
           summary(1, { ...ready, stack: { position: 1, size: 3 } }),
           summary(2, { ...ready, stack: { position: 2, size: 3, parent: 1 } }),
@@ -290,6 +309,7 @@ describe("EnvironmentThreadPullRequests", () => {
       <EnvironmentThreadPullRequests
         onOpen={vi.fn()}
         onOpenOnGithub={vi.fn()}
+        repositoryHost="github.com"
         summaries={summaries([summary(1), summary(2)])}
       />,
     );

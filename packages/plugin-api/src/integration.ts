@@ -151,7 +151,24 @@ export interface IntegrationActivitySource {
     card: IntegrationActivityCard,
     signal: AbortSignal,
   ) => Promise<IntegrationActivityAccount>;
+  /**
+   * The normalized login the source is signed in as on a forge host other
+   * than github.com, or undefined when it has no sign-in there. A host that
+   * reads other hosts reports each one, so a sign-in change on any of them
+   * ends the rows read under the previous one. A source without it reads
+   * github.com alone.
+   */
+  readonly hostAccount?: (host: string, signal: AbortSignal) => Promise<string | undefined>;
   readonly readRepository: (input: {
+    /**
+     * The forge host the repository lives on, such as an Enterprise host.
+     * Absent for a repository on github.com, so a source written before hosts
+     * were passed keeps reading the same repositories. On another host
+     * `account` is the login `hostAccount` reported for that host; the source
+     * reads, and counts the deliveries of, the account it is signed in as
+     * there.
+     */
+    readonly host?: string;
     readonly owner: string;
     readonly name: string;
     readonly card: IntegrationActivityCard;

@@ -273,4 +273,52 @@ describe("GithubCapabilityService", () => {
       service.resolveReadyProfile({ host: "github.com", login: "missing" }, signal),
     ).resolves.toEqual({ status: "refused", reason: "unauthorized" });
   });
+
+  it("finds each host's stored login while a token is exported beside them", async () => {
+    const stored = (host: string, login: string) => ({
+      host,
+      login,
+      active: true,
+      kind: "healthy",
+      source: "keyring",
+      scopes: ["repo"],
+      gitProtocol: "https",
+    });
+    const service = new GithubCapabilityService({
+      observe: async () => ({ kind: "external-token" }),
+      execute: async () => undefined,
+      observeProfiles: async () => ({
+        kind: "observed",
+        externalToken: true,
+        profiles: [
+          stored("github.com", "personal"),
+          stored("ghe.acme.internal", "corp"),
+          { ...stored("plain.github.example", "plain"), source: "/home/me/.config/gh/hosts.yml" },
+        ],
+      }),
+    } as never);
+    const signal = new AbortController().signal;
+
+    await expect(service.activeProfileOn("github.com", signal)).resolves.toEqual({
+      host: "github.com",
+      login: "personal",
+      active: true,
+    });
+    await expect(service.activeProfileOn("ghe.acme.internal", signal)).resolves.toEqual({
+      host: "ghe.acme.internal",
+      login: "corp",
+      active: true,
+    });
+    // A login in plain-text storage reads as gh would, but never where only a
+    // ready one may stand in, as github.com's does beside an exported token.
+    await expect(service.activeProfileOn("plain.github.example", signal)).resolves.toMatchObject({
+      login: "plain",
+    });
+    await expect(
+      service.activeProfileOn("plain.github.example", signal, { readyOnly: true }),
+    ).resolves.toBeUndefined();
+    await expect(
+      service.activeProfileOn("github.com", signal, { readyOnly: true }),
+    ).resolves.toMatchObject({ login: "personal" });
+  });
 });

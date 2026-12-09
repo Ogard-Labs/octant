@@ -247,6 +247,10 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
   { id: "review-pane", narrow: true },
   { id: "pull-request-side-panel", narrow: true },
   { id: "pull-request-menu", open: 'button[aria-label="More actions"]' },
+  // A pull request on the Project's Enterprise host; its link opens there.
+  { id: "pull-request-enterprise" },
+  // A Project on a recognised GitHub host with no gh sign-in, signed out.
+  { id: "pull-requests-signed-out-host" },
   { id: "browser-pane", narrow: true },
   { id: "browser-find", narrow: true },
   { id: "tooltip-rail", hover: "button[aria-label='Home']", waitFor: ".rail-usage-ring" },

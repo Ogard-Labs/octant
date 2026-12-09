@@ -217,6 +217,26 @@ describe("This week on Home", () => {
     expect(within(card).queryByText(/vs last week/)).toBeNull();
   });
 
+  it("names the host to sign in to when its repositories could not be read", async () => {
+    const source = reads(() =>
+      view({
+        status: "partial",
+        reason: "signed-out",
+        signedOutHosts: ["github.acme.example"],
+        count: 0,
+        records: [],
+        nextOffset: undefined,
+      }),
+    );
+    render(<Harness read={source.read} />);
+    const card = await figure("Pull requests merged");
+    expect(
+      within(card).getByText(
+        "Not signed in to github.acme.example. Run gh auth login --hostname github.acme.example.",
+      ),
+    ).toBeInTheDocument();
+  });
+
   it("says a figure of none as 0 and names where it was read", async () => {
     const source = reads(() => view({ count: 0, records: [], nextOffset: undefined }));
     render(<Harness read={source.read} />);

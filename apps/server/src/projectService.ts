@@ -148,6 +148,16 @@ export interface ProjectServiceApi {
 /** The memory commands an agent may propose; transfer between Projects stays the person's. */
 export type AgentMemoryCommand = Exclude<MemoryCommand, { readonly kind: "transfer-memory-entry" }>;
 
+/**
+ * What a Code Project's remotes say about its GitHub repository: the one
+ * repository they name, or, when they name several on one host (a fork's
+ * `origin` and `upstream`), only that host.
+ */
+export interface CodeProjectRepositoryObservation {
+  readonly connectedRepository?: ConnectedGitHubRepository;
+  readonly repositoryHost?: string;
+}
+
 export interface ProjectServiceOptions {
   readonly persistence: PersistenceService;
   readonly bindingReceiptStore: Pick<BindingReceiptStorePort, "consume" | "issue">;
@@ -158,7 +168,7 @@ export interface ProjectServiceOptions {
   /** Server-owned, credential-free GitHub identity observation for Code Projects. */
   readonly observeCodeProjectRepository?: (
     canonicalRoot: string,
-  ) => Promise<ConnectedGitHubRepository | undefined>;
+  ) => Promise<CodeProjectRepositoryObservation | undefined>;
   /**
    * Optional Git initializer used when create-code-project sets initializeGit.
    * Tests inject a fake; production uses initializeGitRepository.
@@ -242,7 +252,7 @@ export class ProjectService implements ProjectServiceApi {
   readonly #clock: () => string;
   readonly #now: () => number;
   readonly #observeCodeProjectRepository:
-    | ((canonicalRoot: string) => Promise<ConnectedGitHubRepository | undefined>)
+    | ((canonicalRoot: string) => Promise<CodeProjectRepositoryObservation | undefined>)
     | undefined;
   readonly #initializeGitRepository: NonNullable<ProjectServiceOptions["initializeGitRepository"]>;
   readonly #defaultFolder: () => string;
@@ -360,12 +370,15 @@ export class ProjectService implements ProjectServiceApi {
             return summary;
           }
           try {
-            const connectedRepository = await this.#observeCodeProjectRepository(
+            const observed = await this.#observeCodeProjectRepository(
               project.binding.canonicalRoot,
             );
-            return connectedRepository === undefined
+            if (observed?.connectedRepository !== undefined) {
+              return { ...summary, connectedRepository: observed.connectedRepository };
+            }
+            return observed?.repositoryHost === undefined
               ? summary
-              : { ...summary, connectedRepository };
+              : { ...summary, repositoryHost: observed.repositoryHost };
           } catch {
             // Repository observation is optional and read-only. A failed or
             // ambiguous remote must not make an otherwise usable Project fail.

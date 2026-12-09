@@ -2205,6 +2205,7 @@ describe("ChatService", () => {
       issueContext: {
         prepare: async () => ({
           status: "ready" as const,
+          host: "github.com",
           framed: { section: "workspace-context" as const, text: "framed" },
         }),
         bindCreatedThread: () => {
