@@ -131,6 +131,40 @@ it("accepts only Stable's fixed packaged roles and refuses a caller-selected scr
   }
 });
 
+it("starts the Canvas prototype host with the routes a connector app's page may reach", () => {
+  const stable = desktopIdentity("stable");
+  const routes =
+    "--octant-canvas-prototype-routes=api.weather.test=93.184.215.14,cdn.weather.test=2606:4700::6810:84e5";
+  expect(resolvePackagedDesktopLaunch(stable, ["--octant-canvas-prototype-host", routes])).toEqual({
+    kind: "canvas",
+  });
+});
+
+it("refuses a Canvas prototype host whose routes are malformed, repeated or followed by anything else", () => {
+  const stable = desktopIdentity("stable");
+  const host = "--octant-canvas-prototype-host";
+  const routes = "--octant-canvas-prototype-routes=api.weather.test=93.184.215.14";
+  for (const args of [
+    // Malformed: no address, a name Octant would not route, a name in place
+    // of an address, an empty list, or the switch without a value.
+    [host, "--octant-canvas-prototype-routes=api.weather.test"],
+    [host, "--octant-canvas-prototype-routes=localhost.localhost=93.184.215.14"],
+    [host, "--octant-canvas-prototype-routes=api.weather.test=evil.test"],
+    [host, "--octant-canvas-prototype-routes="],
+    [host, "--octant-canvas-prototype-routes"],
+    // Anything beyond the one routes argument.
+    [host, routes, "/tmp/arbitrary.mjs"],
+    [host, routes, "--inspect"],
+    [host, "--inspect"],
+    [routes, host],
+    // A switch given twice.
+    [host, host],
+    [host, routes, routes],
+  ]) {
+    expect(resolvePackagedDesktopLaunch(stable, args).kind).toBe("refused");
+  }
+});
+
 it("starts Nightly's Canvas prototype host only while Nightly is its own test host", () => {
   const nightly = desktopIdentity("nightly");
   const testHost = {

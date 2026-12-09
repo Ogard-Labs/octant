@@ -5,52 +5,17 @@ import {
 import { isPublicNetworkAddress } from "@octant/domain/network-address-policy";
 import { parseNetworkAddress } from "@octant/domain/safe-network-policy";
 
-import { CANVAS_PROTOTYPE_ROUTES_SWITCH } from "./canvasPrototypeSwitches";
-
-export {
-  CANVAS_PROTOTYPE_HOST_SWITCH,
+import {
   CANVAS_PROTOTYPE_ROUTES_SWITCH,
+  canvasPrototypeRoutesArgument,
 } from "./canvasPrototypeSwitches";
 
-/** The most hosts one app's page may reach; the server refuses an app that declares more. */
-export const MAX_CONNECTOR_APP_HOSTS = 32;
-
-const LABEL = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
-
-/**
- * Whether a name is one the prototype host may open a route to: a plain
- * lowercase DNS name with at least two labels and no wildcard, port, scheme,
- * or IP literal. `localhost` and `.localhost` names would reach this machine,
- * a `.local` name is answered by the local network's multicast DNS, and
- * `.invalid` is the name the host reads back as having no route, so none of
- * them is ever a route.
- */
-function isRoutableHost(name: string): boolean {
-  if (name.length === 0 || name.length > 253) return false;
-  const labels = name.split(".");
-  if (labels.length < 2 || !labels.every((label) => LABEL.test(label))) return false;
-  const last = labels.at(-1) ?? "";
-  // A last label of digits alone is an address, not a name.
-  if (!/[a-z]/.test(last)) return false;
-  return last !== "localhost" && last !== "local" && last !== "invalid";
-}
-
-/**
- * The hosts a connector app's page may reach, sorted and without repeats, or
- * `undefined` when the list is not one Octant would route: not a list of
- * strings, more than 32 hosts, or any name that is not a plain host name.
- * An empty list is a page with no route.
- */
-export function admittedConnectorAppHosts(value: unknown): ReadonlyArray<string> | undefined {
-  if (!Array.isArray(value)) return undefined;
-  const hosts = new Set<string>();
-  for (const entry of value) {
-    if (typeof entry !== "string" || !isRoutableHost(entry)) return undefined;
-    hosts.add(entry);
-  }
-  if (hosts.size > MAX_CONNECTOR_APP_HOSTS) return undefined;
-  return [...hosts].sort();
-}
+export {
+  admittedConnectorAppHosts,
+  CANVAS_PROTOTYPE_HOST_SWITCH,
+  CANVAS_PROTOTYPE_ROUTES_SWITCH,
+  MAX_CONNECTOR_APP_HOSTS,
+} from "./canvasPrototypeSwitches";
 
 /**
  * A declared host and the one address the app judged it to lead to. The
@@ -166,37 +131,18 @@ export function canvasPrototypeRoutesArguments(
       ];
 }
 
-/** An address the host may be pinned to: a plain IPv4 or IPv6 literal the internet routes. */
-function isPinnableAddress(address: string): boolean {
-  return /^[0-9a-f:.]{2,45}$/.test(address) && isPublicNetworkAddress(address);
-}
-
 /**
- * The routes a prototype host was started with, read from its arguments: none
- * without the routes argument, and `undefined` for a routes argument that
- * repeats, names nothing, names a host Octant would not route or one twice,
- * or pins a host to an address that is not public, so the host refuses to
- * start rather than guess. The address was judged in the app; this process
- * judges it again without the app's knowledge of its own interfaces.
+ * The routes a prototype host was started with, read from its arguments by
+ * the same parser the launch bootstrap applies, and `undefined` when that
+ * parser refuses them or any host is pinned to an address that is not public,
+ * so the host refuses to start rather than guess. The address was judged in
+ * the app; this process judges it again without the app's knowledge of its
+ * own interfaces.
  */
 export function canvasPrototypeRoutesFromArguments(
   argv: ReadonlyArray<string>,
 ): ReadonlyArray<CanvasPrototypeRoute> | undefined {
-  const prefix = `${CANVAS_PROTOTYPE_ROUTES_SWITCH}=`;
-  const given = argv.filter(
-    (entry) => entry === CANVAS_PROTOTYPE_ROUTES_SWITCH || entry.startsWith(prefix),
-  );
-  if (given.length === 0) return [];
-  const [only] = given;
-  if (given.length !== 1 || only === undefined || !only.startsWith(prefix)) return undefined;
-  const routes: Array<CanvasPrototypeRoute> = [];
-  for (const entry of only.slice(prefix.length).split(",")) {
-    const [host, address, ...rest] = entry.split("=");
-    if (host === undefined || address === undefined || rest.length > 0) return undefined;
-    if (!isPinnableAddress(address)) return undefined;
-    routes.push({ host, address });
-  }
-  const hosts = admittedConnectorAppHosts(routes.map((route) => route.host));
-  if (hosts === undefined || hosts.length === 0 || hosts.length !== routes.length) return undefined;
-  return [...routes].sort((a, b) => (a.host < b.host ? -1 : a.host > b.host ? 1 : 0));
+  const routes = canvasPrototypeRoutesArgument(argv);
+  if (routes === undefined) return undefined;
+  return routes.every((route) => isPublicNetworkAddress(route.address)) ? routes : undefined;
 }
