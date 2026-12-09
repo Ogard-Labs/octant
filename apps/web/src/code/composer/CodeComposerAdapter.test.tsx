@@ -690,12 +690,9 @@ describe("CodeComposerAdapter", () => {
       />,
     );
     await user.click(screen.getByRole("button", { name: "Provider and model" }));
-    const effort = screen.getByRole("group", { name: "Effort level" });
-    await user.click(within(effort).getByRole("button", { name: "High" }));
-    expect(within(effort).getByRole("button", { name: "High" })).toHaveAttribute(
-      "aria-pressed",
-      "true",
-    );
+    await user.click(screen.getByRole("button", { name: /^Effort: / }));
+    await user.click(await screen.findByRole("menuitemradio", { name: "High" }));
+    expect(screen.getByRole("button", { name: "Effort: High" })).toBeVisible();
     await user.keyboard("{Escape}");
     await user.type(screen.getByRole("textbox", { name: "First message" }), "Fix search");
     await user.click(screen.getByRole("button", { name: "Create thread" }));
@@ -2460,7 +2457,10 @@ describe("CodeComposerAdapter interactions", () => {
         "Runs on this computer's files; a Project on a server runs on the Octant Harness, or on a runtime that runs on the server itself.",
       );
       await user.click(screen.getByRole("button", { name: "Provider and model" }));
-      await user.click(screen.getByRole("option", { name: "Local Codex" }));
+      // The rail names why it cannot be chosen here, in words.
+      await user.click(
+        screen.getByRole("option", { name: "Local Codex: Not available in this thread" }),
+      );
       expect(screen.getByRole("option", { name: "Cli Model" })).toBeDisabled();
       expect(onCreateThread).not.toHaveBeenCalled();
     });

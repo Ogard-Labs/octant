@@ -2869,8 +2869,8 @@ describe("App", () => {
       await act(() => vi.dynamicImportSettled());
       const quickStart = await screen.findByRole("region", { name: "Chat quick start" });
       await user.click(within(quickStart).getByRole("button", { name: "Provider and model" }));
-      const levels = screen.getByRole("group", { name: "Effort level" });
-      await user.click(within(levels).getByRole("button", { name: "High" }));
+      await user.click(screen.getByRole("button", { name: /^Effort: / }));
+      await user.click(await screen.findByRole("menuitemradio", { name: "High" }));
       await user.keyboard("{Escape}");
       await user.type(
         within(quickStart).getByRole("textbox", { name: "Start a new Chat thread" }),
@@ -3896,8 +3896,8 @@ describe("App", () => {
 
     const prompt = await screen.findByRole("textbox", { name: "Start a new thread" });
     await user.click(screen.getByRole("button", { name: "Provider and model" }));
-    const levels = screen.getByRole("group", { name: "Effort level" });
-    await user.click(within(levels).getByRole("button", { name: "High" }));
+    await user.click(screen.getByRole("button", { name: /^Effort: / }));
+    await user.click(await screen.findByRole("menuitemradio", { name: "High" }));
     await user.keyboard("{Escape}");
     await user.type(prompt, "Keep this overview draft");
     await user.click(screen.getByRole("button", { name: "Start thread" }));

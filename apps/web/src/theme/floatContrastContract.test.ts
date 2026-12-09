@@ -324,15 +324,16 @@ describe.each(["dark", "light"] as const)("text on a desktop float in %s", (sche
     }
   });
 
-  it("draws the chosen reasoning segment in an ink that reads on its wash", () => {
+  it("keeps a model setting's value readable on its row at rest and lit", () => {
     const menu = float(scheme);
-    const tray = menu.child(declarations(octant, ".segmented"));
-    const chosen = tray.child(
-      declarations(octant, ".segment"),
-      declarations(octant, '.segment[aria-pressed="true"]'),
-      declarations(styles, '.composer-model-picker__segments > .segment[aria-pressed="true"]'),
-    );
-    expect(score(chosen, [chosen, tray, menu], page())).toBeGreaterThanOrEqual(TEXT);
+    const footer = menu.child(declarations(styles, ".composer-model-picker__settings"));
+    const rest = footer.child(declarations(styles, ".composer-model-picker__setting-row"));
+    const value = metaRun(styles, ".composer-model-picker__setting-value");
+    expect(score(rest.child(value), [footer, menu], page())).toBeGreaterThanOrEqual(TEXT);
+    for (const state of [":hover:not(:disabled)", '[aria-expanded="true"]']) {
+      const lit = rest.child(declarations(styles, `.composer-model-picker__setting-row${state}`));
+      expect(score(lit.child(value), [lit, footer, menu], page())).toBeGreaterThanOrEqual(TEXT);
+    }
   });
 
   it("keeps a highlighted menu row's shortcut readable and its check mark visible", () => {

@@ -100,8 +100,6 @@ const ROUND_SELECTORS: ReadonlyArray<string> = [
   '.pull-request-chip[data-checks="failing"]::before, .pull-request-chip[data-checks="pending"]::before',
   '.inbox-view__row[data-unseen="true"] .oct-row-label::after',
   ".inbox-view__unseen::after",
-  ".composer-model-picker__rail-accent",
-  ".composer-model-picker__rail-status",
   ".thread-task-viewer__mark",
   '.thread-task-viewer__steps > li[data-step-status="in-progress"] .thread-task-viewer__mark::after',
   // Count badges and numbered marks.

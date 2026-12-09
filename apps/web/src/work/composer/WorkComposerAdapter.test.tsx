@@ -97,8 +97,8 @@ describe("WorkComposerAdapter", () => {
     );
     const { rerender } = render(composer);
     await user.click(screen.getByRole("button", { name: "Provider and model" }));
-    const level = screen.getByRole("group", { name: "Effort level" });
-    await user.click(within(level).getByRole("button", { name: "High" }));
+    await user.click(screen.getByRole("button", { name: /^Effort: / }));
+    await user.click(await screen.findByRole("menuitemradio", { name: "High" }));
     await user.keyboard("{Escape}");
     await user.type(screen.getByLabelText("First message"), "Draft the brief");
     await user.click(screen.getByRole("button", { name: "Create thread" }));
@@ -116,7 +116,7 @@ describe("WorkComposerAdapter", () => {
     rerender(composer);
     await user.click(screen.getByRole("button", { name: "Provider and model" }));
     // Returning to this model restores its last supported effort choice.
-    expect(screen.getByRole("button", { name: "High" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("button", { name: "Effort: High" })).toBeVisible();
   });
 
   it("renders with project folder context", () => {

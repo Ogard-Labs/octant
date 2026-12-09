@@ -1745,7 +1745,7 @@ Providers are multi-instance. A thread stays on its instance until the person mo
 - A Claude Code or Codex account signs in with its provider's unmodified CLI command; Octant never reads, stores or injects the login (maintainer request, 2026-11-17).
 - Plan usage comes only from the provider's own process; Octant never calls a first-class provider's usage endpoint or reads its credential files ([Account usage reads](#account-usage-reads)).
 - **Move to account** is the only path for a same-provider account change, and only the person takes it, never while a turn runs or the model pool is on (maintainer decision, 2026-11-17). **On usage limit, hand off to** is a per-thread opt-in only the person sets.
-- The model picker, the add-account wizard and the rail's usage ring are owned by [Thread view](thread-view.md#model-picker), [Additional CLI accounts](model-endpoints.md#additional-cli-accounts) and [Workspace](workspace.md) (maintainer requests, 2026-11-14 to 2026-11-25).
+- The model picker, the add-account wizard and the rail's usage ring are owned by [Thread view](thread-view.md#model-picker), [Additional CLI accounts](model-endpoints.md#additional-cli-accounts) and [Workspace](workspace.md) (maintainer requests, 2026-11-14 to 2026-11-25). The picker's provider rail names each account and its state in words, never by a dot alone, dims a provider that cannot run a turn now and never hides one; its frame is as tall as its content up to 392px, and each model setting is one row and menu (maintainer request, 2026-12-07).
 
 Status: Built. Since: 2026-11-14. Detail: [Architecture: Providers](provider-registry.md#driver-policy-catalog-and-accounts).
 

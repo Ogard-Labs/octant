@@ -15,7 +15,7 @@ import {
 } from "@octant/domain";
 import { Check, ChevronDown, Clock, Lightning, Plus, Search, Star } from "../ui/icons";
 import "./composer-model-picker.css";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { isApplePlatform } from "../platform";
 import {
   modelFavoriteKey,
@@ -31,8 +31,8 @@ import { readableModelId } from "./providerModelLabel";
 import { OctantKbd } from "../ui/base/OctantKbd";
 import { OctantInput } from "../ui/base/OctantInput";
 import { OctantListbox, OctantListboxOption } from "../ui/base/OctantListbox";
+import { OctantMenu } from "../ui/base/OctantMenu";
 import { OctantPopover } from "../ui/base/OctantPopover";
-import { OctantSelectField } from "../ui/base/OctantSelect";
 import { OctantSwitch } from "../ui/base/OctantSwitch";
 import { OctantTooltip } from "../ui/base/OctantTooltip";
 import { rememberModelChoice } from "./modelChoiceMemory";
@@ -75,6 +75,12 @@ const NAV_SELECTOR = '[role="option"]:not(:disabled), [data-picker-nav]:not(:dis
 
 /** Sentinel meaning “use the provider default” rather than a declared value. */
 const DEFAULT_LEVEL_ID = "__default__";
+/**
+ * The one word for "no level asked for". Nothing is sent, so the provider runs
+ * at its own default level; it does not adapt per turn, which "Auto" claimed.
+ * The row, its menu and the composer's trigger all say this word.
+ */
+const DEFAULT_LEVEL_LABEL = "Default";
 const STANDARD_TIER_ID = "__standard__";
 
 export interface ComposerModelPickerProps {
@@ -179,6 +185,8 @@ export function ComposerModelPicker(props: ComposerModelPickerProps) {
     if (visible && !controlsDisabled) setOpen(true);
   }, [modelPickerNonce, visible, controlsDisabled]);
   const modelsElement = useRef<HTMLDivElement>(null);
+  const railElement = useRef<HTMLDivElement>(null);
+  const railReasonId = useId();
   const [fadeBottom, setFadeBottom] = useState(false);
   const [query, setQuery] = useState("");
   const [catalogFilter, setCatalogFilter] = useState<string | undefined>(undefined);
@@ -208,7 +216,7 @@ export function ComposerModelPicker(props: ComposerModelPickerProps) {
   const [activeRailId, setActiveRailId] = useState<RailId | undefined>(railIdFor(selectedGroup));
   // The effort chord opens the menu with the keyboard on the Reasoning row.
   const [focusReasoning, setFocusReasoning] = useState(false);
-  const reasoningElement = useRef<HTMLElement>(null);
+  const reasoningElement = useRef<HTMLDivElement>(null);
   const { keybindings } = useKeybindings();
   const keybindingsNow = useRef(keybindings);
   keybindingsNow.current = keybindings;
@@ -311,6 +319,57 @@ export function ComposerModelPicker(props: ComposerModelPickerProps) {
     }
     document.addEventListener("keydown", onKeyDown, true);
     return () => document.removeEventListener("keydown", onKeyDown, true);
+  }, [open]);
+
+  // Once the opened frame has drawn, the chosen model is brought into view and
+  // the frame never gets shorter until it closes: the tallest it has been is
+  // its floor. The frame is as tall as its content when it opens; a picker
+  // opening upward grows from its bottom edge, so a frame that followed every
+  // list moved the rail's items under the pointer each time a shorter
+  // provider's list replaced a longer one. It still grows for a longer list:
+  // held at the height it opened with, a picker opened on a provider with one
+  // model showed one row of a twenty-model list.
+  useEffect(() => {
+    if (!open) return;
+    let frame = 0;
+    let tries = 0;
+    let observer: ResizeObserver | undefined;
+    let held: HTMLElement | undefined;
+    const settle = () => {
+      const list = modelsElement.current;
+      const menu = railElement.current?.closest<HTMLElement>(".composer-model-picker__menu");
+      if (list === null || menu === null || menu === undefined) {
+        // The popup mounts through a portal a frame or two after `open`.
+        if (tries < 10) {
+          tries += 1;
+          frame = requestAnimationFrame(settle);
+        }
+        return;
+      }
+      held = menu;
+      let floor = 0;
+      const raiseFloor = () => {
+        // The layout height, not the drawn box: the popup scales in as it opens,
+        // and its drawn box then measured 3.5px short of three models' rows.
+        const height = menu.offsetHeight;
+        if (height <= floor) return;
+        floor = height;
+        menu.style.setProperty("--composer-model-picker-height-floor", `${height}px`);
+      };
+      raiseFloor();
+      if (typeof ResizeObserver !== "undefined") {
+        observer = new ResizeObserver(raiseFloor);
+        observer.observe(menu);
+      }
+      showChosenRow(list);
+    };
+    frame = requestAnimationFrame(settle);
+    return () => {
+      cancelAnimationFrame(frame);
+      observer?.disconnect();
+      // A popup still closing when it reopens starts from its content again.
+      held?.style.removeProperty("--composer-model-picker-height-floor");
+    };
   }, [open]);
 
   // Keep the bottom fade visible only while additional model rows remain below
@@ -521,12 +580,16 @@ export function ComposerModelPicker(props: ComposerModelPickerProps) {
     levelOption.values.includes(levelOption.value)
       ? levelOption.value
       : DEFAULT_LEVEL_ID;
-  // Stop 0 is the provider default; stop i is values[i - 1], so the trigger
-  // never names a value the model does not declare.
-  const levelIndex =
-    levelOption === undefined || levelValue === DEFAULT_LEVEL_ID
-      ? 0
-      : levelOption.values.indexOf(levelValue) + 1;
+  // The trigger names the level wherever the footer offers it, in the footer's
+  // own word, so "Default" reads the same in both places. A picker that cannot
+  // set options (Settings, a helper's role) names only a level someone chose.
+  const triggerLevel =
+    levelOption === undefined ||
+    (props.onModelOptionChange === undefined && levelValue === DEFAULT_LEVEL_ID)
+      ? undefined
+      : levelValue === DEFAULT_LEVEL_ID
+        ? DEFAULT_LEVEL_LABEL
+        : levelLabel(levelValue);
   // The providers in the rail's order, Octant where it is drawn: the provider
   // chords step through these, never Favorites or Recent.
   const providerRailIds: Array<RailId> = [];
@@ -748,9 +811,14 @@ export function ComposerModelPicker(props: ComposerModelPickerProps) {
       verifyTools !== undefined &&
       picker.toolsVerifiable === true &&
       (unavailable || selected || verifyNote !== undefined);
+    // The chosen model is a check, never a fill: a fill means only that the
+    // pointer or keyboard is on the row. The mark is what opening scrolls to.
+    const chosen =
+      props.selectedProviderInstanceId === group.instance.id && props.selectedModelId === modelId;
     return (
       <div
-        className={`composer-model-picker__row${selected && !unavailable ? " composer-model-picker__row--selected" : ""}`}
+        className="composer-model-picker__row"
+        data-chosen={chosen ? "true" : undefined}
         key={rowKeyOf(row)}
       >
         <OctantListboxOption
@@ -882,24 +950,58 @@ export function ComposerModelPicker(props: ComposerModelPickerProps) {
   function renderRailItem(group: PickerGroup) {
     const active = !searching && group.instance.id === activeRailId;
     const room = roomOf(rooms, String(group.instance.id));
-    const usageStatus = isConstrained(room)
+    const readiness = readinessState(group.readiness);
+    const usage = isConstrained(room)
       ? room.standing === "limited"
-        ? "Usage limit reached"
-        : "Near usage limit"
+        ? { words: "Usage limit reached", usable: false }
+        : { words: "Near usage limit", usable: true }
       : undefined;
-    const status = readinessStatus(group.readiness) ?? usageStatus;
+    // Both are said when both hold: a degraded account at its limit was named
+    // "Degraded" alone, and nothing else on the rail tells of the limit.
+    const state =
+      readiness !== undefined && usage !== undefined
+        ? {
+            words: `${readiness.words}, ${usage.words.charAt(0).toLowerCase()}${usage.words.slice(1)}`,
+            usable: readiness.usable && usage.usable,
+          }
+        : (readiness ??
+          usage ??
+          (group.unavailableNote === undefined
+            ? undefined
+            : { words: "Not available in this thread", usable: false }));
+    const name =
+      state === undefined
+        ? group.instance.displayName
+        : `${group.instance.displayName}: ${state.words}`;
+    // The host's own sentence says what to do about it (a command to run, a
+    // version to install); the name keeps to the state.
+    const reason =
+      group.unavailableNote ?? (group.readiness === "ready" ? undefined : group.readinessReason);
+    // A tooltip is not read with the item, so the sentence is its description too.
+    const reasonId =
+      reason === undefined ? undefined : `${railReasonId}-${String(group.instance.id)}`;
+    const accent = providerAccountAccent(group.instance);
     return (
       <OctantTooltip
         key={String(group.instance.id)}
         label={
-          usageStatus === undefined
-            ? group.instance.displayName
-            : `${group.instance.displayName}: ${usageStatus}`
+          reason === undefined ? (
+            name
+          ) : (
+            <>
+              {name}
+              <br />
+              {reason}
+            </>
+          )
         }
+        side="right"
       >
         <OctantListboxOption
-          aria-label={group.instance.displayName}
-          className={`composer-model-picker__rail-item composer-model-picker__rail-item--named${active ? " composer-model-picker__rail-item--active" : ""}`}
+          aria-describedby={reasonId}
+          aria-label={name}
+          className={`composer-model-picker__rail-item${active ? " composer-model-picker__rail-item--active" : ""}`}
+          data-unavailable={state?.usable === false ? "true" : undefined}
           onClick={() => {
             setQuery("");
             setCatalogFilter(undefined);
@@ -910,22 +1012,21 @@ export function ComposerModelPicker(props: ComposerModelPickerProps) {
           <ProviderGlyph
             displayName={group.instance.displayName}
             driverKind={group.instance.driverKind}
-            size={14}
+            size={16}
           />
-          {providerAccountAccent(group.instance) !== undefined ? (
+          {/* The account's own colour, which the person picked to tell two
+              accounts of one provider apart. It is an identity mark and never
+              a state; the name in the tooltip tells the two apart in words. */}
+          {accent === undefined ? null : (
             <span
               aria-hidden="true"
               className="composer-model-picker__rail-accent"
-              data-accent={providerAccountAccent(group.instance)}
+              data-accent={accent}
             />
-          ) : null}
-          <span className="composer-model-picker__rail-name">{group.instance.displayName}</span>
-          {status === undefined ? null : (
-            <span
-              className={`composer-model-picker__rail-status composer-model-picker__rail-status--${group.readiness}${readinessStatus(group.readiness) === undefined && room.standing === "limited" ? " composer-model-picker__rail-status--limited" : ""}`}
-              title={status}
-            >
-              <span className="sr-only">{status}</span>
+          )}
+          {reasonId === undefined ? null : (
+            <span hidden id={reasonId}>
+              {reason}
             </span>
           )}
         </OctantListboxOption>
@@ -935,12 +1036,27 @@ export function ComposerModelPicker(props: ComposerModelPickerProps) {
 
   function renderOctantRailItem() {
     const active = octantActive;
-    const worst = harnessGroups.map((group) => readinessStatus(group.readiness)).find(Boolean);
+    // Octant is usable while any endpoint it drives is; it names the first
+    // endpoint that is not ready and that endpoint's state, so a fault is never
+    // hidden behind it and never reads as Octant's own.
+    const states = harnessGroups.map((group) => readinessState(group.readiness));
+    const faulty = harnessGroups.find((group) => readinessState(group.readiness) !== undefined);
+    const worst = faulty === undefined ? undefined : readinessState(faulty.readiness);
+    const usable = states.some((state) => state === undefined || state.usable);
+    const name =
+      faulty === undefined || worst === undefined
+        ? "Octant"
+        : `Octant: ${faulty.instance.displayName}, ${worst.words.charAt(0).toLowerCase()}${worst.words.slice(1)}`;
     return (
-      <OctantTooltip key={OCTANT_RAIL_ID} label="Octant — native harness">
+      <OctantTooltip
+        key={OCTANT_RAIL_ID}
+        label={worst === undefined ? "Octant — native harness" : `${name} — native harness`}
+        side="right"
+      >
         <OctantListboxOption
-          aria-label="Octant"
-          className={`composer-model-picker__rail-item composer-model-picker__rail-item--named composer-model-picker__rail-item--octant${active ? " composer-model-picker__rail-item--active" : ""}`}
+          aria-label={name}
+          className={`composer-model-picker__rail-item composer-model-picker__rail-item--octant${active ? " composer-model-picker__rail-item--active" : ""}`}
+          data-unavailable={usable ? undefined : "true"}
           onClick={() => {
             setQuery("");
             setCatalogFilter(undefined);
@@ -948,20 +1064,158 @@ export function ComposerModelPicker(props: ComposerModelPickerProps) {
           }}
           selected={active}
         >
-          <ProviderGlyph displayName="Octant" driverKind="octant-harness" size={14} />
-          <span className="composer-model-picker__rail-name">Octant</span>
-          {worst === undefined ? null : (
-            <span
-              className="composer-model-picker__rail-status composer-model-picker__rail-status--degraded"
-              title={worst}
-            >
-              <span className="sr-only">{worst}</span>
-            </span>
-          )}
+          <ProviderGlyph displayName="Octant" driverKind="octant-harness" size={16} />
         </OctantListboxOption>
       </OctantTooltip>
     );
   }
+
+  const configurationRows =
+    configuration?.choices.map((choice) => {
+      const candidates = configuredModels.filter((row) =>
+        configuration.choices.every(
+          (other) =>
+            other.id === choice.id ||
+            row.picker.model.configuration?.choices.some(
+              (candidate) => candidate.id === other.id && candidate.value === other.value,
+            ),
+        ),
+      );
+      return (
+        <SettingMenuRow
+          disabled={controlsDisabled || candidates.length < 2}
+          items={candidates.map((row) => ({
+            value: String(row.picker.model.id),
+            label:
+              row.picker.model.configuration?.choices.find(
+                (candidate) => candidate.id === choice.id,
+              )?.value ?? row.picker.model.displayName,
+          }))}
+          key={`configuration:${choice.id}`}
+          label={choice.displayName}
+          onChoose={(id) => {
+            const target = candidates.find((row) => String(row.picker.model.id) === id);
+            if (target === undefined) return;
+            const selection = {
+              providerInstanceId: target.group.instance.id,
+              modelId: target.picker.model.id,
+            };
+            rememberModel(selection.providerInstanceId, selection.modelId);
+            const values = Object.fromEntries(
+              modelOptions.flatMap((option) =>
+                option.value !== undefined &&
+                target.picker.model.options.some(
+                  (candidate) =>
+                    candidate.id === option.id &&
+                    candidate.kind === "selection" &&
+                    candidate.values.includes(option.value ?? ""),
+                )
+                  ? [[option.id, option.value]]
+                  : [],
+              ),
+            );
+            if (props.rememberChoice !== false) {
+              rememberModelChoice(selection);
+              for (const [optionId, value] of Object.entries(values))
+                rememberModelChoice(selection, { id: optionId, value });
+            }
+            selectModel(
+              Object.keys(values).length === 0
+                ? selection
+                : { ...selection, modelOptionValues: values },
+            );
+          }}
+          value={String(props.selectedModelId)}
+        />
+      );
+    }) ?? [];
+  const optionRows =
+    props.onModelOptionChange === undefined
+      ? []
+      : [
+          ...extraOptions.map((option) => (
+            <SettingMenuRow
+              disabled={controlsDisabled}
+              items={[
+                { value: DEFAULT_LEVEL_ID, label: DEFAULT_LEVEL_LABEL },
+                ...option.values.map((value) => ({ value, label: levelLabel(value) })),
+              ]}
+              key={`option:${option.id}`}
+              label={option.displayName}
+              onChoose={(value) =>
+                changeModelOption(option.id, value === DEFAULT_LEVEL_ID ? undefined : value)
+              }
+              value={
+                option.value !== undefined && option.values.includes(option.value)
+                  ? option.value
+                  : DEFAULT_LEVEL_ID
+              }
+            />
+          )),
+          ...(levelOption === undefined
+            ? []
+            : [
+                // The effort chord opens the picker with focus on this row.
+                <div key={`level:${levelOption.id}`} ref={reasoningElement}>
+                  <SettingMenuRow
+                    disabled={controlsDisabled}
+                    items={[
+                      { value: DEFAULT_LEVEL_ID, label: DEFAULT_LEVEL_LABEL },
+                      ...orderedLevels(levelOption.values).map((value) => ({
+                        value,
+                        label: levelLabel(value),
+                      })),
+                    ]}
+                    label={levelOption.displayName}
+                    onChoose={(value) =>
+                      changeModelOption(
+                        levelOption.id,
+                        value === DEFAULT_LEVEL_ID ? undefined : value,
+                      )
+                    }
+                    value={levelValue}
+                  />
+                </div>,
+              ]),
+          ...(tierOption === undefined
+            ? []
+            : // Only a tier whose second choice is the faster one is a switch: the
+              // switch says "Fast mode", and any other pair of tiers under it would
+              // be named wrongly.
+              tierSegments.length === 2 && tierSegments[1]?.fast === true
+              ? [
+                  <TierSwitchRow
+                    ariaLabel={tierOption.displayName}
+                    disabled={controlsDisabled}
+                    fastSegment={tierSegments[1]}
+                    isFast={tierSelectedId === tierSegments[1].id}
+                    key={`tier:${tierOption.id}`}
+                    onToggle={(fast) => {
+                      const target = fast ? tierSegments[1] : tierSegments[0];
+                      changeModelOption(tierOption.id, target?.value);
+                    }}
+                  />,
+                ]
+              : [
+                  <SettingMenuRow
+                    disabled={controlsDisabled}
+                    items={tierSegments.map((segment) => ({
+                      value: segment.id,
+                      label: segment.label,
+                    }))}
+                    key={`tier:${tierOption.id}`}
+                    label={tierOption.displayName}
+                    onChoose={(id) =>
+                      changeModelOption(
+                        tierOption.id,
+                        tierSegments.find((segment) => segment.id === id)?.value,
+                      )
+                    }
+                    value={tierSelectedId}
+                  />,
+                ]),
+        ];
+  const settingRows = [...configurationRows, ...optionRows];
 
   return (
     <div className="composer-model-picker">
@@ -996,13 +1250,11 @@ export function ComposerModelPicker(props: ComposerModelPickerProps) {
               />
             )}
             <span className="composer-model-picker__trigger-label">{selectedLabel}</span>
-            {/* A chosen effort rides on the trigger in quieter ink, so the level
-                the next turn runs at is read without opening the menu. The
-                provider default names nothing: no level was asked for. */}
-            {levelOption === undefined || levelIndex === 0 ? null : (
-              <span className="composer-model-picker__trigger-level">
-                {` · ${levelLabel(levelValue)}`}
-              </span>
+            {/* The level rides on the trigger in quieter ink, so the level the
+                next turn runs at is read without opening the menu. The model's
+                name gives way first: the level never truncates. */}
+            {triggerLevel === undefined ? null : (
+              <span className="composer-model-picker__trigger-level">{` · ${triggerLevel}`}</span>
             )}
             <ChevronDown aria-hidden="true" className="composer-model-picker__chevron" size={12} />
           </>
@@ -1060,9 +1312,10 @@ export function ComposerModelPicker(props: ComposerModelPickerProps) {
           aria-label="Providers"
           className="composer-model-picker__rail"
           navigation="roving"
-          orientation="horizontal"
+          orientation="vertical"
+          ref={railElement}
         >
-          <OctantTooltip label="Favorites">
+          <OctantTooltip label="Favorites" side="right">
             <OctantListboxOption
               aria-label="Favorites"
               className={`composer-model-picker__rail-item composer-model-picker__rail-item--favorites${favoritesActive ? " composer-model-picker__rail-item--active" : ""}`}
@@ -1074,10 +1327,9 @@ export function ComposerModelPicker(props: ComposerModelPickerProps) {
               selected={favoritesActive}
             >
               <Star aria-hidden="true" weight={favoritesActive ? "fill" : "regular"} size={16} />
-              <span className="composer-model-picker__rail-label">Favorites</span>
             </OctantListboxOption>
           </OctantTooltip>
-          <OctantTooltip label="Recent">
+          <OctantTooltip label="Recent" side="right">
             <OctantListboxOption
               aria-label="Recent"
               className={`composer-model-picker__rail-item${recentActive ? " composer-model-picker__rail-item--active" : ""}`}
@@ -1089,7 +1341,6 @@ export function ComposerModelPicker(props: ComposerModelPickerProps) {
               selected={recentActive}
             >
               <Clock aria-hidden="true" size={16} />
-              <span className="composer-model-picker__rail-label">Recent</span>
             </OctantListboxOption>
           </OctantTooltip>
           {railGroups.flatMap((group, index) => {
@@ -1107,7 +1358,7 @@ export function ComposerModelPicker(props: ComposerModelPickerProps) {
             ? renderOctantRailItem()
             : null}
           {props.onOpenSettings === undefined ? null : (
-            <OctantTooltip label="Provider settings">
+            <OctantTooltip label="Provider settings" side="right">
               <OctantButton
                 aria-label="Provider settings"
                 className="composer-model-picker__rail-item"
@@ -1237,173 +1488,17 @@ export function ComposerModelPicker(props: ComposerModelPickerProps) {
           </OctantListbox>
         </div>
         <p className="sr-only">↓ Browse · Enter select · Esc close</p>
-        {configuration === undefined && props.onModelOptionChange === undefined ? null : (
+        {/* One 32px row per setting the model has; a setting it lacks has no
+            row, and a model with none has no footer. A line saying "This model
+            has no reasoning levels" took a row for a control that was not there. */}
+        {settingRows.length === 0 ? null : (
           <div
             aria-label="Model settings"
             aria-busy={selectionPending}
             className="composer-model-picker__settings"
             role="group"
           >
-            {configuration === undefined && extraOptions.length === 0 ? null : (
-              <div className="composer-model-picker__extras">
-                {configuration?.choices.map((choice) => {
-                  const candidates = configuredModels.filter((row) =>
-                    configuration.choices.every(
-                      (other) =>
-                        other.id === choice.id ||
-                        row.picker.model.configuration?.choices.some(
-                          (candidate) =>
-                            candidate.id === other.id && candidate.value === other.value,
-                        ),
-                    ),
-                  );
-                  return (
-                    <label className="composer-model-picker__setting" key={choice.id}>
-                      <span>{choice.displayName}</span>
-                      <OctantSelectField
-                        aria-label={choice.displayName}
-                        disabled={controlsDisabled || candidates.length < 2}
-                        value={String(props.selectedModelId)}
-                        options={candidates.map((row) => ({
-                          id: String(row.picker.model.id),
-                          label:
-                            row.picker.model.configuration?.choices.find(
-                              (candidate) => candidate.id === choice.id,
-                            )?.value ?? row.picker.model.displayName,
-                        }))}
-                        onValueChange={(id) => {
-                          const target = candidates.find(
-                            (row) => String(row.picker.model.id) === id,
-                          );
-                          if (target === undefined) return;
-                          const selection = {
-                            providerInstanceId: target.group.instance.id,
-                            modelId: target.picker.model.id,
-                          };
-                          rememberModel(selection.providerInstanceId, selection.modelId);
-                          const values = Object.fromEntries(
-                            modelOptions.flatMap((option) =>
-                              option.value !== undefined &&
-                              target.picker.model.options.some(
-                                (candidate) =>
-                                  candidate.id === option.id &&
-                                  candidate.kind === "selection" &&
-                                  candidate.values.includes(option.value ?? ""),
-                              )
-                                ? [[option.id, option.value]]
-                                : [],
-                            ),
-                          );
-                          if (props.rememberChoice !== false) {
-                            rememberModelChoice(selection);
-                            for (const [id, value] of Object.entries(values))
-                              rememberModelChoice(selection, { id, value });
-                          }
-                          selectModel(
-                            Object.keys(values).length === 0
-                              ? selection
-                              : { ...selection, modelOptionValues: values },
-                          );
-                        }}
-                      />
-                    </label>
-                  );
-                })}
-                {extraOptions.map((option) => (
-                  <label className="composer-model-picker__setting" key={option.id}>
-                    <span>{option.displayName}</span>
-                    <OctantSelectField
-                      aria-label={option.displayName}
-                      disabled={controlsDisabled}
-                      value={
-                        option.value !== undefined && option.values.includes(option.value)
-                          ? option.value
-                          : DEFAULT_LEVEL_ID
-                      }
-                      options={[
-                        { id: DEFAULT_LEVEL_ID, label: "Default" },
-                        ...option.values.map((value) => ({
-                          id: value,
-                          label: levelLabel(value),
-                        })),
-                      ]}
-                      onValueChange={(value) =>
-                        changeModelOption(option.id, value === DEFAULT_LEVEL_ID ? undefined : value)
-                      }
-                    />
-                  </label>
-                ))}
-              </div>
-            )}
-            {props.onModelOptionChange === undefined ? null : (
-              <>
-                {/* Both rows are always here, so a model without reasoning levels
-                    or a faster tier leaves the frame as it was and says why. */}
-                <section className="composer-model-picker__reasoning" ref={reasoningElement}>
-                  <SegmentedChoice
-                    ariaLabel={`${levelOption?.displayName ?? "Reasoning"} level`}
-                    clearable
-                    defaultId={DEFAULT_LEVEL_ID}
-                    head={{
-                      label: levelOption?.displayName ?? "Reasoning",
-                      // No level chosen is the provider's own choice.
-                      unchosen: levelOption === undefined ? "" : "Default",
-                    }}
-                    disabled={controlsDisabled}
-                    onChoose={(segment) => {
-                      if (levelOption !== undefined)
-                        changeModelOption(levelOption.id, segment?.value);
-                    }}
-                    selectedId={levelOption === undefined ? undefined : levelValue}
-                    segments={
-                      levelOption === undefined
-                        ? []
-                        : [
-                            { id: DEFAULT_LEVEL_ID, label: "Auto", value: undefined },
-                            ...orderedLevels(levelOption.values).map((value) => ({
-                              id: value,
-                              label: levelLabel(value),
-                              value,
-                            })),
-                          ]
-                    }
-                    unavailableReason="This model has no reasoning levels."
-                  />
-                </section>
-                <section className="composer-model-picker__tier">
-                  {tierOption === undefined ? (
-                    <p className="composer-model-picker__unavailable">
-                      This model has no faster tier.
-                    </p>
-                  ) : // Only a tier whose second choice is the faster one is a switch:
-                  // the row says "Faster tokens when available", and any other
-                  // pair of tiers under it would be named wrongly.
-                  tierSegments.length === 2 && tierSegments[1]?.fast === true ? (
-                    <TierSwitchRow
-                      ariaLabel={tierOption.displayName}
-                      disabled={controlsDisabled}
-                      fastSegment={tierSegments[1]}
-                      isFast={tierSelectedId === tierSegments[1].id}
-                      onToggle={(fast) => {
-                        const target = fast ? tierSegments[1] : tierSegments[0];
-                        changeModelOption(tierOption.id, target?.value);
-                      }}
-                    />
-                  ) : (
-                    <SegmentedChoice
-                      ariaLabel={tierOption.displayName}
-                      disabled={controlsDisabled}
-                      onChoose={(segment) => {
-                        changeModelOption(tierOption.id, segment?.value);
-                      }}
-                      selectedId={tierSelectedId}
-                      segments={tierSegments}
-                      unavailableReason="This model has no faster tier."
-                    />
-                  )}
-                </section>
-              </>
-            )}
+            {settingRows}
           </div>
         )}
       </OctantPopover>
@@ -1455,102 +1550,60 @@ interface ChoiceSegment {
 }
 
 /**
- * A row of segments for one setting: the chosen one is the primary ink on its
- * wash, and a press shows at once instead of waiting for the saved value to come
- * back. With no segments it keeps the same height and says why in one line.
+ * One setting as one 32px row: its name on the leading edge, the chosen value
+ * and a chevron on the trailing edge, opening a menu of its choices with a check
+ * on the chosen one. Every choice is in that menu at once; a track of up to
+ * seven segments in the footer could not show "Extra high" beside six others
+ * at the popup's width. A choice shows at once instead of waiting for the saved
+ * value to come back.
  */
-function SegmentedChoice(props: {
-  readonly ariaLabel: string;
+function SettingMenuRow(props: {
+  readonly label: string;
+  readonly items: ReadonlyArray<{ readonly value: string; readonly label: string }>;
+  readonly value: string;
   readonly disabled: boolean;
-  readonly segments: ReadonlyArray<ChoiceSegment>;
-  readonly selectedId: string | undefined;
-  readonly unavailableReason: string;
-  /** Segment id representing the provider default (shows `head.unchosen`). */
-  readonly defaultId?: string;
-  /** A second press on the chosen segment clears it back to the default. */
-  readonly clearable?: boolean;
-  /** Absent means the choice was cleared. */
-  readonly onChoose: (segment: ChoiceSegment | undefined) => void;
-  /**
-   * The setting's name and, opposite it, the chosen segment's label (or
-   * `unchosen` while none is). The head named the model before, which the
-   * trigger already says, and left the level to be read off the segments.
-   */
-  readonly head?: { readonly label: string; readonly unchosen: string };
+  readonly onChoose: (value: string) => void;
 }) {
-  // The chosen segment shows at once. The thread's saved value comes back over
-  // a round trip; reading only that made the highlight snap back to the old
-  // segment after every press and then jump forward.
-  const [pending, setPending] = useState<{ readonly id: string | undefined } | undefined>();
+  // The thread's saved value comes back over a round trip; reading only that
+  // made the row snap back to the old value after every choice and then jump.
+  const [pending, setPending] = useState<string | undefined>();
   const previousDisabled = useRef(props.disabled);
-  useEffect(() => setPending(undefined), [props.selectedId]);
+  useEffect(() => setPending(undefined), [props.value]);
   useEffect(() => {
     if (previousDisabled.current && !props.disabled) setPending(undefined);
     previousDisabled.current = props.disabled;
   }, [props.disabled]);
-  const selectedId = pending === undefined ? props.selectedId : pending.id;
-  const chosen = props.segments.find((segment) => segment.id === selectedId);
-  const headValue =
-    chosen === undefined || chosen.id === props.defaultId ? props.head?.unchosen : chosen.label;
-  const head =
-    props.head === undefined ? null : (
-      <div className="composer-model-picker__setting-head">
-        <span className="composer-model-picker__setting-label">{props.head.label}</span>
-        <span className="composer-model-picker__setting-value">{headValue}</span>
-      </div>
-    );
-  if (props.segments.length === 0) {
-    // A setting the model does not have is one quiet line saying so, on the
-    // track's height so the frame does not move. A disabled segment holding
-    // the sentence looked like a button that refused.
-    return (
-      <>
-        {head}
-        <p className="composer-model-picker__unavailable">{props.unavailableReason}</p>
-      </>
-    );
-  }
+  const value = pending ?? props.value;
+  const chosen = props.items.find((item) => item.value === value)?.label ?? "";
   return (
-    <>
-      {head}
-      <div
-        aria-label={props.ariaLabel}
-        className="segmented composer-model-picker__segments"
-        role="group"
-      >
-        {props.segments.map((segment) => (
-          <OctantButton
-            aria-pressed={segment.id === selectedId}
-            className="segment"
-            disabled={props.disabled}
-            key={segment.id}
-            onClick={() => {
-              const isSelected = segment.id === selectedId;
-              const isDefault = segment.id === props.defaultId;
-              if (isSelected && (props.clearable !== true || isDefault)) return;
-              if (isSelected) {
-                setPending({ id: props.defaultId });
-                props.onChoose(undefined);
-                return;
-              }
-              setPending({ id: segment.id });
-              props.onChoose(isDefault ? undefined : segment);
-            }}
-            type="button"
-            variant="bare"
-          >
-            {segment.fast === true ? <Lightning aria-hidden="true" size={16} /> : null}
-            {segment.label}
-          </OctantButton>
-        ))}
-      </div>
-    </>
+    <OctantMenu
+      items={props.items}
+      onValueChange={(next) => {
+        setPending(next);
+        props.onChoose(next);
+      }}
+      trigger={
+        <>
+          <span className="composer-model-picker__setting-label">{props.label}</span>
+          <span className="composer-model-picker__setting-value">{chosen}</span>
+          <ChevronDown
+            aria-hidden="true"
+            className="composer-model-picker__setting-chevron"
+            size={12}
+          />
+        </>
+      }
+      triggerClassName="composer-model-picker__setting-row"
+      triggerDisabled={props.disabled}
+      triggerLabel={`${props.label}: ${chosen}`}
+      value={value}
+    />
   );
 }
 
 /**
- * Compact inline speed toggle replacing the stacked Standard | Priority
- * segmented bar so Reasoning stays the single segmented control in the footer.
+ * A faster tier beside standard is on or off, so it is a switch on the same
+ * 32px row as the other settings rather than a menu of two.
  */
 function TierSwitchRow(props: {
   readonly ariaLabel: string;
@@ -1574,14 +1627,16 @@ function TierSwitchRow(props: {
         ? "Fast mode"
         : props.fastSegment.label;
   return (
-    <div aria-label={props.ariaLabel} className="composer-model-picker__tier-row" role="group">
-      <div className="composer-model-picker__tier-copy">
-        <span className="composer-model-picker__tier-title">
-          <Lightning aria-hidden="true" className="composer-model-picker__tier-icon" size={16} />
-          <span>{title}</span>
-        </span>
-        <span className="composer-model-picker__tier-meta">Faster tokens when available</span>
-      </div>
+    <div
+      aria-label={props.ariaLabel}
+      className="composer-model-picker__tier-row"
+      role="group"
+      title="Faster tokens when available"
+    >
+      <span className="composer-model-picker__tier-title">
+        <Lightning aria-hidden="true" className="composer-model-picker__tier-icon" size={16} />
+        <span>{title}</span>
+      </span>
       <OctantSwitch
         checked={checked}
         disabled={props.disabled}
@@ -1667,19 +1722,46 @@ function presentedModelName(model: { readonly id: unknown; readonly displayName:
     : model.displayName;
 }
 
-function readinessStatus(readiness: PickerGroup["readiness"]): string | undefined {
+/**
+ * A provider's state in the words its rail item is named with, and whether its
+ * models can be chosen now. A provider still being checked is "Checking": it
+ * was announced as "Unavailable" before its first probe had answered.
+ */
+function readinessState(
+  readiness: PickerGroup["readiness"],
+): { readonly words: string; readonly usable: boolean } | undefined {
   switch (readiness) {
     case "degraded":
-      return "Degraded";
+      return { words: "Degraded", usable: true };
     case "unauthenticated":
-      return "Sign in";
+      return { words: "Not signed in", usable: false };
     case "unavailable":
+      return { words: "Unavailable", usable: false };
     case "incompatible":
+      return { words: "Incompatible", usable: false };
     case "checking":
-      return "Unavailable";
+      return { words: "Checking", usable: false };
     case "ready":
       return undefined;
   }
+}
+
+/**
+ * Brings the chosen model's row into the list's visible box, centred, when it
+ * opened outside it. Seven models with the last one chosen opened with that
+ * row below the fold.
+ */
+function showChosenRow(list: HTMLElement): void {
+  const row = list.querySelector<HTMLElement>('[data-chosen="true"]');
+  if (row === null) return;
+  const listBox = list.getBoundingClientRect();
+  const rowBox = row.getBoundingClientRect();
+  // While rows remain below, the list's last sixth fades out (see
+  // `[data-fade-bottom]`), and a row under the fade is not in view.
+  const fades = list.scrollHeight - list.scrollTop - list.clientHeight > 2;
+  const visibleBottom = listBox.bottom - (fades ? listBox.height * 0.16 : 0);
+  if (rowBox.top >= listBox.top && rowBox.bottom <= visibleBottom) return;
+  list.scrollTop += rowBox.top - listBox.top - (listBox.height - rowBox.height) / 2;
 }
 
 function compactUnavailableLabel(reason: string | undefined): string {

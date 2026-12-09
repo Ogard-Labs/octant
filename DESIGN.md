@@ -2533,7 +2533,7 @@ narrowest pane's width.
     when selectable, and "Create from…"); the model, approval mode, voice, Save
     draft, and Send anchor the right side.
   - Under an **active thread**, attach, the model pill (provider glyph, name,
-    non-default reasoning level, and chevron on a soft resting fill), and the
+    reasoning level, and chevron on a soft resting fill), and the
     labeled approval pill (icon, mode name, and chevron) anchor the left side;
     the quiet warning-bordered **Outside** pill (only while the thread holds
     outside content below Full access), the compact context gauge with rounded
