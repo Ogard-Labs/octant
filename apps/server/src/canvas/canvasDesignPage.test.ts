@@ -3,13 +3,25 @@ import { describe, expect, it } from "vitest";
 import {
   CANVAS_DESIGN_EXPORT_RUNNING_POLICY,
   CANVAS_DESIGN_PAGE_POLICY,
+  CONNECTOR_APP_DATA_ISLAND_ID,
   CanvasDesignRunTickets,
   canvasDesignPageHeaders,
   canvasDesignPageNetworkBase,
+  connectorAppPagePolicy,
+  isConnectorAppRunGrant,
   issueSharedDesignRun,
   renderCanvasDesignExportFrames,
   renderCanvasDesignPage,
+  renderConnectorAppPage,
+  type CanvasConnectorAppRunGrant,
+  type CanvasDesignRunGrant,
+  type CanvasRunGrant,
 } from "./canvasDesignPage";
+
+/** A design's grant, or `undefined` for none or a connector app's. */
+function designGrant(grant: CanvasRunGrant | undefined): CanvasDesignRunGrant | undefined {
+  return grant === undefined || isConnectorAppRunGrant(grant) ? undefined : grant;
+}
 
 function checkout(html: string): CanvasDesignBlock {
   return {
@@ -280,7 +292,7 @@ describe("a shared prototype's page", () => {
       frameId: "paid" as never,
     });
     expect(page).toMatch(/^\/api\/canvas\/design-page\?ticket=[A-Za-z0-9_-]{43}$/);
-    const grant = tickets.redeem(page?.split("ticket=")[1] ?? "");
+    const grant = designGrant(tickets.redeem(page?.split("ticket=")[1] ?? ""));
     expect(grant).toMatchObject({ canvasId, versionId, blockId: "cart", startFrameId: "paid" });
     // A shared design never carries the authority to resolve a live image.
     expect(grant?.provenance).toBeUndefined();
@@ -317,7 +329,7 @@ describe("a shared prototype's page", () => {
       } as never,
       { blockId: "cart" as never },
     );
-    const grant = tickets.redeem(page?.split("ticket=")[1] ?? "");
+    const grant = designGrant(tickets.redeem(page?.split("ticket=")[1] ?? ""));
     expect(grant?.provenance).toBeUndefined();
     expect(grant?.sharedAssets).toEqual([
       { assetId: "hero", status: "resolved", mediaType: "image/png", data: "iVBORw0KGgo=" },
@@ -627,5 +639,136 @@ describe("a brand design's export", () => {
     expect(styleProps.get("--oct-bg")).toBe("#ffffff");
     expect(styleProps.has("--oct-fg")).toBe(false);
     expect(styleProps.has("--other")).toBe(false);
+  });
+});
+
+describe("connector app page", () => {
+  const app = (
+    overrides: Partial<CanvasConnectorAppRunGrant> = {},
+  ): CanvasConnectorAppRunGrant => ({
+    kind: "connector-app",
+    html: '<!doctype html><html><head><title>Forecast</title></head><body><div data-octant-block="x">Sunny</div></body></html>',
+    inputJson: '{"city":"Oslo"}',
+    resultJson: '{"content":[{"type":"text","text":"Sunny"}]}',
+    domains: {
+      connect: ["https://api.weather.test"],
+      resource: ["https://cdn.weather.test"],
+      frame: [],
+    },
+    permissions: [],
+    strict: false,
+    platform: "web",
+    ...overrides,
+  });
+  const island = (html: string): unknown => {
+    const match = new RegExp(
+      `<script type="application/json" id="${CONNECTOR_APP_DATA_ISLAND_ID}">([\\s\\S]*?)</script>`,
+    ).exec(html);
+    return match === null ? undefined : JSON.parse(match[1] ?? "");
+  };
+
+  it("an app's page is served with its input and result, and is not passed through the importer", () => {
+    const { html, leftOut } = renderConnectorAppPage(app());
+    // The page is served as stored: markup the design importer would rewrite
+    // or refuse stays exactly as the app wrote it.
+    expect(html).toContain('<div data-octant-block="x">Sunny</div>');
+    expect(html.indexOf("<head>")).toBeLessThan(html.indexOf(CONNECTOR_APP_DATA_ISLAND_ID));
+    expect(html.indexOf(CONNECTOR_APP_DATA_ISLAND_ID)).toBeLessThan(html.indexOf("<title>"));
+    expect(island(html)).toMatchObject({
+      inputJson: '{"city":"Oslo"}',
+      resultJson: '{"content":[{"type":"text","text":"Sunny"}]}',
+      platform: "web",
+    });
+    expect(leftOut).toEqual([]);
+    // A part over its bound was left out when kept; the page says so.
+    const without = renderConnectorAppPage(app({ resultJson: undefined }));
+    expect(without.leftOut).toEqual(["result"]);
+    expect(island(without.html)).not.toHaveProperty("resultJson");
+  });
+
+  it("the bridge goes into the real head, not a head named inside a comment or script", () => {
+    const bridgeAt = (html: string) => html.indexOf("<script>");
+    const commented = renderConnectorAppPage(
+      app({
+        html: '<!DOCTYPE html><!-- <head> --><html lang="en"><HEAD data-x="a>b"><script>start()</script></HEAD><body>Sunny</body></html>',
+      }),
+    ).html;
+    // Inside the real head, ahead of the page's own script.
+    const realHead = commented.indexOf('<HEAD data-x="a>b">') + '<HEAD data-x="a>b">'.length;
+    expect(bridgeAt(commented)).toBe(realHead);
+    expect(commented.indexOf(CONNECTOR_APP_DATA_ISLAND_ID)).toBeLessThan(
+      commented.indexOf("start()"),
+    );
+    expect(commented.startsWith("<!DOCTYPE html><!-- <head> -->")).toBe(true);
+
+    // A script before any head opens the head itself, so the bridge gets a
+    // head of its own ahead of it rather than one named inside the script.
+    const scripted = renderConnectorAppPage(
+      app({ html: '<html><script>document.write("<head>")</script><body>Sunny</body></html>' }),
+    ).html;
+    expect(scripted.startsWith("<html><head><script>")).toBe(true);
+    expect(scripted.indexOf(CONNECTOR_APP_DATA_ISLAND_ID)).toBeLessThan(
+      scripted.indexOf("document.write"),
+    );
+
+    // Body content before any head: the page has none, so one is put first.
+    const bodyFirst = renderConnectorAppPage(
+      app({ html: "<p>Sunny</p><textarea><head></textarea>" }),
+    ).html;
+    expect(bodyFirst.startsWith("<head><script>")).toBe(true);
+    expect(bodyFirst.endsWith("</head><p>Sunny</p><textarea><head></textarea>")).toBe(true);
+  });
+
+  it("a page with only a doctype keeps its doctype first and gets the bridge right after it", () => {
+    // A head put before the doctype would drop the page into quirks mode.
+    const html = renderConnectorAppPage(
+      app({ html: "<!doctype html>\n<!-- app -->\n<div>Sunny</div>" }),
+    ).html;
+    expect(html.startsWith("<!doctype html>\n<!-- app --><head><script>")).toBe(true);
+    expect(html.endsWith("</head>\n<div>Sunny</div>")).toBe(true);
+  });
+
+  it("an app's page may reach only the domains it declares, and none in Strict", () => {
+    const open = connectorAppPagePolicy(app().domains);
+    expect(open).toContain("sandbox allow-scripts allow-forms;");
+    expect(open).toContain("connect-src https://api.weather.test");
+    expect(open).toMatch(/script-src 'unsafe-inline'[^;]* https:\/\/cdn\.weather\.test/);
+    // A connect domain is reachable by fetch only, never a script source.
+    expect(/script-src [^;]*/.exec(open)?.[0]).not.toContain("api.weather.test");
+    expect(open).toContain("form-action 'none'");
+    expect(open).toContain("base-uri 'none'");
+    // Anything but an https or wss origin is never a source.
+    const odd = connectorAppPagePolicy({
+      connect: ["http://plain.test", "https://a.test; script-src *", "*", "wss://live.test"],
+      resource: [],
+      frame: [],
+    });
+    expect(odd).not.toContain("plain.test");
+    expect(odd).not.toContain("script-src *");
+    expect(odd).toContain("connect-src wss://live.test");
+    // Strict: the same page, forms only, and no network at all.
+    const strict = connectorAppPagePolicy(undefined);
+    expect(strict).toBe(
+      CANVAS_DESIGN_PAGE_POLICY.replace(
+        "sandbox allow-scripts;",
+        "sandbox allow-scripts allow-forms;",
+      ),
+    );
+    expect(strict).not.toContain("weather.test");
+    expect(canvasDesignPageHeaders("text/html", undefined, strict)["content-security-policy"]).toBe(
+      strict,
+    );
+  });
+
+  it("a result holding </script> cannot end the data island", () => {
+    const hostile =
+      '{"content":[{"type":"text","text":"</script><script>alert(1)</script>\u2028<!--"}]}';
+    const { html } = renderConnectorAppPage(app({ resultJson: hostile }));
+    const start = html.indexOf(`id="${CONNECTOR_APP_DATA_ISLAND_ID}">`);
+    const end = html.indexOf("</script>", start);
+    const body = html.slice(start, end);
+    expect(body).not.toContain("<");
+    expect(body).not.toContain("\u2028");
+    expect(island(html)).toMatchObject({ resultJson: hostile });
   });
 });

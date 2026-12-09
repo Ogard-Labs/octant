@@ -2131,6 +2131,38 @@ refuses loopback, private ranges, link-local addresses and the host's own
 listeners, and nothing else about its sandbox changes
 ([Allow network](#allow-network); maintainer decision, 2026-11-12). A browser
 the host's own person paired offers the switch; the phone does not yet.
+
+**A connector app's page.** A connector app
+([Connectors: connector apps](connectors.md#connector-apps)) is its own page
+kind on the same ticket and path, not a design block, and it never passes the
+HTML import or its bounds (maintainer decision, 2026-12-07).
+`POST /api/canvas/connector-app-run` names the thread, turn and tool call,
+runs that thread's read check, and serves only an app whose step carries the
+stored page's digest; with `run` it issues the ticket. The host serves the
+page as its server wrote it, with three things at the start of its real
+`<head>`, found by reading the page's opening as a browser does, so a `<head>`
+named in a comment or a script does not count (when anything else comes
+before a `<head>`, the page wrote none, and a head is added after `<html>` or,
+without one, just past the doctype and leading comments, so the page keeps
+standards mode): the bridge script, one host-written adapter, and
+one inert JSON island holding the call's input and result, escaped so no text
+in them ends the element. The adapter makes the page its own `window.parent`,
+reads every JSON-RPC message the app posts before the app's listeners can,
+answers `ui/initialize` with the theme, the inline and full-screen display
+modes, the frame's width, the platform and the locale, delivers the input and
+result (none for a part left out), and answers every request not built yet
+"not supported". Its policy is the running policy with
+`sandbox allow-scripts allow-forms`, the declared resource origins added to
+`script-src`, `style-src`, `img-src`, `font-src` and `media-src`, the connect
+origins as `connect-src`, and `blob:` and the frame origins as `frame-src`;
+only `https:` and `wss:` origins pass, and `form-action 'none'` and
+`base-uri 'none'` stay. In Strict it gets the running policy with `allow-forms`
+and no origin. The app runs as soon as its page loads, and in Strict only
+after **Run** (maintainer decisions, 2026-12-07); it needs no Allow network
+switch, since the person chose the connector and its server chose the
+domains. A browser draws it in a frame whose `allow` attribute names exactly
+the declared permissions.
+
 Declared
 images are resolved under the version's provenance and written in as `data:`
 images: every image once, and a repeated reference only while the page's

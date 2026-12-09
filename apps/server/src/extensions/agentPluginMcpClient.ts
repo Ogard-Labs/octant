@@ -81,6 +81,7 @@ const MCP_APP_ADDRESS_MAX_BYTES = 4_096;
 const MCP_APP_DOMAINS_MAX = 32;
 const MCP_APP_DOMAIN_MAX_CHARS = 256;
 const MCP_APP_MIME_TYPE = "text/html;profile=mcp-app";
+const MCP_APPS_EXTENSION = "io.modelcontextprotocol/ui";
 const MCP_APP_PERMISSIONS: ReadonlyArray<McpAppPermission> = [
   "camera",
   "microphone",
@@ -258,7 +259,9 @@ async function initializeAndListTools(
     "initialize",
     {
       protocolVersion: "2025-03-26",
-      capabilities: {},
+      // Says this host draws a tool's app, so a server that offers one names
+      // it on the tool; it is read and drawn only under the thread's rules.
+      capabilities: { extensions: { [MCP_APPS_EXTENSION]: { mimeTypes: [MCP_APP_MIME_TYPE] } } },
       clientInfo: { name: "octant", version: "1.0.0" },
     },
     signal,

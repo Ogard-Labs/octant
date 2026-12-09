@@ -154,7 +154,7 @@ export function withWorkspaceFrameTheme(
     : { ...request, frameTheme: readWorkspaceFrameTheme(document.documentElement) };
 }
 
-function workspaceScheme(document: Document): "light" | "dark" {
+export function workspaceScheme(document: Document): "light" | "dark" {
   const mode = document.documentElement.dataset.octantThemeMode;
   if (mode === "light" || mode === "dark") return mode;
   const view = document.defaultView;

@@ -678,6 +678,26 @@ them keeps its Copy code button and links in reach rather than being heard as
 one. While a screen reader runs, every message shows its row. Each glyph is a
 44pt target.
 
+## Connector apps under tool rows
+
+A tool row whose step kept a connector app
+([Connectors: connector apps](connectors.md#connector-apps)) draws the app just
+below the row in Chat, Work and Code, wherever the row itself is drawn: a
+settled turn's folded calls and a quiet reply-detail level that hides the row
+start no app until the row shows, so opening a thread never starts every past
+turn's app. Such a row is never grouped into a run of reads and searches. A
+quiet line above the frame names the server and says the app is outside
+content ("App from weather · outside content"), and says when the call's
+input, result or both were too large to give the app. The app runs as soon as
+it opens; in Strict a note says it waits for **Run**, that its page may name
+no domain, and that a browser frame is not network-contained, and
+**Run** starts it. **Stop**, outside the frame, unloads it. The frame's height
+follows the page's own size messages within the running tier's bounds; a page
+that loads a second page or floods the window stops with a note. A host that
+cannot serve the app shows its reason as a quiet note. The view is loaded
+only when a row draws one. The desktop app does not draw apps yet and says to open
+the thread in a browser.
+
 ## Outside content on tool rows
 
 A Code, Chat, or Work tool row whose result was outside content carries an

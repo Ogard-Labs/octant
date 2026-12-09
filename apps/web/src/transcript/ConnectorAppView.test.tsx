@@ -1,0 +1,241 @@
+import { act, render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { describe, expect, it, vi } from "vitest";
+import type { ConnectorAppRunOutcome } from "@octant/contracts/connector-apps";
+import { CANVAS_DESIGN_BRIDGE_CHANNEL } from "@octant/contracts/canvas";
+import { RUNNING_DESIGN_MAX_HEIGHT } from "../canvas/blocks/designRunningFrame";
+import { TurnActivityRows } from "./TurnActivityRows";
+import type { TurnActivity } from "./turnActivity";
+import type { ConnectorAppTurn } from "./ConnectorAppView";
+
+const desktop = vi.hoisted(() => ({ on: false }));
+vi.mock("../canvas/blocks/designRunningFrame", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../canvas/blocks/designRunningFrame")>()),
+  runsInDesktopApp: () => desktop.on,
+}));
+
+const PAGE = "http://127.0.0.1:4000/api/canvas/design-page?ticket=abc";
+
+const activity: TurnActivity = {
+  reasoning: "",
+  rows: [
+    {
+      kind: "tool",
+      id: "call-app",
+      toolName: "mcp__weather__forecast",
+      state: "completed",
+      summary: "Forecast for Oslo.",
+      connectorApp: { pageDigest: "a".repeat(64) },
+    },
+  ],
+};
+
+function kept(
+  overrides: Partial<Extract<ConnectorAppRunOutcome, { kind: "ready" }>> = {},
+): Extract<ConnectorAppRunOutcome, { kind: "ready" }> {
+  return {
+    kind: "ready",
+    serverName: "Weather",
+    resourceUri: "ui://weather/forecast",
+    pageBytes: 1_024,
+    leftOut: [],
+    strict: false,
+    permissions: [],
+    hosts: [],
+    ...overrides,
+  };
+}
+
+type RunConnectorApp = NonNullable<NonNullable<ConnectorAppTurn["client"]>["runConnectorApp"]>;
+
+function turn(runConnectorApp: RunConnectorApp): ConnectorAppTurn {
+  return {
+    client: { runConnectorApp },
+    mode: "work",
+    threadId: "00000000-0000-4000-8000-000000000001",
+    turnId: "request-1",
+  };
+}
+
+/** A host that keeps one app and hands its page out when asked to run it. */
+function host(app: Extract<ConnectorAppRunOutcome, { kind: "ready" }>) {
+  return vi.fn<RunConnectorApp>(async (request) => (request.run ? { ...app, page: PAGE } : app));
+}
+
+async function appFrame(): Promise<HTMLIFrameElement> {
+  const region = await screen.findByRole("region", { name: "App from Weather" });
+  const frame = await vi.waitFor(() => {
+    const found = region.querySelector("iframe");
+    if (!(found instanceof HTMLIFrameElement)) throw new Error("No frame yet");
+    return found;
+  });
+  return frame;
+}
+
+describe("a connector call's app in the thread", () => {
+  it("the tool row draws the app under its call with Stop outside the frame", async () => {
+    const run = host(kept());
+    render(<TurnActivityRows activity={activity} connectorApps={turn(run)} running={false} />);
+
+    const frame = await appFrame();
+    const region = screen.getByRole("region", { name: "App from Weather" });
+    const row = document.querySelector('details[data-kind="tool"]');
+    if (row === null) throw new Error("No tool row");
+    // The app follows its call's row, outside the row's folded body.
+    expect(row.compareDocumentPosition(region) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(row.contains(region)).toBe(false);
+    expect(region).toHaveTextContent("App from Weather · outside content");
+
+    expect(frame.getAttribute("src")).toBe(PAGE);
+    expect(frame.getAttribute("sandbox")).toBe("allow-scripts allow-forms");
+    expect(frame.getAttribute("referrerpolicy")).toBe("no-referrer");
+    expect(run).toHaveBeenCalledWith(
+      expect.objectContaining({
+        mode: "work",
+        turnId: "request-1",
+        toolCallId: "call-app",
+        run: true,
+        platform: "web",
+      }),
+    );
+
+    const stop = screen.getByRole("button", { name: "Stop" });
+    expect(frame.contains(stop)).toBe(false);
+    expect(region.contains(stop)).toBe(true);
+    await userEvent.click(stop);
+    expect(region.querySelector("iframe")).toBeNull();
+    expect(screen.getByRole("button", { name: "Run" })).toBeTruthy();
+  });
+
+  it("an app in a closed fold asks for no ticket and starts nothing until the fold opens", async () => {
+    const run = host(kept());
+    const settled: TurnActivity = {
+      reasoning: "",
+      rows: [
+        { kind: "tool", id: "call-1", toolName: "Bash", state: "completed", summary: "exit 0" },
+        ...activity.rows,
+      ],
+    };
+    render(
+      <TurnActivityRows activity={settled} connectorApps={turn(run)} running={false} settled />,
+    );
+    const fold = screen.getByRole("button", { name: /^2 tool calls/ });
+    expect(fold).toHaveAttribute("aria-expanded", "false");
+    // The tool row stays in the page, so find-in-page still reaches its text.
+    expect(screen.getByText("Forecast for Oslo.")).toBeInTheDocument();
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+    expect(run).not.toHaveBeenCalled();
+    expect(document.querySelector("iframe")).toBeNull();
+
+    await userEvent.click(fold);
+    expect((await appFrame()).getAttribute("src")).toBe(PAGE);
+    expect(run).toHaveBeenCalledWith(expect.objectContaining({ toolCallId: "call-app" }));
+  });
+
+  it("the frame allows only the permissions the app declares", async () => {
+    const { unmount } = render(
+      <TurnActivityRows
+        activity={activity}
+        connectorApps={turn(host(kept({ permissions: ["camera", "clipboardWrite"] })))}
+        running={false}
+      />,
+    );
+    expect((await appFrame()).getAttribute("allow")).toBe("camera; clipboard-write");
+    unmount();
+
+    render(
+      <TurnActivityRows activity={activity} connectorApps={turn(host(kept()))} running={false} />,
+    );
+    expect((await appFrame()).hasAttribute("allow")).toBe(false);
+  });
+
+  it("an app waits for Run in Strict and runs on open otherwise", async () => {
+    const strict = host(kept({ strict: true }));
+    const { unmount } = render(
+      <TurnActivityRows activity={activity} connectorApps={turn(strict)} running={false} />,
+    );
+    const region = await screen.findByRole("region", { name: "App from Weather" });
+    expect(region).toHaveTextContent("Strict is on");
+    expect(region.querySelector("iframe")).toBeNull();
+    expect(strict).toHaveBeenCalledTimes(1);
+    expect(strict).toHaveBeenCalledWith(expect.objectContaining({ run: false }));
+
+    await userEvent.click(screen.getByRole("button", { name: "Run" }));
+    expect((await appFrame()).getAttribute("src")).toBe(PAGE);
+    expect(strict).toHaveBeenLastCalledWith(expect.objectContaining({ run: true }));
+    unmount();
+
+    const open = host(kept());
+    render(<TurnActivityRows activity={activity} connectorApps={turn(open)} running={false} />);
+    expect((await appFrame()).getAttribute("src")).toBe(PAGE);
+    expect(open).toHaveBeenCalledTimes(2);
+  });
+
+  it("says which part of the call the app was not given", async () => {
+    render(
+      <TurnActivityRows
+        activity={activity}
+        connectorApps={turn(host(kept({ leftOut: ["result"] })))}
+        running={false}
+      />,
+    );
+    expect(
+      await screen.findByText(
+        "The call's result was too large to keep, so the app does not have it.",
+      ),
+    ).toBeTruthy();
+  });
+
+  it("shows why an app the host no longer keeps cannot be drawn", async () => {
+    const run = vi.fn<RunConnectorApp>(async () => ({
+      kind: "unavailable",
+      reason: "That app is not kept in this thread.",
+    }));
+    render(<TurnActivityRows activity={activity} connectorApps={turn(run)} running={false} />);
+    expect(await screen.findByText("That app is not kept in this thread.")).toBeTruthy();
+    expect(document.querySelector("iframe")).toBeNull();
+  });
+
+  it("asks for no app in the desktop app, whose prototype host does not draw one yet", async () => {
+    desktop.on = true;
+    try {
+      const run = vi.fn<RunConnectorApp>();
+      render(<TurnActivityRows activity={activity} connectorApps={turn(run)} running={false} />);
+      expect(
+        await screen.findByText(
+          "Connector apps do not run in the desktop app yet. Open this thread in a browser.",
+        ),
+      ).toBeTruthy();
+      expect(run).not.toHaveBeenCalled();
+      expect(document.querySelector("iframe")).toBeNull();
+    } finally {
+      desktop.on = false;
+    }
+  });
+
+  it("sizes the frame only from its own page's bridge, within the running bounds", async () => {
+    render(
+      <TurnActivityRows activity={activity} connectorApps={turn(host(kept()))} running={false} />,
+    );
+    const frame = await appFrame();
+    const before = frame.style.height;
+    const size = (source: MessageEventSource | null) =>
+      act(() => {
+        window.dispatchEvent(
+          new MessageEvent("message", {
+            data: { channel: CANVAS_DESIGN_BRIDGE_CHANNEL, type: "size", height: 1_000_000 },
+            origin: "null",
+            source,
+          }),
+        );
+      });
+
+    size(window);
+    expect(frame.style.height).toBe(before);
+
+    size(frame.contentWindow);
+    expect(frame.style.height).toBe(`${String(RUNNING_DESIGN_MAX_HEIGHT)}px`);
+  });
+});

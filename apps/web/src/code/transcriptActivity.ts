@@ -122,6 +122,7 @@ function foldToolEvent(
     ...(outsideContent === undefined ? {} : { outsideContent }),
     ...(routine === undefined ? {} : { routine }),
     canvasPreview: event.canvasPreview ?? previous?.canvasPreview,
+    connectorApp: event.connectorApp ?? previous?.connectorApp,
     ...(durationMs === undefined
       ? {}
       : {
