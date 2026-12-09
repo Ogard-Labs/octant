@@ -381,7 +381,7 @@ export type RemoteDependencies = {
     | "serverAttachmentCleanup"
     | "serverConnection"
   > &
-  Pick<IntegrationsWiring, "agentMessageService" | "toolEgressRules"> &
+  Pick<IntegrationsWiring, "agentMessageService" | "githubAdmittedHosts" | "toolEgressRules"> &
   Pick<ComputerUseWiring, "webAssets"> &
   Pick<CodeWiring, "codeAttachments" | "codeProjectAccess" | "workAttachments"> &
   Pick<
@@ -2000,6 +2000,7 @@ export function wireRemote(deps: RemoteDependencies) {
             readProviderDefaults: () => persistence.readProviderDefaults(),
             readProviderCatalogs: () => persistence.readProviderCatalogs?.() ?? [],
             remoteUrl: remoteFetchUrl,
+            admittedGithubHosts: () => deps.githubAdmittedHosts.current(),
             code: deps.routeCodeService,
             steer: steerDelegatedTurn("code"),
           }),

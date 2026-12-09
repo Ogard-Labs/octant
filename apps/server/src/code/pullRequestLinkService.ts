@@ -32,6 +32,7 @@ import {
   type ProjectId,
   type PullRequestLinkId,
   type PullRequestSwitchKind,
+  GithubRepositoryHost,
 } from "@octant/contracts";
 import {
   applyPullRequestLinkEvent,
@@ -110,9 +111,14 @@ export interface LegacyPullRequestLinkSeed {
 
 export interface PullRequestLinkObservationInput {
   readonly projectId: ProjectId;
-  /** Observed canonical repository owner on github.com. */
+  /**
+   * The repository's host, resolved from the Project's remotes; absent means
+   * github.com. A link on another host never matches the observation.
+   */
+  readonly host?: string;
+  /** Observed canonical repository owner on the host. */
   readonly repositoryOwner: string;
-  /** Observed canonical repository name on github.com. */
+  /** Observed canonical repository name on the host. */
   readonly repositoryName: string;
   /**
    * Repository owner/name that was queried before GitHub followed a rename
@@ -167,6 +173,8 @@ export interface PullRequestLinkRecorder {
 
 export interface PullRequestLinkLookupQuery {
   readonly projectId: ProjectId;
+  /** The Project's host; absent means github.com. */
+  readonly host?: string;
   readonly repositoryOwner?: string;
   readonly repositoryName?: string;
   readonly number?: number;
@@ -380,6 +388,7 @@ export class PullRequestLinkService implements PullRequestLinkOwner {
     if (canonicalRepo !== undefined) {
       const byCanonical = resolvePullRequestLink(this.#state, {
         projectId: query.projectId,
+        ...(query.host === undefined ? {} : { host: query.host }),
         repositoryOwner: canonicalRepo.owner,
         repositoryName: canonicalRepo.name,
         number: query.number,
@@ -398,6 +407,7 @@ export class PullRequestLinkService implements PullRequestLinkOwner {
       if (
         link.status !== "active" ||
         String(link.projectId) !== String(query.projectId) ||
+        link.host !== (query.host ?? "github.com") ||
         link.number !== query.number
       ) {
         continue;
@@ -613,7 +623,7 @@ export class PullRequestLinkService implements PullRequestLinkOwner {
         linkId,
         projectId: normalized.projectId,
         threadIds: uniqueThreads(normalized.threadIds),
-        host: "github.com",
+        host: normalized.host,
         repositoryOwner: normalized.repositoryOwner,
         repositoryName: normalized.repositoryName,
         number: normalized.number,
@@ -869,7 +879,7 @@ export class PullRequestLinkService implements PullRequestLinkOwner {
         link.baseRepositoryNodeId !== undefined &&
         link.baseRepositoryNodeId !== normalized.baseRepositoryNodeId);
     const add = (link: PullRequestLinkRecord | undefined) => {
-      if (link === undefined || link.status !== "active") return;
+      if (link === undefined || link.status !== "active" || link.host !== normalized.host) return;
       // Never match or merge a link whose recorded pull-request or base-repository
       // node ID differs from the observed one (for example if an old repository
       // name was reused by a different repository with the same PR number).
@@ -902,6 +912,7 @@ export class PullRequestLinkService implements PullRequestLinkOwner {
       add(
         this.resolveLink({
           projectId: normalized.projectId,
+          host: normalized.host,
           repositoryOwner: owner,
           repositoryName: name,
           number: normalized.number,
@@ -936,7 +947,8 @@ export class PullRequestLinkService implements PullRequestLinkOwner {
   }
 
   #materializeMatchingLegacyLinks(normalized: NormalizedObservation, actor: EventActor): void {
-    if (this.#legacyLinks === undefined) return;
+    // Links recorded before the link journal existed are all on github.com.
+    if (this.#legacyLinks === undefined || normalized.host !== "github.com") return;
     const wantedKeys = new Set<string>([
       pullRequestDisplayLookupKey(
         normalized.projectId,
@@ -1102,6 +1114,7 @@ export class PullRequestLinkService implements PullRequestLinkOwner {
 
 interface NormalizedObservation {
   readonly projectId: ProjectId;
+  readonly host: GithubRepositoryHost;
   readonly repositoryOwner: GithubRepositoryOwner;
   readonly repositoryName: GithubRepositoryName;
   readonly lookupRepositoryOwner?: GithubRepositoryOwner;
@@ -1120,6 +1133,8 @@ function normalizeObservation(
   input: PullRequestLinkObservationInput,
 ): NormalizedObservation | undefined {
   if (!Number.isSafeInteger(input.number) || input.number <= 0) return undefined;
+  const host = input.host ?? "github.com";
+  if (!Schema.is(GithubRepositoryHost)(host)) return undefined;
   let repositoryOwner: GithubRepositoryOwner;
   let repositoryName: GithubRepositoryName;
   try {
@@ -1153,6 +1168,7 @@ function normalizeObservation(
       : undefined;
   return {
     projectId: input.projectId,
+    host,
     repositoryOwner,
     repositoryName,
     ...(lookupRepositoryOwner === undefined || lookupRepositoryName === undefined

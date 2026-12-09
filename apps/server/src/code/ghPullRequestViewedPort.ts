@@ -1,5 +1,7 @@
 import { MAX_PULL_REQUEST_VIEWED_FILES } from "@octant/contracts/pull-request-guide";
 import {
+  ghHostnameArguments,
+  ghRepositoryArguments,
   sanitizeGhEnvironment,
   validRepository,
   type GhCommandPort,
@@ -18,12 +20,6 @@ const MAX_FILE_PAGES = Math.ceil(MAX_PULL_REQUEST_VIEWED_FILES / FILES_PAGE);
 const FILES_QUERY = `query($owner:String!,$name:String!,$number:Int!,$after:String){repository(owner:$owner,name:$name){pullRequest(number:$number){id files(first:${FILES_PAGE},after:$after){pageInfo{hasNextPage endCursor} nodes{path viewerViewedState}}}}}`;
 const NODE_ID_QUERY =
   "query($owner:String!,$name:String!,$number:Int!){repository(owner:$owner,name:$name){pullRequest(number:$number){id headRefOid}}}";
-/**
- * Every call names github.com: a `GH_HOST` set for an Enterprise login
- * would otherwise send a github.com pull request's query, and its Viewed
- * mark, to a pull request of the same name there.
- */
-const GITHUB_HOST = ["--hostname", "github.com"] as const;
 const MARK_MUTATION =
   "mutation($id:ID!,$path:String!){markFileAsViewed(input:{pullRequestId:$id,path:$path}){clientMutationId}}";
 const UNMARK_MUTATION =
@@ -60,6 +56,7 @@ export class GhPullRequestViewedPort implements ForgePullRequestViewedPort {
   }
 
   async read(request: ForgeViewedPullRequest, signal: AbortSignal): Promise<ForgeViewedRead> {
+    const { host } = request;
     if (!validRepository(`${request.owner}/${request.name}`)) return { status: "unavailable" };
     const files: Array<{ readonly path: string; readonly state: ForgeViewedState }> = [];
     let found = false;
@@ -69,7 +66,6 @@ export class GhPullRequestViewedPort implements ForgePullRequestViewedPort {
         [
           "api",
           "graphql",
-          ...GITHUB_HOST,
           "-f",
           `owner=${request.owner}`,
           "-f",
@@ -79,6 +75,7 @@ export class GhPullRequestViewedPort implements ForgePullRequestViewedPort {
           ...(after === undefined ? [] : ["-f", `after=${after}`]),
           "-f",
           `query=${FILES_QUERY}`,
+          ...ghHostnameArguments(host),
         ],
         signal,
       );
@@ -120,12 +117,12 @@ export class GhPullRequestViewedPort implements ForgePullRequestViewedPort {
     },
     signal: AbortSignal,
   ): Promise<ForgeViewedWrite> {
+    const { host } = request;
     if (!validRepository(`${request.owner}/${request.name}`)) return { status: "unavailable" };
     const lookup = await this.#run(
       [
         "api",
         "graphql",
-        ...GITHUB_HOST,
         "-f",
         `owner=${request.owner}`,
         "-f",
@@ -136,6 +133,7 @@ export class GhPullRequestViewedPort implements ForgePullRequestViewedPort {
         `query=${NODE_ID_QUERY}`,
         "--jq",
         '.data.repository.pullRequest | "\\(.id) \\(.headRefOid)"',
+        ...ghHostnameArguments(host),
       ],
       signal,
     );
@@ -149,13 +147,13 @@ export class GhPullRequestViewedPort implements ForgePullRequestViewedPort {
       [
         "api",
         "graphql",
-        ...GITHUB_HOST,
         "-f",
         `id=${nodeId}`,
         "-f",
         `path=${request.path}`,
         "-f",
         `query=${request.viewed ? MARK_MUTATION : UNMARK_MUTATION}`,
+        ...ghHostnameArguments(host),
       ],
       signal,
     );

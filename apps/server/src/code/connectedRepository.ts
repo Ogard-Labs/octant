@@ -4,7 +4,10 @@ import { parseGithubRemote } from "@octant/domain/github-remote-identity";
 /**
  * Parse every observed Git remote into its unique GitHub repository identities,
  * failing closed (`undefined`) if any remote is credentialed, non-GitHub,
- * malformed, or has mismatched fetch/push identities.
+ * malformed, or has mismatched fetch/push identities. A remote connects on a
+ * recognised GitHub host or on one of `admittedHosts` (see
+ * `GithubAdmittedHosts`); the same owner and name on two hosts are two
+ * repositories.
  */
 export function parseConnectedGitHubRemotes(
   remotes: ReadonlyArray<{
@@ -13,11 +16,12 @@ export function parseConnectedGitHubRemotes(
     readonly pushUrl: string;
     readonly credentialed?: boolean;
   }>,
+  admittedHosts?: ReadonlySet<string>,
 ): ReadonlyArray<ConnectedGitHubRepository> | undefined {
   const candidates: ConnectedGitHubRepository[] = [];
   for (const remote of remotes) {
-    const fetch = parseGitHubRemote(remote.fetchUrl);
-    const push = parseGitHubRemote(remote.pushUrl);
+    const fetch = parseGitHubRemote(remote.fetchUrl, admittedHosts);
+    const push = parseGitHubRemote(remote.pushUrl, admittedHosts);
     if (
       remote.credentialed === true ||
       fetch === undefined ||
@@ -46,17 +50,25 @@ export function resolveConnectedGitHubRepository(
     readonly pushUrl: string;
     readonly credentialed?: boolean;
   }>,
+  admittedHosts?: ReadonlySet<string>,
 ): ConnectedGitHubRepository | undefined {
-  const identities = parseConnectedGitHubRemotes(remotes);
+  const identities = parseConnectedGitHubRemotes(remotes, admittedHosts);
   return identities !== undefined && identities.length === 1 ? identities[0] : undefined;
 }
 
 type ParsedIdentity = ConnectedGitHubRepository;
 
-function parseGitHubRemote(value: string): ConnectedGitHubRepository | undefined {
-  const parsed = parseGithubRemote(value);
+function parseGitHubRemote(
+  value: string,
+  admittedHosts: ReadonlySet<string> | undefined,
+): ConnectedGitHubRepository | undefined {
+  const parsed = parseGithubRemote(value, admittedHosts);
   return parsed.status === "resolved"
-    ? { host: "github.com", owner: parsed.identity.owner, repository: parsed.identity.name }
+    ? {
+        host: parsed.identity.host,
+        owner: parsed.identity.owner,
+        repository: parsed.identity.name,
+      }
     : undefined;
 }
 

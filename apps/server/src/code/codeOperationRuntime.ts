@@ -1134,6 +1134,10 @@ export interface CodeOperationRuntimeOptions {
    * built without the resolver keeps every protection.
    */
   readonly resolveStrict?: (threadId: CodeThreadId) => boolean;
+  /** The GitHub host a Project's repository lives on; github.com when absent. */
+  readonly repositoryHost?: (projectId: CodeThread["projectId"]) => string;
+  /** Enterprise hosts the person's `gh` is signed in to. */
+  readonly admittedGithubHosts?: () => ReadonlySet<string>;
   /**
    * Octant Shield, which answers a provider's approval prompts before the
    * person is asked when it is the thread's reviewer at Auto. Absent, or
@@ -1813,6 +1817,10 @@ export function createCodeOperationRuntime(
   const readRuntimeWorks = options.persistence.readCodeRuntimeWorks;
   const service = new CodeOperationService({
     authority: authorityForTurn,
+    ...(options.repositoryHost === undefined ? {} : { repositoryHost: options.repositoryHost }),
+    ...(options.admittedGithubHosts === undefined
+      ? {}
+      : { admittedGithubHosts: options.admittedGithubHosts }),
     ...(options.projectHooksBeforeCommit === undefined
       ? {}
       : { projectHooksBeforeCommit: options.projectHooksBeforeCommit }),

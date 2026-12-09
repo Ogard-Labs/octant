@@ -138,16 +138,24 @@ export interface PullRequestSwitchLimits {
 
 export interface PullRequestSwitchAuthority {
   /**
-   * Whether GitHub access is revoked on this host. Local state only, so a
-   * thread's waits can say they are held before a pass finds out.
+   * Whether GitHub access is revoked on this host, everywhere or on the given
+   * forge host alone. Local state only, so a thread's waits can say they are
+   * held before a pass finds out.
    */
-  connectionRevoked(): boolean;
+  connectionRevoked(host?: string): boolean;
+  /**
+   * The Project's repository host, resolved from its remotes; github.com
+   * when the Project has not been resolved yet.
+   */
+  repositoryHost?(projectId: CodeProjectPullRequestSwitchTarget["projectId"]): string;
   authorizePullRequest(
     windowId: WindowId,
     target: CodeProjectPullRequestSwitchTarget,
   ): Promise<
     | {
         readonly status: "authorized";
+        /** The Project's repository host, resolved from its remotes. */
+        readonly host: string;
         readonly linkedThreadIds: ReadonlyArray<string>;
         readonly canonicalTarget?: CodeProjectPullRequestSwitchTarget;
         readonly pullRequestNodeId?: string;
@@ -168,7 +176,7 @@ export interface PullRequestSwitchAuthority {
 
 export interface PullRequestSwitchForge {
   readAutoMergeSettings(
-    request: Pick<ForgePullRequestSwitchRequest, "owner" | "name">,
+    request: Pick<ForgePullRequestSwitchRequest, "host" | "owner" | "name">,
     signal: AbortSignal,
   ): Promise<ForgeAutoMergeSettings>;
   enableAutoMerge(
@@ -302,6 +310,15 @@ export class CodeProjectPullRequestSwitchService
   readonly #onWaitResumed: (() => void) | undefined;
   #ticking = false;
   readonly #limits: () => PullRequestSwitchLimits;
+
+  #forgeRequest(target: CodeProjectPullRequestSwitchTarget): ForgePullRequestSwitchRequest {
+    return {
+      host: this.#authority.repositoryHost?.(target.projectId) ?? "github.com",
+      owner: target.repositoryOwner,
+      name: target.repositoryName,
+      number: target.number,
+    };
+  }
 
   constructor(options: {
     readonly localWindows?: () => ReadonlyArray<WindowId>;
@@ -444,7 +461,7 @@ export class CodeProjectPullRequestSwitchService
     const resolved = this.#resolveIdentity(authority.canonicalTarget ?? command.target);
     const canonicalTarget = resolved.target;
     const expectedPullRequestNodeId = resolved.pullRequestNodeId ?? authority.pullRequestNodeId;
-    const request = forgeRequest(canonicalTarget);
+    const request = this.#forgeRequest(canonicalTarget);
     if (command.kind === "disable") {
       const result = await this.#forge.disableAutoMerge(request, signal);
       if (result.status !== "disabled") return switchFailure(result);
@@ -616,10 +633,14 @@ export class CodeProjectPullRequestSwitchService
       this.#resumeWaits(resolved.key, input.windowId);
       return this.#watchingOutcome(canonicalTarget, true);
     }
-    const observation = await this.#forge.observe(forgeRequest(canonicalTarget), input.signal, {
-      failures: false,
-      activity: true,
-    });
+    const observation = await this.#forge.observe(
+      this.#forgeRequest(canonicalTarget),
+      input.signal,
+      {
+        failures: false,
+        activity: true,
+      },
+    );
     if (observation.status !== "observed" || observation.activity === undefined) {
       return { status: "unavailable", reason: "unavailable" };
     }
@@ -699,7 +720,7 @@ export class CodeProjectPullRequestSwitchService
     const own = await this.#threadPullRequest(input.windowId, input.threadId);
     if (own.status !== "resolved") return own;
     const result = await this.#forge.readCiLogs(
-      forgeRequest(own.target),
+      this.#forgeRequest(own.target),
       {
         ...(input.check === undefined ? {} : { check: input.check }),
         ...(own.pullRequestNodeId === undefined
@@ -731,7 +752,7 @@ export class CodeProjectPullRequestSwitchService
   ): Promise<PullRequestCiRerunOutcome> {
     const own = await this.#threadPullRequest(input.windowId, input.threadId);
     if (own.status !== "resolved") return own;
-    const request = forgeRequest(own.target);
+    const request = this.#forgeRequest(own.target);
     const plan = await this.#forge.planCiRerun(
       request,
       {
@@ -835,10 +856,12 @@ export class CodeProjectPullRequestSwitchService
   threadWaits(threadId: CodeThreadId): ReadonlyArray<CodeThreadPullRequestWait> {
     this.#canonicalizeFolds(holdsThreadWait);
     const limits = this.#limits();
-    const revoked = this.#authority.connectionRevoked();
     const waits: CodeThreadPullRequestWait[] = [];
     for (const [key, fold] of this.#folds) {
       const { autoFix, watch } = fold;
+      const revoked = this.#authority.connectionRevoked(
+        this.#authority.repositoryHost?.(fold.target.projectId),
+      );
       const vouched = this.#vouchingWindows.has(key);
       // An unvouched wait says how to resume it, so a failed pass adds nothing.
       const ordinary = (kind: "autoFix" | "watch") =>
@@ -1045,7 +1068,7 @@ export class CodeProjectPullRequestSwitchService
       let forgeDisabled = false;
       try {
         const result = await this.#forge.disableAutoMerge(
-          forgeRequest(activeTarget),
+          this.#forgeRequest(activeTarget),
           input.signal ?? new AbortController().signal,
         );
         forgeDisabled = result.status === "disabled";
@@ -1304,7 +1327,7 @@ export class CodeProjectPullRequestSwitchService
         if (!failures && !mayAct.watch) continue;
         const queryTarget = mayAct.canonicalTarget ?? resolved.target;
         const expectedPullRequestNodeId = resolved.pullRequestNodeId ?? mayAct.pullRequestNodeId;
-        const observation = await this.#forge.observe(forgeRequest(queryTarget), signal, {
+        const observation = await this.#forge.observe(this.#forgeRequest(queryTarget), signal, {
           failures,
           activity: mayAct.watch,
           ...(mayAct.autoFix && current.autoFix.status === "on" && current.autoFix.babysit
@@ -2360,10 +2383,6 @@ function wakeSignature(
     .map((failure) => `${failure.kind}:${failure.key}`)
     .sort()
     .join("\n");
-}
-
-function forgeRequest(target: CodeProjectPullRequestSwitchTarget): ForgePullRequestSwitchRequest {
-  return { owner: target.repositoryOwner, name: target.repositoryName, number: target.number };
 }
 
 function localActor(kind: "local-user" | "system"): EventActor {

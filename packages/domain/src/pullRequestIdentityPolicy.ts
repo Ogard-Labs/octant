@@ -18,7 +18,8 @@ export interface PullRequestLinkRecord {
   readonly projectId: ProjectId;
   readonly status: "active" | "merged-into";
   readonly mergedIntoLinkId?: PullRequestLinkId;
-  readonly host: "github.com";
+  /** github.com or the GitHub Enterprise host the link was made on, with its port. */
+  readonly host: string;
   readonly repositoryOwner: string;
   readonly repositoryName: string;
   readonly number: number;
@@ -297,14 +298,18 @@ export function resolvePullRequestLink(
     readonly number?: number;
     readonly pullRequestNodeId?: string;
     readonly baseRepositoryNodeId?: string;
+    /** The Project's host; absent means github.com. A link on another host never matches. */
+    readonly host?: string;
   },
 ): PullRequestLinkRecord | undefined {
   const projectKey = String(query.projectId);
+  const host = query.host ?? "github.com";
   if (query.pullRequestNodeId !== undefined) {
     for (const link of state.byId.values()) {
       if (
         link.status === "active" &&
         String(link.projectId) === projectKey &&
+        link.host === host &&
         link.pullRequestNodeId === query.pullRequestNodeId &&
         forgeIdCompatible(link, query.pullRequestNodeId, query.baseRepositoryNodeId)
       ) {
@@ -328,6 +333,7 @@ export function resolvePullRequestLink(
   for (const link of state.byId.values()) {
     if (
       link.status === "active" &&
+      link.host === host &&
       pullRequestDisplayLookupKey(
         link.projectId,
         link.repositoryOwner,
@@ -346,6 +352,7 @@ export function resolvePullRequestLink(
     if (
       canonical !== undefined &&
       canonical.status === "active" &&
+      canonical.host === host &&
       String(canonical.projectId) === projectKey &&
       forgeIdCompatible(canonical, query.pullRequestNodeId, query.baseRepositoryNodeId)
     ) {

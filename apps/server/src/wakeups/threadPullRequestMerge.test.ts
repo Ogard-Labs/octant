@@ -100,6 +100,7 @@ describe("reading a named pull request for a scheduled continuation", () => {
       signal: () => abort.signal,
     });
     expect(await observer.resolveRepository("code", thread.id)).toEqual({
+      host: "github.com",
       owner: "octant",
       name: "one",
     });
@@ -119,6 +120,76 @@ describe("reading a named pull request for a scheduled continuation", () => {
     expect(await observer.readPullRequest("code", thread.id, "octant/one", 12)).toMatchObject({
       status: "refused",
     });
+  });
+
+  it("wakes a thread when its Enterprise pull request merges, reading it on the repository's host", async () => {
+    const codeProject = decodeProject({
+      ...project,
+      type: "code",
+      codeAccessPersistence: "current-session",
+    });
+    const code = decodeCodeThread({
+      id: thread.id,
+      projectId: thread.projectId,
+      bindingRevisionId: thread.bindingRevisionId,
+      repositoryId: `repo_${"a".repeat(64)}`,
+      checkoutId: "20000000-0000-4000-8000-000000000005",
+      title: "Audit",
+      lifecycle: "active",
+      providerInstanceId: thread.providerInstanceId,
+      modelId: "test",
+      executionPolicy: "approval-gated",
+      permissionPersistence: "current-session",
+      deliveryTarget: {
+        branchIntent: "feature/audit",
+        remoteName: "origin",
+        proposedBaseRepository: "octant/one",
+        proposedBaseBranch: "main",
+        outcomeKind: "opened-pr",
+        confirmedAt: now,
+      },
+      version: 1,
+      createdAt: now,
+      updatedAt: now,
+    });
+    const read = vi.fn<IntegrationPullRequestMergeSource["read"]>(async () => ({
+      status: "merged",
+      pullRequestId: "PR_E",
+      baseBranch: "main",
+      mergeCommit: "b".repeat(40),
+    }));
+    const source: IntegrationPullRequestMergeSource = { read };
+    const observer = createThreadPullRequestMergeObserver({
+      enabled: () => true,
+      folderIdentity: () => "1:123",
+      checkoutRoot: async () => "/worktree",
+      readCode: () => code,
+      readProject: () => codeProject,
+      readWork: () => undefined,
+      remotes: async () => [
+        {
+          name: "origin",
+          fetchUrl: "git@code.example.com:octant/one.git",
+          pushUrl: "git@code.example.com:octant/one.git",
+        },
+      ],
+      admittedHosts: () => new Set(["code.example.com"]),
+      source: () => source,
+      signal: () => new AbortController().signal,
+    });
+
+    expect(await observer.readPullRequest("code", thread.id, "octant/one", 12)).toMatchObject({
+      status: "merged",
+      pullRequestId: "PR_E",
+    });
+    expect(read).toHaveBeenCalledWith(
+      expect.objectContaining({
+        host: "code.example.com",
+        owner: "octant",
+        name: "one",
+        number: 12,
+      }),
+    );
   });
 
   it("reads the requesting Project’s repository and discards a response if access changed during the read", async () => {

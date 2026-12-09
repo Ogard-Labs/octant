@@ -192,7 +192,11 @@ function fixture(
           options.authorize ??
           (async () =>
             authority === "authorized"
-              ? { status: "authorized", linkedThreadIds: options.linked ?? [String(threadId)] }
+              ? {
+                  status: "authorized",
+                  host: "github.com",
+                  linkedThreadIds: options.linked ?? [String(threadId)],
+                }
               : { status: authority }),
         linkedPullRequests: async () => options.threadPullRequests ?? [target],
         connectionRevoked: () => authority === "disconnected",
@@ -320,7 +324,11 @@ describe("Babysit from a Code thread", () => {
       localWindows: () => [stale, windowId],
       authorize: async (id) => {
         if (String(id) === String(stale)) throw new Error("window closed");
-        return { status: "authorized", linkedThreadIds: linked ? [String(threadId)] : [] };
+        return {
+          status: "authorized",
+          host: "github.com",
+          linkedThreadIds: linked ? [String(threadId)] : [],
+        };
       },
     });
     await f.service.setAutoFix(
@@ -813,7 +821,14 @@ describe("Merge when ready", () => {
     );
     expect(outcome.status).toBe("applied");
     expect(f.forge.enableAutoMerge).toHaveBeenCalledWith(
-      { owner: "octant", name: "octant", number: 12, method: "merge", headSha: "a1" },
+      {
+        host: "github.com",
+        owner: "octant",
+        name: "octant",
+        number: 12,
+        method: "merge",
+        headSha: "a1",
+      },
       signal,
     );
     const [event] = f.recorded(MERGE_WHEN_READY);
@@ -1830,6 +1845,7 @@ describe("CI logs and reruns for the thread's own pull request", () => {
     const f = fixture({
       authorize: async () => ({
         status: "authorized",
+        host: "github.com",
         linkedThreadIds: [String(threadId)],
         pullRequestNodeId: "PR_linked",
       }),

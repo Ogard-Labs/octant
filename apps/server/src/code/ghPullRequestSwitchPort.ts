@@ -8,6 +8,8 @@ import {
 } from "@octant/contracts";
 import type { CoordinatorDoneWhenPullRequestFact } from "@octant/domain";
 import {
+  ghHostnameArguments,
+  ghRepositoryArguments,
   sanitizeGhEnvironment,
   validRepository,
   type GhCommandPort,
@@ -102,12 +104,16 @@ export class GhPullRequestSwitchPort implements ForgePullRequestSwitchPort {
   }
 
   async readAutoMergeSettings(
-    request: Pick<ForgePullRequestSwitchRequest, "owner" | "name">,
+    request: Pick<ForgePullRequestSwitchRequest, "host" | "owner" | "name">,
     signal: AbortSignal,
   ): Promise<ForgeAutoMergeSettings> {
+    const { host } = request;
     const repository = `${request.owner}/${request.name}`;
     if (!validRepository(repository)) return { status: "unavailable", reason: "unavailable" };
-    const result = await this.#run(["api", `repos/${repository}`], signal);
+    const result = await this.#run(
+      ["api", `repos/${repository}`, ...ghHostnameArguments(host)],
+      signal,
+    );
     if (result === undefined) return { status: "unavailable", reason: "disconnected" };
     if (result.exitCode !== 0) {
       const failure = classifyFailure(result);
@@ -146,6 +152,7 @@ export class GhPullRequestSwitchPort implements ForgePullRequestSwitchPort {
     },
     signal: AbortSignal,
   ): Promise<ForgeAutoMergeResult> {
+    const { host } = request;
     const repository = `${request.owner}/${request.name}`;
     if (!validRepository(repository) || !validNumber(request.number)) {
       return { status: "refused", reason: "failed" };
@@ -156,8 +163,7 @@ export class GhPullRequestSwitchPort implements ForgePullRequestSwitchPort {
           "pr",
           "view",
           String(request.number),
-          "--repo",
-          repository,
+          ...ghRepositoryArguments(host, repository),
           "--json",
           "id,headRefOid,state",
         ],
@@ -186,8 +192,7 @@ export class GhPullRequestSwitchPort implements ForgePullRequestSwitchPort {
         "pr",
         "merge",
         String(request.number),
-        "--repo",
-        repository,
+        ...ghRepositoryArguments(host, repository),
         "--auto",
         `--${request.method}`,
         "--match-head-commit",
@@ -204,12 +209,19 @@ export class GhPullRequestSwitchPort implements ForgePullRequestSwitchPort {
     request: ForgePullRequestSwitchRequest,
     signal: AbortSignal,
   ): Promise<ForgeAutoMergeResult> {
+    const { host } = request;
     const repository = `${request.owner}/${request.name}`;
     if (!validRepository(repository) || !validNumber(request.number)) {
       return { status: "refused", reason: "failed" };
     }
     const result = await this.#run(
-      ["pr", "merge", String(request.number), "--repo", repository, "--disable-auto"],
+      [
+        "pr",
+        "merge",
+        String(request.number),
+        ...ghRepositoryArguments(host, repository),
+        "--disable-auto",
+      ],
       signal,
     );
     if (result === undefined) return { status: "unavailable", reason: "disconnected" };
@@ -228,6 +240,7 @@ export class GhPullRequestSwitchPort implements ForgePullRequestSwitchPort {
     signal: AbortSignal,
     reads: ForgePullRequestSwitchReads = { failures: true, activity: false },
   ): Promise<ForgePullRequestSwitchObservation> {
+    const { host } = request;
     const repository = `${request.owner}/${request.name}`;
     if (!validRepository(repository) || !validNumber(request.number)) {
       return { status: "unavailable" };
@@ -239,8 +252,7 @@ export class GhPullRequestSwitchPort implements ForgePullRequestSwitchPort {
       "pr",
       "view",
       String(request.number),
-      "--repo",
-      repository,
+      ...ghRepositoryArguments(host, repository),
       "--json",
       fields,
     ];
@@ -311,7 +323,7 @@ export class GhPullRequestSwitchPort implements ForgePullRequestSwitchPort {
     for (const check of checks.failed) {
       const log =
         logged < MAX_LOGGED_CHECKS && check.jobId !== undefined
-          ? await this.#failedJobLog(repository, check.jobId, signal)
+          ? await this.#failedJobLog(host, repository, check.jobId, signal)
           : undefined;
       if (log !== undefined) logged += 1;
       failures.push({
@@ -438,6 +450,7 @@ export class GhPullRequestSwitchPort implements ForgePullRequestSwitchPort {
     request: ForgePullRequestSwitchRequest,
     signal: AbortSignal,
   ): Promise<ForgePullRequestMergeRead> {
+    const { host } = request;
     const repository = `${request.owner}/${request.name}`;
     const unavailable = { status: "unavailable" } as const;
     if (!validRepository(repository) || !validNumber(request.number)) return unavailable;
@@ -446,8 +459,7 @@ export class GhPullRequestSwitchPort implements ForgePullRequestSwitchPort {
         "pr",
         "view",
         String(request.number),
-        "--repo",
-        `github.com/${repository}`,
+        ...ghRepositoryArguments(host, repository),
         "--json",
         "number,url,id,state,baseRefName,mergeCommit",
       ],
@@ -460,7 +472,7 @@ export class GhPullRequestSwitchPort implements ForgePullRequestSwitchPort {
       pr.number !== request.number ||
       typeof pr.url !== "string" ||
       pr.url.toLowerCase() !==
-        `https://github.com/${repository.toLowerCase()}/pull/${request.number}` ||
+        `https://${host}/${repository.toLowerCase()}/pull/${request.number}` ||
       typeof pr.id !== "string" ||
       !/^[A-Za-z0-9+/=_-]{1,128}$/.test(pr.id) ||
       typeof pr.baseRefName !== "string" ||
@@ -491,6 +503,7 @@ export class GhPullRequestSwitchPort implements ForgePullRequestSwitchPort {
     options: { readonly requiredChecks: boolean },
     signal: AbortSignal,
   ): Promise<CoordinatorDoneWhenPullRequestFact> {
+    const { host } = request;
     const repository = `${request.owner}/${request.name}`;
     if (!validRepository(repository) || !validNumber(request.number)) {
       return { status: "unavailable" };
@@ -500,8 +513,7 @@ export class GhPullRequestSwitchPort implements ForgePullRequestSwitchPort {
         "pr",
         "view",
         String(request.number),
-        "--repo",
-        repository,
+        ...ghRepositoryArguments(host, repository),
         "--json",
         options.requiredChecks ? "state,baseRefName,mergeStateStatus" : "state",
       ],
@@ -548,13 +560,13 @@ export class GhPullRequestSwitchPort implements ForgePullRequestSwitchPort {
     mergeStateStatus: string | undefined,
     signal: AbortSignal,
   ): Promise<"green" | "pending" | "failing" | "unavailable"> {
+    const { host } = request;
     const result = await this.#run(
       [
         "pr",
         "checks",
         String(request.number),
-        "--repo",
-        repository,
+        ...ghRepositoryArguments(host, repository),
         "--required",
         "--json",
         "name,bucket",
@@ -582,11 +594,12 @@ export class GhPullRequestSwitchPort implements ForgePullRequestSwitchPort {
       if (pending) return "pending";
     }
     if (mergeStateStatus === "CLEAN") return "green";
-    const required = await this.#baseBranchRequiredChecks(repository, baseBranch, signal);
+    const required = await this.#baseBranchRequiredChecks(host, repository, baseBranch, signal);
     if (required.status !== "ready") return "unavailable";
     if (required.checks.length === 0) return "green";
 
     const rollups = await this.#pullRequestCommitRollups(
+      host,
       request.owner,
       request.name,
       request.number,
@@ -607,6 +620,7 @@ export class GhPullRequestSwitchPort implements ForgePullRequestSwitchPort {
    * either endpoint cannot be read or any page/entry cannot be decoded.
    */
   async #baseBranchRequiredChecks(
+    host: string,
     repository: string,
     baseBranch: string | undefined,
     signal: AbortSignal,
@@ -632,7 +646,7 @@ export class GhPullRequestSwitchPort implements ForgePullRequestSwitchPort {
     };
 
     const branchResult = await this.#run(
-      ["api", `repos/${repository}/branches/${encodedBranch}`],
+      ["api", `repos/${repository}/branches/${encodedBranch}`, ...ghHostnameArguments(host)],
       signal,
     );
     if (branchResult === undefined || branchResult.exitCode !== 0) return { status: "unknown" };
@@ -670,7 +684,13 @@ export class GhPullRequestSwitchPort implements ForgePullRequestSwitchPort {
     }
 
     const rulesResult = await this.#run(
-      ["api", "--paginate", "--slurp", `repos/${repository}/rules/branches/${encodedBranch}`],
+      [
+        "api",
+        "--paginate",
+        "--slurp",
+        `repos/${repository}/rules/branches/${encodedBranch}`,
+        ...ghHostnameArguments(host),
+      ],
       signal,
     );
     if (rulesResult === undefined || rulesResult.exitCode !== 0) return { status: "unknown" };
@@ -706,6 +726,7 @@ export class GhPullRequestSwitchPort implements ForgePullRequestSwitchPort {
    * with full GitHub App identity (`checkSuite.app.databaseId`).
    */
   async #pullRequestCommitRollups(
+    host: string,
     owner: string,
     name: string,
     number: number,
@@ -730,6 +751,7 @@ export class GhPullRequestSwitchPort implements ForgePullRequestSwitchPort {
         `number=${String(number)}`,
         "-f",
         `query=${PR_COMMIT_ROLLUPS_QUERY}`,
+        ...ghHostnameArguments(host),
       ],
       signal,
     );
@@ -747,6 +769,7 @@ export class GhPullRequestSwitchPort implements ForgePullRequestSwitchPort {
     if (headCommit === undefined) return { status: "unavailable" };
 
     const headChecks = await this.#collectCommitRollupChecks(
+      host,
       owner,
       name,
       number,
@@ -761,6 +784,7 @@ export class GhPullRequestSwitchPort implements ForgePullRequestSwitchPort {
     }
     if (!isRecord(pr.potentialMergeCommit)) return { status: "unavailable" };
     const testMergeChecks = await this.#collectCommitRollupChecks(
+      host,
       owner,
       name,
       number,
@@ -773,6 +797,7 @@ export class GhPullRequestSwitchPort implements ForgePullRequestSwitchPort {
   }
 
   async #collectCommitRollupChecks(
+    host: string,
     owner: string,
     name: string,
     number: number,
@@ -808,6 +833,7 @@ export class GhPullRequestSwitchPort implements ForgePullRequestSwitchPort {
           `cursor=${cursor}`,
           "-f",
           `query=${target === "head" ? PR_HEAD_ROLLUP_PAGE_QUERY : PR_MERGE_ROLLUP_PAGE_QUERY}`,
+          ...ghHostnameArguments(host),
         ],
         signal,
       );
@@ -850,13 +876,13 @@ export class GhPullRequestSwitchPort implements ForgePullRequestSwitchPort {
       }
     | undefined
   > {
+    const { host } = request;
     const result = await this.#run(
       [
         "pr",
         "checks",
         String(request.number),
-        "--repo",
-        `${request.owner}/${request.name}`,
+        ...ghRepositoryArguments(host, `${request.owner}/${request.name}`),
         ...(scope === "all" ? [] : ["--required"]),
         "--json",
         "name,bucket,link",
@@ -866,6 +892,7 @@ export class GhPullRequestSwitchPort implements ForgePullRequestSwitchPort {
     if (result === undefined) return undefined;
     if (lacksChecksJson(result)) {
       const rollups = await this.#pullRequestCommitRollups(
+        host,
         request.owner,
         request.name,
         request.number,
@@ -934,11 +961,13 @@ export class GhPullRequestSwitchPort implements ForgePullRequestSwitchPort {
     head: string,
     signal: AbortSignal,
   ): Promise<string | undefined> {
+    const { host } = request;
     if (!branch || branch.includes("..") || !/^[0-9a-f]{40}$/i.test(head)) return;
     const rules = await this.#run(
       [
         "api",
         `repos/${request.owner}/${request.name}/rules/branches/${encodeURIComponent(branch)}`,
+        ...ghHostnameArguments(host),
       ],
       signal,
     );
@@ -976,6 +1005,7 @@ export class GhPullRequestSwitchPort implements ForgePullRequestSwitchPort {
         "-f",
         `head=${head}`,
         ...wanted.flatMap((name) => ["-f", `env[]=${name}`]),
+        ...ghHostnameArguments(host),
       ],
       signal,
     );
@@ -1003,6 +1033,7 @@ export class GhPullRequestSwitchPort implements ForgePullRequestSwitchPort {
     signal: AbortSignal,
     verifyComplete: boolean,
   ): Promise<ReadonlyArray<ForgeAutoFixFailureDetail> | undefined> {
+    const { host } = request;
     const threads: ForgeAutoFixFailureDetail[] = [];
     let outsideThread: ForgeAutoFixFailureDetail | undefined;
     let after: string | undefined;
@@ -1023,6 +1054,7 @@ export class GhPullRequestSwitchPort implements ForgePullRequestSwitchPort {
           "-F",
           `number=${request.number}`,
           ...(after === undefined ? [] : ["-f", `after=${after}`]),
+          ...ghHostnameArguments(host),
         ],
         signal,
       );
@@ -1085,6 +1117,7 @@ export class GhPullRequestSwitchPort implements ForgePullRequestSwitchPort {
       >
     | undefined
   > {
+    const { host } = request;
     const result = await this.#run(
       [
         "api",
@@ -1097,6 +1130,7 @@ export class GhPullRequestSwitchPort implements ForgePullRequestSwitchPort {
         `name=${request.name}`,
         "-F",
         `number=${request.number}`,
+        ...ghHostnameArguments(host),
       ],
       signal,
     );
@@ -1163,6 +1197,7 @@ export class GhPullRequestSwitchPort implements ForgePullRequestSwitchPort {
     request: ForgePullRequestSwitchRequest,
     signal: AbortSignal,
   ): Promise<Record<string, unknown> | undefined> {
+    const { host } = request;
     const result = await this.#run(
       [
         "api",
@@ -1177,6 +1212,7 @@ export class GhPullRequestSwitchPort implements ForgePullRequestSwitchPort {
         `number=${request.number}`,
         "--jq",
         DISCUSSION_FILTER,
+        ...ghHostnameArguments(host),
       ],
       signal,
     );
@@ -1200,6 +1236,7 @@ export class GhPullRequestSwitchPort implements ForgePullRequestSwitchPort {
     },
     signal: AbortSignal,
   ): Promise<ForgeCiLogsResult> {
+    const { host } = request;
     const repository = `${request.owner}/${request.name}`;
     if (!validRepository(repository) || !validNumber(request.number)) {
       return { status: "unavailable" };
@@ -1253,7 +1290,7 @@ export class GhPullRequestSwitchPort implements ForgePullRequestSwitchPort {
       // A commit status can link any run in the repository; only a run of the
       // current head is this pull request's CI.
       if (!runHeads.has(check.runId)) {
-        runHeads.set(check.runId, await this.#runState(repository, check.runId, signal));
+        runHeads.set(check.runId, await this.#runState(host, repository, check.runId, signal));
       }
       const run = runHeads.get(check.runId);
       if (run === undefined) {
@@ -1271,7 +1308,13 @@ export class GhPullRequestSwitchPort implements ForgePullRequestSwitchPort {
         logs.push({ check: check.name, status: "no-log", reason: "external" });
         continue;
       }
-      const log = await this.#jobLog(repository, check.jobId, signal, check.bucket === "cancel");
+      const log = await this.#jobLog(
+        host,
+        repository,
+        check.jobId,
+        signal,
+        check.bucket === "cancel",
+      );
       if (log.status !== "log") {
         logs.push({ check: check.name, status: "no-log", reason: log.status });
         continue;
@@ -1299,6 +1342,7 @@ export class GhPullRequestSwitchPort implements ForgePullRequestSwitchPort {
     },
     signal: AbortSignal,
   ): Promise<ForgeCiRerunPlan> {
+    const { host } = request;
     const repository = `${request.owner}/${request.name}`;
     if (!validRepository(repository) || !validNumber(request.number)) {
       return { status: "unavailable" };
@@ -1355,6 +1399,7 @@ export class GhPullRequestSwitchPort implements ForgePullRequestSwitchPort {
     }> = [];
     for (const entry of byRun.values()) {
       const checked = await this.#rerunnable(
+        host,
         repository,
         entry.runId,
         head.headSha,
@@ -1385,6 +1430,7 @@ export class GhPullRequestSwitchPort implements ForgePullRequestSwitchPort {
     plan: Extract<ForgeCiRerunPlan, { status: "planned" }>,
     signal: AbortSignal,
   ): Promise<ForgeCiRerunResult> {
+    const { host } = request;
     const repository = `${request.owner}/${request.name}`;
     if (!validRepository(repository) || !validNumber(request.number)) {
       return { status: "unavailable" };
@@ -1401,6 +1447,7 @@ export class GhPullRequestSwitchPort implements ForgePullRequestSwitchPort {
     // approved rerun may have run meanwhile: every run is checked again.
     for (const run of plan.runs) {
       const checked = await this.#rerunnable(
+        host,
         repository,
         run.runId,
         plan.headSha,
@@ -1436,8 +1483,8 @@ export class GhPullRequestSwitchPort implements ForgePullRequestSwitchPort {
       }
       const result = await this.#run(
         run.jobId === undefined
-          ? ["run", "rerun", run.runId, "--failed", "--repo", repository]
-          : ["run", "rerun", "--job", run.jobId, "--repo", repository],
+          ? ["run", "rerun", run.runId, "--failed", ...ghRepositoryArguments(host, repository)]
+          : ["run", "rerun", "--job", run.jobId, ...ghRepositoryArguments(host, repository)],
         signal,
       );
       if (result === undefined || result.exitCode !== 0) return { status: "failed", rerun };
@@ -1451,6 +1498,7 @@ export class GhPullRequestSwitchPort implements ForgePullRequestSwitchPort {
    * limit, and holding the named job. Answers the run's attempt when it may.
    */
   async #rerunnable(
+    host: string,
     repository: string,
     runId: string,
     headSha: string,
@@ -1465,7 +1513,7 @@ export class GhPullRequestSwitchPort implements ForgePullRequestSwitchPort {
     | Readonly<{ status: "unavailable" }>
     | Readonly<{ status: "rerunnable"; attempt: number }>
   > {
-    const run = await this.#runState(repository, runId, signal);
+    const run = await this.#runState(host, repository, runId, signal);
     if (run === undefined) return { status: "unavailable" };
     if (run.headSha !== headSha) return { status: "refused", reason: "superseded-head" };
     // A link pairing the head's run with another run's job reaches no job of this pull request.
@@ -1480,6 +1528,7 @@ export class GhPullRequestSwitchPort implements ForgePullRequestSwitchPort {
   }
 
   async #runState(
+    host: string,
     repository: string,
     runId: string,
     signal: AbortSignal,
@@ -1492,8 +1541,7 @@ export class GhPullRequestSwitchPort implements ForgePullRequestSwitchPort {
         "run",
         "view",
         runId,
-        "--repo",
-        repository,
+        ...ghRepositoryArguments(host, repository),
         "--json",
         "headSha,attempt,status,jobs",
         "--jq",
@@ -1532,13 +1580,13 @@ export class GhPullRequestSwitchPort implements ForgePullRequestSwitchPort {
     | { readonly status: "refused"; readonly reason: "not-open" | "pull-request-replaced" }
     | { readonly status: "unavailable" }
   > {
+    const { host } = request;
     const view = await this.#run(
       [
         "pr",
         "view",
         String(request.number),
-        "--repo",
-        `${request.owner}/${request.name}`,
+        ...ghRepositoryArguments(host, `${request.owner}/${request.name}`),
         "--json",
         "id,state,headRefOid",
       ],
@@ -1573,13 +1621,13 @@ export class GhPullRequestSwitchPort implements ForgePullRequestSwitchPort {
     request: ForgePullRequestSwitchRequest,
     signal: AbortSignal,
   ): Promise<ReadonlyArray<CiCheck> | undefined> {
+    const { host } = request;
     const result = await this.#run(
       [
         "pr",
         "checks",
         String(request.number),
-        "--repo",
-        `${request.owner}/${request.name}`,
+        ...ghRepositoryArguments(host, `${request.owner}/${request.name}`),
         "--json",
         "name,bucket,link",
       ],
@@ -1624,11 +1672,12 @@ export class GhPullRequestSwitchPort implements ForgePullRequestSwitchPort {
   }
 
   async #failedJobLog(
+    host: string,
     repository: string,
     jobId: string,
     signal: AbortSignal,
   ): Promise<string | undefined> {
-    const log = await this.#jobLog(repository, jobId, signal);
+    const log = await this.#jobLog(host, repository, jobId, signal);
     return log.status === "log" ? tailBytes(log.text, this.#logBytes) : undefined;
   }
 
@@ -1638,6 +1687,7 @@ export class GhPullRequestSwitchPort implements ForgePullRequestSwitchPort {
    * when the failed steps' is empty.
    */
   async #jobLog(
+    host: string,
     repository: string,
     jobId: string,
     signal: AbortSignal,
@@ -1648,7 +1698,7 @@ export class GhPullRequestSwitchPort implements ForgePullRequestSwitchPort {
   > {
     const read = async (flag: "--log-failed" | "--log") => {
       const result = await this.#run(
-        ["run", "view", "--repo", repository, "--job", jobId, flag],
+        ["run", "view", ...ghRepositoryArguments(host, repository), "--job", jobId, flag],
         signal,
         CI_LOG_TAIL_BYTES,
       );

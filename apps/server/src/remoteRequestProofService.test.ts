@@ -282,6 +282,7 @@ describe("RemoteRequestProofService", () => {
             authority: {
               authorizePullRequest: async () => ({
                 status: "authorized",
+                host: "github.com",
                 linkedThreadIds: [String(threadId)],
               }),
               connectionRevoked: () => false,

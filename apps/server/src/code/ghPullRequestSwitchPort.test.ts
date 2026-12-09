@@ -6,7 +6,7 @@ import { createGhCommandPort, type GhCommandPort, type GhCommandResult } from ".
 import { GhPullRequestSwitchPort } from "./ghPullRequestSwitchPort";
 
 const signal = new AbortController().signal;
-const request = { owner: "octant", name: "octant", number: 12 };
+const request = { host: "github.com", owner: "octant", name: "octant", number: 12 };
 
 function port(answer: (arguments_: readonly string[]) => GhCommandResult) {
   const run = vi.fn<GhCommandPort["run"]>(async (arguments_) => answer(arguments_));
@@ -67,7 +67,7 @@ describe("forge switch port", () => {
       "merge",
       "12",
       "--repo",
-      "octant/octant",
+      "github.com/octant/octant",
       "--auto",
       "--squash",
       "--match-head-commit",
@@ -2114,7 +2114,7 @@ describe("CI logs and reruns for a thread's agent", () => {
       "7",
       "--failed",
       "--repo",
-      "octant/octant",
+      "github.com/octant/octant",
     ]);
     const named = await forge.planCiRerun(request, { check: "lint", maxReruns: 3 }, signal);
     expect(named).toEqual({
@@ -2131,7 +2131,7 @@ describe("CI logs and reruns for a thread's agent", () => {
       "--job",
       "71",
       "--repo",
-      "octant/octant",
+      "github.com/octant/octant",
     ]);
     expect(await forge.planCiRerun(request, { check: "build", maxReruns: 3 }, signal)).toEqual({
       status: "refused",
@@ -2275,7 +2275,7 @@ describe("CI logs and reruns for a thread's agent", () => {
       "--job",
       "70",
       "--repo",
-      "octant/octant",
+      "github.com/octant/octant",
     ]);
   });
 

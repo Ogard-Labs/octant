@@ -43,7 +43,7 @@ function fakeGitHub(initial: Record<string, "VIEWED" | "UNVIEWED" | "DISMISSED">
   return { command, calls };
 }
 
-const PULL_REQUEST = { owner: "ogard-labs", name: "octant", number: 42 };
+const PULL_REQUEST = { host: "github.com", owner: "ogard-labs", name: "octant", number: 42 };
 const HEAD = "a".repeat(40);
 
 describe("Viewed files on GitHub", () => {
@@ -103,7 +103,8 @@ describe("Viewed files on GitHub", () => {
     await port.write({ ...PULL_REQUEST, path: "src/auth.ts", viewed: true }, signal);
     expect(github.calls.length).toBeGreaterThan(0);
     for (const args of github.calls) {
-      expect(args.slice(0, 4)).toEqual(["api", "graphql", "--hostname", "github.com"]);
+      expect(args.slice(0, 2)).toEqual(["api", "graphql"]);
+      expect(args.slice(-2)).toEqual(["--hostname", "github.com"]);
     }
   });
 

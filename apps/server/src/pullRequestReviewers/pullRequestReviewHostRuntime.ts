@@ -132,6 +132,8 @@ function unifiedDiffToFiles(
 export interface CreatePullRequestReviewHostRuntimeOptions {
   readonly ghExecutable?: string | undefined;
   readonly ghCommand?: GhCommandPort | undefined;
+  /** The GitHub host a Project's repository lives on; github.com when absent. */
+  readonly repositoryHost?: (projectId: ProjectId) => string;
   readonly providerDataDirectory: string;
   readonly connection: SqliteConnection;
   readonly journal: Journal;
@@ -204,6 +206,7 @@ export function createPullRequestReviewHostRuntime(
     if (ghActions === undefined) return undefined;
     const summary = await ghActions.summary(
       {
+        host: options.repositoryHost?.(target.projectId) ?? "github.com",
         owner: String(target.repositoryOwner),
         name: String(target.repositoryName),
         number: target.number,
@@ -337,6 +340,7 @@ export function createPullRequestReviewHostRuntime(
       if (ghPullRequest === undefined) return { status: "unavailable" };
       const observed = await ghPullRequest.observeReviewByIdentity(
         {
+          host: options.repositoryHost?.(input.target.projectId) ?? "github.com",
           owner: String(input.target.repositoryOwner),
           name: String(input.target.repositoryName),
           number: input.target.number,
@@ -483,6 +487,7 @@ export function createPullRequestReviewHostRuntime(
       }
       const result = await ghActions.comment(
         {
+          host: options.repositoryHost?.(target.projectId) ?? "github.com",
           owner: String(target.repositoryOwner),
           name: String(target.repositoryName),
           number: target.number,

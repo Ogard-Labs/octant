@@ -24,6 +24,7 @@ import {
 import { AutoReviewer } from "./shield";
 import { IntegrationAccountRef } from "./integration";
 import { LinearNodeId } from "./linearIssues";
+import { GithubRepositoryHost } from "./githubOnboarding";
 
 const brandedUuid = <B extends string>(brand: Parameters<typeof Schema.brand<B>>[0]) =>
   Schema.String.pipe(Schema.check(Schema.isGUID()), Schema.brand<B>(brand));
@@ -76,10 +77,11 @@ export type CodeAccessPersistence = typeof CodeAccessPersistence.Type;
  *
  * This is deliberately narrower than a remote URL: no scheme, username,
  * token, host alias, or path is ever sent to the renderer. Only an exact
- * github.com owner/repository pair may be projected here.
+ * owner/repository pair on github.com, a recognised GitHub host, or an
+ * Enterprise host the person's `gh` is signed in to may be projected here.
  */
 export const ConnectedGitHubRepository = Schema.Struct({
-  host: Schema.Literal("github.com"),
+  host: GithubRepositoryHost,
   owner: Schema.Trimmed.check(
     Schema.isNonEmpty(),
     Schema.isPattern(/^[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}$/),

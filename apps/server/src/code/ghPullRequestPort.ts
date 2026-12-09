@@ -16,6 +16,7 @@ import {
 import { childProcessEnvironment } from "../childProcessEnvironment";
 import type {
   ForgePullRequestPort,
+  ForgeRepository,
   ForgeActivePullRequestListResult,
   ForgeActivePullRequestRow,
   ForgeDeliveryTarget,
@@ -189,6 +190,7 @@ export class GhPullRequestPort implements ForgePullRequestPort {
     if (deliveryTarget === undefined || target === undefined) {
       return { status: "unavailable", code: "invalid-target" };
     }
+    const { host } = deliveryTarget;
 
     const before = await this.#observe(deliveryTarget, target, signal);
     if (before.status === "unavailable") return before;
@@ -199,7 +201,13 @@ export class GhPullRequestPort implements ForgePullRequestPort {
     const baseBranch = request.baseBranch ?? deliveryTarget.baseBranch;
     if (
       baseBranch !== deliveryTarget.baseBranch &&
-      !(await this.#isOpenStackParent(deliveryTarget.baseRepository, baseBranch, target, signal))
+      !(await this.#isOpenStackParent(
+        host,
+        deliveryTarget.baseRepository,
+        baseBranch,
+        target,
+        signal,
+      ))
     ) {
       return { status: "unavailable", code: "invalid-base" };
     }
@@ -210,8 +218,7 @@ export class GhPullRequestPort implements ForgePullRequestPort {
         [
           "pr",
           "create",
-          "--repo",
-          deliveryTarget.baseRepository,
+          ...ghRepositoryArguments(host, deliveryTarget.baseRepository),
           "--base",
           baseBranch,
           "--head",
@@ -265,6 +272,7 @@ export class GhPullRequestPort implements ForgePullRequestPort {
     if (deliveryTarget === undefined || target === undefined) {
       return { status: "unavailable", code: "invalid-target" };
     }
+    const { host } = deliveryTarget;
     const observed = await this.#observe(deliveryTarget, target, signal);
     if (observed.status === "unavailable") return observed;
     if (observed.pullRequest === undefined) return { status: "none" };
@@ -278,8 +286,7 @@ export class GhPullRequestPort implements ForgePullRequestPort {
           "pr",
           "edit",
           number,
-          "--repo",
-          repository,
+          ...ghRepositoryArguments(host, repository),
           ...(request.title === undefined ? [] : ["--title", request.title]),
           ...(request.body === undefined ? [] : ["--body-file", "-"]),
         ],
@@ -292,8 +299,7 @@ export class GhPullRequestPort implements ForgePullRequestPort {
           "pr",
           "ready",
           number,
-          "--repo",
-          repository,
+          ...ghRepositoryArguments(host, repository),
           ...(request.draft ? ["--undo"] : []),
         ],
       });
@@ -343,6 +349,7 @@ export class GhPullRequestPort implements ForgePullRequestPort {
     }
     const target = validateTarget(deliveryTarget);
     if (deliveryTarget === undefined || target === undefined) return { status: "unavailable" };
+    const { host } = deliveryTarget;
     const observed = await this.#observe(deliveryTarget, target, signal, state);
     if (observed.status === "unavailable") return { status: "unavailable" };
     return observed.pullRequest === undefined
@@ -356,6 +363,7 @@ export class GhPullRequestPort implements ForgePullRequestPort {
    * the same repository. Anything the host cannot confirm is refused.
    */
   async #isOpenStackParent(
+    host: string,
     repository: string,
     baseBranch: string,
     target: Readonly<{ headOwner: string; headBranch: string }>,
@@ -368,8 +376,7 @@ export class GhPullRequestPort implements ForgePullRequestPort {
         [
           "pr",
           "list",
-          "--repo",
-          repository,
+          ...ghRepositoryArguments(host, repository),
           "--head",
           baseBranch,
           "--state",
@@ -423,6 +430,7 @@ export class GhPullRequestPort implements ForgePullRequestPort {
     }
     const target = validateTarget(deliveryTarget);
     if (deliveryTarget === undefined || target === undefined) return { status: "unavailable" };
+    const { host } = deliveryTarget;
 
     const observed = await this.#observe(deliveryTarget, target, signal);
     if (observed.status === "unavailable") return { status: "unavailable" };
@@ -430,8 +438,14 @@ export class GhPullRequestPort implements ForgePullRequestPort {
     const identity = observed.pullRequest;
 
     const staleSections: ForgePullRequestReviewSection[] = [];
-    const detail = await this.#viewReviewDetail(identity.baseRepository, identity.number, signal);
+    const detail = await this.#viewReviewDetail(
+      host,
+      identity.baseRepository,
+      identity.number,
+      signal,
+    );
     const diff = await this.#reviewDiff(
+      host,
       identity.baseRepository,
       identity.number,
       request.maxDiffBytes,
@@ -496,6 +510,7 @@ export class GhPullRequestPort implements ForgePullRequestPort {
    */
   async observeReviewByIdentity(
     request: {
+      readonly host: string;
       readonly owner: string;
       readonly name: string;
       readonly number: number;
@@ -503,6 +518,7 @@ export class GhPullRequestPort implements ForgePullRequestPort {
     },
     signal: AbortSignal,
   ): Promise<ForgePullRequestReviewResult> {
+    const { host } = request;
     const repository = `${request.owner}/${request.name}`;
     if (
       !validRepository(repository) ||
@@ -515,8 +531,14 @@ export class GhPullRequestPort implements ForgePullRequestPort {
     }
 
     const staleSections: ForgePullRequestReviewSection[] = [];
-    const detail = await this.#viewReviewDetail(repository, request.number, signal);
-    const diff = await this.#reviewDiff(repository, request.number, request.maxDiffBytes, signal);
+    const detail = await this.#viewReviewDetail(host, repository, request.number, signal);
+    const diff = await this.#reviewDiff(
+      host,
+      repository,
+      request.number,
+      request.maxDiffBytes,
+      signal,
+    );
 
     if (detail === undefined) {
       staleSections.push("description", "commits", "files", "checks", "reviews", "comments");
@@ -525,12 +547,13 @@ export class GhPullRequestPort implements ForgePullRequestPort {
     if (detail === undefined && diff === undefined) return { status: "unavailable" };
 
     const url =
-      detail?.url ?? `https://github.com/${request.owner}/${request.name}/pull/${request.number}`;
+      detail?.url ?? `https://${host}/${request.owner}/${request.name}/pull/${request.number}`;
     const reviewExtras =
       detail === undefined
         ? undefined
-        : await this.#observeReviewExtras(repository, request.number, signal);
-    const canonicalBaseRepository = reviewExtras?.repository ?? repositoryFromPullRequestUrl(url);
+        : await this.#observeReviewExtras(host, repository, request.number, signal);
+    const canonicalBaseRepository =
+      reviewExtras?.repository ?? repositoryFromPullRequestUrl(url, host);
     const pullRequestNodeId = detail?.pullRequestNodeId ?? reviewExtras?.pullRequestNodeId;
     const mergedReviews = mergeReactionExtras(detail?.reviews ?? [], reviewExtras?.reviews);
     const mergedComments = mergeReactionExtras(detail?.comments ?? [], reviewExtras?.comments);
@@ -595,6 +618,7 @@ export class GhPullRequestPort implements ForgePullRequestPort {
    */
   async mergeByIdentity(
     request: {
+      readonly host: string;
       readonly owner: string;
       readonly name: string;
       readonly number: number;
@@ -612,6 +636,7 @@ export class GhPullRequestPort implements ForgePullRequestPort {
     },
     signal: AbortSignal,
   ): Promise<ForgePullRequestMergeResult> {
+    const { host } = request;
     const repository = `${request.owner}/${request.name}`;
     if (
       !validRepository(repository) ||
@@ -620,7 +645,7 @@ export class GhPullRequestPort implements ForgePullRequestPort {
     ) {
       return { status: "refused", reason: "failed" };
     }
-    const detail = await this.#viewReviewDetail(repository, request.number, signal);
+    const detail = await this.#viewReviewDetail(host, repository, request.number, signal);
     if (detail === undefined) return { status: "unavailable", reason: "unavailable" };
     if (
       request.expectedPullRequestNodeId !== undefined &&
@@ -652,8 +677,7 @@ export class GhPullRequestPort implements ForgePullRequestPort {
           "pr",
           "merge",
           String(request.number),
-          "--repo",
-          repository,
+          ...ghRepositoryArguments(host, repository),
           `--${request.method}`,
           "--match-head-commit",
           request.headSha,
@@ -677,12 +701,14 @@ export class GhPullRequestPort implements ForgePullRequestPort {
    */
   async listActive(
     request: {
+      readonly host: string;
       readonly owner: string;
       readonly name: string;
       readonly limit: number;
     },
     signal: AbortSignal,
   ): Promise<ForgeActivePullRequestListResult> {
+    const { host } = request;
     const repository = `${request.owner}/${request.name}`;
     if (
       !validRepository(repository) ||
@@ -698,8 +724,7 @@ export class GhPullRequestPort implements ForgePullRequestPort {
         [
           "pr",
           "list",
-          "--repo",
-          repository,
+          ...ghRepositoryArguments(host, repository),
           "--state",
           "open",
           "--limit",
@@ -715,7 +740,7 @@ export class GhPullRequestPort implements ForgePullRequestPort {
     }
     if (result.timedOut === true) return { status: "timeout" };
     if (result.exitCode !== 0) return classifyActiveListFailure(result);
-    const rows = decodeActivePullRequests(result.stdout);
+    const rows = decodeActivePullRequests(result.stdout, host);
     if (rows === undefined) return { status: "malformed" };
     if (!rows.some((row) => row.state === "open")) return { status: "ok", rows };
     const metadata = await this.#activeListMetadata(request, signal);
@@ -733,7 +758,7 @@ export class GhPullRequestPort implements ForgePullRequestPort {
         const pullRequestNodeId =
           row.pullRequestNodeId ?? metadata.pullRequestNodeIds.get(row.number);
         const canonicalBaseRepository =
-          metadata.baseRepository ?? repositoryFromPullRequestUrl(row.url);
+          metadata.baseRepository ?? repositoryFromPullRequestUrl(row.url, host);
         return {
           ...row,
           ...(row.state === "open" && metadata.queued.has(row.number)
@@ -758,7 +783,7 @@ export class GhPullRequestPort implements ForgePullRequestPort {
    * read stands unchanged.
    */
   async #activeListMetadata(
-    request: { readonly owner: string; readonly name: string },
+    request: ForgeRepository,
     signal: AbortSignal,
   ): Promise<{
     readonly queued: ReadonlySet<number>;
@@ -766,6 +791,7 @@ export class GhPullRequestPort implements ForgePullRequestPort {
     readonly baseRepositoryNodeId?: string;
     readonly baseRepository?: string;
   }> {
+    const { host } = request;
     const queued = new Set<number>();
     const pullRequestNodeIds = new Map<number, string>();
     const empty = { queued, pullRequestNodeIds };
@@ -783,6 +809,7 @@ export class GhPullRequestPort implements ForgePullRequestPort {
           `owner=${request.owner}`,
           "-f",
           `name=${request.name}`,
+          ...ghHostnameArguments(host),
         ],
         { environment: this.#environment, stdin: undefined },
         signal,
@@ -826,10 +853,11 @@ export class GhPullRequestPort implements ForgePullRequestPort {
    * the same renamed or transferred repository.
    */
   observeBaseRepository(
-    request: { readonly owner: string; readonly name: string },
+    request: ForgeRepository,
     signal: AbortSignal,
   ): Promise<{ readonly nodeId: string; readonly repository?: string } | undefined> {
-    return this.#observeBaseRepository(`${request.owner}/${request.name}`, signal);
+    const { host } = request;
+    return this.#observeBaseRepository(host, `${request.owner}/${request.name}`, signal);
   }
 
   /**
@@ -838,6 +866,7 @@ export class GhPullRequestPort implements ForgePullRequestPort {
    * reviews, and comments. Never fails a pull-request observation.
    */
   async #observeReviewExtras(
+    host: string,
     baseRepository: string,
     number: number,
     signal: AbortSignal,
@@ -872,6 +901,7 @@ export class GhPullRequestPort implements ForgePullRequestPort {
           `name=${name}`,
           "-F",
           `number=${number}`,
+          ...ghHostnameArguments(host),
         ],
         { environment: this.#environment, stdin: undefined },
         signal,
@@ -925,6 +955,7 @@ export class GhPullRequestPort implements ForgePullRequestPort {
    * owner/name. Never fails a pull-request observation when offline or limited.
    */
   async #observeBaseRepository(
+    host: string,
     baseRepository: string,
     signal: AbortSignal,
   ): Promise<{ readonly nodeId: string; readonly repository?: string } | undefined> {
@@ -944,6 +975,7 @@ export class GhPullRequestPort implements ForgePullRequestPort {
           `owner=${owner}`,
           "-f",
           `name=${name}`,
+          ...ghHostnameArguments(host),
         ],
         { environment: this.#environment, stdin: undefined },
         signal,
@@ -972,12 +1004,12 @@ export class GhPullRequestPort implements ForgePullRequestPort {
    * `undefined` when `gh` is unavailable, unauthenticated, timed out, or
    * returns an unreadable response.
    */
-  async observeViewerLogin(signal: AbortSignal): Promise<string | undefined> {
+  async observeViewerLogin(host: string, signal: AbortSignal): Promise<string | undefined> {
     if (signal.aborted) return undefined;
     let result: GhCommandResult;
     try {
       result = await this.#command.run(
-        ["api", "graphql", "-f", `query=${VIEWER_LOGIN_QUERY}`],
+        ["api", "graphql", "-f", `query=${VIEWER_LOGIN_QUERY}`, ...ghHostnameArguments(host)],
         { environment: this.#environment, stdin: undefined },
         signal,
       );
@@ -1005,6 +1037,7 @@ export class GhPullRequestPort implements ForgePullRequestPort {
    */
   async observeIssueClosure(
     request: {
+      readonly host: string;
       readonly owner: string;
       readonly name: string;
       readonly issueNumber: number;
@@ -1012,6 +1045,7 @@ export class GhPullRequestPort implements ForgePullRequestPort {
     },
     signal: AbortSignal,
   ): Promise<{ readonly closedAt: string; readonly title: string } | undefined> {
+    const { host } = request;
     const repository = `${request.owner}/${request.name}`;
     if (
       !validRepository(repository) ||
@@ -1039,6 +1073,7 @@ export class GhPullRequestPort implements ForgePullRequestPort {
           `name=${name}`,
           "-F",
           `number=${request.issueNumber}`,
+          ...ghHostnameArguments(host),
         ],
         { environment: this.#environment, stdin: undefined },
         signal,
@@ -1051,6 +1086,7 @@ export class GhPullRequestPort implements ForgePullRequestPort {
   }
 
   async #viewReviewDetail(
+    host: string,
     baseRepository: string,
     number: number,
     signal: AbortSignal,
@@ -1058,7 +1094,14 @@ export class GhPullRequestPort implements ForgePullRequestPort {
     let result: GhCommandResult;
     try {
       result = await this.#command.run(
-        ["pr", "view", String(number), "--repo", baseRepository, "--json", PR_VIEW_FIELDS],
+        [
+          "pr",
+          "view",
+          String(number),
+          ...ghRepositoryArguments(host, baseRepository),
+          "--json",
+          PR_VIEW_FIELDS,
+        ],
         { environment: this.#environment, stdin: undefined },
         signal,
       );
@@ -1070,6 +1113,7 @@ export class GhPullRequestPort implements ForgePullRequestPort {
   }
 
   async #reviewDiff(
+    host: string,
     baseRepository: string,
     number: number,
     maxDiffBytes: number,
@@ -1078,7 +1122,7 @@ export class GhPullRequestPort implements ForgePullRequestPort {
     let result: GhCommandResult;
     try {
       result = await this.#command.run(
-        ["pr", "diff", String(number), "--repo", baseRepository],
+        ["pr", "diff", String(number), ...ghRepositoryArguments(host, baseRepository)],
         { environment: this.#environment, stdin: undefined },
         signal,
       );
@@ -1101,14 +1145,14 @@ export class GhPullRequestPort implements ForgePullRequestPort {
     | Readonly<{ status: "observed"; pullRequest: ForgePullRequestIdentity | undefined }>
     | Readonly<{ status: "unavailable"; code: "pr-observation-unavailable" }>
   > {
+    const { host } = request;
     let result: GhCommandResult;
     try {
       result = await this.#command.run(
         [
           "pr",
           "list",
-          "--repo",
-          request.baseRepository,
+          ...ghRepositoryArguments(host, request.baseRepository),
           "--head",
           target.headBranch,
           "--state",
@@ -1133,11 +1177,12 @@ export class GhPullRequestPort implements ForgePullRequestPort {
     }
     if (decoded === null) return { status: "observed", pullRequest: undefined };
     const baseRepositoryIdentity = await this.#observeBaseRepository(
+      host,
       request.baseRepository,
       signal,
     );
     const canonicalBaseRepository =
-      baseRepositoryIdentity?.repository ?? repositoryFromPullRequestUrl(decoded.url);
+      baseRepositoryIdentity?.repository ?? repositoryFromPullRequestUrl(decoded.url, host);
     return {
       status: "observed",
       pullRequest: {
@@ -1225,6 +1270,24 @@ function validBody(value: string): boolean {
   return !value.includes("\0") && Buffer.byteLength(value) <= MAX_BODY_BYTES;
 }
 
+/**
+ * `--repo HOST/OWNER/NAME` for a `gh` command on a repository. Every command
+ * names the repository's host, so `gh` never picks one itself (from
+ * `GH_HOST`, its only signed-in host, or github.com) and a same-named
+ * repository on another host is never reached.
+ */
+export function ghRepositoryArguments(
+  host: string,
+  repository: string,
+): readonly ["--repo", string] {
+  return ["--repo", `${host}/${repository}`];
+}
+
+/** `--hostname HOST` for a `gh api` call, for the same reason as `ghRepositoryArguments`. */
+export function ghHostnameArguments(host: string): readonly ["--hostname", string] {
+  return ["--hostname", host];
+}
+
 export function sanitizeGhEnvironment(environment: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
   // `gh` runs extensions and credential helpers, so it never sees the broker
   // coordinates and bridge secret the desktop handed this server.
@@ -1232,6 +1295,11 @@ export function sanitizeGhEnvironment(environment: NodeJS.ProcessEnv): NodeJS.Pr
   delete sanitized.GH_TOKEN;
   delete sanitized.GITHUB_TOKEN;
   delete sanitized.GH_ENTERPRISE_TOKEN;
+  delete sanitized.GITHUB_ENTERPRISE_TOKEN;
+  // The repository's host is named on every command; an inherited default
+  // host or repository would otherwise steer a command that names none.
+  delete sanitized.GH_HOST;
+  delete sanitized.GH_REPO;
   delete sanitized.GIT_ASKPASS;
   delete sanitized.SSH_ASKPASS;
   sanitized.GIT_TERMINAL_PROMPT = "0";
@@ -1268,7 +1336,7 @@ function decodePullRequests(
   const owner = item.headRepositoryOwner;
   const requestBaseOwner = request.baseRepository.slice(0, request.baseRepository.indexOf("/"));
   const urlRepository =
-    typeof item.url === "string" ? repositoryFromPullRequestUrl(item.url) : undefined;
+    typeof item.url === "string" ? repositoryFromPullRequestUrl(item.url, request.host) : undefined;
   const urlBaseOwner =
     urlRepository === undefined ? undefined : urlRepository.slice(0, urlRepository.indexOf("/"));
   const headOwnerMatches =
@@ -1466,6 +1534,7 @@ function classifyActiveListFailure(result: GhCommandResult): ForgeActivePullRequ
 
 function decodeActivePullRequests(
   output: string,
+  host: string,
 ): ReadonlyArray<ForgeActivePullRequestRow> | undefined {
   let value: unknown;
   try {
@@ -1498,7 +1567,7 @@ function decodeActivePullRequests(
       !validBranch(baseBranch) ||
       !validBranch(headBranch) ||
       !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?Z$/.test(updatedAt) ||
-      !url.startsWith("https://github.com/") ||
+      !url.toLowerCase().startsWith(`https://${host}/`) ||
       state === undefined
     ) {
       return undefined;
@@ -1747,7 +1816,7 @@ function decodeClosingIssueNumbers(value: unknown, pullRequestUrl: string): read
   // Only issues in the pull request's own repository count: a closure is
   // confirmed against that repository, so an issue elsewhere is left out
   // rather than checked under the wrong repository.
-  const own = /^https:\/\/github\.com\/([^/]+)\/([^/]+)\/pull\/\d+$/.exec(pullRequestUrl);
+  const own = /^https:\/\/[^/]+\/([^/]+)\/([^/]+)\/pull\/\d+$/.exec(pullRequestUrl);
   if (own === null) return [];
   const [, owner = "", name = ""] = own;
   const numbers: number[] = [];
@@ -2010,8 +2079,11 @@ function canonicalRepositoryFromGraphql(repository: Record<string, unknown>): st
   return validRepository(full) ? full : undefined;
 }
 
-function repositoryFromPullRequestUrl(url: string): string | undefined {
-  const match = /^https:\/\/github\.com\/([^/]+)\/([^/]+)\/pull\/\d+(?:\/.*)?$/.exec(url);
+/** A pull request's `owner/name` from its URL, only when the URL is under the repository's host. */
+function repositoryFromPullRequestUrl(url: string, host: string): string | undefined {
+  const prefix = `https://${host}/`;
+  if (url.slice(0, prefix.length).toLowerCase() !== prefix) return undefined;
+  const match = /^([^/]+)\/([^/]+)\/pull\/\d+(?:\/.*)?$/.exec(url.slice(prefix.length));
   if (match === null) return undefined;
   const full = `${match[1]}/${match[2]}`;
   return validRepository(full) ? full : undefined;

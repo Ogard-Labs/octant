@@ -14,6 +14,7 @@ import {
 } from "./codeOperations";
 import { UtcTimestamp } from "./events";
 import { GithubRepositoryName, GithubRepositoryOwner } from "./githubCatalogue";
+import { GithubRepositoryHost } from "./githubOnboarding";
 import { HubMemberId } from "./hubAndSpokes";
 import { ProjectId } from "./projects";
 import { ProviderInstanceId, ProviderModelId } from "./providers";
@@ -321,6 +322,8 @@ export const CODE_PROJECT_PULL_REQUEST_MERGE_RECORDED =
  */
 export const CodeProjectPullRequestMergeRecorded = Schema.Struct({
   projectId: ProjectId,
+  /** The repository's host when it is not github.com; absent means github.com. */
+  repositoryHost: Schema.optional(GithubRepositoryHost),
   repositoryOwner: GithubRepositoryOwner,
   repositoryName: GithubRepositoryName,
   number: PositiveInt,
@@ -661,6 +664,8 @@ export const CODE_PROJECT_PULL_REQUEST_ACTION_RECORDED =
  */
 export const CodeProjectPullRequestActionRecorded = Schema.Struct({
   projectId: ProjectId,
+  /** The repository's host when it is not github.com; absent means github.com. */
+  repositoryHost: Schema.optional(GithubRepositoryHost),
   repositoryOwner: GithubRepositoryOwner,
   repositoryName: GithubRepositoryName,
   number: PositiveInt,

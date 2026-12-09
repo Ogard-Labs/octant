@@ -84,7 +84,10 @@ export type WorkspaceDependencies = Pick<ServerStart, "options" | "persistence">
   Pick<AgentRunsWiring, "spendCeilingHolder" | "structuredOutputs"> &
   Pick<
     IntegrationsWiring,
-    "githubCapabilityService" | "githubExtensionSnapshot" | "githubIntegrationIsEffective"
+    | "githubAdmittedHosts"
+    | "githubCapabilityService"
+    | "githubExtensionSnapshot"
+    | "githubIntegrationIsEffective"
   > &
   Pick<
     FoundationsWiring,
@@ -101,6 +104,7 @@ export function wireWorkspace(deps: WorkspaceDependencies) {
     bindingReceiptStore,
     serverProjectStore,
     desktopRecipeKeys,
+    githubAdmittedHosts,
     githubCapabilityService,
     githubExtensionSnapshot,
     githubIntegrationIsEffective,
@@ -454,7 +458,7 @@ export function wireWorkspace(deps: WorkspaceDependencies) {
       observeCodeProjectRepository: async (canonicalRoot) => {
         const remotes = await gitObservationPort.observeRemotes(canonicalRoot);
         if (remotes === undefined) return undefined;
-        return resolveConnectedGitHubRepository(remotes);
+        return resolveConnectedGitHubRepository(remotes, githubAdmittedHosts.current());
       },
       seedWorkProjectStatusFile: async (canonicalRoot, name, today) => {
         await workProjectStatusFiles.seed(canonicalRoot, name, today);

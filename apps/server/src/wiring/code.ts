@@ -864,7 +864,7 @@ export function createProjectPullRequestPorts(ghExecutable: string | undefined):
       detail: {
         observeReviewByIdentity: (request, signal) => port.observeReviewByIdentity(request, signal),
         observeIssueClosure: (request, signal) => port.observeIssueClosure(request, signal),
-        observeViewerLogin: (signal) => port.observeViewerLogin(signal),
+        observeViewerLogin: (host, signal) => port.observeViewerLogin(host, signal),
       },
       merge: {
         mergeByIdentity: (request, signal) => port.mergeByIdentity(request, signal),
@@ -924,6 +924,7 @@ export type CodeDependencies = Pick<ServerStart, "options" | "persistence"> &
   Pick<
     IntegrationsWiring,
     | "cacheStats"
+    | "githubAdmittedHosts"
     | "githubIssueContextService"
     | "linearConnected"
     | "linearIssueContextService"
@@ -1005,6 +1006,7 @@ export function wireCode(deps: CodeDependencies) {
     bindPullRequestMergedPredicate,
     managedWorktreeSourcePreview,
     onGithubPullRequestsUnreadable,
+    githubAdmittedHosts,
     onCheckoutRemoved,
     isPairedDeviceScope,
     onWindowRevoked,
@@ -1855,6 +1857,7 @@ export function wireCode(deps: CodeDependencies) {
       // and hashes every changed file, which cost the two-second navigation
       // tick one to five seconds per memo miss on a large checkout.
       remotes: { remotes: (root) => gitObservationPort.observeRemotes(root) },
+      admittedHosts: () => githubAdmittedHosts.current(),
       list: projectPullRequestPorts.list,
       detail: projectPullRequestPorts.detail,
       merge: projectPullRequestPorts.merge,

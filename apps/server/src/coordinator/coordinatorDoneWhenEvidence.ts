@@ -31,6 +31,8 @@ export interface CoordinatorThreadDoneEvidencePorts {
   readonly readThread: (threadId: CodeThreadId) => CodeThread | undefined;
   readonly readCheckout: (checkoutId: CodeThread["checkoutId"]) => CodeCheckoutIdentity | undefined;
   readonly projectExists: (projectId: CodeThread["projectId"]) => boolean;
+  /** The GitHub host the Project's repository lives on; github.com when absent. */
+  readonly repositoryHost?: (projectId: CodeThread["projectId"]) => string;
   readonly resolveCheckoutRoot: (
     thread: CodeThread,
     checkout: CodeCheckoutIdentity,
@@ -149,6 +151,10 @@ export function createCoordinatorThreadDoneEvaluator(
         if (ports.observePullRequest === undefined) return { status: "unavailable" };
         const thread = ports.readThread(threadId);
         const targetRepo = splitRepositoryName(deliveryTarget.proposedBaseRepository);
+        const host =
+          thread === undefined
+            ? "github.com"
+            : (ports.repositoryHost?.(thread.projectId) ?? "github.com");
         const candidates: Array<{
           readonly owner: string;
           readonly name: string;
@@ -241,7 +247,7 @@ export function createCoordinatorThreadDoneEvaluator(
         for (const candidate of candidates) {
           const observed = await ports
             .observePullRequest(
-              { owner: candidate.owner, name: candidate.name, number: candidate.number },
+              { host, owner: candidate.owner, name: candidate.name, number: candidate.number },
               ports.createSignal(),
             )
             .catch(() => ({ status: "unavailable" as const }));
@@ -253,8 +259,7 @@ export function createCoordinatorThreadDoneEvaluator(
           const pr: ObservedPullRequestCandidate = {
             number: candidate.number,
             url:
-              candidate.url ??
-              `https://github.com/${baseRepository}/pull/${String(candidate.number)}`,
+              candidate.url ?? `https://${host}/${baseRepository}/pull/${String(candidate.number)}`,
             baseRepository,
             baseBranch: observed.baseBranch,
             headBranch: observed.headBranch,

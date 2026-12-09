@@ -187,6 +187,8 @@ export interface CoordinatorServicePorts {
    */
   readonly observePullRequest?: (
     target: {
+      /** The coordinator's Project: its repository's host names the forge. */
+      readonly projectId: CodeThread["projectId"];
       readonly repositoryOwner: string;
       readonly repositoryName: string;
       readonly number: number;
@@ -1138,6 +1140,7 @@ export class CoordinatorService {
           : await this.#ports
               .observePullRequest(
                 {
+                  projectId: coordinator.projectId,
                   repositoryOwner: target.repositoryOwner,
                   repositoryName: target.repositoryName,
                   number: target.number,
