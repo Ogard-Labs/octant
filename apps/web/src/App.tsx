@@ -11208,6 +11208,7 @@ function LaunchedShell(
               modeSwitchInRail={modeSwitchInRail}
               presentedSidebarCollapsed={presentedSidebarCollapsed}
               setSidebarCollapsed={setSidebarCollapsedPersistent}
+              sidePanelOpen={dockColumnOpen}
               windowHistory={windowHistory}
               zenRecoveryNeeded={zen.recoveryNeeded}
             />

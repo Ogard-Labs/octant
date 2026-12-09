@@ -138,7 +138,7 @@ export function SidebarNavigation(props: SidebarNavigationProps) {
 }
 
 /**
- * A destination's glyph. The rail draws it at 20 (Filled when selected) and a
+ * A destination's glyph. The rail draws it at 24 (Filled when selected) and a
  * sidebar row at 16, so every destination is registered at both.
  */
 export function navigationIcon(

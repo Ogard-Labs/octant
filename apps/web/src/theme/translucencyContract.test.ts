@@ -215,34 +215,37 @@ describe("window glass", () => {
     expect(rule).toContain("--octant-float-blur: none;");
   });
 
-  it("lights a composer notice's top edge under Glass only, never a menu's, and never under reduced transparency or increased contrast", () => {
+  it("lights no surface's top edge under Glass: a composer notice and the activity overlay draw no lit line, as a menu draws none", () => {
     const css = read("styles.css");
     const glass =
       /html\[data-octant-host-vibrancy="active"\]:not\(([^)]*)\)\s*\{([^}]*)\}/.exec(css) ?? [];
     expect(glass[1]).toContain('[data-octant-reduced-transparency="true"]');
     expect(glass[1]).toContain('[data-octant-increased-contrast="true"]');
-    expect(glass[2]).toContain("--octant-float-rim: inset 0 1px 0 var(--octant-float-rim-lit);");
-    const lit = [...css.matchAll(/--octant-float-rim:\s*([^;]*);/g)].map((match) => match[1]);
-    expect(lit).toEqual(["0 0 transparent", "inset 0 1px 0 var(--octant-float-rim-lit)"]);
-    // The float recipe's shadow never reads the lit slot (2026-12-09: a lit
-    // top line made a menu look like glass beside the cards).
+    // After the menus lost their lit edge (2026-12-09), a composer notice
+    // still lit its top line under Glass and read as the glass the product
+    // had dropped. No slot for that line is left to light.
+    expect(css).not.toContain("--octant-float-rim");
     for (const pop of css.matchAll(/--octant-shadow-pop:\s*([^;]*);/g)) {
-      expect(pop[1]).not.toContain("--octant-float-rim");
+      expect(pop[1]).not.toContain("inset");
     }
-    // A composer notice floats on its own soft shadow and carries the rim.
+    // A composer notice floats on its own soft shadow alone.
     const notice =
       /\.callout\.composer-notice,\s*\.thread-column > \.callout\s*\{([^}]*)\}/.exec(
         read("styles/octant.css"),
       )?.[1] ?? "";
-    expect(notice).toContain("box-shadow: var(--octant-float-rim), var(--oct-shadow-float);");
-    // The picture-in-picture draws its own highlight in every mode, Glass
-    // included: no rule takes it away now that a float's shadow lights nothing.
+    expect(notice).toContain("box-shadow: var(--oct-shadow-float);");
+    expect(notice).not.toMatch(/inset|\brim\b/);
+    // The picture-in-picture draws no highlight in any mode, and no Glass rule
+    // gives it one.
     const components = read("styles/components.css");
-    expect(components).toMatch(
-      /\.thread-activity-pip__card,\s*\.thread-activity-pip__collapsed-controls\s*\{[^}]*box-shadow: var\(--octant-glass-highlight\), var\(--octant-shadow-pop\);/,
-    );
+    const pip =
+      /\n\.thread-activity-pip__card,\s*\.thread-activity-pip__collapsed-controls\s*\{([^}]*)\}/.exec(
+        components,
+      )?.[1] ?? "";
+    expect(pip).toContain("box-shadow: var(--octant-shadow-pop);");
+    expect(pip).not.toMatch(/glass-highlight|glass-border|inset/);
     expect(components).not.toMatch(
-      /html\[data-octant-host-vibrancy="active"\][^{]*thread-activity-pip__card[^{]*\{\s*box-shadow: var\(--octant-shadow-pop\);/,
+      /html\[data-octant-host-vibrancy="active"\][^{]*thread-activity-pip__card[^{]*\{/,
     );
   });
 

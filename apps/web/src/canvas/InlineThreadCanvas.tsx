@@ -10,7 +10,7 @@ import {
   FileStack,
   Maximize2,
   Minimize2,
-  PanelRightOpen,
+  PanelRight,
   RotateCcw,
 } from "../ui/icons";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -615,7 +615,7 @@ export function InlineThreadCanvas(props: InlineThreadCanvasProps) {
                   type="button"
                   variant="ghost"
                 >
-                  <PanelRightOpen aria-hidden="true" size={20} />
+                  <PanelRight aria-hidden="true" size={16} />
                 </OctantButton>
               </OctantTooltip>
             )}
@@ -703,7 +703,7 @@ export function InlineThreadCanvas(props: InlineThreadCanvasProps) {
                 type="button"
                 variant="ghost"
               >
-                <PanelRightOpen aria-hidden="true" size={20} />
+                <PanelRight aria-hidden="true" size={16} />
               </OctantButton>
             </OctantTooltip>
           )}

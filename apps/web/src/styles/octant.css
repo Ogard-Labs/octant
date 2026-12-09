@@ -5505,9 +5505,10 @@ html[data-octant-reduced-motion="true"] .composer-field__actions button[data-var
   /* The in-page card's fill, frosted as the composer under it is. */
   backdrop-filter: var(--octant-float-blur);
   -webkit-backdrop-filter: var(--octant-float-blur);
-  /* A notice is a floating card, so its top edge catches the light under
-     Glass like every other float's (the rim slot is empty elsewhere). */
-  box-shadow: var(--octant-float-rim), var(--oct-shadow-float);
+  /* Its edge is the in-page card's hairline (`.octant-card`) and it lifts
+     on the soft float shadow alone: a top line lit under Glass made it the
+     one surface still reading as glass beside the menus (2026-12-09). */
+  box-shadow: var(--oct-shadow-float);
   animation: composer-notice-in var(--oct-motion-base) var(--oct-ease-standard) both;
 }
 /* The tone's icon on the family's tile: 16px on a 28px square of the tone at
@@ -6926,8 +6927,9 @@ html[data-octant-reduced-motion="true"] .callout {
    so a tiled card carries its hairline and no shadow; an arranged card still
    floats and keeps the shadow. */
 .zen-surface[data-layout="wall"] .zen-el {
-  /* The rim is the pane's own edge, not its elevation, so glass keeps it. */
-  box-shadow: var(--zen-glass-rim, none);
+  /* The pane's edge is its hairline outline (zen.css), not a shadow, so a
+     tiled pane keeps it. */
+  box-shadow: none;
 }
 .zen-el-head {
   display: flex;

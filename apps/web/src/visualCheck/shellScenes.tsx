@@ -620,6 +620,7 @@ function ShellWindowScene(props: {
               modeSwitchInRail={modeSwitchInRail}
               presentedSidebarCollapsed={sidebarHidden}
               setSidebarCollapsed={noop}
+              sidePanelOpen={panelShown}
               windowHistory={SHELL_WINDOW_CONTROLS.history}
               workEnabled={settings.workEnabled}
               zenRecoveryNeeded={false}

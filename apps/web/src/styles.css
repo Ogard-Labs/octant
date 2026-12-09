@@ -116,10 +116,6 @@
      components.css wears the in-page card's hairline outline and this token is
      only the drop that stands it off the page. */
   --octant-shadow-pop: 0 16px 40px -14px rgb(0 0 0 / 70%);
-  /* The composer notice's top edge still catches the light under window Glass
-     (the host's glass rule below lights it); elsewhere the slot is empty. */
-  --octant-float-rim: 0 0 transparent;
-  --octant-float-rim-lit: rgb(255 255 255 / 22%);
   /* A floating surface is frosted: the lifted fill at 66% over a blur of what
      is behind it. The blur also dims what is behind to under half. That is what
      lets the fill be this clear: a white page behind a dark menu lands the fill
@@ -254,7 +250,6 @@ html[data-octant-theme-mode="light"] {
   --octant-well: color-mix(in srgb, var(--octant-text-strong) 5%, transparent);
   --octant-shadow-overlay: 0 0 0 1px rgb(16 24 40 / 10%), 0 12px 32px -12px rgb(16 24 40 / 28%);
   --octant-shadow-pop: 0 16px 40px -14px rgb(16 24 40 / 28%);
-  --octant-float-rim-lit: rgb(255 255 255 / 85%);
   --octant-glass-bg: color-mix(in srgb, var(--octant-floating) 60%, transparent);
   --octant-glass-border: color-mix(in srgb, var(--octant-border-strong) 72%, transparent);
   --octant-glass-highlight: inset 0 1px 0 rgb(255 255 255 / 65%);
@@ -280,7 +275,6 @@ html[data-octant-host-vibrancy="active"]:not(
 ) {
   --octant-float-glass: color-mix(in srgb, var(--octant-float) 96%, transparent);
   --octant-float-blur: none;
-  --octant-float-rim: inset 0 1px 0 var(--octant-float-rim-lit);
 }
 
 html[data-octant-desktop-window="true"]:not([data-octant-host-vibrancy="active"]) {
@@ -1433,8 +1427,8 @@ strong {
    canvas calmly without floating over prose or bouncing the sidebar
    (maintainer decision, 2026-12-07). Narrow windows keep floating so the
    308px column never crushes the thread, and FloatingEnvironment marks the
-   card pinned only in a pane at least this wide, since a split's pane is
-   narrower than its window. */
+   card pinned only in a pane that keeps the thread's text 360px beside it
+   (709px), since a split's pane is narrower than its window. */
 @media (min-width: 681px) {
   .workspace-pane:has(> .workspace-pane__environment > .floating-environment[data-pinned="true"]) {
     grid-template-columns: minmax(0, 1fr) auto;
@@ -1494,13 +1488,12 @@ strong {
    Every term is the pane's own width (a padding's percentage is the pane's),
    not the window's: in a split a 400px pane took the 310px cap and left the
    transcript 50px wide. Below the pane width at which the capped clearance
-   would leave the column under 264px (a pane of about 615px) the panel takes
-   none, and the card lies over the column as it does in a narrow window: the
-   third term is that step, 0 under the width and past the other two above it.
-   At 320px the step switched the clearance off in the two layouts used most:
-   a 632px pane (1600 wide with a tool) and a 560px one (1280 with the sidebar
-   open) both drew the card over transcript text; at 264px the 632px pane keeps
-   clear and the 560px pane still lets the card lie over the column. The pane is not made a
+   would leave the column under the thread text's 360px floor (a pane of about
+   710px) the panel takes none, and the card lies over the column as it does in
+   a narrow window: the third term is that step, 0 under the width and past the
+   other two above it. With a 264px floor, panes from about 615px to 710px kept
+   clear by squeezing the text to between 264px and 360px, too narrow to read
+   (maintainer request, 2026-12-09). The pane is not made a
    size container for a query instead: containment would make it a stacking
    context and the containing block of its fixed descendants, and the native
    header's z-index has to outrank the rails beside the pane. */
@@ -1515,7 +1508,7 @@ strong {
       min(
         calc(2 * var(--environment-card-clear) + var(--oct-thread-column) - 100%),
         calc(var(--environment-card-clear) - var(--oct-thread-gutter) / 2),
-        calc((100% - 264px - var(--environment-card-clear) - var(--oct-thread-gutter) / 2) * 1000)
+        calc((100% - 360px - var(--environment-card-clear) - var(--oct-thread-gutter) / 2) * 1000)
       )
     );
   }

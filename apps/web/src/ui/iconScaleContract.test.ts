@@ -57,9 +57,11 @@ const RAIL_GLYPHS = new Set([
 
 /**
  * The files that may ask for an icon at 20, and why. The rail draws 24 and
- * every other control 16, so among controls only a Canvas's Open to the side
- * draws 20, a glyph the family draws at no size under 20; the rest are marks
- * that are not pressed.
+ * every other control 16, so no control draws 20: these are marks that are not
+ * pressed. A Canvas's Open to the side was the last control drawing 20, the
+ * open side panel's edge the family draws at no size under 20; it draws the
+ * right panel at 16 as the side panel's toggle does (maintainer decision,
+ * 2026-12-09).
  */
 const AT_20: ReadonlyMap<string, string> = new Map([
   ["gallery/foundations.tsx", "the gallery's specimen of the icon steps"],
@@ -85,10 +87,6 @@ const AT_20: ReadonlyMap<string, string> = new Map([
   ["environment/threadMove/PrepareToShutDownDialog.tsx", "a dialog header's mark"],
   ["settings/harness/ModelEndpointDetail.tsx", "a page header's endpoint mark"],
   ["zen/ZenAppearancePanel.tsx", "the pictures in a background preset's thumbnail"],
-  [
-    "canvas/InlineThreadCanvas.tsx",
-    "Open to the side: the family draws the open side panel's edge at 20 alone",
-  ],
 ]);
 
 /**
@@ -158,7 +156,7 @@ describe("icon scale contract", () => {
     expect(new Set(drawn)).toEqual(new Set(AT_24.keys()));
   });
 
-  it("keeps the 20px drawings to marks that are not pressed, and to Open to the side", () => {
+  it("keeps the 20px drawings to marks that are not pressed, so no control draws one", () => {
     const drawn = collectSourceFiles(sourceRoot)
       .filter((file) => {
         const source = readFileSync(file, "utf8");

@@ -22,6 +22,8 @@ export interface WindowControlsContainerProps {
    */
   readonly modeSwitchInRail?: boolean;
   readonly presentedSidebarCollapsed: boolean;
+  /** The side panel is shown (the sheet in a narrow window). */
+  readonly sidePanelOpen: boolean;
   readonly setSidebarCollapsed: (collapsed: boolean) => void;
   readonly zenRecoveryNeeded: boolean;
   /** Stable between moves; see useWindowHistory. */
@@ -59,6 +61,7 @@ export const WindowControlsContainer = memo(function WindowControlsContainer(
       {...(props.zenRecoveryNeeded ? { onRecoverZen: () => void actions.recoverZen() } : {})}
       onToggleSidebar={() => setSidebarCollapsed(!presentedSidebarCollapsed)}
       sidebarHidden={presentedSidebarCollapsed}
+      sidePanelOpen={props.sidePanelOpen}
     />
   );
 });

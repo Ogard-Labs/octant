@@ -9,7 +9,7 @@ import { OctantTooltip } from "../ui/base/OctantTooltip";
 import { Pin, PinOff, X } from "../ui/icons";
 import { useEnvironmentCardHost } from "./environmentCardHost";
 import { IconButton } from "./IconButton";
-import { ENVIRONMENT_CARD_WIDTH } from "./rightUtilityDockModel";
+import { ENVIRONMENT_CARD_WIDTH, NARROW_PRIMARY_MIN } from "./rightUtilityDockModel";
 
 const ENVIRONMENT_PINNED_STORAGE_KEY = "octant:environment-pinned";
 
@@ -30,11 +30,15 @@ function writeEnvironmentPinned(pinned: boolean): void {
 }
 
 /**
- * The narrowest pane that takes the pinned column, the width the stylesheet
- * asks of the window. The pin is one choice for every pane, and a split's
- * 480px pane was left about 170px of thread beside the 308px column.
+ * The narrowest pane that takes the pinned column: the one where the thread's
+ * text keeps its 360px floor beside the card, with the column's 40px gutter
+ * and the pinned column's 1px line (709px). Under it the card floats, as it
+ * does in any pane too narrow for the column. The pin is one choice for every
+ * pane: a split's 480px pane was left about 170px of thread beside the 308px
+ * column, and at 681px, the width the stylesheet asks of the window, the text
+ * was still squeezed to 332px.
  */
-const PINNED_COLUMN_MIN_PANE_WIDTH = 681;
+const PINNED_COLUMN_MIN_PANE_WIDTH = NARROW_PRIMARY_MIN + 40 + ENVIRONMENT_CARD_WIDTH + 1;
 
 /** Whether the pane that hosts the card is wide enough for the pinned column. */
 function usePaneFitsPinnedColumn(host: HTMLElement | null): boolean {

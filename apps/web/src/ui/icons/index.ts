@@ -276,7 +276,6 @@ import { PanelLeft16Regular } from "@fluentui/react-icons/headless/svg/panel-lef
 import { PanelLeftContract16Regular } from "@fluentui/react-icons/headless/svg/panel-left-contract";
 import { PanelLeftExpand16Regular } from "@fluentui/react-icons/headless/svg/panel-left-expand";
 import { PanelRight16Regular } from "@fluentui/react-icons/headless/svg/panel-right";
-import { PanelRightExpand20Regular } from "@fluentui/react-icons/headless/svg/panel-right-expand";
 import { Pause16Regular } from "@fluentui/react-icons/headless/svg/pause";
 import {
   PauseCircle12Regular,
@@ -820,9 +819,6 @@ export const PanelLeftOpen = /* @__PURE__ */ makeIcon("panel-left-open", {
 });
 export const PanelRight = /* @__PURE__ */ makeIcon("panel-right", {
   16: PanelRight16Regular,
-});
-export const PanelRightOpen = /* @__PURE__ */ makeIcon("panel-right-open", {
-  20: PanelRightExpand20Regular,
 });
 export const PanelsTopLeft = /* @__PURE__ */ makeIcon("panels-top-left", {
   16: WindowApps16Regular,

@@ -667,8 +667,7 @@ describe("the public-block visual language", () => {
     const runtime = readFileSync(join(webRoot, "styles.css"), "utf8");
     // A float is the only thing that casts a shadow: at most one ring and one
     // soft drop, with no sheen and no inset line (the recipe's float draws its
-    // hairline as an outline; see the next test). The composer notice's rim
-    // slot stays empty here; only window Glass lights it.
+    // hairline as an outline; see the next test).
     for (const token of ["--octant-shadow-overlay", "--octant-shadow-pop"]) {
       for (const match of runtime.matchAll(new RegExp(`${token}:\\s*([^;]*);`, "g"))) {
         const value = match[1] ?? "";
@@ -676,7 +675,6 @@ describe("the public-block visual language", () => {
         expect(value.split("),").length, token).toBeLessThanOrEqual(2);
       }
     }
-    expect(runtime).toMatch(/:root[^{]*\{[^}]*--octant-float-rim: 0 0 transparent;/);
     // The bottom panel's row has nothing of the frame's to subtract any more.
     expect(runtime).toMatch(/max\(0px, calc\(100% - 320px\)\)/);
     expect(runtime).not.toContain("sheet-inset");
@@ -720,6 +718,66 @@ describe("the public-block visual language", () => {
     );
     expect(components).toMatch(
       /html\[data-octant-increased-contrast="true"\]\s*:is\(\s*\.octant-dialog__popup,[^{]*\[data-slot="dropdown-menu-content"\][^{]*\{\s*border: 1px solid var\(--octant-border-strong\);\s*\}/,
+    );
+  });
+
+  it("draws the activity overlay, Zen's panes and bars, and a composer notice with the card's one hairline and no lit inner edge", () => {
+    const components = readFileSync(join(webRoot, "styles/components.css"), "utf8");
+    const zen = readFileSync(join(webRoot, "styles/zen.css"), "utf8");
+    const system = readFileSync(join(webRoot, "styles/octant.css"), "utf8");
+    // After the menus took the card's hairline (2026-12-09) these three still
+    // wore a glass rim: a lit inner line along the top (and, on Zen, round
+    // every side with a glow inside it) and a brighter white border. Each now
+    // draws the card's one outline inside its edge; its fill, blur, radius and
+    // drop are its own.
+    const hairline = [
+      "border: 0;",
+      "outline: 1px solid var(--oct-hairline);",
+      "outline-offset: -1px;",
+    ];
+    const pip =
+      /\n\.thread-activity-pip__card,\s*\.thread-activity-pip__collapsed-controls\s*\{([^}]*)\}/.exec(
+        components,
+      )?.[1] ?? "";
+    const panes =
+      /\n\.zen-surface \.zen-el,\n\.zen-surface \.zen-research:not\(\.zen-research--collapsed\),\n\.zen-surface \.zen-bar,[^{]*\{([^}]*)\}/.exec(
+        zen,
+      )?.[1] ?? "";
+    // A Zen pane's outline weighs nothing, so the keyboard's focus edge on a
+    // window still replaces it.
+    const paneEdge =
+      /\n:where\(\.zen-surface\)\s*:where\(\s*\.zen-el,[^{]*\{([^}]*)\}/.exec(zen)?.[1] ?? "";
+    for (const [surface, rule] of [
+      ["the activity overlay", pip],
+      ["Zen's panes and bars", `${panes}${paneEdge}`],
+    ] as const) {
+      for (const declaration of hairline) expect(rule, surface).toContain(declaration);
+      expect(rule, surface).not.toMatch(/inset|glass-highlight|glass-border|glass-stroke|\brim\b/);
+    }
+    expect(panes).not.toContain("outline");
+    expect(pip).toContain("box-shadow: var(--octant-shadow-pop);");
+    expect(panes).toContain("box-shadow: var(--zen-glass-lift);");
+    // The pane in front says so with a stronger drop alone, and a pane tiled
+    // on a wall casts nothing.
+    const focused = /\n\.zen-surface \.zen-el\.zen-element--focused\s*\{([^}]*)\}/.exec(zen)?.[1];
+    expect(focused).toBeDefined();
+    expect(focused).not.toMatch(/inset|border-color|\brim\b/);
+    expect(zen).not.toContain("--zen-glass-rim");
+    expect(system).not.toContain("--zen-glass-rim");
+    expect(system).toMatch(/\.zen-surface\[data-layout="wall"\] \.zen-el \{[^}]*box-shadow: none;/);
+    // A composer notice is the in-page card (its outline is `.octant-card`'s)
+    // and lifts on its soft shadow alone.
+    const notice =
+      /\.callout\.composer-notice,\s*\.thread-column > \.callout\s*\{([^}]*)\}/.exec(system)?.[1] ??
+      "";
+    expect(notice).toContain("box-shadow: var(--oct-shadow-float);");
+    expect(notice).not.toMatch(/inset|\brim\b/);
+    // Increased contrast takes the strong line on the same outline.
+    expect(components).toMatch(
+      /html:is\(\[data-octant-reduced-transparency="true"\], \[data-octant-increased-contrast="true"\]\)\s*:is\(\.thread-activity-pip__card, \.thread-activity-pip__collapsed-controls\) \{\s*outline-color: var\(--octant-border-strong\);/,
+    );
+    expect(zen).toMatch(
+      /:where\(\s*html:is\(\[data-octant-reduced-transparency="true"\], \[data-octant-increased-contrast="true"\]\)\s*\.zen-surface\s*\)\s*:where\([^{]*\{\s*outline-color: var\(--octant-border-strong\);\s*\}/,
     );
   });
 
@@ -973,8 +1031,7 @@ describe("the public-block visual language", () => {
     const icon = /\n\.callout > svg\s*\{([^}]*)\}/.exec(css)?.[1] ?? "";
     expect(icon).toMatch(/color:\s*var\(--callout-tone\)/);
     expect(icon).not.toMatch(/background|border-radius/);
-    // One soft float shadow after the float's rim slot (lit only under Glass),
-    // and a short rise on entry (200ms), none under reduced motion.
+    // One soft float shadow and no lit edge, and a short rise on entry (200ms), none under reduced motion.
     // As wide as the box, at the family's inset, the tone's icon on its tile.
     expect(group).toMatch(/justify-items:\s*stretch/);
     expect(floating).not.toMatch(/fit-content|480px/);
@@ -985,7 +1042,7 @@ describe("the public-block visual language", () => {
       )?.[1] ?? "";
     expect(tile).toContain("color-mix(in oklab, var(--callout-tone) 16%, transparent)");
     expect(tile).toContain("box-shadow: 0 0 0 2px var(--composer-card-tile)");
-    expect(floating).toMatch(/box-shadow:\s*var\(--octant-float-rim\), var\(--oct-shadow-float\)/);
+    expect(floating).toMatch(/box-shadow:\s*var\(--oct-shadow-float\);/);
     expect(floating).toMatch(/animation:\s*composer-notice-in var\(--oct-motion-base\)/);
     expect(css).toMatch(/@keyframes composer-notice-in\s*\{\s*from\s*\{[^}]*translateY\(4px\)/);
     expect(css).toMatch(

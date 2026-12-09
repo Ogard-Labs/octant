@@ -494,6 +494,20 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
   display: flex;
 }
 
+/* In a window 840px or narrower, with the sidebar hidden and the side panel
+   open, the cluster (Show sidebar, Back, Forward, the mode switch, Search and
+   New thread) crowded the row; Back and Forward give way, and Show sidebar,
+   Search, New thread and the panel toggles stay. They come back as the panel
+   closes, and while it is open the narrow window's panel is a modal sheet that
+   holds the keyboard, so nothing in the row is reached then anyway
+   (maintainer decision, 2026-12-09). The cluster's measured width follows,
+   so the first header starts after what is left. */
+@media (max-width: 840px) {
+  .window-controls[data-history-gives-way="true"] > .window-controls__history {
+    display: none;
+  }
+}
+
 /* The line round the notch; drawn only while there is one (see below). */
 .shell-frame__notch-line {
   display: none;
@@ -584,8 +598,8 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
 /* The rail starts under the window row on every host: that row holds the
    window's controls, and on a Mac the window buttons over the rail itself. The
    column under it starts 8px early and gives the 8px back as padding, so the
-   first face stands at y 38 and the edge its icons fade at lies clear of the
-   badge on that face. */
+   first face, or the mode tray when it heads the rail, stands at y 38 and the
+   edge its icons fade at lies clear of the badge on that face. */
 .sidebar-rail {
   padding-top: calc(var(--oct-window-row-h) - var(--oct-space-2));
 }

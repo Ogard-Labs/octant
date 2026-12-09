@@ -146,10 +146,12 @@ describe("the floating Environment card", () => {
       `--environment-card-clear: calc(${String(ENVIRONMENT_CARD_WIDTH)}px + 10px`,
     );
     expect(rule).toMatch(/padding-inline-end:\s*max\(\s*0px,/);
-    // In a pane too narrow to keep a 264px column beside the card, no
-    // clearance: the step is read from the pane's width, not the window's.
+    // In a pane too narrow to keep the thread's text 360px beside the card
+    // (under about 710px), no clearance: the card lies over the column rather
+    // than squeezing it. The step is read from the pane's width, not the
+    // window's.
     expect(rule).toMatch(
-      /\(100% - 264px - var\(--environment-card-clear\) - var\(--oct-thread-gutter\) \/ 2\) \* 1000/,
+      /\(100% - 360px - var\(--environment-card-clear\) - var\(--oct-thread-gutter\) \/ 2\) \* 1000/,
     );
     // The 10px is the place's own inset from the pane's edge.
     expect(styles).toMatch(/\.workspace-pane > \.workspace-pane__environment \{[^}]*right: 10px;/);
@@ -317,6 +319,20 @@ describe("the floating Environment card", () => {
         for (const changed of resized) changed();
       });
       expect(card).toHaveAttribute("data-pinned", "true");
+      // A 700px pane would leave the thread's text 351px beside the column
+      // (its 40px gutter, the 308px card and the column's line), so the card
+      // floats there; from 709px the text keeps 360px and the card docks.
+      for (const [paneWidth, docked] of [
+        [700, false],
+        [708, false],
+        [709, true],
+      ] as const) {
+        width.mockReturnValue(new DOMRect(0, 0, paneWidth, 600));
+        act(() => {
+          for (const changed of resized) changed();
+        });
+        expect(card.hasAttribute("data-pinned"), `a ${String(paneWidth)}px pane`).toBe(docked);
+      }
     } finally {
       vi.unstubAllGlobals();
       pane.remove();

@@ -3481,8 +3481,8 @@ stay on that menu and in the command palette. Any other tool keeps its bar for
 the menu (a turn's Review keeps its More review actions). Every control in a header on the
 sheet (a pane's close, a tile bar's actions, the Browser's and the find row's
 buttons, the side panel's +, the panel toggles) is a 28px ghost icon button
-with a 16px glyph (maintainer decision, 2026-12-09; a Canvas's Open to the side
-draws 20, the only size the family draws its glyph at under 28). The
+with a 16px glyph (maintainer decision, 2026-12-09), a Canvas's Open to the
+side among them, which draws the right panel as the side panel's toggle does. The
 pane's environment mark is drawn whole or not at all: where the header is too
 narrow for it, it is hidden rather than cut.
 
@@ -4236,7 +4236,13 @@ being dropped. What is left is the Icon rail choice:
 The window's controls are the same in both sidebar states under each choice, so
 Show sidebar, Back, Forward, the mode switch (heading the rail under Always with
 Buttons, among the window's controls otherwise), Search and New thread are
-always at hand while the sidebar is hidden. No rail
+always at hand while the sidebar is hidden, with one exception: in a window
+840px wide or narrower, with the sidebar hidden and the side panel open, the
+row is too crowded for all of them, and Back and Forward give way first (they
+have no shortcut or menu item; they come back as the panel closes, and at that
+width the open panel is a modal sheet over an inert window, so nothing in the
+row is reached while it is open). Show sidebar, Search, New thread and the
+panel toggles stay (maintainer decision, 2026-12-09). No rail
 appears below the narrow-window breakpoint (960px): there the width belongs to
 the page, and below the drawer breakpoint a hidden sidebar is a closed
 drawer.
@@ -4250,10 +4256,16 @@ card that floats over the focused thread's top-right corner and takes no width
 from the dock. With only Environment open the dock draws no column or handle
 and reserves nothing, and with tools open it is exactly the panel. The thread's
 column keeps clear of the card: the pane's panel takes just enough room at its
-end that the centred column ends 12px before the card. The rule reads the
-pane's own width, so in a pane too narrow to keep a 264px column beside the card
-(under about 615px, a split's narrow pane) the panel takes none and the card lies
-over the column, as it does in a narrow window.
+end that the centred column ends 12px before the card. The thread's text never
+goes under 360px for it: the rule reads the pane's own width, so in a pane too
+narrow to keep a 360px column beside the card (under about 710px, a split's
+narrow pane) the panel takes none and the card lies over the column, as it does
+in a narrow window. Pinned, the card takes its column only in a pane that keeps
+the thread's text 360px beside it (709px: the text, its 40px gutter, the card
+and the column's line); in a narrower pane it floats by the rule above, with
+the pin kept, and docks again when the pane widens. Environment gives way; the
+thread's text does not (maintainer request, 2026-12-09: panes from about 615px
+to 710px wide squeezed the text under 360px).
 
 The card (`ENVIRONMENT_CARD_WIDTH`) is 308px wide, its right edge 10px inside the
 thread pane's right edge and its top 8px under the pane's header. It is as tall as its
@@ -4614,9 +4626,10 @@ the in-page card's recipe (`--octant-float-glass`, one hairline outline,
 `--oct-radius-lg`, no shadow and no blur; [Depth](../../DESIGN.md#depth)) wherever it
 stands, and tells no kind or state apart by colour. Floating, the thread's column
 gives way at its end so it ends 12px before the card; the rule reads the pane's own
-width, so a pane too narrow to keep a 264px column beside the card (under about
-615px) gives no room and the card lies over the column, as in a window 680px wide
-or less. Pinned it keeps its own column, unchanged. Rows are 32px
+width, so a pane too narrow to keep a 360px column beside the card (under about
+710px) gives no room and the card lies over the column, as in a window 680px wide
+or less. Pinned it keeps its own column, unchanged, in a pane of 709px or more,
+and floats in a narrower one. Rows are 32px
 and end on one content edge, inset from the card's trailing edge by the rows'
 inset as the leading glyphs are from the other: a row with no action runs its
 value to that edge, and a row with an action (a 28px ghost icon button with a

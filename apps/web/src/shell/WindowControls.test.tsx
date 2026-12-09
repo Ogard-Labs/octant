@@ -75,6 +75,28 @@ describe("WindowControls", () => {
     );
   });
 
+  it("lets Back and Forward give way in a window 840px or narrower while the sidebar is hidden and the side panel is open, and keeps every other control", () => {
+    const { rerender } = render(controls({ sidePanelOpen: true, sidebarHidden: true }).element);
+    expect(cluster()).toHaveAttribute("data-history-gives-way", "true");
+    // Only Back and Forward carry the mark the narrow window reads; Show
+    // sidebar, Search and New thread stay.
+    const marked = within(cluster())
+      .getAllByRole("button")
+      .filter((button) => button.classList.contains("window-controls__history"))
+      .map((button) => button.getAttribute("aria-label"));
+    expect(marked).toEqual(["Back", "Forward"]);
+    expect(names()).toEqual(["Show sidebar", "Back", "Forward", "Search", "New thread"]);
+    // With the sidebar open, or the side panel shut, they stay at every width.
+    rerender(controls({ sidePanelOpen: true }).element);
+    expect(cluster()).not.toHaveAttribute("data-history-gives-way");
+    rerender(controls({ sidebarHidden: true }).element);
+    expect(cluster()).not.toHaveAttribute("data-history-gives-way");
+    // The window's width is the stylesheet's to read, at 840px and under.
+    expect(shellStyles.replace(/\s+/g, " ")).toContain(
+      '@media (max-width: 840px) { .window-controls[data-history-gives-way="true"] > .window-controls__history { display: none; } }',
+    );
+  });
+
   it("offers Back and Forward in both states, off at either end of where the window has been", async () => {
     const user = userEvent.setup();
     const { element, props } = controls();
