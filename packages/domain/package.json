@@ -25,6 +25,7 @@
     "./sandbox-policy": "./src/sandboxPolicy.ts",
     "./guardrail-policy": "./src/guardrailPolicy.ts",
     "./person-memory-policy": "./src/personMemoryPolicy.ts",
+    "./scratch-folder-cleanup-policy": "./src/scratchFolderCleanupPolicy.ts",
     "./todo-policy": "./src/todoPolicy.ts",
     "./octant-instructions-policy": "./src/octantInstructionsPolicy.ts",
     "./secret-shaped-text-policy": "./src/secretShapedTextPolicy.ts",

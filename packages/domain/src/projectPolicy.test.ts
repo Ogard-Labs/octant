@@ -57,6 +57,7 @@ import {
   relinkProject,
   renameProject,
   projectAgentsMayWriteMemory,
+  promoteScratchProject,
   workProjectKeepsStatusFile,
 } from "./projectPolicy";
 
@@ -1710,5 +1711,42 @@ describe("a Project's trust in key providers", () => {
     const project = makeProject(ids.code, "0/1", { type: "code" });
     expect(() => decodeProject({ ...project, nativeProviders: ["pi"] })).toThrow();
     expect(() => decodeProject({ ...project, nativeProviders: ["codex", "codex"] })).toThrow();
+  });
+});
+
+describe("Turning a scratch Project into a Project", () => {
+  function scratchProject(): Project {
+    return decodeProject({ ...makeProject(ids.work, "0/1", { type: "work" }), origin: "scratch" });
+  }
+
+  it("keeps the folder, its binding history and every setting, and drops only the scratch mark", () => {
+    const scratch = scratchProject();
+    if (scratch.type !== "work") throw new Error("Expected a Work Project");
+    const promoted = promoteScratchProject(scratch, "  Trip plans  ", updatedAt);
+    expect(promoted.origin).toBeUndefined();
+    expect(promoted.name).toBe("Trip plans");
+    expect(promoted.version).toBe(scratch.version + 1);
+    expect(promoted.updatedAt).toBe(updatedAt);
+    const { origin: _origin, name: _name, version: _version, updatedAt: _at, ...kept } = scratch;
+    expect(promoted).toMatchObject(kept);
+  });
+
+  it("refuses a Project the host did not make as a scratch folder, and an archived one", () => {
+    expect(() =>
+      promoteScratchProject(makeProject(ids.work, "0/1", { type: "work" }), "Trip", updatedAt),
+    ).toThrow(ProjectPolicyRejected);
+    expect(() =>
+      promoteScratchProject(
+        decodeProject({
+          ...makeProject(ids.work, "0/1", { type: "work" }),
+          origin: "default-folder",
+        }),
+        "Trip",
+        updatedAt,
+      ),
+    ).toThrow(ProjectPolicyRejected);
+    expect(() =>
+      promoteScratchProject({ ...scratchProject(), lifecycle: "archived" }, "Trip", updatedAt),
+    ).toThrow(ProjectPolicyRejected);
   });
 });

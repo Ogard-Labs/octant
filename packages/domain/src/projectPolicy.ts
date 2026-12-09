@@ -196,6 +196,27 @@ export function createProject(input: CreateProjectInput): Project {
   };
 }
 
+/**
+ * Turns a scratch Project into an ordinary Work Project where it stands: the
+ * folder, its binding history, the threads and every setting stay, so what
+ * its threads may do does not change. Only the scratch mark goes and the name
+ * changes. Project types never convert, so it stays a Work Project.
+ */
+export function promoteScratchProject(
+  project: Project,
+  name: string,
+  updatedAt: UtcTimestamp,
+): WorkProject {
+  if (project.type !== "work" || project.origin !== "scratch") {
+    reject("binding-not-allowed", "Only a scratch folder can be turned into a Project");
+  }
+  if (project.lifecycle !== "active") {
+    reject("invalid-lifecycle", "Archived Projects are read-only");
+  }
+  const { origin: _scratch, ...rest } = project;
+  return { ...rest, name: normalizeName(name), version: nextVersion(project), updatedAt };
+}
+
 export function renameProject(project: Project, name: string, updatedAt: UtcTimestamp): Project {
   return {
     ...project,
