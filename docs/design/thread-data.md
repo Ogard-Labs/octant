@@ -835,7 +835,14 @@ under the same setting, because it holds the call's input and result.
   over 512 KiB or a result over 2 MiB keeps the app and leaves out only that
   part, stored as null and marked left out (maintainer decision, 2026-12-07). So
   page, adapter, input and result fit the page size the remote gateway carries
-  to a paired device. There is no per-thread total: a page is kept once.
+  to a paired device. A thread's apps hold at most 64 MiB together, counting
+  each page once and every kept input and result; past that the thread's
+  oldest calls lose their apps, and a page goes with the last call that draws
+  it, so the newest apps stay drawn. The call being kept is never dropped for
+  itself. Rationale: distinct pages and results would otherwise grow one
+  thread's store without limit, and 64 MiB holds eight of the largest apps.
+  Like the records' 16 MiB total, it protects no hard line and refuses
+  nothing a person or agent does: it is fixed because it sizes stored data.
 - **Data rights.** Deleting a Chat thread and purging any thread remove its
   apps and the pages they use. Host import copies them with the thread. A
   Chat branch carries each carried attempt's app rows under the branch's new

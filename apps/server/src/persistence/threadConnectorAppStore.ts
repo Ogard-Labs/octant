@@ -49,6 +49,13 @@ export const CONNECTOR_APP_PAGE_MAX_BYTES = 5 * 1024 * 1024;
 /** Over either bound the app is still kept and shown; only that part is left out. */
 export const CONNECTOR_APP_INPUT_MAX_BYTES = 512 * 1024;
 export const CONNECTOR_APP_RESULT_MAX_BYTES = 2 * 1024 * 1024;
+/**
+ * What one thread's apps hold together: each page once, plus every call's
+ * kept input and result. Distinct pages and results would otherwise grow one
+ * thread's store without limit; past it the oldest calls are dropped, as the
+ * tool-call records drop theirs. Eight of the largest apps fit.
+ */
+export const CONNECTOR_APP_THREAD_MAX_BYTES = 64 * 1024 * 1024;
 
 export interface StoredConnectorApp {
   readonly mode: ThreadConnectorAppMode;
@@ -98,6 +105,8 @@ export function writeThreadConnectorApp(
      * known shape and a protected file's content may have none.
      */
     readonly withholdResult?: boolean;
+    /** The thread's total; only tests pass a smaller one. */
+    readonly threadMaxBytes?: number;
   },
 ): ConnectorAppKeepOutcome {
   const subject = decodeContextSubjectRef({
@@ -164,8 +173,57 @@ export function writeThreadConnectorApp(
         storedBytes,
         input.recordedAt,
       );
+    dropOldestPastTotal(
+      connection,
+      input.mode,
+      input.threadId,
+      input.threadMaxBytes ?? CONNECTOR_APP_THREAD_MAX_BYTES,
+      { turnId: input.turnId, toolCallId: input.toolCallId },
+    );
   })();
   return { status: "kept", receipt: { pageDigest } };
+}
+
+function dropOldestPastTotal(
+  connection: SqliteConnection,
+  mode: ThreadConnectorAppMode,
+  threadId: string,
+  maximumBytes: number,
+  current: { readonly turnId: string; readonly toolCallId: string },
+): void {
+  // A page counts once, however many calls draw it, because it is stored once.
+  const total = connection.prepare(
+    `SELECT
+      (SELECT coalesce(sum(stored_bytes), 0) FROM thread_connector_app_store
+        WHERE mode = ? AND thread_id = ?)
+      + (SELECT coalesce(sum(page_bytes), 0) FROM thread_connector_app_page_store
+        WHERE mode = ? AND thread_id = ?) AS bytes`,
+  );
+  const oldest = connection.prepare(
+    `SELECT rowid AS row_id, page_digest FROM thread_connector_app_store
+     WHERE mode = ? AND thread_id = ? AND NOT (turn_id = ? AND tool_call_id = ?)
+     ORDER BY rowid LIMIT 1`,
+  );
+  const drop = connection.prepare("DELETE FROM thread_connector_app_store WHERE rowid = ?");
+  // A page goes only with the last call that draws it.
+  const dropUnusedPage = connection.prepare(
+    `DELETE FROM thread_connector_app_page_store
+     WHERE mode = ? AND thread_id = ? AND page_digest = ? AND NOT EXISTS (
+       SELECT 1 FROM thread_connector_app_store
+       WHERE mode = ? AND thread_id = ? AND page_digest = ?
+     )`,
+  );
+  while (
+    (total.get(mode, threadId, mode, threadId) as { readonly bytes: number }).bytes > maximumBytes
+  ) {
+    const row = oldest.get(mode, threadId, current.turnId, current.toolCallId) as
+      | { readonly row_id: number; readonly page_digest: string }
+      | undefined;
+    // The call being written is the newest; it is never dropped for itself.
+    if (row === undefined) return;
+    drop.run(row.row_id);
+    dropUnusedPage.run(mode, threadId, row.page_digest, mode, threadId, row.page_digest);
+  }
 }
 
 interface Row {

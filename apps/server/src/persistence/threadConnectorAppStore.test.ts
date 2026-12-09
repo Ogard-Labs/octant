@@ -14,6 +14,7 @@ import {
   connectorAppPageDigest,
   copyThreadConnectorApps,
   readThreadConnectorApp,
+  writeThreadConnectorApp,
   type ConnectorAppCapture,
 } from "./threadConnectorAppStore";
 
@@ -229,5 +230,41 @@ describe("thread connector app store", () => {
         )
         .get(branch),
     ).toEqual({ pages: 1 });
+  });
+
+  it("a thread keeps its connector apps within a total and drops the oldest first", () => {
+    const connection = open();
+    const write = (toolCallId: string, html: string) =>
+      writeThreadConnectorApp(connection, {
+        ...key,
+        toolCallId,
+        app: capture({ html, inputJson: "{}", resultJson: "{}" }),
+        recordedAt: now,
+        redact: (text) => text,
+        threadMaxBytes: 1000,
+      });
+    const shared = `<p>${"a".repeat(393)}</p>`;
+    write("first", shared);
+    write("second", shared);
+    write("third", `<p>${"b".repeat(393)}</p>`);
+    // The shared page and two others: 1,200 page bytes, past the total.
+    write("fourth", `<p>${"c".repeat(393)}</p>`);
+    const kept = (toolCallId: string) =>
+      readThreadConnectorApp(connection, { ...key, toolCallId }) !== undefined;
+    expect(["first", "second", "third", "fourth"].map(kept)).toEqual([false, false, true, true]);
+    // The shared page went with the last call that drew it, not before.
+    expect(
+      connection
+        .prepare(
+          "SELECT count(*) AS pages FROM thread_connector_app_page_store WHERE page_digest = ?",
+        )
+        .get(connectorAppPageDigest(shared)),
+    ).toEqual({ pages: 0 });
+    expect(
+      connection.prepare("SELECT count(*) AS pages FROM thread_connector_app_page_store").get(),
+    ).toEqual({ pages: 2 });
+    // The call being written is kept even when it alone is past the total.
+    write("alone", `<p>${"d".repeat(1200)}</p>`);
+    expect(["third", "fourth", "alone"].map(kept)).toEqual([false, false, true]);
   });
 });
