@@ -479,9 +479,11 @@ on **Merge when ready** and **Auto-fix** for a Code thread's pull request
     a layer whose head is the default branch makes it `not-a-chain`. Every
     layer except the top lives in the base repository, since a pull request's
     base is always a branch of the base repository; a fork head below the top
-    makes it `not-a-chain`. The default branch is read from the base remote's
-    `HEAD`, with GitHub as fallback; when neither says, the stack is
-    `unreadable`, since the host could not tell whether a layer is the trunk;
+    makes it `not-a-chain`. The base remote's `HEAD` naming a layer's branch
+    settles that the layer is the default branch; anything else asks GitHub,
+    because that `HEAD` is only what the remote said at clone time and stays
+    behind a rename. When GitHub does not answer, the stack is `unreadable`,
+    since the host could not tell whether a layer is the trunk;
     like the checks below, that keeps the push matching what the person
     confirmed. An open pull request outside the stack based on a layer's
     branch is no refusal: the confirmation names it, since the rebase moves

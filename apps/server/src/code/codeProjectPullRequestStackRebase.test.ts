@@ -54,9 +54,10 @@ function fixture(
     };
     readonly git?: StackRebaseGitResult | (() => Promise<StackRebaseGitResult>);
     readonly strict?: boolean;
-    /** What the base remote names as its default branch; absent asks the forge. */
+    /** What the base remote's HEAD names; it settles only a layer it names. */
     readonly remoteDefault?: string | undefined;
-    readonly forgeDefault?: string;
+    /** What GitHub names as the default branch; `main` when not given. */
+    readonly forgeDefault?: string | undefined;
     readonly pulls?: Record<number, { headBranch: string; baseBranch: string; headSha: string }>;
   } = {},
 ) {
@@ -121,7 +122,7 @@ function fixture(
           ? { status: "unavailable" }
           : { status: "read", state: "open", ...pull };
       },
-      defaultBranch: async () => options.forgeDefault,
+      defaultBranch: async () => ("forgeDefault" in options ? options.forgeDefault : "main"),
       headPushTarget: async ({ number }) =>
         number === (options.fork?.number ?? 2) && options.fork !== undefined
           ? options.fork.permissionsUnreadable === true
@@ -384,9 +385,32 @@ describe("forkRemoteUrl", () => {
       { status: "refused", reason: "not-a-chain" },
     );
     expect(rebase).not.toHaveBeenCalled();
-    const unknown = fixture({ remoteDefault: undefined });
+    const unknown = fixture({ remoteDefault: undefined, forgeDefault: undefined });
     await expect(
       unknown.service.rebaseStack(windowId, command, signal(), "local-window"),
+    ).resolves.toEqual({ status: "refused", reason: "unreadable" });
+  });
+
+  it("asks GitHub unless the remote's HEAD names a layer, so a stale HEAD after a rename lets no trunk through", async () => {
+    // The default branch was renamed to `a` on GitHub; the clone's HEAD still
+    // names `main`.
+    const renamed = fixture({ remoteDefault: "main", forgeDefault: "a" });
+    await expect(
+      renamed.service.rebaseStack(windowId, command, signal(), "local-window"),
+    ).resolves.toEqual({ status: "refused", reason: "not-a-chain" });
+    expect(renamed.rebase).not.toHaveBeenCalled();
+
+    // The remote's HEAD naming a layer settles it without GitHub.
+    const named = fixture({ remoteDefault: "a", forgeDefault: undefined });
+    await expect(
+      named.service.rebaseStack(windowId, command, signal(), "local-window"),
+    ).resolves.toEqual({ status: "refused", reason: "not-a-chain" });
+
+    // A HEAD that names no layer settles nothing, so GitHub not answering
+    // leaves the stack unreadable.
+    const silent = fixture({ remoteDefault: "main", forgeDefault: undefined });
+    await expect(
+      silent.service.rebaseStack(windowId, command, signal(), "local-window"),
     ).resolves.toEqual({ status: "refused", reason: "unreadable" });
   });
 

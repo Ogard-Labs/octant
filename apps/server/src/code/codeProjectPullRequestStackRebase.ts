@@ -203,14 +203,21 @@ export class CodeProjectPullRequestStackRebaseService {
         });
       const base = remoteFor(command.repositoryOwner, command.repositoryName);
       if (base === undefined) return finish({ status: "unavailable", reason: "unavailable" });
-      // The default branch is the stack's trunk: the remote names it, or the
-      // forge does when no remote HEAD was written.
-      const defaultBranch =
-        (await this.#git.remoteDefaultBranch(folder.repositoryRoot, base.name, signal)) ??
-        (await forge.defaultBranch?.(
-          { host, owner: command.repositoryOwner, name: command.repositoryName },
-          signal,
-        ));
+      // The default branch is the stack's trunk. The base remote's HEAD
+      // naming a layer settles that the layer is the trunk; anything else
+      // asks the forge, since that HEAD is only what the remote said at clone
+      // time and stays behind a rename of the default branch.
+      const remoteDefault = await this.#git.remoteDefaultBranch(
+        folder.repositoryRoot,
+        base.name,
+        signal,
+      );
+      const defaultBranch = read.some((entry) => entry.headBranch === remoteDefault)
+        ? remoteDefault
+        : await forge.defaultBranch?.(
+            { host, owner: command.repositoryOwner, name: command.repositoryName },
+            signal,
+          );
       if (defaultBranch === undefined) return finish({ status: "refused", reason: "unreadable" });
       const decision = decideStackRebase({
         baseBranch: command.baseBranch,
