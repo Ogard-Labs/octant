@@ -143,14 +143,16 @@ export async function runAllowedWorktreeMove(
     const moved = `Moved to worktree ${outcome.branch}. This task's uncommitted changes were copied there; the Project's folder still has them.`;
     const notStarted = (why: string) =>
       notify(`${moved} The follow-up turn the agent asked for was not started: ${why}`);
-    if (prompt === undefined || prompt.length === 0) {
-      await notify(moved);
-      return;
-    }
+    // Read before the prompt: a withheld follow-up arrives with no prompt, since
+    // the turn that scheduled the move dropped it.
     if (input.continuationWithheld === "automation-run") {
       await notStarted(
         "an automation's run ends with its turn, so its instructions do not continue in a new one.",
       );
+      return;
+    }
+    if (prompt === undefined || prompt.length === 0) {
+      await notify(moved);
       return;
     }
     if (input.continuationLevel === undefined) {

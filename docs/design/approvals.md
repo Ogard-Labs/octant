@@ -622,7 +622,7 @@ settings sandbox on|off [--work]`. Only a window on this host or a device
     level); and booting, shutting down, recording or rotating a Simulator
     or emulator, and the media tools' create-only saves (maintainer decision, 2026-12-07);
     and an agent's move of its Code thread into a worktree of its own
-    (maintainer decision, 2026-12-07, applied to this tool on 2026-12-09; before, it asked at every level by a decision of 2026-11-26); [Code checkouts and worktrees](code-worktrees.md)). Plan
+    (maintainer decision, 2026-12-07, applied to this tool on 2026-12-09; before, it asked at every level by a decision of 2026-11-26; [Code checkouts and worktrees](code-worktrees.md)). Plan
     refuses writes, Strict asks as before, a call whose Strict cannot be read
     asks as under Strict, and the Full access rule's closed list asks at every
     level. Commands, builds and device input (`octant_terminal`,

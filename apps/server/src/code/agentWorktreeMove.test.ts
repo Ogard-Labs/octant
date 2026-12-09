@@ -167,9 +167,14 @@ describe("an agent's scheduled move into a worktree", () => {
   });
 
   it("moves without the follow-up turn when it is withheld or its level is unknown, and says why", async () => {
+    // A withheld follow-up reaches the move with no prompt: the turn that
+    // scheduled it dropped the prompt and kept only the reason.
     for (const [input, reason] of [
       [{ continuationWithheld: "automation-run" as const }, "an automation's run ends"],
-      [{}, "level of the turn that asked for it is not known"],
+      [
+        { continuationPrompt: "Run the tests there." },
+        "level of the turn that asked for it is not known",
+      ],
     ] as const) {
       const fixture = deps([moved]);
       const startContinuationTurn = vi.fn(
@@ -181,7 +186,6 @@ describe("an agent's scheduled move into a worktree", () => {
         {
           windowId,
           threadId,
-          continuationPrompt: "Run the tests there.",
           ...input,
           turnCompleted: true,
         },
