@@ -21,7 +21,7 @@ import {
   type ProjectMemoryProposalClient,
 } from "../projects/ProjectMemoryProposalPrompt";
 import { useDroppedFolderMentions } from "../composer/useDroppedFolderMentions";
-import { TOOL_CATALOG_CONTINUATION_COPY } from "../providers/ToolCatalogContinuation";
+import { toolCatalogContinuationNotice } from "../providers/ToolCatalogContinuation";
 import { ContinueElsewhere } from "../continuity/ContinueElsewhere";
 import { useContinuationInputPolicy } from "../continuity/useContinuationInputPolicy";
 import { ConversationInputs } from "../continuity/ConversationInputs";
@@ -4744,7 +4744,9 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
                       text: composerDraft.persistError,
                     },
                   ]),
-              ...(errorMessage === undefined || connectionLost
+              ...(errorMessage === undefined ||
+              connectionLost ||
+              (!readOnly && toolCatalogHandoffRequired)
                 ? []
                 : [
                     {
@@ -4754,23 +4756,12 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
                       text: errorMessage,
                     },
                   ]),
-              ...(toolCatalogHandoffRequired
+              ...(!readOnly && toolCatalogHandoffRequired
                 ? [
-                    {
-                      key: "tool-catalog",
-                      tone: "warning" as const,
-                      text: TOOL_CATALOG_CONTINUATION_COPY,
-                      action: (
-                        <OctantButton
-                          disabled={!canSubmit || queueFollowUp || creating}
-                          onClick={() => void sendWorkTurn(false, true)}
-                          size="sm"
-                          type="button"
-                        >
-                          Continue with updated tools
-                        </OctantButton>
-                      ),
-                    },
+                    toolCatalogContinuationNotice({
+                      disabled: !canSubmit || queueFollowUp || creating,
+                      onContinue: () => void sendWorkTurn(false, true),
+                    }),
                   ]
                 : []),
               ...(usageLimitNotice === undefined ? [] : [usageLimitNotice]),

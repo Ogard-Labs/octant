@@ -1,20 +1,40 @@
-import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton } from "../ui/base/OctantButton";
+import type { ComposerNoticeItem } from "../composer/ComposerNotice";
 
-export const TOOL_CATALOG_CONTINUATION_COPY =
-  "Send this draft with the updated tools in a fresh session. Recent conversation carries over as text, with any omissions shown. Hidden reasoning and tool activity stay in the saved session. The full thread history is preserved. Failed tool calls are not replayed.";
+export const TOOL_CATALOG_CONTINUATION_TITLE = "Tools changed since this session started.";
 
-/** A fresh session is a person's choice; the ordinary Send keeps refusing the stale catalogue. */
-export function ToolCatalogContinuation(props: {
+export const TOOL_CATALOG_CONTINUATION_DETAIL =
+  "Recent conversation carries over as text, with any omissions shown. Hidden reasoning, tool activity, and thread history stay preserved; failed calls are not replayed.";
+
+/**
+ * Right above the composer when a saved native session cannot take an added or
+ * changed external tool catalogue: one composer notice card with the explicit
+ * fresh-session action at its trailing edge.
+ */
+export function toolCatalogContinuationNotice(input: {
   readonly disabled: boolean;
   readonly onContinue: () => void;
-}) {
-  return (
-    <OctantAlert tone="warning">
-      <p>{TOOL_CATALOG_CONTINUATION_COPY}</p>
-      <OctantButton disabled={props.disabled} onClick={props.onContinue}>
+}): ComposerNoticeItem {
+  return {
+    key: "tool-catalog",
+    tone: "warning",
+    label: "Tools changed",
+    text: (
+      <>
+        <span>{TOOL_CATALOG_CONTINUATION_TITLE}</span>{" "}
+        <span className="callout__second">{TOOL_CATALOG_CONTINUATION_DETAIL}</span>
+      </>
+    ),
+    action: (
+      <OctantButton
+        disabled={input.disabled}
+        onClick={input.onContinue}
+        size="sm"
+        type="button"
+        variant="secondary"
+      >
         Continue with updated tools
       </OctantButton>
-    </OctantAlert>
-  );
+    ),
+  };
 }

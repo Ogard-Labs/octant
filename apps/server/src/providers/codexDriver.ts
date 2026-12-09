@@ -1997,6 +1997,24 @@ function toolDefinitionDigest(tool: ProviderToolDefinition): string {
   return createHash("sha256").update(canonicalToolValue(tool)).digest("hex");
 }
 
+/**
+ * First-party Octant tools (`octant_*`) change across app updates and narrow or
+ * widen their operation enums when a thread changes posture (such as Plan to
+ * Auto). Blocking Codex resume on them interrupts every saved thread after an
+ * update, even though the resumed session continues safely on the tools it
+ * started with (`withCarriedToolRules` withholds host lines for tools it lacks,
+ * and the host's executor enforces current policy and schema validation on
+ * every call).
+ *
+ * External/connector tools (`ext_*`) and explicitly toggled non-built-in tools
+ * (such as Chat's `web-search`) still require an explicit fresh-session handoff
+ * when added or changed, so Octant never pretends a resumed session gained a
+ * connector tool Codex cannot attach on resume.
+ */
+function isBuiltInOctantTool(name: string): boolean {
+  return name.startsWith("octant_");
+}
+
 function toolCatalogContinuation(input: {
   readonly resumeCursor: ProviderResumeCursor;
   readonly tools: ReadonlyArray<ProviderToolDefinition>;
@@ -2006,11 +2024,16 @@ function toolCatalogContinuation(input: {
   // lose the session the person chose to continue.
   if (input.resumeCursor.adopted === true) return "unchanged";
   // Withdrawing a tool keeps the cached native session; the host refuses its
-  // later calls. New or changed definitions cannot reach that saved session.
+  // later calls. Built-in Octant tools keep the saved native session on what it
+  // started with; new or changed external/connector definitions cannot reach
+  // that saved session and still require an explicit handoff.
   const recorded = new Map(
     input.resumeCursor.toolDefinitions?.map((tool) => [tool.name, tool.digest]),
   );
-  return input.tools.every((tool) => recorded.get(tool.name) === toolDefinitionDigest(tool))
+  return input.tools.every(
+    (tool) =>
+      isBuiltInOctantTool(tool.name) || recorded.get(tool.name) === toolDefinitionDigest(tool),
+  )
     ? "unchanged"
     : "handoff-required";
 }

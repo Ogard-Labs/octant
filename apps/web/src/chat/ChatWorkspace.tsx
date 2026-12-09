@@ -12,7 +12,7 @@ import {
   ProjectMemoryProposalPrompt,
   type ProjectMemoryProposalClient,
 } from "../projects/ProjectMemoryProposalPrompt";
-import { ToolCatalogContinuation } from "../providers/ToolCatalogContinuation";
+import { toolCatalogContinuationNotice } from "../providers/ToolCatalogContinuation";
 import { ContinueElsewhere } from "../continuity/ContinueElsewhere";
 import { ThreadInfo } from "../composer/ThreadInfo";
 import { ThreadAccountControl } from "../providers/ThreadAccountControl";
@@ -1723,18 +1723,16 @@ export function ChatWorkspace(props: ChatWorkspaceProps) {
         <section aria-label="Chat workspace" className="chat-workspace">
           <ThreadConnectionNotice connected={!connectionLost} onRetry={props.controller.retry} />
           {/* While the connection is lost, the failure the controller recorded is
-          that loss, which the notice above already says. */}
-          {props.controller.errorMessage === undefined || connectionLost ? null : (
+          that loss, which the notice above already says. When tools changed,
+          the notice card directly above the composer carries the explanation
+          and the way on instead of repeating it at the top of the pane. */}
+          {props.controller.errorMessage === undefined ||
+          connectionLost ||
+          (!readOnly && props.controller.toolCatalogHandoffRequired === true) ? null : (
             <OctantAlert className="chat-workspace__error" tone="danger">
               {props.controller.errorMessage}
             </OctantAlert>
           )}
-          {!readOnly && props.controller.toolCatalogHandoffRequired === true ? (
-            <ToolCatalogContinuation
-              disabled={connectionLost || props.controller.pendingDraft.trim().length === 0}
-              onContinue={() => void submitTurn(props.controller.pendingDraft, true)}
-            />
-          ) : null}
           <div className="chat-workspace__conversation">
             <header className="chat-workspace__header">
               <h1 className="sr-only">{view.thread.title}</h1>
@@ -2306,6 +2304,12 @@ export function ChatWorkspace(props: ChatWorkspaceProps) {
             readOnly={readOnly}
             benchmarkProjectId={view.thread.projectId}
             notices={[
+              !readOnly && props.controller.toolCatalogHandoffRequired === true
+                ? toolCatalogContinuationNotice({
+                    disabled: connectionLost || props.controller.pendingDraft.trim().length === 0,
+                    onContinue: () => void submitTurn(props.controller.pendingDraft, true),
+                  })
+                : undefined,
               settledThreadNotice({
                 settledAt: thread.completedAt,
                 onUnsettle: readOnly
