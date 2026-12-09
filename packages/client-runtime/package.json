@@ -138,6 +138,8 @@
     "./host-connection-diagnosis": "./src/hostConnectionDiagnosis.ts",
     "./host-connection-failure": "./src/hostConnectionFailure.ts",
     "./paired-host-relay": "./src/pairedHostRelay.ts",
+    "./host-routes": "./src/hostRoutes.ts",
+    "./host-route-choice": "./src/hostRouteChoice.ts",
     "./relay-tunnel": "./src/relayTunnel.ts",
     "./relayed-pinned-exchange": "./src/relayedPinnedExchange.ts",
     "./app-pairing-code": "./src/appPairingCode.ts",

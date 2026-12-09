@@ -77,6 +77,7 @@ import type {
   PairedComputer,
   PairedComputerAnswer,
   PairedComputerFailure,
+  PairedComputerRouteFailure,
   PairedComputerOutcome,
   PairedComputerRequest,
   PairedComputerRelaySignature,
@@ -2181,6 +2182,38 @@ function decodePairedComputerFailure(value: unknown): PairedComputerFailure | un
   });
 }
 
+const PAIRED_COMPUTER_ADDRESS_CLASSES: ReadonlySet<string> = new Set([
+  "lan-private",
+  "tailscale",
+  "name",
+  "other",
+  "unknown",
+]);
+
+/** Each route's kind, address class and stop; a list that does not read is dropped. */
+function decodePairedComputerRoutes(value: unknown): {
+  readonly routes?: ReadonlyArray<PairedComputerRouteFailure>;
+} {
+  if (!Array.isArray(value) || value.length < 2 || value.length > 32) return {};
+  const routes: Array<PairedComputerRouteFailure> = [];
+  for (const entry of value) {
+    if (typeof entry !== "object" || entry === null) return {};
+    const { route, addressClass, failure } = entry as Record<string, unknown>;
+    if (route !== "direct" && route !== "relay") return {};
+    if (typeof addressClass !== "string" || !PAIRED_COMPUTER_ADDRESS_CLASSES.has(addressClass))
+      return {};
+    const decoded = decodePairedComputerFailure(failure);
+    routes.push(
+      Object.freeze({
+        route,
+        addressClass: addressClass as PairedComputerRouteFailure["addressClass"],
+        ...(decoded === undefined ? {} : { failure: decoded }),
+      }),
+    );
+  }
+  return { routes: Object.freeze(routes) };
+}
+
 function decodePairedComputerAnswer(value: unknown): PairedComputerAnswer {
   if (typeof value === "object" && value !== null) {
     const answer = value as Record<string, unknown>;
@@ -2191,6 +2224,7 @@ function decodePairedComputerAnswer(value: unknown): PairedComputerAnswer {
         message: answer.message,
         ...(failure === undefined ? {} : { failure }),
         ...(answer.relayed === true ? { relayed: true as const } : {}),
+        ...decodePairedComputerRoutes(answer.routes),
       });
     }
     if (answer.status === "refused" && typeof answer.message === "string") {
@@ -2224,6 +2258,10 @@ function decodePairedComputerAnswer(value: unknown): PairedComputerAnswer {
         headers: Object.freeze(headers),
         body: answer.body,
         ...(answer.relayed === true ? { relayed: true as const } : {}),
+        ...(typeof answer.dialledOrigin === "string" &&
+        /^https:\/\/[^/?#\s]{1,253}$/.test(answer.dialledOrigin)
+          ? { dialledOrigin: answer.dialledOrigin }
+          : {}),
       });
     }
   }

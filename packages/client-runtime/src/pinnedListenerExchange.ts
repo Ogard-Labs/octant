@@ -96,6 +96,12 @@ const FRAMING_HEADERS: ReadonlySet<string> = new Set([
  */
 export function createExchangeListenerFetch(options: {
   readonly origin: string;
+  /**
+   * The origin the pairing was made on, which a key transition names. A host
+   * announces its transition on every address it serves, so a route other
+   * than the paired origin still stages it. The route's own origin when absent.
+   */
+  readonly pairedOrigin?: string;
   readonly trust: ListenerOriginTrust;
   readonly port: PinnedListenerExchangePort;
   readonly now?: () => number;
@@ -282,7 +288,7 @@ export function createExchangeListenerFetch(options: {
             method === "GET" && path.split("?", 1)[0] === "/api/remote/hello"
               ? response.headers.get(LISTENER_KEY_TRANSITION_HEADER)
               : null,
-          origin: options.origin,
+          origin: options.pairedOrigin ?? options.origin,
           ...(options.hostId === undefined ? {} : { hostId: options.hostId }),
           trust: judgedTrust.trust,
           now: now(),

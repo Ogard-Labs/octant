@@ -181,6 +181,53 @@ describe("the pins the desktop keeps for paired computers", () => {
     );
     expect(new PairedComputerPins(path).pinFor("https://203.0.113.7")).toBeUndefined();
   });
+
+  it("a record saved before routes existed loads with its one origin as the only route", () => {
+    const path = join(mkdtempSync(join(directory, "pins-")), "pins.json");
+    writeFileSync(
+      path,
+      JSON.stringify({
+        version: 1,
+        computers: [{ origin: ORIGIN, displayName: "Studio Mac", pin: pinOf(listenerCert) }],
+      }),
+    );
+    const pins = new PairedComputerPins(path);
+    expect(pins.routesFor(ORIGIN)).toEqual([ORIGIN]);
+    expect(pins.primaryFor(ORIGIN)).toBe(ORIGIN);
+  });
+
+  it("keeps the private routes a computer names and finds the computer by any of them", () => {
+    const path = join(mkdtempSync(join(directory, "pins-")), "pins.json");
+    const lan = "https://192.168.1.20:8443";
+    new PairedComputerPins(path).record({
+      origin: ORIGIN,
+      displayName: "Studio Mac",
+      pin: pinOf(listenerCert),
+    });
+    new PairedComputerPins(path).rememberRoutes(ORIGIN, [ORIGIN, lan, "https://203.0.113.7:8443"]);
+    const pins = new PairedComputerPins(path);
+    expect(pins.routesFor(ORIGIN)).toEqual([ORIGIN, lan]);
+    expect(pins.primaryFor(lan)).toBe(ORIGIN);
+    expect(pins.pinFor(lan)).toBe(pinOf(listenerCert));
+    expect(pins.primaryFor("https://203.0.113.7:8443")).toBeUndefined();
+  });
+
+  it("an address that moves to another computer leaves the first one's routes", () => {
+    const pins = freshPins();
+    const studio = "https://192.168.1.30:8443";
+    const shared = "https://100.64.0.9:8443";
+    pins.record({ origin: ORIGIN, displayName: "Studio Mac", pin: pinOf(listenerCert) });
+    pins.record({ origin: studio, displayName: "Office Mac", pin: pinOf(listenerCert) });
+    // Another computer's paired origin is never taken as a route.
+    pins.rememberRoutes(ORIGIN, [ORIGIN, shared, studio]);
+    expect(pins.routesFor(ORIGIN)).toEqual([ORIGIN, shared]);
+    expect(pins.primaryFor(shared)).toBe(ORIGIN);
+
+    pins.rememberRoutes(studio, [studio, shared]);
+    expect(pins.routesFor(ORIGIN)).toEqual([ORIGIN]);
+    expect(pins.routesFor(studio)).toEqual([studio, shared]);
+    expect(pins.primaryFor(shared)).toBe(studio);
+  });
 });
 
 describe("pairing with another computer from its code", () => {

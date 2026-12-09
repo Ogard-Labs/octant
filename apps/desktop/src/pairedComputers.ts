@@ -34,7 +34,11 @@ import {
   type PairedHostRelayChoice,
   type RelayAwayMemory,
 } from "@octant/client-runtime/paired-host-relay";
-import { classifyRemoteListenerAddress } from "@octant/domain";
+import { hostRoutesOf, isPrivateListenerOrigin } from "@octant/client-runtime/host-routes";
+import {
+  createHostRouteMemory,
+  type HostRouteMemory,
+} from "@octant/client-runtime/host-route-choice";
 import {
   sendHubAdministrationOperation,
   type HubAdministrationControlRuntime,
@@ -65,6 +69,12 @@ interface PinRecord {
    * and the relay address the computer told it on the private network.
    */
   readonly relay?: PairedHostRelayChoice;
+  /**
+   * Every private address the computer serves, primary first, as it last
+   * answered. Absent on a record saved before a computer served several;
+   * that record's one origin is its only route.
+   */
+  readonly routes?: ReadonlyArray<string>;
 }
 
 /** The single-use ticket a pairing code carried, for the window that claims it. */
@@ -106,6 +116,8 @@ export class PairedComputerPins {
   #records: ReadonlyArray<PinRecord>;
   /** Keyed by the record itself, which is replaced when anything in it changes. */
   readonly #away = new WeakMap<PinRecord, RelayAwayMemory>();
+  /** Which route answered last, per computer, kept in memory only. */
+  readonly #lastRoute = new Map<string, HostRouteMemory>();
 
   constructor(path: string, now: () => number = Date.now) {
     this.#path = path;
@@ -173,7 +185,7 @@ export class PairedComputerPins {
 
   /** This app's choice and stored relay address for a recorded computer. */
   relayFor(origin: string): PairedHostRelayChoice | undefined {
-    return this.#records.find((record) => record.origin === origin)?.relay;
+    return this.#recordFor(origin)?.relay;
   }
 
   /**
@@ -181,7 +193,7 @@ export class PairedComputerPins {
    * pairing, choice, or relay address starts again from home.
    */
   relayAwayFor(origin: string): RelayAwayMemory | undefined {
-    const record = this.#records.find((item) => item.origin === origin);
+    const record = this.#recordFor(origin);
     if (record === undefined) return undefined;
     const away = this.#away.get(record) ?? createRelayAwayMemory();
     this.#away.set(record, away);
@@ -190,7 +202,7 @@ export class PairedComputerPins {
 
   /** Turns this app's choice to relay to one recorded computer on or off; false for an unknown one. */
   setRelayChoice(origin: string, enabled: boolean): boolean {
-    const record = this.#records.find((item) => item.origin === origin);
+    const record = this.#recordFor(origin);
     if (record === undefined) return false;
     const relay: PairedHostRelayChoice = {
       enabled,
@@ -206,7 +218,7 @@ export class PairedComputerPins {
    * Only the main-process transport calls this, from a direct answer.
    */
   rememberRelayAddress(origin: string, address: PairedHostRelayChoice["address"]): void {
-    const record = this.#records.find((item) => item.origin === origin);
+    const record = this.#recordFor(origin);
     if (record === undefined) return;
     const relay: PairedHostRelayChoice = {
       enabled: record.relay?.enabled === true,
@@ -224,7 +236,71 @@ export class PairedComputerPins {
 
   /** Whether this origin is a hub member's, pinned from the host's roster. */
   isThroughHub(origin: string): boolean {
-    return this.#records.some((record) => record.origin === origin && record.throughHub === true);
+    return this.#recordFor(origin)?.throughHub === true;
+  }
+
+  /**
+   * The recorded computer an origin belongs to: its primary origin or one of
+   * its routes. A route two records still name belongs to neither, so a
+   * request there never carries one computer's pin and pairing to another.
+   */
+  #recordFor(origin: string): PinRecord | undefined {
+    const primary = this.#records.find((record) => record.origin === origin);
+    if (primary !== undefined) return primary;
+    const holders = this.#records.filter((record) => record.routes?.includes(origin) === true);
+    return holders.length === 1 ? holders[0] : undefined;
+  }
+
+  /** The primary origin of the computer an origin belongs to. */
+  primaryFor(origin: string): string | undefined {
+    return this.#recordFor(origin)?.origin;
+  }
+
+  /** A recorded computer's routes, primary first. */
+  routesFor(origin: string): ReadonlyArray<string> {
+    const record = this.#recordFor(origin);
+    return record === undefined ? [origin] : hostRoutesOf(record);
+  }
+
+  /** Which of a recorded computer's routes answered last. */
+  routeMemoryFor(origin: string): HostRouteMemory {
+    const primary = this.primaryFor(origin) ?? origin;
+    const held = this.#lastRoute.get(primary) ?? createHostRouteMemory();
+    this.#lastRoute.set(primary, held);
+    return held;
+  }
+
+  /**
+   * Keeps the addresses a recorded computer said it serves, in place of the
+   * ones kept before. Only private addresses are kept, and only the
+   * main-process transport calls this, from the computer's own answer.
+   */
+  rememberRoutes(origin: string, routes: ReadonlyArray<string>): void {
+    const record = this.#recordFor(origin);
+    if (record === undefined) return;
+    // Another computer's own paired origin is never taken as a route, and an
+    // address this computer now answers on leaves any other computer's routes:
+    // a private address moves between machines when the network hands it out again.
+    const next = hostRoutesOf({
+      origin: record.origin,
+      routes: routes.filter(
+        (route) =>
+          isPrivateListenerOrigin(route) &&
+          !this.#records.some((other) => other !== record && other.origin === route),
+      ),
+    });
+    const records = this.#records.map((item) => {
+      const kept =
+        item === record
+          ? next
+          : hostRoutesOf(item).filter((route, index) => index === 0 || !next.includes(route));
+      if (JSON.stringify(kept) === JSON.stringify(hostRoutesOf(item))) return item;
+      const { routes: _previous, ...rest } = item;
+      return kept.length > 1 ? { ...rest, routes: kept } : rest;
+    });
+    if (records.every((item, index) => item === this.#records[index])) return;
+    writePinRecords(this.#path, records);
+    this.#records = records;
   }
 
   /**
@@ -265,15 +341,15 @@ export class PairedComputerPins {
   }
 
   pinFor(origin: string): string | undefined {
-    return this.#records.find((record) => record.origin === origin)?.pin;
+    return this.#recordFor(origin)?.pin;
   }
 
   hostIdFor(origin: string): string | undefined {
-    return this.#records.find((record) => record.origin === origin)?.hostId;
+    return this.#recordFor(origin)?.hostId;
   }
 
   trustFor(origin: string, pairing: boolean): ListenerOriginTrust | undefined {
-    const record = this.#records.find((item) => item.origin === origin);
+    const record = this.#recordFor(origin);
     if (record !== undefined)
       return record.listenerTrust ?? { current: { kind: "pinned", pin: record.pin } };
     const pin = this.reachPinFor(origin, pairing);
@@ -282,7 +358,7 @@ export class PairedComputerPins {
 
   /** Only the main-process pinned transport calls this; no renderer-supplied pin reaches it. */
   rememberTrust(origin: string, previous: ListenerOriginTrust, next: ListenerOriginTrust): void {
-    const record = this.#records.find((item) => item.origin === origin);
+    const record = this.#recordFor(origin);
     if (
       record !== undefined &&
       JSON.stringify(this.trustFor(origin, false)) === JSON.stringify(next)
@@ -541,22 +617,6 @@ export function settlePairedComputer(input: {
   return { status: "settled" };
 }
 
-function hostOf(origin: string): string {
-  return new URL(origin).hostname.replace(/^\[(.*)\]$/, "$1");
-}
-
-function isPrivateListenerOrigin(origin: string): boolean {
-  let url: URL;
-  try {
-    url = new URL(origin);
-  } catch {
-    return false;
-  }
-  if (url.protocol !== "https:" || url.origin !== origin) return false;
-  const reach = classifyRemoteListenerAddress(hostOf(origin));
-  return reach === "lan-private" || reach === "tailscale";
-}
-
 function readPinRecords(path: string): ReadonlyArray<PinRecord> {
   let value: unknown;
   try {
@@ -570,10 +630,8 @@ function readPinRecords(path: string): ReadonlyArray<PinRecord> {
   const records: PinRecord[] = [];
   for (const entry of computers) {
     if (typeof entry !== "object" || entry === null) continue;
-    const { origin, displayName, pin, listenerTrust, hostId, throughHub, relay } = entry as Record<
-      string,
-      unknown
-    >;
+    const { origin, displayName, pin, listenerTrust, hostId, throughHub, relay, routes } =
+      entry as Record<string, unknown>;
     if (
       typeof origin === "string" &&
       typeof displayName === "string" &&
@@ -596,10 +654,23 @@ function readPinRecords(path: string): ReadonlyArray<PinRecord> {
         ...(hostId === undefined ? {} : { hostId }),
         ...(throughHub === true ? { throughHub: true as const } : {}),
         ...readRelayChoice(relay),
+        ...readRoutes(origin, routes),
       });
     }
   }
   return records;
+}
+
+/** Stored routes; a list that does not read is dropped, which leaves the one origin. */
+function readRoutes(origin: string, value: unknown): { readonly routes?: ReadonlyArray<string> } {
+  if (!Array.isArray(value)) return {};
+  const routes = hostRoutesOf({
+    origin,
+    routes: value.filter(
+      (route): route is string => typeof route === "string" && isPrivateListenerOrigin(route),
+    ),
+  });
+  return routes.length > 1 ? { routes } : {};
 }
 
 /** A stored relay choice; one that does not read is dropped, which leaves the choice off. */

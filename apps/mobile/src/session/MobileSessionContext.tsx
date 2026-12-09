@@ -135,8 +135,9 @@ function LiveMobileSessionProvider(props: { readonly children: ReactNode }) {
         transport: mobileRelayedListenerTransport,
         admit: (origin, payload) => sign({ origin, payload }),
       },
+      routesFor: (origin) => registry.routesFor(origin),
     });
-  }, [deviceKeyStore, relayChoices]);
+  }, [deviceKeyStore, registry, relayChoices]);
   const hub = useMemo(
     () =>
       createMobileHostSessionHub({
@@ -158,8 +159,13 @@ function LiveMobileSessionProvider(props: { readonly children: ReactNode }) {
   );
   // Each connected computer tells the phone where its hub's relay is.
   const relayLookup = useMemo(
-    () => createRelayAddressLookup({ hub, choices: relayChoices }),
-    [hub, relayChoices],
+    () =>
+      createRelayAddressLookup({
+        hub,
+        choices: relayChoices,
+        rememberRoutes: (origin, routes) => registry.rememberRoutes(origin, routes),
+      }),
+    [hub, registry, relayChoices],
   );
   const lifetime = useRef(new AbortController());
   const [bridgeState, setBridgeState] = useState<RemoteSessionBridgeState>(bridge.getState);

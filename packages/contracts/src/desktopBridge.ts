@@ -635,6 +635,8 @@ export type PairedComputerAnswer =
       readonly body: Uint8Array;
       /** The hub's relay carried the answer; a diagnosis then names the relay route. */
       readonly relayed?: true;
+      /** The computer's other origin that answered, when it was not the one asked. */
+      readonly dialledOrigin?: string;
     }
   | { readonly status: "refused"; readonly message: string }
   | {
@@ -644,7 +646,16 @@ export type PairedComputerAnswer =
       readonly failure?: PairedComputerFailure;
       /** The request failed inside the hub's relay. */
       readonly relayed?: true;
+      /** How each of the computer's routes failed, when more than one was tried; never an address. */
+      readonly routes?: ReadonlyArray<PairedComputerRouteFailure>;
     };
+
+/** One route to a paired computer that was tried and failed, by kind and address class. */
+export interface PairedComputerRouteFailure {
+  readonly route: "direct" | "relay";
+  readonly addressClass: "lan-private" | "tailscale" | "name" | "other" | "unknown";
+  readonly failure?: PairedComputerFailure;
+}
 
 /** Stage names a connection report uses, as codes. */
 export type PairedComputerFailureStage =

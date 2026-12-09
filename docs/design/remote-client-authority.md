@@ -741,7 +741,28 @@
       `platform`. A stored trust that cannot be read is never read as a
       weaker one: the device-key record stops resolving, so the device pairs
       again, and the host registry refuses to load. Replacing the device key
-      keeps the origin's trust.
+      keeps the origin's trust. The desktop's pinned records and the phone's
+      host records also keep the host's routes: every private origin it
+      answered `GET /api/remote/routes` with, primary first, replaced by each
+      answer and learned after each sign-in. A record without routes has its
+      one origin as its only route. One trust, device key and host id cover
+      every route, still kept under the primary origin. A paired browser
+      keeps one origin.
+    - **Routes.** A client reaches a host on the route that last worked
+      (kept in memory), then the saved order, then the hub's relay when the
+      person turned it on; it never races them. It moves to the next direct
+      route only when the attempt sent nothing: the address did not answer,
+      was not private, or served another pin. A pin mismatch never leads to
+      the relay, and the relay is tried only when every direct route was
+      unreachable; a request that may have left is never sent again. Every
+      route passes the address rule, the pin and a signed hello, and a hello
+      must name the route it was dialled on. A hello from another host stops
+      the attempt on every route. Only the hello moves between routes:
+      sign-in and every later request stay on the route the hello came from,
+      and any other request to the primary origin goes to the primary or the
+      relay. A route two paired hosts both name belongs to neither; the host
+      that last named it keeps it. When every route fails, the report lists
+      each route's kind, address class and stop.
     - **Certificate.** A pinned origin passes only when the served leaf
       certificate's SubjectPublicKeyInfo hashes to the pin. That check
       replaces platform chain, name, and date validation and never falls back

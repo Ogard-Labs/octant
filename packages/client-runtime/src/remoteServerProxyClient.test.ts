@@ -49,7 +49,6 @@ function harness(answers: Array<Response | Error>, sessions: Array<RemoteSession
   const signed: string[] = [];
   let issued = 0;
   const client = createRemoteServerProxyClient({
-    origin: ORIGIN,
     hostName: "Studio Mac",
     fetch: async (input, init) => {
       sent.push({
