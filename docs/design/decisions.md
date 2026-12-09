@@ -3550,7 +3550,7 @@ First run is one calm dialog: it asks for providers, a Project folder, a model a
 - The Providers step opens with one sentence, with what first run enables behind **More**; its summary names the providers that work.
 - Providers that can answer lead, then installed ones that are off, then the rest; past five rows they fold behind **Show N more**. Rows hold their places once the person has used a switch.
 - A row is the provider's mark and name, one state line and its switch, whose accessible name states both. Not installed is said only when the scan searched for the provider and did not find it.
-- A Not installed Claude Code or Codex row offers **Install** with what runs and from where, and **Stop** while it runs; once installed, the row switches it on and first run looks again ([Runtime updates](#runtime-updates)).
+- A Not installed Claude Code or Codex row offers **Install** with what runs and from where, and **Stop** while it runs; once installed, first run looks again, so the scan points the provider at the new runtime, then switches the row on ([Runtime updates](#runtime-updates)).
 - The dialog scrolls as a whole when a step outgrows it; nothing inside the card has its own scroller.
 - A rail check means the person moved forward from the step and its answer is held; any other step shows its number.
 

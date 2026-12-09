@@ -38,7 +38,8 @@ export interface FirstRunProviderStepProps {
   readonly readiness: FirstRunReadinessSummary;
   readonly discoveryNotice?: FirstRunDiscoveryNotice;
   readonly onOpenProviderSettings: () => void;
-  readonly onRescan: () => void;
+  /** Resolves once the scan has answered. */
+  readonly onRescan: () => Promise<unknown>;
   readonly scanning: boolean;
   /**
    * Turn a configured provider on or off from this step. First run may enable
@@ -64,7 +65,7 @@ function InstallRuntime(props: {
     driverKind: ProviderCliInstallDriverKind,
   ) => Promise<ProviderCliInstallOutcome>;
   readonly onStop: ((driverKind: ProviderCliInstallDriverKind) => Promise<void>) | undefined;
-  readonly onInstalled: () => void;
+  readonly onInstalled: () => Promise<void>;
 }) {
   const { provider, driverKind } = props;
   const [installing, setInstalling] = useState(false);
@@ -75,7 +76,7 @@ function InstallRuntime(props: {
     try {
       const outcome = await props.onInstall(driverKind);
       if (outcome.status === "failed") setFailure(outcome.message);
-      else props.onInstalled();
+      else await props.onInstalled();
     } finally {
       setInstalling(false);
     }
@@ -242,10 +243,13 @@ export const FirstRunProviderStep = forwardRef<HTMLButtonElement, FirstRunProvid
                         <InstallRuntime
                           driverKind={installable}
                           onInstall={props.onInstallProviderCli}
-                          onInstalled={() => {
+                          onInstalled={async () => {
                             setHeldOrder(ordered.map((row) => String(row.instanceId)));
+                            // Look first: the scan points a provider whose saved
+                            // runtime is gone at the one just installed, and the
+                            // switch is refused while its saved runtime is missing.
+                            await props.onRescan();
                             props.onSetProviderEnabled?.(provider.instanceId, true);
-                            props.onRescan();
                           }}
                           onStop={props.onStopProviderCliInstall}
                           provider={provider}

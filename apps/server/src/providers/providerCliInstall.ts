@@ -159,6 +159,11 @@ export function makeProviderCliInstaller(ports: ProviderCliInstallPorts): Provid
     if (signal.aborted) return unsuccessful(driverKind, "failed", "stopped");
     if (script === undefined) return unsuccessful(driverKind, "failed", "download-failed");
     const file = await ports.writeScript(script, plan.scriptExtension);
+    // A Stop while the script was being written must not start it.
+    if (signal.aborted) {
+      await file.remove().catch(() => undefined);
+      return unsuccessful(driverKind, "failed", "stopped");
+    }
     let run: InstallerRun;
     try {
       run = await ports.run({
@@ -250,6 +255,8 @@ export function makeProviderCliInstaller(ports: ProviderCliInstallPorts): Provid
 }
 
 const MAX_REDIRECTS = 5;
+/** A download that stalls ends here rather than holding the install open. */
+const SCRIPT_DOWNLOAD_TIMEOUT_MS = 60_000;
 
 /**
  * Fetches over HTTPS only: each redirect is followed by hand and refused
@@ -261,17 +268,22 @@ export async function fetchHttpsScript(
   maxBytes: number,
   signal: AbortSignal,
   request: typeof fetch = fetch,
+  timeoutMs: number = SCRIPT_DOWNLOAD_TIMEOUT_MS,
 ): Promise<Uint8Array | undefined> {
+  const bounded = AbortSignal.any([signal, AbortSignal.timeout(timeoutMs)]);
   let next = url;
   for (let hop = 0; hop <= MAX_REDIRECTS; hop += 1) {
-    if (new URL(next).protocol !== "https:") return undefined;
-    const response = await request(next, { redirect: "manual", signal }).catch(() => undefined);
+    if (URL.parse(next)?.protocol !== "https:") return undefined;
+    const response = await request(next, { redirect: "manual", signal: bounded }).catch(
+      () => undefined,
+    );
     if (response === undefined) return undefined;
     if (response.status >= 300 && response.status < 400) {
       const location = response.headers.get("location");
       await response.body?.cancel().catch(() => undefined);
-      if (location === null) return undefined;
-      next = new URL(location, next).toString();
+      const target = location === null ? null : URL.parse(location, next);
+      if (target === null) return undefined;
+      next = target.toString();
       continue;
     }
     if (!response.ok || response.body === null) return undefined;

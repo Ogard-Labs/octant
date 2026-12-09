@@ -628,7 +628,7 @@ const RENDERERS: ReadonlyArray<SceneRenderer> = [
         }}
         onCreateProject={noop}
         onOpenProviderSettings={noop}
-        onRescan={noop}
+        onRescan={async () => undefined}
         onSelectModel={async () => true}
         onSetProviderEnabled={async () => true}
         onStartThread={noop}

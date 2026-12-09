@@ -62,7 +62,8 @@ export interface FirstRunOnboardingProps {
   readonly readiness: FirstRunReadinessSummary;
   readonly discoveryNotice?: FirstRunDiscoveryNotice;
   readonly onOpenProviderSettings: () => void;
-  readonly onRescan: () => void;
+  /** Resolves once the scan has answered. */
+  readonly onRescan: () => Promise<unknown>;
   readonly scanning: boolean;
   /**
    * Turn a discovered provider on or off without leaving the wizard.

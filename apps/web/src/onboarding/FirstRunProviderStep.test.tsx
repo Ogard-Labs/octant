@@ -195,7 +195,10 @@ describe("FirstRunProviderStep", () => {
     await vi.waitFor(() =>
       expect(props.onSetProviderEnabled).toHaveBeenCalledWith(claudeOff.id, true),
     );
-    expect(props.onRescan).toHaveBeenCalled();
+    // The scan runs first, so it can point the provider at the new runtime.
+    expect(vi.mocked(props.onRescan).mock.invocationCallOrder[0]).toBeLessThan(
+      vi.mocked(props.onSetProviderEnabled!).mock.invocationCallOrder[0] ?? 0,
+    );
   });
 
   it("offers no Install on a Not installed row of a runtime Octant cannot install", () => {

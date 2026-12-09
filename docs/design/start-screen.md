@@ -1201,8 +1201,8 @@ when the scan searched where it should be and found that runtime nowhere, and
 Off otherwise. A Not installed Claude Code or Codex row also offers **Install
 Claude Code** or **Install Codex** under its state, after the sentence that
 says what runs and from where; while it runs the row says "Installing Codex…"
-and offers **Stop**, and once it is installed the row switches the provider on
-and first run looks again
+and offers **Stop**, and once it is installed first run looks again, then switches
+the row's provider on
 ([Provider runtimes: Installing a missing runtime](provider-runtimes.md#installing-a-missing-runtime)). While the provider registry is loading or unreachable, no row claims
 Ready. The full reason and remedy for a problem are in Settings › Providers &
 Models.

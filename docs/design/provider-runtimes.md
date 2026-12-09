@@ -4555,7 +4555,7 @@ first run. Discovery still never installs anything; only that click does.
   (`install.ps1` on Windows) for Claude Code, and
   `https://chatgpt.com/codex/install.sh` (`install.ps1` on Windows) for Codex.
   The host fetches it over HTTPS only, following each redirect itself and
-  refusing one that leaves HTTPS, at most 1 MiB, into a fresh folder under
+  refusing one that leaves HTTPS, at most 1 MiB within a minute, into a fresh folder under
   Octant's data folder. It runs that file with `bash` (Claude Code) or `sh`
   (Codex), or `powershell.exe -NoProfile -NonInteractive -ExecutionPolicy
 Bypass -File` on Windows: no shell command string, no pipe, stdin closed.
@@ -4578,7 +4578,8 @@ Bypass -File` on Windows: no shell command string, no pipe, stdin closed.
   window asks again.
 - **When it is done.** Only when a scan finds the runtime. The catalog then
   adds it as a found runtime is added, which switches it on; first run
-  switches its row on and looks again. A runtime the scan already finds runs
+  looks again first, so the scan points a provider whose saved runtime is gone
+  at the new one, then switches its row on. A runtime the scan already finds runs
   no installer. A failure says why in one sentence (fetches off, no program
   to run the installer, download failed, stopped, timed out, installer did
   not finish, not found after the install, or a stop Octant could not

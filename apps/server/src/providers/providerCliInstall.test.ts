@@ -230,6 +230,28 @@ describe("installing a missing Claude Code or Codex", () => {
     expect(await running).toMatchObject({ status: "failed", reason: "stopped" });
   });
 
+  it("does not start the installer when Stop lands while its script is being written", async () => {
+    const installer: { current?: ReturnType<typeof makeProviderCliInstaller> } = {};
+    const {
+      ports: installPorts,
+      mocks,
+      removed,
+    } = ports({
+      writeScript: vi.fn(async () => {
+        installer.current?.stop("codex");
+        return {
+          path: "/data/provider-cli-installers/install-1/install.sh",
+          remove: async () =>
+            void removed.push("/data/provider-cli-installers/install-1/install.sh"),
+        };
+      }),
+    });
+    installer.current = makeProviderCliInstaller(installPorts);
+    expect(await installer.current.install("codex")).toMatchObject({ reason: "stopped" });
+    expect(mocks.run).not.toHaveBeenCalled();
+    expect(removed).toHaveLength(1);
+  });
+
   it.skipIf(process.platform === "win32")(
     "ends a running installer's process tree on stop",
     async () => {
@@ -276,6 +298,19 @@ describe("fetching an installer script", () => {
       await fetchHttpsScript("https://claude.ai/install.sh", 1024, signal, downgrade as never),
     ).toBeUndefined();
     expect(downgrade).toHaveBeenCalledTimes(1);
+    const malformed = vi.fn(async () => respond(302, { location: "http://[" }));
+    expect(
+      await fetchHttpsScript("https://claude.ai/install.sh", 1024, signal, malformed as never),
+    ).toBeUndefined();
+    const stalled = vi.fn(
+      (_url: string | URL | Request, init?: RequestInit) =>
+        new Promise<Response>((_resolve, reject) =>
+          init?.signal?.addEventListener("abort", () => reject(new Error("aborted"))),
+        ),
+    );
+    expect(
+      await fetchHttpsScript("https://claude.ai/install.sh", 1024, signal, stalled as never, 20),
+    ).toBeUndefined();
     const large = vi.fn(async () => respond(200, { body: "x".repeat(2048) }));
     expect(
       await fetchHttpsScript("https://claude.ai/install.sh", 1024, signal, large as never),
