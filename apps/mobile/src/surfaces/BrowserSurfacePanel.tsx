@@ -61,6 +61,7 @@ const WITHHELD_COPY: Readonly<Record<PairedBrowserWithheldReason, string>> = {
 /** What the panel says once this phone no longer holds the page. */
 export function pairedControlEndedMessage(reason: PairedBrowserEndReason): string {
   if (reason === "handed-back") return "Handed back to the agent.";
+  if (reason === "taken-over") return "Another of your devices took over the page.";
   // The host sends one reason whether the prompt was answered or its turn stopped.
   if (reason === "agent-sign-in")
     return "The sign-in request ended, so this phone no longer holds the page.";

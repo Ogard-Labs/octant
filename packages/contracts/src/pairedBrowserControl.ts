@@ -199,6 +199,7 @@ export const PairedBrowserEndReason = Schema.Literals([
   "revoked",
   "page-ended",
   "agent-sign-in",
+  "taken-over",
 ]);
 export type PairedBrowserEndReason = typeof PairedBrowserEndReason.Type;
 

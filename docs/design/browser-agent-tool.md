@@ -1388,10 +1388,13 @@ control path was removed with this build.
   device's lease at the native boundary (**Reclaim locally**, as for the owner
   path), and the hold stays the person's at the window. On a headless page,
   which has no local input of its own, a relayed action from a window of this
-  computer ends the lease `reclaimed-locally` and then runs; another device's
-  relayed action is refused as held elsewhere ("Another paired device holds
-  this page"). The toolbar there names the device holding the page ("Held
-  from" and the device's name).
+  computer ends the lease `reclaimed-locally` and then runs. Another device
+  the person paired at Full takes the page over the same way: its relayed
+  action ends the lease `taken-over`, the holding device says "Another of your
+  devices took over the page", and the action runs (maintainer decision,
+  2026-12-09). Both devices are the person, so no hard line is involved and
+  nothing is refused. The toolbar there names the device holding the page
+  ("Held from" and the device's name).
 - **The agent stays paused while the lease is live.** The agent tool's next
   call does not take the page back from a live lease, unlike a window's
   take-over (2026-11-17 rule); it is refused `browser-person-took-over`, as

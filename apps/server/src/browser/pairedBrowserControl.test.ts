@@ -72,7 +72,9 @@ function makeFixture(
   const facts: Array<PairedBrowserJournalFact> = [];
   let nowMs = 1_700_000_000_000;
   let frameSeq = 0;
-  let onReclaimCb: ((contextId: typeof contextOne) => void) | undefined;
+  let onReclaimCb:
+    | ((contextId: typeof contextOne, by: "this-computer" | "another-device") => void)
+    | undefined;
   let onPageEndedCb: ((contextId: typeof contextOne) => void) | undefined;
   const targets = new Map<string, ReturnType<typeof makeTarget>>();
   targets.set(String(threadOne), makeTarget());
@@ -141,7 +143,10 @@ function makeFixture(
     advanceNow: (delta: number) => {
       nowMs += delta;
     },
-    triggerReclaim: (contextId = contextOne) => onReclaimCb?.(contextId),
+    triggerReclaim: (
+      contextId = contextOne,
+      by: "this-computer" | "another-device" = "this-computer",
+    ) => onReclaimCb?.(contextId, by),
     triggerPageEnded: (contextId = contextOne) => onPageEndedCb?.(contextId),
   };
 }
@@ -371,6 +376,25 @@ describe("PairedBrowserControlService", () => {
       expect(
         events.some((event) => event.kind === "ended" && event.reason === "reclaimed-locally"),
       ).toBe(true);
+    } finally {
+      await f.service.close();
+    }
+  });
+
+  it("tells the holding device that another of the person's devices took the page over", async () => {
+    const f = makeFixture();
+    try {
+      const actor = makeActor();
+      const held = await f.service.takeOver(actor, threadOne);
+      if (held.status !== "held") throw new Error("Expected held lease");
+      const stream = f.service.openStream(actor, held.leaseId);
+      if (stream.status !== "stream") throw new Error("Expected stream");
+      const readPromise = readNdjsonLines(stream.stream, 2);
+      await vi.waitFor(() => expect(vi.mocked(f.host.frame)).toHaveBeenCalled());
+      f.triggerReclaim(contextOne, "another-device");
+      const events = await readPromise;
+      expect(events.at(-1)).toEqual({ kind: "ended", reason: "taken-over" });
+      expect(events.some((event) => event.kind === "reclaimed-locally")).toBe(false);
     } finally {
       await f.service.close();
     }

@@ -127,7 +127,9 @@ export interface PairedBrowserControlOptions {
   readonly journal: (fact: PairedBrowserJournalFact) => void;
   readonly frameIntervalMs?: number;
   readonly disconnectTimeoutMs?: number;
-  readonly onReclaim?: (listener: (contextId: BrowserContextId) => void) => () => void;
+  readonly onReclaim?: (
+    listener: (contextId: BrowserContextId, by: "this-computer" | "another-device") => void,
+  ) => () => void;
   readonly onPageEnded?: (listener: (contextId: BrowserContextId) => void) => () => void;
   readonly onSignInSettled?: (listener: (contextId: BrowserContextId) => void) => () => void;
   readonly onAuthorityChange?: (listener: () => void) => () => void;
@@ -159,8 +161,10 @@ export class PairedBrowserControlService {
     this.#disconnectTimeoutMs = options.disconnectTimeoutMs ?? PAIRED_BROWSER_STREAM_DISCONNECT_MS;
     if (options.onReclaim !== undefined) {
       this.#unsubscribes.push(
-        options.onReclaim((contextId) => {
-          void this.reclaimLocally(contextId);
+        options.onReclaim((contextId, by) => {
+          void (by === "another-device"
+            ? this.takenOver(contextId)
+            : this.reclaimLocally(contextId));
         }),
       );
     }
@@ -680,6 +684,15 @@ export class PairedBrowserControlService {
     const lease = id === undefined ? undefined : this.#leases.get(id);
     if (lease !== undefined) {
       await this.#endLease(lease, "reclaimed-locally");
+    }
+  }
+
+  /** Another device the person paired acted on the page, so it holds it now. */
+  async takenOver(contextId: BrowserContextId): Promise<void> {
+    const id = this.#byContext.get(String(contextId));
+    const lease = id === undefined ? undefined : this.#leases.get(id);
+    if (lease !== undefined) {
+      await this.#endLease(lease, "taken-over");
     }
   }
 

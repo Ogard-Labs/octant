@@ -689,11 +689,11 @@ describe("BrowserAutomationService", () => {
       }
     });
 
-    it("a window's action on a held headless page takes it back and runs, and another device's is refused", async () => {
+    it("a window's or another paired device's action on a held headless page takes it from the holder and runs", async () => {
       const pairedControl = headlessControl();
       const f = harness({ pairedControl });
-      const reclaimed: Array<string> = [];
-      f.service.onPairedLeaseReclaimed((contextId) => reclaimed.push(String(contextId)));
+      const reclaimed: Array<readonly [string, string]> = [];
+      f.service.onPairedLeaseReclaimed((contextId, by) => reclaimed.push([String(contextId), by]));
       try {
         vi.mocked(f.runtime.createContext).mockImplementationOnce(async (id) => {
           f.contexts.add(id);
@@ -717,10 +717,22 @@ describe("BrowserAutomationService", () => {
           request: request(),
           relayedBy: { kind: "device", deviceId: "device-2" },
         });
-        expect(elsewhere.failure?.message).toContain("Another paired device holds this page");
-        expect(f.runtime.act).not.toHaveBeenCalled();
-        expect(reclaimed).toEqual([]);
+        // Both devices are the person: the second takes the page over.
+        expect(elsewhere.failure).toBeUndefined();
+        expect(f.runtime.act).toHaveBeenCalledTimes(1);
+        expect(reclaimed).toEqual([[String(contextOne), "another-device"]]);
+        expect(f.service.inspectThread(windowId, threadOne).remoteHolder).toBeUndefined();
 
+        reclaimed.splice(0);
+        vi.mocked(f.runtime.act).mockClear();
+        await host.claim({
+          target: inspected.target,
+          nativeTarget: inspected.nativeTarget,
+          leaseId: decodePairedBrowserLeaseId("a7880000-0000-4000-8000-000000000004"),
+          deviceId: "device-2",
+          deviceName: "Paired browser",
+          expiresAt: expiresAt(),
+        });
         const atWindow = await f.service.act({
           windowId,
           request: request(),
@@ -728,7 +740,7 @@ describe("BrowserAutomationService", () => {
         });
         expect(atWindow.failure).toBeUndefined();
         expect(f.runtime.act).toHaveBeenCalledTimes(1);
-        expect(reclaimed).toEqual([String(contextOne)]);
+        expect(reclaimed).toEqual([[String(contextOne), "this-computer"]]);
         expect(f.service.inspectThread(windowId, threadOne)).toMatchObject({
           waitingForPerson: "take-over",
         });

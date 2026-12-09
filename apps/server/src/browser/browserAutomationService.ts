@@ -509,6 +509,15 @@ export interface BrowserFlowCustody {
   readonly release: () => void;
 }
 
+/**
+ * A device's hold on a page ended because the person acted on it elsewhere:
+ * at this computer, or from another device they paired.
+ */
+export type PairedLeaseReclaimedListener = (
+  contextId: BrowserContextId,
+  by: "this-computer" | "another-device",
+) => void;
+
 export class BrowserAutomationService {
   readonly #executionOwner: BrowserAutomationServiceOptions["executionOwner"];
   readonly #sharedRuntime: boolean;
@@ -545,7 +554,7 @@ export class BrowserAutomationService {
       readonly target: PairedBrowserTarget;
     }
   >();
-  readonly #pairedReclaimed = new Set<(contextId: BrowserContextId) => void>();
+  readonly #pairedReclaimed = new Set<PairedLeaseReclaimedListener>();
   readonly #pairedPageEnded = new Set<(contextId: BrowserContextId) => void>();
   readonly #pairedSignInSettled = new Set<(contextId: BrowserContextId) => void>();
   readonly #removePairedReclaimedListener: (() => void) | undefined;
@@ -1378,7 +1387,7 @@ export class BrowserAutomationService {
      * Set only by the action route, for the person's own relayed action: a
      * window of this computer, or the paired device it came from. On a
      * headless page a device holds, a window's action takes the page back and
-     * another device's is refused.
+     * another paired device's action takes it over: both are the person.
      */
     readonly relayedBy?:
       | { readonly kind: "local-window" }
@@ -1420,18 +1429,9 @@ export class BrowserAutomationService {
       // A native page's own input gate reclaims it; a headless page has none,
       // so the window's relayed action is the person taking the page back.
       if (input.relayedBy.kind === "local-window") {
-        this.#reclaimPairedLease(owned.record.contextId);
+        this.#reclaimPairedLease(owned.record.contextId, "this-computer");
       } else if (input.relayedBy.deviceId !== heldBy.deviceId) {
-        if (input.releaseUpload !== undefined) void input.releaseUpload().catch(() => undefined);
-        // Answer the caller alone: the refusal is not the page's failure.
-        return failedSnapshot(
-          owned.threadId,
-          {
-            category: "unavailable",
-            message: "Another paired device holds this page, so this action did not run.",
-          },
-          owned.status,
-        );
+        this.#reclaimPairedLease(owned.record.contextId, "another-device");
       }
     }
     let releaseUpload = input.releaseUpload;
@@ -4302,7 +4302,7 @@ export class BrowserAutomationService {
     return true;
   }
 
-  onPairedLeaseReclaimed(listener: (contextId: BrowserContextId) => void): () => void {
+  onPairedLeaseReclaimed(listener: PairedLeaseReclaimedListener): () => void {
     this.#pairedReclaimed.add(listener);
     return () => this.#pairedReclaimed.delete(listener);
   }
@@ -4344,11 +4344,14 @@ export class BrowserAutomationService {
     });
   }
 
-  #reclaimPairedLease(contextId: BrowserContextId): void {
+  #reclaimPairedLease(
+    contextId: BrowserContextId,
+    by: "this-computer" | "another-device" = "this-computer",
+  ): void {
     this.#pairedLeases.delete(contextId);
     const owned = this.#contexts.get(contextId);
     if (owned !== undefined) owned.remoteHolder = undefined;
-    for (const listener of this.#pairedReclaimed) listener(contextId);
+    for (const listener of this.#pairedReclaimed) listener(contextId, by);
   }
 
   #notifyPairedPageEnded(contextId: BrowserContextId): void {
