@@ -112,7 +112,9 @@ import {
   shell,
   systemPreferences,
   Tray,
+  webContents as electronWebContents,
   WebContentsView,
+  webFrameMain,
   type IpcMainInvokeEvent,
   type MenuItemConstructorOptions,
   type WebContents,
@@ -219,6 +221,11 @@ import {
   type BrowserSurfaceViewPort,
   type ReturnTypeOfBrowserSurfaceHost,
 } from "./browserSurfaceHost";
+import {
+  answerPasskeyAccounts,
+  choosePasskeyAccount,
+  passkeyPlatformOptions,
+} from "./browserPasskeyCeremony";
 import { startBrowserRuntimeBroker, type BrowserRuntimeBroker } from "./browserRuntimeBroker";
 import { createBrowserProfileStore } from "./browserProfileStore";
 import {
@@ -1389,10 +1396,12 @@ function readStoredDesktopBridgeSecret(directory: string): string | undefined {
   }
 }
 
+/** The packaged app's runtime manifest; a development run has none. */
+const packagedRuntimeManifest: unknown = app.isPackaged
+  ? JSON.parse(readFileSync(join(app.getAppPath(), "package.json"), "utf8"))
+  : undefined;
 const applicationIdentity = app.isPackaged
-  ? desktopIdentityForPackage(
-      JSON.parse(readFileSync(join(app.getAppPath(), "package.json"), "utf8")),
-    )
+  ? desktopIdentityForPackage(packagedRuntimeManifest)
   : desktopIdentity("stable");
 app.setName(applicationIdentity.productName);
 isolateEachCanvasFrameDocument(app.commandLine);
@@ -1705,6 +1714,47 @@ interface DesktopWindowContext extends DesktopWindowIdentity {
   readonly refreshAuthorityAfterHostRestart: (host: LocalHostDescriptor) => Promise<void>;
 }
 const desktopWindows = createDesktopWindowContextRegistry<BrowserWindow, DesktopWindowContext>();
+
+/**
+ * The passkey account choice on one Browser partition's session. Electron
+ * reports the frame that asked; it is resolved here to the Browser page and,
+ * for a page in a visible Stable window, to that window as the choice's parent.
+ */
+function guardBrowserPasskeys(partition: string): void {
+  answerPasskeyAccounts(session.fromPartition(partition), {
+    pageOf: (frame) => {
+      const live = liveWebFrame(frame);
+      const contents = live === undefined ? null : electronWebContents.fromFrame(live);
+      return contents === null || contents === undefined
+        ? undefined
+        : browserSurfaceHost?.passkeyPageOf(contents.id);
+    },
+    chooseAccount: (request) =>
+      choosePasskeyAccount(request, {
+        windowOf: (windowId) => {
+          const window = desktopWindows
+            .active()
+            .find((context) => context.windowId === windowId)?.window;
+          return window?.isVisible() === true ? window : undefined;
+        },
+        show: (parent, choice) => {
+          const options = { ...choice, buttons: [...choice.buttons], type: "none" as const };
+          return parent === undefined
+            ? dialog.showMessageBox(options)
+            : dialog.showMessageBox(parent, options);
+        },
+      }),
+  });
+}
+
+/** Electron's frame, looked up again by its ids so a gone frame reads as gone. */
+function liveWebFrame(frame: unknown) {
+  if (typeof frame !== "object" || frame === null) return undefined;
+  const { processId, routingId } = frame as { processId?: unknown; routingId?: unknown };
+  return typeof processId === "number" && typeof routingId === "number"
+    ? webFrameMain.fromId(processId, routingId)
+    : undefined;
+}
 /**
  * The unsaved-Files close exchange every owned window shares. Ordinary window
  * closes ask the window's own renderer; an interactive Quit asks every window
@@ -2258,6 +2308,8 @@ async function startDesktopOwnedHost(): Promise<LocalHostDescriptor> {
       isOwnerWindowAvailable: (windowId) =>
         desktopWindows.hasWindowId(windowId) || nightlyWindowLeases?.hasWindow(windowId) === true,
       isEmbeddedOwner: (windowId) => nightlyWindowLeases?.hasWindow(windowId) === true,
+      // macOS only: elsewhere Chromium hands passkeys to the system itself.
+      ...(process.platform === "darwin" ? { guardPasskeySession: guardBrowserPasskeys } : {}),
       clipboard: { writeText: (text) => clipboard.writeText(text) },
       createView: (options) => {
         const stored = storedBrowserProfileOfPartitionFolder(
@@ -6370,6 +6422,11 @@ function startDesktopInstance(): void {
   void app
     .whenReady()
     .then(async () => {
+      // Touch ID with Octant's Keychain group alone, and only in a macOS build
+      // signed with that group; without the call no platform passkey request
+      // is served.
+      const passkeys = passkeyPlatformOptions(packagedRuntimeManifest, process.platform);
+      if (passkeys !== undefined) app.configureWebAuthn(passkeys);
       systemShuttingDown = watchSystemShutdown({
         powerMonitor,
         onSessionEnd: (listener) =>

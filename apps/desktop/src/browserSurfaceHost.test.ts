@@ -5536,6 +5536,58 @@ describe("BrowserSurfaceHost stored profiles", () => {
     expect(downloads).toHaveLength(1);
   });
 
+  it("puts the passkey account choice on each Browser session once, and on none when the host is given no guard", async () => {
+    const shared = view();
+    const sharedSession = shared.webContents.session;
+    const second = view();
+    Object.assign(second.webContents, { session: sharedSession, id: 12 });
+    Object.assign(shared.webContents, { id: 11 });
+    const privatePage = view();
+    Object.assign(privatePage.webContents, { id: 13 });
+    const views = [shared, second, privatePage];
+    const guardPasskeySession = vi.fn();
+    const host = createBrowserSurfaceHost({
+      createView: () => views.shift() ?? view(),
+      guardPasskeySession,
+      isEmbeddedOwner: (windowId) => windowId === "nightly-window",
+    });
+    for (const id of [contextId, "60000000-0000-4000-8000-000000000002"])
+      await host.createContext({
+        contextId: id,
+        owner: { windowId: "window-a", threadId },
+        policy: policyIn({ kind: "personal" }),
+      });
+    await host.createContext({
+      contextId: "60000000-0000-4000-8000-000000000003",
+      owner: { windowId: "nightly-window", threadId },
+      policy: policyIn(),
+    });
+
+    // The two personal pages share one session; the Private page has its own.
+    const partitions = guardPasskeySession.mock.calls.map(([partition]) => partition);
+    expect(partitions).toHaveLength(2);
+    expect(new Set(partitions).size).toBe(2);
+    expect(host.passkeyPageOf(11)).toEqual({
+      owner: "window",
+      embedded: false,
+      windowId: "window-a",
+    });
+    expect(host.passkeyPageOf(13)).toEqual({ owner: "window", embedded: true });
+    expect(host.passkeyPageOf(99)).toBe(undefined);
+
+    // Without a guard the host itself puts nothing for passkeys on a session.
+    const unguarded = view();
+    const plain = createBrowserSurfaceHost({ createView: () => unguarded });
+    await plain.createContext({
+      contextId,
+      owner: { windowId: "window-a", threadId },
+      policy: policyIn({ kind: "personal" }),
+    });
+    expect(vi.mocked(unguarded.webContents.session.on).mock.calls.map(([event]) => event)).toEqual([
+      "will-download",
+    ]);
+  });
+
   it("keeps the Private partition for a policy with no profile", async () => {
     const createView = vi.fn((_options: { readonly partition: string }) => view());
     const host = createBrowserSurfaceHost({ createView });
