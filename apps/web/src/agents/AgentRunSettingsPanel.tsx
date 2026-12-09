@@ -322,6 +322,10 @@ function PlaybookLimitRows(props: { readonly client: Pick<PlaybookClient, "limit
   const [message, setMessage] = useState<string>();
   const latest = useRef<PlaybookLimitsView | undefined>(undefined);
   const pending = useRef<PlaybookLimits | undefined>(undefined);
+  // Every limit the person has asked for so far, the save in flight included.
+  // An edit made while a save is in flight builds on this, not on the last
+  // read, which does not have that save yet and would put its value back.
+  const desired = useRef<PlaybookLimits | undefined>(undefined);
   const saving = useRef(false);
   const { client } = props;
 
@@ -358,9 +362,13 @@ function PlaybookLimitRows(props: { readonly client: Pick<PlaybookClient, "limit
         setMessage(result.status === "ok" ? undefined : result.message);
         const fresh = await client.limits();
         latest.current = fresh;
-        if (pending.current === undefined) setView(fresh);
+        if (pending.current === undefined) {
+          desired.current = undefined;
+          setView(fresh);
+        }
       }
     } catch {
+      desired.current = undefined;
       setMessage("Saving the playbook limits failed.");
     } finally {
       saving.current = false;
@@ -368,9 +376,10 @@ function PlaybookLimitRows(props: { readonly client: Pick<PlaybookClient, "limit
   }, [client]);
 
   const change = (key: keyof PlaybookLimits, value: number) => {
-    const base = pending.current ?? latest.current?.limits;
+    const base = desired.current ?? latest.current?.limits;
     if (base === undefined || base[key] === value) return;
     const next = { ...base, [key]: value };
+    desired.current = next;
     pending.current = next;
     setView((current) => (current === undefined ? current : { ...current, limits: next }));
     void flush();
