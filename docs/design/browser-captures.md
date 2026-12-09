@@ -14,11 +14,14 @@ the Browser pane
   picture the model receives after any other action is not kept.
 - The agent's recording is kept the same way: a `steps` or `flow-run` call
   with `record: true` keeps one WebM video of its page while the call ran
-  ([Recordings](#recordings)). Nothing else records, and the person's pane has
-  no record control.
+  ([Recordings](#recordings)). The person's recording is kept the same way: the
+  pane's Record control, or a Shift-click on Screenshot, starts one and Stop
+  recording ends it ([Recordings: The person's Record](#recordings)). Nothing
+  else records.
 - The Screenshot control is the pane toolbar's camera button. It posts to its
   own route, `POST /api/browser/captures/take`, which wraps the ordinary action
-  request and refuses any kind but `screenshot`. "Refresh preview" and every other
+  request and refuses any kind but `screenshot`, `record-start` and
+  `record-stop`. "Refresh preview" and every other
   pane action use the ordinary action route and keep nothing.
 - The host decides who asked from the route, never from tool input: the agent
   tools name themselves, the take route names the person, and a caller that names
@@ -777,9 +780,74 @@ attached the same way.
   ([Browser for agents: Plan mode](browser-agent-tool.md#plan-mode);
   maintainer decision, 2026-12-07). The
   recorded observation marks the thread as having read outside content, as a
-  screenshot's does. Only the agent tool records: the service refuses a
-  recording from the pane, a paired device, a terminal CLI, and any caller that
-  does not name the agent, and the product route refuses a paired device first.
+  screenshot's does. The agent tool and the person record: the person through
+  the take route, from a window or a device the host's own person paired at
+  Full, as their screenshot is kept. The take route refuses a recording from an
+  agent grant ("Only the person records the page.") and, as for a screenshot,
+  keeps nothing from a device below Full (see What is kept). Recording from a
+  terminal CLI is not built: the service refuses it, and any caller that names
+  no one, because a capture is kept under the agent or the person who took it
+  and such a caller is neither.
+- **The person's Record.** More Browser actions holds **Record** after
+  Screenshot (a video-camera icon), and a Shift-click on Screenshot records
+  instead of taking a picture; Screenshot's description says so ("Shift-click
+  or Shift+Enter to record"). Three paths start a recording: Record in More,
+  by pointer or by the keyboard alone (the arrow keys to Record, then Enter);
+  a Shift-click on Screenshot; and Shift+Enter on Screenshot. The menu's own
+  click carries no Shift from the keyboard, so the pane reads it from the
+  Enter key; the Enter that opens More carries none to the item chosen after
+  it, which a screen reader may choose with a click that carries no key. While the person's recording runs, a **Stop
+  recording** button sits in the toolbar before the status icon, folding into
+  More like the other trailing buttons, More's item reads Stop recording, and
+  the pane's control label starts with "Recording" and the elapsed length, so
+  the state is shown in a word and a shape, never colour alone. The length
+  counts on the client's own clock from when it first read the recording
+  running, so a device whose clock differs from the host's shows no length
+  the recording does not have; an ended recording's length is its end less
+  its start, both the host's. A screen
+  reader hears "Recording" when it starts, not the length, which changes
+  every second. The agent's recording is stopped only once nothing can refuse
+  the person's start, so a refused Record leaves the agent's running. A
+  recording the Browser stops on its own (its size limit, a resize, another
+  tab in front) stops counting: the label reads "Recording ended at m:ss" and
+  why in words, the button reads **Save recording**, and the screen reader
+  hears that it ended and why. The host learns of the stop as it happens
+  (`recording.ended` on the Browser state, with when and why) rather than at
+  the stop, and the recording is still kept when the person saves it, under
+  the page it showed then. Each start carries an id the stop report names,
+  because the desktop report is polled and can arrive after that recording
+  was stopped and the next started; it never marks the newer one. The person's
+  recording obeys the bounds above and is kept as the agent's is, under the
+  person's name.
+- **How the person's recording ends.** Only the person's Stop, or a bound,
+  ends it on its own terms: a hand-off and the end of the agent's turn end
+  only the agent's recording, so the person's goes on through both. Other
+  endings say so on the label, "Recording ended at m:ss" and why:
+  - the Browser that held the page stopped or crashed, and the desktop app's
+    Browser stops when the server restarts (`browser-exited`: "the Browser
+    stopped, and nothing of it was kept"); nothing of the recording is kept,
+    and no Save is offered;
+  - the page closing, by the person, the agent, or its idle deadline, ends
+    the recording with the page, and nothing of it is kept; the label goes
+    with the page.
+    The start is known before the Browser answers it, so a stop report that
+    arrives while the start is still being answered marks it, and a second
+    start, the agent's or the person's, finds it running.
+- **One recording a page; the person's wins** (maintainer decision,
+  2026-12-08). A page has one screencast at a time. When the person presses
+  Record while the agent records the page, the agent's recording stops and is
+  not kept, the person's starts, and the agent's call that would have returned
+  it answers `recordingNotKept` with `person-started-recording` ("the person
+  started recording this page"). An agent's `record: true` call or
+  `record-start` while the person records runs and keeps no recording: its
+  `record-stop` answers `recordingNotKept` with `person-recording` ("the person
+  is recording this page"). A recording a hand-off already ended is no longer
+  running: the person's Record during the hand-off leaves a video the headless
+  Browser finished for the agent's stop to keep, and the agent's stop of one
+  the desktop app's Browser could not cut still says `handed-to-person`, even
+  while the page is the person's. The Browser state names who records and since when
+  (`recording`), so every window shows the same thing. No hard line is
+  involved: the person's choice is what decides, and nothing is refused.
   A Browser that cannot record (no screencast, or a video encoder that takes
   neither VP9 nor VP8) refuses in words, and the call does not run
   (`recording-refused`).

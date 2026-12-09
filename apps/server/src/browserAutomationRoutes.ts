@@ -1242,15 +1242,36 @@ export function createBrowserAutomationRouteHandler(
         );
       }
       if (url.pathname === "/api/browser/captures/take") {
-        // The person's Screenshot control. The ordinary action route keeps
-        // nothing, and a model cannot reach this path through tool input.
+        // The person's Screenshot, Record and Stop recording controls. The
+        // ordinary action route keeps nothing, and a model cannot reach this
+        // path through tool input.
         const input = decodeBrowserCaptureTakeCommand(decoded.value);
         const refusal = captureTakeRefusal(windowId, actsAsHostPerson, input.threadId, origin);
         if (refusal !== undefined) return refusal;
-        if (input.request.kind !== "screenshot") {
+        if (
+          input.request.kind !== "screenshot" &&
+          input.request.kind !== "record-start" &&
+          input.request.kind !== "record-stop"
+        ) {
           return failure(
-            { category: "invalid", message: "Only a screenshot can be taken as a capture." },
+            {
+              category: "invalid",
+              message: "Only a screenshot or a recording can be taken as a capture.",
+            },
             400,
+            origin,
+          );
+        }
+        // A recording is journaled as the person's, so an agent's grant on a
+        // device, which is not the person, does not make one.
+        if (
+          input.request.kind !== "screenshot" &&
+          authenticatedPrincipal.kind === "remote-device" &&
+          isAgentGrantSession(authenticatedPrincipal)
+        ) {
+          return failure(
+            { category: "unauthorized", message: "Only the person records the page." },
+            403,
             origin,
           );
         }

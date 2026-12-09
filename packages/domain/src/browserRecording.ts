@@ -358,6 +358,11 @@ export class BrowserRecordingFrames {
     return this.#stoppedAtMs === undefined;
   }
 
+  /** The bound or cut that stopped it, if one did. */
+  get truncated(): BrowserRecordingTruncation | undefined {
+    return this.#truncated;
+  }
+
   offer(image: string, atMs: number): BrowserRecordingOffer {
     if (this.#stoppedAtMs !== undefined) return { status: "stopped" };
     if (image === this.#lastImage) return { status: "unchanged" };

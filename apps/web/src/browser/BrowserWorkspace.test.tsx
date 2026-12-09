@@ -1591,6 +1591,232 @@ describe("BrowserWorkspace", () => {
       expect(await moreActionNames()).toContain("Screenshot");
     });
 
+    it("records from More and from a Shift-click on Screenshot", async () => {
+      const takeCapture = vi.fn(
+        async () =>
+          ({
+            status: "running",
+            threadId,
+            context,
+            observation: observation(),
+            evidence: [],
+          }) as any,
+      );
+      render(<BrowserWorkspace client={withContext(takeCapture)} tab={tab} />);
+      await chooseMoreAction("Record");
+      await waitFor(() =>
+        expect(takeCapture).toHaveBeenLastCalledWith({
+          threadId,
+          request: expect.objectContaining({ kind: "record-start", contextId: context.contextId }),
+        }),
+      );
+      await openMore();
+      const screenshot = await screen.findByRole("menuitem", { name: "Screenshot" });
+      expect(screenshot).toHaveAccessibleDescription("Shift-click or Shift+Enter to record");
+      // A pointer click reports its click count; a click the keyboard makes does not.
+      fireEvent.click(screenshot, { shiftKey: true, detail: 1 });
+      await waitFor(() => expect(takeCapture).toHaveBeenCalledTimes(2));
+      expect(takeCapture).toHaveBeenLastCalledWith({
+        threadId,
+        request: expect.objectContaining({ kind: "record-start" }),
+      });
+    });
+
+    it("records from the keyboard alone, through More > Record and Shift+Enter on Screenshot", async () => {
+      const takeCapture = vi.fn(
+        async () =>
+          ({
+            status: "running",
+            threadId,
+            context,
+            observation: observation(),
+            evidence: [],
+          }) as any,
+      );
+      render(<BrowserWorkspace client={withContext(takeCapture)} tab={tab} />);
+      const trigger = await screen.findByRole("button", { name: "More Browser actions" });
+      const chooseByKeyboard = async (name: string, keys: string) => {
+        trigger.focus();
+        await userEvent.keyboard("{Enter}");
+        const item = await screen.findByRole("menuitem", { name });
+        while (document.activeElement !== item) await userEvent.keyboard("{ArrowDown}");
+        await userEvent.keyboard(keys);
+      };
+      await chooseByKeyboard("Record", "{Enter}");
+      await waitFor(() =>
+        expect(takeCapture).toHaveBeenLastCalledWith({
+          threadId,
+          request: expect.objectContaining({ kind: "record-start" }),
+        }),
+      );
+      await chooseByKeyboard("Screenshot", "{Shift>}{Enter}{/Shift}");
+      await waitFor(() => expect(takeCapture).toHaveBeenCalledTimes(2));
+      expect(takeCapture).toHaveBeenLastCalledWith({
+        threadId,
+        request: expect.objectContaining({ kind: "record-start" }),
+      });
+      await chooseByKeyboard("Screenshot", "{Enter}");
+      await waitFor(() => expect(takeCapture).toHaveBeenCalledTimes(3));
+      expect(takeCapture).toHaveBeenLastCalledWith({
+        threadId,
+        request: expect.objectContaining({ kind: "screenshot" }),
+      });
+      // Shift+Enter that opens the menu is not a Shift on the item chosen
+      // after it, here by a screen reader's click, which carries no modifier.
+      trigger.focus();
+      await userEvent.keyboard("{Shift>}{Enter}{/Shift}");
+      fireEvent.click(await screen.findByRole("menuitem", { name: "Screenshot" }), { detail: 0 });
+      await waitFor(() => expect(takeCapture).toHaveBeenCalledTimes(4));
+      expect(takeCapture).toHaveBeenLastCalledWith({
+        threadId,
+        request: expect.objectContaining({ kind: "screenshot" }),
+      });
+    });
+
+    it("shows Stop recording in the toolbar while the person records, and stops there", async () => {
+      let recording = true;
+      const answer = () =>
+        ({
+          status: "running",
+          threadId,
+          context: { ...context, presentation: "headless" },
+          observation: observation(),
+          evidence: [],
+          ...(recording
+            ? {
+                recording: { by: "person", startedAt: new Date(Date.now() - 65_000).toISOString() },
+              }
+            : {}),
+        }) as any;
+      const takeCapture = vi.fn(async () => {
+        recording = false;
+        return {
+          ...answer(),
+          observation: observation({
+            capture: { status: "kept", captureId: "a0000000-0000-4000-8000-000000000003" },
+          }),
+        } as any;
+      });
+      const browser = withContext(takeCapture);
+      vi.mocked(browser.inspectThread).mockImplementation(async () => answer());
+      render(<BrowserWorkspace client={browser} tab={tab} />);
+      const stop = await screen.findByRole("button", { name: "Stop recording" });
+      // Counted from when this client read it running: a host start a minute
+      // behind this client's clock adds no minute the recording does not have.
+      expect(stop).toHaveAttribute("title", expect.stringMatching(/^Stop recording \(0:0\d\)$/));
+      expect(await moreActionNames()).toContain("Stop recording");
+      expect(await moreActionNames()).not.toContain("Record");
+      await userEvent.click(stop);
+      await waitFor(() =>
+        expect(takeCapture).toHaveBeenCalledWith({
+          threadId,
+          request: expect.objectContaining({ kind: "record-stop" }),
+        }),
+      );
+      await waitFor(() =>
+        expect(screen.queryByRole("button", { name: "Stop recording" })).not.toBeInTheDocument(),
+      );
+      expect(await moreActionNames()).toContain("Record");
+    });
+
+    it("stops counting and says why when a recording ended on its own, and saves it there", async () => {
+      const startedAt = new Date(Date.now() - 600_000);
+      const answer = () =>
+        ({
+          status: "running",
+          threadId,
+          context: { ...context, presentation: "headless" },
+          observation: observation(),
+          evidence: [],
+          recording: {
+            by: "person",
+            startedAt: startedAt.toISOString(),
+            ended: {
+              at: new Date(startedAt.getTime() + 42_000).toISOString(),
+              reason: "size-limit",
+            },
+          },
+        }) as any;
+      const takeCapture = vi.fn(async () => answer());
+      const browser = withContext(takeCapture);
+      vi.mocked(browser.inspectThread).mockImplementation(async () => answer());
+      render(<BrowserWorkspace client={browser} tab={tab} />);
+      const save = await screen.findByRole("button", { name: "Save recording" });
+      // Ten minutes after it started, the length is still the 42 seconds it ran.
+      expect(save).toHaveAttribute(
+        "title",
+        "Recording ended at 0:42: it reached its size limit. Save recording",
+      );
+      expect(screen.queryByRole("button", { name: "Stop recording" })).not.toBeInTheDocument();
+      await userEvent.click(save);
+      await waitFor(() =>
+        expect(takeCapture).toHaveBeenCalledWith({
+          threadId,
+          request: expect.objectContaining({ kind: "record-stop" }),
+        }),
+      );
+    });
+
+    it("says a recording was lost when the Browser that held it exited, and offers no save", async () => {
+      const startedAt = new Date(Date.now() - 600_000);
+      const answer = () =>
+        ({
+          status: "stale",
+          threadId,
+          context: { ...context, presentation: "headless", state: "stopped" },
+          observation: observation(),
+          evidence: [],
+          failure: {
+            category: "stale",
+            message: "The owned browser process exited and this context is no longer usable.",
+          },
+          recording: {
+            by: "person",
+            startedAt: startedAt.toISOString(),
+            ended: {
+              at: new Date(startedAt.getTime() + 42_000).toISOString(),
+              reason: "browser-exited",
+            },
+          },
+        }) as any;
+      const browser = withContext(vi.fn(async () => answer()));
+      vi.mocked(browser.inspectThread).mockImplementation(async () => answer());
+      render(<BrowserWorkspace client={browser} tab={tab} />);
+      expect(
+        await screen.findByLabelText(
+          /Recording ended at 0:42: the Browser stopped, and nothing of it was kept/,
+        ),
+      ).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Save recording" })).not.toBeInTheDocument();
+    });
+
+    it("shows a running recording as ended once a later read says it stopped, though the page stayed the same", async () => {
+      const startedAt = new Date(Date.now() - 5_000).toISOString();
+      const sameObservation = observation();
+      let ended = false;
+      const answer = () =>
+        ({
+          status: "running",
+          threadId,
+          context: { ...context, presentation: "headless" },
+          observation: sameObservation,
+          evidence: [],
+          recording: {
+            by: "person",
+            startedAt,
+            ...(ended ? { ended: { at: startedAt, reason: "viewport-changed" } } : {}),
+          },
+        }) as any;
+      const browser = withContext(vi.fn(async () => answer()));
+      vi.mocked(browser.inspectThread).mockImplementation(async () => answer());
+      render(<BrowserWorkspace client={browser} tab={tab} />);
+      expect(await screen.findByRole("button", { name: "Stop recording" })).toBeVisible();
+      ended = true;
+      expect(
+        await screen.findByRole("button", { name: "Save recording" }, { timeout: 3_000 }),
+      ).toHaveAttribute("title", "Recording ended at 0:00: the page changed size. Save recording");
+    });
+
     it("is absent when the client cannot keep a capture", async () => {
       render(<BrowserWorkspace client={withContext()} tab={tab} />);
       expect(await screen.findByRole("button", { name: "More Browser actions" })).toBeVisible();

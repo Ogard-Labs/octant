@@ -34,9 +34,9 @@ describe("browserCaptureTaker", () => {
     expect(browserCaptureTaker("screenshot", undefined)).toBeUndefined();
   });
 
-  it("keeps a recording only when the agent's own call ends one", () => {
+  it("keeps a recording when the agent's call or the person's Stop ends one", () => {
     expect(browserCaptureTaker("record-stop", "agent")).toBe("agent");
-    expect(browserCaptureTaker("record-stop", "person")).toBeUndefined();
+    expect(browserCaptureTaker("record-stop", "person")).toBe("person");
     expect(browserCaptureTaker("record-stop", undefined)).toBeUndefined();
     expect(browserCaptureTaker("record-start", "agent")).toBeUndefined();
   });

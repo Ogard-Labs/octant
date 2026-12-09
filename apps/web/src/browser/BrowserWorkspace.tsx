@@ -30,6 +30,7 @@ import type {
   BrowserActionKind,
   BrowserActionRequest,
   BrowserCaptureNotKeptReason,
+  BrowserRecordingEnding,
   BrowserCaptureId,
   BrowserContextId,
   BrowserProfile,
@@ -79,6 +80,7 @@ import {
   Search,
   ShieldCheck,
   Undo2,
+  Video,
   X,
 } from "../ui/icons";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
@@ -244,6 +246,10 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
   const markupRequest = useRef(0);
   const chrome = useRef<HTMLElement>(null);
   const moreAnchor = useRef<HTMLSpanElement>(null);
+  // Whether Shift was held as a More item was chosen: Shift on Screenshot
+  // records instead. Read here, where the menu's events pass through, so the
+  // shared menu needs no Browser-only argument.
+  const moreShift = useRef(false);
   // The more menu's trigger button, found when focus returns to it.
   const moreTrigger = useMemo(
     () => ({
@@ -854,6 +860,24 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
   // The person holds the page: every agent Browser call on it is refused until
   // they hand it back. The server decides; this only shows it.
   const personHasPage = activeContext && snapshot?.waitingForPerson === "take-over";
+  // The person's own recording runs until they stop it; its length shows in
+  // words beside the shape of the Stop control, never in colour alone.
+  // A recording the Browser took with it when it exited is said to be lost,
+  // though the page is no longer live; nothing of it can be saved.
+  const recordingLost =
+    snapshot?.recording?.by === "person" && snapshot.recording.ended?.reason === "browser-exited";
+  const personRecording = (activeContext || recordingLost) && snapshot?.recording?.by === "person";
+  // A recording the Browser stopped on its own (its size bound, a resize,
+  // another tab) no longer grows: its length stops and the words say why,
+  // until Save recording keeps it.
+  const recordingEnded = personRecording ? snapshot?.recording?.ended : undefined;
+  const recordingElapsed = useRecordingElapsed(
+    personRecording ? snapshot?.recording?.startedAt : undefined,
+    recordingEnded?.at,
+  );
+  const recordingEndedWhy =
+    recordingEnded === undefined ? undefined : recordingEndedWords(recordingEnded.reason);
+  const stopRecordingLabel = recordingEnded === undefined ? "Stop recording" : "Save recording";
   const driverLabel = takingOver
     ? "Taking over after the agent's current step"
     : personHasPage
@@ -874,10 +898,23 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
   // While the agent drives a signed-in page the indicator names the profile, so
   // it is plain whose account the agent is acting as.
   const drivenProfile = storedProfileOf(snapshot?.context?.policy.profile);
-  const controlLabel =
+  const drivenLabel =
     drivenProfile !== undefined && nativeState?.control === "agent"
       ? `${driverLabel} · ${browserProfileLabel(profileChoiceOf(drivenProfile), accounts)}`
       : driverLabel;
+  const controlLabel =
+    recordingElapsed === undefined
+      ? drivenLabel
+      : recordingEndedWhy === undefined
+        ? `Recording ${recordingElapsed} · ${drivenLabel}`
+        : `Recording ended at ${recordingElapsed}: ${recordingEndedWhy} · ${drivenLabel}`;
+  // The polite live region hears that a recording runs, not its length: the
+  // length changes every second and would be read out again each time.
+  const announcedControlLabel = !personRecording
+    ? drivenLabel
+    : recordingEndedWhy === undefined
+      ? `Recording · ${drivenLabel}`
+      : `Recording ended: ${recordingEndedWhy} · ${drivenLabel}`;
 
   useEffect(() => {
     let active = true;
@@ -1311,6 +1348,51 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
 
   async function takeScreenshot(): Promise<void> {
     await keepScreenshot();
+  }
+
+  /**
+   * The person's Record and Stop recording: the same route and checks as
+   * Screenshot, kept as the person's capture when it stops. Recording the page
+   * while the agent records it stops the agent's recording; the host decides.
+   */
+  async function recordPage(kind: "record-start" | "record-stop"): Promise<void> {
+    const takeCapture = props.client.takeCapture;
+    if (
+      snapshot?.context === undefined ||
+      scope === undefined ||
+      props.tab.threadId === undefined ||
+      takeCapture === undefined
+    ) {
+      return;
+    }
+    localFailure.current = false;
+    setCapturing(true);
+    setCaptureNotice(undefined);
+    setCaptureNoticeTone("warning");
+    setMessage(undefined);
+    try {
+      const next = await takeCapture.call(props.client, {
+        threadId: props.tab.threadId,
+        request: {
+          actionId: snapshot.context.actionId,
+          contextId: snapshot.context.contextId,
+          correlationId: snapshot.context.correlationId,
+          authority: scope.authority,
+          kind,
+        },
+      });
+      update(next);
+      const capture = next.observation?.capture;
+      if (kind === "record-stop" && capture?.status === "not-kept") {
+        setCaptureNotice(captureNotKeptNotice(capture.reason, "recording"));
+      }
+    } catch (error) {
+      localFailure.current = true;
+      localFailureRevision.current = currentSnapshotRevision.current ?? snapshotRevision(snapshot);
+      applyFailure(error, setStatus, setMessage);
+    } finally {
+      setCapturing(false);
+    }
   }
 
   /**
@@ -1942,12 +2024,14 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
   // for how long; the words are its name and tooltip, not a row of text. At
   // rest (no page, nothing loading, the agent not blocked) it is not drawn, and
   // the availability sentence is part of the profile icon's tooltip instead.
-  const statusText = [
-    agentDriving ? undefined : agentNote.message,
-    [controlLabel, idleNote].filter((part) => part !== undefined).join(" · "),
-  ]
-    .filter((part) => part !== undefined)
-    .join(" ");
+  const statusTextOf = (label: string) =>
+    [
+      agentDriving ? undefined : agentNote.message,
+      [label, idleNote].filter((part) => part !== undefined).join(" · "),
+    ]
+      .filter((part) => part !== undefined)
+      .join(" ");
+  const statusText = statusTextOf(controlLabel);
   // Take over and Hand back hold the thread's shared page, the one the agent
   // uses. A tab that shows a page of its own, which no agent reaches, offers
   // neither: asked from there, the host would hold the shared page and answer
@@ -1999,7 +2083,10 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
       <Hand aria-hidden="true" size={16} />
     );
   const showStatus =
-    activeContext || nativeState?.loading === true || agentNote.omission !== undefined;
+    activeContext ||
+    recordingLost ||
+    nativeState?.loading === true ||
+    agentNote.omission !== undefined;
   const storedProfile = storedProfileOf(snapshot?.context?.policy.profile);
   const extensions = useBrowserExtensions({
     client: props.client,
@@ -2031,11 +2118,25 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
     ...(activeContext && props.client.takeCapture !== undefined
       ? [
           {
+            ...(personRecording ? {} : { description: "Shift-click or Shift+Enter to record" }),
             disabled: capturing,
             icon: <Camera aria-hidden="true" size={16} />,
             label: "Screenshot",
             value: "screenshot",
           },
+          personRecording
+            ? {
+                disabled: capturing,
+                icon: <Square aria-hidden="true" size={16} />,
+                label: stopRecordingLabel,
+                value: "record-stop",
+              }
+            : {
+                disabled: capturing,
+                icon: <Video aria-hidden="true" size={16} />,
+                label: "Record",
+                value: "record-start",
+              },
         ]
       : []),
     ...(activeContext &&
@@ -2158,6 +2259,9 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
   // Trailing icons that do not fit move into the More menu, from the left of
   // the list; the profile is last and stays.
   const trailing: ReadonlyArray<BrowserToolbarTrailingItem> = [
+    ...(personRecording && !recordingLost && props.client.takeCapture !== undefined
+      ? [{ id: "recording" as const, width: BROWSER_BUTTON_WIDTH }]
+      : []),
     ...(showStatus ? [{ id: "status" as const, width: BROWSER_BUTTON_WIDTH }] : []),
     ...(holdAction === undefined ? [] : [{ id: "hold" as const, width: BROWSER_BUTTON_WIDTH }]),
     ...(extensions.length > 0 && storedProfile !== undefined
@@ -2252,7 +2356,7 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
     (target?.isConnected === true ? target : moreTrigger.current)?.focus();
   }
 
-  function runMoreItem(value: string): void {
+  function runMoreItem(value: string, modifiers?: { readonly shiftKey: boolean }): void {
     if (value.startsWith("popup:") || value.startsWith("options:")) {
       openBrowserExtension({
         value,
@@ -2278,7 +2382,13 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
         void holdPage(value === "hand-back" ? "hand-back" : "take-over");
         return;
       case "screenshot":
-        void takeScreenshot();
+        // Shift on Screenshot records instead, as Record does.
+        if (modifiers?.shiftKey === true && !personRecording) void recordPage("record-start");
+        else void takeScreenshot();
+        return;
+      case "record-start":
+      case "record-stop":
+        void recordPage(value);
         return;
       case "draw":
         void startMarkup();
@@ -2450,6 +2560,24 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
             </span>
           </form>
         </div>
+        {!showsTrailing("recording") ? null : (
+          <OctantIconButton
+            disabled={capturing}
+            label={stopRecordingLabel}
+            onClick={() => void recordPage("record-stop")}
+            size="icon-sm"
+            title={
+              recordingEndedWhy !== undefined
+                ? `Recording ended at ${recordingElapsed ?? "0:00"}: ${recordingEndedWhy}. Save recording`
+                : recordingElapsed === undefined
+                  ? "Stop recording"
+                  : `Stop recording (${recordingElapsed})`
+            }
+            type="button"
+          >
+            <Square aria-hidden="true" size={16} />
+          </OctantIconButton>
+        )}
         {!showsTrailing("status") ? null : (
           <span
             aria-label={statusText}
@@ -2509,10 +2637,31 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
             : { onSignOut: () => signOutOfProfile() })}
         />
         {moreItems.length === 0 ? null : (
-          <span className="browser-workspace__more" ref={moreAnchor}>
+          <span
+            className="browser-workspace__more"
+            onClickCapture={(event) => {
+              // A click the keyboard made carries no modifier (detail 0), so
+              // it keeps the Shift its Enter key reported.
+              if (event.detail !== 0) moreShift.current = event.shiftKey;
+            }}
+            onKeyDownCapture={(event) => {
+              if (event.key !== "Enter" && event.key !== " ") return;
+              // Enter on the trigger opens the menu: its Shift says nothing of
+              // the item chosen next, which a screen reader may choose with a
+              // click that carries no modifier at all.
+              const onTrigger =
+                event.target instanceof Element &&
+                event.target.closest('[role="menuitem"]') === null;
+              moreShift.current = onTrigger ? false : event.shiftKey;
+            }}
+            ref={moreAnchor}
+          >
             <OctantMenu
               items={moreItems}
-              onValueChange={(value) => runMoreItem(value)}
+              onValueChange={(value) => {
+                runMoreItem(value, { shiftKey: moreShift.current });
+                moreShift.current = false;
+              }}
               selectionMode="action"
               trigger={<Ellipsis aria-hidden="true" size={14} />}
               triggerClassName={`${octantButtonClassName({ variant: "ghost", size: "icon-sm" })} shell-icon-button`}
@@ -2541,7 +2690,7 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
           {snapshot?.observation?.title === undefined ? null : (
             <span>{snapshot.observation.title}</span>
           )}
-          {showStatus ? <span>{statusText}</span> : null}
+          {showStatus ? <span>{statusTextOf(announcedControlLabel)}</span> : null}
           {zoomAnnounced ? <span>Page zoom {zoomPercent}%</span> : null}
         </span>
       </header>
@@ -3083,6 +3232,10 @@ function snapshotRevision(snapshot: BrowserAutomationSnapshot | undefined): stri
     snapshot.evidence.length,
     snapshot.failure?.category,
     snapshot.failure?.message,
+    snapshot.recording?.by,
+    snapshot.recording?.startedAt,
+    snapshot.recording?.ended?.at,
+    snapshot.recording?.ended?.reason,
   ]);
 }
 
@@ -3100,13 +3253,67 @@ function makeAction(scope: BrowserThreadScope): ToolActionRequest {
   );
 }
 
+/** How long the person's recording has run, as m:ss, ticking each second; undefined when none runs. */
+/**
+ * A running recording's length counts on this client's clock from when this
+ * client first read it running, so a device whose clock differs from the
+ * host's shows no length the recording does not have. An ended recording's
+ * length is the host's own, its end less its start, both on the host's clock.
+ */
+function useRecordingElapsed(
+  startedAt: string | undefined,
+  endedAt: string | undefined,
+): string | undefined {
+  const [now, setNow] = useState(() => Date.now());
+  const [seen, setSeen] = useState<{ readonly startedAt: string; readonly at: number }>();
+  if (startedAt !== undefined && seen?.startedAt !== startedAt)
+    setSeen({ startedAt, at: Date.now() });
+  useEffect(() => {
+    if (startedAt === undefined || endedAt !== undefined) return;
+    setNow(Date.now());
+    const timer = setInterval(() => setNow(Date.now()), 1_000);
+    return () => clearInterval(timer);
+  }, [startedAt, endedAt]);
+  if (startedAt === undefined) return undefined;
+  const elapsedMs =
+    endedAt !== undefined
+      ? Date.parse(endedAt) - Date.parse(startedAt)
+      : now - (seen?.startedAt === startedAt ? seen.at : now);
+  const seconds = Math.max(0, Math.floor(elapsedMs / 1_000));
+  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
+}
+
+function recordingEndedWords(reason: BrowserRecordingEnding): string {
+  switch (reason) {
+    case "size-limit":
+      return "it reached its size limit";
+    case "viewport-changed":
+      return "the page changed size";
+    case "tab-changed":
+      return "another tab came to the front";
+    case "duration-limit":
+    case "frame-limit":
+      return "it reached its length limit";
+    case "sign-in":
+      return "sign-in started";
+    case "taken-over":
+      return "you took the page over";
+    case "turn-ended":
+      return "the agent's turn ended";
+    case "encoder-failed":
+      return "the video encoder failed";
+    case "browser-exited":
+      return "the Browser stopped, and nothing of it was kept";
+  }
+}
+
 function statusLabel(status: BrowserWorkspaceStatus): string {
   return `Browser ${status}`;
 }
 
 function captureNotKeptNotice(
   reason: BrowserCaptureNotKeptReason,
-  purpose: "screenshot" | "drawing" = "screenshot",
+  purpose: "screenshot" | "drawing" | "recording" = "screenshot",
 ): string {
   const why: Record<BrowserCaptureNotKeptReason, string> = {
     "too-large": "the picture is too large",
@@ -3116,7 +3323,14 @@ function captureNotKeptNotice(
     unavailable: "this computer could not store it",
     "handed-to-person":
       "the page was handed to you while it was recorded, and this Browser could not stop the recording first",
+    "person-recording": "you are recording this page",
+    "person-started-recording": "you started recording this page",
   };
+  if (purpose === "recording") {
+    return reason === "no-picture"
+      ? "This recording could not be kept: the Browser gave no picture of this page. A page with a sign-in field is never recorded."
+      : `This recording could not be kept: ${why[reason]}.`;
+  }
   if (purpose === "drawing") {
     // Draw on page keeps a screenshot to draw on, so the words say what is missing.
     return reason === "no-picture"

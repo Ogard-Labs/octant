@@ -795,6 +795,8 @@ interface SurfaceRecording {
   readonly settled: () => Promise<void>;
   /** Stop waiting for a first frame: the recording is ending. */
   readonly stopWaiting: () => void;
+  /** Tells the host the recording stopped on its own, before its stop. */
+  readonly endedEarly: (reason: BrowserRecordingTruncation) => void;
 }
 
 /** How long starting a recording waits for the page's first frame. */
@@ -938,6 +940,8 @@ export type BrowserSurfaceAction = Pick<BrowserActionRequest, "kind"> &
       readonly frameRate: BrowserRecordingFrameRate;
       readonly maxBytes?: number;
       readonly checksFrames: boolean;
+      /** Names this recording in the report that it stopped on its own. */
+      readonly id?: string;
     };
   };
 
@@ -1057,6 +1061,22 @@ export function createBrowserSurfaceHost(options: BrowserSurfaceHostOptions) {
   const goneListeners = new Set<(contextId: string) => void>();
   const personInputListeners = new Set<(contextId: string) => void>();
   const pairedControlReclaimedListeners = new Set<(contextId: string) => void>();
+  const recordingEndedListeners = new Set<
+    (contextId: string, reason: BrowserRecordingTruncation, recordingId: string | undefined) => void
+  >();
+  const recordingEnded = (
+    contextId: string,
+    reason: BrowserRecordingTruncation,
+    recordingId: string | undefined,
+  ) => {
+    for (const listener of recordingEndedListeners) {
+      try {
+        listener(contextId, reason, recordingId);
+      } catch {
+        /* The recording stays ended if one observer fails. */
+      }
+    }
+  };
   const pairedDialogsOpen = new WeakSet<BrowserSurfaceViewPort>();
   const stateChannel = options.stateChannel ?? DESKTOP_IPC_CHANNELS.browserSurfaceState;
   const persistentOwner = createPersistentBrowserOwner({
@@ -3051,6 +3071,17 @@ export function createBrowserSurfaceHost(options: BrowserSurfaceHostOptions) {
       pairedControlReclaimedListeners.add(listener);
       return () => pairedControlReclaimedListeners.delete(listener);
     },
+    /** A recording stopped taking frames on its own: a bound, a resize or another tab. */
+    onRecordingEnded: (
+      listener: (
+        contextId: string,
+        reason: BrowserRecordingTruncation,
+        recordingId: string | undefined,
+      ) => void,
+    ): (() => void) => {
+      recordingEndedListeners.add(listener);
+      return () => recordingEndedListeners.delete(listener);
+    },
     onContextGone: (listener: (contextId: string) => void): (() => void) => {
       goneListeners.add(listener);
       return () => goneListeners.delete(listener);
@@ -4051,6 +4082,7 @@ export function createBrowserSurfaceHost(options: BrowserSurfaceHostOptions) {
                   request,
                   options.openRecordingEncoder,
                   signal,
+                  (reason) => recordingEnded(String(contextId), reason, request.recording?.id),
                 );
                 break;
               case "record-stop":
@@ -6722,6 +6754,7 @@ async function startRecording(
   request: BrowserSurfaceAction,
   openEncoder: BrowserSurfaceHostOptions["openRecordingEncoder"],
   signal: AbortSignal | undefined,
+  endedEarly: (reason: BrowserRecordingTruncation) => void,
 ): Promise<void> {
   dropRecording(owned);
   const frameRate = request.recording?.frameRate ?? DEFAULT_BROWSER_RECORDING_FRAME_RATE;
@@ -6817,7 +6850,9 @@ async function startRecording(
         // (for example, a frame of a new size painted only after navigation);
         // label the recording with the last page actually kept.
         if (!frames.recording) {
+          const first = ended === undefined;
           endCollection(performance.now(), undefined, lastShownFacts);
+          if (first && frames.truncated !== undefined) endedEarly(frames.truncated);
           // No later frame can be kept, so the screencast ends and the
           // debugger is let go now rather than at the stop, which a recording
           // has no clock to force.
@@ -6864,6 +6899,7 @@ async function startRecording(
     listener,
     settled: () => tail,
     stopWaiting: firstFrameLooked,
+    endedEarly,
   };
   owned.recording = recording;
   // A page that does not repaint sends one frame at the start. Starting
@@ -6982,6 +7018,7 @@ function cutRecording(owned: OwnedSurface, reason: RecordingCut): void {
   if (recording === undefined || recording.ended() !== undefined) return;
   recording.endCollection(performance.now(), reason);
   endScreencast(owned, recording);
+  recording.endedEarly(reason);
 }
 
 interface RecordedTabFacts {

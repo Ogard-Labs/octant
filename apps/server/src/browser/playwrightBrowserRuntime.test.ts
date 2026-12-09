@@ -901,7 +901,11 @@ describe("PlaywrightBrowserRuntime", () => {
   });
 
   it("ends a recording when the batch opens another tab, and keeps the recorded tab's address", async () => {
-    const { checks, recorder, runtime } = await recordingHarness();
+    const { checks, recorder, runtime } = await recordingHarness({ recordingId: "recording-1" });
+    const ended: Array<readonly [string, string, string | undefined]> = [];
+    runtime.onRecordingEnded((contextId, reason, recordingId) =>
+      ended.push([String(contextId), reason, recordingId]),
+    );
     recorder.frame();
     await vi.waitFor(() => expect(checks.pending).toBe(1));
     checks.settle(false);
@@ -922,6 +926,8 @@ describe("PlaywrightBrowserRuntime", () => {
       url: "https://example.com/start",
       title: "first",
     });
+    // The service hears of the cut as it happens, once, not only at the stop.
+    expect(ended).toEqual([[String(firstId), "tab-changed", "recording-1"]]);
   });
 
   it("ends the screencast when the context closes while a recording waits for its first frame", async () => {
@@ -1440,6 +1446,8 @@ async function recordingHarness(
     readonly holdScreencastStart?: boolean;
     /** Hand the page to the person as the start is asked, before any of it ran. */
     readonly handOffAsAsked?: boolean;
+    /** The id the service gives the recording it starts. */
+    readonly recordingId?: string;
   } = {},
 ) {
   let letScreencastStart = () => {};
@@ -1529,9 +1537,15 @@ async function recordingHarness(
     firstId,
     {
       ...action("record-start"),
-      ...(options.checksFrames === undefined
+      ...(options.checksFrames === undefined && options.recordingId === undefined
         ? {}
-        : { recording: { frameRate: 30, checksFrames: options.checksFrames } }),
+        : {
+            recording: {
+              frameRate: 30,
+              checksFrames: options.checksFrames ?? true,
+              ...(options.recordingId === undefined ? {} : { id: options.recordingId }),
+            },
+          }),
     },
     new AbortController().signal,
   );

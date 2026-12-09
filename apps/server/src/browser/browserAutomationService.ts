@@ -41,12 +41,13 @@ import type {
   BrowserDownloadReport,
   BrowserAutomationSnapshot,
   BrowserCaptureOutcome,
-  BrowserRecordingTruncation,
   BrowserContextId,
   BrowserContextObservation,
   BrowserContextPolicy,
   BrowserContextRecord,
   BrowserObservation,
+  BrowserRecordingEnding,
+  BrowserRecordingTruncation,
   BrowserThreadId,
   BrowserWorkspaceStatus,
   StoredBrowserProfile,
@@ -303,6 +304,26 @@ interface OwnedContext {
    * kept unchecked. Stopped once the thread is under Strict, it keeps nothing.
    */
   recordingFramesUnchecked: boolean;
+  /** The id the latest recording start carried, so a late report of an older one is ignored. */
+  recordingId: string | undefined;
+  /**
+   * The page's one running recording. The person's recording wins: an agent's
+   * recording asked for while the person records runs nothing, and the
+   * person's Record stops the agent's without keeping it.
+   */
+  recording:
+    | {
+        readonly by: BrowserCaptureTaker;
+        readonly startedAt: string;
+        readonly ended?: { readonly at: string; readonly reason: BrowserRecordingEnding };
+      }
+    | undefined;
+  /** Why the agent's current recording will not be kept, told on its stop. */
+  agentRecordingNotKept:
+    | "person-recording"
+    | "person-started-recording"
+    | "handed-to-person"
+    | undefined;
   /** The page's start is in the journal and its end is not yet. */
   pageRecorded: boolean;
   /**
@@ -558,6 +579,7 @@ export class BrowserAutomationService {
   readonly #pairedPageEnded = new Set<(contextId: BrowserContextId) => void>();
   readonly #pairedSignInSettled = new Set<(contextId: BrowserContextId) => void>();
   readonly #removePairedReclaimedListener: (() => void) | undefined;
+  readonly #removeRecordingEndedListener: (() => void) | undefined;
   readonly #expiredContexts = new Map<
     BrowserContextId,
     {
@@ -611,6 +633,18 @@ export class BrowserAutomationService {
       const owned = this.#contexts.get(contextId);
       if (owned !== undefined) this.#notePersonInput(owned);
     });
+    // A recording that stopped on its own says so until its stop keeps it, so
+    // the pane stops counting a length the recording no longer has.
+    this.#removeRecordingEndedListener = this.#runtime.onRecordingEnded?.(
+      (contextId, reason, recordingId) => {
+        const owned = this.#contexts.get(contextId);
+        if (owned?.recording === undefined || owned.recording.ended !== undefined) return;
+        // The desktop report is polled, so it can name a recording that was
+        // stopped since and replaced; it never marks the newer one.
+        if (recordingId !== owned.recordingId) return;
+        owned.recording = { ...owned.recording, ended: { at: this.#clock(), reason } };
+      },
+    );
     this.#removePairedReclaimedListener = this.#runtime.onPairedControlReclaimed?.((contextId) => {
       this.#reclaimPairedLease(contextId);
     });
@@ -620,6 +654,13 @@ export class BrowserAutomationService {
         if (affected !== undefined && !affected.has(contextId)) continue;
         if (owned.record.state !== "active" && owned.record.state !== "creating") continue;
         this.#notePageEnded(owned, "runtime-lost");
+        // Its recording went with the Browser, and nothing of it is kept.
+        if (owned.recording !== undefined && owned.recording.ended === undefined)
+          owned.recording = {
+            ...owned.recording,
+            ended: { at: this.#clock(), reason: "browser-exited" },
+          };
+        owned.agentRecording = undefined;
         owned.abort.abort();
         owned.cancelExpiry?.();
         owned.cancelExpiry = undefined;
@@ -801,6 +842,9 @@ export class BrowserAutomationService {
       threadId: input.threadId,
       agentRecording: undefined,
       recordingFramesUnchecked: false,
+      recordingId: undefined,
+      recording: undefined,
+      agentRecordingNotKept: undefined,
       pageRecorded: false,
       dedicated,
       action: input.action,
@@ -1961,6 +2005,13 @@ export class BrowserAutomationService {
       const answered = await this.#stopHandedOffRecording(owned, input);
       if (answered !== undefined) return answered;
     }
+    // The agent's stop of a recording that is not running, because the
+    // person's replaced it, is answered with why even while the page is
+    // theirs, as a hand-off's is.
+    if (input.request.kind === "record-stop" && input.capturedBy === "agent") {
+      const settled = this.#arbitrateRecording(owned, input.request, input.capturedBy);
+      if (settled !== undefined) return settled;
+    }
     if (activityBy === "agent" && owned.waitingForPerson !== undefined) {
       return this.#failure(
         owned,
@@ -2072,15 +2123,23 @@ export class BrowserAutomationService {
         "failed",
       );
     }
-    // A recording happens only because the agent tool asked for one around a
-    // call of its own. The pane, a paired device, and an unnamed caller reach
-    // this service through the ordinary action route, which names no one.
-    if (RECORDING_ACTIONS.has(input.request.kind) && input.capturedBy !== "agent") {
+    // A recording happens because the agent tool asked for one around a call
+    // of its own, or the person pressed Record through the capture route. The
+    // ordinary action route names no one, so it never records.
+    if (
+      RECORDING_ACTIONS.has(input.request.kind) &&
+      input.capturedBy !== "agent" &&
+      input.capturedBy !== "person"
+    ) {
       return this.#failure(
         owned,
         { category: "policy-denied", message: "Only the agent's own call can record the page." },
         "failed",
       );
+    }
+    if (RECORDING_ACTIONS.has(input.request.kind)) {
+      const settled = this.#arbitrateRecording(owned, input.request, input.capturedBy);
+      if (settled !== undefined) return settled;
     }
     if (PAGE_TOOL_ACTIONS.has(input.request.kind) && input.capturedBy !== "agent") {
       return this.#failure(
@@ -2191,9 +2250,18 @@ export class BrowserAutomationService {
     let sitesBeforeTyping: BrowserContextPolicy | undefined;
     let startingRecording: AgentRecording | undefined;
     let stoppingRecording: AgentRecording | undefined;
+    let pendingRecording: OwnedContext["recording"];
     const forgetFailedStart = () => {
       if (startingRecording !== undefined && owned.agentRecording === startingRecording)
         owned.agentRecording = undefined;
+      // An end reported, or a hand-off, while the start was awaited replaced
+      // the pending recording with an ended copy of it: that copy goes too.
+      if (
+        pendingRecording !== undefined &&
+        owned.recording?.by === pendingRecording.by &&
+        owned.recording.startedAt === pendingRecording.startedAt
+      )
+        owned.recording = undefined;
     };
     try {
       const credentialEpoch = owned.credentialEpoch;
@@ -2214,16 +2282,58 @@ export class BrowserAutomationService {
         sitesBeforeTyping = owned.record.policy;
         owned.record = { ...owned.record, policy: typedSitePolicy };
       }
+      const agentRecording = owned.agentRecording;
+      if (
+        input.request.kind === "record-start" &&
+        input.capturedBy === "person" &&
+        agentRecording?.handOff?.finished === undefined &&
+        (agentRecording !== undefined || owned.recording?.by === "agent")
+      ) {
+        // No second screencast on a page: the agent's recording ends here,
+        // once nothing can refuse the person's start, and nothing of it is
+        // kept. One a hand-off already ended, whose stop the agent has not
+        // had answered, says so; one whose video the hand-off finished is
+        // left for the agent's stop to keep (the branch does not run).
+        // Forgetting the agent's recording also keeps the hand-back from
+        // stopping the person's in its place.
+        owned.agentRecordingNotKept =
+          agentRecording?.stopWhenHandedBack === true
+            ? undefined
+            : agentRecording?.handOff !== undefined
+              ? "handed-to-person"
+              : "person-started-recording";
+        owned.recording = undefined;
+        owned.agentRecording = undefined;
+        owned.recordingFramesUnchecked = false;
+        await this.#runtime
+          .act(
+            owned.record.contextId,
+            { ...input.request, kind: "record-stop" },
+            owned.abort.signal,
+          )
+          .catch(() => undefined);
+      }
       const { files: _named, ...action } = resolved.request;
       // Known as running before the runtime is asked, so a hand-off while it
       // starts still ends it; forgotten again if the start fails.
-      if (input.request.kind === "record-start") {
+      if (input.request.kind === "record-start" && input.capturedBy === "agent") {
         startingRecording = {};
         owned.agentRecording = startingRecording;
       }
-      if (input.request.kind === "record-stop") {
+      if (input.request.kind === "record-stop" && input.capturedBy === "agent") {
         stoppingRecording = owned.agentRecording;
         owned.agentRecording = undefined;
+      }
+      // The page's recording is known before the runtime is asked, under the
+      // id its start carries: a report that it ended which arrives while the
+      // start is awaited marks it, and a second start, the agent's or the
+      // person's, finds it already running. Forgotten if the start fails.
+      if (
+        input.request.kind === "record-start" &&
+        (input.capturedBy === "agent" || input.capturedBy === "person")
+      ) {
+        pendingRecording = { by: input.capturedBy, startedAt: this.#clock() };
+        owned.recording = pendingRecording;
       }
       const effect = await waitForBrowserRuntime(
         this.#runtime.act(
@@ -2263,6 +2373,7 @@ export class BrowserAutomationService {
         return this.#interruptedAction(owned);
       }
       const observed = effect.value;
+      if (input.request.kind === "record-stop") owned.recording = undefined;
       if (activityBy === "agent" && !this.#flowRunAllows(owned.threadId, input.flowRun, true))
         return this.#failure(
           owned,
@@ -2862,6 +2973,8 @@ export class BrowserAutomationService {
     // Read by the stop, which may never come; a failure reads as no video.
     const settled = finished?.catch((): BrowserRuntimeRecording => ({ status: "empty" }));
     recording.handOff = { reason, finished: settled };
+    if (owned.recording?.by === "agent" && owned.recording.ended === undefined)
+      owned.recording = { ...owned.recording, ended: { at: this.#clock(), reason } };
   }
 
   /**
@@ -2884,6 +2997,7 @@ export class BrowserAutomationService {
     const handOff = recording?.handOff;
     if (recording === undefined || handOff === undefined) return undefined;
     let capture: BrowserCaptureOutcome | undefined;
+    if (owned.recording?.by === "agent") owned.recording = undefined;
     if (handOff.finished !== undefined) {
       owned.agentRecording = undefined;
       capture = await this.#keepCapture(owned, input, { recording: await handOff.finished });
@@ -2905,6 +3019,7 @@ export class BrowserAutomationService {
    */
   #discardRecording(owned: OwnedContext): void {
     owned.agentRecording = undefined;
+    if (owned.recording?.by === "agent") owned.recording = undefined;
     owned.recordingFramesUnchecked = false;
     void this.#queueAction(owned, async () => {
       if (owned.agentRecording !== undefined || owned.record.state !== "active") return;
@@ -2936,6 +3051,7 @@ export class BrowserAutomationService {
   async #stopAtTurnEnd(owned: OwnedContext, recording: AgentRecording): Promise<void> {
     // The agent's own stop, queued first, already ended it.
     if (owned.agentRecording !== recording || owned.record.state !== "active") return;
+    if (owned.recording?.by === "agent") owned.recording = undefined;
     const handOff = recording.handOff;
     const agent = { request: { kind: "record-stop" as const }, capturedBy: "agent" as const };
     if (handOff?.finished !== undefined) {
@@ -2969,16 +3085,73 @@ export class BrowserAutomationService {
   }
 
   /**
+   * One recording a page, and the person's wins (maintainer decision,
+   * 2026-12-08). Answers the call itself when it must not reach the runtime;
+   * otherwise clears the way for it and returns nothing.
+   * - The agent's start while the person records runs nothing, and its stop
+   *   says the recording was not kept because the person is recording.
+   * - The person's start while the agent records stops the agent's
+   *   recording without keeping it, just before the person's start reaches
+   *   the runtime; the agent's stop then says why.
+   * - The person stops only their own recording.
+   */
+  #arbitrateRecording(
+    owned: OwnedContext,
+    request: BrowserActionRequest,
+    by: BrowserCaptureTaker | undefined,
+  ): BrowserAutomationSnapshot | undefined {
+    const running = owned.recording?.by;
+    if (by === "agent" && request.kind === "record-start") {
+      if (running !== "person") {
+        // A reason left by a start the agent never stopped belongs to that
+        // start, not to the recording this one begins.
+        owned.agentRecordingNotKept = undefined;
+        return undefined;
+      }
+      owned.agentRecordingNotKept = "person-recording";
+      return snapshot(owned);
+    }
+    if (by === "agent" && request.kind === "record-stop") {
+      const reason =
+        running === "agent"
+          ? undefined
+          : (owned.agentRecordingNotKept ??
+            (running === "person" ? "person-recording" : undefined));
+      owned.agentRecordingNotKept = undefined;
+      if (reason === undefined) return undefined;
+      return {
+        ...snapshot(owned),
+        ...(owned.observation === undefined
+          ? {}
+          : { observation: { ...owned.observation, capture: { status: "not-kept", reason } } }),
+      };
+    }
+    if (by === "person" && request.kind === "record-start" && running === "person")
+      return snapshot(owned);
+    if (by === "person" && request.kind === "record-stop" && running !== "person") {
+      return this.#failure(
+        owned,
+        { category: "invalid", message: "The person is not recording this page." },
+        owned.status,
+      );
+    }
+    return undefined;
+  }
+
+  /**
    * A recording's start: the person's frame rate and size limit, and the frame
    * check only under Strict.
    */
   #recordingStart(owned: OwnedContext): NonNullable<BrowserRuntimeAction["recording"]> {
     const checksFrames = this.#strict(String(owned.threadId));
     owned.recordingFramesUnchecked = !checksFrames;
+    const id = this.#uuid();
+    owned.recordingId = id;
     return {
       frameRate: this.#recordingFrameRate(),
       checksFrames,
       maxBytes: this.#recordingSizeLimitMegabytes() * 1024 * 1024,
+      id,
     };
   }
 
@@ -3947,6 +4120,7 @@ export class BrowserAutomationService {
     this.#removeProcessExitListener?.();
     this.#removePersonInputListener?.();
     this.#removePairedReclaimedListener?.();
+    this.#removeRecordingEndedListener?.();
     for (const contextId of this.#downloadPermissions.keys())
       this.#releaseDownloadPermissions(contextId);
     for (const contextId of this.#stagedUploads.keys()) this.#releaseUploads(contextId);
@@ -5307,6 +5481,22 @@ function snapshot(owned: OwnedContext): BrowserAutomationSnapshot {
     ...(owned.failure === undefined ? {} : { failure: owned.failure }),
     ...(owned.waitingForPerson === undefined ? {} : { waitingForPerson: owned.waitingForPerson }),
     ...(owned.remoteHolder === undefined ? {} : { remoteHolder: owned.remoteHolder }),
+    ...(owned.recording === undefined
+      ? {}
+      : {
+          recording: {
+            by: owned.recording.by,
+            startedAt: owned.recording.startedAt as UtcTimestamp,
+            ...(owned.recording.ended === undefined
+              ? {}
+              : {
+                  ended: {
+                    at: owned.recording.ended.at as UtcTimestamp,
+                    reason: owned.recording.ended.reason,
+                  },
+                }),
+          },
+        }),
   };
 }
 

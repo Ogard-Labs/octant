@@ -5,7 +5,11 @@ import type {
 import type { WindowId } from "@octant/contracts/shell";
 import type { BrowserContextId } from "@octant/contracts/browser-automation";
 import type { PersistentBrowserLeaseId } from "@octant/contracts/persistent-browser-owner";
-import { BrowserProfileUnavailableError, type BrowserRuntimePort } from "./browserRuntimePort";
+import {
+  BrowserProfileUnavailableError,
+  type BrowserRecordingEndedListener,
+  type BrowserRuntimePort,
+} from "./browserRuntimePort";
 import { DesktopBrowserOwnerUnavailable } from "./desktopBrowserRuntime";
 
 export class RoutingBrowserRuntime implements BrowserRuntimePort {
@@ -261,6 +265,15 @@ export class RoutingBrowserRuntime implements BrowserRuntimePort {
   /** Only the desktop Browser shows the person its page directly. */
   onPersonInput(listener: (contextId: BrowserContextId) => void): () => void {
     return this.#native.onPersonInput?.(listener) ?? (() => undefined);
+  }
+
+  onRecordingEnded(listener: BrowserRecordingEndedListener): () => void {
+    const removeNative = this.#native.onRecordingEnded?.(listener);
+    const removeHeadless = this.#headless.onRecordingEnded?.(listener);
+    return () => {
+      removeNative?.();
+      removeHeadless?.();
+    };
   }
 
   onPairedControlReclaimed(listener: (contextId: BrowserContextId) => void): () => void {

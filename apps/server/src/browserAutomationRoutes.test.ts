@@ -1356,7 +1356,48 @@ describe("browser automation routes", () => {
       );
     });
 
-    it("refuses to take a capture of anything but a screenshot", async () => {
+    it("keeps the person's recording through the take route", async () => {
+      const { handler: capturing } = withCaptures();
+      for (const kind of ["record-start", "record-stop"] as const) {
+        const response = await capturing(
+          post("/take", { threadId, request: { ...screenshotRequest, kind } }),
+        );
+        expect(response?.status).toBe(200);
+        expect(service.act).toHaveBeenLastCalledWith(
+          expect.objectContaining({
+            request: expect.objectContaining({ kind }),
+            capturedBy: "person",
+            capturedByActor: expect.objectContaining({ kind: "local-user" }),
+          }),
+        );
+      }
+    });
+
+    it("refuses a recording from a roster device and an agent grant", async () => {
+      const { handler: capturing } = withCaptures();
+      const body = { threadId, request: { ...screenshotRequest, kind: "record-start" } };
+      expect((await capturing(asPairedDevice(post("/take", body), "hub-roster")))?.status).toBe(
+        403,
+      );
+      const grant = post("/take", body);
+      bindPrincipalRouteContext(grant, {
+        principal: createRemoteDevicePrincipal({
+          hostId: "local" as never,
+          deviceId: "90000000-0000-4000-8000-000000000001" as never,
+          credentialGeneration: 1,
+          origin: "octant-agent-access",
+          protocolVersion: 1,
+          capabilityDigest: "a".repeat(64),
+          sessionId: "a1000000-0000-4000-8000-000000000001" as never,
+          admittedBy: "host-person",
+        }),
+        scopeId: windowId,
+      });
+      expect((await capturing(grant))?.status).toBe(403);
+      expect(service.act).not.toHaveBeenCalled();
+    });
+
+    it("refuses to take a capture of anything but a screenshot or a recording", async () => {
       const { handler: capturing } = withCaptures();
       const response = await capturing(
         post("/take", {

@@ -59,6 +59,7 @@ import type {
   BrowserDialogAnswer,
   BrowserDialogReport,
   BrowserEmulationReport,
+  BrowserRecordingTruncation,
 } from "@octant/contracts/browser-automation";
 import {
   DEFAULT_BROWSER_PAGE_SCRIPT_TIMEOUT_MS,
@@ -114,6 +115,7 @@ import {
   type BrowserSecretTypeRequest,
   type BrowserSecretTypeResult,
   type BrowserTargetInspection,
+  type BrowserRecordingEndedListener,
 } from "./browserRuntimePort";
 import {
   persistProcessReceipt,
@@ -524,6 +526,8 @@ interface PlaywrightRecording {
   readonly settled: () => Promise<void>;
   /** Take no further frame from the screencast; those already received still finish. */
   readonly stopReceiving: () => void;
+  /** Tells listeners the recording stopped on its own, before its stop. */
+  readonly endedEarly: (reason: BrowserRecordingTruncation) => void;
 }
 
 /**
@@ -589,6 +593,7 @@ export class PlaywrightBrowserRuntime implements BrowserRuntimePort {
   readonly #downloadWatch: DownloadFolderWatch;
   readonly #emulation = new WeakMap<PlaywrightPagePort, PageEmulation>();
   readonly #processExitListeners = new Set<() => void>();
+  readonly #recordingEndedListeners = new Set<BrowserRecordingEndedListener>();
   /** A paired device's hold on a headless page; see `pairedControl`. */
   readonly #paired = new BrowserPairedControl({ page: (command) => this.#pairedPage(command) });
   readonly #pairedSessions = new WeakMap<
@@ -1798,6 +1803,10 @@ export class PlaywrightBrowserRuntime implements BrowserRuntimePort {
           required(owned, "Browser context is unavailable."),
           page,
           request,
+          (reason) => {
+            for (const listener of this.#recordingEndedListeners)
+              listener(contextId, reason, request.recording?.id);
+          },
         );
         break;
       case "record-stop":
@@ -2085,6 +2094,7 @@ export class PlaywrightBrowserRuntime implements BrowserRuntimePort {
     owned: OwnedRuntimeContext,
     page: PlaywrightPagePort,
     request: BrowserRuntimeAction,
+    endedEarly: (reason: BrowserRecordingTruncation) => void,
   ): Promise<void> {
     const starting = owned.startingRecording ?? {};
     // Handed to the person before the start got here: nothing is recorded.
@@ -2191,11 +2201,13 @@ export class PlaywrightBrowserRuntime implements BrowserRuntimePort {
           // frame, which may have been looked at only after the tab moved to
           // another page; label the recording with the last page kept.
           if (!frames.recording) {
+            const first = ended === undefined;
             endCollection(
               performance.now(),
               undefined,
               lastShown === undefined ? undefined : Promise.resolve(lastShown.facts),
             );
+            if (first && frames.truncated !== undefined) endedEarly(frames.truncated);
             // No later frame can be kept, so the page stops sending them now
             // rather than at the stop, which a recording has no clock to force.
             receiving = false;
@@ -2242,6 +2254,7 @@ export class PlaywrightBrowserRuntime implements BrowserRuntimePort {
         // A recording that is ending has no first frame to wait for.
         firstFrameLooked();
       },
+      endedEarly,
     };
     // Handed to the person while the screencast started: the start answers at
     // once, and the call's end stops the screencast with the hand-off.
@@ -2408,6 +2421,7 @@ export class PlaywrightBrowserRuntime implements BrowserRuntimePort {
     const ended = recording.endCollection(performance.now(), reason);
     recording.stopReceiving();
     void recording.session.send("Page.stopScreencast").catch(() => undefined);
+    recording.endedEarly(reason);
     // Read before the caller closes the tab or resizes it: a closed tab has
     // no title, and the call's next step may take the tab to another page.
     await ended.facts;
@@ -2649,6 +2663,11 @@ export class PlaywrightBrowserRuntime implements BrowserRuntimePort {
         ? {}
         : { shutdownTimeoutMs: this.#options.shutdownTimeoutMs }),
     });
+  }
+
+  onRecordingEnded(listener: BrowserRecordingEndedListener): () => void {
+    this.#recordingEndedListeners.add(listener);
+    return () => this.#recordingEndedListeners.delete(listener);
   }
 
   onProcessExit(listener: () => void): () => void {
