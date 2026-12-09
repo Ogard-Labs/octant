@@ -2648,9 +2648,11 @@ async function browserToolOne(
   const browser = options.browser;
   // The agent takes back a page the person took over; see Work's tool.
   // A flow's replayed step waits for the person's Hand back instead.
-  const reclaims = replaying ? {} : browser;
+  // A recording's stop neither takes the page back nor is held; see Work's tool.
+  const stopsRecording = input.operation === "record-stop";
+  const reclaims = replaying || stopsRecording ? {} : browser;
   // Only a port that may take the page back asks the service to.
-  const takesBack = !replaying && browser.takeBack !== undefined;
+  const takesBack = !replaying && !stopsRecording && browser.takeBack !== undefined;
   let snapshot =
     input.operation === "status"
       ? browser.inspectThread(options.windowId, threadId)
@@ -2663,7 +2665,7 @@ async function browserToolOne(
   // Every question about the open page is withdrawn when that page ends.
   const pageHold = () => browser.holdForAsk?.(options.windowId, threadId);
   // While the person signs in, the page is theirs; see Work's tool.
-  if (snapshot.waitingForPerson !== undefined && input.operation !== "status") {
+  if (snapshot.waitingForPerson !== undefined && input.operation !== "status" && !stopsRecording) {
     return heldForPersonAnswer(snapshot.waitingForPerson);
   }
   if (input.operation === "run-script") {
@@ -3232,7 +3234,7 @@ async function browserToolOne(
     threadId,
     options.browser.inspectThread(options.windowId, threadId),
   ).waitingForPerson;
-  if (heldNow !== undefined) {
+  if (heldNow !== undefined && !stopsRecording) {
     await releaseUpload?.();
     return heldForPersonAnswer(heldNow);
   }

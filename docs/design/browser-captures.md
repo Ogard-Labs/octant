@@ -712,15 +712,40 @@ attached the same way.
   remaining window is a page that left an approved origin and came back
   between one paint and its check.
 - **When it ends early.** The page closing, or the context stopping or
-  expiring, drops the recording. While the person has taken the page over, or
-  is signing in, the call's closing stop is refused like any other agent call,
-  so nothing of what they did is kept; the frames are dropped when the next
-  recording starts or the page closes. A recording no one stops (a
-  standalone `record-start` with no `record-stop`) holds its screencast, and
-  on the desktop the page's debugger, until the page or context ends or a
-  bound stops its frames; once a bound has stopped them the screencast ends
-  at once. A turn that is stopped still ends the
-  recording it started and keeps what was recorded.
+  expiring, drops the recording. A server restart closes the desktop app's
+  Browser broker, which closes every page it held (`closeAll`), so a desktop
+  recording ends with it and its debugger attachment and frames in the
+  desktop app are let go; a headless recording ends with the server's own
+  Browser.
+- **A hand-off ends it** (maintainer decision, 2026-12-09). When the page is
+  handed to the person, to sign in or because they took it over, the agent's
+  running recording ends as the hand-off starts, before the page is theirs.
+  This holds with Strict off: it protects the line the sign-in hand-off
+  names, that what the person does on the page while it is theirs is not the
+  agent's. The headless Browser stops taking frames before the hand-off goes
+  on, builds the video from the frames already received without reading or
+  touching the page, and keeps it with the hand-off as its ending
+  (`sign-in`, or `taken-over`: "stopped when you took the page over"). The
+  desktop app's Browser answers over a connection and cannot stop before the
+  page is the person's, so its recording is dropped and the stop says so
+  (`handed-to-person`); its frames are let go when the agent's stop reaches
+  it, which waits until the person hands the page back. The agent's stop of a
+  recording a hand-off ended neither takes the page back nor waits for it:
+  the service answers it without the page.
+- **A turn's end ends it.** A recording the agent started and did not stop (a
+  standalone `record-start` with no `record-stop`) ends when the agent's turn
+  ends, in any mode and for any provider, and what was recorded is kept with
+  the turn's end as its ending (`turn-ended`). A recorded call stops its own
+  recording when it ends, so the turn's end finds nothing to stop. Until a
+  bound or a stop, a recording holds its screencast, and on the desktop the
+  page's debugger; once a bound has stopped its frames the screencast ends
+  at once. A turn that is stopped still ends the recording it started and
+  keeps what was recorded.
+- **An encoder that fails** part way ends the video at the last frame it
+  encoded, and the recording says so (`encoder-failed`), whether the failure
+  came with a frame or at the final flush. The encoder answers a frame only
+  once it holds at most two, so the page's next frame, asked for only after
+  that answer, never queues inside it without bound.
 - **Who may.** Recording is a read of a page the agent already drives, the same
   class as `screenshot`, so it is allowed where a screenshot is, Plan
   included: every admission a screenshot passes (the thread's authority, the
@@ -753,9 +778,10 @@ attached the same way.
   a screenshot does, with nothing uploaded by Octant. The Browser already
   ships a VP9 and VP8 encoder, so no codec library is added; a blank page
   with no network keeps the recorded page's content from ever reaching
-  anything but that encoder. Tying a recording to one call bounds it by that
-  call as well as by its size, so it cannot outlive a turn or be left running
-  by an agent that forgot to stop it. The size limit (50 MiB, maintainer
+  anything but that encoder. A recorded call stops its recording when the call
+  ends, and the end of the agent's turn stops any other it left running (see
+  When it ends early), so no recording outlives a turn or stays running
+  because an agent forgot to stop it. The size limit (50 MiB, maintainer
   decision, 2026-12-07) is the one bound on a recording's size; how long a
   recording runs is bounded by it, not by a clock.
 - Rationale for the size limit as a setting (2026-12-09): it applies with

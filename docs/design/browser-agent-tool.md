@@ -40,7 +40,9 @@ the headless Browser ([Page-declared tools](#page-declared-tools)).
   (1–3), or explicit `x`/`y` coordinates; `type` accepts `clear: true`; `select`
   accepts single `value` or multi-select `values`; `scroll` targets the page or
   a specific container element; `record-start` and `record-stop` record
-  arbitrary multi-turn flows (a WebM video at the page's own size, up to 50 MB, no time limit) alongside `record: true`
+  arbitrary multi-turn flows (a WebM video at the page's own size, up to the
+  person's recording size limit of 50, 100 or 200 MiB, no time limit, ending
+  when the page is handed to the person or the turn ends) alongside `record: true`
   on `steps` and `flow-run`. Invalid inputs return an actionable `message`
   alongside `error: "invalid-browser-input"`.
 - The always-visible description tells the model to take a snapshot after it

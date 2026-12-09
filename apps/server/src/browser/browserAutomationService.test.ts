@@ -47,6 +47,7 @@ import {
   BrowserNavigationBlockedError,
   BrowserRecordingUnavailableError,
   type BrowserRuntimePort,
+  type BrowserRuntimeRecording,
 } from "./browserRuntimePort";
 
 const windowId = "10000000-0000-4000-8000-000000000001" as WindowId;
@@ -131,6 +132,7 @@ function harness(
       typeof BrowserAutomationService
     >[0]["pageSessions"];
     readonly hostRun?: boolean;
+    readonly recordingSizeLimitMegabytes?: number;
   } = {},
 ) {
   const contexts = new Set<BrowserContextId>();
@@ -239,6 +241,9 @@ function harness(
       ? {}
       : { delegatedProfileIsCurrent: options.delegatedProfileIsCurrent }),
     ...(options.sharedRuntime === true ? { sharedRuntime: true } : {}),
+    ...(options.recordingSizeLimitMegabytes === undefined
+      ? {}
+      : { recordingSizeLimitMegabytes: () => options.recordingSizeLimitMegabytes ?? 50 }),
     uuid: () => ids.shift() ?? crypto.randomUUID(),
     clock: () => new Date(now).toISOString(),
     now: () => now,
@@ -2534,6 +2539,165 @@ describe("BrowserAutomationService", () => {
 
         expect(captures.keep).not.toHaveBeenCalled();
         expect(stopped.observation?.capture).toEqual({ status: "not-kept", reason: "no-picture" });
+      });
+
+      it("takes the person's lifted size limit of 200 MiB to the runtime", async () => {
+        const { runtime, service } = harness({ recordingSizeLimitMegabytes: 200 });
+        await service.create({ windowId, threadId: threadOne, action: action(), policy });
+        await service.act({
+          windowId,
+          request: request({ kind: "record-start" }),
+          capturedBy: "agent",
+        });
+        expect(vi.mocked(runtime.act).mock.calls.at(-1)?.[1]).toMatchObject({
+          recording: { maxBytes: 200 * 1024 * 1024 },
+        });
+      });
+
+      describe("handed to the person", () => {
+        const stopCalls = (runtime: BrowserRuntimePort) =>
+          vi.mocked(runtime.act).mock.calls.filter(([, input]) => input.kind === "record-stop");
+
+        for (const kind of ["sign-in", "take-over"] as const) {
+          const reason = kind === "sign-in" ? "sign-in" : "taken-over";
+          const handOff = (service: BrowserAutomationService) => {
+            if (kind === "take-over") {
+              service.takeOver(windowId, threadOne);
+              return () => void service.handBack(windowId, threadOne);
+            }
+            const release = service.holdForPerson(windowId, threadOne, "sign-in");
+            if (release === undefined) throw new Error("not held");
+            return release;
+          };
+
+          it(`keeps what was recorded before a ${kind} and takes nothing from the page after it`, async () => {
+            const captures = { keep: keep() };
+            const handOffRecording = vi.fn(
+              (): Promise<BrowserRuntimeRecording> =>
+                Promise.resolve({ ...recorded, truncated: reason }),
+            );
+            const { runtime, service } = harness({
+              captures,
+              wrapRuntime: (base) => ({ ...base, handOffRecording }),
+            });
+            await service.create({ windowId, threadId: threadOne, action: action(), policy });
+            await service.act({
+              windowId,
+              request: request({ kind: "record-start" }),
+              capturedBy: "agent",
+            });
+            const handBack = handOff(service);
+            // Ended as the hand-off began, before the page was the person's.
+            expect(handOffRecording).toHaveBeenCalledWith(contextOne, reason);
+            handBack();
+            const stopped = await service.act({
+              windowId,
+              request: request({ kind: "record-stop" }),
+              capturedBy: "agent",
+            });
+
+            expect(stopCalls(runtime)).toHaveLength(0);
+            expect(captures.keep).toHaveBeenCalledWith(
+              expect.objectContaining({
+                dataUrl: recorded.dataUrl,
+                recording: { frames: 6, durationMs: 1_500, truncated: reason },
+              }),
+            );
+            expect(stopped.observation?.capture).toMatchObject({ status: "kept" });
+          });
+
+          it(`keeps nothing of a recording a ${kind} began under, where the Browser cannot stop it first`, async () => {
+            const captures = { keep: keep() };
+            const { runtime, service } = harness({ captures });
+            await service.create({ windowId, threadId: threadOne, action: action(), policy });
+            await service.act({
+              windowId,
+              request: request({ kind: "record-start" }),
+              capturedBy: "agent",
+            });
+            const handBack = handOff(service);
+            handBack();
+            vi.mocked(runtime.act).mockResolvedValueOnce({
+              url: "https://example.com/start",
+              title: "Thread one",
+              recording: recorded,
+            });
+            const stopped = await service.act({
+              windowId,
+              request: request({ kind: "record-stop" }),
+              capturedBy: "agent",
+            });
+
+            // Stopped, so the Browser lets its frames go, and none is kept.
+            expect(stopCalls(runtime)).toHaveLength(1);
+            expect(captures.keep).not.toHaveBeenCalled();
+            expect(stopped.observation?.capture).toEqual({
+              status: "not-kept",
+              reason: "handed-to-person",
+            });
+          });
+        }
+
+        it("answers a stop while the page is still the person's without touching it, and stops the Browser once it is handed back", async () => {
+          const captures = { keep: keep() };
+          const { runtime, service } = harness({ captures });
+          await service.create({ windowId, threadId: threadOne, action: action(), policy });
+          await service.act({
+            windowId,
+            request: request({ kind: "record-start" }),
+            capturedBy: "agent",
+          });
+          const release = service.holdForPerson(windowId, threadOne, "sign-in");
+          const stopped = await service.act({
+            windowId,
+            request: request({ kind: "record-stop" }),
+            capturedBy: "agent",
+          });
+          expect(stopped.observation?.capture).toEqual({
+            status: "not-kept",
+            reason: "handed-to-person",
+          });
+          expect(stopCalls(runtime)).toHaveLength(0);
+          release?.();
+          await vi.waitFor(() => expect(stopCalls(runtime)).toHaveLength(1));
+          expect(captures.keep).not.toHaveBeenCalled();
+        });
+      });
+
+      it("ends a recording the agent left running when its turn ends, and keeps it with that ending", async () => {
+        const captures = { keep: keep() };
+        const { runtime, service } = harness({ captures });
+        await service.create({ windowId, threadId: threadOne, action: action(), policy });
+        await service.act({
+          windowId,
+          request: request({ kind: "record-start" }),
+          capturedBy: "agent",
+        });
+        vi.mocked(runtime.act).mockResolvedValueOnce({
+          url: "https://example.com/start",
+          title: "Thread one",
+          recording: {
+            status: "recorded",
+            dataUrl: recorded.dataUrl,
+            frames: recorded.frames,
+            durationMs: recorded.durationMs,
+          },
+        });
+        service.endAgentRecordings(windowId, threadOne);
+        await vi.waitFor(() =>
+          expect(captures.keep).toHaveBeenCalledWith(
+            expect.objectContaining({
+              recording: { frames: 6, durationMs: 1_500, truncated: "turn-ended" },
+              takenBy: "agent",
+            }),
+          ),
+        );
+        // Ended once: a later turn's end finds nothing to stop.
+        service.endAgentRecordings(windowId, threadOne);
+        await Promise.resolve();
+        expect(
+          vi.mocked(runtime.act).mock.calls.filter(([, input]) => input.kind === "record-stop"),
+        ).toHaveLength(1);
       });
 
       it("keeps a recording under the address of the tab it recorded, not the tab in front", async () => {

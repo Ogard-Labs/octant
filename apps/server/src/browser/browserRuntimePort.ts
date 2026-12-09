@@ -135,6 +135,9 @@ export type BrowserRuntimeRecording =
   | { readonly status: "withheld" }
   | { readonly status: "empty" };
 
+/** Why a recording ended because its page was handed to the person. */
+export type BrowserRecordingHandOff = Extract<BrowserRecordingTruncation, "sign-in" | "taken-over">;
+
 /**
  * This Browser cannot record its page: it has no screencast to take frames
  * from. The action did not run, and the agent is told so in words.
@@ -465,6 +468,19 @@ export interface BrowserRuntimePort {
     request: BrowserRuntimeAction,
     signal: AbortSignal,
   ) => Promise<BrowserRuntimeObservation>;
+  /**
+   * End the agent's running recording because the page is being handed to
+   * the person: no frame from after this call is in the video, and the page
+   * is neither read nor touched. Answers the recording as kept up to here, or
+   * undefined when this context records nothing here. Absent where a runtime
+   * cannot stop taking frames before the page is the person's (the desktop
+   * app's Browser answers over a connection); the service then drops what it
+   * recorded.
+   */
+  readonly handOffRecording?: (
+    contextId: BrowserContextId,
+    reason: BrowserRecordingHandOff,
+  ) => Promise<BrowserRuntimeRecording> | undefined;
   readonly inspectSecretTarget?: (
     contextId: BrowserContextId,
     request: BrowserSecretTargetCheckRequest,

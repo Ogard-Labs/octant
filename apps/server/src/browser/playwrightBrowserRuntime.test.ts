@@ -935,6 +935,30 @@ describe("PlaywrightBrowserRuntime", () => {
     expect(recorder.looked()).toBe(0);
   });
 
+  it("stops taking frames as the page is handed to the person, and finishes the video without the page", async () => {
+    const { checks, recorder, runtime, session } = await recordingHarness();
+    recorder.frame();
+    await vi.waitFor(() => expect(checks.pending).toBe(1));
+    checks.settle(false);
+    const finished = runtime.handOffRecording(firstId, "taken-over");
+    // Asked to stop before the hand-off goes on: the call returned already.
+    expect(session.send).toHaveBeenCalledWith("Page.stopScreencast");
+    expect(await finished).toMatchObject({
+      status: "recorded",
+      frames: 2,
+      truncated: "taken-over",
+      url: "https://example.com/start",
+    });
+    // Nothing is left to stop.
+    const stopped = await runtime.act(firstId, action("record-stop"), new AbortController().signal);
+    expect(stopped.recording).toEqual({ status: "empty" });
+    expect(runtime.handOffRecording(firstId, "sign-in")).toBeUndefined();
+    // A frame the page paints once it is the person's is never looked at.
+    recorder.frame();
+    expect(checks.pending).toBe(0);
+    expect(recorder.looked()).toBe(1);
+  });
+
   it("takes no frame from the recorded tab once another is in front", async () => {
     const { checks, recorder, runtime } = await recordingHarness();
     await runtime.act(

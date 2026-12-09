@@ -360,9 +360,14 @@ export function createBrowserAppManagedTools(
     replaying = false,
   ): Promise<BrowserToolAnswer> => {
     beginBrowserOperation();
-    const reclaims = replaying ? {} : options.browser;
+    // A recording's stop neither takes the page back nor is held: a hand-off
+    // to the person already ended that recording, and the service answers its
+    // stop without the page (see the captures spec). Any other stop while the
+    // page is the person's is refused there, as before.
+    const stopsRecording = input.operation === "record-stop";
+    const reclaims = replaying || stopsRecording ? {} : options.browser;
     // Only a port that may take the page back asks the service to.
-    const takesBack = !replaying && options.browser.takeBack !== undefined;
+    const takesBack = !replaying && !stopsRecording && options.browser.takeBack !== undefined;
     const authority = options.resolveAuthority(options.threadId, options.mode);
     if (authority === undefined) return failure("browser-authority-unavailable");
     // Every question about the open page is withdrawn when that page ends.
@@ -507,7 +512,11 @@ export function createBrowserAppManagedTools(
             options.threadId,
             options.browser.inspectThread(options.windowId, options.threadId),
           );
-    if (snapshot.waitingForPerson !== undefined && input.operation !== "status") {
+    if (
+      snapshot.waitingForPerson !== undefined &&
+      input.operation !== "status" &&
+      !stopsRecording
+    ) {
       return heldForPersonAnswer(snapshot.waitingForPerson);
     }
     if (
@@ -1084,7 +1093,7 @@ export function createBrowserAppManagedTools(
       options.windowId,
       options.threadId,
     ).waitingForPerson;
-    if (heldNow !== undefined) {
+    if (heldNow !== undefined && !stopsRecording) {
       await releaseUpload?.();
       return heldForPersonAnswer(heldNow);
     }

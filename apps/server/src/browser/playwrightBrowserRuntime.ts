@@ -91,6 +91,7 @@ import {
   BrowserWaitTimedOutError,
   type BrowserPickRead,
   type BrowserPointObservation,
+  type BrowserRecordingHandOff,
   type BrowserRuntimeRecording,
   type BrowserRuntimeObservation,
   type BrowserRuntimePort,
@@ -488,7 +489,7 @@ interface PlaywrightRecording {
  * would see it only in a frame of the new size, which the page may paint only
  * after the call moved on to another page, or never before the stop.
  */
-type RecordingCut = "tab-changed" | "viewport-changed";
+type RecordingCut = "tab-changed" | "viewport-changed" | BrowserRecordingHandOff;
 
 interface RecordingEnd {
   readonly atMs: number;
@@ -1982,6 +1983,32 @@ export class PlaywrightBrowserRuntime implements BrowserRuntimePort {
     const recording = owned.recording;
     if (recording === undefined) return { status: "empty" };
     owned.recording = undefined;
+    return this.#finishRecording(recording);
+  }
+
+  /**
+   * End the agent's recording because its page is being handed to the person.
+   * Frames stop being taken before this returns, so no frame the page paints
+   * once it is the person's is in the video; the video is then built from the
+   * frames already received, without reading or touching the page.
+   */
+  handOffRecording(
+    contextId: BrowserContextId,
+    reason: BrowserRecordingHandOff,
+  ): Promise<BrowserRuntimeRecording> | undefined {
+    const owned = this.#contexts.get(contextId);
+    const recording = owned?.recording;
+    if (owned === undefined || recording === undefined) return undefined;
+    owned.recording = undefined;
+    if (recording.ended() === undefined) {
+      recording.endCollection(performance.now(), reason);
+      recording.stopReceiving();
+      void recording.session.send("Page.stopScreencast").catch(() => undefined);
+    }
+    return this.#finishRecording(recording);
+  }
+
+  async #finishRecording(recording: PlaywrightRecording): Promise<BrowserRuntimeRecording> {
     // The frames are stopped only once the screencast has ended and the frames
     // it already sent were checked: stopped first, a frame whose credential
     // check was still running when the stop came would be refused as late,
