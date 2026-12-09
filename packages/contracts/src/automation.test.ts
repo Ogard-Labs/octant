@@ -1,9 +1,6 @@
 import { Schema } from "effect";
-import {
-  AutomationEventSourceChoice,
-  AutomationEventSourceWindow,
-  AutomationIntegrationEventTrigger,
-} from "./automationEvents";
+import { AutomationEventSourceWindow, AutomationIntegrationEventTrigger } from "./automationEvents";
+import { AutomationEventSourceChoice } from "./automationEventSourceChoices";
 import { describe, expect, it } from "vitest";
 import {
   AutomationDefinition,
