@@ -2756,20 +2756,23 @@ html[data-octant-density="compact"] .sidebar-navigation__thread {
   }
 
   /* One hairline parts the rail from the list while the list stands beside it,
-     unbroken from the window's top edge to its bottom edge (maintainer
-     decision, 2026-12-07), in the sheet's own
-     line colour. Without it the rail and the list read as one column of marks
-     and words (maintainer request, 2026-12-03). Hidden, the sheet's outline
-     stands at the rail's edge and is the line, so none is drawn twice. */
+     in the sheet's own line colour. It starts under the window's row and ends
+     level with the foot of the rail's last face, 8px above the window's bottom
+     edge. It ran from the window's top edge to its bottom edge from
+     2026-12-07, through the window's controls, and the maintainer asked for it
+     to reach neither (2026-12-09). Without it the rail and the list read as one
+     column of marks and words (maintainer request, 2026-12-03). Hidden, the
+     sheet's outline stands at the rail's edge and is the line, so none is
+     drawn twice. */
   .shell-frame > .sidebar-rail {
     position: relative;
   }
 
   .shell-frame:not(.shell--sidebar-collapsed) > .sidebar-rail::after {
     position: absolute;
-    top: 0;
+    top: var(--oct-window-row-h);
     right: 0;
-    bottom: 0;
+    bottom: var(--oct-space-2);
     width: 1px;
     background: var(--oct-border-faint);
     content: "";

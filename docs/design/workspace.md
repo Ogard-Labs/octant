@@ -4055,8 +4055,9 @@ sidebar is hidden. It is one rail in both states: as wide (52px,
 row, with the same places in the same order at the same heights, so a place never
 moves when the sidebar is hidden or shown. It stands on the window's own ground,
 with the list; while the list stands beside it one 1px hairline parts the two,
-unbroken from the window's top edge to its bottom edge (maintainer decision,
-2026-12-07). The sheet begins at the sidebar's right edge, or at the rail's
+from under the window row to the foot of the rail's last face, reaching neither
+the window's top edge nor its bottom edge (maintainer decision, 2026-12-09; from
+2026-12-07 it ran the window's whole height). The sheet begins at the sidebar's right edge, or at the rail's
 while the sidebar is hidden.
 From the top the rail holds:
 

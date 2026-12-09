@@ -424,15 +424,16 @@ describe("the public-block visual language", () => {
     expect(panel(".browser-workspace__chrome")).toMatch(/border-bottom:\s*0/);
     // The rail and the list stand on the ground: no fill and no gap under them,
     // in either state. One hairline parts them while the list stands beside the
-    // rail, unbroken from the window's top to its foot (2026-12-07), in the
-    // sheet's own line colour; hidden, the sheet's outline is the line and none
-    // is drawn.
+    // rail, from under the window's row to the foot of the rail's last face,
+    // reaching neither the window's top nor its bottom (2026-12-09), in the
+    // sheet's own line colour; hidden, the sheet's outline is the line and
+    // none is drawn.
     expect(shell).not.toContain(".shell-frame::before {");
     expect(shell).not.toContain(".shell-frame > .sidebar::before");
     const divider = inFrame(".shell-frame:not(.shell--sidebar-collapsed) > .sidebar-rail::after");
-    expect(divider).toMatch(/top:\s*0;/);
+    expect(divider).toMatch(/top:\s*var\(--oct-window-row-h\);/);
     expect(divider).toMatch(/right:\s*0/);
-    expect(divider).toMatch(/bottom:\s*0;/);
+    expect(divider).toMatch(/bottom:\s*var\(--oct-space-2\);/);
     expect(divider).toMatch(/width:\s*1px/);
     expect(divider).toMatch(/background:\s*var\(--oct-border-faint\)/);
     expect(shell.match(/\.sidebar-rail::after/g)).toHaveLength(1);

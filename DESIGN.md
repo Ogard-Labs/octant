@@ -1437,8 +1437,8 @@ by its empty run too. Test the row's controls in the packaged app.
 
 **Icon rail.** `--oct-rail-w`, 52px, from y 34 to the window's bottom edge, with no
 fill and no outer line. While the list stands beside it, one 1px hairline
-(`--oct-border-faint`) parts the two, unbroken from the window's top edge to its
-bottom edge (maintainer decision, 2026-12-07; it started under the window row). Its faces are 36px (`--oct-rail-face-h`) squircles (`--oct-radius-md`) with
+(`--oct-border-faint`) parts the two, from under the window row (y 34) to 8px above the window's
+bottom edge, level with the foot of the rail's last face (maintainer decision, 2026-12-09; from 2026-12-07 it ran the window's whole height, through the window's controls). Its faces are 36px (`--oct-rail-face-h`) squircles (`--oct-radius-md`) with
 the family's 24px glyphs rendered 1:1 in `--oct-fg-2`, 8px apart (the button's `rail` variant, which is its face), so the first face
 stands at y 38, one destination is 44px from the next and every face has 8px lateral clearance inside the 52px rail (maintainer decisions, 2026-12-07 and 2026-12-09: the rail went to 20px glyphs in 32px faces on the morning of 2026-12-09 and came back to 24 in 36 that afternoon, after the maintainer compared them at real size). A divider is a 16px rule centred in an 8px box, which keeps every face under
 it on the same grid. The current face takes
