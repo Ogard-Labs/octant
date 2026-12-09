@@ -506,8 +506,10 @@ polkit, sudoers change, UAC elevation or Windows service.
   run, or coordinator worker is running, or an enabled routine is due within the
   next 5 minutes. It is released 60 seconds after the last work ends so a gap
   between turns does not drop and re-take it, with no setting for the delay, and
-  released immediately when the desktop quits or the host stops, the setting
-  becomes Never, or the computer switches to battery power under While on power.
+  released immediately when the desktop quits or the host stops or the setting
+  becomes Never. Under While on power, the desktop's hold is released as soon
+  as the computer switches to battery; the host's own hold within 30 seconds
+  (see below).
 - **Setting and authority:** The choice (`Always` default, `While on power`,
   `Never`) lives in the host resource policy inside the journaled
   `agent-run-settings` aggregate (`Settings > Host > Computer resources >
@@ -518,17 +520,26 @@ Keep the computer awake while agents work`). Changes are journaled with who,
   saved choice is kept.
 - **The host's own inhibitor:** On macOS the host runs
   `/usr/bin/caffeinate -i -w <host pid>`, which ends with the host. On Linux it
-  runs `systemd-inhibit --no-ask-password --what=sleep --mode=block` around a `cat` that reads a
-  pipe, and release closes the pipe. Inside WSL (a kernel release naming
+  runs `systemd-inhibit --what=sleep --mode=block` around a `cat` that reads a
+  pipe, and release closes the pipe. It passes no `--no-ask-password`, which
+  systemd 252 and 255 (Debian 12, Ubuntu 24.04) refuse. The default polkit
+  policy grants a sleep lock to an active local session without asking; a
+  service outside a session has no agent to ask, so logind refuses the lock and
+  the holder reads `unavailable`. The inhibitor's stderr is kept (at most 2 KB)
+  and written to the host's log when a hold fails or ends on its own. Inside WSL (a kernel release naming
   Microsoft, read from `/proc/sys/kernel/osrelease`, not the environment, since
   a systemd unit lacks the WSL variables) logind cannot keep Windows awake, so
   the host runs the Windows hold through `powershell.exe` by WSL interop on
   `PATH`. On Windows the host runs Windows' own PowerShell by absolute path from
   `SystemRoot`, which calls `SetThreadExecutionState(ES_CONTINUOUS |
-ES_SYSTEM_REQUIRED)` (never `ES_DISPLAY_REQUIRED`), says it holds, and reads
-  its stdin until release closes it; Windows drops the hold when that process
-  exits, so a host that dies releases it too. Other platforms report
-  `unavailable`.
+ES_SYSTEM_REQUIRED)` (never `ES_DISPLAY_REQUIRED`), says it holds, and waits
+  for the host's process to exit; release ends that PowerShell, and Windows
+  drops the hold when it exits, so a host that dies releases it too. Under WSL
+  the host's process id is a Linux one, so the hold reads its stdin until
+  release or the host's death closes it. PowerShell runs with
+  `-InputFormat None`, because Windows PowerShell 5.1 otherwise reads a
+  redirected stdin as input before running the command and never says it
+  holds. Other platforms report `unavailable`.
 - **Battery and platform limits:** On the desktop, `While on power` reads
   Electron's `powerMonitor.isOnBatteryPower()` and watches `on-ac` and
   `on-battery` events. The host's own hold reads battery state only under
@@ -536,9 +547,11 @@ ES_SYSTEM_REQUIRED)` (never `ES_DISPLAY_REQUIRED`), says it holds, and reads
   battery releases it within 30 seconds: `pmset -g batt` on macOS; on Linux
   and WSL, a `/sys/class/power_supply` battery of the computer itself (type
   `Battery`, scope not `Device`, so a wireless mouse's does not count)
-  reading `Discharging` while no mains supply is online; and
-  `GetSystemPowerStatus` on Windows (`ACLineStatus` 0 is battery). When battery
-  state cannot be read, the computer counts as on power. A hold that does not
+  reading `Discharging` while no mains supply is online; and Windows'
+  `SystemInformation.PowerStatus.PowerLineStatus` on Windows (`Offline` is
+  battery), read from a shipped assembly so no C# compiler runs. Inside WSL,
+  `/sys/class/power_supply` usually lists no battery, so a WSL host counts as on
+  power. When battery state cannot be read, the computer counts as on power. A hold that does not
   start (on the desktop, `powerSaveBlocker.isStarted(id)` is `false` after
   `start`, or `start` throws; on the host, the inhibitor does not start, or
   ends while held) reports `unavailable`, never `active`, and is tried again

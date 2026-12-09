@@ -11,8 +11,9 @@ import {
   HostKeepAwake,
   isWslKernelRelease,
   keepAwakeInhibitorCommand,
+  POWERSHELL_FLAGS,
   serverHoldsKeepAwake,
-  WINDOWS_KEEP_AWAKE_SCRIPT,
+  windowsKeepAwakeScript,
   type KeepAwakeHold,
   type KeepAwakeInhibitorPort,
 } from "./hostKeepAwake";
@@ -299,21 +300,33 @@ describe("the keep-awake inhibitor command", () => {
     });
     if (linux.kind !== "spawn") throw new Error("expected a Linux command");
     expect(linux.args).toContain("--what=sleep");
-    expect(linux.args).toContain("--no-ask-password");
+    // systemd 252 and 255 (Debian 12, Ubuntu 24.04) exit at once on an option they do not know.
+    expect(linux.args.filter((arg) => arg.startsWith("--"))).toEqual([
+      "--what=sleep",
+      "--mode=block",
+      "--who=Octant",
+      "--why=Agents are working",
+    ]);
     expect(linux.args.join(" ")).not.toMatch(/idle|handle-lid|sudo|pkexec/);
 
     const windows = keepAwakeInhibitorCommand("win32", 4242, windowsEnvironment, false);
     if (windows.kind !== "spawn") throw new Error("expected a Windows command");
     expect(windows.command).toBe("C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe");
-    expect(windows.args.slice(0, 4)).toEqual([
+    // `-InputFormat None` keeps Windows PowerShell 5.1 from waiting on a redirected stdin.
+    expect(windows.args.slice(0, 6)).toEqual([
       "-NoLogo",
       "-NoProfile",
       "-NonInteractive",
+      "-InputFormat",
+      "None",
       "-EncodedCommand",
     ]);
     expect(windows.readyLine).toBe(true);
+    // A native host is waited on by its process id, as caffeinate does, with no pipe.
+    expect(windows).toMatchObject({ stdin: "ignore", release: "terminate" });
     const script = decodedScript(windows.args);
-    expect(script).toBe(WINDOWS_KEEP_AWAKE_SCRIPT);
+    expect(script).toBe(windowsKeepAwakeScript({ pid: 4242 }));
+    expect(script).toContain("Get-Process -Id 4242");
     // ES_CONTINUOUS | ES_SYSTEM_REQUIRED, never ES_DISPLAY_REQUIRED (0x2).
     expect(script).toContain("SetThreadExecutionState([uint32]2147483649)");
     expect(2147483649).toBe(0x80000001);
@@ -334,9 +347,11 @@ describe("the keep-awake inhibitor command", () => {
     const wsl = keepAwakeInhibitorCommand("linux", 4242, {}, true);
     if (wsl.kind !== "spawn") throw new Error("expected a WSL command");
     expect(wsl.command).toBe("powershell.exe");
+    // The host's Linux process id means nothing to Windows, so the hold waits on the pipe.
     expect(wsl.stdin).toBe("pipe");
+    expect(wsl.args.slice(0, POWERSHELL_FLAGS.length)).toEqual([...POWERSHELL_FLAGS]);
     expect(wsl.args.join(" ")).not.toContain("systemd-inhibit");
-    expect(decodedScript(wsl.args)).toBe(WINDOWS_KEEP_AWAKE_SCRIPT);
+    expect(decodedScript(wsl.args)).toBe(windowsKeepAwakeScript("stdin"));
   });
 
   it("reports a command that cannot start as no hold", async () => {
@@ -350,6 +365,27 @@ describe("the keep-awake inhibitor command", () => {
     });
     await expect(inhibitor.acquire(() => undefined)).resolves.toBeUndefined();
   });
+
+  it.runIf(process.platform !== "win32")(
+    "reports what a refused hold printed, so the refusal can be diagnosed",
+    async () => {
+      const failures: string[] = [];
+      const inhibitor = createProcessKeepAwakeInhibitor(
+        {
+          kind: "spawn",
+          command: "/bin/sh",
+          args: ["-c", "echo 'Failed to inhibit: Access denied' >&2; exit 1"],
+          stdin: "pipe",
+          readyLine: true,
+          release: "close-stdin-then-terminate",
+        },
+        undefined,
+        (detail) => failures.push(detail),
+      );
+      await expect(inhibitor.acquire(() => undefined)).resolves.toBeUndefined();
+      await vi.waitFor(() => expect(failures).toEqual(["Failed to inhibit: Access denied"]));
+    },
+  );
 
   it.runIf(process.platform === "darwin")(
     "the real inhibitor starts caffeinate and leaves no child after release",

@@ -36,6 +36,8 @@ const READY_LINE_TIMEOUT_MS = 15_000;
 /** How long a released Windows hold may take to exit before it is killed. */
 const RELEASE_GRACE_MS = 2_000;
 const BATTERY_READ_TIMEOUT_MS = 10_000;
+/** How much of a failed inhibitor's stderr is kept for the warning. */
+const STDERR_LIMIT_BYTES = 2_048;
 
 /**
  * Whether this host process holds its own keep-awake inhibitor. A host the
@@ -60,34 +62,55 @@ export function isWslKernelRelease(release: string): boolean {
 
 /**
  * The Windows hold: `SetThreadExecutionState(ES_CONTINUOUS | ES_SYSTEM_REQUIRED)`
- * on PowerShell's pipeline thread, which then blocks reading stdin. Windows
- * drops the request when that thread's process exits, so closing the pipe (or
- * the host dying) ends the hold. It never sets `ES_DISPLAY_REQUIRED`: the
+ * on PowerShell's pipeline thread, which then waits. Windows drops the request
+ * when that thread's process exits. It never sets `ES_DISPLAY_REQUIRED`: the
  * display stays free to sleep. 2147483649 is 0x80000001, written in decimal
  * because Windows PowerShell reads `0x80000001` as a negative Int32.
+ *
+ * A native Windows host is waited on by its process id, as `caffeinate -w`
+ * does, so the hold needs no pipe and ends when the host dies. Under WSL the
+ * host's id is a Linux one Windows cannot see, so the hold waits for stdin to
+ * close instead, which happens when the host releases it or dies.
  */
-export const WINDOWS_KEEP_AWAKE_SCRIPT = [
+export function windowsKeepAwakeScript(waitFor: { readonly pid: number } | "stdin"): string {
+  return [
+    "$ErrorActionPreference = 'Stop'",
+    "Add-Type -Namespace OctantKeepAwake -Name Power -MemberDefinition '[DllImport(\"kernel32.dll\")] public static extern uint SetThreadExecutionState(uint esFlags);'",
+    "if ([OctantKeepAwake.Power]::SetThreadExecutionState([uint32]2147483649) -eq 0) { exit 1 }",
+    "[Console]::Out.WriteLine('held')",
+    "[Console]::Out.Flush()",
+    waitFor === "stdin"
+      ? "[void][Console]::In.ReadToEnd()"
+      : `try { (Get-Process -Id ${String(Math.trunc(waitFor.pid))}).WaitForExit() } catch { }`,
+  ].join("\n");
+}
+
+/**
+ * Prints `PowerLineStatus`: `Offline` on battery, `Online` on power, `Unknown`
+ * otherwise. It loads a shipped assembly rather than compiling a P/Invoke
+ * with `Add-Type`, which would run the C# compiler on every read and is
+ * refused under Constrained Language Mode.
+ */
+export const WINDOWS_POWER_STATUS_SCRIPT = [
   "$ErrorActionPreference = 'Stop'",
-  "Add-Type -Namespace OctantKeepAwake -Name Power -MemberDefinition '[DllImport(\"kernel32.dll\")] public static extern uint SetThreadExecutionState(uint esFlags);'",
-  "if ([OctantKeepAwake.Power]::SetThreadExecutionState([uint32]2147483649) -eq 0) { exit 1 }",
-  "[Console]::Out.WriteLine('held')",
-  "[Console]::Out.Flush()",
-  "[void][Console]::In.ReadToEnd()",
+  "Add-Type -AssemblyName System.Windows.Forms",
+  "[Console]::Out.WriteLine([System.Windows.Forms.SystemInformation]::PowerStatus.PowerLineStatus)",
 ].join("\n");
 
-/** Prints `GetSystemPowerStatus`'s ACLineStatus: 0 on battery, 1 on power, 255 unknown. */
-const WINDOWS_POWER_STATUS_SCRIPT = [
-  "$ErrorActionPreference = 'Stop'",
-  "Add-Type -Namespace OctantKeepAwake -Name PowerStatus -MemberDefinition @'",
-  "[StructLayout(LayoutKind.Sequential)] public struct SystemPowerStatus { public byte ACLineStatus; public byte BatteryFlag; public byte BatteryLifePercent; public byte SystemStatusFlag; public int BatteryLifeTime; public int BatteryFullLifeTime; }",
-  '[DllImport("kernel32.dll")] public static extern bool GetSystemPowerStatus(out SystemPowerStatus status);',
-  "'@",
-  "$status = New-Object OctantKeepAwake.PowerStatus+SystemPowerStatus",
-  "if (-not [OctantKeepAwake.PowerStatus]::GetSystemPowerStatus([ref]$status)) { exit 1 }",
-  "[Console]::Out.WriteLine($status.ACLineStatus)",
-].join("\n");
-
-const POWERSHELL_FLAGS = ["-NoLogo", "-NoProfile", "-NonInteractive", "-EncodedCommand"] as const;
+/**
+ * `-InputFormat None` stops Windows PowerShell 5.1 from reading a redirected
+ * stdin as script input before it runs the command: without it the hold and
+ * the battery read wait for stdin to close and time out (seen on the Windows
+ * CI runner at 15 s).
+ */
+export const POWERSHELL_FLAGS = [
+  "-NoLogo",
+  "-NoProfile",
+  "-NonInteractive",
+  "-InputFormat",
+  "None",
+  "-EncodedCommand",
+] as const;
 
 function encodePowerShell(script: string): string {
   return Buffer.from(script, "utf16le").toString("base64");
@@ -104,13 +127,33 @@ function windowsPowerShell(environment: Environment):
   | undefined {
   const systemRoot = environment.SystemRoot ?? "";
   if (!/^[A-Za-z]:\\/.test(systemRoot)) return undefined;
+  const system32 = win32.join(systemRoot, "System32");
   const env: Record<string, string> = {
     SystemRoot: systemRoot,
     windir: systemRoot,
+    // `Add-Type` runs the C# compiler, which looks for Windows' own tools on PATH.
+    PATH: [
+      system32,
+      systemRoot,
+      win32.join(system32, "Wbem"),
+      win32.join(system32, "WindowsPowerShell", "v1.0"),
+    ].join(";"),
     // Only Windows' own modules, so start-up does not search the person's module folders.
-    PSModulePath: win32.join(systemRoot, "System32", "WindowsPowerShell", "v1.0", "Modules"),
+    PSModulePath: win32.join(system32, "WindowsPowerShell", "v1.0", "Modules"),
   };
-  for (const key of ["TEMP", "TMP", "LOCALAPPDATA", "APPDATA", "USERPROFILE"]) {
+  for (const key of [
+    "TEMP",
+    "TMP",
+    "LOCALAPPDATA",
+    "APPDATA",
+    "USERPROFILE",
+    "SystemDrive",
+    "ProgramData",
+    "ProgramFiles",
+    "PROCESSOR_ARCHITECTURE",
+    "COMPUTERNAME",
+    "USERNAME",
+  ]) {
     const value = environment[key];
     if (value !== undefined) env[key] = value;
   }
@@ -167,7 +210,7 @@ export function keepAwakeInhibitorCommand(
     return {
       kind: "spawn",
       command: "powershell.exe",
-      args: [...POWERSHELL_FLAGS, encodePowerShell(WINDOWS_KEEP_AWAKE_SCRIPT)],
+      args: [...POWERSHELL_FLAGS, encodePowerShell(windowsKeepAwakeScript("stdin"))],
       stdin: "pipe",
       readyLine: true,
       release: "close-stdin-then-kill",
@@ -175,20 +218,15 @@ export function keepAwakeInhibitorCommand(
   }
   if (platform === "linux") {
     // A sleep lock, held while `cat` waits on the pipe. If logind refuses it,
-    // the child exits and the holder tries again. `--no-ask-password` keeps
-    // it from asking for polkit rights: by default `systemd-inhibit` lets a
-    // registered polkit agent prompt, as one would for a user service.
+    // the child exits and the holder tries again. No `--no-ask-password`:
+    // systemd 252 and 255 (Debian 12, Ubuntu 24.04) refuse that option and
+    // exit at once. The default polkit policy grants the lock to an active
+    // local session without asking; a service outside a session has no agent
+    // to ask, so logind refuses it rather than prompting.
     return {
       kind: "spawn",
       command: "systemd-inhibit",
-      args: [
-        "--no-ask-password",
-        "--what=sleep",
-        "--mode=block",
-        "--who=Octant",
-        "--why=Agents are working",
-        "cat",
-      ],
+      args: ["--what=sleep", "--mode=block", "--who=Octant", "--why=Agents are working", "cat"],
       stdin: "pipe",
       readyLine: false,
       release: "close-stdin-then-terminate",
@@ -200,11 +238,11 @@ export function keepAwakeInhibitorCommand(
     return {
       kind: "spawn",
       command: powershell.path,
-      args: [...POWERSHELL_FLAGS, encodePowerShell(WINDOWS_KEEP_AWAKE_SCRIPT)],
+      args: [...POWERSHELL_FLAGS, encodePowerShell(windowsKeepAwakeScript({ pid: serverPid }))],
       env: powershell.env,
-      stdin: "pipe",
+      stdin: "ignore",
       readyLine: true,
-      release: "close-stdin-then-kill",
+      release: "terminate",
     };
   }
   return { kind: "unavailable" };
@@ -224,10 +262,15 @@ export interface KeepAwakeInhibitorPort {
   readonly acquire: (onLost: () => void) => Promise<KeepAwakeHold | undefined>;
 }
 
-/** Runs one inhibitor command per hold, handling `error` on the child and every pipe. */
+/**
+ * Runs one inhibitor command per hold, handling `error` on the child and every
+ * pipe. A hold that fails to start or ends on its own reports the first part
+ * of its stderr, so a refused lock can be diagnosed.
+ */
 export function createProcessKeepAwakeInhibitor(
   command: KeepAwakeInhibitorCommand,
   spawnProcess: typeof spawn = spawn,
+  reportFailure: (detail: string) => void = () => undefined,
 ): KeepAwakeInhibitorPort {
   return {
     acquire: (onLost) =>
@@ -239,7 +282,7 @@ export function createProcessKeepAwakeInhibitor(
         let child: ChildProcess;
         try {
           child = spawnProcess(command.command, [...command.args], {
-            stdio: [command.stdin, command.readyLine ? "pipe" : "ignore", "ignore"],
+            stdio: [command.stdin, command.readyLine ? "pipe" : "ignore", "pipe"],
             shell: false,
             windowsHide: true,
             ...(command.env === undefined ? {} : { env: { ...command.env } }),
@@ -258,6 +301,22 @@ export function createProcessKeepAwakeInhibitor(
           readyTimer = undefined;
         };
         const exited = () => child.exitCode !== null || child.signalCode !== null;
+        let stderr = "";
+        child.stderr?.setEncoding("utf8");
+        child.stderr?.on("error", () => undefined);
+        child.stderr?.on("data", (chunk: string) => {
+          if (stderr.length < STDERR_LIMIT_BYTES) {
+            stderr = (stderr + chunk).slice(0, STDERR_LIMIT_BYTES);
+          }
+        });
+        const report = (fallback: string) => {
+          const detail = stderr.trim().replace(/\s+/g, " ");
+          try {
+            reportFailure(detail === "" ? fallback : detail);
+          } catch {
+            // A report is best-effort.
+          }
+        };
         const release = () => {
           if (released) return;
           released = true;
@@ -278,10 +337,12 @@ export function createProcessKeepAwakeInhibitor(
           grace.unref?.();
           child.once("exit", () => clearTimeout(grace));
         };
-        const fail = () => {
+        const fail = (fallback: string) => {
           if (settled) return;
           settled = true;
           release();
+          // The child's last stderr can arrive just after it exits.
+          setImmediate(() => report(fallback));
           resolve(undefined);
         };
         const markHeld = () => {
@@ -291,17 +352,20 @@ export function createProcessKeepAwakeInhibitor(
           clearReadyTimer();
           resolve({ pid: child.pid, release });
         };
-        const ended = () => {
+        const ended = (fallback: string) => {
           if (!held) {
-            fail();
+            fail(fallback);
             return;
           }
           if (released || lostReported) return;
           lostReported = true;
+          setImmediate(() => report(fallback));
           onLost();
         };
-        child.on("error", ended);
-        child.once("exit", ended);
+        child.on("error", (error) => ended(`could not start: ${error.message}`));
+        child.once("exit", (code, signal) =>
+          ended(`exited with ${code === null ? String(signal) : `code ${String(code)}`}`),
+        );
         child.stdin?.on("error", () => undefined);
         child.stdout?.on("error", () => undefined);
         if (command.readyLine) {
@@ -312,7 +376,10 @@ export function createProcessKeepAwakeInhibitor(
             seen += chunk;
             if (seen.includes("\n")) markHeld();
           });
-          readyTimer = setTimeout(fail, READY_LINE_TIMEOUT_MS);
+          readyTimer = setTimeout(
+            () => fail("did not say it held within 15 seconds"),
+            READY_LINE_TIMEOUT_MS,
+          );
           readyTimer.unref?.();
         } else {
           child.once("spawn", markHeld);
@@ -339,6 +406,18 @@ function runForText(
       (error, stdout) => (error === null ? resolve(String(stdout)) : reject(error)),
     );
   });
+}
+
+/** Windows' `PowerLineStatus` (`Online`, `Offline` or `Unknown`), read through its own PowerShell. */
+export async function readWindowsPowerLineStatus(environment: Environment): Promise<string> {
+  const powershell = windowsPowerShell(environment);
+  if (powershell === undefined) return "Unknown";
+  const text = await runForText(
+    powershell.path,
+    [...POWERSHELL_FLAGS, encodePowerShell(WINDOWS_POWER_STATUS_SCRIPT)],
+    powershell.env,
+  );
+  return text.trim();
 }
 
 /**
@@ -375,16 +454,7 @@ export function createHostBatteryReader(
       }
       return discharging;
     }
-    if (platform === "win32") {
-      const powershell = windowsPowerShell(environment);
-      if (powershell === undefined) return false;
-      const text = await runForText(
-        powershell.path,
-        [...POWERSHELL_FLAGS, encodePowerShell(WINDOWS_POWER_STATUS_SCRIPT)],
-        powershell.env,
-      );
-      return text.trim() === "0";
-    }
+    if (platform === "win32") return (await readWindowsPowerLineStatus(environment)) === "Offline";
     return false;
   };
   return () => read().catch(() => false);
@@ -641,6 +711,19 @@ function readKernelRelease(): string {
   }
 }
 
+/**
+ * Warns once per distinct failure, so a lock that keeps being refused while
+ * the holder backs off does not repeat the same line.
+ */
+function warnOnceEach(): (detail: string) => void {
+  let last: string | undefined;
+  return (detail) => {
+    if (detail === last) return;
+    last = detail;
+    console.warn(`Octant could not keep this computer awake: ${detail}`);
+  };
+}
+
 /** Builds the host's own hold for this process and platform. */
 export function createHostKeepAwake(
   platform: NodeJS.Platform = process.platform,
@@ -650,6 +733,8 @@ export function createHostKeepAwake(
   return new HostKeepAwake({
     inhibitor: createProcessKeepAwakeInhibitor(
       keepAwakeInhibitorCommand(platform, process.pid, environment, isWsl),
+      spawn,
+      warnOnceEach(),
     ),
     readOnBattery: createHostBatteryReader(platform, environment),
   });
