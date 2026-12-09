@@ -380,6 +380,7 @@ describe("octantSettingsRegistry", () => {
       "pull-request-watch-days",
       "auto-fix-attempts",
       "browser-wait-limit",
+      "browser-recording-frame-rate",
       "pick-component-property-reads",
       "pick-component-depth",
       "child-run-wait-limit",

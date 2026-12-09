@@ -6,8 +6,7 @@ import type {
   StoredBrowserProfile,
 } from "@octant/contracts";
 import { MAX_BROWSER_STEPS_PER_THREAD } from "@octant/contracts";
-import { browserCaptureRetention } from "./browserCapturePolicy";
-import { imageFileExtension } from "./imageGenerationInvocationPolicy";
+import { browserCaptureFileExtension, browserCaptureRetention } from "./browserCapturePolicy";
 
 /** What a step is built from: only fields that are safe to keep, never the request itself. */
 export interface BrowserStepFacts {
@@ -186,12 +185,15 @@ export function browserProofCaptureOrder(
   return [...captures].sort((a, b) => a.capturedAt.localeCompare(b.capturedAt));
 }
 
-/** `browser-check-03.png`: a name from the position and media type alone, never from a page. */
+/**
+ * `browser-check-03.png`, or `.webm` for a recording's video: a name from the
+ * position and media type alone, never from a page.
+ */
 export function browserProofScreenshotFileName(
   fileNumber: number,
   mime: BrowserCapture["mime"],
 ): string {
-  return `browser-check-${String(fileNumber).padStart(2, "0")}.${imageFileExtension(mime)}`;
+  return `browser-check-${String(fileNumber).padStart(2, "0")}.${browserCaptureFileExtension(mime)}`;
 }
 
 /** One line for a step, shared by the panel and the pull request section. */
@@ -240,7 +242,7 @@ export function browserProofPullRequestSection(
   if (captures.some((capture) => capture.recording !== undefined)) {
     lines.push(
       "",
-      "Screenshots and recordings are not embedded. Drag the saved files of the same names into this description; a recording plays there as an animation.",
+      "Screenshots and recordings are not embedded. Drag the saved files of the same names into this description; a recording plays there as a video.",
     );
   } else if (captures.length > 0) {
     lines.push(

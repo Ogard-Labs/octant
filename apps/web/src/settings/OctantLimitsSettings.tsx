@@ -15,6 +15,7 @@ import {
   MAX_THREAD_WAKEUPS_WAITING_SETTING,
 } from "@octant/contracts";
 import {
+  DEFAULT_BROWSER_RECORDING_FRAME_RATE,
   DEFAULT_BROWSER_WAIT_LIMIT_MINUTES,
   MAX_BROWSER_WAIT_LIMIT_MINUTES_SETTING,
 } from "@octant/contracts/browser-automation";
@@ -44,6 +45,7 @@ import {
   MAX_PICK_COMPONENT_PROPERTY_READS_SETTING,
 } from "@octant/contracts/product-feedback";
 import { OctantNumberStepper } from "../ui/base/OctantNumberStepper";
+import { OctantSelectField } from "../ui/base/OctantSelect";
 import { OctantSwitch } from "../ui/base/OctantSwitch";
 import { SettingRow, SettingsSection } from "./primitives";
 import { settingId } from "./registry";
@@ -361,6 +363,35 @@ export function OctantLimitsSettings(props: {
           </div>
         </SettingsSection>
       ))}
+      <SettingsSection title="Browser recording">
+        <div className="setgroup">
+          <SettingRow
+            atDefault={
+              props.settings.browserRecordingFrameRate === DEFAULT_BROWSER_RECORDING_FRAME_RATE
+            }
+            defaultValue={String(DEFAULT_BROWSER_RECORDING_FRAME_RATE)}
+            description="How many frames a second a Browser recording keeps."
+            more="60 shows quick movement more smoothly and makes the video about twice as large."
+            focused={props.focusedSetting === settingId("browser-recording-frame-rate")}
+            label="Browser recording, frames a second"
+            scope="host"
+            settingId="browser-recording-frame-rate"
+          >
+            <OctantSelectField
+              aria-label="Browser recording, frames a second"
+              className="settings-view__select"
+              onValueChange={(value) =>
+                props.onSettingsChange({ browserRecordingFrameRate: value === "60" ? 60 : 30 })
+              }
+              options={[
+                { id: "30", label: "30" },
+                { id: "60", label: "60" },
+              ]}
+              value={String(props.settings.browserRecordingFrameRate)}
+            />
+          </SettingRow>
+        </div>
+      </SettingsSection>
       <SettingsSection title="Automations">
         <div className="setgroup">
           <SettingRow

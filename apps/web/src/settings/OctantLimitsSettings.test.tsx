@@ -60,6 +60,23 @@ describe("Octant's own limits in Settings", () => {
     expect(onSettingsChange).toHaveBeenLastCalledWith({ agentInThreadRoutinesWaitForCard: true });
   });
 
+  it("sets the Browser recording frame rate to 60", async () => {
+    const user = userEvent.setup();
+    const onSettingsChange = vi.fn();
+    render(
+      <OctantLimitsSettings
+        focusedSetting={undefined}
+        onSettingsChange={onSettingsChange}
+        settings={defaultShellSettings()}
+      />,
+    );
+    const rate = screen.getByRole("combobox", { name: "Browser recording, frames a second" });
+    expect(rate).toHaveTextContent("30");
+    await user.click(rate);
+    await user.click(await screen.findByRole("option", { name: "60" }));
+    expect(onSettingsChange).toHaveBeenLastCalledWith({ browserRecordingFrameRate: 60 });
+  });
+
   it("names the default beside a limit once it has been changed from it", () => {
     render(
       <OctantLimitsSettings

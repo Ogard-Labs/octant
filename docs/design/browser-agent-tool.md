@@ -17,7 +17,7 @@ batched steps, waits, settling, dialogs, viewport size and device emulation
 (presets, touch, color scheme), the sign-in handoff, person and agent together
 (the person's input kept, Take over and Hand back), diagnostics with a
 cursor, and accessibility and performance audits are built on the headless
-and desktop Browsers, and so is recording a call as an animated PNG. Flows
+and desktop Browsers, and so is recording a call as a WebM video. Flows
 (recording a run,
 saving it in the Project, and replaying it by name) are built in Work and Code;
 the person can list and delete a Project's flows in Settings, and runs one by
@@ -40,7 +40,7 @@ the headless Browser ([Page-declared tools](#page-declared-tools)).
   (1–3), or explicit `x`/`y` coordinates; `type` accepts `clear: true`; `select`
   accepts single `value` or multi-select `values`; `scroll` targets the page or
   a specific container element; `record-start` and `record-stop` record
-  arbitrary multi-turn flows (up to 60s, 1280px, 3 MiB) alongside `record: true`
+  arbitrary multi-turn flows (a WebM video at the page's own size, up to 50 MB, no time limit) alongside `record: true`
   on `steps` and `flow-run`. Invalid inputs return an actionable `message`
   alongside `error: "invalid-browser-input"`.
 - The always-visible description tells the model to take a snapshot after it
@@ -64,19 +64,18 @@ already open in the thread's own Browser, or the Project's saved flows, and
 sends no request; it refuses every other one as `plan-mode-read-only` before
 the page, the workspace, or the person is reached.
 
-| Verdict in Plan   | Operations                                                                                                                     | Why                                                                                                                                                                                                                                                                                                                             |
-| ----------------- | ------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Admitted: reads   | `status`, `snapshot`, `read-page`, `screenshot`, `diagnostics`, `audit`, `page-tools`, `tab-list`, `wait`, `flow-list`, `help` | Each reads what the open page or the Project already holds: tab/dialog status, the outline, text, pixels (kept as this thread's own capture), what the page already logged, accessibility findings or the browser's own record of the load, the tab list, a state the page reaches by itself, the saved flows, or static usage. |
-| Admitted          | `stop`                                                                                                                         | It closes only this thread's own Browser.                                                                                                                                                                                                                                                                                       |
-| Each step         | `steps`                                                                                                                        | Each step is admitted as a call of its own, so a batch of reads runs and the first step that would change something ends it.                                                                                                                                                                                                    |
-| Refused           | `navigate`, `tab-open`                                                                                                         | A request, a new page.                                                                                                                                                                                                                                                                                                          |
-| Refused           | `click`, `type`, `press`, `select`, `drag`, `hover`                                                                            | Input reaches the page; hover runs its handlers and opens menus.                                                                                                                                                                                                                                                                |
-| Refused           | `scroll`, `resize`                                                                                                             | The page moves or changes size and emulation, which it may answer with requests (more of the page, other images).                                                                                                                                                                                                               |
-| Refused           | `tab-switch`, `tab-close`                                                                                                      | Which page is shown changes, or a page closes.                                                                                                                                                                                                                                                                                  |
-| Refused           | `upload`, `download-save`, `sign-in`, `type-secret`, `run-script`, `page-tool-call`                                            | Files leave the workspace or enter it, the person acts on the page, a thread secret is filled into a field, arbitrary JavaScript runs, or a declared form is filled and submitted.                                                                                                                                              |
-| Refused           | `flow-save`, `flow-run`                                                                                                        | A save writes the Project's flows; a replay acts.                                                                                                                                                                                                                                                                               |
-| Refused           | `record-start` (host-issued for `record: true`)                                                                                | A recording is an artifact the thread keeps, and Plan only reads, so a `steps` with `record: true` answers `recording-refused` and runs nothing; a recorded `flow-run` is refused as a replay.                                                                                                                                  |
-| Admitted: cleanup | `record-stop` (host-issued)                                                                                                    | It ends a recording a call started before Plan began. It reaches the runtime in every posture, so the screencast never runs on to its own bound, and in Plan it keeps nothing: the answer says `recordingNotKept: plan-mode-read-only`.                                                                                         |
+| Verdict in Plan | Operations                                                                                                                     | Why                                                                                                                                                                                                                                                                                                                             |
+| --------------- | ------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Admitted: reads | `status`, `snapshot`, `read-page`, `screenshot`, `diagnostics`, `audit`, `page-tools`, `tab-list`, `wait`, `flow-list`, `help` | Each reads what the open page or the Project already holds: tab/dialog status, the outline, text, pixels (kept as this thread's own capture), what the page already logged, accessibility findings or the browser's own record of the load, the tab list, a state the page reaches by itself, the saved flows, or static usage. |
+| Admitted        | `stop`                                                                                                                         | It closes only this thread's own Browser.                                                                                                                                                                                                                                                                                       |
+| Each step       | `steps`                                                                                                                        | Each step is admitted as a call of its own, so a batch of reads runs and the first step that would change something ends it.                                                                                                                                                                                                    |
+| Refused         | `navigate`, `tab-open`                                                                                                         | A request, a new page.                                                                                                                                                                                                                                                                                                          |
+| Refused         | `click`, `type`, `press`, `select`, `drag`, `hover`                                                                            | Input reaches the page; hover runs its handlers and opens menus.                                                                                                                                                                                                                                                                |
+| Refused         | `scroll`, `resize`                                                                                                             | The page moves or changes size and emulation, which it may answer with requests (more of the page, other images).                                                                                                                                                                                                               |
+| Refused         | `tab-switch`, `tab-close`                                                                                                      | Which page is shown changes, or a page closes.                                                                                                                                                                                                                                                                                  |
+| Refused         | `upload`, `download-save`, `sign-in`, `type-secret`, `run-script`, `page-tool-call`                                            | Files leave the workspace or enter it, the person acts on the page, a thread secret is filled into a field, arbitrary JavaScript runs, or a declared form is filled and submitted.                                                                                                                                              |
+| Refused         | `flow-save`, `flow-run`                                                                                                        | A save writes the Project's flows; a replay acts.                                                                                                                                                                                                                                                                               |
+| Admitted: reads | `record-start`, `record-stop` (host-issued around `record: true`, or asked directly)                                           | A recording is a read of the page, as a screenshot is, kept as this thread's own capture, so `record: true` on a `steps` batch of reads runs and keeps it. A recorded `flow-run` is refused before its recording starts, because the replay acts.                                                                               |
 
 - Every other gate applies to an admitted read unchanged: the thread's
   authority and model binding, the origin approval (a page this model or
@@ -92,10 +91,10 @@ the page, the workspace, or the person is reached.
   `apps/server/src/browser/browserToolOperations.ts`, keyed by the operations
   the definition advertises and the two the host issues around a recorded
   call, so a new operation does not compile until it takes a row. `audit`,
-  admitted exactly where `diagnostics` is, takes the `reads` row. A recording
-  does not follow `screenshot`: the thread keeps it as an artifact, so its
-  start is refused in Plan and the call it wraps never runs. A recording
-  already running when Plan begins is stopped and discarded.
+  admitted exactly where `diagnostics` is, takes the `reads` row, and so do
+  `record-start` and `record-stop`, which follow `screenshot`: a recording
+  running when Plan begins goes on, and its stop keeps it (maintainer
+  decision, 2026-12-07).
 
 ## Page snapshot
 
@@ -191,11 +190,12 @@ the page, the workspace, or the person is reached.
   unless it is a `read-page` or includes it. Each still reads the page's text
   for the hash. Neither records the page unless the call is a `steps` or
   `flow-run` that asks with `record: true`, and then only while that call runs.
-- **Recording a call.** `record: true` on `steps` or `flow-run` keeps a short
-  animated PNG of the page while the call runs, as a thread capture the person
-  can attach to a pull request; the model never receives the animation. It
-  needs a page already open and is admitted like a `screenshot`, except that
-  Plan refuses it ([Plan mode](#plan-mode)); a start that is refused answers `recording-refused` with the refusal, and the call does
+- **Recording a call.** `record: true` on `steps` or `flow-run` keeps a WebM
+  video of the page while the call runs, as a thread capture the person
+  can attach to a pull request; the model never receives the video. It
+  needs a page already open and is admitted like a `screenshot`, in Plan
+  too, where only a recorded `flow-run` is refused ([Plan mode](#plan-mode));
+  a start that is refused answers `recording-refused` with the refusal, and the call does
   not run. The call's answer carries `recording` (`captureId`, `frames`,
   `durationMs`, and `truncated` when a bound cut it short) or
   `recordingNotKept` with the reason. Starting and ending a recording leave
@@ -862,7 +862,7 @@ runs, not when it was recorded.
   what each changed; a replay that finishes answers as a `steps` batch does. A
   replayed navigation still raises its origin approval, and the replay's own
   steps are recorded like any other operation of the agent. `flow-run` with
-  `record: true` keeps an animated recording of the replay, as a `steps` batch
+  `record: true` keeps a video recording of the replay, as a `steps` batch
   does ([Results](#results)); a saved flow never holds a recording.
 - **Who may.** The thread's own agent in Work and Code saves, lists, and runs. A
   paired device's turn saves and runs as a local window's does (maintainer
@@ -2014,17 +2014,18 @@ hold either way.
   document, and leaves the counters unread while someone else holds the
   developer tools.
 - Recording runs against real Chromium in both Browsers: the smoke test above
-  records a batch into an animated PNG with the frame count its answer names,
-  keeps the revision the batch answered with current, withholds a page with a
-  password field, keeps no frame of the error and blank pages a refused
-  off-origin link leaves, and refuses Plan and a page that is not open; the
+  records a batch into a WebM video the Browser's own encoder made, keeps the
+  revision the batch answered with current, under Strict withholds a page with a
+  password field and keeps no frame of the error and blank pages a refused
+  off-origin link leaves, and refuses a page that is not open, in Plan as
+  outside it; the
   desktop real-page test records the desktop Browser's actions through its own
   debugger attachment, lets the attachment go when the recording ends,
   withholds a credential page, and keeps no frame of a site the person took
-  the view to that the thread did not approve (both read each kept frame's
+  the view to that the thread did not approve (both read each encoded frame's
   pixels). `browserAppManagedTools.test.ts` covers the start, the stop after a
   failed step, a Browser that cannot record, and the `record` argument;
-  `browserRecording.test.ts` covers the animated PNG, its bounds, and which
+  `browserRecording.test.ts` covers the WebM file, its bound, and which
   frames may be kept.
 - `apps/server/src/browser/browserThreadOwnership.test.ts` covers one thread's
   page being out of reach of another thread, a subagent, and another thread's
@@ -2038,8 +2039,9 @@ hold either way.
   `browserToolPlanCalls.test-support.ts`, keyed like `BROWSER_OPERATION_EFFECT`:
   each read (`audit` included) runs on the open page without asking, each
   refused operation reaches neither the page nor the person, a recorded batch
-  or replay is refused before anything runs, a recording started before the
-  thread moved into Plan is stopped and keeps nothing, a batch stops at its first refused
+  of reads runs and keeps its recording, a recorded replay is refused before
+  anything runs, a recording started before the thread moved into Plan is
+  kept, a batch stops at its first refused
   step, and a read of a page the model was not approved for still asks.
   `terminalBrowserGrantService.test.ts` covers a terminal read in Plan.
   `browserFlowService.test.ts` covers saving, replacing, listing, deleting,

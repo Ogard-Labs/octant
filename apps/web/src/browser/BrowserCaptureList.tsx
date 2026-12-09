@@ -244,7 +244,7 @@ function BrowserCaptureView(props: {
 const RECORDING_TRUNCATION: Readonly<
   Record<NonNullable<NonNullable<BrowserCapture["recording"]>["truncated"]>, string>
 > = {
-  "duration-limit": "stopped at 30 seconds",
+  "duration-limit": "stopped at its length limit",
   "frame-limit": "stopped at its frame limit",
   "size-limit": "stopped at its size limit",
   "viewport-changed": "stopped when the page was resized",

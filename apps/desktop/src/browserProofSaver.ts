@@ -17,13 +17,21 @@ export class BrowserProofSaverError extends Error {
 /** The most pictures a thread keeps, and the most one save may write. */
 const MAX_FILES = MAX_BROWSER_CAPTURES_PER_THREAD;
 /**
- * The largest capture is a recording, an animated PNG of at most
- * `MAX_BROWSER_RECORDING_BYTES`; a screenshot is far below it. An animated PNG
- * keeps `.png`, so it is named like any other picture.
+ * The largest capture is a recording, a WebM video of at most
+ * `MAX_BROWSER_RECORDING_BYTES`; a screenshot is far below it. A recording an
+ * earlier build kept as an animated PNG keeps `.png`, so it is named like any
+ * other picture.
  */
 const MAX_BASE64_CHARACTERS = Math.ceil(MAX_BROWSER_RECORDING_BYTES / 3) * 4;
-const DATA_URL = /^data:image\/(png|jpeg|webp|gif);base64,([A-Za-z0-9+/]+={0,2})$/;
-const EXTENSIONS = { png: "png", jpeg: "jpg", webp: "webp", gif: "gif" } as const;
+const DATA_URL =
+  /^data:(image\/png|image\/jpeg|image\/webp|image\/gif|video\/webm);base64,([A-Za-z0-9+/]+={0,2})$/;
+const EXTENSIONS = {
+  "image/png": "png",
+  "image/jpeg": "jpg",
+  "image/webp": "webp",
+  "image/gif": "gif",
+  "video/webm": "webm",
+} as const;
 
 interface OwnedWindowPort {
   readonly isDestroyed: () => boolean;

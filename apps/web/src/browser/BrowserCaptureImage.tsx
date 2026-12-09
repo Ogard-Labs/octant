@@ -2,7 +2,7 @@ import type { BrowserAutomationClient } from "@octant/client-runtime/browser-aut
 import type { BrowserCapture, BrowserThreadId } from "@octant/contracts";
 import { browserRecordingStillFrame } from "@octant/domain";
 import { Play } from "../ui/icons";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 export function BrowserCaptureImage(props: {
   readonly capture: BrowserCapture;
@@ -12,7 +12,8 @@ export function BrowserCaptureImage(props: {
   /**
    * Whether a recording moves. A recording is shown still (its first frame)
    * unless the person opened it to play, so a thread with recordings never
-   * moves by itself. A screenshot ignores this.
+   * moves by itself. A screenshot ignores this. A video recording plays from
+   * a `blob:` address, which is all the window's media rule admits.
    */
   readonly play?: boolean;
 }) {
@@ -41,15 +42,54 @@ export function BrowserCaptureImage(props: {
   }, [props.capture.captureId, props.client, props.threadId]);
 
   const recording = props.capture.recording !== undefined;
+  const video = props.capture.mime === "video/webm";
   const still = useMemo(
-    () => (recording && dataUrl !== undefined ? browserCaptureStill(dataUrl) : undefined),
-    [dataUrl, recording],
+    () => (recording && !video && dataUrl !== undefined ? browserCaptureStill(dataUrl) : undefined),
+    [dataUrl, recording, video],
   );
+  const [videoUrl, setVideoUrl] = useState<string | undefined>(undefined);
+  useEffect(() => {
+    setVideoUrl(undefined);
+    if (!video || dataUrl === undefined) return;
+    const bytes = dataUrlBytes(dataUrl);
+    if (bytes === undefined) return;
+    const url = URL.createObjectURL(new Blob([bytes], { type: "video/webm" }));
+    setVideoUrl(url);
+    return () => URL.revokeObjectURL(url);
+  }, [dataUrl, video]);
+  const player = useRef<HTMLVideoElement>(null);
+  const playing = props.play === true;
+  useEffect(() => {
+    const element = player.current;
+    if (element === null) return;
+    if (playing) {
+      void element.play().catch(() => undefined);
+    } else {
+      element.pause();
+      // Back to the first frame, the still a recording shows until played.
+      element.currentTime = 0;
+    }
+  }, [playing, videoUrl]);
 
   if (unavailable) {
     return <span aria-label="Capture is unavailable" className={props.className} role="img" />;
   }
   if (dataUrl === undefined) return <span aria-hidden="true" className={props.className} />;
+  if (video) {
+    if (videoUrl === undefined) return <span aria-hidden="true" className={props.className} />;
+    return (
+      <video
+        aria-label={`Recording of ${captureLabel(props.capture)}`}
+        className={props.className}
+        loop
+        muted
+        playsInline
+        preload="auto"
+        ref={player}
+        src={videoUrl}
+      />
+    );
+  }
   const shown = recording && props.play !== true ? (still ?? dataUrl) : dataUrl;
   // The contract constrains the data URL to an image, so this never loads a
   // network or local resource.
@@ -87,17 +127,24 @@ export function recordingLength(durationMs: number): string {
   return `${(durationMs / 1000).toFixed(1)} s`;
 }
 
-/** The first frame of a recording as a still image data URL; undefined when it is not one. */
-function browserCaptureStill(dataUrl: string): string | undefined {
+/** A data URL's bytes; undefined when it is not base64. */
+function dataUrlBytes(dataUrl: string): Uint8Array<ArrayBuffer> | undefined {
   const comma = dataUrl.indexOf(",");
   if (comma < 0) return undefined;
-  let binary: string;
   try {
-    binary = atob(dataUrl.slice(comma + 1));
+    return Uint8Array.from(atob(dataUrl.slice(comma + 1)), (character) => character.charCodeAt(0));
   } catch {
     return undefined;
   }
-  const bytes = Uint8Array.from(binary, (character) => character.charCodeAt(0));
+}
+
+/**
+ * The first frame of an animated PNG an earlier build kept, as a still image
+ * data URL; undefined when it is not one.
+ */
+function browserCaptureStill(dataUrl: string): string | undefined {
+  const bytes = dataUrlBytes(dataUrl);
+  if (bytes === undefined) return undefined;
   const still = browserRecordingStillFrame(bytes);
   if (still === undefined) return undefined;
   let text = "";

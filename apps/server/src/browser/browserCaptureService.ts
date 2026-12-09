@@ -31,7 +31,6 @@ import {
 import {
   browserCapturePageOrigin,
   browserCaptureRetention,
-  browserRetainedCaptures,
   browserStepRecord,
   browserStepRetention,
   type BrowserStepFacts,
@@ -45,6 +44,7 @@ import type { SqliteConnection } from "../persistence/sqlitePort";
 import {
   BrowserCaptureInvalid,
   BrowserCaptureTooLarge,
+  sniffBrowserCaptureMediaType,
   type BrowserCaptureStore,
 } from "./browserCaptureStore";
 
@@ -57,16 +57,16 @@ const decodeCorrelationId = Schema.decodeUnknownSync(CorrelationId);
 
 const MAX_APPEND_ATTEMPTS = 3;
 const SCREENSHOT_DATA_URL = /^data:image\/(?:png|jpeg);base64,([A-Za-z0-9+/]+={0,2})$/;
-/** A recording is always an animated PNG; the store still sniffs the bytes. */
-const RECORDING_DATA_URL = /^data:image\/png;base64,([A-Za-z0-9+/]+={0,2})$/;
+/** A recording is a WebM video; the store still sniffs the bytes. */
+const RECORDING_DATA_URL = /^data:video\/webm;base64,([A-Za-z0-9+/]+={0,2})$/;
 
 export interface KeepBrowserCaptureInput {
   readonly threadId: BrowserThreadId;
   /** The screenshot as the browser runtime produced it. Never written to the journal. */
   readonly dataUrl: string;
   /**
-   * Present when the picture is a recording: an animated PNG of the agent's
-   * call, which keeps the recording's size bound rather than a screenshot's.
+   * Present when the capture is a recording: a WebM video of the call it
+   * covered, which keeps the recording's size bound rather than a screenshot's.
    */
   readonly recording?: BrowserRecordingFacts;
   readonly url: string | undefined;
@@ -176,6 +176,14 @@ export class BrowserCaptureService {
     ) {
       return { status: "not-kept", reason: "too-large" };
     }
+    // A new recording is always a video and a screenshot never is; only a
+    // recording an earlier build kept is an animated PNG.
+    if (
+      (sniffBrowserCaptureMediaType(bytes) === "video/webm") !==
+      (input.recording !== undefined)
+    ) {
+      return { status: "not-kept", reason: "not-an-image" };
+    }
 
     const captureId = decodeBrowserCaptureId(this.#uuid());
     let version: number;
@@ -211,9 +219,6 @@ export class BrowserCaptureService {
     // The capture is journaled from here on. Dropping the oldest one is
     // cleanup that recovery repeats, so a failure must not undo this capture.
     await this.#dropOlderThan(input.threadId, version).catch(() => undefined);
-    if (input.recording !== undefined) {
-      await this.#dropRecordingsPastCap(input.threadId).catch(() => undefined);
-    }
     return {
       status: "kept",
       captureId,
@@ -275,9 +280,6 @@ export class BrowserCaptureService {
       throw error;
     }
     await this.#dropOlderThan(input.threadId, version).catch(() => undefined);
-    if (facts.recording !== undefined) {
-      await this.#dropRecordingsPastCap(input.threadId).catch(() => undefined);
-    }
   }
 
   /**
@@ -322,13 +324,10 @@ export class BrowserCaptureService {
 
   /** The thread's retained captures, newest first. */
   list(threadId: BrowserThreadId): ReadonlyArray<BrowserCapture> {
-    return browserRetainedCaptures(this.#window(threadId));
+    return this.#window(threadId);
   }
 
-  /**
-   * Every capture in the thread's retained window whose bytes the store still
-   * holds, recordings past the cap included.
-   */
+  /** Every capture in the thread's retained window whose bytes the store still holds. */
   #window(threadId: BrowserThreadId): ReadonlyArray<BrowserCapture> {
     const journaled = this.#journaledWindow(threadId);
     if (journaled.length === 0) return journaled;
@@ -493,19 +492,5 @@ export class BrowserCaptureService {
     // sweep that threw, or a deletion that failed, keeps the higher number here,
     // so the next keep sweeps the passed-over versions again.
     if (everyRemovalSucceeded) this.#keptAtLastDrop.set(String(threadId), kept);
-  }
-
-  /**
-   * Remove the bytes of the recordings the cap no longer retains: those in the
-   * window past the newest eight. As with `#dropOlderThan`, the journal has
-   * already stopped retaining them, so a removal that fails here is finished by
-   * the next recovery pass, which asks `list`.
-   */
-  async #dropRecordingsPastCap(threadId: BrowserThreadId): Promise<void> {
-    const retained = new Set(this.list(threadId).map((capture) => String(capture.captureId)));
-    for (const capture of this.#window(threadId)) {
-      if (retained.has(String(capture.captureId))) continue;
-      await this.#store.remove(threadId, capture.captureId).catch(() => undefined);
-    }
   }
 }

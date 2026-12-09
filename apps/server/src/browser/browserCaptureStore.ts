@@ -4,10 +4,31 @@ import {
   MAX_BROWSER_RECORDING_BYTES,
   type BrowserCaptureId,
   type BrowserThreadId,
-  type ImageArtifactMediaType,
+  type BrowserCaptureMediaType,
 } from "@octant/contracts";
 import { ManagedAttachmentStore } from "../attachments/managedAttachmentStore";
 import { sniffGeneratedImageMediaType } from "../image/generatedImageStore";
+
+const EBML_MAGIC = Uint8Array.of(0x1a, 0x45, 0xdf, 0xa3);
+const WEBM_DOC_TYPE = Uint8Array.of(0x42, 0x82, 0x84, 0x77, 0x65, 0x62, 0x6d);
+
+/**
+ * A picture's type, or `video/webm` for an EBML file whose header names the
+ * WebM document type within its first bytes, as a recording's does.
+ */
+export function sniffBrowserCaptureMediaType(
+  bytes: Uint8Array,
+): BrowserCaptureMediaType | undefined {
+  const image = sniffGeneratedImageMediaType(bytes);
+  if (image !== undefined) return image;
+  if (!EBML_MAGIC.every((value, index) => bytes[index] === value)) return undefined;
+  const header = bytes.subarray(0, 64);
+  for (let offset = 0; offset + WEBM_DOC_TYPE.length <= header.length; offset += 1) {
+    if (WEBM_DOC_TYPE.every((value, index) => header[offset + index] === value))
+      return "video/webm";
+  }
+  return undefined;
+}
 
 export class BrowserCaptureTooLarge extends Error {
   readonly category = "too-large" as const;
@@ -42,7 +63,7 @@ export interface BrowserCaptureFinalized {
   readonly captureId: BrowserCaptureId;
   readonly size: number;
   readonly hash: string;
-  readonly mime: ImageArtifactMediaType;
+  readonly mime: BrowserCaptureMediaType;
   readonly finalizedAt: string;
 }
 
@@ -53,7 +74,7 @@ const DISPLAY_NAME = "browser-capture";
  * Bytes of the pictures a thread keeps, one managed-store scope per thread.
  * Staging, digest-checked finalization, and crash recovery live in the shared
  * managed store; this class decodes the browser identities and refuses bytes
- * that are not a recognised image whatever the data URL declared. The store's
+ * that are not a recognised image or WebM video whatever the data URL declared. The store's
  * bound is a recording's, the larger kind; the service holds a screenshot to
  * the screenshot envelope before it gets here.
  */
@@ -80,8 +101,8 @@ export class BrowserCaptureStore {
     if (input.bytes.length > MAX_BROWSER_RECORDING_BYTES) {
       throw new BrowserCaptureTooLarge(input.bytes.length);
     }
-    if (sniffGeneratedImageMediaType(input.bytes) === undefined) {
-      throw new BrowserCaptureInvalid("Browser capture bytes are not a recognized image.");
+    if (sniffBrowserCaptureMediaType(input.bytes) === undefined) {
+      throw new BrowserCaptureInvalid("Browser capture bytes are not a recognized image or video.");
     }
     const staged = await this.#store.stage({
       scopeId: String(input.threadId),
@@ -108,9 +129,11 @@ export class BrowserCaptureStore {
       stagedAt: staged.stagedAt,
     });
     const bytes = await this.#store.read(finalized);
-    const mime = sniffGeneratedImageMediaType(bytes);
+    const mime = sniffBrowserCaptureMediaType(bytes);
     if (mime === undefined) {
-      throw new BrowserCaptureInvalid("Finalized browser capture is not a recognized image.");
+      throw new BrowserCaptureInvalid(
+        "Finalized browser capture is not a recognized image or video.",
+      );
     }
     return {
       threadId: decodeBrowserThreadId(finalized.scopeId),

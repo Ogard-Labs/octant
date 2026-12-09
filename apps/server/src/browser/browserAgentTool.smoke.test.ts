@@ -301,6 +301,34 @@ const lateDownloadRuntime = createPlaywrightBrowserRuntime({
     return browser;
   },
 });
+/**
+ * A runtime whose recording encoder page has a video encoder that does not
+ * take VP9, as some Browsers' does not: the recording must fall back to VP8.
+ * Only the encoder's own context (the one opened with no network) is changed.
+ */
+const vp8OnlyRuntime = createPlaywrightBrowserRuntime({
+  launch: async (executablePath, onProcessStarted) => {
+    const browser = await headlessBrowserLaunch([])(executablePath, onProcessStarted);
+    const newContext = browser.newContext.bind(browser);
+    browser.newContext = async (options) => {
+      const context = await newContext(options);
+      const addInitScript: unknown = Reflect.get(context, "addInitScript");
+      if (options?.offline === true && typeof addInitScript === "function") {
+        await Reflect.apply(addInitScript, context, [
+          `{
+            const supported = VideoEncoder.isConfigSupported.bind(VideoEncoder);
+            VideoEncoder.isConfigSupported = (config) =>
+              config.codec.startsWith("vp09")
+                ? Promise.resolve({ supported: false, config })
+                : supported(config);
+          }`,
+        ]);
+      }
+      return context;
+    };
+    return browser;
+  },
+});
 const available = await runtime.available();
 let server: Server;
 let origin = "";
@@ -572,6 +600,7 @@ afterAll(async () => {
     runtime.closeAll(),
     localRuntime.closeAll(),
     lateDownloadRuntime.closeAll(),
+    vp8OnlyRuntime.closeAll(),
     patientLocalRuntime.closeAll(),
   ]);
   await new Promise((resolve) => server.close(resolve));
@@ -1584,7 +1613,7 @@ describe.skipIf(!available)("the agent's Browser tool on a real page", () => {
     await tool.stop();
   });
 
-  it("records a batch as an animated PNG the thread keeps, and never a page with a credential field", async () => {
+  it("records a batch as a WebM video the thread keeps, and under Strict never a page with a credential field", async () => {
     const kept: Array<{ readonly dataUrl: string; readonly recording?: unknown }> = [];
     const tool = agentTool({
       captures: {
@@ -1619,14 +1648,12 @@ describe.skipIf(!available)("the agent's Browser tool on a real page", () => {
     expect(recording).toMatchObject({ captureId: expect.any(String) });
     expect(Number(recording?.frames)).toBeGreaterThanOrEqual(2);
     expect(Number(recording?.durationMs)).toBeGreaterThan(0);
-    // The file is an animated PNG with as many frames as the answer says,
-    // each no wider or taller than a recording's edge.
+    // The file is a WebM video the Browser's own encoder made, VP9 or VP8.
     const bytes = Buffer.from(kept[0]?.dataUrl.split(",")[1] ?? "", "base64");
-    expect(kept[0]?.dataUrl.startsWith("data:image/png;base64,")).toBe(true);
-    const actl = bytes.indexOf("acTL");
-    expect(actl).toBeGreaterThan(0);
-    expect(bytes.readUInt32BE(actl + 4)).toBe(recording?.frames);
-    expect(Math.max(bytes.readUInt32BE(16), bytes.readUInt32BE(20))).toBeLessThanOrEqual(1_280);
+    expect(kept[0]?.dataUrl.startsWith("data:video/webm;base64,")).toBe(true);
+    expect([...bytes.subarray(0, 4)]).toEqual([0x1a, 0x45, 0xdf, 0xa3]);
+    expect(bytes.subarray(0, 64).includes(Buffer.from("webm"))).toBe(true);
+    expect(bytes.includes(Buffer.from("V_VP9")) || bytes.includes(Buffer.from("V_VP8"))).toBe(true);
     // The revision the batch answered with is still current after the stop.
     const after = await tool.call({
       operation: "click",
@@ -1725,27 +1752,49 @@ describe.skipIf(!available)("the agent's Browser tool on a real page", () => {
     await tool.stop();
   });
 
-  it("refuses to record in Plan, or before a page is open", async () => {
-    const planned = agentTool({ plan: true });
-    const refused = await planned.call({
+  it("records with VP8 where the Browser's encoder does not take VP9", async () => {
+    const kept: string[] = [];
+    const tool = agentTool({
+      runtime: vp8OnlyRuntime,
+      captures: {
+        keep: async (input) => {
+          kept.push(input.dataUrl);
+          return {
+            status: "kept",
+            captureId: randomUUID() as never,
+            ...(input.recording === undefined ? {} : { recording: input.recording }),
+          };
+        },
+      },
+    });
+    await tool.call({ operation: "navigate", url: `${origin}/panel` });
+    const recorded = await tool.call({
       operation: "steps",
       record: true,
-      steps: [{ operation: "snapshot" }],
+      steps: [
+        { operation: "click", selector: "#paint" },
+        { operation: "wait", conditions: [{ text: "Done", present: true }], timeoutMs: 5_000 },
+      ],
     });
-    expect(refused.result).toEqual({
-      error: "recording-refused",
-      answer: { error: "plan-mode-read-only" },
-    });
-    const fresh = agentTool();
-    const unopened = await fresh.call({
-      operation: "steps",
-      record: true,
-      steps: [{ operation: "snapshot" }],
-    });
-    expect(unopened.result).toEqual({
-      error: "recording-refused",
-      answer: { error: "browser-navigation-required" },
-    });
+    expect(recorded.isError).toBe(false);
+    const bytes = Buffer.from(kept[0]?.split(",")[1] ?? "", "base64");
+    expect(bytes.includes(Buffer.from("V_VP8"))).toBe(true);
+    expect(bytes.includes(Buffer.from("V_VP9"))).toBe(false);
+    await tool.stop();
+  });
+
+  it("refuses to record before a page is open, in Plan as outside it", async () => {
+    for (const tool of [agentTool({ plan: true }), agentTool()]) {
+      const unopened = await tool.call({
+        operation: "steps",
+        record: true,
+        steps: [{ operation: "snapshot" }],
+      });
+      expect(unopened.result).toEqual({
+        error: "recording-refused",
+        answer: { error: "browser-navigation-required" },
+      });
+    }
   });
 
   it("resizes the agent's page within bounds and restores it", async () => {

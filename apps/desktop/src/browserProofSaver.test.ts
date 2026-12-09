@@ -42,15 +42,21 @@ describe("createBrowserProofSaver", () => {
     expect(JSON.stringify(result)).not.toContain("/Users/demo");
   });
 
-  it("saves a recording as large as a recording may be, as a .png, and refuses one larger", async () => {
+  it("names and saves a video recording as .webm, as large as a recording may be, and refuses one larger", async () => {
     const { save, write } = saver();
-    const fits = `data:image/png;base64,${"A".repeat(Math.ceil(MAX_BROWSER_RECORDING_BYTES / 3) * 4)}`;
+    const fits = `data:video/webm;base64,${"A".repeat(Math.ceil(MAX_BROWSER_RECORDING_BYTES / 3) * 4)}`;
     await save({ sender: {} }, [{ fileNumber: 1, dataUrl: fits }]);
-    expect(write.mock.calls[0]?.[0]).toBe("/Users/demo/Pictures/pr-12/browser-check-01.png");
-    const larger = `data:image/png;base64,${"A".repeat(Math.ceil(MAX_BROWSER_RECORDING_BYTES / 3) * 4 + 4)}`;
+    expect(write.mock.calls[0]?.[0]).toBe("/Users/demo/Pictures/pr-12/browser-check-01.webm");
+    const larger = `data:video/webm;base64,${"A".repeat(Math.ceil(MAX_BROWSER_RECORDING_BYTES / 3) * 4 + 4)}`;
     await expect(save({ sender: {} }, [{ fileNumber: 1, dataUrl: larger }])).rejects.toBeInstanceOf(
       BrowserProofSaverError,
     );
+  });
+
+  it("still saves an older animated PNG recording as .png", async () => {
+    const { save, write } = saver();
+    await save({ sender: {} }, [{ fileNumber: 3, dataUrl: PNG }]);
+    expect(write.mock.calls[0]?.[0]).toBe("/Users/demo/Pictures/pr-12/browser-check-03.png");
   });
 
   it("writes nothing when the person cancels the picker", async () => {

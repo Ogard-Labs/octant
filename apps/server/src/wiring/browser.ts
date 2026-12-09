@@ -809,6 +809,9 @@ export function wireBrowser(deps: BrowserDependencies) {
         browserTransferLimits(persistence.readShellSettings()?.settings ?? defaultShellSettings()),
       waitLimitMs: browserWaitLimitMs,
       strict: resolveThreadStrict,
+      recordingFrameRate: () =>
+        (persistence.readShellSettings()?.settings ?? defaultShellSettings())
+          .browserRecordingFrameRate,
       downloads: createBrowserDownloadJournal({
         journal: persistence.journal,
         connection: persistence.connection,

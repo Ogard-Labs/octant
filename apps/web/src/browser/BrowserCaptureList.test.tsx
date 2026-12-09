@@ -6,8 +6,7 @@ import {
   type BrowserAutomationClient,
 } from "@octant/client-runtime/browser-automation-client";
 import type { BrowserCapture, BrowserStep, BrowserThreadId } from "@octant/contracts";
-import { encodeBrowserRecordingApng, parseBrowserRecordingPng } from "@octant/domain";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { WorkspaceContentViewContext } from "../shell/WorkspaceContentView";
 import { ThreadActivityRevisionsContext } from "../polling/ThreadActivityRevisions";
 import { BrowserCaptureList } from "./BrowserCaptureList";
@@ -256,71 +255,66 @@ describe("BrowserCaptureList", () => {
 });
 
 describe("a kept recording", () => {
-  /** A real 1x1 PNG, made into a two-frame animation the way a recording is. */
-  const pixel = parseBrowserRecordingPng(
-    Uint8Array.from(
-      Buffer.from(
-        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
-        "base64",
-      ),
-    ),
-  );
-  if (pixel === undefined) throw new Error("fixture is not a PNG");
-  const animated = `data:image/png;base64,${Buffer.from(
-    encodeBrowserRecordingApng([
-      { frame: pixel, delayMs: 1_000 },
-      { frame: pixel, delayMs: 1_500 },
-    ]),
-  ).toString("base64")}`;
+  const video = `data:video/webm;base64,${Buffer.from([0x1a, 0x45, 0xdf, 0xa3]).toString("base64")}`;
   const recorded = capture(1, {
+    mime: "video/webm",
     size: 4_096,
     recording: { frames: 2, durationMs: 2_500, truncated: "size-limit" },
   });
 
-  function recordingClient() {
-    const listCaptures = vi.fn(async () => ({ captures: [recorded] }));
+  function recordingClient(captures: ReadonlyArray<BrowserCapture> = [recorded], dataUrl = video) {
+    const listCaptures = vi.fn(async () => ({ captures }));
     const readCapture = vi.fn(async (input: { readonly captureId: string }) => ({
       captureId: input.captureId,
-      dataUrl: animated,
+      dataUrl,
     }));
     return { listCaptures, readCapture } as unknown as BrowserAutomationClient;
   }
 
-  const isAnimated = (image: HTMLElement) =>
-    Buffer.from(
-      (image.getAttribute("src") ?? "").slice("data:image/png;base64,".length),
-      "base64",
-    ).includes("acTL");
+  let play: ReturnType<typeof vi.spyOn>;
+  let pause: ReturnType<typeof vi.spyOn>;
+  beforeEach(() => {
+    // The window plays a recording from a blob: address; jsdom makes none.
+    Object.assign(URL, {
+      createObjectURL: () => "blob:recording",
+      revokeObjectURL: () => undefined,
+    });
+    play = vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue(undefined);
+    pause = vi.spyOn(HTMLMediaElement.prototype, "pause").mockImplementation(() => undefined);
+  });
 
   afterEach(() => {
     delete document.documentElement.dataset.octantReducedMotion;
+    vi.restoreAllMocks();
+    Reflect.deleteProperty(URL, "createObjectURL");
+    Reflect.deleteProperty(URL, "revokeObjectURL");
   });
 
   it("marks a recording with a play badge and its length, and keeps its picture still", async () => {
     render(<BrowserCaptureList client={recordingClient()} threadId={threadId} />);
-    const play = await screen.findByRole("button", {
+    const button = await screen.findByRole("button", {
       name: "Play recording of Page 1, 2.5 s",
     });
-    expect(play).toBeVisible();
+    expect(button).toBeVisible();
     expect(screen.getByRole("listitem")).toHaveTextContent("2.5 s");
-    const thumbnail = await screen.findByRole("img", { name: "Recording of Page 1" });
-    await waitFor(() => expect(thumbnail.getAttribute("src")).toMatch(/^data:image\/png/));
-    expect(isAnimated(thumbnail)).toBe(false);
+    const thumbnail = await screen.findByLabelText("Recording of Page 1");
+    expect(thumbnail.tagName).toBe("VIDEO");
+    expect(thumbnail.getAttribute("src")).toBe("blob:recording");
+    expect(play).not.toHaveBeenCalled();
   });
 
-  it("plays a recording once opened, says how it ended, and stops on request", async () => {
+  it("shows a video recording still until the person plays it, says how it ended, and stops on request", async () => {
     render(<BrowserCaptureList client={recordingClient()} threadId={threadId} />);
     await userEvent.click(
       await screen.findByRole("button", { name: "Play recording of Page 1, 2.5 s" }),
     );
     const view = await screen.findByTestId("browser-capture-view");
     expect(view).toHaveTextContent("Recording · 2.5 s · 2 frames · stopped at its size limit");
-    const image = within(view).getByRole("img", { name: "Recording of Page 1" });
-    await waitFor(() => expect(isAnimated(image)).toBe(true));
+    const player = await within(view).findByLabelText("Recording of Page 1");
+    await waitFor(() => expect(play.mock.contexts).toContain(player));
     await userEvent.click(within(view).getByRole("button", { name: "Stop" }));
-    expect(isAnimated(within(view).getByRole("img", { name: "Recording of Page 1" }))).toBe(false);
-    await userEvent.click(within(view).getByRole("button", { name: "Play" }));
-    expect(isAnimated(within(view).getByRole("img", { name: "Recording of Page 1" }))).toBe(true);
+    expect(pause.mock.contexts).toContain(player);
+    expect((player as HTMLVideoElement).currentTime).toBe(0);
   });
 
   it("waits on the first frame for Play when the person asked for less motion", async () => {
@@ -330,10 +324,43 @@ describe("a kept recording", () => {
       await screen.findByRole("button", { name: "Play recording of Page 1, 2.5 s" }),
     );
     const view = await screen.findByTestId("browser-capture-view");
-    const image = await within(view).findByRole("img", { name: "Recording of Page 1" });
-    await waitFor(() => expect(image.getAttribute("src")).toMatch(/^data:image\/png/));
-    expect(isAnimated(image)).toBe(false);
+    const player = await within(view).findByLabelText("Recording of Page 1");
+    expect(play.mock.contexts).not.toContain(player);
     expect(within(view).getByRole("button", { name: "Play" })).toBeVisible();
+  });
+
+  it("still shows an older animated PNG recording as its first frame", async () => {
+    const chunk = (type: string, data: ReadonlyArray<number>) => {
+      const out = Buffer.alloc(12 + data.length);
+      out.writeUInt32BE(data.length, 0);
+      out.write(type, 4, "ascii");
+      Buffer.from(data).copy(out, 8);
+      return out;
+    };
+    const animated = Buffer.concat([
+      Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+      chunk(
+        "IHDR",
+        Array.from({ length: 13 }, () => 1),
+      ),
+      chunk("acTL", [0, 0, 0, 1, 0, 0, 0, 0]),
+      chunk("IDAT", [1]),
+      chunk("IEND", []),
+    ]);
+    const older = capture(1, { recording: { frames: 1, durationMs: 250 } });
+    render(
+      <BrowserCaptureList
+        client={recordingClient([older], `data:image/png;base64,${animated.toString("base64")}`)}
+        threadId={threadId}
+      />,
+    );
+    const thumbnail = await screen.findByRole("img", { name: "Recording of Page 1" });
+    await waitFor(() => expect(thumbnail.getAttribute("src")).toMatch(/^data:image\/png/));
+    const shown = Buffer.from(
+      (thumbnail.getAttribute("src") ?? "").slice("data:image/png;base64,".length),
+      "base64",
+    );
+    expect(shown.includes("acTL")).toBe(false);
   });
 
   it("offers to save screenshots and recordings together", async () => {

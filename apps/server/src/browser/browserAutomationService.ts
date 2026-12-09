@@ -15,7 +15,11 @@ import {
   type PairedBrowserTarget,
 } from "@octant/contracts/paired-browser-control";
 import type { BrowserPageCloseReason, EventActor, UtcTimestamp } from "@octant/contracts";
-import { isBrowserFaviconDataUrl } from "@octant/contracts/browser-automation";
+import {
+  DEFAULT_BROWSER_RECORDING_FRAME_RATE,
+  isBrowserFaviconDataUrl,
+  type BrowserRecordingFrameRate,
+} from "@octant/contracts/browser-automation";
 import type { PersistentBrowserLeaseBinding } from "@octant/contracts/persistent-browser-owner";
 import type { PairedBrowserHost } from "./pairedBrowserControl";
 import {
@@ -230,6 +234,8 @@ export interface BrowserAutomationServiceOptions {
   readonly waitLimitMs?: () => number;
   /** Whether Strict is on for the thread now; absent reads as Strict. */
   readonly strict?: (threadId: string) => boolean;
+  /** Frames a second a recording takes, from Settings; absent is the default. */
+  readonly recordingFrameRate?: () => BrowserRecordingFrameRate;
   /** Where a saved, refused, or denied download is journaled. */
   readonly downloads?: BrowserDownloadRecorder;
   /**
@@ -481,6 +487,7 @@ export class BrowserAutomationService {
   readonly #transferLimits: () => BrowserTransferLimits;
   readonly #waitLimitMs: () => number;
   readonly #strict: (threadId: string) => boolean;
+  readonly #recordingFrameRate: () => BrowserRecordingFrameRate;
   readonly #downloads: BrowserDownloadRecorder | undefined;
   readonly #pageSessions: BrowserAutomationServiceOptions["pageSessions"];
   readonly #uuid: () => string;
@@ -541,6 +548,8 @@ export class BrowserAutomationService {
       }));
     this.#waitLimitMs = options.waitLimitMs ?? (() => MAX_BROWSER_WAIT_MS);
     this.#strict = options.strict ?? (() => true);
+    this.#recordingFrameRate =
+      options.recordingFrameRate ?? (() => DEFAULT_BROWSER_RECORDING_FRAME_RATE);
     this.#downloads = options.downloads;
     this.#pageSessions = options.pageSessions;
     this.#uuid = options.uuid;
@@ -1277,13 +1286,6 @@ export class BrowserAutomationService {
     /** Trusted caller attribution for admission/idle only; never keeps a capture. */
     readonly activityBy?: BrowserCaptureTaker;
     /**
-     * On the agent's `record-stop`: end the recording and keep nothing. The
-     * agent tool asks for it when its thread moved into Plan while the
-     * recorded call ran, because Plan keeps no artifact; the stop still has
-     * to reach the runtime, or the screencast runs on to its own bound.
-     */
-    readonly discardRecording?: true;
-    /**
      * For an upload: the absolute paths of the files the request names, as the
      * agent tool resolved them inside the thread's workspace after the person
      * approved. Nothing else supplies a path to a runtime.
@@ -1825,7 +1827,6 @@ export class BrowserAutomationService {
       readonly capturedByActor?: EventActor;
       readonly actor?: EventActor;
       readonly activityBy?: BrowserCaptureTaker;
-      readonly discardRecording?: true;
       readonly uploadFiles?: ReadonlyArray<string>;
       readonly refuseStaleRevision?: boolean;
       readonly holdDownloads?: boolean;
@@ -2130,6 +2131,16 @@ export class BrowserAutomationService {
               ? { downloads: "hold" as const, downloadLimits: this.#transferLimits() }
               : {}),
             ...(personNavigation ? { startedBy: "person" as const } : {}),
+            // Under Strict each frame of a recording is checked; outside it
+            // every frame of the recorded tab is kept.
+            ...(input.request.kind === "record-start"
+              ? {
+                  recording: {
+                    frameRate: this.#recordingFrameRate(),
+                    checksFrames: this.#strict(String(owned.threadId)),
+                  },
+                }
+              : {}),
           },
           owned.abort.signal,
         ),
@@ -2627,7 +2638,6 @@ export class BrowserAutomationService {
       readonly capturedBy?: BrowserCaptureTaker;
       readonly capturedByActor?: EventActor;
       readonly actor?: EventActor;
-      readonly discardRecording?: true;
     },
     observed: {
       readonly screenshotDataUrl?: string;
@@ -2639,7 +2649,6 @@ export class BrowserAutomationService {
     const takenBy = browserCaptureTaker(input.request.kind, input.capturedBy);
     if (takenBy === undefined || this.#captures === undefined) return undefined;
     const stopping = input.request.kind === "record-stop";
-    if (stopping && input.discardRecording === true) return undefined;
     const recording =
       stopping && observed.recording?.status === "recorded" ? observed.recording : undefined;
     const dataUrl = stopping ? recording?.dataUrl : observed.screenshotDataUrl;

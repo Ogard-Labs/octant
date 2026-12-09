@@ -1,6 +1,10 @@
 import {
+  BROWSER_RECORDING_ENCODER_PAGE,
+  BROWSER_RECORDING_ENCODER_URL,
+  BrowserRecordingVideo,
   captureBrowserFeedbackPoint,
   pickReadsAddress,
+  startBrowserRecordingEncoder,
   releasesPickHold,
   normalizeNavigationUrl,
   onThisComputerOrNetwork,
@@ -11,6 +15,7 @@ import {
   awaitQuietPage,
   BrowserRecordingFrames,
   browserRecordingFrameKept,
+  browserRecordingLimits,
   answerBrowserDialog,
   BROWSER_SETTLE_CAP_MS,
   BROWSER_SHADOW_HOP,
@@ -65,8 +70,7 @@ import {
 import {
   DEFAULT_BROWSER_WAIT_MS,
   MAX_BROWSER_AUDIT_FINDINGS_PER_RULE,
-  MAX_BROWSER_RECORDING_EDGE,
-  MAX_BROWSER_RECORDING_MS,
+  DEFAULT_BROWSER_RECORDING_FRAME_RATE,
   MAX_BROWSER_SCREENSHOT_DATA_URL_CHARACTERS,
 } from "@octant/contracts/browser-automation";
 import {
@@ -288,6 +292,12 @@ export interface PlaywrightContextPort {
     handler: (route: {
       abort(): Promise<unknown>;
       continue(): Promise<unknown>;
+      /** Only the recording encoder's own page is ever answered this way. */
+      fulfill?(response: {
+        readonly status: number;
+        readonly contentType: string;
+        readonly body: string;
+      }): Promise<unknown>;
       request(): {
         url(): string;
         isNavigationRequest(): boolean;
@@ -310,7 +320,11 @@ export interface PlaywrightContextPort {
 }
 
 export interface PlaywrightBrowserPort {
-  newContext(options?: { readonly ignoreHTTPSErrors: true }): Promise<PlaywrightContextPort>;
+  newContext(options?: {
+    readonly ignoreHTTPSErrors?: true;
+    /** The recording encoder's context: no network at all. */
+    readonly offline?: true;
+  }): Promise<PlaywrightContextPort>;
   /**
    * A browser-scoped protocol session: the only channel that sees an
    * out-of-process frame's or a popup's redirect hops, which neither a page
@@ -444,7 +458,7 @@ const FIRST_FRAME_WAIT_MS = 2_000;
 
 /**
  * One recording: the page's own screencast on a protocol session of its own,
- * the frames it kept, and the timer that stops it at the duration bound.
+ * the frames it took, and the encoder page that turns them into a video.
  */
 interface PlaywrightRecording {
   /** The tab the recording started on, and the only one it shows. */
@@ -459,8 +473,10 @@ interface PlaywrightRecording {
    */
   readonly endCollection: (atMs: number, reason?: RecordingCut) => RecordingEnd;
   readonly frames: BrowserRecordingFrames;
+  readonly video: BrowserRecordingVideo;
+  /** Closes the encoder page's own context. */
+  readonly closeEncoder: () => Promise<void>;
   readonly session: PlaywrightProtocolSessionPort;
-  readonly timer: ReturnType<typeof setTimeout>;
   /** Settles once every frame that arrived so far has been looked at. */
   readonly settled: () => Promise<void>;
   /** Take no further frame from the screencast; those already received still finish. */
@@ -1485,7 +1501,11 @@ export class PlaywrightBrowserRuntime implements BrowserRuntimePort {
       case "snapshot":
         break;
       case "record-start":
-        await this.#startRecording(required(owned, "Browser context is unavailable."), page);
+        await this.#startRecording(
+          required(owned, "Browser context is unavailable."),
+          page,
+          request,
+        );
         break;
       case "record-stop":
         recording = await this.#stopRecording(required(owned, "Browser context is unavailable."));
@@ -1737,24 +1757,46 @@ export class PlaywrightBrowserRuntime implements BrowserRuntimePort {
   }
 
   /**
-   * Start recording the tab in front through its own screencast, in PNG frames
-   * scaled to the recording's edge. A recording already running is dropped
-   * first: only the call that started it ever stops it. Each frame is looked
-   * at before the next is asked for, and a frame of a page that holds a
-   * credential field withholds the whole recording, as a screenshot of it would
-   * be withheld.
+   * Start recording the tab in front through its own screencast, at the
+   * page's own size, into a video the Browser's own encoder makes in a blank
+   * page of Octant's. A recording already running is dropped first: only the
+   * call that started it ever stops it. Each frame is looked at before the
+   * next is asked for. Under Strict a frame of a page that holds a credential
+   * field, or of an origin the thread did not approve, is left out, as a
+   * screenshot of it would be withheld; outside Strict every frame of the
+   * recorded tab is kept. A Browser that encodes neither VP9 nor VP8 refuses.
    */
-  async #startRecording(owned: OwnedRuntimeContext, page: PlaywrightPagePort): Promise<void> {
+  async #startRecording(
+    owned: OwnedRuntimeContext,
+    page: PlaywrightPagePort,
+    request: BrowserRuntimeAction,
+  ): Promise<void> {
     await this.#dropRecording(owned);
+    const frameRate = request.recording?.frameRate ?? DEFAULT_BROWSER_RECORDING_FRAME_RATE;
+    // Absent reads as Strict, so a caller that did not say keeps the check.
+    const checksFrames = request.recording?.checksFrames ?? true;
+    const viewport = page.viewportSize() ?? { width: 1280, height: 720 };
+    const encoderPage = await this.#openRecordingEncoder();
+    if (encoderPage === undefined) throw new BrowserRecordingUnavailableError();
+    const encoder = await startBrowserRecordingEncoder(encoderPage.session, {
+      ...viewport,
+      frameRate,
+    }).catch(() => undefined);
+    if (encoder === undefined) {
+      await encoderPage.close();
+      throw new BrowserRecordingUnavailableError();
+    }
     const session = await page
       .context?.()
       .newCDPSession(page)
       .catch(() => undefined);
     if (session?.on === undefined) {
       await session?.detach?.().catch(() => undefined);
+      await encoderPage.close();
       throw new BrowserRecordingUnavailableError();
     }
-    const frames = new BrowserRecordingFrames(performance.now());
+    const frames = new BrowserRecordingFrames(performance.now(), browserRecordingLimits(frameRate));
+    const video = new BrowserRecordingVideo(frames, encoder, "image/jpeg");
     let tail: Promise<void> = Promise.resolve();
     let receiving = true;
     let ended: RecordingEnd | undefined;
@@ -1784,31 +1826,31 @@ export class PlaywrightBrowserRuntime implements BrowserRuntimePort {
       tail = tail.then(async () => {
         try {
           if (!frames.recording || typeof frame.data !== "string") return;
-          // The page's address is read as the frame arrives and again after
-          // the credential check, so a frame is kept only if the page stayed
-          // on an approved origin throughout. The credential check fails
-          // closed: a page between documents counts as one that holds a field.
+          // Under Strict the page's address is read as the frame arrives and
+          // again after the credential check, so a frame is kept only if the
+          // page stayed on an approved origin throughout. The credential
+          // check fails closed: a page between documents counts as one that
+          // holds a field.
           const shown = page.url();
-          const admitted = (credentialField: boolean) =>
-            browserRecordingFrameKept({
-              pageUrl: shown,
-              allowedOrigins: owned.allowedOrigins,
-              credentialField,
-            });
-          if (
-            !admitted(false) ||
-            !admitted(owned.protectCredentials && (await sensitiveDocument(page))) ||
-            page.url() !== shown
-          ) {
-            frames.leaveOut();
-            return;
+          if (checksFrames) {
+            const admitted = (credentialField: boolean) =>
+              browserRecordingFrameKept({
+                pageUrl: shown,
+                allowedOrigins: owned.allowedOrigins,
+                credentialField,
+              });
+            if (
+              !admitted(false) ||
+              !admitted(owned.protectCredentials && (await sensitiveDocument(page))) ||
+              page.url() !== shown
+            ) {
+              frames.leaveOut();
+              return;
+            }
           }
-          const offer = frames.offer(
-            Uint8Array.from(Buffer.from(frame.data, "base64")),
-            performance.now(),
-          );
+          const offer = await video.offer(frame.data, performance.now());
           if (
-            (offer === "kept" || offer === "replaced" || offer === "unchanged") &&
+            offer !== "stopped" &&
             (lastShown?.address !== shown || lastShown.facts.title === undefined)
           ) {
             lastShown = {
@@ -1830,8 +1872,9 @@ export class PlaywrightBrowserRuntime implements BrowserRuntimePort {
           frames.leaveOut();
         } finally {
           firstFrameLooked();
-          // Acknowledged after it was looked at: the page sends the next
-          // frame only then, so a busy page cannot queue frames without bound.
+          // Acknowledged after it was looked at and encoded: the page sends
+          // the next frame only then, so a busy page cannot queue frames
+          // without bound.
           await session
             .send("Page.screencastFrameAck", { sessionId: frame.sessionId })
             .catch(() => undefined);
@@ -1839,22 +1882,17 @@ export class PlaywrightBrowserRuntime implements BrowserRuntimePort {
       });
     });
     try {
+      // No size bound: the frames are the page's own size.
       await session.send("Page.startScreencast", {
-        format: "png",
-        maxWidth: MAX_BROWSER_RECORDING_EDGE,
-        maxHeight: MAX_BROWSER_RECORDING_EDGE,
+        format: "jpeg",
+        quality: 90,
         everyNthFrame: 1,
       });
     } catch {
       await session.detach?.().catch(() => undefined);
+      await encoderPage.close();
       throw new BrowserRecordingUnavailableError();
     }
-    const timer = setTimeout(() => {
-      frames.stop(frames.deadlineMs, "duration-limit");
-      endCollection(frames.deadlineMs);
-      void session.send("Page.stopScreencast").catch(() => undefined);
-    }, MAX_BROWSER_RECORDING_MS);
-    timer.unref?.();
     // Registered before the wait below, so a tab change, a drop, or a closing
     // context during it ends the screencast like any other recording.
     owned.recording = {
@@ -1862,8 +1900,9 @@ export class PlaywrightBrowserRuntime implements BrowserRuntimePort {
       ended: () => ended,
       endCollection,
       frames,
+      video,
+      closeEncoder: encoderPage.close,
       session,
-      timer,
       settled: () => tail,
       stopReceiving: () => {
         receiving = false;
@@ -1891,7 +1930,47 @@ export class PlaywrightBrowserRuntime implements BrowserRuntimePort {
     }
   }
 
-  /** End the context's recording and build its animation; nothing running is empty. */
+  /**
+   * The recording encoder's blank page, in a context of its own with no
+   * network: its one address is answered here and every other request is
+   * refused, so nothing the recorded page holds ever reaches it but the
+   * frames handed to its fixed script.
+   */
+  async #openRecordingEncoder(): Promise<
+    | {
+        readonly session: PlaywrightProtocolSessionPort;
+        readonly close: () => Promise<void>;
+      }
+    | undefined
+  > {
+    let context: PlaywrightContextPort | undefined;
+    try {
+      const browser = await this.#ensureBrowser();
+      context = await browser.newContext({ offline: true });
+      await context.route("**/*", async (route) => {
+        if (route.request().url() === BROWSER_RECORDING_ENCODER_URL && route.fulfill) {
+          await route.fulfill({
+            status: 200,
+            contentType: "text/html",
+            body: BROWSER_RECORDING_ENCODER_PAGE,
+          });
+          return;
+        }
+        await route.abort();
+      });
+      const encoderPage = await context.newPage();
+      await encoderPage.goto(BROWSER_RECORDING_ENCODER_URL);
+      const session = await encoderPage.context?.().newCDPSession(encoderPage);
+      if (session === undefined) throw new Error("The encoder page has no protocol session.");
+      const opened = context;
+      return { session, close: () => opened.close().catch(() => undefined) };
+    } catch {
+      await context?.close().catch(() => undefined);
+      return undefined;
+    }
+  }
+
+  /** End the context's recording and write its video; nothing running is empty. */
   async #stopRecording(owned: OwnedRuntimeContext): Promise<BrowserRuntimeRecording> {
     const recording = owned.recording;
     if (recording === undefined) return { status: "empty" };
@@ -1906,11 +1985,16 @@ export class PlaywrightBrowserRuntime implements BrowserRuntimePort {
     const facts = await ended.facts;
     await this.#endScreencast(recording);
     recording.frames.stop(ended.atMs, ended.reason);
-    const result = recording.frames.finish(performance.now());
+    let result: Awaited<ReturnType<BrowserRecordingVideo["finish"]>>;
+    try {
+      result = await recording.video.finish(performance.now());
+    } finally {
+      await recording.closeEncoder();
+    }
     if (result.status !== "recorded") return result;
     return {
       status: "recorded",
-      dataUrl: `data:image/png;base64,${Buffer.from(result.bytes).toString("base64")}`,
+      dataUrl: `data:video/webm;base64,${Buffer.from(result.bytes).toString("base64")}`,
       frames: result.frames,
       durationMs: result.durationMs,
       ...(result.truncated === undefined ? {} : { truncated: result.truncated }),
@@ -1944,7 +2028,6 @@ export class PlaywrightBrowserRuntime implements BrowserRuntimePort {
     if (recording === undefined || recording.ended() !== undefined) return;
     const ended = recording.endCollection(performance.now(), reason);
     recording.stopReceiving();
-    clearTimeout(recording.timer);
     void recording.session.send("Page.stopScreencast").catch(() => undefined);
     // Read before the caller closes the tab or resizes it: a closed tab has
     // no title, and the call's next step may take the tab to another page.
@@ -1958,10 +2041,10 @@ export class PlaywrightBrowserRuntime implements BrowserRuntimePort {
     owned.recording = undefined;
     recording.frames.withhold(performance.now());
     await this.#endScreencast(recording);
+    await recording.closeEncoder();
   }
 
   async #endScreencast(recording: PlaywrightRecording): Promise<void> {
-    clearTimeout(recording.timer);
     recording.stopReceiving();
     await recording.session.send("Page.stopScreencast").catch(() => undefined);
     // A page stuck in its own script would hold the credential check of the

@@ -354,6 +354,7 @@ export {
 } from "./githubActionsSource";
 
 export * from "./browserPointCapture";
+export * from "./browserRecordingEncoder";
 export {
   isPrivateAddress,
   navigationOriginAllowed,

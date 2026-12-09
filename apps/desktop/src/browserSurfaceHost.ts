@@ -1,6 +1,9 @@
 import {
+  BrowserRecordingVideo,
   captureBrowserFeedbackPoint,
   navigationOriginAllowed,
+  startBrowserRecordingEncoder,
+  type BrowserRecordingEncoderProtocol,
   normalizeNavigationUrl as normalizeUrl,
   onThisComputerOrNetwork,
   refusesPageNavigation,
@@ -70,6 +73,7 @@ import {
   awaitQuietPage,
   BrowserRecordingFrames,
   browserRecordingFrameKept,
+  browserRecordingLimits,
   answerBrowserDialog,
   BROWSER_DIALOG_POLICY,
   BROWSER_SETTLE_CAP_MS,
@@ -131,8 +135,7 @@ import {
   DEFAULT_BROWSER_WAIT_MS,
   MAX_BROWSER_AUDIT_FINDINGS_PER_RULE,
   MAX_BROWSER_DIAGNOSTIC_ENTRIES,
-  MAX_BROWSER_RECORDING_EDGE,
-  MAX_BROWSER_RECORDING_MS,
+  DEFAULT_BROWSER_RECORDING_FRAME_RATE,
   MAX_BROWSER_SCREENSHOT_DATA_URL_CHARACTERS,
   MAX_BROWSER_DIAGNOSTIC_TEXT_CHARACTERS,
   type BrowserActionRequest,
@@ -142,6 +145,7 @@ import {
   type BrowserDialogReport,
   type BrowserDownloadReport,
   type BrowserEmulationReport,
+  type BrowserRecordingFrameRate,
   type BrowserRecordingTruncation,
   type BrowserThreadId,
 } from "@octant/contracts";
@@ -494,6 +498,18 @@ export interface BrowserSurfaceHostOptions {
   readonly isOwnerWindowAvailable?: (windowId: string) => boolean;
   /** When a background execution page with nothing in flight gives up its renderer. */
   readonly hibernation?: { readonly idleMs?: number; readonly hotLimit?: number };
+  /**
+   * Opens a blank page of Octant's at `BROWSER_RECORDING_ENCODER_URL`, on a
+   * session of its own with no network, for one recording's video encoder.
+   * Absent, recording is refused.
+   */
+  readonly openRecordingEncoder?: () => Promise<
+    | {
+        readonly protocol: BrowserRecordingEncoderProtocol;
+        readonly close: () => void;
+      }
+    | undefined
+  >;
 }
 
 /**
@@ -772,8 +788,10 @@ interface SurfaceRecording {
   readonly endCollection: (atMs: number, reason?: RecordingCut) => RecordingEnd;
   readonly client: BrowserSurfaceViewPort["webContents"]["debugger"];
   readonly frames: BrowserRecordingFrames;
+  readonly video: BrowserRecordingVideo;
+  /** Closes the encoder page. */
+  readonly closeEncoder: () => void;
   readonly listener: SurfaceProtocolListener;
-  readonly timer: ReturnType<typeof setTimeout>;
   /** Settles once every frame that arrived so far has been looked at. */
   readonly settled: () => Promise<void>;
   /** Stop waiting for a first frame: the recording is ending. */
@@ -912,6 +930,15 @@ export type BrowserSurfaceAction = Pick<BrowserActionRequest, "kind"> &
      * until 2026-11-17.
      */
     readonly startedBy?: "person";
+    /**
+     * Set by the server only on a `record-start`: the frame rate the person
+     * set, and whether the thread is under Strict, where each frame is
+     * checked for a credential field and an approved origin.
+     */
+    readonly recording?: {
+      readonly frameRate: BrowserRecordingFrameRate;
+      readonly checksFrames: boolean;
+    };
   };
 
 export interface BrowserSurfaceRuntimeObservation {
@@ -4008,7 +4035,13 @@ export function createBrowserSurfaceHost(options: BrowserSurfaceHostOptions) {
               case "screenshot":
                 break;
               case "record-start":
-                await startRecording(owned, activeTab(owned), signal);
+                await startRecording(
+                  owned,
+                  activeTab(owned),
+                  request,
+                  options.openRecordingEncoder,
+                  signal,
+                );
                 break;
               case "record-stop":
                 break;
@@ -6662,35 +6695,61 @@ function attachmentHeld(client: BrowserSurfaceViewPort["webContents"]["debugger"
 }
 
 /**
- * Start recording the tab in front through its own screencast, in PNG frames
- * scaled to the recording's edge, on the agent's attachment. A recording
- * already running is dropped first: only the call that started one stops it.
- * Each frame is looked at before the next is asked for, and a frame of a page
- * that holds a credential field withholds the whole recording, as a
- * screenshot of it would be withheld. A debugger someone else holds is theirs.
+ * Start recording the tab in front through its own screencast, at the page's
+ * own size, on the agent's attachment, into a video the Browser's own encoder
+ * makes in a blank page of Octant's. A recording already running is dropped
+ * first: only the call that started one stops it. Each frame is looked at
+ * before the next is asked for. Under Strict a frame of a page that holds a
+ * credential field, or of an origin the thread did not approve, is left out,
+ * as a screenshot of it would be withheld; outside Strict every frame of the
+ * recorded tab is kept. A Browser that encodes neither VP9 nor VP8 refuses,
+ * and so does a host with no encoder page. A debugger someone else holds is
+ * theirs.
  */
 async function startRecording(
   owned: OwnedSurface,
   tab: OwnedTab,
+  request: BrowserSurfaceAction,
+  openEncoder: BrowserSurfaceHostOptions["openRecordingEncoder"],
   signal: AbortSignal | undefined,
 ): Promise<void> {
   dropRecording(owned);
+  const frameRate = request.recording?.frameRate ?? DEFAULT_BROWSER_RECORDING_FRAME_RATE;
+  // Absent reads as Strict, so a caller that did not say keeps the check.
+  const checksFrames = request.recording?.checksFrames ?? true;
   const { view } = tab;
   const client = view.webContents.debugger;
-  if (client.on === undefined) throw new BrowserRecordingUnavailableError();
+  if (client.on === undefined || openEncoder === undefined) {
+    throw new BrowserRecordingUnavailableError();
+  }
+  const encoderPage = await openEncoder().catch(() => undefined);
+  if (encoderPage === undefined) throw new BrowserRecordingUnavailableError();
+  const bounds = owned.lastBounds;
+  const encoder = await startBrowserRecordingEncoder(encoderPage.protocol, {
+    width: Math.max(1, Math.round(bounds?.width ?? 1280)),
+    height: Math.max(1, Math.round(bounds?.height ?? 720)),
+    frameRate,
+  }).catch(() => undefined);
+  if (encoder === undefined) {
+    encoderPage.close();
+    throw new BrowserRecordingUnavailableError();
+  }
   let attachedHere = false;
   if (!client.isAttached()) {
     try {
       client.attach("1.3");
     } catch {
+      encoderPage.close();
       throw new BrowserRecordingUnavailableError();
     }
     agentDebuggers.add(client);
     attachedHere = true;
   } else if (!agentDebuggers.has(client)) {
+    encoderPage.close();
     throw new BrowserRecordingUnavailableError();
   }
-  const frames = new BrowserRecordingFrames(performance.now());
+  const frames = new BrowserRecordingFrames(performance.now(), browserRecordingLimits(frameRate));
+  const video = new BrowserRecordingVideo(frames, encoder, "image/jpeg");
   let tail: Promise<void> = Promise.resolve();
   let ended: RecordingEnd | undefined;
   let lastShownFacts: RecordedTabFacts | undefined;
@@ -6716,43 +6775,42 @@ async function startRecording(
     tail = tail.then(async () => {
       try {
         if (!frames.recording || typeof frame.data !== "string") return;
-        // The view's address is read as the frame arrives and again after the
-        // credential check, so a frame is kept only if the page stayed on an
-        // approved origin throughout: the person can take this view anywhere,
-        // and the approval covers only these origins. The credential check
-        // fails closed: a page between documents counts as one with a field.
-        const shown = view.webContents.getURL();
-        const admitted = (credentialField: boolean) =>
-          browserRecordingFrameKept({
-            pageUrl: shown,
-            allowedOrigins: owned.policy.allowedOrigins,
-            credentialField,
-          });
-        if (
-          !admitted(false) ||
-          !admitted(await hasSensitiveDocument(view, owned.policy.credentialFieldProtection)) ||
-          view.webContents.getURL() !== shown
-        ) {
-          frames.leaveOut();
-          return;
+        // Under Strict the view's address is read as the frame arrives and
+        // again after the credential check, so a frame is kept only if the
+        // page stayed on an approved origin throughout: the person can take
+        // this view anywhere, and the approval covers only these origins.
+        // The credential check fails closed: a page between documents counts
+        // as one with a field.
+        if (checksFrames) {
+          const shown = view.webContents.getURL();
+          const admitted = (credentialField: boolean) =>
+            browserRecordingFrameKept({
+              pageUrl: shown,
+              allowedOrigins: owned.policy.allowedOrigins,
+              credentialField,
+            });
+          if (
+            !admitted(false) ||
+            !admitted(await hasSensitiveDocument(view, owned.policy.credentialFieldProtection)) ||
+            view.webContents.getURL() !== shown
+          ) {
+            frames.leaveOut();
+            return;
+          }
         }
-        const offer = frames.offer(
-          Uint8Array.from(Buffer.from(frame.data, "base64")),
-          performance.now(),
-        );
-        if (offer === "kept" || offer === "replaced" || offer === "unchanged") {
-          lastShownFacts = recordedTabFacts(tab);
-        }
+        const offer = await video.offer(frame.data, performance.now());
+        if (offer !== "stopped") lastShownFacts = recordedTabFacts(tab);
         // A bound this frame met stopped the frames without keeping this frame
-        // (for example, a viewport-changed frame painted only after navigation);
+        // (for example, a frame of a new size painted only after navigation);
         // label the recording with the last page actually kept.
         if (!frames.recording) endCollection(performance.now(), undefined, lastShownFacts);
       } catch {
         frames.leaveOut();
       } finally {
         firstFrameLooked();
-        // Acknowledged after it was looked at: the page sends the next frame
-        // only then, so a busy page cannot queue frames without bound.
+        // Acknowledged after it was looked at and encoded: the page sends the
+        // next frame only then, so a busy page cannot queue frames without
+        // bound.
         await client
           .sendCommand("Page.screencastFrameAck", { sessionId: frame.sessionId })
           .catch(() => undefined);
@@ -6762,35 +6820,28 @@ async function startRecording(
   client.on("message", listener);
   recordingDebuggers.add(client);
   try {
+    // No size bound: the frames are the page's own size.
     await client.sendCommand("Page.startScreencast", {
-      format: "png",
-      maxWidth: MAX_BROWSER_RECORDING_EDGE,
-      maxHeight: MAX_BROWSER_RECORDING_EDGE,
+      format: "jpeg",
+      quality: 90,
       everyNthFrame: 1,
     });
   } catch {
     client.removeListener?.("message", listener);
     recordingDebuggers.delete(client);
     if (attachedHere && !emulationOf(client).held) detachAgentDebugger(client);
+    encoderPage.close();
     throw new BrowserRecordingUnavailableError();
   }
-  const timer = setTimeout(() => {
-    frames.stop(frames.deadlineMs, "duration-limit");
-    endCollection(frames.deadlineMs);
-    // The frames wait for the call's stop; the attachment does not, so a
-    // recording whose stop never comes (the person took the page over) holds
-    // the page's debugger no longer than its duration bound.
-    endScreencast(owned, recording);
-  }, MAX_BROWSER_RECORDING_MS);
-  timer.unref?.();
   const recording: SurfaceRecording = {
     tab,
     ended: () => ended,
     endCollection,
     client,
     frames,
+    video,
+    closeEncoder: encoderPage.close,
     listener,
-    timer,
     settled: () => tail,
     stopWaiting: firstFrameLooked,
   };
@@ -6824,7 +6875,6 @@ async function startRecording(
  * here, unless an emulation still holds it.
  */
 function endScreencast(owned: OwnedSurface, recording: SurfaceRecording): void {
-  clearTimeout(recording.timer);
   recording.stopWaiting();
   const { client } = recording;
   try {
@@ -6841,7 +6891,7 @@ function endScreencast(owned: OwnedSurface, recording: SurfaceRecording): void {
   }
 }
 
-/** End the context's recording and build its animation; nothing running is empty. */
+/** End the context's recording and write its video; nothing running is empty. */
 async function finishRecording(
   owned: OwnedSurface,
 ): Promise<NonNullable<BrowserSurfaceRuntimeObservation["recording"]>> {
@@ -6863,11 +6913,16 @@ async function finishRecording(
     new Promise((resolve) => setTimeout(resolve, 1_000).unref?.()),
   ]);
   recording.frames.stop(ended.atMs, ended.reason);
-  const result = recording.frames.finish(performance.now());
+  let result: Awaited<ReturnType<BrowserRecordingVideo["finish"]>>;
+  try {
+    result = await recording.video.finish(performance.now());
+  } finally {
+    recording.closeEncoder();
+  }
   if (result.status !== "recorded") return result;
   return {
     status: "recorded",
-    dataUrl: `data:image/png;base64,${Buffer.from(result.bytes).toString("base64")}`,
+    dataUrl: `data:video/webm;base64,${Buffer.from(result.bytes).toString("base64")}`,
     frames: result.frames,
     durationMs: result.durationMs,
     ...(result.truncated === undefined ? {} : { truncated: result.truncated }),
@@ -6928,6 +6983,7 @@ function dropRecording(owned: OwnedSurface): void {
   owned.recording = undefined;
   recording.frames.withhold(performance.now());
   endScreencast(owned, recording);
+  recording.closeEncoder();
 }
 
 type DialogReport = BrowserDialogReport;

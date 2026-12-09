@@ -476,6 +476,12 @@ export function wireCanvas(deps: CanvasDependencies) {
     browserCapture: async ({ captureId, threadId, maximumBytes }) => {
       // The service lists only the captures this thread kept, so another
       // thread's capture id is simply not found, and so is one already dropped.
+      // A recording's video is no picture a design can draw; it is answered
+      // as such without reading its bytes (capabilities reported honestly).
+      const listed = browserCaptures
+        .list(decodeBrowserThreadId(threadId))
+        .find((capture) => capture.captureId === captureId);
+      if (listed?.mime === "video/webm") return { status: "unavailable", reason: "not-an-image" };
       const kept = await browserCaptures
         .read(decodeBrowserThreadId(threadId), captureId)
         .catch(() => undefined);

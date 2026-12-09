@@ -11,7 +11,9 @@ import { CodeProjectFilePath, CodeTerminalId, CodeTestRunId, CodeThreadId } from
 import { WorkThreadId } from "./workThreads";
 import {
   BrowserContextId,
+  BrowserRecordingFrameRate,
   BrowserThreadId,
+  DEFAULT_BROWSER_RECORDING_FRAME_RATE,
   DEFAULT_BROWSER_TRANSFER_FILE_LIMIT_MEGABYTES,
   MAX_BROWSER_HELD_DOWNLOADS,
   MAX_BROWSER_HELD_DOWNLOAD_LIMIT,
@@ -1432,6 +1434,10 @@ export const ShellSettings = Schema.Struct({
   browserWaitLimitMinutes: Schema.Int.pipe(
     Schema.check(Schema.isBetween({ minimum: 1, maximum: MAX_BROWSER_WAIT_LIMIT_MINUTES_SETTING })),
     Schema.withDecodingDefaultType(Effect.succeed(DEFAULT_BROWSER_WAIT_LIMIT_MINUTES)),
+  ),
+  /** Frames a second a Browser recording takes, 30 or 60. */
+  browserRecordingFrameRate: BrowserRecordingFrameRate.pipe(
+    Schema.withDecodingDefaultType(Effect.succeed(DEFAULT_BROWSER_RECORDING_FRAME_RATE)),
   ),
   /** Own property lists the Browser picker may ask for on one picked element. */
   pickComponentPropertyReads: Schema.Int.pipe(

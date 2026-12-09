@@ -1776,6 +1776,12 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
           keywords: "browser wait minutes limit timeout page agent strict",
         },
         {
+          id: settingId("browser-recording-frame-rate"),
+          label: "Browser recording, frames a second",
+          scope: "host",
+          keywords: "browser recording video frames fps 30 60",
+        },
+        {
           id: settingId("pick-component-property-reads"),
           label: "Property reads per picked element",
           scope: "host",
