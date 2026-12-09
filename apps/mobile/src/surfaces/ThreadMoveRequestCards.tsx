@@ -226,7 +226,7 @@ export function ThreadMoveRequestCards(props: {
             {props.watchingOnly === true
               ? null
               : [
-                  ...link.joined.slice(0, 3).map((computer) => ({
+                  ...link.joined.map((computer) => ({
                     key: computer.memberId,
                     label: `Linked ${computer.name}`,
                     command: {

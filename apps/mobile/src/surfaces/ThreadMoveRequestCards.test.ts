@@ -167,3 +167,37 @@ it("asks the person to link a computer, and answers with the computer they linke
     card.close();
   }
 });
+
+it("lets the person pick any of the computers that joined, not only the first three", async () => {
+  const fourth = "00000000-0000-4000-8000-000000000045";
+  const card = await shown({
+    status: "read",
+    requests: [],
+    link: {
+      requestId: "00000000-0000-4000-8000-000000000041",
+      name: "the build box",
+      reason: "Its tests need Linux.",
+      joined: [
+        { memberId: "00000000-0000-4000-8000-000000000042", name: "Build box 1" },
+        { memberId: "00000000-0000-4000-8000-000000000043", name: "Build box 2" },
+        { memberId: "00000000-0000-4000-8000-000000000044", name: "Build box 3" },
+        { memberId: fourth, name: "Build box 4" },
+      ],
+      requestedAt: "2026-12-09T10:00:00.000Z",
+    },
+  });
+  try {
+    await card.press("Linked Build box 4");
+    expect(card.sent.map((body) => JSON.parse(body))).toEqual([
+      {
+        kind: "link-answer",
+        thread,
+        requestId: "00000000-0000-4000-8000-000000000041",
+        answer: "linked",
+        memberId: fourth,
+      },
+    ]);
+  } finally {
+    card.close();
+  }
+});

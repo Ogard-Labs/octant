@@ -239,7 +239,7 @@ export function ThreadMoveRequestCards(props: {
               >
                 It did not link
               </AskAnswer>
-              {link.joined.slice(0, 3).map((computer) => (
+              {link.joined.map((computer) => (
                 <AskAnswer
                   disabled={busy}
                   key={computer.memberId}
