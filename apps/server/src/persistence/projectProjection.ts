@@ -35,6 +35,7 @@ import {
   decodeProjectDesignSystemChanged,
   decodeProjectLinearTargetChanged,
   decodeWorkProjectDeveloperToolsChanged,
+  decodeScratchProjectPromoted,
   decodeWorkProjectActionsChanged,
   decodeWorkProjectPermissionModeChanged,
   decodeWorkProjectAutoReviewerChanged,
@@ -219,6 +220,7 @@ const projectDecoders = {
     decodeWorkProjectStatusFileChanged(payload).project,
   "project.work-developer-tools-changed@1": (payload: unknown) =>
     decodeWorkProjectDeveloperToolsChanged(payload).project,
+  "project.scratch-promoted@1": (payload: unknown) => decodeScratchProjectPromoted(payload).project,
   "project.work-permission-mode-changed@1": (payload: unknown) =>
     decodeWorkProjectPermissionModeChanged(payload).project,
   "project.work-auto-reviewer-changed@1": (payload: unknown) =>

@@ -11,7 +11,7 @@ import {
 } from "@octant/contracts";
 import { compareProjectOrder } from "@octant/domain";
 import { Effect } from "effect";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { BindingReceiptStore } from "./bindingReceiptStore";
 import { ConcurrencyConflict } from "./persistence/journalErrors";
 import {
@@ -23,6 +23,7 @@ import { OCTANT_LOCAL_ACTOR_ID } from "./shellService";
 import { type CodeProjectRepositoryObservation, ProjectService } from "./projectService";
 import { WorkProjectStatusFiles } from "./work/workProjectStatusFiles";
 import { approvedWorkingFolderChoices, approvedWorkingFolderRoot } from "./approvedWorkingFolders";
+import { createScratchFolderPort, type ScratchFolderPort } from "./scratchFolders";
 
 const windowId = decodeWindowId("00000000-0000-4000-8000-000000000601");
 const chatId = decodeProjectId("00000000-0000-4000-8000-000000000602");
@@ -206,6 +207,247 @@ describe("a thread started without a Project", () => {
       }),
     ).rejects.toMatchObject({ failure: { category: "unavailable" } });
     expect(fixture.append).not.toHaveBeenCalled();
+  });
+});
+
+describe("a thread started with No project", () => {
+  const scratchId = decodeProjectId("1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d");
+  const otherScratchId = decodeProjectId("1a2b3c4d-9999-4a7b-8c9d-0e1f2a3b4c5d");
+  let base: string;
+  beforeEach(() => {
+    base = realpathSync(mkdtempSync(join(tmpdir(), "octant-scratch-service-")));
+  });
+  afterEach(() => {
+    rmSync(base, { recursive: true, force: true });
+  });
+
+  function port(options: { readonly insideGitRepository?: boolean } = {}) {
+    return createScratchFolderPort({
+      resolveRoot: () => ({ status: "available", root: join(base, ".octant", "scratch") }),
+      uid: process.getuid?.() ?? 0,
+      today: () => "2026-12-09",
+      insideGitRepository: async () => options.insideGitRepository ?? false,
+    });
+  }
+
+  const create = (projectId: typeof scratchId, title = "Plan the trip") => ({
+    kind: "create-scratch-project",
+    projectId,
+    expectedVersion: 0,
+    hostId: "local",
+    title,
+  });
+
+  it("makes one new folder per thread named by date, title and id, and journals it as a scratch Project", async () => {
+    const fixture = fixtureService({ scratchFolders: port() });
+    const result = await fixture.service.executeProject(windowId, create(scratchId));
+    const folder = join(base, ".octant", "scratch", "2026-12-09-plan-the-trip-1a2b3c4d");
+    expect(result).toMatchObject({
+      kind: "scratch-project-created",
+      project: {
+        id: scratchId,
+        type: "work",
+        name: "Plan the trip",
+        origin: "scratch",
+        binding: { canonicalRoot: folder },
+      },
+    });
+    expect(result).not.toHaveProperty("warning");
+    expect(readdirSync(join(base, ".octant", "scratch"))).toEqual([
+      "2026-12-09-plan-the-trip-1a2b3c4d",
+    ]);
+    expect(fixture.append).toHaveBeenCalledTimes(1);
+    expect(fixture.append.mock.calls[0]?.[0].events[0]).toMatchObject({
+      eventName: "project.created@1",
+      actor: { kind: "local-user" },
+    });
+  });
+
+  it("gives two threads with the same title on the same day two folders, even when their ids start alike", async () => {
+    const fixture = fixtureService({ scratchFolders: port() });
+    await fixture.service.executeProject(windowId, create(scratchId));
+    const second = await fixture.service.executeProject(windowId, create(otherScratchId));
+    expect(second).toMatchObject({
+      project: {
+        binding: {
+          canonicalRoot: join(base, ".octant", "scratch", "2026-12-09-plan-the-trip-1a2b3c4d9999"),
+        },
+      },
+    });
+    expect(readdirSync(join(base, ".octant", "scratch")).sort()).toEqual([
+      "2026-12-09-plan-the-trip-1a2b3c4d",
+      "2026-12-09-plan-the-trip-1a2b3c4d9999",
+    ]);
+  });
+
+  it("refuses when links already stand at both names the folder could take, and follows neither", async () => {
+    const root = join(base, ".octant", "scratch");
+    mkdirSync(root, { recursive: true, mode: 0o700 });
+    mkdirSync(join(base, "target"));
+    symlinkSync(join(base, "target"), join(root, "2026-12-09-plan-the-trip-1a2b3c4d"));
+    symlinkSync(join(base, "target"), join(root, "2026-12-09-plan-the-trip-1a2b3c4d5e6f"));
+    const fixture = fixtureService({ scratchFolders: port() });
+    await expect(fixture.service.executeProject(windowId, create(scratchId))).rejects.toMatchObject(
+      { failure: { category: "unavailable" } },
+    );
+    expect(fixture.append).not.toHaveBeenCalled();
+    expect(readdirSync(join(base, "target"))).toEqual([]);
+  });
+
+  it("refuses a scratch root reached through a symbolic link", async () => {
+    mkdirSync(join(base, "elsewhere"));
+    symlinkSync(join(base, "elsewhere"), join(base, ".octant"));
+    const fixture = fixtureService({ scratchFolders: port() });
+    await expect(fixture.service.executeProject(windowId, create(scratchId))).rejects.toMatchObject(
+      { failure: { category: "unavailable" } },
+    );
+    expect(readdirSync(join(base, "elsewhere"))).toEqual([]);
+  });
+
+  it("refuses while Work is off, and makes nothing on disk", async () => {
+    const fixture = fixtureService({
+      scratchFolders: port(),
+      settings: { chatEnabled: true, workEnabled: false },
+    });
+    await expect(fixture.service.executeProject(windowId, create(scratchId))).rejects.toMatchObject(
+      { failure: { category: "unsupported" } },
+    );
+    expect(readdirSync(base)).toEqual([]);
+  });
+
+  it("under Strict refuses a scratch root inside a Git repository; outside Strict it starts and says so", async () => {
+    const strict = fixtureService({
+      scratchFolders: port({ insideGitRepository: true }),
+      workStrict: true,
+    });
+    await expect(strict.service.executeProject(windowId, create(scratchId))).rejects.toMatchObject({
+      failure: { category: "unsupported" },
+    });
+    expect(strict.append).not.toHaveBeenCalled();
+
+    const relaxed = fixtureService({
+      scratchFolders: port({ insideGitRepository: true }),
+      workStrict: false,
+    });
+    await expect(
+      relaxed.service.executeProject(windowId, create(scratchId)),
+    ).resolves.toMatchObject({
+      kind: "scratch-project-created",
+      warning: expect.stringContaining("Git repository"),
+    });
+  });
+
+  it("refuses an agent or routine asking for one, and a host with no scratch folders", async () => {
+    const fixture = fixtureService({ scratchFolders: port() });
+    await expect(
+      fixture.service.executeProject(ROUTINE_HOST_SCOPE_ID, create(scratchId)),
+    ).rejects.toMatchObject({ failure: { category: "unauthorized" } });
+    await expect(
+      fixture.service.executeProject(windowId, create(scratchId), {
+        kind: "remote-device",
+        actorId: "00000000-0000-4000-8000-0000000000aa",
+        deviceId: "00000000-0000-4000-8000-0000000000aa",
+      } as never),
+    ).rejects.toMatchObject({ failure: { category: "unauthorized" } });
+    const without = fixtureService({});
+    await expect(without.service.executeProject(windowId, create(scratchId))).rejects.toMatchObject(
+      { failure: { category: "unsupported" } },
+    );
+    expect(fixture.append).not.toHaveBeenCalled();
+  });
+
+  it("turns into a Project in place: same folder, binding and threads' authority, the scratch mark gone", async () => {
+    const fixture = fixtureService({ scratchFolders: port() });
+    const created = await fixture.service.executeProject(windowId, create(scratchId));
+    if (created.kind !== "scratch-project-created") throw new Error("Expected a scratch Project");
+    const promoted = await fixture.service.executeProject(windowId, {
+      kind: "promote-scratch-project",
+      projectId: scratchId,
+      expectedVersion: created.project.version,
+      name: "Trip",
+    });
+    expect(promoted).toMatchObject({ kind: "scratch-project-promoted", project: { name: "Trip" } });
+    if (promoted.kind !== "scratch-project-promoted") throw new Error("Expected a promotion");
+    expect(promoted.project.origin).toBeUndefined();
+    expect(promoted.project.type).toBe("work");
+    expect(promoted.project.binding).toEqual(created.project.binding);
+    expect(promoted.project.bindingHistory).toEqual(created.project.bindingHistory);
+    expect(fixture.append.mock.calls.at(-1)?.[0].events[0]).toMatchObject({
+      eventName: "project.scratch-promoted@1",
+      actor: { kind: "local-user" },
+    });
+  });
+
+  it("refuses to turn a Project that is not a scratch folder into one", async () => {
+    const fixture = fixtureService({ projects: [workProject()] });
+    await expect(
+      fixture.service.executeProject(windowId, {
+        kind: "promote-scratch-project",
+        projectId: workId,
+        expectedVersion: 1,
+        name: "Trip",
+      }),
+    ).rejects.toMatchObject({ failure: { category: "invalid" } });
+    expect(fixture.append).not.toHaveBeenCalled();
+  });
+
+  it("initialises Git before journaling the promotion, and journals nothing when Git fails", async () => {
+    const scratch = { ...workProject(), origin: "scratch" as const };
+    const failing = fixtureService({
+      projects: [scratch],
+      initializeGitRepository: async () => ({ status: "failed", message: "git is missing" }),
+    });
+    await expect(
+      failing.service.executeProject(windowId, {
+        kind: "promote-scratch-project",
+        projectId: workId,
+        expectedVersion: 1,
+        name: "Trip",
+        initializeGit: true,
+      }),
+    ).rejects.toMatchObject({ failure: { category: "unavailable", message: "git is missing" } });
+    expect(failing.append).not.toHaveBeenCalled();
+
+    const initializeGitRepository = vi.fn(async () => ({ status: "initialized" as const }));
+    const working = fixtureService({ projects: [scratch], initializeGitRepository });
+    await expect(
+      working.service.executeProject(windowId, {
+        kind: "promote-scratch-project",
+        projectId: workId,
+        expectedVersion: 1,
+        name: "Trip",
+        initializeGit: true,
+      }),
+    ).resolves.toMatchObject({ kind: "scratch-project-promoted", project: { type: "work" } });
+    expect(initializeGitRepository).toHaveBeenCalledWith("/canonical/work");
+  });
+
+  it("leaves the default folder's Project and its threads where they are", async () => {
+    const fixture = fixtureService({
+      scratchFolders: port(),
+      defaultFolder: () => "/home/ada/Octant",
+      ensureDirectory: async () => {},
+    });
+    const ensured = await fixture.service.executeProject(windowId, {
+      kind: "ensure-default-project",
+      projectId: decodeProjectId("00000000-0000-4000-8000-000000000640"),
+      expectedVersion: 0,
+      projectType: "work",
+      hostId: "local",
+    });
+    await fixture.service.executeProject(windowId, create(scratchId));
+    const again = await fixture.service.executeProject(windowId, {
+      kind: "ensure-default-project",
+      projectId: decodeProjectId("00000000-0000-4000-8000-000000000641"),
+      expectedVersion: 0,
+      projectType: "work",
+      hostId: "local",
+    });
+    expect(again).toMatchObject({ created: false, project: { id: ensured.project.id } });
+    expect(again.project).toMatchObject({
+      origin: "default-folder",
+      binding: { canonicalRoot: "/home/ada/Octant/Work" },
+    });
   });
 });
 
@@ -2462,6 +2704,9 @@ function fixtureService(
     homeDirectory?: string;
     /** The Project's Strict, read at each add; a function reads it as it changes. */
     strict?: boolean | (() => boolean);
+    scratchFolders?: ScratchFolderPort;
+    /** Work's Strict default in Settings, read as a scratch Project is made. */
+    workStrict?: boolean;
   } = {},
 ) {
   const projects = [...(options.projects ?? [])];
@@ -2569,6 +2814,8 @@ function fixtureService(
         : { homeDirectory: () => options.homeDirectory ?? "" }),
       resolveProjectStrict: () =>
         typeof options.strict === "function" ? options.strict() : (options.strict ?? false),
+      ...(options.scratchFolders === undefined ? {} : { scratchFolders: options.scratchFolders }),
+      resolveWorkStrictDefault: () => options.workStrict ?? false,
     }),
   };
 }
@@ -2587,6 +2834,6 @@ function uuidSequence() {
   let value = 700;
   return () => `00000000-0000-4000-8000-${String(value++).padStart(12, "0")}`;
 }
-import { mkdtempSync, readdirSync, realpathSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";

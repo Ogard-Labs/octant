@@ -119,7 +119,10 @@ import {
 import { MAX_CHAT_ATTACHMENT_BYTES } from "./chat/chatAttachmentStore";
 import { MAX_CODE_FILE_BODY_SIZE } from "./codeRoutes";
 import { existsSync, statSync } from "node:fs";
-import { hostname } from "node:os";
+import { homedir, hostname } from "node:os";
+import { resolveScratchRoot } from "@octant/host-runtime/paths";
+import { ScratchFolderCleanup } from "./scratchFolders";
+import { OCTANT_LOCAL_ACTOR_ID } from "./shellService";
 import { join } from "node:path";
 import { CANVAS_PREVIEW_ASSET_FOLDER, CANVAS_PREVIEW_PAGE } from "./canvas/canvasPreviewRenderer";
 import { healthResponse, hostActivity } from "./health";
@@ -2003,6 +2006,52 @@ export function startOctantServer(
         threadWaitsService?.threadsWaitingSince("work", threadIds) ?? new Map(),
     });
     workThreadReadsSlot.current = workThreadReads;
+    // Removes scratch folders nobody uses any more under the person's worktree
+    // cleanup choices for inactivity and settled threads; off by default.
+    const scratchFolderCleanup = new ScratchFolderCleanup({
+      readProjects: () => persistence.readProjects(),
+      threadsOf: (projectId) =>
+        workThreadProjection.listByProject(projectId).map((thread) => ({
+          lifecycle: thread.lifecycle,
+          hasWork:
+            workTurnService.isTurnActive(thread.id) || workTurnService.isTurnStarting(thread.id),
+          lastActivityAt: Date.parse(thread.updatedAt),
+          ...(thread.completionConfirmed === true
+            ? { settledAt: Date.parse(thread.updatedAt) }
+            : {}),
+        })),
+      choices: () => persistence.readCodeSettings()?.settings.worktrees?.cleanup,
+      enabledRoutineTargets: (projectId) =>
+        persistence.automationProjection
+          .listDefinitions()
+          .some(
+            (definition) =>
+              definition.lifecycle === "enabled" &&
+              String(definition.projectId) === String(projectId),
+          ),
+      scratchRoot: () => {
+        const resolved = resolveScratchRoot({
+          platform: process.platform,
+          home: homedir(),
+          env: process.env,
+          dataDirectory: persistence.dataDirectory,
+        });
+        return resolved.status === "available" ? resolved.root : undefined;
+      },
+      uid: process.getuid?.() ?? 0,
+      archive: async (project) => {
+        await projectService.executeProject(
+          ROUTINE_HOST_SCOPE_ID,
+          {
+            kind: "change-project-lifecycle",
+            projectId: project.id,
+            expectedVersion: project.version,
+            lifecycle: "archived",
+          },
+          { kind: "system", actorId: OCTANT_LOCAL_ACTOR_ID },
+        );
+      },
+    });
     threadQueueSlot.current = {
       read: (targetWindowId, scope) => threadMessageQueue.read(targetWindowId, scope),
       execute: (targetWindowId, command) => threadMessageQueue.execute(targetWindowId, command),
@@ -3680,6 +3729,7 @@ export function startOctantServer(
           mergedThreadPutAway?.start();
           linkedIssueWriteBack?.start();
           worktreeReclaimSweep.start();
+          scratchFolderCleanup.start();
           idleCompactions.start();
           stopBenchmarkRunner = benchmarkRunner.start();
           personMemorySweep.start();
@@ -3805,6 +3855,7 @@ export function startOctantServer(
           mergedThreadPutAway?.stop();
           linkedIssueWriteBack?.stop();
           worktreeReclaimSweep.stop();
+          scratchFolderCleanup.stop();
           idleCompactions.stop();
           personMemorySweep.stop();
           personMemory.close();
