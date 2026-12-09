@@ -1,4 +1,5 @@
 import type { HubActScopeSlot } from "../hub/hubActScope";
+import { connectorAppNotesContext } from "../persistence/threadConnectorAppNoteStore";
 import { decodeComputerUseOwner } from "@octant/contracts/computer-use-plugin";
 import type { ThreadMoveHolds } from "../hub/threadMoveHolds";
 import { randomUUID } from "node:crypto";
@@ -502,6 +503,8 @@ export function wireChat(deps: ChatDependencies) {
     });
     const chatService = new ChatService({
       connectorHistory: deps.connectorHistory,
+      connectorAppNotes: (threadId) =>
+        connectorAppNotesContext(persistence.connection, "chat", threadId),
       stalledTurnLimitMs: (turn) =>
         stalledTurnLimitMs(
           persistence.readShellSettings()?.settings ?? defaultShellSettings(),

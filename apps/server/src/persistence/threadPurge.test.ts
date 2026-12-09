@@ -1,5 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
 import { connectorAppKeeper, connectorAppPageDigest } from "./threadConnectorAppStore";
+import { writeThreadConnectorAppNote } from "./threadConnectorAppNoteStore";
 import { PROJECT_INSTRUCTIONS_AGGREGATE_TYPE } from "@octant/contracts/octant-instructions";
 import { OctantInstructionsStore } from "../octantInstructions/octantInstructionsStore";
 import {
@@ -626,7 +627,7 @@ describe("thread purge sweep", () => {
     expect(remaining.map((row) => row.aggregate_id)).toEqual([keptWakeup]);
   });
 
-  it("deleting or purging a thread removes its apps", async () => {
+  it("deleting or purging a thread removes its apps and their notes", async () => {
     const harness = openHarness();
     seedControlThread(harness);
     seedCodeProjection(harness, threads.code.id);
@@ -651,12 +652,28 @@ describe("thread purge sweep", () => {
       inputJson: "{}",
       resultJson: "{}",
     };
+    const note = (mode: "chat" | "code", threadId: string) =>
+      writeThreadConnectorAppNote(harness.connection, {
+        mode,
+        threadId,
+        turnId: "op-1",
+        toolCallId: "a",
+        serverName: "weather",
+        text: threads.code.marker,
+        recordedAt: now,
+      });
     keep({ mode: "code", threadId: threads.code.id, turnId: "op-1", toolCallId: "a", app });
     keep({ mode: "code", threadId: controlThreadId, turnId: "op-1", toolCallId: "a", app });
+    note("code", threads.code.id);
+    note("code", controlThreadId);
 
     await purgeThread(harness, "code", threads.code.id);
 
-    for (const table of ["thread_connector_app_store", "thread_connector_app_page_store"]) {
+    for (const table of [
+      "thread_connector_app_store",
+      "thread_connector_app_page_store",
+      "thread_connector_app_note_store",
+    ]) {
       const remaining = harness.connection
         .prepare(`SELECT thread_id FROM ${table}`)
         .all() as ReadonlyArray<{ readonly thread_id: string }>;
@@ -664,7 +681,15 @@ describe("thread purge sweep", () => {
     }
 
     keep({ mode: "chat", threadId: threads.chat.id, turnId: "turn-1", toolCallId: "a", app });
+    note("chat", threads.chat.id);
     purgeThreadContent(harness.connection, threads.chat.id);
+    expect(
+      harness.connection
+        .prepare(
+          "SELECT count(*) AS notes FROM thread_connector_app_note_store WHERE mode = 'chat'",
+        )
+        .get(),
+    ).toEqual({ notes: 0 });
     expect(
       harness.connection
         .prepare("SELECT count(*) AS apps FROM thread_connector_app_store WHERE mode = 'chat'")

@@ -206,6 +206,8 @@ import {
 import { redactProviderRuntimeSecrets } from "../providers/secretRedactingDriver";
 import { withRecordedApprovalAnswers } from "../toolEffects/recordedApprovalAnswers";
 import type { ToolEffectLedger } from "../toolEffects/toolEffectLedger";
+import { createConnectorAppRequests } from "../extensions/connectorAppRequests";
+import { writeThreadConnectorAppNote } from "../persistence/threadConnectorAppNoteStore";
 import {
   connectorAppCallThread,
   createConnectorAppToolCalls,
@@ -1836,6 +1838,28 @@ export function wireProviders(deps: ProvidersDependencies) {
           }),
         sessions: agentPluginMcpSessionManager,
         ledger: deps.toolEffectLedger,
+        uuid: randomUUID,
+      }),
+      appRequests: createConnectorAppRequests({
+        mayDrive: async (scopeId, thread) =>
+          (await deps.connectorAppReads.current?.mayDrive(scopeId, thread)) === true,
+        findApp: async (scopeId, request) =>
+          await deps.connectorAppReads.current?.findApp(scopeId, request),
+        thread: (mode, threadId) =>
+          connectorAppCallThread(mode, threadId, {
+            readChatThread: (id) => persistence.readChatThread(decodeChatThreadId(id)),
+            readWorkThread: (id) => workThreadProjection.read(decodeWorkThreadId(id)),
+            readCodeThread: (id) => persistence.readCodeThread(decodeCodeThreadId(id)),
+          }),
+        sessions: agentPluginMcpSessionManager,
+        approvals: extensionToolApprovalService,
+        writeNote: (note) =>
+          writeThreadConnectorAppNote(persistence.connection, {
+            ...note,
+            recordedAt: new Date().toISOString(),
+          }),
+        recordIngestion: (input) => externalContentIngestionStore.record(input),
+        sendMessage: () => deps.connectorAppReads.sendMessage,
         uuid: randomUUID,
       }),
       toolGrants: extensionToolGrantStore,

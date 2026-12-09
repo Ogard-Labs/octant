@@ -282,7 +282,12 @@ import {
   turnChangedFilesAcrossRepositories,
   type RepositoryTreeChanges,
 } from "./codeTurnChangedFiles";
-import { CodeTurnRunner, type CodeTurnEvent, type CodeTurnOutcome } from "./codeTurnRunner";
+import {
+  CodeTurnRunner,
+  type CodeTurnEvent,
+  type CodeTurnOutcome,
+  type CodeTurnRunnerOptions,
+} from "./codeTurnRunner";
 import {
   carriedSentContext,
   estimateSentContextParts,
@@ -497,6 +502,8 @@ export interface CodeOperationRuntimeOptions {
    * person keeps tool-call records. A Code turn's id is its operation id.
    */
   readonly keepConnectorApp?: ConnectorAppKeeper;
+  /** The notes connector apps left for the model in a thread, sent with each turn. */
+  readonly connectorAppNotes?: CodeTurnRunnerOptions["connectorAppNotes"];
   /**
    * The longest one provider tool call pauses the stalled-turn clock, in
    * milliseconds, `null` when that bound is Off, read as each turn starts.
@@ -4193,6 +4200,9 @@ class RuntimeTurnController implements CodeOperationTurnPort {
       ...(input.options.providerToolCallPauseLimitMs === undefined
         ? {}
         : { providerToolCallPauseLimitMs: input.options.providerToolCallPauseLimitMs }),
+      ...(input.options.connectorAppNotes === undefined
+        ? {}
+        : { connectorAppNotes: input.options.connectorAppNotes }),
     });
     this.#active = input.options.activeTurns ?? new Map();
     this.#approvalStore = input.approvalStore;

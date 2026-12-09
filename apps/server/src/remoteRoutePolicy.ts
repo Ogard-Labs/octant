@@ -1436,6 +1436,17 @@ const DEFAULT_AUTHENTICATED_ROUTE_MATCHES = [
     // may make is never cut off on a paired device.
     maxBodyBytes: 3 * CONNECTOR_APP_CALL_PAYLOAD_MAX_BYTES,
   },
+  {
+    // A connector app's other requests: a read of its own server, a note,
+    // and a message or a save the person is asked about first. A saved
+    // file comes back within the gateway's answer bound.
+    kind: "exact" as const,
+    path: "/api/extensions/app-requests",
+    methods: ["POST"] as const,
+    allowedRequestHeaders: REMOTE_REQUEST_HEADERS,
+    allowedContentTypes: ["application/json"] as const,
+    maxBodyBytes: 3 * CONNECTOR_APP_CALL_PAYLOAD_MAX_BYTES,
+  },
   // Each mode's own attachment route, under that thread's authority, for the
   // media types that mode takes. Matched before the mode's prefix, which keeps
   // JSON bodies within the listener's default budget.

@@ -317,7 +317,11 @@ import {
   MAX_CHAT_ATTACHED_TEXT_CHARACTERS,
 } from "./chatAttachedFiles";
 import { ChatScratchStore } from "./chatScratchStore";
-import { ChatTurnRunner, type AppManagedToolSet } from "./chatTurnRunner";
+import {
+  ChatTurnRunner,
+  type AppManagedToolSet,
+  type ChatTurnRunnerOptions,
+} from "./chatTurnRunner";
 import { createWebSearchTools } from "./research/webSearchTools";
 import type {
   NativeHarnessTurnAdmission,
@@ -818,6 +822,8 @@ export interface ChatServiceOptions {
     readonly admit: import("../spendCeilingService").SpendCeilingService["admit"];
     readonly settle: import("../spendCeilingService").SpendCeilingService["settle"];
   };
+  /** The notes connector apps left for the model, sent with each turn. */
+  readonly connectorAppNotes?: ChatTurnRunnerOptions["connectorAppNotes"];
   readonly researchRouter: ResearchRouter;
   /**
    * Whether the host's data policy leaves a web search backend eligible, given
@@ -1492,6 +1498,9 @@ export class ChatService {
         ? {}
         : { providerToolCallPauseLimitMs: options.providerToolCallPauseLimitMs }),
       ...(options.spendCeiling === undefined ? {} : { spendCeiling: options.spendCeiling }),
+      ...(options.connectorAppNotes === undefined
+        ? {}
+        : { connectorAppNotes: options.connectorAppNotes }),
     });
   }
 

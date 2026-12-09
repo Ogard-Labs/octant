@@ -107,6 +107,12 @@ export interface AgentPluginMcpSession {
    * server did not offer.
    */
   readAppPage(uri: string, signal?: AbortSignal): Promise<McpAppPageRead>;
+  /**
+   * A `resources/read` of any address on this server, for a connector app's
+   * page; the message is bounded by `maxMessageBytes` and the result returned
+   * as the server sent it.
+   */
+  readResource(uri: string, maxMessageBytes: number, signal?: AbortSignal): Promise<unknown>;
   callTool(
     name: string,
     args: unknown,
@@ -180,6 +186,8 @@ async function connectStdio(
       name: launch.name,
       tools,
       readAppPage: (uri, readSignal) => readMcpAppPage(transport, tools, uri, readSignal),
+      readResource: (uri, maxMessageBytes, readSignal) =>
+        transport.request("resources/read", { uri }, readSignal, maxMessageBytes),
       callTool: (name, args, callSignal) =>
         transport.request("tools/call", { name, arguments: args ?? {} }, callSignal),
       close: async () => transport.close(),
@@ -222,6 +230,8 @@ async function connectStreamableHttp(
       tools,
       ...(google ? { googleApproval: true as const } : {}),
       readAppPage: (uri, readSignal) => readMcpAppPage(transport, tools, uri, readSignal),
+      readResource: (uri, maxMessageBytes, readSignal) =>
+        transport.request("resources/read", { uri }, readSignal, maxMessageBytes),
       callTool: (name, args, callSignal, continuation) =>
         transport.request(
           "tools/call",

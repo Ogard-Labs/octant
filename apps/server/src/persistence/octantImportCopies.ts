@@ -49,6 +49,7 @@ const THREAD_CONTENT_TABLES = [
   "thread_tool_call_record_store",
   "thread_connector_app_page_store",
   "thread_connector_app_store",
+  "thread_connector_app_note_store",
 ] as const;
 const SUBJECT_CONTENT_TABLES = [
   {

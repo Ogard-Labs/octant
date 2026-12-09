@@ -1,7 +1,8 @@
 import { beginSandboxTurn } from "../process/sandboxRuntimePolicy";
 import type { ConnectorAppCapture } from "../persistence/threadConnectorAppStore";
 import type { ProviderServerPlacement } from "@octant/provider-sdk/driver";
-import type { Questionnaire } from "@octant/contracts";
+import type { ProviderContextBlock, Questionnaire } from "@octant/contracts";
+import { readConnectorAppNotes } from "../persistence/threadConnectorAppNoteStore";
 import type { StalledTurnScope } from "../providers/turnBudget";
 import { isAbsolute } from "node:path";
 import {
@@ -422,6 +423,11 @@ export interface CodeTurnRunnerOptions {
   readonly maxStreamedOutputBytes?: number;
   /** A fixed stalled-turn limit, for a caller with no host setting to read. */
   readonly timeoutMs?: number;
+  /**
+   * The notes connector apps left for the model in a thread, framed as
+   * outside content, read as each turn's prompt is sent.
+   */
+  readonly connectorAppNotes?: (threadId: string) => ReadonlyArray<ProviderContextBlock>;
 }
 
 export class CodeTurnRunner {
@@ -430,9 +436,11 @@ export class CodeTurnRunner {
   readonly #stalledTurnLimitMs: (turn: StalledTurnScope) => number | null;
   readonly #providerToolCallPauseLimitMs: () => number | null;
   readonly #maxStreamedOutputBytes: number;
+  readonly #connectorAppNotes: CodeTurnRunnerOptions["connectorAppNotes"];
 
   constructor(options: CodeTurnRunnerOptions = {}) {
     this.#maxEvents = options.maxEvents;
+    this.#connectorAppNotes = options.connectorAppNotes;
     this.#toolStepLimit =
       options.toolStepLimit ??
       ((fullAccess) => (fullAccess ? undefined : DEFAULT_THREAD_TOOL_STEPS_PER_TURN));
@@ -451,6 +459,7 @@ export class CodeTurnRunner {
     const stalledTurnLimitMs = this.#stalledTurnLimitMs;
     const providerToolCallPauseLimitMs = this.#providerToolCallPauseLimitMs;
     const streamedOutput = makeStreamedOutputBudget(this.#maxStreamedOutputBytes);
+    const connectorAppNotes = this.#connectorAppNotes;
 
     return Effect.gen(function* () {
       yield* Effect.addFinalizer(() =>
@@ -1105,11 +1114,12 @@ export class CodeTurnRunner {
               .pipe(Effect.catch((providerFailure) => failForProvider(providerFailure, fail)));
             return;
           }
+          const notes = readConnectorAppNotes(connectorAppNotes, String(input.thread.id));
           yield* connection
             .send({
               sessionId: input.sessionId,
               prompt: input.prompt,
-              ...(input.context === undefined && sandboxTurn.summary === ""
+              ...(input.context === undefined && sandboxTurn.summary === "" && notes.length === 0
                 ? {}
                 : {
                     context: [
@@ -1117,6 +1127,7 @@ export class CodeTurnRunner {
                         ? []
                         : [{ kind: "instructions" as const, text: sandboxTurn.summary }]),
                       ...(input.context ?? []),
+                      ...notes,
                     ],
                   }),
               attachments: input.attachments ?? [],

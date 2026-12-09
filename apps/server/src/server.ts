@@ -2071,6 +2071,9 @@ export function startOctantServer(
       threadsWaitingSince: (threadIds) =>
         threadWaitsService?.threadsWaitingSince("work", threadIds) ?? new Map(),
     });
+    // An app's message is sent as the composer sends it, once the person allowed it.
+    connectorAppReads.sendMessage = sendThreadTurn;
+
     workThreadReadsSlot.current = workThreadReads;
     threadQueueSlot.current = {
       read: (targetWindowId, scope) => threadMessageQueue.read(targetWindowId, scope),

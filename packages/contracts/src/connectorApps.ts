@@ -121,6 +121,10 @@ export const ConnectorAppToolCallRefusal = Schema.Literals([
   "failed",
   "result-too-large",
   "too-many-at-once",
+  /** A note, a message or a file over its bound. */
+  "too-large",
+  /** A link or full screen with no current click in the app, or a thread that takes no message now. */
+  "not-now",
 ]);
 export type ConnectorAppToolCallRefusal = typeof ConnectorAppToolCallRefusal.Type;
 
@@ -141,5 +145,85 @@ export const decodeConnectorAppToolCallRequest = Schema.decodeUnknownSync(
 );
 export const decodeConnectorAppToolCallOutcome = Schema.decodeUnknownSync(
   ConnectorAppToolCallOutcome,
+  STRICT_DECODE_OPTIONS,
+);
+
+/*
+ * The app's other requests. The adapter maps each MCP Apps request to one of
+ * these and posts it as an `app-call` whose payload is the JSON text of
+ * `{ request }`; the answer comes back as an `app-result` the same way a tool
+ * call's does. A link and full screen are the surface's to grant; the rest the
+ * surface asks the host.
+ */
+/** A note for the model, kept per app call; the next replaces it and an empty one removes it. */
+export const CONNECTOR_APP_NOTE_MAX_BYTES = 16 * 1024;
+/** The card that asks shows the whole message, so it is held to what a card shows. */
+export const CONNECTOR_APP_MESSAGE_MAX_BYTES = 16 * 1024;
+export const CONNECTOR_APP_FILE_MAX_BYTES = 25 * 1024 * 1024;
+export const CONNECTOR_APP_FILES_MAX = 8;
+
+const resourceAddress = boundedNonEmptyText(4_096);
+
+/** One file an app asks to save: bytes it holds, or a resource of its own server. */
+export const ConnectorAppFile = Schema.Struct({
+  name: boundedNonEmptyText(255),
+  mimeType: Schema.optional(boundedNonEmptyText(255)),
+  text: Schema.optional(Schema.String),
+  base64: Schema.optional(Schema.String),
+  uri: Schema.optional(resourceAddress),
+});
+export type ConnectorAppFile = typeof ConnectorAppFile.Type;
+
+/** What the host is asked, each under the call that kept the app. */
+export const ConnectorAppHostAsk = Schema.Union([
+  Schema.Struct({ kind: Schema.Literal("read-resource"), uri: resourceAddress }),
+  Schema.Struct({ kind: Schema.Literal("message"), text: Schema.String }),
+  Schema.Struct({ kind: Schema.Literal("note"), text: Schema.String }),
+  Schema.Struct({
+    kind: Schema.Literal("save-files"),
+    files: Schema.Array(ConnectorAppFile).check(Schema.isMaxLength(CONNECTOR_APP_FILES_MAX)),
+  }),
+]);
+export type ConnectorAppHostAsk = typeof ConnectorAppHostAsk.Type;
+
+export const ConnectorAppPageRequest = Schema.Union([
+  ...ConnectorAppHostAsk.members,
+  Schema.Struct({ kind: Schema.Literal("open-link"), url: resourceAddress }),
+  Schema.Struct({
+    kind: Schema.Literal("display-mode"),
+    mode: Schema.Literals(["inline", "fullscreen", "pip"]),
+  }),
+]);
+export type ConnectorAppPageRequest = typeof ConnectorAppPageRequest.Type;
+
+export const ConnectorAppHostRequest = Schema.Struct({
+  mode: Schema.Literals(["chat", "work", "code"]),
+  threadId: GuidString,
+  turnId: boundedNonEmptyText(255),
+  toolCallId: boundedNonEmptyText(255),
+  request: ConnectorAppHostAsk,
+});
+export type ConnectorAppHostRequest = typeof ConnectorAppHostRequest.Type;
+
+/** A file the person allowed saving, as bytes for the surface's own save. */
+export const ConnectorAppSavedFile = Schema.Struct({
+  name: boundedNonEmptyText(255),
+  mimeType: boundedNonEmptyText(255),
+  base64: Schema.String,
+});
+export type ConnectorAppSavedFile = typeof ConnectorAppSavedFile.Type;
+
+export const ConnectorAppHostOutcome = Schema.Union([
+  ...ConnectorAppToolCallOutcome.members,
+  Schema.Struct({ kind: Schema.Literal("files"), files: Schema.Array(ConnectorAppSavedFile) }),
+]);
+export type ConnectorAppHostOutcome = typeof ConnectorAppHostOutcome.Type;
+
+export const decodeConnectorAppPageRequest = Schema.decodeUnknownSync(
+  ConnectorAppPageRequest,
+  STRICT_DECODE_OPTIONS,
+);
+export const decodeConnectorAppHostRequest = Schema.decodeUnknownSync(
+  ConnectorAppHostRequest,
   STRICT_DECODE_OPTIONS,
 );

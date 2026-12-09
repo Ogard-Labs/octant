@@ -23,6 +23,13 @@ export interface ConnectorAppToolCallCaller {
  */
 export interface ConnectorAppReadsSlot {
   current?: Pick<Parameters<typeof createConnectorAppToolCalls>[0], "mayDrive" | "findApp">;
+  /** Sends text into a thread as the composer does; bound once the modes are wired. */
+  sendMessage?: (input: {
+    readonly windowId: string;
+    readonly mode: ConnectorAppToolCallRequest["mode"];
+    readonly threadId: string;
+    readonly prompt: string;
+  }) => Promise<boolean>;
 }
 
 export type ConnectorAppToolCalls = (
@@ -67,13 +74,9 @@ export function createConnectorAppToolCalls(deps: {
     reason,
   });
   return async (caller, request, signal) => {
-    if (!caller.actsAsHostPerson) return refused("not-allowed");
-    const drives = await deps.mayDrive(caller.scopeId, request).catch(() => false);
-    if (!drives) return refused("not-allowed");
-    const found = await deps.findApp(caller.scopeId, request).catch(() => undefined);
-    const thread = deps.thread(request.mode, request.threadId);
-    if (found === undefined || thread === undefined) return refused("app-unavailable");
-    const { app } = found;
+    const found = await findCallerApp(deps, caller, request);
+    if (found.kind === "refused") return found;
+    const { app, thread } = found;
     if (app.packageDigest === undefined) return refused("connector-not-connected");
     const packageDigest = app.packageDigest;
     let outcome: ConnectorAppToolCallOutcome = refused("failed");
@@ -103,6 +106,34 @@ export function createConnectorAppToolCalls(deps: {
     await recorded.execute({ name: request.name, inputJson: request.inputJson });
     return outcome;
   };
+}
+
+/**
+ * Who may ask for anything on an app's behalf, each a named refusal: the
+ * host's own person, at a window or a device they paired, who may drive the
+ * thread; then the app the call kept, and the thread as it stands.
+ */
+export async function findCallerApp(
+  deps: Pick<Parameters<typeof createConnectorAppToolCalls>[0], "mayDrive" | "findApp" | "thread">,
+  caller: ConnectorAppToolCallCaller,
+  request: Pick<ConnectorAppToolCallRequest, "mode" | "threadId" | "turnId" | "toolCallId">,
+): Promise<
+  | {
+      readonly kind: "found";
+      readonly app: FoundConnectorApp["app"];
+      readonly thread: ExtensionToolThread;
+    }
+  | { readonly kind: "refused"; readonly reason: ConnectorAppToolCallRefusal }
+> {
+  if (!caller.actsAsHostPerson) return { kind: "refused", reason: "not-allowed" };
+  const drives = await deps.mayDrive(caller.scopeId, request).catch(() => false);
+  if (!drives) return { kind: "refused", reason: "not-allowed" };
+  const found = await deps.findApp(caller.scopeId, request).catch(() => undefined);
+  const thread = deps.thread(request.mode, request.threadId);
+  if (found === undefined || thread === undefined) {
+    return { kind: "refused", reason: "app-unavailable" };
+  }
+  return { kind: "found", app: found.app, thread };
 }
 
 /**

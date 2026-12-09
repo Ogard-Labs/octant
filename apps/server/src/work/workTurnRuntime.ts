@@ -1,4 +1,5 @@
 import { beginSandboxTurn } from "../process/sandboxRuntimePolicy";
+import { readConnectorAppNotes } from "../persistence/threadConnectorAppNoteStore";
 import { DEFAULT_THREAD_TOOL_STEPS_PER_TURN, MAX_PROVIDER_ATTACHMENTS } from "@octant/contracts";
 import type { StalledTurnScope } from "../providers/turnBudget";
 import type {
@@ -287,6 +288,8 @@ export interface WorkTurnRuntimeOptions {
    * when its turn ends.
    */
   readonly outlivingSessions?: Pick<OutlivingSessions, "acquire">;
+  /** The notes connector apps left for the model in a thread, sent with each turn. */
+  readonly connectorAppNotes?: (threadId: string) => ReadonlyArray<ProviderContextBlock>;
 }
 
 /** The key a Work thread's kept provider session is held under. */
@@ -367,9 +370,11 @@ export class WorkTurnRuntime implements WorkTurnRuntimePort {
   /** Each running turn's stop, by thread, read by a kept session's request reviews. */
   readonly #turnSignals = new Map<string, AbortSignal>();
   readonly #outlivingSessions: Pick<OutlivingSessions, "acquire"> | undefined;
+  readonly #connectorAppNotes: WorkTurnRuntimeOptions["connectorAppNotes"];
 
   constructor(options: WorkTurnRuntimeOptions = {}) {
     this.#outlivingSessions = options.outlivingSessions;
+    this.#connectorAppNotes = options.connectorAppNotes;
     const fixedLimitMs = options.timeoutMs ?? DEFAULT_STALLED_TURN_LIMIT_MS;
     this.#stalledTurnLimitMs = options.stalledTurnLimitMs ?? (() => fixedLimitMs);
     this.#providerToolCallPauseLimitMs =
@@ -490,6 +495,7 @@ export class WorkTurnRuntime implements WorkTurnRuntimePort {
     const turnSignals = this.#turnSignals;
     const keeper = this.#outlivingSessions;
     const forceStops = this.#forceStops;
+    const connectorAppNotes = this.#connectorAppNotes;
     return Effect.gen(function* () {
       yield* Effect.addFinalizer(() =>
         Effect.promise(async () => {
@@ -1224,6 +1230,7 @@ export class WorkTurnRuntime implements WorkTurnRuntimePort {
             ...(feedback?.context === undefined
               ? []
               : [{ kind: "user-message" as const, text: feedback.context }]),
+            ...readConnectorAppNotes(connectorAppNotes, String(input.command.threadId)),
           ];
           meter.sent();
           // Report the prompt sent only once the provider accepted it: the

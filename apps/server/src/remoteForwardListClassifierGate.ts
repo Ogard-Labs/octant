@@ -106,6 +106,7 @@ const PRODUCT_PROBES = [
   { path: "/api/extensions/state", method: "POST" },
   { path: "/api/extensions/tool-approvals", method: "POST" },
   { path: "/api/extensions/app-tool-calls", method: "POST" },
+  { path: "/api/extensions/app-requests", method: "POST" },
   { path: "/api/context/inspect", method: "POST" },
   {
     path: "/api/context/compaction?aggregateType=code-thread&aggregateId=00000000-0000-4000-8000-000000000001",

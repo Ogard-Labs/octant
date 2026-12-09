@@ -115,6 +115,7 @@ function session(): AgentPluginMcpSession {
       status: "refused" as const,
       reason: "not-an-app-address" as const,
     })),
+    readResource: vi.fn(async () => ({ contents: [] })),
     callTool: vi.fn(async () => ({ content: [{ type: "text", text: "fixture result" }] })),
     close: vi.fn(async () => undefined),
   };

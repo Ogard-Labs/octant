@@ -167,6 +167,7 @@ export const COPIED_CONTENT_TABLES = [
   "thread_tool_call_record_store",
   "thread_connector_app_page_store",
   "thread_connector_app_store",
+  "thread_connector_app_note_store",
   "context_summary_content_store",
   "agent_run_content_store",
   "code_evidence_content_store",

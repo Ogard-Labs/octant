@@ -1,5 +1,6 @@
 import { projectConversationId } from "../code/projectConversationBinding";
 import { connectorAppKeeper } from "../persistence/threadConnectorAppStore";
+import { connectorAppNotesContext } from "../persistence/threadConnectorAppNoteStore";
 import { redactHostSecrets } from "../process/secretRedaction";
 import { isProtectedSecretPath } from "../process/secretGuard";
 import { textNamesProtectedPath } from "../threadToolCallRecorder";
@@ -1790,6 +1791,8 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
           providerToolCallPauseLimitMs(
             persistence.readShellSettings()?.settings ?? defaultShellSettings(),
           ),
+        connectorAppNotes: (threadId) =>
+          connectorAppNotesContext(persistence.connection, "code", threadId),
         moveHold: (threadId) => deps.threadMoveHolds.isHeld({ mode: "code", threadId }),
         // Only Nightly's own host imports from Octant. The service exists only
         // after this runtime does, so it is read lazily.
