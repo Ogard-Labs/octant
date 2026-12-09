@@ -319,7 +319,11 @@ interface OwnedContext {
       }
     | undefined;
   /** Why the agent's current recording will not be kept, told on its stop. */
-  agentRecordingNotKept: "person-recording" | "person-started-recording" | undefined;
+  agentRecordingNotKept:
+    | "person-recording"
+    | "person-started-recording"
+    | "handed-to-person"
+    | undefined;
   /** The page's start is in the journal and its end is not yet. */
   pageRecorded: boolean;
   /**
@@ -2001,6 +2005,13 @@ export class BrowserAutomationService {
       const answered = await this.#stopHandedOffRecording(owned, input);
       if (answered !== undefined) return answered;
     }
+    // The agent's stop of a recording that is not running, because the
+    // person's replaced it, is answered with why even while the page is
+    // theirs, as a hand-off's is.
+    if (input.request.kind === "record-stop" && input.capturedBy === "agent") {
+      const settled = this.#arbitrateRecording(owned, input.request, input.capturedBy);
+      if (settled !== undefined) return settled;
+    }
     if (activityBy === "agent" && owned.waitingForPerson !== undefined) {
       return this.#failure(
         owned,
@@ -2265,14 +2276,26 @@ export class BrowserAutomationService {
         sitesBeforeTyping = owned.record.policy;
         owned.record = { ...owned.record, policy: typedSitePolicy };
       }
+      const agentRecording = owned.agentRecording;
       if (
         input.request.kind === "record-start" &&
         input.capturedBy === "person" &&
-        owned.recording?.by === "agent"
+        agentRecording?.handOff?.finished === undefined &&
+        (agentRecording !== undefined || owned.recording?.by === "agent")
       ) {
         // No second screencast on a page: the agent's recording ends here,
-        // once nothing can refuse the person's start, and nothing of it is kept.
-        owned.agentRecordingNotKept = "person-started-recording";
+        // once nothing can refuse the person's start, and nothing of it is
+        // kept. One a hand-off already ended, whose stop the agent has not
+        // had answered, says so; one whose video the hand-off finished is
+        // left for the agent's stop to keep (the branch does not run).
+        // Forgetting the agent's recording also keeps the hand-back from
+        // stopping the person's in its place.
+        owned.agentRecordingNotKept =
+          agentRecording?.stopWhenHandedBack === true
+            ? undefined
+            : agentRecording?.handOff !== undefined
+              ? "handed-to-person"
+              : "person-started-recording";
         owned.recording = undefined;
         owned.agentRecording = undefined;
         owned.recordingFramesUnchecked = false;

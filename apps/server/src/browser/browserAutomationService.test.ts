@@ -3142,6 +3142,95 @@ describe("BrowserAutomationService", () => {
         });
       });
 
+      describe("when the person presses Record during a hand-off", () => {
+        const startAgentAndTakeOver = async (service: BrowserAutomationService) => {
+          await service.create({ windowId, threadId: threadOne, action: action(), policy });
+          await service.act({
+            windowId,
+            request: request({ kind: "record-start" }),
+            capturedBy: "agent",
+          });
+          service.takeOver(windowId, threadOne);
+        };
+        const personRecord = (
+          service: BrowserAutomationService,
+          kind: "record-start" | "record-stop",
+        ) => service.act({ windowId, request: request({ kind }), capturedBy: "person" });
+
+        it("keeps the person's recording through the hand-back that ends the agent's", async () => {
+          const captures = { keep: keep() };
+          const { runtime, service } = harness({ captures });
+          await startAgentAndTakeOver(service);
+          service.endAgentRecordings(windowId, threadOne);
+          await personRecord(service, "record-start");
+          vi.mocked(runtime.act).mockClear();
+          service.handBack(windowId, threadOne);
+          vi.mocked(runtime.act).mockResolvedValueOnce({
+            url: "https://example.com/start",
+            title: "Thread one",
+            recording: recorded,
+          });
+          const stopped = await personRecord(service, "record-stop");
+
+          // Only the person's own stop reaches the Browser, and keeps theirs.
+          expect(vi.mocked(runtime.act).mock.calls.map(([, input]) => input.kind)).toEqual([
+            "record-stop",
+          ]);
+          expect(stopped.observation?.capture).toMatchObject({ status: "kept" });
+        });
+
+        it("keeps the agent's video the hand-off finished, and starts the person's beside it", async () => {
+          const captures = { keep: keep() };
+          const handOffRecording = vi.fn(
+            (): Promise<BrowserRuntimeRecording> =>
+              Promise.resolve({ ...recorded, truncated: "taken-over" }),
+          );
+          const { runtime, service } = harness({
+            captures,
+            wrapRuntime: (base) => ({ ...base, handOffRecording }),
+          });
+          await startAgentAndTakeOver(service);
+          vi.mocked(runtime.act).mockClear();
+          const personStart = await personRecord(service, "record-start");
+          expect(vi.mocked(runtime.act).mock.calls.map(([, input]) => input.kind)).toEqual([
+            "record-start",
+          ]);
+          expect(personStart.recording).toMatchObject({ by: "person" });
+          const agentStop = await service.act({
+            windowId,
+            request: request({ kind: "record-stop" }),
+            capturedBy: "agent",
+          });
+
+          expect(agentStop.observation?.capture).toMatchObject({ status: "kept" });
+          expect(captures.keep).toHaveBeenCalledWith(
+            expect.objectContaining({
+              recording: { frames: 6, durationMs: 1_500, truncated: "taken-over" },
+            }),
+          );
+        });
+
+        it("answers the agent's stop while the page is still the person's, where the Browser could not cut it", async () => {
+          const captures = { keep: keep() };
+          const { runtime, service } = harness({ captures });
+          await startAgentAndTakeOver(service);
+          await personRecord(service, "record-start");
+          vi.mocked(runtime.act).mockClear();
+          const agentStop = await service.act({
+            windowId,
+            request: request({ kind: "record-stop" }),
+            capturedBy: "agent",
+          });
+
+          expect(runtime.act).not.toHaveBeenCalled();
+          expect(agentStop.observation?.capture).toEqual({
+            status: "not-kept",
+            reason: "handed-to-person",
+          });
+          expect(captures.keep).not.toHaveBeenCalled();
+        });
+      });
+
       it("ends a recording the agent left running when its turn ends, and keeps it with that ending", async () => {
         const captures = { keep: keep() };
         const { runtime, service } = harness({ captures });

@@ -841,7 +841,11 @@ attached the same way.
   started recording this page"). An agent's `record: true` call or
   `record-start` while the person records runs and keeps no recording: its
   `record-stop` answers `recordingNotKept` with `person-recording` ("the person
-  is recording this page"). The Browser state names who records and since when
+  is recording this page"). A recording a hand-off already ended is no longer
+  running: the person's Record during the hand-off leaves a video the headless
+  Browser finished for the agent's stop to keep, and the agent's stop of one
+  the desktop app's Browser could not cut still says `handed-to-person`, even
+  while the page is the person's. The Browser state names who records and since when
   (`recording`), so every window shows the same thing. No hard line is
   involved: the person's choice is what decides, and nothing is refused.
   A Browser that cannot record (no screencast, or a video encoder that takes
