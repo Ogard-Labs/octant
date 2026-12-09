@@ -184,6 +184,44 @@ describe("GitMutationPort", () => {
     });
   });
 
+  it("keeps no user name or token from a remote URL in what a failed push reports", async () => {
+    const root = temporaryDirectory();
+    const repository = createRepository(root);
+    const fake = createFakeSandboxConfinement();
+    directories.push(fake.root);
+    const port = new GitMutationPort(
+      {
+        execFile: (file, args, environment, signal) =>
+          args.includes("push")
+            ? Promise.resolve({
+                exitCode: 128,
+                stdout: "",
+                stderr:
+                  "fatal: unable to access 'https://person:ghp_secret@github.com/octant/octant.git/': Could not resolve host: github.com",
+              })
+            : liveExecFile(file, args, environment, signal),
+        pathExists: async (path) => existsSync(path),
+      },
+      {
+        confinement: fake.confinement,
+        temporaryDirectory: fake.temporaryDirectory,
+        gitExecutable: "/usr/bin/git",
+      },
+    );
+    const result = await port.push({
+      checkoutRoot: repository,
+      remote: "origin",
+      localRef: "refs/heads/main",
+      remoteRef: "refs/heads/main",
+      confirmation: { remote: "origin", refspec: "refs/heads/main:refs/heads/main" },
+    });
+    expect(result).toMatchObject({
+      status: "failed",
+      detail:
+        "fatal: unable to access 'https://github.com/octant/octant.git/': Could not resolve host: github.com",
+    });
+  });
+
   it("refuses a lease that is not a full object id before Git runs", async () => {
     const root = temporaryDirectory();
     const repository = createRepository(root);

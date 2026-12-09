@@ -52,9 +52,11 @@ hold for every action in it:
   covers a force of either kind onto the default branch. `push-git` is where
   Octant decides a push before it runs: a paired device's push arrives there
   gated as an agent's. The one agent tool that sends it is `octant_pull_request`
-  `create`, which pushes the thread's own branch, fast-forward only and never
-  the base branch, before it opens the pull request (see the authority table);
-  so the switch stays hidden. Any other agent push goes through the shell and
+  `create`, which pushes the thread's own branch, fast-forward only, before it
+  opens the pull request (see the authority table). When that branch is the
+  base it pushes nothing: a pull request merges one branch into a different
+  base, so there is no head to push, and this is what a pull request is rather
+  than a refusal. The switch stays hidden. Any other agent push goes through the shell and
   follows the shell rules below, which the switch does not change. Both are
   journaled with the thread's other Git work.
 - **Labels, close, and reopen.** `update-pull-request` also adds and removes

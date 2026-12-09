@@ -1526,16 +1526,24 @@ async function pullRequestCreateTool(
     ...create,
     authorization: authorized(approvals?.create),
   });
+  // A retry finds the branch up to date and does not push it again; the
+  // agent is told the push already landed so it does not go looking for why.
+  const afterPush = (message: string | undefined) =>
+    pushed === "pushed"
+      ? `${message === undefined ? "" : `${message} `}The branch was pushed; nothing was opened on GitHub.`
+      : message;
   if (result.kind === "operation-failed") {
-    return failure(result.failure.category, result.failure.message);
+    return failure(result.failure.category, afterPush(result.failure.message));
   }
-  if (result.kind !== "pull-request-state") return failure("pull-request-unavailable");
+  if (result.kind !== "pull-request-state") {
+    return failure("pull-request-unavailable", afterPush(undefined));
+  }
   if (!("number" in result)) {
     return failure(
       result.failureCode === undefined
         ? "pull-request-unavailable"
         : `pull-request-${result.failureCode}`,
-      pullRequestRefusal(result.failureCode),
+      afterPush(pullRequestRefusal(result.failureCode)),
     );
   }
   if (result.state === "created") options.onPullRequestCreated?.();
@@ -1587,7 +1595,7 @@ async function plannedCreatePush(
   if (branch === target.proposedBaseBranch || branch === base) {
     return {
       kind: "skipped",
-      reason: `Nothing was pushed: ${branch} is the base branch, and create never pushes to it.`,
+      reason: `Nothing was pushed: ${branch} is the base branch, and a pull request merges another branch into its base.`,
     };
   }
   const observed = await options.executeOperation(options.windowId, {
@@ -1658,18 +1666,48 @@ async function addCreatedPullRequestLabels(
   };
 }
 
+/**
+ * Why a push failed, as the host can tell it from Git's exit and porcelain
+ * output. Git's stderr carries `remote:` lines a pre-receive hook or the forge
+ * wrote, which are a stranger's words, so none of it reaches the thread here;
+ * the agent can run the push in the shell to read them.
+ */
 function pushFailureText(result: CodeOperationResult): string {
   if (result.kind !== "git-mutation-state") return "The push did not complete.";
-  if (result.state === "failed" && result.unconfirmed === true) {
-    return "The push may have reached the remote: the connection ended before Git confirmed it.";
-  }
-  if (result.state === "failed" && result.detail !== undefined) {
-    return `The push failed. ${result.detail}`;
+  const inShell = "Run the push in the shell to read Git's and the remote's own words.";
+  if (result.state === "failed") {
+    const detail = result.detail ?? "";
+    if (result.unconfirmed === true) {
+      return NETWORK_FAILURE.test(detail)
+        ? `The push may not have reached the remote: the network failed before Git confirmed it. ${inShell}`
+        : `The push may have reached the remote: the connection ended or the time limit ran out before Git confirmed it. ${inShell}`;
+    }
+    const why = /\(non-fast-forward\)|\(fetch first\)|non-fast-forward/i.test(detail)
+      ? "the remote branch has commits this checkout does not, so it is not a fast-forward"
+      : /\[remote rejected\]|pre-receive hook declined|protected branch/i.test(detail)
+        ? "the remote refused it"
+        : /Authentication failed|Permission denied|could not read (?:Username|Password)|returned error: 40[13]/i.test(
+              detail,
+            )
+          ? "the remote refused the sign-in"
+          : /Repository not found|does not appear to be a git repository|returned error: 404/i.test(
+                detail,
+              )
+            ? "the remote repository could not be found with this sign-in"
+            : NETWORK_FAILURE.test(detail)
+              ? "the network failed"
+              : undefined;
+    return why === undefined
+      ? `The push failed. ${inShell}`
+      : `The push failed: ${why}. ${inShell}`;
   }
   return result.reason === undefined
     ? `The push was ${result.state}.`
     : `The push was refused (${result.reason}).`;
 }
+
+const NETWORK_FAILURE =
+  /Could not resolve host|Connection (?:refused|reset|timed out)|Network is unreachable|Operation timed out|unable to access|early EOF|unexpected disconnect/i;
 
 async function pullRequestExtendedReadTool(
   options: CodeAppManagedToolsOptions,

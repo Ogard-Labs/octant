@@ -1563,6 +1563,7 @@ function PullRequestWorkspaceSurface(
                 baseBranch: activeView.thread.deliveryTarget.proposedBaseBranch,
                 remote: activeView.thread.deliveryTarget.remoteName,
                 createGitOperationId: () => props.nextUuid() as never,
+                refresh: observeGit,
                 ...(props.approvals?.git === undefined
                   ? {}
                   : { requestApproval: props.approvals.git }),

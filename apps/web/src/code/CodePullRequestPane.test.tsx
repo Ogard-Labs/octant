@@ -99,7 +99,13 @@ describe("CodePullRequestPane", () => {
     const kinds = (ok.client.executeOperation as ReturnType<typeof vi.fn>).mock.calls.map(
       ([command]) => (command as { readonly kind: string }).kind,
     );
-    expect(kinds).toEqual(["commit-git", "observe-git", "push-git", "create-pull-request"]);
+    expect(kinds).toEqual([
+      "observe-git",
+      "commit-git",
+      "observe-git",
+      "push-git",
+      "create-pull-request",
+    ]);
     expect(ok.client.executeOperation).toHaveBeenCalledWith(
       expect.objectContaining({
         kind: "commit-git",
@@ -127,6 +133,103 @@ describe("CodePullRequestPane", () => {
     expect(refused.client.executeOperation).not.toHaveBeenCalledWith(
       expect.objectContaining({ kind: "create-pull-request" }),
     );
+  });
+
+  it("retries after a commit that landed by pushing with the checkout's new state, never committing twice", async () => {
+    const committed: typeof gitObservation = {
+      ...gitObservation,
+      head: { kind: "branch", name: "feature/delivery", oid: "c".repeat(40) },
+      stateToken: "d".repeat(64),
+      status: [{ path: "src/changed.ts", index: " ", worktree: "M" }],
+    } as never;
+    const observations = [gitObservation, committed, committed];
+    let pushes = 0;
+    const client = codeClient();
+    client.executeOperation = vi.fn(async (command: { readonly kind: string }) =>
+      command.kind === "observe-git"
+        ? (observations.shift() ?? committed)
+        : command.kind === "commit-git" || command.kind === "push-git"
+          ? ({
+              kind: "git-mutation-state",
+              operationId: ids.operation,
+              gitOperationId: ids.git,
+              mutation: command.kind === "commit-git" ? "commit" : "push",
+              state: command.kind === "push-git" && (pushes += 1) === 1 ? "rejected" : "completed",
+            } as never)
+          : ({
+              kind: "pull-request-state",
+              operationId: ids.operation,
+              state: "created",
+              number: 184,
+              url: "https://github.com/octant/octant/pull/184",
+              headRepository: "octant/octant",
+              headBranch: "feature/delivery",
+              baseRepository: "octant/octant",
+              baseBranch: "development",
+            } as never),
+    ) as never;
+    render(
+      <CodePullRequestPane
+        client={client}
+        createOperationId={() => ids.operation as never}
+        executionPolicy="full-access"
+        git={{
+          observation: gitObservation,
+          deliveryBranch: "feature/delivery",
+          baseBranch: "development",
+          remote: "origin",
+          createGitOperationId: () => ids.git as never,
+        }}
+        scope={scope}
+      />,
+    );
+    fireEvent.change(screen.getByLabelText("Pull request title"), {
+      target: { value: "Deliver Code panes" },
+    });
+    const button = screen.getByRole("button", { name: "Commit, push and create pull request" });
+    fireEvent.click(button);
+    expect(await screen.findByText(/Committed the staged files\./)).toBeVisible();
+    fireEvent.click(button);
+    expect(await screen.findByRole("link", { name: "Open pull request #184" })).toBeVisible();
+    const calls = (client.executeOperation as ReturnType<typeof vi.fn>).mock.calls.map(
+      ([command]) => command as { readonly kind: string; readonly expectedStateToken?: string },
+    );
+    expect(calls.filter((command) => command.kind === "commit-git")).toHaveLength(1);
+    expect(calls.filter((command) => command.kind === "push-git").at(-1)).toMatchObject({
+      expectedStateToken: "d".repeat(64),
+      expectedHeadOid: "c".repeat(40),
+    });
+  });
+
+  it("says approval is unavailable, and sends nothing, when a gated thread has no way to ask", async () => {
+    const client = codeClient();
+    client.executeOperation = vi.fn(async () => gitObservation) as never;
+    render(
+      <CodePullRequestPane
+        client={client}
+        createOperationId={() => ids.operation as never}
+        executionPolicy="approval-gated"
+        git={{
+          observation: gitObservation,
+          deliveryBranch: "feature/delivery",
+          baseBranch: "development",
+          remote: "origin",
+          createGitOperationId: () => ids.git as never,
+        }}
+        scope={scope}
+      />,
+    );
+    fireEvent.change(screen.getByLabelText("Pull request title"), {
+      target: { value: "Deliver Code panes" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Commit, push and create pull request" }));
+    expect(
+      await screen.findByText("Approval is unavailable here, so nothing was committed or pushed."),
+    ).toBeVisible();
+    const kinds = (client.executeOperation as ReturnType<typeof vi.fn>).mock.calls.map(
+      ([command]) => (command as { readonly kind: string }).kind,
+    );
+    expect(kinds).toEqual(["observe-git"]);
   });
 
   it("creates with a stable idempotency key and renders retry-safe existing metadata", async () => {

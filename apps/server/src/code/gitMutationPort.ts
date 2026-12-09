@@ -1824,13 +1824,22 @@ function isObjectId(value: string): boolean {
 }
 
 /**
+ * Git echoes a remote's URL in its errors, and a URL can carry a user name and
+ * token (`https://user:token@host/...`). Octant never journals a secret value,
+ * so everything Git says loses the userinfo before it is kept or shown.
+ */
+export function withoutUrlUserinfo(text: string): string {
+  return text.replace(/\b([a-z][a-z0-9+.-]*:\/\/)[^/\s@]+@/gi, "$1");
+}
+
+/**
  * Git's stderr is the only legible account of why a mutation stopped: the
  * identity it could not find, the index it could not lock, the object it could
  * not read. Keep it bounded so a pathological command cannot turn the failure
  * into a memory or journal problem of its own.
  */
 function failedMutation(stderr: string): GitMutationResult {
-  const detail = stderr.trim();
+  const detail = withoutUrlUserinfo(stderr).trim();
   return detail === ""
     ? { status: "failed" }
     : { status: "failed", detail: detail.slice(0, 2_048) };
@@ -1841,7 +1850,7 @@ function failedMutation(stderr: string): GitMutationResult {
  * the detail itself, because Git's stderr alone never mentions the stash.
  */
 function stashedFailure(stderr: string, saved: string): GitMutationResult {
-  const detail = stderr.trim();
+  const detail = withoutUrlUserinfo(stderr).trim();
   const text = detail === "" ? saved : `${saved}\n${detail}`;
   return { status: "failed", detail: text.slice(0, 2_048) };
 }
@@ -1862,7 +1871,7 @@ function failedPush(result: CommandResult): GitMutationResult {
       result.stderr,
     );
   if (refused) return failedMutation(result.stderr);
-  const detail = result.stderr.trim();
+  const detail = withoutUrlUserinfo(result.stderr).trim();
   return detail === ""
     ? { status: "failed", unconfirmed: true }
     : { status: "failed", detail: detail.slice(0, 2_048), unconfirmed: true };
