@@ -220,16 +220,17 @@ export function reconcileAutomationEventObservation(input: {
   // An event the source held back at the first look was already there, so it
   // stays seen while it is held and is no new event once it is shown.
   const keptHeld = (input.held ?? []).filter((id) => !previous.baselineReady || seenBefore.has(id));
-  // A source that reads back to its previous window never shows an id that
-  // left it again, so only the ids it still shows need remembering: a
-  // long-lived routine never fills its seen list, and a waiting event that
-  // left the window keeps waiting without one.
+  // A source that reads back to its previous window drops a row older than
+  // that window, which a deleted newer item can pull back into view, so only
+  // the ids it still shows, and those still waiting, need remembering: a
+  // long-lived routine never fills its seen list.
+  const waitingIds = new Set(previous.pending.map((event) => event.id));
   const seen = [
     ...new Set([
       ...(input.semantics === "assignment-set"
         ? []
         : input.readsBack === true && input.window !== undefined
-          ? previous.seen.filter((id) => currentWindow.has(id))
+          ? previous.seen.filter((id) => currentWindow.has(id) || waitingIds.has(id))
           : previous.seen),
       ...input.events.map((event) => event.id),
       ...keptHeld,
@@ -266,9 +267,7 @@ export function reconcileAutomationEventObservation(input: {
     return checkpoint({ phase: "needs-rearm", reason: "source-limit" });
   if (pending.some((event) => event.routineOutput))
     return checkpoint({ seen, pending, phase: "held", reason: "routine-output" });
-  // A source that reads back queues what arrives during a run, which the
-  // next free look claims; any other source holds it for Review.
-  if (input.busy && fresh.length > 0 && input.readsBack !== true)
+  if (input.busy && fresh.length > 0)
     return checkpoint({ seen, pending, phase: "held", reason: "busy-input" });
   let droppedIds: ReadonlyArray<string> = [];
   if (input.coverageGap) {

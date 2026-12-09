@@ -305,8 +305,10 @@ Chat still take no app-managed tools.
   retry delay. Incomplete, malformed, over-limit or revoked observations never
   replace the baseline. The first complete observation is a quiet baseline.
   The journal retains at most 256 seen identities. A source that reads back
-  keeps only the ids still in its window, so a long-lived routine never fills
-  the list; any other source keeps every id until re-arm. At most 32 events
+  keeps only the ids still in its window or waiting, and leaves out a row
+  older than its previous window that a deleted newer item pulled back into
+  view, so a long-lived routine never fills the list; any other source keeps
+  every id until re-arm. At most 32 events
   wait to be claimed unless the routine sets `pendingLimit`; a source that
   reads back has no such limit unless the person sets one. A waiting event's
   data is journaled once. Loss
@@ -329,12 +331,13 @@ Chat still take no app-managed tools.
   editor sets 8 for a source and leaves it empty for one that reads back (the
   GitHub opened-item source), and an agent's routine on that source has none
   unless the agent names one (maintainer decision, 2026-12-07: every new item
-  starts a run). Events arriving while a run is active wait for the next free
-  look on a source that reads back and are held for review on any other. CI
-  from the routine's reserved `automation/` branches, and, with its switch
-  on, an opened-item routine's own pull requests, are held for review. This
-  conservative attribution and an allowance, when set, bound feedback without
-  claiming to identify every outside writer. The activity check retains 64 owned runs by default,
+  starts a run). Events that a look finds together wait and start one at a
+  time. New events arriving while a run is active, CI from the routine's
+  reserved `automation/` branches, and, with its switch on, an opened-item
+  routine's own pull requests are held for review. This conservative
+  attribution, which on a reads-back source is the only default bound on a
+  routine whose runs open the items it watches, and an allowance when set,
+  bound feedback without claiming to identify every outside writer. The activity check retains 64 owned runs by default,
   including cancelled runs whose ordinary turn or children remain active; the
   person may raise the window up to 1,024 runs or clear it on the routine's
   detail ([Octant's own limits become settings](approvals.md#approval-policies);

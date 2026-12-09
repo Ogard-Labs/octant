@@ -295,7 +295,11 @@ export class AutomationSchedulerService {
       checkpoint.observationRevision !== input.previousObservationRevision + 1 ||
       checkpoint.automaticStarts !==
         (previous?.automaticStarts ?? 0) + (input.decision.kind === "claim" ? 1 : 0) ||
-      (definition.trigger.automaticStartLimit !== undefined &&
+      // Only a claim spends the allowance. A look that stops for Review
+      // after the person lowered the allowance below the starts already used
+      // still commits, so the routine shows it needs Review.
+      (input.decision.kind === "claim" &&
+        definition.trigger.automaticStartLimit !== undefined &&
         checkpoint.automaticStarts > definition.trigger.automaticStartLimit)
     )
       return "stale";

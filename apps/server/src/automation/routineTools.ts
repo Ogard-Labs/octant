@@ -456,7 +456,7 @@ export function createRoutineManagementOperations(
     },
     resume: async ({ windowId, routine }) => {
       if (!deps.historyAvailable()) return unavailable;
-      let current = deps.getDefinition(routine.id) ?? routine;
+      const current = deps.getDefinition(routine.id) ?? routine;
       const res = deps.execute(
         decodeAutomationCommand({
           kind: "resume-automation",
@@ -474,7 +474,7 @@ export function createRoutineManagementOperations(
     },
     deleteRoutine: async ({ windowId, routine }) => {
       if (!deps.historyAvailable()) return unavailable;
-      let current = deps.getDefinition(routine.id) ?? routine;
+      const current = deps.getDefinition(routine.id) ?? routine;
       const res = deps.execute(
         decodeAutomationCommand({
           kind: "archive-automation",
@@ -492,7 +492,7 @@ export function createRoutineManagementOperations(
     },
     runNow: async ({ windowId, routine }) => {
       if (!deps.historyAvailable()) return unavailable;
-      let current = deps.getDefinition(routine.id) ?? routine;
+      const current = deps.getDefinition(routine.id) ?? routine;
       const res = deps.execute(
         decodeAutomationCommand({
           kind: "run-now-automation",

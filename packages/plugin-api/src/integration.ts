@@ -49,7 +49,8 @@ export interface IntegrationEventSource {
    * True for an append source that reads back, page by page, until it reaches
    * `previousWindow`, so a burst between two looks leaves no gap. Its events
    * may wait with no cap unless the routine sets `pendingLimit`, and its seen
-   * ids are only those still in its window. It reports `atLimit`
+   * ids are only those still in its window or waiting, so it must never offer
+   * a row older than the previous window again. It reports `atLimit`
    * only when it stopped before reaching the previous window.
    */
   readonly readsBack?: boolean;

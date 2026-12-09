@@ -510,6 +510,23 @@ describe("newly opened issues and pull requests", () => {
     expect(first.openedItems).toHaveBeenCalledTimes(1);
   });
 
+  it("never offers again an older item that a deleted newer one pulls back into view", async () => {
+    // The last look saw 101 to 200; 150 was deleted since, so 100 moved up.
+    const previous = Array.from({ length: 100 }, (_, index) => `123:${200 - index}`);
+    const host = openedProvider(
+      () =>
+        [item(201), ...Array.from({ length: 101 }, (_, index) => item(200 - index))].filter(
+          (entry) => entry.number !== 150,
+        ),
+      true,
+    );
+    const observed = await host.read(opened(), previous);
+    if (observed.kind !== "complete") throw new Error("Expected a complete look");
+    expect(observed.events.map((event) => event.id)).not.toContain("123:100");
+    expect(observed.window?.ids).not.toContain("123:100");
+    expect(observed.events.map((event) => event.id)).toContain("123:201");
+  });
+
   it("reports a rate limit on a later page as unavailable and keeps the previous window", async () => {
     const host = openedProvider(
       (page) =>

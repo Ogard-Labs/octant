@@ -224,21 +224,39 @@ describe("routine integration observations", () => {
     );
     const burst = Array.from({ length: 40 }, (_, index) => event(`item-${index}`));
     const window = { ids: burst.map((item) => item.id), atLimit: false };
-    // A run is active: the burst waits instead of holding the routine.
-    const waiting = observe(baseline, burst, { readsBack: true, window, busy: true });
-    expect(waiting).toMatchObject({ kind: "checkpoint", checkpoint: { phase: "watching" } });
-    expect(state(waiting).pending).toHaveLength(40);
-    // The next free look claims the oldest.
-    expect(observe(state(waiting), burst, { readsBack: true, window })).toMatchObject({
+    // Forty items in one look: the oldest starts, the rest wait.
+    const burstLook = observe(baseline, burst, { readsBack: true, window });
+    expect(burstLook).toMatchObject({
       kind: "claim",
-      receipt: { checkpoint: { pending: { length: 39 } } },
+      receipt: { event: { id: "item-0" }, checkpoint: { phase: "watching" } },
     });
+    expect(state(burstLook).pending).toHaveLength(39);
+    // While that run is active they keep waiting, and the next free look
+    // claims the next one.
+    expect(observe(state(burstLook), burst, { readsBack: true, window, busy: true })).toMatchObject(
+      { kind: "checkpoint", checkpoint: { phase: "watching" } },
+    );
+    expect(observe(state(burstLook), burst, { readsBack: true, window })).toMatchObject({
+      kind: "claim",
+      receipt: { event: { id: "item-1" } },
+    });
+    // A new item during a run is held for Review, as on any source: that hold
+    // is what stops an issue routine whose runs open issues from starting
+    // itself again.
+    expect(
+      state(
+        observe(state(burstLook), [...burst, event("item-40")], {
+          readsBack: true,
+          window: { ids: [...window.ids, "item-40"], atLimit: false },
+          busy: true,
+        }),
+      ),
+    ).toMatchObject({ phase: "held", reason: "busy-input" });
     expect(
       state(
         observe(baseline, burst, {
           readsBack: true,
           window,
-          busy: true,
           trigger: { ...trigger, pendingLimit: 32 },
         }),
       ),

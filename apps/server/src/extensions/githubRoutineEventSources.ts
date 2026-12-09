@@ -234,9 +234,31 @@ async function bindOpenedItems(
           break;
         }
       }
+      // GitHub numbers a repository's items in order, so a row older than the
+      // whole previous window is not new: a deleted, transferred or hidden
+      // newer item pulled it back into view. It is left out, so it never
+      // starts a second run.
+      const oldestBefore =
+        previousWindow === undefined
+          ? undefined
+          : Math.min(
+              ...[...previousWindow].flatMap((key) => {
+                const number = Number(key.slice(`${source.repository.id}:`.length));
+                return key.startsWith(`${source.repository.id}:`) && Number.isInteger(number)
+                  ? [number]
+                  : [];
+              }),
+            );
+      const listed = items.filter(
+        (item) =>
+          oldestBefore === undefined ||
+          !Number.isFinite(oldestBefore) ||
+          item.number >= oldestBefore ||
+          previousWindow?.has(id(item)) === true,
+      );
       // Open or closed alike: an item opened and closed between two looks
       // still starts a run the first time it is seen.
-      const events = items
+      const events = listed
         .filter((item) => matches(item, selected))
         .map((item) => openedItemEvent(source, item, selected.holdOwnPullRequests));
       return {
@@ -244,7 +266,7 @@ async function bindOpenedItems(
         events,
         // Still at the limit only when the last page read did not reach the
         // previous window: more new items arrived than the window holds.
-        window: { ids: items.map(id), atLimit },
+        window: { ids: listed.map(id), atLimit },
       };
     },
   };
